@@ -38,6 +38,11 @@ def get_description_etape(etape: str, onboarding: dict) -> str:
             "ÉTAPE : ACCUEIL ET CONFIRMATION DE DÉPART.\n"
             "Action attendue : Dire 'Oui' ou 'Je suis prêt' pour démarrer la configuration."
         )
+    if etape == "PHASE_1_NOM_ENTREPRISE":
+        return (
+            "ÉTAPE : NOM DE L'ENTREPRISE OU ENSEIGNE COMMERCIALE.\n"
+            "Action attendue : Donner le nom de son entreprise, boutique, atelier ou activité (ex: Keur Fatou Cosmétiques, Atelier Moussa, Éts Diallo)."
+        )
     if etape == "PHASE_2_NUMERO_SECONDAIRE":
         return (
             f"ÉTAPE : RACCORDEMENT DU DEUXIÈME OPÉRATEUR (Entreprise: {nom_ent}).\n"
@@ -107,6 +112,8 @@ def prompt_rappel_etape(etape: str, onboarding: dict) -> str:
 
     if etape in ["PHASE_1_ACCUEIL", "DEMANDE_MODE"]:
         return "Cliquez sur le bouton ci-dessous pour démarrer !"
+    if etape == "PHASE_1_NOM_ENTREPRISE":
+        return "Quel est le nom ou l'enseigne commerciale de votre entreprise ? (Ex: Keur Fatou Cosmétiques, Atelier Moussa...)"
     if etape == "PHASE_2_NUMERO_SECONDAIRE":
         return (
             "Avez-vous également un numéro pour Orange Money à relier à votre compte ?\n"

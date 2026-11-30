@@ -5839,15 +5839,12 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
         est_pret = any(k in u_txt for k in mots_declencheurs_pret)
 
         if est_pret and not is_greeting(user_text):
-            update_onboarding_state(sender_phone, "etape", "PHASE_2_CHOIX_OPERATEURS")
-            from chat_grow.whatsapp_features import send_whatsapp_interactive_list, build_operators_choice_list
-            h, b, lbl, secs, ftr = build_operators_choice_list()
-            asyncio.create_task(send_whatsapp_interactive_list(clean_phone, h, b, lbl, secs, ftr))
+            update_onboarding_state(sender_phone, "etape", "PHASE_1_NOM_ENTREPRISE")
             return (
-                f"C'est parti {prenom_contact} ! 🚀\n\n"
-                "Pour certifier vos comptes et vos dossiers de prêt auprès des banques et de la DGID, "
-                "Growth sépare rigoureusement vos recettes professionnelles de vos dépenses familiales.\n\n"
-                "👉 *Veuillez sélectionner votre opérateur dans le menu interactif ci-dessous :*"
+                f"C'est parti *{prenom_contact}* ! 🚀\n\n"
+                "Pour créer et personnaliser votre dossier comptable officiel SYSCOHADA :\n\n"
+                "👉 *Quel est le nom ou l'enseigne commerciale de votre entreprise ?*\n"
+                "(Exemple : *Keur Fatou Cosmétiques*, *Atelier Moussa Couture*, *Établissement Diallo*...)"
             )
 
         # Envoi de la vidéo officielle (sans écriture / caption)
@@ -5866,6 +5863,32 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
         ]
         asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, welcome_text, buttons_mode))
         return ""
+
+    # =========================================================================
+    # ÉTAPE 1.BIS : ENREGISTREMENT DU NOM DE L'ENTREPRISE
+    # =========================================================================
+    if etape == "PHASE_1_NOM_ENTREPRISE":
+        u_nom = (user_text or "").strip()
+        nom_propre = await extraire_nom_entreprise_intelligent(u_nom) if u_nom else "Votre Entreprise"
+        if not nom_propre or len(nom_propre) < 2:
+            nom_propre = u_nom.title() if u_nom else "Votre Entreprise"
+
+        update_onboarding_state(sender_phone, "nom_entreprise", nom_propre)
+        update_onboarding_state(sender_phone, "etape", "PHASE_2_CHOIX_OPERATEURS")
+        save_or_update_entreprise_resilient({
+            "telephone_whatsapp": clean_phone,
+            "nom_entreprise": nom_propre
+        })
+
+        from chat_grow.whatsapp_features import send_whatsapp_interactive_list, build_operators_choice_list
+        h, b, lbl, secs, ftr = build_operators_choice_list()
+        asyncio.create_task(send_whatsapp_interactive_list(clean_phone, h, b, lbl, secs, ftr))
+        return (
+            f"🎉 Félicitations ! L'entreprise *« {nom_propre} »* est officiellement enregistrée sur Growth.\n\n"
+            "Pour certifier vos comptes et vos dossiers de prêt auprès des banques et de la DGID, "
+            "Growth sépare rigoureusement vos recettes professionnelles de vos dépenses familiales.\n\n"
+            "👉 *Veuillez sélectionner vos opérateurs dans le menu interactif ci-dessous :*"
+        )
 
     # =========================================================================
     # ÉTAPE 2 : CHOIX OPÉRATEURS & GESTION MULTI-COMPTES (BOUTONS A À E)

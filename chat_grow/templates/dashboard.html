@@ -872,7 +872,7 @@
                     <div class="text-center pb-3 border-b border-dashed border-slate-300 space-y-0.5">
                         <div class="font-black text-sm text-slate-900 uppercase" id="pcTicketPme">VOTRE ENTREPRISE</div>
                         <div class="text-[10.5px] text-slate-600">Dakar, Sénégal</div>
-                        <div class="text-[10px] text-slate-500">NINEA : 005489210 2Y3 &bull; RCCM : SN-DKR-2022-B-4819
+                        <div class="text-[10px] text-slate-500" id="pcTicketNineaRccm">NINEA : Non identifié &bull; RCCM : Non identifié
                         </div>
                         <div class="text-[9.5px] text-slate-400 font-bold tracking-widest uppercase mt-1">PIÈCE
                             PROBATOIRE ARTICLE 24 SYSCOHADA</div>
@@ -2993,6 +2993,13 @@
             // 5. Hydratation dynamique du Ticket Thermique (Conformité & Clarté parfaite)
             const ticketPme = document.getElementById('pcTicketPme');
             if (ticketPme) ticketPme.textContent = (pme && pme.nom) ? pme.nom.toUpperCase() : 'VOTRE ENTREPRISE';
+
+            const ticketNineaRccm = document.getElementById('pcTicketNineaRccm');
+            if (ticketNineaRccm) {
+                const nineaVal = (pme && pme.ninea && pme.ninea !== '005489210' && pme.ninea !== '005489210 2Y3') ? pme.ninea : 'Non identifié';
+                const rccmVal = (pme && pme.rccm && pme.rccm !== 'SN-DKR-2022-B-4819') ? pme.rccm : 'Non identifié';
+                ticketNineaRccm.innerHTML = `NINEA : ${nineaVal} &bull; RCCM : ${rccmVal}`;
+            }
 
             const ticketArticle = document.getElementById('pcTicketArticle');
             if (ticketArticle) ticketArticle.textContent = libelle || 'Vente de marchandises';
