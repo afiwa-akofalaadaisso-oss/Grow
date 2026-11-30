@@ -3036,8 +3036,10 @@
 
             const ticketNineaRccm = document.getElementById('pcTicketNineaRccm');
             if (ticketNineaRccm) {
-                const nineaVal = (pme && pme.ninea && pme.ninea !== '005489210' && pme.ninea !== '005489210 2Y3') ? pme.ninea : 'Non identifié';
-                const rccmVal = (pme && pme.rccm && pme.rccm !== 'SN-DKR-2022-B-4819') ? pme.rccm : 'Non identifié';
+                const nineaStr = (pme && pme.ninea) ? String(pme.ninea).trim() : '';
+                const rccmStr = (pme && pme.rccm) ? String(pme.rccm).trim() : '';
+                const nineaVal = (nineaStr && !['005489210', '005489210 2Y3', '009845210', 'Non identifié', 'undefined', 'null'].includes(nineaStr)) ? nineaStr : 'Non identifié';
+                const rccmVal = (rccmStr && !['SN-DKR-2022-B-4819', 'SN-DKR-2024-B-12940', 'SN-DKR-2022-A-8741', 'SN-DKR-2022-B-1102', 'Non identifié', 'undefined', 'null'].includes(rccmStr)) ? rccmStr : 'Non identifié';
                 ticketNineaRccm.innerHTML = `NINEA : ${nineaVal} &bull; RCCM : ${rccmVal}`;
             }
 
@@ -3249,7 +3251,7 @@
                 // Construction du fichier CSV avec BOM UTF-8 pour Excel Windows/Mac
                 let csv = "\uFEFF";
                 csv += "RÉPUBLIQUE DU SÉNÉGAL - MINISTÈRE DES FINANCES ET DU BUDGET\r\n";
-                csv += `ENTREPRISE : ${pme.nom};NINEA : ${pme.ninea || '005489210'};TÉLÉPHONE : ${pme.telephone}\r\n`;
+                csv += `ENTREPRISE : ${pme.nom};NINEA : ${pme.ninea || 'Non identifié'};TÉLÉPHONE : ${pme.telephone}\r\n`;
                 csv += `JOURNAL GÉNÉRAL DES ÉCRITURES COMPTABLES - SYSCOHADA SMT;DATE ÉDITION : ${dateStr}\r\n`;
                 csv += "\r\n";
                 csv += "N° Écriture;Date Opération;Réf Pièce;Libellé de l'Écriture;Compte SYSCOHADA;Tiers / Bénéficiaire;Débit (FCFA);Crédit (FCFA);Preuve Associée;Statut Audit\r\n";
@@ -3396,7 +3398,7 @@
                             </div>
                             <div style="text-align: right; font-size: 10px;">
                                 <div style="font-size: 13px; font-weight: 900; color: #0f172a;">${pme.nom}</div>
-                                <div style="color: #475569;">NINEA : <strong>${pme.ninea || '005489210'}</strong> &bull; Tél : ${pme.telephone}</div>
+                                <div style="color: #475569;">NINEA : <strong>${pme.ninea || 'Non identifié'}</strong> &bull; Tél : ${pme.telephone}</div>
                                 <div style="color: #64748b; font-size: 9.5px; margin-top: 2px;">Édité le ${dateStr} via Copilote Growth</div>
                             </div>
                         </div>

@@ -2875,7 +2875,7 @@ async def api_comptable_ajouter_pme(payload: Dict[str, Any], request: Request):
                 clean_p = "221" + clean_p
             try:
                 update_onboarding_state(clean_p, "nom_entreprise", nom)
-                update_onboarding_state(clean_p, "ninea", ninea or "009845210")
+                update_onboarding_state(clean_p, "ninea", ninea or "Non identifié")
                 update_onboarding_state(clean_p, "secteur", secteur)
                 update_onboarding_state(clean_p, "regime", regime)
                 update_onboarding_state(clean_p, "rattache_cabinet", True)
@@ -2896,7 +2896,7 @@ async def api_comptable_ajouter_pme(payload: Dict[str, Any], request: Request):
                 "id": pme_id,
                 "nom": nom,
                 "telephone": telephone,
-                "ninea": ninea or "009845210",
+                "ninea": ninea or "Non identifié",
                 "secteur": secteur,
                 "adresse": adresse,
                 "regime": regime,
@@ -3436,7 +3436,18 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
     tresorerie_finale = total_ventes - total_depenses
     nom_pme = matched_ent.get("nom_entreprise") or "PME Partenaire Growth"
     tel_pme = matched_ent.get("telephone_whatsapp") or clean_phone
-    ninea_pme = matched_ent.get("ninea") or "009845210"
+    ninea_raw = matched_ent.get("ninea")
+    if not ninea_raw or str(ninea_raw).strip() in ["009845210", "005489210", "005489210 2Y3", "Non identifié", ""]:
+        ninea_pme = "Non identifié"
+    else:
+        ninea_pme = str(ninea_raw).strip()
+
+    rccm_raw = matched_ent.get("registre_commerce") or matched_ent.get("rccm")
+    if not rccm_raw or str(rccm_raw).strip() in ["SN-DKR-2022-B-4819", "SN-DKR-2024-B-12940", "SN-DKR-2022-A-8741", "SN-DKR-2022-B-1102", "Non identifié", ""]:
+        rccm_pme = "Non identifié"
+    else:
+        rccm_pme = str(rccm_raw).strip()
+
     regime_pme = matched_ent.get("regime_fiscal") or "SYSCOHADA SMT"
     activite_pme = matched_ent.get("secteur_activite") or matched_ent.get("activite") or "Commerce Général"
     adresse_pme = matched_ent.get("adresse") or "Dakar, Sénégal"
@@ -3448,6 +3459,7 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
             "nom": nom_pme,
             "telephone": tel_pme,
             "ninea": ninea_pme,
+            "rccm": rccm_pme,
             "regime": regime_pme,
             "activite": activite_pme,
             "adresse": adresse_pme,
