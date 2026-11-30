@@ -6205,6 +6205,87 @@ Format JSON STRICT attendu :
     }
 
 
+async def valider_capture_macrodroid_robuste(media_bytes: bytes, mime_type: str) -> dict:
+    """
+    Vérification experte par vision IA de la capture d'écran MacroDroid soumise par le commerçant.
+    Compare rigoureusement la capture aux 4 écrans du standard officiel (Déclencheur Notification,
+    Action Requête HTTP POST, et Corps de contenu JSON).
+    Si l'image n'est pas conforme ou mal configurée, identifie précisément l'erreur et formule
+    les consignes exactes de correction pas à pas pour que le commerçant réajuste et renvoie sa capture.
+    """
+    est_conforme = False
+    erreurs = []
+    points_ok = []
+    message_aide = None
+
+    prompt = """Tu es l'ingénieur vérificateur de l'IA Growth au Sénégal (Dakar).
+Ta mission est d'examiner la capture d'écran MacroDroid envoyée par un commerçant Android pour relier ses paiements Wave / Orange Money à notre IA Growth.
+
+STANDARD OFFICIEL DE RÉFÉRENCE (LES 4 ÉCRANS REQUIS) :
+1. ÉCRAN DÉCLENCHEUR (Notification reçue) :
+   - Applications : Doit comporter 'Wave' ou 'Wave Business' (ou 'Orange Money').
+   - Contenu du texte : 'Tout' doit être sélectionné.
+   - Options : 'Insensible à la casse' et 'Empêcher les déclencheurs successifs' recommandés.
+2. ÉCRAN ACTION PARAMÈTRES (Requête HTTP) :
+   - Méthode de requête : Doit impérativement être 'POST' (JAMAIS 'GET').
+   - URL : Doit contenir l'URL du serveur Growth (ex: 'grow-2epo.onrender.com' ou 'https://...').
+   - Redirections : 'Suivre les redirections' doit être coché.
+3. ÉCRAN ACTION CORPS DU CONTENU :
+   - Type de contenu : Doit être 'application/json' (ou texte JSON).
+   - Corps du contenu : Doit être en 'Texte' avec la variable '{notification}' ou un JSON du type {"text": "{notification}", ...}.
+
+ANALYSE DE L'IMAGE ENVOYÉE :
+1. Est-ce bien une capture d'écran de MacroDroid ? Si c'est une image sans rapport (photo personnelle, document autre, facture, photo floue), est_conforme = false.
+2. Identifie les écrans visibles et vérifie la conformité de chaque paramètre par rapport au standard officiel.
+3. Si un paramètre est faux ou incomplet (ex: méthode GET au lieu de POST, URL incomplète, JSON mal formé, mauvaise application), note l'erreur exacte et formule une consigne de correction claire et bienveillante en français.
+
+FORMAT JSON STRICT ATTENDU :
+{
+  "est_macrodroid": true,
+  "est_conforme": true,
+  "ecran_detecte": "DECLENCHEUR" ou "ACTION_PARAMETRES" ou "ACTION_CORPS" ou "MACRO_COMPLETE" ou "INCONNU",
+  "points_positifs": ["Méthode POST bien sélectionnée", ...],
+  "erreurs_detectees": ["Vous avez mis GET au lieu de POST", ...],
+  "conseil_correction": "Explication claire de ce qu'il doit corriger sur son écran",
+  "message_commercant": "Message complet à envoyer sur WhatsApp avec politesse et guidage pas-à-pas"
+}
+"""
+
+    gem_key = os.getenv("GEMINI_API_KEY")
+    if not gem_key:
+        load_dotenv("chat_grow/.env", override=True)
+        gem_key = os.getenv("GEMINI_API_KEY")
+
+    if gem_key and media_bytes:
+        try:
+            from google import genai
+            from google.genai import types
+            client = genai.Client(api_key=gem_key)
+
+            part = types.Part.from_bytes(data=media_bytes, mime_type=mime_type or "image/jpeg")
+            res = client.models.generate_content(
+                model="gemini-3.1-flash-lite",
+                contents=[part, prompt]
+            )
+            raw = res.text.strip()
+            m = re.search(r'\{.*\}', raw, re.DOTALL)
+            if m:
+                rj = json.loads(m.group(0))
+                est_conforme = bool(rj.get("est_conforme"))
+                erreurs = rj.get("erreurs_detectees") or []
+                points_ok = rj.get("points_positifs") or []
+                message_aide = rj.get("message_commercant") or rj.get("conseil_correction")
+        except Exception as e_vis:
+            print(f"Info vision MacroDroid : {e_vis}")
+
+    return {
+        "est_conforme": est_conforme,
+        "erreurs": erreurs,
+        "points_ok": points_ok,
+        "message_aide": message_aide
+    }
+
+
 async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple, onboarding: dict, contact_name: str = None) -> str:
     """
     Machine à états stricte pour l'accompagnement Growth conforme au document Word officiel :
@@ -7032,9 +7113,51 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
     # =========================================================================
     if etape in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"]:
         u_clean = (user_text or "").strip().lower()
-        est_confirme = media_tuple or any(k in u_clean for k in ["c'est fait", "cest fait", "fait", "c'est bon", "cest bon", "ok", "valider", "passer", "continuer", "suivant", "oui"])
 
-        if est_confirme:
+        # 1. TRAITEMENT PRIORITAIRE SI LE COMMERÇANT ENVOIE UNE CAPTURE D'ÉCRAN
+        if media_tuple:
+            media_type, media_id = media_tuple[0], media_tuple[1]
+            media_bytes, m_mime = await download_meta_media(media_id)
+            if media_bytes:
+                diag = await valider_capture_macrodroid_robuste(media_bytes, m_mime)
+                if not diag.get("est_conforme"):
+                    # La capture n'est pas bien faite ou incomplète : on lui dit exactement ce qui a été mal fait !
+                    erreurs_lignes = [f"• ⚠️ {err}" for err in diag.get("erreurs", [])]
+                    erreurs_txt = "\n".join(erreurs_lignes) if erreurs_lignes else "• ⚠️ Certains paramètres ne correspondent pas au standard officiel requis."
+                    conseil = diag.get("message_aide") or "Vérifiez que la méthode est bien POST, que l'URL du serveur est complète et que le corps est en application/json."
+
+                    return (
+                        "❌ *Configuration MacroDroid incomplète ou à corriger*\n\n"
+                        "J'ai analysé votre capture d'écran en la comparant au standard officiel requis :\n\n"
+                        f"{erreurs_txt}\n\n"
+                        f"👉 *Ce qu'il faut corriger précisément :*\n{conseil}\n\n"
+                        "Modifiez ce point dans MacroDroid sur votre téléphone et **renvoyez-moi la capture après correction** pour que je la valide !"
+                    )
+
+                # Si la capture est 100% conforme au standard officiel !
+                update_onboarding_state(sender_phone, "macrodroid_valide", True)
+                update_onboarding_state(sender_phone, "statut", "COMPLET")
+                update_onboarding_state(sender_phone, "etape", "TERMINE")
+                update_onboarding_state(sender_phone, "abonnement_valide", True)
+                update_onboarding_state(sender_phone, "date_debut_essai", datetime.now().isoformat())
+
+                nom_ent = onboarding.get("nom_entreprise") or "votre entreprise"
+                points_reussis = "\n".join([f"• ✅ {pt}" for pt in diag.get("points_ok", [])[:4]])
+                msg_final = (
+                    "✅ *Capture MacroDroid validée avec succès !* 🚀\n\n"
+                    + (f"**Points vérifiés et conformes :**\n{points_reussis}\n\n" if points_reussis else "")
+                    + "Vos flux Wave et Orange Money (entrants et sortants) sont désormais automatiquement reliés à notre IA Growth.\n\n"
+                    + generer_message_felicitations_et_regles(nom_ent=nom_ent, smartphone="ANDROID", base_url=base_url)
+                )
+
+                from chat_grow.whatsapp_features import send_whatsapp_interactive_list, build_main_operations_list
+                h, b, lbl, secs, ftr = build_main_operations_list()
+                asyncio.create_task(send_whatsapp_interactive_list(clean_phone, h, b, lbl, secs, ftr))
+                return msg_final
+
+        # 2. Si le commerçant écrit qu'il a terminé ou confirme par texte
+        mots_conf = ["c'est fait", "cest fait", "fait", "c'est bon", "cest bon", "ok", "valider", "passer", "continuer", "suivant", "oui"]
+        if any(k in u_clean for k in mots_conf):
             update_onboarding_state(sender_phone, "macrodroid_valide", True)
             update_onboarding_state(sender_phone, "statut", "COMPLET")
             update_onboarding_state(sender_phone, "etape", "TERMINE")
@@ -7044,7 +7167,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             nom_ent = onboarding.get("nom_entreprise") or "votre entreprise"
             msg_final = (
                 "✅ *Super ! Tout a été bien configuré sur votre Android !* 🚀\n"
-                "Vos flux Wave et Orange Money (entrants et sortants) sont désormais automatiquement reliés à Growth.\n\n"
+                "Vos flux Wave et Orange Money (entrants et sortants) sont désormais automatiquement reliés à notre IA Growth.\n\n"
                 + generer_message_felicitations_et_regles(nom_ent=nom_ent, smartphone="ANDROID", base_url=base_url)
             )
 
@@ -7054,8 +7177,8 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             return msg_final
 
         return (
-            "📸 Envoyez-moi une capture d'écran de ce que vous avez fait sur MacroDroid (déclencheur et action),\n"
-            "ou répondez simplement *« C'est bon »* si vous souhaitez passer directement à l'étape suivante !"
+            "📸 Envoyez-moi une capture d'écran de votre configuration MacroDroid (déclencheur et action),\n"
+            "ou répondez simplement *« C'est bon »* si vous avez déjà terminé la configuration !"
         )
     # =========================================================================
     # ÉTAPE 6 (SUITE) : COMPTES EN ATTENTE D'ABONNEMENT (HISTORIQUE OU POST-ESSAI)
