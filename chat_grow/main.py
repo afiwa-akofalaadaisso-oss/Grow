@@ -6621,6 +6621,8 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 "2️⃣ **Si vous utilisez vos comptes personnels (Wave / OM personnel) :**\n"
                 "• Envoyez une **capture d'écran récente affichant votre solde**.\n"
                 "• Growth en tire votre **trésorerie de départ** (solde initial) à l'instant précis du démarrage.\n\n"
+                "3️⃣ **Si vous combinez les deux (compte pro + compte perso, ou Wave + Orange Money) :**\n"
+                "• **Envoyez les 2 à la fois (ou l'un après l'autre) !** Growth additionne automatiquement vos soldes réels pour caler votre trésorerie globale consolidée et intègre toutes vos écritures.\n\n"
                 "*(Si vous démarrez à zéro ou sans historique, répondez simplement « Zéro »)*."
             )
             asyncio.create_task(send_whatsapp_video(clean_phone, tuto_wave_url, caption="🎬 Comment télécharger votre relevé Wave en 30 secondes"))
@@ -6678,8 +6680,11 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 claires = analyse.get("claires", [])
                 questions_groupees = analyse.get("questions_groupees", [])
 
-                if solde > 0:
-                    update_onboarding_state(sender_phone, "tresorerie_initiale", solde)
+                ancien_solde = int(onboarding.get("tresorerie_initiale") or 0)
+                solde_total = (ancien_solde + solde) if ancien_solde > 0 else solde
+
+                if solde_total > 0:
+                    update_onboarding_state(sender_phone, "tresorerie_initiale", solde_total)
 
                 # Si un tableau de transactions a été extrait
                 if total_ops > 0 and questions_groupees:
@@ -6694,12 +6699,13 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                         {"id": "clarif_releve_skip", "title": "Passer / Plus tard"}
                     ]
                     msg_bilan = (
-                        "📋 *Analyse de votre relevé terminée avec succès !*\\n\\n"
-                        f"• 📈 **Total des opérations détectées :** {total_ops}\\n"
-                        f"• ✅ **Opérations certifiées d'office :** {len(claires)}\\n"
-                        f"• ❓ **Points à préciser ensemble :** {len(questions_groupees)} question(s) groupée(s)\\n"
-                        f"• 💰 **Solde disponible extrait :** {solde:,.0f} FCFA\\n\\n"
-                        "👉 *Êtes-vous prêt(e) à répondre rapidement à ces questions pour finaliser votre journal ?*"
+                        "📋 *Analyse de votre relevé terminée avec succès !*\n\n"
+                        f"• 📈 **Total des opérations détectées :** {total_ops}\n"
+                        f"• ✅ **Opérations certifiées d'office :** {len(claires)}\n"
+                        f"• ❓ **Points à préciser ensemble :** {len(questions_groupees)} question(s) groupée(s)\n"
+                        f"• 💰 **Solde disponible extrait :** {solde:,.0f} FCFA"
+                        + (f" *(Trésorerie consolidée : {solde_total:,.0f} FCFA)*\n\n" if ancien_solde > 0 else "\n\n")
+                        + "👉 *Êtes-vous prêt(e) à répondre rapidement à ces questions pour finaliser votre journal ?*"
                     )
                     asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_bilan, buttons_clarif))
                     return ""
@@ -6711,9 +6717,14 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                         {"id": "phone_android", "title": "🤖 Android"},
                         {"id": "phone_iphone", "title": "🍏 iPhone"}
                     ]
+                    if ancien_solde > 0:
+                        detail_solde = f"💰 Nouveau montant ajouté : **{solde:,.0f} FCFA**\n📊 **Trésorerie globale consolidée (Wave + Orange Money) : {solde_total:,.0f} FCFA** sur votre Compte 521.\n\n"
+                    else:
+                        detail_solde = f"💰 Votre trésorerie de départ est calée à **{solde:,.0f} FCFA** sur votre Compte 521.\n\n"
+
                     msg_solde_ok = (
-                        f"✅ *Capture de solde Wave / Orange Money validée !*\\n\\n"
-                        f"💰 Votre trésorerie de départ est calée à **{solde:,.0f} FCFA** sur votre Compte 521.\\n\\n"
+                        f"✅ *Capture de solde Wave / Orange Money validée !*\n\n"
+                        f"{detail_solde}"
                         "👉 *Quel type de téléphone utilisez-vous pour votre activité ?*"
                     )
                     asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_solde_ok, buttons_phone))
