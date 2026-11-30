@@ -3383,14 +3383,18 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
         "701": "Ventes de marchandises",
         "701100": "Ventes de marchandises au comptant",
         "601": "Achats de marchandises",
-        "601100": "Achats de marchandises (Riz/Sucre/Huile)",
+        "601100": "Achats de marchandises exploitation",
         "605": "Autres achats & fournitures consommées",
         "605100": "Électricité, eau & fournitures bureau",
         "624": "Transports & Livraisons de marchandises",
         "628": "Télécommunications, Internet & Mobile",
         "632": "Rémunérations d'intermédiaires & commissions",
         "521": "Banques & Établissements financiers",
-        "571": "Caisse Centrale en FCFA"
+        "571": "Caisse Centrale en FCFA",
+        "585": "Virements internes de fonds",
+        "585100": "Virement interne & Rapatriement de trésorerie",
+        "104": "Compte de l'exploitant",
+        "104100": "Prélèvements personnels de l'exploitant"
     }
 
     formatted_ecritures = []
@@ -3414,18 +3418,33 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
             date_fr = date_op
 
         ref_seq = f"PC-2026-{idx+1:03d}"
+        raw_lib = str(tx.get("libelle") or "").lower()
+        is_virement_interne = cpt.startswith("585") or "sweep" in raw_lib or "balayage" in raw_lib or "virement" in raw_lib
+        is_vente = (cpt.startswith("7") or flux == "ENTREE") and not is_virement_interne
         
-        is_vente = cpt.startswith("7") or flux == "ENTREE"
         if is_vente:
             total_ventes += montant
             debit = 0.0
             credit = montant
             cpt_full = cpt if len(cpt) >= 6 else (cpt + "100")
+            tiers_nom = tx.get("tiers") or "Client Comptant"
+            clean_lib = tx.get("libelle") or "Encaissement vente client (Wave Business)"
+            if "merchant_payment" in clean_lib:
+                clean_lib = "Encaissement vente client (Wave Business)"
+        elif is_virement_interne:
+            # Mouvement interne neutre : ni vente ni charge
+            debit = montant
+            credit = 0.0
+            cpt_full = "585100"
+            tiers_nom = "Compte personnel exploitant"
+            clean_lib = "Rapatriement vers compte personnel (Virement interne Wave)"
         else:
             total_depenses += montant
             debit = montant
             credit = 0.0
             cpt_full = cpt if len(cpt) >= 6 else (cpt + "100")
+            tiers_nom = tx.get("tiers") or "Fournisseur Partenaire"
+            clean_lib = tx.get("libelle") or "Dépense exploitation"
 
         intitule = INTITULES_SYSCOHADA.get(cpt_full) or INTITULES_SYSCOHADA.get(cpt) or "Opération courante"
 
@@ -3439,12 +3458,12 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
             "ref": ref_seq,
             "date": date_fr,
             "heure": heure,
-            "libelle": tx.get("libelle") or ("Vente encaissée" if is_vente else "Dépense exploitation"),
+            "libelle": clean_lib,
             "compte": cpt_full,
             "intitule": intitule,
             "debit": debit,
             "credit": credit,
-            "tiers": "Client Comptant" if is_vente else "Fournisseur Partenaire",
+            "tiers": tiers_nom,
             "statut": "Certifiée" if tx.get("statut_validation") in ["VALIDE_PME", "VALIDE_COMPTABLE"] else "Conforme",
             "source": source
         })
@@ -6872,9 +6891,25 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                     if m_val <= 0:
                         continue
                     flx = str(t_item.get("type_flux") or "ENTREE").upper()
-                    cpt = "701100" if flx == "ENTREE" else "601100"
-                    lib = t_item.get("libelle") or ("Encaissement " + source_op if flx == "ENTREE" else "Paiement exploitation")
-                    ref_tx = t_item.get("reference") or f"REL-{uuid.uuid4().hex[:8]}"
+                    raw_lib = str(t_item.get("libelle") or "").lower()
+
+                    # Détection experte des balayages automatiques Wave (merchant_sweep)
+                    if "sweep" in raw_lib or "balayage" in raw_lib or "virement" in raw_lib:
+                        cpt = "585100"
+                        flx = "SORTIE"
+                        lib = "Rapatriement vers compte personnel (Virement interne Wave)"
+                        ref_tx = t_item.get("reference") or f"SWP-{uuid.uuid4().hex[:8]}"
+                    elif flx == "ENTREE" or "payment" in raw_lib:
+                        cpt = "701100"
+                        flx = "ENTREE"
+                        lib = "Encaissement vente client (Wave Business)"
+                        ref_tx = t_item.get("reference") or f"REL-{uuid.uuid4().hex[:8]}"
+                    else:
+                        cpt = "601100"
+                        flx = "SORTIE"
+                        lib = t_item.get("libelle") or "Paiement exploitation"
+                        ref_tx = t_item.get("reference") or f"REL-{uuid.uuid4().hex[:8]}"
+
                     tx_payload = {
                         "entreprise_id": ent_id,
                         "date_operation": t_item.get("date") or datetime.now().strftime("%Y-%m-%d"),
