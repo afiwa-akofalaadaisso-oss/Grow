@@ -45,10 +45,21 @@ def parse_montant_fcfa(texte: str) -> int:
 
     clean = normaliser_texte(texte).lower()
 
-    # 0. Élimination des quantités d'articles pour ne pas confondre quantité et montant (ex: '500 sacs', '10 cartons')
+    # 0. Élimination STRICTE des numéros de téléphone sénégalais (ex: 78 877 38 27, 788773827, 221788773827)
+    # afin de ne JAMAIS prendre un numéro de téléphone pour un montant de 788 millions de FCFA !
+    clean_sans_tel = re.sub(
+        r'(?:\+?221\s*)?(?:70|75|76|77|78|33)[\s\.-]?\d{3}[\s\.-]?\d{2}[\s\.-]?\d{2}\b',
+        '', clean, flags=re.IGNORECASE
+    )
+    clean_sans_tel = re.sub(
+        r'\b(?:221)?(?:70|75|76|77|78|33)\d{7}\b',
+        '', clean_sans_tel, flags=re.IGNORECASE
+    )
+
+    # 0.bis Élimination des quantités d'articles pour ne pas confondre quantité et montant (ex: '500 sacs', '10 cartons')
     clean_sans_qte = re.sub(
         r'\b\d+\s*(?:sacs?|sacu|kg|kilos?|colis|cartons?|caisses?|unit[ée]s?|pi[èe]ces?|bouteilles?|litres?|paquets?)\b',
-        '', clean, flags=re.IGNORECASE
+        '', clean_sans_tel, flags=re.IGNORECASE
     )
 
     # Rapprocher les chiffres séparés par un espace ou point de millier (ex: 50 000 -> 50000, 150.000 -> 150000)
@@ -105,7 +116,15 @@ def parse_montant_fcfa(texte: str) -> int:
     tous_chiffres = re.findall(r'\b\d{3,9}\b', clean_nombres)
     if tous_chiffres:
         nums = [int(c) for c in tous_chiffres]
-        return max(nums)
+        # Élimination stricte des numéros de téléphone résiduels ou années (ex: 2024-2027, préfixes 70-78)
+        nums_valides = [
+            n for n in nums
+            if not (1990 <= n <= 2035)
+            and not (700000000 <= n <= 799999999)
+            and not (330000000 <= n <= 339999999)
+        ]
+        if nums_valides:
+            return max(nums_valides)
 
     return 0
 
@@ -354,6 +373,10 @@ def parse_operator_sms_local(sms_text: str) -> Optional[Dict[str, Any]]:
             montant = int(re.sub(r'[^\d]', '', raw_m) or 0)
     else:
         montant = parse_montant_fcfa(clean)
+
+    # Sécurité anti-confusion absolue : un numéro de téléphone ne peut JAMAIS être un montant !
+    if (700000000 <= montant <= 799999999) or (330000000 <= montant <= 339999999) or (1990 <= montant <= 2035):
+        montant = 0
 
     # 2.bis Frais de transfert / retrait (Wave / OM)
     frais_match = re.search(r'(?:frais\s*:?|frais\s+de)\s*(\d[\d\s\.,]{1,8})\s*(?:f|fcfa|frs|cfa)?', lower)
