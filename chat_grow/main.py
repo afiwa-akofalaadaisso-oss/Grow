@@ -6555,19 +6555,26 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             update_onboarding_state(sender_phone, "ninea", None)
             update_onboarding_state(sender_phone, "ninea_valide_par_preuve", False)
             update_onboarding_state(sender_phone, "etape", "PHASE_3_QUESTION_CABINET")
-            msg_pas_ninea = (
+
+            # 1. Conseil stratégique de formalisation complet (envoyé en texte pour ne jamais être tronqué par la limite Meta de 1024 car.)
+            msg_conseil_formalisation = (
                 "👍 *C'est bien noté, pas d'inquiétude : ce n'est absolument pas un blocage pour démarrer !*\n"
                 "Vos comptes et l'enregistrement de vos opérations démarrent dès aujourd'hui.\n\n"
                 "💡 *Conseil stratégique pour faire décoller votre business :*\n"
                 "Faire votre formalisation (**RCCM + NINEA à l'APIX ou au Greffe en 24h à 48h : 15 000 F en nom propre ou 25 000 F avec nom commercial**) est le meilleur levier pour votre croissance :\n"
                 "• 🏦 **Éligibilité Banques & Cabinets :** Vous devenez une vraie entreprise officielle reconnue, crédible et éligible aux financements, prêts bancaires d'équipement et subventions (DER/FJ, 3FPT).\n"
                 "• 🚀 **Plafonds débloqués & Webhook auto :** Vous activez un compte marchand pro Wave/OM sans plafond de solde personnel, et Growth capte tout automatiquement en temps réel.\n"
-                "• 🛡️ **Protection juridique :** Votre nom d'entreprise est protégé légalement contre toute copie.\n"
-                "Growth est là pour répondre à toutes vos questions le moment venu !\n\n"
-                "🤝 *Supervision Comptable & Conformité Banques / DGID :*\n"
+                "• 🛡️ **Protection juridique :** Votre nom d'entreprise est protégé légalement contre toute copie.\n\n"
+                "Growth est là pour répondre à toutes vos questions le moment venu !"
+            )
+            asyncio.create_task(send_whatsapp_message(clean_phone, msg_conseil_formalisation, with_buttons=False))
+
+            # 2. Question Cabinet avec boutons interactifs
+            msg_cabinet = (
+                "🤝 *Supervision Comptable & Conformité Banques / DGID :*\n\n"
                 "Travaillez-vous déjà avec un cabinet comptable partenaire ou agréé pour superviser vos comptes ?"
             )
-            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_pas_ninea, buttons_cabinet))
+            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_cabinet, buttons_cabinet))
             return ""
 
         # Cas 2 : L'utilisateur clique sur "J'ai un NINEA"
@@ -8421,7 +8428,24 @@ async def send_whatsapp_interactive_buttons(to_phone: str, text: str, buttons: l
         "Content-Type": "application/json; charset=utf-8"
     }
     formatted_text = format_grow_message(text)
-    body_text = formatted_text[:1000] if len(formatted_text) > 1000 else formatted_text
+    if len(formatted_text) > 1000:
+        # Trouver la dernière coupure propre (paragraphe \n\n ou retour ligne \n) avant 950 caractères
+        split_pos = formatted_text[:950].rfind("\n\n")
+        if split_pos == -1:
+            split_pos = formatted_text[:950].rfind("\n")
+        if split_pos == -1:
+            split_pos = formatted_text[:950].rfind(". ")
+            if split_pos != -1:
+                split_pos += 1
+        if split_pos == -1:
+            split_pos = 950
+        part1 = formatted_text[:split_pos].strip()
+        part2 = formatted_text[split_pos:].strip()
+        if part1:
+            await send_whatsapp_message(to_phone, part1, with_buttons=False)
+        body_text = part2[:1000] if len(part2) > 1000 else part2
+    else:
+        body_text = formatted_text
     
     formatted_buttons = []
     for b in buttons[:3]:
