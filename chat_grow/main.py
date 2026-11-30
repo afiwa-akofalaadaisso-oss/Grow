@@ -1924,14 +1924,34 @@ async def api_sms_gateway(request: Request):
     Le commerçant n'a absolument rien à toucher : l'appli Android renvoie le SMS dès réception.
     """
     try:
-        content_type = request.headers.get("content-type", "")
-        if "application/json" in content_type:
-            payload = await request.json()
-        else:
-            form = await request.form()
-            payload = dict(form)
+        raw_body_bytes = await request.body()
+        raw_body_str = ""
+        try:
+            raw_body_str = raw_body_bytes.decode("utf-8", errors="ignore").strip()
+        except Exception:
+            pass
 
-        print("\n[RELAIS SMS ANDROID REÇU] :", payload)
+        content_type = request.headers.get("content-type", "")
+        payload = {}
+        if "application/json" in content_type:
+            try:
+                payload = json.loads(raw_body_str) if raw_body_str else {}
+            except Exception:
+                pass
+        else:
+            try:
+                form = await request.form()
+                payload = dict(form)
+            except Exception:
+                pass
+
+        if not payload and raw_body_str:
+            try:
+                payload = json.loads(raw_body_str)
+            except Exception:
+                payload = {"text": raw_body_str}
+
+        print("\n[RELAIS SMS / MACRODROID REÇU] Raw:", raw_body_str[:200], "| Payload:", payload)
 
         # Extraction universelle (SMS entrant ou Notification Push Wave / Orange Money)
         notif_title = payload.get("title") or payload.get("header") or ""
@@ -1949,6 +1969,10 @@ async def api_sms_gateway(request: Request):
             or ""
         )
         sms_text = f"{notif_title} {notif_body}".strip() if notif_title and notif_title not in notif_body else (notif_body or notif_title)
+        
+        # Fallback ultime sur le body brut si aucun champ n'a été extrait
+        if not sms_text and raw_body_str and not raw_body_str.startswith("{"):
+            sms_text = raw_body_str
         sender_op = (
             payload.get("appName")
             or payload.get("package")
