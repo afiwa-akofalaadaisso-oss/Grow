@@ -669,80 +669,83 @@
 
                         <!-- Menu Déroulant Fintech Période / Dates : Centré et Responsive Mobile -->
                         <div id="dateFilterMenu"
-                            class="hidden fixed inset-x-3 top-20 sm:top-auto sm:inset-auto sm:right-0 sm:absolute sm:mt-1.5 w-auto sm:w-80 max-w-sm mx-auto sm:mx-0 rounded-2xl bg-white border border-slate-200 shadow-2xl p-4 z-50 text-slate-800 animate-in fade-in zoom-in-95 duration-150">
+                            class="hidden fixed inset-x-3 top-16 sm:top-auto sm:inset-auto sm:right-0 sm:absolute sm:mt-1.5 w-auto sm:w-[350px] max-w-sm mx-auto sm:mx-0 rounded-3xl bg-white border border-slate-200 shadow-2xl p-4 z-50 text-slate-800 animate-in fade-in zoom-in-95 duration-150">
 
-                            <div class="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-100">
-                                <span class="text-xs font-black text-slate-900 flex items-center gap-1.5">
-                                    <i class="fa-regular fa-calendar text-[#168078]"></i>
-                                    Filtrer par dates
-                                </span>
+                            <!-- En-tête : Titre & Réinitialiser -->
+                            <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-100">
+                                <div class="flex items-center gap-2">
+                                    <div class="w-7 h-7 rounded-lg bg-[#a0d9d2] text-[#142b27] flex items-center justify-center font-bold text-xs shadow-2xs">
+                                        <i class="fa-regular fa-calendar-days text-xs"></i>
+                                    </div>
+                                    <div>
+                                        <span class="text-xs font-black text-slate-900 leading-tight block">Filtrer par dates</span>
+                                        <span class="text-[10px] font-semibold text-slate-400">Période d'opérations</span>
+                                    </div>
+                                </div>
                                 <button type="button" onclick="reinitialiserFiltreDates()"
-                                    class="text-[11px] font-bold text-slate-500 hover:text-slate-800 hover:underline cursor-pointer">
+                                    class="text-[11px] font-extrabold text-[#168078] hover:text-[#0f5c56] hover:underline cursor-pointer px-2 py-1 rounded-lg hover:bg-emerald-50 transition">
                                     Réinitialiser
                                 </button>
                             </div>
 
-                            <!-- Raccourcis Rapides -->
-                            <div class="grid grid-cols-2 gap-1.5 mb-3">
-                                <button type="button" onclick="appliquerPresetDate('all')"
-                                    class="btn-date-preset text-left px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#a0d9d2]/30 text-[#142b27] border border-[#7bc8bf] transition cursor-pointer"
-                                    data-preset="all">
-                                    Toutes les dates
-                                </button>
-                                <button type="button" onclick="appliquerPresetDate('today')"
-                                    class="btn-date-preset text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-700 transition cursor-pointer"
-                                    data-preset="today">
-                                    Aujourd'hui
-                                </button>
-                                <button type="button" onclick="appliquerPresetDate('7days')"
-                                    class="btn-date-preset text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-700 transition cursor-pointer"
-                                    data-preset="7days">
-                                    7 derniers jours
-                                </button>
-                                <button type="button" onclick="appliquerPresetDate('30days')"
-                                    class="btn-date-preset text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-700 transition cursor-pointer"
-                                    data-preset="30days">
-                                    30 derniers jours
-                                </button>
-                                <button type="button" onclick="appliquerPresetDate('this_month')"
-                                    class="btn-date-preset text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-700 transition cursor-pointer"
-                                    data-preset="this_month">
-                                    Ce mois-ci
-                                </button>
-                                <button type="button" onclick="appliquerPresetDate('last_month')"
-                                    class="btn-date-preset text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-700 transition cursor-pointer"
-                                    data-preset="last_month">
-                                    Mois dernier
-                                </button>
+                            <!-- Raccourcis Rapides (Pills modernes) -->
+                            <div class="flex items-center gap-1.5 overflow-x-auto pb-1 mb-3 scrollbar-none" style="-webkit-overflow-scrolling: touch;">
+                                <button type="button" onclick="appliquerPresetDate('all')" class="btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#a0d9d2] text-[#142b27] border border-[#7bc8bf] transition cursor-pointer" data-preset="all">Toutes</button>
+                                <button type="button" onclick="appliquerPresetDate('today')" class="btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer" data-preset="today">Aujourd'hui</button>
+                                <button type="button" onclick="appliquerPresetDate('7days')" class="btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer" data-preset="7days">7 derniers jours</button>
+                                <button type="button" onclick="appliquerPresetDate('this_month')" class="btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer" data-preset="this_month">Ce mois</button>
+                                <button type="button" onclick="appliquerPresetDate('last_month')" class="btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer" data-preset="last_month">Mois dernier</button>
                             </div>
 
-                            <!-- Intervalle Personnalisé -->
-                            <div class="pt-2.5 border-t border-slate-100">
-                                <span
-                                    class="text-[10.5px] font-extrabold text-slate-400 uppercase tracking-wider block mb-2">Intervalle
-                                    personnalisé</span>
-                                <div class="grid grid-cols-2 gap-2 mb-3">
-                                    <div>
-                                        <label for="filterDateDebut"
-                                            class="block text-[10.5px] font-bold text-slate-600 mb-1">Du :</label>
-                                        <input type="date" id="filterDateDebut"
-                                            class="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 focus:bg-white focus:outline-none focus:border-[#7bc8bf] focus:ring-1 focus:ring-[#7bc8bf] transition">
+                            <!-- Calendrier Visuel Fintech Haute Fidélité (100% sur mesure, aucun datepicker natif) -->
+                            <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-3 mb-3">
+                                <!-- Navigation Mois / Année -->
+                                <div class="flex items-center justify-between mb-2.5">
+                                    <button type="button" onclick="naviguerMoisCalendrier(-1)"
+                                        class="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 flex items-center justify-center transition cursor-pointer text-xs"
+                                        title="Mois précédent">
+                                        <i class="fa-solid fa-chevron-left text-[10px]"></i>
+                                    </button>
+                                    <div class="text-xs font-black text-slate-900 tracking-tight" id="calMoisAnneeTitre">
+                                        Novembre 2026
                                     </div>
-                                    <div>
-                                        <label for="filterDateFin"
-                                            class="block text-[10.5px] font-bold text-slate-600 mb-1">Au :</label>
-                                        <input type="date" id="filterDateFin"
-                                            class="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 focus:bg-white focus:outline-none focus:border-[#7bc8bf] focus:ring-1 focus:ring-[#7bc8bf] transition">
-                                    </div>
+                                    <button type="button" onclick="naviguerMoisCalendrier(1)"
+                                        class="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 flex items-center justify-center transition cursor-pointer text-xs"
+                                        title="Mois suivant">
+                                        <i class="fa-solid fa-chevron-right text-[10px]"></i>
+                                    </button>
                                 </div>
 
-                                <div class="flex items-center gap-2">
-                                    <button type="button" onclick="appliquerIntervalleDatesManuel()"
-                                        class="flex-1 py-2 rounded-xl bg-[#a0d9d2] hover:bg-[#8fd0c8] text-[#142b27] font-bold text-xs border border-[#7bc8bf] transition text-center shadow-xs cursor-pointer">
-                                        Appliquer l'intervalle
+                                <!-- Jours de la semaine -->
+                                <div class="grid grid-cols-7 gap-1 text-center mb-1">
+                                    <span class="text-[10px] font-extrabold text-slate-400">Lu</span>
+                                    <span class="text-[10px] font-extrabold text-slate-400">Ma</span>
+                                    <span class="text-[10px] font-extrabold text-slate-400">Me</span>
+                                    <span class="text-[10px] font-extrabold text-slate-400">Je</span>
+                                    <span class="text-[10px] font-extrabold text-slate-400">Ve</span>
+                                    <span class="text-[10px] font-extrabold text-slate-400">Sa</span>
+                                    <span class="text-[10px] font-extrabold text-slate-400 text-rose-400">Di</span>
+                                </div>
+
+                                <!-- Grille des 35/42 jours (Générée par JS) -->
+                                <div id="calGrilleJours" class="grid grid-cols-7 gap-y-1 gap-x-0.5 text-center">
+                                    <!-- Rempli dynamiquement -->
+                                </div>
+                            </div>
+
+                            <!-- Récapitulatif sélection & Boutons d'Action -->
+                            <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+                                <div class="text-left min-w-0 flex-1">
+                                    <span class="text-[10px] font-bold text-slate-400 block uppercase tracking-wider">Intervalle :</span>
+                                    <span id="calResumeSelection" class="text-xs font-black text-slate-900 truncate block">Toutes les dates</span>
+                                </div>
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    <button type="button" onclick="appliquerCalendrierFintech()"
+                                        class="px-3.5 py-1.5 rounded-xl bg-[#a0d9d2] hover:bg-[#8fd0c8] active:bg-[#7bc8bf] text-[#142b27] font-black text-xs border border-[#7bc8bf] transition shadow-xs cursor-pointer">
+                                        Appliquer
                                     </button>
                                     <button type="button" onclick="fermerDateFilterMenu()"
-                                        class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition cursor-pointer">
+                                        class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs transition cursor-pointer">
                                         Fermer
                                     </button>
                                 </div>
@@ -3505,8 +3508,14 @@
         }
 
         // =========================================================================
-        // SÉLECTION D'INTERVALLE DE DATES & FILTRAGE TEMPOREL
+        // SÉLECTION D'INTERVALLE DE DATES & FILTRAGE TEMPOREL (CALENDRIER FINTECH 100% SUR MESURE)
         // =========================================================================
+        let calCurrentYear = new Date().getFullYear();
+        let calCurrentMonth = new Date().getMonth();
+        let calRangeStart = null;
+        let calRangeEnd = null;
+        const NOMS_MOIS_FR = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+
         function parseDateEcriture(str) {
             if (!str) return null;
             str = String(str).trim();
@@ -3543,6 +3552,7 @@
                 if (isHidden) {
                     menu.classList.remove('hidden');
                     if (backdrop) backdrop.classList.remove('hidden');
+                    renderCustomCalendar();
                 } else {
                     menu.classList.add('hidden');
                     if (backdrop) backdrop.classList.add('hidden');
@@ -3559,96 +3569,154 @@
             if (backdrop) backdrop.classList.add('hidden');
         }
 
-        function appliquerPresetDate(preset) {
-            currentPresetDate = preset;
-            const now = new Date();
-            const btnLabel = document.getElementById('dateFilterButtonLabel');
-            const btnEl = document.getElementById('btnDateFilter');
-            const debutInput = document.getElementById('filterDateDebut');
-            const finInput = document.getElementById('filterDateFin');
-
-            if (preset === 'all') {
-                filterDateDebut = null;
-                filterDateFin = null;
-                if (btnLabel) btnLabel.textContent = 'Période : Toutes';
-                if (btnEl) {
-                    btnEl.className = 'px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-800 text-xs font-bold transition flex items-center gap-2 cursor-pointer shadow-xs border border-slate-200 hover:border-slate-300';
-                }
-                if (debutInput) debutInput.value = '';
-                if (finInput) finInput.value = '';
-            } else if (preset === 'today') {
-                filterDateDebut = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-                filterDateFin = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-                if (btnLabel) btnLabel.textContent = "Aujourd'hui";
-                if (btnEl) {
-                    btnEl.className = 'px-3.5 py-2 rounded-xl bg-[#e6f7f5] text-[#142b27] text-xs font-extrabold transition flex items-center gap-2 cursor-pointer shadow-xs border border-[#7bc8bf]';
-                }
-            } else if (preset === '7days') {
-                const d = new Date(now);
-                d.setDate(now.getDate() - 7);
-                filterDateDebut = d;
-                filterDateFin = now;
-                if (btnLabel) btnLabel.textContent = '7 derniers jours';
-                if (btnEl) {
-                    btnEl.className = 'px-3.5 py-2 rounded-xl bg-[#e6f7f5] text-[#142b27] text-xs font-extrabold transition flex items-center gap-2 cursor-pointer shadow-xs border border-[#7bc8bf]';
-                }
-            } else if (preset === '30days') {
-                const d = new Date(now);
-                d.setDate(now.getDate() - 30);
-                filterDateDebut = d;
-                filterDateFin = now;
-                if (btnLabel) btnLabel.textContent = '30 derniers jours';
-                if (btnEl) {
-                    btnEl.className = 'px-3.5 py-2 rounded-xl bg-[#e6f7f5] text-[#142b27] text-xs font-extrabold transition flex items-center gap-2 cursor-pointer shadow-xs border border-[#7bc8bf]';
-                }
-            } else if (preset === 'this_month') {
-                filterDateDebut = new Date(now.getFullYear(), now.getMonth(), 1);
-                filterDateFin = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-                const moisNom = now.toLocaleDateString('fr-FR', { month: 'short' });
-                if (btnLabel) btnLabel.textContent = `Ce mois (${moisNom})`;
-                if (btnEl) {
-                    btnEl.className = 'px-3.5 py-2 rounded-xl bg-[#e6f7f5] text-[#142b27] text-xs font-extrabold transition flex items-center gap-2 cursor-pointer shadow-xs border border-[#7bc8bf]';
-                }
-            } else if (preset === 'last_month') {
-                filterDateDebut = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-                filterDateFin = new Date(now.getFullYear(), now.getMonth(), 0);
-                if (btnLabel) btnLabel.textContent = 'Mois dernier';
-                if (btnEl) {
-                    btnEl.className = 'px-3.5 py-2 rounded-xl bg-[#e6f7f5] text-[#142b27] text-xs font-extrabold transition flex items-center gap-2 cursor-pointer shadow-xs border border-[#7bc8bf]';
-                }
+        function naviguerMoisCalendrier(delta) {
+            calCurrentMonth += delta;
+            if (calCurrentMonth < 0) {
+                calCurrentMonth = 11;
+                calCurrentYear -= 1;
+            } else if (calCurrentMonth > 11) {
+                calCurrentMonth = 0;
+                calCurrentYear += 1;
             }
-
-            if (filterDateDebut && debutInput) {
-                debutInput.value = filterDateDebut.toISOString().split('T')[0];
-            }
-            if (filterDateFin && finInput) {
-                finInput.value = filterDateFin.toISOString().split('T')[0];
-            }
-
-            document.querySelectorAll('.btn-date-preset').forEach(b => {
-                if (b.getAttribute('data-preset') === preset) {
-                    b.className = 'btn-date-preset text-left px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#a0d9d2]/30 text-[#142b27] border border-[#7bc8bf] transition cursor-pointer';
-                } else {
-                    b.className = 'btn-date-preset text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-700 transition cursor-pointer';
-                }
-            });
-
-            fermerDateFilterMenu();
-            ecrituresCurrentPage = 1;
-            rendreJournal();
+            renderCustomCalendar();
         }
 
-        function appliquerIntervalleDatesManuel() {
-            const debutVal = document.getElementById('filterDateDebut')?.value;
-            const finVal = document.getElementById('filterDateFin')?.value;
+        function renderCustomCalendar() {
+            const titreEl = document.getElementById('calMoisAnneeTitre');
+            const grilleEl = document.getElementById('calGrilleJours');
+            if (!titreEl || !grilleEl) return;
 
-            if (!debutVal && !finVal) {
+            titreEl.textContent = `${NOMS_MOIS_FR[calCurrentMonth]} ${calCurrentYear}`;
+
+            // Index du 1er jour du mois (0 = Dimanche, 1 = Lundi, ...)
+            const firstDayIndex = new Date(calCurrentYear, calCurrentMonth, 1).getDay();
+            // Offset pour débuter par Lundi (0=Lundi, 6=Dimanche)
+            const startOffset = (firstDayIndex === 0 ? 6 : firstDayIndex - 1);
+
+            const daysInMonth = new Date(calCurrentYear, calCurrentMonth + 1, 0).getDate();
+            const daysInPrevMonth = new Date(calCurrentYear, calCurrentMonth, 0).getDate();
+
+            let html = '';
+
+            // Jours du mois précédent
+            for (let i = startOffset - 1; i >= 0; i--) {
+                const dNum = daysInPrevMonth - i;
+                html += `<div class="h-8 flex items-center justify-center text-xs font-semibold text-slate-300 rounded-lg select-none">${dNum}</div>`;
+            }
+
+            const today = new Date();
+            const isTodayYearMonth = (today.getFullYear() === calCurrentYear && today.getMonth() === calCurrentMonth);
+            const todayDate = today.getDate();
+
+            // Jours du mois courant
+            for (let day = 1; day <= daysInMonth; day++) {
+                const thisDate = new Date(calCurrentYear, calCurrentMonth, day);
+                thisDate.setHours(0, 0, 0, 0);
+                const thisTime = thisDate.getTime();
+
+                const isStart = calRangeStart && (
+                    calRangeStart.getFullYear() === calCurrentYear &&
+                    calRangeStart.getMonth() === calCurrentMonth &&
+                    calRangeStart.getDate() === day
+                );
+
+                const isEnd = calRangeEnd && (
+                    calRangeEnd.getFullYear() === calCurrentYear &&
+                    calRangeEnd.getMonth() === calCurrentMonth &&
+                    calRangeEnd.getDate() === day
+                );
+
+                const isInRange = calRangeStart && calRangeEnd && (
+                    thisTime > calRangeStart.getTime() && thisTime < calRangeEnd.getTime()
+                );
+
+                const isToday = isTodayYearMonth && (day === todayDate);
+
+                let cellClass = "h-8 flex items-center justify-center text-xs cursor-pointer transition select-none ";
+                if (isStart && isEnd) {
+                    cellClass += "bg-[#168078] text-white font-black rounded-lg shadow-xs";
+                } else if (isStart) {
+                    cellClass += "bg-[#168078] text-white font-black rounded-l-lg shadow-xs";
+                } else if (isEnd) {
+                    cellClass += "bg-[#168078] text-white font-black rounded-r-lg shadow-xs";
+                } else if (isInRange) {
+                    cellClass += "bg-[#e6f7f5] text-[#142b27] font-bold rounded-none";
+                } else {
+                    cellClass += "hover:bg-slate-200 text-slate-700 font-semibold rounded-lg";
+                    if (isToday) {
+                        cellClass += " ring-1.5 ring-[#168078] font-black text-[#168078]";
+                    }
+                }
+
+                html += `<button type="button" onclick="cliquerJourCalendrier(${calCurrentYear}, ${calCurrentMonth}, ${day})" class="${cellClass}">${day}</button>`;
+            }
+
+            // Compléter les cellules restantes pour avoir des rangées complètes
+            const totalCells = startOffset + daysInMonth;
+            const nextCellsNeeded = (totalCells <= 35 ? 35 : 42) - totalCells;
+            for (let day = 1; day <= nextCellsNeeded; day++) {
+                html += `<div class="h-8 flex items-center justify-center text-xs font-semibold text-slate-300 rounded-lg select-none">${day}</div>`;
+            }
+
+            grilleEl.innerHTML = html;
+            actualiserResumeSelection();
+        }
+
+        function cliquerJourCalendrier(year, month, day) {
+            const clicked = new Date(year, month, day);
+            clicked.setHours(0, 0, 0, 0);
+
+            if (!calRangeStart || (calRangeStart && calRangeEnd)) {
+                calRangeStart = clicked;
+                calRangeEnd = null;
+            } else {
+                if (clicked.getTime() < calRangeStart.getTime()) {
+                    calRangeEnd = calRangeStart;
+                    calRangeStart = clicked;
+                } else {
+                    calRangeEnd = clicked;
+                }
+            }
+
+            // Réinitialiser les boutons de presets
+            document.querySelectorAll('.btn-date-preset').forEach(b => {
+                b.className = 'btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer';
+            });
+
+            renderCustomCalendar();
+        }
+
+        function actualiserResumeSelection() {
+            const resumeEl = document.getElementById('calResumeSelection');
+            if (!resumeEl) return;
+
+            if (!calRangeStart && !calRangeEnd) {
+                resumeEl.textContent = 'Toutes les dates';
+                resumeEl.className = 'text-xs font-black text-slate-500 truncate block';
+            } else if (calRangeStart && !calRangeEnd) {
+                const d1 = calRangeStart.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
+                resumeEl.textContent = `Dès le ${d1} (cliquer fin)`;
+                resumeEl.className = 'text-xs font-black text-[#168078] truncate block';
+            } else if (calRangeStart && calRangeEnd) {
+                const d1 = calRangeStart.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' });
+                const d2 = calRangeEnd.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
+                if (calRangeStart.getTime() === calRangeEnd.getTime()) {
+                    resumeEl.textContent = `${calRangeStart.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })}`;
+                } else {
+                    resumeEl.textContent = `${d1} → ${d2}`;
+                }
+                resumeEl.className = 'text-xs font-black text-[#142b27] truncate block';
+            }
+        }
+
+        function appliquerCalendrierFintech() {
+            if (!calRangeStart && !calRangeEnd) {
                 appliquerPresetDate('all');
                 return;
             }
 
-            filterDateDebut = debutVal ? new Date(debutVal) : null;
-            filterDateFin = finVal ? new Date(finVal) : null;
+            filterDateDebut = calRangeStart ? new Date(calRangeStart) : null;
+            filterDateFin = calRangeEnd ? new Date(calRangeEnd) : (filterDateDebut ? new Date(filterDateDebut) : null);
             currentPresetDate = 'custom';
 
             const btnLabel = document.getElementById('dateFilterButtonLabel');
@@ -3657,23 +3725,96 @@
             if (filterDateDebut && filterDateFin) {
                 const d1 = filterDateDebut.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
                 const d2 = filterDateFin.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
-                if (btnLabel) btnLabel.textContent = `${d1} → ${d2}`;
+                if (btnLabel) {
+                    btnLabel.textContent = (filterDateDebut.getTime() === filterDateFin.getTime()) ? d1 : `${d1} → ${d2}`;
+                }
             } else if (filterDateDebut) {
                 const d1 = filterDateDebut.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
                 if (btnLabel) btnLabel.textContent = `Dès le ${d1}`;
-            } else if (filterDateFin) {
-                const d2 = filterDateFin.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
-                if (btnLabel) btnLabel.textContent = `Jusqu'au ${d2}`;
             }
 
             if (btnEl) {
-                btnEl.className = 'px-3.5 py-2 rounded-xl bg-[#e6f7f5] text-[#142b27] text-xs font-extrabold transition flex items-center gap-2 cursor-pointer shadow-xs border border-[#7bc8bf]';
+                btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#e6f7f5] text-[#142b27] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#7bc8bf]';
+            }
+
+            fermerDateFilterMenu();
+            ecrituresCurrentPage = 1;
+            rendreJournal();
+        }
+
+        function appliquerPresetDate(preset) {
+            currentPresetDate = preset;
+            const now = new Date();
+            const btnLabel = document.getElementById('dateFilterButtonLabel');
+            const btnEl = document.getElementById('btnDateFilter');
+
+            if (preset === 'all') {
+                filterDateDebut = null;
+                filterDateFin = null;
+                calRangeStart = null;
+                calRangeEnd = null;
+                if (btnLabel) btnLabel.textContent = 'Période : Toutes';
+                if (btnEl) {
+                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-800 text-xs font-bold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-slate-200 hover:border-slate-300';
+                }
+            } else if (preset === 'today') {
+                filterDateDebut = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                filterDateFin = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                calRangeStart = new Date(filterDateDebut);
+                calRangeEnd = new Date(filterDateFin);
+                calCurrentYear = now.getFullYear();
+                calCurrentMonth = now.getMonth();
+                if (btnLabel) btnLabel.textContent = "Aujourd'hui";
+                if (btnEl) {
+                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#e6f7f5] text-[#142b27] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#7bc8bf]';
+                }
+            } else if (preset === '7days') {
+                const d = new Date(now);
+                d.setDate(now.getDate() - 7);
+                filterDateDebut = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+                filterDateFin = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                calRangeStart = new Date(filterDateDebut);
+                calRangeEnd = new Date(filterDateFin);
+                calCurrentYear = now.getFullYear();
+                calCurrentMonth = now.getMonth();
+                if (btnLabel) btnLabel.textContent = '7 derniers jours';
+                if (btnEl) {
+                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#e6f7f5] text-[#142b27] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#7bc8bf]';
+                }
+            } else if (preset === 'this_month') {
+                filterDateDebut = new Date(now.getFullYear(), now.getMonth(), 1);
+                filterDateFin = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+                calRangeStart = new Date(filterDateDebut);
+                calRangeEnd = new Date(filterDateFin);
+                calCurrentYear = now.getFullYear();
+                calCurrentMonth = now.getMonth();
+                const moisNom = now.toLocaleDateString('fr-FR', { month: 'short' });
+                if (btnLabel) btnLabel.textContent = `Ce mois (${moisNom})`;
+                if (btnEl) {
+                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#e6f7f5] text-[#142b27] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#7bc8bf]';
+                }
+            } else if (preset === 'last_month') {
+                filterDateDebut = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+                filterDateFin = new Date(now.getFullYear(), now.getMonth(), 0);
+                calRangeStart = new Date(filterDateDebut);
+                calRangeEnd = new Date(filterDateFin);
+                calCurrentYear = filterDateDebut.getFullYear();
+                calCurrentMonth = filterDateDebut.getMonth();
+                if (btnLabel) btnLabel.textContent = 'Mois dernier';
+                if (btnEl) {
+                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#e6f7f5] text-[#142b27] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#7bc8bf]';
+                }
             }
 
             document.querySelectorAll('.btn-date-preset').forEach(b => {
-                b.className = 'btn-date-preset text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-700 transition cursor-pointer';
+                if (b.getAttribute('data-preset') === preset) {
+                    b.className = 'btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#a0d9d2] text-[#142b27] border border-[#7bc8bf] transition cursor-pointer';
+                } else {
+                    b.className = 'btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer';
+                }
             });
 
+            renderCustomCalendar();
             fermerDateFilterMenu();
             ecrituresCurrentPage = 1;
             rendreJournal();
