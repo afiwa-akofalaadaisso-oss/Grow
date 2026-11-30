@@ -361,7 +361,17 @@ def parse_operator_sms_local(sms_text: str) -> Optional[Dict[str, Any]]:
         type_flux = "ENTREE"
 
     # 2. Montant de l'opération
-    m_match = re.search(r'(?:reçu|recu|recevoir|transfert de|paiement de|retrait de|dépôt de|depot de|envoyé|envoye|envoi(?: de)?|transféré|transfere|montant:?)\s*(\d[\d\s\.,]{1,12})\s*(?:f|fcfa|frs|cfa)?', lower)
+    # 2.a Priorité absolue : Montant formel suivi d'une devise (F, FCFA, Frs, CFA)
+    m_match = re.search(
+        r'(?:reçu|recu|recevoir|transfert de|paiement de|retrait de|dépôt de|depot de|envoyé|envoye|envoi(?: de)?|transféré|transfere|montant:?)\s*(?:de\s+)?(\d[\d\s\.,]{0,9}\d|\d)\s*(?:f\b|fcfa\b|frs\b|cfa\b)',
+        lower
+    )
+    if not m_match:
+        # 2.b Fallback sans devise explicite
+        m_match = re.search(
+            r'(?:reçu|recu|recevoir|transfert de|paiement de|retrait de|dépôt de|depot de|envoyé|envoye|envoi(?: de)?|transféré|transfere|montant:?)\s*(?:de\s+)?(\d[\d\s\.,]{1,10})\b',
+            lower
+        )
     if m_match:
         raw_m = m_match.group(1).strip()
         raw_m = re.sub(r'[\.,]00(?:\b|$)', '', raw_m)
