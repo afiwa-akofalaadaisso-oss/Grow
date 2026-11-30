@@ -6392,8 +6392,12 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             msg_pas_ninea = (
                 "👍 *C'est bien noté, pas d'inquiétude : ce n'est absolument pas un blocage pour démarrer !*\n"
                 "Vos comptes et l'enregistrement de vos opérations démarrent dès aujourd'hui.\n\n"
-                "💡 *Conseil de formalisation :*\n"
-                "Pour certifier vos bilans et ouvrir un compte marchand pro, vous pourrez faire votre formalisation (**RCCM + NINEA à l'APIX ou au Greffe en 24h à 48h : 15 000 F en nom propre ou 25 000 F avec nom commercial**). Growth est là pour répondre à toutes vos questions le moment venu !\n\n"
+                "💡 *Conseil stratégique pour faire décoller votre business :*\n"
+                "Faire votre formalisation (**RCCM + NINEA à l'APIX ou au Greffe en 24h à 48h : 15 000 F en nom propre ou 25 000 F avec nom commercial**) est le meilleur levier pour votre croissance :\n"
+                "• 🏦 **Éligibilité Banques & Cabinets :** Vous devenez une vraie entreprise officielle reconnue, crédible et éligible aux financements, prêts bancaires d'équipement et subventions (DER/FJ, 3FPT).\n"
+                "• 🚀 **Plafonds débloqués & Webhook auto :** Vous activez un compte marchand pro Wave/OM sans plafond de solde personnel, et Growth capte tout automatiquement en temps réel.\n"
+                "• 🛡️ **Protection juridique :** Votre nom d'entreprise est protégé légalement contre toute copie.\n"
+                "Growth est là pour répondre à toutes vos questions le moment venu !\n\n"
                 "🤝 *Supervision Comptable & Conformité Banques / DGID :*\n"
                 "Travaillez-vous déjà avec un cabinet comptable partenaire ou agréé pour superviser vos comptes ?"
             )

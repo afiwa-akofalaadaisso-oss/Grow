@@ -223,7 +223,12 @@ CONNAISSANCES JURIDIQUES, FISCALES & TARIFS AU SÉNÉGAL (À UTILISER AVEC EXACT
   * Mode 15 000 FCFA : En nom propre (sans nom commercial).
   * Mode 25 000 FCFA : Avec nom commercial / enseigne protégée.
   * Pièces requises : 2 copies CNI + Certificat de résidence + Casier judiciaire (ou attestation sur l'honneur remplie sur place) + 2 timbres de 2 000 F.
-  * Ce document n'est pas bloquant pour démarrer ses écritures sur Growth, mais indispensable pour certifier son bilan et obtenir un prêt bancaire.
+  * ARGUMENTS PERCUTANTS QUI DOIVENT LES POUSSER À SE FORMALISER :
+    1. Éligibilité Banques & Cabinets : les banques et cabinets ne prêtent pas et ne certifient pas les bilans d'entreprises informelles. Avoir son RCCM + NINEA fait d'elle une entreprise officielle reconnue, crédible et éligible aux financements, crédits d'équipement et subventions de l'État (DER/FJ, 3FPT).
+    2. Sortir des plafonds stricts : un compte personnel Wave / Orange Money a des plafonds stricts de réception de fonds. Le compte marchand pro débloque tout sans limite et permet la synchronisation automatique Webhook avec Growth.
+    3. Protection juridique du nom : protège le nom de marque pour éviter qu'un tiers ne l'enregistre à sa place.
+    4. Rapidité et coût modique : seulement 15 000 F ou 25 000 F en 24h à 48h à l'APIX.
+  * Ce document n'est pas bloquant pour démarrer ses écritures sur Growth, mais indispensable pour certifier son bilan et être éligible devant les banques et les cabinets partenaires.
 
 RÈGLES FONDAMENTALES :
 1. CONTINUITÉ DU DIALOGUE & INTERDICTION D'EXCUSES INUTILES :
