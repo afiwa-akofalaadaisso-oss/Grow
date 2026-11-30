@@ -6058,84 +6058,116 @@ def regrouper_incomprehensions_releve(transactions: list) -> tuple[list, list]:
 
 async def extraire_donnees_releve_robuste(media_bytes: bytes, mime_type: str) -> dict:
     """
-    Extraction hyper robuste de relevés PDF ou captures d'écran :
-    - Utilise pypdf pour les PDF textuels + Gemini multimodal pour vision scannée
-    - Extrait le solde disponible (Compte 521)
+    Vérification stricte et extraction hyper robuste de relevés de compte et captures Wave/OM/Banque :
+    - Détermine formellement si le document est un vrai relevé ou une capture d'écran de l'application
+    - Rejette formellement les reçus unitaires, factures isolées, photos d'objets ou documents sans rapport
+    - Extrait le solde disponible officiel
     - Extrait la liste des transactions
     """
     solde = 0
     transactions = []
+    est_valide = False
+    motif_rejet = None
+    type_doc = "INCONNU"
 
-    # 1. Traitement si PDF
-    if "pdf" in (mime_type or "").lower():
-        pdf_text = ""
-        try:
-            import io
-            import pypdf
-            reader = pypdf.PdfReader(io.BytesIO(media_bytes))
-            for page in reader.pages:
-                txt = page.extract_text()
-                if txt:
-                    pdf_text += txt + "\n"
-        except Exception as e_pdf:
-            print(f"Info extraction pypdf: {e_pdf}")
+    prompt_verification = """Tu es l'expert vérificateur comptable de Growth au Sénégal (SYSCOHADA).
+Ta mission est d'examiner ce document avec la plus grande rigueur technique et financière.
 
-        # Envoi à Gemini pour structuration
-        try:
-            from google import genai
-            from google.genai import types
-            gem_key = os.getenv("GEMINI_API_KEY")
-            if gem_key:
-                client = genai.Client(api_key=gem_key)
-                prompt_pdf = """
-Tu es l'expert comptable SYSCOHADA pour l'analyse de relevés bancaires, Wave Business et Orange Business.
-Extrais les informations suivantes sous forme de JSON strict :
+DÉTERMINATION STRICTE DE VALIDITÉ :
+Le document DOIT être accepté (est_releve_valide = true) UNIQUEMENT s'il s'agit :
+1. D'un relevé de compte officiel (Wave Business, Orange Business, Free Money, ou Banque officielle) avec liste/tableau de transactions et en-tête.
+2. D'une capture d'écran de l'application mobile Wave ou Orange Money montrant clairement l'interface de l'application et affichant le SOLDE DISPONIBLE du compte.
+
+REJET OBLIGATOIRE (est_releve_valide = false) SI :
+- C'est un simple reçu de transfert unitaire (ex: "Vous avez envoyé 5000 F à X", reçu d'envoi individuel). Un transfert unique n'est PAS un relevé de compte ni le solde global du compte !
+- C'est une facture isolée, un ticket de caisse de boutique, un devis, une quittance, un contrat ou une pièce d'identité.
+- C'est une photo d'objet, de personne, de magasin, ou un document flou/incompréhensible.
+- Si le document est rejeté, INTERDICTION ABSOLUE d'inventer un solde ou des opérations !
+
+Format JSON STRICT attendu :
 {
-  "solde_fcfa": 0,
+  "est_releve_valide": false,
+  "type_document": "RELEVE_OFFICIEL" ou "CAPTURE_SOLDE_APP" ou "RECU_UNITAIRE_OU_FACTURE" ou "DOCUMENT_INVALIDE",
+  "operateur": "WAVE" ou "ORANGE_MONEY" ou "BANQUE" ou "INCONNU",
+  "motif_rejet": "explication concise si rejeté, sinon null",
+  "solde_officiel_fcfa": null,
+  "a_tableau_transactions": false,
   "transactions": [
     {
       "date": "JJ/MM/AAAA",
       "libelle": "description exacte",
-      "type_flux": "ENTREE ou SORTIE",
+      "type_flux": "ENTREE" ou "SORTIE",
       "montant_fcfa": 10000,
       "tiers": "nom et numéro de téléphone si visible",
-      "reference": "référence de transaction"
+      "reference": "référence de transaction si visible"
     }
   ]
 }
 """
+
+    gem_key = os.getenv("GEMINI_API_KEY")
+    if not gem_key:
+        load_dotenv("chat_grow/.env", override=True)
+        gem_key = os.getenv("GEMINI_API_KEY")
+
+    if gem_key:
+        try:
+            from google import genai
+            from google.genai import types
+            client = genai.Client(api_key=gem_key)
+
+            # Si PDF
+            if "pdf" in (mime_type or "").lower():
+                pdf_text = ""
+                try:
+                    import io
+                    import pypdf
+                    reader = pypdf.PdfReader(io.BytesIO(media_bytes))
+                    for page in reader.pages:
+                        txt = page.extract_text()
+                        if txt:
+                            pdf_text += txt + "\n"
+                except Exception as e_pdf:
+                    print(f"Info pypdf: {e_pdf}")
+
                 if pdf_text and len(pdf_text.strip()) > 50:
                     res = client.models.generate_content(
                         model="gemini-3.1-flash-lite",
-                        contents=[prompt_pdf, f"Voici le texte intégral du relevé :\n{pdf_text[:12000]}"]
+                        contents=[prompt_verification, f"Voici le texte extrait du document PDF :\n{pdf_text[:15000]}"]
                     )
                 else:
                     part = types.Part.from_bytes(data=media_bytes, mime_type="application/pdf")
                     res = client.models.generate_content(
                         model="gemini-3.1-flash-lite",
-                        contents=[part, prompt_pdf]
+                        contents=[part, prompt_verification]
                     )
-                raw = res.text.strip()
-                m = re.search(r'\{.*\}', raw, re.DOTALL)
-                if m:
-                    rj = json.loads(m.group(0))
-                    solde = int(rj.get("solde_fcfa") or 0)
-                    transactions = rj.get("transactions") or []
-        except Exception as e_gem:
-            print(f"Info Gemini PDF: {e_gem}")
+            # Si Image
+            else:
+                part = types.Part.from_bytes(data=media_bytes, mime_type=mime_type or "image/jpeg")
+                res = client.models.generate_content(
+                    model="gemini-3.1-flash-lite",
+                    contents=[part, prompt_verification]
+                )
 
-    # 2. Traitement si Image (Capture d'écran de solde ou relevé)
-    else:
-        try:
-            res_vis = await analyser_image_multimodale_gemini(media_bytes, mime_type)
-            solde = int(res_vis.get("solde_affiche_fcfa") or res_vis.get("montant_fcfa") or 0)
-            transactions = res_vis.get("transactions_list") or []
-        except Exception as e_img:
-            print(f"Info Image Vision: {e_img}")
+            raw = res.text.strip()
+            m = re.search(r'\{.*\}', raw, re.DOTALL)
+            if m:
+                rj = json.loads(m.group(0))
+                est_valide = bool(rj.get("est_releve_valide"))
+                motif_rejet = rj.get("motif_rejet")
+                type_doc = rj.get("type_document") or "INCONNU"
+                if rj.get("solde_officiel_fcfa") is not None:
+                    solde = int(rj.get("solde_officiel_fcfa") or 0)
+                transactions = rj.get("transactions") or []
+        except Exception as e_gem:
+            print(f"Info Gemini verification relevé : {e_gem}")
 
     claires, questions_groupees = regrouper_incomprehensions_releve(transactions)
 
     return {
+        "est_releve_valide": est_valide,
+        "motif_rejet": motif_rejet,
+        "type_document": type_doc,
         "solde_fcfa": solde,
         "transactions": transactions,
         "claires": claires,
@@ -6594,8 +6626,23 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             media_type, media_id = media_tuple[0], media_tuple[1]
             media_bytes, m_mime = await download_meta_media(media_id)
             if media_bytes:
-                # Analyse robuste
+                # Analyse et vérification stricte
                 analyse = await extraire_donnees_releve_robuste(media_bytes, m_mime)
+
+                # 1. CONTRÔLE DE VALIDITÉ DU RELEVÉ OU DE LA CAPTURE
+                if not analyse.get("est_releve_valide"):
+                    motif = analyse.get("motif_rejet") or "Le document envoyé ne correspond pas à un relevé de compte officiel ni à une capture d'écran du solde de l'application Wave ou Orange Money."
+                    # Sécurité absolue : on reste à l'Étape 4 et on N'INVENTE AUCUNE trésorerie !
+                    return (
+                        "❌ *Document non reconnu comme un relevé Wave ou Orange Money.*\\n\\n"
+                        f"ℹ️ *Précision :* {motif}\\n\\n"
+                        "👉 *Pour sceller votre trésorerie et reconstituer votre historique sans fausses écritures :*\\n"
+                        "• 📄 **Si vous utilisez un compte pro (Wave/Orange Business) :** Envoyez votre **relevé de compte officiel (PDF ou export)** avec vos opérations.\\n"
+                        "• 📱 **Si vous utilisez vos comptes personnels :** Envoyez une **capture d'écran de l'application Wave ou Orange Money** montrant clairement votre solde disponible.\\n\\n"
+                        "*(💡 Si vous démarrez à zéro ou sans historique, répondez simplement « Zéro » pour continuer)*."
+                    )
+
+                # 2. DOCUMENT VALIDE CONFIRMÉ
                 solde = analyse.get("solde_fcfa", 0)
                 txs = analyse.get("transactions", [])
                 total_ops = len(txs)
@@ -6618,17 +6665,17 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                         {"id": "clarif_releve_skip", "title": "Passer / Plus tard"}
                     ]
                     msg_bilan = (
-                        "📋 *Analyse de votre relevé terminée avec succès !*\n\n"
-                        f"• 📈 **Total des opérations détectées :** {total_ops}\n"
-                        f"• ✅ **Opérations certifiées d'office :** {len(claires)}\n"
-                        f"• ❓ **Points à préciser ensemble :** {len(questions_groupees)} question(s) groupée(s)\n"
-                        f"• 💰 **Solde disponible extrait :** {solde:,.0f} FCFA\n\n"
+                        "📋 *Analyse de votre relevé terminée avec succès !*\\n\\n"
+                        f"• 📈 **Total des opérations détectées :** {total_ops}\\n"
+                        f"• ✅ **Opérations certifiées d'office :** {len(claires)}\\n"
+                        f"• ❓ **Points à préciser ensemble :** {len(questions_groupees)} question(s) groupée(s)\\n"
+                        f"• 💰 **Solde disponible extrait :** {solde:,.0f} FCFA\\n\\n"
                         "👉 *Êtes-vous prêt(e) à répondre rapidement à ces questions pour finaliser votre journal ?*"
                     )
                     asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_bilan, buttons_clarif))
                     return ""
 
-                # Si seulement une capture de solde (sans liste d'opérations)
+                # Si capture de solde (sans liste d'opérations mais valide)
                 if solde > 0:
                     update_onboarding_state(sender_phone, "etape", "PHASE_5_CHOIX_SMARTPHONE")
                     buttons_phone = [
@@ -6636,8 +6683,8 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                         {"id": "phone_iphone", "title": "🍏 iPhone"}
                     ]
                     msg_solde_ok = (
-                        f"✅ *Trésorerie de départ scellée avec succès !*\n\n"
-                        f"💰 Votre solde initial a été fixé à **{solde:,.0f} FCFA** sur votre Compte 521.\n\n"
+                        f"✅ *Capture de solde Wave / Orange Money validée !*\\n\\n"
+                        f"💰 Votre trésorerie de départ est calée à **{solde:,.0f} FCFA** sur votre Compte 521.\\n\\n"
                         "👉 *Quel type de téléphone utilisez-vous pour votre activité ?*"
                     )
                     asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_solde_ok, buttons_phone))
