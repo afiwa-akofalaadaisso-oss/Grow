@@ -3452,27 +3452,33 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
     activite_pme = matched_ent.get("secteur_activite") or matched_ent.get("activite") or "Commerce Général"
     adresse_pme = matched_ent.get("adresse") or "Dakar, Sénégal"
 
-    return {
-        "status": "success",
-        "pme": {
-            "id": ent_id,
-            "nom": nom_pme,
-            "telephone": tel_pme,
-            "ninea": ninea_pme,
-            "rccm": rccm_pme,
-            "regime": regime_pme,
-            "activite": activite_pme,
-            "adresse": adresse_pme,
-            "ca_brut": total_ventes,
-            "depenses_brut": total_depenses,
-            "tresorerie_brut": tresorerie_finale,
-            "ca": f"{int(total_ventes):,} FCFA".replace(",", " "),
-            "depenses": f"{int(total_depenses):,} FCFA".replace(",", " "),
-            "tresoFinale": f"{int(tresorerie_finale):,} FCFA".replace(",", " "),
-            "ecrituresCount": len(formatted_ecritures),
-            "ecritures": formatted_ecritures
+    return JSONResponse(
+        content={
+            "status": "success",
+            "pme": {
+                "id": ent_id,
+                "nom": nom_pme,
+                "telephone": tel_pme,
+                "ninea": ninea_pme,
+                "rccm": rccm_pme,
+                "regime": regime_pme,
+                "activite": activite_pme,
+                "adresse": adresse_pme,
+                "ca_brut": total_ventes,
+                "depenses_brut": total_depenses,
+                "tresorerie_brut": tresorerie_finale,
+                "ca": f"{int(total_ventes):,} FCFA".replace(",", " "),
+                "depenses": f"{int(total_depenses):,} FCFA".replace(",", " "),
+                "tresoFinale": f"{int(tresorerie_finale):,} FCFA".replace(",", " "),
+                "ecrituresCount": len(formatted_ecritures),
+                "ecritures": formatted_ecritures
+            }
+        },
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+            "Pragma": "no-cache"
         }
-    }
+    )
 
 
 VALID_CREATOR_KEYS = {

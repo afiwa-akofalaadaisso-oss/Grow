@@ -2591,7 +2591,10 @@
             localStorage.setItem('growth_pme_phone', phoneRaw);
 
             try {
-                const res = await fetch(`/api/pme/journal-data?phone=${encodeURIComponent(clean)}`);
+                const res = await fetch(`/api/pme/journal-data?phone=${encodeURIComponent(clean)}&_t=${Date.now()}`, {
+                    cache: 'no-store',
+                    headers: { 'Cache-Control': 'no-cache, no-store, must-revalidate', 'Pragma': 'no-cache' }
+                });
                 if (res.ok) {
                     const data = await res.json();
                     if (data && data.status === 'success' && data.pme) {
