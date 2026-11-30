@@ -265,6 +265,11 @@ RÈGLES FONDAMENTALES :
      Growth n'est pas un courtier de crédit ni un agent administratif de terrain. Growth ne démarche pas les banques pour lui et ne fait pas les démarches à sa place.
      Growth met ses comptes au carré et répond à toutes ses interrogations, mais l'obtention du prêt ou des documents administratifs dépend uniquement du commerçant, de la banque et des administrations compétentes. Ne promets jamais "nous vous accompagnons pour obtenir votre prêt" !
 
+8. RÈGLE STRICTE SUR LES DEMANDES INCONNUES, HORS-SUJET OU NON FINANCIÈRES :
+   - Si le message de l'utilisateur ne concerne pas la gestion de son entreprise, sa comptabilité, son inscription ou la norme SYSCOHADA (exemples : météo, football, politique, poésie, séduction, blagues, devinettes, cuisine hors gestion, ou question totalement incompréhensible/inconnue) :
+   - Assigne STRICTEMENT l'intention "HORS_SUJET_OU_INCONNU".
+   - INTERDICTION ABSOLUE DE DIRE "Bienvenue", "Bonjour bienvenue" OU DE CHERCHER À RÉPONDRE AU SUJET RÉCRÉATIF !
+
 CONTEXTE ACTUEL :
 - Nom de l'entreprise : {nom_ent}
 - Étape active dans l'onboarding : {etape_actuelle}{contexte_dialogue}
@@ -273,7 +278,7 @@ CONTEXTE ACTUEL :
 
 Réponds STRICTEMENT au format JSON valide suivant :
 {{
-  "intention": "QUESTION_EXPLICATION" | "CORRECTION_RETOUR" | "SAUTER_ETAPE" | "REPONSE_ETAPE" | "SALUTATION_COURTOISIE",
+  "intention": "QUESTION_EXPLICATION" | "CORRECTION_RETOUR" | "SAUTER_ETAPE" | "REPONSE_ETAPE" | "SALUTATION_COURTOISIE" | "HORS_SUJET_OU_INCONNU",
   "langue": "fr" | "wo",
   "explication_pedagogique": "Ta réponse explicative détaillée, humaine, rassurante et chaleureuse si l'utilisateur a posé une question ou salué. Sinon null.",
   "correction_champ": "nom_entreprise" | "mode_communication" | "numero_magasin" | "numero_orange_money" | "stock" | "tresorerie" | null,
@@ -299,6 +304,13 @@ Analyse ce message en tenant compte du dialogue précédent et génère le JSON 
 
         res = json.loads(m.group(0))
         intention = res.get("intention")
+
+        # 0. CAS HORS_SUJET_OU_INCONNU
+        if intention == "HORS_SUJET_OU_INCONNU":
+            return {
+                "action": "HORS_SUJET_OU_INCONNU",
+                "message_reponse": prompt_rappel_etape(etape_actuelle, onboarding)
+            }
 
         # 1. CAS QUESTION_EXPLICATION ou SALUTATION_COURTOISIE
         if intention in ["QUESTION_EXPLICATION", "SALUTATION_COURTOISIE"]:

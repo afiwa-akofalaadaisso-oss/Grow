@@ -101,11 +101,11 @@ def build_operators_choice_list() -> tuple:
     return header_text, body_text, button_label, sections, footer_text
 
 
-def build_main_operations_list() -> tuple:
+def build_main_operations_list(body_override: str = None) -> tuple:
     """Construit les sections et lignes du menu interactif déroulant WhatsApp (10 actions clés)."""
     header_text = "MENU PRINCIPAL GROWTH"
-    body_text = (
-        "Bienvenue sur votre copilote comptable certifié SYSCOHADA SMT.\n\n"
+    body_text = body_override or (
+        "Copilote comptable certifié SYSCOHADA SMT.\n\n"
         "Que souhaitez-vous enregistrer ou consulter aujourd'hui ?"
     )
     button_label = "Choisir une action"

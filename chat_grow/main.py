@@ -4180,6 +4180,39 @@ def is_question_hors_cadre_grow(text: str) -> bool:
     return False
 
 
+async def repondre_hors_sujet_ou_inconnu(sender_phone: str, suffixe_etape: str = None) -> str:
+    """
+    Réponse officielle ferme et pédagogique lorsqu'une demande est inconnue ou hors-sujet.
+    ZÉRO message de bienvenue.
+    Explique le rôle de Growth, ce qui est 100% automatisé en numérique et ce qui doit être transmis en vocal/écrit,
+    et déclenche immédiatement l'envoi du Menu Principal interactif WhatsApp.
+    """
+    clean_p = str(sender_phone).replace("+", "").replace(" ", "").strip()
+    try:
+        from chat_grow.whatsapp_features import send_whatsapp_interactive_list, build_main_operations_list
+        h, b, lbl, secs, ftr = build_main_operations_list(body_override="Copilote comptable officiel SYSCOHADA.\n\nQue souhaitez-vous enregistrer ou consulter ?")
+        asyncio.create_task(send_whatsapp_interactive_list(clean_p, h, b, lbl, secs, ftr))
+    except Exception as e_menu:
+        print(f"Info envoi menu interactif hors sujet : {e_menu}")
+
+    msg = (
+        "🚫 *Je ne suis pas fait pour cela !*\n\n"
+        "Je suis *Growth*, votre copilote financier et comptable officiel sous la norme SYSCOHADA, "
+        "dédié exclusivement à la tenue de trésorerie, la comptabilité et la conformité financière de votre entreprise.\n\n"
+        "⚡ *Ce que j'automatise à 100% en numérique :*\n"
+        "• Vos encaissements et dépenses Wave et Orange Money (captés et classés automatiquement dans vos comptes sans saisie manuelle).\n"
+        "• Le calcul en direct de votre solde de trésorerie disponible et la tenue continue de votre journal des écritures.\n\n"
+        "✍️🎙️ *Ce que vous devez me transmettre en note vocale ou par écrit :*\n"
+        "• Vos ventes et dépenses en espèces (caisse tiroir physique).\n"
+        "• Vos crédits accordés aux clients et vos dettes chez les grossistes/fournisseurs.\n"
+        "• Vos photos de factures de charges, reçus de caisse, stocks réels ou équipements.\n\n"
+        "👉 *Choisissez une opération dans le Menu Principal ci-dessous ou dictez-moi directement votre prochaine opération :*"
+    )
+    if suffixe_etape:
+        msg += f"\n\n👉 *Pour continuer la configuration de votre entreprise :*\n{suffixe_etape}"
+    return msg
+
+
 async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple, contact_name: str = None) -> str:
     """Aiguille entre le premier message exclusif de bienvenue, le tunnel d'Onboarding en 5 étapes, la vérification d'abonnement et le fonctionnement normal de l'IA."""
     if user_text:
@@ -5109,9 +5142,9 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             )
 
     # 2. PHASE 5 (À VIE EN CONTINU) :
-    # A. Filtre Hors-Sujet Strict : "Désolé, je n'ai pas été créé pour répondre à cette demande."
+    # A. Filtre Hors-Sujet Strict : réorientation ferme, pédagogique + envoi du Menu Principal
     if user_text and not media_tuple and is_question_hors_cadre_grow(user_text):
-        return "Désolé, je n'ai pas été créé pour répondre à cette demande."
+        return await repondre_hors_sujet_ou_inconnu(sender_phone)
 
     # B. Si l'utilisateur envoie une pièce justificative (PHOTO ou DOCUMENT)
     if media_tuple:
@@ -6368,6 +6401,9 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                     contact_name=contact_name
                 )
                 action = supervision.get("action")
+                if action == "HORS_SUJET_OU_INCONNU":
+                    msg_rappel = supervision.get("message_reponse")
+                    return await repondre_hors_sujet_ou_inconnu(sender_phone, suffixe_etape=msg_rappel)
                 if action == "REPONDRE_ET_REORIENTER":
                     u_chk = (user_text or "").lower()
                     # Sécurité absolue : si la question porte sur les capacités ou les compétences, envoyer le menu principal
@@ -7222,7 +7258,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
     # =========================================================================
     # ÉTAPE 7 : ROUTINE QUOTIDIENNE ACTIVE (PAR DÉFAUT)
     # =========================================================================
-    return "Bienvenue sur Growth ! Dictez votre vente ou dépense par message vocal ou écrit."
+    return await repondre_hors_sujet_ou_inconnu(sender_phone)
 
 
 async def download_meta_media(media_id: str) -> tuple[bytes, str]:
@@ -7796,9 +7832,14 @@ POSTURE PROACTIVE DU BERGER (PRENDRE DES NOUVELLES DE L'ACTIVITÉ POUR LE BILAN 
 - Quand le commerçant te salue, pose une question ou termine un échange, prends des nouvelles avec bienveillance sur un de ces 5 points pour que son bilan soit 100% prêt pour les banques sans stress de fin d'année.
 - Rappelle-lui toujours qu'en renseignant ces flux au fil de l'eau, son bilan bancaire sera 100% propre, sincère et prêt pour les banques.
 
+RÈGLE STRICTE SUR LES DEMANDES INCONNUES, HORS-SUJET OU NON FINANCIÈRES :
+- Si la demande de l'utilisateur ne concerne pas la gestion de son entreprise, sa comptabilité, ses flux de trésorerie (Wave, Orange Money, Caisse espèces), ses dettes, ses stocks ou la norme SYSCOHADA (exemples : météo, football, politique, poésie, séduction, blagues, devinettes, cuisine hors gestion restaurant, ou question totalement incompréhensible/inconnue) :
+  * Définis STRICTEMENT "intention": "HORS_SUJET_OU_INCONNU".
+  * INTERDICTION FORMELLE DE DIRE "Bienvenue", "Bonjour bienvenue" OU D'INVENTER UNE RÉPONSE HORS SUJET.
+
 Retourne STRICTEMENT un objet JSON valide suivant ce format :
 {
-  "intention": "TRANSACTION" | "NOUVELLE_DETTE" | "REMBOURSEMENT_DETTE" | "QUESTION_CLARIFICATION" | "MODIFIER_HEURE_RITUEL" | "DECLARATION_STRUCTURELLE" | "CONSULTATION_DETTES" | "CONSULTATION_INVENTAIRE_JOUR" | "CONSULTATION_AGENCES_PARTENAIRES" | "CONSEIL_GESTION" | "REDACTION_RELANCE" | "CONVERSATION_SIMPLE",
+  "intention": "TRANSACTION" | "NOUVELLE_DETTE" | "REMBOURSEMENT_DETTE" | "QUESTION_CLARIFICATION" | "MODIFIER_HEURE_RITUEL" | "DECLARATION_STRUCTURELLE" | "CONSULTATION_DETTES" | "CONSULTATION_INVENTAIRE_JOUR" | "CONSULTATION_AGENCES_PARTENAIRES" | "CONSEIL_GESTION" | "REDACTION_RELANCE" | "CONVERSATION_SIMPLE" | "HORS_SUJET_OU_INCONNU",
   
   "heure_rituel": "HH:MM:SS" (ou null),
   
@@ -7882,7 +7923,7 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
             print(f"Info erreur Claude : {e_cl}")
 
     if not parsed:
-        return f"Growth a bien noté votre message : '{user_text}'. Merci !"
+        return await repondre_hors_sujet_ou_inconnu(sender_phone)
 
     try:
 
@@ -7891,6 +7932,10 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
         entreprise_id = entreprise.get("id")
 
         intention = parsed.get("intention")
+
+        # 0. Demande hors-sujet ou inconnue : réorientation directe sans bienvenue + menu principal
+        if intention == "HORS_SUJET_OU_INCONNU":
+            return await repondre_hors_sujet_ou_inconnu(sender_phone)
 
         # 1. Mise à jour de l'heure du rappel quotidien
         if intention == "MODIFIER_HEURE_RITUEL" and parsed.get("heure_rituel") and sp and entreprise_id:
@@ -8123,7 +8168,7 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
 
     except Exception as e:
         print(f"Erreur process_text_with_ai : {e}")
-        return f"Growth a bien noté votre message : '{user_text}'. Merci !"
+        return await repondre_hors_sujet_ou_inconnu(sender_phone)
 
 
 DEFAULT_FEEDBACK_BUTTONS = [
