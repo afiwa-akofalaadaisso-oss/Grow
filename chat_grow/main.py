@@ -2087,26 +2087,48 @@ async def api_sms_gateway(request: Request):
 
         print(f"[RELAIS SMS SUCCÈS] Enregistré : {montant:,.0f} FCFA ({operateur}) pour {clean_phone}")
 
-        # Notification instantanée sur WhatsApp au commerçant
+        # Notification instantanée et qualification intelligente sur WhatsApp
+        from chat_grow.whatsapp_features import (
+            send_whatsapp_interactive_list,
+            build_qualification_depense_list,
+            build_qualification_recette_list
+        )
         base_url = get_public_base_url()
         solde_txt = f"• Nouveau solde {operateur} : {solde_nouveau:,.0f} FCFA\n" if solde_nouveau > 0 else ""
-        type_desc = "Encaissement (Vente)" if type_flux == "ENTREE" else "Décaissement (Dépense)"
+        type_desc = "Encaissement (Recette)" if type_flux == "ENTREE" else "Décaissement (Dépense)"
 
-        msg_notif = (
-            f"ENCAISSEMENT AUTOMATIQUE DÉTECTÉ ({operateur})\n\n"
-            "RÉSUMÉ DE L'ENREGISTREMENT :\n"
-            f"• Source : Relais SMS automatique en arrière-plan\n"
-            f"• Nature : {type_desc}\n"
-            f"• Montant : {montant:,.0f} FCFA\n"
-            f"• Tiers : {tiers_nom}" + (f" ({tiers_phone})" if tiers_phone else "") + "\n"
-            f"• Référence officielle : {ref_externe}\n"
-            f"{solde_txt}"
-            f"• Imputation : Compte SYSCOHADA {compte_syscohada}\n"
-            "• Statut : Enregistré automatiquement sans aucune intervention\n\n"
-            "Votre journal financier est à jour en direct :\n"
-            f"{base_url}/dashboard?phone={clean_phone}"
-        )
-        await send_whatsapp_message(clean_phone, msg_notif)
+        if not regle_connue:
+            # Proposer le menu complet des natures pour que le commerçant choisisse en 1 clic
+            if type_flux == "SORTIE":
+                h, b, lbl, secs, ftr = build_qualification_depense_list(montant, tiers_nom, ref_externe)
+            else:
+                h, b, lbl, secs, ftr = build_qualification_recette_list(montant, tiers_nom, ref_externe)
+            
+            try:
+                await send_whatsapp_interactive_list(clean_phone, h, b, lbl, secs, ftr)
+            except Exception as e_ql:
+                print(f"Info envoi menu qualification : {e_ql}")
+                msg_txt_fallback = (
+                    f"🔔 *{type_desc.upper()} DÉTECTÉ ({operateur})*\n\n"
+                    f"• Montant : *{montant:,.0f} FCFA*\n"
+                    f"• Tiers : *{tiers_nom}*\n"
+                    f"{solde_txt}"
+                    f"• Réf : `{ref_externe}`\n\n"
+                    "👉 *S'agit-il d'un Fournisseur (stock), de la Popote familiale, du Loyer, de Transport ou d'Autre chose ?*\n"
+                    "Répondez directement à ce message pour corriger ou valider la nature en 1 seconde !"
+                )
+                await send_whatsapp_message(clean_phone, msg_txt_fallback)
+        else:
+            msg_notif = (
+                f"✅ *{type_desc.upper()} RECONNU & ENREGISTRÉ ({operateur})*\n\n"
+                f"• Montant : *{montant:,.0f} FCFA*\n"
+                f"• Tiers : *{tiers_nom}*\n"
+                f"• Nature appliquée : *{nature_affiche}* (Règle mémorisée)\n"
+                f"• Imputation : Compte SYSCOHADA {compte_syscohada}\n"
+                f"• Référence : `{ref_externe}`\n\n"
+                f"📊 Journal en direct : {base_url}/dashboard?phone={clean_phone}"
+            )
+            await send_whatsapp_message(clean_phone, msg_notif)
 
         return {
             "status": "success",
@@ -4125,6 +4147,138 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
     # 0.04 DÉCLENCHEURS DES 7 FONCTIONNALITÉS WHATSAPP OFFICIELLES (Meta Cloud API)
     user_txt_lower = (user_text or "").lower().strip()
     clean_p = str(sender_phone).replace("+", "").replace(" ", "").strip()
+
+    # 0.03 GESTION DES QUALIFICATIONS INTERACTIVES DES FLUX (SYSCOHADA & MEMOIRE TIERS)
+    st_flow = get_onboarding_state(clean_p) or {}
+    sp_db = get_supabase()
+
+    # Cas A : Traitement du clic de qualification sur la liste interactive (qualif_...)
+    if user_text and user_text.startswith("qualif_"):
+        parts = user_text.split("_")
+        code_cpt = parts[1] if len(parts) > 1 else "601"
+        ref_tx = "_".join(parts[2:]) if len(parts) > 2 else ""
+
+        if code_cpt in ["autre", "autrein"]:
+            update_onboarding_state(clean_p, "en_attente_autre_nature_ref", ref_tx)
+            return (
+                "✍️ *Nature personnalisée :*\n\n"
+                "Écrivez ou dictez-moi directement en quelques mots la nature de cette opération "
+                "(ex: « Achat peinture », « Réparation frigo », « Commission apporteur ») :"
+            )
+
+        MAP_QUALIF_LABELS = {
+            "601": ("601", "Achat de marchandises / Stock", True),
+            "104": ("104", "Popote / Dépense personnelle", False),
+            "61":  ("61",  "Transport & Carburant", True),
+            "622": ("622", "Loyer du local commercial", True),
+            "605": ("605", "Électricité & Eau", True),
+            "66":  ("66",  "Salaires & Journaliers", True),
+            "401": ("401", "Règlement dette fournisseur", True),
+            "624": ("624", "Entretien & Réparations", True),
+            "64":  ("64",  "Taxes & Impôts", True),
+            "585": ("585", "Virement interne / Caisse", True),
+            "701": ("701", "Vente de marchandises", True),
+            "perso": ("104", "Argent personnel / Don famille", False),
+            "411": ("411", "Règlement crédit client", True),
+            "16":  ("16",  "Prêt / Emprunt reçu", True),
+        }
+        cpt_val, nat_val, est_pro = MAP_QUALIF_LABELS.get(code_cpt, ("601", "Dépense courante", True))
+
+        # Mise à jour en base de la transaction
+        tiers_nom_trouve = "Tiers"
+        if sp_db:
+            try:
+                res_tx = None
+                if ref_tx:
+                    res_tx = sp_db.table("transactions").select("*").ilike("libelle", f"%{ref_tx}%").limit(1).execute()
+                if not (res_tx and res_tx.data):
+                    res_tx = sp_db.table("transactions").select("*").order("id", desc=True).limit(1).execute()
+                if res_tx and res_tx.data:
+                    row_tx = res_tx.data[0]
+                    lib_old = row_tx.get("libelle", "")
+                    m_tiers = re.search(r"[-–]\s*([^(]+)", lib_old)
+                    if m_tiers:
+                        tiers_nom_trouve = m_tiers.group(1).strip()
+                    nouveau_lib = f"{nat_val} - {tiers_nom_trouve}"
+                    if ref_tx:
+                        nouveau_lib += f" (Réf: {ref_tx})"
+                    sp_db.table("transactions").update({
+                        "libelle": nouveau_lib,
+                        "compte_syscohada": cpt_val,
+                        "est_professionnel": est_pro
+                    }).eq("id", row_tx["id"]).execute()
+                    invalidate_dashboard_cache()
+            except Exception as e_up:
+                print(f"Info maj qualif tx: {e_up}")
+
+        update_onboarding_state(clean_p, "dernier_tiers_qualifie", tiers_nom_trouve)
+        update_onboarding_state(clean_p, "derniere_nature_qualifiee", {
+            "compte_syscohada": cpt_val,
+            "nature_affiche": nat_val,
+            "est_professionnel": est_pro
+        })
+
+        # Proposition de mémorisation avec boutons interactifs
+        msg_memo = (
+            f"✅ *Opération qualifiée avec succès !*\n\n"
+            f"• Nature : *{nat_val}* (Compte SYSCOHADA {cpt_val})\n"
+            f"• Tiers : *{tiers_nom_trouve}*\n\n"
+            f"👉 Souhaitez-vous que je mémorise cette règle pour *{tiers_nom_trouve}* afin de ne plus vous redemander la prochaine fois ?"
+        )
+        buttons_memo = [
+            {"id": "memo_oui", "title": "Oui, mémoriser 👍"},
+            {"id": "memo_non", "title": "Non, demander à chaque fois"}
+        ]
+        asyncio.create_task(send_whatsapp_interactive_buttons(clean_p, msg_memo, buttons_memo))
+        return ""
+
+    # Cas B : Traitement de la réponse de mémorisation (memo_oui / memo_non)
+    if user_text and any(k in user_txt_lower for k in ["memo_oui", "oui, mémoriser", "memoriser", "mémoriser", "enregistrer cette règle"]):
+        tiers_a_memo = st_flow.get("dernier_tiers_qualifie") or "Ce tiers"
+        regle_info = st_flow.get("derniere_nature_qualifiee") or {"compte_syscohada": "601", "nature_affiche": "Achat de marchandises", "est_professionnel": True}
+        try:
+            ent = get_entreprise_by_phone_resilient(clean_p) or {}
+            onb_d = ent.get("donnees_onboarding") or {}
+            mem_t = onb_d.get("memoire_tiers") or {}
+            mem_t[tiers_a_memo] = regle_info
+            onb_d["memoire_tiers"] = mem_t
+            if sp_db and ent.get("id"):
+                sp_db.table("entreprises").update({"donnees_onboarding": onb_d}).eq("id", ent["id"]).execute()
+        except Exception as e_mem:
+            print(f"Info sauvegarde memoire tiers: {e_mem}")
+
+        return (
+            f"🧠 *C'est mémorisé dans la mémoire de Growth !*\n\n"
+            f"Désormais, chaque fois que vous ferez un transfert avec *{tiers_a_memo}*, "
+            f"Growth appliquera automatiquement *« {regle_info.get('nature_affiche')} »* sans vous déranger !"
+        )
+
+    if user_text and any(k in user_txt_lower for k in ["memo_non", "demander à chaque fois", "pas la peine"]):
+        if st_flow.get("dernier_tiers_qualifie"):
+            update_onboarding_state(clean_p, "dernier_tiers_qualifie", None)
+            return "👌 C'est noté ! Je continuerai de vous demander confirmation à chaque opération."
+
+    # Cas C : Traitement de la saisie personnalisée si l'utilisateur a choisi "Autre"
+    ref_en_attente = st_flow.get("en_attente_autre_nature_ref")
+    if ref_en_attente and user_text and not is_menu_req and not is_competence_req:
+        update_onboarding_state(clean_p, "en_attente_autre_nature_ref", None)
+        texte_autre = user_text.strip().title()
+        if sp_db:
+            try:
+                res_tx = sp_db.table("transactions").select("*").ilike("libelle", f"%{ref_en_attente}%").limit(1).execute()
+                if not (res_tx and res_tx.data):
+                    res_tx = sp_db.table("transactions").select("*").order("id", desc=True).limit(1).execute()
+                if res_tx and res_tx.data:
+                    row_tx = res_tx.data[0]
+                    nouveau_lib = f"Paiement Wave - {texte_autre} (Réf: {ref_en_attente})"
+                    sp_db.table("transactions").update({
+                        "libelle": nouveau_lib,
+                        "compte_syscohada": "658"
+                    }).eq("id", row_tx["id"]).execute()
+                    invalidate_dashboard_cache()
+            except Exception as e_ot:
+                print(f"Info maj autre nature: {e_ot}")
+        return f"✅ Transaction mise à jour avec succès : *« {texte_autre} »* (Compte 658 Charges diverses) !"
 
     # A) COMPÉTENCES DU COPILOTE & MENU DÉROULANT INTERACTIF (Interactive List)
     patterns_competences = [

@@ -864,3 +864,128 @@ async def generer_et_envoyer_infographie_pme(sender_phone: str) -> bool:
     # Envoi pur de l'image haute définition sans aucun commentaire parasite (consigne stricte utilisateur)
     target_img = img_local_path if os.path.exists(img_local_path) else public_img_url
     return await send_whatsapp_image(clean_p, target_img, caption="")
+
+
+def build_qualification_depense_list(montant: float, tiers_nom: str = "Tiers", ref_externe: str = "") -> tuple:
+    """Construit la liste interactive de qualification d'une dépense/décaissement (10 options SYSCOHADA)."""
+    header_text = "NATURE DE LA DÉPENSE"
+    body_text = (
+        f"🔔 Paiement de *{montant:,.0f} FCFA* envoyé à *{tiers_nom}*.\n\n"
+        "Quelle est la nature comptable de cette dépense ? (Cliquez ci-dessous pour choisir ou écrivez directement votre description) :"
+    )
+    button_label = "Choisir la nature"
+    footer_text = f"Réf: {ref_externe} • Growth SYSCOHADA"
+
+    sections = [
+        {
+            "title": "ACTIVITÉ & EXPLOITATION",
+            "rows": [
+                {
+                    "id": f"qualif_601_{ref_externe}",
+                    "title": "Achat marchandises / Stock",
+                    "description": "Paiement fournisseur (Compte 601)"
+                },
+                {
+                    "id": f"qualif_104_{ref_externe}",
+                    "title": "Popote / Dépense perso",
+                    "description": "Maison, famille, retrait privé (Compte 104)"
+                },
+                {
+                    "id": f"qualif_61_{ref_externe}",
+                    "title": "Transport & Carburant",
+                    "description": "Livraison, taxi, carburant (Compte 61)"
+                },
+                {
+                    "id": f"qualif_622_{ref_externe}",
+                    "title": "Loyer du local",
+                    "description": "Bail boutique ou atelier (Compte 622)"
+                },
+                {
+                    "id": f"qualif_605_{ref_externe}",
+                    "title": "Électricité, Eau, Box",
+                    "description": "Senelec, Sen'Eau, internet (Compte 605)"
+                }
+            ]
+        },
+        {
+            "title": "AUTRES CHARGES COURANTES",
+            "rows": [
+                {
+                    "id": f"qualif_66_{ref_externe}",
+                    "title": "Salaires & Journaliers",
+                    "description": "Rémunération du personnel (Compte 66)"
+                },
+                {
+                    "id": f"qualif_401_{ref_externe}",
+                    "title": "Remboursement de dette",
+                    "description": "Paiement dette fournisseur (Compte 401)"
+                },
+                {
+                    "id": f"qualif_624_{ref_externe}",
+                    "title": "Entretien & Réparations",
+                    "description": "Dépannage matériel / local (Compte 624)"
+                },
+                {
+                    "id": f"qualif_64_{ref_externe}",
+                    "title": "Taxes & Impôts",
+                    "description": "DGID, patente, taxes mairie (Compte 64)"
+                },
+                {
+                    "id": f"qualif_autre_{ref_externe}",
+                    "title": "Autre nature",
+                    "description": "Tapez directement votre texte"
+                }
+            ]
+        }
+    ]
+    return header_text, body_text, button_label, sections, footer_text
+
+
+def build_qualification_recette_list(montant: float, tiers_nom: str = "Tiers", ref_externe: str = "") -> tuple:
+    """Construit la liste interactive de qualification d'un encaissement (options SYSCOHADA)."""
+    header_text = "NATURE DE L'ENCAISSEMENT"
+    body_text = (
+        f"🔔 Encaissement de *{montant:,.0f} FCFA* reçu de *{tiers_nom}*.\n\n"
+        "Quelle est la nature comptable de cette recette ? (Cliquez ci-dessous pour choisir ou écrivez directement votre description) :"
+    )
+    button_label = "Choisir la nature"
+    footer_text = f"Réf: {ref_externe} • Growth SYSCOHADA"
+
+    sections = [
+        {
+            "title": "ORIGINE DU FLUX",
+            "rows": [
+                {
+                    "id": f"qualif_701_{ref_externe}",
+                    "title": "Vente de marchandises",
+                    "description": "Chiffre d'affaires client (Compte 701)"
+                },
+                {
+                    "id": f"qualif_perso_{ref_externe}",
+                    "title": "Argent personnel / Famille",
+                    "description": "Virement privé non professionnel"
+                },
+                {
+                    "id": f"qualif_411_{ref_externe}",
+                    "title": "Remboursement de dette",
+                    "description": "Client qui règle son crédit (Compte 411)"
+                },
+                {
+                    "id": f"qualif_585_{ref_externe}",
+                    "title": "Virement interne / Caisse",
+                    "description": "Transfert entre mes comptes (Compte 585)"
+                },
+                {
+                    "id": f"qualif_16_{ref_externe}",
+                    "title": "Prêt / Emprunt / Tontine",
+                    "description": "Fonds reçus à rembourser (Compte 16)"
+                },
+                {
+                    "id": f"qualif_autrein_{ref_externe}",
+                    "title": "Autre nature",
+                    "description": "Tapez directement votre texte"
+                }
+            ]
+        }
+    ]
+    return header_text, body_text, button_label, sections, footer_text
