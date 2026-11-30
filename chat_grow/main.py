@@ -5947,29 +5947,37 @@ def preparer_message_et_videos_etape_4(clean_phone: str, statut_op: str, base_ur
 
 
 def generer_message_felicitations_et_regles(nom_ent: str, smartphone: str = "ANDROID", base_url: str = "") -> str:
-    """Génère le message de clôture d'onboarding, règles du jeu SYSCOHADA et tarif officiel à 3000 FCFA/mois."""
+    """Génère le message de clôture d'onboarding avec mise en avant des 7 jours gratuits, ce qui est déjà automatisé et ce qu'elle doit faire régulièrement."""
     intro_phone = ""
     if smartphone == "IPHONE":
         intro_phone = (
             "🍏 *Note pour votre iPhone :*\n"
-            "Comme l'automatisation en arrière-plan n'est pas encore disponible sur iPhone (système fermé Apple), "
-            "vous pilotez votre entreprise directement ici sur WhatsApp par notes vocales, messages écrits et photos de reçus !\n\n"
+            "Comme le système Apple bloque la lecture des notifications en arrière-plan, "
+            "votre IA Growth gère votre comptabilité directement ici sur WhatsApp par notes vocales, messages écrits et photos de reçus !\n\n"
         )
+
     return (
         f"🎉 *FÉLICITATIONS ! « {nom_ent.upper()} » EST OFFICIELLEMENT ACTIVE SUR GROWTH !* 🚀\n\n"
         f"{intro_phone}"
-        "📋 **Voici les règles du jeu pour une comptabilité 100% conforme et certifiée :**\n\n"
-        "1. 🌐 **Flux numériques (Wave, Orange Money) :**\n"
-        "   Tout ce qui est payé ou reçu en ligne est automatiquement capté et réconcilié dans votre journal.\n\n"
-        "2. 💵 **Flux en espèces (Caisse physique) :**\n"
-        "   Tout ce que vous encaissez ou dépensez en espèces dans votre tiroir : c'est à vous de me le dicter en 1 note vocale ou message texte !\n\n"
-        "3. ❓ **Transactions personnelles ou incertaines :**\n"
-        "   Si une opération personnelle ou au motif ambigu arrive, Growth vous envoie instantanément une liste de 10 natures (Achat stock 601, Popote maison 104, Transport 61, Dette 401, etc.). Répondez rapidement pour que l'opération ne soit pas faussée ou écartée de votre liasse comptable !\n\n"
-        "4. 📸 **Stocks & Matériel (Obligation stricte de preuve) :**\n"
-        "   Pour tout achat d'équipement (machine, frigo, étagère), matériel cassé/avarié, ou entrée/sortie de stock : **prenez obligatoirement une photo réelle** (du stock ou de la facture/reçu) et envoyez-la ici pour sceller la valeur dans vos actifs comptables !\n\n"
-        "🎁 **Vous bénéficiez de 7 jours d'essai 100% GRATUIT** sur toutes les fonctionnalités (Bilan officiel, Journal certifié, et tous les outils PME).\n\n"
-        "💰 Après vos 7 jours d'essai, l'abonnement est de seulement **3 000 FCFA / mois** (100 F par jour), accessible à toutes les entreprises !\n\n"
-        "👉 *Tapez « Menu » à tout moment pour découvrir vos outils, ou dictez-moi dès maintenant votre première vente ou dépense !*"
+        "🎁 **VOS 7 JOURS D'ESSAI 100% GRATUITS SONT ACTIVÉS !**\n"
+        "Vous profitez de toutes les fonctionnalités sans aucune restriction (Bilan officiel, Journal certifié SYSCOHADA, et tous les outils PME).\n"
+        "Après vos 7 jours d'essai, l'abonnement officiel est de seulement **3 000 FCFA / mois** (soit 100 F par jour seulement) pour garder votre copilote actif 24h/24 !\n\n"
+        "────────────────────────────\n"
+        "⚡ **CE QUI EST DÉJÀ AUTOMATISÉ (Sans lever le petit doigt) :**\n"
+        "• 📱 **Paiements & Encaissements Wave / Orange Money :** Dès qu'un client vous paie ou que vous effectuez un virement, notre IA Growth capte et classe automatiquement l'opération dans vos comptes.\n"
+        "• 📊 **Calcul de votre Trésorerie en temps réel :** Votre solde disponible est recalculé en direct à chaque minute sur votre Compte 521.\n"
+        "• 📋 **Tenue du Journal Général SYSCOHADA :** Toutes vos écritures sont numérotées, équilibrées (Débit/Crédit) et prêtes pour votre comptable ou votre banquier.\n\n"
+        "────────────────────────────\n"
+        "✍️ **CE QUE VOUS DEVEZ FAIRE RÉGULIÈREMENT AU QUOTIDIEN :**\n"
+        "1. 💵 **Vos espèces (Caisse tiroir physique) :**\n"
+        "   Pour chaque vente ou dépense en espèces, dictez-la simplement par une courte note vocale ou écrivez-la (ex: « Vente cash 15 000 F » ou « Dépense taxi 2 000 F en espèces »).\n\n"
+        "2. ❓ **Répondre rapidement aux questions de qualification :**\n"
+        "   Si un transfert entrant ou sortant a une nature incertaine, Growth vous pose une question rapide en 1 clic (Vente, Dépense personnelle 104, Achat stock 601, etc.). Répondez vite pour garder votre comptabilité propre !\n\n"
+        "3. 📸 **Photos réelles des matériels & stocks :**\n"
+        "   Pour tout achat d'équipement (machine, frigo, étagère) ou grosse rentrée de stock, envoyez simplement une photo réelle pour lui donner sa valeur probatoire auprès du fisc et des banques.\n\n"
+        "4. 🌙 **Clôture du soir (20h00) :**\n"
+        "   Chaque soir à 20h00, Growth vous envoie la synthèse de votre journée pour faire le point et valider votre caisse en toute tranquillité.\n\n"
+        "👉 *Je viens de vous envoyer ci-dessous votre Menu Principal : choisissez une action ou dictez-moi directement votre première opération en note vocale !*"
     )
 
 
