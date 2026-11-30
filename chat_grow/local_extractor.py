@@ -285,11 +285,11 @@ def parse_operator_sms_local(sms_text: str) -> Optional[Dict[str, Any]]:
     lower = clean.lower()
 
     # Détection Wave
-    is_wave = "wave" in lower or "wv-" in lower or "réf:" in lower and "f" in lower
+    is_wave = "wave" in lower or "wv-" in lower or "w-" in lower or bool(re.search(r'\bw-[a-z0-9]+', lower))
     # Détection Orange Money
-    is_om = "orange money" in lower or "om" in lower or re.search(r'\b(?:ci|mp)\d{6,}', lower)
+    is_om = "orange money" in lower or "orangemoney" in lower or "om" in lower or bool(re.search(r'\b(?:ci|mp)\d{6,}', lower))
     # Détection Free Money
-    is_free = "free money" in lower
+    is_free = "free money" in lower or "freemoney" in lower
 
     if not (is_wave or is_om or is_free or "reçu" in lower or "recu" in lower or "transfert" in lower or "paiement" in lower):
         return None
@@ -310,17 +310,25 @@ def parse_operator_sms_local(sms_text: str) -> Optional[Dict[str, Any]]:
         type_flux = "SORTIE"
 
     # 2. Montant de l'opération
-    m_match = re.search(r'(?:reçu|recu|transfert de|paiement de|retrait de|montant:?)\s*(\d[\d\s\.]{2,10})\s*(?:f|fcfa|frs|cfa)?', lower)
+    m_match = re.search(r'(?:reçu|recu|transfert de|paiement de|retrait de|montant:?)\s*(\d[\d\s\.,]{1,12})\s*(?:f|fcfa|frs|cfa)?', lower)
     if m_match:
-        montant = int(re.sub(r'[^\d]', '', m_match.group(1)))
+        raw_m = m_match.group(1).strip()
+        raw_m = re.sub(r'[\.,]00(?:\b|$)', '', raw_m)
+        if re.search(r'\d+\.\d{3}', raw_m):
+            raw_m = raw_m.replace('.', '')
+        try:
+            montant = int(float(re.sub(r'[^\d.]', '', raw_m) or 0))
+        except Exception:
+            montant = int(re.sub(r'[^\d]', '', raw_m) or 0)
     else:
         montant = parse_montant_fcfa(clean)
 
     # 2.bis Frais de transfert / retrait (Wave / OM)
-    frais_match = re.search(r'(?:frais\s*:?|frais\s+de)\s*(\d[\d\s\.]{1,6})\s*(?:f|fcfa|frs|cfa)?', lower)
+    frais_match = re.search(r'(?:frais\s*:?|frais\s+de)\s*(\d[\d\s\.,]{1,8})\s*(?:f|fcfa|frs|cfa)?', lower)
     if frais_match:
         try:
-            frais = int(re.sub(r'[^\d]', '', frais_match.group(1)))
+            raw_f = re.sub(r'[\.,]00(?:\b|$)', '', frais_match.group(1).strip())
+            frais = int(float(re.sub(r'[^\d.]', '', raw_f) or 0))
         except Exception:
             frais = 0
 
@@ -338,16 +346,20 @@ def parse_operator_sms_local(sms_text: str) -> Optional[Dict[str, Any]]:
     if phone_match:
         tiers_phone = re.sub(r'[^\d]', '', phone_match.group(1))
 
-    nom_match = re.search(r'(?:de|vers|à|chez)\s+([A-Za-z\s\-]{3,25})(?:\(|\.|\,|\bavec\b|\bréf\b|\bref\b|$)', clean, re.IGNORECASE)
+    nom_match = re.search(r'(?:de|vers|à|chez)\s+(?:\d{8,12}\s+)?([A-Za-z\s\-]{3,30})(?:\.|\,|\(|\bavec\b|\bréf\b|\bref\b|$)', clean, re.IGNORECASE)
     if nom_match:
         c = nom_match.group(1).strip()
         if c.lower() not in ["votre", "compte", "succès", "frais", "solde"]:
             tiers_nom = c.title()
 
     # 5. Nouveau solde
-    solde_match = re.search(r'(?:nouveau solde|solde:?)\s*(\d[\d\s\.]{2,10})', lower)
+    solde_match = re.search(r'(?:nouveau solde|solde:?)\s*(\d[\d\s\.,]{2,12})', lower)
     if solde_match:
-        solde_nouveau = int(re.sub(r'[^\d]', '', solde_match.group(1)))
+        raw_s = re.sub(r'[\.,]00(?:\b|$)', '', solde_match.group(1).strip())
+        try:
+            solde_nouveau = int(float(re.sub(r'[^\d.]', '', raw_s) or 0))
+        except Exception:
+            solde_nouveau = int(re.sub(r'[^\d]', '', raw_s) or 0)
 
     # Imputation SYSCOHADA déterministe
     if type_flux == "ENTREE":
