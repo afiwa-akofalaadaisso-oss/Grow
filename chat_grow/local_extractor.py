@@ -7,6 +7,8 @@ Norme SYSCOHADA SMT - Dakar.
 
 import re
 import unicodedata
+import time
+from datetime import datetime
 from typing import Optional, Dict, Any, Tuple
 
 
@@ -295,7 +297,10 @@ def parse_operator_sms_local(sms_text: str) -> Optional[Dict[str, Any]]:
     # Détection Free Money
     is_free = "free money" in lower or "freemoney" in lower
 
-    if not (is_wave or is_om or is_free or any(k in lower for k in ["reçu", "recu", "transfert", "paiement", "recevoir", "dépôt", "depot", "crédité", "credite"])):
+    if not (is_wave or is_om or is_free or any(k in lower for k in [
+        "reçu", "recu", "transfert", "paiement", "recevoir", "dépôt", "depot", "crédité", "credite",
+        "envoyé", "envoye", "envoi", "transféré", "transfere", "succès", "succes", "payé", "paye"
+    ])):
         return None
 
     if is_wave_biz:
@@ -325,13 +330,19 @@ def parse_operator_sms_local(sms_text: str) -> Optional[Dict[str, Any]]:
     solde_nouveau = 0
 
     # 1. Type de flux (ENTREE ou SORTIE)
-    if any(k in lower for k in ["vous avez reçu", "vous avez recu", "venez de recevoir", "reçu de", "recu de", "dépôt de", "depot de", "dépôt", "depot", "crédité", "credite"]):
-        type_flux = "ENTREE"
-    elif any(k in lower for k in ["transfert de", "transféré", "payé", "paiement de", "retrait de", "débité de", "envoyé à"]):
+    if any(k in lower for k in [
+        "vous avez envoyé", "vous avez envoye", "envoyé", "envoye", "envoi",
+        "transféré", "transfere", "transfert de", "payé", "paye", "paiement de",
+        "retrait de", "débité", "debite", "achat de", "règlement"
+    ]) and not any(k in lower for k in ["vous avez reçu", "vous avez recu", "venez de recevoir", "reçu de"]):
         type_flux = "SORTIE"
+    elif any(k in lower for k in ["vous avez reçu", "vous avez recu", "venez de recevoir", "reçu de", "recu de", "dépôt de", "depot de", "dépôt", "depot", "crédité", "credite"]):
+        type_flux = "ENTREE"
+    else:
+        type_flux = "ENTREE"
 
     # 2. Montant de l'opération
-    m_match = re.search(r'(?:reçu|recu|recevoir|transfert de|paiement de|retrait de|dépôt de|depot de|montant:?)\s*(\d[\d\s\.,]{1,12})\s*(?:f|fcfa|frs|cfa)?', lower)
+    m_match = re.search(r'(?:reçu|recu|recevoir|transfert de|paiement de|retrait de|dépôt de|depot de|envoyé|envoye|envoi(?: de)?|transféré|transfere|montant:?)\s*(\d[\d\s\.,]{1,12})\s*(?:f|fcfa|frs|cfa)?', lower)
     if m_match:
         raw_m = m_match.group(1).strip()
         raw_m = re.sub(r'[\.,]00(?:\b|$)', '', raw_m)
@@ -398,7 +409,7 @@ def parse_operator_sms_local(sms_text: str) -> Optional[Dict[str, Any]]:
         "frais_fcfa": frais,
         "tiers_nom": tiers_nom or "Tiers",
         "tiers_phone": tiers_phone,
-        "reference_externe": reference or f"{operateur[:2]}-{int(montant)}",
+        "reference_externe": reference or f"{operateur[:2]}-{int(montant)}-{int(datetime.now().timestamp()) % 100000}",
         "solde_nouveau_fcfa": solde_nouveau,
         "compte_syscohada": compte,
         "libelle": libelle
