@@ -2038,7 +2038,26 @@ async def api_sms_gateway(request: Request):
         ref_externe = sms_op.get("reference_externe") or f"SMS-{int(datetime.now().timestamp())}"
         solde_nouveau = sms_op.get("solde_nouveau_fcfa") or 0
         
-        libelle_base = sms_op.get('libelle') or f"Vente encaissée via {operateur} - {tiers_nom}"
+        # 1. Consultation de la Mémoire Intelligente des Tiers (Règles apprises avec accord du commerçant)
+        donnees_onboarding = ent.get("donnees_onboarding") or {}
+        memoire_tiers = donnees_onboarding.get("memoire_tiers") or {}
+        
+        regle_connue = None
+        for k_t, r_t in memoire_tiers.items():
+            if (k_t.lower() in tiers_nom.lower()) or (tiers_phone and r_t.get("phone") == tiers_phone):
+                regle_connue = r_t
+                break
+
+        est_professionnel = True
+        nature_affiche = "Vente de marchandises"
+        if regle_connue:
+            compte_syscohada = regle_connue.get("compte_syscohada", compte_syscohada)
+            nature_affiche = regle_connue.get("nature_affiche", "Vente de marchandises")
+            est_professionnel = regle_connue.get("est_professionnel", True)
+            libelle_base = f"{nature_affiche} via {operateur} - {tiers_nom}"
+        else:
+            libelle_base = sms_op.get('libelle') or f"Vente encaissée via {operateur} - {tiers_nom}"
+            
         libelle_base = libelle_base.replace("AUTRE", "Wave Mobile")
         libelle_complet = f"{libelle_base} (Réf: {ref_externe})"
 
