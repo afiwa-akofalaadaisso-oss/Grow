@@ -6161,14 +6161,17 @@ async def extraire_donnees_releve_robuste(media_bytes: bytes, mime_type: str) ->
 Ta mission est d'examiner ce document avec la plus grande rigueur technique et financière.
 
 DÉTERMINATION STRICTE DE VALIDITÉ :
-Le document DOIT être accepté (est_releve_valide = true) UNIQUEMENT s'il s'agit :
-1. D'un relevé de compte officiel ou export d'historique de transactions (Wave, Wave Business, Orange Money, Free Money, ou Banque officielle - les exports PDF officiels de Wave s'intitulent généralement 'history_YYYY-MM-DD_to_YYYY-MM-DD.pdf') avec tableau ou liste de transactions et solde final.
-2. D'une capture d'écran de l'application mobile Wave ou Orange Money montrant clairement l'interface de l'application et affichant le SOLDE DISPONIBLE du compte.
+Le document DOIT être accepté (est_releve_valide = true) s'il s'agit :
+1. D'un relevé de compte officiel ou export d'historique de transactions (Wave, Wave Business, Orange Money, Free Money, ou Banque officielle - format PDF ou export image) avec tableau ou liste de transactions et/ou solde final.
+2. D'une capture d'écran authentique de l'application mobile Wave, Orange Money ou bancaire (compte personnel ou marchand) :
+   - Qu'elle affiche le solde disponible (ex: en haut ou au milieu de l'écran).
+   - OU qu'elle affiche l'écran de l'application (avec QR code scanner, icônes Transfert/Paiements/Crédit) et/ou la liste des transferts récents en bas d'écran.
+   - Si des transactions récentes apparaissent sur la capture, extrais-les TOUTES dans "transactions" avec leur montant, libellé, tiers et type de flux.
+   - Si le solde disponible est visible, extrais-le dans "solde_officiel_fcfa".
+   - Si le solde disponible est masqué (icône œil) ou hors champ, indique "solde_officiel_fcfa": null.
 
-REJET OBLIGATOIRE (est_releve_valide = false) SI :
-- C'est un simple reçu de transfert unitaire (ex: "Vous avez envoyé 5000 F à X", reçu d'envoi individuel). Un transfert unique n'est PAS un relevé de compte ni le solde global du compte !
-- C'est une facture isolée, un ticket de caisse de boutique, un devis, une quittance, un contrat ou une pièce d'identité.
-- C'est une photo d'objet, de personne, de magasin, ou un document flou/incompréhensible.
+REJET OBLIGATOIRE (est_releve_valide = false) UNIQUEMENT SI :
+- C'est une photo totalement hors sujet (selfie, paysage, voiture, photo d'objet non financier, reçu de restaurant unique isolé, image floue totalement illisible).
 - Si le document est rejeté, INTERDICTION ABSOLUE d'inventer un solde ou des opérations !
 
 Format JSON STRICT attendu :
@@ -6963,7 +6966,13 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             )
 
         # B. L'utilisateur clique "C'est tout, on valide" ou confirme qu'il a terminé
-        if any(k in u_clean for k in ["btn_releve_fini", "c'est tout", "on valide", "c'est bon", "fini", "terminé", "valider"]):
+        mots_fin_valide = [
+            "btn_releve_fini", "c'est tout", "on valide", "c'est bon", "fini", "terminé", "termine",
+            "valider", "validé", "valide", "valid", "oui", "c'est tout valide", "c'est tout valid",
+            "tout est validé", "tout valide", "tout bon", "c'est bon comme ça", "c'est bon comme ca"
+        ]
+        a_valide_fin = any(k in u_clean for k in mots_fin_valide)
+        if a_valide_fin:
             questions_en_attente = onboarding.get("questions_releve") or []
             if questions_en_attente:
                 update_onboarding_state(sender_phone, "etape", "PHASE_4_CLARIFICATION_TRANSACTIONS")
