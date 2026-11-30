@@ -6274,11 +6274,35 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                         update_onboarding_state(sender_phone, "mode_communication", n_mode)
                     return supervision.get("message_reponse")
                 if action == "SAUTER_ETAPE":
-                    nouvelle_etape = supervision.get("nouvelle_etape", "PHASE_5_INVENTAIRE_CAISSE_ESPECES")
+                    nouvelle_etape = supervision.get("nouvelle_etape", "PHASE_5_CHOIX_SMARTPHONE")
                     update_onboarding_state(sender_phone, "etape", nouvelle_etape)
                     return supervision.get("message_reponse")
             except Exception as e_sup:
                 print(f"Info superviseur onboarding : {e_sup}")
+
+    # =========================================================================
+    # 0.TER GARANTIE ANTI-RÉPÉTITION STRICTE
+    # Empêche rigoureusement Growth de reposer une question déjà répondue ou scellée
+    # =========================================================================
+    nom_deja_connu = onboarding.get("nom_entreprise")
+    if nom_deja_connu and etape == "PHASE_1_NOM_ENTREPRISE":
+        etape = "PHASE_2_NINEA"
+        update_onboarding_state(sender_phone, "etape", "PHASE_2_NINEA")
+
+    ninea_deja_traite = (onboarding.get("ninea") is not None) or (onboarding.get("ninea_valide_par_preuve") is not None)
+    if ninea_deja_traite and etape in ["PHASE_2_NINEA", "PHASE_3_IDENTIFICATION_NINEA"]:
+        etape = "PHASE_3_QUESTION_CABINET"
+        update_onboarding_state(sender_phone, "etape", "PHASE_3_QUESTION_CABINET")
+
+    cabinet_deja_traite = (onboarding.get("gestion_autonome") is not None) or (onboarding.get("rattache_cabinet") is not None)
+    if cabinet_deja_traite and etape in ["PHASE_3_QUESTION_CABINET", "PHASE_3_CHOIX_PROPOSITION_CABINET"]:
+        etape = "PHASE_3_ATTENTE_CONTINUER_ETAPE_4"
+        update_onboarding_state(sender_phone, "etape", "PHASE_3_ATTENTE_CONTINUER_ETAPE_4")
+
+    solde_deja_cale = onboarding.get("tresorerie_initiale") is not None
+    if solde_deja_cale and etape == "PHASE_4_ANCIENS_RELEVES":
+        etape = "PHASE_5_CHOIX_SMARTPHONE"
+        update_onboarding_state(sender_phone, "etape", "PHASE_5_CHOIX_SMARTPHONE")
 
     # =========================================================================
     # ÉTAPE 1 : ACCUEIL & VIDÉO DÉMO OFFICIELLE (PRÊT À COMMENCER)
