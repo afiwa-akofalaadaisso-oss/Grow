@@ -568,24 +568,24 @@ def obtenir_info_abonnement(phone: str) -> dict:
         }
 
 
-def activer_ou_renouveler_abonnement(phone: str, montant: float = 10000.0, operateur: str = "WAVE", reference: str = "", plan: str = "Starter") -> dict:
+def activer_ou_renouveler_abonnement(phone: str, montant: float = 3000.0, operateur: str = "WAVE", reference: str = "", plan: str = "Starter") -> dict:
     """
     Active ou prolonge de 30 jours l'abonnement du client.
-    Vérifie impérativement que le montant est conforme (10 000 FCFA ou 9 000 FCFA tarif fidélité J-7).
+    Vérifie impérativement que le montant est conforme (3 000 FCFA ou 2 500 FCFA tarif fidélité J-7).
     Si le montant est insuffisant (ex: 10 F), l'abonnement est REFUSÉ.
     """
     clean_p = str(phone).replace("+", "").replace(" ", "").strip()
     montant_f = float(montant or 0.0)
 
-    # VÉRIFICATION STRICTE DU MONTANT : 10 000 FCFA (ou 9 000 FCFA tarif fidélité anticipé)
-    if montant_f < 9000.0:
-        print(f"[REFUS ABONNEMENT] Montant insuffisant pour {clean_p} : {montant_f} FCFA reçus au lieu de 10 000 FCFA requis.")
+    # VÉRIFICATION STRICTE DU MONTANT : 3 000 FCFA (ou 2 500 FCFA tarif fidélité anticipé)
+    if montant_f < 2500.0:
+        print(f"[REFUS ABONNEMENT] Montant insuffisant pour {clean_p} : {montant_f} FCFA reçus au lieu de 3 000 FCFA requis.")
         return {
             "status": "error",
             "valide": False,
-            "motif": f"Montant insuffisant ({montant_f:,.0f} FCFA reçus au lieu de 10 000 FCFA requis).",
+            "motif": f"Montant insuffisant ({montant_f:,.0f} FCFA reçus au lieu de 3 000 FCFA requis).",
             "montant_recu": montant_f,
-            "montant_attendu": 10000.0
+            "montant_attendu": 3000.0
         }
 
     now = datetime.now()
@@ -699,7 +699,7 @@ def get_message_abonnement_expire(info_abo: dict, base_url: str, phone: str) -> 
         "⚠️ *Collecte et enregistrement interrompus :*\n"
         "Tant que votre abonnement n'est pas actif, je ne peux plus recevoir, traiter ni stocker vos opérations de vente, dépenses ou caisse.\n\n"
         "👉 *Pour réactiver immédiatement votre copilote Growth :*\n"
-        f"Réglez votre mensualité (seulement 330 F par jour, soit 10 000 FCFA / mois) en 1 clic par Wave :\n{lien_abo}\n\n"
+        f"Réglez votre mensualité (seulement 100 F par jour, soit 3 000 FCFA / mois) en 1 clic par Wave :\n{lien_abo}\n\n"
         "💡 *Dès votre règlement validé, répondez simplement « J'ai payé » pour reprendre instantanément vos services !*"
     )
 
@@ -1650,13 +1650,13 @@ async def process_payment_notification(payload: dict, query_params: dict = None,
                 )
                 clean_client = str(client_payeur).replace("+", "").replace(" ", "").strip()
 
-                # VÉRIFICATION DU MONTANT : doit être >= 9 000 FCFA (tarif fidélité J-7) ou 10 000 FCFA (standard)
-                if amount < 9000:
-                    print(f"[PAIEMENT WAVE INSUFFISANT] Reçu {amount} FCFA de {clean_client} pour abonnement (Requis : 10 000 FCFA).")
+                # VÉRIFICATION DU MONTANT : doit être >= 2 500 FCFA (tarif fidélité J-7) ou 3 000 FCFA (standard)
+                if amount < 2500:
+                    print(f"[PAIEMENT WAVE INSUFFISANT] Reçu {amount} FCFA de {clean_client} pour abonnement (Requis : 3 000 FCFA).")
                     msg_refus = (
                         f"⚠️ *Paiement Wave Incomplet Reçu ({amount:,.0f} FCFA)*\n\n"
                         f"Nous avons bien reçu votre paiement de *{amount:,.0f} FCFA* via Wave (Réf: `{tx_id}`).\n\n"
-                        f"Cependant, le tarif de l'abonnement Copilote Growth est de *10 000 FCFA* (ou 9 000 FCFA tarif fidélité).\n\n"
+                        f"Cependant, le tarif de l'abonnement Copilote Growth est de *3 000 FCFA* (ou 2 500 FCFA tarif fidélité).\n\n"
                         f"Votre accès n'a pas pu être activé avec ce montant. Merci de régler le complément pour activer votre assistant."
                     )
                     asyncio.create_task(send_whatsapp_message(clean_client, msg_refus))
@@ -1665,7 +1665,7 @@ async def process_payment_notification(payload: dict, query_params: dict = None,
                         "amount": amount,
                         "phone": clean_client,
                         "tx_id": tx_id,
-                        "message": f"Montant insuffisant ({amount} FCFA reçus au lieu de 10 000 FCFA requis)."
+                        "message": f"Montant insuffisant ({amount} FCFA reçus au lieu de 3 000 FCFA requis)."
                     }
                 else:
                     res_abo = activer_ou_renouveler_abonnement(clean_client, float(amount), "WAVE", tx_id)
@@ -4880,7 +4880,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             return (
                 "🔒 *Espace Growth en attente d'activation d'abonnement*\n\n"
                 "Votre dossier d'ouverture est finalisé.\n"
-                "Pour commencer à enregistrer vos opérations par note vocale 24h/24 et profiter du point de caisse quotidien, activez votre abonnement mensuel (seulement 330 F par jour, soit 10 000 FCFA / mois) :\n\n"
+                "Pour commencer à enregistrer vos opérations par note vocale 24h/24 et profiter du point de caisse quotidien, activez votre abonnement mensuel (seulement 100 F par jour, soit 3 000 FCFA / mois) :\n\n"
                 f"👉 *Activez votre accès en 1 clic via Wave :*\n{lien_abo}\n\n"
                 "💡 Dès votre règlement effectué, répondez simplement *« J'ai payé »* pour débloquer immédiatement votre copilote !"
             )
@@ -8367,7 +8367,7 @@ async def check_and_send_abonnement_j7_reminders():
                     continue
 
                 clean_p = str(phone).replace("+", "").replace(" ", "").strip()
-                lien_promo = f"{base_url}/abonnement?phone={clean_p}&promo=RENOUV1K&montant=9000"
+                lien_promo = f"{base_url}/abonnement?phone={clean_p}&promo=RENOUV1K&montant=2500"
                 jours = info.get("jours_restants")
                 date_deb = info.get("date_paiement_fr")
 
@@ -8375,9 +8375,9 @@ async def check_and_send_abonnement_j7_reminders():
                     msg_rem = (
                         "⏳ *Votre Essai Gratuit Growth se termine bientôt !*\n\n"
                         f"Bonjour ! Votre période de 7 jours d'essai gratuit offert prendra fin le *{date_fin_fr}* (dans {jours} {'jour' if jours == 1 else 'jours'}).\n\n"
-                        "Pour que vos enregistrements de ventes par note vocale et vos clôtures de minuit continuent sans interruption, activez votre abonnement mensuel dès maintenant.\n\n"
-                        "🎁 *Offre spéciale nouveau commerçant :*\n"
-                        "Activez votre abonnement avant la fin de votre essai et profitez de *1 000 FCFA de réduction*, soit votre premier mois à seulement *300 F par jour (9 000 FCFA / mois)* au lieu de 330 F par jour (10 000 FCFA) !\n\n"
+                        "Pour que vos enregistrements de ventes par note vocale et vos clôtures de caisse continuent sans interruption, activez votre abonnement mensuel dès maintenant.\n\n"
+                        "🎁 *Tarif accessible PME :*\n"
+                        "Votre abonnement est à seulement *100 F par jour (3 000 FCFA / mois)* (ou 2 500 F avec la réduction nouveau commerçant) !\n\n"
                         f"👉 *Activez votre copilote en 1 clic via Wave :*\n{lien_promo}\n\n"
                         "💡 Vos 30 jours complets démarreront après la fin de votre essai, vous profitez de vos 7 jours offerts jusqu'au bout !"
                     )
@@ -8386,9 +8386,9 @@ async def check_and_send_abonnement_j7_reminders():
                         "⏳ *Rappel Renouvellement Copilote Growth*\n\n"
                         f"Bonjour ! Votre abonnement actuel, actif depuis le {date_deb}, arrive à échéance le *{date_fin_fr}* (dans {jours} jours).\n\n"
                         "Pour que la collecte et l'enregistrement automatique de vos ventes et de votre caisse ne s'arrêtent pas, vous pouvez renouveler dès maintenant.\n\n"
-                        "🎁 *Offre fidélité anticipée :*\n"
-                        "En renouvelant avant votre date de fin, vous bénéficiez de *1 000 FCFA de réduction*, soit votre mois à seulement *300 F par jour (9 000 FCFA / mois)* au lieu de 330 F par jour (10 000 FCFA) !\n\n"
-                        f"👉 *Renouvelez en 1 clic via Wave avec votre réduction :*\n{lien_promo}\n\n"
+                        "🎁 *Tarif accessible PME :*\n"
+                        "Votre mois est à seulement *100 F par jour (3 000 FCFA / mois)* (ou 2 500 F en tarif fidélité anticipé) !\n\n"
+                        f"👉 *Renouvelez en 1 clic via Wave :*\n{lien_promo}\n\n"
                         "💡 Vos 30 jours supplémentaires s'ajouteront à la suite de votre période actuelle, vous ne perdez aucun jour !"
                     )
 

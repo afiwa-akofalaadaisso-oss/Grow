@@ -318,16 +318,16 @@
             <h1 class="plan-title">Copilote WhatsApp</h1>
             <p class="plan-desc">Accès illimité à votre assistant comptable 24h/24</p>
 
-            <!-- BLOC TARIF NET ET HARMONIEUX (330 F / JOUR SOIT 10 000 F / MOIS) -->
+            <!-- BLOC TARIF NET ET HARMONIEUX (100 F / JOUR SOIT 3 000 F / MOIS) -->
             <div class="price-box">
                 <div class="badge-daily">
-                    <i class="fa-solid fa-bolt"></i> 330 F / jour • Sans engagement
+                    <i class="fa-solid fa-bolt"></i> 100 F / jour • Sans engagement
                 </div>
                 <div class="price-row">
-                    <span class="price-val">10 000</span>
+                    <span class="price-val">3 000</span>
                     <span class="price-curr">FCFA</span>
                 </div>
-                <div class="price-period">Soit 10 000 FCFA / mois (au lieu de 50 000 F en cabinet)</div>
+                <div class="price-period">Soit 3 000 FCFA / mois (au lieu de 50 000 F en cabinet)</div>
             </div>
 
             <!-- RÉCAPITULATIF SANS NOTION ANXIOGÈNE D'ENGAGEMENT -->
@@ -349,9 +349,9 @@
             </div>
 
             <!-- BOUTON OFFICIEL WAVE BUSINESS AVEC BADGE BLANC NET -->
-            <a id="btnWaveDirect" href="https://pay.wave.com/m/M_sn_YgEkibrMRghV/c/sn/?a=10000" class="btn-wave-action">
+            <a id="btnWaveDirect" href="https://pay.wave.com/m/M_sn_YgEkibrMRghV/c/sn/?a=3000" class="btn-wave-action">
                 <img src="/static/images/wave_app_badge.png" alt="Wave Business" class="wave-badge-img">
-                <span class="btn-wave-label">Payer 10 000 F avec Wave</span>
+                <span class="btn-wave-label">Payer 3 000 F avec Wave</span>
             </a>
 
             <p class="reassurance-note">
@@ -371,23 +371,23 @@
         const urlParams = new URLSearchParams(window.location.search);
         const userPhone = urlParams.get('phone') || '';
         const promo = urlParams.get('promo');
-        let montantAbo = parseInt(urlParams.get('montant') || '10000', 10);
+        let montantAbo = parseInt(urlParams.get('montant') || '3000', 10);
 
-        // Application de l'offre de renouvellement anticipé J-7 (-1 000 FCFA de réduction)
-        if (promo === 'RENOUV1K' || montantAbo === 9000) {
-            montantAbo = 9000;
+        // Application d'une offre promo éventuelle
+        if (promo === 'RENOUV1K' || montantAbo === 2500) {
+            montantAbo = 2500;
             const priceVal = document.querySelector('.price-val');
-            if (priceVal) priceVal.textContent = '9 000';
+            if (priceVal) priceVal.textContent = '2 500';
             const badgeDaily = document.querySelector('.badge-daily');
             if (badgeDaily) {
-                badgeDaily.innerHTML = '<i class="fa-solid fa-gift"></i> 300 F / jour • Réduction fidélité';
+                badgeDaily.innerHTML = '<i class="fa-solid fa-gift"></i> 80 F / jour • Réduction fidélité';
             }
             const pricePeriod = document.querySelector('.price-period');
             if (pricePeriod) {
-                pricePeriod.innerHTML = '<span style="color: #059669; font-weight: 700;">Soit 9 000 FCFA / mois (Réduction fidélité anticipée)</span>';
+                pricePeriod.innerHTML = '<span style="color: #059669; font-weight: 700;">Soit 2 500 FCFA / mois (Réduction fidélité)</span>';
             }
             const btnLabel = document.querySelector('.btn-wave-label');
-            if (btnLabel) btnLabel.textContent = 'Payer 9 000 F avec Wave';
+            if (btnLabel) btnLabel.textContent = 'Payer 2 500 F avec Wave';
         }
 
         // Formatage aéré et naturel du numéro WhatsApp
