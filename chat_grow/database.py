@@ -57,6 +57,13 @@ SUPABASE_TRANSACTION_COLUMNS = {
     "statut_validation", "created_at"
 }
 
+SUPABASE_ENTREPRISE_COLUMNS = {
+    "id", "nom_entreprise", "telephone_whatsapp", "secteur_activite",
+    "capital_initial_fcfa", "date_inscription", "heure_rappel_quotidien",
+    "ninea", "date_creation_officielle", "adresse_siege", "nombre_employes",
+    "operateurs_paiement", "etape_onboarding", "donnees_onboarding"
+}
+
 
 def sanitize_payload_for_supabase(table: str, payload: Dict[str, Any]) -> Dict[str, Any]:
     """Nettoie le payload pour ne transmettre que les colonnes existantes dans le schéma Supabase."""
@@ -77,7 +84,7 @@ def sanitize_payload_for_supabase(table: str, payload: Dict[str, Any]) -> Dict[s
                 clean["date_operation"] = f"{year}-{int(month):02d}-{int(day):02d}"
         return clean
     elif table == "entreprises":
-        return {k: v for k, v in payload.items() if k not in ["updated_at"] and v is not None}
+        return {k: v for k, v in payload.items() if k in SUPABASE_ENTREPRISE_COLUMNS and v is not None}
     return payload
 DB_DIR = os.path.dirname(os.path.abspath(__file__))
 SQLITE_DB_PATH = os.path.join(DB_DIR, "grow_compta.db")
@@ -835,7 +842,7 @@ def save_or_update_entreprise_resilient(ent_dict: Dict[str, Any]) -> Dict[str, A
     sp = get_supabase_client()
     if sp:
         def push_ent():
-            ent_sp = {k: v for k, v in ent_dict.items() if k not in ["cabinet_id", "cabinet_nom"]}
+            ent_sp = sanitize_payload_for_supabase("entreprises", ent_dict)
             res = sp.table("entreprises").upsert(ent_sp).execute()
             return res.data
         run_with_timeout(push_ent, timeout_seconds=2.0, fallback=None)

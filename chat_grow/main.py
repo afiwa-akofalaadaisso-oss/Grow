@@ -6320,10 +6320,14 @@ FORMAT JSON STRICT ATTENDU :
             client = genai.Client(api_key=gem_key)
 
             part = types.Part.from_bytes(data=media_bytes, mime_type=mime_type or "image/jpeg")
-            res = client.models.generate_content(
-                model="gemini-3.1-flash-lite",
-                contents=[part, prompt]
-            )
+            res = None
+            for m_candidate in ["gemini-3.1-flash-lite", "gemini-3.5-flash", "gemini-3.8-flash"]:
+                try:
+                    res = client.models.generate_content(model=m_candidate, contents=[part, prompt])
+                    if res and res.text:
+                        break
+                except Exception:
+                    continue
             raw = res.text.strip()
             m = re.search(r'\{.*\}', raw, re.DOTALL)
             if m:
