@@ -6393,7 +6393,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 "👍 *C'est bien noté, pas d'inquiétude : ce n'est absolument pas un blocage pour démarrer !*\n"
                 "Vos comptes et l'enregistrement de vos opérations démarrent dès aujourd'hui.\n\n"
                 "💡 *Conseil de formalisation :*\n"
-                "Pour certifier vos bilans et ouvrir un compte marchand pro, vous pourrez faire votre formalisation (**RCCM + NINEA à l'APIX ou au Greffe en 24h à 48h : 15 000 F en nom propre ou 25 000 F avec nom commercial**). Nous vous accompagnerons le moment venu !\n\n"
+                "Pour certifier vos bilans et ouvrir un compte marchand pro, vous pourrez faire votre formalisation (**RCCM + NINEA à l'APIX ou au Greffe en 24h à 48h : 15 000 F en nom propre ou 25 000 F avec nom commercial**). Growth est là pour répondre à toutes vos questions le moment venu !\n\n"
                 "🤝 *Supervision Comptable & Conformité Banques / DGID :*\n"
                 "Travaillez-vous déjà avec un cabinet comptable partenaire ou agréé pour superviser vos comptes ?"
             )
@@ -6489,8 +6489,9 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 "🛡️ *Option Gestion Autonome Validée !*\n\n"
                 f"C'est parfaitement noté : vous pilotez *{nom_commercial}* en toute indépendance et confidentialité avec votre copilote IA Growth.\n\n"
                 "🔒 **Confidentialité & Propriété absolue :**\n"
-                "Tant que votre entreprise n'est pas rattachée à un cabinet, **vous seule avez le droit de voir votre journal et vos comptes**. Aucun cabinet n'y a accès. "
-                "Si un jour vous préparez un dossier de prêt bancaire ou de subvention et souhaitez faire certifier vos bilans par un cabinet partenaire certifié, vous pourrez en faire la demande en 1 clic.\n\n"
+                "Tant que votre entreprise n'est pas rattachée à un cabinet, **vous seule avez le droit de voir votre journal et vos comptes**. Aucun cabinet n'y a accès.\n\n"
+                "💡 **Rôle de Growth :**\n"
+                "Growth répond à toutes vos questions financières, comptables et administratives au quotidien. Si un jour vous préparez un dossier de prêt bancaire ou de subvention et souhaitez faire certifier vos bilans officiels par un cabinet partenaire certifié, vous pourrez en faire la demande en 1 clic.\n\n"
                 "👉 *Est-ce qu'on continue vers la suite de votre configuration ?*"
             )
             asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_autonome, buttons_etape_4))
