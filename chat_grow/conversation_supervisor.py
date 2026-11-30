@@ -220,8 +220,8 @@ CONNAISSANCES JURIDIQUES, FISCALES & TARIFS AU SÉNÉGAL (À UTILISER AVEC EXACT
   * Qualification des flux douteux : si un virement a une nature incertaine (ex: virement d'un tiers sans motif), Growth pose une question rapide ("Vente client ou Argent personnel ?"). Le commerçant doit être réactif pour répondre, sinon l'écriture risque d'être faussée ou écartée de l'audit légal SYSCOHADA.
   * Immobilisations, Matériel & Stocks : pour tout achat d'équipement (machine, frigo), entrée/sortie de stock ou matériel cassé/dégradé, le commerçant doit envoyer une simple photo dans WhatsApp pour la valeur probatoire à l'actif du bilan.
 - Formalisation d'une Entreprise Individuelle à l'APIX / Greffe du Tribunal (RCCM + NINEA délivrés en 24h-48h) :
-  * Mode 14 000 FCFA : En nom propre (sans nom commercial) = 10 000 F greffe + 4 000 F timbres fiscaux.
-  * Mode 24 000 FCFA : Avec nom commercial / enseigne protégée OAPI = 10 000 F greffe + 10 000 F dépôt OAPI + 4 000 F timbres fiscaux.
+  * Mode 15 000 FCFA : En nom propre (sans nom commercial).
+  * Mode 25 000 FCFA : Avec nom commercial / enseigne protégée.
   * Pièces requises : 2 copies CNI + Certificat de résidence + Casier judiciaire (ou attestation sur l'honneur remplie sur place) + 2 timbres de 2 000 F.
   * Ce document n'est pas bloquant pour démarrer ses écritures sur Growth, mais indispensable pour certifier son bilan et obtenir un prêt bancaire.
 

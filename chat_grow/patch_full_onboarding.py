@@ -37,7 +37,7 @@ new_block = '''    # ===========================================================
                 "👍 *C'est bien noté, pas d'inquiétude : ce n'est absolument pas un blocage pour démarrer !*\\n"
                 "Vos comptes et l'enregistrement de vos opérations démarrent dès aujourd'hui.\\n\\n"
                 "💡 *Conseil de formalisation :*\\n"
-                "Pour certifier vos bilans et ouvrir un compte marchand pro, vous pourrez faire votre formalisation (**RCCM + NINEA à l'APIX ou au Greffe en 24h à 48h : 14 000 F en nom propre ou 24 000 F avec nom commercial**). Nous vous accompagnerons le moment venu !\\n\\n"
+                "Pour certifier vos bilans et ouvrir un compte marchand pro, vous pourrez faire votre formalisation (**RCCM + NINEA à l'APIX ou au Greffe en 24h à 48h : 15 000 F en nom propre ou 25 000 F avec nom commercial**). Nous vous accompagnerons le moment venu !\\n\\n"
                 "🤝 *Supervision Comptable & Conformité Banques / DGID :*\\n"
                 "Travaillez-vous déjà avec un cabinet comptable partenaire ou agréé pour superviser vos comptes ?"
             )
