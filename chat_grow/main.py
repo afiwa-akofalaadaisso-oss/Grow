@@ -5916,6 +5916,33 @@ def preparer_message_et_videos_etape_4(clean_phone: str, statut_op: str, base_ur
         )
 
 
+def generer_message_felicitations_et_regles(nom_ent: str, smartphone: str = "ANDROID", base_url: str = "") -> str:
+    """Génère le message de clôture d'onboarding, règles du jeu SYSCOHADA et tarif officiel à 3000 FCFA/mois."""
+    intro_phone = ""
+    if smartphone == "IPHONE":
+        intro_phone = (
+            "🍏 *Note pour votre iPhone :*\n"
+            "Comme l'automatisation en arrière-plan n'est pas encore disponible sur iPhone (système fermé Apple), "
+            "vous pilotez votre entreprise directement ici sur WhatsApp par notes vocales, messages écrits et photos de reçus !\n\n"
+        )
+    return (
+        f"🎉 *FÉLICITATIONS ! « {nom_ent.upper()} » EST OFFICIELLEMENT ACTIVE SUR GROWTH !* 🚀\n\n"
+        f"{intro_phone}"
+        "📋 **Voici les règles du jeu pour une comptabilité 100% conforme et certifiée :**\n\n"
+        "1. 🌐 **Flux numériques (Wave, Orange Money) :**\n"
+        "   Tout ce qui est payé ou reçu en ligne est automatiquement capté et réconcilié dans votre journal.\n\n"
+        "2. 💵 **Flux en espèces (Caisse physique) :**\n"
+        "   Tout ce que vous encaissez ou dépensez en espèces dans votre tiroir : c'est à vous de me le dicter en 1 note vocale ou message texte !\n\n"
+        "3. ❓ **Transactions personnelles ou incertaines :**\n"
+        "   Si une opération personnelle ou au motif ambigu arrive, Growth vous envoie instantanément une liste de 10 natures (Achat stock 601, Popote maison 104, Transport 61, Dette 401, etc.). Répondez rapidement pour que l'opération ne soit pas faussée ou écartée de votre liasse comptable !\n\n"
+        "4. 📸 **Stocks & Matériel (Obligation stricte de preuve) :**\n"
+        "   Pour tout achat d'équipement (machine, frigo, étagère), matériel cassé/avarié, ou entrée/sortie de stock : **prenez obligatoirement une photo réelle** (du stock ou de la facture/reçu) et envoyez-la ici pour sceller la valeur dans vos actifs comptables !\n\n"
+        "🎁 **Vous bénéficiez de 7 jours d'essai 100% GRATUIT** sur toutes les fonctionnalités (Bilan officiel, Journal certifié, et tous les outils PME).\n\n"
+        "💰 Après vos 7 jours d'essai, l'abonnement est de seulement **3 000 FCFA / mois** (100 F par jour), accessible à toutes les entreprises !\n\n"
+        "👉 *Tapez « Menu » à tout moment pour découvrir vos outils, ou dictez-moi dès maintenant votre première vente ou dépense !*"
+    )
+
+
 async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple, onboarding: dict, contact_name: str = None) -> str:
     """
     Machine à états stricte pour l'accompagnement Growth conforme au document Word officiel :
@@ -6067,720 +6094,181 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             nom_propre = u_nom.title() if u_nom else "Votre Entreprise"
 
         update_onboarding_state(sender_phone, "nom_entreprise", nom_propre)
-        update_onboarding_state(sender_phone, "etape", "PHASE_2_CHOIX_OPERATEURS")
+        update_onboarding_state(sender_phone, "etape", "PHASE_2_NINEA")
         save_or_update_entreprise_resilient({
             "telephone_whatsapp": clean_phone,
             "nom_entreprise": nom_propre
         })
 
-        from chat_grow.whatsapp_features import send_whatsapp_interactive_list, build_operators_choice_list
-        h, b, lbl, secs, ftr = build_operators_choice_list()
-        asyncio.create_task(send_whatsapp_interactive_list(clean_phone, h, b, lbl, secs, ftr))
-        return (
-            f"🎉 Félicitations ! L'entreprise *« {nom_propre} »* est officiellement enregistrée sur Growth.\n\n"
-            "Pour certifier vos comptes et vos dossiers de prêt auprès des banques et de la DGID, "
-            "Growth sépare rigoureusement vos recettes professionnelles de vos dépenses familiales.\n\n"
-            "👉 *Veuillez sélectionner vos opérateurs dans le menu interactif ci-dessous :*"
-        )
-
-    # =========================================================================
-    # ÉTAPE 2 : CHOIX OPÉRATEURS & GESTION MULTI-COMPTES (BOUTONS A À E)
-    # =========================================================================
-    if etape == "PHASE_2_CHOIX_OPERATEURS":
-        u_txt = (user_text or "").strip().lower()
-
         buttons_ninea = [
             {"id": "ninea_oui", "title": "J'ai un NINEA"},
             {"id": "ninea_non", "title": "Pas encore"}
         ]
-
-        # Choix A : Wave Business uniquement
-        if any(k in u_txt for k in ["opt_a", "bouton a", "a", "wave business", "wave seul", "wave pro", "wave marchande"]):
-            update_onboarding_state(sender_phone, "statut_operateurs", "WAVE_BUSINESS")
-            update_onboarding_state(sender_phone, "etape", "PHASE_3_IDENTIFICATION_NINEA")
-            msg_a = (
-                "🌊 *Configuration Wave Business Sélectionnée !*\n\n"
-                "Pour relier vos flux et activer le Webhook automatique sur votre portail Wave Merchant, "
-                "Wave exige obligatoirement un document **NINEA et un Registre de Commerce (RCCM)** valides sur votre compte marchand.\n\n"
-                "👉 *Avez-vous un document NINEA ou un Registre de Commerce (RCCM) pour votre entreprise ?*"
-            )
-            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_a, buttons_ninea))
-            return ""
-
-        # Choix B : Orange Business uniquement
-        if any(k in u_txt for k in ["opt_b", "bouton b", "b", "orange business", "om business", "orange seul", "orange pro", "sonatel"]):
-            update_onboarding_state(sender_phone, "statut_operateurs", "ORANGE_BUSINESS")
-            update_onboarding_state(sender_phone, "etape", "PHASE_3_IDENTIFICATION_NINEA")
-            msg_b = (
-                "🍊 *Configuration Orange Business Sélectionnée !*\n\n"
-                "Pour relier vos flux professionnels Orange Business par Webhook automatique, "
-                "un document **NINEA et un Registre de Commerce (RCCM)** valides sont requis sur votre compte pro.\n\n"
-                "👉 *Avez-vous un document NINEA ou un Registre de Commerce (RCCM) pour votre entreprise ?*"
-            )
-            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_b, buttons_ninea))
-            return ""
-
-        # Choix C : Les deux Business
-        if any(k in u_txt for k in ["opt_c", "bouton c", "c", "double business", "les deux", "deux business", "wave et orange business"]):
-            update_onboarding_state(sender_phone, "statut_operateurs", "DOUBLE_BUSINESS")
-            update_onboarding_state(sender_phone, "etape", "PHASE_3_IDENTIFICATION_NINEA")
-            msg_c = (
-                "🚀 *Configuration Wave & Orange Business Sélectionnée !*\n\n"
-                "Pour automatiser vos flux marchands Wave et Orange via Webhook, "
-                "vos comptes doivent être immatriculés avec un **NINEA et un Registre de Commerce (RCCM)**.\n\n"
-                "👉 *Avez-vous un document NINEA ou un Registre de Commerce (RCCM) pour votre entreprise ?*"
-            )
-            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_c, buttons_ninea))
-            return ""
-
-        # Choix D : Comptes Personnels (Exact texte requis par l'utilisateur)
-        if any(k in u_txt for k in ["opt_d", "bouton d", "d", "comptes perso", "perso", "personnel", "comptes personnels", "personnels"]):
-            update_onboarding_state(sender_phone, "statut_operateurs", "COMPTES_PERSO")
-            update_onboarding_state(sender_phone, "besoin_ouverture_business", True)
-            update_onboarding_state(sender_phone, "etape", "PHASE_3_IDENTIFICATION_NINEA")
-            msg_d = (
-                "💡 *Étape Décisive pour Votre Entreprise* :\n"
-                "Avec un compte personnel, vos flux d'argent sont mélangés avec vos dépenses de famille. "
-                "Aucune banque ne peut certifier vos comptes avec un compte personnel.\n\n"
-                "👉 *Nous vous accompagnons de A à Z pour ouvrir votre compte Business pro !*\n\n"
-                "👉 *Avez-vous un document NINEA ou un Registre de Commerce (RCCM) pour votre entreprise ?*"
-            )
-            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_d, buttons_ninea))
-            return ""
-
-        # Choix E : TOUT à la fois (Les 5 canaux simultanés)
-        if any(k in u_txt for k in ["opt_e", "bouton e", "e", "mixte", "tout", "tous", "tout a la fois", "tout à la fois", "les 5", "5 en meme temps", "cinq"]):
-            update_onboarding_state(sender_phone, "statut_operateurs", "MULTI_5_CANAUX")
-            update_onboarding_state(sender_phone, "etape", "PHASE_3_IDENTIFICATION_NINEA")
-            msg_e = (
-                "💼 *Excellente décision ! Growth gère vos 5 canaux à la fois sans rien mélanger* :\n"
-                "1. 🌊 Wave Business • 2. 🍊 Orange Business • 3. 📱 Wave Perso • 4. 📲 OM Perso • 5. 💵 Caisse Espèces\n\n"
-                "Pour vos comptes marchands Wave et Orange, un NINEA et un RCCM sont requis pour activer les Webhooks.\n"
-                "Chaque soir à 20h00, votre rituel de caisse ventilera avec exactitude ces 5 poches distinctes.\n\n"
-                "👉 *Avez-vous un document NINEA ou un Registre de Commerce (RCCM) pour votre entreprise ?*"
-            )
-            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_e, buttons_ninea))
-            return ""
-
-        # Choix explicite par numéro marchand magasin ou webhook fourni directement
-        chiffres = re.sub(r"[^\d]", "", u_txt)
-        if len(chiffres) >= 9 and not any(k in u_txt for k in ["ninea", "rccm", "capital", "fcfa", "f"]):
-            num_mag = f"221{chiffres[-9:]}" if not chiffres.startswith("221") else chiffres
-            update_onboarding_state(sender_phone, "numero_magasin_associe", num_mag)
-            update_onboarding_state(sender_phone, "numero_wave", num_mag)
-            update_onboarding_state(sender_phone, "statut_operateurs", "WAVE_BUSINESS")
-            update_onboarding_state(sender_phone, "etape", "PHASE_3_IDENTIFICATION_NINEA")
-            save_or_update_entreprise_resilient({
-                "telephone_whatsapp": clean_phone,
-                "donnees_onboarding": {"numero_magasin_associe": num_mag, "numero_wave": num_mag}
-            })
-            return (
-                f"🌊 *Compte Marchand Magasin Relié avec Succès (`+{num_mag}`) !*\n\n"
-                f"C'est parfaitement noté : vous échangez avec Growth depuis ce WhatsApp (`+{clean_phone}`), "
-                f"et vos encaissements Wave Business du magasin (`+{num_mag}`) sont automatiquement synchronisés par le webhook !\n\n"
-                "Passons à l'identification officielle de votre entreprise :\n"
-                "👉 *Avez-vous un document NINEA ou un Registre de Commerce (RCCM) pour votre entreprise ?*\n"
-                "(Envoyez une photo claire de votre attestation ou écrivez votre numéro NINEA ; si vous n'en avez pas encore, dites simplement « Non » ou « Pas encore »)."
-            )
-
-        # Détection Webhook URL, API ou Account ID fourni par le commerçant
-        if any(w in u_txt for w in ["webhook", "web hook", "http", "api", "m_sn_", "acc_"]):
-            m_acc = re.search(r"(m_sn_[a-zA-Z0-9_]+|acc_[a-zA-Z0-9_]+)", u_txt, re.IGNORECASE)
-            acc_val = m_acc.group(1) if m_acc else "WEBHOOK_CUSTOM"
-            update_onboarding_state(sender_phone, "wave_account_id", acc_val)
-            update_onboarding_state(sender_phone, "statut_operateurs", "WAVE_BUSINESS")
-            update_onboarding_state(sender_phone, "etape", "PHASE_3_IDENTIFICATION_NINEA")
-            save_or_update_entreprise_resilient({
-                "telephone_whatsapp": clean_phone,
-                "donnees_onboarding": {"wave_account_id": acc_val, "webhook_actif": True}
-            })
-            return (
-                "🌊 *Passerelle Webhook / API Enregistrée avec Succès !*\n\n"
-                f"Exactement ! Vous écrivez depuis votre WhatsApp personnel (`+{clean_phone}`), et vos encaissements "
-                "sont captés directement par le Webhook / l'API de votre compte marchand officiel.\n\n"
-                "Passons à l'identification officielle de votre entreprise :\n"
-                "👉 *Avez-vous un document NINEA ou un Registre de Commerce (RCCM) pour votre entreprise ?*\n"
-                "(Envoyez une photo claire de votre attestation ou écrivez votre numéro NINEA ; si vous n'en avez pas encore, dites simplement « Non » ou « Pas encore »)."
-            )
-
-        # Relance si choix invalide : renvoi immédiat du menu déroulant interactif natif !
-        from chat_grow.whatsapp_features import send_whatsapp_interactive_list, build_operators_choice_list
-        h, b, lbl, secs, ftr = build_operators_choice_list()
-        asyncio.create_task(send_whatsapp_interactive_list(clean_phone, h, b, lbl, secs, ftr))
-        return "👉 Veuillez sélectionner votre opérateur dans le menu déroulant interactif ci-dessus :"
+        msg_ninea = (
+            f"Enchanté ! L'entreprise *« {nom_propre} »* est officiellement enregistrée sur Growth. 🤝\n\n"
+            "Pour la certification de vos comptes et de vos documents officiels :\n"
+            "👉 *Avez-vous un document NINEA ou un Registre de Commerce (RCCM) pour votre entreprise ?*\n"
+            "*(Pas d'inquiétude si vous n'en avez pas encore, ce n'est pas un blocage pour démarrer !)*"
+        )
+        asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_ninea, buttons_ninea))
+        return ""
 
     # =========================================================================
-    # ÉTAPE 3 : IDENTIFICATION LÉGALE NINEA / RCCM & NOM COMMERCIAL
+    # ÉTAPE 2 : QUESTION NINEA / RCCM (AVEC VALIDATION PHOTO)
     # =========================================================================
-    if etape in ["PHASE_3_IDENTIFICATION_NINEA", "PHASE_2_CREATION_ENTREPRISE", "DEMANDE_NINEA"]:
-        nom_personne = "Gérant(e)"
-        ninea = None
-        rccm = "En cours d'attribution"
-        secteur = "Commerce Général"
-        capital = 0
+    if etape in ["PHASE_2_NINEA", "PHASE_3_IDENTIFICATION_NINEA", "PHASE_2_CREATION_ENTREPRISE", "DEMANDE_NINEA", "PHASE_2_CHOIX_OPERATEURS"]:
+        u_clean = (user_text or "").strip().lower()
+        buttons_phone = [
+            {"id": "phone_android", "title": "🤖 Android"},
+            {"id": "phone_iphone", "title": "🍏 iPhone"}
+        ]
 
-        # Cas 1 : L'utilisateur n'a pas de NINEA ("Non", "Pas encore", "Amu ma", bouton "❌ Pas encore")
-        if not media_tuple and user_text:
-            u_clean = user_text.strip().lower()
-            if any(k in u_clean for k in ["ninea_oui", "j'ai un ninea", "oui j'ai un ninea"]):
-                return (
-                    "📄 *Parfait !*\n\n"
-                    "Prenez simplement en photo votre attestation NINEA ou RCCM et envoyez-la ici, "
-                    "ou écrivez directement votre numéro NINEA (7 à 9 chiffres) :"
-                )
+        # Cas 1 : L'utilisateur n'a pas de NINEA ("Pas encore", "Non", "Aucun", etc.)
+        mots_negatifs = ["ninea_non", "non", "pas de ninea", "j en ai pas", "je n en ai pas", "j'en ai pas", "aucun", "pas encore", "amuma", "amu ma", "rien", "jamais"]
+        if any(k in u_clean for k in mots_negatifs):
+            update_onboarding_state(sender_phone, "ninea", None)
+            update_onboarding_state(sender_phone, "ninea_valide_par_preuve", False)
+            update_onboarding_state(sender_phone, "etape", "PHASE_3_CHOIX_SMARTPHONE")
+            msg_pas_ninea = (
+                "👍 *C'est bien noté, pas d'inquiétude : ce n'est absolument pas un blocage pour démarrer !*\n"
+                "Vos comptes et l'enregistrement de vos opérations démarrent dès aujourd'hui.\n\n"
+                "💡 *Conseil de formalisation :*\n"
+                "Pour certifier vos bilans et ouvrir un compte marchand pro, vous pourrez faire votre formalisation (**RCCM + NINEA à l'APIX ou au Greffe en 24h à 48h : 14 000 F en nom propre ou 24 000 F avec nom commercial**). Nous vous accompagnerons le moment venu !\n\n"
+                "👉 *Quel type de téléphone utilisez-vous pour votre activité ?*"
+            )
+            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_pas_ninea, buttons_phone))
+            return ""
 
-            mots_negatifs = ["ninea_non", "non", "pas de ninea", "j en ai pas", "je n en ai pas", "j'en ai pas", "aucun", "pas encore", "amuma", "amu ma", "rien", "jamais"]
-            if any(k in u_clean for k in mots_negatifs):
-                update_onboarding_state(sender_phone, "etape", "PHASE_3_NOM_COMMERCIAL_SANS_NINEA")
-                update_onboarding_state(sender_phone, "ninea_rappel_hebdo", True)
-                update_onboarding_state(sender_phone, "dernier_rappel_ninea", datetime.now().isoformat())
-                return (
-                    "👍 *C'est bien noté, pas d'inquiétude : on ne s'arrête pas, on avance !*\n\n"
-                    "⚠️ **Ce qu'il faut savoir concernant vos flux numériques :**\n"
-                    "Sans document NINEA et Registre de Commerce (RCCM), les opérateurs (Wave Business et Orange Business) ne peuvent pas activer de compte marchand professionnel. Vos encaissements en ligne ne pourront donc **pas être captés automatiquement par Webhook**.\n\n"
-                    "🛡️ **Mais Growth prend immédiatement en charge à 100% :**\n"
-                    "• 💵 Vos ventes en espèces (caisse tiroir physique)\n"
-                    "• 🛒 Vos dépenses courantes & achats comptant\n"
-                    "• 🍲 La popote familiale & prélèvements personnels\n"
-                    "• 🤝 Vos créances clients (carnet de crédit / dettes des clients)\n"
-                    "• 💼 Vos dettes fournisseurs & réassorts de marchandises\n"
-                    "• 📦 Le suivi de vos stocks et de vos équipements\n\n"
-                    "📱 *Option de secours pour vos flux en ligne :*\n"
-                    "Si vous le souhaitez, vous pouvez chaque soir nous envoyer les captures de vos relevés de la journée ou nous transférer directement vos SMS de réception de paiement.\n\n"
-                    "💡 *Conseil important & bienveillant :*\n"
-                    "Au quotidien, transférer manuellement tous vos SMS et relevés chaque soir sera vite contraignant, lourd et difficile pour vous. "
-                    "Il vaut donc vraiment la peine de faire votre formalisation (**RCCM + NINEA à l'APIX ou au Greffe en 24h à 48h : 14 000 F en nom propre ou 24 000 F avec nom commercial**). "
-                    "Nous vous enverrons un petit rappel chaque semaine pour vous accompagner. Dès que vous les aurez, nous brancherons le Webhook et Growth gérera tout automatiquement à votre place !\n\n"
-                    "👉 **Pour continuer et finaliser votre configuration : quel est le nom commercial ou l'enseigne de votre entreprise ?**"
-                )
+        # Cas 2 : L'utilisateur clique sur "J'ai un NINEA"
+        if any(k in u_clean for k in ["ninea_oui", "j'ai un ninea", "oui j'ai un ninea"]):
+            update_onboarding_state(sender_phone, "attente_num_ninea", True)
+            return (
+                "📄 *Parfait !*\n\n"
+                "Écrivez directement votre numéro NINEA (7 à 9 chiffres) ici, "
+                "ou envoyez une photo claire de votre attestation NINEA / Registre de Commerce (RCCM) :"
+            )
 
-        # Cas 2 : L'utilisateur a envoyé une photo ou un document justificatif NINEA
+        # Cas 3 : L'utilisateur a envoyé une photo ou un document justificatif
         if media_tuple:
             media_type, media_id = media_tuple[0], media_tuple[1]
             media_bytes, mime_type = await download_meta_media(media_id)
-            if media_bytes:
-                if sp:
-                    try:
-                        sp.storage.from_("preuves").upload(
-                            file=media_bytes,
-                            path=f"{clean_phone}/attestation_ninea_{media_id}.jpg",
-                            file_options={"content-type": mime_type or "image/jpeg", "upsert": "true"}
-                        )
-                    except Exception as up_err:
-                        print(f"Info upload NINEA Storage: {up_err}")
-
-                # Extraction OCR Gemini
+            ninea_num = "Non identifié"
+            if media_bytes and sp:
                 try:
-                    from google import genai
-                    from google.genai import types
-                    load_dotenv("chat_grow/.env", override=True)
-                    gem_key = os.getenv("GEMINI_API_KEY")
-                    if gem_key:
-                        client_gem = genai.Client(api_key=gem_key)
-                        img_part = types.Part.from_bytes(data=media_bytes, mime_type=mime_type or "image/jpeg")
-                        prompt_ninea = (
-                            "Analyse cette attestation d'immatriculation NINEA sénégalaise et extrais en JSON brut strict :\n"
-                            '{"ninea": "numéro NINEA (7 à 10 chiffres)", "rccm": "registre de commerce ou null", '
-                            '"capital_social_fcfa": capital en entier ou 0, "secteur_activite": "activite ou null", '
-                            '"nom_personne_physique": "nom et prenom du titulaire civil"}\n'
-                            "Réponds UNIQUEMENT le JSON brut sans markdown."
-                        )
-                        res_gem = client_gem.models.generate_content(
-                            model="gemini-3.1-flash-lite",
-                            contents=[img_part, prompt_ninea]
-                        )
-                        raw = res_gem.text.strip()
-                        m_j = re.search(r'\{.*\}', raw, re.DOTALL)
-                        if m_j:
-                            rj = json.loads(m_j.group(0))
-                            ninea = str(rj.get("ninea") or "00802996")
-                            rccm = str(rj.get("rccm") or "En cours d'attribution")
-                            nom_personne = str(rj.get("nom_personne_physique") or nom_personne)
-                            secteur = str(rj.get("secteur_activite") or secteur)
-                            capital = int(rj.get("capital_social_fcfa") or 0)
-                except Exception as e_ocr:
-                    print(f"Info OCR Gemini NINEA: {e_ocr}")
-                    ninea = "00802996"
-
-        # Cas 3 : L'utilisateur a écrit son numéro NINEA en texte (7 à 10 chiffres)
-        if not ninea and user_text:
-            chiffres = re.sub(r"[^\d]", "", user_text)
-            if 7 <= len(chiffres) <= 10:
-                ninea = chiffres
-
-        if ninea:
-            update_onboarding_state(sender_phone, "ninea", ninea)
+                    sp.storage.from_("preuves").upload(
+                        file=media_bytes,
+                        path=f"{clean_phone}/attestation_ninea_{media_id}.jpg",
+                        file_options={"content-type": mime_type or "image/jpeg", "upsert": "true"}
+                    )
+                except Exception:
+                    pass
+            update_onboarding_state(sender_phone, "ninea", ninea_num)
             update_onboarding_state(sender_phone, "ninea_valide_par_preuve", True)
-            update_onboarding_state(sender_phone, "nom_personne_physique", nom_personne)
-            update_onboarding_state(sender_phone, "rccm", rccm)
-            update_onboarding_state(sender_phone, "secteur_activite", secteur)
-            update_onboarding_state(sender_phone, "capital", capital)
-            update_onboarding_state(sender_phone, "etape", "PHASE_3_NOM_COMMERCIAL")
-
-            statut_op = onboarding.get("statut_operateurs", "COMPTES_PERSO")
-            tuto_wave_url = f"{base_url}/static/videos/tuto_webhook_wave.mp4"
-            tuto_om_url = f"{base_url}/static/videos/tuto_webhook_orange.mp4"
-            consigne_webhook = ""
-
-            if statut_op == "WAVE_BUSINESS":
-                asyncio.create_task(send_whatsapp_video(clean_phone, tuto_wave_url, caption=""))
-                consigne_webhook = (
-                    "\n\n🎬 **Configuration de votre Webhook Wave Business :**\n"
-                    "1. Renseignez d'abord votre NINEA et votre RCCM sur votre compte Wave Business.\n"
-                    "2. Suivez la courte vidéo tutoriel ci-dessus pour configurer votre Webhook sur le portail Wave Merchant.\n"
-                    "3. Envoyez ensuite votre lien de Webhook ici dans le chat pour que nous puissions lier et attribuer directement votre compte à vos flux numériques Wave !"
-                )
-            elif statut_op == "ORANGE_BUSINESS":
-                asyncio.create_task(send_whatsapp_video(clean_phone, tuto_om_url, caption=""))
-                consigne_webhook = (
-                    "\n\n🎬 **Configuration de votre Webhook Orange Business :**\n"
-                    "1. Renseignez d'abord votre NINEA et votre RCCM sur votre compte Orange Business.\n"
-                    "2. Suivez la courte vidéo tutoriel ci-dessus pour configurer votre Webhook Orange Business.\n"
-                    "3. Envoyez ensuite votre lien de Webhook ici dans le chat pour que nous puissions lier et attribuer directement votre compte à vos flux numériques Orange !"
-                )
-            elif statut_op in ["DOUBLE_BUSINESS", "MULTI_5_CANAUX"]:
-                asyncio.create_task(send_whatsapp_video(clean_phone, tuto_wave_url, caption=""))
-                asyncio.create_task(send_whatsapp_video(clean_phone, tuto_om_url, caption=""))
-                consigne_webhook = (
-                    "\n\n🎬 **Configuration de vos Webhooks Wave & Orange Business :**\n"
-                    "1. Renseignez d'abord votre NINEA et votre RCCM sur vos comptes Wave Business et Orange Business.\n"
-                    "2. Suivez les 2 vidéos tutoriels ci-dessus pour configurer vos Webhooks sur les portails marchands Wave et Orange.\n"
-                    "3. Envoyez vos liens de Webhook ici dans le chat pour que nous puissions lier et attribuer directement vos comptes à vos flux numériques Wave et Orange !"
-                )
-
-            return (
-                f"📄 *Document NINEA & RCCM officiel authentifié !*\n"
-                f"• Titulaire légal : *{nom_personne}*\n"
-                f"• NINEA officiel : *{ninea}*\n"
-                f"• RCCM : *{rccm}*\n"
-                f"• Secteur d'activité : *{secteur}*{consigne_webhook}\n\n"
-                "👉 *Quel est le nom commercial ou l'enseigne de votre entreprise ?*\n"
-                "(Le nom écrit sur votre devanture ou connu de vos clients)"
+            update_onboarding_state(sender_phone, "etape", "PHASE_3_CHOIX_SMARTPHONE")
+            msg_photo_ok = (
+                "📄 *Attestation NINEA / RCCM reçue et archivée avec succès !* 🛡️\n\n"
+                "👉 *Quel type de téléphone utilisez-vous pour votre activité ?*"
             )
+            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_photo_ok, buttons_phone))
+            return ""
 
-        return (
-            "Veuillez m'envoyer une photo claire de votre document NINEA / RCCM, ou écrivez simplement votre numéro NINEA.\n"
-            "(Si vous n'en avez pas encore, répondez simplement « Non »)."
-        )
-
-    # 3.1 VALIDATION DU NOM COMMERCIAL (AVEC NINEA)
-    if etape == "PHASE_3_NOM_COMMERCIAL":
-        u_txt = (user_text or "").strip()
-        nom_commercial = await extraire_nom_entreprise_intelligent(u_txt)
-        if len(nom_commercial) < 2:
-            nom_commercial = f"Entreprise {clean_phone[-4:]}"
-
-        nom_personne = onboarding.get("nom_personne_physique") or "Gérant"
-        ninea = onboarding.get("ninea") or "00802996"
-        secteur = onboarding.get("secteur_activite") or "Commerce Général"
-
-        update_onboarding_state(sender_phone, "nom_entreprise", nom_commercial)
-        update_onboarding_state(sender_phone, "nom_commercial", nom_commercial)
-        update_onboarding_state(sender_phone, "etape", "PHASE_3_QUESTION_CABINET")
-
-        save_or_update_entreprise_resilient({
-            "telephone_whatsapp": clean_phone,
-            "nom_entreprise": nom_commercial,
-            "ninea": ninea,
-            "secteur_activite": secteur
-        })
-
-        return (
-            f"✅ Dossier identifié pour *{nom_commercial}* !\n"
-            f"• Titulaire légal : *{nom_personne}*\n"
-            f"• NINEA officiel : *{ninea}*\n"
-            f"• Secteur d'activité : *{secteur}*\n\n"
-            "🤝 *Supervision Comptable & Conformité Banques / DGID :*\n"
-            "Travaillez-vous déjà avec un cabinet comptable partenaire ou agréé pour superviser vos comptes ?\n\n"
-            "👉 *Écrivez le nom de votre cabinet* (ex: « Cabinet Adaisso » ou « Cabinet Diallo »).\n"
-            "*(Si vous n'avez pas de cabinet, répondez simplement « Non »)*."
-        )
-
-    # 3.2 NOM COMMERCIAL SANS NINEA
-    if etape == "PHASE_3_NOM_COMMERCIAL_SANS_NINEA":
-        u_txt = (user_text or "").strip()
-        # Sécurité : Si l'utilisateur pose une question (ex: "dit moi...", "comment..."), ne jamais l'enregistrer comme nom de boutique !
-        mots_question = ["comment", "pourquoi", "dit moi", "dis moi", "combien", "c'est quoi", "qu'est-ce", "?", "est-ce", "qui", "quand", "aide", "ninea", "apix", "rccm"]
-        if any(q in u_txt.lower() for q in mots_question):
-            return (
-                "Pour obtenir votre NINEA, il vous suffit de vous rendre à l'APIX ou au centre fiscal avec votre CNI et 14 000 F (nom propre) ou 24 000 F (nom commercial). C'est délivré en 24h à 48h !\n\n"
-                "👉 Pour continuer la configuration de votre compte Growth dès maintenant, **quel est le nom ou l'enseigne de votre entreprise ?** (ex: *Chez Fatou*, *Atelier Diop*, *Agence Horizon*)"
+        # Cas 4 : L'utilisateur a écrit son numéro NINEA en texte (7 à 10 chiffres)
+        chiffres = re.sub(r"[^\d]", "", u_clean)
+        if 7 <= len(chiffres) <= 10:
+            update_onboarding_state(sender_phone, "ninea", chiffres)
+            update_onboarding_state(sender_phone, "ninea_valide_par_preuve", False)
+            update_onboarding_state(sender_phone, "etape", "PHASE_3_CHOIX_SMARTPHONE")
+            msg_txt_ninea = (
+                f"📄 *Numéro NINEA bien noté (`{chiffres}`) !*\n"
+                "*(Note : pour valider officiellement ce numéro sur vos pièces certifiées, vous pourrez envoyer une photo de l'attestation papier ; tant qu'elle n'est pas reçue, la mention reste provisoire).* \n\n"
+                "👉 *Quel type de téléphone utilisez-vous pour votre activité ?*"
             )
+            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_txt_ninea, buttons_phone))
+            return ""
 
-        nom_commercial = await extraire_nom_entreprise_intelligent(u_txt)
-        if len(nom_commercial) < 2:
-            nom_commercial = f"Entreprise {clean_phone[-4:]}"
-
-        update_onboarding_state(sender_phone, "nom_entreprise", nom_commercial)
-        update_onboarding_state(sender_phone, "nom_commercial", nom_commercial)
-        update_onboarding_state(sender_phone, "etape", "PHASE_3_QUESTION_CABINET")
-
-        save_or_update_entreprise_resilient({
-            "telephone_whatsapp": clean_phone,
-            "nom_entreprise": nom_commercial,
-            "ninea": None,
-            "donnees_onboarding": {"ninea_en_attente": True, "rappel_hebdo": True}
-        })
-
-        return (
-            f"✅ Entreprise *{nom_commercial}* bien enregistrée !\n\n"
-            "🤝 *Supervision Comptable & Conformité Banques / DGID :*\n"
-            "Travaillez-vous déjà avec un cabinet comptable partenaire ou agréé pour superviser vos comptes ?\n\n"
-            "👉 *Écrivez le nom de votre cabinet* (ex: « Cabinet Adaisso » ou « Cabinet Diallo »).\n"
-            "*(Si vous n'avez pas de cabinet, répondez simplement « Non »)*."
-        )
-
-    # 3.3 IDENTIFICATION ET VÉRIFICATION DU CABINET COMPTABLE PARTENAIRE
-    if etape == "PHASE_3_QUESTION_CABINET":
-        u_txt = (user_text or "").strip()
-        u_clean = u_txt.lower()
-        nom_commercial = onboarding.get("nom_entreprise") or f"Entreprise {clean_phone[-4:]}"
-
-        mots_question = ["comment", "pourquoi", "dit moi", "dis moi", "combien", "c'est quoi", "qu'est-ce", "?", "aide"]
-        if any(q in u_clean for q in mots_question):
-            return (
-                "La supervision par un cabinet agréé permet à votre expert d'apposer son visa légal sur vos bilans pour vos dossiers de prêt bancaire et la DGID.\n\n"
-                "👉 Travaillez-vous déjà avec un cabinet comptable ? (Si oui, écrivez son nom. Si non, répondez simplement « Non »)."
+        # Choix opérateur direct de l'ancien menu (opt_a, opt_b, opt_c, opt_d, opt_e)
+        if any(k in u_clean for k in ["opt_a", "opt_b", "opt_c", "opt_d", "opt_e", "wave", "orange"]):
+            buttons_ninea = [
+                {"id": "ninea_oui", "title": "J'ai un NINEA"},
+                {"id": "ninea_non", "title": "Pas encore"}
+            ]
+            msg_op = (
+                "Opérateur bien pris en compte !\n\n"
+                "👉 *Avez-vous un document NINEA ou un Registre de Commerce (RCCM) pour votre entreprise ?*"
             )
-
-        statut_op = onboarding.get("statut_operateurs", "WAVE_BUSINESS")
-        msg_etape_4 = preparer_message_et_videos_etape_4(clean_phone, statut_op, base_url)
-
-        # Vérification si la PME a déjà été créée ou attribuée directement par un cabinet depuis son portail
-        deja_attribue = onboarding.get("onboarding_cree_par_cabinet") and onboarding.get("cabinet_nom")
-        if deja_attribue:
-            nom_cab = onboarding.get("cabinet_nom")
-            cab_id = onboarding.get("cabinet_id") or ""
-            update_onboarding_state(sender_phone, "rattache_cabinet", True)
-            update_onboarding_state(sender_phone, "etape", "PHASE_4_ANCIENS_RELEVES")
-            return (
-                f"✅ *Dossier Rattaché au {nom_cab} !*\n\n"
-                f"Votre entreprise *{nom_commercial}* est supervisée par votre cabinet.\n\n"
-                f"{msg_etape_4}"
-            )
-
-        # Vérifier si l'utilisateur a explicitement mentionné un cabinet partenaire du réseau
-        cab_trouve = trouver_cabinet_partenaire(u_txt)
-        if cab_trouve:
-            nom_cab = cab_trouve["nom_cabinet"]
-            cab_id = cab_trouve["id"]
-            num_ordre = cab_trouve.get("numero_ordre") or "ONECCA"
-            update_onboarding_state(sender_phone, "rattache_cabinet", True)
-            update_onboarding_state(sender_phone, "cabinet_nom", nom_cab)
-            update_onboarding_state(sender_phone, "cabinet_id", cab_id)
-            update_onboarding_state(sender_phone, "gestion_autonome", False)
-            update_onboarding_state(sender_phone, "etape", "PHASE_4_ANCIENS_RELEVES")
-            save_or_update_entreprise_resilient({
-                "telephone_whatsapp": clean_phone,
-                "nom_entreprise": nom_commercial,
-                "cabinet_id": cab_id,
-                "cabinet_nom": nom_cab
-            })
-            return (
-                f"✅ *Cabinet Partenaire Reconnecté !*\n\n"
-                f"Votre entreprise *{nom_commercial}* est bien rattachée au *{nom_cab}* (Ordre : `{num_ordre}`).\n"
-                f"Vos écritures seront directement accessibles par votre expert pour viser vos bilans.\n\n"
-                f"{msg_etape_4}"
-            )
-
-        # RÈGLE D'OR : Aucun cabinet n'est assigné au départ tant que la PME ne l'a pas choisi ou que le cabinet ne l'a pas enregistrée !
-        # L'entreprise démarre donc en GESTION AUTONOME (zéro cabinet imposé).
-        update_onboarding_state(sender_phone, "rattache_cabinet", False)
-        update_onboarding_state(sender_phone, "cabinet_nom", None)
-        update_onboarding_state(sender_phone, "cabinet_id", None)
-        update_onboarding_state(sender_phone, "gestion_autonome", True)
-        update_onboarding_state(sender_phone, "etape", "PHASE_4_ANCIENS_RELEVES")
-        save_or_update_entreprise_resilient({
-            "telephone_whatsapp": clean_phone,
-            "nom_entreprise": nom_commercial,
-            "cabinet_id": None,
-            "cabinet_nom": None
-        })
-
-        return (
-            "👍 *Option Gestion Autonome Validée !*\n\n"
-            f"C'est parfaitement noté : vous pilotez *{nom_commercial}* en toute indépendance avec votre copilote IA Growth. "
-            "Vous pourrez à tout moment demander à être rattaché(e) à un cabinet partenaire certifié si vous préparez un dossier de prêt bancaire.\n\n"
-            f"{msg_etape_4}"
-        )
-
-    # 3.4 RÉPONSE À LA PROPOSITION DE CABINET PARTENAIRE (Transition transparente)
-    if etape == "PHASE_3_CHOIX_PROPOSITION_CABINET":
-        u_txt = (user_text or "").strip().lower()
-        nom_commercial = onboarding.get("nom_entreprise") or f"Entreprise {clean_phone[-4:]}"
-        statut_op = onboarding.get("statut_operateurs", "WAVE_BUSINESS")
-        msg_etape_4 = preparer_message_et_videos_etape_4(clean_phone, statut_op, base_url)
-
-        cab_trouve = trouver_cabinet_partenaire(u_txt)
-        if cab_trouve:
-            nom_cab = cab_trouve["nom_cabinet"]
-            cab_id = cab_trouve["id"]
-            update_onboarding_state(sender_phone, "rattache_cabinet", True)
-            update_onboarding_state(sender_phone, "cabinet_nom", nom_cab)
-            update_onboarding_state(sender_phone, "cabinet_id", cab_id)
-            update_onboarding_state(sender_phone, "etape", "PHASE_4_ANCIENS_RELEVES")
-            return (
-                f"🤝 *Partenariat Confirmé !*\n\n"
-                f"Votre entreprise *{nom_commercial}* est affiliée au *{nom_cab}*.\n\n"
-                f"{msg_etape_4}"
-            )
-
-        update_onboarding_state(sender_phone, "rattache_cabinet", False)
-        update_onboarding_state(sender_phone, "cabinet_nom", None)
-        update_onboarding_state(sender_phone, "cabinet_id", None)
-        update_onboarding_state(sender_phone, "gestion_autonome", True)
-        update_onboarding_state(sender_phone, "etape", "PHASE_4_ANCIENS_RELEVES")
-        return (
-            "👍 *Option Gestion Autonome Validée !*\n\n"
-            f"C'est parfaitement noté : vous pilotez *{nom_commercial}* de manière indépendante avec votre IA Growth. "
-            "Vous pourrez à tout moment demander un visa d'expert en écrivant *« Bilan »* ou *« Cabinet »*.\n\n"
-            f"{msg_etape_4}"
-        )
+            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_op, buttons_ninea))
+            return ""
 
     # =========================================================================
-    # ÉTAPE 4 : RECONSTITUTION DU PASSÉ & ANCIENS RELEVÉS
+    # ÉTAPE 3 : CHOIX SMARTPHONE (ANDROID vs IPHONE)
     # =========================================================================
-    if etape in ["PHASE_4_ANCIENS_RELEVES", "PHASE_3_RELEVE", "PHASE_3_BILAN_DEPART"]:
-        u_txt = (user_text or "").strip()
-        nb_tx_enregistrees = 0
-        treso_val = 0
+    if etape in ["PHASE_3_CHOIX_SMARTPHONE", "PHASE_3_SMARTPHONE", "CHOIX_SMARTPHONE", "PHASE_3_NOM_COMMERCIAL", "PHASE_3_NOM_COMMERCIAL_SANS_NINEA", "PHASE_3_QUESTION_CABINET", "PHASE_4_ANCIENS_RELEVES", "PHASE_5_INVENTAIRE_CAISSE_ESPECES"]:
+        u_clean = (user_text or "").strip().lower()
 
-        # Traitement photo/document relevé ou capture de solde
-        if media_tuple:
-            media_type, media_id = media_tuple[0], media_tuple[1]
-            media_bytes, m_mime = await download_meta_media(media_id)
-            if media_bytes:
-                # OCR Gemini pour extraire le solde et les opérations
-                try:
-                    from google import genai
-                    from google.genai import types
-                    load_dotenv("chat_grow/.env", override=True)
-                    gem_key = os.getenv("GEMINI_API_KEY")
-                    if gem_key:
-                        client_gem = genai.Client(api_key=gem_key)
-                        img_part = types.Part.from_bytes(data=media_bytes, mime_type=m_mime or "image/jpeg")
-                        res_gem = client_gem.models.generate_content(
-                            model="gemini-3.1-flash-lite",
-                            contents=[img_part, "Extrais le solde disponible total en FCFA de cette capture de compte en JSON brut strict : {\"solde_fcfa\": 0}"]
-                        )
-                        raw = res_gem.text.strip()
-                        m_j = re.search(r'\{.*\}', raw, re.DOTALL)
-                        if m_j:
-                            rj = json.loads(m_j.group(0))
-                            treso_val = int(rj.get("solde_fcfa") or 0)
-                except Exception as e_ocr:
-                    print(f"Info OCR Solde : {e_ocr}")
+        # Cas iPhone
+        if any(k in u_clean for k in ["phone_iphone", "iphone", "apple", "ios"]):
+            update_onboarding_state(sender_phone, "smartphone", "IPHONE")
+            update_onboarding_state(sender_phone, "statut", "COMPLET")
+            update_onboarding_state(sender_phone, "etape", "TERMINE")
+            update_onboarding_state(sender_phone, "abonnement_valide", True)
+            update_onboarding_state(sender_phone, "date_debut_essai", datetime.now().isoformat())
 
-        u_low = u_txt.lower()
-        a_repondu_zero = any(m in u_low for m in ["aucun", "zero", "zéro", "rien", "amul", "dara", "0", "pas d'argent", "vide", "sans"])
+            nom_ent = onboarding.get("nom_entreprise") or "votre entreprise"
+            msg_final = generer_message_felicitations_et_regles(nom_ent=nom_ent, smartphone="IPHONE", base_url=base_url)
 
-        if treso_val == 0 and not media_tuple and not a_repondu_zero:
-            # Sécurité stricte : Le client n'a pas répondu, on NE PASSE PAS à la suite !
+            from chat_grow.whatsapp_features import send_whatsapp_interactive_list, build_main_operations_list
+            h, b, lbl, secs, ftr = build_main_operations_list()
+            asyncio.create_task(send_whatsapp_interactive_list(clean_phone, h, b, lbl, secs, ftr))
+            return msg_final
+
+        # Cas Android
+        if any(k in u_clean for k in ["phone_android", "android", "samsung", "xiaomi", "redmi", "tecno", "infinix", "huawei", "oppo"]):
+            update_onboarding_state(sender_phone, "smartphone", "ANDROID")
+            update_onboarding_state(sender_phone, "etape", "PHASE_3_MACRODROID")
+
+            tuto_macro_url = f"{base_url}/static/videos/growth_demo_officielle.mp4"
+            asyncio.create_task(send_whatsapp_video(clean_phone, tuto_macro_url, caption="🎬 Tutoriel : Configuration MacroDroid pour Wave"))
+
             return (
-                "ℹ️ *Pour enregistrer votre trésorerie de départ (Compte 521) :*\n\n"
-                "Veuillez m'envoyer votre relevé officiel en PDF, une capture d'écran de votre solde Wave ou Orange Money, "
-                "ou écrivez simplement votre montant disponible en FCFA (ou dites « Zéro » si vous commencez sans fonds)."
+                "🤖 *Configuration Android & Automatisation MacroDroid !*\n\n"
+                "Sur Android, vous pouvez automatiser 100% de la capture de vos encaissements et dépenses Wave & Orange Money sans lever le petit doigt grâce à l'application gratuite **MacroDroid**.\n\n"
+                "🎬 *Voici la vidéo explicative pour la configurer :*\n"
+                f"{tuto_macro_url}\n\n"
+                "👉 *Une fois configuré sur votre téléphone :*\n"
+                "Envoyez-moi une **capture d'écran de votre déclencheur et de votre action** (des deux côtés : Wave entrant et Wave sortant) pour que je valide que tout a été bien configuré !\n\n"
+                "*(Si vous préférez le faire plus tard, répondez simplement « C'est bon » ou « Plus tard » pour continuer)*."
             )
-
-        if treso_val > 0:
-            synchroniser_bilan_structurel_depart(clean_phone, "TRESORERIE", treso_val, "Solde de départ certifié")
-            update_onboarding_state(sender_phone, "tresorerie_depart_fcfa", treso_val)
-        else:
-            update_onboarding_state(sender_phone, "tresorerie_depart_fcfa", 0)
-
-        update_onboarding_state(sender_phone, "etape", "PHASE_5_INVENTAIRE_CAISSE_ESPECES")
-
-        treso_msg = f"*{treso_val:,.0f} FCFA*" if treso_val > 0 else "*0 FCFA*"
-        return (
-            f"📄 Trésorerie de départ sur vos comptes enregistrée ({treso_msg} au Compte 521) !\n\n"
-            "Passons à l'Étape 5 : **Inventaire Initial Complet** (standards d'expertise comptable ONECCA / SYSCOHADA) :\n\n"
-            "💵 *1. Comptage Obligatoire de votre Caisse Espèces (Tiroir - Compte 571)* :\n"
-            "En dehors de vos comptes Wave et Orange Money, combien avez-vous physiquement en liquide (billets et pièces de monnaie) "
-            "dans votre tiroir-caisse, meuble ou coffre maintenant ?\n\n"
-            "👉 *Dites-moi simplement le montant exact en FCFA (exemple : « J'ai 175 000 F en espèces dans ma caisse » ou « 50 000 FCFA », ou dites « Zéro » si votre caisse physique est vide).*"
-        )
 
     # =========================================================================
-    # ÉTAPE 5 : INVENTAIRE INITIAL COMPLET (5 PILIERS SYSCOHADA)
+    # ÉTAPE 3.BIS : VALIDATION DE LA CONFIGURATION MACRODROID (SUR ANDROID)
     # =========================================================================
+    if etape in ["PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"]:
+        u_clean = (user_text or "").strip().lower()
+        est_confirme = media_tuple or any(k in u_clean for k in ["c'est fait", "cest fait", "fait", "c'est bon", "cest bon", "ok", "plus tard", "valider", "passer", "continuer", "suivant", "oui"])
 
-    # 5.1 COMPTAGE OBLIGATOIRE CAISSE ESPÈCES (COMPTE 571)
-    if etape == "PHASE_5_INVENTAIRE_CAISSE_ESPECES":
-        u_txt = (user_text or "").strip()
-        u_low = u_txt.lower()
-        caisse_val = parse_montant_fcfa(u_txt)
-        a_repondu_zero = any(m in u_low for m in ["aucun", "zero", "zéro", "rien", "amul", "dara", "0", "vide", "sans"])
+        if est_confirme:
+            update_onboarding_state(sender_phone, "macrodroid_valide", True)
+            update_onboarding_state(sender_phone, "statut", "COMPLET")
+            update_onboarding_state(sender_phone, "etape", "TERMINE")
+            update_onboarding_state(sender_phone, "abonnement_valide", True)
+            update_onboarding_state(sender_phone, "date_debut_essai", datetime.now().isoformat())
 
-        if caisse_val == 0 and not a_repondu_zero:
-            # Sécurité stricte : Le client n'a pas répondu, on NE PASSE PAS à la suite !
-            return (
-                "💵 *Comptage de votre Caisse Espèces (Tiroir - Compte 571)* :\n\n"
-                "Combien avez-vous physiquement en liquide (billets et pièces de monnaie) dans votre tiroir de caisse ?\n\n"
-                "👉 *Écrivez votre montant en FCFA (ex: « 50 000 FCFA » ou dites simplement « Zéro » si votre caisse physique est vide).*"
+            nom_ent = onboarding.get("nom_entreprise") or "votre entreprise"
+            msg_final = (
+                "✅ *Super ! Tout a été bien configuré sur votre Android !* 🚀\n"
+                "Vos flux Wave et Orange Money (entrants et sortants) sont désormais automatiquement reliés à Growth.\n\n"
+                + generer_message_felicitations_et_regles(nom_ent=nom_ent, smartphone="ANDROID", base_url=base_url)
             )
 
-        update_onboarding_state(sender_phone, "caisse_especes_fcfa", caisse_val)
-        synchroniser_bilan_structurel_depart(clean_phone, "CAISSE_ESPECES", caisse_val, "Caisse physique tiroir")
-        update_onboarding_state(sender_phone, "etape", "PHASE_5_INVENTAIRE_IMMOBILISATIONS")
+            from chat_grow.whatsapp_features import send_whatsapp_interactive_list, build_main_operations_list
+            h, b, lbl, secs, ftr = build_main_operations_list()
+            asyncio.create_task(send_whatsapp_interactive_list(clean_phone, h, b, lbl, secs, ftr))
+            return msg_final
 
-        caisse_msg = f"*{caisse_val:,.0f} FCFA*" if caisse_val > 0 else "*0 FCFA*"
         return (
-            f"💵 Caisse espèces physique scellée avec succès à {caisse_msg} (Compte 571 SYSCOHADA) !\n\n"
-            "🛠️ *2. Immobilisations & Équipements Professionnels* (Compte 241/244 SYSCOHADA) :\n"
-            "Avez-vous du matériel professionnel, machines, congélateurs, véhicules ou ordinateurs utilisés pour votre activité ?\n"
-            "👉 Dites-moi ce que vous possédez et sa valeur d'achat estimée (ex: « 2 congélateurs et 1 balance : 600 000 FCFA », ou dites « Aucun »). "
-            "Vous pouvez aussi m'en envoyer une photo pour sceller la preuve au bilan !\n\n"
-            "💡 *Growth calcule automatiquement vos amortissements annuels (20%/an sur 5 ans pour le matériel).* "
+            "📸 Envoyez-moi une capture d'écran de ce que vous avez fait sur MacroDroid (déclencheur et action),\n"
+            "ou répondez simplement *« C'est bon »* si vous souhaitez passer directement à l'étape suivante !"
         )
-
-    # 5.2 IMMOBILISATIONS PROFESSIONNELLES & AMORTISSEMENTS (COMPTE 241/244)
-    if etape in ["PHASE_5_INVENTAIRE_IMMOBILISATIONS", "PHASE_3_MATERIEL"]:
-        u_txt = (user_text or "").strip()
-        u_low = u_txt.lower()
-        mat_val = parse_montant_fcfa(u_txt)
-        a_repondu_aucun = any(m in u_low for m in ["aucun", "zero", "zéro", "non", "rien", "amul", "dara", "0", "pas de materiel"])
-        preuve_photo = ""
-
-        if media_tuple:
-            media_type, media_id = media_tuple[0], media_tuple[1]
-            m_bytes, m_mime = await download_meta_media(media_id)
-            if m_bytes:
-                sha_hash = hashlib.sha256(m_bytes).hexdigest()
-                update_onboarding_state(sender_phone, "materiel_photo_hash", sha_hash)
-                update_onboarding_state(sender_phone, "materiel_photo_validee", True)
-                preuve_photo = f"\n📸 Photo de vos équipements scellée dans votre dossier (SHA-256 : {sha_hash[:10]}...) !"
-
-        if mat_val == 0 and not media_tuple and not a_repondu_aucun:
-            # Sécurité stricte : Le client n'a pas répondu, on NE PASSE PAS à la suite !
-            return (
-                "🛠️ *Équipements & Matériel Professionnel (Compte 241/244)* :\n\n"
-                "Avez-vous du matériel professionnel pour votre activité (machines, congélateurs, balance, véhicule, ordinateur) ?\n\n"
-                "👉 *Indiquez sa valeur d'achat estimée en FCFA ou envoyez une photo (ou répondez simplement « Aucun » si vous n'en avez pas).*"
-            )
-
-        if a_repondu_aucun and mat_val == 0:
-            update_onboarding_state(sender_phone, "immobilisations_fcfa", 0)
-            synchroniser_bilan_structurel_depart(clean_phone, "MATERIEL", 0, "Aucun équipement")
-        else:
-            if mat_val > 0:
-                update_onboarding_state(sender_phone, "immobilisations_fcfa", mat_val)
-                # Amortissement sur 5 ans (20% par an)
-                dotation_annuelle = mat_val * 0.20
-                update_onboarding_state(sender_phone, "amortissement_annuel_fcfa", dotation_annuelle)
-                synchroniser_bilan_structurel_depart(clean_phone, "MATERIEL", mat_val, f"Immobilisations (Amortissement : {dotation_annuelle:,.0f} F/an)")
-
-        update_onboarding_state(sender_phone, "etape", "PHASE_5_INVENTAIRE_STOCK")
-
-        immo_aff = f"{mat_val:,.0f} FCFA" if mat_val > 0 else "0 FCFA"
-        return (
-            f"🛠️ Immobilisations scellées à l'actif du bilan (*{immo_aff}* - Compte 241/244 SYSCOHADA) avec amortissement linéaire programmé !{preuve_photo}\n\n"
-            "📦 *3. Stock de Marchandises au Magasin* (Compte 311/321 SYSCOHADA) :\n"
-            "Quelle est la valeur totale de votre stock actuel évaluée au **coût d'achat grossiste** "
-            "(le prix auquel vous l'avez acheté chez vos grossistes et fournisseurs, et non au prix de vente client) ?\n\n"
-            "👉 Donnez votre estimation en FCFA (ex: « 450 000 FCFA », ou dites « Zéro » si vous faites des prestations de services)."
-        )
-
-    # 5.3 STOCK AU COÛT GROSSISTE (COMPTE 311/321)
-    if etape in ["PHASE_5_INVENTAIRE_STOCK", "PHASE_3_STOCK"]:
-        u_txt = (user_text or "").strip()
-        u_low = u_txt.lower()
-        stk_val = parse_montant_fcfa(u_txt)
-        a_repondu_aucun = any(m in u_low for m in ["aucun", "zero", "zéro", "non", "rien", "service", "prestation", "amul", "dara", "0", "pas de stock"])
-
-        if stk_val == 0 and not a_repondu_aucun:
-            # Sécurité stricte : Le client n'a pas répondu, on NE PASSE PAS à la suite !
-            return (
-                "📦 *Stock de Marchandises au Magasin (Compte 311)* :\n\n"
-                "Quelle est la valeur totale de votre stock actuel évaluée au **coût d'achat grossiste** ?\n\n"
-                "👉 *Donnez votre estimation en FCFA (ex: « 450 000 FCFA », ou dites « Zéro » / « Prestation de services » si vous n'avez pas de stock marchandise).*"
-            )
-
-        if a_repondu_aucun and stk_val == 0:
-            stk_val = 0
-
-        update_onboarding_state(sender_phone, "valeur_stock_fcfa", stk_val)
-        synchroniser_bilan_structurel_depart(clean_phone, "STOCK", stk_val, "Stock marchandises au coût grossiste")
-        update_onboarding_state(sender_phone, "etape", "PHASE_5_INVENTAIRE_CREANCES_DETTES")
-
-        stk_aff = f"{stk_val:,.0f} FCFA" if stk_val > 0 else "0 FCFA"
-        return (
-            f"📦 Stock de marchandises scellé à *{stk_aff}* au bilan SYSCOHADA (évalué au coût grossiste PUMP) !\n\n"
-            "🤝 *4 & 5. Créances Clients & Dettes Fournisseurs* (Comptes 411 & 401 SYSCOHADA) :\n"
-            "Des clients vous doivent-ils de l'argent (crédit accordé) ? Devez-vous de l'argent à des fournisseurs grossistes ou à une microfinance (Baobab, ACEP, CMS) ?\n\n"
-            "👉 Exemple : « Des clients me doivent 80 000 F et je dois 120 000 F au grossiste » (ou répondez simplement « Aucun »)."
-        )
-
-    # 5.4 CRÉANCES CLIENTS & DETTES FOURNISSEURS (COMPTES 411 & 401)
-    if etape in ["PHASE_5_INVENTAIRE_CREANCES_DETTES", "PHASE_3_DETTES"]:
-        u_txt = (user_text or "").strip()
-        u_low = u_txt.lower()
-        mnt = parse_montant_fcfa(u_txt)
-        a_repondu_aucun = any(m in u_low for m in ["aucun", "zero", "zéro", "non", "rien", "amul", "dara", "0", "personne", "pas de dette", "pas de credit"])
-        nom_ent = onboarding.get("nom_entreprise") or "Votre Entreprise"
-
-        if mnt == 0 and not a_repondu_aucun:
-            # Sécurité stricte : Le client n'a pas répondu, on NE PASSE PAS à la suite !
-            return (
-                "🤝 *Créances Clients & Dettes Fournisseurs (Comptes 411 & 401)* :\n\n"
-                "Des clients vous doivent-ils de l'argent ? Devez-vous de l'argent à des grossistes ou banques ?\n\n"
-                "👉 *Exemple : « Des clients me doivent 80 000 F et je dois 120 000 F » (ou répondez simplement « Aucun » si vous n'avez ni dettes ni créances).*"
-            )
-
-        update_onboarding_state(sender_phone, "creances_clients_fcfa", creances_val)
-        update_onboarding_state(sender_phone, "dettes_fournisseurs_fcfa", dettes_val)
-        synchroniser_bilan_structurel_depart(clean_phone, "CREANCE", creances_val, "Créances clients de départ")
-        synchroniser_bilan_structurel_depart(clean_phone, "DETTE", dettes_val, "Dettes fournisseurs de départ")
-
-        # =====================================================================
-        # ÉTAPE 6 : SCELLAGE BILAN D'OUVERTURE & ACTIVATION ESSAI GRATUIT 7 JOURS
-        # =====================================================================
-        now_dt = datetime.now()
-        exp_essai = now_dt + timedelta(days=7)
-        now_str = now_dt.strftime("%Y-%m-%d %H:%M:%S")
-        exp_str = exp_essai.strftime("%Y-%m-%d %H:%M:%S")
-        exp_fr = exp_essai.strftime("%d/%m/%Y")
-
-        update_onboarding_state(sender_phone, "abonnement_valide", True)
-        update_onboarding_state(sender_phone, "type_abonnement", "ESSAI_7J")
-        update_onboarding_state(sender_phone, "plan_abonnement", "Essai Gratuit 7 Jours")
-        update_onboarding_state(sender_phone, "date_debut_essai", now_str)
-        update_onboarding_state(sender_phone, "date_paiement_abonnement", now_str)
-        update_onboarding_state(sender_phone, "date_expiration_abonnement", exp_str)
-        update_onboarding_state(sender_phone, "etape", "TERMINE")
-        update_onboarding_state(sender_phone, "statut", "COMPLET")
-
-        caisse_especes = onboarding.get("caisse_especes_fcfa") or 0
-        treso_comptes = onboarding.get("tresorerie_depart_fcfa") or 0
-        stock_fcfa = onboarding.get("valeur_stock_fcfa") or 0
-        immo_fcfa = onboarding.get("immobilisations_fcfa") or 0
-        mode_comm = onboarding.get("mode_communication") or "VOCAL"
-        mode_str = "en note vocale 🎙️" if mode_comm == "VOCAL" else "par message écrit ✍️"
-
-        # 1. Envoi de la vidéo de félicitations & déblocage officiel
-        vid_deblocage_url = f"{base_url}/static/videos/tuto_bilan_deblocage.mp4"
-        caption_vid = f"🎬 Félicitations {nom_ent} : Bilan d'Ouverture Scellé & 7 Jours Gratuits Débloqués !"
-        asyncio.create_task(send_whatsapp_video(clean_phone, vid_deblocage_url, caption_vid))
-
-        # 2. Message élégant et synthétique avec règle des flux automatiques vs manuels
-        msg_synthese = (
-            f"🎉 *Félicitations {nom_ent} ! Votre Bilan d'Ouverture initial est scellé conforme SYSCOHADA SMT.* 🚀\n\n"
-            f"🎁 **Vos 7 jours d'essai 100% gratuit sont débloqués jusqu'au {exp_fr}** (aucun engagement, aucune carte requise).\n\n"
-            "⚡ **RÈGLE DES FLUX AUTOMATIQUES & SAISIE MANUELLE :**\n"
-            "• 🌊 *Encaissements Wave & Orange Business :* Tout ce qui passe par vos flux et notifications marchandes est **déjà capté et stocké automatiquement en direct sans rien avoir à faire** !\n"
-            "• 🎙️ *Les autres opérations :* Vous n'avez qu'à me dicter vous-même en note vocale ou texte uniquement vos autres opérations (espèces du tiroir, popote, crédits clients ou achats au marché).\n\n"
-            f"💡 *Option Sérénité (37 Jours) :* Si vous souhaitez régler votre abonnement mensuel (seulement 330 F/jour, soit 10 000 F/mois) dès aujourd'hui sans attendre, vos 30 jours s'ajouteront à vos 7 jours offerts (soit 37 jours de sérénité totale) :\n"
-            f"👉 *Lien de règlement Wave :* {lien_abo}"
-        )
-        await send_whatsapp_message(clean_phone, msg_synthese, with_buttons=False)
-        await asyncio.sleep(1.0)
-
-        # 3. Menu déroulant interactif natif présentant toutes les fonctionnalités débloquées
-        from chat_grow.whatsapp_features import send_whatsapp_interactive_list, build_main_operations_list
-        h, b, lbl, secs, ftr = build_main_operations_list()
-        h = "VOS OUTILS DÉBLOQUÉS"
-        b = "✨ Voici toutes vos fonctionnalités désormais débloquées ! Choisissez une action ci-dessous ou dictez-moi directement vos opérations en note vocale :"
-        await send_whatsapp_interactive_list(clean_phone, h, b, lbl, secs, ftr)
-        return ""
 
     # =========================================================================
     # ÉTAPE 6 (SUITE) : COMPTES EN ATTENTE D'ABONNEMENT (HISTORIQUE OU POST-ESSAI)

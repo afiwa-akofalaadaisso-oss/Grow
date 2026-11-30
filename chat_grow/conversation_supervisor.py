@@ -43,65 +43,20 @@ def get_description_etape(etape: str, onboarding: dict) -> str:
             "ÉTAPE : NOM DE L'ENTREPRISE OU ENSEIGNE COMMERCIALE.\n"
             "Action attendue : Donner le nom de son entreprise, boutique, atelier ou activité (ex: Keur Fatou Cosmétiques, Atelier Moussa, Éts Diallo)."
         )
-    if etape == "PHASE_2_NUMERO_SECONDAIRE":
-        return (
-            f"ÉTAPE : RACCORDEMENT DU DEUXIÈME OPÉRATEUR (Entreprise: {nom_ent}).\n"
-            "Action attendue : Donner son numéro Orange Money ou dire 'Non, Wave seulement'."
-        )
-    if etape == "PHASE_2_CHOIX_OPERATEURS":
-        return (
-            f"ÉTAPE : CHOIX DES OPÉRATEURS & COMPTES BANCAIRES/MOBILES (Entreprise: {nom_ent}).\n"
-            "Action attendue : Choisir son statut (Wave Business, Orange Business, Comptes Personnels, Mixte)."
-        )
-    if etape in ["PHASE_3_IDENTIFICATION_NINEA", "PHASE_2_CREATION_ENTREPRISE", "DEMANDE_NINEA"]:
+    if etape in ["PHASE_2_NINEA", "PHASE_3_IDENTIFICATION_NINEA", "PHASE_2_CREATION_ENTREPRISE", "DEMANDE_NINEA", "PHASE_2_CHOIX_OPERATEURS"]:
         return (
             f"ÉTAPE : IDENTITÉ OFFICIELLE & NINEA/RCCM (Entreprise: {nom_ent}).\n"
-            "Action attendue : Envoyer la photo du NINEA/RCCM ou dire simplement 'Non' / 'Pas encore' (c'est optionnel pour démarrer)."
+            "Action attendue : Indiquer son numéro NINEA, envoyer la photo du document, ou dire simplement 'Non' / 'Pas encore' (ce n'est pas un blocage pour démarrer)."
         )
-    if etape in ["PHASE_3_NOM_COMMERCIAL_SANS_NINEA", "PHASE_3_NOM_COMMERCIAL"]:
+    if etape in ["PHASE_3_CHOIX_SMARTPHONE", "PHASE_3_SMARTPHONE", "CHOIX_SMARTPHONE"]:
         return (
-            f"ÉTAPE : NOM COMMERCIAL / ENSEIGNE DE L'ENTREPRISE (Entreprise: {nom_ent}).\n"
-            "Action attendue : Donner le nom ou l'enseigne de son entreprise (ex: 'Keur Fatou Cosmétiques', 'Atelier Diallo Couture')."
+            f"ÉTAPE : CHOIX DU SMARTPHONE (Entreprise: {nom_ent}).\n"
+            "Action attendue : Choisir son type de téléphone (Android ou iPhone)."
         )
-    if etape == "PHASE_3_QUESTION_CABINET":
+    if etape in ["PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"]:
         return (
-            f"ÉTAPE : SUPERVISION PAR UN CABINET COMPTABLE PARTENAIRE (Entreprise: {nom_ent}).\n"
-            "Action attendue : Dire s'il travaille déjà avec un cabinet comptable (donner le nom) ou dire 'Non' / 'Aucun'."
-        )
-    if etape == "PHASE_3_CHOIX_PROPOSITION_CABINET":
-        return (
-            f"ÉTAPE : RATTACHEMENT À UN CABINET COMPTABLE PARTENAIRE AGRÉÉ (Entreprise: {nom_ent}).\n"
-            "Action attendue : Répondre 1 (Oui pour être rattaché) ou 2 (Non pour gestion autonome)."
-        )
-    if etape == "PHASE_2_CAPITAL_INITIAL":
-        return (
-            f"ÉTAPE : CAPITAL DE DÉPART DE L'ENTREPRISE (Entreprise: {nom_ent}).\n"
-            "Action attendue : Indiquer le montant approximatif du capital investi en FCFA (ex: 500 000 FCFA ou dire 'Zéro')."
-        )
-    if etape in ["PHASE_3_RELEVE", "PHASE_3_BILAN_DEPART"]:
-        return (
-            f"ÉTAPE : RECONSTITUTION TRÉSORERIE DE DÉPART (Entreprise: {nom_ent}).\n"
-            "Action attendue : Envoyer capture d'écran Wave/OM/banque ou déclarer ses soldes actuels (Wave, Orange, espèces)."
-        )
-    if etape == "PHASE_3_STOCK":
-        return (
-            f"ÉTAPE : VALEUR ESTIMÉE DU STOCK (Entreprise: {nom_ent}).\n"
-            "Action attendue : Indiquer la valeur estimée des marchandises en FCFA (ou dire '0' / 'aucun stock')."
-        )
-    if etape == "PHASE_3_MATERIEL":
-        return (
-            f"ÉTAPE : MATÉRIEL ET ÉQUIPEMENTS PROFESSIONNELS (Entreprise: {nom_ent}).\n"
-            "Action attendue : Citer ses machines/outils/véhicules (ou dire 'aucun' / 'non')."
-        )
-    if etape == "PHASE_3_DETTES":
-        return (
-            f"ÉTAPE : DETTES FOURNISSEURS & CRÉANCES CLIENTS (Entreprise: {nom_ent}).\n"
-            "Action attendue : Indiquer ses dettes ou créances en cours (ou dire 'aucune' / 'rien')."
-        )
-    if etape == "PHASE_4_RAPPEL_JOURNEE":
-        return (
-            f"ÉTAPE : VALIDATION DU RITUEL DE CLÔTURE DU SOIR À 21H (Entreprise: {nom_ent}).\n"
-            "Action attendue : Confirmer qu'on est prêt à démarrer en disant 'Oui' ou 'Prêt'."
+            f"ÉTAPE : CONFIGURATION MACRODROID ANDROID (Entreprise: {nom_ent}).\n"
+            "Action attendue : Configurer MacroDroid pour Wave selon le tutoriel vidéo et envoyer une capture d'écran, ou dire 'C'est bon'."
         )
     return f"ÉTAPE : ACCOMPAGNEMENT PERMANENT (Entreprise: {nom_ent})."
 
@@ -114,61 +69,15 @@ def prompt_rappel_etape(etape: str, onboarding: dict) -> str:
         return "Cliquez sur le bouton ci-dessous pour démarrer !"
     if etape == "PHASE_1_NOM_ENTREPRISE":
         return "Quel est le nom ou l'enseigne commerciale de votre entreprise ? (Ex: Keur Fatou Cosmétiques, Atelier Moussa...)"
-    if etape == "PHASE_2_NUMERO_SECONDAIRE":
-        return (
-            "Avez-vous également un numéro pour Orange Money à relier à votre compte ?\n"
-            "(Si vous utilisez Wave seulement, dites-le moi simplement)."
-        )
-    if etape == "PHASE_2_CHOIX_OPERATEURS":
-        return (
-            "Utilisez-vous principalement Wave Business, Orange Business, ou vos comptes personnels ?"
-        )
-    if etape in ["PHASE_3_IDENTIFICATION_NINEA", "PHASE_2_CREATION_ENTREPRISE", "DEMANDE_NINEA"]:
+    if etape in ["PHASE_2_NINEA", "PHASE_3_IDENTIFICATION_NINEA", "PHASE_2_CREATION_ENTREPRISE", "DEMANDE_NINEA", "PHASE_2_CHOIX_OPERATEURS"]:
         return (
             "Avez-vous un document NINEA ou Registre de Commerce (RCCM) pour votre entreprise ?\n"
-            "(Si vous n'en avez pas encore, ce n'est pas bloquant, dites-moi simplement « Pas encore »)."
+            "(Si vous n'en avez pas encore, ce n'est pas bloquant, cliquez sur « Pas encore »)."
         )
-    if etape in ["PHASE_3_NOM_COMMERCIAL_SANS_NINEA", "PHASE_3_NOM_COMMERCIAL"]:
-        return "Quel est le nom ou l'enseigne de votre entreprise ?"
-    if etape in ["PHASE_3_QUESTION_CABINET", "PHASE_3_CHOIX_PROPOSITION_CABINET"]:
-        return (
-            "Travaillez-vous déjà avec un cabinet comptable ? (Si oui, quel est son nom ? Sinon, répondez simplement « Non »)."
-        )
-    if etape == "PHASE_2_ACTIVITE_LOCALISATION":
-        return (
-            "Quelle est votre activité exacte (ce que vous vendez ou vos services) et où se trouve votre entreprise ou atelier (quartier, marché, ville) ?\n"
-            "(Exemple : « Alimentation Générale au Marché Sandaga, Dakar » ou « Atelier Couture à Thiès »)."
-        )
-    if etape == "PHASE_2_CAPITAL_INITIAL":
-        return (
-            "Quel est le capital approximatif (en FCFA) que vous avez investi pour démarrer votre activité ?\n"
-            "(Exemple : « 500 000 FCFA », ou dites « Zéro » si vous avez démarré sans capital)."
-        )
-    if etape in ["PHASE_3_RELEVE", "PHASE_3_BILAN_DEPART"]:
-        return (
-            "Pour votre bilan de départ, combien avez-vous actuellement sur votre compte Wave / Orange Money et dans votre caisse en espèces ?\n"
-            "(Ou envoyez simplement une capture d'écran de votre solde)."
-        )
-    if etape == "PHASE_3_STOCK":
-        return (
-            "Quelle est la valeur estimée de votre stock de marchandises actuel ?\n"
-            "(Si vous n'avez pas de stock ou si vous faites du service, dites simplement « Zéro »)."
-        )
-    if etape == "PHASE_3_MATERIEL":
-        return (
-            "Avez-vous du matériel professionnel ou des équipements (machines, véhicules, frigos, ordinateurs) ?\n"
-            "(Si vous n'en avez pas, dites simplement « Non »)."
-        )
-    if etape == "PHASE_3_DETTES":
-        return (
-            "Avez-vous des dettes fournisseurs à payer ou des créances clients à récupérer ?\n"
-            "(Si vous n'en avez pas, dites simplement « Aucune »)."
-        )
-    if etape == "PHASE_4_RAPPEL_JOURNEE":
-        return (
-            "Êtes-vous prêt pour vos rappels de clôture chaque soir à 21h00 ?\n"
-            "👉 Répondez simplement « Oui » ou « Prêt » pour valider !"
-        )
+    if etape in ["PHASE_3_CHOIX_SMARTPHONE", "PHASE_3_SMARTPHONE", "CHOIX_SMARTPHONE"]:
+        return "Quel type de téléphone utilisez-vous pour votre activité ? (Android ou iPhone)"
+    if etape in ["PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"]:
+        return "Envoyez-moi une capture d'écran de votre configuration MacroDroid, ou dites simplement « C'est bon » pour terminer !"
     return "Je reste à votre écoute pour enregistrer vos opérations au quotidien !"
 
 
@@ -180,43 +89,28 @@ def sauter_vers_etape_suivante(etape_actuelle: str, onboarding: dict) -> tuple[s
     nom_ent = onboarding.get("nom_entreprise") or onboarding.get("nom_entreprise_detecte") or "votre entreprise"
 
     if etape_actuelle in ["PHASE_1_ACCUEIL", "DEMANDE_MODE"]:
-        return "PHASE_2_CHOIX_OPERATEURS", (
+        return "PHASE_1_NOM_ENTREPRISE", (
             "C'est parti, commençons la configuration de votre entreprise !\n\n"
-            + prompt_rappel_etape("PHASE_2_CHOIX_OPERATEURS", onboarding)
+            + prompt_rappel_etape("PHASE_1_NOM_ENTREPRISE", onboarding)
         )
-    if etape_actuelle == "PHASE_2_NUMERO_SECONDAIRE":
-        return "PHASE_2_CREATION_ENTREPRISE", (
-            "C'est noté, nous restons configurés sur vos encaissements Wave Business actuels !\n\n"
-            + prompt_rappel_etape("PHASE_2_CREATION_ENTREPRISE", onboarding)
+    if etape_actuelle == "PHASE_1_NOM_ENTREPRISE":
+        return "PHASE_2_NINEA", (
+            "C'est noté, passons à l'étape suivante !\n\n"
+            + prompt_rappel_etape("PHASE_2_NINEA", onboarding)
         )
-    if etape_actuelle in ["PHASE_2_CREATION_ENTREPRISE", "DEMANDE_NINEA"]:
-        return "PHASE_3_RELEVE", (
+    if etape_actuelle in ["PHASE_2_NINEA", "PHASE_3_IDENTIFICATION_NINEA", "PHASE_2_CREATION_ENTREPRISE", "DEMANDE_NINEA"]:
+        return "PHASE_3_CHOIX_SMARTPHONE", (
             "Très bien, on met le NINEA de côté pour le moment. Vous pourrez le rattacher plus tard quand vous le souhaiterez !\n\n"
-            + prompt_rappel_etape("PHASE_3_RELEVE", onboarding)
+            + prompt_rappel_etape("PHASE_3_CHOIX_SMARTPHONE", onboarding)
         )
-    if etape_actuelle in ["PHASE_3_RELEVE", "PHASE_3_BILAN_DEPART"]:
-        return "PHASE_3_STOCK", (
-            "D'accord, nous partons avec une trésorerie initiale à zéro et nous enregistrerons vos flux au fur et à mesure.\n\n"
-            + prompt_rappel_etape("PHASE_3_STOCK", onboarding)
+    if etape_actuelle in ["PHASE_3_CHOIX_SMARTPHONE", "PHASE_3_SMARTPHONE", "CHOIX_SMARTPHONE"]:
+        return "PHASE_3_MACRODROID", (
+            "C'est noté !\n\n"
+            + prompt_rappel_etape("PHASE_3_MACRODROID", onboarding)
         )
-    if etape_actuelle == "PHASE_3_STOCK":
-        return "PHASE_3_MATERIEL", (
-            "C'est noté, stock fixé à 0 FCFA pour le moment.\n\n"
-            + prompt_rappel_etape("PHASE_3_MATERIEL", onboarding)
-        )
-    if etape_actuelle == "PHASE_3_MATERIEL":
-        return "PHASE_3_DETTES", (
-            "C'est noté, aucun équipement lourd enregistré pour le moment.\n\n"
-            + prompt_rappel_etape("PHASE_3_DETTES", onboarding)
-        )
-    if etape_actuelle == "PHASE_3_DETTES":
-        return "PHASE_4_RAPPEL_JOURNEE", (
-            "C'est noté, aucune dette ni créance de départ.\n\n"
-            + prompt_rappel_etape("PHASE_4_RAPPEL_JOURNEE", onboarding)
-        )
-    if etape_actuelle == "PHASE_4_RAPPEL_JOURNEE":
+    if etape_actuelle in ["PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"]:
         return "TERMINE", (
-            f"Félicitations ! « {nom_ent} » entre officiellement dans la Phase 5 de Growth : votre copilote financier et comptable permanent.\n\n"
+            f"Félicitations ! « {nom_ent} » est officiellement configurée sur Growth : votre copilote financier et comptable permanent.\n\n"
             "Vous pouvez dès à présent m'envoyer vos ventes, vos dépenses ou vos questions financières."
         )
 
