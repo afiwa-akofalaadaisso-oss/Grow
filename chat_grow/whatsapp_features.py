@@ -942,18 +942,18 @@ def build_qualification_depense_list(montant: float, tiers_nom: str = "Tiers", r
 
 
 def build_qualification_recette_list(montant: float, tiers_nom: str = "Tiers", ref_externe: str = "") -> tuple:
-    """Construit la liste interactive de qualification d'un encaissement (options SYSCOHADA)."""
-    header_text = "NATURE DE L'ENCAISSEMENT"
+    """Construit la liste interactive de qualification d'un encaissement (exacte liste des 10 natures)."""
+    header_text = "NATURE DE L'OPÉRATION"
     body_text = (
         f"🔔 Encaissement de *{montant:,.0f} FCFA* reçu de *{tiers_nom}*.\n\n"
-        "Quelle est la nature comptable de cette recette ? (Cliquez ci-dessous pour choisir ou écrivez directement votre description) :"
+        "Quelle est la nature exacte de cette opération ? (Cliquez ci-dessous pour choisir ou écrivez directement votre description) :"
     )
     button_label = "Choisir la nature"
     footer_text = f"Réf: {ref_externe} • Growth SYSCOHADA"
 
     sections = [
         {
-            "title": "ORIGINE DU FLUX",
+            "title": "ACTIVITÉ & EXPLOITATION",
             "rows": [
                 {
                     "id": f"qualif_701_{ref_externe}",
@@ -961,31 +961,57 @@ def build_qualification_recette_list(montant: float, tiers_nom: str = "Tiers", r
                     "description": "Chiffre d'affaires client (Compte 701)"
                 },
                 {
-                    "id": f"qualif_perso_{ref_externe}",
-                    "title": "Argent personnel / Famille",
-                    "description": "Virement privé non professionnel"
+                    "id": f"qualif_104_{ref_externe}",
+                    "title": "Popote / Dépense perso",
+                    "description": "Famille, maison, privé (Compte 104)"
                 },
                 {
-                    "id": f"qualif_411_{ref_externe}",
+                    "id": f"qualif_601_{ref_externe}",
+                    "title": "Achat marchandises / Stock",
+                    "description": "Fournisseur (Compte 601)"
+                },
+                {
+                    "id": f"qualif_61_{ref_externe}",
+                    "title": "Transport & Carburant",
+                    "description": "Livraison, taxi, clando (Compte 61)"
+                },
+                {
+                    "id": f"qualif_622_{ref_externe}",
+                    "title": "Loyer du local",
+                    "description": "Boutique, atelier (Compte 622)"
+                }
+            ]
+        },
+        {
+            "title": "AUTRES OPÉRATIONS COURANTES",
+            "rows": [
+                {
+                    "id": f"qualif_605_{ref_externe}",
+                    "title": "Électricité, Eau, Internet",
+                    "description": "Senelec, Sen'Eau (Compte 605)"
+                },
+                {
+                    "id": f"qualif_66_{ref_externe}",
+                    "title": "Salaires & Journaliers",
+                    "description": "Rémunération personnel (Compte 66)"
+                },
+                {
+                    "id": f"qualif_401_{ref_externe}",
                     "title": "Remboursement de dette",
-                    "description": "Client qui règle son crédit (Compte 411)"
+                    "description": "Paiement de dette (Compte 401 / 411)"
                 },
                 {
-                    "id": f"qualif_585_{ref_externe}",
-                    "title": "Virement interne / Caisse",
-                    "description": "Transfert entre mes comptes (Compte 585)"
+                    "id": f"qualif_624_{ref_externe}",
+                    "title": "Entretien & Réparations",
+                    "description": "Dépannage matériel (Compte 624)"
                 },
                 {
-                    "id": f"qualif_16_{ref_externe}",
-                    "title": "Prêt / Emprunt / Tontine",
-                    "description": "Fonds reçus à rembourser (Compte 16)"
-                },
-                {
-                    "id": f"qualif_autrein_{ref_externe}",
+                    "id": f"qualif_autre_{ref_externe}",
                     "title": "Autre nature",
-                    "description": "Tapez directement votre texte"
+                    "description": "Écrire vous-même la description"
                 }
             ]
         }
     ]
+    return header_text, body_text, button_label, sections, footer_text
     return header_text, body_text, button_label, sections, footer_text
