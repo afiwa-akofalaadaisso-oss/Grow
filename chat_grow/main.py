@@ -3433,7 +3433,34 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
             "source": source
         })
 
-    tresorerie_finale = total_ventes - total_depenses
+    solde_initial = float(matched_ent.get("solde_tresorerie") or 0.0)
+    if not solde_initial and clean_phone:
+        st_ob = get_onboarding_state(clean_phone) or {}
+        solde_initial = float(st_ob.get("tresorerie_initiale") or 0.0)
+
+    if solde_initial > 0:
+        tresorerie_finale = solde_initial
+    else:
+        tresorerie_finale = total_ventes - total_depenses
+
+    if solde_initial > 0 and len(formatted_ecritures) == 0:
+        formatted_ecritures.append({
+            "id": "ec_init_001",
+            "ref": "PC-2026-001",
+            "date": datetime.now().strftime("%d/%m/%Y"),
+            "heure": "08:30",
+            "libelle": "Solde initial de départ - Trésorerie déclarée Wave / OM",
+            "compte": "521100",
+            "intitule": "Trésorerie & Établissements financiers",
+            "debit": 0.0,
+            "credit": solde_initial,
+            "tiers": "Trésorerie d'ouverture",
+            "statut": "Certifiée",
+            "source": "Wave / Orange Money"
+        })
+        if total_ventes == 0:
+            total_ventes = solde_initial
+
     nom_pme = matched_ent.get("nom_entreprise") or "PME Partenaire Growth"
     tel_pme = matched_ent.get("telephone_whatsapp") or clean_phone
     ninea_raw = matched_ent.get("ninea")
@@ -6668,6 +6695,64 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 if solde_total > 0:
                     update_onboarding_state(sender_phone, "tresorerie_initiale", solde_total)
 
+                # 1. Enregistrer ou mettre à jour l'entreprise avec son nouveau solde de trésorerie
+                nom_com = onboarding.get("nom_entreprise") or "PME Partenaire Growth"
+                ent_row = save_or_update_entreprise_resilient({
+                    "telephone_whatsapp": clean_phone,
+                    "nom_entreprise": nom_com,
+                    "solde_tresorerie": solde_total
+                })
+                ent_id = ent_row.get("id") if ent_row else None
+                if not ent_id:
+                    all_e = get_all_entreprises_resilient()
+                    for ee in all_e:
+                        if clean_phone in str(ee.get("telephone_whatsapp") or ""):
+                            ent_id = ee.get("id")
+                            break
+
+                # 2. Enregistrer TOUTES les écritures extraites du relevé dans la table `transactions`
+                source_op = "WAVE_BUSINESS" if "wave" in str(analyse.get("operateur") or "").lower() else "ORANGE_MONEY"
+                for t_item in txs:
+                    m_val = float(t_item.get("montant_fcfa") or 0.0)
+                    if m_val <= 0:
+                        continue
+                    flx = str(t_item.get("type_flux") or "ENTREE").upper()
+                    cpt = "701100" if flx == "ENTREE" else "601100"
+                    lib = t_item.get("libelle") or ("Encaissement " + source_op if flx == "ENTREE" else "Paiement exploitation")
+                    ref_tx = t_item.get("reference") or f"REL-{uuid.uuid4().hex[:8]}"
+                    tx_payload = {
+                        "entreprise_id": ent_id,
+                        "date_operation": t_item.get("date") or datetime.now().strftime("%Y-%m-%d"),
+                        "libelle": lib,
+                        "compte_syscohada": cpt,
+                        "type_flux": flx,
+                        "montant_fcfa": m_val,
+                        "source_paiement": source_op,
+                        "statut_validation": "VALIDE_PME",
+                        "reference_externe": ref_tx,
+                        "est_professionnel": True
+                    }
+                    save_transaction_resilient(tx_payload)
+
+                # 3. Si capture de solde (sans liste d'opérations mais solde positif)
+                if total_ops == 0 and solde > 0:
+                    tx_init = {
+                        "entreprise_id": ent_id,
+                        "date_operation": datetime.now().strftime("%Y-%m-%d"),
+                        "libelle": "Solde initial de départ - Trésorerie déclarée",
+                        "compte_syscohada": "521100",
+                        "type_flux": "ENTREE",
+                        "montant_fcfa": float(solde),
+                        "source_paiement": source_op,
+                        "statut_validation": "VALIDE_PME",
+                        "reference_externe": f"INIT-{clean_phone[-4:]}",
+                        "est_professionnel": True
+                    }
+                    save_transaction_resilient(tx_init)
+
+                if ent_id:
+                    invalidate_dashboard_cache(entreprise_id=ent_id)
+
                 # Enregistrer les transactions potentielles
                 if total_ops > 0 and questions_groupees:
                     anciennes_questions = onboarding.get("questions_releve") or []
@@ -6784,6 +6869,34 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             ancien_solde = int(onboarding.get("tresorerie_initiale") or 0)
             solde_total = (ancien_solde + solde) if ancien_solde > 0 else solde
             update_onboarding_state(sender_phone, "tresorerie_initiale", solde_total)
+
+            nom_com = onboarding.get("nom_entreprise") or "PME Partenaire Growth"
+            ent_row = save_or_update_entreprise_resilient({
+                "telephone_whatsapp": clean_phone,
+                "nom_entreprise": nom_com,
+                "solde_tresorerie": solde_total
+            })
+            ent_id = ent_row.get("id") if ent_row else None
+            if not ent_id:
+                for ee in get_all_entreprises_resilient():
+                    if clean_phone in str(ee.get("telephone_whatsapp") or ""):
+                        ent_id = ee.get("id")
+                        break
+            tx_init = {
+                "entreprise_id": ent_id,
+                "date_operation": datetime.now().strftime("%Y-%m-%d"),
+                "libelle": "Solde initial de départ - Trésorerie déclarée",
+                "compte_syscohada": "521100",
+                "type_flux": "ENTREE",
+                "montant_fcfa": float(solde),
+                "source_paiement": "WAVE",
+                "statut_validation": "VALIDE_PME",
+                "reference_externe": f"INIT-{clean_phone[-4:]}",
+                "est_professionnel": True
+            }
+            save_transaction_resilient(tx_init)
+            if ent_id:
+                invalidate_dashboard_cache(entreprise_id=ent_id)
 
             buttons_autre_ou_fin = [
                 {"id": "btn_releve_autre", "title": "J'envoie un autre 📄"},
