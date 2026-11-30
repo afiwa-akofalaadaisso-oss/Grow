@@ -1933,7 +1933,9 @@ async def api_sms_gateway(request: Request):
 
         print("\n[RELAIS SMS ANDROID REÇU] :", payload)
 
-        sms_text = (
+        # Extraction universelle (SMS entrant ou Notification Push Wave / Orange Money)
+        notif_title = payload.get("title") or payload.get("header") or ""
+        notif_body = (
             payload.get("text")
             or payload.get("message")
             or payload.get("body")
@@ -1941,9 +1943,21 @@ async def api_sms_gateway(request: Request):
             or payload.get("sms")
             or payload.get("key")
             or payload.get("msg")
+            or payload.get("notification")
+            or payload.get("bigText")
+            or payload.get("subText")
             or ""
         )
-        sender_op = payload.get("from") or payload.get("sender") or payload.get("address") or "Opérateur"
+        sms_text = f"{notif_title} {notif_body}".strip() if notif_title and notif_title not in notif_body else (notif_body or notif_title)
+        sender_op = (
+            payload.get("appName")
+            or payload.get("package")
+            or payload.get("from")
+            or payload.get("sender")
+            or payload.get("address")
+            or notif_title
+            or "Opérateur"
+        )
         merchant_phone = (
             request.query_params.get("phone")
             or payload.get("phone")
