@@ -291,7 +291,7 @@ def parse_operator_sms_local(sms_text: str) -> Optional[Dict[str, Any]]:
     # Détection Free Money
     is_free = "free money" in lower or "freemoney" in lower
 
-    if not (is_wave or is_om or is_free or "reçu" in lower or "recu" in lower or "transfert" in lower or "paiement" in lower):
+    if not (is_wave or is_om or is_free or any(k in lower for k in ["reçu", "recu", "transfert", "paiement", "recevoir", "reçu", "dépôt", "depot", "crédité", "credite"])):
         return None
 
     operateur = "WAVE" if is_wave else ("ORANGE_MONEY" if is_om else "AUTRE")
@@ -304,13 +304,13 @@ def parse_operator_sms_local(sms_text: str) -> Optional[Dict[str, Any]]:
     solde_nouveau = 0
 
     # 1. Type de flux (ENTREE ou SORTIE)
-    if any(k in lower for k in ["vous avez reçu", "vous avez recu", "reçu de", "recu de", "dépôt de", "depot de", "crédité de"]):
+    if any(k in lower for k in ["vous avez reçu", "vous avez recu", "venez de recevoir", "reçu de", "recu de", "dépôt de", "depot de", "dépôt", "depot", "crédité", "credite"]):
         type_flux = "ENTREE"
     elif any(k in lower for k in ["transfert de", "transféré", "payé", "paiement de", "retrait de", "débité de", "envoyé à"]):
         type_flux = "SORTIE"
 
     # 2. Montant de l'opération
-    m_match = re.search(r'(?:reçu|recu|transfert de|paiement de|retrait de|montant:?)\s*(\d[\d\s\.,]{1,12})\s*(?:f|fcfa|frs|cfa)?', lower)
+    m_match = re.search(r'(?:reçu|recu|recevoir|transfert de|paiement de|retrait de|dépôt de|depot de|montant:?)\s*(\d[\d\s\.,]{1,12})\s*(?:f|fcfa|frs|cfa)?', lower)
     if m_match:
         raw_m = m_match.group(1).strip()
         raw_m = re.sub(r'[\.,]00(?:\b|$)', '', raw_m)
