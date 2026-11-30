@@ -687,20 +687,33 @@
             </div>
 
             <!-- BARRE DE RECHERCHE & FILTRES RAPIDES PAR COMPTES SYSCOHADA -->
-            <div class="pt-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div class="pt-4 flex flex-col gap-3">
 
-                <!-- Champ de recherche en direct -->
-                <div class="relative flex-1 max-w-md">
-                    <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                        <i class="fa-solid fa-magnifying-glass text-xs"></i>
-                    </span>
-                    <input type="text" id="journalSearchInput" oninput="filtrerEcritures()"
-                        placeholder="Rechercher par libellé, compte SYSCOHADA, montant, client, fournisseur..."
-                        class="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100 transition">
+                <!-- Rangée 1 : Champ de recherche en direct bien large, lisible et ergonomique -->
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div class="relative w-full max-w-xl">
+                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
+                            <i class="fa-solid fa-magnifying-glass text-sm"></i>
+                        </span>
+                        <input type="text" id="journalSearchInput" oninput="filtrerEcritures()"
+                            placeholder="Rechercher par libellé, compte SYSCOHADA, montant, client, fournisseur..."
+                            class="w-full pl-10 pr-9 py-2.5 bg-white border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-900 placeholder-slate-400 shadow-2xs focus:bg-white focus:outline-none focus:border-[#7bc8bf] focus:ring-3 focus:ring-[#a0d9d2]/30 transition">
+                        <button type="button" id="btnClearJournalSearch" onclick="effacerRechercheJournal()"
+                            class="hidden absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-700 cursor-pointer"
+                            title="Effacer la recherche">
+                            <i class="fa-solid fa-circle-xmark text-sm"></i>
+                        </button>
+                    </div>
+
+                    <!-- Badge d'état de la recherche -->
+                    <div id="searchMatchBadge" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-100 border border-slate-200 text-xs text-slate-600 font-semibold">
+                        <span class="inline-block w-2 h-2 rounded-full bg-[#168078]"></span>
+                        <span id="searchMatchCount">Filtrage actif</span>
+                    </div>
                 </div>
 
-                <!-- Filtres Rapides Exhaustifs par Catégories Métier & SYSCOHADA (Défilables horizontalement) -->
-                <div class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 scrollbar-none"
+                <!-- Rangée 2 : Filtres Rapides Exhaustifs par Catégories Métier & SYSCOHADA (Défilables horizontalement) -->
+                <div class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 scrollbar-none w-full"
                     id="filterPillsContainer" style="-webkit-overflow-scrolling: touch;">
                     <button type="button" class="filter-pill active" onclick="filtrerParCompte('', this)">Tous</button>
                     <button type="button" class="filter-pill" onclick="filtrerParCompte('701', this)">Ventes
@@ -2709,9 +2722,47 @@
             }
         }
 
-        // Filtrage en direct
+        // Filtrage en direct avec gestion du bouton Effacer et du badge
         function filtrerEcritures() {
-            currentSearchQuery = (document.getElementById('journalSearchInput')?.value || '').toLowerCase().trim();
+            const inputEl = document.getElementById('journalSearchInput');
+            const clearBtn = document.getElementById('btnClearJournalSearch');
+            const badgeEl = document.getElementById('searchMatchBadge');
+            const badgeCountEl = document.getElementById('searchMatchCount');
+            const query = (inputEl?.value || '').trim();
+            currentSearchQuery = query.toLowerCase();
+
+            if (clearBtn) {
+                if (query.length > 0) {
+                    clearBtn.classList.remove('hidden');
+                } else {
+                    clearBtn.classList.add('hidden');
+                }
+            }
+
+            if (badgeEl && badgeCountEl) {
+                if (query.length > 0) {
+                    badgeEl.classList.remove('hidden');
+                    badgeCountEl.textContent = `Recherche : "${query}"`;
+                } else {
+                    badgeEl.classList.add('hidden');
+                }
+            }
+
+            ecrituresCurrentPage = 1;
+            rendreJournal();
+        }
+
+        function effacerRechercheJournal() {
+            const inputEl = document.getElementById('journalSearchInput');
+            const clearBtn = document.getElementById('btnClearJournalSearch');
+            const badgeEl = document.getElementById('searchMatchBadge');
+            if (inputEl) {
+                inputEl.value = '';
+                inputEl.focus();
+            }
+            if (clearBtn) clearBtn.classList.add('hidden');
+            if (badgeEl) badgeEl.classList.add('hidden');
+            currentSearchQuery = '';
             ecrituresCurrentPage = 1;
             rendreJournal();
         }
@@ -2728,7 +2779,12 @@
         }
 
         function reinitialiserFiltres() {
-            document.getElementById('journalSearchInput').value = '';
+            const inputEl = document.getElementById('journalSearchInput');
+            if (inputEl) inputEl.value = '';
+            const clearBtn = document.getElementById('btnClearJournalSearch');
+            if (clearBtn) clearBtn.classList.add('hidden');
+            const badgeEl = document.getElementById('searchMatchBadge');
+            if (badgeEl) badgeEl.classList.add('hidden');
             currentSearchQuery = '';
             currentFilterCompte = '';
             document.querySelectorAll('#filterPillsContainer .filter-pill').forEach((btn, idx) => {
