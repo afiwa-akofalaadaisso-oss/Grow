@@ -1939,15 +1939,17 @@ async def api_sms_gateway(request: Request):
             or payload.get("body")
             or payload.get("content")
             or payload.get("sms")
+            or payload.get("key")
+            or payload.get("msg")
             or ""
         )
-        sender_op = payload.get("from") or payload.get("sender") or "Opérateur"
+        sender_op = payload.get("from") or payload.get("sender") or payload.get("address") or "Opérateur"
         merchant_phone = (
-            payload.get("phone")
+            request.query_params.get("phone")
+            or payload.get("phone")
             or payload.get("merchant_phone")
             or payload.get("device")
             or payload.get("device_id")
-            or request.query_params.get("phone")
         )
 
         if not sms_text:
