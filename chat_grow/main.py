@@ -2024,6 +2024,13 @@ async def api_sms_gateway(request: Request):
 
         montant = sms_op.get("montant_fcfa", 0)
         operateur = sms_op.get("operateur", "WAVE")
+        if operateur == "AUTRE":
+            if "wave" in str(sender_op).lower() or "wave" in sms_text.lower():
+                operateur = "WAVE"
+            elif "orange" in str(sender_op).lower() or "om" in str(sender_op).lower():
+                operateur = "ORANGE_MONEY"
+            else:
+                operateur = "WAVE"
         type_flux = sms_op.get("type_flux", "ENTREE")
         compte_syscohada = sms_op.get("compte_syscohada", "701")
         tiers_nom = sms_op.get("tiers_nom") or "Tiers"
