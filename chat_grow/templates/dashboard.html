@@ -463,9 +463,9 @@
                     <!-- Badge PME Actuelle -->
                     <div id="pmeIdentityBadge"
                         class="hidden sm:flex items-center gap-2 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl">
-                        <div class="w-7 h-7 rounded-lg bg-[#a0d9d2] text-[#142b27] flex items-center justify-center font-bold text-xs"
+                        <div class="w-7 h-7 rounded-lg bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-xs"
                             id="pmeAvatarInitials">
-                            VE
+                            IT
                         </div>
                         <div class="text-left">
                             <div class="text-xs font-bold text-slate-900 leading-tight" id="pmeHeaderNom">Votre
@@ -490,20 +490,19 @@
             </div>
         </div>
 
-        <!-- Sous-barre mobile : Nom de la PME & Profil sur petit écran -->
-        <div class="sm:hidden bg-emerald-50/80 border-t border-emerald-100 px-4 py-2 flex items-center justify-between shadow-2xs">
+        <!-- Sous-barre mobile : Nom de la PME & Profil sur petit écran (Épuré & Neutre, aucun effet vert) -->
+        <div class="sm:hidden bg-white border-t border-slate-200 px-4 py-2 flex items-center justify-between">
             <div class="flex items-center gap-2 min-w-0">
-                <div class="w-6 h-6 rounded-lg bg-[#a0d9d2] text-[#142b27] flex items-center justify-center font-black text-xs shrink-0 shadow-2xs">
-                    <i class="fa-solid fa-building text-[10px]"></i>
+                <div class="w-6 h-6 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center font-black text-xs shrink-0">
+                    <i class="fa-regular fa-building text-[10px]"></i>
                 </div>
                 <div class="flex flex-col min-w-0">
                     <span class="text-xs font-black text-slate-900 truncate leading-tight" id="pmeMobileNom">Infini Tech</span>
-                    <span class="text-[9.5px] font-bold text-emerald-800">Compte SYSCOHADA</span>
+                    <span class="text-[9.5px] font-semibold text-slate-400">Compte SYSCOHADA</span>
                 </div>
             </div>
-            <div class="flex items-center gap-1.5 shrink-0 pl-2">
-                <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span class="text-xs font-mono font-bold text-slate-800" id="pmeMobileTel">221788773827</span>
+            <div class="shrink-0 pl-2">
+                <span class="text-xs font-mono font-bold text-slate-700" id="pmeMobileTel">221788773827</span>
             </div>
         </div>
     </header>
@@ -612,8 +611,8 @@
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-100">
                 <div>
                     <div class="flex items-center gap-2 mb-1.5 flex-wrap">
-                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-50 text-emerald-900 border border-emerald-200 text-xs font-black tracking-tight shadow-2xs">
-                            <i class="fa-solid fa-building text-[11px] text-[#168078]"></i>
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-800 border border-slate-200 text-xs font-bold tracking-tight">
+                            <i class="fa-regular fa-building text-[11px] text-slate-500"></i>
                             <span id="pmeSectionNom">Infini Tech</span>
                         </span>
                         <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
