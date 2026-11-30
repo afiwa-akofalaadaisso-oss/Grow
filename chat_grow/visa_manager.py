@@ -22,7 +22,10 @@ def load_demandes_visa() -> List[dict]:
     if os.path.exists(DEMANDES_VISA_FILE):
         try:
             with open(DEMANDES_VISA_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
+                data = json.load(f)
+                if isinstance(data, list):
+                    return data
+                return []
         except Exception:
             return []
     return []

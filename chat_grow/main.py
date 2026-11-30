@@ -499,6 +499,22 @@ def obtenir_info_abonnement(phone: str) -> dict:
         except Exception:
             pass
 
+    # Prise en compte de l'essai gratuit 7 jours si date_debut_essai ou abonnement_valide est présent
+    if not date_exp_str and (st.get("abonnement_valide") or st.get("date_debut_essai")):
+        date_debut = st.get("date_debut_essai") or now.strftime("%Y-%m-%d %H:%M:%S")
+        try:
+            if "T" in date_debut:
+                dt_deb = datetime.fromisoformat(date_debut)
+            else:
+                dt_deb = datetime.strptime(date_debut, "%Y-%m-%d %H:%M:%S")
+            dt_fin = dt_deb + timedelta(days=7)
+            date_exp_str = dt_fin.strftime("%Y-%m-%d %H:%M:%S")
+            date_pay_str = dt_deb.strftime("%Y-%m-%d %H:%M:%S")
+            update_onboarding_state(clean_p, "date_paiement_abonnement", date_pay_str)
+            update_onboarding_state(clean_p, "date_expiration_abonnement", date_exp_str)
+        except Exception:
+            pass
+
     if not date_exp_str:
         return {
             "est_abonne": False,
@@ -7119,13 +7135,9 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
 
         # Cas iPhone
         if any(k in u_clean for k in ["phone_iphone", "iphone", "apple", "ios"]):
-            update_onboarding_state(sender_phone, "smartphone", "IPHONE")
-            update_onboarding_state(sender_phone, "statut", "COMPLET")
-            update_onboarding_state(sender_phone, "etape", "TERMINE")
-            update_onboarding_state(sender_phone, "abonnement_valide", True)
-            update_onboarding_state(sender_phone, "date_debut_essai", datetime.now().isoformat())
-
             nom_ent = onboarding.get("nom_entreprise") or "votre entreprise"
+            update_onboarding_state(sender_phone, "smartphone", "IPHONE")
+            activer_essai_gratuit_7_jours(sender_phone, nom_ent)
             msg_final = generer_message_felicitations_et_regles(nom_ent=nom_ent, smartphone="IPHONE", base_url=base_url)
 
             from chat_grow.whatsapp_features import send_whatsapp_interactive_list, build_main_operations_list
@@ -7179,13 +7191,10 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                     )
 
                 # Si la capture est 100% conforme au standard officiel !
-                update_onboarding_state(sender_phone, "macrodroid_valide", True)
-                update_onboarding_state(sender_phone, "statut", "COMPLET")
-                update_onboarding_state(sender_phone, "etape", "TERMINE")
-                update_onboarding_state(sender_phone, "abonnement_valide", True)
-                update_onboarding_state(sender_phone, "date_debut_essai", datetime.now().isoformat())
-
                 nom_ent = onboarding.get("nom_entreprise") or "votre entreprise"
+                update_onboarding_state(sender_phone, "macrodroid_valide", True)
+                activer_essai_gratuit_7_jours(sender_phone, nom_ent)
+
                 points_reussis = "\n".join([f"• ✅ {pt}" for pt in diag.get("points_ok", [])[:4]])
                 msg_final = (
                     "✅ *Capture MacroDroid validée avec succès !* 🚀\n\n"
@@ -7202,13 +7211,10 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
         # 2. Si le commerçant écrit qu'il a terminé ou confirme par texte
         mots_conf = ["c'est fait", "cest fait", "fait", "c'est bon", "cest bon", "ok", "valider", "passer", "continuer", "suivant", "oui"]
         if any(k in u_clean for k in mots_conf):
-            update_onboarding_state(sender_phone, "macrodroid_valide", True)
-            update_onboarding_state(sender_phone, "statut", "COMPLET")
-            update_onboarding_state(sender_phone, "etape", "TERMINE")
-            update_onboarding_state(sender_phone, "abonnement_valide", True)
-            update_onboarding_state(sender_phone, "date_debut_essai", datetime.now().isoformat())
-
             nom_ent = onboarding.get("nom_entreprise") or "votre entreprise"
+            update_onboarding_state(sender_phone, "macrodroid_valide", True)
+            activer_essai_gratuit_7_jours(sender_phone, nom_ent)
+
             msg_final = (
                 "✅ *Super ! Tout a été bien configuré sur votre Android !* 🚀\n"
                 "Vos flux Wave et Orange Money (entrants et sortants) sont désormais automatiquement reliés à notre IA Growth.\n\n"
