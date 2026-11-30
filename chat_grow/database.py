@@ -835,7 +835,8 @@ def save_or_update_entreprise_resilient(ent_dict: Dict[str, Any]) -> Dict[str, A
     sp = get_supabase_client()
     if sp:
         def push_ent():
-            res = sp.table("entreprises").upsert(ent_dict).execute()
+            ent_sp = {k: v for k, v in ent_dict.items() if k not in ["cabinet_id", "cabinet_nom"]}
+            res = sp.table("entreprises").upsert(ent_sp).execute()
             return res.data
         run_with_timeout(push_ent, timeout_seconds=2.0, fallback=None)
 

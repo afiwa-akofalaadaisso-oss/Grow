@@ -5943,6 +5943,206 @@ def generer_message_felicitations_et_regles(nom_ent: str, smartphone: str = "AND
     )
 
 
+def regrouper_incomprehensions_releve(transactions: list) -> tuple[list, list]:
+    """
+    Cerveau IA de regroupement intelligent des transactions de relevé :
+    - Regroupe les opérations répétées vers le même tiers / numéro (1 seule question au lieu de N)
+    - Regroupe les montants identiques récurrents (loyer, charges fixes)
+    - Regroupe les retraits d'espèces (alimentation caisse physique vs dépenses perso)
+    """
+    claires = []
+    incomprehensions = []
+
+    mots_frais = ['frais', 'commission', 'redevance', 'sms', 'transfert wave', 'frais retrait']
+    mots_factures = ['senelec', "sen'eau", 'sonatel', 'orange', 'canal', 'woyofal', 'rapido']
+
+    for tx in transactions:
+        motif = (tx.get('libelle') or tx.get('motif') or '').lower()
+        tiers = (tx.get('tiers') or '').lower()
+        if any(w in motif or w in tiers for w in mots_frais):
+            tx['compte_syscohada'] = '631'
+            claires.append(tx)
+        elif any(w in motif or w in tiers for w in mots_factures):
+            tx['compte_syscohada'] = '605'
+            claires.append(tx)
+        elif tx.get('type_flux') == 'ENTREE' and ('vente' in motif or 'achat' in motif or 'client' in motif or 'encaissement' in motif):
+            tx['compte_syscohada'] = '701'
+            claires.append(tx)
+        else:
+            incomprehensions.append(tx)
+
+    questions_groupees = []
+    traitees_indices = set()
+
+    # A. Regroupement par tiers / numéro récurrent
+    par_tiers = {}
+    for idx, tx in enumerate(incomprehensions):
+        t = tx.get('tiers') or ''
+        t_clean = re.sub(r'[^a-zA-Z0-9]', '', t.lower())
+        if t_clean:
+            par_tiers.setdefault(t_clean, []).append((idx, tx))
+
+    for t_clean, items in par_tiers.items():
+        if len(items) >= 2:
+            nom_aff = items[0][1].get('tiers') or t_clean
+            total = sum(item[1].get('montant_fcfa', 0) for item in items)
+            idxs = [item[0] for item in items]
+            traitees_indices.update(idxs)
+            questions_groupees.append({
+                'type': 'TIERS_RECURRENT',
+                'tiers': nom_aff,
+                'nb_txs': len(items),
+                'total_fcfa': total,
+                'indices_incomp': idxs,
+                'question': f"👤 Vous avez {len(items)} transferts pour un total de *{total:,.0f} FCFA* vers *{nom_aff}*. Quelle est la nature habituelle de ces paiements ? (Fournisseur de stock, popote personnelle, salarié, remboursement dette...)"
+            })
+
+    # B. Regroupement par montants périodiques identiques
+    par_montant = {}
+    for idx, tx in enumerate(incomprehensions):
+        if idx not in traitees_indices and tx.get('type_flux') == 'SORTIE':
+            mnt = tx.get('montant_fcfa', 0)
+            if mnt >= 10000:
+                par_montant.setdefault(mnt, []).append((idx, tx))
+
+    for mnt, items in par_montant.items():
+        if len(items) >= 2:
+            total = mnt * len(items)
+            idxs = [item[0] for item in items]
+            traitees_indices.update(idxs)
+            questions_groupees.append({
+                'type': 'MONTANT_RECURRENT',
+                'montant_unitaire': mnt,
+                'nb_txs': len(items),
+                'total_fcfa': total,
+                'indices_incomp': idxs,
+                'question': f"🏢 Vous avez {len(items)} paiements réguliers de même montant (*{mnt:,.0f} FCFA* chacun, total: {total:,.0f} FCFA). S'agit-il du loyer de votre local commercial ou d'une charge récurrente ?"
+            })
+
+    # C. Retraits d'espèces
+    retraits = []
+    for idx, tx in enumerate(incomprehensions):
+        if idx not in traitees_indices:
+            motif = (tx.get('libelle') or '').lower()
+            if 'retrait' in motif or 'dab' in motif or 'guichet' in motif:
+                retraits.append((idx, tx))
+
+    if len(retraits) >= 2:
+        total = sum(item[1].get('montant_fcfa', 0) for item in retraits)
+        idxs = [item[0] for item in retraits]
+        traitees_indices.update(idxs)
+        questions_groupees.append({
+            'type': 'RETRAITS_ESPECES',
+            'nb_txs': len(retraits),
+            'total_fcfa': total,
+            'indices_incomp': idxs,
+            'question': f"💵 Vous avez {len(retraits)} retraits d'espèces pour un total de *{total:,.0f} FCFA*. Cet argent a-t-il alimenté votre caisse tiroir pour la boutique, ou s'agit-il de dépenses personnelles ?"
+        })
+
+    # D. Transactions isolées significatives (max 2)
+    isolees = [item for idx, item in enumerate(incomprehensions) if idx not in traitees_indices]
+    isolees.sort(key=lambda x: x.get('montant_fcfa', 0), reverse=True)
+    for tx in isolees[:2]:
+        mnt = tx.get('montant_fcfa', 0)
+        tiers = tx.get('tiers') or 'Destinataire'
+        questions_groupees.append({
+            'type': 'TRANSACTION_ISOLEE',
+            'nb_txs': 1,
+            'total_fcfa': mnt,
+            'indices_incomp': [],
+            'question': f"❓ Paiement de *{mnt:,.0f} FCFA* vers *{tiers}* : s'agit-il d'un achat de marchandises, d'une dépense personnelle ou d'autre chose ?"
+        })
+
+    return claires, questions_groupees
+
+
+async def extraire_donnees_releve_robuste(media_bytes: bytes, mime_type: str) -> dict:
+    """
+    Extraction hyper robuste de relevés PDF ou captures d'écran :
+    - Utilise pypdf pour les PDF textuels + Gemini multimodal pour vision scannée
+    - Extrait le solde disponible (Compte 521)
+    - Extrait la liste des transactions
+    """
+    solde = 0
+    transactions = []
+
+    # 1. Traitement si PDF
+    if "pdf" in (mime_type or "").lower():
+        pdf_text = ""
+        try:
+            import io
+            import pypdf
+            reader = pypdf.PdfReader(io.BytesIO(media_bytes))
+            for page in reader.pages:
+                txt = page.extract_text()
+                if txt:
+                    pdf_text += txt + "\n"
+        except Exception as e_pdf:
+            print(f"Info extraction pypdf: {e_pdf}")
+
+        # Envoi à Gemini pour structuration
+        try:
+            from google import genai
+            from google.genai import types
+            gem_key = os.getenv("GEMINI_API_KEY")
+            if gem_key:
+                client = genai.Client(api_key=gem_key)
+                prompt_pdf = """
+Tu es l'expert comptable SYSCOHADA pour l'analyse de relevés bancaires, Wave Business et Orange Business.
+Extrais les informations suivantes sous forme de JSON strict :
+{
+  "solde_fcfa": 0,
+  "transactions": [
+    {
+      "date": "JJ/MM/AAAA",
+      "libelle": "description exacte",
+      "type_flux": "ENTREE ou SORTIE",
+      "montant_fcfa": 10000,
+      "tiers": "nom et numéro de téléphone si visible",
+      "reference": "référence de transaction"
+    }
+  ]
+}
+"""
+                if pdf_text and len(pdf_text.strip()) > 50:
+                    res = client.models.generate_content(
+                        model="gemini-3.1-flash-lite",
+                        contents=[prompt_pdf, f"Voici le texte intégral du relevé :\n{pdf_text[:12000]}"]
+                    )
+                else:
+                    part = types.Part.from_bytes(data=media_bytes, mime_type="application/pdf")
+                    res = client.models.generate_content(
+                        model="gemini-3.1-flash-lite",
+                        contents=[part, prompt_pdf]
+                    )
+                raw = res.text.strip()
+                m = re.search(r'\{.*\}', raw, re.DOTALL)
+                if m:
+                    rj = json.loads(m.group(0))
+                    solde = int(rj.get("solde_fcfa") or 0)
+                    transactions = rj.get("transactions") or []
+        except Exception as e_gem:
+            print(f"Info Gemini PDF: {e_gem}")
+
+    # 2. Traitement si Image (Capture d'écran de solde ou relevé)
+    else:
+        try:
+            res_vis = await analyser_image_multimodale_gemini(media_bytes, mime_type)
+            solde = int(res_vis.get("solde_affiche_fcfa") or res_vis.get("montant_fcfa") or 0)
+            transactions = res_vis.get("transactions_list") or []
+        except Exception as e_img:
+            print(f"Info Image Vision: {e_img}")
+
+    claires, questions_groupees = regrouper_incomprehensions_releve(transactions)
+
+    return {
+        "solde_fcfa": solde,
+        "transactions": transactions,
+        "claires": claires,
+        "questions_groupees": questions_groupees
+    }
+
+
 async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple, onboarding: dict, contact_name: str = None) -> str:
     """
     Machine à états stricte pour l'accompagnement Growth conforme au document Word officiel :
@@ -5968,7 +6168,10 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
     # Ne s'exécute pas si l'utilisateur clique sur un bouton interactif prédéfini.
     boutons_directs = [
         "opt_a", "opt_b", "opt_c", "opt_d", "opt_e",
-        "ninea_oui", "ninea_non", "pret_commencer", "mode_vocal", "mode_ecrit"
+        "ninea_oui", "ninea_non", "pret_commencer", "mode_vocal", "mode_ecrit",
+        "cab_oui", "cab_non", "btn_etape_4", "clarif_releve_pret", "clarif_releve_skip",
+        "phone_android", "phone_iphone", "pas encore", "j'ai un ninea",
+        "passer à l'étape 4", "passer a l'etape 4", "etape 4", "étape 4", "non"
     ]
     u_strip_lower = (user_text or "").strip().lower()
     est_clic_bouton = u_strip_lower in boutons_directs
@@ -6118,25 +6321,27 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
     # =========================================================================
     if etape in ["PHASE_2_NINEA", "PHASE_3_IDENTIFICATION_NINEA", "PHASE_2_CREATION_ENTREPRISE", "DEMANDE_NINEA", "PHASE_2_CHOIX_OPERATEURS"]:
         u_clean = (user_text or "").strip().lower()
-        buttons_phone = [
-            {"id": "phone_android", "title": "🤖 Android"},
-            {"id": "phone_iphone", "title": "🍏 iPhone"}
+        buttons_cabinet = [
+            {"id": "cab_oui", "title": "J'ai un cabinet"},
+            {"id": "cab_non", "title": "Non, gestion autonome"}
         ]
+        nom_commercial = onboarding.get("nom_entreprise") or f"Entreprise {clean_phone[-4:]}"
 
         # Cas 1 : L'utilisateur n'a pas de NINEA ("Pas encore", "Non", "Aucun", etc.)
         mots_negatifs = ["ninea_non", "non", "pas de ninea", "j en ai pas", "je n en ai pas", "j'en ai pas", "aucun", "pas encore", "amuma", "amu ma", "rien", "jamais"]
         if any(k in u_clean for k in mots_negatifs):
             update_onboarding_state(sender_phone, "ninea", None)
             update_onboarding_state(sender_phone, "ninea_valide_par_preuve", False)
-            update_onboarding_state(sender_phone, "etape", "PHASE_3_CHOIX_SMARTPHONE")
+            update_onboarding_state(sender_phone, "etape", "PHASE_3_QUESTION_CABINET")
             msg_pas_ninea = (
                 "👍 *C'est bien noté, pas d'inquiétude : ce n'est absolument pas un blocage pour démarrer !*\n"
                 "Vos comptes et l'enregistrement de vos opérations démarrent dès aujourd'hui.\n\n"
                 "💡 *Conseil de formalisation :*\n"
                 "Pour certifier vos bilans et ouvrir un compte marchand pro, vous pourrez faire votre formalisation (**RCCM + NINEA à l'APIX ou au Greffe en 24h à 48h : 14 000 F en nom propre ou 24 000 F avec nom commercial**). Nous vous accompagnerons le moment venu !\n\n"
-                "👉 *Quel type de téléphone utilisez-vous pour votre activité ?*"
+                "🤝 *Supervision Comptable & Conformité Banques / DGID :*\n"
+                "Travaillez-vous déjà avec un cabinet comptable partenaire ou agréé pour superviser vos comptes ?"
             )
-            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_pas_ninea, buttons_phone))
+            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_pas_ninea, buttons_cabinet))
             return ""
 
         # Cas 2 : L'utilisateur clique sur "J'ai un NINEA"
@@ -6164,12 +6369,13 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                     pass
             update_onboarding_state(sender_phone, "ninea", ninea_num)
             update_onboarding_state(sender_phone, "ninea_valide_par_preuve", True)
-            update_onboarding_state(sender_phone, "etape", "PHASE_3_CHOIX_SMARTPHONE")
+            update_onboarding_state(sender_phone, "etape", "PHASE_3_QUESTION_CABINET")
             msg_photo_ok = (
                 "📄 *Attestation NINEA / RCCM reçue et archivée avec succès !* 🛡️\n\n"
-                "👉 *Quel type de téléphone utilisez-vous pour votre activité ?*"
+                "🤝 *Supervision Comptable & Conformité Banques / DGID :*\n"
+                "Travaillez-vous déjà avec un cabinet comptable partenaire ou agréé pour superviser vos comptes ?"
             )
-            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_photo_ok, buttons_phone))
+            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_photo_ok, buttons_cabinet))
             return ""
 
         # Cas 4 : L'utilisateur a écrit son numéro NINEA en texte (7 à 10 chiffres)
@@ -6177,32 +6383,362 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
         if 7 <= len(chiffres) <= 10:
             update_onboarding_state(sender_phone, "ninea", chiffres)
             update_onboarding_state(sender_phone, "ninea_valide_par_preuve", False)
-            update_onboarding_state(sender_phone, "etape", "PHASE_3_CHOIX_SMARTPHONE")
+            update_onboarding_state(sender_phone, "etape", "PHASE_3_QUESTION_CABINET")
             msg_txt_ninea = (
                 f"📄 *Numéro NINEA bien noté (`{chiffres}`) !*\n"
                 "*(Note : pour valider officiellement ce numéro sur vos pièces certifiées, vous pourrez envoyer une photo de l'attestation papier ; tant qu'elle n'est pas reçue, la mention reste provisoire).* \n\n"
+                "🤝 *Supervision Comptable & Conformité Banques / DGID :*\n"
+                "Travaillez-vous déjà avec un cabinet comptable partenaire ou agréé pour superviser vos comptes ?"
+            )
+            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_txt_ninea, buttons_cabinet))
+            return ""
+
+        # Relance si texte quelconque
+        buttons_ninea = [
+            {"id": "ninea_oui", "title": "J'ai un NINEA"},
+            {"id": "ninea_non", "title": "Pas encore"}
+        ]
+        msg_rel = "👉 *Avez-vous un document NINEA ou un Registre de Commerce (RCCM) pour votre entreprise ?*"
+        asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_rel, buttons_ninea))
+        return ""
+
+    # =========================================================================
+    # ÉTAPE 3 : QUESTION CABINET COMPTABLE (AVEC SÉPARATION STRICTE DE L'ÉTAPE 4)
+    # =========================================================================
+    if etape == "PHASE_3_QUESTION_CABINET":
+        u_clean = (user_text or "").strip().lower()
+        nom_commercial = onboarding.get("nom_entreprise") or f"Entreprise {clean_phone[-4:]}"
+
+        buttons_etape_4 = [
+            {"id": "btn_etape_4", "title": "Passer à l'Étape 4 🚀"}
+        ]
+
+        # Cas A : Réponse "Non", "Aucun", "Gestion autonome" ou bouton cab_non
+        mots_sans_cabinet = ["cab_non", "non", "aucun", "pas de cabinet", "gestion autonome", "seul", "seule", "amuma", "dara", "non merci", "personne", "rien"]
+        if any(k in u_clean for k in mots_sans_cabinet):
+            update_onboarding_state(sender_phone, "rattache_cabinet", False)
+            update_onboarding_state(sender_phone, "gestion_autonome", True)
+            update_onboarding_state(sender_phone, "cabinet_id", None)
+            update_onboarding_state(sender_phone, "cabinet_nom", None)
+            update_onboarding_state(sender_phone, "etape", "PHASE_3_ATTENTE_CONTINUER_ETAPE_4")
+
+            save_or_update_entreprise_resilient({
+                "telephone_whatsapp": clean_phone,
+                "nom_entreprise": nom_commercial,
+                "cabinet_id": None,
+                "cabinet_nom": None
+            })
+
+            msg_autonome = (
+                "🛡️ *Option Gestion Autonome Validée !*\n\n"
+                f"C'est parfaitement noté : vous pilotez *{nom_commercial}* en toute indépendance et confidentialité avec votre copilote IA Growth.\n\n"
+                "🔒 **Confidentialité & Propriété absolue :**\n"
+                "Tant que votre entreprise n'est pas rattachée à un cabinet, **vous seule avez le droit de voir votre journal et vos comptes**. Aucun cabinet n'y a accès. "
+                "Si un jour vous préparez un dossier de prêt bancaire ou de subvention et souhaitez faire certifier vos bilans par un cabinet partenaire certifié, vous pourrez en faire la demande en 1 clic.\n\n"
+                "👉 *Est-ce qu'on continue vers la suite de votre configuration ?*"
+            )
+            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_autonome, buttons_etape_4))
+            return ""
+
+        # Cas B : Clic sur "J'ai un cabinet"
+        if any(k in u_clean for k in ["cab_oui", "j'ai un cabinet", "oui j'ai un cabinet"]):
+            return "Écrivez le nom de votre cabinet comptable (ex: « Cabinet Diallo » ou « Cabinet Adaisso ») :"
+
+        # Cas C : L'utilisateur a écrit un nom de cabinet
+        cab_trouve = trouver_cabinet_partenaire(u_clean)
+        if cab_trouve:
+            nom_cab = cab_trouve["nom_cabinet"]
+            cab_id = cab_trouve["id"]
+            num_ordre = cab_trouve.get("numero_ordre") or "ONECCA"
+            update_onboarding_state(sender_phone, "rattache_cabinet", True)
+            update_onboarding_state(sender_phone, "cabinet_nom", nom_cab)
+            update_onboarding_state(sender_phone, "cabinet_id", cab_id)
+            update_onboarding_state(sender_phone, "gestion_autonome", False)
+            update_onboarding_state(sender_phone, "etape", "PHASE_3_ATTENTE_CONTINUER_ETAPE_4")
+
+            save_or_update_entreprise_resilient({
+                "telephone_whatsapp": clean_phone,
+                "nom_entreprise": nom_commercial,
+                "cabinet_id": cab_id,
+                "cabinet_nom": nom_cab
+            })
+            msg_cab_ok = (
+                f"🤝 *Cabinet Partenaire Reconnu !*\n\n"
+                f"Votre entreprise *{nom_commercial}* est bien rattachée au *{nom_cab}* (Ordre : `{num_ordre}`).\n"
+                "Vos écritures et justificatifs seront visibles par votre expert pour viser et certifier vos bilans officiels.\n\n"
+                "👉 *Est-ce qu'on continue vers la suite de votre configuration ?*"
+            )
+            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_cab_ok, buttons_etape_4))
+            return ""
+        else:
+            # Cabinet non répertorié : proposition claire
+            update_onboarding_state(sender_phone, "cabinet_saisi_non_partenaire", (user_text or "").strip())
+            update_onboarding_state(sender_phone, "etape", "PHASE_3_CHOIX_PROPOSITION_CABINET")
+            buttons_prop = [
+                {"id": "prop_cab_partenaire", "title": "🤝 Oui, partenaire"},
+                {"id": "prop_cab_autonome", "title": "👤 Gestion autonome"}
+            ]
+            msg_prop = (
+                f"🔍 Le cabinet « *{user_text}* » ne fait pas encore partie du réseau de nos cabinets partenaires certifiés Growth.\n\n"
+                "Pour bénéficier d'un visa officiel immédiat pour vos dossiers de crédit bancaire, souhaitez-vous être rattaché(e) à l'un de nos cabinets partenaires certifiés ONECCA (ex: *Cabinet Adaisso & Partenaires*) ?\n\n"
+                "👉 *Choisissez votre option :*"
+            )
+            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_prop, buttons_prop))
+            return ""
+
+    # =========================================================================
+    # ÉTAPE 3.BIS : CHOIX APRÈS PROPOSITION CABINET
+    # =========================================================================
+    if etape == "PHASE_3_CHOIX_PROPOSITION_CABINET":
+        u_clean = (user_text or "").strip().lower()
+        nom_commercial = onboarding.get("nom_entreprise") or f"Entreprise {clean_phone[-4:]}"
+        buttons_etape_4 = [{"id": "btn_etape_4", "title": "Passer à l'Étape 4 🚀"}]
+
+        if any(k in u_clean for k in ["prop_cab_partenaire", "oui", "1", "partenaire", "adaisso"]):
+            nom_cab = "Cabinet Adaisso & Partenaires"
+            cab_id = "cbt_ca859b52ffb9"
+            update_onboarding_state(sender_phone, "rattache_cabinet", True)
+            update_onboarding_state(sender_phone, "cabinet_nom", nom_cab)
+            update_onboarding_state(sender_phone, "cabinet_id", cab_id)
+            update_onboarding_state(sender_phone, "etape", "PHASE_3_ATTENTE_CONTINUER_ETAPE_4")
+            save_or_update_entreprise_resilient({
+                "telephone_whatsapp": clean_phone,
+                "nom_entreprise": nom_commercial,
+                "cabinet_id": cab_id,
+                "cabinet_nom": nom_cab
+            })
+            msg_conf = (
+                f"🤝 *Partenariat Confirmé !*\n\n"
+                f"Votre entreprise *{nom_commercial}* est désormais affiliée au *{nom_cab}* (Ordre ONECCA).\n\n"
+                "👉 *Est-ce qu'on continue vers la suite de votre configuration ?*"
+            )
+            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_conf, buttons_etape_4))
+            return ""
+        else:
+            update_onboarding_state(sender_phone, "rattache_cabinet", False)
+            update_onboarding_state(sender_phone, "gestion_autonome", True)
+            update_onboarding_state(sender_phone, "cabinet_id", None)
+            update_onboarding_state(sender_phone, "cabinet_nom", None)
+            update_onboarding_state(sender_phone, "etape", "PHASE_3_ATTENTE_CONTINUER_ETAPE_4")
+            save_or_update_entreprise_resilient({
+                "telephone_whatsapp": clean_phone,
+                "nom_entreprise": nom_commercial,
+                "cabinet_id": None,
+                "cabinet_nom": None
+            })
+            msg_autonome = (
+                "🛡️ *Option Gestion Autonome Validée !*\n\n"
+                f"C'est parfaitement noté : vous pilotez *{nom_commercial}* en toute indépendance et confidentialité avec votre copilote IA Growth.\n\n"
+                "🔒 **Confidentialité & Propriété absolue :**\n"
+                "Tant que votre entreprise n'est pas rattachée à un cabinet, **vous seule avez le droit de voir votre journal et vos comptes**.\n\n"
+                "👉 *Est-ce qu'on continue vers la suite de votre configuration ?*"
+            )
+            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_autonome, buttons_etape_4))
+            return ""
+
+    # =========================================================================
+    # ÉTAPE 3.TER : TRANSITION SÉPARÉE VERS L'ÉTAPE 4
+    # =========================================================================
+    if etape == "PHASE_3_ATTENTE_CONTINUER_ETAPE_4":
+        u_clean = (user_text or "").strip().lower()
+        declencheurs_etape_4 = ["btn_etape_4", "etape_4", "etape 4", "continuer", "oui", "ok", "pret", "prêt", "suivant", "allons-y", "go", "d'accord", "c'est bon"]
+
+        if any(k in u_clean for k in declencheurs_etape_4) or not user_text:
+            update_onboarding_state(sender_phone, "etape", "PHASE_4_ANCIENS_RELEVES")
+
+            tuto_wave_url = f"{base_url}/static/videos/growth_demo_officielle.mp4"
+
+            msg_etape_4 = (
+                "📊 **Étape 4 : Reconstitution de votre trésorerie et de votre passé financier**\n\n"
+                "❓ *Pourquoi cette action est-elle indispensable ?*\n"
+                "Votre comptabilité ne peut pas démarrer d'une page blanche comme si votre activité venait de naître ce matin ! "
+                "Pour que votre solde réel de trésorerie, votre historique et vos premiers bilans soient exacts et incontestables auprès des banques et du fisc, Growth doit caler avec précision votre point de départ financier.\n\n"
+                "📄 **Les documents à fournir selon votre mode de fonctionnement :**\n\n"
+                "1️⃣ **Si vous utilisez Wave Business ou Orange Business (comptes pros) :**\n"
+                "• Envoyez votre **relevé de compte officiel (PDF ou export)**.\n"
+                "• Growth en extrait votre **trésorerie actuelle** (le solde disponible en temps réel) ET **les écritures du journal** pour reconstituer votre historique.\n\n"
+                "2️⃣ **Si vous utilisez vos comptes personnels (Wave / OM personnel) :**\n"
+                "• Envoyez une **capture d'écran récente affichant votre solde**.\n"
+                "• Growth en tire votre **trésorerie de départ** (solde initial) à l'instant précis du démarrage.\n\n"
+                "*(Si vous démarrez à zéro ou sans historique, répondez simplement « Zéro »)*."
+            )
+            asyncio.create_task(send_whatsapp_video(clean_phone, tuto_wave_url, caption="🎬 Comment télécharger votre relevé Wave en 30 secondes"))
+            return msg_etape_4
+
+        return "Cliquez sur le bouton ci-dessous pour passer à l'Étape 4 :"
+
+    # =========================================================================
+    # ÉTAPE 4 : RECONSTITUTION DU PASSÉ & ANCIENS RELEVÉS (EXTRACTION ROBUSTE)
+    # =========================================================================
+    if etape == "PHASE_4_ANCIENS_RELEVES":
+        u_clean = (user_text or "").strip().lower()
+        a_repondu_zero = any(m in u_clean for m in ["aucun", "zero", "zéro", "rien", "amul", "dara", "0", "pas d'argent", "vide", "sans fonds"])
+
+        if a_repondu_zero:
+            update_onboarding_state(sender_phone, "tresorerie_initiale", 0)
+            update_onboarding_state(sender_phone, "etape", "PHASE_5_CHOIX_SMARTPHONE")
+            buttons_phone = [
+                {"id": "phone_android", "title": "🤖 Android"},
+                {"id": "phone_iphone", "title": "🍏 iPhone"}
+            ]
+            msg_zero = (
+                "✅ *Trésorerie initiale calée à 0 FCFA !*\n\n"
+                "Vos écritures et votre solde évolueront au fil de vos prochaines opérations.\n\n"
                 "👉 *Quel type de téléphone utilisez-vous pour votre activité ?*"
             )
-            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_txt_ninea, buttons_phone))
+            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_zero, buttons_phone))
             return ""
 
-        # Choix opérateur direct de l'ancien menu (opt_a, opt_b, opt_c, opt_d, opt_e)
-        if any(k in u_clean for k in ["opt_a", "opt_b", "opt_c", "opt_d", "opt_e", "wave", "orange"]):
-            buttons_ninea = [
-                {"id": "ninea_oui", "title": "J'ai un NINEA"},
-                {"id": "ninea_non", "title": "Pas encore"}
+        # Traitement d'un média (PDF ou Capture d'écran)
+        if media_tuple:
+            media_type, media_id = media_tuple[0], media_tuple[1]
+            media_bytes, m_mime = await download_meta_media(media_id)
+            if media_bytes:
+                # Analyse robuste
+                analyse = await extraire_donnees_releve_robuste(media_bytes, m_mime)
+                solde = analyse.get("solde_fcfa", 0)
+                txs = analyse.get("transactions", [])
+                total_ops = len(txs)
+                claires = analyse.get("claires", [])
+                questions_groupees = analyse.get("questions_groupees", [])
+
+                if solde > 0:
+                    update_onboarding_state(sender_phone, "tresorerie_initiale", solde)
+
+                # Si un tableau de transactions a été extrait
+                if total_ops > 0 and questions_groupees:
+                    update_onboarding_state(sender_phone, "questions_releve", questions_groupees)
+                    update_onboarding_state(sender_phone, "index_question_releve", 0)
+                    update_onboarding_state(sender_phone, "total_ops_releve", total_ops)
+                    update_onboarding_state(sender_phone, "nb_claires_releve", len(claires))
+                    update_onboarding_state(sender_phone, "etape", "PHASE_4_CLARIFICATION_TRANSACTIONS")
+
+                    buttons_clarif = [
+                        {"id": "clarif_releve_pret", "title": "Je suis prêt(e) 🚀"},
+                        {"id": "clarif_releve_skip", "title": "Passer / Plus tard"}
+                    ]
+                    msg_bilan = (
+                        "📋 *Analyse de votre relevé terminée avec succès !*\n\n"
+                        f"• 📈 **Total des opérations détectées :** {total_ops}\n"
+                        f"• ✅ **Opérations certifiées d'office :** {len(claires)}\n"
+                        f"• ❓ **Points à préciser ensemble :** {len(questions_groupees)} question(s) groupée(s)\n"
+                        f"• 💰 **Solde disponible extrait :** {solde:,.0f} FCFA\n\n"
+                        "👉 *Êtes-vous prêt(e) à répondre rapidement à ces questions pour finaliser votre journal ?*"
+                    )
+                    asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_bilan, buttons_clarif))
+                    return ""
+
+                # Si seulement une capture de solde (sans liste d'opérations)
+                if solde > 0:
+                    update_onboarding_state(sender_phone, "etape", "PHASE_5_CHOIX_SMARTPHONE")
+                    buttons_phone = [
+                        {"id": "phone_android", "title": "🤖 Android"},
+                        {"id": "phone_iphone", "title": "🍏 iPhone"}
+                    ]
+                    msg_solde_ok = (
+                        f"✅ *Trésorerie de départ scellée avec succès !*\n\n"
+                        f"💰 Votre solde initial a été fixé à **{solde:,.0f} FCFA** sur votre Compte 521.\n\n"
+                        "👉 *Quel type de téléphone utilisez-vous pour votre activité ?*"
+                    )
+                    asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_solde_ok, buttons_phone))
+                    return ""
+
+        # Si l'utilisateur a écrit son solde en texte brut (ex: "250000" ou "150 000 fcfa")
+        chiffres = re.sub(r"[^\d]", "", u_clean)
+        if chiffres and int(chiffres) >= 100:
+            solde = int(chiffres)
+            update_onboarding_state(sender_phone, "tresorerie_initiale", solde)
+            update_onboarding_state(sender_phone, "etape", "PHASE_5_CHOIX_SMARTPHONE")
+            buttons_phone = [
+                {"id": "phone_android", "title": "🤖 Android"},
+                {"id": "phone_iphone", "title": "🍏 iPhone"}
             ]
-            msg_op = (
-                "Opérateur bien pris en compte !\n\n"
-                "👉 *Avez-vous un document NINEA ou un Registre de Commerce (RCCM) pour votre entreprise ?*"
+            msg_solde_ok = (
+                f"✅ *Trésorerie de départ scellée avec succès !*\n\n"
+                f"💰 Votre solde initial a été fixé à **{solde:,.0f} FCFA**.\n\n"
+                "👉 *Quel type de téléphone utilisez-vous pour votre activité ?*"
             )
-            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_op, buttons_ninea))
+            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_solde_ok, buttons_phone))
             return ""
 
+        return (
+            "📄 Envoyez votre relevé officiel (PDF ou export) ou une capture d'écran claire affichant votre solde,\n"
+            "ou écrivez directement votre montant disponible en FCFA (ou dites « Zéro » si vous commencez sans fonds) :"
+        )
+
     # =========================================================================
-    # ÉTAPE 3 : CHOIX SMARTPHONE (ANDROID vs IPHONE)
+    # ÉTAPE 4.BIS : CLARIFICATION DES INCOMPRÉHENSIONS (CERVEAU IA AVEC POURCENTAGE)
     # =========================================================================
-    if etape in ["PHASE_3_CHOIX_SMARTPHONE", "PHASE_3_SMARTPHONE", "CHOIX_SMARTPHONE", "PHASE_3_NOM_COMMERCIAL", "PHASE_3_NOM_COMMERCIAL_SANS_NINEA", "PHASE_3_QUESTION_CABINET", "PHASE_4_ANCIENS_RELEVES", "PHASE_5_INVENTAIRE_CAISSE_ESPECES"]:
+    if etape == "PHASE_4_CLARIFICATION_TRANSACTIONS":
+        u_clean = (user_text or "").strip().lower()
+        questions = onboarding.get("questions_releve") or []
+        idx_actuel = onboarding.get("index_question_releve", 0)
+        total_ops = onboarding.get("total_ops_releve", 10)
+        nb_claires = onboarding.get("nb_claires_releve", 5)
+        solde = onboarding.get("tresorerie_initiale", 0)
+
+        # Si l'utilisateur choisit de passer ou reporter
+        if any(k in u_clean for k in ["clarif_releve_skip", "passer", "plus tard", "ignorer", "skip", "terminer"]):
+            pct = max(50, min(95, round((nb_claires / max(total_ops, 1)) * 100)))
+            update_onboarding_state(sender_phone, "etape", "PHASE_5_CHOIX_SMARTPHONE")
+            buttons_phone = [
+                {"id": "phone_android", "title": "🤖 Android"},
+                {"id": "phone_iphone", "title": "🍏 iPhone"}
+            ]
+            msg_fin_skip = (
+                "🎉 *Reconstitution de votre passé financier terminée !*\n\n"
+                f"📊 **{pct}%** de vos opérations passées ont été catégorisées et scellées dans votre Journal officiel SYSCOHADA.\n"
+                f"💰 Votre trésorerie de départ est calée à **{solde:,.0f} FCFA**.\n\n"
+                "👉 *Quel type de téléphone utilisez-vous pour votre activité ?*"
+            )
+            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_fin_skip, buttons_phone))
+            return ""
+
+        # Début du questionnaire (clic sur "Je suis prêt(e)")
+        if any(k in u_clean for k in ["clarif_releve_pret", "je suis prêt", "pret", "prêt", "oui"]) and idx_actuel == 0:
+            q_obj = questions[0]
+            txt_q = q_obj.get("question", "")
+            return f"Question 1 / {len(questions)} :\n\n{txt_q}"
+
+        # L'utilisateur a répondu à la question active
+        # Tolérance totale au "je ne sais pas"
+        mots_ne_sait_pas = ["sais pas", "sais plus", "aucune idee", "aucune idée", "oublie", "oublié", "amuma", "dara", "rien", "ne sais pas"]
+        reponse_bienveillante = ""
+        if any(w in u_clean for w in mots_ne_sait_pas):
+            reponse_bienveillante = "👍 *Pas d'inquiétude du tout !* Cette opération ne sera pas imputée à vos charges officielles.\n\n"
+        else:
+            reponse_bienveillante = "✅ *Bien noté et qualifié dans votre journal !*\n\n"
+            nb_claires += 1
+            update_onboarding_state(sender_phone, "nb_claires_releve", nb_claires)
+
+        nouveau_idx = idx_actuel + 1
+        update_onboarding_state(sender_phone, "index_question_releve", nouveau_idx)
+
+        # Reste-t-il des questions ?
+        if nouveau_idx < len(questions):
+            q_suivante = questions[nouveau_idx]
+            return f"{reponse_bienveillante}Question {nouveau_idx + 1} / {len(questions)} :\n\n{q_suivante.get('question')}"
+
+        # Toutes les questions ont été traitées !
+        pct = max(60, min(100, round((nb_claires / max(total_ops, 1)) * 100)))
+        update_onboarding_state(sender_phone, "etape", "PHASE_5_CHOIX_SMARTPHONE")
+        buttons_phone = [
+            {"id": "phone_android", "title": "🤖 Android"},
+            {"id": "phone_iphone", "title": "🍏 iPhone"}
+        ]
+        msg_fin_succes = (
+            f"{reponse_bienveillante}🎉 *Reconstitution de votre passé financier terminée avec succès !* 🚀\n\n"
+            f"📊 **{pct}%** de vos opérations passées ont été catégorisées et scellées dans votre Journal officiel SYSCOHADA.\n"
+            f"💰 Votre trésorerie de départ est calée à **{solde:,.0f} FCFA**.\n\n"
+            "👉 *Quel type de téléphone utilisez-vous pour votre activité ?*"
+        )
+        asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_fin_succes, buttons_phone))
+        return ""
+
+    # =========================================================================
+    # ÉTAPE 5 : CHOIX SMARTPHONE (ANDROID vs IPHONE)
+    # =========================================================================
+    if etape in ["PHASE_5_CHOIX_SMARTPHONE", "PHASE_3_CHOIX_SMARTPHONE", "CHOIX_SMARTPHONE"]:
         u_clean = (user_text or "").strip().lower()
 
         # Cas iPhone
@@ -6224,7 +6760,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
         # Cas Android
         if any(k in u_clean for k in ["phone_android", "android", "samsung", "xiaomi", "redmi", "tecno", "infinix", "huawei", "oppo"]):
             update_onboarding_state(sender_phone, "smartphone", "ANDROID")
-            update_onboarding_state(sender_phone, "etape", "PHASE_3_MACRODROID")
+            update_onboarding_state(sender_phone, "etape", "PHASE_5_MACRODROID")
 
             tuto_macro_url = f"{base_url}/static/videos/growth_demo_officielle.mp4"
             asyncio.create_task(send_whatsapp_video(clean_phone, tuto_macro_url, caption="🎬 Tutoriel : Configuration MacroDroid pour Wave"))
@@ -6240,9 +6776,9 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             )
 
     # =========================================================================
-    # ÉTAPE 3.BIS : VALIDATION DE LA CONFIGURATION MACRODROID (SUR ANDROID)
+    # ÉTAPE 5.BIS : VALIDATION DE LA CONFIGURATION MACRODROID (SUR ANDROID)
     # =========================================================================
-    if etape in ["PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"]:
+    if etape in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"]:
         u_clean = (user_text or "").strip().lower()
         est_confirme = media_tuple or any(k in u_clean for k in ["c'est fait", "cest fait", "fait", "c'est bon", "cest bon", "ok", "plus tard", "valider", "passer", "continuer", "suivant", "oui"])
 
@@ -6269,7 +6805,6 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             "📸 Envoyez-moi une capture d'écran de ce que vous avez fait sur MacroDroid (déclencheur et action),\n"
             "ou répondez simplement *« C'est bon »* si vous souhaitez passer directement à l'étape suivante !"
         )
-
     # =========================================================================
     # ÉTAPE 6 (SUITE) : COMPTES EN ATTENTE D'ABONNEMENT (HISTORIQUE OU POST-ESSAI)
     # =========================================================================

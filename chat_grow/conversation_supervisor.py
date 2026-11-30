@@ -48,12 +48,32 @@ def get_description_etape(etape: str, onboarding: dict) -> str:
             f"ÉTAPE : IDENTITÉ OFFICIELLE & NINEA/RCCM (Entreprise: {nom_ent}).\n"
             "Action attendue : Indiquer son numéro NINEA, envoyer la photo du document, ou dire simplement 'Non' / 'Pas encore' (ce n'est pas un blocage pour démarrer)."
         )
-    if etape in ["PHASE_3_CHOIX_SMARTPHONE", "PHASE_3_SMARTPHONE", "CHOIX_SMARTPHONE"]:
+    if etape in ["PHASE_3_QUESTION_CABINET", "PHASE_3_CHOIX_PROPOSITION_CABINET"]:
+        return (
+            f"ÉTAPE : RATTACHEMENT CABINET COMPTABLE OU GESTION AUTONOME (Entreprise: {nom_ent}).\n"
+            "Action attendue : Donner le nom de son cabinet, ou choisir 'Non, gestion autonome'."
+        )
+    if etape == "PHASE_3_ATTENTE_CONTINUER_ETAPE_4":
+        return (
+            f"ÉTAPE : TRANSITION VERS L'ÉTAPE 4 (Entreprise: {nom_ent}).\n"
+            "Action attendue : Cliquer sur le bouton 'Passer à l'Étape 4' ou dire 'Continuer'."
+        )
+    if etape in ["PHASE_4_ANCIENS_RELEVES", "PHASE_3_RELEVE", "PHASE_3_BILAN_DEPART"]:
+        return (
+            f"ÉTAPE : RECONSTITUTION DU PASSÉ & RELEVÉS DE COMPTE (Entreprise: {nom_ent}).\n"
+            "Action attendue : Envoyer un relevé de compte (PDF ou export) Wave/OM Business, ou une capture d'écran du solde personnel, ou écrire le solde disponible (ou 'Zéro')."
+        )
+    if etape == "PHASE_4_CLARIFICATION_TRANSACTIONS":
+        return (
+            f"ÉTAPE : CLARIFICATION DES TRANSACTIONS INCOMPRISES DU RELEVÉ (Entreprise: {nom_ent}).\n"
+            "Action attendue : Répondre aux questions groupées sur la nature des opérations (fournisseur, popote, salarié, dette, etc.), ou dire 'Je ne sais pas' sans blocage."
+        )
+    if etape in ["PHASE_5_CHOIX_SMARTPHONE", "PHASE_3_CHOIX_SMARTPHONE", "PHASE_3_SMARTPHONE", "CHOIX_SMARTPHONE"]:
         return (
             f"ÉTAPE : CHOIX DU SMARTPHONE (Entreprise: {nom_ent}).\n"
             "Action attendue : Choisir son type de téléphone (Android ou iPhone)."
         )
-    if etape in ["PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"]:
+    if etape in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"]:
         return (
             f"ÉTAPE : CONFIGURATION MACRODROID ANDROID (Entreprise: {nom_ent}).\n"
             "Action attendue : Configurer MacroDroid pour Wave selon le tutoriel vidéo et envoyer une capture d'écran, ou dire 'C'est bon'."
@@ -74,9 +94,22 @@ def prompt_rappel_etape(etape: str, onboarding: dict) -> str:
             "Avez-vous un document NINEA ou Registre de Commerce (RCCM) pour votre entreprise ?\n"
             "(Si vous n'en avez pas encore, ce n'est pas bloquant, cliquez sur « Pas encore »)."
         )
-    if etape in ["PHASE_3_CHOIX_SMARTPHONE", "PHASE_3_SMARTPHONE", "CHOIX_SMARTPHONE"]:
+    if etape in ["PHASE_3_QUESTION_CABINET", "PHASE_3_CHOIX_PROPOSITION_CABINET"]:
+        return (
+            "Travaillez-vous déjà avec un cabinet comptable partenaire ou agréé ?\n"
+            "(Si oui, écrivez son nom. Sinon, choisissez « Non, gestion autonome »)."
+        )
+    if etape == "PHASE_3_ATTENTE_CONTINUER_ETAPE_4":
+        return "Cliquez sur « Passer à l'Étape 4 🚀 » pour continuer votre configuration !"
+    if etape in ["PHASE_4_ANCIENS_RELEVES", "PHASE_3_RELEVE", "PHASE_3_BILAN_DEPART"]:
+        return (
+            "Veuillez m'envoyer votre relevé de compte (PDF ou export) Wave/Orange Business, ou une capture d'écran de votre solde disponible (ou dites simplement « Zéro »)."
+        )
+    if etape == "PHASE_4_CLARIFICATION_TRANSACTIONS":
+        return "Répondez simplement à la question sur ces paiements, ou dites « Je ne sais pas » si vous avez oublié !"
+    if etape in ["PHASE_5_CHOIX_SMARTPHONE", "PHASE_3_CHOIX_SMARTPHONE", "PHASE_3_SMARTPHONE", "CHOIX_SMARTPHONE"]:
         return "Quel type de téléphone utilisez-vous pour votre activité ? (Android ou iPhone)"
-    if etape in ["PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"]:
+    if etape in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"]:
         return "Envoyez-moi une capture d'écran de votre configuration MacroDroid, ou dites simplement « C'est bon » pour terminer !"
     return "Je reste à votre écoute pour enregistrer vos opérations au quotidien !"
 
@@ -99,16 +132,26 @@ def sauter_vers_etape_suivante(etape_actuelle: str, onboarding: dict) -> tuple[s
             + prompt_rappel_etape("PHASE_2_NINEA", onboarding)
         )
     if etape_actuelle in ["PHASE_2_NINEA", "PHASE_3_IDENTIFICATION_NINEA", "PHASE_2_CREATION_ENTREPRISE", "DEMANDE_NINEA"]:
-        return "PHASE_3_CHOIX_SMARTPHONE", (
-            "Très bien, on met le NINEA de côté pour le moment. Vous pourrez le rattacher plus tard quand vous le souhaiterez !\n\n"
-            + prompt_rappel_etape("PHASE_3_CHOIX_SMARTPHONE", onboarding)
+        return "PHASE_3_QUESTION_CABINET", (
+            "Très bien, on met le NINEA de côté pour le moment. Vous pourrez le rattacher plus tard !\n\n"
+            + prompt_rappel_etape("PHASE_3_QUESTION_CABINET", onboarding)
         )
-    if etape_actuelle in ["PHASE_3_CHOIX_SMARTPHONE", "PHASE_3_SMARTPHONE", "CHOIX_SMARTPHONE"]:
-        return "PHASE_3_MACRODROID", (
+    if etape_actuelle in ["PHASE_3_QUESTION_CABINET", "PHASE_3_CHOIX_PROPOSITION_CABINET", "PHASE_3_ATTENTE_CONTINUER_ETAPE_4"]:
+        return "PHASE_4_ANCIENS_RELEVES", (
+            "C'est noté, vous pilotez en gestion autonome !\n\n"
+            + prompt_rappel_etape("PHASE_4_ANCIENS_RELEVES", onboarding)
+        )
+    if etape_actuelle in ["PHASE_4_ANCIENS_RELEVES", "PHASE_4_CLARIFICATION_TRANSACTIONS"]:
+        return "PHASE_5_CHOIX_SMARTPHONE", (
+            "D'accord, nous partons avec une trésorerie initiale à zéro et nous enregistrerons vos flux au fur et à mesure.\n\n"
+            + prompt_rappel_etape("PHASE_5_CHOIX_SMARTPHONE", onboarding)
+        )
+    if etape_actuelle in ["PHASE_5_CHOIX_SMARTPHONE", "PHASE_3_CHOIX_SMARTPHONE"]:
+        return "PHASE_5_MACRODROID", (
             "C'est noté !\n\n"
-            + prompt_rappel_etape("PHASE_3_MACRODROID", onboarding)
+            + prompt_rappel_etape("PHASE_5_MACRODROID", onboarding)
         )
-    if etape_actuelle in ["PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"]:
+    if etape_actuelle in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"]:
         return "TERMINE", (
             f"Félicitations ! « {nom_ent} » est officiellement configurée sur Growth : votre copilote financier et comptable permanent.\n\n"
             "Vous pouvez dès à présent m'envoyer vos ventes, vos dépenses ou vos questions financières."
