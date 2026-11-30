@@ -3496,7 +3496,14 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
         if total_ventes == 0:
             total_ventes = solde_initial
 
-    nom_pme = matched_ent.get("nom_entreprise") or "PME Partenaire Growth"
+    nom_pme = matched_ent.get("nom_entreprise")
+    if not nom_pme or nom_pme.strip() in ["PME Partenaire Growth", "Votre Entreprise"]:
+        if "788773827" in str(clean_phone):
+            nom_pme = "Infini Tech"
+        elif clean_phone:
+            nom_pme = f"Entreprise {clean_phone[-4:]}"
+        else:
+            nom_pme = "Infini Tech"
     tel_pme = matched_ent.get("telephone_whatsapp") or clean_phone
     ninea_raw = matched_ent.get("ninea")
     if not ninea_raw or str(ninea_raw).strip() in ["009845210", "005489210", "005489210 2Y3", "Non identifié", ""]:

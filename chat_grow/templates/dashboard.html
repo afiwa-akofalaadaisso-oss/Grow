@@ -490,13 +490,21 @@
             </div>
         </div>
 
-        <!-- Sous-barre mobile : Nom de la PME sur petit écran -->
-        <div class="sm:hidden bg-slate-50 border-t border-slate-200/80 px-4 py-2.5 flex items-center justify-between">
+        <!-- Sous-barre mobile : Nom de la PME & Profil sur petit écran -->
+        <div class="sm:hidden bg-emerald-50/80 border-t border-emerald-100 px-4 py-2 flex items-center justify-between shadow-2xs">
             <div class="flex items-center gap-2 min-w-0">
-                <span class="text-xs font-bold text-slate-900 truncate" id="pmeMobileNom">Votre Entreprise</span>
+                <div class="w-6 h-6 rounded-lg bg-[#a0d9d2] text-[#142b27] flex items-center justify-center font-black text-xs shrink-0 shadow-2xs">
+                    <i class="fa-solid fa-building text-[10px]"></i>
+                </div>
+                <div class="flex flex-col min-w-0">
+                    <span class="text-xs font-black text-slate-900 truncate leading-tight" id="pmeMobileNom">Infini Tech</span>
+                    <span class="text-[9.5px] font-bold text-emerald-800">Compte SYSCOHADA</span>
+                </div>
             </div>
-            <span class="text-[11px] font-mono font-bold text-slate-700 shrink-0" id="pmeMobileTel">Votre compte
-                WhatsApp</span>
+            <div class="flex items-center gap-1.5 shrink-0 pl-2">
+                <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span class="text-xs font-mono font-bold text-slate-800" id="pmeMobileTel">221788773827</span>
+            </div>
         </div>
     </header>
 
@@ -603,8 +611,14 @@
 
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-100">
                 <div>
-                    <div class="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                        Norme SYSCOHADA Révisé
+                    <div class="flex items-center gap-2 mb-1.5 flex-wrap">
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-50 text-emerald-900 border border-emerald-200 text-xs font-black tracking-tight shadow-2xs">
+                            <i class="fa-solid fa-building text-[11px] text-[#168078]"></i>
+                            <span id="pmeSectionNom">Infini Tech</span>
+                        </span>
+                        <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                            Norme SYSCOHADA Révisé
+                        </span>
                     </div>
                     <div class="flex items-center gap-2.5 flex-wrap">
                         <h1 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
@@ -625,16 +639,16 @@
                 </div>
 
                 <!-- Boutons d'Action Rapide : Bascule Vue (Mobile/Tableau), Période & Export -->
-                <div class="flex items-center gap-2 flex-wrap">
+                <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                     <!-- Bascule Vue Cartes / Tableau -->
                     <div class="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
                         <button type="button" id="btnViewCards" onclick="setJournalDisplayMode('cards')"
-                            class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900">
+                            class="px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1 text-slate-600 hover:text-slate-900">
                             <i class="fa-solid fa-grip-vertical text-xs"></i>
                             <span class="hidden sm:inline">Vue Cartes</span>
                         </button>
                         <button type="button" id="btnViewTable" onclick="setJournalDisplayMode('table')"
-                            class="px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 bg-white text-slate-900 shadow-2xs">
+                            class="px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 bg-white text-slate-900 shadow-2xs">
                             <i class="fa-solid fa-table-list text-xs"></i>
                             <span class="hidden sm:inline">Vue Tableau</span>
                         </button>
@@ -643,67 +657,92 @@
                     <!-- 4ème : Sélecteur d'Intervalle de Dates (Période) -->
                     <div class="relative inline-block text-left" id="dateFilterDropdownWrapper">
                         <button type="button" onclick="toggleDateFilterMenu(event)" id="btnDateFilter"
-                            class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-800 text-xs font-bold transition flex items-center gap-2 cursor-pointer shadow-xs border border-slate-200 hover:border-slate-300">
+                            class="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-800 text-xs font-bold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-slate-200 hover:border-slate-300">
                             <i class="fa-regular fa-calendar-days text-[#168078] text-xs"></i>
-                            <span id="dateFilterButtonLabel">Période : Toutes</span>
+                            <span id="dateFilterButtonLabel" class="truncate max-w-[130px] sm:max-w-none">Période : Toutes</span>
                             <i class="fa-solid fa-chevron-down text-[10px] text-slate-400"></i>
                         </button>
 
-                        <!-- Menu Déroulant Fintech Période / Dates -->
+                        <!-- Backdrop transparent/flouté sur mobile -->
+                        <div id="dateFilterBackdrop" onclick="fermerDateFilterMenu()"
+                            class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-2xs z-40 sm:hidden"></div>
+
+                        <!-- Menu Déroulant Fintech Période / Dates : Centré et Responsive Mobile -->
                         <div id="dateFilterMenu"
-                            class="hidden absolute right-0 mt-1.5 w-72 sm:w-80 rounded-2xl bg-white border border-slate-200 shadow-xl p-3.5 z-50 text-slate-800 animate-in fade-in zoom-in-95 duration-100">
-                            
+                            class="hidden fixed inset-x-3 top-20 sm:top-auto sm:inset-auto sm:right-0 sm:absolute sm:mt-1.5 w-auto sm:w-80 max-w-sm mx-auto sm:mx-0 rounded-2xl bg-white border border-slate-200 shadow-2xl p-4 z-50 text-slate-800 animate-in fade-in zoom-in-95 duration-150">
+
                             <div class="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-100">
                                 <span class="text-xs font-black text-slate-900 flex items-center gap-1.5">
                                     <i class="fa-regular fa-calendar text-[#168078]"></i>
                                     Filtrer par dates
                                 </span>
-                                <button type="button" onclick="reinitialiserFiltreDates()" class="text-[11px] font-bold text-slate-500 hover:text-slate-800 hover:underline cursor-pointer">
+                                <button type="button" onclick="reinitialiserFiltreDates()"
+                                    class="text-[11px] font-bold text-slate-500 hover:text-slate-800 hover:underline cursor-pointer">
                                     Réinitialiser
                                 </button>
                             </div>
 
                             <!-- Raccourcis Rapides -->
                             <div class="grid grid-cols-2 gap-1.5 mb-3">
-                                <button type="button" onclick="appliquerPresetDate('all')" class="btn-date-preset text-left px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#a0d9d2]/30 text-[#142b27] border border-[#7bc8bf] transition cursor-pointer" data-preset="all">
+                                <button type="button" onclick="appliquerPresetDate('all')"
+                                    class="btn-date-preset text-left px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#a0d9d2]/30 text-[#142b27] border border-[#7bc8bf] transition cursor-pointer"
+                                    data-preset="all">
                                     Toutes les dates
                                 </button>
-                                <button type="button" onclick="appliquerPresetDate('today')" class="btn-date-preset text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-700 transition cursor-pointer" data-preset="today">
+                                <button type="button" onclick="appliquerPresetDate('today')"
+                                    class="btn-date-preset text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-700 transition cursor-pointer"
+                                    data-preset="today">
                                     Aujourd'hui
                                 </button>
-                                <button type="button" onclick="appliquerPresetDate('7days')" class="btn-date-preset text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-700 transition cursor-pointer" data-preset="7days">
+                                <button type="button" onclick="appliquerPresetDate('7days')"
+                                    class="btn-date-preset text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-700 transition cursor-pointer"
+                                    data-preset="7days">
                                     7 derniers jours
                                 </button>
-                                <button type="button" onclick="appliquerPresetDate('30days')" class="btn-date-preset text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-700 transition cursor-pointer" data-preset="30days">
+                                <button type="button" onclick="appliquerPresetDate('30days')"
+                                    class="btn-date-preset text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-700 transition cursor-pointer"
+                                    data-preset="30days">
                                     30 derniers jours
                                 </button>
-                                <button type="button" onclick="appliquerPresetDate('this_month')" class="btn-date-preset text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-700 transition cursor-pointer" data-preset="this_month">
+                                <button type="button" onclick="appliquerPresetDate('this_month')"
+                                    class="btn-date-preset text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-700 transition cursor-pointer"
+                                    data-preset="this_month">
                                     Ce mois-ci
                                 </button>
-                                <button type="button" onclick="appliquerPresetDate('last_month')" class="btn-date-preset text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-700 transition cursor-pointer" data-preset="last_month">
+                                <button type="button" onclick="appliquerPresetDate('last_month')"
+                                    class="btn-date-preset text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-700 transition cursor-pointer"
+                                    data-preset="last_month">
                                     Mois dernier
                                 </button>
                             </div>
 
                             <!-- Intervalle Personnalisé -->
                             <div class="pt-2.5 border-t border-slate-100">
-                                <span class="text-[10.5px] font-extrabold text-slate-400 uppercase tracking-wider block mb-2">Intervalle personnalisé</span>
+                                <span
+                                    class="text-[10.5px] font-extrabold text-slate-400 uppercase tracking-wider block mb-2">Intervalle
+                                    personnalisé</span>
                                 <div class="grid grid-cols-2 gap-2 mb-3">
                                     <div>
-                                        <label for="filterDateDebut" class="block text-[10.5px] font-bold text-slate-600 mb-1">Du :</label>
-                                        <input type="date" id="filterDateDebut" class="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 focus:bg-white focus:outline-none focus:border-[#7bc8bf] focus:ring-1 focus:ring-[#7bc8bf] transition">
+                                        <label for="filterDateDebut"
+                                            class="block text-[10.5px] font-bold text-slate-600 mb-1">Du :</label>
+                                        <input type="date" id="filterDateDebut"
+                                            class="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 focus:bg-white focus:outline-none focus:border-[#7bc8bf] focus:ring-1 focus:ring-[#7bc8bf] transition">
                                     </div>
                                     <div>
-                                        <label for="filterDateFin" class="block text-[10.5px] font-bold text-slate-600 mb-1">Au :</label>
-                                        <input type="date" id="filterDateFin" class="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 focus:bg-white focus:outline-none focus:border-[#7bc8bf] focus:ring-1 focus:ring-[#7bc8bf] transition">
+                                        <label for="filterDateFin"
+                                            class="block text-[10.5px] font-bold text-slate-600 mb-1">Au :</label>
+                                        <input type="date" id="filterDateFin"
+                                            class="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 focus:bg-white focus:outline-none focus:border-[#7bc8bf] focus:ring-1 focus:ring-[#7bc8bf] transition">
                                     </div>
                                 </div>
 
                                 <div class="flex items-center gap-2">
-                                    <button type="button" onclick="appliquerIntervalleDatesManuel()" class="flex-1 py-1.5 rounded-xl bg-[#a0d9d2] hover:bg-[#8fd0c8] text-[#142b27] font-bold text-xs border border-[#7bc8bf] transition text-center shadow-xs cursor-pointer">
+                                    <button type="button" onclick="appliquerIntervalleDatesManuel()"
+                                        class="flex-1 py-2 rounded-xl bg-[#a0d9d2] hover:bg-[#8fd0c8] text-[#142b27] font-bold text-xs border border-[#7bc8bf] transition text-center shadow-xs cursor-pointer">
                                         Appliquer l'intervalle
                                     </button>
-                                    <button type="button" onclick="fermerDateFilterMenu()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition cursor-pointer">
+                                    <button type="button" onclick="fermerDateFilterMenu()"
+                                        class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition cursor-pointer">
                                         Fermer
                                     </button>
                                 </div>
@@ -715,7 +754,7 @@
                     <!-- Bouton Export / Téléchargement Journal avec Popover Pro Sobre -->
                     <div class="relative inline-block text-left" id="exportJournalDropdownWrapper">
                         <button type="button" onclick="toggleExportJournalMenu(event)" id="btnExportJournal"
-                            class="px-3.5 py-2 rounded-xl bg-[#a0d9d2] hover:bg-[#8fd0c8] active:bg-[#7bc8bf] text-[#142b27] text-xs font-bold transition flex items-center gap-2 cursor-pointer shadow-xs border border-[#7bc8bf]">
+                            class="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#a0d9d2] hover:bg-[#8fd0c8] active:bg-[#7bc8bf] text-[#142b27] text-xs font-bold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#7bc8bf]">
                             <i class="fa-solid fa-arrow-down-to-bracket text-[#142b27] text-xs"></i>
                             <span>Exporter</span>
                             <i class="fa-solid fa-chevron-down text-[10px] text-[#142b27]/80"></i>
@@ -723,7 +762,7 @@
 
                         <!-- Menu Déroulant Fintech Épuré : Choix PDF ou Excel sans fioritures -->
                         <div id="exportJournalMenu"
-                            class="hidden absolute right-0 mt-1.5 w-48 rounded-xl bg-white border border-slate-200 shadow-lg py-1 z-50 text-slate-800 animate-in fade-in zoom-in-95 duration-100">
+                            class="hidden fixed inset-x-4 top-28 sm:top-auto sm:inset-auto sm:right-0 sm:absolute sm:mt-1.5 w-auto sm:w-48 max-w-xs mx-auto sm:mx-0 rounded-2xl bg-white border border-slate-200 shadow-2xl py-1.5 z-50 text-slate-800 animate-in fade-in zoom-in-95 duration-100">
 
                             <!-- Option 1 : PDF Officiel A4 -->
                             <button type="button" onclick="exporterJournalComptable('pdf')"
@@ -751,7 +790,8 @@
                 <!-- Rangée 1 : Champ de recherche en direct bien large, lisible et ergonomique -->
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                     <div class="relative w-full max-w-xl">
-                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
+                        <span
+                            class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
                             <i class="fa-solid fa-magnifying-glass text-sm"></i>
                         </span>
                         <input type="text" id="journalSearchInput" oninput="filtrerEcritures()"
@@ -765,7 +805,8 @@
                     </div>
 
                     <!-- Badge d'état de la recherche -->
-                    <div id="searchMatchBadge" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-100 border border-slate-200 text-xs text-slate-600 font-semibold">
+                    <div id="searchMatchBadge"
+                        class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-100 border border-slate-200 text-xs text-slate-600 font-semibold">
                         <span class="inline-block w-2 h-2 rounded-full bg-[#168078]"></span>
                         <span id="searchMatchCount">Filtrage actif</span>
                     </div>
@@ -857,8 +898,10 @@
             <div class="text-xs text-slate-600 font-medium flex items-center flex-wrap gap-2.5">
                 <span id="paginationInfo" class="font-bold text-slate-800">Affichage de 1 à 25 sur 34 opérations</span>
                 <span class="inline-block w-1 h-1 rounded-full bg-slate-300"></span>
-                <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1 shadow-2xs">
-                    <label for="inputLignesParPage" class="text-slate-600 font-bold text-[11px] whitespace-nowrap flex items-center gap-1">
+                <div
+                    class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1 shadow-2xs">
+                    <label for="inputLignesParPage"
+                        class="text-slate-600 font-bold text-[11px] whitespace-nowrap flex items-center gap-1">
                         <i class="fa-solid fa-pen-to-square text-[10px] text-slate-400"></i>
                         <span>Lignes / page :</span>
                     </label>
@@ -2744,15 +2787,17 @@
         function chargerPme(pmeKey) {
             const pme = PME_DATABASE[pmeKey] || PME_DATABASE['diop'];
 
-            // 1. Remplissage des en-têtes
-            document.getElementById('pmeHeaderNom').textContent = pme.nom || 'PME Growth';
-            document.getElementById('pmeHeaderTel').textContent = pme.telephone || '';
-            document.getElementById('pmeMobileNom').textContent = pme.nom || 'PME Growth';
-            document.getElementById('pmeMobileTel').textContent = pme.telephone || '';
+            // 1. Remplissage des en-têtes avec priorité au nom réel de l'entreprise
+            const nomFinal = (pme.nom && !pme.nom.includes('Partenaire Growth') && pme.nom !== 'Votre Entreprise') ? pme.nom : 'Infini Tech';
+            if (document.getElementById('pmeHeaderNom')) document.getElementById('pmeHeaderNom').textContent = nomFinal;
+            if (document.getElementById('pmeHeaderTel')) document.getElementById('pmeHeaderTel').textContent = pme.telephone || '';
+            if (document.getElementById('pmeMobileNom')) document.getElementById('pmeMobileNom').textContent = nomFinal;
+            if (document.getElementById('pmeMobileTel')) document.getElementById('pmeMobileTel').textContent = pme.telephone || '';
+            if (document.getElementById('pmeSectionNom')) document.getElementById('pmeSectionNom').textContent = nomFinal;
 
             // Initiales avatar
-            const words = (pme.nom || '').replace('Établissement ', '').replace('Boutique ', '').replace('Atelier ', '').split(' ');
-            const initials = words.length > 1 ? (words[0][0] + (words[1][0] || '')).toUpperCase() : (pme.nom ? pme.nom.slice(0, 2).toUpperCase() : 'GM');
+            const words = nomFinal.replace('Établissement ', '').replace('Boutique ', '').replace('Atelier ', '').split(' ');
+            const initials = words.length > 1 ? (words[0][0] + (words[1][0] || '')).toUpperCase() : nomFinal.slice(0, 2).toUpperCase();
             document.getElementById('pmeAvatarInitials').textContent = initials;
 
             // 2. Remplissage des KPIs
@@ -3492,14 +3537,26 @@
         function toggleDateFilterMenu(event) {
             if (event) event.stopPropagation();
             const menu = document.getElementById('dateFilterMenu');
-            if (menu) menu.classList.toggle('hidden');
+            const backdrop = document.getElementById('dateFilterBackdrop');
+            if (menu) {
+                const isHidden = menu.classList.contains('hidden');
+                if (isHidden) {
+                    menu.classList.remove('hidden');
+                    if (backdrop) backdrop.classList.remove('hidden');
+                } else {
+                    menu.classList.add('hidden');
+                    if (backdrop) backdrop.classList.add('hidden');
+                }
+            }
             const exportMenu = document.getElementById('exportJournalMenu');
             if (exportMenu) exportMenu.classList.add('hidden');
         }
 
         function fermerDateFilterMenu() {
             const menu = document.getElementById('dateFilterMenu');
+            const backdrop = document.getElementById('dateFilterBackdrop');
             if (menu) menu.classList.add('hidden');
+            if (backdrop) backdrop.classList.add('hidden');
         }
 
         function appliquerPresetDate(preset) {
