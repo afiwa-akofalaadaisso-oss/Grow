@@ -2025,8 +2025,8 @@ async def api_sms_gateway(request: Request):
         montant = sms_op.get("montant_fcfa", 0)
         operateur = sms_op.get("operateur", "WAVE")
         if operateur == "AUTRE":
-            if "wave" in str(sender_op).lower() or "wave" in sms_text.lower():
-                operateur = "WAVE"
+            if "business" in str(sender_op).lower() or "business" in sms_text.lower():
+                operateur = "WAVE_BUSINESS"
             elif "orange" in str(sender_op).lower() or "om" in str(sender_op).lower():
                 operateur = "ORANGE_MONEY"
             else:
@@ -2037,7 +2037,10 @@ async def api_sms_gateway(request: Request):
         tiers_phone = sms_op.get("tiers_phone") or ""
         ref_externe = sms_op.get("reference_externe") or f"SMS-{int(datetime.now().timestamp())}"
         solde_nouveau = sms_op.get("solde_nouveau_fcfa") or 0
-        libelle_complet = f"{sms_op.get('libelle')} (Réf: {ref_externe})"
+        
+        libelle_base = sms_op.get('libelle') or f"Vente encaissée via {operateur} - {tiers_nom}"
+        libelle_base = libelle_base.replace("AUTRE", "Wave Mobile")
+        libelle_complet = f"{libelle_base} (Réf: {ref_externe})"
 
         # Insertion dans Supabase
         tx_row = {

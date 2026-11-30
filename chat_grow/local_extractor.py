@@ -284,17 +284,38 @@ def parse_operator_sms_local(sms_text: str) -> Optional[Dict[str, Any]]:
     clean = normaliser_texte(sms_text)
     lower = clean.lower()
 
-    # Détection Wave
-    is_wave = "wave" in lower or "wv-" in lower or "w-" in lower or bool(re.search(r'\bw-[a-z0-9]+', lower))
-    # Détection Orange Money
-    is_om = "orange money" in lower or "orangemoney" in lower or "om" in lower or bool(re.search(r'\b(?:ci|mp)\d{6,}', lower))
+    # Détection précise Wave (Personnel vs Business)
+    is_wave_biz = ("wave" in lower or "wv-" in lower or "w-" in lower) and any(b in lower for b in ["business", "marchand", "merchant", "magasin", "pro"])
+    is_wave = is_wave_biz or "wave" in lower or "wv-" in lower or "w-" in lower or bool(re.search(r'\bw-[a-z0-9]+', lower))
+    
+    # Détection précise Orange Money (Personnel vs Business)
+    is_om_biz = ("orange" in lower or "om" in lower) and any(b in lower for b in ["business", "marchand", "pro", "sonatel business"])
+    is_om = is_om_biz or "orange money" in lower or "orangemoney" in lower or "om" in lower or bool(re.search(r'\b(?:ci|mp)\d{6,}', lower))
+    
     # Détection Free Money
     is_free = "free money" in lower or "freemoney" in lower
 
-    if not (is_wave or is_om or is_free or any(k in lower for k in ["reçu", "recu", "transfert", "paiement", "recevoir", "reçu", "dépôt", "depot", "crédité", "credite"])):
+    if not (is_wave or is_om or is_free or any(k in lower for k in ["reçu", "recu", "transfert", "paiement", "recevoir", "dépôt", "depot", "crédité", "credite"])):
         return None
 
-    operateur = "WAVE" if is_wave else ("ORANGE_MONEY" if is_om else "AUTRE")
+    if is_wave_biz:
+        operateur = "WAVE_BUSINESS"
+        nom_op_affiche = "Wave Business"
+    elif is_wave:
+        operateur = "WAVE"
+        nom_op_affiche = "Wave Mobile Money"
+    elif is_om_biz:
+        operateur = "ORANGE_BUSINESS"
+        nom_op_affiche = "Orange Business"
+    elif is_om:
+        operateur = "ORANGE_MONEY"
+        nom_op_affiche = "Orange Money"
+    elif is_free:
+        operateur = "FREE_MONEY"
+        nom_op_affiche = "Free Money"
+    else:
+        operateur = "WAVE"
+        nom_op_affiche = "Wave Mobile Money"
     type_flux = "ENTREE"
     montant = 0
     frais = 0
@@ -364,10 +385,10 @@ def parse_operator_sms_local(sms_text: str) -> Optional[Dict[str, Any]]:
     # Imputation SYSCOHADA déterministe
     if type_flux == "ENTREE":
         compte = "701"  # Ventes de marchandises / Chiffre d'affaires
-        libelle = f"Vente encaissée via {operateur} - {tiers_nom or 'Client'}"
+        libelle = f"Vente encaissée via {nom_op_affiche} - {tiers_nom or 'Client'}"
     else:
         compte = "601"  # Achats par défaut
-        libelle = f"Paiement {operateur} - {tiers_nom or 'Fournisseur'}"
+        libelle = f"Paiement {nom_op_affiche} - {tiers_nom or 'Fournisseur'}"
 
     return {
         "is_sms": True,
