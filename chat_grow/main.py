@@ -4052,8 +4052,11 @@ async def receive_message(request: Request):
                 doc_info = message.get("document", {})
                 media_id = doc_info.get("id")
                 filename = doc_info.get("filename", "document.pdf")
+                caption = (doc_info.get("caption") or "").strip()
+                doc_text = caption if caption else filename
+                print(f"Document reçu de {sender_phone} : {filename} | Légende/Caption: '{caption}'")
 
-                reply_text = await handle_incoming_message(sender_phone, filename, ("DOCUMENT", media_id, filename, doc_info.get("mime_type", "")), contact_name)
+                reply_text = await handle_incoming_message(sender_phone, doc_text, ("DOCUMENT", media_id, filename, doc_info.get("mime_type", "")), contact_name)
                 await deliver_whatsapp_response(sender_phone, reply_text)
 
             # 4. NOTE VOCALE - Pipeline Gemini (prioritaire) + fallback Groq/Whisper
@@ -6075,7 +6078,7 @@ Ta mission est d'examiner ce document avec la plus grande rigueur technique et f
 
 DÉTERMINATION STRICTE DE VALIDITÉ :
 Le document DOIT être accepté (est_releve_valide = true) UNIQUEMENT s'il s'agit :
-1. D'un relevé de compte officiel (Wave Business, Orange Business, Free Money, ou Banque officielle) avec liste/tableau de transactions et en-tête.
+1. D'un relevé de compte officiel ou export d'historique de transactions (Wave, Wave Business, Orange Money, Free Money, ou Banque officielle - les exports PDF officiels de Wave s'intitulent généralement 'history_YYYY-MM-DD_to_YYYY-MM-DD.pdf') avec tableau ou liste de transactions et solde final.
 2. D'une capture d'écran de l'application mobile Wave ou Orange Money montrant clairement l'interface de l'application et affichant le SOLDE DISPONIBLE du compte.
 
 REJET OBLIGATOIRE (est_releve_valide = false) SI :
@@ -6298,11 +6301,6 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
     if cabinet_deja_traite and etape in ["PHASE_3_QUESTION_CABINET", "PHASE_3_CHOIX_PROPOSITION_CABINET"]:
         etape = "PHASE_3_ATTENTE_CONTINUER_ETAPE_4"
         update_onboarding_state(sender_phone, "etape", "PHASE_3_ATTENTE_CONTINUER_ETAPE_4")
-
-    solde_deja_cale = onboarding.get("tresorerie_initiale") is not None
-    if solde_deja_cale and etape == "PHASE_4_ANCIENS_RELEVES":
-        etape = "PHASE_5_CHOIX_SMARTPHONE"
-        update_onboarding_state(sender_phone, "etape", "PHASE_5_CHOIX_SMARTPHONE")
 
     # =========================================================================
     # ÉTAPE 1 : ACCUEIL & VIDÉO DÉMO OFFICIELLE (PRÊT À COMMENCER)
@@ -6635,7 +6633,134 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
     # =========================================================================
     if etape == "PHASE_4_ANCIENS_RELEVES":
         u_clean = (user_text or "").strip().lower()
-        a_repondu_zero = any(m in u_clean for m in ["aucun", "zero", "zéro", "rien", "amul", "dara", "0", "pas d'argent", "vide", "sans fonds"])
+
+        # ---------------------------------------------------------------------
+        # 1. TRAITEMENT PRIORITAIRE DU MÉDIA (PDF ou Capture d'écran Wave/OM)
+        # ---------------------------------------------------------------------
+        if media_tuple:
+            media_type, media_id = media_tuple[0], media_tuple[1]
+            media_bytes, m_mime = await download_meta_media(media_id)
+            if media_bytes:
+                analyse = await extraire_donnees_releve_robuste(media_bytes, m_mime)
+
+                # A. Rejet formel des faux documents / reçus unitaires
+                if not analyse.get("est_releve_valide"):
+                    motif = analyse.get("motif_rejet") or "Le document envoyé ne correspond pas à un relevé de compte officiel ni à une capture du solde de l'application Wave ou Orange Money."
+                    return (
+                        "❌ *Document non reconnu comme un relevé Wave ou Orange Money.*\n\n"
+                        f"ℹ️ *Précision :* {motif}\n\n"
+                        "👉 *Pour sceller votre trésorerie et reconstituer votre historique sans fausses écritures :*\n"
+                        "• 📄 **Si vous utilisez un compte pro (Wave/Orange Business) :** Envoyez votre **relevé de compte officiel (PDF ou export)** avec vos opérations.\n"
+                        "• 📱 **Si vous utilisez vos comptes personnels :** Envoyez une **capture d'écran Wave ou Orange Money** montrant clairement votre solde disponible.\n\n"
+                        "*(💡 Si vous démarrez à zéro ou sans historique, répondez simplement « Zéro » pour continuer)*."
+                    )
+
+                # B. Document valide confirmé
+                solde = analyse.get("solde_fcfa", 0)
+                txs = analyse.get("transactions", [])
+                total_ops = len(txs)
+                claires = analyse.get("claires", [])
+                questions_groupees = analyse.get("questions_groupees", [])
+
+                ancien_solde = int(onboarding.get("tresorerie_initiale") or 0)
+                solde_total = (ancien_solde + solde) if ancien_solde > 0 else solde
+
+                if solde_total > 0:
+                    update_onboarding_state(sender_phone, "tresorerie_initiale", solde_total)
+
+                # Enregistrer les transactions potentielles
+                if total_ops > 0 and questions_groupees:
+                    anciennes_questions = onboarding.get("questions_releve") or []
+                    all_questions = anciennes_questions + questions_groupees
+                    update_onboarding_state(sender_phone, "questions_releve", all_questions)
+                    update_onboarding_state(sender_phone, "total_ops_releve", (onboarding.get("total_ops_releve") or 0) + total_ops)
+                    update_onboarding_state(sender_phone, "nb_claires_releve", (onboarding.get("nb_claires_releve") or 0) + len(claires))
+
+                # C. Cerveau IA d'analyse du message / légende de l'utilisateur :
+                # Détecte si l'utilisateur a écrit qu'il allait envoyer d'autres documents (ex: "Je vais envoyer aussi les autres")
+                mots_annoncant_suite = [
+                    "envoyer aussi", "envoyer les autres", "j'envoie aussi", "j envoie aussi",
+                    "j'envoie l'autre", "j'ai aussi", "reste", "attends", "d'autres", "deuxieme",
+                    "deuxième", "orange money", "autre relevé", "autres", "prochain", "un autre",
+                    "les autres", "l'autre"
+                ]
+                annonce_autre_document = any(k in u_clean for k in mots_annoncant_suite)
+
+                if annonce_autre_document:
+                    # L'utilisateur a explicitement prévenu qu'il envoie d'autres documents !
+                    msg_attente_autre = (
+                        "📋 *Relevé / Capture Wave bien reçu et analysé avec succès !*\n\n"
+                        f"• 💰 **Solde disponible extrait :** {solde:,.0f} FCFA\n"
+                        + (f"• 📊 **Trésorerie globale consolidée :** {solde_total:,.0f} FCFA\n" if ancien_solde > 0 else "")
+                        + (f"• 📈 **Opérations détectées :** {total_ops} transaction(s)\n\n" if total_ops > 0 else "\n")
+                        + "🤝 **C'est parfaitement noté :** vous m'avez précisé que vous alliez envoyer les autres.\n"
+                        "👉 **J'attends votre prochain document (Orange Money ou capture personnelle)** pour tout consolider !"
+                    )
+                    return msg_attente_autre
+
+                # D. Si l'utilisateur n'a rien précisé : Growth demande explicitement s'il y a d'autres comptes à envoyer
+                buttons_autre_ou_fin = [
+                    {"id": "btn_releve_autre", "title": "J'envoie un autre 📄"},
+                    {"id": "btn_releve_fini", "title": "C'est tout, on valide ✅"}
+                ]
+                msg_demande_suite = (
+                    "📋 *Relevé / Capture validé avec succès !*\n\n"
+                    f"• 💰 **Solde disponible extrait :** {solde:,.0f} FCFA\n"
+                    + (f"• 📊 **Trésorerie globale consolidée :** {solde_total:,.0f} FCFA\n" if ancien_solde > 0 else "")
+                    + (f"• 📈 **Opérations détectées :** {total_ops} transaction(s)\n\n" if total_ops > 0 else "\n")
+                    + "👉 *Est-ce tout ce que vous avez à fournir, ou avez-vous un autre relevé / compte (Orange Money ou personnel) à ajouter ?*"
+                )
+                asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_demande_suite, buttons_autre_ou_fin))
+                return ""
+
+        # ---------------------------------------------------------------------
+        # 2. ACTIONS TEXTE / BOUTONS INTERACTIFS (SANS MÉDIA)
+        # ---------------------------------------------------------------------
+
+        # A. L'utilisateur clique "J'envoie un autre" ou prévient qu'il va envoyer la suite
+        if any(k in u_clean for k in ["btn_releve_autre", "j'envoie un autre", "autre relevé", "autre compte", "attends", "j'envoie aussi", "les autres"]):
+            return (
+                "👍 *C'est parfaitement noté !*\n\n"
+                "Envoyez dès que vous êtes prêt(e) votre prochain relevé ou capture (Orange Money, Wave ou compte personnel).\n"
+                "Dès réception, j'additionnerai vos soldes et j'intégrerai vos écritures !"
+            )
+
+        # B. L'utilisateur clique "C'est tout, on valide" ou confirme qu'il a terminé
+        if any(k in u_clean for k in ["btn_releve_fini", "c'est tout", "on valide", "c'est bon", "fini", "terminé", "valider"]):
+            questions_en_attente = onboarding.get("questions_releve") or []
+            if questions_en_attente:
+                update_onboarding_state(sender_phone, "etape", "PHASE_4_CLARIFICATION_TRANSACTIONS")
+                update_onboarding_state(sender_phone, "index_question_releve", 0)
+                buttons_clarif = [
+                    {"id": "clarif_releve_pret", "title": "Je suis prêt(e) 🚀"},
+                    {"id": "clarif_releve_skip", "title": "Passer / Plus tard"}
+                ]
+                msg_bilan = (
+                    "📋 *Trésorerie consolidée avec succès !*\n\n"
+                    f"• 💰 **Solde total retenu :** {int(onboarding.get('tresorerie_initiale') or 0):,.0f} FCFA\n"
+                    f"• ❓ **Points à préciser ensemble :** {len(questions_en_attente)} question(s) groupée(s)\n\n"
+                    "👉 *Êtes-vous prêt(e) à répondre rapidement à ces questions pour finaliser votre journal ?*"
+                )
+                asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_bilan, buttons_clarif))
+                return ""
+            else:
+                update_onboarding_state(sender_phone, "etape", "PHASE_5_CHOIX_SMARTPHONE")
+                buttons_phone = [
+                    {"id": "phone_android", "title": "🤖 Android"},
+                    {"id": "phone_iphone", "title": "🍏 iPhone"}
+                ]
+                msg_ok = (
+                    "✅ *Trésorerie de départ validée !*\n\n"
+                    f"💰 Votre solde initial a été scellé à **{int(onboarding.get('tresorerie_initiale') or 0):,.0f} FCFA** sur votre Compte 521.\n\n"
+                    "👉 *Quel type de téléphone utilisez-vous pour votre activité ?*"
+                )
+                asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_ok, buttons_phone))
+                return ""
+
+        # C. Réponse Zéro en texte strict (sans média)
+        mots_zero = ["0", "zero", "zéro", "aucun", "rien", "amul", "dara", "0f", "0fcfa", "0 fcfa"]
+        words_u = re.findall(r'\b\w+\b', u_clean)
+        a_repondu_zero = (u_clean in mots_zero) or (any(w in mots_zero for w in words_u) and len(words_u) <= 3) or ("pas d'argent" in u_clean) or ("sans fonds" in u_clean)
 
         if a_repondu_zero:
             update_onboarding_state(sender_phone, "tresorerie_initiale", 0)
@@ -6652,99 +6777,25 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_zero, buttons_phone))
             return ""
 
-        # Traitement d'un média (PDF ou Capture d'écran)
-        if media_tuple:
-            media_type, media_id = media_tuple[0], media_tuple[1]
-            media_bytes, m_mime = await download_meta_media(media_id)
-            if media_bytes:
-                # Analyse et vérification stricte
-                analyse = await extraire_donnees_releve_robuste(media_bytes, m_mime)
-
-                # 1. CONTRÔLE DE VALIDITÉ DU RELEVÉ OU DE LA CAPTURE
-                if not analyse.get("est_releve_valide"):
-                    motif = analyse.get("motif_rejet") or "Le document envoyé ne correspond pas à un relevé de compte officiel ni à une capture d'écran du solde de l'application Wave ou Orange Money."
-                    # Sécurité absolue : on reste à l'Étape 4 et on N'INVENTE AUCUNE trésorerie !
-                    return (
-                        "❌ *Document non reconnu comme un relevé Wave ou Orange Money.*\\n\\n"
-                        f"ℹ️ *Précision :* {motif}\\n\\n"
-                        "👉 *Pour sceller votre trésorerie et reconstituer votre historique sans fausses écritures :*\\n"
-                        "• 📄 **Si vous utilisez un compte pro (Wave/Orange Business) :** Envoyez votre **relevé de compte officiel (PDF ou export)** avec vos opérations.\\n"
-                        "• 📱 **Si vous utilisez vos comptes personnels :** Envoyez une **capture d'écran de l'application Wave ou Orange Money** montrant clairement votre solde disponible.\\n\\n"
-                        "*(💡 Si vous démarrez à zéro ou sans historique, répondez simplement « Zéro » pour continuer)*."
-                    )
-
-                # 2. DOCUMENT VALIDE CONFIRMÉ
-                solde = analyse.get("solde_fcfa", 0)
-                txs = analyse.get("transactions", [])
-                total_ops = len(txs)
-                claires = analyse.get("claires", [])
-                questions_groupees = analyse.get("questions_groupees", [])
-
-                ancien_solde = int(onboarding.get("tresorerie_initiale") or 0)
-                solde_total = (ancien_solde + solde) if ancien_solde > 0 else solde
-
-                if solde_total > 0:
-                    update_onboarding_state(sender_phone, "tresorerie_initiale", solde_total)
-
-                # Si un tableau de transactions a été extrait
-                if total_ops > 0 and questions_groupees:
-                    update_onboarding_state(sender_phone, "questions_releve", questions_groupees)
-                    update_onboarding_state(sender_phone, "index_question_releve", 0)
-                    update_onboarding_state(sender_phone, "total_ops_releve", total_ops)
-                    update_onboarding_state(sender_phone, "nb_claires_releve", len(claires))
-                    update_onboarding_state(sender_phone, "etape", "PHASE_4_CLARIFICATION_TRANSACTIONS")
-
-                    buttons_clarif = [
-                        {"id": "clarif_releve_pret", "title": "Je suis prêt(e) 🚀"},
-                        {"id": "clarif_releve_skip", "title": "Passer / Plus tard"}
-                    ]
-                    msg_bilan = (
-                        "📋 *Analyse de votre relevé terminée avec succès !*\n\n"
-                        f"• 📈 **Total des opérations détectées :** {total_ops}\n"
-                        f"• ✅ **Opérations certifiées d'office :** {len(claires)}\n"
-                        f"• ❓ **Points à préciser ensemble :** {len(questions_groupees)} question(s) groupée(s)\n"
-                        f"• 💰 **Solde disponible extrait :** {solde:,.0f} FCFA"
-                        + (f" *(Trésorerie consolidée : {solde_total:,.0f} FCFA)*\n\n" if ancien_solde > 0 else "\n\n")
-                        + "👉 *Êtes-vous prêt(e) à répondre rapidement à ces questions pour finaliser votre journal ?*"
-                    )
-                    asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_bilan, buttons_clarif))
-                    return ""
-
-                # Si capture de solde (sans liste d'opérations mais valide)
-                if solde > 0:
-                    update_onboarding_state(sender_phone, "etape", "PHASE_5_CHOIX_SMARTPHONE")
-                    buttons_phone = [
-                        {"id": "phone_android", "title": "🤖 Android"},
-                        {"id": "phone_iphone", "title": "🍏 iPhone"}
-                    ]
-                    if ancien_solde > 0:
-                        detail_solde = f"💰 Nouveau montant ajouté : **{solde:,.0f} FCFA**\n📊 **Trésorerie globale consolidée (Wave + Orange Money) : {solde_total:,.0f} FCFA** sur votre Compte 521.\n\n"
-                    else:
-                        detail_solde = f"💰 Votre trésorerie de départ est calée à **{solde:,.0f} FCFA** sur votre Compte 521.\n\n"
-
-                    msg_solde_ok = (
-                        f"✅ *Capture de solde Wave / Orange Money validée !*\n\n"
-                        f"{detail_solde}"
-                        "👉 *Quel type de téléphone utilisez-vous pour votre activité ?*"
-                    )
-                    asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_solde_ok, buttons_phone))
-                    return ""
-
-        # Si l'utilisateur a écrit son solde en texte brut (ex: "250000" ou "150 000 fcfa")
+        # D. Saisie d'un montant chiffré en texte (ex: "250000" ou "150 000 fcfa")
         chiffres = re.sub(r"[^\d]", "", u_clean)
         if chiffres and int(chiffres) >= 100:
             solde = int(chiffres)
-            update_onboarding_state(sender_phone, "tresorerie_initiale", solde)
-            update_onboarding_state(sender_phone, "etape", "PHASE_5_CHOIX_SMARTPHONE")
-            buttons_phone = [
-                {"id": "phone_android", "title": "🤖 Android"},
-                {"id": "phone_iphone", "title": "🍏 iPhone"}
+            ancien_solde = int(onboarding.get("tresorerie_initiale") or 0)
+            solde_total = (ancien_solde + solde) if ancien_solde > 0 else solde
+            update_onboarding_state(sender_phone, "tresorerie_initiale", solde_total)
+
+            buttons_autre_ou_fin = [
+                {"id": "btn_releve_autre", "title": "J'envoie un autre 📄"},
+                {"id": "btn_releve_fini", "title": "C'est tout, on valide ✅"}
             ]
-            msg_solde_ok = (
-                f"✅ *Trésorerie de départ scellée avec succès !*\n\n"
-                f"💰 Votre solde initial a été fixé à **{solde:,.0f} FCFA**.\n\n"
-                "👉 *Quel type de téléphone utilisez-vous pour votre activité ?*"
+            msg_solde_saisi = (
+                f"💰 **Montant de {solde:,.0f} FCFA bien pris en compte !**\n\n"
+                + (f"📊 **Trésorerie totale consolidée : {solde_total:,.0f} FCFA**\n\n" if ancien_solde > 0 else "")
+                + "👉 *Est-ce tout ce que vous avez, ou avez-vous un autre montant ou compte à ajouter ?*"
             )
+            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_solde_saisi, buttons_autre_ou_fin))
+            return ""
             asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_solde_ok, buttons_phone))
             return ""
 
