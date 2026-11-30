@@ -6779,7 +6779,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                         + (f"• 📊 **Trésorerie globale consolidée :** {solde_total:,.0f} FCFA\n" if ancien_solde > 0 else "")
                         + (f"• 📈 **Opérations détectées :** {total_ops} transaction(s)\n\n" if total_ops > 0 else "\n")
                         + "🤝 **C'est parfaitement noté :** vous m'avez précisé que vous alliez envoyer les autres.\n"
-                        "👉 **J'attends votre prochain document (Orange Money ou capture personnelle)** pour tout consolider !"
+                        "👉 **J'attends votre prochain document (relevé Wave/Orange pro ou d'autres captures de vos comptes personnels Wave / Orange Money)** pour tout consolider !"
                     )
                     return msg_attente_autre
 
@@ -6793,7 +6793,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                     f"• 💰 **Solde disponible extrait :** {solde:,.0f} FCFA\n"
                     + (f"• 📊 **Trésorerie globale consolidée :** {solde_total:,.0f} FCFA\n" if ancien_solde > 0 else "")
                     + (f"• 📈 **Opérations détectées :** {total_ops} transaction(s)\n\n" if total_ops > 0 else "\n")
-                    + "👉 *Est-ce tout ce que vous avez à fournir, ou avez-vous un autre relevé / compte (Orange Money ou personnel) à ajouter ?*"
+                    + "👉 *Est-ce tout ce que vous avez à fournir, ou avez-vous un autre relevé (Wave/Orange Money pro) ou d'autres captures de vos comptes personnels (Wave / Orange Money) à ajouter ?*"
                 )
                 asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_demande_suite, buttons_autre_ou_fin))
                 return ""
@@ -6806,7 +6806,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
         if any(k in u_clean for k in ["btn_releve_autre", "j'envoie un autre", "autre relevé", "autre compte", "attends", "j'envoie aussi", "les autres"]):
             return (
                 "👍 *C'est parfaitement noté !*\n\n"
-                "Envoyez dès que vous êtes prêt(e) votre prochain relevé ou capture (Orange Money, Wave ou compte personnel).\n"
+                "Envoyez dès que vous êtes prêt(e) votre prochain relevé (Wave/Orange pro) ou d'autres captures de vos comptes personnels (Wave / Orange Money).\n"
                 "Dès réception, j'additionnerai vos soldes et j'intégrerai vos écritures !"
             )
 
@@ -6905,7 +6905,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             msg_solde_saisi = (
                 f"💰 **Montant de {solde:,.0f} FCFA bien pris en compte !**\n\n"
                 + (f"📊 **Trésorerie totale consolidée : {solde_total:,.0f} FCFA**\n\n" if ancien_solde > 0 else "")
-                + "👉 *Est-ce tout ce que vous avez, ou avez-vous un autre montant ou compte à ajouter ?*"
+                + "👉 *Est-ce tout ce que vous avez à fournir, ou avez-vous un autre montant, un autre relevé ou d'autres captures de vos comptes personnels (Wave / Orange Money) à ajouter ?*"
             )
             asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_solde_saisi, buttons_autre_ou_fin))
             return ""
