@@ -20,6 +20,7 @@
         /* Élimination totale et invisible de toutes les barres de défilement (Windows, Mac, Chrome, Edge, Firefox) */
         /* Masquage strict à l'impression : IMPRESSION DU REÇU SEUL SANS LE TABLEAU DE BORD */
         @media print {
+
             /* Masquer absolument tout le reste de la page */
             nav,
             header,
@@ -33,11 +34,13 @@
                 display: none !important;
                 visibility: hidden !important;
             }
+
             body {
                 background: #ffffff !important;
                 padding: 0 !important;
                 margin: 0 !important;
             }
+
             #pieceComptableModal {
                 position: static !important;
                 background: transparent !important;
@@ -48,7 +51,8 @@
                 max-width: 420px !important;
                 box-shadow: none !important;
             }
-            #pieceComptableModal > div {
+
+            #pieceComptableModal>div {
                 box-shadow: none !important;
                 border: none !important;
                 max-width: 100% !important;
@@ -56,6 +60,7 @@
                 padding: 0 !important;
                 margin: 0 !important;
             }
+
             #pcTicketAImprimer {
                 border: 1px dashed #94a3b8 !important;
                 box-shadow: none !important;
