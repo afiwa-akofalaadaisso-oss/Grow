@@ -2093,29 +2093,50 @@ async def api_sms_gateway(request: Request):
             build_qualification_depense_list,
             build_qualification_recette_list
         )
+        is_compte_business = (operateur in ["WAVE_BUSINESS", "ORANGE_BUSINESS"])
         base_url = get_public_base_url()
         solde_txt = f"• Nouveau solde {operateur} : {solde_nouveau:,.0f} FCFA\n" if solde_nouveau > 0 else ""
         type_desc = "Encaissement (Recette)" if type_flux == "ENTREE" else "Décaissement (Dépense)"
 
-        if not regle_connue:
-            # Proposer le menu complet des natures pour que le commerçant choisisse en 1 clic
+        # 1. Cas Compte Marchand Professionnel (Wave Business / Orange Business) en Entrée :
+        # La nature est certaine : Vente marchande officielle client (Compte 701).
+        if is_compte_business and type_flux == "ENTREE":
+            msg_notif = (
+                f"✅ *ENCAISSEMENT MARCHAND PROFESSIONNEL ({operateur})*\n\n"
+                f"• Montant : *{montant:,.0f} FCFA*\n"
+                f"• Client : *{tiers_nom}*\n"
+                f"• Nature : Vente marchande certifiée (Compte 701)\n"
+                f"• Référence officielle : `{ref_externe}`\n\n"
+                f"📊 Journal certifié en direct : {base_url}/dashboard?phone={clean_phone}"
+            )
+            await send_whatsapp_message(clean_phone, msg_notif)
+
+        # 2. Cas Compte Personnel (Wave Perso / Orange Money Perso) ou Dépense Sortante :
+        # Rien ne dit que c'est un client ! On applique la méthode de qualification interactive.
+        elif not regle_connue:
             if type_flux == "SORTIE":
                 h, b, lbl, secs, ftr = build_qualification_depense_list(montant, tiers_nom, ref_externe)
             else:
+                # Encaissement sur compte personnel : qualification exigée (Vente vs Popote vs Dette vs Virement)
                 h, b, lbl, secs, ftr = build_qualification_recette_list(montant, tiers_nom, ref_externe)
             
             try:
                 await send_whatsapp_interactive_list(clean_phone, h, b, lbl, secs, ftr)
             except Exception as e_ql:
                 print(f"Info envoi menu qualification : {e_ql}")
+                question_guide = (
+                    "S'agit-il d'un Fournisseur (stock), de la Popote familiale, du Loyer, de Transport ou d'Autre chose ?"
+                    if type_flux == "SORTIE" else
+                    "S'agit-il d'une Vente client, d'Argent personnel / famille, d'un Remboursement de dette ou d'Autre chose ?"
+                )
                 msg_txt_fallback = (
-                    f"🔔 *{type_desc.upper()} DÉTECTÉ ({operateur})*\n\n"
+                    f"🔔 *{type_desc.upper()} SUR COMPTE PERSONNEL ({operateur})*\n\n"
                     f"• Montant : *{montant:,.0f} FCFA*\n"
                     f"• Tiers : *{tiers_nom}*\n"
                     f"{solde_txt}"
                     f"• Réf : `{ref_externe}`\n\n"
-                    "👉 *S'agit-il d'un Fournisseur (stock), de la Popote familiale, du Loyer, de Transport ou d'Autre chose ?*\n"
-                    "Répondez directement à ce message pour corriger ou valider la nature en 1 seconde !"
+                    f"👉 *{question_guide}*\n"
+                    "Répondez directement à ce message pour qualifier cette transaction en 1 seconde !"
                 )
                 await send_whatsapp_message(clean_phone, msg_txt_fallback)
         else:
