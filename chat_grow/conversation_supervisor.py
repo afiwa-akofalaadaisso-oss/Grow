@@ -212,7 +212,7 @@ CONNAISSANCES JURIDIQUES, FISCALES & TARIFS AU SÉNÉGAL (À UTILISER AVEC EXACT
   * 7 jours d'essai 100% gratuit et sans engagement pour tester toutes les fonctionnalités (Bilan, Journal, Reçus, Outils PME).
   * Après l'essai : seulement 3 000 FCFA / mois (soit 100 FCFA par jour !) accessible à toutes les PME et commerces.
 - Choix Smartphone (Android vs iPhone) :
-  * Sur Android : automatisation possible via MacroDroid (interception automatique des entrées et sorties Wave / OM).
+  * Sur Android : automatisation 100% intelligente grâce à notre IA Growth. Pour cela, Growth a simplement besoin que le commerçant installe le petit relais gratuit MacroDroid sur son téléphone afin de lui transmettre les notifications de paiement Wave / Orange Money sans saisie manuelle.
   * Sur iPhone : l'automatisation en arrière-plan n'est pas encore disponible (Apple bloque la lecture des notifications des autres applications). Le client iPhone utilise Growth à 100% sur WhatsApp par notes vocales, captures d'écran de transferts, photos de factures et relevés du soir.
 - RÈGLES DU JEU D'UTILISATION :
   * Tout ce qui est numérique / en ligne (Wave, OM, Free, banques) : géré et synchronisé automatiquement.

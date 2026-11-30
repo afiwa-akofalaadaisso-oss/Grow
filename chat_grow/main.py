@@ -7017,12 +7017,13 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             asyncio.create_task(send_whatsapp_video(clean_phone, tuto_macro_url, caption="🎬 Tutoriel : Configuration MacroDroid pour Wave"))
 
             return (
-                "🤖 *Configuration Android & Automatisation MacroDroid !*\n\n"
-                "Sur Android, vous pouvez automatiser 100% de la capture de vos encaissements et dépenses Wave & Orange Money sans lever le petit doigt grâce à l'application gratuite **MacroDroid**.\n\n"
-                "🎬 *Voici la vidéo explicative pour la configurer :*\n"
+                "🤖 *Automatisation 100% intelligente avec votre copilote IA Growth !*\n\n"
+                "Sur Android, vous pouvez automatiser 100% de la capture de vos encaissements et dépenses Wave & Orange Money sans lever le petit doigt **grâce à notre IA Growth**.\n\n"
+                "Pour cela, Growth a simplement besoin que vous installiez le petit relais gratuit **MacroDroid** sur votre téléphone afin de lui transmettre automatiquement les notifications de paiement.\n\n"
+                "🎬 *Voici la vidéo explicative en 2 minutes :*\n"
                 f"{tuto_macro_url}\n\n"
                 "👉 *Une fois configuré sur votre téléphone :*\n"
-                "Envoyez-moi une **capture d'écran de votre déclencheur et de votre action** (des deux côtés : Wave entrant et Wave sortant) pour que je valide que tout a été bien configuré !\n\n"
+                "Envoyez-moi une **capture d'écran de votre déclencheur et de votre action** (Wave entrant et Wave sortant) pour que je valide que la liaison avec Growth fonctionne parfaitement !\n\n"
                 "*(Dès que c'est fait, envoyez votre capture ou répondez simplement « C'est bon » pour terminer votre configuration)*."
             )
 
