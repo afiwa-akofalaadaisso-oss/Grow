@@ -6818,7 +6818,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 update_onboarding_state(sender_phone, "index_question_releve", 0)
                 buttons_clarif = [
                     {"id": "clarif_releve_pret", "title": "Je suis prêt(e) 🚀"},
-                    {"id": "clarif_releve_skip", "title": "Passer / Plus tard"}
+                    {"id": "clarif_releve_skip", "title": "Valider ainsi ✅"}
                 ]
                 msg_bilan = (
                     "📋 *Trésorerie consolidée avec succès !*\n\n"
@@ -7023,7 +7023,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 f"{tuto_macro_url}\n\n"
                 "👉 *Une fois configuré sur votre téléphone :*\n"
                 "Envoyez-moi une **capture d'écran de votre déclencheur et de votre action** (des deux côtés : Wave entrant et Wave sortant) pour que je valide que tout a été bien configuré !\n\n"
-                "*(Si vous préférez le faire plus tard, répondez simplement « C'est bon » ou « Plus tard » pour continuer)*."
+                "*(Dès que c'est fait, envoyez votre capture ou répondez simplement « C'est bon » pour terminer votre configuration)*."
             )
 
     # =========================================================================
@@ -7031,7 +7031,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
     # =========================================================================
     if etape in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"]:
         u_clean = (user_text or "").strip().lower()
-        est_confirme = media_tuple or any(k in u_clean for k in ["c'est fait", "cest fait", "fait", "c'est bon", "cest bon", "ok", "plus tard", "valider", "passer", "continuer", "suivant", "oui"])
+        est_confirme = media_tuple or any(k in u_clean for k in ["c'est fait", "cest fait", "fait", "c'est bon", "cest bon", "ok", "valider", "passer", "continuer", "suivant", "oui"])
 
         if est_confirme:
             update_onboarding_state(sender_phone, "macrodroid_valide", True)

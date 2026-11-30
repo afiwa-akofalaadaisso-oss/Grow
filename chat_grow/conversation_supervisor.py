@@ -133,7 +133,7 @@ def sauter_vers_etape_suivante(etape_actuelle: str, onboarding: dict) -> tuple[s
         )
     if etape_actuelle in ["PHASE_2_NINEA", "PHASE_3_IDENTIFICATION_NINEA", "PHASE_2_CREATION_ENTREPRISE", "DEMANDE_NINEA"]:
         return "PHASE_3_QUESTION_CABINET", (
-            "Très bien, on met le NINEA de côté pour le moment. Vous pourrez le rattacher plus tard !\n\n"
+            "Très bien, on met le NINEA de côté pour le moment. Vous pourrez le rattacher dès que vous l'aurez !\n\n"
             + prompt_rappel_etape("PHASE_3_QUESTION_CABINET", onboarding)
         )
     if etape_actuelle in ["PHASE_3_QUESTION_CABINET", "PHASE_3_CHOIX_PROPOSITION_CABINET", "PHASE_3_ATTENTE_CONTINUER_ETAPE_4"]:
