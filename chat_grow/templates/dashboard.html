@@ -3498,6 +3498,11 @@
                     origineIcon.innerHTML = '<i class="fa-solid fa-money-bill-wave"></i>';
                     origineTitle.textContent = 'Vente en espèces déclarée (Cahier de caisse SMT)';
                     origineSub.textContent = 'Encaissement validé sur déclaration du commerçant — aucune photo obligatoire pour les ventes en espèces.';
+                } else if (origCode === 'SOLDE_OUVERTURE') {
+                    origineIcon.className = 'w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0 text-sm';
+                    origineIcon.innerHTML = '<i class="fa-solid fa-landmark"></i>';
+                    origineTitle.textContent = `Solde d\'ouverture — ${modePaiementTexte} (Bilan de départ)`;
+                    origineSub.textContent = 'Solde initial de trésorerie constaté lors de la mise en place du bilan de départ.';
                 } else if (origCode === 'ATTENTE_PREUVE_ESPECES') {
                     origineIcon.className = 'w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0 text-sm';
                     origineIcon.innerHTML = '<i class="fa-solid fa-camera"></i>';

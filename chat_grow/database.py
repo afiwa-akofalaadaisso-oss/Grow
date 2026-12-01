@@ -806,7 +806,7 @@ def save_transaction_resilient(payload: Dict[str, Any]) -> Dict[str, Any]:
         print(f"[OFFLINE QUEUE] Opération {tx_id} stockée en local SQLite et en attente de sync Supabase.")
 
     conn.close()
-    return {"status": "success", "data": [tx_row], "synced_to_supabase": synced}
+    return {"status": "success", "id": tx_id, "data": [tx_row], "synced_to_supabase": synced}
 
 
 def update_transaction_resilient(tx_id: str, update_fields: Dict[str, Any]) -> Dict[str, Any]:

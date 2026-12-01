@@ -6161,6 +6161,11 @@
                     origIcon.innerHTML = '<i class="fa-solid fa-money-bill-wave"></i>';
                     origTitle.textContent = 'Vente en espèces déclarée (Cahier de caisse SMT)';
                     origSub.textContent = 'Encaissement espèces validé sur déclaration — aucune photo obligatoire pour les ventes cash.';
+                } else if (origCode === 'SOLDE_OUVERTURE') {
+                    origIcon.style.background = '#f1f5f9'; origIcon.style.color = '#334155';
+                    origIcon.innerHTML = '<i class="fa-solid fa-landmark"></i>';
+                    origTitle.textContent = `Solde d\'ouverture — ${modeTxt} (Bilan de départ)`;
+                    origSub.textContent = 'Solde initial de trésorerie constaté lors de la mise en place du bilan de départ.';
                 } else if (origCode === 'ATTENTE_PREUVE_ESPECES') {
                     origIcon.style.background = '#fffbeb'; origIcon.style.color = '#b45309';
                     origIcon.innerHTML = '<i class="fa-solid fa-camera"></i>';

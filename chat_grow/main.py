@@ -3191,6 +3191,8 @@ async def api_comptable_pmes(request: Request):
                 orig_c = "DOCUMENT_PDF"
             elif preuve_url_c:
                 orig_c = "PHOTO"
+            elif is_solde_init:
+                orig_c = "SOLDE_OUVERTURE"
             elif src_c in ["ESPECES", "CASH", "CAISSE"]:
                 orig_c = "DECLARATION_ESPECES" if is_vente_c else "ATTENTE_PREUVE_ESPECES"
             else:
@@ -3931,6 +3933,8 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
             origine_preuve = "DOCUMENT_PDF"
         elif preuve_url:
             origine_preuve = "PHOTO"
+        elif is_solde_initial:
+            origine_preuve = "SOLDE_OUVERTURE"
         elif src_code in ["ESPECES", "CASH", "CAISSE"]:
             origine_preuve = "DECLARATION_ESPECES" if is_vente else "ATTENTE_PREUVE_ESPECES"
         else:
@@ -8379,9 +8383,11 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                         except Exception as e_pr4:
                             print(f"Info preuve ligne releve : {e_pr4}")
 
-                # 3. Si capture de solde (sans liste d'opérations mais solde positif) : enregistrer UNIQUEMENT le solde initial de trésorerie
+                # 3. Si capture de solde (sans liste d'opérations mais solde positif) : enregistrer le solde initial ET lui rattacher sa capture d'écran !
                 if total_ops == 0 and solde > 0:
+                    tx_init_id = str(uuid.uuid4())
                     tx_init = {
+                        "id": tx_init_id,
                         "entreprise_id": ent_id,
                         "date_operation": datetime.now().strftime("%Y-%m-%d"),
                         "libelle": f"Solde initial de départ - Trésorerie {label_op}",
@@ -8394,6 +8400,16 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                         "est_professionnel": True
                     }
                     save_transaction_resilient(tx_init)
+                    if sp and url_doc_p4:
+                        try:
+                            sp.table("preuves_numeriques").insert({
+                                "transaction_id": tx_init_id,
+                                "type_preuve": "DOCUMENT_PDF" if is_pdf_p4 else "PHOTO_RECU",
+                                "url_fichier": url_doc_p4,
+                                "hash_sha256": sha_doc_p4
+                            }).execute()
+                        except Exception as e_pi_init:
+                            print(f"Info preuve capture solde initial : {e_pi_init}")
 
                 if ent_id:
                     invalidate_dashboard_cache(entreprise_id=ent_id)
