@@ -2128,33 +2128,113 @@ async def api_sms_gateway(request: Request):
             await send_whatsapp_message(clean_phone, msg_notif)
 
         # 2. Cas Compte Personnel (Wave Perso / Orange Money Perso) ou Dépense Sortante :
-        # Rien ne dit que c'est un client ! On applique la méthode de qualification interactive.
+        # Filtre local 0-token -> Claude en secours -> AUTO_PRO / MIXTE (1 clic Boutique vs Perso) / INCONNU (Menu 10 natures)
         elif not regle_connue:
-            if type_flux == "SORTIE":
-                h, b, lbl, secs, ftr = build_qualification_depense_list(montant, tiers_nom, ref_externe)
-            else:
-                # Encaissement sur compte personnel : qualification exigée (Vente vs Popote vs Dette vs Virement)
-                h, b, lbl, secs, ftr = build_qualification_recette_list(montant, tiers_nom, ref_externe)
-            
-            try:
-                await send_whatsapp_interactive_list(clean_phone, h, b, lbl, secs, ftr)
-            except Exception as e_ql:
-                print(f"Info envoi menu qualification : {e_ql}")
-                question_guide = (
-                    "S'agit-il d'un Fournisseur (stock), de la Popote familiale, du Loyer, de Transport ou d'Autre chose ?"
-                    if type_flux == "SORTIE" else
-                    "S'agit-il d'une Vente client, d'Argent personnel / famille, d'un Remboursement de dette ou d'Autre chose ?"
+            cls_rt = classifier_operation_local_0_token(libelle_base, tiers_nom, type_flux)
+
+            # Secours Anthropic Claude UNIQUEMENT si le libellé/tiers contient un indice texte non trivial
+            # (0 token pour les simples transferts vers un prénom ou un numéro de téléphone !)
+            if cls_rt.get("statut") == "INCONNU" and type_flux == "SORTIE":
+                tiers_digits = re.sub(r"[^0-9]", "", str(tiers_nom or ""))
+                est_simple_particulier = (len(tiers_digits) >= 7) or (
+                    any(k in (libelle_base or "").lower() for k in ["transfert vers", "envoyé à", "envoye a", "de ", "à "])
+                    and not any(k in (libelle_base or "").lower() for k in ["paiement ", "facture ", "achat ", "station", "marchand"])
                 )
-                msg_txt_fallback = (
-                    f"🔔 *{type_desc.upper()} SUR COMPTE PERSONNEL ({operateur})*\n\n"
+                if not est_simple_particulier and (_est_libelle_parlant(libelle_base) or _est_tiers_reel(tiers_nom)):
+                    ia_rt_map = await analyser_libelles_transactions_ia([{
+                        "date": datetime.now(timezone.utc).strftime("%d/%m/%Y"),
+                        "libelle": libelle_base,
+                        "tiers": tiers_nom,
+                        "type_flux": type_flux,
+                        "montant_fcfa": montant
+                    }])
+                    info_rt = ia_rt_map.get(0) or {}
+                    st_rt_ia = str(info_rt.get("statut") or "INCONNU").upper()
+                    if st_rt_ia in ["AUTO_PRO", "MIXTE"] and info_rt.get("compte_syscohada"):
+                        cls_rt = {
+                            "statut": st_rt_ia,
+                            "compte_syscohada": str(info_rt.get("compte_syscohada")),
+                            "nature": str(info_rt.get("nature") or info_rt.get("libelle_propre") or "Opération"),
+                            "enseigne": tiers_nom,
+                            "libelle_propre": str(info_rt.get("libelle_propre") or libelle_base),
+                            "est_professionnel": True
+                        }
+
+            st_rt = cls_rt.get("statut", "INCONNU")
+
+            if st_rt == "AUTO_PRO":
+                cpt_auto = cls_rt.get("compte_syscohada", compte_syscohada)
+                nat_auto = cls_rt.get("nature", "Opération professionnelle")
+                lib_auto = f"{cls_rt.get('libelle_propre', libelle_base)} (Réf: {ref_externe})"
+                try:
+                    sp.table("transactions").update({
+                        "compte_syscohada": cpt_auto,
+                        "libelle": lib_auto,
+                        "est_professionnel": True
+                    }).ilike("libelle", f"%{ref_externe}%").execute()
+                    invalidate_dashboard_cache(entreprise_id=ent_id)
+                except Exception:
+                    pass
+                msg_auto = (
+                    f"*{type_desc.upper()} CLASSÉ AUTOMATIQUEMENT ({operateur})*\n\n"
                     f"• Montant : *{montant:,.0f} FCFA*\n"
-                    f"• Tiers : *{tiers_nom}*\n"
-                    f"{solde_txt}"
-                    f"• Réf : `{ref_externe}`\n\n"
-                    f"👉 *{question_guide}*\n"
-                    "Répondez directement à ce message pour qualifier cette transaction en 1 seconde !"
+                    f"• Nature : *{nat_auto}* (Compte {cpt_auto})\n"
+                    f"• Référence : `{ref_externe}`\n\n"
+                    f"Journal en direct : {base_url}/dashboard?phone={clean_phone}"
                 )
-                await send_whatsapp_message(clean_phone, msg_txt_fallback)
+                await send_whatsapp_message(clean_phone, msg_auto)
+
+            elif st_rt == "MIXTE":
+                # Nature reconnue (ex: Carburant Total, Woyofal, Sen'Eau, Auchan...) -> 1 clic rapide : Boutique ou Perso ?
+                cpt_pro_full = str(cls_rt.get("compte_syscohada") or "601100")
+                cpt_short = cpt_pro_full[:3]
+                if cpt_short == "611":
+                    cpt_short = "61"
+                elif cpt_short == "661":
+                    cpt_short = "66"
+                elif cpt_short == "641":
+                    cpt_short = "64"
+                nat_mixte = cls_rt.get("nature") or "Dépense"
+                ens_mixte = cls_rt.get("enseigne") or tiers_nom
+                label_mixte = f"{nat_mixte} ({ens_mixte})" if ens_mixte and _est_tiers_reel(ens_mixte) and ens_mixte.lower() not in nat_mixte.lower() else nat_mixte
+
+                msg_mixte = (
+                    f"Tu viens de payer *{montant:,.0f} F* pour *{label_mixte}* ({operateur}).\n\n"
+                    "C'était pour la boutique ou pour toi personnellement ?"
+                )
+                buttons_mixte = [
+                    {"id": f"qualif_{cpt_short}_{ref_externe}", "title": "Pour la boutique"},
+                    {"id": f"qualif_104_{ref_externe}", "title": "Dépense perso"},
+                    {"id": f"qualif_menu_{type_flux}_{ref_externe}", "title": "Autre nature"}
+                ]
+                await send_whatsapp_interactive_buttons(clean_phone, msg_mixte, buttons_mixte)
+
+            else:
+                if type_flux == "SORTIE":
+                    h, b, lbl, secs, ftr = build_qualification_depense_list(montant, tiers_nom, ref_externe)
+                else:
+                    # Encaissement sur compte personnel : qualification exigée (Vente vs Popote vs Dette vs Virement)
+                    h, b, lbl, secs, ftr = build_qualification_recette_list(montant, tiers_nom, ref_externe)
+
+                try:
+                    await send_whatsapp_interactive_list(clean_phone, h, b, lbl, secs, ftr)
+                except Exception as e_ql:
+                    print(f"Info envoi menu qualification : {e_ql}")
+                    question_guide = (
+                        "S'agit-il d'un Fournisseur (stock), de la Popote familiale, du Loyer, de Transport ou d'Autre chose ?"
+                        if type_flux == "SORTIE" else
+                        "S'agit-il d'une Vente client, d'Argent personnel / famille, d'un Remboursement de dette ou d'Autre chose ?"
+                    )
+                    msg_txt_fallback = (
+                        f"🔔 *{type_desc.upper()} SUR COMPTE PERSONNEL ({operateur})*\n\n"
+                        f"• Montant : *{montant:,.0f} FCFA*\n"
+                        f"• Tiers : *{tiers_nom}*\n"
+                        f"{solde_txt}"
+                        f"• Réf : `{ref_externe}`\n\n"
+                        f"👉 *{question_guide}*\n"
+                        "Répondez directement à ce message pour qualifier cette transaction en 1 seconde !"
+                    )
+                    await send_whatsapp_message(clean_phone, msg_txt_fallback)
         else:
             msg_notif = (
                 f"✅ *{type_desc.upper()} RECONNU & ENREGISTRÉ ({operateur})*\n\n"
@@ -4321,6 +4401,34 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         code_cpt = parts[1] if len(parts) > 1 else "601"
         ref_tx = "_".join(parts[2:]) if len(parts) > 2 else ""
 
+        # Bouton "Autre nature" depuis la question rapide 1-clic Pro/Perso -> ouvre le grand Menu Déroulant des 10 natures
+        if code_cpt == "menu":
+            flux_m = parts[2].upper() if len(parts) > 2 else "SORTIE"
+            ref_m = "_".join(parts[3:]) if len(parts) > 3 else ""
+            mnt_m, tiers_m = 0.0, "Tiers"
+            if sp_db and ref_m:
+                try:
+                    res_m = sp_db.table("transactions").select("*").ilike("libelle", f"%{ref_m}%").limit(1).execute()
+                    if res_m and res_m.data:
+                        row_m = res_m.data[0]
+                        mnt_m = float(row_m.get("montant_fcfa") or 0)
+                        m_t = re.search(r"[-–]\s*([^(]+)", row_m.get("libelle", ""))
+                        if m_t:
+                            tiers_m = m_t.group(1).strip()
+                except Exception:
+                    pass
+            from chat_grow.whatsapp_features import (
+                send_whatsapp_interactive_list,
+                build_qualification_depense_list,
+                build_qualification_recette_list
+            )
+            if flux_m == "ENTREE":
+                h, b, lbl, secs, ftr = build_qualification_recette_list(mnt_m, tiers_m, ref_m)
+            else:
+                h, b, lbl, secs, ftr = build_qualification_depense_list(mnt_m, tiers_m, ref_m)
+            asyncio.create_task(send_whatsapp_interactive_list(clean_p, h, b, lbl, secs, ftr))
+            return ""
+
         if code_cpt in ["autre", "autrein"]:
             update_onboarding_state(clean_p, "en_attente_autre_nature_ref", ref_tx)
             return (
@@ -6149,13 +6257,104 @@ def _est_libelle_parlant(libelle: str) -> bool:
     return l not in generiques and len(l) >= 3
 
 
+def classifier_operation_local_0_token(libelle: str, tiers: str = "", type_flux: str = "SORTIE") -> dict:
+    """
+    Filtre local 0-token (0 FCFA, instantané) adapté au marché sénégalais / SYSCOHADA.
+    Retourne un dict :
+      - statut: "AUTO_PRO" (100% pro indiscutable -> 0 question)
+              | "MIXTE"    (nature reconnue mais Pro ou Perso ? -> 1 clic 3 boutons)
+              | "INCONNU"  (inconnu -> Claude en secours ou Menu 10 natures)
+      - compte_syscohada, nature, libelle_propre, est_professionnel
+    """
+    motif = (libelle or "").strip().lower()
+    tiers_l = (tiers or "").strip().lower()
+    txt = f"{motif} {tiers_l}".strip()
+    flux = (type_flux or "SORTIE").upper()
+
+    # 1. AUTO_PRO (100% pro indiscutable -> 0 question, 0 token)
+    mots_sweep = ["merchant_sweep", "sweep", "balayage", "virement interne", "rapatriement", "payout", "settlement"]
+    if any(w in txt for w in mots_sweep):
+        return {
+            "statut": "AUTO_PRO",
+            "compte_syscohada": "585100",
+            "nature": "Virement interne / Rapatriement",
+            "libelle_propre": "Rapatriement vers compte personnel (Virement interne Wave)",
+            "est_professionnel": True,
+            "type_flux": "SORTIE"
+        }
+
+    mots_vente = ["merchant_payment", "paiement marchand", "paiement client", "encaissement vente", "vente client"]
+    if any(w in motif for w in mots_vente) or (flux == "ENTREE" and "merchant_payment" in txt):
+        return {
+            "statut": "AUTO_PRO",
+            "compte_syscohada": "701100",
+            "nature": "Vente client",
+            "libelle_propre": "Encaissement vente client (Wave Business)",
+            "est_professionnel": True,
+            "type_flux": "ENTREE"
+        }
+
+    mots_frais = ["frais", "fee", "commission", "redevance", "frais retrait", "frais transfert", "agios", "tarif wave"]
+    if any(w in txt for w in mots_frais):
+        return {
+            "statut": "AUTO_PRO",
+            "compte_syscohada": "631100",
+            "nature": "Frais & commissions opérateur",
+            "libelle_propre": (libelle or "Frais & commissions opérateur").strip(),
+            "est_professionnel": True,
+            "type_flux": "SORTIE"
+        }
+
+    mots_impots = ["dgid", "patente", "ipres", "apix", "ninea", "rccm", "douane", "tresor public", "trésor public", "impot", "impôt"]
+    if any(w in txt for w in mots_impots):
+        return {
+            "statut": "AUTO_PRO",
+            "compte_syscohada": "641100",
+            "nature": "Impôts, taxes & cotisations",
+            "libelle_propre": (libelle or "Impôts & taxes entreprise").strip(),
+            "est_professionnel": True,
+            "type_flux": "SORTIE"
+        }
+
+    # 2. MIXTE (Nature reconnue à 0 token, MAIS doute Pro vs Perso -> question 1 clic : Boutique ou Perso ?)
+    if flux == "SORTIE":
+        regles_mixtes = [
+            (["totalenergies", "total energies", "total ", "shell", "ola energy", "elton", "oryx", "star oil", "carburant", "essence", "gasoil", "station service"], "611100", "Carburant"),
+            (["senelec", "woyofal"], "605100", "Électricité (Woyofal / Senelec)"),
+            (["sen'eau", "seneau", "sde ", "facture eau"], "605100", "Facture d'eau (Sen'Eau)"),
+            (["sonatel", "canal+", "canal +", "free senegal", "expresso", "wifi", "box internet", "fibre", "forfait internet", "credit appel", "crédit appel"], "605100", "Internet / Téléphone"),
+            (["yango", "heetch", "rapido", "peage", "péage", "autoroute", "taxi", "tiak", "livraison", "livreur", "transport"], "611100", "Transport / Livraison"),
+            (["auchan", "carrefour", "casino", "supermarche", "supermarché", "alimentation", "edk", "exclusive"], "601100", "Courses / Supermarché"),
+            (["pharmacie", "clinique", "hopital", "hôpital", "docteur"], "104100", "Pharmacie / Santé"),
+            (["restaurant", "brioche doree", "brioche dorée", "fast food", "dibiterie", "boulangerie", "patisserie", "pâtisserie", "café", "cafe "], "601100", "Restauration / Alimentation"),
+            (["loyer", "bailleur", "location"], "622100", "Loyer"),
+            (["quincaillerie", "garage", "mecanicien", "mécanicien", "reparation", "réparation", "plombier", "electricien", "électricien", "depannage", "dépannage"], "624100", "Entretien / Réparation"),
+            (["salaire", "journalier", "apprenti", "vendeur", "vendeuse"], "661100", "Salaire / Personnel"),
+        ]
+        for mots, cpt_m, nat_m in regles_mixtes:
+            if any(w in txt for w in mots):
+                enseigne = tiers.strip() if _est_tiers_reel(tiers) else (libelle.strip() if _est_libelle_parlant(libelle) else nat_m)
+                return {
+                    "statut": "MIXTE",
+                    "compte_syscohada": cpt_m,
+                    "nature": nat_m,
+                    "enseigne": enseigne,
+                    "libelle_propre": f"{nat_m} ({enseigne})" if enseigne.lower() not in nat_m.lower() else nat_m,
+                    "est_professionnel": True,
+                    "type_flux": "SORTIE"
+                }
+
+    return {"statut": "INCONNU"}
+
+
 async def analyser_libelles_transactions_ia(txs_inconnues: list) -> dict:
     """
-    Cerveau IA Anthropic Claude (avec fallback Gemini) :
-    Avant de poser la moindre question au commerçant sur une opération qui n'est ni merchant_payment
-    ni merchant_sweep, l'IA examine le libellé et le tiers pour voir s'ils correspondent clairement
-    à un compte SYSCOHADA précis. Si ce n'est pas clair, elle renvoie est_clair=false pour que
-    le commerçant choisisse via le Menu Déroulant des 10 natures.
+    Cerveau IA Anthropic Claude (avec fallback Gemini) en secours du filtre local 0-token :
+    Appelé UNIQUEMENT sur les opérations que le dictionnaire local n'a pas reconnues.
+    Pour chaque opération, distingue 3 statuts :
+      - AUTO_PRO : 100% entreprise indiscutable (0 question)
+      - MIXTE    : nature comprise (ex: carburant, restauration, matériel, facture) MAIS doute Pro vs Perso -> 1 clic Boutique/Perso
+      - INCONNU  : transfert vers un particulier/numéro sans motif clair -> Menu Déroulant complet des 10 natures
     """
     if not txs_inconnues:
         return {}
@@ -6179,27 +6378,14 @@ async def analyser_libelles_transactions_ia(txs_inconnues: list) -> dict:
 
     system_prompt = (
         "Tu es un expert-comptable SYSCOHADA au Sénégal (Dakar) spécialisé PME/commerçants.\n"
-        "On te donne une liste d'opérations extraites d'un relevé financier dont le libellé n'est pas un simple 'merchant_payment' ou 'merchant_sweep'.\n"
-        "Pour CHAQUE opération, analyse le 'libelle', le 'tiers' et le 'type_flux' :\n"
-        "- Si la signification du libellé/tiers est CLAIRE et SANS AMBIGUÏTÉ et correspond directement à un compte SYSCOHADA, mets est_clair=true.\n"
-        "  Comptes autorisés :\n"
-        "  • 701100 : Vente de marchandises / encaissement client évident\n"
-        "  • 601100 : Achat de marchandises / stock / grossiste évident\n"
-        "  • 605100 : Électricité, eau, internet, téléphone, fournitures (Senelec, Sen'Eau, Sonatel, Woyofal, Free, Canal+, etc.)\n"
-        "  • 611100 : Transport, carburant, livraison, taxi, péage, Total/Shell/Ola Energy\n"
-        "  • 622100 : Loyer boutique / atelier / local commercial\n"
-        "  • 624100 : Entretien, réparation, dépannage matériel ou local\n"
-        "  • 631100 : Frais bancaires, commissions Mobile Money, agios, taxes transfert\n"
-        "  • 641100 : Impôts, taxes, DGID, patente, mairie\n"
-        "  • 661100 : Salaire, paie employé, avance sur salaire, journalier\n"
-        "  • 401100 : Remboursement ou règlement de dette fournisseur\n"
-        "  • 411100 : Remboursement d'un crédit client\n"
-        "  • 585100 : Virement interne, balayage, sweep, transfert entre propres comptes, payout\n"
-        "  • 104100 : Dépense clairement personnelle (popote, famille, privé) -> est_professionnel=false\n"
-        "- Si le libellé est AMBIGU (ex: transfert simple vers/depuis un nom de particulier ou numéro sans motif précis, retrait d'espèces sans savoir si c'est caisse boutique ou perso, paiement générique sans nom d'enseigne claire) :\n"
-        "  Mets OBLIGATOIREMENT est_clair=false ! Ne devine JAMAIS au hasard !\n\n"
-        "Réponds UNIQUEMENT avec un objet JSON strict de la forme :\n"
-        "{\"analyses\": [{\"idx\": 0, \"est_clair\": true, \"compte_syscohada\": \"611100\", \"libelle_propre\": \"Carburant Total Energies\", \"est_professionnel\": true}]}"
+        "On te donne des opérations dont le libellé n'est pas reconnu localement.\n"
+        "Pour CHAQUE opération, classe-la dans l'un de ces 3 statuts STRICTEMENT :\n"
+        "1. \"AUTO_PRO\" : UNIQUEMENT si c'est 100% entreprise sans AUCUN doute possible que ce soit privé (ex: encaissement client pro, virement interne/balayage, frais bancaires, impôt DGID/IPRES/APIX, grossiste B2B explicite).\n"
+        "2. \"MIXTE\" : Tu comprends clairement la NATURE de la dépense (ex: carburant, électricité, eau, internet, transport, supermarché, restaurant, pharmacie, loyer, réparation, matériel, fournitures) MAIS tu ne peux pas savoir si c'est pour la boutique (pro) ou pour la vie personnelle du commerçant (privé) ! Fournis le compte SYSCOHADA pro probable et une 'nature' courte (ex: 'Carburant', 'Fournitures', 'Réparation').\n"
+        "3. \"INCONNU\" : C'est un transfert vers/depuis un nom de particulier ou un numéro de téléphone sans motif clair, un retrait d'espèces, ou un libellé générique ambigu. Ne devine JAMAIS !\n\n"
+        "Comptes SYSCOHADA : 701100 (Vente), 601100 (Marchandises/Stock), 605100 (Eau/Élec/Internet/Fournitures), 611100 (Transport/Carburant), 622100 (Loyer), 624100 (Entretien/Réparation), 631100 (Frais/Commissions), 641100 (Impôts/Taxes), 661100 (Salaires), 401100 (Dette fournisseur), 411100 (Crédit client), 585100 (Virement interne), 104100 (Perso).\n\n"
+        "Réponds UNIQUEMENT en JSON strict :\n"
+        "{\"analyses\": [{\"idx\": 0, \"statut\": \"MIXTE\", \"compte_syscohada\": \"611100\", \"nature\": \"Carburant\", \"libelle_propre\": \"Carburant station\", \"est_professionnel\": true}]}"
     )
     user_msg = f"Voici les opérations à analyser :\n{json.dumps(items_payload, ensure_ascii=False)}"
 
@@ -6211,7 +6397,7 @@ async def analyser_libelles_transactions_ia(txs_inconnues: list) -> dict:
             client = anthropic.Anthropic(api_key=anthropic_key)
             resp = client.messages.create(
                 model="claude-haiku-4-5-20251001",
-                max_tokens=2000,
+                max_tokens=1800,
                 system=system_prompt,
                 messages=[{"role": "user", "content": user_msg}]
             )
@@ -6386,71 +6572,109 @@ def mettre_a_jour_transactions_clarifiees(tx_ids: list, compte_syscohada: str, l
 
 async def regrouper_incomprehensions_releve(transactions: list) -> tuple[list, list]:
     """
-    Cerveau IA de compréhension & regroupement intelligent des transactions de relevé :
-    1. Règles 100% déterministes (merchant_payment -> 701100, merchant_sweep -> 585100, frais -> 631100, factures connues -> 605100)
-    2. Intelligence Anthropic Claude (fallback Gemini) sur TOUT autre libellé pour essayer de le comprendre seul avant de déranger le commerçant
-    3. Pour TOUTES les opérations qui restent réellement floues (SANS limite arbitraire à 3 !) :
-       - Regroupe par tiers récurrent (séparé SORTIE / ENTREE), par retraits d'espèces, et par montants identiques récurrents
-       - Formule chaque question dans un français simple, chaleureux et concret façon 'voisin boutiquier' (date, montant, vrai nom/numéro ou libellé)
-       - Lie chaque question aux vrais IDs DB (_db_id) et au type_flux (SORTIE ou ENTREE) pour ouvrir le Menu Déroulant des 10 natures correspondant !
+    Cerveau 3-niveaux (0-token d'abord -> Anthropic Claude en secours -> 1-clic Pro/Perso ou Menu 10 natures) :
+    1. Filtre local 0-token :
+       - AUTO_PRO (merchant_payment, merchant_sweep, frais, DGID/IPRES) -> 0 question, 0 token
+       - MIXTE (Total/Shell/Woyofal/Senelec/Sen'Eau/Sonatel/Auchan/Yango/Pharmacie...) -> nature reconnue à 0 token,
+         regroupée en 1 clic rapide : 'Pour la boutique' vs 'Dépense perso' vs 'Je ne sais plus'
+    2. Intelligence Anthropic Claude (fallback Gemini) UNIQUEMENT pour les rares libellés non reconnus localement :
+       - Peut classer en AUTO_PRO, MIXTE (1 clic Pro/Perso), ou INCONNU (Menu 10 natures)
+    3. Regroupement intelligent de TOUTES les opérations restantes (SANS plafond à 3 !) dans un langage simple 'voisin boutiquier'.
     """
     claires = []
+    mixtes = []          # Liste de tuples (tx, compte_pro, nature, enseigne)
     candidates_ia = []
 
-    mots_sweep = ['merchant_sweep', 'sweep', 'balayage', 'virement interne', 'rapatriement', 'payout', 'settlement']
-    mots_vente = ['merchant_payment', 'paiement marchand', 'paiement client', 'vente', 'encaissement']
-    mots_frais = ['frais', 'fee', 'commission', 'redevance', 'sms', 'frais retrait', 'frais transfert']
-    mots_factures = ['senelec', "sen'eau", 'seneau', 'sonatel', 'canal+', 'canal +', 'woyofal', 'rapido', 'free senegal', 'expresso']
-
-    # Assurer un UUID DB unique sur chaque transaction dès le départ
     for tx in transactions:
         if not tx.get('_db_id'):
             tx['_db_id'] = str(uuid.uuid4())
-        motif = (tx.get('libelle') or tx.get('motif') or '').lower()
-        tiers = (tx.get('tiers') or '').lower()
+        motif = tx.get('libelle') or tx.get('motif') or ''
+        tiers = tx.get('tiers') or ''
         flux = (tx.get('type_flux') or 'ENTREE').upper()
 
-        if any(w in motif or w in tiers for w in mots_sweep):
-            tx['compte_syscohada'] = '585100'
-            tx['type_flux'] = 'SORTIE'
-            tx['libelle'] = 'Rapatriement vers compte personnel (Virement interne Wave)'
+        cls_loc = classifier_operation_local_0_token(motif, tiers, flux)
+        st_loc = cls_loc.get("statut")
+
+        if st_loc == "AUTO_PRO":
+            tx['compte_syscohada'] = cls_loc['compte_syscohada']
+            tx['type_flux'] = cls_loc.get('type_flux', flux)
+            tx['libelle'] = cls_loc['libelle_propre']
             tx['est_professionnel'] = True
             claires.append(tx)
-        elif any(w in motif for w in mots_vente) or (flux == 'ENTREE' and 'payment' in motif):
-            tx['compte_syscohada'] = '701100'
-            tx['type_flux'] = 'ENTREE'
-            if 'merchant_payment' in motif or not _est_libelle_parlant(tx.get('libelle')):
-                tx['libelle'] = 'Encaissement vente client (Wave Business)'
-            tx['est_professionnel'] = True
-            claires.append(tx)
-        elif any(w in motif or w in tiers for w in mots_frais):
-            tx['compte_syscohada'] = '631100'
-            tx['est_professionnel'] = True
-            claires.append(tx)
-        elif any(w in motif or w in tiers for w in mots_factures):
-            tx['compte_syscohada'] = '605100'
-            tx['est_professionnel'] = True
-            claires.append(tx)
+        elif st_loc == "MIXTE":
+            tx['compte_syscohada'] = cls_loc['compte_syscohada']
+            tx['libelle'] = cls_loc['libelle_propre']
+            mixtes.append((tx, cls_loc['compte_syscohada'], cls_loc['nature'], cls_loc.get('enseigne', cls_loc['nature'])))
         else:
             candidates_ia.append(tx)
 
-    # ÉTAGE 2 : Intelligence Anthropic Claude (fallback Gemini) sur tout ce qui n'est pas merchant_payment / merchant_sweep
+    # ÉTAGE 2 : Intelligence Anthropic Claude (fallback Gemini) UNIQUEMENT sur ce qui n'a pas été reconnu localement
     incomprehensions = []
     if candidates_ia:
         analyses_ia = await analyser_libelles_transactions_ia(candidates_ia)
         for i, tx in enumerate(candidates_ia):
             info_ia = analyses_ia.get(i)
-            if info_ia and info_ia.get("est_clair") is True and info_ia.get("compte_syscohada"):
-                tx['compte_syscohada'] = str(info_ia.get("compte_syscohada"))
+            st_ia = str((info_ia or {}).get("statut") or "INCONNU").upper()
+            cpt_ia = str((info_ia or {}).get("compte_syscohada") or "").strip()
+
+            if st_ia == "AUTO_PRO" and cpt_ia:
+                tx['compte_syscohada'] = cpt_ia
                 if info_ia.get("libelle_propre"):
                     tx['libelle'] = str(info_ia.get("libelle_propre"))
-                tx['est_professionnel'] = bool(info_ia.get("est_professionnel", not tx['compte_syscohada'].startswith("104")))
+                tx['est_professionnel'] = True
                 claires.append(tx)
+            elif st_ia == "MIXTE" and cpt_ia:
+                nat_ia = str(info_ia.get("nature") or info_ia.get("libelle_propre") or "Dépense").strip()
+                ens_ia = (tx.get('tiers') or '').strip() if _est_tiers_reel(tx.get('tiers')) else (tx.get('libelle') or nat_ia).strip()
+                tx['compte_syscohada'] = cpt_ia
+                if info_ia.get("libelle_propre"):
+                    tx['libelle'] = str(info_ia.get("libelle_propre"))
+                mixtes.append((tx, cpt_ia, nat_ia, ens_ia))
             else:
                 incomprehensions.append(tx)
 
-    # ÉTAGE 3 : Regroupement intelligent de TOUTES les opérations qui restent floues (sans plafond à 3)
+    # ÉTAGE 3 : Construction de TOUTES les questions (d'abord les 1-clic MIXTE regroupées, puis les MENU_10_NATURES)
     questions_groupees = []
+
+    # 3.0 Questions ultra-rapides en 1 clic (Pro vs Perso) pour les dépenses MIXTE (regroupées par nature + enseigne)
+    par_mixte = {}
+    for tx, cpt_pro, nat_m, ens_m in mixtes:
+        key_m = (cpt_pro, nat_m.lower(), re.sub(r'[^a-z0-9]', '', ens_m.lower())[:20])
+        par_mixte.setdefault(key_m, []).append((tx, cpt_pro, nat_m, ens_m))
+
+    for _, group_m in par_mixte.items():
+        first_tx, cpt_pro, nat_m, ens_m = group_m[0]
+        total_m = sum(float(x[0].get('montant_fcfa') or 0) for x in group_m)
+        tx_ids_m = [x[0].get('_db_id') for x in group_m if x[0].get('_db_id')]
+        dates_m = [_format_date_boutiquier(x[0].get('date') or '') for x in group_m if x[0].get('date')]
+        label_ens = f"{nat_m} ({ens_m})" if ens_m and ens_m.lower() not in nat_m.lower() else nat_m
+
+        if len(group_m) == 1:
+            dt_str = f"Le *{dates_m[0]}*, " if dates_m else ""
+            q_m = (
+                f"{dt_str}tu as payé *{total_m:,.0f} F* pour *{label_ens}*.\n\n"
+                "C'était pour la boutique ou pour toi personnellement ?"
+            )
+        else:
+            last_d = f", dernier le *{dates_m[-1]}*" if dates_m else ""
+            q_m = (
+                f"Tu as *{len(group_m)} paiements* pour *{label_ens}* (total *{total_m:,.0f} F*{last_d}).\n\n"
+                "C'était pour la boutique ou pour toi personnellement ?"
+            )
+
+        questions_groupees.append({
+            'type': 'MIXTE_PRO_PERSO',
+            'mode_question': 'MIXTE_PRO_PERSO',
+            'type_flux': 'SORTIE',
+            'compte_pro': cpt_pro,
+            'nature_pro': label_ens,
+            'tiers': ens_m,
+            'nb_txs': len(group_m),
+            'total_fcfa': total_m,
+            'tx_ids': tx_ids_m,
+            'question': q_m
+        })
+
     traitees_indices = set()
 
     # A. Regroupement par tiers / numéro récurrent (séparé par SORTIE vs ENTREE)
@@ -6487,6 +6711,7 @@ async def regrouper_incomprehensions_releve(transactions: list) -> tuple[list, l
                 )
             questions_groupees.append({
                 'type': 'TIERS_RECURRENT',
+                'mode_question': 'MENU_10_NATURES',
                 'type_flux': flux_tx,
                 'tiers': nom_aff,
                 'nb_txs': len(items),
@@ -6512,6 +6737,7 @@ async def regrouper_incomprehensions_releve(transactions: list) -> tuple[list, l
         traitees_indices.update(idxs)
         questions_groupees.append({
             'type': 'RETRAITS_ESPECES',
+            'mode_question': 'MENU_10_NATURES',
             'type_flux': 'SORTIE',
             'tiers': 'Retraits espèces',
             'nb_txs': len(retraits),
@@ -6542,6 +6768,7 @@ async def regrouper_incomprehensions_releve(transactions: list) -> tuple[list, l
             traitees_indices.update(idxs)
             questions_groupees.append({
                 'type': 'MONTANT_RECURRENT',
+                'mode_question': 'MENU_10_NATURES',
                 'type_flux': 'SORTIE',
                 'tiers': '',
                 'nb_txs': len(items),
@@ -6583,6 +6810,7 @@ async def regrouper_incomprehensions_releve(transactions: list) -> tuple[list, l
 
         questions_groupees.append({
             'type': 'TRANSACTION_ISOLEE',
+            'mode_question': 'MENU_10_NATURES',
             'type_flux': flux_tx,
             'tiers': tiers_raw if _est_tiers_reel(tiers_raw) else (lib_raw if _est_libelle_parlant(lib_raw) else ''),
             'nb_txs': 1,
@@ -7658,16 +7886,30 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_fin_skip, buttons_phone))
             return ""
 
-        # 2. Début du questionnaire (clic sur "Je suis prêt(e)") -> Envoi de la Question 1 avec son Menu Déroulant des 10 natures
+        def _dispatch_question_clarif(q_obj: dict, q_num: int, q_tot: int, prefix_fb: str = ""):
+            """Envoie 3 boutons rapides (Pro vs Perso) si MIXTE, sinon le Menu Déroulant complet des 10 natures."""
+            if q_obj.get("mode_question") == "MIXTE_PRO_PERSO":
+                intro_fb = f"{prefix_fb.strip()}\n\n" if prefix_fb and prefix_fb.strip() else ""
+                body_m = f"{intro_fb}*Point rapide ({q_num} / {q_tot}) :*\n\n{q_obj.get('question', '')}"
+                btns_m = [
+                    {"id": "clarif_mixte_pro", "title": "Pour la boutique"},
+                    {"id": "clarif_mixte_perso", "title": "Dépense perso"},
+                    {"id": "clarif_q_nsp", "title": "Je ne sais plus"}
+                ]
+                asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, body_m, btns_m))
+            else:
+                h, b, lbl, secs, ftr = build_clarification_nature_list(
+                    question_num=q_num,
+                    total_questions=q_tot,
+                    question_text=q_obj.get("question", ""),
+                    type_flux=q_obj.get("type_flux", "SORTIE"),
+                    prefix_feedback=prefix_fb
+                )
+                asyncio.create_task(send_whatsapp_interactive_list(clean_phone, h, b, lbl, secs, ftr))
+
+        # 2. Début du questionnaire (clic sur "Je suis prêt(e)") -> Envoi de la Question 1 (1-clic Pro/Perso ou Menu 10 natures)
         if not attente_autre and idx_actuel == 0 and any(k in u_clean for k in ["clarif_releve_pret", "je suis prêt", "je suis pret", "pret", "prêt", "oui", "allons-y", "go"]):
-            q_obj = questions[0]
-            h, b, lbl, secs, ftr = build_clarification_nature_list(
-                question_num=1,
-                total_questions=len(questions),
-                question_text=q_obj.get("question", ""),
-                type_flux=q_obj.get("type_flux", "SORTIE")
-            )
-            asyncio.create_task(send_whatsapp_interactive_list(clean_phone, h, b, lbl, secs, ftr))
+            _dispatch_question_clarif(questions[0], 1, len(questions))
             return ""
 
         q_courante = questions[idx_actuel]
@@ -7684,7 +7926,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 "(ex : « achat de tissu », « payé le maçon », « envoyé à ma mère », « remboursement d'un client ») :"
             )
 
-        # 4. Traitement de la réponse (Menu 10 natures, "Je ne sais plus", ou texte/vocal libre)
+        # 4. Traitement de la réponse (1-clic Pro/Perso, Menu 10 natures, "Je ne sais plus", ou texte/vocal libre)
         MAP_CLARIF_MENU = {
             "clarif_q_601": ("601100", "Achat marchandises / Stock" if flux_courant == "SORTIE" else "Retour fournisseur", True),
             "clarif_q_104": ("104100", "Dépense personnelle" if flux_courant == "SORTIE" else "Argent personnel (hors boutique)", False),
@@ -7718,6 +7960,31 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 tiers_suffix=tiers_courant
             )
             reponse_bienveillante = "*Pas de souci du tout !* On ne met pas ça dans les charges de ta boutique."
+        elif u_clean in ["clarif_mixte_pro", "pour la boutique", "boutique", "pro", "professionnel", "entreprise"] and q_courante.get("mode_question") == "MIXTE_PRO_PERSO":
+            cpt_p = q_courante.get("compte_pro") or "601100"
+            nat_p = q_courante.get("nature_pro") or "Charge boutique"
+            mettre_a_jour_transactions_clarifiees(
+                tx_ids_courants,
+                cpt_p,
+                nat_p,
+                True,
+                tiers_suffix=""
+            )
+            nb_claires += int(q_courante.get("nb_txs") or 1)
+            update_onboarding_state(sender_phone, "nb_claires_releve", nb_claires)
+            reponse_bienveillante = f"*C'est noté ({nat_p} — Boutique) !* Ton journal est mis à jour."
+        elif u_clean in ["clarif_mixte_perso", "dépense perso", "depense perso", "perso", "personnel", "privé", "prive"] and q_courante.get("mode_question") == "MIXTE_PRO_PERSO":
+            nat_p = q_courante.get("nature_pro") or "Dépense personnelle"
+            mettre_a_jour_transactions_clarifiees(
+                tx_ids_courants,
+                "104100",
+                f"Dépense personnelle ({nat_p})",
+                False,
+                tiers_suffix=""
+            )
+            nb_claires += int(q_courante.get("nb_txs") or 1)
+            update_onboarding_state(sender_phone, "nb_claires_releve", nb_claires)
+            reponse_bienveillante = "*C'est noté (Dépense personnelle) !* Classé hors charges boutique."
         elif u_clean in MAP_CLARIF_MENU:
             cpt_choisi, nat_choisie, est_pro_choisi = MAP_CLARIF_MENU[u_clean]
             mettre_a_jour_transactions_clarifiees(
@@ -7747,17 +8014,9 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
         nouveau_idx = idx_actuel + 1
         update_onboarding_state(sender_phone, "index_question_releve", nouveau_idx)
 
-        # Reste-t-il des questions ? Envoyer la suivante avec son Menu Déroulant des 10 natures !
+        # Reste-t-il des questions ? Envoyer la suivante (1-clic Pro/Perso ou Menu 10 natures) !
         if nouveau_idx < len(questions):
-            q_suivante = questions[nouveau_idx]
-            h, b, lbl, secs, ftr = build_clarification_nature_list(
-                question_num=nouveau_idx + 1,
-                total_questions=len(questions),
-                question_text=q_suivante.get("question", ""),
-                type_flux=q_suivante.get("type_flux", "SORTIE"),
-                prefix_feedback=reponse_bienveillante
-            )
-            asyncio.create_task(send_whatsapp_interactive_list(clean_phone, h, b, lbl, secs, ftr))
+            _dispatch_question_clarif(questions[nouveau_idx], nouveau_idx + 1, len(questions), prefix_fb=reponse_bienveillante)
             return ""
 
         # Toutes les questions ont été traitées !
