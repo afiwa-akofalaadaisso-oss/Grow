@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Growth — Portail Banque &amp; Analyste Crédit (Lecture Seule BCEAO)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif; background: #f1f5f9; color: #0f172a; min-height: 100vh; }
+        .topbar {
+            background: #ffffff; border-bottom: 1px solid #e2e8f0; padding: 12px 24px;
+            display: flex; align-items: center; justify-content: space-between; gap: 14px; position: sticky; top: 0; z-index: 100;
+        }
+        .topbar-left { display: flex; align-items: center; gap: 12px; position: relative; }
+        .btn-burger {
+            width: 38px; height: 38px; border-radius: 10px; border: 1px solid #cbd5e1; background: #ffffff;
+            color: #0f172a; font-size: 16px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+        }
+        .btn-burger:hover { background: #f8fafc; border-color: #1d4ed8; color: #1d4ed8; }
+        .switcher-menu {
+            display: none; position: absolute; top: calc(100% + 10px); left: 0; width: 300px;
+            background: #ffffff; border: 1px solid #cbd5e1; border-radius: 16px;
+            box-shadow: 0 18px 42px rgba(15, 23, 42, 0.16); z-index: 9999; overflow: hidden; padding: 8px;
+        }
+        .switcher-item { display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: 10px; text-decoration: none; color: #0f172a; }
+        .switcher-item:hover { background: #f1f5f9; }
+        .switcher-item.active { background: #eff6ff; border: 1px solid #bfdbfe; }
+        .sw-ico { width: 34px; height: 34px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }
+        .wrap { max-width: 1240px; margin: 0 auto; padding: 22px 20px 52px 20px; }
+        .hero {
+            background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 60%, #1d4ed8 100%);
+            color: #ffffff; border-radius: 20px; padding: 24px 28px;
+            box-shadow: 0 14px 34px rgba(15, 23, 42, 0.22); margin-bottom: 18px;
+        }
+        .notice {
+            background: #ffffff; border: 1px solid #bfdbfe; border-left: 4px solid #1d4ed8; border-radius: 12px;
+            padding: 11px 15px; font-size: 12px; color: #334155; margin-bottom: 18px;
+        }
+        .table-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; box-shadow: 0 2px 10px rgba(15,23,42,0.04); }
+        table { width: 100%; border-collapse: collapse; }
+        th { background: #f8fafc; color: #64748b; font-size: 11px; font-weight: 800; text-transform: uppercase; padding: 12px 16px; text-align: left; border-bottom: 1px solid #e2e8f0; }
+        td { padding: 13px 16px; border-bottom: 1px solid #f1f5f9; font-size: 13px; color: #0f172a; vertical-align: middle; }
+        tr:hover td { background: #f8fafc; }
+        .grade { display: inline-block; padding: 3px 9px; border-radius: 6px; font-weight: 800; font-size: 11.5px; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+        .btn-audit { padding: 7px 12px; border-radius: 8px; background: #0f172a; color: #fff; border: none; font-size: 12px; font-weight: 700; cursor: pointer; }
+        .modal-bg { display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.68); backdrop-filter: blur(4px); z-index: 99999; align-items: center; justify-content: center; padding: 16px; }
+        .modal-card { width: 100%; max-width: 720px; max-height: 88vh; overflow-y: auto; background: #ffffff; border-radius: 18px; box-shadow: 0 24px 60px rgba(0,0,0,0.35); }
+    </style>
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-left">
+            <button type="button" class="btn-burger" onclick="togglePortalMenu(event)" title="Changer de portail Growth">
+                <i class="fa-solid fa-bars"></i>
+            </button>
+            <img src="/static/grow_icon_squircle.png?v=3" alt="Growth" style="width: 32px; height: 32px; border-radius: 9px;">
+            <div>
+                <div style="font-size: 15px; font-weight: 800; color: #0f172a;">Growth &bull; Portail Banque &amp; Analyste Crédit</div>
+                <div style="font-size: 11px; color: #64748b; font-weight: 600;">Normes Prudentielles BCEAO / UEMOA • Ratio 33% &amp; Sondage Pièces SHA-256</div>
+            </div>
+            <div id="portalSwitcherMenu" class="switcher-menu" onclick="event.stopPropagation()">
+                <div style="font-size: 10px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.7px; padding: 6px 10px 8px 10px;">Écosystème Portails Growth</div>
+                <a href="/comptable" class="switcher-item">
+                    <span class="sw-ico" style="background:#f0fdfa;color:#168078;"><i class="fa-solid fa-briefcase"></i></span>
+                    <div><div style="font-size:13px;font-weight:800;">Portail Cabinet Comptable</div><div style="font-size:11px;color:#64748b;">Révision, GED Pièces, Messagerie &amp; Visa</div></div>
+                </a>
+                <a href="/portail-bailleur" class="switcher-item">
+                    <span class="sw-ico" style="background:#dcfce7;color:#15803d;"><i class="fa-solid fa-landmark"></i></span>
+                    <div><div style="font-size:13px;font-weight:800;">Portail Bailleurs &amp; Fonds PME</div><div style="font-size:11px;color:#64748b;">Suivi de cohorte, NINEA &amp; impact</div></div>
+                </a>
+                <a href="/portail-banque" class="switcher-item active">
+                    <span class="sw-ico" style="background:#eff6ff;color:#1d4ed8;"><i class="fa-solid fa-building-columns"></i></span>
+                    <div><div style="font-size:13px;font-weight:800;">Portail Banque &amp; Crédit</div><div style="font-size:11px;color:#64748b;">Ratios BCEAO 33%, CAF &amp; audit pièces</div></div>
+                </a>
+                <a href="/dashboard" class="switcher-item">
+                    <span class="sw-ico" style="background:#f1f5f9;color:#334155;"><i class="fa-solid fa-store"></i></span>
+                    <div><div style="font-size:13px;font-weight:800;">Portail PME / Commerçant</div><div style="font-size:11px;color:#64748b;">Journal &amp; trésorerie en direct</div></div>
+                </a>
+            </div>
+        </div>
+        <span style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:#eff6ff;border:1px solid #bfdbfe;color:#1d4ed8;font-size:11.5px;font-weight:800;">
+            <i class="fa-solid fa-lock"></i> LECTURE SEULE • AUDIT CRÉDIT
+        </span>
+    </header>
+
+    <main class="wrap">
+        <div class="hero">
+            <div style="font-size:11px;font-weight:800;color:#93c5fd;text-transform:uppercase;letter-spacing:0.7px;margin-bottom:6px;">ESPACE ANALYSTE CRÉDIT — BANQUES &amp; INSTITUTIONS DE MICROFINANCE (SFD)</div>
+            <h1 style="margin:0 0 6px 0;font-size:24px;font-weight:800;">Instruction &amp; Évaluation Prudentielle des Dossiers PME</h1>
+            <p style="margin:0;font-size:13px;color:#dbeafe;max-width:740px;">Consultez les flux réels certifiés (Wave, Orange Money, Espèces), la Capacité d'Autofinancement (CAF), la mensualité maximale BCEAO (33%), les engagements fournisseurs ouverts et le sondage sur les pièces justificatives originales scellées SHA-256.</p>
+        </div>
+
+        <div class="notice">
+            <i class="fa-solid fa-shield-halved" style="color:#1d4ed8;"></i>
+            <strong>Confidentialité &amp; Consentement :</strong> L'accès bancaire est strictement en lecture seule et conditionné au consentement de la PME. Les capacités d'emprunt affichées sont des estimations prudentielles à taux indicatif <strong>12% / an</strong> (actualisation annuités constantes).
+        </div>
+
+        <div class="table-card">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Entreprise &amp; NINEA</th>
+                        <th style="text-align:right;">CAF / mois</th>
+                        <th style="text-align:right;">Mensualité (33%)</th>
+                        <th style="text-align:right;">Capacité 12m / 24m</th>
+                        <th style="text-align:right;">Dettes 401</th>
+                        <th>Score / Grade</th>
+                        <th style="text-align:center;">Audit</th>
+                    </tr>
+                </thead>
+                <tbody id="banqueTbody">
+                    <tr><td colspan="7" style="text-align:center;padding:36px;color:#64748b;">Chargement des dossiers PME...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </main>
+
+    <div id="auditModal" class="modal-bg" onclick="if(event.target===this) closeAuditModal()">
+        <div class="modal-card" onclick="event.stopPropagation()">
+            <div style="background:#0f172a;color:#fff;padding:16px 22px;display:flex;justify-content:space-between;align-items:center;">
+                <div>
+                    <div id="aTitle" style="font-size:16px;font-weight:800;">Audit Dossier Crédit</div>
+                    <div id="aSub" style="font-size:11.5px;color:#cbd5e1;">Lecture seule • Norme SYSCOHADA SMT</div>
+                </div>
+                <button type="button" onclick="closeAuditModal()" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;">&times;</button>
+            </div>
+            <div id="aBody" style="padding:20px;display:flex;flex-direction:column;gap:14px;"></div>
+            <div style="padding:12px 20px;background:#f8fafc;border-top:1px solid #e2e8f0;text-align:right;">
+                <button type="button" onclick="closeAuditModal()" style="padding:8px 16px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;font-weight:700;cursor:pointer;">Fermer</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let DOSSIERS = [];
+        function fmtDot(n) { return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+        function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+        function togglePortalMenu(e) {
+            e.stopPropagation();
+            const m = document.getElementById('portalSwitcherMenu');
+            m.style.display = (m.style.display === 'block') ? 'none' : 'block';
+        }
+        document.addEventListener('click', () => {
+            const m = document.getElementById('portalSwitcherMenu');
+            if (m) m.style.display = 'none';
+        });
+
+        async function loadBanque() {
+            const resp = await fetch(`/api/partenaires/cohorte?_t=${Date.now()}`, { cache: 'no-store' });
+            const data = await resp.json();
+            DOSSIERS = data.pmes || [];
+            const tb = document.getElementById('banqueTbody');
+            if (DOSSIERS.length === 0) {
+                tb.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:36px;color:#64748b;">Aucun dossier PME disponible.</td></tr>';
+                return;
+            }
+            tb.innerHTML = DOSSIERS.map(p => `
+                <tr>
+                    <td>
+                        <div style="font-weight:800;">${esc(p.nom)}</div>
+                        <div style="font-size:11px;color:#64748b;">NINEA : ${esc(p.ninea)} &bull; Historique : ${p.nb_jours_historique} j</div>
+                    </td>
+                    <td style="text-align:right;font-family:monospace;font-weight:800;">${fmtDot(p.caf_mensuelle)} F</td>
+                    <td style="text-align:right;font-family:monospace;font-weight:800;color:#1d4ed8;">${fmtDot(p.mensualite_max_33)} F</td>
+                    <td style="text-align:right;font-family:monospace;font-size:12px;">
+                        <div>12m : <strong>${fmtDot(p.capacite_12m)} F</strong></div>
+                        <div style="color:#64748b;">24m : <strong>${fmtDot(p.capacite_24m)} F</strong></div>
+                    </td>
+                    <td style="text-align:right;font-family:monospace;color:${p.dettes_fournisseurs>0?'#b45309':'#64748b'};font-weight:700;">${fmtDot(p.dettes_fournisseurs)} F</td>
+                    <td><span class="grade">${p.score_credit}/100 (${p.grade})</span></td>
+                    <td style="text-align:center;">
+                        <button type="button" class="btn-audit" onclick="openAuditModal('${esc(p.id)}')">Auditer</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function openAuditModal(id) {
+            const p = DOSSIERS.find(x => String(x.id) === String(id));
+            if (!p) return;
+            document.getElementById('aTitle').textContent = `Audit Crédit — ${p.nom}`;
+            document.getElementById('aSub').textContent = `NINEA : ${p.ninea} • Historique observé : ${p.nb_jours_historique} jour(s) • Score ${p.score_credit}/100 (${p.grade})`;
+            const piecesHtml = (p.top_pieces && p.top_pieces.length > 0)
+                ? p.top_pieces.map(pr => `
+                    <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid #e2e8f0;border-radius:9px;font-size:12px;">
+                        <div>
+                            <strong>${esc(pr.libelle)}</strong>
+                            <div style="font-size:10.5px;color:#64748b;font-family:monospace;">SHA-256 : ${esc((pr.hash || '').slice(0,14))}...</div>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:10px;">
+                            <strong style="font-family:monospace;">${fmtDot(pr.montant)} F</strong>
+                            ${pr.url ? `<a href="${esc(pr.url)}" target="_blank" style="color:#1d4ed8;font-weight:700;text-decoration:none;">Voir pièce &nearr;</a>` : ''}
+                        </div>
+                    </div>`).join('')
+                : '<div style="font-size:12px;color:#64748b;">Aucune pièce photo/PDF jointe sur cet échantillon.</div>';
+
+            document.getElementById('aBody').innerHTML = `
+                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">
+                    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:11px;">
+                        <div style="font-size:10px;font-weight:800;color:#64748b;">RECETTES (7XX)</div>
+                        <div style="font-size:16px;font-weight:800;color:#0f766e;margin-top:3px;">${fmtDot(p.recettes)} F</div>
+                    </div>
+                    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:11px;">
+                        <div style="font-size:10px;font-weight:800;color:#64748b;">CHARGES (6XX/2XX)</div>
+                        <div style="font-size:16px;font-weight:800;color:#be123c;margin-top:3px;">${fmtDot(p.charges)} F</div>
+                    </div>
+                    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:11px;">
+                        <div style="font-size:10px;font-weight:800;color:#64748b;">TRÉSORERIE RÉELLE</div>
+                        <div style="font-size:16px;font-weight:800;color:#0f172a;margin-top:3px;">${fmtDot(p.tresorerie)} F</div>
+                    </div>
+                </div>
+                <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:12px;font-size:12.5px;color:#1e3a8a;">
+                    <strong>Ratio BCEAO (33% de la CAF) :</strong> Mensualité max <strong>${fmtDot(p.mensualite_max_33)} FCFA/mois</strong> &rarr; Capacité 12 mois : <strong>${fmtDot(p.capacite_12m)} F</strong> | 24 mois : <strong>${fmtDot(p.capacite_24m)} F</strong> (taux 12%/an).<br>
+                    <strong>Engagements ouverts :</strong> Dettes fournisseurs (401) : <strong>${fmtDot(p.dettes_fournisseurs)} F</strong> | Créances clients (411) : <strong>${fmtDot(p.creances_clients)} F</strong>.
+                </div>
+                <div>
+                    <div style="font-size:11.5px;font-weight:800;color:#334155;text-transform:uppercase;margin-bottom:8px;">Sondage Pièces Justificatives Certifiées (Art. 24)</div>
+                    <div style="display:flex;flex-direction:column;gap:6px;">${piecesHtml}</div>
+                </div>
+            `;
+            document.getElementById('auditModal').style.display = 'flex';
+        }
+        function closeAuditModal() { document.getElementById('auditModal').style.display = 'none'; }
+
+        loadBanque();
+    </script>
+</body>
+</html>

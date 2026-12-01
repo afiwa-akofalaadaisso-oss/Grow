@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Growth — Portail Bailleurs, Fonds &amp; Programmes PME (Suivi de Cohorte)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif; background: #f1f5f9; color: #0f172a; min-height: 100vh; }
+        .topbar {
+            background: #ffffff;
+            border-bottom: 1px solid #e2e8f0;
+            padding: 12px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        .topbar-left { display: flex; align-items: center; gap: 12px; position: relative; }
+        .btn-burger {
+            width: 38px; height: 38px; border-radius: 10px; border: 1px solid #cbd5e1; background: #ffffff;
+            color: #0f172a; font-size: 16px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+        }
+        .btn-burger:hover { background: #f8fafc; border-color: #168078; color: #168078; }
+        .switcher-menu {
+            display: none; position: absolute; top: calc(100% + 10px); left: 0; width: 300px;
+            background: #ffffff; border: 1px solid #cbd5e1; border-radius: 16px;
+            box-shadow: 0 18px 42px rgba(15, 23, 42, 0.16); z-index: 9999; overflow: hidden; padding: 8px;
+        }
+        .switcher-item {
+            display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: 10px;
+            text-decoration: none; color: #0f172a; transition: background 0.12s;
+        }
+        .switcher-item:hover { background: #f1f5f9; }
+        .switcher-item.active { background: #f0fdfa; border: 1px solid #99f6e4; }
+        .sw-ico { width: 34px; height: 34px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }
+        .ro-badge {
+            display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px;
+            background: #f0fdfa; border: 1px solid #99f6e4; color: #0f766e; font-size: 11.5px; font-weight: 800;
+        }
+        .wrap { max-width: 1240px; margin: 0 auto; padding: 22px 20px 52px 20px; }
+        .hero {
+            background: linear-gradient(135deg, #0b3b38 0%, #168078 58%, #0f766e 100%);
+            color: #ffffff; border-radius: 20px; padding: 24px 28px;
+            box-shadow: 0 14px 34px rgba(11, 59, 56, 0.18); margin-bottom: 20px;
+            display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px;
+        }
+        .kpi-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-bottom: 20px; }
+        .kpi-card {
+            background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 16px 18px;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+        }
+        .kpi-lbl { font-size: 11px; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.4px; }
+        .kpi-val { font-size: 23px; font-weight: 800; color: #0f172a; margin: 6px 0 4px 0; font-variant-numeric: tabular-nums; }
+        .kpi-sub { font-size: 11.5px; color: #64748b; font-weight: 600; }
+        .prog { height: 6px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-top: 8px; }
+        .prog-bar { height: 100%; background: #168078; border-radius: 999px; }
+        .toolbar {
+            background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 13px 16px;
+            display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px;
+        }
+        .search-box { position: relative; flex: 1 1 280px; }
+        .search-box i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #94a3b8; }
+        .search-box input { width: 100%; padding: 9px 12px 9px 36px; border: 1px solid #cbd5e1; border-radius: 9px; font-size: 13px; outline: none; }
+        .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+        .chip { padding: 7px 12px; border-radius: 8px; border: 1px solid #cbd5e1; background: #ffffff; color: #475569; font-size: 12px; font-weight: 700; cursor: pointer; }
+        .chip.active { background: #0f172a; border-color: #0f172a; color: #ffffff; }
+        .table-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; box-shadow: 0 2px 10px rgba(15,23,42,0.04); }
+        table { width: 100%; border-collapse: collapse; }
+        th { background: #f8fafc; color: #64748b; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; padding: 12px 16px; text-align: left; border-bottom: 1px solid #e2e8f0; }
+        td { padding: 13px 16px; border-bottom: 1px solid #f1f5f9; font-size: 13px; color: #0f172a; vertical-align: middle; }
+        tr:hover td { background: #f8fafc; }
+        .badge { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
+        .b-ok { background: #dcfce7; color: #166534; }
+        .b-warn { background: #fef3c7; color: #92400e; }
+        .b-info { background: #e0f2fe; color: #0369a1; }
+        .btn-ro { padding: 7px 12px; border-radius: 8px; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a; font-size: 12px; font-weight: 700; cursor: pointer; }
+        .btn-ro:hover { background: #f1f5f9; }
+        .modal-bg { display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.62); backdrop-filter: blur(4px); z-index: 99999; align-items: center; justify-content: center; padding: 16px; }
+        .modal-card { width: 100%; max-width: 640px; background: #ffffff; border-radius: 18px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,0.3); }
+        @media (max-width: 1020px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    </style>
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-left">
+            <button type="button" class="btn-burger" onclick="togglePortalMenu(event)" title="Changer de portail Growth">
+                <i class="fa-solid fa-bars"></i>
+            </button>
+            <img src="/static/grow_icon_squircle.png?v=3" alt="Growth" style="width: 32px; height: 32px; border-radius: 9px;">
+            <div>
+                <div style="font-size: 15px; font-weight: 800; color: #0f172a;">Growth &bull; Portail Bailleurs &amp; Programmes PME</div>
+                <div style="font-size: 11px; color: #64748b; font-weight: 600;">Suivi de Cohorte (DER/FJ, ADEPME, FONGIP, ONG, Incubateurs)</div>
+            </div>
+
+            <div id="portalSwitcherMenu" class="switcher-menu" onclick="event.stopPropagation()">
+                <div style="font-size: 10px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.7px; padding: 6px 10px 8px 10px;">Écosystème Portails Growth</div>
+                <a href="/comptable" class="switcher-item">
+                    <span class="sw-ico" style="background:#f0fdfa;color:#168078;"><i class="fa-solid fa-briefcase"></i></span>
+                    <div><div style="font-size:13px;font-weight:800;">Portail Cabinet Comptable</div><div style="font-size:11px;color:#64748b;">Révision, GED Pièces, Messagerie &amp; Visa</div></div>
+                </a>
+                <a href="/portail-bailleur" class="switcher-item active">
+                    <span class="sw-ico" style="background:#dcfce7;color:#15803d;"><i class="fa-solid fa-landmark"></i></span>
+                    <div><div style="font-size:13px;font-weight:800;">Portail Bailleurs &amp; Fonds PME</div><div style="font-size:11px;color:#64748b;">Suivi de cohorte, NINEA &amp; impact</div></div>
+                </a>
+                <a href="/portail-banque" class="switcher-item">
+                    <span class="sw-ico" style="background:#eff6ff;color:#1d4ed8;"><i class="fa-solid fa-building-columns"></i></span>
+                    <div><div style="font-size:13px;font-weight:800;">Portail Banque &amp; Crédit</div><div style="font-size:11px;color:#64748b;">Ratios BCEAO 33%, CAF &amp; audit pièces</div></div>
+                </a>
+                <a href="/dashboard" class="switcher-item">
+                    <span class="sw-ico" style="background:#f1f5f9;color:#334155;"><i class="fa-solid fa-store"></i></span>
+                    <div><div style="font-size:13px;font-weight:800;">Portail PME / Commerçant</div><div style="font-size:11px;color:#64748b;">Journal &amp; trésorerie en direct</div></div>
+                </a>
+            </div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px;">
+            <span class="ro-badge"><i class="fa-solid fa-eye"></i> LECTURE SEULE</span>
+            <button type="button" class="btn-ro" onclick="exporterCohorteCsv()"><i class="fa-solid fa-file-csv"></i> Exporter CSV Cohorte</button>
+        </div>
+    </header>
+
+    <main class="wrap">
+        <div class="hero">
+            <div>
+                <div style="font-size: 11px; font-weight: 800; color: #99f6e4; text-transform: uppercase; letter-spacing: 0.7px; margin-bottom: 6px;">PROGRAMME D'APPUI &amp; FORMALISATION PME — SÉNÉGAL / UEMOA</div>
+                <h1 style="margin: 0 0 6px 0; font-size: 24px; font-weight: 800;">Tableau de Suivi de Cohorte en Temps Réel</h1>
+                <p style="margin: 0; font-size: 13px; color: #ccfbf1; max-width: 680px;">Mesurez instantanément la croissance du chiffre d'affaires, le taux de formalisation NINEA, la discipline des pièces justificatives (Art. 24 SYSCOHADA) et la viabilité économique des PME accompagnées.</p>
+            </div>
+            <div style="background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.25); border-radius: 14px; padding: 12px 16px; text-align: right;">
+                <div style="font-size: 10.5px; color: #ccfbf1; font-weight: 700;">SYNCHRONISATION LIVE</div>
+                <div id="syncDateLbl" style="font-size: 14px; font-weight: 800; margin-top: 2px;">Données certifiées</div>
+            </div>
+        </div>
+
+        <div class="kpi-grid">
+            <div class="kpi-card">
+                <div class="kpi-lbl">PME dans la cohorte</div>
+                <div class="kpi-val" id="kNbPme">0</div>
+                <div class="kpi-sub">Dossiers actifs suivis</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-lbl">CA cumulé cohorte</div>
+                <div class="kpi-val" id="kCaTotal" style="color: #0f766e;">0 F</div>
+                <div class="kpi-sub">Ventes réelles (7xx)</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-lbl">Taux formalisation NINEA</div>
+                <div class="kpi-val" id="kTauxNinea">0%</div>
+                <div class="prog"><div id="barNinea" class="prog-bar" style="width:0%;"></div></div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-lbl">Discipline pièces (Art. 24)</div>
+                <div class="kpi-val" id="kDiscipline">0%</div>
+                <div class="prog"><div id="barDisc" class="prog-bar" style="width:0%;background:#1d4ed8;"></div></div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-lbl">Taux de viabilité</div>
+                <div class="kpi-val" id="kViabilite">0%</div>
+                <div class="kpi-sub">PME avec résultat net &gt; 0</div>
+            </div>
+        </div>
+
+        <div class="toolbar">
+            <div class="search-box">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" id="cohorteSearch" placeholder="Rechercher une PME, un NINEA, un secteur ou une ville..." oninput="renderCohorte()">
+            </div>
+            <div class="chips" id="cohorteChips">
+                <button type="button" class="chip active" data-f="all" onclick="setFilter('all')">Toutes</button>
+                <button type="button" class="chip" data-f="formalise" onclick="setFilter('formalise')">Formalisées NINEA</button>
+                <button type="button" class="chip" data-f="non_formalise" onclick="setFilter('non_formalise')">À formaliser</button>
+                <button type="button" class="chip" data-f="discipline" onclick="setFilter('discipline')">Discipline &ge; 80%</button>
+                <button type="button" class="chip" data-f="viable" onclick="setFilter('viable')">Viables</button>
+            </div>
+        </div>
+
+        <div class="table-card">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Entreprise PME</th>
+                        <th>Formalisation NINEA</th>
+                        <th style="text-align:right;">CA (7xx)</th>
+                        <th style="text-align:right;">Trésorerie</th>
+                        <th>Discipline Pièces</th>
+                        <th>Viabilité</th>
+                        <th style="text-align:center;">Consultation</th>
+                    </tr>
+                </thead>
+                <tbody id="cohorteTbody">
+                    <tr><td colspan="7" style="text-align:center;padding:36px;color:#64748b;">Chargement des indicateurs de cohorte...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </main>
+
+    <!-- Modale Fiche PME Lecture Seule -->
+    <div id="roModal" class="modal-bg" onclick="if(event.target===this) closeRoModal()">
+        <div class="modal-card" onclick="event.stopPropagation()">
+            <div style="background:#0f172a;color:#fff;padding:16px 20px;display:flex;justify-content:space-between;align-items:center;">
+                <div>
+                    <div id="mNom" style="font-size:16px;font-weight:800;">Entreprise</div>
+                    <div id="mSub" style="font-size:11.5px;color:#cbd5e1;">Fiche d'impact cohorte (Lecture seule)</div>
+                </div>
+                <button type="button" onclick="closeRoModal()" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;">&times;</button>
+            </div>
+            <div id="mBody" style="padding:20px;display:flex;flex-direction:column;gap:12px;"></div>
+            <div style="padding:12px 20px;background:#f8fafc;border-top:1px solid #e2e8f0;text-align:right;">
+                <button type="button" class="btn-ro" onclick="closeRoModal()">Fermer</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let COHORTE = [];
+        let FILTER = 'all';
+
+        function fmtDot(n) { return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+        function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+        function togglePortalMenu(e) {
+            e.stopPropagation();
+            const m = document.getElementById('portalSwitcherMenu');
+            m.style.display = (m.style.display === 'block') ? 'none' : 'block';
+        }
+        document.addEventListener('click', () => {
+            const m = document.getElementById('portalSwitcherMenu');
+            if (m) m.style.display = 'none';
+        });
+
+        function setFilter(f) {
+            FILTER = f;
+            document.querySelectorAll('#cohorteChips .chip').forEach(b => b.classList.toggle('active', b.getAttribute('data-f') === f));
+            renderCohorte();
+        }
+
+        async function loadCohorte() {
+            const resp = await fetch(`/api/partenaires/cohorte?_t=${Date.now()}`, { cache: 'no-store' });
+            const data = await resp.json();
+            COHORTE = data.pmes || [];
+            const k = data.kpis || {};
+            document.getElementById('kNbPme').textContent = String(k.nb_pmes || 0);
+            document.getElementById('kCaTotal').textContent = fmtDot(k.ca_cumule || 0) + ' F';
+            document.getElementById('kTauxNinea').textContent = `${k.taux_formalisation || 0}%`;
+            document.getElementById('barNinea').style.width = `${k.taux_formalisation || 0}%`;
+            document.getElementById('kDiscipline').textContent = `${k.taux_discipline || 0}%`;
+            document.getElementById('barDisc').style.width = `${k.taux_discipline || 0}%`;
+            document.getElementById('kViabilite').textContent = `${k.taux_viabilite || 0}%`;
+            document.getElementById('syncDateLbl').textContent = new Date().toLocaleDateString('fr-FR') + ' • En direct';
+            renderCohorte();
+        }
+
+        function renderCohorte() {
+            const q = (document.getElementById('cohorteSearch').value || '').trim().toLowerCase();
+            const list = COHORTE.filter(p => {
+                if (FILTER === 'formalise' && !p.est_formalise) return false;
+                if (FILTER === 'non_formalise' && p.est_formalise) return false;
+                if (FILTER === 'discipline' && (p.discipline_pct || 0) < 80) return false;
+                if (FILTER === 'viable' && !p.est_viable) return false;
+                if (q) {
+                    const hay = `${p.nom} ${p.ninea} ${p.secteur} ${p.adresse}`.toLowerCase();
+                    if (!hay.includes(q)) return false;
+                }
+                return true;
+            });
+            const tb = document.getElementById('cohorteTbody');
+            if (list.length === 0) {
+                tb.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:36px;color:#64748b;">Aucune PME ne correspond à ce filtre.</td></tr>';
+                return;
+            }
+            tb.innerHTML = list.map(p => `
+                <tr>
+                    <td>
+                        <div style="font-weight:800;">${esc(p.nom)}</div>
+                        <div style="font-size:11.5px;color:#64748b;">${esc(p.secteur)} &bull; ${esc(p.adresse)}</div>
+                    </td>
+                    <td>
+                        ${p.est_formalise
+                            ? `<span class="badge b-ok"><i class="fa-solid fa-check"></i> ${esc(p.ninea)}</span>`
+                            : `<span class="badge b-warn"><i class="fa-solid fa-clock"></i> À formaliser</span>`}
+                    </td>
+                    <td style="text-align:right;font-weight:800;font-family:monospace;">${fmtDot(p.recettes)} F</td>
+                    <td style="text-align:right;font-weight:700;font-family:monospace;color:#0f766e;">${fmtDot(p.tresorerie)} F</td>
+                    <td>
+                        <div style="display:flex;align-items:center;gap:8px;">
+                            <div style="flex:1;min-width:70px;height:7px;background:#e2e8f0;border-radius:999px;overflow:hidden;">
+                                <div style="width:${p.discipline_pct}%;height:100%;background:${p.discipline_pct>=80?'#168078':'#f59e0b'};"></div>
+                            </div>
+                            <strong style="font-size:12px;">${p.discipline_pct}%</strong>
+                        </div>
+                    </td>
+                    <td>
+                        ${p.est_viable
+                            ? `<span class="badge b-ok">Viable (${p.marge_pct}%)</span>`
+                            : `<span class="badge b-warn">Vigilance</span>`}
+                    </td>
+                    <td style="text-align:center;">
+                        <button type="button" class="btn-ro" onclick="openRoModal('${esc(p.id)}')"><i class="fa-regular fa-eye"></i> Aperçu</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function openRoModal(id) {
+            const p = COHORTE.find(x => String(x.id) === String(id));
+            if (!p) return;
+            document.getElementById('mNom').textContent = p.nom;
+            document.getElementById('mSub').textContent = `${p.secteur} • ${p.adresse} • NINEA : ${p.ninea}`;
+            document.getElementById('mBody').innerHTML = `
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;">
+                        <div style="font-size:10.5px;font-weight:800;color:#64748b;">RECETTES RÉELLES (7XX)</div>
+                        <div style="font-size:18px;font-weight:800;color:#0f766e;margin-top:4px;">${fmtDot(p.recettes)} FCFA</div>
+                    </div>
+                    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;">
+                        <div style="font-size:10.5px;font-weight:800;color:#64748b;">CHARGES PRO (6XX/2XX)</div>
+                        <div style="font-size:18px;font-weight:800;color:#be123c;margin-top:4px;">${fmtDot(p.charges)} FCFA</div>
+                    </div>
+                    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;">
+                        <div style="font-size:10.5px;font-weight:800;color:#64748b;">TRÉSORERIE CONSOLIDÉE</div>
+                        <div style="font-size:18px;font-weight:800;color:#0f172a;margin-top:4px;">${fmtDot(p.tresorerie)} FCFA</div>
+                    </div>
+                    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;">
+                        <div style="font-size:10.5px;font-weight:800;color:#64748b;">DISCIPLINE PIÈCES / OPÉRATIONS</div>
+                        <div style="font-size:18px;font-weight:800;color:#1d4ed8;margin-top:4px;">${p.discipline_pct}% (${p.nb_operations} op.)</div>
+                    </div>
+                </div>
+                <div style="background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;padding:12px;font-size:12px;color:#0f766e;">
+                    <strong>Séparation Pro / Perso (Compte 104) :</strong> ${fmtDot(p.perso_104)} FCFA isolés hors charges d'exploitation. Résultat net d'activité : <strong>${fmtDot(p.resultat_net)} FCFA</strong> (Marge ${p.marge_pct}%).
+                </div>
+            `;
+            document.getElementById('roModal').style.display = 'flex';
+        }
+        function closeRoModal() { document.getElementById('roModal').style.display = 'none'; }
+
+        function exporterCohorteCsv() {
+            const headers = ['Entreprise','Secteur','Ville','NINEA','Formalisee','CA_FCFA','Charges_FCFA','Tresorerie_FCFA','Popote_104_FCFA','Discipline_Pct','Viable'];
+            const lines = [headers.join(';')];
+            COHORTE.forEach(p => {
+                lines.push([p.nom, p.secteur, p.adresse, p.ninea, p.est_formalise ? 'OUI' : 'NON', p.recettes, p.charges, p.tresorerie, p.perso_104, p.discipline_pct, p.est_viable ? 'OUI' : 'NON'].join(';'));
+            });
+            const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: 'text/csv;charset=utf-8;' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `Rapport_Cohorte_PME_Growth_${new Date().toISOString().slice(0,10)}.csv`;
+            a.click();
+        }
+
+        loadCohorte();
+    </script>
+</body>
+</html>
