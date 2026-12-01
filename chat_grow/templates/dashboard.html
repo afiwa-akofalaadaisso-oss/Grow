@@ -1157,9 +1157,9 @@
                             <span>Mode de paiement</span>
                             <span class="font-bold text-teal-800" id="pcTicketMode">Wave Mobile Money</span>
                         </div>
-                        <div class="flex justify-between text-[11px] text-slate-500">
+                        <div id="pcTicketRefRow" class="flex justify-between text-[11px] text-slate-500">
                             <span>Réf. Transaction</span>
-                            <span class="font-semibold text-slate-700 font-mono" id="pcTicketRefTx">TX-WV-001</span>
+                            <span class="font-semibold text-slate-700 font-mono" id="pcTicketRefTx"></span>
                         </div>
                     </div>
 
@@ -3158,7 +3158,7 @@
                 `;
             } else {
                 displayList.forEach(ec => {
-                    const safeRef = `PC-${ec.date.split('/').reverse().join('-')}-00${ec.id}`;
+                    const safeRef = ec.ref || `PC-${(ec.date || '').split('/').reverse().join('-')}-${String(ec.id || '').slice(0, 6).toUpperCase()}`;
                     const rawCpt = ec.compte || '601100 - Achats de marchandises';
                     const cptCode = rawCpt.replace(/[^0-9]/g, '').slice(0, 6) || '601100';
                     const cptPrefix = cptCode.slice(0, 3) || '601';
@@ -3524,10 +3524,23 @@
             const ticketMode = document.getElementById('pcTicketMode');
             if (ticketMode) ticketMode.textContent = modePaiementTexte;
 
+            const ticketRefRow = document.getElementById('pcTicketRefRow');
             const ticketRef = document.getElementById('pcTicketRefTx');
-            if (ticketRef) {
-                const numRef = (ref || '001').replace(/[^0-9]/g, '') || '101';
-                ticketRef.textContent = `TX-SN-${numRef.padStart(6, '0')}`;
+            const isModeEspeces = modePaiementTexte.toLowerCase().includes('espèces') || modePaiementTexte.toLowerCase().includes('espece');
+            if (ticketRefRow && ticketRef) {
+                if (isModeEspeces) {
+                    // Aucune référence de transaction opérateur pour un paiement en espèces
+                    ticketRefRow.style.display = 'none';
+                } else {
+                    // Extraire une vraie référence opérateur si présente dans le libellé (ex: Réf: WV-... / T...)
+                    const mOpRef = (libelle || '').match(/(?:r[ée]f\.?\s*:?\s*)([A-Za-z0-9_-]{4,28})/i);
+                    if (mOpRef && mOpRef[1]) {
+                        ticketRef.textContent = mOpRef[1];
+                        ticketRefRow.style.display = 'flex';
+                    } else {
+                        ticketRefRow.style.display = 'none';
+                    }
+                }
             }
 
             const ticketFooter = document.getElementById('pcTicketFooter');
