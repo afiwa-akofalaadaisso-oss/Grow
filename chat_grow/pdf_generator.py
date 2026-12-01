@@ -145,11 +145,21 @@ def generer_bilan_pdf(pme: dict, ecritures: list = None, out_path: str = None) -
     # 3. Calculs des totaux
     total_debit = 0
     total_credit = 0
-    capital_init = 0
-    try:
-        capital_init = int(round(float(pme.get("capital_initial_fcfa") or pme.get("capital") or 0)))
-    except Exception:
-        capital_init = 0
+    ob_pdf = (pme.get("donnees_onboarding") or {}) if isinstance(pme, dict) else {}
+    def _num_pme(*keys):
+        for k in keys:
+            v = (pme.get(k) if isinstance(pme, dict) else None)
+            if v is None:
+                v = ob_pdf.get(k)
+            if v is not None and str(v).strip() != "":
+                try:
+                    return int(round(float(v)))
+                except Exception:
+                    pass
+        return 0
+    capital_init = _num_pme("capital_initial_fcfa", "capital")
+    immo_init = _num_pme("immobilisations_fcfa", "valeur_equipements_fcfa")
+    stock_init = _num_pme("valeur_stock_fcfa", "stock_initial_fcfa")
     if ecritures:
         for ec in ecritures:
             d = str(ec.get("debit", "0")).replace(" ", "").replace("-", "0")
@@ -172,13 +182,13 @@ def generer_bilan_pdf(pme: dict, ecritures: list = None, out_path: str = None) -
         ],
         [
             Paragraph("Immobilisations d'exploitation", body_style),
-            Paragraph("0 F", ParagraphStyle('R', parent=body_style, alignment=2)),
+            Paragraph(f"{immo_init:,} F".replace(",", " "), ParagraphStyle('R', parent=body_style, alignment=2)),
             Paragraph("Capitaux propres &amp; Dotations", body_style),
             Paragraph(f"{capital_init:,} F".replace(",", " "), ParagraphStyle('R', parent=body_style, alignment=2))
         ],
         [
             Paragraph("Stocks de Marchandises au PUMP", body_style),
-            Paragraph("0 F", ParagraphStyle('R', parent=body_style, alignment=2)),
+            Paragraph(f"{stock_init:,} F".replace(",", " "), ParagraphStyle('R', parent=body_style, alignment=2)),
             Paragraph("Résultat Net Comptable", body_style),
             Paragraph(f"{round(total_credit - total_debit):,} F".replace(",", " "), ParagraphStyle('R', parent=body_bold, textColor=teal_color, alignment=2))
         ],

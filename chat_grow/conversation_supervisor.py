@@ -73,6 +73,16 @@ def get_description_etape(etape: str, onboarding: dict) -> str:
             f"ÉTAPE : CLARIFICATION DES TRANSACTIONS INCOMPRISES DU RELEVÉ (Entreprise: {nom_ent}).\n"
             "Action attendue : Répondre aux questions groupées sur la nature des opérations (fournisseur, popote, salarié, dette, etc.), ou dire 'Je ne sais pas' sans blocage."
         )
+    if etape in ["PHASE_5_INVENTAIRE_IMMOBILISATIONS", "PHASE_3_MATERIEL"]:
+        return (
+            f"ÉTAPE : IMMOBILISATIONS & ÉQUIPEMENTS DE DÉPART (Entreprise: {nom_ent}).\n"
+            "Action attendue : Indiquer le matériel professionnel et sa valeur d'achat estimée (ou photo), ou dire 'Aucun matériel'."
+        )
+    if etape in ["PHASE_5_INVENTAIRE_STOCK", "PHASE_3_STOCK"]:
+        return (
+            f"ÉTAPE : STOCK INITIAL AU COÛT GROSSISTE (Entreprise: {nom_ent}).\n"
+            "Action attendue : Donner la valeur du stock de marchandises au prix d'achat fournisseur en FCFA, ou dire 'Zéro / Service'."
+        )
     if etape in ["PHASE_5_CHOIX_SMARTPHONE", "PHASE_3_CHOIX_SMARTPHONE", "PHASE_3_SMARTPHONE", "CHOIX_SMARTPHONE"]:
         return (
             f"ÉTAPE : CHOIX DU SMARTPHONE (Entreprise: {nom_ent}).\n"
@@ -119,6 +129,10 @@ def prompt_rappel_etape(etape: str, onboarding: dict) -> str:
         )
     if etape == "PHASE_4_CLARIFICATION_TRANSACTIONS":
         return "Répondez simplement à la question sur ces paiements, ou dites « Je ne sais pas » si vous avez oublié !"
+    if etape in ["PHASE_5_INVENTAIRE_IMMOBILISATIONS", "PHASE_3_MATERIEL"]:
+        return "Indiquez la valeur d'achat estimée de votre matériel professionnel (ex : 600 000 FCFA), ou dites « Aucun » !"
+    if etape in ["PHASE_5_INVENTAIRE_STOCK", "PHASE_3_STOCK"]:
+        return "Quelle est la valeur de votre stock actuel au prix d'achat grossiste ? (Ex : 450 000 FCFA, ou « Zéro » si vous faites du service)"
     if etape in ["PHASE_5_CHOIX_SMARTPHONE", "PHASE_3_CHOIX_SMARTPHONE", "PHASE_3_SMARTPHONE", "CHOIX_SMARTPHONE"]:
         return "Quel type de téléphone utilisez-vous pour votre activité ? (Android ou iPhone)"
     if etape == "PHASE_5_APP_ANDROID":
@@ -161,8 +175,18 @@ def sauter_vers_etape_suivante(etape_actuelle: str, onboarding: dict) -> tuple[s
             + prompt_rappel_etape("PHASE_4_ANCIENS_RELEVES", onboarding)
         )
     if etape_actuelle in ["PHASE_4_ANCIENS_RELEVES", "PHASE_4_CLARIFICATION_TRANSACTIONS"]:
+        return "PHASE_5_INVENTAIRE_IMMOBILISATIONS", (
+            "D'accord, passons au matériel professionnel.\n\n"
+            + prompt_rappel_etape("PHASE_5_INVENTAIRE_IMMOBILISATIONS", onboarding)
+        )
+    if etape_actuelle in ["PHASE_5_INVENTAIRE_IMMOBILISATIONS", "PHASE_3_MATERIEL"]:
+        return "PHASE_5_INVENTAIRE_STOCK", (
+            "C'est noté pour le matériel !\n\n"
+            + prompt_rappel_etape("PHASE_5_INVENTAIRE_STOCK", onboarding)
+        )
+    if etape_actuelle in ["PHASE_5_INVENTAIRE_STOCK", "PHASE_3_STOCK"]:
         return "PHASE_5_CHOIX_SMARTPHONE", (
-            "D'accord, nous partons avec une trésorerie initiale à zéro et nous enregistrerons vos flux au fur et à mesure.\n\n"
+            "C'est noté pour le stock !\n\n"
             + prompt_rappel_etape("PHASE_5_CHOIX_SMARTPHONE", onboarding)
         )
     if etape_actuelle in ["PHASE_5_CHOIX_SMARTPHONE", "PHASE_3_CHOIX_SMARTPHONE"]:

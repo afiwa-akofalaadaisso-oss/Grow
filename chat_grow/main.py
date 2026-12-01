@@ -10240,6 +10240,23 @@ async def valider_capture_macrodroid_robuste(media_bytes: bytes, mime_type: str)
     }
 
 
+def _envoyer_question_inventaire_immo(sender_phone: str, clean_phone: str, prefix_msg: str):
+    """Transition propre de fin d'Étape 4 vers l'Inventaire des Immobilisations (241/244)."""
+    update_onboarding_state(sender_phone, "etape", "PHASE_5_INVENTAIRE_IMMOBILISATIONS")
+    msg_immo = (
+        f"{prefix_msg}\n\n"
+        "*Immobilisations & Équipements Professionnels (Compte 241/244) :*\n"
+        "Avez-vous du matériel professionnel, machines, congélateurs, véhicules ou ordinateurs utilisés pour votre activité ?\n\n"
+        "Dites-moi ce que vous possédez et sa valeur d'achat estimée (ex : *« 2 congélateurs et 1 balance : 600 000 FCFA »*), "
+        "ou envoyez une photo. Growth calcule automatiquement vos amortissements annuels (20 %/an sur 5 ans)."
+    )
+    asyncio.create_task(send_whatsapp_interactive_buttons(
+        clean_phone,
+        msg_immo,
+        [{"id": "immo_aucun", "title": "Aucun matériel"}]
+    ))
+
+
 async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple, onboarding: dict, contact_name: str = None) -> str:
     """
     Machine à états stricte pour l'accompagnement Growth conforme au document Word officiel :
@@ -11205,17 +11222,11 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_bilan, buttons_clarif))
                 return ""
             else:
-                update_onboarding_state(sender_phone, "etape", "PHASE_5_CHOIX_SMARTPHONE")
-                buttons_phone = [
-                    {"id": "phone_android", "title": "🤖 Android"},
-                    {"id": "phone_iphone", "title": "🍏 iPhone"}
-                ]
-                msg_ok = (
-                    "✅ *Trésorerie de départ validée !*\n\n"
-                    f"💰 Votre solde initial a été scellé à **{_fmt_fcfa(int(onboarding.get('tresorerie_initiale') or 0))} FCFA** sur votre Compte 521.\n\n"
-                    "👉 *Quel type de téléphone utilisez-vous pour votre activité ?*"
+                _envoyer_question_inventaire_immo(
+                    sender_phone,
+                    clean_phone,
+                    f"Trésorerie de départ scellée à *{_fmt_fcfa(int(onboarding.get('tresorerie_initiale') or 0))} FCFA* (Compte 521)."
                 )
-                asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_ok, buttons_phone))
                 return ""
 
         # C. Réponse Zéro en texte strict (sans média)
@@ -11225,17 +11236,11 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
 
         if a_repondu_zero:
             update_onboarding_state(sender_phone, "tresorerie_initiale", 0)
-            update_onboarding_state(sender_phone, "etape", "PHASE_5_CHOIX_SMARTPHONE")
-            buttons_phone = [
-                {"id": "phone_android", "title": "🤖 Android"},
-                {"id": "phone_iphone", "title": "🍏 iPhone"}
-            ]
-            msg_zero = (
-                "✅ *Trésorerie initiale calée à 0 FCFA !*\n\n"
-                "Vos écritures et votre solde évolueront au fil de vos prochaines opérations.\n\n"
-                "👉 *Quel type de téléphone utilisez-vous pour votre activité ?*"
+            _envoyer_question_inventaire_immo(
+                sender_phone,
+                clean_phone,
+                "Trésorerie initiale calée à *0 FCFA*."
             )
-            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_zero, buttons_phone))
             return ""
 
         # D. Saisie d'un montant chiffré en texte (ex: "250000" ou "150 000 fcfa")
@@ -11307,38 +11312,25 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
         solde = onboarding.get("tresorerie_initiale", 0)
         attente_autre = bool(onboarding.get("attente_autre_clarif", False))
 
-        # Si plus aucune question en attente -> passer à l'étape Smartphone
+        # Si plus aucune question en attente -> passer à l'inventaire Matériel & Stock
         if not questions or idx_actuel >= len(questions):
             update_onboarding_state(sender_phone, "attente_autre_clarif", False)
-            update_onboarding_state(sender_phone, "etape", "PHASE_5_CHOIX_SMARTPHONE")
-            buttons_phone = [
-                {"id": "phone_android", "title": "Android"},
-                {"id": "phone_iphone", "title": "iPhone"}
-            ]
-            msg_done = (
-                "*Reconstitution de votre passé financier terminée !*\n\n"
-                f"Votre trésorerie de départ est calée à *{_fmt_fcfa(solde)} FCFA*.\n\n"
-                "*Quel type de téléphone utilisez-vous pour votre activité ?*"
+            _envoyer_question_inventaire_immo(
+                sender_phone,
+                clean_phone,
+                f"Reconstitution de votre passé terminée : trésorerie calée à *{_fmt_fcfa(solde)} FCFA*."
             )
-            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_done, buttons_phone))
             return ""
 
         # 1. Si l'utilisateur choisit de passer ou reporter tout le reste
         if not attente_autre and any(k in u_clean for k in ["clarif_releve_skip", "passer tout", "plus tard", "ignorer tout", "skip", "terminer"]):
             pct = max(50, min(95, round((nb_claires / max(total_ops, 1)) * 100)))
             update_onboarding_state(sender_phone, "attente_autre_clarif", False)
-            update_onboarding_state(sender_phone, "etape", "PHASE_5_CHOIX_SMARTPHONE")
-            buttons_phone = [
-                {"id": "phone_android", "title": "Android"},
-                {"id": "phone_iphone", "title": "iPhone"}
-            ]
-            msg_fin_skip = (
-                "*Reconstitution de votre passé financier terminée !*\n\n"
-                f"*{pct}%* de vos opérations passées ont été classées dans votre Journal officiel SYSCOHADA.\n"
-                f"Votre trésorerie de départ est calée à *{_fmt_fcfa(solde)} FCFA*.\n\n"
-                "*Quel type de téléphone utilisez-vous pour votre activité ?*"
+            _envoyer_question_inventaire_immo(
+                sender_phone,
+                clean_phone,
+                f"*{pct}%* de vos opérations passées classées. Trésorerie de départ calée à *{_fmt_fcfa(solde)} FCFA*."
             )
-            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_fin_skip, buttons_phone))
             return ""
 
         def _dispatch_question_clarif(q_obj: dict, q_num: int, q_tot: int, prefix_fb: str = ""):
@@ -11476,19 +11468,126 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
 
         # Toutes les questions ont été traitées !
         pct = max(60, min(100, round((nb_claires / max(total_ops, 1)) * 100)))
+        _envoyer_question_inventaire_immo(
+            sender_phone,
+            clean_phone,
+            f"{reponse_bienveillante}\n\n*{pct}%* de vos opérations classées. Trésorerie calée à *{_fmt_fcfa(solde)} FCFA*."
+        )
+        return ""
+
+    # =========================================================================
+    # ÉTAPE 4.TER : IMMOBILISATIONS & ÉQUIPEMENTS PROFESSIONNELS (COMPTE 241/244)
+    # =========================================================================
+    if etape in ["PHASE_5_INVENTAIRE_IMMOBILISATIONS", "PHASE_3_MATERIEL"]:
+        u_txt = (user_text or "").strip()
+        u_low = u_txt.lower()
+        mat_val = parse_montant_fcfa(u_txt)
+        preuve_photo = ""
+
+        if media_tuple:
+            media_type, media_id = media_tuple[0], media_tuple[1]
+            m_bytes, m_mime = await download_meta_media(media_id)
+            if m_bytes:
+                sha_hash = hashlib.sha256(m_bytes).hexdigest()
+                update_onboarding_state(sender_phone, "materiel_photo_hash", sha_hash)
+                update_onboarding_state(sender_phone, "materiel_photo_validee", True)
+                if sp:
+                    try:
+                        sp.storage.from_("preuves").upload(
+                            file=m_bytes,
+                            path=f"{clean_phone}/materiel_depart_{media_id}.jpg",
+                            file_options={"content-type": m_mime or "image/jpeg", "upsert": "true"}
+                        )
+                    except Exception:
+                        pass
+                preuve_photo = f"\nPhoto scellée dans votre dossier (SHA-256 : {sha_hash[:10]}...)."
+                if mat_val <= 0:
+                    return (
+                        "Photo de votre matériel bien reçue et scellée !" + preuve_photo + "\n\n"
+                        "Quelle est la valeur d'achat totale estimée de ce matériel en FCFA ? (Ex : *600 000*)"
+                    )
+
+        est_aucun_immo = (
+            u_low == "immo_aucun"
+            or (any(m in u_low for m in ["aucun", "zero", "zéro", "non", "rien", "amul", "dara", "plus tard", "0"]) and mat_val == 0)
+        )
+        if est_aucun_immo:
+            mat_val = 0
+            update_onboarding_state(sender_phone, "immobilisations_fcfa", 0)
+            update_onboarding_state(sender_phone, "amortissement_annuel_fcfa", 0)
+            synchroniser_bilan_structurel_depart(clean_phone, "MATERIEL", 0, "Aucun équipement")
+        elif mat_val > 0:
+            mat_val = int(round(mat_val))
+            dotation_annuelle = int(round(mat_val * 0.20))
+            update_onboarding_state(sender_phone, "immobilisations_fcfa", mat_val)
+            update_onboarding_state(sender_phone, "amortissement_annuel_fcfa", dotation_annuelle)
+            synchroniser_bilan_structurel_depart(
+                clean_phone,
+                "MATERIEL",
+                mat_val,
+                f"Immobilisations (Amortissement : {_fmt_fcfa(dotation_annuelle)} F/an)"
+            )
+        else:
+            asyncio.create_task(send_whatsapp_interactive_buttons(
+                clean_phone,
+                "Indiquez la valeur estimée de vos équipements en FCFA (ex : *600 000*), envoyez une photo, ou appuyez sur *Aucun matériel*.",
+                [{"id": "immo_aucun", "title": "Aucun matériel"}]
+            ))
+            return ""
+
+        update_onboarding_state(sender_phone, "etape", "PHASE_5_INVENTAIRE_STOCK")
+        immo_aff = f"{_fmt_fcfa(mat_val)} FCFA"
+        msg_stock = (
+            f"Immobilisations scellées à *{immo_aff}* (Compte 241/244"
+            + (f", amortissement : {_fmt_fcfa(int(round(mat_val * 0.20)))} F/an" if mat_val > 0 else "")
+            + ")." + preuve_photo + "\n\n"
+            "*Stock de Marchandises au Magasin (Compte 311/321) :*\n"
+            "Quelle est la valeur totale de votre stock actuel évaluée au *coût d'achat grossiste* "
+            "(le prix payé chez vos fournisseurs, pas le prix de vente) ?\n\n"
+            "Donnez votre estimation en FCFA (ex : *« 450 000 FCFA »*), ou appuyez sur *Zéro / Service*."
+        )
+        asyncio.create_task(send_whatsapp_interactive_buttons(
+            clean_phone,
+            msg_stock,
+            [{"id": "stock_aucun", "title": "Zéro / Service"}]
+        ))
+        return ""
+
+    # =========================================================================
+    # ÉTAPE 4.QUATER : STOCK AU COÛT GROSSISTE (COMPTE 311/321 PUMP)
+    # =========================================================================
+    if etape in ["PHASE_5_INVENTAIRE_STOCK", "PHASE_3_STOCK"]:
+        u_txt = (user_text or "").strip()
+        u_low = u_txt.lower()
+        stk_val = parse_montant_fcfa(u_txt)
+        est_aucun_stk = (
+            u_low in ["stock_aucun", "zéro / service", "zero / service"]
+            or (any(m in u_low for m in ["aucun", "zero", "zéro", "non", "rien", "service", "prestation", "amul", "dara", "plus tard", "0"]) and stk_val == 0)
+        )
+        if est_aucun_stk:
+            stk_val = 0
+        elif stk_val <= 0:
+            asyncio.create_task(send_whatsapp_interactive_buttons(
+                clean_phone,
+                "Indiquez la valeur de votre stock au prix d'achat grossiste en FCFA (ex : *450 000*), ou appuyez sur *Zéro / Service*.",
+                [{"id": "stock_aucun", "title": "Zéro / Service"}]
+            ))
+            return ""
+
+        stk_val = int(round(stk_val))
+        update_onboarding_state(sender_phone, "valeur_stock_fcfa", stk_val)
+        synchroniser_bilan_structurel_depart(clean_phone, "STOCK", stk_val, "Stock marchandises au coût grossiste")
         update_onboarding_state(sender_phone, "etape", "PHASE_5_CHOIX_SMARTPHONE")
+
         buttons_phone = [
             {"id": "phone_android", "title": "Android"},
             {"id": "phone_iphone", "title": "iPhone"}
         ]
-        msg_fin_succes = (
-            f"{reponse_bienveillante}\n\n"
-            "*Reconstitution de votre passé financier terminée avec succès !*\n\n"
-            f"*{pct}%* de vos opérations passées ont été classées et scellées dans votre Journal officiel SYSCOHADA.\n"
-            f"Votre trésorerie de départ est calée à *{_fmt_fcfa(solde)} FCFA*.\n\n"
+        msg_phone = (
+            f"Stock de marchandises scellé à *{_fmt_fcfa(stk_val)} FCFA* (Compte 311/321 au coût grossiste).\n\n"
             "*Quel type de téléphone utilisez-vous pour votre activité ?*"
         )
-        asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_fin_succes, buttons_phone))
+        asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_phone, buttons_phone))
         return ""
 
     # =========================================================================
