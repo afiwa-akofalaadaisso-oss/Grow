@@ -406,27 +406,90 @@ def format_grow_message(body_text: str) -> str:
     return clean_body.strip()
 
 
-def get_tresorerie_stats(sp, entreprise_id: str):
-    """Calcule la tresorerie reelle ventilee par operateur (Wave, Orange Money, Especes) et le total."""
+def get_tresorerie_stats_detail(sp, entreprise_id: str) -> dict:
+    """
+    Calcule la situation de trésorerie exacte en direct ventilée sur les 5 canaux :
+    Wave (perso), Orange Money / Max it (perso), Wave Business, Orange Business, Espèces,
+    ainsi que les vraies Recettes (7xx), Dépenses pro (6xx) et Total Trésorerie.
+    """
+    empty = {
+        "wave": 0,
+        "orange": 0,
+        "wave_business": 0,
+        "orange_business": 0,
+        "especes": 0,
+        "recettes": 0,
+        "depenses": 0,
+        "total_tresorerie": 0
+    }
     if not sp or not entreprise_id:
-        return 0, 0, 0, 0
+        return empty
     txs = sp.table("transactions").select("*").eq("entreprise_id", entreprise_id).execute().data or []
     wave = 0
-    om = 0
+    orange = 0
+    wave_business = 0
+    orange_business = 0
     especes = 0
+    recettes = 0
+    depenses = 0
+
     for t in txs:
         src = (t.get("source_paiement") or "WAVE").upper()
-        montant = int(t.get("montant_fcfa") or 0)
-        flux = t.get("type_flux")
+        montant = int(round(float(t.get("montant_fcfa") or 0)))
+        flux = (t.get("type_flux") or "ENTREE").upper()
+        cpt = str(t.get("compte_syscohada") or "").strip()
+        raw_lib = str(t.get("libelle") or "").lower()
+        est_pro = t.get("est_professionnel", True)
+        if isinstance(est_pro, int):
+            est_pro = bool(est_pro)
+
         delta = montant if flux == "ENTREE" else -montant
-        if "ORANGE" in src or "OM" in src:
-            om += delta
-        elif "ESPEC" in src or "CAISSE" in src:
+
+        # Ventilation exacte sur les 5 canaux
+        if "WAVE_BUSINESS" in src or "WAVE BUSINESS" in src:
+            wave_business += delta
+        elif "ORANGE_BUSINESS" in src or "ORANGE BUSINESS" in src or "OM_BUSINESS" in src:
+            orange_business += delta
+        elif "ORANGE" in src or "OM" in src or "MAXIT" in src or "MAX_IT" in src or "MAX IT" in src:
+            orange += delta
+        elif "ESPEC" in src or "CAISSE" in src or "CASH" in src:
             especes += delta
         else:
             wave += delta
-    total = wave + om + especes
-    return wave, om, especes, total
+
+        # Vraies Recettes (7xx) et Dépenses pro (6xx) : strictement hors solde initial (521/571), virements internes (585) et perso (104)
+        is_virement = cpt.startswith("585") or "sweep" in raw_lib or "balayage" in raw_lib or "virement" in raw_lib
+        is_solde_init = cpt.startswith("521") or cpt.startswith("571") or "solde initial" in raw_lib
+        is_perso = cpt.startswith("104") or cpt.startswith("108") or (est_pro is False)
+
+        if not is_virement and not is_solde_init and not is_perso:
+            if flux == "ENTREE" or cpt.startswith("7"):
+                recettes += montant
+            elif flux == "SORTIE":
+                depenses += montant
+
+    total_treso = wave + orange + wave_business + orange_business + especes
+    return {
+        "wave": wave,
+        "orange": orange,
+        "wave_business": wave_business,
+        "orange_business": orange_business,
+        "especes": especes,
+        "recettes": recettes,
+        "depenses": depenses,
+        "total_tresorerie": total_treso
+    }
+
+
+def get_tresorerie_stats(sp, entreprise_id: str):
+    """Calcule la tresorerie reelle ventilee par operateur (Wave, Orange Money, Especes) et le total."""
+    d = get_tresorerie_stats_detail(sp, entreprise_id)
+    return (
+        d["wave"] + d["wave_business"],
+        d["orange"] + d["orange_business"],
+        d["especes"],
+        d["total_tresorerie"]
+    )
 
 
 
@@ -9357,18 +9420,18 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                 marge = total_in - total_out
                 manquants = [t for t in txs if t.get("statut_validation") == "EN_ATTENTE_JUSTIFICATIF"]
 
-                wave, om, especes, total_dispo = get_tresorerie_stats(sp, entreprise_id)
+                td = get_tresorerie_stats_detail(sp, entreprise_id)
+                def _fmt_f(v): return f"{int(round(v)):,.0f}".replace(",", " ")
                 synth_msg = (
-                    f"Arrêté de trésorerie journalier ({today_str}) :\n\n"
-                    f"Disponibilités liquides à cet instant :\n"
-                    f"• Trésorerie actuelle dans Wave : {wave:,.0f} FCFA\n"
-                    f"• Trésorerie actuelle dans Orange Money : {om:,.0f} FCFA\n"
-                    f"• Trésorerie actuelle en Espèces : {especes:,.0f} FCFA\n"
-                    f"• Total des liquidités disponibles : {total_dispo:,.0f} FCFA\n\n"
-                    f"Flux d'exploitation de la journée :\n"
-                    f"• Total des encaissements d'exploitation : {total_in:,.0f} FCFA\n"
-                    f"• Total des décaissements et charges : {total_out:,.0f} FCFA\n"
-                    f"• Résultat net d'exploitation estimé : {marge:,.0f} FCFA\n\n"
+                    f"Situation trésorerie en direct ({today_str}) :\n\n"
+                    f"• Wave = {_fmt_f(td['wave'])} FCFA\n"
+                    f"• Orange Money (Max it) = {_fmt_f(td['orange'])} FCFA\n"
+                    f"• Wave Business = {_fmt_f(td['wave_business'])} FCFA\n"
+                    f"• Orange Business = {_fmt_f(td['orange_business'])} FCFA\n"
+                    f"• Espèces = {_fmt_f(td['especes'])} FCFA\n"
+                    f"• Recettes = {_fmt_f(td['recettes'])} FCFA\n"
+                    f"• Dépenses = {_fmt_f(td['depenses'])} FCFA\n"
+                    f"• Total Trésorerie = {_fmt_f(td['total_tresorerie'])} FCFA\n\n"
                     f"Contrôle des pièces probantes :\n"
                 )
                 if manquants:
@@ -9955,11 +10018,17 @@ async def flash_summary_3h_check():
             if not txs_du_jour:
                 continue
 
-            treso_stats = get_tresorerie_stats(sp, ent_id)
+            treso_detail = get_tresorerie_stats_detail(sp, ent_id)
+            treso_stats = (
+                treso_detail["wave"] + treso_detail["wave_business"],
+                treso_detail["orange"] + treso_detail["orange_business"],
+                treso_detail["especes"],
+                treso_detail["total_tresorerie"]
+            )
             base_url = get_public_base_url()
             dash_url = f"{base_url}/dashboard?phone={phone}" if phone else ""
 
-            msg = generer_point_flash_journee(nom, txs_du_jour, treso_stats, now_hm, dashboard_url=dash_url)
+            msg = generer_point_flash_journee(nom, txs_du_jour, treso_stats, now_hm, dashboard_url=dash_url, treso_detail=treso_detail)
             # Envoi Texte + Note Vocale
             await send_whatsapp_text_and_audio(phone, msg, langue=lang)
             print(f"Point Flash {now_hm} (Texte + Vocal Dakar) envoyé à {nom} ({phone})")

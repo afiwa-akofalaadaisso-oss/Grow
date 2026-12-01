@@ -256,21 +256,39 @@ def generer_message_rituel_soir(nom_entreprise: str, txs_du_jour: list, treso_st
     return msg
 
 
-def generer_point_flash_journee(nom_entreprise: str, txs_du_jour: list, treso_stats: tuple, heure_actuelle: str, dashboard_url: str = "") -> str:
+def generer_point_flash_journee(nom_entreprise: str, txs_du_jour: list, treso_stats: tuple, heure_actuelle: str, dashboard_url: str = "", treso_detail: dict = None) -> str:
     """
     Génère un point flash toutes les 3 heures (09h, 12h, 15h, 18h, 21h).
-    Bref résumé en direct des flux du jour captés en arrière-plan (Wave, OM, Espèces).
+    Affiche la situation trésorerie en direct détaillée sur les 5 canaux :
+    Wave, Orange Money (Max it), Wave Business, Orange Business, Espèces, Recettes, Dépenses, Total Trésorerie.
     100% Local - 0 Crédit API.
     """
-    wave, om, especes, total_dispo = treso_stats
-    tx_in = [t for t in txs_du_jour if t.get("type_flux") == "ENTREE"]
-    total_in = sum(int(t.get("montant_fcfa") or 0) for t in tx_in)
-    total_out = sum(int(t.get("montant_fcfa") or 0) for t in txs_du_jour if t.get("type_flux") == "SORTIE")
+    def _fmt_fcfa(v) -> str:
+        return f"{int(round(float(v or 0))):,.0f}".replace(",", " ")
 
-    # Détail des encaissements Wave captés silencieusement
-    tx_wave = [t for t in tx_in if (t.get("source_paiement") or "").upper() == "WAVE"]
-    total_wave_in = sum(int(t.get("montant_fcfa") or 0) for t in tx_wave)
-    wave_info_line = f"• Encaissements Wave captés en arrière-plan : {len(tx_wave)} opération(s) ({total_wave_in:,.0f} FCFA)\n" if tx_wave else ""
+    if treso_detail and isinstance(treso_detail, dict):
+        wave_p = treso_detail.get("wave", 0)
+        orange_p = treso_detail.get("orange", 0)
+        wave_b = treso_detail.get("wave_business", 0)
+        orange_b = treso_detail.get("orange_business", 0)
+        especes = treso_detail.get("especes", 0)
+        recettes = treso_detail.get("recettes", 0)
+        depenses = treso_detail.get("depenses", 0)
+        total_dispo = treso_detail.get("total_tresorerie", wave_p + orange_p + wave_b + orange_b + especes)
+    else:
+        wave_p, orange_p, especes, total_dispo = treso_stats
+        wave_b = 0
+        orange_b = 0
+        recettes = sum(
+            int(t.get("montant_fcfa") or 0) for t in txs_du_jour
+            if t.get("type_flux") == "ENTREE"
+            and not str(t.get("compte_syscohada") or "").startswith(("521", "571", "585", "104"))
+        )
+        depenses = sum(
+            int(t.get("montant_fcfa") or 0) for t in txs_du_jour
+            if t.get("type_flux") == "SORTIE"
+            and not str(t.get("compte_syscohada") or "").startswith(("585", "104"))
+        )
 
     dash_line = f"\n\nConsultez votre journal financier en direct :\n{dashboard_url}" if dashboard_url else ""
 
@@ -322,9 +340,14 @@ def generer_point_flash_journee(nom_entreprise: str, txs_du_jour: list, treso_st
     return (
         f"POINT FLASH DE {heure_actuelle} - {nom_entreprise.upper()}\n\n"
         f"Situation trésorerie en direct :\n"
-        f"{wave_info_line}"
-        f"• Recettes : {total_in:,.0f} FCFA ({len(tx_in)} op.) | Dépenses : {total_out:,.0f} FCFA\n"
-        f"• Disponible : {total_dispo:,.0f} FCFA (Wave : {wave:,.0f} | Espèces : {especes:,.0f}" + (f" | OM : {om:,.0f}" if om > 0 else "") + ")\n"
+        f"• Wave = {_fmt_fcfa(wave_p)} FCFA\n"
+        f"• Orange Money (Max it) = {_fmt_fcfa(orange_p)} FCFA\n"
+        f"• Wave Business = {_fmt_fcfa(wave_b)} FCFA\n"
+        f"• Orange Business = {_fmt_fcfa(orange_b)} FCFA\n"
+        f"• Espèces = {_fmt_fcfa(especes)} FCFA\n"
+        f"• Recettes = {_fmt_fcfa(recettes)} FCFA\n"
+        f"• Dépenses = {_fmt_fcfa(depenses)} FCFA\n"
+        f"• Total Trésorerie = {_fmt_fcfa(total_dispo)} FCFA\n"
         f"• Statut : Conforme SYSCOHADA{berger_nouvelles_bilan}{dash_line}"
     )
 
