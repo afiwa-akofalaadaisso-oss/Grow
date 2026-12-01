@@ -230,21 +230,58 @@ DEFAULT_WABA_ID = "1626510701857010"
 ONBOARDING_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "onboarding_states.json")
 
 
-def trouver_cabinet_partenaire(nom_cherche: str) -> Optional[Dict[str, Any]]:
-    """Recherche un cabinet comptable partenaire certifié dans la base scellée Growth."""
-    if not nom_cherche:
-        return None
-    clean = nom_cherche.lower().strip()
+def lister_cabinets_partenaires() -> list[Dict[str, Any]]:
+    """Retourne la liste consolidée et dédupliquée des cabinets partenaires inscrits (SQLite + comptables_registry.json)."""
+    cabinets_by_id: Dict[str, Dict[str, Any]] = {}
+    # 1. SQLite comptables_growth
     try:
         from chat_grow.database import get_sqlite_conn
         conn = get_sqlite_conn()
         cur = conn.cursor()
         cur.execute("SELECT id, nom_complet, nom_cabinet, numero_ordre, email FROM comptables_growth")
-        rows = cur.fetchall()
+        for r in cur.fetchall():
+            d = dict(r)
+            cid = d.get("id") or d.get("email")
+            if cid and d.get("nom_cabinet"):
+                cabinets_by_id[cid] = d
         conn.close()
+    except Exception as e_sq:
+        print(f"Info liste cabinets SQLite: {e_sq}")
+
+    # 2. Registre disque comptables_registry.json
+    try:
+        reg_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "comptables_registry.json")
+        if os.path.exists(reg_path):
+            with open(reg_path, "r", encoding="utf-8") as f:
+                reg = json.load(f)
+            for _, info in (reg or {}).items():
+                if not isinstance(info, dict):
+                    continue
+                cid = info.get("id") or info.get("email")
+                if cid and info.get("nom_cabinet"):
+                    cabinets_by_id.setdefault(cid, {
+                        "id": cid,
+                        "nom_complet": info.get("nom_complet") or "",
+                        "nom_cabinet": info.get("nom_cabinet") or "",
+                        "numero_ordre": info.get("numero_ordre") or "ONECCA",
+                        "email": info.get("email") or ""
+                    })
+    except Exception as e_reg:
+        print(f"Info liste cabinets JSON: {e_reg}")
+
+    return list(cabinets_by_id.values())
+
+
+def trouver_cabinet_partenaire(nom_cherche: str) -> Optional[Dict[str, Any]]:
+    """Recherche un cabinet comptable partenaire certifié dans SQLite + comptables_registry.json."""
+    if not nom_cherche:
+        return None
+    clean = nom_cherche.lower().strip()
+    try:
+        rows = lister_cabinets_partenaires()
         for r in rows:
-            cab_nom = (r["nom_cabinet"] or "").lower()
-            expert_nom = (r["nom_complet"] or "").lower()
+            cab_nom = (r.get("nom_cabinet") or "").lower()
+            expert_nom = (r.get("nom_complet") or "").lower()
             if clean in cab_nom or cab_nom in clean or clean in expert_nom:
                 return dict(r)
             mots_cherche = [w for w in clean.replace("cabinet", "").split() if len(w) > 3]
@@ -5239,56 +5276,37 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             msg_confirm += "Vous pouvez m'envoyer dès maintenant votre première vente, dépense ou note vocale !"
             return msg_confirm
 
-    # 0.85 SYNCHRONISATION INSTANTANÉE SI CRÉÉE DEPUIS LE PORTAIL DU CABINET COMPTABLE
-    if not onboarding.get("rattache_cabinet"):
+    # 0.85 SYNCHRONISATION DOUCE SI PRÉ-CRÉÉE PAR UN CABINET SUR LE PORTAIL WEB
+    # IMPORTANT : Même si la PME a un NINEA et un cabinet comptable, on ne saute JAMAIS
+    # l'Étape 4 (Trésorerie / Relevés), ni l'Étape 5 (Smartphone / MacroDroid), ni la clôture (7j gratuits + Rappel Internet + Menu).
+    if etape == "DEBUT" and not onboarding.get("rattache_cabinet"):
         try:
             from chat_grow.database import get_sqlite_conn
             c_tmp = get_sqlite_conn()
             cur_tmp = c_tmp.cursor()
-            cur_tmp.execute("SELECT nom_entreprise, ninea, secteur_activite, cabinet_id, cabinet_nom FROM entreprises WHERE telephone_whatsapp = ? OR telephone_whatsapp = ? LIMIT 1", (clean_p, f"+{clean_p}"))
+            cur_tmp.execute(
+                "SELECT nom_entreprise, ninea, secteur_activite, cabinet_id, cabinet_nom FROM entreprises WHERE telephone_whatsapp = ? OR telephone_whatsapp = ? LIMIT 1",
+                (clean_p, f"+{clean_p}")
+            )
             row_ent = cur_tmp.fetchone()
             c_tmp.close()
             if row_ent and row_ent["cabinet_nom"]:
                 update_onboarding_state(sender_phone, "rattache_cabinet", True)
                 update_onboarding_state(sender_phone, "cabinet_nom", row_ent["cabinet_nom"])
                 update_onboarding_state(sender_phone, "cabinet_id", row_ent["cabinet_id"] or "")
-                update_onboarding_state(sender_phone, "nom_entreprise", row_ent["nom_entreprise"])
+                if row_ent["nom_entreprise"]:
+                    update_onboarding_state(sender_phone, "nom_entreprise", row_ent["nom_entreprise"])
                 if row_ent["ninea"]:
                     update_onboarding_state(sender_phone, "ninea", row_ent["ninea"])
                 if row_ent["secteur_activite"]:
                     update_onboarding_state(sender_phone, "secteur_activite", row_ent["secteur_activite"])
-                update_onboarding_state(sender_phone, "statut", "COMPLET")
-                update_onboarding_state(sender_phone, "etape", "TERMINE")
-                update_onboarding_state(sender_phone, "abonnement_valide", True)
                 onboarding = get_onboarding_state(sender_phone)
-                etape = "TERMINE"
-                statut = "COMPLET"
-                is_abonne = True
         except Exception as e_sync:
             print(f"Sync cabinet PME SQLite -> Onboarding: {e_sync}")
 
-    # 0.9 ACCUEIL VIP POUR PME ENREGISTRÉE DIRECTEMENT PAR LE CABINET COMPTABLE
-    if onboarding.get("rattache_cabinet") and not premier_contact:
-        update_onboarding_state(sender_phone, "premier_contact_effectue", True)
-        update_onboarding_state(sender_phone, "statut", "COMPLET")
-        update_onboarding_state(sender_phone, "etape", "TERMINE")
-        nom_ent = onboarding.get("nom_entreprise") or "votre entreprise"
-        cab = onboarding.get("cabinet_nom") or "Cabinet Adaisso & Partenaires"
-        ninea = onboarding.get("ninea") or "Certifié"
-        return (
-            f"👋 *Bienvenue sur Growth !*\n\n"
-            f"Votre dossier pour *{nom_ent}* a été configuré et validé par votre expert-comptable (*{cab}*).\n"
-            f"• NINEA : `{ninea}`\n"
-            f"• Régime : SYSCOHADA SMT\n"
-            f"• Supervision : 100% Automatique & Directe\n\n"
-            "Je suis votre copilote comptable 24h/24. Vos écritures et pièces justificatives sont directement transmises à votre cabinet.\n\n"
-            "Vous pouvez m'écrire par message ou m'envoyer directement des notes vocales en wolof ou en français à tout moment !\n\n"
-            "Vous pouvez dès à présent me dicter ou m'écrire votre première vente, votre première dépense, ou taper *« Menu »* pour explorer vos options !"
-        )
-
-    # 1. PARCOURS D'ONBOARDING ET RECONSTITUTION INITIALE (ÉTAPES 1 À 6)
-    # Les Étapes 1 à 5 (configuration Wave, NINEA, reconstitution du passé, inventaire caisse espèces)
-    # constituent le Pack d'Accueil Gratuit et sont traitées par process_onboarding_step.
+    # 1. PARCOURS D'ONBOARDING ET RECONSTITUTION INITIALE (TOUTES LES ÉTAPES 1 À 5 SANS JAMAIS EN SAUTER)
+    # Que le client ait ou non un NINEA / un cabinet comptable, il suit les mêmes étapes indispensables :
+    # Nom -> NINEA -> Cabinet -> Étape 4 (Trésorerie/Relevés) -> Étape 5 (Smartphone/MacroDroid) -> Clôture & Menu Principal.
     if etape != "TERMINE" and statut not in ["COMPLET"]:
         return await process_onboarding_step(sender_phone, user_text, media_tuple, onboarding, contact_name)
 
@@ -7415,35 +7433,95 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_cab_ok, buttons_etape_4))
             return ""
         else:
-            # Cabinet non répertorié : proposition claire
-            update_onboarding_state(sender_phone, "cabinet_saisi_non_partenaire", (user_text or "").strip())
+            # Cabinet non inscrit sur le site web en ligne : ne rien imposer en dur, proposer de rester autonome + inviter son cabinet OU choisir parmi les partenaires inscrits
+            cab_saisi = (user_text or "").strip()
+            update_onboarding_state(sender_phone, "cabinet_saisi_non_partenaire", cab_saisi)
             update_onboarding_state(sender_phone, "etape", "PHASE_3_CHOIX_PROPOSITION_CABINET")
-            buttons_prop = [
-                {"id": "prop_cab_partenaire", "title": "🤝 Oui, partenaire"},
-                {"id": "prop_cab_autonome", "title": "👤 Gestion autonome"}
-            ]
-            msg_prop = (
-                f"🔍 Le cabinet « *{user_text}* » ne fait pas encore partie du réseau de nos cabinets partenaires certifiés Growth.\n\n"
-                "Pour bénéficier d'un visa officiel immédiat pour vos dossiers de crédit bancaire, souhaitez-vous être rattaché(e) à l'un de nos cabinets partenaires certifiés ONECCA (ex: *Cabinet Adaisso & Partenaires*) ?\n\n"
-                "👉 *Choisissez votre option :*"
-            )
+
+            lien_inscription_cab = f"{base_url}/auth/comptable"
+            partenaires_reels = lister_cabinets_partenaires()
+
+            if partenaires_reels:
+                buttons_prop = [
+                    {"id": "prop_cab_autonome", "title": "Continuer autonome"},
+                    {"id": "prop_cab_liste", "title": "Voir nos partenaires"}
+                ]
+                msg_prop = (
+                    f"Le cabinet *« {cab_saisi} »* n'est pas encore inscrit sur notre site en ligne Growth.\n\n"
+                    "Pas de souci ! Vous avez 2 possibilités :\n"
+                    "1. *Continuer en Gestion Autonome* : vous gardez votre cabinet actuel hors plateforme (vous pourrez télécharger vos journaux/bilans PDF & Excel et les lui envoyer à tout moment). Votre cabinet peut aussi s'inscrire en ligne ici pour se relier à vous :\n"
+                    f"{lien_inscription_cab}\n\n"
+                    "2. *Voir nos cabinets partenaires* déjà inscrits sur Growth si vous souhaitez choisir l'un d'eux.\n\n"
+                    "*Que préférez-vous ?*"
+                )
+            else:
+                buttons_prop = [
+                    {"id": "prop_cab_autonome", "title": "Continuer autonome"}
+                ]
+                msg_prop = (
+                    f"Le cabinet *« {cab_saisi} »* n'est pas encore inscrit sur notre site en ligne Growth.\n\n"
+                    "Vous pouvez continuer en *Gestion Autonome* dès maintenant : vos comptes restent 100% confidentiels et vous pourrez exporter vos journaux/bilans PDF & Excel pour votre cabinet à tout moment.\n\n"
+                    f"Si votre cabinet souhaite rejoindre Growth en ligne : {lien_inscription_cab}"
+                )
+
             asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_prop, buttons_prop))
             return ""
 
     # =========================================================================
-    # ÉTAPE 3.BIS : CHOIX APRÈS PROPOSITION CABINET
+    # ÉTAPE 3.BIS : CHOIX APRÈS CABINET NON INSCRIT EN LIGNE
     # =========================================================================
     if etape == "PHASE_3_CHOIX_PROPOSITION_CABINET":
         u_clean = (user_text or "").strip().lower()
         nom_commercial = onboarding.get("nom_entreprise") or f"Entreprise {clean_phone[-4:]}"
-        buttons_etape_4 = [{"id": "btn_etape_4", "title": "Passer à l'Étape 4 🚀"}]
+        buttons_etape_4 = [{"id": "btn_etape_4", "title": "Passer à l'Étape 4"}]
 
-        if any(k in u_clean for k in ["prop_cab_partenaire", "oui", "1", "partenaire", "adaisso"]):
-            nom_cab = "Cabinet Adaisso & Partenaires"
-            cab_id = "cbt_ca859b52ffb9"
+        # Option A : Demande à voir la liste réelle des cabinets partenaires inscrits en ligne
+        if any(k in u_clean for k in ["prop_cab_liste", "voir nos partenaires", "partenaires", "liste"]):
+            partenaires_reels = lister_cabinets_partenaires()
+            if partenaires_reels:
+                from chat_grow.whatsapp_features import send_whatsapp_interactive_list
+                rows_cab = []
+                for p_cab in partenaires_reels[:9]:
+                    rows_cab.append({
+                        "id": f"select_cab_{p_cab.get('id')}",
+                        "title": str(p_cab.get("nom_cabinet") or "Cabinet")[:24],
+                        "description": f"Ordre : {p_cab.get('numero_ordre') or 'ONECCA'}"[:72]
+                    })
+                rows_cab.append({
+                    "id": "prop_cab_autonome",
+                    "title": "Rester en autonome",
+                    "description": "Piloter mon entreprise en toute indépendance"
+                })
+                sections_cab = [{"title": "CABINETS INSCRITS", "rows": rows_cab}]
+                asyncio.create_task(send_whatsapp_interactive_list(
+                    clean_phone,
+                    "CABINETS PARTENAIRES",
+                    "Voici les cabinets comptables officiellement inscrits sur Growth. Choisissez celui que vous souhaitez ou restez en Gestion Autonome :",
+                    "Choisir un cabinet",
+                    sections_cab,
+                    "Growth • Réseau Partenaires"
+                ))
+                return ""
+
+        # Option B : Sélection explicite d'un cabinet partenaire de la liste (ou par son nom)
+        cab_choisi = None
+        if u_clean.startswith("select_cab_"):
+            target_cid = (user_text or "").strip().replace("select_cab_", "")
+            for p_cab in lister_cabinets_partenaires():
+                if str(p_cab.get("id")) == target_cid:
+                    cab_choisi = p_cab
+                    break
+        elif not any(k in u_clean for k in ["prop_cab_autonome", "autonome", "non", "continuer", "rester"]):
+            cab_choisi = trouver_cabinet_partenaire(u_clean)
+
+        if cab_choisi:
+            nom_cab = cab_choisi["nom_cabinet"]
+            cab_id = cab_choisi["id"]
+            num_ordre = cab_choisi.get("numero_ordre") or "ONECCA"
             update_onboarding_state(sender_phone, "rattache_cabinet", True)
             update_onboarding_state(sender_phone, "cabinet_nom", nom_cab)
             update_onboarding_state(sender_phone, "cabinet_id", cab_id)
+            update_onboarding_state(sender_phone, "gestion_autonome", False)
             update_onboarding_state(sender_phone, "etape", "PHASE_3_ATTENTE_CONTINUER_ETAPE_4")
             save_or_update_entreprise_resilient({
                 "telephone_whatsapp": clean_phone,
@@ -7452,33 +7530,34 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 "cabinet_nom": nom_cab
             })
             msg_conf = (
-                f"🤝 *Partenariat Confirmé !*\n\n"
-                f"Votre entreprise *{nom_commercial}* est désormais affiliée au *{nom_cab}* (Ordre ONECCA).\n\n"
-                "👉 *Est-ce qu'on continue vers la suite de votre configuration ?*"
+                f"*Partenariat Confirmé !*\n\n"
+                f"Votre entreprise *{nom_commercial}* est désormais rattachée au *{nom_cab}* (Ordre : `{num_ordre}`).\n\n"
+                "*Est-ce qu'on continue vers la suite de votre configuration ?*"
             )
             asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_conf, buttons_etape_4))
             return ""
-        else:
-            update_onboarding_state(sender_phone, "rattache_cabinet", False)
-            update_onboarding_state(sender_phone, "gestion_autonome", True)
-            update_onboarding_state(sender_phone, "cabinet_id", None)
-            update_onboarding_state(sender_phone, "cabinet_nom", None)
-            update_onboarding_state(sender_phone, "etape", "PHASE_3_ATTENTE_CONTINUER_ETAPE_4")
-            save_or_update_entreprise_resilient({
-                "telephone_whatsapp": clean_phone,
-                "nom_entreprise": nom_commercial,
-                "cabinet_id": None,
-                "cabinet_nom": None
-            })
-            msg_autonome = (
-                "🛡️ *Option Gestion Autonome Validée !*\n\n"
-                f"C'est parfaitement noté : vous pilotez *{nom_commercial}* en toute indépendance et confidentialité avec votre copilote IA Growth.\n\n"
-                "🔒 **Confidentialité & Propriété absolue :**\n"
-                "Tant que votre entreprise n'est pas rattachée à un cabinet, **vous seule avez le droit de voir votre journal et vos comptes**.\n\n"
-                "👉 *Est-ce qu'on continue vers la suite de votre configuration ?*"
-            )
-            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_autonome, buttons_etape_4))
-            return ""
+
+        # Option C : Gestion Autonome (garantit confidentialité totale et passage vers Étape 4)
+        update_onboarding_state(sender_phone, "rattache_cabinet", False)
+        update_onboarding_state(sender_phone, "gestion_autonome", True)
+        update_onboarding_state(sender_phone, "cabinet_id", None)
+        update_onboarding_state(sender_phone, "cabinet_nom", None)
+        update_onboarding_state(sender_phone, "etape", "PHASE_3_ATTENTE_CONTINUER_ETAPE_4")
+        save_or_update_entreprise_resilient({
+            "telephone_whatsapp": clean_phone,
+            "nom_entreprise": nom_commercial,
+            "cabinet_id": None,
+            "cabinet_nom": None
+        })
+        msg_autonome = (
+            "*Option Gestion Autonome Validée !*\n\n"
+            f"C'est parfaitement noté : vous pilotez *{nom_commercial}* en toute indépendance et confidentialité avec votre copilote IA Growth.\n\n"
+            "*Confidentialité & Propriété absolue :*\n"
+            "Tant que votre entreprise n'est pas rattachée à un cabinet, *vous seule avez le droit de voir votre journal et vos comptes*. Vous pourrez exporter vos bilans PDF/Excel pour votre comptable quand vous le souhaitez.\n\n"
+            "*Est-ce qu'on continue vers la suite de votre configuration ?*"
+        )
+        asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_autonome, buttons_etape_4))
+        return ""
 
     # =========================================================================
     # ÉTAPE 3.TER : TRANSITION SÉPARÉE VERS L'ÉTAPE 4
