@@ -3016,6 +3016,7 @@ async def api_comptable_pmes(request: Request):
         raw_txs = get_transactions_resilient(pme_id) or []
         ca = 0.0
         dep = 0.0
+        treso_flux_net = 0.0
         ecritures_fmt = []
 
         for idx_t, tx in enumerate(raw_txs):
@@ -3024,12 +3025,17 @@ async def api_comptable_pmes(request: Request):
             cpt = str(tx.get("compte_syscohada") or "701100").strip()
             raw_lib = str(tx.get("libelle") or "").lower()
             is_virement = cpt.startswith("585") or "sweep" in raw_lib or "balayage" in raw_lib
+            is_solde_init = cpt.startswith("521") or cpt.startswith("571") or "solde initial" in raw_lib
             est_pro = tx.get("est_professionnel", True)
             if isinstance(est_pro, int):
                 est_pro = bool(est_pro)
 
-            if not is_virement and est_pro and not cpt.startswith("104"):
-                if flux == "ENTREE" and (cpt.startswith("7") or not cpt.startswith("521")):
+            # Trésorerie réelle consolidée (Wave Business + Orange Business + Wave Perso + Max it)
+            treso_flux_net += mnt if flux == "ENTREE" else -mnt
+
+            # Recettes (7xx) et Dépenses pro (6xx) : strictement hors virements internes (585), soldes d'ouverture (521/571) et perso (104)
+            if not is_virement and not is_solde_init and est_pro and not cpt.startswith("104") and not cpt.startswith("108"):
+                if flux == "ENTREE" or cpt.startswith("7"):
                     ca += mnt
                 elif flux == "SORTIE":
                     dep += mnt
@@ -3054,7 +3060,7 @@ async def api_comptable_pmes(request: Request):
 
         ob_m = ent.get("_resolved_ob") or {}
         treso_init = float(ob_m.get("tresorerie_initiale") or 0)
-        treso_val = treso_init if (treso_init > 0 and ca == 0 and dep == 0) else max(0.0, ca - dep + treso_init)
+        treso_val = max(0.0, treso_flux_net) if len(raw_txs) > 0 else treso_init
         benefice = ca - dep
 
         pmes.append({
@@ -3639,6 +3645,7 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
     formatted_ecritures = []
     total_ventes = 0.0
     total_depenses = 0.0
+    treso_flux_net = 0.0
 
     for idx, tx in enumerate(raw_txs):
         cpt = str(tx.get("compte_syscohada") or "701").strip()
@@ -3659,10 +3666,40 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
 
         ref_seq = f"PC-2026-{idx+1:03d}"
         raw_lib = str(tx.get("libelle") or "").lower()
+        est_pro = tx.get("est_professionnel", True)
+        if isinstance(est_pro, int):
+            est_pro = bool(est_pro)
+
         is_virement_interne = cpt.startswith("585") or "sweep" in raw_lib or "balayage" in raw_lib or "virement" in raw_lib
-        is_vente = (cpt.startswith("7") or flux == "ENTREE") and not is_virement_interne
-        
-        if is_vente:
+        is_solde_initial = cpt.startswith("521") or cpt.startswith("571") or "solde initial" in raw_lib
+        is_perso = cpt.startswith("104") or cpt.startswith("108") or (est_pro is False)
+        is_vente = (cpt.startswith("7") or flux == "ENTREE") and not is_virement_interne and not is_solde_initial and not is_perso
+
+        # Trésorerie consolidée réelle : Wave Business + Orange Business + Wave Perso + Max it
+        treso_flux_net += montant if flux == "ENTREE" else -montant
+
+        if is_solde_initial:
+            # Trésorerie d'ouverture (521/571) : ne gonfle JAMAIS le Chiffre d'Affaires (701) ni les Dépenses (6xx)
+            debit = 0.0
+            credit = montant
+            cpt_full = cpt if len(cpt) >= 6 else (cpt + "100")
+            tiers_nom = "Trésorerie d'ouverture"
+            clean_lib = tx.get("libelle") or "Solde initial de départ - Trésorerie"
+        elif is_virement_interne:
+            # Mouvement interne neutre : ni vente ni charge
+            debit = montant
+            credit = 0.0
+            cpt_full = "585100"
+            tiers_nom = "Compte personnel exploitant"
+            clean_lib = "Rapatriement vers compte personnel (Virement interne Wave)"
+        elif is_perso:
+            # Prélèvement ou flux personnel (104) : hors chiffre d'affaires et hors charges pro
+            debit = montant if flux == "SORTIE" else 0.0
+            credit = montant if flux == "ENTREE" else 0.0
+            cpt_full = "104100"
+            tiers_nom = tx.get("tiers") or "Exploitant (Privé)"
+            clean_lib = tx.get("libelle") or "Opération personnelle (hors boutique)"
+        elif is_vente:
             total_ventes += montant
             debit = 0.0
             credit = montant
@@ -3671,13 +3708,6 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
             clean_lib = tx.get("libelle") or "Encaissement vente client (Wave Business)"
             if "merchant_payment" in clean_lib:
                 clean_lib = "Encaissement vente client (Wave Business)"
-        elif is_virement_interne:
-            # Mouvement interne neutre : ni vente ni charge
-            debit = montant
-            credit = 0.0
-            cpt_full = "585100"
-            tiers_nom = "Compte personnel exploitant"
-            clean_lib = "Rapatriement vers compte personnel (Virement interne Wave)"
         else:
             total_depenses += montant
             debit = montant
@@ -3726,14 +3756,20 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
         })
 
     solde_initial = float(matched_ent.get("solde_tresorerie") or 0.0)
+    if not solde_initial:
+        raw_ob_m = matched_ent.get("donnees_onboarding")
+        if isinstance(raw_ob_m, dict):
+            solde_initial = float(raw_ob_m.get("tresorerie_initiale") or 0.0)
     if not solde_initial and clean_phone:
         st_ob = get_onboarding_state(clean_phone) or {}
         solde_initial = float(st_ob.get("tresorerie_initiale") or 0.0)
 
-    if solde_initial > 0:
+    if len(raw_txs) > 0:
+        tresorerie_finale = max(0.0, treso_flux_net)
+    elif solde_initial > 0:
         tresorerie_finale = solde_initial
     else:
-        tresorerie_finale = total_ventes - total_depenses
+        tresorerie_finale = max(0.0, total_ventes - total_depenses)
 
     if solde_initial > 0 and len(formatted_ecritures) == 0:
         now_dakar = datetime.now(timezone.utc)
@@ -3742,17 +3778,15 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
             "ref": "PC-2026-001",
             "date": now_dakar.strftime("%d/%m/%Y"),
             "heure": now_dakar.strftime("%H:%M"),
-            "libelle": "Solde initial de départ - Trésorerie déclarée Wave / OM",
+            "libelle": "Solde initial de départ - Trésorerie déclarée Wave / Max it",
             "compte": "521100",
             "intitule": "Trésorerie & Établissements financiers",
             "debit": 0.0,
             "credit": solde_initial,
             "tiers": "Trésorerie d'ouverture",
             "statut": "Certifiée",
-            "source": "Wave / Orange Money"
+            "source": "Wave / Max it"
         })
-        if total_ventes == 0:
-            total_ventes = solde_initial
 
     nom_pme = matched_ent.get("nom_entreprise")
     if not nom_pme or nom_pme.strip() in ["PME Partenaire Growth", "Votre Entreprise"]:
