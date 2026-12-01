@@ -1014,4 +1014,154 @@ def build_qualification_recette_list(montant: float, tiers_nom: str = "Tiers", r
         }
     ]
     return header_text, body_text, button_label, sections, footer_text
+
+
+def build_clarification_nature_list(
+    question_num: int,
+    total_questions: int,
+    question_text: str,
+    type_flux: str = "SORTIE",
+    prefix_feedback: str = ""
+) -> tuple:
+    """
+    Construit le Menu Déroulant Interactif complet (10 natures + Autre + Je ne sais plus)
+    pour qualifier une opération floue (SORTIE ou ENTREE) dans un langage simple façon voisin boutiquier.
+    """
+    flux = (type_flux or "SORTIE").upper()
+    header_text = f"POINT RAPIDE ({question_num} / {total_questions})"
+    intro = f"{prefix_feedback.strip()}\n\n" if prefix_feedback and prefix_feedback.strip() else ""
+    body_text = (
+        f"{intro}{question_text}\n\n"
+        "Choisis dans le menu ci-dessous, ou réponds-moi directement par écrit ou en note vocale :"
+    )
+    button_label = "Choisir la raison"
+    footer_text = "Growth • Réponse simple en 1 clic"
+
+    if flux == "ENTREE":
+        sections = [
+            {
+                "title": "ARGENT REÇU (BOUTIQUE)",
+                "rows": [
+                    {
+                        "id": "clarif_q_701",
+                        "title": "Vente client",
+                        "description": "Un client t'a payé une vente"
+                    },
+                    {
+                        "id": "clarif_q_411",
+                        "title": "Client paie sa dette",
+                        "description": "Remboursement d'un crédit client"
+                    },
+                    {
+                        "id": "clarif_q_706",
+                        "title": "Service / Commission",
+                        "description": "Prestation ou commission reçue"
+                    },
+                    {
+                        "id": "clarif_q_601",
+                        "title": "Retour fournisseur",
+                        "description": "Un grossiste t'a remboursé"
+                    },
+                    {
+                        "id": "clarif_q_585",
+                        "title": "Mon propre transfert",
+                        "description": "Transfert entre mes propres comptes"
+                    }
+                ]
+            },
+            {
+                "title": "AUTRES ENTRÉES",
+                "rows": [
+                    {
+                        "id": "clarif_q_104",
+                        "title": "Argent personnel",
+                        "description": "Famille, proche, hors boutique"
+                    },
+                    {
+                        "id": "clarif_q_16",
+                        "title": "Prêt / Tontine",
+                        "description": "Argent prêté ou financement"
+                    },
+                    {
+                        "id": "clarif_q_64",
+                        "title": "Aide / Subvention",
+                        "description": "Appui ou subvention reçue"
+                    },
+                    {
+                        "id": "clarif_q_autre",
+                        "title": "Autre (écrire moi-même)",
+                        "description": "Écris ou dicte la raison toi-même"
+                    },
+                    {
+                        "id": "clarif_q_nsp",
+                        "title": "Je ne sais plus",
+                        "description": "Passer sans bloquer"
+                    }
+                ]
+            }
+        ]
+    else:
+        sections = [
+            {
+                "title": "DÉPENSES DE LA BOUTIQUE",
+                "rows": [
+                    {
+                        "id": "clarif_q_601",
+                        "title": "Achat marchandises",
+                        "description": "Stock ou paiement grossiste"
+                    },
+                    {
+                        "id": "clarif_q_61",
+                        "title": "Transport & Carburant",
+                        "description": "Livraison, taxi, essence"
+                    },
+                    {
+                        "id": "clarif_q_622",
+                        "title": "Loyer de la boutique",
+                        "description": "Loyer local, atelier ou magasin"
+                    },
+                    {
+                        "id": "clarif_q_605",
+                        "title": "Électricité, Eau, Box",
+                        "description": "Senelec, Sen'Eau, internet"
+                    },
+                    {
+                        "id": "clarif_q_66",
+                        "title": "Salaires & Employés",
+                        "description": "Paie vendeur, apprenti, journalier"
+                    }
+                ]
+            },
+            {
+                "title": "PERSO & AUTRES SORTIES",
+                "rows": [
+                    {
+                        "id": "clarif_q_104",
+                        "title": "Dépense personnelle",
+                        "description": "Popote, famille, maison, privé"
+                    },
+                    {
+                        "id": "clarif_q_401",
+                        "title": "Remboursement dette",
+                        "description": "Paiement dette chez un fournisseur"
+                    },
+                    {
+                        "id": "clarif_q_624",
+                        "title": "Entretien & Réparation",
+                        "description": "Dépannage matériel ou local"
+                    },
+                    {
+                        "id": "clarif_q_autre",
+                        "title": "Autre (écrire moi-même)",
+                        "description": "Écris ou dicte la raison toi-même"
+                    },
+                    {
+                        "id": "clarif_q_nsp",
+                        "title": "Je ne sais plus",
+                        "description": "Passer sans bloquer"
+                    }
+                ]
+            }
+        ]
+
     return header_text, body_text, button_label, sections, footer_text
