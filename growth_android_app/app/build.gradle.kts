@@ -22,6 +22,13 @@ android {
     }
 
     signingConfigs {
+        // Cle stable pour l'APK installe hors Play Store : meme signature a chaque version, les mises a jour s'installent par-dessus
+        create("sideload") {
+            storeFile = rootProject.file("sideload.jks")
+            storePassword = "growthsideload"
+            keyAlias = "sideload"
+            keyPassword = "growthsideload"
+        }
         create("upload") {
             val ks = System.getenv("GROWTH_KEYSTORE_PATH")
             if (!ks.isNullOrBlank()) {
@@ -42,7 +49,7 @@ android {
             )
             // Sign with debug key by default when no custom release keystore is provided
             signingConfig = if (!System.getenv("GROWTH_KEYSTORE_PATH").isNullOrBlank())
-                signingConfigs.getByName("upload") else signingConfigs.getByName("debug")
+                signingConfigs.getByName("upload") else signingConfigs.getByName("sideload")
         }
         debug {
             applicationIdSuffix = ""
