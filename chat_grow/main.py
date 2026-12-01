@@ -7165,7 +7165,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
     if user_txt_lower in ["op_hub_tpe", "op_menu_innovations", "hub", "tpe", "boite", "boite a outils", "innovations", "outils", "outils avances", "outils avancés", "plus"]:
         msg_hub = (
             "🌟 *Arsenal & Outils Spécialisés PME*\n\n"
-            "Cliquez sur le bouton interactif *« Ouvrir l'outil »* ci-dessous pour sélectionner votre outil (Salaires, Calculateur de Marge, Contrôle Tiroir, Anti-Arnaque, Scanner OCR, Impôt CGU)."
+            "Cliquez sur le bouton interactif *« Ouvrir l'outil »* ci-dessous pour sélectionner votre outil (Salaires & Avances, Clôture 20h, Calculateur de Marge, Contrôle Tiroir, Anti-Arnaque, Archives HD, Capacité d'Emprunt, Reçu Client, Scanner OCR)."
         )
         await send_whatsapp_message(clean_p, msg_hub, with_buttons=False)
         await asyncio.sleep(1.0)
