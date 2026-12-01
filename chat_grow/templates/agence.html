@@ -2658,14 +2658,99 @@
                             <button type="button" class="ged-chip" data-filter="gros" onclick="setGedFilter('gros')">&ge; 100.000 F</button>
                             <button type="button" class="ged-chip" data-filter="ouverture" onclick="setGedFilter('ouverture')">Soldes initiaux</button>
                         </div>
-                        <select id="gedPeriodSelect" onchange="renderPiecesExplorer()"
-                            style="padding: 7px 11px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 11.5px; font-weight: 700; color: #334155; background: #ffffff; cursor: pointer; outline: none;">
-                            <option value="all">Toutes périodes</option>
-                            <option value="today">Aujourd'hui</option>
-                            <option value="week">Cette semaine</option>
-                            <option value="month">Ce mois-ci</option>
-                            <option value="older">Plus ancien</option>
-                        </select>
+                        <!-- Calendrier Interactif de Période Growth (Zéro select natif OS) -->
+                        <div id="gedCalWrapper" style="position: relative; display: inline-block;" onclick="event.stopPropagation()">
+                            <button type="button" id="gedCalTriggerBtn" onclick="toggleGedCalendar(event)"
+                                style="display: inline-flex; align-items: center; gap: 8px; padding: 7px 13px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 12px; font-weight: 700; color: #222222; background: #ffffff; cursor: pointer; transition: all 0.15s;"
+                                onmouseover="this.style.borderColor='#168078'" onmouseout="this.style.borderColor='#cbd5e1'">
+                                <i class="fa-regular fa-calendar" style="color: #168078; font-size: 12.5px;"></i>
+                                <span id="gedCalTriggerLabel">Toutes périodes</span>
+                                <i class="fa-solid fa-chevron-down" style="font-size: 10px; color: #64748b;"></i>
+                            </button>
+
+                            <div id="gedCalPopover"
+                                style="display: none; position: absolute; top: calc(100% + 8px); right: 0; width: 340px; max-width: calc(100vw - 32px); background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18); z-index: 9999; padding: 14px;">
+
+                                <!-- Préréglages rapides -->
+                                <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px;" id="gedCalPresetsRow">
+                                    <button type="button" class="cal-preset-pill active" data-preset="all" onclick="selectGedCalendarPreset('all')">Toutes périodes</button>
+                                    <button type="button" class="cal-preset-pill" data-preset="mois_actuel" onclick="selectGedCalendarPreset('mois_actuel')">Mois actuel</button>
+                                    <button type="button" class="cal-preset-pill" data-preset="mois_precedent" onclick="selectGedCalendarPreset('mois_precedent')">Mois dernier</button>
+                                    <button type="button" class="cal-preset-pill" data-preset="t1_2026" onclick="selectGedCalendarPreset('t1_2026')">T1 2026</button>
+                                    <button type="button" class="cal-preset-pill" data-preset="t2_2026" onclick="selectGedCalendarPreset('t2_2026')">T2 2026</button>
+                                    <button type="button" class="cal-preset-pill" data-preset="annee_2026" onclick="selectGedCalendarPreset('annee_2026')">Exercice 2026</button>
+                                    <button type="button" class="cal-preset-pill" data-preset="annee_2025" onclick="selectGedCalendarPreset('annee_2025')">Exercice 2025</button>
+                                </div>
+
+                                <!-- Saisie d'intervalle précis -->
+                                <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px; background: #f8fafc; padding: 9px 11px; border-radius: 11px; border: 1px solid #e2e8f0;">
+                                    <div style="flex: 1;">
+                                        <div style="font-size: 9.5px; font-weight: 800; color: #64748b; text-transform: uppercase; margin-bottom: 3px; display: flex; align-items: center; gap: 4px;">
+                                            <i class="fa-solid fa-play" style="color: #168078; font-size: 8px;"></i> Date Début
+                                        </div>
+                                        <input type="text" id="gedCalInputDebut" placeholder="01/12/2026" maxlength="10" oninput="onGedManualDateInput()"
+                                            style="width: 100%; border: 1.5px solid #cbd5e1; border-radius: 7px; padding: 6px 8px; font-size: 11.5px; font-weight: 700; color: #222222; background: #ffffff; outline: none; font-family: monospace; box-sizing: border-box;">
+                                    </div>
+                                    <div style="color: #94a3b8; font-weight: 800; font-size: 13px; margin-top: 14px;">→</div>
+                                    <div style="flex: 1;">
+                                        <div style="font-size: 9.5px; font-weight: 800; color: #64748b; text-transform: uppercase; margin-bottom: 3px; display: flex; align-items: center; gap: 4px;">
+                                            <i class="fa-solid fa-flag-checkered" style="color: #168078; font-size: 8px;"></i> Date Fin
+                                        </div>
+                                        <input type="text" id="gedCalInputFin" placeholder="31/12/2026" maxlength="10" oninput="onGedManualDateInput()"
+                                            style="width: 100%; border: 1.5px solid #cbd5e1; border-radius: 7px; padding: 6px 8px; font-size: 11.5px; font-weight: 700; color: #222222; background: #ffffff; outline: none; font-family: monospace; box-sizing: border-box;">
+                                    </div>
+                                </div>
+
+                                <!-- En-tête mois & année avec chevrons -->
+                                <div class="cal-header">
+                                    <button type="button" class="cal-nav-btn" onclick="changeGedCalendarMonth(-1)" title="Mois précédent">
+                                        <i class="fa-solid fa-chevron-left"></i>
+                                    </button>
+                                    <button type="button" id="gedCalMonthYearTitleBtn" class="cal-title-pill" onclick="toggleGedMonthYearPicker()" title="Changer rapidement de mois ou d'année">
+                                        <i class="fa-regular fa-calendar" style="color: #168078; font-size: 12px;"></i>
+                                        <span id="gedCalMonthYearTitle">Décembre 2026</span>
+                                        <i class="fa-solid fa-chevron-down" id="gedCalPickerChevron" style="font-size: 10px; color: #94a3b8; margin-left: 2px; transition: transform 0.2s;"></i>
+                                    </button>
+                                    <button type="button" class="cal-nav-btn" onclick="changeGedCalendarMonth(1)" title="Mois suivant">
+                                        <i class="fa-solid fa-chevron-right"></i>
+                                    </button>
+                                </div>
+
+                                <!-- Sélecteur custom Mois / Année -->
+                                <div id="gedMonthYearPickerView"
+                                    style="display: none; padding: 10px 6px 8px; border-bottom: 1px solid #f1f5f9; margin-bottom: 12px; background: #fafbfc; border-radius: 10px; border: 1px solid #e2e8f0;">
+                                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; padding: 0 4px;">
+                                        <button type="button" class="cal-nav-btn" onclick="changeGedCalendarYear(-1)" title="Année précédente">
+                                            <i class="fa-solid fa-chevron-left"></i>
+                                        </button>
+                                        <span id="gedCalYearDisplay" style="font-size: 13.5px; font-weight: 800; color: #222222; letter-spacing: 0.5px;">2026</span>
+                                        <button type="button" class="cal-nav-btn" onclick="changeGedCalendarYear(1)" title="Année suivante">
+                                            <i class="fa-solid fa-chevron-right"></i>
+                                        </button>
+                                    </div>
+                                    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;" id="gedCalMonthsGrid"></div>
+                                </div>
+
+                                <!-- Jours de semaine -->
+                                <div class="cal-weekdays">
+                                    <span>Lu</span><span>Ma</span><span>Me</span><span>Je</span><span>Ve</span><span>Sa</span><span>Di</span>
+                                </div>
+
+                                <!-- Grille des jours -->
+                                <div class="cal-days-grid" id="gedCalDaysGrid"></div>
+
+                                <!-- Résumé de la période -->
+                                <div style="font-size: 11.5px; color: #64748b; font-weight: 600; margin: 8px 0 10px 0; text-align: center;" id="gedCalSummary">
+                                    <span style="color: #168078; font-weight: 800;">✓ Période :</span> Toutes périodes
+                                </div>
+
+                                <!-- Actions Fermer / Appliquer -->
+                                <div class="cal-footer">
+                                    <button type="button" class="cal-btn-cancel" onclick="closeGedCalendar()">Fermer</button>
+                                    <button type="button" class="cal-btn-apply" onclick="applyGedCalendar()">Appliquer</button>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Conteneur Explorateur PDF groupé par période -->
@@ -7594,12 +7679,18 @@
             const q = rawQ.toLowerCase();
             const qDigits = rawQ.replace(/[^0-9]/g, '');
 
-            const periodSel = document.getElementById('gedPeriodSelect');
-            const periodVal = periodSel ? periodSel.value : 'all';
+            const gedStart = window.GED_DATE_START || null;
+            const gedEnd = window.GED_DATE_END || null;
             const filterMode = window.GED_FILTER_MODE || 'all';
 
             const filtered = allItems.filter(it => {
-                if (periodVal !== 'all' && it.bucket !== periodVal) return false;
+                if (gedStart || gedEnd) {
+                    const dObj = _gedParseDateObj(it.date);
+                    if (!dObj) return false;
+                    const tDay = new Date(dObj.getFullYear(), dObj.getMonth(), dObj.getDate()).getTime();
+                    if (gedStart && tDay < new Date(gedStart.getFullYear(), gedStart.getMonth(), gedStart.getDate()).getTime()) return false;
+                    if (gedEnd && tDay > new Date(gedEnd.getFullYear(), gedEnd.getMonth(), gedEnd.getDate()).getTime()) return false;
+                }
                 if (filterMode === 'media' && !it.hasMedia) return false;
                 if (filterMode === 'depenses' && !(it.isDebit || it.cptPrefix.startsWith('6') || it.cptPrefix.startsWith('2'))) return false;
                 if (filterMode === 'ventes' && !it.cptPrefix.startsWith('7')) return false;
@@ -10880,6 +10971,238 @@
                 if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-key"></i> Générer &amp; Envoyer Lien Audit + PIN sur WhatsApp'; }
             }
         }
+    </script>
+
+
+    <script>
+        (function () {
+            const MOIS_FR = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+            const MOIS_SHORT = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc'];
+            const now = new Date();
+            window.GED_DATE_START = null;
+            window.GED_DATE_END = null;
+            let gedViewYear = now.getFullYear();
+            let gedViewMonth = now.getMonth();
+            let gedDraftStart = null;
+            let gedDraftEnd = null;
+            let gedActivePreset = 'all';
+
+            function pad2(n) { return String(n).padStart(2, '0'); }
+            function fmtFR(d) { return d ? `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}` : ''; }
+            function parseFR(str) {
+                const m = String(str || '').trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+                if (!m) return null;
+                const d = new Date(parseInt(m[3], 10), parseInt(m[2], 10) - 1, parseInt(m[1], 10));
+                return isNaN(d.getTime()) ? null : d;
+            }
+            function dayTime(d) { return d ? new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() : null; }
+
+            function updateGedPresetPills() {
+                document.querySelectorAll('#gedCalPresetsRow .cal-preset-pill').forEach(btn => {
+                    btn.classList.toggle('active', btn.getAttribute('data-preset') === gedActivePreset);
+                });
+            }
+
+            function syncGedInputsAndSummary() {
+                const inD = document.getElementById('gedCalInputDebut');
+                const inF = document.getElementById('gedCalInputFin');
+                if (inD) inD.value = fmtFR(gedDraftStart);
+                if (inF) inF.value = fmtFR(gedDraftEnd);
+                const sum = document.getElementById('gedCalSummary');
+                if (sum) {
+                    if (!gedDraftStart && !gedDraftEnd) {
+                        sum.innerHTML = '<span style="color: #168078; font-weight: 800;">✓ Période :</span> Toutes périodes';
+                    } else {
+                        const sTxt = fmtFR(gedDraftStart || gedDraftEnd);
+                        const eTxt = fmtFR(gedDraftEnd || gedDraftStart);
+                        sum.innerHTML = `<span style="color: #168078; font-weight: 800;">✓ Période :</span> Du ${sTxt} au ${eTxt}`;
+                    }
+                }
+            }
+
+            function renderGedCalendarDays() {
+                const titleEl = document.getElementById('gedCalMonthYearTitle');
+                if (titleEl) titleEl.textContent = `${MOIS_FR[gedViewMonth]} ${gedViewYear}`;
+                const yrEl = document.getElementById('gedCalYearDisplay');
+                if (yrEl) yrEl.textContent = String(gedViewYear);
+
+                const mGrid = document.getElementById('gedCalMonthsGrid');
+                if (mGrid) {
+                    mGrid.innerHTML = MOIS_SHORT.map((lbl, idx) => {
+                        const isCur = idx === gedViewMonth;
+                        return `<button type="button" onclick="pickGedMonth(${idx})" style="padding:6px 4px;border-radius:8px;border:1px solid ${isCur ? '#222222' : '#e2e8f0'};background:${isCur ? '#222222' : '#ffffff'};color:${isCur ? '#ffffff' : '#334155'};font-size:11.5px;font-weight:700;cursor:pointer;">${lbl}</button>`;
+                    }).join('');
+                }
+
+                const grid = document.getElementById('gedCalDaysGrid');
+                if (!grid) return;
+                const firstDay = new Date(gedViewYear, gedViewMonth, 1);
+                const startOffset = (firstDay.getDay() + 6) % 7; // Lundi = 0
+                const daysInMonth = new Date(gedViewYear, gedViewMonth + 1, 0).getDate();
+                const sT = dayTime(gedDraftStart);
+                const eT = dayTime(gedDraftEnd);
+
+                let html = '';
+                for (let i = 0; i < startOffset; i++) {
+                    html += '<span class="cal-day empty"></span>';
+                }
+                for (let d = 1; d <= daysInMonth; d++) {
+                    const cur = new Date(gedViewYear, gedViewMonth, d);
+                    const cT = cur.getTime();
+                    let cls = 'cal-day';
+                    if (sT !== null && cT === sT) cls += ' selected-start';
+                    else if (eT !== null && cT === eT) cls += ' selected-end';
+                    else if (sT !== null && eT !== null && cT > sT && cT < eT) cls += ' in-range';
+                    html += `<button type="button" class="${cls}" onclick="onGedDayClick(${gedViewYear}, ${gedViewMonth}, ${d})">${d}</button>`;
+                }
+                grid.innerHTML = html;
+                syncGedInputsAndSummary();
+                updateGedPresetPills();
+            }
+
+            window.toggleGedCalendar = function (ev) {
+                if (ev) ev.stopPropagation();
+                const pop = document.getElementById('gedCalPopover');
+                if (!pop) return;
+                const willOpen = pop.style.display !== 'block';
+                pop.style.display = willOpen ? 'block' : 'none';
+                if (willOpen) {
+                    gedDraftStart = window.GED_DATE_START;
+                    gedDraftEnd = window.GED_DATE_END;
+                    if (gedDraftStart) {
+                        gedViewYear = gedDraftStart.getFullYear();
+                        gedViewMonth = gedDraftStart.getMonth();
+                    }
+                    renderGedCalendarDays();
+                }
+            };
+
+            window.closeGedCalendar = function () {
+                const pop = document.getElementById('gedCalPopover');
+                if (pop) pop.style.display = 'none';
+            };
+
+            window.applyGedCalendar = function () {
+                window.GED_DATE_START = gedDraftStart;
+                window.GED_DATE_END = gedDraftEnd || gedDraftStart;
+                const lbl = document.getElementById('gedCalTriggerLabel');
+                if (lbl) {
+                    if (!window.GED_DATE_START) {
+                        lbl.textContent = 'Toutes périodes';
+                    } else {
+                        lbl.textContent = `Du ${fmtFR(window.GED_DATE_START)} au ${fmtFR(window.GED_DATE_END)}`;
+                    }
+                }
+                window.closeGedCalendar();
+                if (typeof renderPiecesExplorer === 'function') renderPiecesExplorer();
+            };
+
+            window.selectGedCalendarPreset = function (preset) {
+                gedActivePreset = preset;
+                const t = new Date();
+                const y = t.getFullYear();
+                const m = t.getMonth();
+                if (preset === 'all') {
+                    gedDraftStart = null;
+                    gedDraftEnd = null;
+                } else if (preset === 'mois_actuel') {
+                    gedDraftStart = new Date(y, m, 1);
+                    gedDraftEnd = new Date(y, m + 1, 0);
+                } else if (preset === 'mois_precedent') {
+                    gedDraftStart = new Date(y, m - 1, 1);
+                    gedDraftEnd = new Date(y, m, 0);
+                } else if (preset === 't1_2026') {
+                    gedDraftStart = new Date(2026, 0, 1);
+                    gedDraftEnd = new Date(2026, 2, 31);
+                } else if (preset === 't2_2026') {
+                    gedDraftStart = new Date(2026, 3, 1);
+                    gedDraftEnd = new Date(2026, 5, 30);
+                } else if (preset === 'annee_2026') {
+                    gedDraftStart = new Date(2026, 0, 1);
+                    gedDraftEnd = new Date(2026, 11, 31);
+                } else if (preset === 'annee_2025') {
+                    gedDraftStart = new Date(2025, 0, 1);
+                    gedDraftEnd = new Date(2025, 11, 31);
+                }
+                if (gedDraftStart) {
+                    gedViewYear = gedDraftStart.getFullYear();
+                    gedViewMonth = gedDraftStart.getMonth();
+                }
+                renderGedCalendarDays();
+                // Appliquer immédiatement pour un retour visuel instantané
+                window.GED_DATE_START = gedDraftStart;
+                window.GED_DATE_END = gedDraftEnd;
+                const lbl = document.getElementById('gedCalTriggerLabel');
+                if (lbl) {
+                    if (!gedDraftStart) lbl.textContent = 'Toutes périodes';
+                    else lbl.textContent = `Du ${fmtFR(gedDraftStart)} au ${fmtFR(gedDraftEnd)}`;
+                }
+                if (typeof renderPiecesExplorer === 'function') renderPiecesExplorer();
+            };
+
+            window.onGedDayClick = function (y, m, d) {
+                gedActivePreset = 'custom';
+                const clicked = new Date(y, m, d);
+                if (!gedDraftStart || (gedDraftStart && gedDraftEnd)) {
+                    gedDraftStart = clicked;
+                    gedDraftEnd = null;
+                } else if (clicked.getTime() < gedDraftStart.getTime()) {
+                    gedDraftEnd = gedDraftStart;
+                    gedDraftStart = clicked;
+                } else {
+                    gedDraftEnd = clicked;
+                }
+                renderGedCalendarDays();
+            };
+
+            window.onGedManualDateInput = function () {
+                gedActivePreset = 'custom';
+                const s = parseFR(document.getElementById('gedCalInputDebut')?.value);
+                const e = parseFR(document.getElementById('gedCalInputFin')?.value);
+                if (s) {
+                    gedDraftStart = s;
+                    gedViewYear = s.getFullYear();
+                    gedViewMonth = s.getMonth();
+                }
+                if (e) gedDraftEnd = e;
+                renderGedCalendarDays();
+            };
+
+            window.changeGedCalendarMonth = function (delta) {
+                gedViewMonth += delta;
+                if (gedViewMonth < 0) { gedViewMonth = 11; gedViewYear -= 1; }
+                if (gedViewMonth > 11) { gedViewMonth = 0; gedViewYear += 1; }
+                renderGedCalendarDays();
+            };
+
+            window.toggleGedMonthYearPicker = function () {
+                const v = document.getElementById('gedMonthYearPickerView');
+                const ch = document.getElementById('gedCalPickerChevron');
+                if (!v) return;
+                const show = v.style.display !== 'block';
+                v.style.display = show ? 'block' : 'none';
+                if (ch) ch.style.transform = show ? 'rotate(180deg)' : 'rotate(0deg)';
+            };
+
+            window.changeGedCalendarYear = function (delta) {
+                gedViewYear += delta;
+                renderGedCalendarDays();
+            };
+
+            window.pickGedMonth = function (mIdx) {
+                gedViewMonth = mIdx;
+                const v = document.getElementById('gedMonthYearPickerView');
+                if (v) v.style.display = 'none';
+                const ch = document.getElementById('gedCalPickerChevron');
+                if (ch) ch.style.transform = 'rotate(0deg)';
+                renderGedCalendarDays();
+            };
+
+            document.addEventListener('click', function () {
+                const pop = document.getElementById('gedCalPopover');
+                if (pop) pop.style.display = 'none';
+            });
+        })();
     </script>
 
 </body>
