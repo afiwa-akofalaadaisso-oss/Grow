@@ -4012,7 +4012,10 @@
         // GESTION DU SÉLECTEUR DE COMPTES SUR-MESURE (ZÉRO SELECT NATIF OS)
         // =========================================================================
         function toggleAccountDropdown(rowId, event) {
-            if (event) event.stopPropagation();
+            if (event) {
+                event.stopPropagation();
+                event.preventDefault();
+            }
             const menu = document.getElementById(`accMenu-${rowId}`);
             const btn = document.getElementById(`accBtn-${rowId}`);
             if (!menu) return;
@@ -4020,8 +4023,24 @@
             document.querySelectorAll('.account-dropdown-menu').forEach(m => m.style.display = 'none');
             document.querySelectorAll('.account-pill-btn').forEach(b => b.classList.remove('open'));
             if (!isShowing) {
+                menu.style.maxHeight = '280px';
+                menu.style.overflowY = 'auto';
+                menu.style.zIndex = '99999';
+                if (btn) {
+                    const rect = btn.getBoundingClientRect();
+                    menu.style.position = 'fixed';
+                    menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 290))}px`;
+                    const spaceBelow = window.innerHeight - rect.bottom;
+                    if (spaceBelow < 240 && rect.top > 240) {
+                        menu.style.top = 'auto';
+                        menu.style.bottom = `${window.innerHeight - rect.top + 4}px`;
+                    } else {
+                        menu.style.bottom = 'auto';
+                        menu.style.top = `${rect.bottom + 4}px`;
+                    }
+                    btn.classList.add('open');
+                }
                 menu.style.display = 'block';
-                if (btn) btn.classList.add('open');
             }
         }
 
@@ -4052,7 +4071,23 @@
                 menu.style.display = 'none';
             }
             if (btn) btn.classList.remove('open');
+            // Mettre à jour en mémoire et persister côté serveur (Supabase + SQLite)
+            try {
+                const pme = (typeof PME_DATABASE !== 'undefined' && PME_DATABASE[currentPmeKey]) ? PME_DATABASE[currentPmeKey] : null;
+                if (pme && Array.isArray(pme.ecritures)) {
+                    const targetEc = pme.ecritures.find(e => String(e.id) === String(rowId));
+                    if (targetEc) targetEc.compte = label;
+                }
+                if (String(rowId).length >= 8) {
+                    fetch('/api/update-transaction', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ transaction_id: String(rowId), compte_syscohada: String(code) })
+                    }).catch(() => {});
+                }
+            } catch (e) {}
             markAccountChanged(rowId);
+            if (typeof showToast === 'function') showToast(`Compte mis à jour : ${label}`);
         }
 
         // Gestion du Menu Popover des Comptes Associés (Fintech Pro comme chez la PME)
@@ -5956,7 +5991,7 @@
             let html = '';
             displayList.forEach(ec => {
                 const btnVal = ec.hasValBtn
-                    ? `<button class="btn-validate" id="btn-val-${ec.id}" onclick="validateRow(${ec.id})"><i class="fa-solid fa-check" style="font-size: 9px;"></i> Valider</button>`
+                    ? `<button class="btn-validate" id="btn-val-${ec.id}" onclick="validateRow('${ec.id}')"><i class="fa-solid fa-check" style="font-size: 9px;"></i> Valider</button>`
                     : '';
                 const badgeClass = ec.statut === 'validee' ? 'badge-validee' : (ec.statut === 'numerique' ? 'badge-numerique' : 'badge-preuve');
                 const badgeStatusHtml = (ec.statut && ec.statut !== 'preuve' && ec.statutLabel && !ec.statutLabel.includes('Preuve'))
@@ -5994,41 +6029,71 @@
                             <div class="td-libelle-compte">
                                 <span class="libelle-name">${ec.libelle}</span>
                                 <div class="account-dropdown-wrapper">
-                                    <button type="button" class="account-pill-btn" onclick="toggleAccountDropdown(${ec.id}, event)" id="accBtn-${ec.id}">
+                                    <button type="button" class="account-pill-btn" onclick="toggleAccountDropdown('${ec.id}', event)" id="accBtn-${ec.id}">
                                         <span class="acc-badge">${cptPrefix}</span>
                                         <span class="acc-text">${rawCpt}</span>
                                         <i class="fa-solid fa-chevron-down acc-chevron"></i>
                                     </button>
                                     <div class="account-dropdown-menu" id="accMenu-${ec.id}">
-                                        <div class="acc-option ${cptCode.startsWith('601') ? 'active' : ''}" onclick="selectRowAccount(${ec.id}, '601100', '601', '601100 - Achats de marchandises')">
+                                        <div class="acc-option ${cptCode.startsWith('601') ? 'active' : ''}" onclick="selectRowAccount('${ec.id}', '601100', '601', '601100 - Achats de marchandises')">
                                             <span class="acc-badge">601</span>
                                             <span class="acc-name">601100 - Achats de marchandises</span>
                                             ${cptCode.startsWith('601') ? '<i class="fa-solid fa-check acc-check"></i>' : ''}
                                         </div>
-                                        <div class="acc-option ${cptCode.startsWith('605') ? 'active' : ''}" onclick="selectRowAccount(${ec.id}, '605100', '605', '605100 - Énergie, Eau & Fournitures')">
+                                        <div class="acc-option ${cptCode.startsWith('605') ? 'active' : ''}" onclick="selectRowAccount('${ec.id}', '605100', '605', '605100 - Énergie, Eau & Fournitures')">
                                             <span class="acc-badge">605</span>
                                             <span class="acc-name">605100 - Énergie, Eau & Fournitures</span>
                                             ${cptCode.startsWith('605') ? '<i class="fa-solid fa-check acc-check"></i>' : ''}
                                         </div>
-                                        <div class="acc-option ${cptCode.startsWith('612') ? 'active' : ''}" onclick="selectRowAccount(${ec.id}, '612000', '612', '612000 - Transports & Logistique')">
+                                        <div class="acc-option ${cptCode.startsWith('612') ? 'active' : ''}" onclick="selectRowAccount('${ec.id}', '612000', '612', '612000 - Transports & Logistique')">
                                             <span class="acc-badge">612</span>
                                             <span class="acc-name">612000 - Transports & Logistique</span>
                                             ${cptCode.startsWith('612') ? '<i class="fa-solid fa-check acc-check"></i>' : ''}
                                         </div>
-                                        <div class="acc-option ${cptCode.startsWith('701') ? 'active' : ''}" onclick="selectRowAccount(${ec.id}, '701100', '701', '701100 - Ventes de marchandises')">
+                                        <div class="acc-option ${cptCode.startsWith('701') ? 'active' : ''}" onclick="selectRowAccount('${ec.id}', '701100', '701', '701100 - Ventes de marchandises')">
                                             <span class="acc-badge">701</span>
                                             <span class="acc-name">701100 - Ventes de marchandises</span>
                                             ${cptCode.startsWith('701') ? '<i class="fa-solid fa-check acc-check"></i>' : ''}
                                         </div>
-                                        <div class="acc-option ${cptCode.startsWith('401') ? 'active' : ''}" onclick="selectRowAccount(${ec.id}, '401100', '401', '401100 - Dettes Fournisseurs')">
+                                        <div class="acc-option ${cptCode.startsWith('401') ? 'active' : ''}" onclick="selectRowAccount('${ec.id}', '401100', '401', '401100 - Dettes Fournisseurs')">
                                             <span class="acc-badge">401</span>
                                             <span class="acc-name">401100 - Dettes Fournisseurs</span>
                                             ${cptCode.startsWith('401') ? '<i class="fa-solid fa-check acc-check"></i>' : ''}
                                         </div>
-                                        <div class="acc-option ${cptCode.startsWith('411') ? 'active' : ''}" onclick="selectRowAccount(${ec.id}, '411100', '411', '411100 - Créances Clients')">
+                                        <div class="acc-option ${cptCode.startsWith('411') ? 'active' : ''}" onclick="selectRowAccount('${ec.id}', '411100', '411', '411100 - Créances Clients')">
                                             <span class="acc-badge">411</span>
                                             <span class="acc-name">411100 - Créances Clients</span>
                                             ${cptCode.startsWith('411') ? '<i class="fa-solid fa-check acc-check"></i>' : ''}
+                                        </div>
+                                        <div class="acc-option ${cptCode.startsWith('244') || cptCode.startsWith('24') ? 'active' : ''}" onclick="selectRowAccount('${ec.id}', '244100', '244', '244100 - Matériel & Mobilier')">
+                                            <span class="acc-badge">244</span>
+                                            <span class="acc-name">244100 - Matériel &amp; Mobilier</span>
+                                            ${cptCode.startsWith('244') ? '<i class="fa-solid fa-check acc-check"></i>' : ''}
+                                        </div>
+                                        <div class="acc-option ${cptCode.startsWith('622') ? 'active' : ''}" onclick="selectRowAccount('${ec.id}', '622100', '622', '622100 - Loyers & Charges locatives')">
+                                            <span class="acc-badge">622</span>
+                                            <span class="acc-name">622100 - Loyers &amp; Charges locatives</span>
+                                            ${cptCode.startsWith('622') ? '<i class="fa-solid fa-check acc-check"></i>' : ''}
+                                        </div>
+                                        <div class="acc-option ${cptCode.startsWith('661') || cptCode.startsWith('66') ? 'active' : ''}" onclick="selectRowAccount('${ec.id}', '661100', '661', '661100 - Salaires & Personnel')">
+                                            <span class="acc-badge">661</span>
+                                            <span class="acc-name">661100 - Salaires &amp; Personnel</span>
+                                            ${cptCode.startsWith('661') ? '<i class="fa-solid fa-check acc-check"></i>' : ''}
+                                        </div>
+                                        <div class="acc-option ${cptCode.startsWith('521') ? 'active' : ''}" onclick="selectRowAccount('${ec.id}', '521100', '521', '521100 - Trésorerie & Banques')">
+                                            <span class="acc-badge">521</span>
+                                            <span class="acc-name">521100 - Trésorerie &amp; Banques</span>
+                                            ${cptCode.startsWith('521') ? '<i class="fa-solid fa-check acc-check"></i>' : ''}
+                                        </div>
+                                        <div class="acc-option ${cptCode.startsWith('585') ? 'active' : ''}" onclick="selectRowAccount('${ec.id}', '585100', '585', '585100 - Virements internes')">
+                                            <span class="acc-badge">585</span>
+                                            <span class="acc-name">585100 - Virements internes</span>
+                                            ${cptCode.startsWith('585') ? '<i class="fa-solid fa-check acc-check"></i>' : ''}
+                                        </div>
+                                        <div class="acc-option ${cptCode.startsWith('104') ? 'active' : ''}" onclick="selectRowAccount('${ec.id}', '104100', '104', '104100 - Compte personnel exploitant')">
+                                            <span class="acc-badge">104</span>
+                                            <span class="acc-name">104100 - Compte personnel exploitant</span>
+                                            ${cptCode.startsWith('104') ? '<i class="fa-solid fa-check acc-check"></i>' : ''}
                                         </div>
                                     </div>
                                     <input type="hidden" class="account-hidden-val" id="accVal-${ec.id}" value="${cptCode}">
