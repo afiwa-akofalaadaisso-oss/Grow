@@ -2225,6 +2225,312 @@ async def api_export_dossier_assureur(phone: str = ""):
     return FileResponse(pdf_path, media_type="application/pdf", filename=os.path.basename(pdf_path))
 
 
+# ==============================================================================
+# EXPORT SOCIAL IPRES / CSS (SÉNÉGAL — DUS : PDF & EXCEL/CSV)
+# ==============================================================================
+
+@app.get("/api/export/ipres-css-pdf")
+async def api_export_ipres_css_pdf(phone: str = "", mois: str = ""):
+    from chat_grow.livre_paie import charger_livre_paie, generer_pdf_etat_social_ipres_css
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    sp = get_supabase()
+    if not sp or not clean_p:
+        return JSONResponse({"error": "Numéro PME requis."}, status_code=400)
+    ent = get_or_create_entreprise(sp, clean_p) or {}
+    ent_id = ent.get("id")
+    lp = charger_livre_paie(sp, clean_p)
+    txs = sp.table("transactions").select("*").eq("entreprise_id", ent_id).order("date_operation", desc=True).execute().data or [] if ent_id else []
+    pdf_path = generer_pdf_etat_social_ipres_css(ent, lp, txs=txs, mois=(mois or None))
+    return FileResponse(pdf_path, media_type="application/pdf", filename=os.path.basename(pdf_path))
+
+
+@app.get("/api/export/ipres-css-csv")
+async def api_export_ipres_css_csv(phone: str = "", mois: str = ""):
+    from chat_grow.livre_paie import charger_livre_paie, generer_csv_etat_social_ipres_css
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    sp = get_supabase()
+    if not sp or not clean_p:
+        return JSONResponse({"error": "Numéro PME requis."}, status_code=400)
+    ent = get_or_create_entreprise(sp, clean_p) or {}
+    ent_id = ent.get("id")
+    lp = charger_livre_paie(sp, clean_p)
+    txs = sp.table("transactions").select("*").eq("entreprise_id", ent_id).order("date_operation", desc=True).execute().data or [] if ent_id else []
+    csv_txt = generer_csv_etat_social_ipres_css(ent, lp, txs=txs, mois=(mois or None))
+    slug = re.sub(r"[^a-zA-Z0-9]+", "_", str(ent.get("nom_entreprise") or "PME")).strip("_") or "PME"
+    m_tag = mois or datetime.now().strftime("%Y-%m")
+    return Response(
+        content=csv_txt.encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="Etat_Social_IPRES_CSS_{slug}_{m_tag}.csv"'},
+    )
+
+
+# ==============================================================================
+# PARTAGE AUDIT TEMPORAIRE (DGID / BANQUE) : LIEN SÉCURISÉ + CODE PIN (48H / 7J)
+# ==============================================================================
+
+@app.get("/api/cabinet/audit-links")
+async def api_cabinet_list_audit_links(phone: str = ""):
+    from chat_grow.audit_temporaire import lister_liens_audit
+    from chat_grow.whatsapp_features import get_media_base_url
+    sp = get_supabase()
+    base = get_media_base_url().rstrip("/")
+    links = lister_liens_audit(sp, phone or None)
+    for lk in links:
+        lk["url"] = f"{base}/audit-temporaire/{lk.get('token')}"
+    return {"links": links}
+
+
+@app.post("/api/cabinet/audit-links/creer")
+async def api_cabinet_create_audit_link(request: Request):
+    from chat_grow.audit_temporaire import creer_lien_audit_temporaire
+    from chat_grow.messagerie_cabinet import enregistrer_message_cabinet, maj_etat_message_cabinet
+    from chat_grow.whatsapp_features import get_media_base_url
+    body = await request.json()
+    clean_p = re.sub(r"\D", "", str(body.get("phone") or ""))
+    if not clean_p:
+        return JSONResponse({"error": "Numéro de la PME requis."}, status_code=400)
+    sp = get_supabase()
+    ent = get_or_create_entreprise(sp, clean_p) if sp else {}
+    ob = ent.get("donnees_onboarding") if isinstance(ent, dict) and isinstance(ent.get("donnees_onboarding"), dict) else {}
+    pme_nom = body.get("pme_nom") or (ent.get("nom_entreprise") if isinstance(ent, dict) else "") or "Entreprise PME"
+    cab_nom = body.get("cabinet_nom") or ob.get("cabinet_nom") or "Cabinet Adaisso & Partenaires"
+    destinataire = str(body.get("destinataire") or "DGID — Contrôle Fiscal").strip()
+    duree_h = int(body.get("duree_heures") or 48)
+    honoraires = int(body.get("honoraires_fcfa") or 0)
+    motif = str(body.get("motif") or f"Dossier de contrôle ({destinataire})").strip()
+    envoyer_wa = bool(body.get("envoyer_whatsapp", True))
+    msg_id = str(body.get("msg_id") or "").strip()
+
+    lk = creer_lien_audit_temporaire(
+        sp,
+        pme_phone=clean_p,
+        pme_nom=pme_nom,
+        cabinet_nom=cab_nom,
+        destinataire=destinataire,
+        duree_heures=duree_h,
+        honoraires_fcfa=honoraires,
+        motif=motif,
+    )
+    base = get_media_base_url().rstrip("/")
+    full_url = f"{base}/audit-temporaire/{lk['token']}"
+    lk["url"] = full_url
+
+    wa_sent = False
+    if envoyer_wa:
+        hon_txt = f"\n• Honoraires cabinet : {honoraires:,} FCFA".replace(",", ".") if honoraires > 0 else "\n• Honoraires cabinet : Inclus dans votre suivi"
+        msg_wa = (
+            f"🔐 *DOSSIER D'AUDIT TEMPORAIRE PRÊT ({destinataire})*\n\n"
+            f"Votre cabinet comptable (*{cab_nom}*) vient de générer et certifier votre accès temporaire en **lecture seule** "
+            f"(Journal SYSCOHADA SMT, Pièces Justificatives SHA-256 Art. 24, Bilan & Export FEC) :\n\n"
+            f"🔗 *Lien sécurisé :* {full_url}\n"
+            f"🔑 *Code PIN (6 chiffres) :* *{lk['pin']}*\n"
+            f"⏳ *Validité :* {lk['duree_label']} (jusqu'au {lk['expires_fr']}){hon_txt}\n\n"
+            f"Vous pouvez transmettre ce lien et ce code PIN à l'inspecteur ou à votre banque. "
+            f"L'accès expirera automatiquement à l'échéance et reste révocable à tout moment par votre cabinet."
+        )
+        try:
+            await send_whatsapp_message(clean_p, msg_wa)
+            wa_sent = True
+        except Exception as e_wa:
+            print(f"[AUDIT_LINK] Erreur envoi WhatsApp : {e_wa}")
+
+    # Journaliser dans la Messagerie Cabinet (Envoyés) + marquer la demande initiale traitée si applicable
+    try:
+        enregistrer_message_cabinet(
+            sp,
+            dossier="sent",
+            pme_nom=pme_nom,
+            pme_phone=clean_p,
+            objet=f"Accès Audit Temporaire ({destinataire}) — {lk['duree_label']}",
+            corps=(
+                f"Lien sécurisé transmis à {pme_nom} (+{clean_p}) :\n"
+                f"• URL : {full_url}\n"
+                f"• Code PIN : {lk['pin']}\n"
+                f"• Expire le : {lk['expires_fr']}\n"
+                f"• Envoi WhatsApp : {'Oui' if wa_sent else 'Lien copié manuellement'}"
+            ),
+            libelle="Audit DGID / Banque",
+            expediteur=cab_nom,
+            piece_jointe=f"Audit_FEC_{re.sub(r'[^a-zA-Z0-9]+', '_', pme_nom).strip('_')}.csv",
+            statut_visa="APPROUVE",
+            lu=True,
+        )
+        if msg_id:
+            maj_etat_message_cabinet(sp, msg_id, {"statut_visa": "APPROUVE", "lu": True})
+    except Exception as e_msg:
+        print(f"[AUDIT_LINK] Info log messagerie : {e_msg}")
+
+    return {"ok": True, "link": lk, "wa_sent": wa_sent}
+
+
+@app.post("/api/cabinet/audit-links/revoquer")
+async def api_cabinet_revoke_audit_link(request: Request):
+    from chat_grow.audit_temporaire import revoquer_lien_audit
+    body = await request.json()
+    tok = str(body.get("token") or "").strip()
+    if not tok:
+        return JSONResponse({"error": "Token requis."}, status_code=400)
+    sp = get_supabase()
+    lk = revoquer_lien_audit(sp, tok)
+    if not lk:
+        return JSONResponse({"error": "Lien introuvable."}, status_code=404)
+    return {"ok": True, "link": lk}
+
+
+@app.get("/audit-temporaire/{token}", response_class=HTMLResponse)
+async def serve_audit_temporaire_page(request: Request, token: str):
+    from chat_grow.audit_temporaire import trouver_lien_audit
+    sp = get_supabase()
+    lk = trouver_lien_audit(sp, token)
+    if not lk:
+        meta = {
+            "cabinet_nom": "Growth SYSCOHADA",
+            "pme_nom": "Dossier inconnu",
+            "destinataire": "Audit",
+            "expires_fr": "-",
+            "actif": False,
+            "revoque": True,
+        }
+    else:
+        meta = {
+            "cabinet_nom": lk.get("cabinet_nom") or "Cabinet Comptable",
+            "pme_nom": lk.get("pme_nom") or "Entreprise PME",
+            "destinataire": lk.get("destinataire") or "DGID — Contrôle Fiscal",
+            "expires_fr": lk.get("expires_fr") or "",
+            "actif": bool(lk.get("actif")),
+            "revoque": bool(lk.get("revoque")),
+        }
+    return templates.TemplateResponse("audit_temporaire.html", {"request": request, "token": token, "meta": meta})
+
+
+@app.post("/api/audit-temporaire/{token}/verifier")
+async def api_audit_temporaire_verify(token: str, request: Request):
+    from chat_grow.audit_temporaire import verifier_pin_audit
+    body = await request.json()
+    pin = str(body.get("pin") or "").strip()
+    sp = get_supabase()
+    ok, msg, lk = verifier_pin_audit(sp, token, pin)
+    if not ok or not lk:
+        return JSONResponse({"ok": False, "error": msg}, status_code=403)
+
+    clean_p = re.sub(r"\D", "", str(lk.get("pme_phone") or ""))
+    ent = get_or_create_entreprise(sp, clean_p) if (sp and clean_p) else {}
+    ent_id = ent.get("id") if isinstance(ent, dict) else None
+    ob = ent.get("donnees_onboarding") if isinstance(ent, dict) and isinstance(ent.get("donnees_onboarding"), dict) else {}
+
+    txs = sp.table("transactions").select("*").eq("entreprise_id", ent_id).order("date_operation", desc=True).execute().data or [] if (sp and ent_id) else []
+    prv_map = {}
+    if sp and txs:
+        try:
+            tids = [t["id"] for t in txs if t.get("id")]
+            for pr in (sp.table("preuves_numeriques").select("transaction_id,url_fichier,hash_sha256").in_("transaction_id", tids).execute().data or []):
+                prv_map.setdefault(str(pr.get("transaction_id") or ""), pr)
+        except Exception:
+            pass
+
+    tot_e, tot_s, nb_val = 0, 0, 0
+    tx_rows = []
+    pieces_rows = []
+    for t in txs:
+        mnt = int(round(float(t.get("montant_fcfa") or 0)))
+        flux = str(t.get("type_flux") or "ENTREE").upper()
+        st = str(t.get("statut_validation") or "EN_ATTENTE")
+        d_s = str(t.get("date_operation") or t.get("created_at") or "")[:10]
+        if flux == "ENTREE":
+            tot_e += mnt
+        else:
+            tot_s += mnt
+        if st.upper() in ["VALIDE_PME", "VALIDE_COMPTABLE"]:
+            nb_val += 1
+        pr = prv_map.get(str(t.get("id") or "")) or {}
+        tx_rows.append({
+            "date": d_s,
+            "compte": str(t.get("compte_syscohada") or ""),
+            "libelle": str(t.get("libelle") or "Opération"),
+            "canal": str(t.get("canal_paiement") or "ESPECES"),
+            "type_flux": flux,
+            "montant": mnt,
+            "statut": st,
+            "piece_url": pr.get("url_fichier") or "",
+            "hash": pr.get("hash_sha256") or "",
+        })
+        if pr.get("url_fichier"):
+            pieces_rows.append({
+                "date": d_s,
+                "libelle": str(t.get("libelle") or "Pièce justificative"),
+                "compte": str(t.get("compte_syscohada") or ""),
+                "montant": mnt,
+                "hash": pr.get("hash_sha256") or "",
+                "url": pr.get("url_fichier") or "",
+            })
+
+    return {
+        "ok": True,
+        "meta": {k: v for k, v in lk.items() if k != "pin"},
+        "pme": {
+            "nom_entreprise": ent.get("nom_entreprise") if isinstance(ent, dict) else lk.get("pme_nom"),
+            "ninea": (ent.get("ninea") if isinstance(ent, dict) else None) or ob.get("ninea") or "En cours",
+            "rccm": (ent.get("rccm") if isinstance(ent, dict) else None) or ob.get("registre_commerce") or "Non renseigné",
+            "adresse": (ent.get("adresse") if isinstance(ent, dict) else None) or "Dakar, Sénégal",
+        },
+        "kpis": {
+            "total_entrees": tot_e,
+            "total_sorties": tot_s,
+            "solde_net": tot_e - tot_s,
+            "nb_preuves": len(pieces_rows),
+            "taux_valide": int(round((nb_val / len(txs)) * 100)) if txs else 0,
+        },
+        "transactions": tx_rows,
+        "pieces": pieces_rows,
+    }
+
+
+@app.get("/api/audit-temporaire/{token}/fec")
+async def api_audit_temporaire_fec(token: str, pin: str = ""):
+    from chat_grow.audit_temporaire import trouver_lien_audit, generer_fec_csv, _est_expire
+    sp = get_supabase()
+    lk = trouver_lien_audit(sp, token)
+    if not lk or lk.get("revoque") or _est_expire(lk) or re.sub(r"\D", "", pin) != str(lk.get("pin") or ""):
+        return JSONResponse({"error": "Accès non autorisé ou expiré."}, status_code=403)
+
+    clean_p = re.sub(r"\D", "", str(lk.get("pme_phone") or ""))
+    ent = get_or_create_entreprise(sp, clean_p) if (sp and clean_p) else {}
+    ent_id = ent.get("id") if isinstance(ent, dict) else None
+    txs = sp.table("transactions").select("*").eq("entreprise_id", ent_id).order("date_operation").execute().data or [] if (sp and ent_id) else []
+    prv_map = {}
+    if sp and txs:
+        try:
+            tids = [t["id"] for t in txs if t.get("id")]
+            for pr in (sp.table("preuves_numeriques").select("transaction_id,url_fichier,hash_sha256").in_("transaction_id", tids).execute().data or []):
+                prv_map.setdefault(str(pr.get("transaction_id") or ""), pr)
+        except Exception:
+            pass
+    csv_txt = generer_fec_csv(ent or {}, txs, prv_map)
+    slug = re.sub(r"[^a-zA-Z0-9]+", "_", str(lk.get("pme_nom") or "PME")).strip("_") or "PME"
+    return Response(
+        content=csv_txt.encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="FEC_SYSCOHADA_{slug}.csv"'},
+    )
+
+
+@app.get("/api/audit-temporaire/{token}/bilan-pdf")
+async def api_audit_temporaire_bilan(token: str, pin: str = ""):
+    from chat_grow.audit_temporaire import trouver_lien_audit, _est_expire
+    from chat_grow.pdf_generator import generer_bilan_pdf
+    sp = get_supabase()
+    lk = trouver_lien_audit(sp, token)
+    if not lk or lk.get("revoque") or _est_expire(lk) or re.sub(r"\D", "", pin) != str(lk.get("pin") or ""):
+        return JSONResponse({"error": "Accès non autorisé ou expiré."}, status_code=403)
+    clean_p = re.sub(r"\D", "", str(lk.get("pme_phone") or ""))
+    ent = get_or_create_entreprise(sp, clean_p) if (sp and clean_p) else {}
+    ent_id = ent.get("id") if isinstance(ent, dict) else None
+    txs = sp.table("transactions").select("*").eq("entreprise_id", ent_id).order("date_operation", desc=True).execute().data or [] if (sp and ent_id) else []
+    pdf_path = generer_bilan_pdf(ent or {}, ecritures=txs)
+    return FileResponse(pdf_path, media_type="application/pdf", filename=os.path.basename(pdf_path))
+
+
 @app.get("/carte-comptoir")
 @app.get("/qr")
 async def serve_carte_comptoir():
@@ -6688,6 +6994,76 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         pdf_a = generer_pdf_dossier_assureur(ent_a, txs_a, prv_a)
         url_a = f"{get_media_base_url()}/static/documents/{os.path.basename(pdf_a)}"
         await send_whatsapp_document(clean_p, url_a, filename=os.path.basename(pdf_a), caption="Dossier Assureur certifié : Inventaire Matériel (244) & Stocks (601) avec photos originales scellées SHA-256.")
+        return ""
+
+    # E.10) DEMANDE DOSSIER AUDIT TEMPORAIRE (DGID / CONTRÔLE FISCAL / BANQUE) -> NOTIF CABINET (PROCÉDURE IDENTIQUE BILAN)
+    if any(k in user_txt_lower for k in [
+        "controle fiscal", "contrôle fiscal", "dossier dgid", "audit dgid",
+        "demande audit", "lien audit", "dossier impots", "dossier impôts",
+        "export fec", "controle impots", "contrôle impôts", "partage audit"
+    ]):
+        from chat_grow.messagerie_cabinet import enregistrer_message_cabinet
+        sp_au = get_supabase()
+        ent_au = get_or_create_entreprise(sp_au, clean_p) if sp_au else {}
+        ob_au = ent_au.get("donnees_onboarding") if isinstance(ent_au, dict) and isinstance(ent_au.get("donnees_onboarding"), dict) else {}
+        pme_n_au = (ent_au.get("nom_entreprise") if isinstance(ent_au, dict) else "") or "Votre Entreprise"
+        cab_n_au = ob_au.get("cabinet_nom") or "Cabinet Adaisso & Partenaires"
+        req_id_au = f"audit_req_{int(time.time())}"
+        try:
+            enregistrer_message_cabinet(
+                sp_au,
+                dossier="inbox",
+                pme_nom=pme_n_au,
+                pme_phone=clean_p,
+                objet="Demande de Lien d'Audit Temporaire (DGID / FEC / Pièces Art. 24)",
+                corps=(
+                    f"Bonjour,\n\n"
+                    f"Le gérant de {pme_n_au} (+{clean_p}) sollicite la génération d'un **Lien d'Audit Temporaire sécurisé par PIN (48h / 7j)** "
+                    f"pour présenter son dossier (Journal SYSCOHADA, Export FEC, Bilan et Pièces Justificatives Art. 24).\n\n"
+                    f"• Message du gérant : « {user_text[:220]} »\n\n"
+                    f"Cliquez ci-dessous sur **Générer & Envoyer Lien Audit (PIN)** pour transmettre directement le lien et le code PIN sur son WhatsApp."
+                ),
+                libelle="Audit DGID / Banque",
+                expediteur=pme_n_au,
+                piece_jointe=f"Dossier_Audit_FEC_{re.sub(r'[^a-zA-Z0-9]+', '_', pme_n_au).strip('_')}.csv",
+                visa_demande_id=req_id_au,
+                statut_visa="EN_ATTENTE",
+                lu=False,
+            )
+        except Exception as e_au:
+            print(f"[AUDIT_WA] Info enregistrement messagerie : {e_au}")
+
+        return (
+            f"🛡️ *Demande de Dossier d'Audit transmise à votre Cabinet !*\n\n"
+            f"Votre demande d'accès temporaire (**Journal, Export FEC, Bilan & Pièces Art. 24**) a bien été envoyée "
+            f"en notification prioritaire à *{cab_n_au}*.\n\n"
+            f"⏳ Dès que votre comptable valide la demande, vous recevrez directement ici sur WhatsApp :\n"
+            f"• Votre **lien sécurisé lecture seule** (valable 48h ou 7 jours)\n"
+            f"• Votre **code PIN à 6 chiffres** à remettre à l'inspecteur DGID ou à la banque.\n\n"
+            f"🔒 _Aucun accès permanent n'est jamais ouvert sur votre caisse._"
+        )
+
+    # E.11) EXPORT SOCIAL IPRES / CSS (PDF) SUR DEMANDE DIRECTE WHATSAPP
+    if any(k in user_txt_lower for k in [
+        "etat ipres", "état ipres", "declaration css", "déclaration css",
+        "ipres css", "etat social", "état social", "dus ipres",
+        "declaration ipres", "déclaration ipres", "export ipres", "export css"
+    ]):
+        from chat_grow.livre_paie import charger_livre_paie, generer_pdf_etat_social_ipres_css
+        from chat_grow.whatsapp_features import send_whatsapp_document, get_media_base_url
+        sp_ip = get_supabase()
+        ent_ip = get_or_create_entreprise(sp_ip, clean_p) if sp_ip else {}
+        eid_ip = ent_ip.get("id") if isinstance(ent_ip, dict) else None
+        lp_ip = charger_livre_paie(sp_ip, clean_p)
+        txs_ip = sp_ip.table("transactions").select("*").eq("entreprise_id", eid_ip).order("date_operation", desc=True).execute().data or [] if (sp_ip and eid_ip) else []
+        pdf_ip = generer_pdf_etat_social_ipres_css(ent_ip or {}, lp_ip, txs=txs_ip)
+        url_ip = f"{get_media_base_url()}/static/documents/{os.path.basename(pdf_ip)}"
+        await send_whatsapp_document(
+            clean_p,
+            url_ip,
+            filename=os.path.basename(pdf_ip),
+            caption="État Social IPRES / CSS (préparation DUS Sénégal : effectifs, salaires 661, avances 421 & cotisations estimées).",
+        )
         return ""
 
     # F.0) CONSULTATION DIRECTE DU SOLDE / TRÉSORERIE (8 LIGNES OFFICIELLES GROWTH)

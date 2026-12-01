@@ -460,6 +460,20 @@
                 <!-- Informations PME Connectée & Actions -->
                 <div class="flex items-center gap-2 sm:gap-3">
 
+                    <!-- Outils Quotidiens PME (visibles uniquement sur le Portail PME) -->
+                    <a id="pmeNavCarnetDettes" href="/carnet-dettes"
+                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 hover:bg-amber-100 text-amber-900 text-xs font-bold transition shadow-2xs"
+                        title="Carnets Crédits Clients (411) &amp; Dettes Fournisseurs (401)">
+                        <i class="fa-solid fa-book-bookmark text-amber-700 text-xs"></i>
+                        <span class="hidden md:inline">Carnets 411/401</span>
+                    </a>
+                    <a id="pmeNavLivrePaie" href="/livre-paie"
+                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-teal-50 border border-teal-200 hover:bg-teal-100 text-teal-900 text-xs font-bold transition shadow-2xs"
+                        title="Livre de Paie &amp; Avances Salariés (421/661)">
+                        <i class="fa-solid fa-users-gear text-teal-700 text-xs"></i>
+                        <span class="hidden md:inline">Livre de Paie</span>
+                    </a>
+
                     <!-- Badge PME Actuelle -->
                     <div id="pmeIdentityBadge"
                         class="hidden sm:flex items-center gap-2 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl">
@@ -2880,6 +2894,13 @@
             const nomFinal = (pme.nom && !pme.nom.includes('Partenaire Growth') && pme.nom !== 'Votre Entreprise') ? pme.nom : 'Infini Tech';
             if (document.getElementById('pmeHeaderNom')) document.getElementById('pmeHeaderNom').textContent = nomFinal;
             if (document.getElementById('pmeHeaderTel')) document.getElementById('pmeHeaderTel').textContent = pme.telephone || '';
+            const cleanTelNav = String(pme.telephone || '').replace(/[^0-9]/g, '');
+            if (cleanTelNav) {
+                const navC = document.getElementById('pmeNavCarnetDettes');
+                const navP = document.getElementById('pmeNavLivrePaie');
+                if (navC) navC.href = '/carnet-dettes?phone=' + encodeURIComponent(cleanTelNav);
+                if (navP) navP.href = '/livre-paie?phone=' + encodeURIComponent(cleanTelNav);
+            }
             if (document.getElementById('pmeMobileNom')) document.getElementById('pmeMobileNom').textContent = nomFinal;
             if (document.getElementById('pmeMobileTel')) document.getElementById('pmeMobileTel').textContent = pme.telephone || '';
             if (document.getElementById('pmeSectionNom')) document.getElementById('pmeSectionNom').textContent = nomFinal;

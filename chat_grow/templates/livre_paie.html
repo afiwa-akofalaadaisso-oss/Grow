@@ -70,7 +70,9 @@
                 <div class="pill"><i class="fa-solid fa-users-gear"></i> <span id="entName">Growth • Livre de Paie</span></div>
                 <div class="hero-btns">
                     <a id="linkJournal" href="/dashboard" class="btn-glass"><i class="fa-solid fa-book-journal-whills"></i> Voir le Journal</a>
-                    <a id="linkPdf" href="#" target="_blank" class="btn-glass"><i class="fa-solid fa-file-pdf"></i> Exporter PDF</a>
+                    <a id="linkPdf" href="#" target="_blank" class="btn-glass"><i class="fa-solid fa-file-pdf"></i> PDF Paie</a>
+                    <a id="linkIpresPdf" href="#" target="_blank" class="btn-glass" title="État Social IPRES / CSS (PDF)"><i class="fa-solid fa-building-shield"></i> IPRES / CSS (PDF)</a>
+                    <a id="linkIpresCsv" href="#" class="btn-glass" title="État Social IPRES / CSS (Excel/CSV)"><i class="fa-solid fa-file-excel"></i> Excel DUS</a>
                     <button type="button" class="btn-white" onclick="scrollToEmpForm()"><i class="fa-solid fa-user-plus"></i> Ajouter employé</button>
                 </div>
             </div>
@@ -195,6 +197,8 @@
         if (PHONE) {
             document.getElementById('linkJournal').href = '/dashboard?phone=' + encodeURIComponent(PHONE);
             document.getElementById('linkPdf').href = '/api/livre-paie/pdf?phone=' + encodeURIComponent(PHONE);
+            document.getElementById('linkIpresPdf').href = '/api/export/ipres-css-pdf?phone=' + encodeURIComponent(PHONE);
+            document.getElementById('linkIpresCsv').href = '/api/export/ipres-css-csv?phone=' + encodeURIComponent(PHONE);
         }
 
         function fmtDot(n) { return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }

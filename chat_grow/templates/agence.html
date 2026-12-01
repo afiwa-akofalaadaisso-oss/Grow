@@ -2064,41 +2064,24 @@
                                 <div style="font-size: 11px; color: #64748b;">Cohorte DER/FJ, ADEPME, FONGIP &amp; ONG</div>
                             </div>
                         </a>
-                        <a id="swLinkPmePortal" href="/dashboard"
-                            style="display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: 10px; text-decoration: none; color: #0f172a; margin-bottom: 4px;"
-                            onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='transparent'">
-                            <span style="width: 34px; height: 34px; border-radius: 9px; background: #f1f5f9; color: #334155; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0;">
-                                <i class="fa-solid fa-store"></i>
-                            </span>
-                            <div>
-                                <div style="font-size: 13px; font-weight: 800;">Portail PME / Commerçant</div>
-                                <div style="font-size: 11px; color: #64748b;">Espace client &amp; journal en direct</div>
-                            </div>
-                        </a>
-                        <div style="border-top: 1px solid #f1f5f9; margin: 6px 6px;"></div>
-                        <a id="swLinkCarnetDettes" href="/carnet-dettes"
-                            style="display: flex; align-items: center; gap: 11px; padding: 9px 12px; border-radius: 10px; text-decoration: none; color: #0f172a; margin-bottom: 2px;"
-                            onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='transparent'">
-                            <span style="width: 32px; height: 32px; border-radius: 8px; background: #fff7ed; color: #c2410c; display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0;">
-                                <i class="fa-solid fa-book-bookmark"></i>
-                            </span>
-                            <div>
-                                <div style="font-size: 12.5px; font-weight: 700;">Carnets Crédits &amp; Dettes (411/401)</div>
-                            </div>
-                        </a>
-                        <a id="swLinkLivrePaie" href="/livre-paie"
-                            style="display: flex; align-items: center; gap: 11px; padding: 9px 12px; border-radius: 10px; text-decoration: none; color: #0f172a;"
-                            onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='transparent'">
-                            <span style="width: 32px; height: 32px; border-radius: 8px; background: #f0fdfa; color: #0f766e; display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0;">
-                                <i class="fa-solid fa-users-gear"></i>
-                            </span>
-                            <div>
-                                <div style="font-size: 12.5px; font-weight: 700;">Livre de Paie &amp; Avances (421/661)</div>
-                            </div>
-                        </a>
                         <div style="border-top: 1px solid #f1f5f9; margin: 6px 6px;"></div>
                         <div style="font-size: 9.5px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.7px; padding: 2px 10px 4px 10px;">
-                            Attestations Tiers (PDF)
+                            Contrôle &amp; Audit Temporaire
+                        </div>
+                        <button type="button" onclick="ouvrirModalAuditTemporaire()"
+                            style="width: 100%; border: none; background: transparent; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 11px; padding: 9px 12px; border-radius: 10px; color: #0f172a; margin-bottom: 2px;"
+                            onmouseover="this.style.background='#f0fdfa'" onmouseout="this.style.background='transparent'">
+                            <span style="width: 32px; height: 32px; border-radius: 8px; background: #0f172a; color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0;">
+                                <i class="fa-solid fa-key"></i>
+                            </span>
+                            <div>
+                                <div style="font-size: 12.5px; font-weight: 800;">Partage Audit Temporaire (DGID / Banque)</div>
+                                <div style="font-size: 10.5px; color: #0f766e;">Lien sécurisé + Code PIN (48h / 7j) + FEC</div>
+                            </div>
+                        </button>
+                        <div style="border-top: 1px solid #f1f5f9; margin: 6px 6px;"></div>
+                        <div style="font-size: 9.5px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.7px; padding: 2px 10px 4px 10px;">
+                            Attestations &amp; Exports Tiers
                         </div>
                         <a id="swLinkGrossistePdf" href="/api/export/attestation-grossiste" target="_blank"
                             style="display: flex; align-items: center; gap: 11px; padding: 9px 12px; border-radius: 10px; text-decoration: none; color: #0f172a; margin-bottom: 2px;"
@@ -2112,7 +2095,7 @@
                             </div>
                         </a>
                         <a id="swLinkAssureurPdf" href="/api/export/dossier-assureur" target="_blank"
-                            style="display: flex; align-items: center; gap: 11px; padding: 9px 12px; border-radius: 10px; text-decoration: none; color: #0f172a;"
+                            style="display: flex; align-items: center; gap: 11px; padding: 9px 12px; border-radius: 10px; text-decoration: none; color: #0f172a; margin-bottom: 2px;"
                             onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='transparent'">
                             <span style="width: 32px; height: 32px; border-radius: 8px; background: #fee2e2; color: #b91c1c; display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0;">
                                 <i class="fa-solid fa-shield-halved"></i>
@@ -2122,6 +2105,30 @@
                                 <div style="font-size: 10.5px; color: #64748b;">Inventaire matériel, stocks &amp; photos SHA-256</div>
                             </div>
                         </a>
+                        <div style="display: flex; gap: 6px; padding: 4px 6px 2px 6px;">
+                            <a id="swLinkIpresPdf" href="/api/export/ipres-css-pdf" target="_blank"
+                                style="flex: 1; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; text-decoration: none; color: #0f172a; background: #f8fafc; border: 1px solid #e2e8f0;"
+                                onmouseover="this.style.background='#f0fdfa'" onmouseout="this.style.background='#f8fafc'">
+                                <span style="width: 26px; height: 26px; border-radius: 7px; background: #e0e7ff; color: #3730a3; display: flex; align-items: center; justify-content: center; font-size: 12px; flex-shrink: 0;">
+                                    <i class="fa-solid fa-building-shield"></i>
+                                </span>
+                                <div>
+                                    <div style="font-size: 11.5px; font-weight: 800;">IPRES / CSS</div>
+                                    <div style="font-size: 9.5px; color: #64748b;">PDF (DUS)</div>
+                                </div>
+                            </a>
+                            <a id="swLinkIpresCsv" href="/api/export/ipres-css-csv"
+                                style="flex: 1; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; text-decoration: none; color: #0f172a; background: #f8fafc; border: 1px solid #e2e8f0;"
+                                onmouseover="this.style.background='#f0fdf4'" onmouseout="this.style.background='#f8fafc'">
+                                <span style="width: 26px; height: 26px; border-radius: 7px; background: #dcfce7; color: #166534; display: flex; align-items: center; justify-content: center; font-size: 12px; flex-shrink: 0;">
+                                    <i class="fa-solid fa-file-excel"></i>
+                                </span>
+                                <div>
+                                    <div style="font-size: 11.5px; font-weight: 800;">IPRES / CSS</div>
+                                    <div style="font-size: 9.5px; color: #64748b;">Excel / CSV</div>
+                                </div>
+                            </a>
+                        </div>
                     </div>
 
                     <span
@@ -2942,6 +2949,21 @@
                                                     <button type="button" id="gmBtnApproveVisa" onclick="approuverVisaDepuisMessagerie()"
                                                         style="padding: 8px 15px; background: #168078; color: #ffffff; border: none; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
                                                         <i class="fa-solid fa-stamp"></i> Approuver &amp; Envoyer sur WhatsApp
+                                                    </button>
+                                                </div>
+                                                <div id="gmReadAuditActionBox" style="display: none; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                                    <select id="gmAuditDureeSelect" style="padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 12px; font-weight: 700; color: #0f172a; background: #ffffff;">
+                                                        <option value="48">Valable 48 heures</option>
+                                                        <option value="168">Valable 7 jours</option>
+                                                    </select>
+                                                    <select id="gmAuditHonorairesSelect" style="padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 12px; font-weight: 700; color: #0f172a; background: #ffffff;">
+                                                        <option value="0">0 FCFA (Inclus contrat)</option>
+                                                        <option value="50000">50.000 FCFA (Dossier Audit DGID)</option>
+                                                        <option value="100000">100.000 FCFA (Audit complet + FEC)</option>
+                                                    </select>
+                                                    <button type="button" id="gmBtnApproveAudit" onclick="approuverAuditDepuisMessagerie()"
+                                                        style="padding: 8px 15px; background: #0f172a; color: #ffffff; border: none; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                                                        <i class="fa-solid fa-key"></i> Générer &amp; Envoyer Lien Audit + PIN sur WhatsApp
                                                     </button>
                                                 </div>
                                             </div>
@@ -8295,13 +8317,22 @@
 
             const attachBox = document.getElementById('gmReadAttachBox');
             const visaBox = document.getElementById('gmReadVisaActionBox');
+            const auditBox = document.getElementById('gmReadAuditActionBox');
+            const isAuditReq = Boolean((m.visa_demande_id && String(m.visa_demande_id).startsWith('audit_req_')) || m.libelle === 'Audit DGID / Banque');
             if (m.piece_jointe || m.visa_demande_id) {
-                document.getElementById('gmReadAttachName').textContent = m.piece_jointe || 'Bilan_SYSCOHADA.pdf';
+                document.getElementById('gmReadAttachName').textContent = m.piece_jointe || (isAuditReq ? 'Dossier_Audit_FEC.csv' : 'Bilan_SYSCOHADA.pdf');
                 attachBox.style.display = 'block';
-                visaBox.style.display = (m.visa_demande_id && m.statut_visa === 'EN_ATTENTE') ? 'flex' : 'none';
+                if (isAuditReq) {
+                    if (visaBox) visaBox.style.display = 'none';
+                    if (auditBox) auditBox.style.display = (m.statut_visa === 'EN_ATTENTE') ? 'flex' : 'none';
+                } else {
+                    if (auditBox) auditBox.style.display = 'none';
+                    if (visaBox) visaBox.style.display = (m.visa_demande_id && m.statut_visa === 'EN_ATTENTE') ? 'flex' : 'none';
+                }
             } else {
                 attachBox.style.display = 'none';
-                visaBox.style.display = 'none';
+                if (visaBox) visaBox.style.display = 'none';
+                if (auditBox) auditBox.style.display = 'none';
             }
         }
 
@@ -8489,16 +8520,14 @@
                     : null;
                 const ph = pme ? String(pme.telephone || '').replace(/\D/g, '') : '';
                 if (ph) {
-                    const lp = document.getElementById('swLinkPmePortal');
-                    const lc = document.getElementById('swLinkCarnetDettes');
-                    const lpa = document.getElementById('swLinkLivrePaie');
-                    if (lp) lp.href = '/dashboard?phone=' + encodeURIComponent(ph);
-                    if (lc) lc.href = '/carnet-dettes?phone=' + encodeURIComponent(ph);
-                    if (lpa) lpa.href = '/livre-paie?phone=' + encodeURIComponent(ph);
                     const lg = document.getElementById('swLinkGrossistePdf');
                     const la = document.getElementById('swLinkAssureurPdf');
+                    const lip = document.getElementById('swLinkIpresPdf');
+                    const lic = document.getElementById('swLinkIpresCsv');
                     if (lg) lg.href = '/api/export/attestation-grossiste?phone=' + encodeURIComponent(ph);
                     if (la) la.href = '/api/export/dossier-assureur?phone=' + encodeURIComponent(ph);
+                    if (lip) lip.href = '/api/export/ipres-css-pdf?phone=' + encodeURIComponent(ph);
+                    if (lic) lic.href = '/api/export/ipres-css-csv?phone=' + encodeURIComponent(ph);
                 }
             }
         }
@@ -10682,6 +10711,264 @@
             </form>
         </div>
     </div>
+
+
+    <!-- MODALE PARTAGE AUDIT TEMPORAIRE (DGID / BANQUE — LIEN + CODE PIN 48H / 7J) -->
+    <div id="modalAuditTemporaire"
+        style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 10050; align-items: center; justify-content: center; padding: 18px; backdrop-filter: blur(3px);">
+        <div style="background: #ffffff; border-radius: 18px; width: 100%; max-width: 660px; max-height: 90vh; overflow-y: auto; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.25); border: 1px solid #e2e8f0;">
+            <div style="padding: 18px 22px; background: #0f172a; color: #ffffff; display: flex; align-items: center; justify-content: space-between; border-radius: 18px 18px 0 0;">
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <span style="width: 34px; height: 34px; border-radius: 9px; background: #168078; display: inline-flex; align-items: center; justify-content: center;">
+                        <i class="fa-solid fa-key"></i>
+                    </span>
+                    <div>
+                        <div style="font-size: 15px; font-weight: 800;">Partage Audit Temporaire (DGID / Banque)</div>
+                        <div id="auditModalPmeLabel" style="font-size: 11.5px; color: #94a3b8;">PME sélectionnée : —</div>
+                    </div>
+                </div>
+                <button type="button" onclick="fermerModalAuditTemporaire()"
+                    style="background: rgba(255,255,255,0.12); color: #ffffff; border: none; width: 32px; height: 32px; border-radius: 8px; cursor: pointer; font-size: 14px;">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div style="padding: 20px 22px;">
+                <div style="background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 11px; padding: 11px 14px; font-size: 12px; color: #0f766e; margin-bottom: 16px;">
+                    <i class="fa-solid fa-shield-halved" style="margin-right: 6px;"></i>
+                    Génère un <strong>lien en lecture seule protégé par code PIN à 6 chiffres</strong> (Journal SYSCOHADA, Pièces Justificatives SHA-256 Art. 24, Bilan PDF &amp; Export FEC) avec expiration automatique. Aucun accès permanent n'est ouvert.
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
+                    <div>
+                        <label style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 5px;">Destinataire du contrôle</label>
+                        <select id="auditDestSelect" style="width: 100%; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 9px; font-size: 12.5px; font-weight: 600;">
+                            <option value="DGID — Contrôle Fiscal">DGID — Contrôle Fiscal</option>
+                            <option value="Banque / Microfinance (SFD)">Banque / Microfinance (SFD)</option>
+                            <option value="Commissaire aux Comptes / Auditeur">Commissaire aux Comptes / Auditeur</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 5px;">Durée de validité</label>
+                        <select id="auditDureeSelect" style="width: 100%; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 9px; font-size: 12.5px; font-weight: 600;">
+                            <option value="48">48 heures (Recommandé DGID)</option>
+                            <option value="168">7 jours (Contrôle approfondi / Banque)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; align-items: center;">
+                    <div>
+                        <label style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 5px;">Honoraires cabinet (tracé)</label>
+                        <select id="auditHonorairesSelect" style="width: 100%; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 9px; font-size: 12.5px; font-weight: 600;">
+                            <option value="0">0 FCFA (Inclus dans l'abonnement)</option>
+                            <option value="50000">50.000 FCFA (Dossier Audit DGID)</option>
+                            <option value="100000">100.000 FCFA (Audit complet + FEC)</option>
+                            <option value="150000">150.000 FCFA (Assistance contrôle fiscal)</option>
+                        </select>
+                    </div>
+                    <label style="display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: #0f172a; margin-top: 18px; cursor: pointer;">
+                        <input type="checkbox" id="auditSendWaCheck" checked style="width: 16px; height: 16px; accent-color: #168078;">
+                        Envoyer Lien + PIN sur WhatsApp PME
+                    </label>
+                </div>
+
+                <button type="button" id="btnGenAuditLink" onclick="genererLienAuditModal()"
+                    style="width: 100%; padding: 11px 16px; background: #168078; color: #ffffff; border: none; border-radius: 10px; font-size: 13px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px;">
+                    <i class="fa-solid fa-shield-check"></i> Générer le Lien Sécurisé + Code PIN
+                </button>
+
+                <!-- Résultat immédiat -->
+                <div id="auditResultBox" style="display: none; margin-top: 14px; background: #f8fafc; border: 2px solid #168078; border-radius: 12px; padding: 14px;">
+                    <div style="font-size: 12px; font-weight: 800; color: #168078; margin-bottom: 8px;" id="auditResultTitle">Lien sécurisé prêt !</div>
+                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
+                        <input id="auditResultUrl" type="text" readonly style="flex: 1; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 12px; font-family: monospace; background: #ffffff;">
+                        <button type="button" onclick="copierTexteAudit('auditResultUrl')" style="padding: 8px 12px; background: #0f172a; color: #fff; border: none; border-radius: 8px; font-size: 11.5px; font-weight: 700; cursor: pointer;">Copier</button>
+                        <a id="auditResultOpenLink" href="#" target="_blank" style="padding: 8px 12px; background: #168078; color: #fff; border-radius: 8px; font-size: 11.5px; font-weight: 700; text-decoration: none;">Ouvrir</a>
+                    </div>
+                    <div style="display: flex; align-items: center; justify-content: space-between; background: #ffffff; border: 1px dashed #168078; border-radius: 8px; padding: 9px 12px;">
+                        <div style="font-size: 12.5px; color: #334155;">Code PIN à remettre : <strong id="auditResultPin" style="font-size: 17px; letter-spacing: 3px; color: #0f172a; margin-left: 6px;">------</strong></div>
+                        <span id="auditResultExp" style="font-size: 11px; color: #64748b; font-weight: 600;">Expire le —</span>
+                    </div>
+                </div>
+
+                <!-- Historique & révocation des liens actifs -->
+                <div style="margin-top: 18px; border-top: 1px solid #e2e8f0; padding-top: 14px;">
+                    <div style="font-size: 12px; font-weight: 800; color: #0f172a; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center;">
+                        <span><i class="fa-solid fa-clock-rotate-left" style="color: #168078; margin-right: 6px;"></i> Liens d'audit de cette PME</span>
+                        <span id="auditLinksCount" style="font-size: 11px; color: #64748b;">0 lien</span>
+                    </div>
+                    <div id="auditLinksListBox" style="display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto;">
+                        <div style="font-size: 12px; color: #94a3b8; text-align: center; padding: 12px;">Chargement...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function getActivePmeForAudit() {
+            const pmeKey = window.currentPmeKey || (typeof currentPmeKey !== 'undefined' ? currentPmeKey : '');
+            const pObj = (window.CABINET_PMES && pmeKey) ? window.CABINET_PMES[pmeKey] : null;
+            if (pObj) return pObj;
+            if (window.CABINET_PMES) {
+                const firstKey = Object.keys(window.CABINET_PMES)[0];
+                if (firstKey) return window.CABINET_PMES[firstKey];
+            }
+            return { nom: 'Infini Tech', phone: '221788773827' };
+        }
+
+        function ouvrirModalAuditTemporaire() {
+            const dd = document.getElementById('cabinetSwitcherDropdown');
+            if (dd) dd.style.display = 'none';
+            const pObj = getActivePmeForAudit();
+            const lbl = document.getElementById('auditModalPmeLabel');
+            if (lbl) lbl.textContent = 'PME sélectionnée : ' + (pObj.nom || pObj.nom_entreprise || 'Entreprise PME') + ' (+' + (pObj.phone || pObj.telephone || '') + ')';
+            const rb = document.getElementById('auditResultBox');
+            if (rb) rb.style.display = 'none';
+            const modal = document.getElementById('modalAuditTemporaire');
+            if (modal) modal.style.display = 'flex';
+            chargerLiensAuditPme();
+        }
+
+        function fermerModalAuditTemporaire() {
+            const modal = document.getElementById('modalAuditTemporaire');
+            if (modal) modal.style.display = 'none';
+        }
+
+        function copierTexteAudit(inputId) {
+            const el = document.getElementById(inputId);
+            if (!el) return;
+            el.select();
+            navigator.clipboard?.writeText(el.value).catch(() => {});
+            alert('Lien sécurisé copié !');
+        }
+
+        async function chargerLiensAuditPme() {
+            const pObj = getActivePmeForAudit();
+            const ph = (pObj.phone || pObj.telephone || '').replace(/[^0-9]/g, '');
+            const box = document.getElementById('auditLinksListBox');
+            const cnt = document.getElementById('auditLinksCount');
+            if (!box) return;
+            try {
+                const resp = await fetch('/api/cabinet/audit-links?phone=' + encodeURIComponent(ph));
+                const data = await resp.json();
+                const links = data.links || [];
+                if (cnt) cnt.textContent = links.length + ' lien' + (links.length > 1 ? 's' : '');
+                if (!links.length) {
+                    box.innerHTML = '<div style="font-size: 12px; color: #94a3b8; text-align: center; padding: 12px;">Aucun lien temporaire généré pour cette PME.</div>';
+                    return;
+                }
+                box.innerHTML = links.map(lk => {
+                    const badge = lk.actif
+                        ? '<span style="background:#dcfce7;color:#166534;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:800;">ACTIF</span>'
+                        : (lk.revoque
+                            ? '<span style="background:#fee2e2;color:#b91c1c;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:800;">RÉVOQUÉ</span>'
+                            : '<span style="background:#f1f5f9;color:#64748b;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:800;">EXPIRÉ</span>');
+                    return `<div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px;background:#ffffff;">
+                        <div style="min-width:0;">
+                            <div style="font-size:12px;font-weight:800;color:#0f172a;display:flex;align-items:center;gap:6px;">${badge} <span>${lk.destinataire || 'Audit'}</span></div>
+                            <div style="font-size:11px;color:#64748b;margin-top:3px;">PIN : <strong>${lk.pin}</strong> &bull; Expire : ${lk.expires_fr || ''} &bull; ${lk.consultations || 0} vue(s)</div>
+                        </div>
+                        <div style="display:flex;gap:6px;flex-shrink:0;">
+                            <a href="${lk.url}" target="_blank" style="padding:5px 9px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:7px;font-size:11px;font-weight:700;color:#0f172a;text-decoration:none;">Ouvrir</a>
+                            ${lk.actif ? `<button type="button" onclick="revoquerLienAudit('${lk.token}')" style="padding:5px 9px;background:#fef2f2;border:1px solid #fecaca;border-radius:7px;font-size:11px;font-weight:700;color:#b91c1c;cursor:pointer;">Révoquer</button>` : ''}
+                        </div>
+                    </div>`;
+                }).join('');
+            } catch (e) {
+                box.innerHTML = '<div style="font-size: 12px; color: #b91c1c; text-align: center; padding: 12px;">Impossible de charger les liens.</div>';
+            }
+        }
+
+        async function genererLienAuditModal() {
+            const pObj = getActivePmeForAudit();
+            const ph = (pObj.phone || pObj.telephone || '').replace(/[^0-9]/g, '');
+            const pmeNom = pObj.nom || pObj.nom_entreprise || 'Entreprise PME';
+            const destinataire = document.getElementById('auditDestSelect')?.value || 'DGID — Contrôle Fiscal';
+            const duree_heures = parseInt(document.getElementById('auditDureeSelect')?.value || '48', 10) || 48;
+            const honoraires_fcfa = parseInt(document.getElementById('auditHonorairesSelect')?.value || '0', 10) || 0;
+            const envoyer_whatsapp = Boolean(document.getElementById('auditSendWaCheck')?.checked);
+            const btn = document.getElementById('btnGenAuditLink');
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Génération...'; }
+            try {
+                const resp = await fetch('/api/cabinet/audit-links/creer', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone: ph, pme_nom: pmeNom, destinataire, duree_heures, honoraires_fcfa, envoyer_whatsapp })
+                });
+                const data = await resp.json();
+                if (!resp.ok || !data.ok) {
+                    alert(data.error || 'Erreur lors de la génération.');
+                    return;
+                }
+                const lk = data.link;
+                document.getElementById('auditResultUrl').value = lk.url;
+                document.getElementById('auditResultOpenLink').href = lk.url;
+                document.getElementById('auditResultPin').textContent = lk.pin;
+                document.getElementById('auditResultExp').textContent = 'Expire le ' + lk.expires_fr;
+                document.getElementById('auditResultTitle').textContent = data.wa_sent
+                    ? 'Lien sécurisé généré et envoyé sur WhatsApp à la PME !'
+                    : 'Lien sécurisé généré (prêt à copier) !';
+                document.getElementById('auditResultBox').style.display = 'block';
+                await chargerLiensAuditPme();
+                if (typeof chargerMessagerieCabinet === 'function') chargerMessagerieCabinet(false);
+            } catch (e) {
+                alert('Erreur réseau lors de la création du lien.');
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-shield-check"></i> Générer le Lien Sécurisé + Code PIN'; }
+            }
+        }
+
+        async function revoquerLienAudit(token) {
+            if (!confirm('Révoquer immédiatement cet accès temporaire ? L\'auditeur ne pourra plus consulter le dossier.')) return;
+            await fetch('/api/cabinet/audit-links/revoquer', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ token })
+            });
+            await chargerLiensAuditPme();
+        }
+
+        async function approuverAuditDepuisMessagerie() {
+            const m = window.GMAIL_CURRENT_MSG;
+            if (!m || !m.pme_phone) return;
+            const duree_heures = parseInt(document.getElementById('gmAuditDureeSelect')?.value || '48', 10) || 48;
+            const honoraires_fcfa = parseInt(document.getElementById('gmAuditHonorairesSelect')?.value || '0', 10) || 0;
+            const btn = document.getElementById('gmBtnApproveAudit');
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Génération...'; }
+            try {
+                const resp = await fetch('/api/cabinet/audit-links/creer', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        phone: m.pme_phone,
+                        pme_nom: m.pme_nom || 'Entreprise PME',
+                        destinataire: 'DGID — Contrôle Fiscal',
+                        duree_heures,
+                        honoraires_fcfa,
+                        envoyer_whatsapp: true,
+                        msg_id: m.id
+                    })
+                });
+                const data = await resp.json();
+                if (!resp.ok || !data.ok) {
+                    alert(data.error || 'Erreur lors de la génération.');
+                    return;
+                }
+                const lk = data.link;
+                alert('Lien d\'Audit Temporaire envoyé sur WhatsApp à ' + (m.pme_nom || 'la PME') + ' !\n\nLien : ' + lk.url + '\nCode PIN : ' + lk.pin + '\nValable jusqu\'au : ' + lk.expires_fr);
+                m.statut_visa = 'APPROUVE';
+                const ab = document.getElementById('gmReadAuditActionBox');
+                if (ab) ab.style.display = 'none';
+                if (typeof chargerMessagerieCabinet === 'function') await chargerMessagerieCabinet(false);
+            } catch (e) {
+                alert('Erreur réseau lors de l\'envoi du lien d\'audit.');
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-key"></i> Générer &amp; Envoyer Lien Audit + PIN sur WhatsApp'; }
+            }
+        }
+    </script>
 
 </body>
 
