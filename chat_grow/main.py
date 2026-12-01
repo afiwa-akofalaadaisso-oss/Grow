@@ -6578,7 +6578,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
         u_clean = (user_text or "").strip().lower()
         buttons_cabinet = [
             {"id": "cab_oui", "title": "J'ai un cabinet"},
-            {"id": "cab_non", "title": "Non, gestion autonome"}
+            {"id": "cab_non", "title": "Gestion autonome"}
         ]
         nom_commercial = onboarding.get("nom_entreprise") or f"Entreprise {clean_phone[-4:]}"
 
@@ -6589,25 +6589,30 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             update_onboarding_state(sender_phone, "ninea_valide_par_preuve", False)
             update_onboarding_state(sender_phone, "etape", "PHASE_3_QUESTION_CABINET")
 
-            # 1. Conseil stratégique de formalisation complet (envoyé en texte pour ne jamais être tronqué par la limite Meta de 1024 car.)
+            # 1. Conseil stratégique de formalisation complet (envoyé EN PREMIER de façon strictement séquentielle)
             msg_conseil_formalisation = (
                 "👍 *C'est bien noté, pas d'inquiétude : ce n'est absolument pas un blocage pour démarrer !*\n"
                 "Vos comptes et l'enregistrement de vos opérations démarrent dès aujourd'hui.\n\n"
                 "💡 *Conseil stratégique pour faire décoller votre business :*\n"
-                "Faire votre formalisation (**RCCM + NINEA à l'APIX ou au Greffe en 24h à 48h : 15 000 F en nom propre ou 25 000 F avec nom commercial**) est le meilleur levier pour votre croissance :\n"
-                "• 🏦 **Éligibilité Banques & Cabinets :** Vous devenez une vraie entreprise officielle reconnue, crédible et éligible aux financements, prêts bancaires d'équipement et subventions (DER/FJ, 3FPT).\n"
-                "• 🚀 **Plafonds débloqués & Webhook auto :** Vous activez un compte marchand pro Wave/OM sans plafond de solde personnel, et Growth capte tout automatiquement en temps réel.\n"
-                "• 🛡️ **Protection juridique :** Votre nom d'entreprise est protégé légalement contre toute copie.\n\n"
+                "Faire votre formalisation (*RCCM + NINEA à l'APIX ou au Greffe en 24h à 48h : 15 000 F en nom propre ou 25 000 F avec nom commercial*) est le meilleur levier pour votre croissance :\n"
+                "• 🏦 *Éligibilité Banques & Cabinets :* Vous devenez une vraie entreprise officielle reconnue, crédible et éligible aux financements, prêts bancaires d'équipement et subventions (DER/FJ, 3FPT).\n"
+                "• 🚀 *Plafonds débloqués & Webhook auto :* Vous activez un compte marchand pro Wave/OM sans plafond de solde personnel, et Growth capte tout automatiquement en temps réel.\n"
+                "• 🛡️ *Protection juridique :* Votre nom d'entreprise est protégé légalement contre toute copie.\n\n"
                 "Growth est là pour répondre à toutes vos questions le moment venu !"
             )
-            asyncio.create_task(send_whatsapp_message(clean_phone, msg_conseil_formalisation, with_buttons=False))
 
-            # 2. Question Cabinet avec boutons interactifs
+            # 2. Question Cabinet avec boutons interactifs (envoyée EN SECOND après réception confirmée du 1er)
             msg_cabinet = (
                 "🤝 *Supervision Comptable & Conformité Banques / DGID :*\n\n"
                 "Travaillez-vous déjà avec un cabinet comptable partenaire ou agréé pour superviser vos comptes ?"
             )
-            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_cabinet, buttons_cabinet))
+
+            async def _send_conseil_puis_cabinet():
+                await send_whatsapp_message(clean_phone, msg_conseil_formalisation, with_buttons=False)
+                await asyncio.sleep(1.5)
+                await send_whatsapp_interactive_buttons(clean_phone, msg_cabinet, buttons_cabinet)
+
+            asyncio.create_task(_send_conseil_puis_cabinet())
             return ""
 
         # Cas 2 : L'utilisateur clique sur "J'ai un NINEA"
