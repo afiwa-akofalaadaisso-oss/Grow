@@ -1197,7 +1197,7 @@
                             <div class="text-lg font-black text-[#168078]" id="pcTicketTotal">0 FCFA</div>
                         </div>
                         <div
-                            class="px-2.5 py-1 rounded-lg border-2 border-emerald-600 text-emerald-700 font-bold text-[10px] uppercase tracking-wider rotate-[-3deg] shadow-xs">
+                            class="px-2.5 py-1 rounded-lg border border-[#168078] bg-[#f0fdfa] text-[#168078] font-bold text-[10px] uppercase tracking-wider shadow-xs">
                             ✓ PAYÉ / AUDITÉ
                         </div>
                     </div>
@@ -1209,8 +1209,6 @@
                 </div>
 
             </div>
-
-        </div>
 
         <!-- Footer propre avec actions claires (masqué à l'impression) -->
         <div onclick="event.stopPropagation()" class="no-print p-4 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
@@ -3559,6 +3557,16 @@
                     origineIcon.innerHTML = '<i class="fa-solid fa-file-lines"></i>';
                     origineTitle.textContent = `Extrait du Relevé PDF — ${modePaiementTexte} (Bilan de départ)`;
                     origineSub.textContent = "Ligne exacte issue du relevé PDF transmis pour l'établissement du bilan de départ.";
+                } else if (String(source || '').toUpperCase().includes('CREDIT')) {
+                    origineIcon.className = 'w-9 h-9 rounded-xl bg-teal-50 text-[#168078] flex items-center justify-center shrink-0 text-sm';
+                    origineIcon.innerHTML = '<i class="fa-solid fa-book-bookmark"></i>';
+                    origineTitle.textContent = 'Opération constatée à crédit (Carnet 411 / 401)';
+                    origineSub.textContent = 'Créance client ou dette fournisseur inscrite au Journal dès sa création ; la trésorerie cash sera mise à jour au règlement total.';
+                } else if (modePaiementTexte.toLowerCase().includes('espèces') || modePaiementTexte.toLowerCase().includes('espece') || modePaiementTexte.toLowerCase().includes('caisse')) {
+                    origineIcon.className = 'w-9 h-9 rounded-xl bg-slate-100 text-[#222222] flex items-center justify-center shrink-0 text-sm';
+                    origineIcon.innerHTML = '<i class="fa-solid fa-money-bill-wave"></i>';
+                    origineTitle.textContent = 'Opération en espèces enregistrée (Cahier de caisse SMT)';
+                    origineSub.textContent = 'Mouvement de caisse enregistré et horodaté dans le Journal comptable SYSCOHADA.';
                 } else {
                     origineIcon.className = 'w-9 h-9 rounded-xl bg-teal-50 text-[#168078] flex items-center justify-center shrink-0 text-sm';
                     origineIcon.innerHTML = '<i class="fa-solid fa-bolt"></i>';
