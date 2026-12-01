@@ -5979,7 +5979,14 @@ async def deliver_whatsapp_response(to_phone: str, reply_text: str, with_feedbac
             "menu interactif", "menu déroulant", "choisir une action", "sélectionner votre situation",
             "menu interactif ci-dessus", "avec plaisir", "c'est bien noté", "c'est noté",
             "je vous présente mes excuses", "comment puis-je vous aider", "reste disponible",
-            "reste à votre disposition", "n'hésitez pas"
+            "reste à votre disposition", "n'hésitez pas",
+            "carnet crédits clients", "carnet dettes fournisseurs",
+            "montant total :", "déjà payé :", "deja paye :",
+            "aucun client ne vous doit", "aucune dette fournisseur", "aucune fiche enregistrée",
+            "fournisseurs à payer", "clients qui vous doivent", "salaires & avances",
+            "situation trésorerie", "capital de départ", "capacité d'emprunt",
+            "clôture de caisse", "fiche clôturée", "c'est enregistré",
+            "paiement enregistré", "avance sur salaire", "paiement salaire"
         ]):
             send_feedback = False
         elif ("fcfa" not in rt_low) and ("compte " not in rt_low) and ("syscohada" not in rt_low):
@@ -7295,18 +7302,6 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     pending_carnet.get("source_paiement") or "ESPECES",
                 )
                 if not res_p.get("error"):
-                    tab_c = "fournisseurs" if res_p.get("type") == "DETTE_FOURNISSEUR" else "clients"
-                    lbl_carnet = "Carnet Dettes Fournisseurs (401)" if tab_c == "fournisseurs" else "Carnet Crédits Clients (411)"
-                    url_c = f"{get_public_base_url()}/carnet-dettes?phone={clean_p}&tab={tab_c}&id={res_p['id']}"
-                    from chat_grow.whatsapp_features import send_whatsapp_cta_url
-                    asyncio.create_task(send_whatsapp_cta_url(
-                        clean_p,
-                        f"Consultez la fiche mise à jour de {res_p['tiers_nom']} dans votre {lbl_carnet} :",
-                        "Ouvrir le Carnet",
-                        url_c,
-                        header_text=lbl_carnet.upper()[:60],
-                        footer_text="Growth • Suivi Dettes & Créances"
-                    ))
                     if res_p.get("journal_inscrit"):
                         return (
                             "Paiement enregistré et fiche CLÔTURÉE au Journal !\n\n"
@@ -7416,26 +7411,15 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             nom_boutique = (ent_cr.get("nom_entreprise") or (get_onboarding_state(clean_p) or {}).get("nom_entreprise") or "notre boutique")
             return generer_message_relance_debiteur(nom_cl, montant_num or 10000, nom_boutique, clean_p)
 
-        tab_c = "fournisseurs" if is_open_carnet_fournisseur else "clients"
         scoped = [x for x in all_dc if (x["type"] == "DETTE_FOURNISSEUR" if is_open_carnet_fournisseur else x["type"] != "DETTE_FOURNISSEUR")]
         ouverts = [x for x in scoped if x["statut"] != "SOLDE"]
         clotures = [x for x in scoped if x["statut"] == "SOLDE"]
         titre_c = "CARNET DETTES FOURNISSEURS (401)" if is_open_carnet_fournisseur else "CARNET CRÉDITS CLIENTS (411)"
-        url_carnet = f"{get_public_base_url()}/carnet-dettes?phone={clean_p}&tab={tab_c}"
-
-        asyncio.create_task(send_whatsapp_cta_url(
-            clean_p,
-            f"Ouvrez votre formulaire interactif {titre_c} (ajout, acomptes, délais, clôture automatique au Journal) :",
-            "Ouvrir le Carnet",
-            url_carnet,
-            header_text=titre_c[:60],
-            footer_text="Growth • Synchronisé avec votre Journal"
-        ))
 
         if scoped:
             lignes = []
             tot_reste = 0
-            for idx, c in enumerate(ouverts[:8], 1):
+            for idx, c in enumerate(ouverts[:10], 1):
                 tot_reste += c["montant_restant_fcfa"]
                 d_deb = f"{c['date_debut'][8:10]}/{c['date_debut'][5:7]}/{c['date_debut'][0:4]}" if len(c.get("date_debut") or "") >= 10 else ""
                 d_ech = f" | Délai : {c['date_echeance'][8:10]}/{c['date_echeance'][5:7]}/{c['date_echeance'][0:4]}" if c.get("date_echeance") else ""
@@ -7450,20 +7434,20 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 lignes_str = "Toutes vos fiches de ce carnet sont soldées et clôturées !"
             else:
                 lignes_str = "\n".join(lignes)
+            hint_pay = "« J'ai payé 10.000 à Ets Diop »" if is_open_carnet_fournisseur else "« Fatou m'a payé 10.000 »"
             return (
                 f"{titre_c}\n\n"
                 f"{lignes_str}\n\n"
                 f"• Total en cours : {_fmt_fcfa(tot_reste)} FCFA{clot_txt}\n\n"
-                f"Cliquez sur le bouton « Ouvrir le Carnet » ci-dessus pour ouvrir le formulaire complet :\n{url_carnet}"
+                f"Pour ajouter ou noter un paiement, écrivez ou dictez simplement ici (ex : {hint_pay})."
             )
         else:
             ex_txt = "« Je dois 50.000 à Ets Diop pour 2 sacs de riz »" if is_open_carnet_fournisseur else "« Fatou me doit 20.000 pour 1 sac de macaronis »"
             return (
                 f"{titre_c}\n\n"
                 "Aucune fiche enregistrée pour le moment dans ce carnet.\n\n"
-                f"Cliquez sur « Ouvrir le Carnet » ci-dessus pour ajouter une fiche via le formulaire, ou écrivez simplement ici :\n"
-                f"• {ex_txt}\n\n"
-                f"Lien direct : {url_carnet}"
+                f"Pour ajouter une fiche, écrivez ou dictez simplement ici :\n"
+                f"• {ex_txt}"
             )
 
     # E.9) ATTESTATION GROSSISTE (PDF) & DOSSIER ASSUREUR 244/601 (PDF AVEC PHOTOS) SUR DEMANDE EXPLICITE
@@ -8737,20 +8721,6 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 ans_dette_prio = gerer_dette_creance_locale(user_text, ent_id_dp, sp_dp) if (sp_dp and ent_id_dp) else None
                 if ans_dette_prio:
                     invalidate_dashboard_cache(entreprise_id=ent_id_dp)
-                    try:
-                        from chat_grow.whatsapp_features import send_whatsapp_cta_url
-                        tab_dp = "fournisseurs" if "401" in ans_dette_prio else "clients"
-                        url_dp = f"{get_public_base_url()}/carnet-dettes?phone={clean_p}&tab={tab_dp}"
-                        asyncio.create_task(send_whatsapp_cta_url(
-                            clean_p,
-                            "Consultez ou complétez cette fiche (échéance, versements) dans votre Carnet interactif :",
-                            "Ouvrir le Carnet",
-                            url_dp,
-                            header_text="CARNET DETTES FOURNISSEURS" if tab_dp == "fournisseurs" else "CARNET CRÉDITS CLIENTS",
-                            footer_text="Growth • Carnet & Journal 401/411"
-                        ))
-                    except Exception as e_ctadp:
-                        print(f"Info envoi CTA carnet dettes prio : {e_ctadp}")
                     return ans_dette_prio
             except Exception as e_dp:
                 print(f"Info priorité dette/créance locale : {e_dp}")
@@ -12478,21 +12448,6 @@ async def process_text_with_ai(sender_phone: str, user_text: str) -> str:
     ans_dette = gerer_dette_creance_locale(user_text, entreprise_id, sp)
     if ans_dette:
         invalidate_dashboard_cache(entreprise_id=entreprise_id)
-        try:
-            from chat_grow.whatsapp_features import send_whatsapp_cta_url
-            tab_d = "fournisseurs" if "401" in ans_dette else "clients"
-            clean_p_d = re.sub(r"\D", "", str(sender_phone or ""))
-            url_d = f"{get_public_base_url()}/carnet-dettes?phone={clean_p_d}&tab={tab_d}"
-            asyncio.create_task(send_whatsapp_cta_url(
-                clean_p_d,
-                "Consultez ou complétez cette fiche (date limite, acomptes) dans votre Carnet interactif :",
-                "Ouvrir le Carnet",
-                url_d,
-                header_text="CARNET DETTES FOURNISSEURS" if tab_d == "fournisseurs" else "CARNET CRÉDITS CLIENTS",
-                footer_text="Growth • Clôture auto au Journal"
-            ))
-        except Exception as e_cta_d:
-            print(f"Info envoi CTA carnet dettes : {e_cta_d}")
         return ans_dette
 
     gemini_key = os.getenv("GEMINI_API_KEY")
