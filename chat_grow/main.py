@@ -5776,7 +5776,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         "op_vente", "op_depense", "op_popote", "op_credit", "op_dette_fournisseur", "op_bilan_pdf",
         "op_infographie", "op_fiscalite", "op_pret_express", "op_cloture_soir",
         "op_salaires", "op_calculateur_marge", "op_controle_caisse", "op_anti_arnaque",
-        "op_scanner_recu", "op_recu_client", "op_relance", "op_barometre", "op_stocks", "op_acomptes"
+        "op_scanner_recu", "op_recu_client", "op_relance", "op_archives_hd", "op_barometre", "op_stocks", "op_acomptes"
     ]
     if user_txt_lower in actions_operationnelles and not nom_entreprise_enregistre:
         update_onboarding_state(clean_p, "en_attente_nom_entreprise", True)
@@ -5810,8 +5810,36 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             f"👉 *Votre dossier est en cours de traitement.* Vous recevrez une notification instantanée dès la signature officielle !"
         )
 
-    # C) INFOGRAPHIE FINANCIÈRE HEBDOMADAIRE HD (IMAGE 1080x1080)
-    if user_txt_lower in ["op_infographie", "infographie", "synthèse", "synthese", "graphique", "tableau de bord", "semaine", "mon infographie"]:
+    # C.0) CARROUSEL DES ARCHIVES TABLEAUX DE BORD HD (Media Card Carousel Meta — 10 cartes/page + bouton 'Voir la suite ➔')
+    if user_txt_lower.startswith("hd_carousel_page_"):
+        try:
+            page_num = int(user_txt_lower.replace("hd_carousel_page_", "").strip())
+        except Exception:
+            page_num = 0
+        from chat_grow.whatsapp_features import envoyer_carrousel_tableaux_hd
+        return await envoyer_carrousel_tableaux_hd(clean_p, page=page_num)
+
+    if user_txt_lower.startswith("hd_view_item_"):
+        item_id = user_text.strip()[len("hd_view_item_"):].strip()
+        from chat_grow.whatsapp_features import envoyer_tableau_hd_par_id
+        return await envoyer_tableau_hd_par_id(clean_p, item_id)
+
+    mots_archives_hd = [
+        "op_archives_hd", "archives tableaux hd", "archive tableau", "archives tableau",
+        "historique tableau", "anciens tableaux", "ancien tableau", "mes tableaux",
+        "voir mes tableaux", "voir un tableau", "voir l'un des tableaux", "revoir tableau",
+        "revoir mon tableau", "carrousel tableau", "carrousel hd",
+        "historique infographie", "mes infographies", "anciennes infographies", "anciens graphiques"
+    ]
+    if any(k in user_txt_lower for k in mots_archives_hd) or (
+        ("tableau" in user_txt_lower or "infographie" in user_txt_lower)
+        and any(w in user_txt_lower for w in ["historique", "archive", "ancien", "revoir", "carrousel", "tous mes", "liste", "precedent", "précédent"])
+    ):
+        from chat_grow.whatsapp_features import envoyer_carrousel_tableaux_hd
+        return await envoyer_carrousel_tableaux_hd(clean_p, page=0)
+
+    # C) INFOGRAPHIE FINANCIÈRE HEBDOMADAIRE HD (IMAGE 1080x1080 — archivée automatiquement pour le Carrousel)
+    if user_txt_lower in ["op_infographie", "infographie", "synthèse", "synthese", "graphique", "tableau de bord", "tableau de bord hd", "semaine", "mon infographie"]:
         from chat_grow.whatsapp_features import generer_et_envoyer_infographie_pme
         await generer_et_envoyer_infographie_pme(clean_p)
         return ""

@@ -246,9 +246,9 @@ def build_all_pme_hub_list() -> tuple:
                     "description": "Modèles de rappels diplomatiques"
                 },
                 {
-                    "id": "op_barometre",
-                    "title": "Baromètre des Prix",
-                    "description": "Alerte hausse grossistes"
+                    "id": "op_archives_hd",
+                    "title": "Archives Tableaux HD",
+                    "description": "Carrousel de tous vos tableaux envoyés"
                 },
                 {
                     "id": "op_fiscalite",
@@ -833,12 +833,309 @@ async def generer_et_envoyer_bilan_pme(sender_phone: str) -> bool:
 generer_et_envoyer_bilan_pdf = generer_et_envoyer_bilan_pme
 
 
+# ==============================================================================
+# 2.bis ARCHIVAGE PERMANENT DES TABLEAUX DE BORD HD & CARROUSEL META (10 CARTES + SUITE ➔)
+# ==============================================================================
+
+def _get_tableaux_hd_archive(clean_p: str, ent: Optional[dict] = None) -> List[Dict[str, Any]]:
+    """Récupère l'historique complet des Tableaux de Bord HD archivés (Supabase + état local), du plus récent au plus ancien."""
+    from chat_grow.main import get_supabase, get_onboarding_state
+    items: List[Dict[str, Any]] = []
+    seen_ids = set()
+
+    # 1. Source primaire : Supabase entreprises.donnees_onboarding['tableaux_hd_archive']
+    try:
+        sp = get_supabase()
+        if sp:
+            ent_id = (ent or {}).get("id")
+            if not ent_id:
+                res_e = sp.table("entreprises").select("id,donnees_onboarding").eq("telephone_whatsapp", clean_p).limit(1).execute()
+                if res_e.data:
+                    ent = res_e.data[0]
+                    ent_id = ent.get("id")
+            elif "donnees_onboarding" not in (ent or {}):
+                res_e = sp.table("entreprises").select("id,donnees_onboarding").eq("id", ent_id).limit(1).execute()
+                if res_e.data:
+                    ent = res_e.data[0]
+            ob = (ent or {}).get("donnees_onboarding") or {}
+            if isinstance(ob, dict) and isinstance(ob.get("tableaux_hd_archive"), list):
+                for it in ob["tableaux_hd_archive"]:
+                    if isinstance(it, dict) and it.get("image_url"):
+                        iid = str(it.get("id") or it["image_url"])
+                        if iid not in seen_ids:
+                            seen_ids.add(iid)
+                            items.append(it)
+    except Exception as e_arc_sp:
+        print(f"Info lecture archive tableaux HD Supabase : {e_arc_sp}")
+
+    # 2. Complément : état local onboarding_state
+    try:
+        st = get_onboarding_state(clean_p) or {}
+        loc_list = st.get("tableaux_hd_archive") or []
+        if isinstance(loc_list, list):
+            for it in loc_list:
+                if isinstance(it, dict) and it.get("image_url"):
+                    iid = str(it.get("id") or it["image_url"])
+                    if iid not in seen_ids:
+                        seen_ids.add(iid)
+                        items.append(it)
+    except Exception:
+        pass
+
+    items.sort(key=lambda x: str(x.get("created_at") or ""), reverse=True)
+    return items
+
+
+def _save_tableau_hd_archive_entry(clean_p: str, ent: Optional[dict], entry: Dict[str, Any]) -> None:
+    """Stocke durablement une nouvelle fiche Tableau de Bord HD dans Supabase + état local."""
+    from chat_grow.main import get_supabase, get_onboarding_state, update_onboarding_state
+    existing = _get_tableaux_hd_archive(clean_p, ent)
+    updated = [entry] + [x for x in existing if x.get("id") != entry.get("id")]
+    # Garder jusqu'à 100 tableaux archivés par entreprise
+    updated = updated[:100]
+
+    try:
+        update_onboarding_state(clean_p, "tableaux_hd_archive", updated)
+    except Exception as e_loc:
+        print(f"Info sauvegarde locale archive tableaux HD : {e_loc}")
+
+    try:
+        sp = get_supabase()
+        ent_id = (ent or {}).get("id")
+        if sp and not ent_id:
+            res_e = sp.table("entreprises").select("id,donnees_onboarding").eq("telephone_whatsapp", clean_p).limit(1).execute()
+            if res_e.data:
+                ent = res_e.data[0]
+                ent_id = ent.get("id")
+        if sp and ent_id:
+            res_ob = sp.table("entreprises").select("donnees_onboarding").eq("id", ent_id).limit(1).execute()
+            cur_ob = (res_ob.data[0].get("donnees_onboarding") if (res_ob and res_ob.data) else {}) or {}
+            if not isinstance(cur_ob, dict):
+                cur_ob = {}
+            cur_ob["tableaux_hd_archive"] = updated
+            sp.table("entreprises").update({"donnees_onboarding": cur_ob}).eq("id", ent_id).execute()
+    except Exception as e_sp:
+        print(f"Info sauvegarde Supabase archive tableaux HD : {e_sp}")
+
+
+async def send_whatsapp_media_carousel(
+    to_phone: str,
+    body_text: str,
+    cards: List[Dict[str, Any]],
+) -> bool:
+    """
+    Envoie un Carrousel natif Meta WhatsApp (Media Card Carousel — 2 à 10 cartes horizontales glissables).
+    Chaque entrée de `cards` attend :
+      - image_url (str): URL HTTPS publique de l'image HD
+      - body (str): texte court de la carte (<= 160 caractères)
+      - display_text (str): libellé du bouton CTA URL (<= 20 caractères, ex: 'Voir en HD')
+      - url (str): URL ouverte au clic sur le bouton de la carte
+    """
+    token, phone_id = get_whatsapp_credentials()
+    if not token or not phone_id or not to_phone or not cards or len(cards) < 2:
+        return False
+
+    clean_phone = re.sub(r"\D", "", str(to_phone))
+    url = f"https://graph.facebook.com/v21.0/{phone_id}/messages"
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Content-Type": "application/json; charset=utf-8",
+    }
+
+    meta_cards = []
+    for idx, c in enumerate(cards[:10]):
+        meta_cards.append({
+            "card_index": idx,
+            "type": "cta_url",
+            "header": {
+                "type": "image",
+                "image": {
+                    "link": str(c.get("image_url") or "")
+                }
+            },
+            "body": {
+                "text": str(c.get("body") or "Tableau de Bord HD Growth")[:160]
+            },
+            "action": {
+                "name": "cta_url",
+                "parameters": {
+                    "display_text": str(c.get("display_text") or "Voir en HD")[:20],
+                    "url": str(c.get("url") or c.get("image_url") or "")
+                }
+            }
+        })
+
+    payload = {
+        "messaging_product": "whatsapp",
+        "recipient_type": "individual",
+        "to": clean_phone,
+        "type": "interactive",
+        "interactive": {
+            "type": "carousel",
+            "body": {
+                "text": str(body_text or "Faites défiler vos Tableaux de Bord HD :")[:1024]
+            },
+            "action": {
+                "cards": meta_cards
+            }
+        }
+    }
+
+    def _post():
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers=headers,
+            method="POST"
+        )
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return resp.status
+
+    try:
+        status = await asyncio.to_thread(_post)
+        print(f"[WHATSAPP CAROUSEL] Carrousel de {len(meta_cards)} cartes envoyé à {clean_phone} (HTTP {status})")
+        return True
+    except Exception as e:
+        print(f"Erreur envoi WhatsApp Media Carousel : {e}")
+        return False
+
+
+async def envoyer_carrousel_tableaux_hd(sender_phone: str, page: int = 0) -> str:
+    """
+    Affiche les Tableaux de Bord HD archivés sous forme de Carrousel horizontal Meta (jusqu'à 10 cartes par page).
+    Au-delà de 10 cartes, ajoute un bouton flèche natif 'Voir la suite ➔' (et '⬅️ Précédent' si page > 0)
+    pour parcourir tous les tableaux stockés !
+    """
+    from chat_grow.main import send_whatsapp_interactive_buttons
+    clean_p = re.sub(r"\D", "", str(sender_phone))
+    items = _get_tableaux_hd_archive(clean_p)
+    total = len(items)
+
+    if total == 0:
+        return (
+            "Vous n'avez encore aucun Tableau de Bord HD archivé.\n\n"
+            "Demandez-moi d'abord un « Tableau de bord HD » (ou cliquez sur « Tableau de Bord HD » dans le menu) : "
+            "Growth l'archivera automatiquement et vous pourrez ensuite parcourir tous vos tableaux en carrousel !"
+        )
+
+    page = max(0, int(page))
+    page_size = 10
+    start = page * page_size
+    if start >= total:
+        page = 0
+        start = 0
+    slice_items = items[start:start + page_size]
+    has_next = (start + page_size) < total
+    has_prev = page > 0
+    restants_apres = max(0, total - (start + len(slice_items)))
+
+    # Cas 1 seule carte sur cette page (ex: tout premier tableau ou 11e carte isolée sur la page 2)
+    if len(slice_items) == 1:
+        it = slice_items[0]
+        cap = (
+            f"Tableau de Bord HD du {it.get('date_fr', '')} à {it.get('heure', '')}\n"
+            f"CA : {it.get('ca', '0 FCFA')} | Dépenses : {it.get('depenses', '0 FCFA')} | Trésorerie : {it.get('treso', '0 FCFA')}"
+        )
+        await send_whatsapp_image(clean_p, it["image_url"], caption=cap)
+        if has_prev:
+            await send_whatsapp_interactive_buttons(
+                clean_p,
+                f"Page {page + 1} — Tableau {start + 1}/{total}. Voulez-vous revenir aux tableaux précédents ?",
+                [{"id": f"hd_carousel_page_{page - 1}", "title": "⬅️ Précédent"}]
+            )
+        return ""
+
+    # Cas Carrousel horizontal natif Meta (2 à 10 cartes)
+    cards = []
+    for it in slice_items:
+        cards.append({
+            "image_url": it["image_url"],
+            "body": (
+                f"Tableau HD du {it.get('date_fr', '')} à {it.get('heure', '')}\n"
+                f"CA : {it.get('ca', '0 FCFA')} • Tréso : {it.get('treso', '0 FCFA')}"
+            ),
+            "display_text": "Voir en HD",
+            "url": it["image_url"],
+        })
+
+    intro = (
+        f"Archives Tableaux de Bord HD ({start + 1} à {start + len(slice_items)} sur {total}) — "
+        "Faites glisser horizontalement pour consulter vos tableaux et cliquez sur « Voir en HD » :"
+    )
+    ok_carousel = await send_whatsapp_media_carousel(clean_p, intro, cards)
+
+    if ok_carousel:
+        # Si plus de 10 cartes (ou navigation multi-pages), afficher les boutons flèches natifs Meta
+        nav_btns = []
+        if has_prev:
+            nav_btns.append({"id": f"hd_carousel_page_{page - 1}", "title": "⬅️ Précédent"})
+        if has_next:
+            nav_btns.append({"id": f"hd_carousel_page_{page + 1}", "title": "Voir la suite ➔"})
+        if nav_btns:
+            nav_txt = (
+                f"Il reste encore {restants_apres} tableau(x) HD archivé(s) après ces 10 cartes."
+                if has_next
+                else f"Fin de vos {total} tableaux HD archivés (page {page + 1})."
+            )
+            await asyncio.sleep(0.6)
+            await send_whatsapp_interactive_buttons(clean_p, nav_txt, nav_btns)
+        return ""
+
+    # Fallback automatique ultra-fiable si l'API Meta refuse le carrousel : Liste Interactive (max 9 + bouton flèche Suite ➔)
+    list_slice = items[start:start + 9]
+    rows = []
+    for it in list_slice:
+        rows.append({
+            "id": f"hd_view_item_{it.get('id', '')}",
+            "title": f"HD {it.get('date_fr', '')} {it.get('heure', '')}"[:24],
+            "description": f"CA: {it.get('ca', '0 F')} | Tréso: {it.get('treso', '0 F')}"[:72],
+        })
+    if (start + 9) < total:
+        rows.append({
+            "id": f"hd_carousel_page_{page + 1}",
+            "title": "Voir la suite ➔",
+            "description": f"Afficher les tableaux suivants ({total - (start + 9)} restants)"
+        })
+    elif has_prev:
+        rows.append({
+            "id": f"hd_carousel_page_{page - 1}",
+            "title": "⬅️ Page précédente",
+            "description": "Revenir aux tableaux plus récents"
+        })
+    await send_whatsapp_interactive_list(
+        clean_p,
+        header_text="ARCHIVES TABLEAUX HD",
+        body_text=f"Sélectionnez le Tableau de Bord HD que vous souhaitez revoir ({total} archivés) :",
+        button_label="Choisir un tableau",
+        sections=[{"title": "TABLEAUX ARCHIVÉS", "rows": rows}],
+        footer_text="Growth • Archives HD",
+    )
+    return ""
+
+
+async def envoyer_tableau_hd_par_id(sender_phone: str, item_id: str) -> str:
+    """Renvoie l'image HD archivée correspondant à un identifiant précis."""
+    clean_p = re.sub(r"\D", "", str(sender_phone))
+    items = _get_tableaux_hd_archive(clean_p)
+    for it in items:
+        if str(it.get("id")) == str(item_id):
+            cap = (
+                f"Tableau de Bord HD du {it.get('date_fr', '')} à {it.get('heure', '')}\n"
+                f"CA : {it.get('ca', '0 FCFA')} | Dépenses : {it.get('depenses', '0 FCFA')} | Trésorerie : {it.get('treso', '0 FCFA')}"
+            )
+            await send_whatsapp_image(clean_p, it["image_url"], caption=cap)
+            return ""
+    return "Je n'ai pas retrouvé ce Tableau de Bord HD dans vos archives."
+
+
 async def generer_et_envoyer_infographie_pme(sender_phone: str) -> bool:
     """
-    Génère l'infographie HD 1080x1080 et l'expédie directement par WhatsApp.
+    Génère l'infographie HD 1080x1080, l'archive de façon permanente (Supabase Storage + historique)
+    pour le carrousel, et l'expédie directement par WhatsApp.
     """
+    import shutil
     from chat_grow.database import get_entreprise_by_phone_resilient, get_transactions_resilient
-    from chat_grow.main import get_onboarding_state
+    from chat_grow.main import get_onboarding_state, get_supabase, get_tresorerie_stats_detail
 
     clean_p = re.sub(r"\D", "", str(sender_phone))
     ent = get_entreprise_by_phone_resilient(clean_p) or {}
@@ -856,24 +1153,69 @@ async def generer_et_envoyer_infographie_pme(sender_phone: str) -> bool:
     ent_id = ent.get("id") or clean_p
     txs = get_transactions_resilient(ent_id) or get_transactions_resilient(clean_p) or []
 
-    total_ca = sum(t.get("montant_fcfa", 0) for t in txs if t.get("type_flux") != "DEPENSE")
-    total_dep = sum(t.get("montant_fcfa", 0) for t in txs if t.get("type_flux") == "DEPENSE")
-    treso = total_ca - total_dep
+    # Calcul exact des vraies Recettes (7xx), Dépenses pro (6xx) et Trésorerie
+    sp = get_supabase()
+    if sp and ent.get("id"):
+        td = get_tresorerie_stats_detail(sp, ent["id"])
+        total_ca = td.get("recettes", 0)
+        total_dep = td.get("depenses", 0)
+        treso = td.get("total_tresorerie", 0)
+    else:
+        total_ca = sum(int(t.get("montant_fcfa") or 0) for t in txs if str(t.get("type_flux") or "").upper() == "ENTREE" and not str(t.get("compte_syscohada") or "").startswith(("521", "571", "585")))
+        total_dep = sum(int(t.get("montant_fcfa") or 0) for t in txs if str(t.get("type_flux") or "").upper() == "SORTIE" and not str(t.get("compte_syscohada") or "").startswith(("104", "108", "585")))
+        treso = total_ca - total_dep
 
     stats = {
-        "ca": f"{total_ca:,} FCFA".replace(",", " "),
-        "depenses": f"{total_dep:,} FCFA".replace(",", " "),
-        "treso": f"{treso:,} FCFA".replace(",", " "),
+        "ca": f"{_fmt_fcfa(total_ca)} FCFA",
+        "depenses": f"{_fmt_fcfa(total_dep)} FCFA",
+        "treso": f"{_fmt_fcfa(treso)} FCFA",
         "nb_operations": len(txs)
     }
 
     img_local_path = generer_infographie_hebdo(pme_data, stats, txs=txs)
-    img_filename = os.path.basename(img_local_path)
+    now_dt = datetime.now()
+    ts_id = now_dt.strftime("%Y%m%d_%H%M%S")
+    unique_filename = f"hd_{clean_p}_{ts_id}.png"
+    archive_local_path = os.path.join(os.path.dirname(img_local_path), unique_filename)
+    try:
+        if os.path.exists(img_local_path):
+            shutil.copy2(img_local_path, archive_local_path)
+    except Exception:
+        archive_local_path = img_local_path
+
     base_url = get_media_base_url()
-    public_img_url = f"{base_url}/static/images/{img_filename}"
+    public_img_url = f"{base_url}/static/images/{os.path.basename(archive_local_path)}"
+
+    # Archivage permanent dans Supabase Storage pour que les URLs du Carrousel survivent aux redéploiements Render
+    if sp and os.path.exists(archive_local_path):
+        try:
+            with open(archive_local_path, "rb") as f_img:
+                img_bytes = f_img.read()
+            storage_key = f"{ent_id}/tableaux_hd/{unique_filename}"
+            sp.storage.from_("preuves").upload(
+                file=img_bytes,
+                path=storage_key,
+                file_options={"content-type": "image/png", "upsert": "true"},
+            )
+            public_img_url = sp.storage.from_("preuves").get_public_url(storage_key)
+        except Exception as e_up_hd:
+            print(f"Info upload Supabase tableau HD : {e_up_hd}")
+
+    # Enregistrer l'entrée dans l'historique persistant des Tableaux HD
+    _save_tableau_hd_archive_entry(clean_p, ent, {
+        "id": f"hd_{ts_id}",
+        "date_fr": now_dt.strftime("%d/%m/%Y"),
+        "heure": now_dt.strftime("%H:%M"),
+        "created_at": now_dt.isoformat(),
+        "image_url": public_img_url,
+        "ca": stats["ca"],
+        "depenses": stats["depenses"],
+        "treso": stats["treso"],
+        "nb_operations": len(txs),
+    })
 
     # Envoi pur de l'image haute définition sans aucun commentaire parasite (consigne stricte utilisateur)
-    target_img = img_local_path if os.path.exists(img_local_path) else public_img_url
+    target_img = archive_local_path if os.path.exists(archive_local_path) else public_img_url
     return await send_whatsapp_image(clean_p, target_img, caption="")
 
 
