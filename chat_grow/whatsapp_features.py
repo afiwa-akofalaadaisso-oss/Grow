@@ -141,8 +141,13 @@ def build_main_operations_list(body_override: str = None) -> tuple:
                 },
                 {
                     "id": "op_credit",
-                    "title": "Carnet Crédits & Relance",
-                    "description": "Suivi dettes clients & acomptes"
+                    "title": "Carnet Crédits Clients",
+                    "description": "Suivi clients, acomptes & clôture (411)"
+                },
+                {
+                    "id": "op_dette_fournisseur",
+                    "title": "Carnet Dettes Fournis.",
+                    "description": "Suivi fournisseurs, délais & paiements (401)"
                 }
             ]
         },
@@ -158,11 +163,6 @@ def build_main_operations_list(body_override: str = None) -> tuple:
                     "id": "op_infographie",
                     "title": "Tableau de Bord HD",
                     "description": "Synthèse financière visuelle"
-                },
-                {
-                    "id": "op_fiscalite",
-                    "title": "Simulateur Impôt CGU",
-                    "description": "Barème DGID & provisions fiscales"
                 },
                 {
                     "id": "op_pret_express",

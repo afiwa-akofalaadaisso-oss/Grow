@@ -1,0 +1,1080 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Growth — Carnets Crédits Clients &amp; Dettes Fournisseurs</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <style>
+        :root {
+            --bg-canvas: linear-gradient(135deg, #eef2ff 0%, #f0fdfa 52%, #eff6ff 100%);
+            --hero-grad: linear-gradient(135deg, #1e1b4b 0%, #1e40af 52%, #0f766e 100%);
+            --accent: #1d4ed8;
+            --accent-soft: #eff6ff;
+            --accent-border: #bfdbfe;
+            --prog-grad: linear-gradient(90deg, #2563eb 0%, #10b981 100%);
+            --text-main: #0f172a;
+            --text-muted: #64748b;
+        }
+        body.theme-fournisseurs {
+            --bg-canvas: linear-gradient(135deg, #fffbeb 0%, #fff7ed 50%, #fef2f2 100%);
+            --hero-grad: linear-gradient(135deg, #431407 0%, #9a3412 52%, #d97706 100%);
+            --accent: #c2410c;
+            --accent-soft: #fff7ed;
+            --accent-border: #fed7aa;
+            --prog-grad: linear-gradient(90deg, #ea580c 0%, #f59e0b 100%);
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg-canvas);
+            background-attachment: fixed;
+            color: var(--text-main);
+            min-height: 100vh;
+            padding-bottom: 48px;
+            transition: background 0.3s ease;
+        }
+        .shell {
+            max-width: 980px;
+            margin: 0 auto;
+            padding: 18px 16px 40px 16px;
+        }
+        .hero {
+            background: var(--hero-grad);
+            color: #ffffff;
+            border-radius: 22px;
+            padding: 22px 24px 20px 24px;
+            box-shadow: 0 18px 42px rgba(15, 23, 42, 0.18);
+            position: relative;
+            overflow: hidden;
+            margin-bottom: 18px;
+        }
+        .hero::after {
+            content: "";
+            position: absolute;
+            top: -50px;
+            right: -40px;
+            width: 220px;
+            height: 220px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0) 70%);
+            pointer-events: none;
+        }
+        .hero-top {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 16px;
+            position: relative;
+            z-index: 1;
+        }
+        .brand-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+            background: rgba(255,255,255,0.14);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255,255,255,0.22);
+            padding: 6px 12px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 700;
+        }
+        .hero-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .btn-glass {
+            background: rgba(255,255,255,0.16);
+            color: #ffffff;
+            border: 1px solid rgba(255,255,255,0.28);
+            padding: 8px 13px;
+            border-radius: 10px;
+            font-size: 12px;
+            font-weight: 700;
+            text-decoration: none;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.15s;
+        }
+        .btn-glass:hover { background: rgba(255,255,255,0.26); }
+        .btn-hero-cta {
+            background: #ffffff;
+            color: #0f172a;
+            border: none;
+            padding: 9px 15px;
+            border-radius: 10px;
+            font-size: 12.5px;
+            font-weight: 800;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            box-shadow: 0 6px 16px rgba(0,0,0,0.18);
+            transition: transform 0.15s;
+        }
+        .btn-hero-cta:hover { transform: translateY(-1px); }
+        .hero-title {
+            margin: 0 0 4px 0;
+            font-size: 22px;
+            font-weight: 800;
+            letter-spacing: -0.3px;
+            position: relative;
+            z-index: 1;
+        }
+        .hero-sub {
+            margin: 0 0 16px 0;
+            font-size: 12.5px;
+            color: rgba(255,255,255,0.86);
+            position: relative;
+            z-index: 1;
+        }
+        .tab-switcher {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            background: rgba(15, 23, 42, 0.28);
+            padding: 5px;
+            border-radius: 14px;
+            position: relative;
+            z-index: 1;
+            margin-bottom: 16px;
+        }
+        .tab-btn {
+            border: none;
+            border-radius: 10px;
+            padding: 11px 12px;
+            font-size: 13px;
+            font-weight: 800;
+            cursor: pointer;
+            background: transparent;
+            color: rgba(255,255,255,0.82);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            transition: all 0.2s;
+        }
+        .tab-btn.active {
+            background: #ffffff;
+            color: #0f172a;
+            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.2);
+        }
+        .tab-count {
+            font-size: 10.5px;
+            font-weight: 800;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: rgba(15,23,42,0.12);
+        }
+        .kpi-row {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            position: relative;
+            z-index: 1;
+        }
+        .kpi-box {
+            background: rgba(255,255,255,0.13);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 13px;
+            padding: 11px 13px;
+        }
+        .kpi-lbl {
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: rgba(255,255,255,0.78);
+            margin-bottom: 4px;
+        }
+        .kpi-val {
+            font-size: 16px;
+            font-weight: 800;
+            color: #ffffff;
+            font-variant-numeric: tabular-nums;
+        }
+        .rule-banner {
+            background: rgba(255,255,255,0.88);
+            backdrop-filter: blur(10px);
+            border: 1px solid var(--accent-border);
+            border-left: 4px solid var(--accent);
+            border-radius: 12px;
+            padding: 11px 14px;
+            font-size: 12px;
+            color: #334155;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 16px;
+            box-shadow: 0 2px 8px rgba(15,23,42,0.04);
+        }
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 16px;
+        }
+        .search-wrap {
+            position: relative;
+            flex: 1 1 240px;
+        }
+        .search-wrap i {
+            position: absolute;
+            left: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #94a3b8;
+            font-size: 13px;
+        }
+        .search-wrap input {
+            width: 100%;
+            padding: 10px 14px 10px 36px;
+            border: 1px solid #cbd5e1;
+            border-radius: 11px;
+            background: #ffffff;
+            font-size: 13px;
+            color: #0f172a;
+            outline: none;
+        }
+        .search-wrap input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
+        .filter-pills {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .fpill {
+            padding: 8px 13px;
+            border-radius: 10px;
+            border: 1px solid #cbd5e1;
+            background: #ffffff;
+            color: #475569;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .fpill.active {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #ffffff;
+        }
+        .cards-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+            gap: 16px;
+        }
+        .debt-card {
+            background: rgba(255,255,255,0.96);
+            border: 1px solid #e2e8f0;
+            border-radius: 18px;
+            padding: 18px;
+            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+            display: flex;
+            flex-direction: column;
+            gap: 13px;
+            transition: transform 0.16s, box-shadow 0.16s;
+            position: relative;
+        }
+        .debt-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 14px 30px rgba(15, 23, 42, 0.1);
+        }
+        .debt-card.solde {
+            border-color: #bbf7d0;
+            background: linear-gradient(180deg, #ffffff 0%, #f0fdf4 100%);
+        }
+        .debt-card.focused-card {
+            outline: 3px solid var(--accent);
+            box-shadow: 0 0 0 6px rgba(37,99,235,0.16);
+        }
+        .card-head {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .avatar-circle {
+            width: 42px;
+            height: 42px;
+            border-radius: 12px;
+            background: var(--accent-soft);
+            color: var(--accent);
+            border: 1px solid var(--accent-border);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 15px;
+            flex-shrink: 0;
+        }
+        .card-name {
+            font-size: 15.5px;
+            font-weight: 800;
+            color: #0f172a;
+            margin: 0;
+        }
+        .card-motif {
+            font-size: 12px;
+            color: #64748b;
+            margin-top: 2px;
+        }
+        .status-badge {
+            font-size: 10.5px;
+            font-weight: 800;
+            padding: 4px 9px;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+        .status-en-cours { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+        .status-partiel { background: #dbeafe; color: #1e40af; border: 1px solid #bfdbfe; }
+        .status-solde { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+        .amounts-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 10px;
+        }
+        .amt-cell-lbl {
+            font-size: 9.5px;
+            font-weight: 700;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+        }
+        .amt-cell-val {
+            font-size: 13px;
+            font-weight: 800;
+            color: #0f172a;
+            margin-top: 3px;
+            font-variant-numeric: tabular-nums;
+        }
+        .prog-track {
+            width: 100%;
+            height: 8px;
+            background: #e2e8f0;
+            border-radius: 999px;
+            overflow: hidden;
+        }
+        .prog-fill {
+            height: 100%;
+            background: var(--prog-grad);
+            border-radius: 999px;
+            transition: width 0.35s ease;
+        }
+        .dates-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            font-size: 11.5px;
+            color: #475569;
+        }
+        .date-chip {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 9px;
+            padding: 7px 9px;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .date-chip span { font-size: 9.5px; font-weight: 700; color: #94a3b8; text-transform: uppercase; }
+        .date-chip strong { font-size: 11.5px; color: #0f172a; }
+        .date-chip.overdue { border-color: #fecaca; background: #fef2f2; }
+        .date-chip.overdue strong { color: #b91c1c; }
+        .date-chip.closed { border-color: #bbf7d0; background: #f0fdf4; grid-column: 1 / -1; }
+        .date-chip.closed strong { color: #166534; }
+        .tranches-list {
+            border-top: 1px dashed #e2e8f0;
+            padding-top: 8px;
+            font-size: 11px;
+            color: #475569;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .card-footer {
+            display: flex;
+            gap: 8px;
+            margin-top: auto;
+            padding-top: 4px;
+        }
+        .btn-primary {
+            flex: 1;
+            background: var(--accent);
+            color: #ffffff;
+            border: none;
+            border-radius: 10px;
+            padding: 10px 12px;
+            font-size: 12px;
+            font-weight: 800;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+        .btn-primary:hover { filter: brightness(1.06); }
+        .btn-secondary {
+            background: #ffffff;
+            color: #334155;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            padding: 10px 12px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+        }
+        .btn-secondary:hover { background: #f8fafc; }
+        /* Modales Formulaire */
+        .modal-bg {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 9999;
+            background: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(4px);
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+        .modal-card {
+            width: 100%;
+            max-width: 480px;
+            background: #ffffff;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+            animation: popIn 0.18s ease;
+        }
+        @keyframes popIn {
+            from { opacity: 0; transform: scale(0.96); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        .modal-hdr {
+            background: var(--hero-grad);
+            color: #ffffff;
+            padding: 16px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .modal-body {
+            padding: 18px 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            max-height: 75vh;
+            overflow-y: auto;
+        }
+        .field-group { display: flex; flex-direction: column; gap: 5px; }
+        .field-group label { font-size: 11.5px; font-weight: 700; color: #334155; }
+        .field-group input, .field-group select {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            font-size: 13px;
+            font-family: inherit;
+            color: #0f172a;
+            outline: none;
+        }
+        .field-group input:focus, .field-group select:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(37,99,235,0.1);
+        }
+        .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .quick-amt-row { display: flex; gap: 6px; flex-wrap: wrap; }
+        .quick-chip {
+            padding: 5px 10px;
+            border-radius: 8px;
+            border: 1px solid var(--accent-border);
+            background: var(--accent-soft);
+            color: var(--accent);
+            font-size: 11px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+        .modal-ftr {
+            padding: 14px 20px;
+            background: #f8fafc;
+            border-top: 1px solid #e2e8f0;
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+        }
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #0f172a;
+            color: #ffffff;
+            padding: 11px 18px;
+            border-radius: 12px;
+            font-size: 12.5px;
+            font-weight: 700;
+            box-shadow: 0 12px 30px rgba(0,0,0,0.28);
+            display: none;
+            z-index: 100000;
+            max-width: 92vw;
+            text-align: center;
+        }
+        @media (max-width: 680px) {
+            .kpi-row { grid-template-columns: 1fr 1fr; }
+            .hero { padding: 18px 16px; }
+            .hero-title { font-size: 18px; }
+            .cards-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="shell">
+        <div class="hero">
+            <div class="hero-top">
+                <div class="brand-pill">
+                    <i class="fa-solid fa-book-bookmark"></i>
+                    <span id="entNameBadge">Growth • Carnets Financiers</span>
+                </div>
+                <div class="hero-actions">
+                    <a id="linkDashboard" href="/dashboard" class="btn-glass">
+                        <i class="fa-solid fa-table-list"></i> Journal Web
+                    </a>
+                    <button type="button" class="btn-hero-cta" onclick="openFormModal(null)">
+                        <i class="fa-solid fa-plus"></i> <span id="btnNewLabel">Nouveau Crédit Client</span>
+                    </button>
+                </div>
+            </div>
+
+            <h1 class="hero-title" id="heroTitle">Carnet de Crédits Clients (411)</h1>
+            <p class="hero-sub" id="heroSub">Suivez chaque client débiteur, ses acomptes, le reste dû, l'échéance et la clôture automatique au Journal.</p>
+
+            <div class="tab-switcher">
+                <button type="button" class="tab-btn active" id="tabBtnClients" onclick="switchCarnetTab('clients')">
+                    <i class="fa-solid fa-hand-holding-dollar"></i>
+                    <span>Crédits Clients</span>
+                    <span class="tab-count" id="countClients">0</span>
+                </button>
+                <button type="button" class="tab-btn" id="tabBtnFournisseurs" onclick="switchCarnetTab('fournisseurs')">
+                    <i class="fa-solid fa-truck-field"></i>
+                    <span>Dettes Fournisseurs</span>
+                    <span class="tab-count" id="countFournisseurs">0</span>
+                </button>
+            </div>
+
+            <div class="kpi-row">
+                <div class="kpi-box">
+                    <div class="kpi-lbl">Montant total</div>
+                    <div class="kpi-val" id="kpiTotalInit">0 F</div>
+                </div>
+                <div class="kpi-box">
+                    <div class="kpi-lbl" id="kpiPayeLbl">Déjà encaissé</div>
+                    <div class="kpi-val" id="kpiTotalPaye">0 F</div>
+                </div>
+                <div class="kpi-box">
+                    <div class="kpi-lbl">Reste en cours</div>
+                    <div class="kpi-val" id="kpiTotalReste">0 F</div>
+                </div>
+                <div class="kpi-box">
+                    <div class="kpi-lbl">Clôturées (Journal)</div>
+                    <div class="kpi-val" id="kpiSoldeCount">0</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="rule-banner">
+            <i class="fa-solid fa-shield-halved" style="color: var(--accent); font-size: 16px; flex-shrink: 0;"></i>
+            <div>
+                <strong>Règle comptable Growth :</strong> Tant que la dette n'est pas entièrement payée, toutes les tranches restent enregistrées ici dans votre carnet. Dès que le reste atteint <strong>0 FCFA</strong>, la date de clôture est scellée et l'écriture est <strong>automatiquement ajoutée à votre Journal comptable</strong>.
+            </div>
+        </div>
+
+        <div class="toolbar">
+            <div class="search-wrap">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" id="carnetSearch" placeholder="Rechercher un nom, un article ou un montant..." oninput="renderCards()">
+            </div>
+            <div class="filter-pills">
+                <button type="button" class="fpill active" data-st="open" onclick="setStatusFilter('open')">En cours</button>
+                <button type="button" class="fpill" data-st="solde" onclick="setStatusFilter('solde')">Clôturées</button>
+                <button type="button" class="fpill" data-st="all" onclick="setStatusFilter('all')">Toutes</button>
+            </div>
+        </div>
+
+        <div id="cardsContainer" class="cards-grid">
+            <div style="grid-column: 1 / -1; text-align: center; padding: 48px 20px; color: #64748b; font-weight: 600;">
+                Chargement de votre carnet...
+            </div>
+        </div>
+    </div>
+
+    <!-- MODALE CRÉATION / MODIFICATION FICHE -->
+    <div id="formModal" class="modal-bg" onclick="if (event.target === this) closeFormModal()">
+        <div class="modal-card" onclick="event.stopPropagation()">
+            <div class="modal-hdr">
+                <strong id="formModalTitle" style="font-size: 15px;">Nouvelle Fiche</strong>
+                <button type="button" onclick="closeFormModal()" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;">&times;</button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="fId">
+                <div class="field-group">
+                    <label id="fNomLabel">Nom du client *</label>
+                    <input type="text" id="fNom" placeholder="Ex: Fatou Ndiaye">
+                </div>
+                <div class="field-group">
+                    <label>Article / Motif</label>
+                    <input type="text" id="fMotif" placeholder="Ex: 1 sac de macaronis, 2 cartons huile...">
+                </div>
+                <div class="row-2">
+                    <div class="field-group">
+                        <label>Montant total (FCFA) *</label>
+                        <input type="number" id="fMontantInit" min="1" placeholder="20000" oninput="updateLiveReste()">
+                    </div>
+                    <div class="field-group">
+                        <label>Déjà payé (FCFA)</label>
+                        <input type="number" id="fMontantPaye" min="0" value="0" placeholder="0" oninput="updateLiveReste()">
+                    </div>
+                </div>
+                <div style="background: var(--accent-soft); border: 1px solid var(--accent-border); border-radius: 10px; padding: 9px 12px; display: flex; justify-content: space-between; font-size: 12.5px;">
+                    <span style="color: #475569; font-weight: 700;">Reste à payer calculé :</span>
+                    <strong id="fRestePreview" style="color: var(--accent); font-size: 14px;">0 FCFA</strong>
+                </div>
+                <div class="row-2">
+                    <div class="field-group">
+                        <label>Date de début</label>
+                        <input type="date" id="fDateDebut">
+                    </div>
+                    <div class="field-group">
+                        <label>Dernier délai (optionnel)</label>
+                        <input type="date" id="fDateEcheance">
+                    </div>
+                </div>
+                <div class="field-group" id="fModeWrap">
+                    <label>Mode de paiement (si soldé / acompte)</label>
+                    <select id="fModePaiement">
+                        <option value="ESPECES">Espèces (Caisse)</option>
+                        <option value="WAVE">Wave</option>
+                        <option value="ORANGE_MONEY">Orange Money (Max it)</option>
+                        <option value="WAVE_BUSINESS">Wave Business</option>
+                        <option value="ORANGE_BUSINESS">Orange Business</option>
+                        <option value="BANQUE">Banque / Virement</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-ftr">
+                <button type="button" class="btn-secondary" onclick="closeFormModal()">Annuler</button>
+                <button type="button" class="btn-primary" style="flex: 0 0 auto; padding: 10px 18px;" onclick="saveFormFiche()">
+                    <i class="fa-solid fa-check"></i> Enregistrer
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODALE PAIEMENT RAPIDE / TRANCHE -->
+    <div id="payModal" class="modal-bg" onclick="if (event.target === this) closePayModal()">
+        <div class="modal-card" onclick="event.stopPropagation()">
+            <div class="modal-hdr">
+                <strong id="payModalTitle" style="font-size: 15px;">Enregistrer un paiement</strong>
+                <button type="button" onclick="closePayModal()" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;">&times;</button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="pId">
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px;">
+                    <div id="pTiersName" style="font-size: 15px; font-weight: 800; color: #0f172a;">—</div>
+                    <div id="pResteInfo" style="font-size: 12.5px; color: #475569; margin-top: 4px;">Reste actuel : 0 FCFA</div>
+                </div>
+                <div class="field-group">
+                    <label>Montant payé maintenant (FCFA) *</label>
+                    <input type="number" id="pMontant" min="1" placeholder="Ex: 10000">
+                    <div class="quick-amt-row" id="pQuickChips" style="margin-top: 4px;"></div>
+                </div>
+                <div class="field-group">
+                    <label>Mode de règlement</label>
+                    <select id="pMode">
+                        <option value="ESPECES">Espèces (Caisse)</option>
+                        <option value="WAVE">Wave</option>
+                        <option value="ORANGE_MONEY">Orange Money (Max it)</option>
+                        <option value="WAVE_BUSINESS">Wave Business</option>
+                        <option value="ORANGE_BUSINESS">Orange Business</option>
+                        <option value="BANQUE">Banque / Virement</option>
+                    </select>
+                </div>
+                <div style="font-size: 11.5px; color: #475569; background: var(--accent-soft); border: 1px solid var(--accent-border); border-radius: 9px; padding: 9px 11px;">
+                    <i class="fa-solid fa-circle-info" style="color: var(--accent);"></i>
+                    Si ce paiement solde le reste à <strong>0 FCFA</strong>, la fiche sera clôturée à la date d'aujourd'hui et <strong>inscrite automatiquement dans votre Journal comptable</strong>.
+                </div>
+            </div>
+            <div class="modal-ftr">
+                <button type="button" class="btn-secondary" onclick="closePayModal()">Annuler</button>
+                <button type="button" class="btn-primary" style="flex: 0 0 auto; padding: 10px 18px;" onclick="submitPaiement()">
+                    <i class="fa-solid fa-check-double"></i> Valider le paiement
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <script>
+        const urlParams = new URLSearchParams(window.location.search);
+        const PHONE = (urlParams.get('phone') || '').replace(/[^0-9]/g, '');
+        let ACTIVE_TAB = (urlParams.get('tab') === 'fournisseurs') ? 'fournisseurs' : 'clients';
+        let FOCUS_ID = urlParams.get('id') || '';
+        let STATUS_FILTER = 'open';
+        let ALL_ITEMS = [];
+        let ENT_NAME = 'Mon Entreprise';
+
+        if (PHONE) {
+            document.getElementById('linkDashboard').href = '/dashboard?phone=' + encodeURIComponent(PHONE);
+        }
+
+        function fmtDot(n) {
+            return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        }
+        function esc(s) {
+            return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+        }
+        function fmtDateFR(iso) {
+            if (!iso) return 'Non défini';
+            const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
+            return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
+        }
+        function todayISO() {
+            const d = new Date();
+            return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+        }
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.style.display = 'block';
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => { t.style.display = 'none'; }, 4000);
+        }
+
+        function switchCarnetTab(tab) {
+            ACTIVE_TAB = (tab === 'fournisseurs') ? 'fournisseurs' : 'clients';
+            const isF = ACTIVE_TAB === 'fournisseurs';
+            document.body.classList.toggle('theme-fournisseurs', isF);
+            document.getElementById('tabBtnClients').classList.toggle('active', !isF);
+            document.getElementById('tabBtnFournisseurs').classList.toggle('active', isF);
+            document.getElementById('heroTitle').textContent = isF
+                ? 'Carnet de Dettes Fournisseurs (401)'
+                : 'Carnet de Crédits Clients (411)';
+            document.getElementById('heroSub').textContent = isF
+                ? "Suivez vos fournisseurs créanciers, vos versements, le reste à régler, l'échéance et l'inscription au Journal à la clôture."
+                : "Suivez chaque client débiteur, ses acomptes, le reste dû, l'échéance et la clôture automatique au Journal.";
+            document.getElementById('btnNewLabel').textContent = isF ? 'Nouvelle Dette Fournisseur' : 'Nouveau Crédit Client';
+            document.getElementById('kpiPayeLbl').textContent = isF ? 'Déjà remboursé' : 'Déjà encaissé';
+            renderCards();
+        }
+
+        function setStatusFilter(st) {
+            STATUS_FILTER = st;
+            document.querySelectorAll('.fpill').forEach(b => b.classList.toggle('active', b.getAttribute('data-st') === st));
+            renderCards();
+        }
+
+        async function loadCarnet() {
+            try {
+                const resp = await fetch(`/api/carnet-dettes?phone=${encodeURIComponent(PHONE)}&_t=${Date.now()}`, { cache: 'no-store' });
+                const data = await resp.json();
+                ENT_NAME = data.nom_entreprise || 'Mon Entreprise';
+                document.getElementById('entNameBadge').textContent = `${ENT_NAME} • Carnets Growth`;
+                ALL_ITEMS = Array.isArray(data.items) ? data.items : [];
+                renderCards();
+                if (FOCUS_ID) {
+                    const target = ALL_ITEMS.find(x => String(x.id) === String(FOCUS_ID));
+                    if (target) {
+                        const neededTab = target.type === 'DETTE_FOURNISSEUR' ? 'fournisseurs' : 'clients';
+                        if (neededTab !== ACTIVE_TAB) switchCarnetTab(neededTab);
+                        if (target.statut === 'SOLDE') setStatusFilter('all');
+                        setTimeout(() => {
+                            const el = document.getElementById('card-' + FOCUS_ID);
+                            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        }, 160);
+                    }
+                }
+            } catch (e) {
+                document.getElementById('cardsContainer').innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:#b91c1c;">Erreur de chargement du carnet.</div>';
+            }
+        }
+
+        function renderCards() {
+            const clients = ALL_ITEMS.filter(x => x.type !== 'DETTE_FOURNISSEUR');
+            const fourn = ALL_ITEMS.filter(x => x.type === 'DETTE_FOURNISSEUR');
+            document.getElementById('countClients').textContent = String(clients.filter(x => x.statut !== 'SOLDE').length);
+            document.getElementById('countFournisseurs').textContent = String(fourn.filter(x => x.statut !== 'SOLDE').length);
+
+            const scoped = ACTIVE_TAB === 'fournisseurs' ? fourn : clients;
+            const totInit = scoped.reduce((a, x) => a + (x.montant_initial_fcfa || 0), 0);
+            const totPaye = scoped.reduce((a, x) => a + (x.montant_paye_fcfa || 0), 0);
+            const totReste = scoped.reduce((a, x) => a + (x.montant_restant_fcfa || 0), 0);
+            const nbSolde = scoped.filter(x => x.statut === 'SOLDE').length;
+
+            document.getElementById('kpiTotalInit').textContent = fmtDot(totInit) + ' F';
+            document.getElementById('kpiTotalPaye').textContent = fmtDot(totPaye) + ' F';
+            document.getElementById('kpiTotalReste').textContent = fmtDot(totReste) + ' F';
+            document.getElementById('kpiSoldeCount').textContent = String(nbSolde);
+
+            const q = (document.getElementById('carnetSearch').value || '').trim().toLowerCase();
+            const qDigits = q.replace(/[^0-9]/g, '');
+
+            const filtered = scoped.filter(x => {
+                if (STATUS_FILTER === 'open' && x.statut === 'SOLDE') return false;
+                if (STATUS_FILTER === 'solde' && x.statut !== 'SOLDE') return false;
+                if (q) {
+                    const hay = `${x.tiers_nom} ${x.motif || ''} ${x.montant_initial_fcfa} ${x.montant_restant_fcfa}`.toLowerCase();
+                    const okTxt = hay.includes(q);
+                    const okNum = qDigits.length >= 2 && (String(x.montant_initial_fcfa).includes(qDigits) || String(x.montant_restant_fcfa).includes(qDigits));
+                    if (!okTxt && !okNum) return false;
+                }
+                return true;
+            });
+
+            const box = document.getElementById('cardsContainer');
+            if (filtered.length === 0) {
+                const isF = ACTIVE_TAB === 'fournisseurs';
+                box.innerHTML = `
+                    <div style="grid-column:1/-1;background:rgba(255,255,255,0.9);border:1.5px dashed #cbd5e1;border-radius:18px;padding:42px 20px;text-align:center;">
+                        <i class="fa-solid ${isF ? 'fa-truck-field' : 'fa-book-open'}" style="font-size:34px;color:#94a3b8;margin-bottom:10px;"></i>
+                        <div style="font-size:15px;font-weight:800;color:#0f172a;margin-bottom:6px;">
+                            Aucune fiche ${STATUS_FILTER === 'solde' ? 'clôturée' : 'en cours'} dans ce carnet
+                        </div>
+                        <div style="font-size:12.5px;color:#64748b;margin-bottom:16px;">
+                            Ajoutez une fiche directement ici ou dictez-la sur WhatsApp (${isF ? '« Je dois 50.000 à Ets Diop »' : '« Fatou me doit 20.000 pour 1 sac de riz »'}).
+                        </div>
+                        <button type="button" class="btn-primary" style="flex:0 0 auto;padding:10px 18px;" onclick="openFormModal(null)">
+                            <i class="fa-solid fa-plus"></i> ${isF ? 'Ajouter une dette fournisseur' : 'Ajouter un crédit client'}
+                        </button>
+                    </div>
+                `;
+                return;
+            }
+
+            const today = todayISO();
+            box.innerHTML = filtered.map(it => {
+                const isSolde = it.statut === 'SOLDE' || it.montant_restant_fcfa <= 0;
+                const pct = it.montant_initial_fcfa > 0 ? Math.min(100, Math.round((it.montant_paye_fcfa / it.montant_initial_fcfa) * 100)) : 0;
+                const initLetters = (it.tiers_nom || 'T').split(/\s+/).slice(0,2).map(w => w[0] || '').join('').toUpperCase() || 'T';
+                const badgeCls = isSolde ? 'status-solde' : (it.montant_paye_fcfa > 0 ? 'status-partiel' : 'status-en-cours');
+                const badgeTxt = isSolde ? '✓ Clôturée • Journal' : (it.montant_paye_fcfa > 0 ? `En cours (${pct}%)` : 'À régler');
+                const isOverdue = !isSolde && it.date_echeance && it.date_echeance < today;
+                const tranchesHtml = (Array.isArray(it.paiements) && it.paiements.length > 0)
+                    ? `<div class="tranches-list">
+                        <div style="font-weight:800;font-size:10px;color:#64748b;text-transform:uppercase;">Historique des paiements (${it.paiements.length})</div>
+                        ${it.paiements.slice(-3).map(p => `<div style="display:flex;justify-content:space-between;"><span>• ${esc(fmtDateFR(p.date))} (${esc(p.mode || 'Espèces')})</span><strong>${fmtDot(p.montant)} F</strong></div>`).join('')}
+                       </div>`
+                    : '';
+                const focusCls = (FOCUS_ID && String(it.id) === String(FOCUS_ID)) ? 'focused-card' : '';
+
+                return `
+                    <div id="card-${esc(it.id)}" class="debt-card ${isSolde ? 'solde' : ''} ${focusCls}">
+                        <div class="card-head">
+                            <div style="display:flex;gap:11px;align-items:center;min-width:0;">
+                                <div class="avatar-circle">${esc(initLetters)}</div>
+                                <div style="min-width:0;">
+                                    <h3 class="card-name">${esc(it.tiers_nom)}</h3>
+                                    <div class="card-motif">${esc(it.motif || (ACTIVE_TAB === 'fournisseurs' ? 'Fourniture / Marchandise' : 'Crédit marchandise'))}</div>
+                                </div>
+                            </div>
+                            <span class="status-badge ${badgeCls}">${badgeTxt}</span>
+                        </div>
+
+                        <div class="amounts-grid">
+                            <div>
+                                <div class="amt-cell-lbl">Montant total</div>
+                                <div class="amt-cell-val">${fmtDot(it.montant_initial_fcfa)} F</div>
+                            </div>
+                            <div>
+                                <div class="amt-cell-lbl">Déjà payé</div>
+                                <div class="amt-cell-val" style="color:#059669;">${fmtDot(it.montant_paye_fcfa)} F</div>
+                            </div>
+                            <div>
+                                <div class="amt-cell-lbl">Reste dû</div>
+                                <div class="amt-cell-val" style="color:${isSolde ? '#166534' : '#dc2626'};">${fmtDot(it.montant_restant_fcfa)} F</div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div style="display:flex;justify-content:space-between;font-size:10.5px;font-weight:700;color:#64748b;margin-bottom:5px;">
+                                <span>Progression du règlement</span>
+                                <span>${pct}%</span>
+                            </div>
+                            <div class="prog-track"><div class="prog-fill" style="width:${pct}%;"></div></div>
+                        </div>
+
+                        <div class="dates-grid">
+                            <div class="date-chip">
+                                <span>Date de début</span>
+                                <strong>${esc(fmtDateFR(it.date_debut))}</strong>
+                            </div>
+                            <div class="date-chip ${isOverdue ? 'overdue' : ''}">
+                                <span>Dernier délai ${isOverdue ? '(Dépassé)' : ''}</span>
+                                <strong>${esc(fmtDateFR(it.date_echeance))}</strong>
+                            </div>
+                            ${isSolde ? `
+                                <div class="date-chip closed">
+                                    <span>Date de clôture &amp; inscription au Journal</span>
+                                    <strong><i class="fa-solid fa-circle-check"></i> Soldée le ${esc(fmtDateFR(it.date_cloture || today))} — Inscrite au Journal comptable</strong>
+                                </div>
+                            ` : ''}
+                        </div>
+
+                        ${tranchesHtml}
+
+                        <div class="card-footer">
+                            ${!isSolde ? `
+                                <button type="button" class="btn-primary" onclick="openPayModal('${esc(it.id)}')">
+                                    <i class="fa-solid fa-coins"></i> Enregistrer paiement
+                                </button>
+                            ` : ''}
+                            <button type="button" class="btn-secondary" style="${isSolde ? 'flex:1;' : ''}" onclick="openFormModal('${esc(it.id)}')">
+                                <i class="fa-solid fa-pen"></i> Modifier
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function updateLiveReste() {
+            const init = Math.max(0, parseInt(document.getElementById('fMontantInit').value || '0', 10) || 0);
+            const paye = Math.max(0, parseInt(document.getElementById('fMontantPaye').value || '0', 10) || 0);
+            const reste = Math.max(0, init - paye);
+            document.getElementById('fRestePreview').textContent = fmtDot(reste) + ' FCFA' + (init > 0 && reste === 0 ? ' (Clôture → Journal)' : '');
+        }
+
+        function openFormModal(id) {
+            const isF = ACTIVE_TAB === 'fournisseurs';
+            const it = id ? ALL_ITEMS.find(x => String(x.id) === String(id)) : null;
+            document.getElementById('fId').value = it ? it.id : '';
+            document.getElementById('fNomLabel').textContent = isF ? 'Nom du fournisseur *' : 'Nom du client *';
+            document.getElementById('fNom').placeholder = isF ? 'Ex: Ets Diop Grossiste' : 'Ex: Fatou Ndiaye';
+            document.getElementById('formModalTitle').textContent = it
+                ? (isF ? 'Modifier la dette fournisseur' : 'Modifier le crédit client')
+                : (isF ? 'Nouvelle dette fournisseur' : 'Nouveau crédit client');
+            document.getElementById('fNom').value = it ? (it.tiers_nom || '') : '';
+            document.getElementById('fMotif').value = it ? (it.motif || '') : '';
+            document.getElementById('fMontantInit').value = it ? (it.montant_initial_fcfa || '') : '';
+            document.getElementById('fMontantPaye').value = it ? (it.montant_paye_fcfa || 0) : 0;
+            document.getElementById('fDateDebut').value = (it && it.date_debut) ? it.date_debut.slice(0, 10) : todayISO();
+            document.getElementById('fDateEcheance').value = (it && it.date_echeance) ? it.date_echeance.slice(0, 10) : '';
+            updateLiveReste();
+            document.getElementById('formModal').style.display = 'flex';
+        }
+        function closeFormModal() { document.getElementById('formModal').style.display = 'none'; }
+
+        async function saveFormFiche() {
+            const id = document.getElementById('fId').value.trim();
+            const tiers_nom = document.getElementById('fNom').value.trim();
+            const motif = document.getElementById('fMotif').value.trim();
+            const montant_initial = parseInt(document.getElementById('fMontantInit').value || '0', 10) || 0;
+            const montant_paye = Math.max(0, parseInt(document.getElementById('fMontantPaye').value || '0', 10) || 0);
+            const date_debut = document.getElementById('fDateDebut').value || todayISO();
+            const date_echeance = document.getElementById('fDateEcheance').value || null;
+            const source_paiement = document.getElementById('fModePaiement').value || 'ESPECES';
+
+            if (!tiers_nom || montant_initial <= 0) {
+                showToast('Veuillez renseigner le nom et un montant supérieur à 0.');
+                return;
+            }
+            const endpoint = id ? '/api/carnet-dettes/update' : '/api/carnet-dettes/create';
+            const payload = {
+                phone: PHONE,
+                id: id || undefined,
+                type: ACTIVE_TAB === 'fournisseurs' ? 'DETTE_FOURNISSEUR' : 'CREANCE_CLIENT',
+                tiers_nom,
+                motif,
+                montant_initial_fcfa: montant_initial,
+                montant_paye_fcfa: Math.min(montant_initial, montant_paye),
+                date_debut,
+                date_echeance,
+                source_paiement
+            };
+            try {
+                const resp = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const res = await resp.json();
+                if (!resp.ok || res.error) {
+                    showToast(res.error || 'Erreur lors de la sauvegarde.');
+                    return;
+                }
+                closeFormModal();
+                showToast(res.journal_inscrit ? 'Fiche soldée, clôturée et inscrite dans le Journal !' : 'Fiche enregistrée dans le carnet.');
+                await loadCarnet();
+            } catch (e) {
+                showToast('Erreur réseau lors de la sauvegarde.');
+            }
+        }
+
+        function openPayModal(id) {
+            const it = ALL_ITEMS.find(x => String(x.id) === String(id));
+            if (!it) return;
+            document.getElementById('pId').value = it.id;
+            document.getElementById('pTiersName').textContent = it.tiers_nom;
+            document.getElementById('pResteInfo').textContent = `Reste à régler : ${fmtDot(it.montant_restant_fcfa)} FCFA (sur ${fmtDot(it.montant_initial_fcfa)} FCFA)`;
+            document.getElementById('pMontant').value = it.montant_restant_fcfa;
+            const half = Math.max(500, Math.round(it.montant_restant_fcfa / 2));
+            document.getElementById('pQuickChips').innerHTML = `
+                <button type="button" class="quick-chip" onclick="document.getElementById('pMontant').value=${half}">Moitié (${fmtDot(half)} F)</button>
+                <button type="button" class="quick-chip" onclick="document.getElementById('pMontant').value=${it.montant_restant_fcfa}">Tout solder (${fmtDot(it.montant_restant_fcfa)} F)</button>
+            `;
+            document.getElementById('payModal').style.display = 'flex';
+        }
+        function closePayModal() { document.getElementById('payModal').style.display = 'none'; }
+
+        async function submitPaiement() {
+            const id = document.getElementById('pId').value.trim();
+            const montant = parseInt(document.getElementById('pMontant').value || '0', 10) || 0;
+            const source_paiement = document.getElementById('pMode').value || 'ESPECES';
+            if (!id || montant <= 0) {
+                showToast('Veuillez saisir un montant valide.');
+                return;
+            }
+            try {
+                const resp = await fetch('/api/carnet-dettes/payer', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone: PHONE, id, montant_fcfa: montant, source_paiement })
+                });
+                const res = await resp.json();
+                if (!resp.ok || res.error) {
+                    showToast(res.error || 'Erreur lors du paiement.');
+                    return;
+                }
+                closePayModal();
+                showToast(res.journal_inscrit
+                    ? 'Dette entièrement soldée, clôturée et inscrite au Journal comptable !'
+                    : `Paiement de ${fmtDot(montant)} FCFA enregistré. Reste : ${fmtDot(res.montant_restant_fcfa)} FCFA.`);
+                await loadCarnet();
+            } catch (e) {
+                showToast('Erreur réseau lors du paiement.');
+            }
+        }
+
+        switchCarnetTab(ACTIVE_TAB);
+        loadCarnet();
+    </script>
+</body>
+</html>

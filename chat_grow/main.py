@@ -70,7 +70,9 @@ from local_extractor import (
 from expert_assistant import (
     repondre_question_theorique_locale,
     executer_consultation_donnees_locale,
-    gerer_dette_creance_locale
+    gerer_dette_creance_locale,
+    detecter_paiement_carnet,
+    parse_notes_carnet
 )
 
 from historique_reconstitution import (
@@ -1429,6 +1431,308 @@ async def serve_dashboard(request: Request, phone: str = None, id: str = None):
         with open(html_path, "r", encoding="utf-8") as f:
             return HTMLResponse(content=f.read())
     return HTMLResponse(content="<h1>Tableau de bord en cours d'initialisation</h1>", status_code=200)
+
+
+# ==============================================================================
+# CARNETS CRÉDITS CLIENTS (411) & DETTES FOURNISSEURS (401) — FORMULAIRES & API
+# ==============================================================================
+
+def _format_carnet_row(r: dict) -> dict:
+    meta = parse_notes_carnet(r.get("notes"))
+    init_m = int(round(float(r.get("montant_initial_fcfa") or 0)))
+    rest_m = int(round(float(r.get("montant_restant_fcfa") or 0)))
+    paye_m = max(0, init_m - rest_m)
+    date_deb = meta.get("date_debut") or str(r.get("created_at") or "")[:10] or datetime.now().strftime("%Y-%m-%d")
+    statut = str(r.get("statut") or "EN_COURS").upper()
+    if rest_m <= 0 and init_m > 0:
+        statut = "SOLDE"
+    return {
+        "id": r.get("id"),
+        "entreprise_id": r.get("entreprise_id"),
+        "type": r.get("type") or "CREANCE_CLIENT",
+        "tiers_nom": r.get("tiers_nom") or "Tiers",
+        "motif": meta.get("motif") or "",
+        "montant_initial_fcfa": init_m,
+        "montant_paye_fcfa": paye_m,
+        "montant_restant_fcfa": max(0, rest_m),
+        "date_debut": date_deb,
+        "date_echeance": r.get("date_echeance") or None,
+        "date_cloture": meta.get("date_cloture") or None,
+        "paiements": meta.get("paiements") or [],
+        "journal_inscrit": bool(meta.get("journal_inscrit", False)),
+        "statut": statut,
+        "created_at": r.get("created_at"),
+    }
+
+
+def _inscrire_cloture_carnet_au_journal(sp, entreprise_id: str, item_row: dict, meta: dict, source_paiement: str = "ESPECES") -> bool:
+    """
+    Inscrit automatiquement l'écriture complète dans le Journal comptable (table transactions)
+    UNIQUEMENT lorsque la dette / créance est soldée à 100% (montant_restant_fcfa == 0),
+    des deux côtés (Créances Clients 411 = ENTREE, Dettes Fournisseurs 401 = SORTIE).
+    Anti-doublon garanti par meta['journal_inscrit'].
+    """
+    if not sp or not entreprise_id or meta.get("journal_inscrit"):
+        return False
+    typ = str(item_row.get("type") or "CREANCE_CLIENT").upper()
+    tiers_nom = item_row.get("tiers_nom") or "Tiers"
+    init_m = int(round(float(item_row.get("montant_initial_fcfa") or 0)))
+    if init_m <= 0:
+        return False
+    motif = (meta.get("motif") or "").strip()
+    motif_s = f" ({motif})" if motif else ""
+    src_p = str(source_paiement or "ESPECES").upper()
+    if typ == "DETTE_FOURNISSEUR":
+        cpt = "401"
+        flux = "SORTIE"
+        lib = f"Règlement intégral dette fournisseur - {tiers_nom}{motif_s}"
+    else:
+        cpt = "411"
+        flux = "ENTREE"
+        lib = f"Règlement intégral créance client - {tiers_nom}{motif_s}"
+    try:
+        save_transaction_resilient({
+            "entreprise_id": entreprise_id,
+            "date_operation": datetime.now().strftime("%Y-%m-%d"),
+            "libelle": lib,
+            "compte_syscohada": cpt,
+            "type_flux": flux,
+            "est_professionnel": True,
+            "montant_fcfa": init_m,
+            "source_paiement": src_p,
+            "statut_validation": "VALIDE_PME",
+        })
+        invalidate_dashboard_cache(entreprise_id=entreprise_id)
+        return True
+    except Exception as e_jc:
+        print(f"Info inscription clôture carnet au journal : {e_jc}")
+        return False
+
+
+def _appliquer_paiement_carnet_supabase(sp, entreprise_id: str, dette_id: str, montant_paiement: int, source_paiement: str = "ESPECES") -> dict:
+    """Enregistre un versement/tranche sur une fiche carnet et clôture + inscrit au journal si reste == 0."""
+    res = sp.table("dettes_creances").select("*").eq("id", dette_id).eq("entreprise_id", entreprise_id).limit(1).execute()
+    if not res.data:
+        return {"error": "Fiche introuvable dans votre carnet."}
+    row = res.data[0]
+    init_m = int(round(float(row.get("montant_initial_fcfa") or 0)))
+    actuel = int(round(float(row.get("montant_restant_fcfa") or 0)))
+    mnt_eff = max(0, min(int(montant_paiement), actuel)) if actuel > 0 else 0
+    nouveau = max(0, actuel - mnt_eff)
+    statut = "SOLDE" if nouveau == 0 else "PARTIELLEMENT_REMBOURSE"
+    today_iso = datetime.now().strftime("%Y-%m-%d")
+
+    meta = parse_notes_carnet(row.get("notes"))
+    if not meta.get("date_debut"):
+        meta["date_debut"] = str(row.get("created_at") or "")[:10] or today_iso
+    paiements = list(meta.get("paiements") or [])
+    if mnt_eff > 0:
+        paiements.append({
+            "date": today_iso,
+            "montant": mnt_eff,
+            "mode": LABEL_SOURCE_PAIEMENT.get(str(source_paiement).upper(), str(source_paiement or "Espèces")),
+        })
+    meta["paiements"] = paiements
+
+    journal_inscrit = bool(meta.get("journal_inscrit", False))
+    if nouveau == 0:
+        if not meta.get("date_cloture"):
+            meta["date_cloture"] = today_iso
+        if not journal_inscrit:
+            if _inscrire_cloture_carnet_au_journal(sp, entreprise_id, row, meta, source_paiement):
+                meta["journal_inscrit"] = True
+                journal_inscrit = True
+
+    sp.table("dettes_creances").update({
+        "montant_restant_fcfa": nouveau,
+        "statut": statut,
+        "notes": json.dumps(meta, ensure_ascii=False),
+    }).eq("id", dette_id).execute()
+
+    return {
+        "status": "ok",
+        "id": dette_id,
+        "type": row.get("type") or "CREANCE_CLIENT",
+        "tiers_nom": row.get("tiers_nom") or "Tiers",
+        "montant_initial_fcfa": init_m,
+        "montant_verse_fcfa": mnt_eff,
+        "montant_paye_fcfa": max(0, init_m - nouveau),
+        "montant_restant_fcfa": nouveau,
+        "date_cloture": meta.get("date_cloture"),
+        "statut": statut,
+        "journal_inscrit": journal_inscrit,
+    }
+
+
+@app.get("/carnet-dettes", response_class=HTMLResponse)
+async def serve_carnet_dettes(request: Request, phone: str = None, tab: str = "clients", id: str = None):
+    """Interface interactive colorée des Carnets Crédits Clients (411) & Dettes Fournisseurs (401)."""
+    html_path = os.path.join(TEMPLATES_DIR, "carnet_dettes.html")
+    if os.path.exists(html_path):
+        with open(html_path, "r", encoding="utf-8") as f:
+            return HTMLResponse(content=f.read())
+    return HTMLResponse(content="<h1>Carnet en cours d'initialisation</h1>", status_code=200)
+
+
+@app.get("/api/carnet-dettes")
+async def api_get_carnet_dettes(phone: str = ""):
+    sp = get_supabase()
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    if not sp or not clean_p:
+        return {"nom_entreprise": "Mon Entreprise", "items": []}
+    ent = get_or_create_entreprise(sp, clean_p) or {}
+    ent_id = ent.get("id")
+    if not ent_id:
+        return {"nom_entreprise": ent.get("nom_entreprise") or "Mon Entreprise", "items": []}
+    rows = sp.table("dettes_creances").select("*").eq("entreprise_id", ent_id).order("created_at", desc=True).execute().data or []
+    return {
+        "nom_entreprise": ent.get("nom_entreprise") or "Mon Entreprise",
+        "items": [_format_carnet_row(r) for r in rows],
+    }
+
+
+@app.post("/api/carnet-dettes/create")
+async def api_create_carnet_dette(request: Request):
+    body = await request.json()
+    sp = get_supabase()
+    clean_p = re.sub(r"\D", "", str(body.get("phone") or ""))
+    if not sp or not clean_p:
+        return JSONResponse({"error": "Numéro WhatsApp requis."}, status_code=400)
+    ent = get_or_create_entreprise(sp, clean_p) or {}
+    ent_id = ent.get("id")
+    if not ent_id:
+        return JSONResponse({"error": "Entreprise introuvable."}, status_code=404)
+
+    tiers_nom = str(body.get("tiers_nom") or "").strip()
+    typ = "DETTE_FOURNISSEUR" if str(body.get("type") or "").upper() == "DETTE_FOURNISSEUR" else "CREANCE_CLIENT"
+    init_m = int(body.get("montant_initial_fcfa") or 0)
+    paye_m = max(0, min(init_m, int(body.get("montant_paye_fcfa") or 0)))
+    rest_m = max(0, init_m - paye_m)
+    motif = str(body.get("motif") or "").strip()
+    today_iso = datetime.now().strftime("%Y-%m-%d")
+    date_deb = str(body.get("date_debut") or today_iso)[:10]
+    date_ech = str(body.get("date_echeance") or "").strip()[:10] or None
+    src_p = str(body.get("source_paiement") or "ESPECES").upper()
+
+    if not tiers_nom or init_m <= 0:
+        return JSONResponse({"error": "Nom et montant initial valides requis."}, status_code=400)
+
+    statut = "SOLDE" if rest_m == 0 else ("PARTIELLEMENT_REMBOURSE" if paye_m > 0 else "EN_COURS")
+    paiements = [{"date": today_iso, "montant": paye_m, "mode": LABEL_SOURCE_PAIEMENT.get(src_p, src_p)}] if paye_m > 0 else []
+    meta = {
+        "motif": motif,
+        "date_debut": date_deb,
+        "paiements": paiements,
+        "date_cloture": today_iso if rest_m == 0 else None,
+        "journal_inscrit": False,
+    }
+    row_to_ins = {
+        "entreprise_id": ent_id,
+        "type": typ,
+        "tiers_nom": tiers_nom,
+        "montant_initial_fcfa": init_m,
+        "montant_restant_fcfa": rest_m,
+        "frequence_relance_jours": 3,
+        "statut": statut,
+        "notes": json.dumps(meta, ensure_ascii=False),
+    }
+    if date_ech:
+        row_to_ins["date_echeance"] = date_ech
+
+    ins = sp.table("dettes_creances").insert(row_to_ins).execute()
+    created = ins.data[0] if (ins and ins.data) else row_to_ins
+    journal_inscrit = False
+    if rest_m == 0 and created.get("id"):
+        if _inscrire_cloture_carnet_au_journal(sp, ent_id, created, meta, src_p):
+            meta["journal_inscrit"] = True
+            journal_inscrit = True
+            sp.table("dettes_creances").update({"notes": json.dumps(meta, ensure_ascii=False)}).eq("id", created["id"]).execute()
+
+    return {"status": "ok", "id": created.get("id"), "journal_inscrit": journal_inscrit}
+
+
+@app.post("/api/carnet-dettes/payer")
+async def api_payer_carnet_dette(request: Request):
+    body = await request.json()
+    sp = get_supabase()
+    clean_p = re.sub(r"\D", "", str(body.get("phone") or ""))
+    dette_id = str(body.get("id") or "").strip()
+    mnt = int(body.get("montant_fcfa") or 0)
+    src_p = str(body.get("source_paiement") or "ESPECES").upper()
+    if not sp or not clean_p or not dette_id or mnt <= 0:
+        return JSONResponse({"error": "Paramètres invalides."}, status_code=400)
+    ent = get_or_create_entreprise(sp, clean_p) or {}
+    ent_id = ent.get("id")
+    if not ent_id:
+        return JSONResponse({"error": "Entreprise introuvable."}, status_code=404)
+    res = _appliquer_paiement_carnet_supabase(sp, ent_id, dette_id, mnt, src_p)
+    if res.get("error"):
+        return JSONResponse(res, status_code=404)
+    return res
+
+
+@app.post("/api/carnet-dettes/update")
+async def api_update_carnet_dette(request: Request):
+    body = await request.json()
+    sp = get_supabase()
+    clean_p = re.sub(r"\D", "", str(body.get("phone") or ""))
+    dette_id = str(body.get("id") or "").strip()
+    if not sp or not clean_p or not dette_id:
+        return JSONResponse({"error": "Paramètres invalides."}, status_code=400)
+    ent = get_or_create_entreprise(sp, clean_p) or {}
+    ent_id = ent.get("id")
+    if not ent_id:
+        return JSONResponse({"error": "Entreprise introuvable."}, status_code=404)
+
+    existing_r = sp.table("dettes_creances").select("*").eq("id", dette_id).eq("entreprise_id", ent_id).limit(1).execute()
+    if not existing_r.data:
+        return JSONResponse({"error": "Fiche introuvable."}, status_code=404)
+    old_row = existing_r.data[0]
+    meta = parse_notes_carnet(old_row.get("notes"))
+
+    tiers_nom = str(body.get("tiers_nom") or old_row.get("tiers_nom") or "").strip()
+    init_m = int(body.get("montant_initial_fcfa") or old_row.get("montant_initial_fcfa") or 0)
+    paye_m = max(0, min(init_m, int(body.get("montant_paye_fcfa") or 0)))
+    rest_m = max(0, init_m - paye_m)
+    today_iso = datetime.now().strftime("%Y-%m-%d")
+    src_p = str(body.get("source_paiement") or "ESPECES").upper()
+
+    meta["motif"] = str(body.get("motif") if body.get("motif") is not None else meta.get("motif", "")).strip()
+    meta["date_debut"] = str(body.get("date_debut") or meta.get("date_debut") or today_iso)[:10]
+    date_ech = str(body.get("date_echeance") or "").strip()[:10] or None
+
+    old_paye = max(0, int(round(float(old_row.get("montant_initial_fcfa") or 0))) - int(round(float(old_row.get("montant_restant_fcfa") or 0))))
+    delta_paye = paye_m - old_paye
+    if delta_paye > 0:
+        p_list = list(meta.get("paiements") or [])
+        p_list.append({"date": today_iso, "montant": delta_paye, "mode": LABEL_SOURCE_PAIEMENT.get(src_p, src_p)})
+        meta["paiements"] = p_list
+
+    statut = "SOLDE" if rest_m == 0 else ("PARTIELLEMENT_REMBOURSE" if paye_m > 0 else "EN_COURS")
+    journal_inscrit = bool(meta.get("journal_inscrit", False))
+    if rest_m == 0:
+        if not meta.get("date_cloture"):
+            meta["date_cloture"] = today_iso
+        if not journal_inscrit:
+            row_for_j = dict(old_row)
+            row_for_j["tiers_nom"] = tiers_nom
+            row_for_j["montant_initial_fcfa"] = init_m
+            if _inscrire_cloture_carnet_au_journal(sp, ent_id, row_for_j, meta, src_p):
+                meta["journal_inscrit"] = True
+                journal_inscrit = True
+    else:
+        meta["date_cloture"] = None
+
+    upd_payload = {
+        "tiers_nom": tiers_nom,
+        "montant_initial_fcfa": init_m,
+        "montant_restant_fcfa": rest_m,
+        "date_echeance": date_ech,
+        "statut": statut,
+        "notes": json.dumps(meta, ensure_ascii=False),
+    }
+    sp.table("dettes_creances").update(upd_payload).eq("id", dette_id).execute()
+    return {"status": "ok", "id": dette_id, "montant_restant_fcfa": rest_m, "journal_inscrit": journal_inscrit}
 
 
 @app.get("/carte-comptoir")
@@ -5470,7 +5774,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
 
     # Cas 2 : Clic sur une action du menu sans entreprise enregistrée
     actions_operationnelles = [
-        "op_vente", "op_depense", "op_popote", "op_credit", "op_bilan_pdf",
+        "op_vente", "op_depense", "op_popote", "op_credit", "op_dette_fournisseur", "op_bilan_pdf",
         "op_infographie", "op_fiscalite", "op_pret_express", "op_cloture_soir",
         "op_salaires", "op_calculateur_marge", "op_controle_caisse", "op_anti_arnaque",
         "op_scanner_recu", "op_recu_client", "op_relance", "op_barometre", "op_stocks", "op_acomptes"
@@ -5522,71 +5826,188 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         ca = sum(t.get("montant_fcfa", 0) for t in txs if t.get("type_flux") != "DEPENSE")
         return calculer_alerte_fiscale_dgid(ca)
 
-    # E) CARNET DE CRÉDITS & RELANCE CLIENTS DÉBITEURS
-    if any(k in user_txt_lower for k in ["relance", "relancer", "crédit", "credit", "debiteur", "débiteur", "dette"]):
-        from chat_grow.whatsapp_features import generer_message_relance_debiteur, enregistrer_credit_client, obtenir_credits_clients
-        # Cas 1 : Enregistrement d'une vente à crédit "credit Modou 20000 2 sacs"
-        m_crd = re.search(r"(?:credit|crédit)\s+([A-Za-zÀ-ÿ]+(?:\s+[A-Za-zÀ-ÿ]+)?)\s+(\d[\d\s]*)(?:\s+(.*))?", user_text, re.IGNORECASE)
-        if m_crd and "relance" not in user_txt_lower:
-            nom_cl = m_crd.group(1).strip()
-            montant_str = re.sub(r"\D", "", m_crd.group(2))
-            desc = (m_crd.group(3) or "").strip()
-            if montant_str:
-                montant_crd = int(montant_str)
-                enregistrer_credit_client(clean_p, nom_cl, montant_crd, desc)
-                m_fmt = f"{montant_crd:,} FCFA".replace(",", " ")
-                return (
-                    f"📝 *Vente à Crédit Enregistrée !*\n\n"
-                    f"• Client : *{nom_cl}*\n"
-                    f"• Montant : *{m_fmt}*\n"
-                    f"• Détail : {desc or 'Vente à terme'}\n"
-                    f"• Statut : ⏳ Non recouvré\n\n"
-                    f"👉 Pour générer un message de relance amical, écrivez simplement : *« Relancer {nom_cl} »*."
+    # E.0) GESTION DE LA PERMISSION UTILISATEUR POUR MISE À JOUR DU CARNET (AUTO vs MANUEL)
+    pending_carnet = (get_onboarding_state(clean_p) or {}).get("pending_carnet_action")
+    if isinstance(pending_carnet, dict) and pending_carnet.get("dette_id"):
+        is_auto_perm = (
+            user_txt_lower in ["carnet_perm_auto", "oui mets a jour", "oui, mets à jour", "oui mets à jour", "oui", "vas-y", "vas y", "fais le", "fais-le", "mets a jour", "mets à jour"]
+        )
+        is_manuel_perm = (
+            user_txt_lower in ["carnet_perm_manuel", "je modifie moi-meme", "je modifie moi-même", "moi meme", "moi-même", "manuel", "ouvrir le carnet", "non"]
+        )
+        if is_auto_perm:
+            update_onboarding_state(clean_p, "pending_carnet_action", None)
+            sp_c = get_supabase()
+            ent_c = get_or_create_entreprise(sp_c, clean_p) if sp_c else {}
+            ent_id_c = ent_c.get("id")
+            if sp_c and ent_id_c:
+                res_p = _appliquer_paiement_carnet_supabase(
+                    sp_c,
+                    ent_id_c,
+                    pending_carnet["dette_id"],
+                    int(pending_carnet.get("montant_paiement_fcfa") or 0),
+                    pending_carnet.get("source_paiement") or "ESPECES",
                 )
-
-        # Cas 2 : Demande de relance "relancer Modou [montant]"
-        m_rel = re.search(r"relance[r]?\s+([A-Za-zÀ-ÿ]+(?:\s+[A-Za-zÀ-ÿ]+)?)(?:\s+(\d[\d\s]*))?", user_text, re.IGNORECASE)
-        if m_rel:
-            nom_cl = m_rel.group(1).strip().title()
-            montant_num = 0
-            if m_rel.group(2):
-                montant_num = int(re.sub(r"\D", "", m_rel.group(2)))
-            else:
-                credits = obtenir_credits_clients(clean_p)
-                for c in credits:
-                    if nom_cl.lower() in c.get("client", "").lower() and c.get("statut") == "NON_PAYE":
-                        montant_num = c.get("montant", 0)
-                        break
-                if montant_num == 0:
-                    montant_num = 15000
-
-            onboarding_st = get_onboarding_state(clean_p)
-            nom_boutique = onboarding_st.get("nom_entreprise") or "notre boutique"
-            return generer_message_relance_debiteur(nom_cl, montant_num, nom_boutique, clean_p)
-
-        # Cas 3 : Liste des crédits "relance" ou "carnet credit"
-        credits = obtenir_credits_clients(clean_p)
-        if credits:
-            lignes = []
-            total_creances = 0
-            for idx, c in enumerate(credits):
-                m = c.get("montant", 0)
-                total_creances += m
-                lignes.append(f"{idx+1}. *{c.get('client')}* : {m:,} FCFA ({c.get('description')})".replace(",", " "))
-            tot_fmt = f"{total_creances:,} FCFA".replace(",", " ")
+                if not res_p.get("error"):
+                    tab_c = "fournisseurs" if res_p.get("type") == "DETTE_FOURNISSEUR" else "clients"
+                    lbl_carnet = "Carnet Dettes Fournisseurs (401)" if tab_c == "fournisseurs" else "Carnet Crédits Clients (411)"
+                    url_c = f"{get_public_base_url()}/carnet-dettes?phone={clean_p}&tab={tab_c}&id={res_p['id']}"
+                    from chat_grow.whatsapp_features import send_whatsapp_cta_url
+                    asyncio.create_task(send_whatsapp_cta_url(
+                        clean_p,
+                        f"Consultez la fiche mise à jour de {res_p['tiers_nom']} dans votre {lbl_carnet} :",
+                        "Ouvrir le Carnet",
+                        url_c,
+                        header_text=lbl_carnet.upper()[:60],
+                        footer_text="Growth • Suivi Dettes & Créances"
+                    ))
+                    if res_p.get("journal_inscrit"):
+                        return (
+                            f"Paiement enregistré et fiche CLÔTURÉE pour {res_p['tiers_nom']} !\n\n"
+                            f"• Montant total soldé : {_fmt_fcfa(res_p['montant_initial_fcfa'])} FCFA\n"
+                            f"• Payé aujourd'hui : {_fmt_fcfa(res_p['montant_verse_fcfa'])} FCFA\n"
+                            f"• Reste à payer : 0 FCFA\n"
+                            f"• Date de clôture : {datetime.now().strftime('%d/%m/%Y')}\n\n"
+                            "La dette étant intégralement réglée, l'écriture complète a été ajoutée automatiquement dans votre Journal comptable !"
+                        )
+                    return (
+                        f"Paiement de {_fmt_fcfa(res_p['montant_verse_fcfa'])} FCFA enregistré dans votre {lbl_carnet} !\n\n"
+                        f"• Tiers : {res_p['tiers_nom']}\n"
+                        f"• Montant total : {_fmt_fcfa(res_p['montant_initial_fcfa'])} FCFA\n"
+                        f"• Déjà payé : {_fmt_fcfa(res_p['montant_paye_fcfa'])} FCFA\n"
+                        f"• Reste à payer : {_fmt_fcfa(res_p['montant_restant_fcfa'])} FCFA\n\n"
+                        "La fiche reste conservée dans votre carnet et sera inscrite au Journal dès que le solde atteindra 0 FCFA."
+                    )
+        elif is_manuel_perm:
+            update_onboarding_state(clean_p, "pending_carnet_action", None)
+            tab_c = "fournisseurs" if pending_carnet.get("type") == "DETTE_FOURNISSEUR" else "clients"
+            url_c = f"{get_public_base_url()}/carnet-dettes?phone={clean_p}&tab={tab_c}&id={pending_carnet['dette_id']}"
+            from chat_grow.whatsapp_features import send_whatsapp_cta_url
+            asyncio.create_task(send_whatsapp_cta_url(
+                clean_p,
+                f"Voici l'accès direct à la fiche de {pending_carnet.get('tiers_nom')} pour la modifier librement :",
+                "Modifier ma fiche",
+                url_c,
+                header_text="CARNET INTERACTIF GROWTH",
+                footer_text="Modification directe sécurisée"
+            ))
             return (
-                f"📋 *Carnet des Crédits Clients*\n\n"
-                + "\n".join(lignes) +
-                f"\n\n💰 *Total créances à recouvrer : {tot_fmt}*\n\n"
-                f"👉 Pour relancer un client, écrivez : *« Relancer [Nom] »*."
+                f"Parfait, je ne touche pas à la fiche de {pending_carnet.get('tiers_nom')}.\n\n"
+                f"Cliquez sur le bouton « Modifier ma fiche » ci-dessus (ou ouvrez ce lien) pour la mettre à jour vous-même :\n{url_c}"
+            )
+
+    # E.1) DÉTECTION PAIEMENT / REMBOURSEMENT SUR DETTE OU CRÉANCE -> DEMANDE DE PERMISSION (2 BOUTONS NATIFS META)
+    if user_text and not media_tuple:
+        sp_chk = get_supabase()
+        ent_chk = get_or_create_entreprise(sp_chk, clean_p) if sp_chk else {}
+        ent_id_chk = ent_chk.get("id")
+        if sp_chk and ent_id_chk:
+            paiement_carnet = detecter_paiement_carnet(user_text, ent_id_chk, sp_chk)
+            if paiement_carnet:
+                update_onboarding_state(clean_p, "pending_carnet_action", paiement_carnet)
+                is_f_p = paiement_carnet.get("type") == "DETTE_FOURNISSEUR"
+                nouveau_prev = max(0, paiement_carnet["montant_restant_fcfa"] - paiement_carnet["montant_paiement_fcfa"])
+                cloture_hint = "\n• Cela clôturera la fiche à 0 FCFA et l'inscrira automatiquement au Journal comptable." if nouveau_prev == 0 else f"\n• Nouveau reste après mise à jour : {_fmt_fcfa(nouveau_prev)} FCFA (restera dans le carnet)."
+                msg_perm = (
+                    f"J'ai retrouvé la fiche de {paiement_carnet['tiers_nom']} dans votre "
+                    f"{'Carnet Dettes Fournisseurs (401)' if is_f_p else 'Carnet Crédits Clients (411)'}.\n\n"
+                    f"• Montant détecté : {_fmt_fcfa(paiement_carnet['montant_paiement_fcfa'])} FCFA\n"
+                    f"• Reste actuel : {_fmt_fcfa(paiement_carnet['montant_restant_fcfa'])} FCFA"
+                    f"{cloture_hint}\n\n"
+                    "Me donnez-vous la permission de mettre à jour le carnet pour vous, ou préférez-vous le modifier vous-même ?"
+                )
+                await send_whatsapp_interactive_buttons(clean_p, msg_perm, [
+                    {"id": "carnet_perm_auto", "title": "Oui, mets à jour"},
+                    {"id": "carnet_perm_manuel", "title": "Je modifie moi-même"},
+                ])
+                return ""
+
+    # E.2) CARNET CRÉDITS CLIENTS (411) & CARNET DETTES FOURNISSEURS (401) — LIVE SUPABASE + BOUTON CTA META
+    is_open_carnet_fournisseur = (
+        user_txt_lower in ["op_dette_fournisseur", "carnet dettes fournis.", "carnet dettes fournisseurs", "carnet dette fournisseur", "carnet fournisseur", "mes dettes fournisseurs", "dettes fournisseurs"]
+        or ("carnet" in user_txt_lower and "fournisseur" in user_txt_lower)
+    )
+    is_open_carnet_clients = (
+        user_txt_lower in ["op_credit", "carnet crédits clients", "carnet credits clients", "carnet crédits & relance", "carnet credits & relance", "carnet credit", "carnet crédit", "carnet crédits", "carnet credits", "mes credits", "mes crédits"]
+        or ("carnet" in user_txt_lower and ("credit" in user_txt_lower or "crédit" in user_txt_lower or "client" in user_txt_lower))
+    )
+    is_demande_relance = user_txt_lower.startswith("relance") or user_txt_lower == "op_relance"
+
+    if is_open_carnet_clients or is_open_carnet_fournisseur or is_demande_relance:
+        from chat_grow.whatsapp_features import generer_message_relance_debiteur, send_whatsapp_cta_url
+        sp_cr = get_supabase()
+        ent_cr = get_or_create_entreprise(sp_cr, clean_p) if sp_cr else {}
+        ent_id_cr = ent_cr.get("id")
+        all_dc = []
+        if sp_cr and ent_id_cr:
+            try:
+                raw_dc = sp_cr.table("dettes_creances").select("*").eq("entreprise_id", ent_id_cr).order("created_at", desc=True).execute().data or []
+                all_dc = [_format_carnet_row(r) for r in raw_dc]
+            except Exception as e_dc:
+                print(f"Info lecture dettes_creances carnet : {e_dc}")
+
+        # Relance explicite d'un client débiteur ("Relancer Fatou")
+        m_rel = re.search(r"relance[r]?\s+([A-Za-zÀ-ÿ]+(?:\s+[A-Za-zÀ-ÿ]+)?)(?:\s+(\d[\d\s]*))?", user_text, re.IGNORECASE)
+        if is_demande_relance and m_rel and m_rel.group(1).strip().lower() not in ["debiteurs", "débiteurs", "clients", "client"]:
+            nom_cl = m_rel.group(1).strip().title()
+            montant_num = int(re.sub(r"\D", "", m_rel.group(2))) if m_rel.group(2) else 0
+            if montant_num <= 0:
+                for c in all_dc:
+                    if c["type"] != "DETTE_FOURNISSEUR" and c["statut"] != "SOLDE" and nom_cl.lower() in c["tiers_nom"].lower():
+                        montant_num = c["montant_restant_fcfa"]
+                        nom_cl = c["tiers_nom"]
+                        break
+            nom_boutique = (ent_cr.get("nom_entreprise") or (get_onboarding_state(clean_p) or {}).get("nom_entreprise") or "notre boutique")
+            return generer_message_relance_debiteur(nom_cl, montant_num or 10000, nom_boutique, clean_p)
+
+        tab_c = "fournisseurs" if is_open_carnet_fournisseur else "clients"
+        scoped = [x for x in all_dc if (x["type"] == "DETTE_FOURNISSEUR" if is_open_carnet_fournisseur else x["type"] != "DETTE_FOURNISSEUR")]
+        ouverts = [x for x in scoped if x["statut"] != "SOLDE"]
+        clotures = [x for x in scoped if x["statut"] == "SOLDE"]
+        titre_c = "CARNET DETTES FOURNISSEURS (401)" if is_open_carnet_fournisseur else "CARNET CRÉDITS CLIENTS (411)"
+        url_carnet = f"{get_public_base_url()}/carnet-dettes?phone={clean_p}&tab={tab_c}"
+
+        asyncio.create_task(send_whatsapp_cta_url(
+            clean_p,
+            f"Ouvrez votre formulaire interactif {titre_c} (ajout, acomptes, délais, clôture automatique au Journal) :",
+            "Ouvrir le Carnet",
+            url_carnet,
+            header_text=titre_c[:60],
+            footer_text="Growth • Synchronisé avec votre Journal"
+        ))
+
+        if scoped:
+            lignes = []
+            tot_reste = 0
+            for idx, c in enumerate(ouverts[:8], 1):
+                tot_reste += c["montant_restant_fcfa"]
+                d_deb = f"{c['date_debut'][8:10]}/{c['date_debut'][5:7]}/{c['date_debut'][0:4]}" if len(c.get("date_debut") or "") >= 10 else ""
+                d_ech = f" | Délai : {c['date_echeance'][8:10]}/{c['date_echeance'][5:7]}/{c['date_echeance'][0:4]}" if c.get("date_echeance") else ""
+                motif_s = f" — {c['motif']}" if c.get("motif") else ""
+                lignes.append(
+                    f"{idx}. {c['tiers_nom']}{motif_s}\n"
+                    f"   Total : {_fmt_fcfa(c['montant_initial_fcfa'])} F | Payé : {_fmt_fcfa(c['montant_paye_fcfa'])} F | Reste : {_fmt_fcfa(c['montant_restant_fcfa'])} F\n"
+                    f"   Début : {d_deb}{d_ech}"
+                )
+            clot_txt = f"\n• Fiches clôturées & inscrites au Journal : {len(clotures)}" if clotures else ""
+            if not lignes:
+                lignes_str = "Toutes vos fiches de ce carnet sont soldées et clôturées !"
+            else:
+                lignes_str = "\n".join(lignes)
+            return (
+                f"{titre_c}\n\n"
+                f"{lignes_str}\n\n"
+                f"• Total en cours : {_fmt_fcfa(tot_reste)} FCFA{clot_txt}\n\n"
+                f"Cliquez sur le bouton « Ouvrir le Carnet » ci-dessus pour ouvrir le formulaire complet :\n{url_carnet}"
             )
         else:
+            ex_txt = "« Je dois 50.000 à Ets Diop pour 2 sacs de riz »" if is_open_carnet_fournisseur else "« Fatou me doit 20.000 pour 1 sac de macaronis »"
             return (
-                "📝 *Carnet de Crédits Clients*\n\n"
-                "Vous n'avez aucun crédit client enregistré pour le moment.\n\n"
-                "Pour enregistrer un crédit, écrivez simplement :\n"
-                "• *« Crédit Moussa Diop 20 000 FCFA pour 2 sacs riz »*\n\n"
-                "Growth générera automatiquement les messages de relance courtois prêts à transférer."
+                f"{titre_c}\n\n"
+                "Aucune fiche enregistrée pour le moment dans ce carnet.\n\n"
+                f"Cliquez sur « Ouvrir le Carnet » ci-dessus pour ajouter une fiche via le formulaire, ou écrivez simplement ici :\n"
+                f"• {ex_txt}\n\n"
+                f"Lien direct : {url_carnet}"
             )
 
     # F) LIEN DIRECT VERS LE JOURNAL WEB COMPTABLE SÉCURISÉ (CTA URL)
@@ -5656,8 +6077,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "Growth met à jour sa fiche client, déduit le montant et calcule le reste exact dû en 1 seconde !"
         )
 
-    if user_txt_lower == "op_credit":
-        return "📝 *Enregistrement d'un Crédit Client*\n\nÉcrivez : *« Crédit [Nom du client] [Montant] [Article] »* (ex: *« Crédit Moussa Diop 15 000 FCFA »*).\nJe l'enregistre dans votre carnet pour vous permettre de le relancer en 1 clic."
+    # op_credit et op_dette_fournisseur sont désormais gérés en direct via Supabase dans le bloc E.2 ci-dessus.
 
     if user_txt_lower in ["op_pret_express", "pret express", "capacité emprunt", "capacite emprunt"]:
         from chat_grow.database import get_transactions_resilient, get_entreprise_by_phone_resilient
@@ -10005,6 +10425,21 @@ async def process_text_with_ai(sender_phone: str, user_text: str) -> str:
     # 5. Gestion en langage naturel des Dettes Fournisseurs & Créances Clients
     ans_dette = gerer_dette_creance_locale(user_text, entreprise_id, sp)
     if ans_dette:
+        try:
+            from chat_grow.whatsapp_features import send_whatsapp_cta_url
+            tab_d = "fournisseurs" if "401" in ans_dette else "clients"
+            clean_p_d = re.sub(r"\D", "", str(sender_phone or ""))
+            url_d = f"{get_public_base_url()}/carnet-dettes?phone={clean_p_d}&tab={tab_d}"
+            asyncio.create_task(send_whatsapp_cta_url(
+                clean_p_d,
+                "Consultez ou complétez cette fiche (date limite, acomptes) dans votre Carnet interactif :",
+                "Ouvrir le Carnet",
+                url_d,
+                header_text="CARNET DETTES FOURNISSEURS" if tab_d == "fournisseurs" else "CARNET CRÉDITS CLIENTS",
+                footer_text="Growth • Clôture auto au Journal"
+            ))
+        except Exception as e_cta_d:
+            print(f"Info envoi CTA carnet dettes : {e_cta_d}")
         return ans_dette
 
     gemini_key = os.getenv("GEMINI_API_KEY")

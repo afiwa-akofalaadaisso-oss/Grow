@@ -557,149 +557,258 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
 # 3. GESTION DES DETTES & CRÉANCES EN LANGAGE NATUREL (100% Local)
 # ==============================================================================
 
+def _nettoyer_nom_tiers(raw_name: str) -> str:
+    """Retire les mots d'amorce parasites ('Oui Fatou' -> 'Fatou', 'Bon Ets Diop' -> 'Ets Diop')."""
+    s = (raw_name or "").strip()
+    s = re.sub(r"^[\s,.:;!?\-]+", "", s)
+    prefixes = [
+        r"oui\b", r"non\b", r"bon\b", r"ok\b", r"d['’]accord\b", r"en\s+fait\b",
+        r"alors\b", r"voil[àa]\b", r"euh+\b", r"et\b", r"puis\b", r"salut\b",
+        r"bonjour\b", r"mon\s+client\b", r"ma\s+cliente\b", r"le\s+client\b",
+        r"la\s+cliente\b", r"mon\s+fournisseur\b", r"le\s+fournisseur\b",
+        r"client\b", r"cliente\b", r"fournisseur\b", r"chez\b", r"le\b", r"la\b", r"l['’]"
+    ]
+    changed = True
+    while changed and s:
+        changed = False
+        for p in prefixes:
+            ns = re.sub(r"^(?:" + p + r")[\s,.:;\-]+", "", s, flags=re.IGNORECASE).strip()
+            if ns != s:
+                s = ns
+                changed = True
+    return s.title() if s else "Tiers"
+
+
+def _extraire_motif_et_delai(user_text: str) -> Tuple[str, Optional[str]]:
+    """Extrait l'article/motif ('pour 1 sac de macaronis') et un éventuel dernier délai (date ISO)."""
+    motif = ""
+    date_echeance = None
+    m_date = re.search(r"(?:avant\s+le|d[ée]lai\s+le|[ée]ch[ée]ance\s+(?:le\s+)?|pour\s+le)\s+(\d{1,2})[/\-](\d{1,2})(?:[/\-](\d{2,4}))?", user_text, re.IGNORECASE)
+    if m_date:
+        dd = int(m_date.group(1))
+        mm = int(m_date.group(2))
+        yy = m_date.group(3)
+        yyyy = int(yy) if (yy and len(yy) == 4) else (2000 + int(yy) if yy else datetime.now().year)
+        if 1 <= dd <= 31 and 1 <= mm <= 12:
+            date_echeance = f"{yyyy:04d}-{mm:02d}-{dd:02d}"
+    else:
+        m_j = re.search(r"(?:dans|d[ée]lai\s+(?:de\s+)?)\s*(\d{1,3})\s*jours?", user_text, re.IGNORECASE)
+        if m_j:
+            from datetime import timedelta
+            date_echeance = (datetime.now() + timedelta(days=int(m_j.group(1)))).strftime("%Y-%m-%d")
+
+    m_pour = re.search(r"\bpour\s+(?:un\s+|une\s+)?(.+?)(?:\s+(?:avant\s+le|d[ée]lai|[ée]ch[ée]ance)|$)", user_text, re.IGNORECASE)
+    if m_pour:
+        cand = m_pour.group(1).strip(" .,:;")
+        if len(cand) >= 2 and not re.match(r"^\d{1,2}[/\-]\d{1,2}", cand):
+            motif = cand[:120]
+    return motif, date_echeance
+
+
+def parse_notes_carnet(notes_raw) -> dict:
+    """Décode les métadonnées JSON stockées dans dettes_creances.notes (rétro-compatible texte brut)."""
+    import json as _json
+    if isinstance(notes_raw, dict):
+        return dict(notes_raw)
+    if isinstance(notes_raw, str) and notes_raw.strip():
+        try:
+            d = _json.loads(notes_raw)
+            if isinstance(d, dict):
+                return d
+        except Exception:
+            return {"motif": notes_raw.strip(), "paiements": [], "journal_inscrit": False}
+    return {"motif": "", "paiements": [], "journal_inscrit": False}
+
+
+def detecter_paiement_carnet(user_text: str, entreprise_id: str, sp) -> Optional[dict]:
+    """
+    Détecte quand le commerçant déclare qu'un client l'a payé ou qu'il a remboursé une dette fournisseur.
+    Retourne les infos structurées pour demander sa PERMISSION avant de modifier le carnet.
+    """
+    if not sp or not entreprise_id or not user_text:
+        return None
+    clean = user_text.lower().strip()
+    if any(k in clean for k in ["rédige", "redige", "écris", "ecris", "relance", "relancer"]):
+        return None
+
+    mots_remb = [
+        "rembourse", "remboursé", "remboursement", "a payé sa dette", "a paye sa dette",
+        "a regle sa dette", "a réglé sa dette", "m'a payé", "m'a paye", "ma paye", "ma payé",
+        "m’a payé", "m’a paye", "m'a réglé", "m'a regle", "m'a versé", "m'a verse",
+        "j'ai remboursé", "j'ai rembourse", "jai rembourse", "jai remboursé",
+        "j'ai payé ma dette", "j'ai paye ma dette", "j'ai réglé ma dette", "j'ai regle ma dette",
+        "payé son crédit", "paye son credit", "soldé sa dette", "solde sa dette",
+        "soldé son crédit", "solde son credit", "acompte sur dette", "tranche sur dette"
+    ]
+    if not any(k in clean for k in mots_remb):
+        return None
+
+    from local_extractor import parse_montant_fcfa, detecter_source_paiement_explicite
+    montant = parse_montant_fcfa(clean)
+    src_det, _ = detecter_source_paiement_explicite(clean)
+    source = src_det or "ESPECES"
+
+    # Chercher les fiches ouvertes en base et matcher par nom de tiers présent dans le message
+    try:
+        rows = (
+            sp.table("dettes_creances")
+            .select("*")
+            .eq("entreprise_id", entreprise_id)
+            .neq("statut", "SOLDE")
+            .order("created_at", desc=True)
+            .execute()
+            .data or []
+        )
+    except Exception:
+        rows = []
+
+    if not rows:
+        return None
+
+    # Est-ce une dette fournisseur ou une créance client ?
+    est_fournisseur_hint = any(k in clean for k in ["j'ai rembours", "jai rembours", "j'ai payé ma dette", "j'ai paye ma dette", "fournisseur", "ma dette"])
+    est_client_hint = any(k in clean for k in ["m'a pay", "ma pay", "m’a pay", "m'a rembours", "ma rembours", "m'a vers", "client", "sa dette", "son crédit", "son credit"])
+
+    matched = None
+    for r in rows:
+        tn = (r.get("tiers_nom") or "").strip().lower()
+        if not tn:
+            continue
+        # Match sur le nom complet ou un prénom significatif (>=3 lettres)
+        tokens = [w for w in re.split(r"\s+", tn) if len(w) >= 3 and w not in {"oui", "ets", "chez", "mon", "client"}]
+        if tn in clean or any(re.search(r"\b" + re.escape(tok) + r"\b", clean) for tok in tokens):
+            matched = r
+            break
+
+    if not matched:
+        cands = rows
+        if est_fournisseur_hint and not est_client_hint:
+            cands = [r for r in rows if r.get("type") == "DETTE_FOURNISSEUR"] or rows
+        elif est_client_hint and not est_fournisseur_hint:
+            cands = [r for r in rows if r.get("type") == "CREANCE_CLIENT"] or rows
+        if len(cands) == 1:
+            matched = cands[0]
+
+    if not matched:
+        return None
+
+    restant = int(round(float(matched.get("montant_restant_fcfa") or 0)))
+    # Si le commerçant dit "Fatou a tout payé / a soldé sa dette" sans chiffre -> montant = restant complet
+    if montant <= 0 and any(k in clean for k in ["tout pay", "tout rembours", "soldé", "solde", "entièrement", "entierement", "totalement"]):
+        montant = restant
+
+    if montant <= 0:
+        return None
+
+    return {
+        "dette_id": matched["id"],
+        "type": matched.get("type") or "CREANCE_CLIENT",
+        "tiers_nom": matched.get("tiers_nom") or "Tiers",
+        "montant_initial_fcfa": int(round(float(matched.get("montant_initial_fcfa") or 0))),
+        "montant_restant_fcfa": restant,
+        "montant_paiement_fcfa": min(montant, restant) if restant > 0 else montant,
+        "source_paiement": source,
+    }
+
+
 def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp) -> Optional[str]:
     """
-    Détecte et enregistre les créations et remboursements de dettes et créances en local.
-    Exemples :
-    - 'Moussa me doit 20 000 FCFA' -> Créance Client 411
-    - 'Je dois 50 000 à mon fournisseur Ibrahima' -> Dette Fournisseur 401
-    - 'Moussa m'a remboursé 10 000' -> Remboursement partiel
+    Détecte et enregistre les créations de créances clients (411) et dettes fournisseurs (401)
+    dans Supabase `dettes_creances` (Carnet).
+    RÈGLE STRICTE : Les dettes/créances restent dans le Carnet tant qu'elles ne sont pas
+    totalement soldées ; elles ne sont ajoutées au Journal comptable qu'à leur clôture (reste = 0).
     """
     if not sp or not entreprise_id or not user_text:
         return None
 
     clean = user_text.lower().strip()
-    # Si l'utilisateur demande une rédaction de relance, laisser le copilote IA composer le message
     if any(k in clean for k in ["rédige", "redige", "écris", "ecris", "message", "relance", "relancer"]):
         return None
 
+    import json as _json
     from local_extractor import parse_montant_fcfa
     montant = parse_montant_fcfa(clean)
+    motif, date_echeance = _extraire_motif_et_delai(user_text)
+    today_str = datetime.now().strftime("%Y-%m-%d")
 
-    # 1. Remboursement (ex: Moussa m'a remboursé 10000, ou remboursement de 20000 de Ali)
-    if any(k in clean for k in ["rembourse", "remboursé", "remboursement", "a payé sa dette", "a regle sa dette"]):
-        if montant > 0:
-            tiers_nom = None
-            m = re.search(r'(?:de|par|tiers|client)\s+([A-Za-z\s\-]{2,20})', user_text, re.IGNORECASE)
-            if not m:
-                m = re.search(r'^([A-Za-z\s\-]{2,20})\s+m[\'’]a\s+rembours', user_text, re.IGNORECASE)
-            if m:
-                cand = m.group(1).strip()
-                if cand.lower() not in ["un", "mon", "sa", "ma", "le", "la"]:
-                    tiers_nom = cand.title()
-
-            try:
-                query = sp.table("dettes_creances").select("*").eq("entreprise_id", entreprise_id).neq("statut", "SOLDE")
-                if tiers_nom:
-                    query = query.ilike("tiers_nom", f"%{tiers_nom}%")
-                res = query.order("created_at", desc=True).limit(1).execute()
-                if res.data:
-                    dette = res.data[0]
-                    dette_id = dette["id"]
-                    nom_reel = dette.get("tiers_nom", "Le tiers")
-                    actuel = int(dette.get("montant_restant_fcfa") or 0)
-                    nouveau = max(0, actuel - montant)
-                    statut = "SOLDE" if nouveau == 0 else "PARTIELLEMENT_REMBOURSE"
-                    sp.table("dettes_creances").update({"montant_restant_fcfa": nouveau, "statut": statut}).eq("id", dette_id).execute()
-
-                    # Enregistrer la rentrée d'argent dans les transactions
-                    sp.table("transactions").insert({
-                        "entreprise_id": entreprise_id,
-                        "libelle": f"Remboursement créance client - {nom_reel}",
-                        "compte_syscohada": "411",
-                        "type_flux": "ENTREE",
-                        "est_professionnel": True,
-                        "montant_fcfa": montant,
-                        "source_paiement": "ESPECES",
-                        "statut_validation": "VALIDE_PME"
-                    }).execute()
-
-                    return (
-                        f"Remboursement de {_fmt_fcfa(montant)} FCFA enregistre avec succes pour {nom_reel}.\n\n"
-                        "RESUME DE L'ENREGISTREMENT :\n"
-                        f"• Tiers concerne : {nom_reel}\n"
-                        f"• Montant encaisse : {_fmt_fcfa(montant)} FCFA\n"
-                        f"• Imputation : Compte SYSCOHADA 411 (Creance Client)\n"
-                        f"• Solde restant du : {_fmt_fcfa(nouveau)} FCFA\n\n"
-                        f"Statut : {'Dette entierement soldee !' if nouveau == 0 else 'Creance mise a jour au journal financier.'}"
-                    )
-            except Exception as e:
-                print(f"Erreur remboursement local : {e}")
-
-    # 2. Création de Créance Client (Un tiers me doit de l'argent)
-    # Ex: 'Moussa me doit 25 000 FCFA'
-    m_creance = re.search(r'([A-Za-z\s\-]{2,20})\s+me\s+doit\b', user_text, re.IGNORECASE)
+    # 1. Création de Créance Client (Un tiers me doit de l'argent)
+    # Ex: 'Oui Fatou me doit 20k pour 1 sac de macaronis'
+    m_creance = re.search(r'([A-Za-zÀ-ÿ\s\-\'’]{2,35})\s+me\s+doit\b', user_text, re.IGNORECASE)
     if m_creance and montant > 0:
-        tiers_nom = m_creance.group(1).strip().title()
+        tiers_nom = _nettoyer_nom_tiers(m_creance.group(1))
+        meta_notes = _json.dumps({
+            "motif": motif or "Crédit marchandise",
+            "date_debut": today_str,
+            "paiements": [],
+            "date_cloture": None,
+            "journal_inscrit": False,
+        }, ensure_ascii=False)
         try:
-            sp.table("dettes_creances").insert({
+            payload = {
                 "entreprise_id": entreprise_id,
                 "type": "CREANCE_CLIENT",
                 "tiers_nom": tiers_nom,
                 "montant_initial_fcfa": montant,
                 "montant_restant_fcfa": montant,
                 "frequence_relance_jours": 3,
-                "statut": "EN_COURS"
-            }).execute()
+                "statut": "EN_COURS",
+                "notes": meta_notes,
+            }
+            if date_echeance:
+                payload["date_echeance"] = date_echeance
+            sp.table("dettes_creances").insert(payload).execute()
+            delai_txt = f"\n• Dernier délai : {date_echeance[8:10]}/{date_echeance[5:7]}/{date_echeance[0:4]}" if date_echeance else ""
+            motif_txt = f"\n• Motif / Article : {motif}" if motif else ""
             return (
-                "Creance client enregistree avec succes.\n\n"
-                "RESUME DE L'ENREGISTREMENT :\n"
-                f"• Client debiteur : {tiers_nom}\n"
-                f"• Montant a recouvrer : {_fmt_fcfa(montant)} FCFA\n"
-                f"• Imputation : Compte SYSCOHADA 411 (Clients)\n"
-                "• Relance automatique : Activee (tous les 3 jours)\n\n"
-                "Statut : Creance sous surveillance Grow."
+                "Créance client enregistrée dans votre Carnet Crédits Clients (411).\n\n"
+                "RÉSUMÉ DE LA FICHE :\n"
+                f"• Client débiteur : {tiers_nom}\n"
+                f"• Montant total : {_fmt_fcfa(montant)} FCFA\n"
+                f"• Payé : 0 FCFA  |  Reste dû : {_fmt_fcfa(montant)} FCFA\n"
+                f"• Date de début : {datetime.now().strftime('%d/%m/%Y')}{delai_txt}{motif_txt}\n\n"
+                "Cette fiche reste suivie dans votre Carnet Crédits Clients et sera inscrite automatiquement au Journal dès qu'elle sera soldée à 100%."
             )
         except Exception as e:
             print(f"Erreur création créance locale : {e}")
 
-    # 3. Création de Dette Fournisseur (Je dois de l'argent à un tiers)
-    # Ex: 'Je dois 50 000 à Ets Diop'
-    m_dette = re.search(r'je\s+dois\D*?(\d[\d\s\.]{2,10})\D*?(?:à|a|chez|pour)\s+([A-Za-z\s\-]{2,25})', user_text, re.IGNORECASE)
+    # 2. Création de Dette Fournisseur (Je dois de l'argent à un fournisseur / tiers)
+    # Ex: 'Je dois 50 000 à Ets Diop pour 2 sacs de riz'
+    m_dette = re.search(r'je\s+dois\D*?(\d[\d\s\.,kK]{1,12})\D*?(?:à|a|chez)\s+([A-Za-zÀ-ÿ\s\-\'’]{2,35}?)(?:\s+pour\b|\s+avant\b|\s+d[ée]lai\b|$)', user_text, re.IGNORECASE)
     if m_dette:
-        from local_extractor import parse_montant_fcfa
         mont_d = parse_montant_fcfa(m_dette.group(1)) or montant
-        tiers_f = m_dette.group(2).strip().title()
+        tiers_f = _nettoyer_nom_tiers(m_dette.group(2))
         if mont_d > 0:
+            meta_notes = _json.dumps({
+                "motif": motif or "Fourniture / Marchandise à crédit",
+                "date_debut": today_str,
+                "paiements": [],
+                "date_cloture": None,
+                "journal_inscrit": False,
+            }, ensure_ascii=False)
             try:
-                sp.table("dettes_creances").insert({
+                payload = {
                     "entreprise_id": entreprise_id,
                     "type": "DETTE_FOURNISSEUR",
                     "tiers_nom": tiers_f,
                     "montant_initial_fcfa": mont_d,
                     "montant_restant_fcfa": mont_d,
                     "frequence_relance_jours": 3,
-                    "statut": "EN_COURS"
-                }).execute()
+                    "statut": "EN_COURS",
+                    "notes": meta_notes,
+                }
+                if date_echeance:
+                    payload["date_echeance"] = date_echeance
+                sp.table("dettes_creances").insert(payload).execute()
+                delai_txt = f"\n• Dernier délai : {date_echeance[8:10]}/{date_echeance[5:7]}/{date_echeance[0:4]}" if date_echeance else ""
+                motif_txt = f"\n• Motif / Article : {motif}" if motif else ""
                 return (
-                    "Dette fournisseur enregistree avec succes.\n\n"
-                    "RESUME DE L'ENREGISTREMENT :\n"
-                    f"• Fournisseur creancier : {tiers_f}\n"
-                    f"• Montant du : {_fmt_fcfa(mont_d)} FCFA\n"
-                    f"• Imputation : Compte SYSCOHADA 401 (Fournisseurs)\n"
-                    "• Rappel d'echeance : Actif\n\n"
-                    "Statut : Dette inscrite a vos engagements financiers."
-                )
-            except Exception as e:
-                print(f"Erreur création dette locale : {e}")
-        tiers_f = m_dette.group(2).strip().title()
-        if mont_d > 0:
-            try:
-                sp.table("dettes_creances").insert({
-                    "entreprise_id": entreprise_id,
-                    "type": "DETTE_FOURNISSEUR",
-                    "tiers_nom": tiers_f,
-                    "montant_initial_fcfa": mont_d,
-                    "montant_restant_fcfa": mont_d,
-                    "frequence_relance_jours": 3,
-                    "statut": "EN_COURS"
-                }).execute()
-                return (
-                    f"Dette fournisseur enregistrée avec succès.\n\n"
-                    f"• Bénéficiaire : {tiers_f}\n"
-                    f"• Montant à régler : {_fmt_fcfa(mont_d)} FCFA (Compte SYSCOHADA 401)\n"
-                    f"• Échéance : Suivie dans votre journal des dettes\n\n"
-                    "Statut : Dette comptabilisée au passif circulant."
+                    "Dette fournisseur enregistrée dans votre Carnet Dettes Fournisseurs (401).\n\n"
+                    "RÉSUMÉ DE LA FICHE :\n"
+                    f"• Fournisseur créancier : {tiers_f}\n"
+                    f"• Montant total : {_fmt_fcfa(mont_d)} FCFA\n"
+                    f"• Payé : 0 FCFA  |  Reste à régler : {_fmt_fcfa(mont_d)} FCFA\n"
+                    f"• Date de début : {datetime.now().strftime('%d/%m/%Y')}{delai_txt}{motif_txt}\n\n"
+                    "Cette fiche reste suivie dans votre Carnet Dettes Fournisseurs et sera inscrite automatiquement au Journal dès qu'elle sera soldée à 100%."
                 )
             except Exception as e:
                 print(f"Erreur création dette locale : {e}")
