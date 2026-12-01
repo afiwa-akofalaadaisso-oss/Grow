@@ -4533,17 +4533,22 @@ async def receive_message(request: Request):
 
             # 5. LOCALISATION GPS DE LA BOUTIQUE (Géocodage officiel PME)
             elif msg_type == "location":
-                loc = message.get("location", {})
-                lat = loc.get("latitude")
-                lon = loc.get("longitude")
-                loc_name = loc.get("name", "")
-                loc_addr = loc.get("address", "")
-                print(f"[GPS BOUTIQUE] Reçu de {sender_phone} : ({lat}, {lon}) - {loc_name} {loc_addr}")
-                from chat_grow.whatsapp_features import enregistrer_localisation_boutique
-                reply_text = enregistrer_localisation_boutique(sender_phone, lat, lon, loc_name, loc_addr)
-                await deliver_whatsapp_response(sender_phone, reply_text, with_feedback_buttons=True)
-                if msg_id:
-                    asyncio.create_task(send_whatsapp_reaction(sender_phone, msg_id, "📍"))
+                st_loc_chk = get_onboarding_state(sender_phone) or {}
+                if st_loc_chk.get("etape") in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"] and st_loc_chk.get("statut") != "COMPLET":
+                    reply_text = await handle_incoming_message(sender_phone, "localisation", None, contact_name)
+                    await deliver_whatsapp_response(sender_phone, reply_text, with_feedback_buttons=False)
+                else:
+                    loc = message.get("location", {})
+                    lat = loc.get("latitude")
+                    lon = loc.get("longitude")
+                    loc_name = loc.get("name", "")
+                    loc_addr = loc.get("address", "")
+                    print(f"[GPS BOUTIQUE] Reçu de {sender_phone} : ({lat}, {lon}) - {loc_name} {loc_addr}")
+                    from chat_grow.whatsapp_features import enregistrer_localisation_boutique
+                    reply_text = enregistrer_localisation_boutique(sender_phone, lat, lon, loc_name, loc_addr)
+                    await deliver_whatsapp_response(sender_phone, reply_text, with_feedback_buttons=True)
+                    if msg_id:
+                        asyncio.create_task(send_whatsapp_reaction(sender_phone, msg_id, "📍"))
 
     except Exception as e:
         print(f"Erreur traitement webhook : {e}")
@@ -4650,6 +4655,11 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
     # 0.03 GESTION DES QUALIFICATIONS INTERACTIVES DES FLUX (SYSCOHADA & MEMOIRE TIERS)
     st_flow = get_onboarding_state(clean_p) or {}
     sp_db = get_supabase()
+
+    # VERROU STRICT MACRODROID : Tant que les 4 captures MacroDroid ne sont pas toutes validées,
+    # le client ne peut RIEN faire d'autre (ni bouton, ni menu, ni bilan, ni opération, ni vocal, ni document) — il doit finir cette étape.
+    if st_flow.get("etape") in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"] and st_flow.get("statut") != "COMPLET":
+        return await process_onboarding_step(sender_phone, user_text, media_tuple, st_flow, contact_name)
 
     # Cas A : Traitement du clic de qualification sur la liste interactive (qualif_...)
     if user_text and user_text.startswith("qualif_"):
@@ -5463,6 +5473,8 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         update_onboarding_state(sender_phone, "statut", "EN_COURS")
         update_onboarding_state(sender_phone, "abonnement_valide", is_exempt)
         update_onboarding_state(sender_phone, "premier_contact_effectue", False)
+        update_onboarding_state(sender_phone, "macrodroid_ecrans_valides", [])
+        update_onboarding_state(sender_phone, "macrodroid_valide", False)
         onboarding = get_onboarding_state(sender_phone)
         etape = "PHASE_1_ACCUEIL"
 
@@ -7364,8 +7376,12 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
     u_strip_lower = (user_text or "").strip().lower()
     est_clic_bouton = u_strip_lower in boutons_directs
 
+    # VERROU STRICT MACRODROID : En phase MacroDroid, aucune interception webhook texte ni superviseur IA (SAUTER_ETAPE, Menu, etc.)
+    # ne doit détourner ou débloquer le client tant que les 4 captures ne sont pas validées.
+    est_verrou_macrodroid = etape in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"]
+
     # 0.bis INTERCEPTION DES URLS / IDENTIFIANTS WEBHOOK ENVOYÉS DANS LE CHAT
-    if user_text and not media_tuple and any(w in u_strip_lower for w in ["webhook", "web hook", "http://", "https://", "m_sn_", "acc_"]):
+    if not est_verrou_macrodroid and user_text and not media_tuple and any(w in u_strip_lower for w in ["webhook", "web hook", "http://", "https://", "m_sn_", "acc_"]):
         m_url = re.search(r"https?://[^\s]+", user_text)
         m_acc = re.search(r"(m_sn_[a-zA-Z0-9_]+|acc_[a-zA-Z0-9_]+)", user_text, re.IGNORECASE)
         wh_url = m_url.group(0) if m_url else None
@@ -7389,7 +7405,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
         rappel = prompt_rappel_etape(etape, onboarding)
         return f"{msg_wh_ok}👉 {rappel}"
 
-    if user_text and not media_tuple and not est_clic_bouton:
+    if not est_verrou_macrodroid and user_text and not media_tuple and not est_clic_bouton:
         # À l'étape 1 (Accueil) :
         # Si c'est une salutation ou un premier contact, laisser passer directement à l'accueil officiel
         # pour délivrer la vidéo démo et le bouton interactif "Oui, je suis prêt ! 🚀" !
@@ -8399,6 +8415,8 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
         # Cas Android
         if any(k in u_clean for k in ["phone_android", "android", "samsung", "xiaomi", "redmi", "tecno", "infinix", "huawei", "oppo"]):
             update_onboarding_state(sender_phone, "smartphone", "ANDROID")
+            update_onboarding_state(sender_phone, "macrodroid_ecrans_valides", [])
+            update_onboarding_state(sender_phone, "macrodroid_valide", False)
             update_onboarding_state(sender_phone, "etape", "PHASE_5_MACRODROID")
 
             tuto_macro_url = f"{base_url}/static/videos/growth_demo_officielle.mp4"
@@ -8415,17 +8433,22 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 "2. Les *Paramètres* (POST + lien Growth)\n"
                 "3. Le *Corps du contenu Entrant* (`{notification}`)\n"
                 "4. Le *Corps du contenu Sortant* (`application/json` + `{screen_content}`)\n\n"
-                "*(Envoyez vos 4 captures d'un coup ou l'une après l'autre, ou répondez simplement « C'est bon » pour finir plus tard.)*"
+                "*Important :* Envoyez vos 4 captures (d'un coup ou l'une après l'autre). Tant que les 4 ne sont pas vérifiées et validées, vous ne pourrez pas continuer."
             )
 
     # =========================================================================
-    # ÉTAPE 5.BIS : VALIDATION DE LA CONFIGURATION MACRODROID (ANTI-ALBUM + CHECKLIST FLUIDE)
+    # ÉTAPE 5.BIS : VALIDATION STRICTE MACRODROID (VERROU 4/4 CAPTURES OBLIGATOIRES)
     # =========================================================================
     if etape in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"]:
-        u_clean = (user_text or "").strip().lower()
+        ECRANS_REQUIS_MD = [
+            ("DECLENCHEUR", "1. Déclencheur (Notification reçue)"),
+            ("ACTION_PARAMETRES", "2. Paramètres HTTP (POST + lien Growth)"),
+            ("ACTION_CORPS_NOTIF", "3. Corps du contenu Entrant ({notification})"),
+            ("ACTION_CORPS_JSON", "4. Corps du contenu Sortant (application/json + {screen_content})")
+        ]
 
-        # 1. TRAITEMENT INTELLIGENT DES CAPTURES (regroupe les albums envoyés d'un coup sur 3s -> 1 seule analyse cohérente !)
-        if media_tuple:
+        # 1. TRAITEMENT INTELLIGENT DES CAPTURES PHOTO (regroupe les albums envoyés d'un coup sur 3s -> 1 seule analyse cohérente !)
+        if media_tuple and media_tuple[0] == "PHOTO":
             media_type, media_id = media_tuple[0], media_tuple[1]
             media_bytes, m_mime = await download_meta_media(media_id)
             if media_bytes:
@@ -8465,9 +8488,12 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                     if not diag.get("est_macrodroid"):
                         msg_not_macro = (
                             "Je n'ai pas reconnu d'écran *MacroDroid* sur cette photo.\n\n"
-                            "Envoie-moi simplement les captures de tes réglages MacroDroid "
-                            "(*Déclencheur Notification*, *Paramètres POST* et *Corps du contenu*), "
-                            "ou écris *« C'est bon »* si tu veux passer directement à la suite."
+                            "*Vous devez finir et faire valider vos 4 captures MacroDroid avant de continuer.*\n"
+                            "Envoyez-moi les captures de vos réglages MacroDroid :\n"
+                            "1. Déclencheur (Notification reçue)\n"
+                            "2. Paramètres HTTP (POST + lien Growth)\n"
+                            "3. Corps du contenu Entrant (`{notification}`)\n"
+                            "4. Corps du contenu Sortant (`application/json` + `{screen_content}`)"
                         )
                         await send_whatsapp_message(p_key, msg_not_macro, with_buttons=False)
                         return
@@ -8479,53 +8505,46 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                     ecrans_ok_total = (ecrans_deja_ok | ecrans_nouveaux_ok) - ecrans_err
                     update_onboarding_state(s_phone, "macrodroid_ecrans_valides", sorted(list(ecrans_ok_total)))
 
-                    ECRANS_REQUIS = [
-                        ("DECLENCHEUR", "1. Déclencheur (Notification reçue)"),
-                        ("ACTION_PARAMETRES", "2. Paramètres HTTP (POST + lien Growth)"),
-                        ("ACTION_CORPS_NOTIF", "3. Corps du contenu Entrant ({notification})"),
-                        ("ACTION_CORPS_JSON", "4. Corps du contenu Sortant (application/json + {screen_content})")
-                    ]
-                    manquants = [(code, lbl) for code, lbl in ECRANS_REQUIS if code not in ecrans_ok_total]
+                    manquants = [(code, lbl) for code, lbl in ECRANS_REQUIS_MD if code not in ecrans_ok_total]
                     erreurs = diag.get("erreurs") or []
 
-                    # Cas A : Il y a au moins une vraie erreur détectée par rapport aux 4 modèles -> message fluide et direct
+                    # Cas A : Il y a au moins une vraie erreur détectée par rapport aux 4 modèles -> bloqué jusqu'à correction
                     if erreurs:
                         lignes_statut = []
-                        for code, lbl in ECRANS_REQUIS:
+                        for code, lbl in ECRANS_REQUIS_MD:
                             if code in ecrans_ok_total:
                                 lignes_statut.append(f"• {lbl} : *OK*")
                             elif code in ecrans_err:
                                 lignes_statut.append(f"• {lbl} : *à corriger*")
                             else:
-                                lignes_statut.append(f"• {lbl} : *en attente*")
+                                lignes_statut.append(f"• {lbl} : *manquante*")
                         err_txt = "\n".join([f"• {e}" for e in erreurs[:4]])
-                        consigne = diag.get("consigne_fluide") or "Corrige ce réglage sur MacroDroid puis renvoie-moi juste la capture concernée !"
+                        consigne = diag.get("consigne_fluide") or "Corrigez ce réglage sur MacroDroid puis renvoyez-moi juste la capture corrigée !"
 
                         msg_err = (
-                            "*On y est presque !* Voici le point sur tes 4 captures MacroDroid :\n\n"
+                            "*On y est presque !* Voici le point sur vos 4 captures MacroDroid :\n\n"
                             + "\n".join(lignes_statut)
                             + f"\n\n*Ce qu'il faut ajuster :*\n{err_txt}\n\n"
                             + f"{consigne}\n\n"
-                            + "*(Ou réponds simplement « C'est bon » si tu préfères finir plus tard.)*"
+                            + "*Vous devez corriger et faire valider les 4 captures avant de continuer.*"
                         )
                         await send_whatsapp_message(p_key, msg_err, with_buttons=False)
                         return
 
-                    # Cas B : Aucune erreur, mais il manque encore 1 ou plusieurs captures parmi les 4 requises
+                    # Cas B : Aucune erreur, mais il manque encore 1 ou plusieurs captures parmi les 4 requises -> bloqué jusqu'au 4/4
                     if manquants:
                         lignes_statut = []
-                        for code, lbl in ECRANS_REQUIS:
+                        for code, lbl in ECRANS_REQUIS_MD:
                             if code in ecrans_ok_total:
                                 lignes_statut.append(f"• {lbl} : *OK*")
                             else:
                                 lignes_statut.append(f"• {lbl} : *manquante*")
                         manq_noms = "\n".join([f"• *{lbl}*" for _, lbl in manquants])
                         msg_partiel = (
-                            "*C'est tout bon pour ce que tu viens d'envoyer !*\n\n"
+                            "*C'est tout bon pour ce que vous venez d'envoyer !*\n\n"
                             + "\n".join(lignes_statut)
-                            + f"\n\nIl me manque juste :\n{manq_noms}\n\n"
-                            + "Envoie-moi la/les capture(s) manquante(s) pour que je valide tout !\n"
-                            + "*(Ou réponds « C'est bon » si tu veux passer directement à la suite.)*"
+                            + f"\n\nIl me manque encore :\n{manq_noms}\n\n"
+                            + "*Vous devez finir d'envoyer et faire valider les 4 captures avant de continuer.*"
                         )
                         await send_whatsapp_message(p_key, msg_partiel, with_buttons=False)
                         return
@@ -8536,12 +8555,12 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                     activer_essai_gratuit_7_jours(s_phone, nom_ent)
 
                     msg_final = (
-                        "*Parfait ! Tes 4 captures MacroDroid sont 100% conformes et validées !*\n"
+                        "*Parfait ! Vos 4 captures MacroDroid sont 100% conformes et validées !*\n"
                         "• Déclencheur (Notification reçue) : *OK*\n"
                         "• Paramètres HTTP (POST + lien Growth) : *OK*\n"
                         "• Corps du contenu Entrant (`{notification}`) : *OK*\n"
                         "• Corps du contenu Sortant (`application/json` + `{screen_content}`) : *OK*\n\n"
-                        "Pense bien à enregistrer ta macro et vérifier que l'interrupteur est activé (*ON*).\n\n"
+                        "Pensez bien à enregistrer votre macro et vérifier que l'interrupteur est activé (*ON*).\n\n"
                         + generer_message_felicitations_et_regles(nom_ent=nom_ent, smartphone="ANDROID", base_url=b_url)
                     )
                     await envoyer_cloture_onboarding_avec_menu(p_key, msg_final)
@@ -8549,31 +8568,18 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 buf["task"] = asyncio.create_task(_traiter_lot_macrodroid_apres_delai(clean_phone))
                 return ""
 
-        # 2. Si le commerçant écrit qu'il a terminé ou confirme par texte
-        mots_conf = ["c'est fait", "cest fait", "fait", "c'est bon", "cest bon", "ok", "valider", "passer", "continuer", "suivant", "oui"]
-        if any(k in u_clean for k in mots_conf):
-            # Annuler un éventuel lot en attente
-            lot_pending = _MACRODROID_ALBUM_BUFFER.pop(clean_phone, None)
-            if lot_pending and lot_pending.get("task") and not lot_pending["task"].done():
-                lot_pending["task"].cancel()
-
-            nom_ent = onboarding.get("nom_entreprise") or "votre entreprise"
-            update_onboarding_state(sender_phone, "macrodroid_valide", True)
-            activer_essai_gratuit_7_jours(sender_phone, nom_ent)
-
-            msg_final = (
-                "*Super ! Tout a été bien configuré sur votre Android !*\n"
-                "Vos flux Wave et Orange Money (entrants et sortants) sont désormais automatiquement reliés à notre IA Growth.\n\n"
-                + generer_message_felicitations_et_regles(nom_ent=nom_ent, smartphone="ANDROID", base_url=base_url)
-            )
-
-            asyncio.create_task(envoyer_cloture_onboarding_avec_menu(clean_phone, msg_final))
-            return ""
+        # 2. VERROU ABSOLU : Tout message texte tant que les 4 captures ne sont pas validées est refusé
+        ecrans_ok_actuels = set(onboarding.get("macrodroid_ecrans_valides") or [])
+        lignes_verrou = []
+        for code, lbl in ECRANS_REQUIS_MD:
+            statut_lbl = "*OK*" if code in ecrans_ok_actuels else "*manquante*"
+            lignes_verrou.append(f"• {lbl} : {statut_lbl}")
 
         return (
-            "Envoie-moi les captures de tes réglages MacroDroid "
-            "(*Déclencheur Notification*, *Paramètres POST* et *Corps du contenu*),\n"
-            "ou réponds simplement *« C'est bon »* si tu as déjà terminé !"
+            "*Vous devez d'abord finir votre configuration MacroDroid et faire valider vos 4 captures avant de continuer !*\n\n"
+            "État actuel de vos 4 captures obligatoires :\n"
+            + "\n".join(lignes_verrou)
+            + "\n\nEnvoyez les captures manquantes (bien configurées) pour débloquer votre accès à Growth."
         )
     # =========================================================================
     # ÉTAPE 6 (SUITE) : COMPTES EN ATTENTE D'ABONNEMENT (HISTORIQUE OU POST-ESSAI)
