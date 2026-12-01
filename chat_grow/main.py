@@ -2176,6 +2176,55 @@ async def api_partenaires_cohorte():
     return {"kpis": kpis, "pmes": pmes_out}
 
 
+# ==============================================================================
+# EXPORTS PDF TIERS : ATTESTATION GROSSISTE & DOSSIER ASSUREUR (244 / 601)
+# ==============================================================================
+
+@app.get("/api/export/attestation-grossiste")
+async def api_export_attestation_grossiste(phone: str = ""):
+    from chat_grow.attestations_tiers import generer_pdf_attestation_grossiste
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    sp = get_supabase()
+    if not sp or not clean_p:
+        return JSONResponse({"error": "Numéro PME requis."}, status_code=400)
+    ent = get_or_create_entreprise(sp, clean_p) or {}
+    ent_id = ent.get("id")
+    txs = sp.table("transactions").select("*").eq("entreprise_id", ent_id).execute().data or [] if ent_id else []
+    dettes = []
+    if ent_id:
+        try:
+            dettes = sp.table("dettes_creances").select("*").eq("entreprise_id", ent_id).execute().data or []
+        except Exception:
+            dettes = []
+    pdf_path = generer_pdf_attestation_grossiste(ent, txs, dettes)
+    return FileResponse(pdf_path, media_type="application/pdf", filename=os.path.basename(pdf_path))
+
+
+@app.get("/api/export/dossier-assureur")
+async def api_export_dossier_assureur(phone: str = ""):
+    from chat_grow.attestations_tiers import generer_pdf_dossier_assureur
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    sp = get_supabase()
+    if not sp or not clean_p:
+        return JSONResponse({"error": "Numéro PME requis."}, status_code=400)
+    ent = get_or_create_entreprise(sp, clean_p) or {}
+    ent_id = ent.get("id")
+    txs = sp.table("transactions").select("*").eq("entreprise_id", ent_id).order("date_operation", desc=True).execute().data or [] if ent_id else []
+    prv_map = {}
+    if ent_id and txs:
+        try:
+            tids = [t["id"] for t in txs if t.get("id")]
+            prvs = sp.table("preuves_numeriques").select("transaction_id,url_fichier,hash_sha256").in_("transaction_id", tids).execute().data or []
+            for pr in prvs:
+                tid = str(pr.get("transaction_id") or "")
+                if tid and tid not in prv_map:
+                    prv_map[tid] = pr
+        except Exception:
+            pass
+    pdf_path = generer_pdf_dossier_assureur(ent, txs, prv_map)
+    return FileResponse(pdf_path, media_type="application/pdf", filename=os.path.basename(pdf_path))
+
+
 @app.get("/carte-comptoir")
 @app.get("/qr")
 async def serve_carte_comptoir():
@@ -6606,6 +6655,40 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 f"• {ex_txt}\n\n"
                 f"Lien direct : {url_carnet}"
             )
+
+    # E.9) ATTESTATION GROSSISTE (PDF) & DOSSIER ASSUREUR 244/601 (PDF AVEC PHOTOS) SUR DEMANDE EXPLICITE
+    if any(k in user_txt_lower for k in ["attestation grossiste", "fiche grossiste", "solvabilite grossiste", "solvabilité grossiste", "credit fournisseur pdf", "crédit fournisseur pdf"]):
+        from chat_grow.attestations_tiers import generer_pdf_attestation_grossiste
+        from chat_grow.whatsapp_features import send_whatsapp_document, get_media_base_url
+        sp_g = get_supabase()
+        ent_g = get_or_create_entreprise(sp_g, clean_p) if sp_g else {}
+        eid_g = ent_g.get("id")
+        txs_g = sp_g.table("transactions").select("*").eq("entreprise_id", eid_g).execute().data or [] if (sp_g and eid_g) else []
+        det_g = sp_g.table("dettes_creances").select("*").eq("entreprise_id", eid_g).execute().data or [] if (sp_g and eid_g) else []
+        pdf_g = generer_pdf_attestation_grossiste(ent_g, txs_g, det_g)
+        url_g = f"{get_media_base_url()}/static/documents/{os.path.basename(pdf_g)}"
+        await send_whatsapp_document(clean_p, url_g, filename=os.path.basename(pdf_g), caption="Fiche de Solvabilité & Ponctualité Grossiste (marges privées protégées).")
+        return ""
+
+    if any(k in user_txt_lower for k in ["dossier assureur", "attestation assurance", "dossier sinistre", "inventaire assureur", "justificatif assurance"]):
+        from chat_grow.attestations_tiers import generer_pdf_dossier_assureur
+        from chat_grow.whatsapp_features import send_whatsapp_document, get_media_base_url
+        sp_a = get_supabase()
+        ent_a = get_or_create_entreprise(sp_a, clean_p) if sp_a else {}
+        eid_a = ent_a.get("id")
+        txs_a = sp_a.table("transactions").select("*").eq("entreprise_id", eid_a).order("date_operation", desc=True).execute().data or [] if (sp_a and eid_a) else []
+        prv_a = {}
+        if sp_a and txs_a:
+            try:
+                tids_a = [t["id"] for t in txs_a if t.get("id")]
+                for pr in (sp_a.table("preuves_numeriques").select("transaction_id,url_fichier,hash_sha256").in_("transaction_id", tids_a).execute().data or []):
+                    prv_a.setdefault(str(pr.get("transaction_id") or ""), pr)
+            except Exception:
+                pass
+        pdf_a = generer_pdf_dossier_assureur(ent_a, txs_a, prv_a)
+        url_a = f"{get_media_base_url()}/static/documents/{os.path.basename(pdf_a)}"
+        await send_whatsapp_document(clean_p, url_a, filename=os.path.basename(pdf_a), caption="Dossier Assureur certifié : Inventaire Matériel (244) & Stocks (601) avec photos originales scellées SHA-256.")
+        return ""
 
     # F.0) CONSULTATION DIRECTE DU SOLDE / TRÉSORERIE (8 LIGNES OFFICIELLES GROWTH)
     if user_txt_lower in ["op_solde_direct", "consulter mon solde", "mon solde", "solde"]:
