@@ -3,9 +3,9 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="theme-color" content="#0d0f10" media="(max-width: 767px)">
+    <meta name="theme-color" content="#ffffff">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="Growth PME">
     <link rel="manifest" href="/manifest.json">
     <link rel="apple-touch-icon" href="/static/grow_icon_squircle_hd.png">
@@ -443,173 +443,6 @@
         .pme-embed-h { height: calc(100dvh - 65px); }
         @media (max-width: 767px) {
             .pme-embed-h { height: calc(100dvh - 166px); }
-        }
-
-        /* ===================================================================== */
-        /* MODE SOMBRE SMARTPHONE (< 768px) : FOND NOIR #0d0f10 + MENTHE #a0d9d2 */
-        /* ===================================================================== */
-        @media (max-width: 767px) {
-            html, body {
-                background-color: #0d0f10 !important;
-                color: #f8fafc !important;
-            }
-            header {
-                background: #121517 !important;
-                border-bottom: 1px solid #24292e !important;
-            }
-            header .bg-white,
-            header .bg-slate-50,
-            header .bg-slate-100 {
-                background-color: #181c20 !important;
-                border-color: #2b3138 !important;
-            }
-            header button {
-                background-color: #1d2227 !important;
-                border-color: #30373f !important;
-                color: #f8fafc !important;
-            }
-            header button i { color: #a0d9d2 !important; }
-            #pmeMobileNom { color: #ffffff !important; }
-            #pmeMobileTel { color: #a0d9d2 !important; }
-            header span.text-slate-900 { color: #ffffff !important; }
-
-            /* Surfaces principales & cartes mobile */
-            main .bg-white,
-            main .bg-slate-50,
-            main .bg-slate-100,
-            main .bg-slate-50\/60,
-            #containerVueCartes > div,
-            #containerVueCartes .bg-white,
-            .mobile-entry-card,
-            .table-container,
-            #dateFilterDropdown,
-            #exportDropdownMenu {
-                background-color: #161a1e !important;
-                border-color: #262c33 !important;
-                color: #f8fafc !important;
-            }
-            #containerVueCartes .bg-slate-50,
-            #containerVueCartes .bg-slate-100,
-            main .bg-emerald-50,
-            main .bg-teal-50,
-            main .bg-rose-50,
-            main .bg-amber-50 {
-                background-color: #1f252b !important;
-                border-color: #2e363e !important;
-            }
-
-            /* Textes & contrastes haute lisibilité sur fond noir */
-            main .text-slate-900,
-            main .text-slate-800,
-            main .text-slate-700,
-            main .text-black,
-            main .text-\[\#222222\],
-            #containerVueCartes .text-slate-900,
-            #containerVueCartes .text-slate-800,
-            #containerVueCartes .text-slate-700 {
-                color: #f8fafc !important;
-            }
-            main .text-slate-600,
-            main .text-slate-500,
-            main .text-slate-400,
-            #containerVueCartes .text-slate-600,
-            #containerVueCartes .text-slate-500,
-            #containerVueCartes .text-slate-400 {
-                color: #9ca3af !important;
-            }
-            main .text-\[\#168078\],
-            main .text-emerald-700,
-            main .text-emerald-600,
-            main .text-teal-800,
-            main .text-teal-700 {
-                color: #a0d9d2 !important;
-            }
-
-            /* Champs de recherche, filtres & boutons sur mobile */
-            main input,
-            main select,
-            main textarea {
-                background-color: #1c2126 !important;
-                border-color: #303841 !important;
-                color: #f8fafc !important;
-            }
-            main input::placeholder { color: #7c8591 !important; }
-            main button.bg-white,
-            main button.bg-slate-100,
-            main .btn-card-receipt {
-                background-color: #1f252b !important;
-                border-color: #303841 !important;
-                color: #f8fafc !important;
-            }
-            main .btn-card-receipt i { color: #a0d9d2 !important; }
-            main button.bg-\[\#222222\],
-            main button.bg-slate-900 {
-                background-color: #a0d9d2 !important;
-                border-color: #a0d9d2 !important;
-                color: #111315 !important;
-            }
-            main .border-slate-200,
-            main .border-slate-100,
-            main .border-slate-300 {
-                border-color: #262c33 !important;
-            }
-
-            /* Iframe intégré Carnets / Livre de Paie sur fond noir */
-            #pmeEmbeddedViewWrap,
-            #pmeEmbeddedFrame {
-                background-color: #0d0f10 !important;
-            }
-
-            /* Bottom Tab Bar fixe en mode sombre (Noir + Menthe #a0d9d2) */
-            #pmeMobileBottomNav {
-                background: rgba(18, 21, 23, 0.96) !important;
-                border-top: 1px solid #262c33 !important;
-                box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.55) !important;
-            }
-
-            /* Modales sur smartphone (coque sombre, mais Ticket papier #pcTicketAImprimer reste blanc lisible) */
-            #pieceComptableModal > div,
-            #changerTelephoneModal > div,
-            #syntheseFinanciereModal > div {
-                background-color: #161a1e !important;
-                border-color: #2b3138 !important;
-                color: #f8fafc !important;
-            }
-            #pieceComptableModal .bg-white,
-            #pieceComptableModal .bg-slate-50\/60,
-            #pieceComptableModal .bg-slate-50,
-            #pieceComptableModal .bg-slate-100 {
-                background-color: #161a1e !important;
-                border-color: #262c33 !important;
-            }
-            #pieceComptableModal .text-slate-900,
-            #pieceComptableModal .text-slate-800,
-            #pieceComptableModal .text-slate-700,
-            #pieceComptableModal .text-\[\#222222\] {
-                color: #f8fafc !important;
-            }
-            #pieceComptableModal .text-slate-600,
-            #pieceComptableModal .text-slate-500,
-            #pieceComptableModal .text-slate-400 {
-                color: #9ca3af !important;
-            }
-            #pieceComptableModal button.bg-\[\#222222\] {
-                background-color: #a0d9d2 !important;
-                color: #111315 !important;
-            }
-            /* Le reçu thermique officiel reste sur papier blanc net pour lisibilité & impression */
-            #pcTicketAImprimer {
-                background-color: #ffffff !important;
-                border-color: #cbd5e1 !important;
-                color: #111827 !important;
-            }
-            #pcTicketAImprimer .text-slate-900,
-            #pcTicketAImprimer .text-slate-800,
-            #pcTicketAImprimer .text-slate-700 { color: #111827 !important; }
-            #pcTicketAImprimer .text-slate-600,
-            #pcTicketAImprimer .text-slate-500,
-            #pcTicketAImprimer .text-slate-400 { color: #475569 !important; }
-            #pcTicketAImprimer #pcTicketTotal { color: #111827 !important; }
         }
     </style>
 </head>
@@ -4716,11 +4549,11 @@
                 const pill = el.querySelector('.mob-tab-pill');
                 const lbl = el.querySelector('.mob-tab-lbl');
                 if (active) {
-                    if (pill) { pill.style.background = '#a0d9d2'; pill.style.color = '#111315'; }
-                    if (lbl) { lbl.style.color = '#a0d9d2'; lbl.style.fontWeight = '800'; }
+                    if (pill) { pill.style.background = '#222222'; pill.style.color = '#a0d9d2'; }
+                    if (lbl) { lbl.style.color = '#222222'; lbl.style.fontWeight = '800'; }
                 } else {
-                    if (pill) { pill.style.background = 'transparent'; pill.style.color = '#9ca3af'; }
-                    if (lbl) { lbl.style.color = '#9ca3af'; lbl.style.fontWeight = '600'; }
+                    if (pill) { pill.style.background = 'transparent'; pill.style.color = '#64748b'; }
+                    if (lbl) { lbl.style.color = '#64748b'; lbl.style.fontWeight = '600'; }
                 }
             };
 
@@ -4772,26 +4605,26 @@
             <button type="button" id="pmeMobTabJournal" onclick="switchPmeTopView('journal')"
                 class="flex flex-col items-center justify-center gap-0.5 py-1 cursor-pointer bg-transparent border-none">
                 <span class="mob-tab-pill w-11 h-7 rounded-full flex items-center justify-center text-sm transition"
-                    style="background: #a0d9d2; color: #111315;">
+                    style="background: #222222; color: #a0d9d2;">
                     <i class="fa-solid fa-book-journal-whills"></i>
                 </span>
-                <span class="mob-tab-lbl text-[11px]" style="color: #a0d9d2; font-weight: 800;">Journal</span>
+                <span class="mob-tab-lbl text-[11px]" style="color: #222222; font-weight: 800;">Journal</span>
             </button>
             <button type="button" id="pmeMobTabCarnets" onclick="switchPmeTopView('carnets')"
                 class="flex flex-col items-center justify-center gap-0.5 py-1 cursor-pointer bg-transparent border-none">
                 <span class="mob-tab-pill w-11 h-7 rounded-full flex items-center justify-center text-sm transition"
-                    style="background: transparent; color: #9ca3af;">
+                    style="background: transparent; color: #64748b;">
                     <i class="fa-solid fa-book-bookmark"></i>
                 </span>
-                <span class="mob-tab-lbl text-[11px]" style="color: #9ca3af; font-weight: 600;">Carnets</span>
+                <span class="mob-tab-lbl text-[11px]" style="color: #64748b; font-weight: 600;">Carnets</span>
             </button>
             <button type="button" id="pmeMobTabPaie" onclick="switchPmeTopView('paie')"
                 class="flex flex-col items-center justify-center gap-0.5 py-1 cursor-pointer bg-transparent border-none">
                 <span class="mob-tab-pill w-11 h-7 rounded-full flex items-center justify-center text-sm transition"
-                    style="background: transparent; color: #9ca3af;">
+                    style="background: transparent; color: #64748b;">
                     <i class="fa-solid fa-users-gear"></i>
                 </span>
-                <span class="mob-tab-lbl text-[11px]" style="color: #9ca3af; font-weight: 600;">Livre de Paie</span>
+                <span class="mob-tab-lbl text-[11px]" style="color: #64748b; font-weight: 600;">Livre de Paie</span>
             </button>
         </div>
     </nav>
