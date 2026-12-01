@@ -7368,8 +7368,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
 
     # E.1 bis) ENTRÉE UNIQUE « CARNET » DU MENU : choix Crédits clients / Dettes fournisseurs
     if user_txt_lower in ["op_carnet", "carnet", "carnets", "mon carnet", "mes carnets"]:
-        from chat_grow.whatsapp_features import send_whatsapp_interactive_buttons as _send_btn_carnet
-        await _send_btn_carnet(
+        await send_whatsapp_interactive_buttons(
             clean_p,
             "Quel carnet voulez-vous ouvrir ?",
             [
@@ -13548,7 +13547,6 @@ async def check_and_send_dettes_reminders():
     if not sp:
         return
     try:
-        from chat_grow.whatsapp_features import send_whatsapp_interactive_buttons
         today_dt = datetime.now().date()
         today_str = today_dt.strftime("%Y-%m-%d")
         res = sp.table("dettes_creances").select("*, entreprises(telephone_whatsapp, nom_entreprise)").neq("statut", "SOLDE").execute()
