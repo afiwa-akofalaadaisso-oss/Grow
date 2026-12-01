@@ -9,7 +9,7 @@ android {
 
     defaultConfig {
         applicationId = "sn.growth.pme"
-        minSdk = 24
+        minSdk = 21
         targetSdk = 35
         versionCode = (System.getenv("GROWTH_VERSION_CODE") ?: "1").toInt()
         versionName = "1.0.0"
@@ -28,6 +28,9 @@ android {
             storePassword = "growthsideload"
             keyAlias = "sideload"
             keyPassword = "growthsideload"
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
         }
         create("upload") {
             val ks = System.getenv("GROWTH_KEYSTORE_PATH")
