@@ -3226,7 +3226,12 @@ async def api_comptable_pmes(request: Request):
             src_c = str(tx.get("source_paiement") or "WAVE").upper()
             is_pdf_c = preuve_url_c.lower().endswith(".pdf") or ".pdf?" in preuve_url_c.lower() or preuve_type_c in ["DOCUMENT_PDF", "RELEVE_PDF"]
             is_vente_c = (flux == "ENTREE" or cpt.startswith("7")) and not is_virement and not is_solde_init
-            if preuve_url_c and (preuve_type_c == "RELEVE_PDF" or ligne_rel_c):
+            statut_v = str(tx.get("statut_validation") or "VALIDE_PME").upper()
+            is_val_c = statut_v in ["VALIDE_PME", "VALIDE_COMPTABLE"]
+
+            if not preuve_url_c and not is_val_c and statut_v in ["EN_ATTENTE_PREUVE", "EN_ATTENTE_JUSTIFICATIF"]:
+                orig_c = "ATTENTE_PREUVE_104" if (cpt.startswith("104") or cpt.startswith("108") or (est_pro is False)) else "ATTENTE_PREUVE_ESPECES"
+            elif preuve_url_c and (preuve_type_c == "RELEVE_PDF" or ligne_rel_c):
                 orig_c = "RELEVE_PDF" if is_pdf_c else "CAPTURE_RELEVE"
             elif preuve_url_c and is_pdf_c:
                 orig_c = "DOCUMENT_PDF"
@@ -3238,9 +3243,6 @@ async def api_comptable_pmes(request: Request):
                 orig_c = "DECLARATION_ESPECES" if is_vente_c else "ATTENTE_PREUVE_ESPECES"
             else:
                 orig_c = "FLUX_AUTO"
-
-            statut_v = str(tx.get("statut_validation") or "VALIDE_PME").upper()
-            is_val_c = statut_v in ["VALIDE_PME", "VALIDE_COMPTABLE"]
 
             ecritures_fmt.append({
                 "id": str(tx.get("id") or f"tx_{idx_t+1}"),
@@ -3968,8 +3970,12 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
                 preuve_url = raw_ju
 
         src_code = str(tx.get("source_paiement") or source).upper()
+        statut_tx_v = str(tx.get("statut_validation") or "VALIDE_PME").upper()
+        is_en_attente_tx = statut_tx_v in ["EN_ATTENTE_PREUVE", "EN_ATTENTE_JUSTIFICATIF"]
         is_pdf_url = preuve_url.lower().endswith(".pdf") or ".pdf?" in preuve_url.lower() or preuve_type in ["DOCUMENT_PDF", "RELEVE_PDF"]
-        if preuve_url and (preuve_type == "RELEVE_PDF" or ligne_releve):
+        if not preuve_url and is_en_attente_tx:
+            origine_preuve = "ATTENTE_PREUVE_104" if is_perso else "ATTENTE_PREUVE_ESPECES"
+        elif preuve_url and (preuve_type == "RELEVE_PDF" or ligne_releve):
             origine_preuve = "RELEVE_PDF" if is_pdf_url else "CAPTURE_RELEVE"
         elif preuve_url and is_pdf_url:
             origine_preuve = "DOCUMENT_PDF"
@@ -3993,7 +3999,7 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
             "debit": debit,
             "credit": credit,
             "tiers": tiers_nom,
-            "statut": "Certifiée" if tx.get("statut_validation") in ["VALIDE_PME", "VALIDE_COMPTABLE"] else "Conforme",
+            "statut": "En attente de preuve" if is_en_attente_tx else ("Certifiée" if statut_tx_v in ["VALIDE_PME", "VALIDE_COMPTABLE"] else "Conforme"),
             "source": src_code,
             "preuve": preuve_url,
             "justificatif_url": preuve_url,
@@ -4892,7 +4898,13 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             or cpt_loc.startswith(("2", "3", "40", "41", "57"))
         )
 
-    if cpt_loc in ["104", "585", "654"]:
+    # RÈGLE STRICTE COMPTE 104 (Popote, Sortie en famille, Maladie / Médicaments) :
+    # Exige OBLIGATOIREMENT une pièce justificative adaptée (ticket/ordonnance, reçu, capture Wave/OM
+    # ou Bon de prélèvement signé sur papier / photo des courses). Tant que non envoyée -> NON VALIDÉE + rappel 3h !
+    is_perso_104 = cpt_loc in ["104", "108"] or (est_pro is False)
+    if is_perso_104:
+        is_exige_preuve = True
+    elif cpt_loc in ["585", "654"]:
         is_exige_preuve = False
 
     sp = get_supabase()
@@ -4908,7 +4920,7 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
                     "libelle": lib_final,
                     "compte_syscohada": cpt_loc,
                     "type_flux": flux_loc,
-                    "est_professionnel": True,
+                    "est_professionnel": est_pro,
                     "montant_fcfa": mnt_loc,
                     "source_paiement": src_loc,
                     "statut_validation": "EN_ATTENTE_PREUVE"
@@ -4925,6 +4937,55 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             "source_paiement": src_loc,
             "type_flux": flux_loc,
         })
+
+        # Consignes justificatives précises pour le Compte 104 (Popote, Famille, Maladie / Médicaments)
+        if is_perso_104:
+            sous_104 = op_loc.get("sous_categorie_104") or ""
+            if not sous_104:
+                if any(k in u_text_low for k in ["malad", "médicament", "medicament", "ordonnance", "pharmacie", "clinique", "hopital", "hôpital", "docteur", "soins", "santé", "sante"]):
+                    sous_104 = "SANTE_MEDICAMENTS"
+                elif any(k in u_text_low for k in ["popote", "maison", "kër", "keur", "cuisine", "marché", "marche", "ndogou"]):
+                    sous_104 = "POPOTE_MAISON"
+                else:
+                    sous_104 = "SORTIE_FAMILLE_PERSO"
+
+            if sous_104 == "SANTE_MEDICAMENTS":
+                preuve_attendue_fr = (
+                    "• Pièce acceptée (Santé / Médicaments) : photo du ticket de pharmacie, de l'ordonnance "
+                    "ou du reçu de consultation / clinique (ou capture Wave/OM si payé par mobile)."
+                )
+                preuve_attendue_wo = "Yónneel foto ticket pharmacie bi, ordonnance bi walla reçu hôpital bi (walla capture Wave/OM)."
+            elif sous_104 == "POPOTE_MAISON":
+                preuve_attendue_fr = (
+                    "• Pièce acceptée (Popote / Marché) : photo du ticket/reçu si disponible, OU (si marché sans ticket) "
+                    "photo d'un petit Bon de prélèvement écrit et signé sur papier (« Bon pour popote — montant — date — signature ») "
+                    "ou photo des courses effectuées."
+                )
+                preuve_attendue_wo = "Yónneel foto ticket bi, walla bu amul ticket ci marché bi, bindal benn « Bon pour popote » (montant + date + signature) ci papier nga foto ko walla foto li nga jënd."
+            else:
+                preuve_attendue_fr = (
+                    "• Pièce acceptée (Sortie en famille / Privé) : photo du reçu/ticket, capture du transfert Wave/OM, "
+                    "ou photo d'un Bon de prélèvement personnel daté et signé sur papier."
+                )
+                preuve_attendue_wo = "Yónneel foto reçu/ticket bi, capture Wave/OM bi, walla benn « Bon de prélèvement » bu signé ci papier."
+
+            if lang_user == "wo":
+                return (
+                    f"⚠️ Sa prélèvement perso ({lib_final}) bu {_fmt_fcfa(mnt_loc)} FCFA bind nañu ko waaye MËGEUTUL VALIDER.\n\n"
+                    f"• Montant : {_fmt_fcfa(mnt_loc)} FCFA ({src_display})\n"
+                    f"• Compte SYSCOHADA : 104 (Compte de l'exploitant — du dencu ci charges entreprise)\n\n"
+                    f"📸 {preuve_attendue_wo}\n\n"
+                    "Tant que preuve bi ñëwul, Growth du ko valider te dina la ko fàttali chaque 3h !"
+                )
+            return (
+                "⚠️ Prélèvement personnel (Compte 104) pré-enregistré mais NON VALIDÉ.\n\n"
+                f"• Nature : {lib_final}\n"
+                f"• Montant : {_fmt_fcfa(mnt_loc)} FCFA\n"
+                f"• Mode de paiement : {src_display}\n"
+                "• Imputation : Compte SYSCOHADA 104 (Compte de l'exploitant — exclu des charges pro)\n\n"
+                f"{preuve_attendue_fr}\n\n"
+                "📸 Envoyez cette photo dès maintenant : tant qu'elle n'est pas reçue, l'opération reste NON VALIDÉE et Growth vous enverra un rappel automatique toutes les 3h."
+            )
 
         if lang_user == "wo":
             return (
@@ -5143,7 +5204,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             op_saved["source_mentionnee"] = True
             cpt_s = str(op_saved.get("compte_syscohada") or "")
             flux_s = str(op_saved.get("type_flux") or "SORTIE").upper()
-            op_saved["besoin_justificatif"] = (src_choisie == "ESPECES" and flux_s != "ENTREE" and not cpt_s.startswith("7") and cpt_s not in ["104", "585", "654"])
+            op_saved["besoin_justificatif"] = (cpt_s in ["104", "108"]) or (src_choisie == "ESPECES" and flux_s != "ENTREE" and not cpt_s.startswith("7") and cpt_s not in ["585", "654"])
             return finaliser_operation_locale(sender_phone, orig_txt, op_saved, orig_lang)
 
         if any(k in user_txt_lower for k in ["annuler", "annule", "laisse tomber", "laisser tomber"]):
@@ -5728,24 +5789,8 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
     if user_txt_lower == "op_stocks":
         return "📦 *Point des Stocks*\n\nIndiquez vos mouvements d'inventaire (ex: *« Reçu 30 cartons de lait »* ou *« Stock restant 15 bidons »*).\nVotre inventaire au PUMP est mis à jour dans vos actifs SYSCOHADA."
 
-    # H) GESTION POPOTE & PRÉLÈVEMENTS PERSONNELS (COMPTE SYSCOHADA 108 DE L'EXPLOITANT)
-    mots_popote = ["popote", "maison", "famille", "ordonnance", "pharmacie", "dépense perso", "depense perso"]
-    if any(m in user_txt_lower for m in mots_popote) and any(char.isdigit() for char in user_text):
-        m_num = re.search(r"(\d[\d\s]*)(?:\s*(?:fcfa|f|cfa))?", user_text, re.IGNORECASE)
-        if m_num:
-            montant_pop = int(re.sub(r"\D", "", m_num.group(1)))
-            from chat_grow.pme_realites import enregistrer_prelevement_popote
-            res_pop = enregistrer_prelevement_popote(clean_p, montant_pop, user_text)
-            cumul_fmt = f"{res_pop['cumul_mois']:,} FCFA".replace(",", " ")
-            mont_fmt = f"{montant_pop:,} FCFA".replace(",", " ")
-            return (
-                f"🍛 *Prélèvement Personnel / Popote Enregistré*\n\n"
-                f"• Montant prélevé : *{mont_fmt}*\n"
-                f"• Imputation : Compte SYSCOHADA 108 (Compte de l'Exploitant)\n"
-                f"• Cumul retiré ce mois : *{cumul_fmt}*\n\n"
-                f"💡 *Conseil de Gestion Growth :*\n"
-                f"Ce prélèvement n'est pas une perte du magasin mais votre argent personnel. Votre marge et la rentabilité réelle de votre boutique restent préservées !"
-            )
+    # H) Popote / Famille / Maladie-Médicaments : passe désormais par le flux unifié Compte 104
+    # (demande du mode de paiement + pièce justificative OBLIGATOIRE + statut EN_ATTENTE_PREUVE + rappel toutes les 3h)
 
     # I) ACOMPTES & PAIEMENTS EN PLUSIEURS FOIS (« Dama lay fay par tranche »)
     if "acompte" in user_txt_lower or "versement" in user_txt_lower:
@@ -10227,13 +10272,16 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
             flux_tx = tx_data.get("type_flux", "ENTREE")
             est_pro = False if cpt in ["104", "108"] else tx_data.get("est_professionnel", True)
 
-            # Exceptions de dispense de justificatif : Popote perso (104), Virement interne (585), Pertes stock (654)
-            if cpt in ["104", "108", "585", "654"]:
+            # Règle stricte Compte 104/108 (Popote, Famille, Maladie/Médicaments) :
+            # TOUJOURS EN_ATTENTE_PREUVE tant que la pièce justificative n'est pas reçue (rappel toutes les 3h) !
+            if cpt in ["104", "108"] or est_pro is False:
+                statut_init = "EN_ATTENTE_PREUVE"
+            elif cpt in ["585", "654"]:
                 statut_init = "VALIDE_PME"
             elif src in ["WAVE", "ORANGE_MONEY", "BANQUE"] and not cpt.startswith("471"):
                 statut_init = "VALIDE_PME"
             else:
-                statut_init = "EN_ATTENTE_JUSTIFICATIF" if flux_tx == "SORTIE" else "VALIDE_PME"
+                statut_init = "EN_ATTENTE_PREUVE" if flux_tx == "SORTIE" else "VALIDE_PME"
 
             if cpt == "585":
                 flux_tx = "VIREMENT_INTERNE"
@@ -11119,31 +11167,48 @@ async def relance_preuves_manquantes_3h():
     if not sp:
         return
     try:
-        res = sp.table("transactions").select("*, entreprises(telephone_whatsapp, nom_entreprise)").eq("statut_validation", "EN_ATTENTE_PREUVE").execute()
+        res = (
+            sp.table("transactions")
+            .select("*, entreprises(telephone_whatsapp, nom_entreprise)")
+            .in_("statut_validation", ["EN_ATTENTE_PREUVE", "EN_ATTENTE_JUSTIFICATIF"])
+            .eq("type_flux", "SORTIE")
+            .execute()
+        )
         if not res.data:
             return
-        
+
         par_tel = {}
         for tx in res.data:
             ent = tx.get("entreprises") or {}
             phone = ent.get("telephone_whatsapp")
             if phone:
                 clean_p = str(phone).replace("+", "").replace(" ", "").strip()
-                if clean_p not in par_tel:
-                    par_tel[clean_p] = []
-                par_tel[clean_p].append(tx)
-        
+                par_tel.setdefault(clean_p, []).append(tx)
+
         for clean_p, txs in par_tel.items():
             nb = len(txs)
             premiere = txs[0]
             montant = premiere.get("montant_fcfa", 0)
             libelle = premiere.get("libelle", "opération")
-            
+            cpt_p = str(premiere.get("compte_syscohada") or "")
+            lib_low = str(libelle).lower()
+
+            if cpt_p.startswith("104") or cpt_p.startswith("108") or premiere.get("est_professionnel") is False:
+                if any(k in lib_low for k in ["santé", "sante", "médicament", "medicament", "ordonnance", "pharmacie", "malad"]):
+                    detail_preuve = "photo du ticket de pharmacie, de l'ordonnance ou du reçu clinique (ou capture Wave/OM)"
+                elif any(k in lib_low for k in ["popote", "maison", "marché", "marche"]):
+                    detail_preuve = "photo du ticket/reçu, ou (si marché sans ticket) photo d'un Bon de prélèvement écrit et signé sur papier ou photo des courses"
+                else:
+                    detail_preuve = "photo du reçu/ticket, capture Wave/OM ou Bon de prélèvement daté et signé sur papier"
+            else:
+                detail_preuve = "photo du reçu, de la facture, du ticket ou de la marchandise/matériel acheté"
+
             msg = (
-                f"⚠️ Rappel Growth (Règle des 3h) : Vous avez {nb} opération(s) en attente de justificatif dans votre tableau Growth.\n\n"
-                f"Notamment votre opération : « {libelle} » de {_fmt_fcfa(montant)} FCFA.\n\n"
-                "Rappel : Tant que la photo de la preuve (reçu, facture ou reçu d'espèces) n'est pas fournie, cette écriture ne peut pas être validée dans votre bilan officiel.\n\n"
-                "📸 Veuillez m'envoyer la photo de la preuve dès maintenant pour que Growth puisse la sceller et cesser ces relances."
+                f"⚠️ Rappel Growth (toutes les 3h) : Vous avez {nb} opération(s) NON VALIDÉE(S) en attente de pièce justificative.\n\n"
+                f"• Opération concernée : « {libelle} » de {_fmt_fcfa(montant)} FCFA\n"
+                f"• Pièce attendue : {detail_preuve}\n\n"
+                "Tant que cette photo n'est pas envoyée, l'opération ne peut pas être validée dans vos comptes officiels.\n\n"
+                "📸 Envoyez la photo maintenant ici sur WhatsApp pour la valider et arrêter ces rappels."
             )
             await deliver_whatsapp_response(clean_p, msg)
             print(f"[RELANCE 3H PREUVES] Rappel envoyé à {clean_p} pour {nb} transaction(s) en attente.")

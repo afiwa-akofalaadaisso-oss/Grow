@@ -530,16 +530,42 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
     source_detectee, source_mentionnee = detecter_source_paiement_explicite(lower)
     source = source_detectee or "ESPECES"
 
-    # 0.bis Prélèvements personnels de l'exploitant / Popote / Famille / Maison (SYSCOHADA Compte 104)
-    # Important : Dépenses non déductibles de l'entreprise mais imputées sur la caisse privée de l'exploitant
-    mots_perso = [
-        "popote", "dépense personnelle", "depense personnelle", "dépenses personnelles",
-        "argent popote", "perso", "sama bopp", "sama bop", "pour la maison", "kër", "keur",
-        "famille", "ordonnance", "pharmacie maison", "dépense maison", "depense maison",
-        "frais maison", "scolarité", "scolarite", "fourniture scolaire", "retrait personnel",
-        "retrait perso", "khalsou kër", "xalissu kër"
+    # 0.bis Prélèvements personnels de l'exploitant / Popote / Famille / Santé-Médicaments (SYSCOHADA Compte 104)
+    # RÈGLE STRICTE GROWTH : Toute sortie personnelle (popote, sortie en famille, maladie/médicaments)
+    # exige une pièce justificative adaptée (ticket/ordonnance, capture Wave/OM ou Bon de prélèvement signé / photo des courses)
+    # et reste NON VALIDÉE (EN_ATTENTE_PREUVE + rappel toutes les 3h) tant que la photo n'est pas envoyée !
+    mots_sante_perso = [
+        "maladie", "malade", "médicament", "medicament", "médicaments", "medicaments",
+        "ordonnance", "pharmacie", "pharmacie maison", "clinique", "hôpital", "hopital",
+        "docteur", "médecin", "medecin", "consultation", "soins", "santé", "sante",
+        "frais médicaux", "frais medicaux", "analyse médicale", "analyse medicale"
     ]
-    if any(k in lower for k in mots_perso) and not any(k in lower for k in ["loyer", "bail"]):
+    mots_popote_maison = [
+        "popote", "argent popote", "dépense maison", "depense maison", "pour la maison",
+        "frais maison", "kër", "keur", "khalsou kër", "xalissu kër", "ndogou",
+        "repas famille", "marché maison", "marche maison", "cuisine maison", "courses maison"
+    ]
+    mots_famille_perso = [
+        "sortie en famille", "sortie famille", "en famille", "famille",
+        "dépense personnelle", "depense personnelle", "dépenses personnelles",
+        "dépense perso", "depense perso", "perso", "sama bopp", "sama bop",
+        "scolarité", "scolarite", "fourniture scolaire", "retrait personnel", "retrait perso",
+        "loisir", "loisirs", "restaurant famille", "resto famille"
+    ]
+    is_sante_104 = any(k in lower for k in mots_sante_perso)
+    is_popote_104 = any(k in lower for k in mots_popote_maison)
+    is_famille_104 = any(k in lower for k in mots_famille_perso)
+
+    if (is_sante_104 or is_popote_104 or is_famille_104) and not any(k in lower for k in ["loyer", "bail"]):
+        if is_sante_104:
+            sous_cat_104 = "SANTE_MEDICAMENTS"
+            lib_base_104 = "Prélèvement perso — Santé / Médicaments"
+        elif is_popote_104:
+            sous_cat_104 = "POPOTE_MAISON"
+            lib_base_104 = "Prélèvement perso — Popote / Maison"
+        else:
+            sous_cat_104 = "SORTIE_FAMILLE_PERSO"
+            lib_base_104 = "Prélèvement perso — Sortie en famille / Privé"
         return {
             "is_transaction": True,
             "type_flux": "SORTIE",
@@ -548,9 +574,10 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
             "source_mentionnee": source_mentionnee,
             "compte_syscohada": "104",
             "est_professionnel": False,
-            "libelle_base": "Prélèvement personnel exploitant / Popote",
-            "libelle": f"Prélèvement personnel exploitant / Popote ({source})",
-            "besoin_justificatif": False
+            "sous_categorie_104": sous_cat_104,
+            "libelle_base": lib_base_104,
+            "libelle": f"{lib_base_104} ({source})",
+            "besoin_justificatif": True
         }
 
     # 0.ter Virements internes de trésorerie (SYSCOHADA Compte 585)
