@@ -547,6 +547,58 @@
     </style>
 </head>
 <body>
+    <header id="pmeSharedTopbar" style="position:sticky;top:0;z-index:50;background:#ffffff;border-bottom:1px solid #e2e8f0;padding:0 20px;height:64px;display:flex;align-items:center;justify-content:space-between;gap:12px;">
+        <a id="sharedLogoHome" href="/dashboard" style="display:flex;align-items:center;gap:10px;text-decoration:none;color:#222222;">
+            <img src="/static/grow_icon_official.png?v=6" alt="Growth" style="width:36px;height:36px;border-radius:10px;object-fit:contain;">
+            <span style="font-size:17px;font-weight:900;letter-spacing:-0.3px;">Growth</span>
+            <span style="background:#f1f5f9;color:#475569;font-size:10px;font-weight:800;padding:3px 8px;border-radius:999px;border:1px solid #e2e8f0;text-transform:uppercase;">Espace PME</span>
+        </a>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <a id="sharedNavJournal" href="/dashboard" style="display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:11px;font-size:12px;font-weight:700;text-decoration:none;background:#f0fdfa;color:#222222;border:1px solid #a0d9d2;">
+                <i class="fa-solid fa-book-journal-whills" style="color:#168078;"></i> Journal
+            </a>
+            <a id="sharedNavCarnets" href="/carnet-dettes" style="display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:11px;font-size:12px;font-weight:700;text-decoration:none;background:#222222;color:#ffffff;border:1px solid #222222;">
+                <i class="fa-solid fa-book-bookmark" style="color:#a0d9d2;"></i> Carnets
+            </a>
+            <a id="sharedNavPaie" href="/livre-paie" style="display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:11px;font-size:12px;font-weight:700;text-decoration:none;background:#f0fdfa;color:#222222;border:1px solid #a0d9d2;">
+                <i class="fa-solid fa-users-gear" style="color:#168078;"></i> Livre de Paie
+            </a>
+        </div>
+    </header>
+    <script>
+        (function () {
+            const usp = new URLSearchParams(window.location.search);
+            const isEmbed = usp.get('embed') === '1' || window.self !== window.top;
+            const tb = document.getElementById('pmeSharedTopbar');
+            if (isEmbed && tb) tb.style.display = 'none';
+            const ph = (usp.get('phone') || '').replace(/[^0-9]/g, '');
+            if (ph) {
+                const q = '?phone=' + encodeURIComponent(ph);
+                const elH = document.getElementById('sharedLogoHome');
+                const elJ = document.getElementById('sharedNavJournal');
+                const elC = document.getElementById('sharedNavCarnets');
+                const elP = document.getElementById('sharedNavPaie');
+                if (elH) elH.href = '/dashboard' + q;
+                if (elJ) elJ.href = '/dashboard' + q;
+                if (elC) elC.href = '/carnet-dettes' + q;
+                if (elP) elP.href = '/livre-paie' + q;
+            }
+            if (isEmbed) {
+                window.addEventListener('DOMContentLoaded', function () {
+                    const jBtn = document.getElementById('linkDashboard') || document.getElementById('linkJournal');
+                    if (jBtn) {
+                        jBtn.addEventListener('click', function (ev) {
+                            if (window.parent && typeof window.parent.switchPmeTopView === 'function') {
+                                ev.preventDefault();
+                                window.parent.switchPmeTopView('journal');
+                            }
+                        });
+                    }
+                });
+            }
+        })();
+    </script>
+
     <div class="shell">
         <div class="hero">
             <div class="hero-top">

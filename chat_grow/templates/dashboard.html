@@ -445,7 +445,7 @@
 
                 <!-- Logo & Identité Growth PME -->
                 <div class="flex items-center gap-3">
-                    <a href="/dashboard" class="flex items-center gap-2.5 group">
+                    <a href="javascript:void(0)" onclick="switchPmeTopView('journal')" class="flex items-center gap-2.5 group">
                         <img src="/static/grow_icon_official.png?v=6" alt="Growth"
                             class="w-9 h-9 rounded-xl object-contain shadow-xs group-hover:scale-105 transition-transform">
                         <div class="flex items-center gap-2">
@@ -460,17 +460,23 @@
                 <!-- Informations PME Connectée & Actions -->
                 <div class="flex items-center gap-2 sm:gap-3">
 
-                    <!-- Outils Quotidiens PME (Palette Growth 2 couleurs — visibles uniquement sur le Portail PME) -->
-                    <a id="pmeNavCarnetDettes" href="/carnet-dettes"
-                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] hover:bg-[#a0d9d2]/40 text-[#222222] text-xs font-bold transition shadow-2xs"
+                    <!-- Onglets Permanents Espace PME (La barre du haut ne disparaît jamais !) -->
+                    <button type="button" id="pmeNavJournal" onclick="switchPmeTopView('journal')"
+                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#222222] border border-[#222222] text-white text-xs font-bold transition shadow-2xs cursor-pointer"
+                        title="Journal Comptable PME">
+                        <i class="fa-solid fa-book-journal-whills text-[#a0d9d2] text-xs"></i>
+                        <span class="hidden sm:inline">Journal</span>
+                    </button>
+                    <a id="pmeNavCarnetDettes" href="/carnet-dettes" onclick="event.preventDefault(); switchPmeTopView('carnets');"
+                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] hover:bg-[#a0d9d2]/40 text-[#222222] text-xs font-bold transition shadow-2xs cursor-pointer"
                         title="Carnets Crédits Clients (411) &amp; Dettes Fournisseurs (401)">
                         <i class="fa-solid fa-book-bookmark text-[#168078] text-xs"></i>
                         <span class="hidden sm:inline">Carnets</span>
                     </a>
-                    <a id="pmeNavLivrePaie" href="/livre-paie"
-                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#222222] border border-[#222222] hover:bg-[#168078] hover:border-[#168078] text-white text-xs font-bold transition shadow-2xs"
+                    <a id="pmeNavLivrePaie" href="/livre-paie" onclick="event.preventDefault(); switchPmeTopView('paie');"
+                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] hover:bg-[#a0d9d2]/40 text-[#222222] text-xs font-bold transition shadow-2xs cursor-pointer"
                         title="Livre de Paie &amp; Avances Salariés (421/661)">
-                        <i class="fa-solid fa-users-gear text-[#a0d9d2] text-xs"></i>
+                        <i class="fa-solid fa-users-gear text-[#168078] text-xs"></i>
                         <span class="hidden sm:inline">Livre de Paie</span>
                     </a>
 
@@ -523,10 +529,16 @@
         </div>
     </header>
 
+    <!-- VUE INTÉGRÉE CARNETS / LIVRE DE PAIE (sous la barre Espace PME toujours visible) -->
+    <div id="pmeEmbeddedViewWrap" class="hidden w-full" style="height: calc(100vh - 65px);">
+        <iframe id="pmeEmbeddedFrame" src="" title="Module Espace PME"
+            style="width: 100%; height: 100%; border: none; display: block; background: transparent;"></iframe>
+    </div>
+
     <!-- ========================================================================= -->
     <!-- CONTENU PRINCIPAL : JOURNAL DES ÉCRITURES DE LA PME                      -->
     <!-- ========================================================================= -->
-    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 relative z-10">
+    <main id="pmeJournalMain" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 relative z-10">
 
         <!-- ========================================================================= -->
         <!-- VOLET / MODALE DE SYNTHÈSE DES 4 BLOCS FINANCIERS (MENU 3 TRAITS)         -->
@@ -4465,6 +4477,57 @@
                 if (l) l.href = '/livre-paie?phone=' + encodeURIComponent(p);
             }
         })();
+    </script>
+
+
+    <script>
+        window.switchPmeTopView = function (view) {
+            const mainEl = document.getElementById('pmeJournalMain') || document.querySelector('main');
+            const wrapEl = document.getElementById('pmeEmbeddedViewWrap');
+            const frameEl = document.getElementById('pmeEmbeddedFrame');
+            const btnJ = document.getElementById('pmeNavJournal');
+            const btnC = document.getElementById('pmeNavCarnetDettes');
+            const btnP = document.getElementById('pmeNavLivrePaie');
+
+            // Résoudre le numéro de téléphone actif de la PME
+            const urlPh = (new URLSearchParams(window.location.search).get('phone') || '').replace(/[^0-9]/g, '');
+            const hdrPh = (document.getElementById('pmeHeaderTel')?.textContent || '').replace(/[^0-9]/g, '');
+            const activePh = hdrPh || urlPh || '';
+
+            const styleTab = (el, active) => {
+                if (!el) return;
+                const ico = el.querySelector('i');
+                if (active) {
+                    el.className = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#222222] border border-[#222222] text-white text-xs font-bold transition shadow-2xs cursor-pointer';
+                    if (ico) ico.className = ico.className.replace('text-[#168078]', 'text-[#a0d9d2]');
+                } else {
+                    el.className = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] hover:bg-[#a0d9d2]/40 text-[#222222] text-xs font-bold transition shadow-2xs cursor-pointer';
+                    if (ico) ico.className = ico.className.replace('text-[#a0d9d2]', 'text-[#168078]');
+                }
+            };
+
+            styleTab(btnJ, view === 'journal');
+            styleTab(btnC, view === 'carnets');
+            styleTab(btnP, view === 'paie');
+
+            if (view === 'journal') {
+                if (wrapEl) wrapEl.classList.add('hidden');
+                if (mainEl) mainEl.classList.remove('hidden');
+                if (typeof chargerDonneesDashboard === 'function') {
+                    try { chargerDonneesDashboard(); } catch (e) {}
+                }
+                return;
+            }
+
+            if (mainEl) mainEl.classList.add('hidden');
+            if (wrapEl) wrapEl.classList.remove('hidden');
+            const baseUrl = (view === 'carnets') ? '/carnet-dettes' : '/livre-paie';
+            const targetUrl = baseUrl + '?embed=1' + (activePh ? '&phone=' + encodeURIComponent(activePh) : '');
+            if (frameEl && frameEl.getAttribute('data-loaded-url') !== targetUrl) {
+                frameEl.src = targetUrl;
+                frameEl.setAttribute('data-loaded-url', targetUrl);
+            }
+        };
     </script>
 
 </body>
