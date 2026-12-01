@@ -1930,19 +1930,19 @@
                             <span>Audit Temporaire (DGID)</span>
                         </a>
                         <a id="swLinkGrossistePdf" href="/api/export/attestation-grossiste" target="_blank" class="menu-item">
-                            <i class="fa-solid fa-file-shield" style="color: #b45309;"></i>
+                            <i class="fa-solid fa-file-shield" style="color: #168078;"></i>
                             <span>Attestation Grossiste</span>
                         </a>
                         <a id="swLinkAssureurPdf" href="/api/export/dossier-assureur" target="_blank" class="menu-item">
-                            <i class="fa-solid fa-shield-halved" style="color: #b91c1c;"></i>
+                            <i class="fa-solid fa-shield-halved" style="color: #222222;"></i>
                             <span>Dossier Assureur 244/601</span>
                         </a>
                         <a id="swLinkIpresPdf" href="/api/export/ipres-css-pdf" target="_blank" class="menu-item">
-                            <i class="fa-solid fa-building-shield" style="color: #3730a3;"></i>
+                            <i class="fa-solid fa-building-shield" style="color: #168078;"></i>
                             <span>IPRES / CSS (PDF)</span>
                         </a>
                         <a id="swLinkIpresCsv" href="/api/export/ipres-css-csv" class="menu-item">
-                            <i class="fa-solid fa-file-excel" style="color: #166534;"></i>
+                            <i class="fa-solid fa-file-excel" style="color: #222222;"></i>
                             <span>IPRES / CSS (Excel)</span>
                         </a>
 
@@ -7560,7 +7560,7 @@
         }
 
         function _gedPdfSvgIcon(hasPhoto, isPdfOrig) {
-            const accent = isPdfOrig ? '#b91c1c' : '#dc2626';
+            const accent = (hasPhoto || isPdfOrig) ? '#168078' : '#222222';
             const tag = 'PDF';
             return `
                 <svg viewBox="0 0 56 64" width="54" height="62" xmlns="http://www.w3.org/2000/svg" style="filter: drop-shadow(0 2px 4px rgba(15,23,42,0.12));">
@@ -7679,13 +7679,13 @@
                         const badgeMedia = it.isPhoto
                             ? '<span style="font-size:10.5px; font-weight:700; color:#0f172a; background:#f1f5f9; border:1px solid #cbd5e1; padding:2px 7px; border-radius:5px;"><i class="fa-solid fa-camera"></i> Photo</span>'
                             : (it.isPdfOrig
-                                ? '<span style="font-size:10.5px; font-weight:700; color:#991b1b; background:#fef2f2; border:1px solid #fecaca; padding:2px 7px; border-radius:5px;"><i class="fa-solid fa-file-pdf"></i> Relevé PDF</span>'
+                                ? '<span style="font-size:10.5px; font-weight:700; color:#168078; background:#f0fdfa; border:1px solid #a0d9d2; padding:2px 7px; border-radius:5px;"><i class="fa-solid fa-file-pdf"></i> Relevé PDF</span>'
                                 : '<span style="font-size:10.5px; font-weight:600; color:#64748b;">Attestation PDF</span>');
                         html += `
                             <tr onclick="ouvrirGedPdfViewer('${String(it.id).replace(/'/g, "\\'")}')">
                                 <td>
                                     <div style="display:flex; align-items:center; gap:9px;">
-                                        <i class="fa-solid fa-file-pdf" style="color:#dc2626; font-size:16px;"></i>
+                                        <i class="fa-solid fa-file-pdf" style="color:${it.hasMedia ? '#168078' : '#222222'}; font-size:16px;"></i>
                                         <div>
                                             <div style="font-weight:700; color:#0f172a; font-size:12px;">${_gedEscapeHtml(it.filename)}</div>
                                             <div style="font-size:11px; color:#64748b;">${_gedEscapeHtml(it.libelle)}</div>
@@ -7707,7 +7707,7 @@
                         const typeBadge = it.isPhoto
                             ? '<span class="ged-tile-badge-type" title="Contient la photo justificative originale"><i class="fa-solid fa-camera"></i></span>'
                             : (it.isPdfOrig
-                                ? '<span class="ged-tile-badge-type" style="background:#b91c1c;" title="Contient le PDF original"><i class="fa-solid fa-paperclip"></i></span>'
+                                ? '<span class="ged-tile-badge-type" style="background:#168078;" title="Contient le PDF original"><i class="fa-solid fa-paperclip"></i></span>'
                                 : '');
                         const tip = `${it.filename}\nType : Pièce Justificative PDF (Art. 24)\nLibellé : ${it.libelle}\nMontant : ${it.montantFmt}\nCompte : ${it.compte}\nMode : ${it.mode}\nDate : ${it.dateAff}`;
                         html += `
