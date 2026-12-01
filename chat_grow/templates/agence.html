@@ -7560,7 +7560,7 @@
         }
 
         function _gedPdfSvgIcon(hasPhoto, isPdfOrig) {
-            const accent = isPdfOrig ? '#b91c1c' : (hasPhoto ? '#dc2626' : '#475569');
+            const accent = isPdfOrig ? '#b91c1c' : '#dc2626';
             const tag = 'PDF';
             return `
                 <svg viewBox="0 0 56 64" width="54" height="62" xmlns="http://www.w3.org/2000/svg" style="filter: drop-shadow(0 2px 4px rgba(15,23,42,0.12));">
@@ -7685,7 +7685,7 @@
                             <tr onclick="ouvrirGedPdfViewer('${String(it.id).replace(/'/g, "\\'")}')">
                                 <td>
                                     <div style="display:flex; align-items:center; gap:9px;">
-                                        <i class="fa-solid fa-file-pdf" style="color:${it.hasMedia ? '#dc2626' : '#475569'}; font-size:16px;"></i>
+                                        <i class="fa-solid fa-file-pdf" style="color:#dc2626; font-size:16px;"></i>
                                         <div>
                                             <div style="font-weight:700; color:#0f172a; font-size:12px;">${_gedEscapeHtml(it.filename)}</div>
                                             <div style="font-size:11px; color:#64748b;">${_gedEscapeHtml(it.libelle)}</div>
