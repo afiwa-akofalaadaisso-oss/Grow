@@ -2638,7 +2638,7 @@ async def api_modifier_transaction(payload: dict = Body(...)):
                 sp.table("preuves_numeriques").insert({
                     "transaction_id": tx_id,
                     "type_preuve": "PHOTO_RECU" if is_img else "DOCUMENT_PDF",
-                    "url_stockage_s3": j_url,
+                    "url_fichier": j_url,
                     "hash_sha256": sha_hash
                 }).execute()
         except Exception as pe:
@@ -3833,6 +3833,19 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
                     if m_h_cr:
                         heure = m_h_cr.group(1)
 
+        # Extraction de la photo/pièce justificative réelle (depuis preuves_numeriques ou justificatif_url)
+        preuve_url = ""
+        preuve_hash = ""
+        prvs_tx = tx.get("preuves_numeriques") or []
+        if isinstance(prvs_tx, list) and len(prvs_tx) > 0:
+            first_p = prvs_tx[0] if isinstance(prvs_tx[0], dict) else {}
+            preuve_url = str(first_p.get("url_fichier") or first_p.get("url") or first_p.get("url_stockage_s3") or "").strip()
+            preuve_hash = str(first_p.get("hash_sha256") or "").strip()
+        if not preuve_url:
+            raw_ju = str(tx.get("justificatif_url") or "").strip()
+            if raw_ju and not raw_ju.startswith("data:text/"):
+                preuve_url = raw_ju
+
         formatted_ecritures.append({
             "id": tx.get("id") or f"ec_{idx+1}",
             "ref": ref_seq,
@@ -3845,7 +3858,10 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
             "credit": credit,
             "tiers": tiers_nom,
             "statut": "Certifiée" if tx.get("statut_validation") in ["VALIDE_PME", "VALIDE_COMPTABLE"] else "Conforme",
-            "source": source
+            "source": str(tx.get("source_paiement") or source).upper(),
+            "preuve": preuve_url,
+            "justificatif_url": preuve_url,
+            "hash_preuve": preuve_hash
         })
 
     solde_initial = float(matched_ent.get("solde_tresorerie") or 0.0)
@@ -5918,20 +5934,33 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     media_bytes, mime_type = await download_meta_media(media_id)
                     if media_bytes:
                         sha256_hash = hashlib.sha256(media_bytes).hexdigest()
+                        url_preuve_pub = f"preuves/{ent_id}/{media_id}.jpg"
                         try:
                             sp.storage.from_("preuves").upload(
                                 file=media_bytes,
                                 path=f"{ent_id}/{media_id}.jpg",
                                 file_options={"content-type": mime_type, "upsert": "true"}
                             )
-                        except Exception:
-                            pass
+                            url_preuve_pub = sp.storage.from_("preuves").get_public_url(f"{ent_id}/{media_id}.jpg")
+                        except Exception as e_st:
+                            print(f"Info upload preuve attente : {e_st}")
 
-                        sp.table("transactions").update({
-                            "statut_validation": "VALIDE_PME",
-                            "justificatif_url": f"preuves/{ent_id}/{media_id}.jpg",
-                            "reference_externe": f"SCELLÉ-{sha256_hash[:10].upper()}"
-                        }).eq("id", tx_target["id"]).execute()
+                        try:
+                            sp.table("transactions").update({
+                                "statut_validation": "VALIDE_PME"
+                            }).eq("id", tx_target["id"]).execute()
+                        except Exception as e_tu:
+                            print(f"Info maj statut tx preuve : {e_tu}")
+
+                        try:
+                            sp.table("preuves_numeriques").insert({
+                                "transaction_id": tx_target["id"],
+                                "type_preuve": "PHOTO_RECU",
+                                "url_fichier": url_preuve_pub,
+                                "hash_sha256": sha256_hash
+                            }).execute()
+                        except Exception as e_pi:
+                            print(f"Info insert preuves_numeriques attente : {e_pi}")
                         invalidate_dashboard_cache(entreprise_id=ent_id)
 
                         return (
@@ -9101,14 +9130,13 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
 
             if sp and entreprise_id:
                 try:
-                    sp.table("preuves_numeriques").insert({
-                        "entreprise_id": entreprise_id,
-                        "transaction_id": p_tx_id,
-                        "type_preuve": type_preuve,
-                        "url_stockage_s3": url_stockage,
-                        "hash_sha256": sha256_hash,
-                        "texte_extrait_ia": ocr_texte or f"Preuve visuelle pour {p_lib}"
-                    }).execute()
+                    if p_tx_id:
+                        sp.table("preuves_numeriques").insert({
+                            "transaction_id": p_tx_id,
+                            "type_preuve": type_preuve or "PHOTO_RECU",
+                            "url_fichier": url_stockage,
+                            "hash_sha256": sha256_hash
+                        }).execute()
                 except Exception as e_pr:
                     print(f"Erreur insertion preuve rattachee : {e_pr}")
 
@@ -9190,14 +9218,13 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
 
     if sp and entreprise_id:
         try:
-            sp.table("preuves_numeriques").insert({
-                "entreprise_id": entreprise_id,
-                "transaction_id": tx_id,
-                "type_preuve": type_preuve,
-                "url_stockage_s3": url_stockage,
-                "hash_sha256": sha256_hash,
-                "texte_extrait_ia": ocr_texte
-            }).execute()
+            if tx_id:
+                sp.table("preuves_numeriques").insert({
+                    "transaction_id": tx_id,
+                    "type_preuve": type_preuve or "PHOTO_RECU",
+                    "url_fichier": url_stockage,
+                    "hash_sha256": sha256_hash
+                }).execute()
         except Exception as e:
             print(f"Erreur insertion preuve : {e}")
 

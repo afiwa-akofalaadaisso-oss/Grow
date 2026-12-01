@@ -1074,6 +1074,26 @@
                     </span>
                 </div>
 
+                <!-- Photo originale envoyée sur WhatsApp (reçu, facture, matériel ou stock) -->
+                <div id="pcPhotoContainer" class="hidden bg-white border border-slate-200 rounded-2xl p-3 shadow-sm space-y-2">
+                    <div class="flex items-center justify-between text-[11px]">
+                        <span class="font-bold text-slate-700 flex items-center gap-1.5">
+                            <i class="fa-solid fa-camera text-emerald-600"></i>
+                            <span>Photo justificative originale</span>
+                        </span>
+                        <a id="pcPhotoOpenLink" href="#" target="_blank" rel="noopener noreferrer"
+                            class="text-[10.5px] font-bold text-[#168078] hover:underline flex items-center gap-1">
+                            <span>Ouvrir en grand</span>
+                            <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
+                        </a>
+                    </div>
+                    <div class="rounded-xl overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center">
+                        <img id="pcPhotoImg" src="" alt="Pièce justificative originale"
+                            class="w-full max-h-[340px] object-contain"
+                            onerror="document.getElementById('pcPhotoContainer').classList.add('hidden')">
+                    </div>
+                </div>
+
                 <!-- Ticket de caisse thermique officiel haute définition -->
                 <div id="pcTicketAImprimer"
                     class="bg-white border border-slate-300 rounded-2xl p-5 shadow-sm font-mono text-slate-800 relative">
@@ -1119,8 +1139,8 @@
                     </div>
 
                     <!-- Mentions légales en bas de ticket -->
-                    <div class="mt-3 pt-2 border-t border-slate-100 text-[9.5px] text-center text-slate-400">
-                        Conservation probatoire 10 ans garantie par Growth &bull; Cabinet Diallo &amp; Associés
+                    <div id="pcTicketFooter" class="mt-3 pt-2 border-t border-slate-100 text-[9.5px] text-center text-slate-400">
+                        Conservation probatoire 10 ans garantie par Growth &bull; Norme SYSCOHADA
                     </div>
                 </div>
 
@@ -3109,7 +3129,8 @@
                     const montantColor = isDebit ? 'text-rose-600' : 'text-emerald-600';
                     const sign = isDebit ? '-' : '+';
                     const safeTiers = ec.tiers || pme.nom || 'Fournisseur / Client';
-                    const safeImg = ec.preuve || '/static/mock_receipt_photo.png';
+                    const safeImg = escapeQuotes(ec.preuve || ec.justificatif_url || '');
+                    const safeSource = escapeQuotes(ec.source || '');
 
                     const rawDate = ec.date || '';
                     const dateParts = rawDate.split('/');
@@ -3149,7 +3170,7 @@
                             <td class="col-piece text-center">
                                 <div class="flex items-center justify-center">
                                     <button type="button" class="btn-table-piece" title="Voir la pièce justificative"
-                                        onclick="ouvrirPieceComptableModal('${safeRef}', '${escapeQuotes(ec.libelle)}', '${montantAffiche}', '${escapeQuotes(dateAvecHeure)}', '${escapeQuotes(rawCpt)}', '${escapeQuotes(safeTiers)}', '${safeImg}')">
+                                        onclick="ouvrirPieceComptableModal('${safeRef}', '${escapeQuotes(ec.libelle)}', '${montantAffiche}', '${escapeQuotes(dateAvecHeure)}', '${escapeQuotes(rawCpt)}', '${escapeQuotes(safeTiers)}', '${safeImg}', '${safeSource}')">
                                         <i class="fa-solid fa-file-invoice text-slate-800"></i>
                                     </button>
                                 </div>
@@ -3178,7 +3199,7 @@
                             <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
                                 <span class="text-slate-500 font-medium truncate max-w-[160px]">${safeTiers}</span>
                                 <button type="button" class="btn-card-receipt"
-                                    onclick="ouvrirPieceComptableModal('${safeRef}', '${escapeQuotes(ec.libelle)}', '${montantAffiche}', '${escapeQuotes(dateAvecHeure)}', '${escapeQuotes(rawCpt)}', '${escapeQuotes(safeTiers)}', '${safeImg}')">
+                                    onclick="ouvrirPieceComptableModal('${safeRef}', '${escapeQuotes(ec.libelle)}', '${montantAffiche}', '${escapeQuotes(dateAvecHeure)}', '${escapeQuotes(rawCpt)}', '${escapeQuotes(safeTiers)}', '${safeImg}', '${safeSource}')">
                                     <i class="fa-solid fa-file-invoice text-[#222222]"></i>
                                     <span>Voir le Reçu</span>
                                 </button>
@@ -3289,16 +3310,40 @@
             }
         }
 
-        // Modale Pièce Comptable (Haute Définition Fintech)
-        function ouvrirPieceComptableModal(ref, libelle, montant, date, compte, tiers, imgUrl) {
+        // Modale Pièce Comptable (Haute Définition Fintech + Photo Justificative Originale)
+        function ouvrirPieceComptableModal(ref, libelle, montant, date, compte, tiers, imgUrl, source) {
             const pme = (typeof PME_DATABASE !== 'undefined' && PME_DATABASE[currentPmeKey]) ? PME_DATABASE[currentPmeKey] : (typeof PME_DATABASE !== 'undefined' ? PME_DATABASE['diop'] : null);
+
+            // 0. Affichage de la vraie photo justificative envoyée sur WhatsApp (reçu, facture, fauteuil/matériel, stock)
+            const photoBox = document.getElementById('pcPhotoContainer');
+            const photoImg = document.getElementById('pcPhotoImg');
+            const photoLink = document.getElementById('pcPhotoOpenLink');
+            const cleanImgUrl = (imgUrl || '').trim();
+            const isRealPhoto = Boolean(
+                cleanImgUrl
+                && cleanImgUrl !== '/static/mock_receipt_photo.png'
+                && (cleanImgUrl.startsWith('http://') || cleanImgUrl.startsWith('https://') || cleanImgUrl.startsWith('/static/') || cleanImgUrl.startsWith('data:image/'))
+            );
+            if (photoBox && photoImg) {
+                if (isRealPhoto) {
+                    photoImg.src = cleanImgUrl;
+                    if (photoLink) photoLink.href = cleanImgUrl;
+                    photoBox.classList.remove('hidden');
+                } else {
+                    photoImg.src = '';
+                    photoBox.classList.add('hidden');
+                }
+            }
 
             // 1. En-tête de référence
             const refEl = document.getElementById('pcModalRef');
             if (refEl) refEl.textContent = ref || 'PC-2026-01-05-001';
 
-            // 2. Bloc Héros Montant & Libellé
-            const montantPropre = (montant || '0 FCFA').replace(' FCFA', '').replace('+', '').trim();
+            // 2. Bloc Héros Montant (format point : 130.000 FCFA) & Libellé
+            const rawMntNum = Math.round(Math.abs(parseFloat(String(montant || '0').replace(/[^0-9.-]/g, '')) || 0));
+            const montantPropre = rawMntNum > 0
+                ? String(rawMntNum).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+                : ((montant || '0 FCFA').replace(' FCFA', '').replace('+', '').trim());
             const montantEl = document.getElementById('pcModalMontant');
             if (montantEl) {
                 montantEl.innerHTML = `${montantPropre} <span class="text-base font-extrabold text-slate-400">FCFA</span>`;
@@ -3314,42 +3359,56 @@
             const cptEl = document.getElementById('pcModalCompte');
             if (cptEl) cptEl.textContent = compte || '601100 - Achats de marchandises';
 
-            // 4. Métadonnées Tiers & Canal
+            // 4. Métadonnées Tiers & Canal (utilise d'abord le vrai champ `source` de la base !)
             const tiersEl = document.getElementById('pcModalTiers');
             if (tiersEl) tiersEl.textContent = tiers || (pme ? pme.nom : 'Fournisseur Agréé');
 
+            const srcUpper = (source || '').toUpperCase().trim();
             const libLower = (libelle || '').toLowerCase();
             const cptLower = (compte || '').toLowerCase();
             const refLower = (ref || '').toLowerCase();
 
-            const isWave = libLower.includes('wave') || cptLower.includes('wave') || cptLower.includes('514') || cptLower.includes('521') || refLower.includes('wv') || refLower.includes('au-');
-            const isOM = libLower.includes('orange') || libLower.includes('om') || cptLower.includes('orange') || refLower.includes('om-');
-            const isFree = libLower.includes('free') || cptLower.includes('free') || refLower.includes('fm-');
-            const isEspeces = (libLower.includes('espèces') || libLower.includes('espece') || libLower.includes('cash') || cptLower.includes('571')) && !isWave && !isOM && !isFree;
-
-            let modePaiementTexte = 'Caisse Principale (Espèces)';
-            const tel = (pme && pme.telephone) ? pme.telephone : 'Votre compte';
-            if (isWave) {
-                modePaiementTexte = `Wave Mobile Money (${tel})`;
-            } else if (isOM) {
-                modePaiementTexte = `Orange Money (${tel})`;
-            } else if (isFree) {
-                modePaiementTexte = `Free Money (${tel})`;
-            } else if (isEspeces) {
-                modePaiementTexte = 'Caisse Principale (Espèces)';
+            let modePaiementTexte = 'Espèces (Caisse)';
+            let canalHtml = '<i class="fa-solid fa-cash-register text-emerald-600"></i> Caisse Espèces';
+            if (srcUpper.includes('ESPEC') || srcUpper.includes('CASH') || srcUpper.includes('CAISSE')) {
+                modePaiementTexte = 'Espèces (Caisse)';
+                canalHtml = '<i class="fa-solid fa-cash-register text-emerald-600"></i> Caisse Espèces';
+            } else if (srcUpper.includes('WAVE_BUSINESS') || srcUpper.includes('WAVE BUSINESS')) {
+                modePaiementTexte = 'Wave Business';
+                canalHtml = '<i class="fa-solid fa-mobile-screen-button text-teal-600"></i> Wave Business';
+            } else if (srcUpper.includes('ORANGE_BUSINESS') || srcUpper.includes('ORANGE BUSINESS') || srcUpper.includes('OM_BUSINESS')) {
+                modePaiementTexte = 'Orange Business';
+                canalHtml = '<i class="fa-solid fa-mobile-screen-button text-orange-600"></i> Orange Business';
+            } else if (srcUpper.includes('ORANGE') || srcUpper.includes('OM') || srcUpper.includes('MAX')) {
+                modePaiementTexte = 'Orange Money (Max it)';
+                canalHtml = '<i class="fa-solid fa-mobile-screen-button text-orange-600"></i> Orange Money';
+            } else if (srcUpper.includes('BANQ') || srcUpper.includes('VIREMENT') || srcUpper.includes('CHEQUE')) {
+                modePaiementTexte = 'Banque / Virement';
+                canalHtml = '<i class="fa-solid fa-building-columns text-slate-700"></i> Banque';
+            } else if (srcUpper.includes('WAVE')) {
+                modePaiementTexte = 'Wave Perso';
+                canalHtml = '<i class="fa-solid fa-mobile-screen-button text-teal-600"></i> Wave Mobile';
             } else {
-                modePaiementTexte = `Wave Mobile Money (${tel})`;
+                const isWave = libLower.includes('wave') || cptLower.includes('wave') || cptLower.includes('514') || cptLower.includes('521') || refLower.includes('wv') || refLower.includes('au-');
+                const isOM = libLower.includes('orange') || libLower.includes('max it') || cptLower.includes('orange') || refLower.includes('om-');
+                const isEspeces = libLower.includes('espèces') || libLower.includes('espece') || libLower.includes('cash') || cptLower.includes('571');
+                if (isEspeces) {
+                    modePaiementTexte = 'Espèces (Caisse)';
+                    canalHtml = '<i class="fa-solid fa-cash-register text-emerald-600"></i> Caisse Espèces';
+                } else if (isOM) {
+                    modePaiementTexte = 'Orange Money (Max it)';
+                    canalHtml = '<i class="fa-solid fa-mobile-screen-button text-orange-600"></i> Orange Money';
+                } else if (isWave) {
+                    modePaiementTexte = 'Wave Mobile Money';
+                    canalHtml = '<i class="fa-solid fa-mobile-screen-button text-teal-600"></i> Wave Mobile';
+                }
             }
 
             const canalEl = document.getElementById('pcModalCanal');
-            if (canalEl) {
-                canalEl.innerHTML = isWave
-                    ? '<i class="fa-solid fa-mobile-screen-button text-teal-600"></i> Wave Mobile'
-                    : (isOM ? '<i class="fa-solid fa-mobile-screen-button text-orange-600"></i> Orange Money' : '<i class="fa-solid fa-cash-register text-emerald-600"></i> Caisse Espèces');
-            }
+            if (canalEl) canalEl.innerHTML = canalHtml;
 
             const dateEl = document.getElementById('pcModalDate');
-            if (dateEl) dateEl.textContent = `${date || '05/01/2026'} à 14:22`;
+            if (dateEl) dateEl.textContent = date || '';
 
             // 5. Hydratation dynamique du Ticket Thermique (Conformité & Clarté parfaite)
             const ticketPme = document.getElementById('pcTicketPme');
@@ -3374,14 +3433,18 @@
             if (ticketTotal) ticketTotal.textContent = `${montantPropre} FCFA`;
 
             const ticketMode = document.getElementById('pcTicketMode');
-            if (ticketMode) {
-                ticketMode.textContent = modePaiementTexte;
-            }
+            if (ticketMode) ticketMode.textContent = modePaiementTexte;
 
             const ticketRef = document.getElementById('pcTicketRefTx');
             if (ticketRef) {
                 const numRef = (ref || '001').replace(/[^0-9]/g, '') || '101';
                 ticketRef.textContent = `TX-SN-${numRef.padStart(6, '0')}`;
+            }
+
+            const ticketFooter = document.getElementById('pcTicketFooter');
+            if (ticketFooter) {
+                const cabNom = (pme && pme.cabinet_nom) ? pme.cabinet_nom : 'Norme SYSCOHADA';
+                ticketFooter.innerHTML = `Conservation probatoire 10 ans garantie par Growth &bull; ${cabNom}`;
             }
 
             // 6. Affichage de la modale
