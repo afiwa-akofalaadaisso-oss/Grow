@@ -35,8 +35,15 @@
         <!-- Écran d'activation rapide : Numéro WhatsApp + Accès Notifications (Zéro MacroDroid) -->
         <activity
             android:name=".SetupActivity"
-            android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="growthpme" android:host="setup" />
+            </intent-filter>
+        </activity>
 
         <!-- Capteur natif 24/7 Wave, Wave Business, Orange Money, Max it, Mixx, SMS opérateurs -->
         <service

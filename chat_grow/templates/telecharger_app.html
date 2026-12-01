@@ -221,9 +221,18 @@
 
             <ul class="steps">
                 <li><span class="num">1</span><span>Ouvrez le fichier téléchargé et appuyez sur <strong>Installer</strong>.</span></li>
+                {% if phone %}
+                <li><span class="num">2</span><span>Appuyez sur <strong>Ouvrir Growth PME</strong> ci-dessous : votre numéro est déjà rempli.</span></li>
+                {% else %}
                 <li><span class="num">2</span><span>Entrez votre numéro WhatsApp (ex: 78 877 38 27).</span></li>
+                {% endif %}
                 <li><span class="num">3</span><span>Appuyez sur <strong>Autoriser</strong> pour activer la détection Wave &amp; Orange Money. C'est fini.</span></li>
             </ul>
+            {% if phone %}
+            <a class="btn-outline" href="growthpme://setup?phone={{ phone }}">
+                Ouvrir Growth PME (après installation)
+            </a>
+            {% endif %}
         </div>
 
         <!-- iPhone / Web PWA -->

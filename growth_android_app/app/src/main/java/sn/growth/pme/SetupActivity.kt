@@ -42,6 +42,12 @@ class SetupActivity : AppCompatActivity() {
         val savedPhone = GrowthPrefs.getPhone(this)
         if (savedPhone.isNotEmpty()) {
             inputPhone.setText(savedPhone)
+        } else {
+            // Lien reçu sur WhatsApp : le numéro est pré-rempli, le commerçant n'a qu'à confirmer
+            val linkPhone = intent?.data?.getQueryParameter("phone")
+            if (!linkPhone.isNullOrBlank()) {
+                inputPhone.setText(GrowthPrefs.normalizeSenegalPhone(linkPhone))
+            }
         }
 
         // Demander la permission POST_NOTIFICATIONS sur Android 13+ pour le service discret
