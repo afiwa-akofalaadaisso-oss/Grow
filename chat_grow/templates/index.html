@@ -188,8 +188,55 @@
                 </div>
             </a>
 
-            <!-- Action unique : Bouton SE CONNECTER en Menthe claire #a0d9d2 qui attire le regard -->
-            <div>
+            <!-- Actions Navbar : Menu Portails (☰) à gauche + Bouton SE CONNECTER -->
+            <div class="relative flex items-center gap-2.5">
+                <button type="button" id="landingPortalsBurgerBtn" onclick="toggleLandingPortalsMenu(event)"
+                    title="Accéder aux Portails Growth (Cabinet, Banque, Bailleurs)"
+                    class="w-10 h-10 rounded-xl bg-white hover:bg-[#f0fdfa] active:scale-95 text-[#0f172a] hover:text-[#168078] border border-slate-200 hover:border-[#8ecfc7] inline-flex items-center justify-center transition-all shadow-xs cursor-pointer">
+                    <i class="fa-solid fa-bars text-sm"></i>
+                </button>
+
+                <!-- Menu déroulant des Portails Growth -->
+                <div id="landingPortalsDropdown" onclick="event.stopPropagation()"
+                    style="display: none; position: absolute; top: calc(100% + 10px); right: 0; width: 320px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 16px; box-shadow: 0 18px 44px rgba(15, 23, 42, 0.16); z-index: 9999; padding: 8px;">
+                    <div style="font-size: 10px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.8px; padding: 6px 10px 8px 10px;">
+                        Portails Écosystème Growth
+                    </div>
+                    <a href="/comptable"
+                        style="display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: 10px; text-decoration: none; color: #0f172a; margin-bottom: 4px;"
+                        onmouseover="this.style.background='#f0fdfa'" onmouseout="this.style.background='transparent'">
+                        <span style="width: 34px; height: 34px; border-radius: 9px; background: #168078; color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0;">
+                            <i class="fa-solid fa-briefcase"></i>
+                        </span>
+                        <div>
+                            <div style="font-size: 13px; font-weight: 800;">Portail Cabinet Comptable</div>
+                            <div style="font-size: 11px; color: #64748b;">Révision, GED Pièces, Messagerie &amp; Visa</div>
+                        </div>
+                    </a>
+                    <a href="/portail-banque"
+                        style="display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: 10px; text-decoration: none; color: #0f172a; margin-bottom: 4px;"
+                        onmouseover="this.style.background='#eff6ff'" onmouseout="this.style.background='transparent'">
+                        <span style="width: 34px; height: 34px; border-radius: 9px; background: #eff6ff; color: #1d4ed8; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0;">
+                            <i class="fa-solid fa-building-columns"></i>
+                        </span>
+                        <div>
+                            <div style="font-size: 13px; font-weight: 800;">Portail Banque &amp; Crédit</div>
+                            <div style="font-size: 11px; color: #64748b;">Ratios BCEAO 33%, CAF &amp; audit pièces</div>
+                        </div>
+                    </a>
+                    <a href="/portail-bailleur"
+                        style="display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: 10px; text-decoration: none; color: #0f172a;"
+                        onmouseover="this.style.background='#f0fdf4'" onmouseout="this.style.background='transparent'">
+                        <span style="width: 34px; height: 34px; border-radius: 9px; background: #dcfce7; color: #15803d; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0;">
+                            <i class="fa-solid fa-landmark"></i>
+                        </span>
+                        <div>
+                            <div style="font-size: 13px; font-weight: 800;">Portail Bailleurs &amp; Programmes PME</div>
+                            <div style="font-size: 11px; color: #64748b;">Cohorte DER/FJ, ADEPME, FONGIP &amp; ONG</div>
+                        </div>
+                    </a>
+                </div>
+
                 <a href="javascript:void(0)" onclick="ouvrirModalConnexionCabinet()"
                     class="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#a0d9d2] hover:bg-[#8ecfc7] active:scale-95 text-[#222222] text-xs sm:text-sm font-black transition-all shadow-md shadow-[#a0d9d2]/40 hover:shadow-lg hover:shadow-[#a0d9d2]/50 hover:-translate-y-0.5 duration-150 border border-[#8ecfc7]/80 cursor-pointer">
                     <i class="fa-solid fa-lock text-[#222222] text-xs"></i>
@@ -1819,6 +1866,20 @@
             }
         });
     </script>
+
+    <script>
+        function toggleLandingPortalsMenu(ev) {
+            if (ev) ev.stopPropagation();
+            const m = document.getElementById('landingPortalsDropdown');
+            if (!m) return;
+            m.style.display = (m.style.display === 'block') ? 'none' : 'block';
+        }
+        document.addEventListener('click', function () {
+            const m = document.getElementById('landingPortalsDropdown');
+            if (m) m.style.display = 'none';
+        });
+    </script>
+
 </body>
 
 </html>

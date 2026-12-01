@@ -1921,6 +1921,32 @@
                         </a>
 
                         <div style="margin: 8px 10px; border-top: 1px solid #f1f5f9;"></div>
+                        <div style="font-size: 9.5px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.7px; padding: 2px 14px 4px 14px;">
+                            Audit &amp; Attestations
+                        </div>
+                        <a href="javascript:void(0)" onclick="ouvrirModalAuditTemporaire()" class="menu-item"
+                            id="sideLinkAuditTemp">
+                            <i class="fa-solid fa-key" style="color: #168078;"></i>
+                            <span>Audit Temporaire (DGID)</span>
+                        </a>
+                        <a id="swLinkGrossistePdf" href="/api/export/attestation-grossiste" target="_blank" class="menu-item">
+                            <i class="fa-solid fa-file-shield" style="color: #b45309;"></i>
+                            <span>Attestation Grossiste</span>
+                        </a>
+                        <a id="swLinkAssureurPdf" href="/api/export/dossier-assureur" target="_blank" class="menu-item">
+                            <i class="fa-solid fa-shield-halved" style="color: #b91c1c;"></i>
+                            <span>Dossier Assureur 244/601</span>
+                        </a>
+                        <a id="swLinkIpresPdf" href="/api/export/ipres-css-pdf" target="_blank" class="menu-item">
+                            <i class="fa-solid fa-building-shield" style="color: #3730a3;"></i>
+                            <span>IPRES / CSS (PDF)</span>
+                        </a>
+                        <a id="swLinkIpresCsv" href="/api/export/ipres-css-csv" class="menu-item">
+                            <i class="fa-solid fa-file-excel" style="color: #166534;"></i>
+                            <span>IPRES / CSS (Excel)</span>
+                        </a>
+
+                        <div style="margin: 8px 10px; border-top: 1px solid #f1f5f9;"></div>
 
                         <a href="javascript:void(0)" onclick="switchAgencyTab('parametres')" class="menu-item"
                             id="sideLinkParametres">
@@ -2017,120 +2043,6 @@
 
             <header class="top-navbar">
                 <div class="nav-left" style="position: relative; display: flex; align-items: center; gap: 12px;">
-                    <!-- Menu Trois Traits (☰) : Sélecteur global des Portails Growth -->
-                    <button type="button" id="cabinetEcosystemBurgerBtn" onclick="toggleCabinetPortalSwitcher(event)"
-                        title="Ouvrir le menu des Portails Growth (Cabinet, Banque, Bailleurs, PME...)"
-                        style="width: 36px; height: 36px; border-radius: 10px; border: 1.5px solid #e2e8f0; background: #ffffff; color: #0f172a; font-size: 15px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: all 0.15s;"
-                        onmouseover="this.style.borderColor='#168078'; this.style.color='#168078'; this.style.background='#f0fdfa';"
-                        onmouseout="this.style.borderColor='#e2e8f0'; this.style.color='#0f172a'; this.style.background='#ffffff';">
-                        <i class="fa-solid fa-bars"></i>
-                    </button>
-
-                    <!-- Menu déroulant des Portails Growth -->
-                    <div id="cabinetPortalSwitcherMenu" onclick="event.stopPropagation()"
-                        style="display: none; position: absolute; top: calc(100% + 10px); left: 0; width: 320px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 16px; box-shadow: 0 18px 44px rgba(15, 23, 42, 0.18); z-index: 9999; padding: 8px;">
-                        <div style="font-size: 10px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.8px; padding: 6px 10px 8px 10px;">
-                            Portails &amp; Modules Growth
-                        </div>
-                        <a href="/comptable"
-                            style="display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: 10px; text-decoration: none; color: #0f172a; background: #f0fdfa; border: 1px solid #99f6e4; margin-bottom: 4px;">
-                            <span style="width: 34px; height: 34px; border-radius: 9px; background: #168078; color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0;">
-                                <i class="fa-solid fa-briefcase"></i>
-                            </span>
-                            <div>
-                                <div style="font-size: 13px; font-weight: 800;">Portail Cabinet Comptable</div>
-                                <div style="font-size: 11px; color: #0f766e;">Révision, GED Pièces, Messagerie &amp; Visa</div>
-                            </div>
-                        </a>
-                        <a href="/portail-banque"
-                            style="display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: 10px; text-decoration: none; color: #0f172a; margin-bottom: 4px;"
-                            onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='transparent'">
-                            <span style="width: 34px; height: 34px; border-radius: 9px; background: #eff6ff; color: #1d4ed8; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0;">
-                                <i class="fa-solid fa-building-columns"></i>
-                            </span>
-                            <div>
-                                <div style="font-size: 13px; font-weight: 800;">Portail Banque &amp; Crédit</div>
-                                <div style="font-size: 11px; color: #64748b;">Ratios BCEAO 33%, CAF &amp; audit pièces</div>
-                            </div>
-                        </a>
-                        <a href="/portail-bailleur"
-                            style="display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: 10px; text-decoration: none; color: #0f172a; margin-bottom: 4px;"
-                            onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='transparent'">
-                            <span style="width: 34px; height: 34px; border-radius: 9px; background: #dcfce7; color: #15803d; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0;">
-                                <i class="fa-solid fa-landmark"></i>
-                            </span>
-                            <div>
-                                <div style="font-size: 13px; font-weight: 800;">Portail Bailleurs &amp; Programmes PME</div>
-                                <div style="font-size: 11px; color: #64748b;">Cohorte DER/FJ, ADEPME, FONGIP &amp; ONG</div>
-                            </div>
-                        </a>
-                        <div style="border-top: 1px solid #f1f5f9; margin: 6px 6px;"></div>
-                        <div style="font-size: 9.5px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.7px; padding: 2px 10px 4px 10px;">
-                            Contrôle &amp; Audit Temporaire
-                        </div>
-                        <button type="button" onclick="ouvrirModalAuditTemporaire()"
-                            style="width: 100%; border: none; background: transparent; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 11px; padding: 9px 12px; border-radius: 10px; color: #0f172a; margin-bottom: 2px;"
-                            onmouseover="this.style.background='#f0fdfa'" onmouseout="this.style.background='transparent'">
-                            <span style="width: 32px; height: 32px; border-radius: 8px; background: #0f172a; color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0;">
-                                <i class="fa-solid fa-key"></i>
-                            </span>
-                            <div>
-                                <div style="font-size: 12.5px; font-weight: 800;">Partage Audit Temporaire (DGID / Banque)</div>
-                                <div style="font-size: 10.5px; color: #0f766e;">Lien sécurisé + Code PIN (48h / 7j) + FEC</div>
-                            </div>
-                        </button>
-                        <div style="border-top: 1px solid #f1f5f9; margin: 6px 6px;"></div>
-                        <div style="font-size: 9.5px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.7px; padding: 2px 10px 4px 10px;">
-                            Attestations &amp; Exports Tiers
-                        </div>
-                        <a id="swLinkGrossistePdf" href="/api/export/attestation-grossiste" target="_blank"
-                            style="display: flex; align-items: center; gap: 11px; padding: 9px 12px; border-radius: 10px; text-decoration: none; color: #0f172a; margin-bottom: 2px;"
-                            onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='transparent'">
-                            <span style="width: 32px; height: 32px; border-radius: 8px; background: #fef3c7; color: #b45309; display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0;">
-                                <i class="fa-solid fa-file-shield"></i>
-                            </span>
-                            <div>
-                                <div style="font-size: 12.5px; font-weight: 700;">Attestation Grossiste (PDF)</div>
-                                <div style="font-size: 10.5px; color: #64748b;">Solvabilité &amp; ponctualité fournisseur</div>
-                            </div>
-                        </a>
-                        <a id="swLinkAssureurPdf" href="/api/export/dossier-assureur" target="_blank"
-                            style="display: flex; align-items: center; gap: 11px; padding: 9px 12px; border-radius: 10px; text-decoration: none; color: #0f172a; margin-bottom: 2px;"
-                            onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='transparent'">
-                            <span style="width: 32px; height: 32px; border-radius: 8px; background: #fee2e2; color: #b91c1c; display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0;">
-                                <i class="fa-solid fa-shield-halved"></i>
-                            </span>
-                            <div>
-                                <div style="font-size: 12.5px; font-weight: 700;">Dossier Assureur 244/601 (PDF)</div>
-                                <div style="font-size: 10.5px; color: #64748b;">Inventaire matériel, stocks &amp; photos SHA-256</div>
-                            </div>
-                        </a>
-                        <div style="display: flex; gap: 6px; padding: 4px 6px 2px 6px;">
-                            <a id="swLinkIpresPdf" href="/api/export/ipres-css-pdf" target="_blank"
-                                style="flex: 1; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; text-decoration: none; color: #0f172a; background: #f8fafc; border: 1px solid #e2e8f0;"
-                                onmouseover="this.style.background='#f0fdfa'" onmouseout="this.style.background='#f8fafc'">
-                                <span style="width: 26px; height: 26px; border-radius: 7px; background: #e0e7ff; color: #3730a3; display: flex; align-items: center; justify-content: center; font-size: 12px; flex-shrink: 0;">
-                                    <i class="fa-solid fa-building-shield"></i>
-                                </span>
-                                <div>
-                                    <div style="font-size: 11.5px; font-weight: 800;">IPRES / CSS</div>
-                                    <div style="font-size: 9.5px; color: #64748b;">PDF (DUS)</div>
-                                </div>
-                            </a>
-                            <a id="swLinkIpresCsv" href="/api/export/ipres-css-csv"
-                                style="flex: 1; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; text-decoration: none; color: #0f172a; background: #f8fafc; border: 1px solid #e2e8f0;"
-                                onmouseover="this.style.background='#f0fdf4'" onmouseout="this.style.background='#f8fafc'">
-                                <span style="width: 26px; height: 26px; border-radius: 7px; background: #dcfce7; color: #166534; display: flex; align-items: center; justify-content: center; font-size: 12px; flex-shrink: 0;">
-                                    <i class="fa-solid fa-file-excel"></i>
-                                </span>
-                                <div>
-                                    <div style="font-size: 11.5px; font-weight: 800;">IPRES / CSS</div>
-                                    <div style="font-size: 9.5px; color: #64748b;">Excel / CSV</div>
-                                </div>
-                            </a>
-                        </div>
-                    </div>
-
                     <span
                         style="font-size: 13.5px; font-weight: 700; color: #64748b; display: inline-flex; align-items: center; gap: 8px;">
                         <i class="fa-solid fa-briefcase" style="color: #168078;"></i>
