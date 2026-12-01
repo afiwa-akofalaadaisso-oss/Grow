@@ -13771,6 +13771,15 @@ GROWTH_APK_RELEASE_URL = os.getenv(
 )
 
 
+@app.get("/confidentialite", response_class=HTMLResponse)
+@app.get("/privacy", response_class=HTMLResponse)
+async def page_confidentialite(request: Request):
+    return templates.TemplateResponse("confidentialite.html", {"request": request})
+
+
+GROWTH_PLAY_STORE_URL = os.getenv("GROWTH_PLAY_URL", "").strip()
+
+
 @app.get("/manifest.json")
 async def get_pwa_manifest():
     return JSONResponse({
@@ -13817,6 +13826,7 @@ async def page_telecharger_app(request: Request, phone: str = ""):
         "phone": clean_phone,
         "relay_active": relay_active,
         "apk_download_url": GROWTH_APK_RELEASE_URL,
+        "play_store_url": GROWTH_PLAY_STORE_URL,
     })
 
 

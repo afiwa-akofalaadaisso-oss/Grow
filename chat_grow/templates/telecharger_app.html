@@ -206,9 +206,18 @@
                 Une seule appli pour voir votre Journal, vos Carnets et votre Livre de Paie, et capter automatiquement vos paiements Wave, Wave Business et Orange Money — <strong>sans MacroDroid</strong>.
             </p>
 
+            {% if play_store_url %}
+            <a class="btn-mint" href="{{ play_store_url }}">
+                Installer depuis le Play Store
+            </a>
+            <a class="btn-outline" href="{{ apk_download_url }}">
+                Ou télécharger le fichier (.apk)
+            </a>
+            {% else %}
             <a class="btn-mint" href="{{ apk_download_url }}">
                 Télécharger Growth PME (.apk)
             </a>
+            {% endif %}
 
             <ul class="steps">
                 <li><span class="num">1</span><span>Ouvrez le fichier téléchargé et appuyez sur <strong>Installer</strong>.</span></li>
@@ -236,7 +245,7 @@
             </p>
         </div>
 
-        <p class="footer-note">Growth • Comptabilité SYSCOHADA PME Sénégal</p>
+        <p class="footer-note">Growth • Comptabilité SYSCOHADA PME Sénégal • <a href="/confidentialite" style="color:#64748b">Confidentialité</a></p>
     </div>
     <script>
         (function () {

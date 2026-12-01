@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.GrowthPME" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/growth_bg</item>
+        <item name="android:statusBarColor">@color/growth_bg</item>
+        <item name="android:navigationBarColor">@color/growth_bg</item>
+        <item name="colorPrimary">@color/growth_mint</item>
+        <item name="colorPrimaryVariant">@color/growth_mint_dark</item>
+        <item name="colorOnPrimary">@color/growth_ink</item>
+        <item name="colorSecondary">@color/growth_mint</item>
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+    </style>
+</resources>

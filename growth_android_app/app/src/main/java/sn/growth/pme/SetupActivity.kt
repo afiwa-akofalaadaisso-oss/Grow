@@ -11,6 +11,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -52,16 +53,30 @@ class SetupActivity : AppCompatActivity() {
 
         btnGrantNotif.setOnClickListener {
             savePhoneIfTyped()
-            Toast.makeText(
-                this,
-                "Activez « Growth — Relais Wave & Orange Money » puis revenez ici",
-                Toast.LENGTH_LONG
-            ).show()
-            try {
-                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            } catch (_: Exception) {
-                startActivity(Intent(Settings.ACTION_SETTINGS))
-            }
+            AlertDialog.Builder(this)
+                .setTitle("Lecture de vos notifications")
+                .setMessage(
+                    "Growth PME lit uniquement les notifications de paiement de Wave, Wave Business, " +
+                        "Orange Money / Max it et Mixx (montant, nom de l'expéditeur, référence).\n\n" +
+                        "Ces informations sont envoyées à votre compte Growth pour enregistrer automatiquement " +
+                        "vos ventes et dépenses dans votre comptabilité.\n\n" +
+                        "Vos autres notifications et vos messages privés ne sont jamais lus ni envoyés. " +
+                        "Vous pouvez retirer cet accès à tout moment dans les paramètres Android."
+                )
+                .setPositiveButton("J'accepte") { _, _ ->
+                    Toast.makeText(
+                        this,
+                        "Activez « Growth — Relais Wave & Orange Money » puis revenez ici",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    try {
+                        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    } catch (_: Exception) {
+                        startActivity(Intent(Settings.ACTION_SETTINGS))
+                    }
+                }
+                .setNegativeButton("Refuser", null)
+                .show()
         }
 
         btnGrantBattery.setOnClickListener {

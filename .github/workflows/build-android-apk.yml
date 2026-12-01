@@ -1,4 +1,4 @@
-name: Build Growth PME Android APK
+name: Build Growth PME Android (APK + AAB Play Store)
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
   contents: write
 
 jobs:
-  build-apk:
+  build:
     runs-on: ubuntu-latest
 
     steps:
@@ -28,34 +28,54 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.7'
+          gradle-version: '8.9'
 
-      - name: Build Release APK
+      - name: Prepare upload keystore (if secrets are set)
+        env:
+          KS_B64: ${{ secrets.GROWTH_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/growth-upload.jks"
+            echo "GROWTH_KEYSTORE_PATH=$RUNNER_TEMP/growth-upload.jks" >> $GITHUB_ENV
+            echo "GROWTH_KEYSTORE_PASSWORD=${{ secrets.GROWTH_KEYSTORE_PASSWORD }}" >> $GITHUB_ENV
+            echo "GROWTH_KEY_ALIAS=${{ secrets.GROWTH_KEY_ALIAS }}" >> $GITHUB_ENV
+            echo "GROWTH_KEY_PASSWORD=${{ secrets.GROWTH_KEY_PASSWORD }}" >> $GITHUB_ENV
+            echo "Signature release : clé d'upload Play Store"
+          else
+            echo "Pas de clé d'upload : signature de test"
+          fi
+          echo "GROWTH_VERSION_CODE=${{ github.run_number }}" >> $GITHUB_ENV
+
+      - name: Build APK and AAB
         working-directory: growth_android_app
-        run: gradle assembleRelease --no-daemon --stacktrace
+        run: gradle assembleRelease bundleRelease --no-daemon --stacktrace
 
-      - name: Rename APK
+      - name: Collect outputs
         run: |
           cp growth_android_app/app/build/outputs/apk/release/app-release.apk Growth-PME.apk
-          ls -lh Growth-PME.apk
+          cp growth_android_app/app/build/outputs/bundle/release/app-release.aab Growth-PME.aab
+          ls -lh Growth-PME.apk Growth-PME.aab
 
-      - name: Upload APK Artifact
+      - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Growth-PME-APK
-          path: Growth-PME.apk
+          name: Growth-PME-Android
+          path: |
+            Growth-PME.apk
+            Growth-PME.aab
 
-      - name: Publish Latest APK Release
+      - name: Publish latest release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: growth-pme-android-latest
-          name: Growth PME — Application Android (Relais Wave/OM + Portail PME)
+          name: Growth PME — Application Android
           body: |
-            Application Android officielle **Growth PME** :
-            - Portail PME complet en mode sombre (Journal, Carnets, Livre de Paie, Pièces justificatives)
-            - Détection automatique 24h/24 des notifications **Wave**, **Wave Business**, **Orange Money / Max it** et **Mixx** — **sans MacroDroid**.
-            - File d'attente hors-ligne automatique.
-          files: Growth-PME.apk
+            Application Android Growth PME : portail PME + détection automatique des paiements Wave / Orange Money.
+            - Growth-PME.apk : installation directe
+            - Growth-PME.aab : fichier à envoyer au Play Store
+          files: |
+            Growth-PME.apk
+            Growth-PME.aab
           make_latest: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

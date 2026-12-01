@@ -43,6 +43,11 @@ class RelayForegroundService : Service() {
         return START_STICKY
     }
 
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        // Android 15 limite ce type de service : on l'arrête proprement, l'écoute des notifications reste active
+        stopSelf()
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun createChannel() {

@@ -5,13 +5,13 @@ plugins {
 
 android {
     namespace = "sn.growth.pme"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "sn.growth.pme"
         minSdk = 24
-        targetSdk = 34
-        versionCode = 1
+        targetSdk = 35
+        versionCode = (System.getenv("GROWTH_VERSION_CODE") ?: "1").toInt()
         versionName = "1.0.0"
 
         buildConfigField("String", "GROWTH_BASE_URL", "\"https://grow-2epo.onrender.com\"")
@@ -19,6 +19,18 @@ android {
 
     buildFeatures {
         buildConfig = true
+    }
+
+    signingConfigs {
+        create("upload") {
+            val ks = System.getenv("GROWTH_KEYSTORE_PATH")
+            if (!ks.isNullOrBlank()) {
+                storeFile = file(ks)
+                storePassword = System.getenv("GROWTH_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("GROWTH_KEY_ALIAS")
+                keyPassword = System.getenv("GROWTH_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -29,7 +41,8 @@ android {
                 "proguard-rules.pro"
             )
             // Sign with debug key by default when no custom release keystore is provided
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (!System.getenv("GROWTH_KEYSTORE_PATH").isNullOrBlank())
+                signingConfigs.getByName("upload") else signingConfigs.getByName("debug")
         }
         debug {
             applicationIdSuffix = ""
