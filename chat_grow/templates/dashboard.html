@@ -3571,6 +3571,11 @@
                     origineIcon.innerHTML = '<i class="fa-solid fa-camera"></i>';
                     origineTitle.textContent = 'Dépense en espèces — En attente de justificatif';
                     origineSub.textContent = 'Envoyez la photo du reçu, de la facture ou de l\'article acheté sur WhatsApp pour certifier cette dépense.';
+                } else if (origCode === 'MOTIF_TRANSFERT') {
+                    origineIcon.className = 'w-9 h-9 rounded-xl bg-[#eaf7f5] text-[#222222] flex items-center justify-center shrink-0 text-sm';
+                    origineIcon.innerHTML = '<i class="fa-solid fa-arrows-left-right"></i>';
+                    origineTitle.textContent = 'Transfert interne (Compte 585) — Motif déclaré';
+                    origineSub.textContent = ligneReleve ? `Motif exact : « ${ligneReleve} » (trésorerie globale inchangée).` : 'Mouvement interne entre comptes sans impact sur la trésorerie totale.';
                 } else if (origCode === 'RELEVE_PDF' || origCode === 'CAPTURE_RELEVE' || ligneReleve) {
                     origineIcon.className = 'w-9 h-9 rounded-xl bg-teal-50 text-[#168078] flex items-center justify-center shrink-0 text-sm';
                     origineIcon.innerHTML = '<i class="fa-solid fa-file-lines"></i>';

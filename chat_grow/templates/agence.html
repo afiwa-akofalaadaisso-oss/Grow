@@ -7444,6 +7444,11 @@
                     origIcon.innerHTML = '<i class="fa-solid fa-camera"></i>';
                     origTitle.textContent = 'Dépense en espèces — En attente de justificatif';
                     origSub.textContent = "Le client doit transmettre la photo du reçu, de la facture ou de l'objet acheté sur WhatsApp.";
+                } else if (origCode === 'MOTIF_TRANSFERT') {
+                    origIcon.style.background = '#eaf7f5'; origIcon.style.color = '#222222';
+                    origIcon.innerHTML = '<i class="fa-solid fa-arrows-left-right"></i>';
+                    origTitle.textContent = 'Transfert interne (Compte 585) — Motif déclaré par le gérant';
+                    origSub.textContent = ligneReleve ? `Motif exact : « ${ligneReleve} » (trésorerie globale inchangée).` : 'Mouvement interne entre comptes sans impact sur la trésorerie totale.';
                 } else if (origCode === 'RELEVE_PDF' || origCode === 'CAPTURE_RELEVE' || ligneReleve) {
                     origIcon.style.background = '#f0fdfa'; origIcon.style.color = '#168078';
                     origIcon.innerHTML = '<i class="fa-solid fa-file-lines"></i>';
@@ -7923,6 +7928,9 @@
                 } else if (it.origine === 'ATTENTE_PREUVE_ESPECES') {
                     origTitle.textContent = 'Dépense en espèces — En attente de justificatif';
                     origSub.textContent = "En attente de transmission de la photo du reçu ou de la facture par l'entreprise.";
+                } else if (it.origine === 'MOTIF_TRANSFERT') {
+                    origTitle.textContent = 'Transfert interne (Compte 585) — Motif déclaré par le gérant';
+                    origSub.textContent = it.ligneReleve ? `Motif exact : « ${it.ligneReleve} » (trésorerie globale inchangée).` : 'Mouvement interne entre comptes sans impact sur la trésorerie totale.';
                 } else if (it.origine === 'RELEVE_PDF' || it.origine === 'CAPTURE_RELEVE' || it.ligneReleve) {
                     origTitle.textContent = `Extrait du Relevé PDF — ${it.mode} (Bilan de départ)`;
                     origSub.textContent = "Opération issue du relevé PDF transmis pour l'établissement du bilan de départ — ligne probante ci-dessous.";

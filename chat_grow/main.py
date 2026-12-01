@@ -520,18 +520,60 @@ def get_tresorerie_stats_detail(sp, entreprise_id: str) -> dict:
             continue
 
         delta = montant if flux == "ENTREE" else -montant
+        is_vir_585 = cpt.startswith("585") or "sweep" in raw_lib or "virement interne" in raw_lib or "transfert interne" in raw_lib
 
         # Ventilation exacte sur les 5 canaux
-        if "WAVE_BUSINESS" in src or "WAVE BUSINESS" in src:
-            wave_business += delta
-        elif "ORANGE_BUSINESS" in src or "ORANGE BUSINESS" in src or "OM_BUSINESS" in src:
-            orange_business += delta
-        elif "ORANGE" in src or "OM" in src or "MAXIT" in src or "MAX_IT" in src or "MAX IT" in src:
-            orange += delta
-        elif "ESPEC" in src or "CAISSE" in src or "CASH" in src:
-            especes += delta
+        if is_vir_585 and flux == "SORTIE":
+            # Mouvement interne neutre : sort de la poche source et entre dans la poche destination -> trésorerie totale inchangée !
+            if "WAVE_BUSINESS" in src or "WAVE BUSINESS" in src:
+                wave_business -= montant
+                if "caisse" in raw_lib:
+                    especes += montant
+                elif "orange" in raw_lib or " om" in raw_lib:
+                    orange += montant
+                else:
+                    wave += montant
+            elif "ORANGE_BUSINESS" in src or "ORANGE BUSINESS" in src or "OM_BUSINESS" in src:
+                orange_business -= montant
+                if "caisse" in raw_lib:
+                    especes += montant
+                elif "wave" in raw_lib:
+                    wave += montant
+                else:
+                    orange += montant
+            elif "ESPEC" in src or "CAISSE" in src or "CASH" in src:
+                especes -= montant
+                if "orange" in raw_lib:
+                    orange += montant
+                else:
+                    wave += montant
+            else:
+                # Wave perso ou OM perso vers caisse / autre poche
+                if "ORANGE" in src or "OM" in src:
+                    orange -= montant
+                    if "caisse" in raw_lib:
+                        especes += montant
+                    else:
+                        wave += montant
+                else:
+                    wave -= montant
+                    if "caisse" in raw_lib:
+                        especes += montant
+                    elif "orange" in raw_lib:
+                        orange += montant
+                    else:
+                        wave += montant
         else:
-            wave += delta
+            if "WAVE_BUSINESS" in src or "WAVE BUSINESS" in src:
+                wave_business += delta
+            elif "ORANGE_BUSINESS" in src or "ORANGE BUSINESS" in src or "OM_BUSINESS" in src:
+                orange_business += delta
+            elif "ORANGE" in src or "OM" in src or "MAXIT" in src or "MAX_IT" in src or "MAX IT" in src:
+                orange += delta
+            elif "ESPEC" in src or "CAISSE" in src or "CASH" in src:
+                especes += delta
+            else:
+                wave += delta
 
         # Vraies Recettes (7xx) et Dépenses pro (6xx) : strictement hors solde initial (521/571), virements internes (585) et perso (104)
         is_virement = cpt.startswith("585") or "sweep" in raw_lib or "balayage" in raw_lib or "virement" in raw_lib
@@ -3500,14 +3542,38 @@ async def api_sms_gateway(request: Request):
                     invalidate_dashboard_cache(entreprise_id=ent_id)
                 except Exception:
                     pass
-                msg_auto = (
-                    f"*{type_desc.upper()} CLASSÉ AUTOMATIQUEMENT ({operateur})*\n\n"
-                    f"• Montant : *{_fmt_fcfa(montant)} FCFA*\n"
-                    f"• Nature : *{nat_auto}* (Compte {cpt_auto})\n"
-                    f"• Référence : `{ref_externe}`\n\n"
-                    f"Journal en direct : {base_url}/dashboard?phone={clean_phone}"
-                )
-                await send_whatsapp_message(clean_phone, msg_auto)
+                if str(cpt_auto).startswith("585"):
+                    tx_585_wh_id = None
+                    try:
+                        r_wh = sp.table("transactions").select("id").eq("entreprise_id", ent_id).ilike("libelle", f"%{ref_externe}%").limit(1).execute()
+                        if r_wh.data:
+                            tx_585_wh_id = r_wh.data[0].get("id")
+                    except Exception:
+                        pass
+                    dest_wh = "WAVE" if "WAVE" in str(operateur).upper() else "ORANGE_MONEY"
+                    update_onboarding_state(clean_phone, "pending_motif_transfert", {
+                        "tx_id": tx_585_wh_id,
+                        "ref": ref_externe,
+                        "montant": int(round(montant)),
+                        "source": operateur,
+                        "dest": dest_wh,
+                    })
+                    msg_585_q = (
+                        f"J'ai détecté un transfert de *{_fmt_fcfa(montant)} FCFA* depuis {operateur} vers votre compte personnel "
+                        f"(votre trésorerie totale reste inchangée).\n\n"
+                        f"Pour quelle raison avez-vous fait ce transfert ? "
+                        f"(Votre réponse sera enregistrée dans la pièce justificative, et si vous l'avez utilisé pour payer quelque chose, je l'enregistrerai aussitôt.)"
+                    )
+                    await send_whatsapp_message(clean_phone, msg_585_q, with_buttons=False)
+                else:
+                    msg_auto = (
+                        f"*{type_desc.upper()} CLASSÉ AUTOMATIQUEMENT ({operateur})*\n\n"
+                        f"• Montant : *{_fmt_fcfa(montant)} FCFA*\n"
+                        f"• Nature : *{nat_auto}* (Compte {cpt_auto})\n"
+                        f"• Référence : `{ref_externe}`\n\n"
+                        f"Journal en direct : {base_url}/dashboard?phone={clean_phone}"
+                    )
+                    await send_whatsapp_message(clean_phone, msg_auto)
 
             elif st_rt == "MIXTE":
                 # Nature reconnue (ex: Carburant Total, Woyofal, Sen'Eau, Auchan...) -> 1 clic rapide : Boutique ou Perso ?
@@ -4396,6 +4462,8 @@ async def api_comptable_pmes(request: Request):
 
             if not preuve_url_c and not is_val_c and statut_v in ["EN_ATTENTE_PREUVE", "EN_ATTENTE_JUSTIFICATIF"]:
                 orig_c = "ATTENTE_PREUVE_104" if (cpt.startswith("104") or cpt.startswith("108") or (est_pro is False)) else "ATTENTE_PREUVE_ESPECES"
+            elif preuve_type_c == "MOTIF_TRANSFERT":
+                orig_c = "MOTIF_TRANSFERT"
             elif (preuve_type_c == "RELEVE_PDF" or ligne_rel_c or is_hist_releve_c):
                 orig_c = "RELEVE_PDF" if (is_pdf_c or not preuve_url_c or preuve_type_c == "RELEVE_PDF" or is_hist_releve_c) else "CAPTURE_RELEVE"
                 if not ligne_rel_c:
@@ -5270,6 +5338,8 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
 
         if not preuve_url and is_en_attente_tx:
             origine_preuve = "ATTENTE_PREUVE_104" if is_perso else "ATTENTE_PREUVE_ESPECES"
+        elif preuve_type == "MOTIF_TRANSFERT":
+            origine_preuve = "MOTIF_TRANSFERT"
         elif (preuve_type == "RELEVE_PDF" or ligne_releve or is_hist_releve_d):
             origine_preuve = "RELEVE_PDF" if (is_pdf_url or not preuve_url or preuve_type == "RELEVE_PDF" or is_hist_releve_d) else "CAPTURE_RELEVE"
             if not ligne_releve:
@@ -6187,6 +6257,64 @@ def build_choix_operateur_operation_list(op_loc: dict, lang_user: str = "fr"):
     return ("Mode de paiement", body, "Choisir l'opérateur", sections, "Growth • Paiement exact")
 
 
+def _detecter_doublon_recent(sp, ent_id: str, montant_fcfa: int, type_flux: str) -> Optional[dict]:
+    """
+    Vérifie si une opération de même montant exact et de même sens (ENTREE/SORTIE)
+    a déjà été enregistrée au cours des 24 dernières heures pour cette entreprise
+    (afin de demander 'C'est la même' / 'C'est une autre' au lieu de créer un doublon).
+    """
+    if not sp or not ent_id or int(montant_fcfa or 0) <= 0:
+        return None
+    try:
+        rows = sp.table("transactions").select(
+            "id,date_operation,created_at,libelle,compte_syscohada,type_flux,montant_fcfa,source_paiement"
+        ).eq("entreprise_id", ent_id).order("created_at", desc=True).limit(20).execute().data or []
+        now_utc = datetime.now(timezone.utc)
+        target_m = int(round(float(montant_fcfa)))
+        target_f = str(type_flux or "SORTIE").upper()
+        for r in rows:
+            cpt_r = str(r.get("compte_syscohada") or "")
+            if cpt_r.startswith(("585", "521", "571")):
+                continue
+            if int(round(float(r.get("montant_fcfa") or 0))) != target_m:
+                continue
+            if str(r.get("type_flux") or "").upper() != target_f:
+                continue
+            cr = str(r.get("created_at") or "").strip()
+            if cr:
+                try:
+                    dt_cr = datetime.fromisoformat(cr.replace("Z", "+00:00"))
+                    if dt_cr.tzinfo is None:
+                        dt_cr = dt_cr.replace(tzinfo=timezone.utc)
+                    if (now_utc - dt_cr).total_seconds() <= 86400:
+                        return r
+                except Exception:
+                    if str(r.get("date_operation") or "")[:10] == datetime.now().strftime("%Y-%m-%d"):
+                        return r
+    except Exception as e_dup:
+        print(f"[ANTI_DOUBLON] Info vérification : {e_dup}")
+    return None
+
+
+def _sauvegarder_motif_transfert_preuve(sp, tx_id: Optional[str], motif_phrase: str) -> bool:
+    """Enregistre la phrase exacte du gérant dans preuves_numeriques (Pièce Justificative du transfert 585)."""
+    if not sp or not tx_id or not motif_phrase:
+        return False
+    try:
+        clean_m = re.sub(r"\s+", " ", motif_phrase).strip()[:220]
+        sha_m = hashlib.sha256(f"{tx_id}|{clean_m}".encode("utf-8")).hexdigest()
+        sp.table("preuves_numeriques").insert({
+            "transaction_id": tx_id,
+            "type_preuve": f"MOTIF_TRANSFERT||{clean_m}",
+            "url_fichier": "",
+            "hash_sha256": sha_m,
+        }).execute()
+        return True
+    except Exception as e_mt:
+        print(f"[MOTIF_TRANSFERT] Info sauvegarde preuve : {e_mt}")
+        return False
+
+
 def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, lang_user: str = None) -> str:
     """
     Enregistre définitivement une opération locale (après confirmation de l'opérateur / espèces)
@@ -6246,6 +6374,36 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
     sp = get_supabase()
     ent = get_or_create_entreprise(sp, sender_phone) if sp else {}
     ent_id = ent.get("id")
+
+    # GARDE ANTI-DOUBLON INTELLIGENT (Écrit / Vocal / Flux déjà capté) :
+    if ent_id and cpt_loc != "585" and not op_loc.get("allow_duplicate"):
+        dup_row = _detecter_doublon_recent(sp, ent_id, mnt_loc, flux_loc)
+        if dup_row:
+            clean_dup_p = re.sub(r"\D", "", str(sender_phone or ""))
+            update_onboarding_state(clean_dup_p, "pending_doublon_op", {
+                "op_loc": op_loc,
+                "user_text": user_text,
+                "lang_user": lang_user,
+            })
+            h_dup = ""
+            cr_dup = str(dup_row.get("created_at") or "")
+            m_hd = re.search(r"[T\s](\d{2}:\d{2})", cr_dup)
+            if m_hd:
+                h_dup = f" à {m_hd.group(1)}"
+            msg_dup = (
+                f"Cette opération de *{_fmt_fcfa(mnt_loc)} FCFA* ressemble à une écriture déjà enregistrée aujourd'hui{h_dup} :\n"
+                f"• *{dup_row.get('libelle') or 'Opération'}*\n\n"
+                f"S'agit-il de la *même opération* ou d'une *autre* ?"
+            )
+            btns_dup = [
+                {"id": "dup_same", "title": "C'est la même"},
+                {"id": "dup_new", "title": "C'est une autre"},
+            ]
+            try:
+                asyncio.create_task(send_whatsapp_interactive_buttons(clean_dup_p, msg_dup, btns_dup))
+                return ""
+            except Exception:
+                return msg_dup + "\n\nRépondez simplement *« C'est la même »* ou *« C'est une autre »*."
 
     if is_exige_preuve:
         tx_saved_id = None
@@ -6329,18 +6487,20 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             "(Growth vous relancera toutes les 3h tant que la preuve n'est pas envoyée)."
         )
 
+    tx_saved_val_id = None
     if ent_id:
         try:
-            save_transaction_resilient({
+            tx_v = save_transaction_resilient({
                 "entreprise_id": ent_id,
                 "libelle": lib_final,
                 "compte_syscohada": cpt_loc,
-                "type_flux": flux_loc,
+                "type_flux": "SORTIE" if cpt_loc == "585" else flux_loc,
                 "est_professionnel": est_pro,
                 "montant_fcfa": mnt_loc,
                 "source_paiement": src_loc,
                 "statut_validation": "VALIDE_PME"
             })
+            tx_saved_val_id = (tx_v or {}).get("id")
             invalidate_dashboard_cache(entreprise_id=ent_id)
         except Exception as e_tx:
             print(f"Info enregistrement transaction locale : {e_tx}")
@@ -6366,6 +6526,26 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
         )
 
     if cpt_loc == "585":
+        clean_585_p = re.sub(r"\D", "", str(sender_phone or ""))
+        dest_585 = op_loc.get("dest_paiement") or ("WAVE" if "WAVE" in str(src_loc).upper() else "ORANGE_MONEY")
+        update_onboarding_state(clean_585_p, "pending_motif_transfert", {
+            "tx_id": tx_saved_val_id,
+            "montant": mnt_loc,
+            "source": src_loc,
+            "dest": dest_585,
+        })
+        if lang_user == "wo":
+            return (
+                f"Transfert bu *{_fmt_fcfa(mnt_loc)} FCFA* bind nañu ko (sa xaalis total wàññikuwul).\n\n"
+                "Lu tax nga def transfert bi ? (Sa tontu dinañu ko denc ci pièce justificative bi.)"
+            )
+        return (
+            f"J'ai bien noté votre transfert interne de *{_fmt_fcfa(mnt_loc)} FCFA* ({src_display} → {LABEL_SOURCE_PAIEMENT.get(dest_585, dest_585)}).\n"
+            "Votre trésorerie totale ne baisse pas, l'argent a simplement changé de compte.\n\n"
+            "Pour quelle raison faites-vous ce transfert ? "
+            "(Votre réponse sera enregistrée dans la pièce justificative, et si cet argent sert à régler une dépense, je la noterai aussitôt.)"
+        )
+    if False:
         if lang_user == "wo":
             return (
                 f"Transfert de compte à compte bu {_fmt_fcfa(mnt_loc)} FCFA bind nañu ko.\n\n"
@@ -6497,6 +6677,67 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
     # le client ne peut RIEN faire d'autre (ni bouton, ni menu, ni bilan, ni opération, ni vocal, ni document) — il doit finir cette étape.
     if st_flow.get("etape") in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"] and st_flow.get("statut") != "COMPLET":
         return await process_onboarding_step(sender_phone, user_text, media_tuple, st_flow, contact_name)
+
+    # 0.03a RÉPONSE DU COMMERÇANT SUR DOUBLON POTENTIEL ("C'est la même" vs "C'est une autre")
+    pending_dup = st_flow.get("pending_doublon_op")
+    if pending_dup and user_text and not media_tuple:
+        if user_txt_lower in ["dup_same", "c'est la même", "cest la meme", "c'est la meme", "la même", "la meme", "même", "meme", "oui", "déjà fait", "deja fait", "annule", "annuler"]:
+            update_onboarding_state(clean_p, "pending_doublon_op", None)
+            return "Parfait, je ne crée pas de doublon ! L'opération reste enregistrée une seule fois dans votre journal."
+        if user_txt_lower in ["dup_new", "c'est une autre", "cest une autre", "une autre", "autre", "un autre", "c'est un autre", "cest un autre", "nouvelle", "nouveau", "non", "non c'est un autre", "non c'est une autre"]:
+            update_onboarding_state(clean_p, "pending_doublon_op", None)
+            op_dup = dict(pending_dup.get("op_loc") or {})
+            op_dup["allow_duplicate"] = True
+            return finaliser_operation_locale(sender_phone, pending_dup.get("user_text") or user_text, op_dup, lang_user=pending_dup.get("lang_user"))
+
+    # 0.03b RÉPONSE DU COMMERÇANT SUR LE MOTIF D'UN TRANSFERT INTERNE 585 (Wave Business -> Wave Perso)
+    pending_mt = st_flow.get("pending_motif_transfert")
+    if pending_mt and user_text and not media_tuple and not user_txt_lower.startswith("op_") and user_txt_lower not in ["menu", "bilan", "solde"]:
+        update_onboarding_state(clean_p, "pending_motif_transfert", None)
+        sp_mt = get_supabase()
+        ent_mt = get_or_create_entreprise(sp_mt, clean_p) if sp_mt else {}
+        ent_id_mt = ent_mt.get("id") if isinstance(ent_mt, dict) else None
+        tx_id_mt = pending_mt.get("tx_id")
+        if sp_mt and not tx_id_mt and ent_id_mt and pending_mt.get("ref"):
+            try:
+                r_f = sp_mt.table("transactions").select("id").eq("entreprise_id", ent_id_mt).ilike("libelle", f"%{pending_mt['ref']}%").limit(1).execute()
+                if r_f.data:
+                    tx_id_mt = r_f.data[0].get("id")
+            except Exception:
+                pass
+        # 1. Stocker la phrase exacte du gérant dans la Pièce Justificative du transfert 585
+        _sauvegarder_motif_transfert_preuve(sp_mt, tx_id_mt, user_text)
+        invalidate_dashboard_cache(entreprise_id=ent_id_mt)
+
+        # 2. Vérifier si le motif indique une vraie dépense payée avec cet argent (ex: médicament, popote, stock, loyer)
+        mt_low = user_text.lower()
+        est_simple_deplacement = any(k in mt_low for k in [
+            "garder", "réserve", "reserve", "de côté", "de cote", "économiser", "economiser",
+            "juste déplacer", "juste deplacer", "rien", "sécurité", "securite", "sur mon perso", "mettre de côté"
+        ]) and not any(k in mt_low for k in ["médicament", "medicament", "pharmacie", "popote", "stock", "marchandise", "loyer", "carburant", "payer", "acheter", "facture"])
+
+        if not est_simple_deplacement and ent_id_mt:
+            mnt_dep = parse_montant_fcfa(user_text) or int(pending_mt.get("montant") or 0)
+            dest_mt = pending_mt.get("dest") or "WAVE"
+            # Détecter si la phrase correspond à une dépense (104 santé/popote/famille ou charge pro 6xx)
+            op_suite = parse_operation_financiere_locale(f"{mnt_dep} {user_text} {dest_mt.lower().replace('_', ' ')}")
+            if op_suite and op_suite.get("compte_syscohada") and str(op_suite.get("compte_syscohada")) != "585":
+                op_suite["source_paiement"] = dest_mt
+                op_suite["source_mentionnee"] = True
+                op_suite["allow_duplicate"] = True
+                cpt_su = str(op_suite.get("compte_syscohada"))
+                if cpt_su in ["104", "108"]:
+                    op_suite["besoin_justificatif"] = False
+                res_dep = finaliser_operation_locale(sender_phone, user_text, op_suite)
+                return (
+                    f"C'est noté ! J'ai enregistré votre motif (« {user_text.strip()} ») dans la pièce justificative du transfert.\\n\\n"
+                    f"Et j'ai bien enregistré la dépense correspondante sur votre {LABEL_SOURCE_PAIEMENT.get(dest_mt, dest_mt)} :\\n{res_dep}"
+                )
+
+        return (
+            f"C'est bien noté ! Votre motif (« {user_text.strip()} ») a été enregistré dans la pièce justificative du transfert. "
+            "Votre trésorerie totale reste inchangée."
+        )
 
     # 0.03bis RÉPONSE DU COMMERÇANT SUR L'OPÉRATEUR / ESPÈCES D'UNE OPÉRATION EN ATTENTE
     pending_op = st_flow.get("pending_op_operateur")

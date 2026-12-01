@@ -601,27 +601,39 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
         }
 
     # 0.ter Virements internes de trésorerie (SYSCOHADA Compte 585)
-    # Important : Transfert neutre de compte à compte (ex: Wave vers Caisse ou Orange vers Wave)
+    # Important : Transfert neutre de compte à compte (ex: Wave Business -> Wave Perso, Wave -> Caisse)
     mots_virement_interne = [
         "virement interne", "transfert interne", "retrait wave pour caisse", "retrait wave pour la caisse",
         "wave vers caisse", "caisse vers wave", "orange vers caisse", "retrait om pour caisse",
         "alimenter la caisse", "alimenter caisse", "vers compte bancaire", "vers banque",
-        "retrait pour la caisse", "transfert de compte"
+        "retrait pour la caisse", "transfert de compte",
+        "wave business vers wave", "wave business a wave", "wave business à wave",
+        "wave business sur wave", "wave business sur mon wave", "vers mon wave", "vers wave perso",
+        "sur mon wave perso", "sur mon compte perso", "vers compte perso", "orange business vers orange",
+        "orange business à orange", "orange business a orange", "rapatriement", "merchant_sweep"
     ]
     is_virement = any(k in lower for k in mots_virement_interne) or (
-        any(k in lower for k in ["retrait", "virement", "transfert"]) and any(k in lower for k in ["pour la caisse", "pour caisse", "vers caisse", "vers wave", "vers orange", "alimenter caisse", "alimenter la caisse", "interne"])
+        any(k in lower for k in ["retrait", "virement", "transfert", "transféré", "transfere", "envoyé", "envoye", "déplacé", "deplace"])
+        and any(k in lower for k in [
+            "pour la caisse", "pour caisse", "vers caisse", "vers wave", "vers orange",
+            "sur mon wave", "sur mon om", "sur mon orange", "compte perso", "wave perso",
+            "alimenter caisse", "alimenter la caisse", "interne", "autre compte"
+        ])
     )
     if is_virement:
+        src_v = "WAVE_BUSINESS" if "wave business" in lower else ("ORANGE_BUSINESS" if ("orange business" in lower or "om business" in lower) else source)
+        dest_v = "ESPECES" if "caisse" in lower else ("ORANGE_MONEY" if ("vers orange" in lower or "sur mon om" in lower or "orange perso" in lower) else "WAVE")
         return {
             "is_transaction": True,
-            "type_flux": "VIREMENT_INTERNE",
+            "type_flux": "SORTIE",
             "montant_fcfa": montant,
-            "source_paiement": source,
-            "source_mentionnee": source_mentionnee,
+            "source_paiement": src_v,
+            "dest_paiement": dest_v,
+            "source_mentionnee": True,
             "compte_syscohada": "585",
             "est_professionnel": True,
-            "libelle_base": "Virement interne de trésorerie",
-            "libelle": f"Virement interne de trésorerie ({source})",
+            "libelle_base": f"Transfert interne ({src_v.replace('_', ' ').title()} → {dest_v.replace('_', ' ').title()})",
+            "libelle": f"Transfert interne ({src_v.replace('_', ' ').title()} → {dest_v.replace('_', ' ').title()})",
             "besoin_justificatif": False
         }
 
