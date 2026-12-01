@@ -7021,7 +7021,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
     if is_menu_req:
         msg_menu = (
             "📑 *MENU PRINCIPAL GROWTH*\n\n"
-            "Cliquez sur le bouton interactif *« Choisir une action »* ci-dessous pour sélectionner directement l'opération souhaitée (Ventes, Dépenses, Bilan PDF, Infographie, Carnet Crédits, Outils PME)."
+            "Cliquez sur *« Choisir une action »* ci-dessous pour sélectionner ce que vous voulez faire."
         )
         await send_whatsapp_message(clean_p, msg_menu, with_buttons=False)
         await asyncio.sleep(1.0)
@@ -7062,7 +7062,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
 
     # Cas 2 : Clic sur une action du menu sans entreprise enregistrée
     actions_operationnelles = [
-        "op_vente", "op_depense", "op_popote", "op_credit", "op_dette_fournisseur", "op_solde_direct", "op_journal_web", "op_bilan_pdf",
+        "op_vente", "op_depense", "op_popote", "op_carnet", "op_credit", "op_dette_fournisseur", "op_solde_direct", "op_journal_web", "op_bilan_pdf",
         "op_infographie", "op_fiscalite", "op_pret_express", "op_cloture_soir",
         "op_salaires", "op_calculateur_marge", "op_controle_caisse", "op_anti_arnaque",
         "op_scanner_recu", "op_recu_client", "op_relance", "op_archives_hd", "op_barometre", "op_stocks", "op_acomptes"
@@ -7265,6 +7265,19 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     {"id": "carnet_perm_manuel", "title": "Je modifie moi-même"},
                 ])
                 return ""
+
+    # E.1 bis) ENTRÉE UNIQUE « CARNET » DU MENU : choix Crédits clients / Dettes fournisseurs
+    if user_txt_lower in ["op_carnet", "carnet", "carnets", "mon carnet", "mes carnets"]:
+        from chat_grow.whatsapp_features import send_whatsapp_interactive_buttons as _send_btn_carnet
+        await _send_btn_carnet(
+            clean_p,
+            "Quel carnet voulez-vous ouvrir ?",
+            [
+                {"id": "op_credit", "title": "Crédits clients"},
+                {"id": "op_dette_fournisseur", "title": "Dettes fournisseurs"},
+            ],
+        )
+        return ""
 
     # E.2) CARNET CRÉDITS CLIENTS (411) & CARNET DETTES FOURNISSEURS (401) — LIVE SUPABASE + BOUTON CTA META
     is_open_carnet_fournisseur = (
@@ -7522,15 +7535,15 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         await send_whatsapp_interactive_list(clean_p, h, b, lbl, secs, ftr)
         return ""
 
-    if user_txt_lower == "op_vente":
+    if user_txt_lower in ["op_vente", "enregistrer vente"]:
         return "💵 *Enregistrement de Vente*\n\nDictez-moi une note vocale ou écrivez votre vente (ex: *« Vente 50 000 FCFA riz au comptant »* ou *« Encaissement Wave 25 000 FCFA »*).\nJe l'impute automatiquement au Compte SYSCOHADA 701."
 
-    if user_txt_lower == "op_depense":
+    if user_txt_lower in ["op_depense", "noter une dépense", "noter une depense", "noter dépense", "noter depense"]:
         return "🛒 *Enregistrement de Dépense*\n\nDictez-moi ou écrivez votre dépense, ou photographiez une facture (ex: *« Achat 35 000 FCFA huile de palme »* ou *« Facture Senelec 18 000 FCFA »*).\nJe l'impute automatiquement en classe 6."
 
-    if user_txt_lower == "op_popote":
+    if user_txt_lower in ["op_popote", "popote maison", "popote maison (104)"]:
         return (
-            "🍛 *Compartiment Popote & Dépenses Familiales (Compte SYSCOHADA 108)*\n\n"
+            "🍛 *Popote Maison & Dépenses Familiales (Compte 104)*\n\n"
             "Vous avez pris de l'argent dans la caisse pour le marché, la maison ou une ordonnance ?\n\n"
             "👉 Écrivez simplement : *« 5 000 popote midi »* ou *« 12 000 ordonnance pharmacie »*.\n\n"
             "💡 *Avantage Décisif Growth :*\n"
@@ -7548,7 +7561,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
 
     # op_credit et op_dette_fournisseur sont désormais gérés en direct via Supabase dans le bloc E.2 ci-dessus.
 
-    if user_txt_lower in ["op_pret_express", "pret express", "capacité emprunt", "capacite emprunt"]:
+    if user_txt_lower in ["op_pret_express", "pret express", "capacité emprunt", "capacite emprunt", "capacité d'emprunt", "capacite d'emprunt", "capacite demprunt"]:
         sp_pr = get_supabase()
         ent_pr = get_or_create_entreprise(sp_pr, clean_p) if sp_pr else {}
         ent_id_pr = ent_pr.get("id")
@@ -7564,7 +7577,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "Tapez « Bilan » pour transmettre votre demande de Bilan officiel à votre cabinet comptable."
         )
 
-    if user_txt_lower in ["op_cloture_soir", "cloture", "clôture", "rituel"]:
+    if user_txt_lower in ["op_cloture_soir", "cloture", "clôture", "rituel", "clôture de caisse", "cloture de caisse", "cloture de caiisse"]:
         sp_cl = get_supabase()
         ent_cl = get_or_create_entreprise(sp_cl, clean_p) if sp_cl else {}
         ent_id_cl = ent_cl.get("id")
@@ -7798,7 +7811,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         )
         return ""
 
-    if user_txt_lower in ["op_salaires", "salaires", "paie", "livre de paie"]:
+    if user_txt_lower in ["op_salaires", "salaires", "paie", "livre de paie", "salaires & avances", "salaire avances", "salaires avances"]:
         from chat_grow.livre_paie import charger_livre_paie, calculer_recap_paie_mois
         from chat_grow.whatsapp_features import send_whatsapp_cta_url
         lp = charger_livre_paie(get_supabase(), clean_p)

@@ -111,7 +111,7 @@ def build_operators_choice_list() -> tuple:
 
 
 def build_main_operations_list(body_override: str = None) -> tuple:
-    """Construit les sections et lignes du menu interactif déroulant WhatsApp (10 actions clés)."""
+    """Construit le menu interactif WhatsApp : 7 actions (vente, dépense, popote, carnet, emprunt, clôture de caisse, salaires)."""
     header_text = "MENU PRINCIPAL GROWTH"
     body_text = body_override or (
         "Copilote comptable certifié SYSCOHADA SMT.\n\n"
@@ -122,7 +122,7 @@ def build_main_operations_list(body_override: str = None) -> tuple:
 
     sections = [
         {
-            "title": "ÉCRITURES & CAISSE",
+            "title": "MENU GROWTH",
             "rows": [
                 {
                     "id": "op_vente",
@@ -136,53 +136,28 @@ def build_main_operations_list(body_override: str = None) -> tuple:
                 },
                 {
                     "id": "op_popote",
-                    "title": "Popote Maison (104)",
-                    "description": "Sortie famille sans fausser la marge"
+                    "title": "Popote Maison",
+                    "description": "Dépense de la famille, sans fausser la marge"
                 },
                 {
-                    "id": "op_credit",
-                    "title": "Carnet Crédits Clients",
-                    "description": "Suivi clients, acomptes & clôture (411)"
+                    "id": "op_carnet",
+                    "title": "Carnet",
+                    "description": "Crédits clients et dettes fournisseurs"
                 },
                 {
-                    "id": "op_dette_fournisseur",
-                    "title": "Carnet Dettes Fournis.",
-                    "description": "Suivi fournisseurs, délais & paiements (401)"
-                }
-            ]
-        },
-        {
-            "title": "PILOTAGE & SÉCURITÉ",
-            "rows": [
-                {
-                    "id": "op_solde_direct",
-                    "title": "Consulter mon Solde",
-                    "description": "Trésorerie en direct (Wave, OM, Espèces)"
+                    "id": "op_pret_express",
+                    "title": "Capacité d'Emprunt",
+                    "description": "Combien vous pouvez emprunter"
                 },
                 {
-                    "id": "op_journal_web",
-                    "title": "Mon Journal Web",
-                    "description": "Écritures, pièces & export comptable"
+                    "id": "op_cloture_soir",
+                    "title": "Clôture de Caisse",
+                    "description": "Arrêté de caisse et solde du jour"
                 },
                 {
-                    "id": "op_infographie",
-                    "title": "Tableau de Bord HD",
-                    "description": "Synthèse financière visuelle Growth"
-                },
-                {
-                    "id": "op_bilan_pdf",
-                    "title": "Bilan & Visa Cabinet",
-                    "description": "Demande transmise au cabinet comptable"
-                }
-            ]
-        },
-        {
-            "title": "ARSENAL OUTILS PME",
-            "rows": [
-                {
-                    "id": "op_hub_tpe",
-                    "title": "Tous les Outils PME ➔",
-                    "description": "Paie, Clôture 20h, Prêt, Archives HD..."
+                    "id": "op_salaires",
+                    "title": "Salaires & Avances",
+                    "description": "Livre de paie de vos employés"
                 }
             ]
         }
