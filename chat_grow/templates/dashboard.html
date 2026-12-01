@@ -3505,10 +3505,14 @@
                     origineIcon.innerHTML = '<i class="fa-solid fa-landmark"></i>';
                     origineTitle.textContent = `Solde d\'ouverture — ${modePaiementTexte} (Bilan de départ)`;
                     origineSub.textContent = 'Solde initial de trésorerie constaté lors de la mise en place du bilan de départ.';
+                } else if (origCode === 'DECLARATION_PERSO_104') {
+                    if (origIcon) { origIcon.style.background = '#f1f5f9'; origIcon.style.color = '#334155'; origIcon.innerHTML = '<i class="fa-solid fa-user-check"></i>'; }
+                    if (origTitle) origTitle.textContent = 'Prélèvement personnel déclaré (Compte 104)';
+                    if (origSub) origSub.textContent = "Popote marché / sortie en famille validée sur simple déclaration — aucun reçu obligatoire.";
                 } else if (origCode === 'ATTENTE_PREUVE_104') {
                     if (origIcon) { origIcon.style.background = '#fffbeb'; origIcon.style.color = '#b45309'; origIcon.innerHTML = '<i class="fa-solid fa-camera"></i>'; }
                     if (origTitle) origTitle.textContent = 'Prélèvement personnel (Compte 104) — NON VALIDÉ';
-                    if (origSub) origSub.textContent = "Envoyez sur WhatsApp le ticket/ordonnance (santé), reçu (sortie), capture Wave/OM ou Bon de prélèvement signé / photo des courses (popote). Rappel auto toutes les 3h.";
+                    if (origSub) origSub.textContent = "Envoyez sur WhatsApp le ticket de pharmacie / ordonnance (santé) ou le ticket de caisse (supermarché). Rappel auto toutes les 3h.";
                 } else if (origCode === 'ATTENTE_PREUVE_ESPECES') {
                     origineIcon.className = 'w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0 text-sm';
                     origineIcon.innerHTML = '<i class="fa-solid fa-camera"></i>';

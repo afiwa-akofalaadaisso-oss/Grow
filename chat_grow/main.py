@@ -3543,6 +3543,8 @@ async def api_comptable_pmes(request: Request):
                 orig_c = "PHOTO"
             elif is_solde_init:
                 orig_c = "SOLDE_OUVERTURE"
+            elif (cpt.startswith("104") or cpt.startswith("108") or (est_pro is False)) and is_val_c:
+                orig_c = "DECLARATION_PERSO_104"
             elif src_c in ["ESPECES", "CASH", "CAISSE"]:
                 orig_c = "DECLARATION_ESPECES" if is_vente_c else "ATTENTE_PREUVE_ESPECES"
             else:
@@ -4287,6 +4289,8 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
             origine_preuve = "PHOTO"
         elif is_solde_initial:
             origine_preuve = "SOLDE_OUVERTURE"
+        elif is_perso and not is_en_attente_tx:
+            origine_preuve = "DECLARATION_PERSO_104"
         elif src_code in ["ESPECES", "CASH", "CAISSE"]:
             origine_preuve = "DECLARATION_ESPECES" if is_vente else "ATTENTE_PREUVE_ESPECES"
         else:
@@ -5202,12 +5206,23 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             or cpt_loc.startswith(("2", "3", "40", "41", "57"))
         )
 
-    # RÈGLE STRICTE COMPTE 104 (Popote, Sortie en famille, Maladie / Médicaments) :
-    # Exige OBLIGATOIREMENT une pièce justificative adaptée (ticket/ordonnance, reçu, capture Wave/OM
-    # ou Bon de prélèvement signé sur papier / photo des courses). Tant que non envoyée -> NON VALIDÉE + rappel 3h !
+    # RÈGLE TERRAIN COMPTE 104 :
+    # - Santé / Médicaments & Courses au Supermarché / Supérette -> Preuve OBLIGATOIRE (NON VALIDÉ + rappel 3h)
+    # - Popote au marché (vendeuse de tchiep sans reçu) & Sortie en famille / dépense privée -> VALIDÉ DIRECTEMENT sur simple déclaration !
     is_perso_104 = cpt_loc in ["104", "108"] or (est_pro is False)
+    sous_104_eff = op_loc.get("sous_categorie_104") or ""
+    if is_perso_104 and not sous_104_eff:
+        if any(k in u_text_low for k in ["malad", "médicament", "medicament", "ordonnance", "pharmacie", "clinique", "hopital", "hôpital", "docteur", "soins", "santé", "sante"]):
+            sous_104_eff = "SANTE_MEDICAMENTS"
+        elif any(k in u_text_low for k in ["supermarché", "supermarche", "supérette", "superette", "auchan", "carrefour", "casino", "hypermarché", "hypermarche", "citydia", "prix choc"]):
+            sous_104_eff = "POPOTE_SUPERMARCHE"
+        elif any(k in u_text_low for k in ["popote", "maison", "kër", "keur", "tchiep", "thieb", "marché", "marche", "ndogou"]):
+            sous_104_eff = "POPOTE_MAISON"
+        else:
+            sous_104_eff = "SORTIE_FAMILLE_PERSO"
+
     if is_perso_104:
-        is_exige_preuve = True
+        is_exige_preuve = sous_104_eff in ["SANTE_MEDICAMENTS", "POPOTE_SUPERMARCHE"]
     elif cpt_loc in ["585", "654"]:
         is_exige_preuve = False
 
@@ -5242,36 +5257,20 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             "type_flux": flux_loc,
         })
 
-        # Consignes justificatives précises pour le Compte 104 (Popote, Famille, Maladie / Médicaments)
+        # Consignes justificatives précises pour le Compte 104 (Santé/Médicaments & Courses Supermarché)
         if is_perso_104:
-            sous_104 = op_loc.get("sous_categorie_104") or ""
-            if not sous_104:
-                if any(k in u_text_low for k in ["malad", "médicament", "medicament", "ordonnance", "pharmacie", "clinique", "hopital", "hôpital", "docteur", "soins", "santé", "sante"]):
-                    sous_104 = "SANTE_MEDICAMENTS"
-                elif any(k in u_text_low for k in ["popote", "maison", "kër", "keur", "cuisine", "marché", "marche", "ndogou"]):
-                    sous_104 = "POPOTE_MAISON"
-                else:
-                    sous_104 = "SORTIE_FAMILLE_PERSO"
-
-            if sous_104 == "SANTE_MEDICAMENTS":
+            if sous_104_eff == "SANTE_MEDICAMENTS":
                 preuve_attendue_fr = (
-                    "• Pièce acceptée (Santé / Médicaments) : photo du ticket de pharmacie, de l'ordonnance "
+                    "• Pièce exigée (Santé / Médicaments) : photo du ticket de pharmacie, de l'ordonnance "
                     "ou du reçu de consultation / clinique (ou capture Wave/OM si payé par mobile)."
                 )
                 preuve_attendue_wo = "Yónneel foto ticket pharmacie bi, ordonnance bi walla reçu hôpital bi (walla capture Wave/OM)."
-            elif sous_104 == "POPOTE_MAISON":
-                preuve_attendue_fr = (
-                    "• Pièce acceptée (Popote / Marché) : photo du ticket/reçu si disponible, OU (si marché sans ticket) "
-                    "photo d'un petit Bon de prélèvement écrit et signé sur papier (« Bon pour popote — montant — date — signature ») "
-                    "ou photo des courses effectuées."
-                )
-                preuve_attendue_wo = "Yónneel foto ticket bi, walla bu amul ticket ci marché bi, bindal benn « Bon pour popote » (montant + date + signature) ci papier nga foto ko walla foto li nga jënd."
             else:
                 preuve_attendue_fr = (
-                    "• Pièce acceptée (Sortie en famille / Privé) : photo du reçu/ticket, capture du transfert Wave/OM, "
-                    "ou photo d'un Bon de prélèvement personnel daté et signé sur papier."
+                    "• Pièce exigée (Courses Supermarché / Supérette) : photo du ticket de caisse du supermarché / supérette "
+                    "(ou capture Wave/OM si payé par mobile)."
                 )
-                preuve_attendue_wo = "Yónneel foto reçu/ticket bi, capture Wave/OM bi, walla benn « Bon de prélèvement » bu signé ci papier."
+                preuve_attendue_wo = "Yónneel foto ticket de caisse supermarché bi (walla capture Wave/OM)."
 
             if lang_user == "wo":
                 return (
@@ -5508,7 +5507,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             op_saved["source_mentionnee"] = True
             cpt_s = str(op_saved.get("compte_syscohada") or "")
             flux_s = str(op_saved.get("type_flux") or "SORTIE").upper()
-            op_saved["besoin_justificatif"] = (cpt_s in ["104", "108"]) or (src_choisie == "ESPECES" and flux_s != "ENTREE" and not cpt_s.startswith("7") and cpt_s not in ["585", "654"])
+            op_saved["besoin_justificatif"] = (op_saved.get("sous_categorie_104") in ["SANTE_MEDICAMENTS", "POPOTE_SUPERMARCHE"]) if cpt_s in ["104", "108"] else (src_choisie == "ESPECES" and flux_s != "ENTREE" and not cpt_s.startswith("7") and cpt_s not in ["585", "654"])
             return finaliser_operation_locale(sender_phone, orig_txt, op_saved, orig_lang)
 
         if any(k in user_txt_lower for k in ["annuler", "annule", "laisse tomber", "laisser tomber"]):
@@ -10707,10 +10706,16 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
             flux_tx = tx_data.get("type_flux", "ENTREE")
             est_pro = False if cpt in ["104", "108"] else tx_data.get("est_professionnel", True)
 
-            # Règle stricte Compte 104/108 (Popote, Famille, Maladie/Médicaments) :
-            # TOUJOURS EN_ATTENTE_PREUVE tant que la pièce justificative n'est pas reçue (rappel toutes les 3h) !
+            # Règle terrain Compte 104/108 :
+            # - Santé / Médicaments & Supermarché / Supérette -> EN_ATTENTE_PREUVE (rappel 3h)
+            # - Popote marché (tchiep) & Sortie en famille / dépense privée -> VALIDE_PME sur simple déclaration !
             if cpt in ["104", "108"] or est_pro is False:
-                statut_init = "EN_ATTENTE_PREUVE"
+                _u_104 = (user_text or "").lower()
+                _exige_104 = any(k in _u_104 for k in [
+                    "malad", "médicament", "medicament", "ordonnance", "pharmacie", "clinique", "hopital", "hôpital", "docteur", "soins",
+                    "supermarché", "supermarche", "supérette", "superette", "auchan", "carrefour", "casino", "hypermarché", "hypermarche"
+                ])
+                statut_init = "EN_ATTENTE_PREUVE" if _exige_104 else "VALIDE_PME"
             elif cpt in ["585", "654"]:
                 statut_init = "VALIDE_PME"
             elif src in ["WAVE", "ORANGE_MONEY", "BANQUE"] and not cpt.startswith("471"):
@@ -11631,10 +11636,8 @@ async def relance_preuves_manquantes_3h():
             if cpt_p.startswith("104") or cpt_p.startswith("108") or premiere.get("est_professionnel") is False:
                 if any(k in lib_low for k in ["santé", "sante", "médicament", "medicament", "ordonnance", "pharmacie", "malad"]):
                     detail_preuve = "photo du ticket de pharmacie, de l'ordonnance ou du reçu clinique (ou capture Wave/OM)"
-                elif any(k in lib_low for k in ["popote", "maison", "marché", "marche"]):
-                    detail_preuve = "photo du ticket/reçu, ou (si marché sans ticket) photo d'un Bon de prélèvement écrit et signé sur papier ou photo des courses"
                 else:
-                    detail_preuve = "photo du reçu/ticket, capture Wave/OM ou Bon de prélèvement daté et signé sur papier"
+                    detail_preuve = "photo du ticket de caisse du supermarché / supérette (ou capture Wave/OM)"
             else:
                 detail_preuve = "photo du reçu, de la facture, du ticket ou de la marchandise/matériel acheté"
 

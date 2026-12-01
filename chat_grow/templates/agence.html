@@ -6755,11 +6755,16 @@
                     origIcon.innerHTML = '<i class="fa-solid fa-landmark"></i>';
                     origTitle.textContent = `Solde d\'ouverture — ${modeTxt} (Bilan de départ)`;
                     origSub.textContent = 'Solde initial de trésorerie constaté lors de la mise en place du bilan de départ.';
+                } else if (origCode === 'DECLARATION_PERSO_104') {
+                    origIcon.style.background = '#f1f5f9'; origIcon.style.color = '#334155';
+                    origIcon.innerHTML = '<i class="fa-solid fa-user-check"></i>';
+                    origTitle.textContent = 'Prélèvement personnel déclaré (Compte 104)';
+                    origSub.textContent = "Popote marché / sortie en famille validée sur déclaration — aucun reçu obligatoire (exclu des charges pro).";
                 } else if (origCode === 'ATTENTE_PREUVE_104') {
                     origIcon.style.background = '#fffbeb'; origIcon.style.color = '#b45309';
                     origIcon.innerHTML = '<i class="fa-solid fa-camera"></i>';
                     origTitle.textContent = 'Prélèvement personnel (Compte 104) — NON VALIDÉ';
-                    origSub.textContent = "En attente de justificatif WhatsApp (ticket pharmacie/ordonnance, reçu sortie, capture Wave/OM ou Bon de prélèvement signé / photo des courses). Rappel auto toutes les 3h.";
+                    origSub.textContent = "En attente de photo justificative (ticket pharmacie/ordonnance ou ticket de caisse supermarché). Rappel auto toutes les 3h.";
                 } else if (origCode === 'ATTENTE_PREUVE_ESPECES') {
                     origIcon.style.background = '#fffbeb'; origIcon.style.color = '#b45309';
                     origIcon.innerHTML = '<i class="fa-solid fa-camera"></i>';
@@ -7223,9 +7228,12 @@
                 } else if (it.isOuverture) {
                     origTitle.textContent = `Solde d'ouverture — ${it.mode} (Bilan de départ)`;
                     origSub.textContent = 'Solde initial de trésorerie constaté lors de la mise en place du bilan de départ.';
+                } else if (it.origine === 'DECLARATION_PERSO_104') {
+                    origTitle.textContent = 'Prélèvement personnel déclaré (Compte 104)';
+                    origSub.textContent = "Popote marché / sortie en famille validée sur simple déclaration — aucun reçu obligatoire.";
                 } else if (it.origine === 'ATTENTE_PREUVE_104') {
                     origTitle.textContent = 'Prélèvement personnel (Compte 104) — NON VALIDÉ';
-                    origSub.textContent = "En attente de justificatif (ticket pharmacie/ordonnance, reçu sortie, capture Wave/OM ou Bon de prélèvement signé / photo des courses). Rappel auto toutes les 3h.";
+                    origSub.textContent = "En attente de photo justificative (ticket pharmacie/ordonnance ou ticket supermarché). Rappel auto toutes les 3h.";
                 } else if (it.origine === 'ATTENTE_PREUVE_ESPECES') {
                     origTitle.textContent = 'Dépense en espèces — En attente de justificatif';
                     origSub.textContent = "En attente de transmission de la photo du reçu ou de la facture par l'entreprise.";

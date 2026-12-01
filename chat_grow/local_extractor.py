@@ -531,19 +531,25 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
     source = source_detectee or "ESPECES"
 
     # 0.bis Prélèvements personnels de l'exploitant / Popote / Famille / Santé-Médicaments (SYSCOHADA Compte 104)
-    # RÈGLE STRICTE GROWTH : Toute sortie personnelle (popote, sortie en famille, maladie/médicaments)
-    # exige une pièce justificative adaptée (ticket/ordonnance, capture Wave/OM ou Bon de prélèvement signé / photo des courses)
-    # et reste NON VALIDÉE (EN_ATTENTE_PREUVE + rappel toutes les 3h) tant que la photo n'est pas envoyée !
+    # RÈGLE TERRAIN SÉNÉGAL :
+    # - Maladie / Médicaments / Pharmacie / Clinique -> Preuve OBLIGATOIRE (NON VALIDÉ + rappel 3h)
+    # - Popote / Courses au Supermarché / Supérette (Auchan, Casino, Carrefour, etc.) -> Ticket OBLIGATOIRE (NON VALIDÉ + rappel 3h)
+    # - Popote marché / vendeuse de tchiep / maison (sans supermarché) & Sortie en famille / dépense privée -> VALIDÉ DIRECTEMENT sur simple déclaration !
     mots_sante_perso = [
         "maladie", "malade", "médicament", "medicament", "médicaments", "medicaments",
         "ordonnance", "pharmacie", "pharmacie maison", "clinique", "hôpital", "hopital",
         "docteur", "médecin", "medecin", "consultation", "soins", "santé", "sante",
         "frais médicaux", "frais medicaux", "analyse médicale", "analyse medicale"
     ]
+    mots_supermarche = [
+        "supermarché", "supermarche", "supérette", "superette", "hypermarché", "hypermarche",
+        "auchan", "carrefour", "casino", "citydia", "prix choc", "exclusive", "brioche dorée", "brioche doree"
+    ]
     mots_popote_maison = [
         "popote", "argent popote", "dépense maison", "depense maison", "pour la maison",
         "frais maison", "kër", "keur", "khalsou kër", "xalissu kër", "ndogou",
-        "repas famille", "marché maison", "marche maison", "cuisine maison", "courses maison"
+        "repas famille", "marché maison", "marche maison", "cuisine maison", "courses maison",
+        "tchiep", "thieb", "thiéboudienne", "thieboudienne", "ceebu", "repas", "déjeuner", "dejeuner", "dîner", "diner"
     ]
     mots_famille_perso = [
         "sortie en famille", "sortie famille", "en famille", "famille",
@@ -553,19 +559,27 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
         "loisir", "loisirs", "restaurant famille", "resto famille"
     ]
     is_sante_104 = any(k in lower for k in mots_sante_perso)
+    is_superm_104 = any(k in lower for k in mots_supermarche)
     is_popote_104 = any(k in lower for k in mots_popote_maison)
     is_famille_104 = any(k in lower for k in mots_famille_perso)
 
-    if (is_sante_104 or is_popote_104 or is_famille_104) and not any(k in lower for k in ["loyer", "bail"]):
+    if (is_sante_104 or is_popote_104 or is_famille_104 or is_superm_104) and not any(k in lower for k in ["loyer", "bail"]):
         if is_sante_104:
             sous_cat_104 = "SANTE_MEDICAMENTS"
             lib_base_104 = "Prélèvement perso — Santé / Médicaments"
+            besoin_justif_104 = True
+        elif is_superm_104:
+            sous_cat_104 = "POPOTE_SUPERMARCHE"
+            lib_base_104 = "Prélèvement perso — Courses Supermarché"
+            besoin_justif_104 = True
         elif is_popote_104:
             sous_cat_104 = "POPOTE_MAISON"
             lib_base_104 = "Prélèvement perso — Popote / Maison"
+            besoin_justif_104 = False
         else:
             sous_cat_104 = "SORTIE_FAMILLE_PERSO"
             lib_base_104 = "Prélèvement perso — Sortie en famille / Privé"
+            besoin_justif_104 = False
         return {
             "is_transaction": True,
             "type_flux": "SORTIE",
@@ -577,7 +591,7 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
             "sous_categorie_104": sous_cat_104,
             "libelle_base": lib_base_104,
             "libelle": f"{lib_base_104} ({source})",
-            "besoin_justificatif": True
+            "besoin_justificatif": besoin_justif_104
         }
 
     # 0.ter Virements internes de trésorerie (SYSCOHADA Compte 585)

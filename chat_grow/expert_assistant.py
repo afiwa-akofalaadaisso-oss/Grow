@@ -114,7 +114,7 @@ KNOWLEDGE_BASE = [
             "Comment Growth gère cela automatiquement ?\n"
             "1. Lorsque vous prenez de l'argent dans la caisse pour votre famille (ex: « 5 000 popote »), la caisse est débitée fidèlement pour refléter votre solde réel.\n"
             "2. En revanche, ce montant n'est PAS comptabilisé dans vos charges d'exploitation : votre résultat net et votre marge commerciale restent propres et crédibles pour les banques.\n"
-            "3. Pièce justificative OBLIGATOIRE (Art. 24 SYSCOHADA) : envoyez le ticket de pharmacie/ordonnance (maladie), le reçu/ticket (sortie en famille), ou un Bon de prélèvement manuscrit daté et signé / photo des courses (popote marché). Tant que la photo n'est pas envoyée, l'opération reste NON VALIDÉE avec un rappel automatique toutes les 3 heures."
+            "3. Règle justificatif terrain : pour les médicaments / pharmacie / clinique et les courses au supermarché / supérette, la photo du ticket ou de l'ordonnance est OBLIGATOIRE (NON VALIDÉ + rappel toutes les 3h). Pour la popote au marché (vendeuse de tchiep sans reçu) et les sorties en famille, une simple déclaration suffit — aucun reçu obligatoire !"
         )
     },
     {
