@@ -4735,9 +4735,10 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
     ent_id = ent.get("id")
 
     if is_exige_preuve:
+        tx_saved_id = None
         if ent_id:
             try:
-                save_transaction_resilient({
+                tx_saved = save_transaction_resilient({
                     "entreprise_id": ent_id,
                     "libelle": lib_final,
                     "compte_syscohada": cpt_loc,
@@ -4747,9 +4748,18 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
                     "source_paiement": src_loc,
                     "statut_validation": "EN_ATTENTE_PREUVE"
                 })
+                tx_saved_id = (tx_saved or {}).get("id")
                 invalidate_dashboard_cache(entreprise_id=ent_id)
             except Exception as e_tx:
                 print(f"Info enregistrement transaction en attente de preuve : {e_tx}")
+        update_onboarding_state(sender_phone, "pending_preuve_tx", {
+            "tx_id": tx_saved_id,
+            "libelle": lib_final,
+            "montant_fcfa": mnt_loc,
+            "compte_syscohada": cpt_loc,
+            "source_paiement": src_loc,
+            "type_flux": flux_loc,
+        })
 
         if lang_user == "wo":
             return (
@@ -9017,6 +9027,108 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
             "Toutes ces écritures sont désormais scellées dans votre tableau de bord officiel Growth !"
         )
 
+    # Vérifier s'il existe une opération récemment déclarée en attente de preuve (ex: photo de fauteuil, reçu espèces, stock)
+    st_media = get_onboarding_state(sender_phone) or {}
+    pending_preuve = st_media.get("pending_preuve_tx") if isinstance(st_media.get("pending_preuve_tx"), dict) else None
+    pending_db_row = None
+    if sp and entreprise_id:
+        try:
+            res_pend = (
+                sp.table("transactions")
+                .select("*")
+                .eq("entreprise_id", entreprise_id)
+                .in_("statut_validation", ["EN_ATTENTE_JUSTIFICATIF", "EN_ATTENTE_PREUVE"])
+                .order("created_at", desc=True)
+                .limit(1)
+                .execute()
+            )
+            if res_pend and res_pend.data:
+                pending_db_row = res_pend.data[0]
+        except Exception as e_p:
+            print(f"Info recherche tx en attente preuve : {e_p}")
+
+    # Priorité absolue : si une opération attend justement cette photo justificative (ex: photo d'un fauteuil à 130.000 FCFA,
+    # photo de stock ou reçu sans montant OCR), on la valide IMMÉDIATEMENT sans redemander le montant ni la nature !
+    montant_ocr = int(round(float(extracted_data.get("montant_fcfa") or 0)))
+    if montant_ocr <= 0 and (pending_preuve or pending_db_row):
+        src_p = pending_preuve or pending_db_row
+        p_tx_id = (pending_preuve or {}).get("tx_id") or (pending_db_row or {}).get("id")
+        p_mnt = int(round(float(src_p.get("montant_fcfa") or 0)))
+        p_lib = src_p.get("libelle") or "Opération justifiée"
+        p_cpt = str(src_p.get("compte_syscohada") or "601")
+        p_src_pay = str(src_p.get("source_paiement") or "ESPECES").upper()
+        p_flux = str(src_p.get("type_flux") or "SORTIE").upper()
+
+        if p_mnt > 0:
+            if p_tx_id and sp:
+                try:
+                    sp.table("transactions").update({
+                        "statut_validation": "VALIDE_PME",
+                        "justificatif_url": url_stockage
+                    }).eq("id", p_tx_id).execute()
+                except Exception as e_up:
+                    try:
+                        sp.table("transactions").update({"statut_validation": "VALIDE_PME"}).eq("id", p_tx_id).execute()
+                    except Exception:
+                        print(f"Info maj tx en attente : {e_up}")
+            elif entreprise_id:
+                try:
+                    tx_new = save_transaction_resilient({
+                        "entreprise_id": entreprise_id,
+                        "libelle": p_lib,
+                        "compte_syscohada": p_cpt,
+                        "type_flux": p_flux,
+                        "est_professionnel": p_cpt not in ["104", "108"],
+                        "montant_fcfa": p_mnt,
+                        "source_paiement": p_src_pay,
+                        "statut_validation": "VALIDE_PME",
+                        "justificatif_url": url_stockage,
+                    })
+                    p_tx_id = (tx_new or {}).get("id")
+                except Exception as e_ins:
+                    print(f"Info insertion tx pending validee : {e_ins}")
+
+            if p_cpt.startswith("2"):
+                try:
+                    synchroniser_bilan_structurel_depart(sender_phone, "MATERIEL", p_mnt, p_lib)
+                except Exception:
+                    pass
+            elif p_cpt == "601":
+                try:
+                    ajuster_stock_dynamique(entreprise_id, sender_phone, delta_fcfa=p_mnt)
+                except Exception:
+                    pass
+
+            if sp and entreprise_id:
+                try:
+                    sp.table("preuves_numeriques").insert({
+                        "entreprise_id": entreprise_id,
+                        "transaction_id": p_tx_id,
+                        "type_preuve": type_preuve,
+                        "url_stockage_s3": url_stockage,
+                        "hash_sha256": sha256_hash,
+                        "texte_extrait_ia": ocr_texte or f"Preuve visuelle pour {p_lib}"
+                    }).execute()
+                except Exception as e_pr:
+                    print(f"Erreur insertion preuve rattachee : {e_pr}")
+
+            update_onboarding_state(sender_phone, "pending_preuve_tx", None)
+            if entreprise_id:
+                invalidate_dashboard_cache(entreprise_id=entreprise_id)
+
+            short_hash = sha256_hash[:10]
+            src_disp = LABEL_SOURCE_PAIEMENT.get(p_src_pay, p_src_pay)
+            return (
+                "Justificatif vérifié, rattaché et archivé avec succès !\n\n"
+                "RÉSUMÉ DE L'ENREGISTREMENT VALIDÉ :\n"
+                f"• Nature : {p_lib}\n"
+                f"• Montant : {_fmt_fcfa(p_mnt)} FCFA\n"
+                f"• Mode de paiement : {src_disp}\n"
+                f"• Compte SYSCOHADA : {p_cpt}\n"
+                f"• Preuve probatoire : Certifiée conforme (SHA-256 : {short_hash}...)\n\n"
+                "Statut : L'opération est désormais officiellement validée et enregistrée dans votre comptabilité."
+            )
+
     # Si l'image est une photo de matériel professionnel / équipement (ex: ordinateurs, machines à coudre)
     if extracted_data.get("is_materiel_ou_equipement") and sp and entreprise_id:
         mat_desc = extracted_data.get("description_materiel") or "Équipement professionnel"
@@ -9029,7 +9141,7 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
             update_onboarding_state(sender_phone, "immobilisations_fcfa", mat_val)
             val_txt = f"\n• Valeur estimée inscrite à l'actif : *{_fmt_fcfa(mat_val)} FCFA* (Compte 241/244)"
         else:
-            val_txt = "\n\n💡 Pour l'inscrire avec exactitude à l'actif de votre bilan, dites-moi simplement sa valeur estimée en FCFA (ex: « 400 000 FCFA »)."
+            val_txt = "\n\n💡 Pour l'inscrire avec exactitude à l'actif de votre bilan, dites-moi simplement sa valeur estimée en FCFA (ex: « 400.000 FCFA »)."
 
         return (
             f"🛠️ Matériel professionnel reconnu avec succès sur votre photo !\n\n"
@@ -9048,7 +9160,7 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
             update_onboarding_state(sender_phone, "valeur_stock_fcfa", stk_val)
             val_txt = f"\n• Valeur inscrite aux stocks : *{_fmt_fcfa(stk_val)} FCFA* (Compte 311/321)"
         else:
-            val_txt = "\n\n💡 Pour sceller la valeur de ce stock au bilan, dites-moi à combien vous estimez ces marchandises (ex: « 300 000 FCFA »)."
+            val_txt = "\n\n💡 Pour sceller la valeur de ce stock au bilan, dites-moi à combien vous estimez ces marchandises (ex: « 300.000 FCFA »)."
 
         return (
             f"📦 Stock de marchandises reconnu avec succès !\n\n"
@@ -9058,7 +9170,7 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
         )
 
     tx_id = None
-    if sp and entreprise_id and extracted_data.get("is_transaction") and extracted_data.get("montant_fcfa", 0) > 0:
+    if sp and entreprise_id and extracted_data.get("is_transaction") and montant_ocr > 0:
         try:
             tx = sp.table("transactions").insert({
                 "entreprise_id": entreprise_id,
@@ -9066,23 +9178,15 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
                 "compte_syscohada": str(extracted_data.get("compte_syscohada", "601")),
                 "type_flux": extracted_data.get("type_flux", "SORTIE"),
                 "est_professionnel": True,
-                "montant_fcfa": int(extracted_data.get("montant_fcfa")),
+                "montant_fcfa": montant_ocr,
                 "source_paiement": extracted_data.get("source_paiement", "ESPECES"),
                 "statut_validation": "VALIDE_PME"
             }).execute()
             if tx.data:
                 tx_id = tx.data[0]["id"]
+                invalidate_dashboard_cache(entreprise_id=entreprise_id)
         except Exception as e:
             print(f"Erreur insertion transaction : {e}")
-
-    if not tx_id and sp and entreprise_id:
-        try:
-            pending = sp.table("transactions").select("id").eq("entreprise_id", entreprise_id).eq("statut_validation", "EN_ATTENTE_JUSTIFICATIF").order("created_at", desc=True).limit(1).execute()
-            if pending.data:
-                tx_id = pending.data[0]["id"]
-                sp.table("transactions").update({"statut_validation": "VALIDE_PME"}).eq("id", tx_id).execute()
-        except Exception as e:
-            print(f"Info liaison preuve : {e}")
 
     if sp and entreprise_id:
         try:
@@ -9097,11 +9201,12 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
         except Exception as e:
             print(f"Erreur insertion preuve : {e}")
 
-    montant = extracted_data.get("montant_fcfa", 0)
+    montant = montant_ocr
     libelle = extracted_data.get("libelle", "Pièce justificative")
     short_hash = sha256_hash[:10]
 
     if montant > 0:
+        update_onboarding_state(sender_phone, "pending_preuve_tx", None)
         return (
             "Justificatif verifie et archive avec succes.\n\n"
             f"RESUME DE L'ENREGISTREMENT :\n"
@@ -9115,7 +9220,7 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
         return (
             "Justificatif recu et securise dans votre coffre-fort numerique.\n\n"
             f"• Empreinte probatoire : SHA-256 ({short_hash}...)\n\n"
-            "Pour finaliser l'enregistrement, precisez-moi simplement le montant et la nature de cette depense (ex: « 15 000 carburant »)."
+            "Pour finaliser l'enregistrement, precisez-moi simplement le montant et la nature de cette depense (ex: « 15.000 carburant »)."
         )
 
 
@@ -9573,14 +9678,27 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                 "reference_externe": ref_ext,
                 "statut_validation": statut_init
             }
+            inserted_tx_id = None
             try:
                 inserted = sp.table("transactions").insert(tx_record).execute()
-                print(f"Transaction insérée : ID {inserted.data[0]['id']} ({statut_init})")
+                inserted_tx_id = inserted.data[0]["id"] if (inserted and inserted.data) else None
+                print(f"Transaction insérée : ID {inserted_tx_id} ({statut_init})")
             except Exception as e:
                 # Si colonne reference_externe n'existe pas en base, insertion sans cette clé
                 tx_record.pop("reference_externe", None)
                 inserted = sp.table("transactions").insert(tx_record).execute()
-                print(f"Transaction insérée (fallback) : ID {inserted.data[0]['id']} ({statut_init})")
+                inserted_tx_id = inserted.data[0]["id"] if (inserted and inserted.data) else None
+                print(f"Transaction insérée (fallback) : ID {inserted_tx_id} ({statut_init})")
+
+            if statut_init in ["EN_ATTENTE_JUSTIFICATIF", "EN_ATTENTE_PREUVE"]:
+                update_onboarding_state(sender_phone, "pending_preuve_tx", {
+                    "tx_id": inserted_tx_id,
+                    "libelle": tx_record.get("libelle"),
+                    "montant_fcfa": mnt_tx,
+                    "compte_syscohada": cpt,
+                    "source_paiement": src,
+                    "type_flux": flux_tx,
+                })
 
         # 4. Enregistrement d'un état structurel (Stock, Immobilisation)
         struct_data = parsed.get("structurel") or {}
@@ -9680,6 +9798,36 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                 print(f"Info consultation dettes : {e}")
 
         reponse_finale = parsed.get("reponse_whatsapp", "Message bien reçu par Growth !")
+        rep_low_ai = (reponse_finale or "").lower()
+        if any(k in rep_low_ai for k in ["envoyer la photo", "photo de votre justificatif", "photo du justificatif", "photo du reçu", "photo du recu", "une fois la photo reçue", "une fois la photo recu", "pièce justificative", "piece justificative"]):
+            st_cur_ai = get_onboarding_state(sender_phone) or {}
+            if not st_cur_ai.get("pending_preuve_tx"):
+                mnt_ai_p = int(round(float((tx_data.get("montant_fcfa") or 0) or (struct_data.get("montant_fcfa") or 0))))
+                if mnt_ai_p <= 0:
+                    m_fcfa = re.search(r"(\d[\d\s\.,]{1,12})\s*(?:fcfa|f\s*cfa|cfa)", rep_low_ai)
+                    if m_fcfa:
+                        mnt_ai_p = parse_montant_fcfa(m_fcfa.group(1))
+                if mnt_ai_p > 0:
+                    cpt_ai_p = str(tx_data.get("compte_syscohada") or "")
+                    if not cpt_ai_p:
+                        m_cpt = re.search(r"compte\s+(?:syscohada\s+)?(\d{3})", rep_low_ai)
+                        cpt_ai_p = m_cpt.group(1) if m_cpt else ("244" if struct_data.get("categorie") == "IMMOBILISATION" else "601")
+                    src_ai_p = (tx_data.get("source_paiement") or "").upper()
+                    if not src_ai_p:
+                        src_det_p, ok_det_p = detecter_source_paiement_explicite(reponse_finale + " " + (user_text or ""))
+                        src_ai_p = src_det_p if ok_det_p else "ESPECES"
+                    lib_ai_p = tx_data.get("libelle") or ""
+                    if not lib_ai_p:
+                        m_note = re.search(r"not[ée]\s*:\s*([^\n,.]+)", reponse_finale, re.IGNORECASE)
+                        lib_ai_p = m_note.group(1).strip() if m_note else "Opération en attente de justificatif"
+                    update_onboarding_state(sender_phone, "pending_preuve_tx", {
+                        "tx_id": None,
+                        "libelle": lib_ai_p,
+                        "montant_fcfa": mnt_ai_p,
+                        "compte_syscohada": cpt_ai_p,
+                        "source_paiement": src_ai_p,
+                        "type_flux": str(tx_data.get("type_flux") or "SORTIE").upper(),
+                    })
 
         # 6. Auto-évaluation continue & signalement proactif des cas à perfectionner
         try:
