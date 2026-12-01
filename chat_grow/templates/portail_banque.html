@@ -45,9 +45,20 @@
         td { padding: 13px 16px; border-bottom: 1px solid #f1f5f9; font-size: 13px; color: #0f172a; vertical-align: middle; }
         tr:hover td { background: #f8fafc; }
         .grade { display: inline-block; padding: 3px 9px; border-radius: 6px; font-weight: 800; font-size: 11.5px; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
-        .btn-audit { padding: 7px 12px; border-radius: 8px; background: #0f172a; color: #fff; border: none; font-size: 12px; font-weight: 700; cursor: pointer; }
-        .modal-bg { display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.68); backdrop-filter: blur(4px); z-index: 99999; align-items: center; justify-content: center; padding: 16px; }
-        .modal-card { width: 100%; max-width: 720px; max-height: 88vh; overflow-y: auto; background: #ffffff; border-radius: 18px; box-shadow: 0 24px 60px rgba(0,0,0,0.35); }
+        .pill-ok { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #dcfce7; color: #166534; }
+        .pill-lock { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #f1f5f9; color: #475569; }
+        .btn-audit { padding: 7px 13px; border-radius: 8px; background: #0f172a; color: #fff; border: none; font-size: 12px; font-weight: 700; cursor: pointer; }
+        .btn-audit:disabled { opacity: 0.45; cursor: not-allowed; }
+        .btn-sec { padding: 6px 10px; border-radius: 8px; background: #fff; color: #334155; border: 1px solid #cbd5e1; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+        .modal-bg { display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.7); backdrop-filter: blur(4px); z-index: 99999; align-items: center; justify-content: center; padding: 16px; }
+        .modal-card { width: 100%; max-width: 820px; max-height: 90vh; overflow-y: auto; background: #ffffff; border-radius: 18px; box-shadow: 0 24px 60px rgba(0,0,0,0.38); }
+        .sec-box { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; }
+        .sec-title { font-size: 11px; font-weight: 800; color: #334155; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; }
+        .chan-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+        .chan-cell { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 9px; padding: 8px 10px; }
+        .chan-cell span { display: block; font-size: 10px; color: #64748b; font-weight: 700; }
+        .chan-cell strong { display: block; font-size: 12.5px; font-family: monospace; color: #0f172a; margin-top: 3px; }
+        @media (max-width: 760px) { .chan-grid { grid-template-columns: repeat(2, 1fr); } }
     </style>
 </head>
 <body>
@@ -59,7 +70,7 @@
             <img src="/static/grow_icon_squircle.png?v=3" alt="Growth" style="width: 32px; height: 32px; border-radius: 9px;">
             <div>
                 <div style="font-size: 15px; font-weight: 800; color: #0f172a;">Growth &bull; Portail Banque &amp; Analyste Crédit</div>
-                <div style="font-size: 11px; color: #64748b; font-weight: 600;">Normes Prudentielles BCEAO / UEMOA • Ratio 33% &amp; Sondage Pièces SHA-256</div>
+                <div style="font-size: 11px; color: #64748b; font-weight: 600;">Trésorerie 3–12m &bull; Bilan Visé &bull; CAF/BCEAO 33% &bull; Dettes 401/411 &bull; Pièces SHA-256</div>
             </div>
             <div id="portalSwitcherMenu" class="switcher-menu" onclick="event.stopPropagation()">
                 <div style="font-size: 10px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.7px; padding: 6px 10px 8px 10px;">Écosystème Portails Growth</div>
@@ -89,26 +100,26 @@
     <main class="wrap">
         <div class="hero">
             <div style="font-size:11px;font-weight:800;color:#93c5fd;text-transform:uppercase;letter-spacing:0.7px;margin-bottom:6px;">ESPACE ANALYSTE CRÉDIT — BANQUES &amp; INSTITUTIONS DE MICROFINANCE (SFD)</div>
-            <h1 style="margin:0 0 6px 0;font-size:24px;font-weight:800;">Instruction &amp; Évaluation Prudentielle des Dossiers PME</h1>
-            <p style="margin:0;font-size:13px;color:#dbeafe;max-width:740px;">Consultez les flux réels certifiés (Wave, Orange Money, Espèces), la Capacité d'Autofinancement (CAF), la mensualité maximale BCEAO (33%), les engagements fournisseurs ouverts et le sondage sur les pièces justificatives originales scellées SHA-256.</p>
+            <h1 style="margin:0 0 6px 0;font-size:24px;font-weight:800;">Instruction Complète &amp; Audit Prudentiel des Dossiers PME</h1>
+            <p style="margin:0;font-size:13px;color:#dbeafe;max-width:780px;">Trésorerie réelle par canal (Wave, Max it, Cash) &amp; historique mensuel 3–12 mois, Bilan officiel SYSCOHADA visé téléchargeable, CAF &amp; ratio prudentiel BCEAO 33%, Carnet Dettes/Créances (401/411), sondage direct sur les grosses pièces justificatives SHA-256 et identité légale NINEA/RCCM.</p>
         </div>
 
         <div class="notice">
             <i class="fa-solid fa-shield-halved" style="color:#1d4ed8;"></i>
-            <strong>Confidentialité &amp; Consentement :</strong> L'accès bancaire est strictement en lecture seule et conditionné au consentement de la PME. Les capacités d'emprunt affichées sont des estimations prudentielles à taux indicatif <strong>12% / an</strong> (actualisation annuités constantes).
+            <strong>Accès strictement sur consentement PME :</strong> Un dossier révoqué par la PME est immédiatement verrouillé. Les capacités d'emprunt utilisent la formule bancaire d'actualisation à annuités constantes (taux indicatif <strong>12% / an</strong>, ratio max <strong>33% de la CAF</strong>).
         </div>
 
         <div class="table-card">
             <table>
                 <thead>
                     <tr>
-                        <th>Entreprise &amp; NINEA</th>
+                        <th>Entreprise • NINEA / RCCM</th>
+                        <th>Autorisation PME</th>
                         <th style="text-align:right;">CAF / mois</th>
-                        <th style="text-align:right;">Mensualité (33%)</th>
                         <th style="text-align:right;">Capacité 12m / 24m</th>
-                        <th style="text-align:right;">Dettes 401</th>
-                        <th>Score / Grade</th>
-                        <th style="text-align:center;">Audit</th>
+                        <th style="text-align:right;">Dettes 401 / Créances 411</th>
+                        <th>Score</th>
+                        <th style="text-align:center;">Dossier</th>
                     </tr>
                 </thead>
                 <tbody id="banqueTbody">
@@ -129,7 +140,7 @@
             </div>
             <div id="aBody" style="padding:20px;display:flex;flex-direction:column;gap:14px;"></div>
             <div style="padding:12px 20px;background:#f8fafc;border-top:1px solid #e2e8f0;text-align:right;">
-                <button type="button" onclick="closeAuditModal()" style="padding:8px 16px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;font-weight:700;cursor:pointer;">Fermer</button>
+                <button type="button" class="btn-sec" onclick="closeAuditModal()">Fermer</button>
             </div>
         </div>
     </div>
@@ -148,6 +159,15 @@
             if (m) m.style.display = 'none';
         });
 
+        async function toggleConsent(entId, nextState) {
+            await fetch('/api/partenaires/autorisation-banque', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ entreprise_id: entId, autorise: nextState })
+            });
+            await loadBanque();
+        }
+
         async function loadBanque() {
             const resp = await fetch(`/api/partenaires/cohorte?_t=${Date.now()}`, { cache: 'no-store' });
             const data = await resp.json();
@@ -161,18 +181,32 @@
                 <tr>
                     <td>
                         <div style="font-weight:800;">${esc(p.nom)}</div>
-                        <div style="font-size:11px;color:#64748b;">NINEA : ${esc(p.ninea)} &bull; Historique : ${p.nb_jours_historique} j</div>
+                        <div style="font-size:11px;color:#64748b;">NINEA : ${esc(p.ninea)} &bull; RCCM : ${esc(p.rccm)}</div>
+                    </td>
+                    <td>
+                        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                            ${p.autorisation_banque
+                                ? '<span class="pill-ok"><i class="fa-solid fa-check"></i> Autorisé</span>'
+                                : '<span class="pill-lock"><i class="fa-solid fa-lock"></i> Verrouillé</span>'}
+                            <button type="button" class="btn-sec" style="font-size:10.5px;padding:3px 7px;" onclick="toggleConsent('${esc(p.id)}', ${!p.autorisation_banque})">
+                                ${p.autorisation_banque ? 'Révoquer' : 'Autoriser'}
+                            </button>
+                        </div>
                     </td>
                     <td style="text-align:right;font-family:monospace;font-weight:800;">${fmtDot(p.caf_mensuelle)} F</td>
-                    <td style="text-align:right;font-family:monospace;font-weight:800;color:#1d4ed8;">${fmtDot(p.mensualite_max_33)} F</td>
                     <td style="text-align:right;font-family:monospace;font-size:12px;">
                         <div>12m : <strong>${fmtDot(p.capacite_12m)} F</strong></div>
                         <div style="color:#64748b;">24m : <strong>${fmtDot(p.capacite_24m)} F</strong></div>
                     </td>
-                    <td style="text-align:right;font-family:monospace;color:${p.dettes_fournisseurs>0?'#b45309':'#64748b'};font-weight:700;">${fmtDot(p.dettes_fournisseurs)} F</td>
+                    <td style="text-align:right;font-family:monospace;font-size:11.5px;">
+                        <div style="color:#b45309;">401 : <strong>${fmtDot(p.dettes_fournisseurs)} F</strong></div>
+                        <div style="color:#0f766e;">411 : <strong>${fmtDot(p.creances_clients)} F</strong></div>
+                    </td>
                     <td><span class="grade">${p.score_credit}/100 (${p.grade})</span></td>
                     <td style="text-align:center;">
-                        <button type="button" class="btn-audit" onclick="openAuditModal('${esc(p.id)}')">Auditer</button>
+                        <button type="button" class="btn-audit" ${p.autorisation_banque ? '' : 'disabled'} onclick="openAuditModal('${esc(p.id)}')">
+                            ${p.autorisation_banque ? 'Auditer' : 'Verrouillé'}
+                        </button>
                     </td>
                 </tr>
             `).join('');
@@ -180,44 +214,108 @@
 
         function openAuditModal(id) {
             const p = DOSSIERS.find(x => String(x.id) === String(id));
-            if (!p) return;
-            document.getElementById('aTitle').textContent = `Audit Crédit — ${p.nom}`;
-            document.getElementById('aSub').textContent = `NINEA : ${p.ninea} • Historique observé : ${p.nb_jours_historique} jour(s) • Score ${p.score_credit}/100 (${p.grade})`;
+            if (!p || !p.autorisation_banque) return;
+            document.getElementById('aTitle').textContent = `Audit Crédit Complet — ${p.nom}`;
+            document.getElementById('aSub').textContent = `NINEA : ${p.ninea} • RCCM : ${p.rccm} • Historique : ${p.nb_jours_historique} jour(s) • Grade ${p.grade}`;
+
+            const c = p.tresorerie_canaux || {};
+            const bv = p.bilan_visa || {};
+            const visaLbl = bv.statut === 'APPROUVE'
+                ? `<span class="pill-ok"><i class="fa-solid fa-stamp"></i> Visé (${esc(bv.visa_reference)}) — ${esc(bv.signataire)}</span>`
+                : (bv.statut === 'EN_ATTENTE'
+                    ? `<span style="background:#fef3c7;color:#92400e;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;">Visa en cours d'examen (${esc(bv.signataire)})</span>`
+                    : `<span class="pill-lock">Bilan provisoire non encore visé</span>`);
+
+            const monthlyHtml = (p.flux_mensuels && p.flux_mensuels.length > 0)
+                ? `<table style="font-size:12px;">
+                    <thead><tr><th>Mois</th><th style="text-align:right;">Recettes (7xx)</th><th style="text-align:right;">Charges (6xx)</th><th style="text-align:right;">Perso (104)</th><th style="text-align:right;">Flux Net</th></tr></thead>
+                    <tbody>
+                        ${p.flux_mensuels.map(m => `
+                            <tr>
+                                <td style="font-family:monospace;font-weight:700;">${esc(m.mois)}</td>
+                                <td style="text-align:right;font-family:monospace;color:#0f766e;">${fmtDot(m.recettes)} F</td>
+                                <td style="text-align:right;font-family:monospace;color:#be123c;">${fmtDot(m.charges)} F</td>
+                                <td style="text-align:right;font-family:monospace;color:#64748b;">${fmtDot(m.perso)} F</td>
+                                <td style="text-align:right;font-family:monospace;font-weight:800;">${fmtDot(m.net)} F</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                   </table>`
+                : '<div style="font-size:12px;color:#64748b;">Aucun historique mensuel disponible.</div>';
+
+            const dettesRows = (p.dettes_detail || []).map(d => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:4px 0;border-bottom:1px solid #f1f5f9;"><span><strong>${esc(d.tiers)}</strong> (Délai: ${esc(d.echeance)})</span><strong style="font-family:monospace;color:#b45309;">${fmtDot(d.restant)} F</strong></div>`).join('')
+                || '<div style="font-size:11.5px;color:#64748b;">Aucune dette fournisseur en cours.</div>';
+
+            const creancesRows = (p.creances_detail || []).map(d => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:4px 0;border-bottom:1px solid #f1f5f9;"><span><strong>${esc(d.tiers)}</strong> (Délai: ${esc(d.echeance)})</span><strong style="font-family:monospace;color:#0f766e;">${fmtDot(d.restant)} F</strong></div>`).join('')
+                || '<div style="font-size:11.5px;color:#64748b;">Aucune créance client en cours.</div>';
+
             const piecesHtml = (p.top_pieces && p.top_pieces.length > 0)
                 ? p.top_pieces.map(pr => `
                     <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid #e2e8f0;border-radius:9px;font-size:12px;">
                         <div>
-                            <strong>${esc(pr.libelle)}</strong>
-                            <div style="font-size:10.5px;color:#64748b;font-family:monospace;">SHA-256 : ${esc((pr.hash || '').slice(0,14))}...</div>
+                            <strong>${esc(pr.libelle)}</strong> <span style="font-size:10.5px;color:#64748b;">(${esc(pr.date)} • Cpt ${esc(pr.compte)})</span>
+                            <div style="font-size:10.5px;color:#64748b;font-family:monospace;">SHA-256 : ${esc((pr.hash || '').slice(0,16))}...</div>
                         </div>
                         <div style="display:flex;align-items:center;gap:10px;">
                             <strong style="font-family:monospace;">${fmtDot(pr.montant)} F</strong>
-                            ${pr.url ? `<a href="${esc(pr.url)}" target="_blank" style="color:#1d4ed8;font-weight:700;text-decoration:none;">Voir pièce &nearr;</a>` : ''}
+                            ${pr.url ? `<a href="${esc(pr.url)}" target="_blank" style="color:#1d4ed8;font-weight:700;text-decoration:none;">Ouvrir &nearr;</a>` : ''}
                         </div>
                     </div>`).join('')
-                : '<div style="font-size:12px;color:#64748b;">Aucune pièce photo/PDF jointe sur cet échantillon.</div>';
+                : '<div style="font-size:12px;color:#64748b;">Aucune pièce photo/PDF archivée sur ce dossier.</div>';
 
             document.getElementById('aBody').innerHTML = `
-                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">
-                    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:11px;">
-                        <div style="font-size:10px;font-weight:800;color:#64748b;">RECETTES (7XX)</div>
-                        <div style="font-size:16px;font-weight:800;color:#0f766e;margin-top:3px;">${fmtDot(p.recettes)} F</div>
+                <!-- 1. Bilan Officiel & Visa Cabinet -->
+                <div class="sec-box" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#f8fafc;">
+                    <div>
+                        <div style="font-size:11px;font-weight:800;color:#475569;text-transform:uppercase;margin-bottom:4px;">1. Bilan SYSCOHADA &amp; Visa Cabinet</div>
+                        <div>${visaLbl}</div>
                     </div>
-                    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:11px;">
-                        <div style="font-size:10px;font-weight:800;color:#64748b;">CHARGES (6XX/2XX)</div>
-                        <div style="font-size:16px;font-weight:800;color:#be123c;margin-top:3px;">${fmtDot(p.charges)} F</div>
-                    </div>
-                    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:11px;">
-                        <div style="font-size:10px;font-weight:800;color:#64748b;">TRÉSORERIE RÉELLE</div>
-                        <div style="font-size:16px;font-weight:800;color:#0f172a;margin-top:3px;">${fmtDot(p.tresorerie)} F</div>
+                    ${bv.pdf_url ? `<a href="${esc(bv.pdf_url)}" target="_blank" style="padding:8px 14px;background:#0f172a;color:#fff;border-radius:8px;font-size:12px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:6px;"><i class="fa-solid fa-file-pdf"></i> Télécharger le Bilan PDF</a>` : ''}
+                </div>
+
+                <!-- 2. Trésorerie réelle par canal -->
+                <div class="sec-box">
+                    <div class="sec-title"><span>2. Trésorerie Réelle par Canal (Wave / OM / Cash)</span><strong style="font-family:monospace;color:#0f172a;">Total : ${fmtDot(c.total)} FCFA</strong></div>
+                    <div class="chan-grid">
+                        <div class="chan-cell"><span>Wave Perso</span><strong>${fmtDot(c.wave)} F</strong></div>
+                        <div class="chan-cell"><span>Max it (OM)</span><strong>${fmtDot(c.orange)} F</strong></div>
+                        <div class="chan-cell"><span>Wave Business</span><strong>${fmtDot(c.wave_business)} F</strong></div>
+                        <div class="chan-cell"><span>Orange Business</span><strong>${fmtDot(c.orange_business)} F</strong></div>
+                        <div class="chan-cell"><span>Caisse Espèces</span><strong>${fmtDot(c.especes)} F</strong></div>
                     </div>
                 </div>
-                <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:12px;font-size:12.5px;color:#1e3a8a;">
-                    <strong>Ratio BCEAO (33% de la CAF) :</strong> Mensualité max <strong>${fmtDot(p.mensualite_max_33)} FCFA/mois</strong> &rarr; Capacité 12 mois : <strong>${fmtDot(p.capacite_12m)} F</strong> | 24 mois : <strong>${fmtDot(p.capacite_24m)} F</strong> (taux 12%/an).<br>
-                    <strong>Engagements ouverts :</strong> Dettes fournisseurs (401) : <strong>${fmtDot(p.dettes_fournisseurs)} F</strong> | Créances clients (411) : <strong>${fmtDot(p.creances_clients)} F</strong>.
+
+                <!-- 3. Historique mensuel 3-12 mois -->
+                <div class="sec-box">
+                    <div class="sec-title"><span>3. Évolution Mensuelle des Flux (3–12 mois)</span><span style="color:#64748b;">Historique : ${p.nb_jours_historique} jour(s)</span></div>
+                    ${monthlyHtml}
                 </div>
-                <div>
-                    <div style="font-size:11.5px;font-weight:800;color:#334155;text-transform:uppercase;margin-bottom:8px;">Sondage Pièces Justificatives Certifiées (Art. 24)</div>
+
+                <!-- 4. CAF & Ratio BCEAO 33% -->
+                <div class="sec-box" style="background:#eff6ff;border-color:#bfdbfe;">
+                    <div class="sec-title" style="color:#1e3a8a;"><span>4. CAF &amp; Ratio Prudentiel BCEAO (33%)</span><span>Score ${p.score_credit}/100 (${p.grade})</span></div>
+                    <div style="font-size:12.5px;color:#1e3a8a;line-height:1.6;">
+                        • Excédent net mensuel (CAF) : <strong>${fmtDot(p.caf_mensuelle)} FCFA / mois</strong><br>
+                        • Mensualité max soutenable (33%) : <strong>${fmtDot(p.mensualite_max_33)} FCFA / mois</strong><br>
+                        • Capacité indicative (taux 12%/an) : <strong>${fmtDot(p.capacite_12m)} FCFA</strong> (12 mois) &bull; <strong>${fmtDot(p.capacite_24m)} FCFA</strong> (24 mois)
+                    </div>
+                </div>
+
+                <!-- 5. Carnet Dettes (401) & Créances (411) -->
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                    <div class="sec-box">
+                        <div class="sec-title"><span>5a. Dettes Fournisseurs (401)</span><strong style="color:#b45309;">${fmtDot(p.dettes_fournisseurs)} F</strong></div>
+                        ${dettesRows}
+                    </div>
+                    <div class="sec-box">
+                        <div class="sec-title"><span>5b. Créances Clients (411)</span><strong style="color:#0f766e;">${fmtDot(p.creances_clients)} F</strong></div>
+                        ${creancesRows}
+                    </div>
+                </div>
+
+                <!-- 6. Sondage Grosses Pièces Justificatives (SHA-256) -->
+                <div class="sec-box">
+                    <div class="sec-title"><span>6. Sondage Grosses Pièces Justificatives (Art. 24 — SHA-256)</span><span>Discipline : ${p.discipline_pct}%</span></div>
                     <div style="display:flex;flex-direction:column;gap:6px;">${piecesHtml}</div>
                 </div>
             `;
