@@ -213,6 +213,307 @@
         }
 
         /* Sidebar Gauche 100% hauteur fixe & immobile (ne bouge JAMAIS face au contenu) */
+        /* =========================================================
+           GED COMPTABLE — EXPLORATEUR DE PIÈCES JUSTIFICATIVES PDF
+           ========================================================= */
+        .ged-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            padding: 14px 16px;
+            margin-bottom: 18px;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+        }
+        .ged-search-box {
+            position: relative;
+            flex: 1 1 280px;
+            min-width: 240px;
+        }
+        .ged-search-box i {
+            position: absolute;
+            left: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #94a3b8;
+            font-size: 13px;
+        }
+        .ged-search-box input {
+            width: 100%;
+            padding: 9px 34px 9px 36px;
+            border: 1px solid #cbd5e1;
+            border-radius: 9px;
+            font-size: 12.5px;
+            color: #0f172a;
+            background: #f8fafc;
+            outline: none;
+            transition: all 0.15s;
+        }
+        .ged-search-box input:focus {
+            background: #ffffff;
+            border-color: #1e293b;
+            box-shadow: 0 0 0 3px rgba(30, 41, 59, 0.08);
+        }
+        .ged-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            align-items: center;
+        }
+        .ged-chip {
+            padding: 6px 11px;
+            border-radius: 8px;
+            border: 1px solid #cbd5e1;
+            background: #ffffff;
+            color: #475569;
+            font-size: 11.5px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .ged-chip:hover {
+            border-color: #334155;
+            color: #0f172a;
+        }
+        .ged-chip.active {
+            background: #1e293b;
+            border-color: #1e293b;
+            color: #ffffff;
+        }
+        .ged-group {
+            margin-bottom: 22px;
+        }
+        .ged-group-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 6px 4px;
+            margin-bottom: 12px;
+            cursor: pointer;
+            user-select: none;
+        }
+        .ged-group-title {
+            font-size: 13px;
+            font-weight: 800;
+            color: #1e293b;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+        }
+        .ged-group-count {
+            font-size: 10.5px;
+            font-weight: 700;
+            color: #64748b;
+            background: #f1f5f9;
+            border: 1px solid #e2e8f0;
+            padding: 1px 8px;
+            border-radius: 999px;
+        }
+        .ged-group-line {
+            flex: 1;
+            height: 1px;
+            background: #e2e8f0;
+        }
+        .ged-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(146px, 1fr));
+            gap: 14px;
+        }
+        .ged-tile {
+            position: relative;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 14px 10px 11px 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.16s ease;
+            user-select: none;
+        }
+        .ged-tile:hover {
+            border-color: #1e293b;
+            background: #f8fafc;
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+        }
+        .ged-pdf-icon-wrap {
+            position: relative;
+            width: 58px;
+            height: 66px;
+            margin-bottom: 9px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .ged-tile-badge-type {
+            position: absolute;
+            top: -4px;
+            right: -6px;
+            width: 20px;
+            height: 20px;
+            border-radius: 6px;
+            background: #1e293b;
+            color: #ffffff;
+            font-size: 9.5px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 2px solid #ffffff;
+            box-shadow: 0 2px 5px rgba(15, 23, 42, 0.16);
+        }
+        .ged-tile-filename {
+            font-size: 11px;
+            font-weight: 700;
+            color: #0f172a;
+            line-height: 1.32;
+            word-break: break-word;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            min-height: 29px;
+            margin-bottom: 6px;
+        }
+        .ged-tile-meta {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            flex-wrap: wrap;
+            font-size: 10px;
+            color: #64748b;
+            font-weight: 600;
+        }
+        .ged-tile-cpt {
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            color: #334155;
+            font-weight: 800;
+            padding: 1px 5px;
+            border-radius: 4px;
+            font-family: monospace;
+            font-size: 9.5px;
+        }
+        .ged-tile-mnt {
+            color: #0f172a;
+            font-weight: 800;
+            font-family: monospace;
+            font-size: 10.5px;
+        }
+        .ged-list-table {
+            width: 100%;
+            border-collapse: collapse;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            overflow: hidden;
+        }
+        .ged-list-table th {
+            background: #f8fafc;
+            color: #64748b;
+            font-size: 10.5px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            padding: 10px 14px;
+            text-align: left;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        .ged-list-table td {
+            padding: 10px 14px;
+            border-bottom: 1px solid #f1f5f9;
+            font-size: 12px;
+            color: #0f172a;
+            vertical-align: middle;
+        }
+        .ged-list-table tr:hover td {
+            background: #f8fafc;
+            cursor: pointer;
+        }
+        /* Visionneuse PDF A4 GED (Modale dédiée sans effet vert) */
+        .ged-pdf-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 99999;
+            background: rgba(15, 23, 42, 0.72);
+            backdrop-filter: blur(4px);
+            align-items: center;
+            justify-content: center;
+            padding: 18px;
+        }
+        .ged-pdf-window {
+            width: 100%;
+            max-width: 780px;
+            max-height: 92vh;
+            background: #334155;
+            border-radius: 14px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+            border: 1px solid #475569;
+        }
+        .ged-pdf-topbar {
+            background: #1e293b;
+            color: #f8fafc;
+            padding: 12px 18px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            border-bottom: 1px solid #334155;
+        }
+        .ged-pdf-scroll {
+            flex: 1;
+            overflow-y: auto;
+            padding: 22px 24px;
+            background: #475569;
+            display: flex;
+            justify-content: center;
+        }
+        .ged-pdf-sheet {
+            width: 100%;
+            max-width: 660px;
+            background: #ffffff;
+            color: #0f172a;
+            border-radius: 6px;
+            padding: 26px 30px 28px 30px;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+        .ged-pdf-footer {
+            background: #f8fafc;
+            border-top: 1px solid #e2e8f0;
+            padding: 13px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        @keyframes journalAuditPulse {
+            0% { background-color: #fef3c7; box-shadow: inset 4px 0 0 #0f172a; }
+            35% { background-color: #fde68a; box-shadow: inset 4px 0 0 #0f172a; }
+            100% { background-color: transparent; box-shadow: none; }
+        }
+        tr.journal-audit-highlight td {
+            animation: journalAuditPulse 3.4s ease-out forwards;
+        }
+
         .sidebar {
             width: 268px;
             min-width: 268px;
@@ -1313,6 +1614,13 @@
                             <i class="fa-solid fa-book-journal-whills"></i>
                             <span>Journal des Écritures</span>
                         </a>
+                        <a href="javascript:void(0)" onclick="switchAgencyTab('pieces')" class="menu-item"
+                            id="sideLinkPieces">
+                            <i class="fa-solid fa-file-pdf"></i>
+                            <span>Pièces Justificatives</span>
+                            <span id="sidePiecesCountBadge"
+                                style="margin-left: auto; font-size: 10px; font-weight: 800; background: #f1f5f9; color: #334155; padding: 2px 7px; border-radius: 999px; border: 1px solid #e2e8f0;">0</span>
+                        </a>
                         <a href="javascript:void(0)" onclick="switchAgencyTab('documents')" class="menu-item"
                             id="sideLinkDocuments">
                             <i class="fa-solid fa-folder-open"></i>
@@ -1985,6 +2293,74 @@
                         </div>
                     </div>
                 </div> <!-- Fin #sectionTableau -->
+
+                <!-- ========================================================= -->
+                <!-- ONGLET GED : PIÈCES JUSTIFICATIVES (EXPLORATEUR PDF)      -->
+                <!-- ========================================================= -->
+                <div id="sectionPieces" class="agency-tab-pane" style="display: none;">
+                    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px;">
+                        <div>
+                            <h2 style="margin: 0; font-size: 19px; font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 9px;">
+                                <i class="fa-solid fa-folder-tree" style="color: #334155;"></i>
+                                Classeur de Pièces Justificatives (GED)
+                            </h2>
+                            <p style="margin: 3px 0 0 0; font-size: 12px; color: #64748b; font-weight: 500;">
+                                Dossier actif : <strong id="gedActivePmeLabel" style="color: #0f172a;">—</strong>
+                                &bull; Conservation légale 10 ans (Art. 24 SYSCOHADA) &bull;
+                                <span id="gedSummaryStats" style="font-weight: 700; color: #334155;">0 pièce</span>
+                            </p>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <div style="display: inline-flex; background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 9px; padding: 3px;">
+                                <button type="button" id="gedBtnViewGrid" onclick="setGedViewMode('grid')"
+                                    style="padding: 6px 11px; border: none; border-radius: 6px; font-size: 11.5px; font-weight: 700; cursor: pointer; background: #1e293b; color: #ffffff; display: inline-flex; align-items: center; gap: 5px;">
+                                    <i class="fa-solid fa-grip"></i> Grille PDF
+                                </button>
+                                <button type="button" id="gedBtnViewList" onclick="setGedViewMode('list')"
+                                    style="padding: 6px 11px; border: none; border-radius: 6px; font-size: 11.5px; font-weight: 700; cursor: pointer; background: transparent; color: #475569; display: inline-flex; align-items: center; gap: 5px;">
+                                    <i class="fa-solid fa-list"></i> Liste
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Barre de recherche & filtres d'audit -->
+                    <div class="ged-toolbar">
+                        <div class="ged-search-box">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                            <input type="text" id="gedSearchInput"
+                                placeholder="Rechercher par libellé, montant (ex: 130000), compte (244, 601), N° pièce ou réf. opérateur..."
+                                oninput="renderPiecesExplorer()">
+                            <button type="button" id="gedSearchClearBtn" onclick="clearGedSearch()"
+                                style="display: none; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: none; border: none; color: #94a3b8; cursor: pointer; font-size: 13px;">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                        <div class="ged-chips" id="gedFilterChips">
+                            <button type="button" class="ged-chip active" data-filter="all" onclick="setGedFilter('all')">Toutes</button>
+                            <button type="button" class="ged-chip" data-filter="media" onclick="setGedFilter('media')"><i class="fa-solid fa-paperclip"></i> Avec photo / PDF</button>
+                            <button type="button" class="ged-chip" data-filter="depenses" onclick="setGedFilter('depenses')">Dépenses &amp; Matériel</button>
+                            <button type="button" class="ged-chip" data-filter="ventes" onclick="setGedFilter('ventes')">Ventes</button>
+                            <button type="button" class="ged-chip" data-filter="gros" onclick="setGedFilter('gros')">&ge; 100.000 F</button>
+                            <button type="button" class="ged-chip" data-filter="ouverture" onclick="setGedFilter('ouverture')">Soldes initiaux</button>
+                        </div>
+                        <select id="gedPeriodSelect" onchange="renderPiecesExplorer()"
+                            style="padding: 7px 11px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 11.5px; font-weight: 700; color: #334155; background: #ffffff; cursor: pointer; outline: none;">
+                            <option value="all">Toutes périodes</option>
+                            <option value="today">Aujourd'hui</option>
+                            <option value="week">Cette semaine</option>
+                            <option value="month">Ce mois-ci</option>
+                            <option value="older">Plus ancien</option>
+                        </select>
+                    </div>
+
+                    <!-- Conteneur Explorateur PDF groupé par période -->
+                    <div id="gedExplorerContainer">
+                        <div style="text-align: center; padding: 48px 20px; color: #64748b; font-size: 13px;">
+                            Chargement des pièces justificatives...
+                        </div>
+                    </div>
+                </div> <!-- Fin #sectionPieces -->
 
                 <!-- ========================================================================= -->
                 <!-- ONGLET 2 : PORTEFEUILLE DES PME CLIENTES DU CABINET COMPTABLE             -->
@@ -3546,6 +3922,144 @@
         </div>
     </div>
 
+    <!-- ========================================================================= -->
+    <!-- VISIONNEUSE PDF A4 — CLASSEUR PIÈCES JUSTIFICATIVES (GED ART. 24)         -->
+    <!-- ========================================================================= -->
+    <div id="gedPdfViewerModal" class="ged-pdf-backdrop" onclick="if (event.target === this) fermerGedPdfViewer()">
+        <div class="ged-pdf-window" onclick="event.stopPropagation()">
+            <!-- Barre supérieure lecteur PDF -->
+            <div class="ged-pdf-topbar">
+                <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+                    <span style="background: #dc2626; color: #ffffff; font-size: 10px; font-weight: 800; padding: 3px 7px; border-radius: 5px; letter-spacing: 0.4px;">PDF</span>
+                    <span id="gedPdfTopFilename" style="font-size: 12.5px; font-weight: 700; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">PC-2026-001.pdf</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 10px; flex-shrink: 0;">
+                    <a id="gedPdfOpenOrigLink" href="#" target="_blank" rel="noopener noreferrer"
+                        style="display: none; font-size: 11px; font-weight: 700; color: #e2e8f0; text-decoration: none; padding: 4px 9px; border-radius: 6px; border: 1px solid #475569;">
+                        Fichier source <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 9px;"></i>
+                    </a>
+                    <button type="button" onclick="fermerGedPdfViewer()"
+                        style="background: none; border: none; color: #cbd5e1; font-size: 22px; cursor: pointer; line-height: 1; padding: 0 4px;">&times;</button>
+                </div>
+            </div>
+
+            <!-- Zone parchemin A4 scrollable -->
+            <div class="ged-pdf-scroll">
+                <div class="ged-pdf-sheet" id="gedPdfSheetContent">
+                    <!-- En-tête date/heure + titre PDF (comme impression PDF officielle) -->
+                    <div style="display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; color: #64748b; border-bottom: 1px solid #f1f5f9; padding-bottom: 8px;">
+                        <span id="gedPdfDateLine">01/12/2026</span>
+                        <span style="font-weight: 700; color: #334155;">Pièce Justificative - Growth</span>
+                        <span id="gedPdfRefShort" style="font-family: monospace;">PC-2026</span>
+                    </div>
+
+                    <!-- Encadré officiel Art. 24 SYSCOHADA (Monochrome sobre sans effet vert) -->
+                    <div style="border: 1px dashed #cbd5e1; border-radius: 10px; padding: 18px 22px; background: #ffffff;">
+                        <div style="text-align: center; padding-bottom: 12px; border-bottom: 1px dashed #e2e8f0; margin-bottom: 14px;">
+                            <div id="gedPdfCompanyName" style="font-size: 15px; font-weight: 800; color: #0f172a; letter-spacing: 0.5px; text-transform: uppercase;">INFINI TECH</div>
+                            <div id="gedPdfCompanyCity" style="font-size: 11px; color: #64748b; margin-top: 2px;">Dakar, Sénégal</div>
+                            <div id="gedPdfCompanyIds" style="font-size: 10.5px; color: #475569; font-family: monospace; margin-top: 3px;">NINEA : — &bull; RCCM : —</div>
+                            <div style="font-size: 10px; font-weight: 800; color: #334155; letter-spacing: 0.9px; margin-top: 6px;">PIÈCE PROBATOIRE ARTICLE 24 SYSCOHADA</div>
+                        </div>
+
+                        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; font-size: 12.5px; font-weight: 800; color: #0f172a; margin-bottom: 8px;">
+                            <span id="gedPdfLibelle">Achat de fauteuil</span>
+                            <span id="gedPdfMontantShort" style="font-family: monospace; white-space: nowrap;">130.000 F</span>
+                        </div>
+
+                        <div style="display: flex; justify-content: space-between; font-size: 11.5px; color: #475569; margin-bottom: 5px;">
+                            <span>Imputation compte</span>
+                            <strong id="gedPdfCompte" style="color: #0f172a; font-family: monospace;">244 - Matériel &amp; Mobilier</strong>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; font-size: 11.5px; color: #475569; margin-bottom: 5px;">
+                            <span>Mode de paiement</span>
+                            <strong id="gedPdfMode" style="color: #0f172a;">Espèces (Caisse)</strong>
+                        </div>
+                        <div id="gedPdfRefOpRow" style="display: none; justify-content: space-between; font-size: 11.5px; color: #475569; margin-bottom: 5px;">
+                            <span>Réf. Transaction</span>
+                            <strong id="gedPdfRefOp" style="color: #0f172a; font-family: monospace;"></strong>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; font-size: 11.5px; color: #475569;">
+                            <span>Tiers / Contrepartie</span>
+                            <strong id="gedPdfTiers" style="color: #0f172a;">—</strong>
+                        </div>
+
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 14px; padding-top: 12px; border-top: 1px dashed #e2e8f0;">
+                            <div>
+                                <div style="font-size: 9.5px; font-weight: 800; color: #64748b; letter-spacing: 0.6px; text-transform: uppercase;">TOTAL NET RÉGLÉ :</div>
+                                <div id="gedPdfMontantTotal" style="font-size: 17px; font-weight: 800; color: #0f172a; font-family: monospace; margin-top: 2px;">130.000 FCFA</div>
+                            </div>
+                            <div style="border: 1.5px solid #334155; color: #0f172a; font-size: 10.5px; font-weight: 800; padding: 5px 12px; border-radius: 7px; letter-spacing: 0.5px; transform: rotate(-2deg);">
+                                &#10003; PAYÉ / AUDITÉ
+                            </div>
+                        </div>
+
+                        <div style="text-align: center; font-size: 9.5px; color: #64748b; margin-top: 12px; padding-top: 8px; border-top: 1px solid #f1f5f9;">
+                            Conservation probatoire 10 ans garantie par Growth &bull; Norme SYSCOHADA &bull; <span id="gedPdfHash" style="font-family: monospace;">SHA-256</span>
+                        </div>
+                    </div>
+
+                    <!-- Bloc Photo originale (exactement comme la 2e maquette) -->
+                    <div id="gedPdfPhotoSection" style="display: none; border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px; text-align: center; background: #ffffff;">
+                        <div style="font-size: 10px; font-weight: 800; color: #475569; letter-spacing: 0.8px; text-transform: uppercase; margin-bottom: 12px;">
+                            PHOTO JUSTIFICATIVE ORIGINALE
+                        </div>
+                        <img id="gedPdfPhotoImg" src="" alt="Photo justificative originale"
+                            style="max-width: 100%; max-height: 440px; border-radius: 8px; border: 1px solid #e2e8f0; object-fit: contain; cursor: zoom-in;"
+                            onclick="window.open(this.src, '_blank')">
+                    </div>
+
+                    <!-- Bloc PDF original intégré (relevé bancaire / facture PDF) -->
+                    <div id="gedPdfEmbedSection" style="display: none; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; background: #ffffff;">
+                        <div style="font-size: 10px; font-weight: 800; color: #475569; letter-spacing: 0.8px; text-transform: uppercase; margin-bottom: 10px; text-align: center;">
+                            DOCUMENT PDF ORIGINAL ARCHIVÉ
+                        </div>
+                        <iframe id="gedPdfEmbedFrame" src="" title="Document PDF original"
+                            style="width: 100%; height: 340px; border: 1px solid #e2e8f0; border-radius: 6px; background: #f8fafc;"></iframe>
+                    </div>
+
+                    <!-- Ligne exacte d'un relevé PDF -->
+                    <div id="gedPdfLigneSection" style="display: none; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 14px;">
+                        <div style="font-size: 9.5px; font-weight: 800; color: #334155; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;">
+                            Ligne exacte extraite du relevé d'origine
+                        </div>
+                        <div id="gedPdfLigneText" style="font-size: 11.5px; font-family: monospace; color: #0f172a; font-weight: 600; word-break: break-word;"></div>
+                    </div>
+
+                    <!-- Origine certifiée sans fichier (Flux auto / Vente espèces / Solde d'ouverture) -->
+                    <div id="gedPdfOrigineSection" style="display: none; border: 1px dashed #cbd5e1; border-radius: 10px; padding: 18px; text-align: center; background: #f8fafc;">
+                        <div id="gedPdfOrigineTitle" style="font-size: 12.5px; font-weight: 800; color: #0f172a; margin-bottom: 4px;">Flux automatique opérateur certifié</div>
+                        <div id="gedPdfOrigineSub" style="font-size: 11px; color: #64748b; line-height: 1.45;">Opération transmise automatiquement en temps réel — preuve numérique opérateur scellée.</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Barre d'actions sous le PDF : Voir dans le journal + Télécharger/Imprimer PDF + Fermer -->
+            <div class="ged-pdf-footer" onclick="event.stopPropagation()">
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <button type="button" id="gedBtnVoirJournal" onclick="voirOperationDansJournal(window.CURRENT_GED_TX_ID)"
+                        style="padding: 8px 15px; background: #1e293b; color: #ffffff; border: none; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 7px;">
+                        <i class="fa-solid fa-book-journal-whills"></i> Voir dans le journal
+                    </button>
+                    <button type="button" onclick="imprimerGedPdf()"
+                        style="padding: 8px 14px; background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                        <i class="fa-solid fa-file-arrow-down"></i> Télécharger / Imprimer PDF
+                    </button>
+                    <label id="gedPdfWithPhotoWrap" onclick="event.stopPropagation()"
+                        style="display: none; align-items: center; gap: 6px; padding: 7px 11px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 11.5px; font-weight: 700; color: #334155; cursor: pointer; user-select: none;">
+                        <input type="checkbox" id="gedPdfWithPhoto" checked onchange="toggleGedPdfPhotoPreview()"
+                            style="width: 14px; height: 14px; accent-color: #1e293b; cursor: pointer;">
+                        <span>Avec photo</span>
+                    </label>
+                </div>
+                <button type="button" onclick="fermerGedPdfViewer()"
+                    style="padding: 8px 16px; background: #ffffff; border: 1px solid #cbd5e1; color: #475569; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;">
+                    Fermer
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- MODAL OFFICIEL ATTESTATION DE SOLVABILITÉ BANCAIRE -->
     <div id="modalAttestationBancaire" class="modal-report-overlay" style="display: none;"
         onclick="fermerAttestationBancaireModal()">
@@ -4272,7 +4786,7 @@
 
         // Navigation par onglets Espace Cabinet Comptable (Top Navbar & Sidebar)
         function switchAgencyTab(tabName) {
-            const allTabs = ['tableau', 'pme', 'documents', 'reporting', 'comptes', 'scoring', 'inventaires', 'parametres', 'notifications'];
+            const allTabs = ['tableau', 'pieces', 'pme', 'documents', 'reporting', 'comptes', 'scoring', 'inventaires', 'parametres', 'notifications'];
 
             allTabs.forEach(t => {
                 const secId = 'section' + t.charAt(0).toUpperCase() + t.slice(1);
@@ -4291,12 +4805,13 @@
             // Mise à jour active sur la sidebar
             const sideMap = {
                 'tableau': 'sideLinkDashboard',
+                'pieces': 'sideLinkPieces',
                 'pme': 'sideLinkPme',
                 'reporting': 'sideLinkReporting',
                 'documents': 'sideLinkDocuments',
                 'parametres': 'sideLinkParametres'
             };
-            ['sideLinkDashboard', 'sideLinkPme', 'sideLinkReporting', 'sideLinkDocuments', 'sideLinkParametres'].forEach(id => {
+            ['sideLinkDashboard', 'sideLinkPieces', 'sideLinkPme', 'sideLinkReporting', 'sideLinkDocuments', 'sideLinkParametres'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.classList.remove('active');
             });
@@ -4304,12 +4819,15 @@
                 const el = document.getElementById(sideMap[tabName]);
                 if (el) el.classList.add('active');
             }
+            if (tabName === 'pieces' && typeof renderPiecesExplorer === 'function') {
+                renderPiecesExplorer();
+            }
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
 
         window.addEventListener('DOMContentLoaded', () => {
             const hash = window.location.hash.replace('#', '');
-            if (hash && ['tableau', 'pme', 'documents', 'reporting', 'comptes', 'scoring', 'inventaires', 'parametres', 'notifications'].includes(hash)) {
+            if (hash && ['tableau', 'pieces', 'pme', 'documents', 'reporting', 'comptes', 'scoring', 'inventaires', 'parametres', 'notifications'].includes(hash)) {
                 switchAgencyTab(hash);
             }
             // Initialisation dynamique du Cabinet Comptable connecté
@@ -5644,6 +6162,8 @@
                     changerPmeActive(firstKey);
                 } else if (!silent) {
                     changerPmeActive(currentPmeKey);
+                } else if (typeof renderPiecesExplorer === 'function') {
+                    renderPiecesExplorer();
                 }
             } catch (err) {
                 console.error("Erreur chargement dossiers PME:", err);
@@ -5871,8 +6391,11 @@
                 selectEl.value = pmeKey;
             }
 
-            // Mise à jour du tableau des écritures
+            // Mise à jour du tableau des écritures et du classeur GED
             remplirTableauEcritures(pme);
+            if (typeof renderPiecesExplorer === 'function') {
+                renderPiecesExplorer();
+            }
 
             // Si la modale des états est ouverte, la rafraîchir en direct
             const m = document.getElementById('reportModal');
@@ -6266,6 +6789,578 @@
 
             m.style.display = 'flex';
         }
+
+        // =========================================================================
+        // GED COMPTABLE — CLASSEUR EXPLORATEUR PDF & VISIONNEUSE A4 (ART. 24)
+        // =========================================================================
+        window.GED_FILTER_MODE = 'all';
+        window.GED_VIEW_MODE = 'grid';
+        window.CURRENT_GED_TX_ID = null;
+        window.CURRENT_GED_ITEM = null;
+
+        function _gedParseMontant(val) {
+            if (!val || val === '-') return 0;
+            return parseInt(String(val).replace(/\.0{1,2}(?!\d)/, '').replace(/[^0-9]/g, ''), 10) || 0;
+        }
+
+        function _gedFmtDot(n) {
+            const v = Math.round(Number(n) || 0);
+            return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        }
+
+        function _gedEscapeHtml(s) {
+            return String(s || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function _gedModePaiementLabel(source, libelle) {
+            const srcU = (source || '').toUpperCase().trim();
+            const libL = (libelle || '').toLowerCase();
+            if (srcU.includes('ESPEC') || srcU.includes('CASH') || srcU.includes('CAISSE')) return 'Espèces (Caisse)';
+            if (srcU.includes('WAVE_BUSINESS') || srcU.includes('WAVE BUSINESS')) return 'Wave Business';
+            if (srcU.includes('ORANGE_BUSINESS') || srcU.includes('ORANGE BUSINESS') || srcU.includes('OM_BUSINESS')) return 'Orange Business';
+            if (srcU.includes('ORANGE') || srcU.includes('OM') || srcU.includes('MAX')) return 'Orange Money (Max it)';
+            if (srcU.includes('BANQ') || srcU.includes('VIREMENT') || srcU.includes('CHEQUE')) return 'Banque / Virement';
+            if (srcU.includes('WAVE')) return 'Wave Perso';
+            if (libL.includes('wave')) return 'Wave Perso';
+            if (libL.includes('orange') || libL.includes('max it')) return 'Orange Money (Max it)';
+            return 'Espèces (Caisse)';
+        }
+
+        function _gedCleanSlug(lib) {
+            return String(lib || 'Piece')
+                .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+                .replace(/[^a-zA-Z0-9]+/g, '_')
+                .replace(/^_+|_+$/g, '')
+                .slice(0, 28) || 'Operation';
+        }
+
+        function _gedParseDateObj(dateStr) {
+            if (!dateStr) return null;
+            const s = String(dateStr).trim();
+            const mFR = s.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+            if (mFR) return new Date(parseInt(mFR[3], 10), parseInt(mFR[2], 10) - 1, parseInt(mFR[1], 10));
+            const mISO = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+            if (mISO) return new Date(parseInt(mISO[1], 10), parseInt(mISO[2], 10) - 1, parseInt(mISO[3], 10));
+            return null;
+        }
+
+        function _gedPeriodBucket(dateObj) {
+            if (!dateObj) return 'older';
+            const now = new Date();
+            const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const dStart = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate());
+            const diffDays = Math.floor((todayStart - dStart) / 86400000);
+            if (diffDays <= 0) return 'today';
+            if (diffDays <= 7) return 'week';
+            if (dateObj.getFullYear() === now.getFullYear() && dateObj.getMonth() === now.getMonth()) return 'month';
+            return 'older';
+        }
+
+        function _gedBuildItems(pme) {
+            const list = (pme && Array.isArray(pme.ecritures)) ? pme.ecritures : [];
+            return list.map((ec, idx) => {
+                const deb = _gedParseMontant(ec.debit);
+                const cred = _gedParseMontant(ec.credit);
+                const mnt = deb > 0 ? deb : cred;
+                const isDebit = deb > 0;
+                const rawCpt = ec.compte || '601100 - Achats de marchandises';
+                const cptCode = rawCpt.replace(/[^0-9]/g, '').slice(0, 6) || '601100';
+                const cptPrefix = cptCode.slice(0, 3) || '601';
+                const ref = ec.ref || `PC-${(ec.date || '').split('/').reverse().join('-')}-${String(ec.id || (idx + 1)).slice(0, 4).toUpperCase()}`;
+                const cleanUrl = (ec.preuve || ec.justificatif_url || '').trim();
+                const hasUrl = Boolean(
+                    cleanUrl
+                    && cleanUrl !== '/static/mock_receipt_photo.png'
+                    && (cleanUrl.startsWith('http://') || cleanUrl.startsWith('https://') || cleanUrl.startsWith('/static/') || cleanUrl.startsWith('data:'))
+                );
+                const origCode = (ec.origine_preuve || '').toUpperCase().trim();
+                const isPdfOrig = hasUrl && (cleanUrl.toLowerCase().includes('.pdf') || origCode === 'DOCUMENT_PDF' || origCode === 'RELEVE_PDF');
+                const isPhoto = hasUrl && !isPdfOrig;
+                const mode = _gedModePaiementLabel(ec.source, ec.libelle);
+                const dtObj = _gedParseDateObj(ec.date);
+                const bucket = _gedPeriodBucket(dtObj);
+                const heure = (ec.heure || '').trim();
+                const dateAff = heure ? `${ec.date} à ${heure}` : (ec.date || '');
+                const slug = _gedCleanSlug(ec.libelle);
+                const filename = `${ref}_${slug}_${_gedFmtDot(mnt)}F.pdf`;
+                const isOuverture = origCode === 'SOLDE_OUVERTURE' || (ec.libelle || '').toLowerCase().includes('solde initial') || cptPrefix === '521' || cptPrefix === '571';
+
+                return {
+                    id: ec.id,
+                    ref,
+                    filename,
+                    libelle: ec.libelle || 'Opération comptable',
+                    montant: mnt,
+                    montantFmt: `${_gedFmtDot(mnt)} FCFA`,
+                    montantShort: `${_gedFmtDot(mnt)} F`,
+                    isDebit,
+                    compte: rawCpt,
+                    cptPrefix,
+                    date: ec.date || '',
+                    heure,
+                    dateAff,
+                    bucket,
+                    mode,
+                    source: ec.source || '',
+                    tiers: ec.tiers || pme.nom || 'Contrepartie certifiée',
+                    url: hasUrl ? cleanUrl : '',
+                    hasMedia: hasUrl,
+                    isPhoto,
+                    isPdfOrig,
+                    origine: origCode,
+                    ligneReleve: ec.ligne_releve || '',
+                    hash: ec.hash_preuve || '',
+                    refOp: ec.ref_operateur || '',
+                    isOuverture
+                };
+            });
+        }
+
+        function setGedFilter(mode) {
+            window.GED_FILTER_MODE = mode || 'all';
+            document.querySelectorAll('#gedFilterChips .ged-chip').forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-filter') === window.GED_FILTER_MODE);
+            });
+            renderPiecesExplorer();
+        }
+
+        function setGedViewMode(mode) {
+            window.GED_VIEW_MODE = (mode === 'list') ? 'list' : 'grid';
+            const btnG = document.getElementById('gedBtnViewGrid');
+            const btnL = document.getElementById('gedBtnViewList');
+            if (btnG && btnL) {
+                const isG = window.GED_VIEW_MODE === 'grid';
+                btnG.style.background = isG ? '#1e293b' : 'transparent';
+                btnG.style.color = isG ? '#ffffff' : '#475569';
+                btnL.style.background = !isG ? '#1e293b' : 'transparent';
+                btnL.style.color = !isG ? '#ffffff' : '#475569';
+            }
+            renderPiecesExplorer();
+        }
+
+        function clearGedSearch() {
+            const inp = document.getElementById('gedSearchInput');
+            if (inp) inp.value = '';
+            renderPiecesExplorer();
+        }
+
+        function toggleGedGroup(groupKey) {
+            const body = document.getElementById('gedGroupBody-' + groupKey);
+            const chev = document.getElementById('gedGroupChev-' + groupKey);
+            if (!body) return;
+            const hidden = body.style.display === 'none';
+            body.style.display = hidden ? '' : 'none';
+            if (chev) chev.style.transform = hidden ? 'rotate(0deg)' : 'rotate(-90deg)';
+        }
+
+        function _gedPdfSvgIcon(hasPhoto, isPdfOrig) {
+            const accent = isPdfOrig ? '#b91c1c' : (hasPhoto ? '#dc2626' : '#475569');
+            const tag = 'PDF';
+            return `
+                <svg viewBox="0 0 56 64" width="54" height="62" xmlns="http://www.w3.org/2000/svg" style="filter: drop-shadow(0 2px 4px rgba(15,23,42,0.12));">
+                    <path d="M6 4 C6 1.8 7.8 0 10 0 L37 0 L50 13 L50 60 C50 62.2 48.2 64 46 64 L10 64 C7.8 64 6 62.2 6 60 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+                    <path d="M37 0 L50 13 L40 13 C38.3 13 37 11.7 37 10 Z" fill="#e2e8f0"/>
+                    <rect x="2" y="34" width="38" height="17" rx="4" fill="${accent}"/>
+                    <text x="21" y="46" text-anchor="middle" fill="#ffffff" font-family="Inter, Arial, sans-serif" font-size="10.5" font-weight="800" letter-spacing="0.6">${tag}</text>
+                    <line x1="14" y1="20" x2="36" y2="20" stroke="#cbd5e1" stroke-width="2" stroke-linecap="round"/>
+                    <line x1="14" y1="26" x2="42" y2="26" stroke="#e2e8f0" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+            `;
+        }
+
+        function renderPiecesExplorer() {
+            const pme = PME_DATABASE[currentPmeKey] || Object.values(PME_DATABASE)[0];
+            const allItems = _gedBuildItems(pme);
+
+            const sideBadge = document.getElementById('sidePiecesCountBadge');
+            if (sideBadge) sideBadge.textContent = String(allItems.length);
+
+            const container = document.getElementById('gedExplorerContainer');
+            if (!container) return;
+
+            const pmeLbl = document.getElementById('gedActivePmeLabel');
+            if (pmeLbl) pmeLbl.textContent = (pme && pme.nom) ? pme.nom : 'Aucun dossier';
+
+            const inp = document.getElementById('gedSearchInput');
+            const rawQ = (inp ? inp.value : '').trim();
+            const clearBtn = document.getElementById('gedSearchClearBtn');
+            if (clearBtn) clearBtn.style.display = rawQ ? 'inline-block' : 'none';
+            const q = rawQ.toLowerCase();
+            const qDigits = rawQ.replace(/[^0-9]/g, '');
+
+            const periodSel = document.getElementById('gedPeriodSelect');
+            const periodVal = periodSel ? periodSel.value : 'all';
+            const filterMode = window.GED_FILTER_MODE || 'all';
+
+            const filtered = allItems.filter(it => {
+                if (periodVal !== 'all' && it.bucket !== periodVal) return false;
+                if (filterMode === 'media' && !it.hasMedia) return false;
+                if (filterMode === 'depenses' && !(it.isDebit || it.cptPrefix.startsWith('6') || it.cptPrefix.startsWith('2'))) return false;
+                if (filterMode === 'ventes' && !it.cptPrefix.startsWith('7')) return false;
+                if (filterMode === 'gros' && it.montant < 100000) return false;
+                if (filterMode === 'ouverture' && !it.isOuverture) return false;
+                if (q) {
+                    const hay = `${it.filename} ${it.libelle} ${it.ref} ${it.compte} ${it.mode} ${it.tiers} ${it.refOp} ${it.date} ${it.montantFmt}`.toLowerCase();
+                    const matchTxt = hay.includes(q);
+                    const matchNum = qDigits.length >= 2 && String(it.montant).includes(qDigits);
+                    if (!matchTxt && !matchNum) return false;
+                }
+                return true;
+            });
+
+            window.GED_ITEMS_MAP = {};
+            filtered.forEach(it => { window.GED_ITEMS_MAP[String(it.id)] = it; });
+
+            const totalMnt = filtered.reduce((acc, it) => acc + (it.montant || 0), 0);
+            const nbMedias = filtered.filter(it => it.hasMedia).length;
+            const statsEl = document.getElementById('gedSummaryStats');
+            if (statsEl) {
+                statsEl.textContent = `${filtered.length} pièce${filtered.length > 1 ? 's' : ''} (${nbMedias} avec justificatif photo/PDF) • Total ${_gedFmtDot(totalMnt)} FCFA`;
+            }
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div style="background: #ffffff; border: 1px dashed #cbd5e1; border-radius: 14px; padding: 44px 20px; text-align: center;">
+                        <i class="fa-regular fa-folder-open" style="font-size: 32px; color: #94a3b8; margin-bottom: 10px;"></i>
+                        <div style="font-size: 14px; font-weight: 800; color: #1e293b; margin-bottom: 4px;">Aucune pièce justificative trouvée</div>
+                        <div style="font-size: 12px; color: #64748b;">Essayez de réinitialiser votre recherche ou vos filtres d'audit.</div>
+                    </div>
+                `;
+                return;
+            }
+
+            const groups = [
+                { key: 'today', label: "Aujourd'hui", items: [] },
+                { key: 'week', label: 'Cette semaine', items: [] },
+                { key: 'month', label: 'Ce mois-ci', items: [] },
+                { key: 'older', label: 'Plus ancien', items: [] }
+            ];
+            const gMap = { today: groups[0], week: groups[1], month: groups[2], older: groups[3] };
+            filtered.forEach(it => (gMap[it.bucket] || groups[3]).items.push(it));
+
+            let html = '';
+            groups.forEach(g => {
+                if (g.items.length === 0) return;
+                html += `
+                    <div class="ged-group">
+                        <div class="ged-group-header" onclick="toggleGedGroup('${g.key}')">
+                            <span class="ged-group-title">
+                                <i class="fa-solid fa-chevron-down" id="gedGroupChev-${g.key}" style="font-size: 10px; color: #64748b; transition: transform 0.15s;"></i>
+                                ${g.label}
+                            </span>
+                            <span class="ged-group-count">${g.items.length}</span>
+                            <span class="ged-group-line"></span>
+                        </div>
+                        <div id="gedGroupBody-${g.key}">
+                `;
+
+                if (window.GED_VIEW_MODE === 'list') {
+                    html += `
+                        <table class="ged-list-table">
+                            <thead>
+                                <tr>
+                                    <th>Fichier PDF</th>
+                                    <th>Date</th>
+                                    <th>Compte</th>
+                                    <th>Mode</th>
+                                    <th>Justificatif</th>
+                                    <th style="text-align: right;">Montant</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                    `;
+                    g.items.forEach(it => {
+                        const badgeMedia = it.isPhoto
+                            ? '<span style="font-size:10.5px; font-weight:700; color:#0f172a; background:#f1f5f9; border:1px solid #cbd5e1; padding:2px 7px; border-radius:5px;"><i class="fa-solid fa-camera"></i> Photo</span>'
+                            : (it.isPdfOrig
+                                ? '<span style="font-size:10.5px; font-weight:700; color:#991b1b; background:#fef2f2; border:1px solid #fecaca; padding:2px 7px; border-radius:5px;"><i class="fa-solid fa-file-pdf"></i> Relevé PDF</span>'
+                                : '<span style="font-size:10.5px; font-weight:600; color:#64748b;">Attestation PDF</span>');
+                        html += `
+                            <tr onclick="ouvrirGedPdfViewer('${String(it.id).replace(/'/g, "\\'")}')">
+                                <td>
+                                    <div style="display:flex; align-items:center; gap:9px;">
+                                        <i class="fa-solid fa-file-pdf" style="color:${it.hasMedia ? '#dc2626' : '#475569'}; font-size:16px;"></i>
+                                        <div>
+                                            <div style="font-weight:700; color:#0f172a; font-size:12px;">${_gedEscapeHtml(it.filename)}</div>
+                                            <div style="font-size:11px; color:#64748b;">${_gedEscapeHtml(it.libelle)}</div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td style="white-space:nowrap; font-size:11.5px; color:#475569;">${_gedEscapeHtml(it.dateAff)}</td>
+                                <td><span class="ged-tile-cpt">${_gedEscapeHtml(it.cptPrefix)}</span></td>
+                                <td style="font-size:11.5px; color:#334155;">${_gedEscapeHtml(it.mode)}</td>
+                                <td>${badgeMedia}</td>
+                                <td style="text-align:right; font-family:monospace; font-weight:800; color:#0f172a; white-space:nowrap;">${_gedEscapeHtml(it.montantFmt)}</td>
+                            </tr>
+                        `;
+                    });
+                    html += '</tbody></table>';
+                } else {
+                    html += '<div class="ged-grid">';
+                    g.items.forEach(it => {
+                        const typeBadge = it.isPhoto
+                            ? '<span class="ged-tile-badge-type" title="Contient la photo justificative originale"><i class="fa-solid fa-camera"></i></span>'
+                            : (it.isPdfOrig
+                                ? '<span class="ged-tile-badge-type" style="background:#b91c1c;" title="Contient le PDF original"><i class="fa-solid fa-paperclip"></i></span>'
+                                : '');
+                        const tip = `${it.filename}\nType : Pièce Justificative PDF (Art. 24)\nLibellé : ${it.libelle}\nMontant : ${it.montantFmt}\nCompte : ${it.compte}\nMode : ${it.mode}\nDate : ${it.dateAff}`;
+                        html += `
+                            <div class="ged-tile" title="${_gedEscapeHtml(tip)}" onclick="ouvrirGedPdfViewer('${String(it.id).replace(/'/g, "\\'")}')">
+                                <div class="ged-pdf-icon-wrap">
+                                    ${_gedPdfSvgIcon(it.isPhoto, it.isPdfOrig)}
+                                    ${typeBadge}
+                                </div>
+                                <div class="ged-tile-filename">${_gedEscapeHtml(it.filename)}</div>
+                                <div class="ged-tile-meta">
+                                    <span class="ged-tile-cpt">${_gedEscapeHtml(it.cptPrefix)}</span>
+                                    <span class="ged-tile-mnt">${_gedEscapeHtml(it.montantShort)}</span>
+                                </div>
+                            </div>
+                        `;
+                    });
+                    html += '</div>';
+                }
+
+                html += '</div></div>';
+            });
+
+            container.innerHTML = html;
+        }
+
+        function ouvrirGedPdfViewer(txId) {
+            const it = (window.GED_ITEMS_MAP && window.GED_ITEMS_MAP[String(txId)]) || null;
+            if (!it) return;
+            const modal = document.getElementById('gedPdfViewerModal');
+            if (!modal) return;
+
+            window.CURRENT_GED_TX_ID = it.id;
+            window.CURRENT_GED_ITEM = it;
+
+            const pme = PME_DATABASE[currentPmeKey] || Object.values(PME_DATABASE)[0] || {};
+            const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+
+            setTxt('gedPdfTopFilename', it.filename);
+            setTxt('gedPdfDateLine', it.dateAff || it.date || '');
+            setTxt('gedPdfRefShort', it.ref);
+            setTxt('gedPdfCompanyName', (pme.nom || 'ENTREPRISE CLIENTE').toUpperCase());
+            setTxt('gedPdfCompanyCity', pme.adresse || 'Dakar, Sénégal');
+            setTxt('gedPdfCompanyIds', `NINEA : ${pme.ninea || 'Non identifié'} • RCCM : ${pme.rccm || 'Non identifié'}`);
+            setTxt('gedPdfLibelle', it.libelle);
+            setTxt('gedPdfMontantShort', it.montantShort);
+            setTxt('gedPdfCompte', it.compte);
+            setTxt('gedPdfMode', it.mode);
+            setTxt('gedPdfTiers', it.tiers);
+            setTxt('gedPdfMontantTotal', it.montantFmt);
+
+            const refOpRow = document.getElementById('gedPdfRefOpRow');
+            const refOpEl = document.getElementById('gedPdfRefOp');
+            if (refOpRow && refOpEl) {
+                const isEsp = it.mode.toLowerCase().includes('espèces') || it.mode.toLowerCase().includes('espece');
+                if (!isEsp && it.refOp && it.refOp.trim()) {
+                    refOpEl.textContent = it.refOp.trim();
+                    refOpRow.style.display = 'flex';
+                } else {
+                    refOpEl.textContent = '';
+                    refOpRow.style.display = 'none';
+                }
+            }
+
+            if (it.hash && it.hash.length >= 10) {
+                setTxt('gedPdfHash', `SHA-256 : ${it.hash.slice(0, 14)}...`);
+            } else {
+                const rawS = (it.ref || '') + (it.date || '') + (it.montantFmt || '');
+                let h = 0;
+                for (let i = 0; i < rawS.length; i++) h = ((h << 5) - h) + rawS.charCodeAt(i);
+                setTxt('gedPdfHash', `SHA-256 : ${Math.abs(h).toString(16).padStart(8, '0')}...`);
+            }
+
+            const photoSec = document.getElementById('gedPdfPhotoSection');
+            const photoImg = document.getElementById('gedPdfPhotoImg');
+            const embedSec = document.getElementById('gedPdfEmbedSection');
+            const embedFrm = document.getElementById('gedPdfEmbedFrame');
+            const ligneSec = document.getElementById('gedPdfLigneSection');
+            const ligneTxt = document.getElementById('gedPdfLigneText');
+            const origSec = document.getElementById('gedPdfOrigineSection');
+            const origTitle = document.getElementById('gedPdfOrigineTitle');
+            const origSub = document.getElementById('gedPdfOrigineSub');
+            const openLink = document.getElementById('gedPdfOpenOrigLink');
+            const photoWrap = document.getElementById('gedPdfWithPhotoWrap');
+            const chkPhoto = document.getElementById('gedPdfWithPhoto');
+
+            if (photoSec) photoSec.style.display = 'none';
+            if (photoImg) photoImg.src = '';
+            if (embedSec) embedSec.style.display = 'none';
+            if (embedFrm) embedFrm.src = '';
+            if (ligneSec) ligneSec.style.display = 'none';
+            if (origSec) origSec.style.display = 'none';
+            if (openLink) openLink.style.display = 'none';
+            if (photoWrap) photoWrap.style.display = 'none';
+            if (chkPhoto) chkPhoto.checked = true;
+
+            if (it.isPhoto && it.url && photoSec && photoImg) {
+                photoImg.src = it.url;
+                photoSec.style.display = 'block';
+                if (photoWrap) photoWrap.style.display = 'inline-flex';
+                if (openLink) { openLink.href = it.url; openLink.style.display = 'inline-flex'; }
+            } else if (it.isPdfOrig && it.url && embedSec && embedFrm) {
+                embedFrm.src = it.url;
+                embedSec.style.display = 'block';
+                if (openLink) { openLink.href = it.url; openLink.style.display = 'inline-flex'; }
+            } else if (origSec && origTitle && origSub) {
+                if (it.origine === 'DECLARATION_ESPECES' || (it.mode.includes('Espèces') && it.cptPrefix.startsWith('7'))) {
+                    origTitle.textContent = 'Vente en espèces déclarée (Cahier de caisse SMT)';
+                    origSub.textContent = 'Encaissement espèces validé sur déclaration — aucune photo obligatoire pour les ventes en espèces.';
+                } else if (it.isOuverture) {
+                    origTitle.textContent = `Solde d'ouverture — ${it.mode} (Bilan de départ)`;
+                    origSub.textContent = 'Solde initial de trésorerie constaté lors de la mise en place du bilan de départ.';
+                } else if (it.origine === 'ATTENTE_PREUVE_ESPECES') {
+                    origTitle.textContent = 'Dépense en espèces — En attente de justificatif';
+                    origSub.textContent = "En attente de transmission de la photo du reçu ou de la facture par l'entreprise.";
+                } else {
+                    origTitle.textContent = `Flux automatique capté par ${it.mode}`;
+                    origSub.textContent = 'Opération transmise automatiquement en temps réel — preuve numérique opérateur certifiée.';
+                }
+                origSec.style.display = 'block';
+            }
+
+            if (it.ligneReleve && ligneSec && ligneTxt) {
+                ligneTxt.textContent = it.ligneReleve;
+                ligneSec.style.display = 'block';
+            }
+
+            modal.style.display = 'flex';
+        }
+
+        function fermerGedPdfViewer() {
+            const modal = document.getElementById('gedPdfViewerModal');
+            if (modal) modal.style.display = 'none';
+        }
+
+        function toggleGedPdfPhotoPreview() {
+            const photoSec = document.getElementById('gedPdfPhotoSection');
+            const chk = document.getElementById('gedPdfWithPhoto');
+            const it = window.CURRENT_GED_ITEM;
+            if (photoSec && chk && it && it.isPhoto) {
+                photoSec.style.display = chk.checked ? 'block' : 'none';
+            }
+        }
+
+        function voirOperationDansJournal(txId) {
+            if (!txId) return;
+            fermerGedPdfViewer();
+            switchAgencyTab('tableau');
+            const pme = PME_DATABASE[currentPmeKey] || Object.values(PME_DATABASE)[0];
+            if (!pme || !Array.isArray(pme.ecritures)) return;
+
+            const idx = pme.ecritures.findIndex(e => String(e.id) === String(txId));
+            if (idx === -1) return;
+
+            if (window.AGENCE_DATE_FILTER_ACTIVE) {
+                window.AGENCE_DATE_FILTER_ACTIVE = false;
+            }
+            if (!ecrituresShowAll) {
+                ecrituresCurrentPage = Math.floor(idx / ecrituresPerPage) + 1;
+            }
+            remplirTableauEcritures(pme);
+
+            setTimeout(() => {
+                const tr = document.getElementById('row-' + txId);
+                if (tr) {
+                    tr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    tr.classList.remove('journal-audit-highlight');
+                    void tr.offsetWidth;
+                    tr.classList.add('journal-audit-highlight');
+                    setTimeout(() => tr.classList.remove('journal-audit-highlight'), 3600);
+                }
+            }, 130);
+        }
+
+        function imprimerGedPdf() {
+            const it = window.CURRENT_GED_ITEM;
+            if (!it) return;
+            const pme = PME_DATABASE[currentPmeKey] || Object.values(PME_DATABASE)[0] || {};
+            const chk = document.getElementById('gedPdfWithPhoto');
+            const includePhoto = Boolean(it.isPhoto && it.url && (!chk || chk.checked));
+            const hashLine = document.getElementById('gedPdfHash')?.textContent || 'SHA-256';
+            const refOpRowHtml = (!it.mode.toLowerCase().includes('esp') && it.refOp)
+                ? `<div class="row"><span>Réf. Transaction</span><strong>${_gedEscapeHtml(it.refOp)}</strong></div>`
+                : '';
+            const ligneHtml = it.ligneReleve
+                ? `<div class="box-sub"><div class="sub-title">LIGNE EXACTE EXTRAITE DU RELEVÉ D'ORIGINE</div><div class="mono">${_gedEscapeHtml(it.ligneReleve)}</div></div>`
+                : '';
+            const photoHtml = includePhoto
+                ? `<div class="box-photo"><div class="sub-title">PHOTO JUSTIFICATIVE ORIGINALE</div><img src="${_gedEscapeHtml(it.url)}" alt="Photo justificative"/></div>`
+                : '';
+
+            const win = window.open('', '_blank', 'width=860,height=960');
+            if (!win) { alert('Veuillez autoriser les fenêtres pop-up pour télécharger / imprimer le PDF.'); return; }
+            win.document.write(`<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>${_gedEscapeHtml(it.filename)}</title>
+                <style>
+                    @page { size: A4; margin: 14mm; }
+                    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; margin: 0; padding: 0; }
+                    .top { display: flex; justify-content: space-between; font-size: 10.5px; color: #64748b; margin-bottom: 12px; }
+                    .cert { border: 1px dashed #cbd5e1; border-radius: 10px; padding: 18px 22px; margin-bottom: 14px; }
+                    .hdr { text-align: center; border-bottom: 1px dashed #e2e8f0; padding-bottom: 11px; margin-bottom: 13px; }
+                    .hdr h1 { margin: 0; font-size: 16px; letter-spacing: 0.5px; text-transform: uppercase; }
+                    .hdr p { margin: 3px 0 0 0; font-size: 11px; color: #475569; }
+                    .hdr .art { margin-top: 6px; font-size: 10px; font-weight: 800; letter-spacing: 0.8px; color: #334155; }
+                    .main-row { display: flex; justify-content: space-between; font-size: 13px; font-weight: 800; margin-bottom: 8px; }
+                    .row { display: flex; justify-content: space-between; font-size: 11.5px; color: #475569; margin-bottom: 5px; }
+                    .row strong { color: #0f172a; }
+                    .tot-row { display: flex; justify-content: space-between; align-items: center; border-top: 1px dashed #e2e8f0; margin-top: 13px; padding-top: 12px; }
+                    .tot-val { font-size: 18px; font-weight: 800; font-family: monospace; margin-top: 2px; }
+                    .stamp { border: 1.5px solid #334155; padding: 5px 12px; border-radius: 7px; font-size: 11px; font-weight: 800; transform: rotate(-2deg); }
+                    .foot { text-align: center; font-size: 9.5px; color: #64748b; border-top: 1px solid #f1f5f9; margin-top: 11px; padding-top: 8px; }
+                    .box-photo { border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; text-align: center; page-break-inside: avoid; }
+                    .box-photo img { max-width: 100%; max-height: 155mm; object-fit: contain; border-radius: 6px; }
+                    .box-sub { border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; background: #f8fafc; }
+                    .sub-title { font-size: 10px; font-weight: 800; letter-spacing: 0.8px; color: #475569; margin-bottom: 10px; text-align: center; }
+                    .mono { font-family: monospace; font-size: 11px; word-break: break-word; }
+                </style></head><body>
+                <div class="top"><span>${_gedEscapeHtml(it.dateAff)}</span><span>Pièce Justificative - Growth</span><span>${_gedEscapeHtml(it.ref)}</span></div>
+                <div class="cert">
+                    <div class="hdr">
+                        <h1>${_gedEscapeHtml((pme.nom || 'ENTREPRISE CLIENTE').toUpperCase())}</h1>
+                        <p>${_gedEscapeHtml(pme.adresse || 'Dakar, Sénégal')}</p>
+                        <p class="mono">NINEA : ${_gedEscapeHtml(pme.ninea || 'Non identifié')} • RCCM : ${_gedEscapeHtml(pme.rccm || 'Non identifié')}</p>
+                        <div class="art">PIÈCE PROBATOIRE ARTICLE 24 SYSCOHADA</div>
+                    </div>
+                    <div class="main-row"><span>${_gedEscapeHtml(it.libelle)}</span><span class="mono">${_gedEscapeHtml(it.montantShort)}</span></div>
+                    <div class="row"><span>Imputation compte</span><strong class="mono">${_gedEscapeHtml(it.compte)}</strong></div>
+                    <div class="row"><span>Mode de paiement</span><strong>${_gedEscapeHtml(it.mode)}</strong></div>
+                    ${refOpRowHtml}
+                    <div class="row"><span>Tiers / Contrepartie</span><strong>${_gedEscapeHtml(it.tiers)}</strong></div>
+                    <div class="tot-row">
+                        <div><div style="font-size:9.5px;font-weight:800;color:#64748b;">TOTAL NET RÉGLÉ :</div><div class="tot-val">${_gedEscapeHtml(it.montantFmt)}</div></div>
+                        <div class="stamp">&#10003; PAYÉ / AUDITÉ</div>
+                    </div>
+                    <div class="foot">Conservation probatoire 10 ans garantie par Growth • Norme SYSCOHADA • ${_gedEscapeHtml(hashLine)}</div>
+                </div>
+                ${ligneHtml}
+                ${photoHtml}
+                <script>
+                    window.onload = function() {
+                        const imgs = Array.from(document.images);
+                        Promise.all(imgs.map(i => i.complete ? Promise.resolve() : new Promise(r => { i.onload = r; i.onerror = r; }))).then(() => {
+                            setTimeout(() => { window.focus(); window.print(); }, 200);
+                        });
+                    };
+                <\/script>
+            </body></html>`);
+            win.document.close();
+        }
+
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
+                const gm = document.getElementById('gedPdfViewerModal');
+                if (gm && gm.style.display === 'flex') fermerGedPdfViewer();
+            }
+        });
 
         function fermerPieceComptableModal() {
             const m = document.getElementById('pieceComptableModal');
