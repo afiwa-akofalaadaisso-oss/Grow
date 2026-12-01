@@ -1,0 +1,100 @@
+{
+  "version": "6.0",
+  "screens": [
+    {
+      "id": "PAIE_AVANCE_SCREEN",
+      "title": "Salaires & Avances",
+      "terminal": true,
+      "data": {
+        "employes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "title": { "type": "string" }
+            }
+          },
+          "__example__": [
+            { "id": "emp_1", "title": "Moussa Diop (Base 80.000 F)" },
+            { "id": "emp_2", "title": "Fatou Ndiaye (Base 75.000 F)" },
+            { "id": "NEW_EMP", "title": "+ Nouvel employé" }
+          ]
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "Form",
+            "name": "paie_form",
+            "children": [
+              {
+                "type": "TextHeading",
+                "text": "Enregistrer une avance ou un salaire"
+              },
+              {
+                "type": "Dropdown",
+                "name": "employe_id",
+                "label": "Choisir l'employé",
+                "required": true,
+                "data-source": "${data.employes}"
+              },
+              {
+                "type": "TextInput",
+                "name": "nouveau_nom",
+                "label": "Nom (si nouvel employé)",
+                "required": false,
+                "input-type": "text"
+              },
+              {
+                "type": "TextInput",
+                "name": "montant_fcfa",
+                "label": "Montant versé (FCFA)",
+                "required": true,
+                "input-type": "number"
+              },
+              {
+                "type": "RadioButtonsGroup",
+                "name": "type_op",
+                "label": "Type d'opération",
+                "required": true,
+                "data-source": [
+                  { "id": "AVANCE", "title": "Avance sur salaire (Compte 421)" },
+                  { "id": "SALAIRE", "title": "Paiement complet / Solde (Compte 661)" }
+                ]
+              },
+              {
+                "type": "Dropdown",
+                "name": "source_paiement",
+                "label": "Mode de règlement",
+                "required": true,
+                "data-source": [
+                  { "id": "ESPECES", "title": "Espèces (Caisse)" },
+                  { "id": "WAVE", "title": "Wave" },
+                  { "id": "ORANGE_MONEY", "title": "Orange Money (Max it)" },
+                  { "id": "WAVE_BUSINESS", "title": "Wave Business" },
+                  { "id": "BANQUE", "title": "Banque / Virement" }
+                ]
+              },
+              {
+                "type": "Footer",
+                "label": "Valider & Inscrire au Journal",
+                "on-click-action": {
+                  "name": "complete",
+                  "payload": {
+                    "employe_id": "${form.employe_id}",
+                    "nouveau_nom": "${form.nouveau_nom}",
+                    "montant_fcfa": "${form.montant_fcfa}",
+                    "type_op": "${form.type_op}",
+                    "source_paiement": "${form.source_paiement}"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

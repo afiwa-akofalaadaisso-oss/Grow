@@ -1735,6 +1735,132 @@ async def api_update_carnet_dette(request: Request):
     return {"status": "ok", "id": dette_id, "montant_restant_fcfa": rest_m, "journal_inscrit": journal_inscrit}
 
 
+# ==============================================================================
+# LIVRE DE PAIE & AVANCES SALARIÉS (COMPTES 421 & 661 — SYNC DIRECTE JOURNAL)
+# ==============================================================================
+
+@app.get("/livre-paie", response_class=HTMLResponse)
+async def serve_livre_paie(request: Request, phone: str = None, action: str = None):
+    html_path = os.path.join(TEMPLATES_DIR, "livre_paie.html")
+    if os.path.exists(html_path):
+        with open(html_path, "r", encoding="utf-8") as f:
+            return HTMLResponse(content=f.read())
+    return HTMLResponse(content="<h1>Livre de Paie en cours d'initialisation</h1>", status_code=200)
+
+
+@app.get("/api/livre-paie")
+async def api_get_livre_paie(phone: str = "", mois: str = None):
+    from chat_grow.livre_paie import charger_livre_paie, calculer_recap_paie_mois
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    sp = get_supabase()
+    lp = charger_livre_paie(sp, clean_p)
+    recap = calculer_recap_paie_mois(lp.get("employes") or [], lp.get("versements") or [], mois=mois)
+    return {
+        "status": "ok",
+        "nom_entreprise": lp.get("nom_entreprise") or "Votre Entreprise",
+        "recap": recap,
+    }
+
+
+@app.post("/api/livre-paie/employe")
+async def api_add_employe_paie(request: Request):
+    from chat_grow.livre_paie import ajouter_employe_paie
+    body = await request.json()
+    clean_p = re.sub(r"\D", "", str(body.get("phone") or ""))
+    nom = str(body.get("nom") or "").strip()
+    poste = str(body.get("poste") or "Commis / Vendeur").strip()
+    sal = int(body.get("salaire_base") or 0)
+    if not clean_p or not nom or sal <= 0:
+        return JSONResponse({"error": "Nom et salaire de base valides requis."}, status_code=400)
+    emp = ajouter_employe_paie(get_supabase(), clean_p, nom, sal, poste=poste)
+    return {"status": "ok", "employe": emp}
+
+
+@app.post("/api/livre-paie/versement")
+async def api_add_versement_paie(request: Request):
+    from chat_grow.livre_paie import enregistrer_versement_paie
+    body = await request.json()
+    clean_p = re.sub(r"\D", "", str(body.get("phone") or ""))
+    if not clean_p:
+        return JSONResponse({"error": "Numéro WhatsApp requis."}, status_code=400)
+    res = enregistrer_versement_paie(
+        get_supabase(),
+        clean_p,
+        employe_id=body.get("employe_id"),
+        employe_nom=body.get("employe_nom"),
+        salaire_base_si_nouveau=int(body.get("salaire_base") or 0),
+        montant_fcfa=int(body.get("montant_fcfa") or 0),
+        type_op=str(body.get("type_op") or "AVANCE"),
+        source_paiement=str(body.get("source_paiement") or "ESPECES"),
+        save_tx_fn=save_transaction_resilient,
+        invalidate_cache_fn=invalidate_dashboard_cache,
+    )
+    if res.get("error"):
+        return JSONResponse(res, status_code=400)
+    return res
+
+
+@app.get("/api/livre-paie/pdf")
+async def api_pdf_livre_paie(phone: str = "", mois: str = None):
+    from chat_grow.livre_paie import charger_livre_paie, calculer_recap_paie_mois, generer_pdf_livre_paie
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    sp = get_supabase()
+    lp = charger_livre_paie(sp, clean_p)
+    recap = calculer_recap_paie_mois(lp.get("employes") or [], lp.get("versements") or [], mois=mois)
+    pdf_path = generer_pdf_livre_paie(lp.get("nom_entreprise") or "Entreprise PME", clean_p, recap)
+    return FileResponse(pdf_path, media_type="application/pdf", filename=os.path.basename(pdf_path))
+
+
+async def send_whatsapp_flow_paie(to_phone: str, employes: list) -> bool:
+    """Envoie un WhatsApp Flow natif Meta si WHATSAPP_FLOW_PAIE_ID est configuré dans l'environnement."""
+    flow_id = os.getenv("WHATSAPP_FLOW_PAIE_ID", "").strip()
+    if not flow_id:
+        return False
+    token, phone_id = get_whatsapp_credentials()
+    if not token or not phone_id:
+        return False
+    clean_p = re.sub(r"\D", "", str(to_phone or ""))
+    emp_opts = [{"id": e["id"], "title": f"{e['nom']} ({_fmt_fcfa(e.get('salaire_base', 0))} F)"[:30]} for e in (employes or [])[:15]]
+    emp_opts.append({"id": "NEW_EMP", "title": "+ Nouvel employé"})
+    payload = {
+        "messaging_product": "whatsapp",
+        "recipient_type": "individual",
+        "to": clean_p,
+        "type": "interactive",
+        "interactive": {
+            "type": "flow",
+            "header": {"type": "text", "text": "SALAIRES & AVANCES"},
+            "body": {"text": "Remplissez ce formulaire rapide pour enregistrer une avance (421) ou un salaire (661) directement dans votre Journal."},
+            "footer": {"text": "Growth • Livre de Paie"},
+            "action": {
+                "name": "flow",
+                "parameters": {
+                    "flow_message_version": "3",
+                    "flow_token": f"paie_{clean_p}_{int(time.time())}",
+                    "flow_id": flow_id,
+                    "flow_cta": "Ouvrir le formulaire",
+                    "flow_action": "navigate",
+                    "flow_action_payload": {
+                        "screen": "PAIE_AVANCE_SCREEN",
+                        "data": {"employes": emp_opts}
+                    }
+                }
+            }
+        }
+    }
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            r = await client.post(
+                f"https://graph.facebook.com/v21.0/{phone_id}/messages",
+                headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+                json=payload,
+            )
+            return r.status_code in (200, 201)
+    except Exception as e_fl:
+        print(f"Info envoi WhatsApp Flow Paie : {e_fl}")
+        return False
+
+
 @app.get("/carte-comptoir")
 @app.get("/qr")
 async def serve_carte_comptoir():
@@ -6366,28 +6492,172 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "Growth vous génère une facturette électronique prête à transférer au client !"
         )
 
-    if user_txt_lower in ["op_salaires", "salaires", "paie", "livre de paie"]:
-        from chat_grow.pme_boite_a_outils import obtenir_recap_salaires_mois
-        recap = obtenir_recap_salaires_mois(clean_p)
-        if recap["employes"]:
-            lignes = [f"• *{e['employe']}* : Base {e['salaire_base']:,} F | Avances {e['total_avances']:,} F | Reste {e['reste_du_mois']:,} F".replace(",", " ") for e in recap["employes"]]
-            return (
-                f"👥 *Livre de Paie & Salaires du Personnel ({recap['mois']})*\n\n"
-                + "\n".join(lignes) +
-                f"\n\n💰 Total Masse Salariale : {_fmt_fcfa(recap['total_salaires'])} FCFA\n"
-                f"💸 Total Avances Versées : {_fmt_fcfa(recap['total_avances'])} FCFA\n"
-                f"⏳ Reste à Payer en fin de mois : *{_fmt_fcfa(recap['total_reste_a_verser'])} FCFA*\n\n"
-                "👉 Pour noter une nouvelle avance, écrivez simplement :\n*« Avance 15000 salaire [Nom] »*."
-            ).replace(",", " ")
-        else:
-            return (
-                "👥 *Livre de Paie & Avances Salariés (TPE)*\n\n"
-                "Aucun salaire ou avance n'a encore été enregistré pour ce mois.\n\n"
-                "👉 Pour enregistrer une avance donnée à un vendeur, commis ou apprenti, écrivez simplement :\n"
-                "• *« Avance 15 000 salaire Moussa »*\n"
-                "• *« Avance 25 000 salaire Fatou base 80 000 »*\n\n"
-                "Growth déduit automatiquement l'avance et calcule le reste exact dû en fin de mois pour zéro dispute !"
+    # Flux guidé rapide Livre de Paie (si l'utilisateur vient de cliquer sur 'Ajouter employé' ou 'Nouvelle avance')
+    pending_paie_st = (get_onboarding_state(clean_p) or {}).get("pending_paie_step")
+    if isinstance(pending_paie_st, dict) and pending_paie_st.get("step") and user_txt_lower not in ["op_salaires", "paie_nouvelle_avance", "paie_ajouter_employe", "paie_export_pdf", "menu"]:
+        if any(k in user_txt_lower for k in ["annuler", "annule", "retour"]):
+            update_onboarding_state(clean_p, "pending_paie_step", None)
+            return "Saisie Livre de Paie annulée."
+        from chat_grow.livre_paie import ajouter_employe_paie, enregistrer_versement_paie
+        step_p = pending_paie_st.get("step")
+        if step_p == "ADD_EMP":
+            mnt_sal = parse_montant_fcfa(user_text)
+            nom_emp = re.sub(r"[\d\.,]+\s*(?:k|fcfa|cfa|f\b)?", "", user_text, flags=re.IGNORECASE)
+            nom_emp = re.sub(r"\b(?:base|salaire|fcfa|cfa|par mois|mensuel|ajout|ajouter|employ[ée])\b", "", nom_emp, flags=re.IGNORECASE).strip(" ,:;-")
+            if nom_emp and mnt_sal > 0:
+                update_onboarding_state(clean_p, "pending_paie_step", None)
+                emp = ajouter_employe_paie(get_supabase(), clean_p, nom_emp, mnt_sal)
+                url_lp = f"{get_public_base_url()}/livre-paie?phone={clean_p}"
+                await send_whatsapp_interactive_buttons(
+                    clean_p,
+                    f"Employé ajouté dans votre Livre de Paie :\n• Nom : {emp['nom']}\n• Salaire de base : {_fmt_fcfa(emp['salaire_base'])} FCFA / mois\n\nConsultez ou remplissez votre livre ici : {url_lp}",
+                    [
+                        {"id": "paie_nouvelle_avance", "title": "Nouvelle avance"},
+                        {"id": "paie_ajouter_employe", "title": "Ajouter employé"},
+                        {"id": "paie_export_pdf", "title": "Exporter PDF Paie"},
+                    ],
+                )
+                return ""
+            return "Indiquez simplement le Nom et le salaire de base mensuel (exemple : Fatou Ndiaye 80000), ou cliquez sur le lien du formulaire ci-dessus."
+        elif step_p == "ADD_AVANCE":
+            mnt_av = parse_montant_fcfa(user_text)
+            src_det_p, _ = detecter_source_paiement_explicite(user_text)
+            typ_op_p = "SALAIRE" if any(k in user_txt_lower for k in ["complet", "solde", "salaire complet", "tout"]) else "AVANCE"
+            nom_av = re.sub(r"[\d\.,]+\s*(?:k|fcfa|cfa|f\b)?", "", user_text, flags=re.IGNORECASE)
+            nom_av = re.sub(r"\b(?:avance|salaire|complet|solde|wave|orange|max it|esp[èe]ces|espece|cash|par|pour|de|en)\b", "", nom_av, flags=re.IGNORECASE).strip(" ,:;-")
+            if nom_av and mnt_av > 0:
+                update_onboarding_state(clean_p, "pending_paie_step", None)
+                res_v = enregistrer_versement_paie(
+                    get_supabase(),
+                    clean_p,
+                    employe_nom=nom_av,
+                    montant_fcfa=mnt_av,
+                    type_op=typ_op_p,
+                    source_paiement=src_det_p or "ESPECES",
+                    save_tx_fn=save_transaction_resilient,
+                    invalidate_cache_fn=invalidate_dashboard_cache,
+                )
+                if not res_v.get("error"):
+                    emp_r = res_v.get("employe") or {}
+                    v_r = res_v.get("versement") or {}
+                    await send_whatsapp_interactive_buttons(
+                        clean_p,
+                        f"{'Paiement salaire' if typ_op_p == 'SALAIRE' else 'Avance sur salaire'} enregistré et inscrit au Journal (Compte {v_r.get('compte_syscohada')}) !\n\n"
+                        f"• Employé : {emp_r.get('nom', nom_av)}\n"
+                        f"• Montant versé : {_fmt_fcfa(mnt_av)} FCFA ({v_r.get('source_paiement', 'ESPECES')})\n"
+                        f"• Reste à payer fin de mois : {_fmt_fcfa(emp_r.get('reste_a_payer', 0))} FCFA\n\n"
+                        "Cette opération est déjà visible dans votre Journal comptable PME et Cabinet.",
+                        [
+                            {"id": "paie_nouvelle_avance", "title": "Nouvelle avance"},
+                            {"id": "paie_ajouter_employe", "title": "Ajouter employé"},
+                            {"id": "paie_export_pdf", "title": "Exporter PDF Paie"},
+                        ],
+                    )
+                    return ""
+            return "Indiquez simplement le Nom et le montant (exemple : Moussa 15000 espèces), ou utilisez le formulaire Livre de Paie ci-dessus."
+
+    # Boutons métier Livre de Paie (remplacent Utile / À corriger)
+    if user_txt_lower in ["paie_nouvelle_avance", "nouvelle avance"]:
+        from chat_grow.livre_paie import charger_livre_paie
+        from chat_grow.whatsapp_features import send_whatsapp_cta_url
+        lp_av = charger_livre_paie(get_supabase(), clean_p)
+        flow_sent = await send_whatsapp_flow_paie(clean_p, lp_av.get("employes") or [])
+        if not flow_sent:
+            url_lp = f"{get_public_base_url()}/livre-paie?phone={clean_p}&action=avance"
+            await send_whatsapp_cta_url(
+                clean_p,
+                "Choisissez l'employé, saisissez le montant (Avance 421 ou Paiement complet 661) et validez : l'écriture est inscrite directement au Journal !",
+                "Formulaire Avance",
+                url_lp,
+                header_text="NOUVELLE AVANCE / SALAIRE",
+                footer_text="Growth • Synchronisé avec le Journal"
             )
+            update_onboarding_state(clean_p, "pending_paie_step", {"step": "ADD_AVANCE"})
+            return (
+                "Ouvrez le formulaire « Formulaire Avance » ci-dessus (0 erreur de saisie), "
+                "ou répondez ici directement par le nom et le montant (ex : Moussa 15000 espèces)."
+            )
+        return ""
+
+    if user_txt_lower in ["paie_ajouter_employe", "ajouter employe", "ajouter employé"]:
+        from chat_grow.whatsapp_features import send_whatsapp_cta_url
+        url_lp = f"{get_public_base_url()}/livre-paie?phone={clean_p}&action=employe"
+        await send_whatsapp_cta_url(
+            clean_p,
+            "Ajoutez un employé (Nom, poste et salaire de base mensuel) directement dans votre Livre de Paie :",
+            "Ajouter employé",
+            url_lp,
+            header_text="AJOUTER UN EMPLOYÉ",
+            footer_text="Growth • Livre de Paie TPE"
+        )
+        update_onboarding_state(clean_p, "pending_paie_step", {"step": "ADD_EMP"})
+        return (
+            "Cliquez sur « Ajouter employé » ci-dessus pour ouvrir le mini-formulaire, "
+            "ou écrivez simplement ici : Nom + Salaire de base (ex : Fatou Ndiaye 80000)."
+        )
+
+    if user_txt_lower in ["paie_export_pdf", "exporter pdf paie", "pdf paie", "bilan paie"]:
+        from chat_grow.livre_paie import charger_livre_paie, calculer_recap_paie_mois, generer_pdf_livre_paie
+        from chat_grow.whatsapp_features import send_whatsapp_document, get_media_base_url
+        lp_pdf = charger_livre_paie(get_supabase(), clean_p)
+        recap_pdf = calculer_recap_paie_mois(lp_pdf.get("employes") or [], lp_pdf.get("versements") or [])
+        pdf_local = generer_pdf_livre_paie(lp_pdf.get("nom_entreprise") or "Votre Entreprise", clean_p, recap_pdf)
+        pdf_url = f"{get_media_base_url()}/static/documents/{os.path.basename(pdf_local)}"
+        await send_whatsapp_document(
+            clean_p,
+            pdf_url,
+            filename=f"Livre_Paie_{recap_pdf['mois']}.pdf",
+            caption=f"Livre de Paie officiel ({recap_pdf['mois']}) — Masse salariale : {_fmt_fcfa(recap_pdf['total_masse_salariale'])} FCFA | Reste à payer : {_fmt_fcfa(recap_pdf['total_reste'])} FCFA."
+        )
+        return ""
+
+    if user_txt_lower in ["op_salaires", "salaires", "paie", "livre de paie"]:
+        from chat_grow.livre_paie import charger_livre_paie, calculer_recap_paie_mois
+        from chat_grow.whatsapp_features import send_whatsapp_cta_url
+        lp = charger_livre_paie(get_supabase(), clean_p)
+        recap = calculer_recap_paie_mois(lp.get("employes") or [], lp.get("versements") or [])
+        url_lp = f"{get_public_base_url()}/livre-paie?phone={clean_p}"
+
+        if recap["employes"]:
+            lignes = [
+                f"• {e['nom']} : Base {_fmt_fcfa(e['salaire_base'])} F | Versé {_fmt_fcfa(e['total_verse'])} F | Reste {_fmt_fcfa(e['reste_a_payer'])} F"
+                for e in recap["employes"][:12]
+            ]
+            body_paie = (
+                f"LIVRE DE PAIE & AVANCES ({recap['mois']})\n\n"
+                + "\n".join(lignes) +
+                f"\n\n• Masse salariale : {_fmt_fcfa(recap['total_masse_salariale'])} FCFA\n"
+                f"• Avances (421) : {_fmt_fcfa(recap['total_avances'])} FCFA\n"
+                f"• Salaires payés (661) : {_fmt_fcfa(recap['total_salaires_payes'])} FCFA\n"
+                f"• Reste à payer fin de mois : {_fmt_fcfa(recap['total_reste'])} FCFA\n\n"
+                "Chaque avance ou salaire enregistré ici est inscrit directement dans votre Journal comptable."
+            )
+        else:
+            body_paie = (
+                f"LIVRE DE PAIE & AVANCES ({recap['mois']})\n\n"
+                "Aucun employé ni avance enregistré pour ce mois.\n\n"
+                "Utilisez les boutons ci-dessous pour ajouter un employé, enregistrer une avance ou ouvrir votre Livre de Paie complet (chaque opération s'inscrit directement dans votre Journal 421 / 661)."
+            )
+
+        await send_whatsapp_cta_url(
+            clean_p,
+            "Consultez votre Livre de Paie complet ou remplissez le formulaire (Avance 421 / Salaire 661) directement :",
+            "Ouvrir Livre de Paie",
+            url_lp,
+            header_text="LIVRE DE PAIE GROWTH",
+            footer_text="Synchronisé avec le Journal"
+        )
+        await asyncio.sleep(0.4)
+        await send_whatsapp_interactive_buttons(
+            clean_p,
+            body_paie,
+            [
+                {"id": "paie_nouvelle_avance", "title": "Nouvelle avance"},
+                {"id": "paie_ajouter_employe", "title": "Ajouter employé"},
+                {"id": "paie_export_pdf", "title": "Exporter PDF Paie"},
+            ],
+        )
+        return ""
 
     if user_txt_lower in ["op_calculateur_marge", "calculateur marge", "calculer marge", "prix de vente", "combien vendre"]:
         return (

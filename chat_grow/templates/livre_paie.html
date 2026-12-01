@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Growth — Livre de Paie &amp; Avances Salariés</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: linear-gradient(135deg, #f0fdfa 0%, #f8fafc 55%, #eef2ff 100%);
+            color: #0f172a;
+            min-height: 100vh;
+            padding-bottom: 48px;
+        }
+        .shell { max-width: 980px; margin: 0 auto; padding: 18px 16px; }
+        .hero {
+            background: linear-gradient(135deg, #0b3b38 0%, #168078 60%, #0f766e 100%);
+            color: #ffffff;
+            border-radius: 22px;
+            padding: 22px 24px;
+            box-shadow: 0 18px 40px rgba(11, 59, 56, 0.22);
+            margin-bottom: 18px;
+        }
+        .hero-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+        .pill { display: inline-flex; align-items: center; gap: 8px; background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.25); padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+        .hero-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+        .btn-glass { background: rgba(255,255,255,0.15); color: #fff; border: 1px solid rgba(255,255,255,0.28); padding: 8px 13px; border-radius: 10px; font-size: 12px; font-weight: 700; text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+        .btn-white { background: #ffffff; color: #0f172a; border: none; padding: 9px 15px; border-radius: 10px; font-size: 12.5px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+        .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 16px; }
+        .kpi { background: rgba(255,255,255,0.13); border: 1px solid rgba(255,255,255,0.2); border-radius: 13px; padding: 11px 13px; }
+        .kpi-l { font-size: 10px; font-weight: 700; text-transform: uppercase; color: #ccfbf1; }
+        .kpi-v { font-size: 17px; font-weight: 800; margin-top: 4px; }
+        .banner { background: #ffffff; border: 1px solid #99f6e4; border-left: 4px solid #168078; border-radius: 12px; padding: 11px 14px; font-size: 12px; color: #334155; margin-bottom: 18px; display: flex; align-items: center; gap: 10px; }
+        .grid-2 { display: grid; grid-template-columns: 1.25fr 1fr; gap: 18px; align-items: start; }
+        .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 18px; padding: 18px 20px; box-shadow: 0 6px 22px rgba(15,23,42,0.05); margin-bottom: 16px; }
+        .card-title { margin: 0 0 14px 0; font-size: 15px; font-weight: 800; color: #0f172a; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        .emp-item { border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px; margin-bottom: 11px; background: #f8fafc; }
+        .emp-item.solde { background: #f0fdf4; border-color: #bbf7d0; }
+        .emp-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 10px; }
+        .prog-bar { height: 7px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin: 8px 0; }
+        .prog-fill { height: 100%; background: linear-gradient(90deg, #168078, #10b981); border-radius: 999px; }
+        .emp-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; font-size: 11.5px; }
+        .emp-nums span { display: block; font-size: 9.5px; color: #64748b; font-weight: 700; text-transform: uppercase; }
+        .emp-nums strong { font-size: 13px; color: #0f172a; }
+        .fg { display: flex; flex-direction: column; gap: 5px; margin-bottom: 11px; }
+        .fg label { font-size: 11.5px; font-weight: 700; color: #334155; }
+        .fg input, .fg select { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 13px; font-family: inherit; outline: none; }
+        .fg input:focus, .fg select:focus { border-color: #168078; box-shadow: 0 0 0 3px rgba(22,128,120,0.12); }
+        .radio-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .radio-card { border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 9px 10px; cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: #334155; background: #fff; }
+        .radio-card.active { border-color: #168078; background: #f0fdfa; color: #0f766e; }
+        .btn-submit { width: 100%; padding: 11px 16px; background: #168078; color: #ffffff; border: none; border-radius: 11px; font-size: 13px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+        .btn-submit:hover { background: #0f5c56; }
+        .btn-sm { padding: 6px 11px; border-radius: 8px; font-size: 11.5px; font-weight: 700; cursor: pointer; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; }
+        .vers-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-size: 12.5px; }
+        .badge-cpt { font-family: monospace; font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 5px; background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155; }
+        .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 11px 18px; border-radius: 12px; font-size: 12.5px; font-weight: 700; display: none; z-index: 9999; }
+        @media (max-width: 820px) { .grid-2 { grid-template-columns: 1fr; } .kpi-grid { grid-template-columns: 1fr 1fr; } }
+    </style>
+</head>
+<body>
+    <div class="shell">
+        <div class="hero">
+            <div class="hero-top">
+                <div class="pill"><i class="fa-solid fa-users-gear"></i> <span id="entName">Growth • Livre de Paie</span></div>
+                <div class="hero-btns">
+                    <a id="linkJournal" href="/dashboard" class="btn-glass"><i class="fa-solid fa-book-journal-whills"></i> Voir le Journal</a>
+                    <a id="linkPdf" href="#" target="_blank" class="btn-glass"><i class="fa-solid fa-file-pdf"></i> Exporter PDF</a>
+                    <button type="button" class="btn-white" onclick="scrollToEmpForm()"><i class="fa-solid fa-user-plus"></i> Ajouter employé</button>
+                </div>
+            </div>
+            <h1 style="margin:0 0 4px 0;font-size:21px;font-weight:800;">Livre de Paie &amp; Avances Salariés (<span id="moisLabel">—</span>)</h1>
+            <p style="margin:0;font-size:12.5px;color:#ccfbf1;">Remplissez votre livre ici : chaque avance (421) ou salaire complet (661) apparaît immédiatement dans votre Journal comptable.</p>
+
+            <div class="kpi-grid">
+                <div class="kpi"><div class="kpi-l">Masse salariale</div><div class="kpi-v" id="kBase">0 F</div></div>
+                <div class="kpi"><div class="kpi-l">Avances (421)</div><div class="kpi-v" id="kAvances">0 F</div></div>
+                <div class="kpi"><div class="kpi-l">Salaires payés (661)</div><div class="kpi-v" id="kSalaires">0 F</div></div>
+                <div class="kpi"><div class="kpi-l">Reste fin de mois</div><div class="kpi-v" id="kReste">0 F</div></div>
+            </div>
+        </div>
+
+        <div class="banner">
+            <i class="fa-solid fa-circle-check" style="color:#168078;font-size:16px;flex-shrink:0;"></i>
+            <div><strong>Synchronisation directe au Journal :</strong> Toute avance (<strong>Compte 421</strong>) ou paiement de salaire (<strong>Compte 661</strong>) enregistré ci-dessous est automatiquement inscrit dans votre Journal PME et visible par votre Cabinet comptable.</div>
+        </div>
+
+        <div class="grid-2">
+            <!-- Colonne gauche : Contenu du Livre de Paie + Historique -->
+            <div>
+                <div class="card">
+                    <h2 class="card-title">
+                        <span><i class="fa-solid fa-id-badge" style="color:#168078;"></i> Mon Personnel &amp; Reste à Payer</span>
+                        <span id="empCountBadge" style="font-size:11px;background:#f1f5f9;padding:3px 9px;border-radius:999px;color:#334155;">0 salarié</span>
+                    </h2>
+                    <div id="empListBox">
+                        <div style="text-align:center;padding:28px;color:#64748b;font-size:13px;">Chargement du livre de paie...</div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h2 class="card-title"><span><i class="fa-solid fa-clock-rotate-left" style="color:#0f172a;"></i> Versements du mois (inscrits au Journal)</span></h2>
+                    <div id="versListBox">
+                        <div style="text-align:center;padding:20px;color:#94a3b8;font-size:12.5px;">Aucun versement enregistré ce mois.</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Colonne droite : Formulaires rapides (Nouvelle avance / Salaire + Ajouter employé) -->
+            <div>
+                <div class="card" id="avanceCard">
+                    <h2 class="card-title"><span><i class="fa-solid fa-money-bill-transfer" style="color:#168078;"></i> Enregistrer Avance / Salaire</span></h2>
+                    <div class="fg">
+                        <label>Choisir l'employé *</label>
+                        <select id="vEmpSelect" onchange="onEmpSelectChange()"></select>
+                    </div>
+                    <div class="fg" id="vNewEmpWrap" style="display:none;">
+                        <label>Nom du nouvel employé *</label>
+                        <input type="text" id="vNewEmpName" placeholder="Ex: Moussa Diop">
+                    </div>
+                    <div class="fg" id="vNewBaseWrap" style="display:none;">
+                        <label>Salaire de base mensuel (FCFA)</label>
+                        <input type="number" id="vNewEmpBase" placeholder="Ex: 80000">
+                    </div>
+                    <div class="fg">
+                        <label>Type d'opération *</label>
+                        <div class="radio-row">
+                            <label class="radio-card active" id="radAvance" onclick="selectTypeOp('AVANCE')">
+                                <input type="radio" name="type_op" value="AVANCE" checked style="accent-color:#168078;"> Avance (421)
+                            </label>
+                            <label class="radio-card" id="radSalaire" onclick="selectTypeOp('SALAIRE')">
+                                <input type="radio" name="type_op" value="SALAIRE" style="accent-color:#168078;"> Paiement complet (661)
+                            </label>
+                        </div>
+                    </div>
+                    <div class="fg">
+                        <label style="display:flex;justify-content:space-between;">
+                            <span>Montant versé (FCFA) *</span>
+                            <a href="javascript:void(0)" id="btnFillReste" onclick="fillResteEmploye()" style="color:#168078;text-decoration:none;font-size:11px;display:none;">Remplir le reste dû</a>
+                        </label>
+                        <input type="number" id="vMontant" min="1" placeholder="Ex: 15000">
+                    </div>
+                    <div class="fg">
+                        <label>Mode de règlement</label>
+                        <select id="vMode">
+                            <option value="ESPECES">Espèces (Caisse)</option>
+                            <option value="WAVE">Wave</option>
+                            <option value="ORANGE_MONEY">Orange Money (Max it)</option>
+                            <option value="WAVE_BUSINESS">Wave Business</option>
+                            <option value="ORANGE_BUSINESS">Orange Business</option>
+                            <option value="BANQUE">Banque / Virement</option>
+                        </select>
+                    </div>
+                    <button type="button" class="btn-submit" onclick="submitVersement()">
+                        <i class="fa-solid fa-check"></i> Valider &amp; Inscrire au Journal
+                    </button>
+                </div>
+
+                <div class="card" id="empCard">
+                    <h2 class="card-title"><span><i class="fa-solid fa-user-plus" style="color:#0f172a;"></i> Ajouter / Modifier un Employé</span></h2>
+                    <div class="fg">
+                        <label>Nom complet *</label>
+                        <input type="text" id="eNom" placeholder="Ex: Fatou Ndiaye">
+                    </div>
+                    <div class="fg">
+                        <label>Poste / Rôle</label>
+                        <input type="text" id="ePoste" placeholder="Ex: Vendeuse, Commis, Apprenti">
+                    </div>
+                    <div class="fg">
+                        <label>Salaire de base mensuel (FCFA) *</label>
+                        <input type="number" id="eBase" min="1" placeholder="Ex: 80000">
+                    </div>
+                    <button type="button" class="btn-submit" style="background:#0f172a;" onclick="submitEmploye()">
+                        <i class="fa-solid fa-user-check"></i> Enregistrer l'employé
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <script>
+        const params = new URLSearchParams(window.location.search);
+        const PHONE = (params.get('phone') || '').replace(/[^0-9]/g, '');
+        const ACTION = params.get('action') || '';
+        let RECAP = { mois: '', employes: [], versements_mois: [] };
+        let TYPE_OP = 'AVANCE';
+
+        if (PHONE) {
+            document.getElementById('linkJournal').href = '/dashboard?phone=' + encodeURIComponent(PHONE);
+            document.getElementById('linkPdf').href = '/api/livre-paie/pdf?phone=' + encodeURIComponent(PHONE);
+        }
+
+        function fmtDot(n) { return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+        function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.style.display = 'block';
+            clearTimeout(window._pt);
+            window._pt = setTimeout(() => { t.style.display = 'none'; }, 4000);
+        }
+        function scrollToEmpForm() {
+            document.getElementById('empCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
+            document.getElementById('eNom').focus();
+        }
+        function selectTypeOp(tp) {
+            TYPE_OP = tp;
+            document.getElementById('radAvance').classList.toggle('active', tp === 'AVANCE');
+            document.getElementById('radSalaire').classList.toggle('active', tp === 'SALAIRE');
+            document.querySelectorAll('input[name="type_op"]').forEach(r => { r.checked = (r.value === tp); });
+            if (tp === 'SALAIRE') fillResteEmploye();
+        }
+        function onEmpSelectChange() {
+            const val = document.getElementById('vEmpSelect').value;
+            const isNew = (val === '__NEW__');
+            document.getElementById('vNewEmpWrap').style.display = isNew ? 'flex' : 'none';
+            document.getElementById('vNewBaseWrap').style.display = isNew ? 'flex' : 'none';
+            const emp = (RECAP.employes || []).find(e => e.id === val);
+            const btnR = document.getElementById('btnFillReste');
+            if (emp && emp.reste_a_payer > 0) {
+                btnR.style.display = 'inline';
+                btnR.textContent = `Reste dû : ${fmtDot(emp.reste_a_payer)} F`;
+            } else {
+                btnR.style.display = 'none';
+            }
+        }
+        function fillResteEmploye() {
+            const val = document.getElementById('vEmpSelect').value;
+            const emp = (RECAP.employes || []).find(e => e.id === val);
+            if (emp && emp.reste_a_payer > 0) {
+                document.getElementById('vMontant').value = emp.reste_a_payer;
+            }
+        }
+        function prefillAvance(empId, isSolde) {
+            document.getElementById('vEmpSelect').value = empId;
+            onEmpSelectChange();
+            selectTypeOp(isSolde ? 'SALAIRE' : 'AVANCE');
+            if (isSolde) fillResteEmploye();
+            document.getElementById('avanceCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        async function loadPaie() {
+            try {
+                const resp = await fetch(`/api/livre-paie?phone=${encodeURIComponent(PHONE)}&_t=${Date.now()}`, { cache: 'no-store' });
+                const data = await resp.json();
+                document.getElementById('entName').textContent = `${data.nom_entreprise || 'Mon Entreprise'} • Livre de Paie`;
+                RECAP = data.recap || { mois: '', employes: [], versements_mois: [] };
+                renderPaie();
+            } catch (e) {
+                showToast('Erreur de chargement du livre de paie.');
+            }
+        }
+
+        function renderPaie() {
+            document.getElementById('moisLabel').textContent = RECAP.mois || '';
+            document.getElementById('kBase').textContent = fmtDot(RECAP.total_masse_salariale) + ' F';
+            document.getElementById('kAvances').textContent = fmtDot(RECAP.total_avances) + ' F';
+            document.getElementById('kSalaires').textContent = fmtDot(RECAP.total_salaires_payes) + ' F';
+            document.getElementById('kReste').textContent = fmtDot(RECAP.total_reste) + ' F';
+
+            const emps = RECAP.employes || [];
+            document.getElementById('empCountBadge').textContent = `${emps.length} salarié${emps.length > 1 ? 's' : ''}`;
+
+            const sel = document.getElementById('vEmpSelect');
+            sel.innerHTML = emps.map(e => `<option value="${esc(e.id)}">${esc(e.nom)} (Base ${fmtDot(e.salaire_base)} F • Reste ${fmtDot(e.reste_a_payer)} F)</option>`).join('')
+                + '<option value="__NEW__">+ Créer un nouvel employé...</option>';
+            onEmpSelectChange();
+
+            const empBox = document.getElementById('empListBox');
+            if (emps.length === 0) {
+                empBox.innerHTML = '<div style="text-align:center;padding:28px;color:#64748b;font-size:13px;">Aucun employé ajouté pour le moment.<br>Ajoutez votre premier salarié à droite pour démarrer votre livre de paie !</div>';
+            } else {
+                empBox.innerHTML = emps.map(e => {
+                    const pct = e.salaire_base > 0 ? Math.min(100, Math.round((e.total_verse / e.salaire_base) * 100)) : 0;
+                    const isS = e.statut === 'SOLDE';
+                    return `
+                        <div class="emp-item ${isS ? 'solde' : ''}">
+                            <div class="emp-top">
+                                <div>
+                                    <div style="font-size:14.5px;font-weight:800;color:#0f172a;">${esc(e.nom)}</div>
+                                    <div style="font-size:11.5px;color:#64748b;">${esc(e.poste)}</div>
+                                </div>
+                                <div style="display:flex;gap:6px;align-items:center;">
+                                    ${!isS ? `<button type="button" class="btn-sm" onclick="prefillAvance('${esc(e.id)}', false)">+ Avance</button>` : ''}
+                                    ${!isS ? `<button type="button" class="btn-sm" style="background:#168078;color:#fff;border-color:#168078;" onclick="prefillAvance('${esc(e.id)}', true)">Solder</button>` : '<span style="font-size:11px;font-weight:800;color:#166534;background:#dcfce7;padding:3px 9px;border-radius:999px;">✓ Soldé</span>'}
+                                </div>
+                            </div>
+                            <div class="emp-nums">
+                                <div><span>Salaire de base</span><strong>${fmtDot(e.salaire_base)} F</strong></div>
+                                <div><span>Déjà versé</span><strong style="color:#0f766e;">${fmtDot(e.total_verse)} F</strong></div>
+                                <div><span>Reste fin de mois</span><strong style="color:${isS ? '#166534' : '#dc2626'};">${fmtDot(e.reste_a_payer)} F</strong></div>
+                            </div>
+                            <div class="prog-bar"><div class="prog-fill" style="width:${pct}%;"></div></div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            const vList = RECAP.versements_mois || [];
+            const vBox = document.getElementById('versListBox');
+            if (vList.length === 0) {
+                vBox.innerHTML = '<div style="text-align:center;padding:20px;color:#94a3b8;font-size:12.5px;">Aucun versement enregistré ce mois.</div>';
+            } else {
+                vBox.innerHTML = vList.map(v => `
+                    <div class="vers-row">
+                        <div>
+                            <div style="font-weight:700;color:#0f172a;">${esc(v.employe_nom)} — ${v.type_op === 'SALAIRE' ? 'Paiement salaire' : 'Avance sur salaire'}</div>
+                            <div style="font-size:11px;color:#64748b;">${esc(v.date)} ${esc(v.heure || '')} • ${esc(v.source_paiement)} • <span class="badge-cpt">${esc(v.compte_syscohada)}</span> <span style="color:#0f766e;font-weight:700;">✓ Au Journal</span></div>
+                        </div>
+                        <strong style="font-family:monospace;font-size:13.5px;color:#0f172a;white-space:nowrap;">${fmtDot(v.montant_fcfa)} F</strong>
+                    </div>
+                `).join('');
+            }
+        }
+
+        async function submitEmploye() {
+            const nom = document.getElementById('eNom').value.trim();
+            const poste = document.getElementById('ePoste').value.trim() || 'Commis / Vendeur';
+            const salaire_base = parseInt(document.getElementById('eBase').value || '0', 10) || 0;
+            if (!nom || salaire_base <= 0) { showToast('Indiquez le nom et le salaire de base.'); return; }
+            const resp = await fetch('/api/livre-paie/employe', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ phone: PHONE, nom, poste, salaire_base })
+            });
+            const res = await resp.json();
+            if (res.status === 'ok') {
+                document.getElementById('eNom').value = '';
+                document.getElementById('ePoste').value = '';
+                document.getElementById('eBase').value = '';
+                showToast(`Employé ${nom} enregistré dans le Livre de Paie !`);
+                await loadPaie();
+            } else {
+                showToast(res.error || 'Erreur lors de l’ajout.');
+            }
+        }
+
+        async function submitVersement() {
+            const empSel = document.getElementById('vEmpSelect').value;
+            const isNew = (empSel === '__NEW__');
+            const employe_id = isNew ? null : empSel;
+            const employe_nom = isNew ? document.getElementById('vNewEmpName').value.trim() : null;
+            const salaire_base = isNew ? (parseInt(document.getElementById('vNewEmpBase').value || '0', 10) || 0) : 0;
+            const montant_fcfa = parseInt(document.getElementById('vMontant').value || '0', 10) || 0;
+            const source_paiement = document.getElementById('vMode').value || 'ESPECES';
+            if (montant_fcfa <= 0 || (isNew && !employe_nom)) {
+                showToast('Veuillez choisir un employé et saisir un montant valide.');
+                return;
+            }
+            const resp = await fetch('/api/livre-paie/versement', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ phone: PHONE, employe_id, employe_nom, salaire_base, montant_fcfa, type_op: TYPE_OP, source_paiement })
+            });
+            const res = await resp.json();
+            if (res.status === 'ok') {
+                document.getElementById('vMontant').value = '';
+                document.getElementById('vNewEmpName').value = '';
+                document.getElementById('vNewEmpBase').value = '';
+                showToast(`Versement de ${fmtDot(montant_fcfa)} FCFA enregistré et inscrit au Journal !`);
+                await loadPaie();
+            } else {
+                showToast(res.error || 'Erreur lors du versement.');
+            }
+        }
+
+        loadPaie().then(() => {
+            if (ACTION === 'employe') scrollToEmpForm();
+        });
+    </script>
+</body>
+</html>
