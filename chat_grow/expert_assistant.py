@@ -794,11 +794,13 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp) -> Option
     m_creance = re.search(r'([A-Za-zÀ-ÿ\s\-\'’]{2,35})\s+me\s+doit\b', user_text, re.IGNORECASE)
     if m_creance and montant > 0:
         tiers_nom = _nettoyer_nom_tiers(m_creance.group(1))
+        motif_eff = motif or "Crédit marchandise"
         meta_notes = _json.dumps({
-            "motif": motif or "Crédit marchandise",
+            "motif": motif_eff,
             "date_debut": today_str,
             "paiements": [],
             "date_cloture": None,
+            "journal_creation_inscrit": True,
             "journal_inscrit": False,
         }, ensure_ascii=False)
         try:
@@ -815,16 +817,31 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp) -> Option
             if date_echeance:
                 payload["date_echeance"] = date_echeance
             sp.table("dettes_creances").insert(payload).execute()
+            # Constatation immédiate dans le Journal comptable (Compte 411 — À crédit)
+            try:
+                sp.table("transactions").insert({
+                    "entreprise_id": entreprise_id,
+                    "date_operation": today_str,
+                    "libelle": f"Créance client enregistrée (à crédit) - {tiers_nom} ({motif_eff})",
+                    "compte_syscohada": "411",
+                    "type_flux": "ENTREE",
+                    "est_professionnel": True,
+                    "montant_fcfa": int(round(montant)),
+                    "source_paiement": "CREDIT",
+                    "statut_validation": "VALIDE_PME",
+                }).execute()
+            except Exception as e_jc1:
+                print(f"Info écriture journal création créance 411 : {e_jc1}")
             delai_txt = f"\n• Dernier délai : {date_echeance[8:10]}/{date_echeance[5:7]}/{date_echeance[0:4]}" if date_echeance else ""
             motif_txt = f"\n• Motif / Article : {motif}" if motif else ""
             return (
-                "Créance client enregistrée dans votre Carnet Crédits Clients (411).\n\n"
+                "Créance client enregistrée dans votre Carnet Crédits Clients (411) et inscrite au Journal.\n\n"
                 "RÉSUMÉ DE LA FICHE :\n"
                 f"• Client débiteur : {tiers_nom}\n"
                 f"• Montant total : {_fmt_fcfa(montant)} FCFA\n"
                 f"• Payé : 0 FCFA  |  Reste dû : {_fmt_fcfa(montant)} FCFA\n"
                 f"• Date de début : {datetime.now().strftime('%d/%m/%Y')}{delai_txt}{motif_txt}\n\n"
-                "Cette fiche reste suivie dans votre Carnet Crédits Clients et sera inscrite automatiquement au Journal dès qu'elle sera soldée à 100%."
+                "La constatation (411) est visible dans votre Journal. Dès que le client aura réglé à 100%, le règlement intégral sera également inscrit au Journal."
             )
         except Exception as e:
             print(f"Erreur création créance locale : {e}")
@@ -836,11 +853,13 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp) -> Option
         mont_d = parse_montant_fcfa(m_dette.group(1)) or montant
         tiers_f = _nettoyer_nom_tiers(m_dette.group(2))
         if mont_d > 0:
+            motif_eff_d = motif or "Fourniture / Marchandise à crédit"
             meta_notes = _json.dumps({
-                "motif": motif or "Fourniture / Marchandise à crédit",
+                "motif": motif_eff_d,
                 "date_debut": today_str,
                 "paiements": [],
                 "date_cloture": None,
+                "journal_creation_inscrit": True,
                 "journal_inscrit": False,
             }, ensure_ascii=False)
             try:
@@ -857,16 +876,31 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp) -> Option
                 if date_echeance:
                     payload["date_echeance"] = date_echeance
                 sp.table("dettes_creances").insert(payload).execute()
+                # Constatation immédiate dans le Journal comptable (Compte 401 — À crédit)
+                try:
+                    sp.table("transactions").insert({
+                        "entreprise_id": entreprise_id,
+                        "date_operation": today_str,
+                        "libelle": f"Dette fournisseur enregistrée (à crédit) - {tiers_f} ({motif_eff_d})",
+                        "compte_syscohada": "401",
+                        "type_flux": "SORTIE",
+                        "est_professionnel": True,
+                        "montant_fcfa": int(round(mont_d)),
+                        "source_paiement": "CREDIT",
+                        "statut_validation": "VALIDE_PME",
+                    }).execute()
+                except Exception as e_jc2:
+                    print(f"Info écriture journal création dette 401 : {e_jc2}")
                 delai_txt = f"\n• Dernier délai : {date_echeance[8:10]}/{date_echeance[5:7]}/{date_echeance[0:4]}" if date_echeance else ""
                 motif_txt = f"\n• Motif / Article : {motif}" if motif else ""
                 return (
-                    "Dette fournisseur enregistrée dans votre Carnet Dettes Fournisseurs (401).\n\n"
+                    "Dette fournisseur enregistrée dans votre Carnet Dettes Fournisseurs (401) et inscrite au Journal.\n\n"
                     "RÉSUMÉ DE LA FICHE :\n"
                     f"• Fournisseur créancier : {tiers_f}\n"
                     f"• Montant total : {_fmt_fcfa(mont_d)} FCFA\n"
                     f"• Payé : 0 FCFA  |  Reste à régler : {_fmt_fcfa(mont_d)} FCFA\n"
                     f"• Date de début : {datetime.now().strftime('%d/%m/%Y')}{delai_txt}{motif_txt}\n\n"
-                    "Cette fiche reste suivie dans votre Carnet Dettes Fournisseurs et sera inscrite automatiquement au Journal dès qu'elle sera soldée à 100%."
+                    "La constatation (401) est visible dans votre Journal. Dès que la dette sera soldée à 100%, le règlement intégral sera également inscrit au Journal."
                 )
             except Exception as e:
                 print(f"Erreur création dette locale : {e}")

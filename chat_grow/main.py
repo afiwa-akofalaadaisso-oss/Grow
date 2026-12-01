@@ -515,6 +515,10 @@ def get_tresorerie_stats_detail(sp, entreprise_id: str) -> dict:
         if isinstance(est_pro, int):
             est_pro = bool(est_pro)
 
+        # Les constatations à crédit (411/401 non encore encaissées/décaissées) apparaissent au Journal sans fausser la trésorerie cash
+        if src in ["CREDIT", "A_CREDIT", "CARNET"]:
+            continue
+
         delta = montant if flux == "ENTREE" else -montant
 
         # Ventilation exacte sur les 5 canaux
@@ -1465,6 +1469,47 @@ def _format_carnet_row(r: dict) -> dict:
     }
 
 
+def _inscrire_creation_carnet_au_journal(sp, entreprise_id: str, item_row: dict, meta: dict) -> bool:
+    """
+    Inscrit immédiatement la constatation à crédit (411 Créance Client / 401 Dette Fournisseur)
+    dans le Journal comptable dès sa création (source_paiement='CREDIT' : visible au Journal sans fausser le cash).
+    """
+    if not sp or not entreprise_id or meta.get("journal_creation_inscrit"):
+        return False
+    typ = str(item_row.get("type") or "CREANCE_CLIENT").upper()
+    tiers_nom = item_row.get("tiers_nom") or "Tiers"
+    init_m = int(round(float(item_row.get("montant_initial_fcfa") or 0)))
+    if init_m <= 0:
+        return False
+    motif = (meta.get("motif") or "").strip()
+    motif_s = f" ({motif})" if motif else ""
+    if typ == "DETTE_FOURNISSEUR":
+        cpt = "401"
+        flux = "SORTIE"
+        lib = f"Dette fournisseur enregistrée (à crédit) - {tiers_nom}{motif_s}"
+    else:
+        cpt = "411"
+        flux = "ENTREE"
+        lib = f"Créance client enregistrée (à crédit) - {tiers_nom}{motif_s}"
+    try:
+        save_transaction_resilient({
+            "entreprise_id": entreprise_id,
+            "date_operation": meta.get("date_debut") or datetime.now().strftime("%Y-%m-%d"),
+            "libelle": lib,
+            "compte_syscohada": cpt,
+            "type_flux": flux,
+            "est_professionnel": True,
+            "montant_fcfa": init_m,
+            "source_paiement": "CREDIT",
+            "statut_validation": "VALIDE_PME",
+        })
+        invalidate_dashboard_cache(entreprise_id=entreprise_id)
+        return True
+    except Exception as e_jc:
+        print(f"Info inscription création carnet au journal : {e_jc}")
+        return False
+
+
 def _inscrire_cloture_carnet_au_journal(sp, entreprise_id: str, item_row: dict, meta: dict, source_paiement: str = "ESPECES") -> bool:
     """
     Inscrit automatiquement l'écriture complète dans le Journal comptable (table transactions)
@@ -1642,11 +1687,20 @@ async def api_create_carnet_dette(request: Request):
     ins = sp.table("dettes_creances").insert(row_to_ins).execute()
     created = ins.data[0] if (ins and ins.data) else row_to_ins
     journal_inscrit = False
+    meta_changed = False
+    # 1. Inscrire immédiatement la constatation (411 / 401) au Journal dès la création
+    if created.get("id") and _inscrire_creation_carnet_au_journal(sp, ent_id, created, meta):
+        meta["journal_creation_inscrit"] = True
+        journal_inscrit = True
+        meta_changed = True
+    # 2. Si déjà réglée totalement dès la création (reste == 0), inscrire aussi le règlement intégral au Journal
     if rest_m == 0 and created.get("id"):
         if _inscrire_cloture_carnet_au_journal(sp, ent_id, created, meta, src_p):
             meta["journal_inscrit"] = True
             journal_inscrit = True
-            sp.table("dettes_creances").update({"notes": json.dumps(meta, ensure_ascii=False)}).eq("id", created["id"]).execute()
+            meta_changed = True
+    if meta_changed and created.get("id"):
+        sp.table("dettes_creances").update({"notes": json.dumps(meta, ensure_ascii=False)}).eq("id", created["id"]).execute()
 
     return {"status": "ok", "id": created.get("id"), "journal_inscrit": journal_inscrit}
 
@@ -11841,6 +11895,7 @@ async def process_text_with_ai(sender_phone: str, user_text: str) -> str:
     # 5. Gestion en langage naturel des Dettes Fournisseurs & Créances Clients
     ans_dette = gerer_dette_creance_locale(user_text, entreprise_id, sp)
     if ans_dette:
+        invalidate_dashboard_cache(entreprise_id=entreprise_id)
         try:
             from chat_grow.whatsapp_features import send_whatsapp_cta_url
             tab_d = "fournisseurs" if "401" in ans_dette else "clients"
