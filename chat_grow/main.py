@@ -6073,56 +6073,120 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         media_type = media_tuple[0]
         media_id = media_tuple[1]
 
-        # Priorité B.1 : Rattachement direct à une transaction en attente de preuve
-        sp = get_supabase()
-        ent = get_or_create_entreprise(sp, sender_phone) if sp else {}
-        ent_id = ent.get("id") if ent else None
+        # Mémoriser immédiatement (avant tout await) si la légende annonce un album de captures de soldes initiaux
+        _is_solde_init_caption = est_legende_solde_initial(user_text or "")
+        if _is_solde_init_caption:
+            _SOLDE_INIT_ALBUM_TS[clean_p] = time.time()
 
-        if sp and ent_id and media_type in ["PHOTO", "DOCUMENT"]:
-            try:
-                tx_wait = sp.table("transactions").select("*").eq("entreprise_id", ent_id).eq("statut_validation", "EN_ATTENTE_PREUVE").order("date_operation", desc=True).limit(1).execute()
-                if tx_wait.data and len(tx_wait.data) > 0:
-                    tx_target = tx_wait.data[0]
+        # Sérialiser le traitement média par numéro pour éviter tout race condition sur un album multi-photos WhatsApp
+        _phone_lock = _MEDIA_PHONE_LOCKS.setdefault(clean_p, asyncio.Lock())
+        async with _phone_lock:
+            sp = get_supabase()
+            ent = get_or_create_entreprise(sp, sender_phone) if sp else {}
+            ent_id = ent.get("id") if ent else None
+
+            _is_solde_init_album = (
+                _is_solde_init_caption
+                or (not (user_text or "").strip() and (time.time() - _SOLDE_INIT_ALBUM_TS.get(clean_p, 0)) <= 45)
+            )
+
+            # Priorité B.0 : Capture explicite de solde initial (ex: légende "Pièce justificative de les soldes initiaux")
+            if sp and ent_id and media_type == "PHOTO" and _is_solde_init_album:
+                try:
                     media_bytes, mime_type = await download_meta_media(media_id)
                     if media_bytes:
-                        sha256_hash = hashlib.sha256(media_bytes).hexdigest()
-                        url_preuve_pub = f"preuves/{ent_id}/{media_id}.jpg"
-                        try:
-                            sp.storage.from_("preuves").upload(
-                                file=media_bytes,
-                                path=f"{ent_id}/{media_id}.jpg",
-                                file_options={"content-type": mime_type, "upsert": "true"}
-                            )
-                            url_preuve_pub = sp.storage.from_("preuves").get_public_url(f"{ent_id}/{media_id}.jpg")
-                        except Exception as e_st:
-                            print(f"Info upload preuve attente : {e_st}")
-
-                        try:
-                            sp.table("transactions").update({
-                                "statut_validation": "VALIDE_PME"
-                            }).eq("id", tx_target["id"]).execute()
-                        except Exception as e_tu:
-                            print(f"Info maj statut tx preuve : {e_tu}")
-
-                        try:
-                            sp.table("preuves_numeriques").insert({
-                                "transaction_id": tx_target["id"],
-                                "type_preuve": "PHOTO_RECU",
-                                "url_fichier": url_preuve_pub,
-                                "hash_sha256": sha256_hash
-                            }).execute()
-                        except Exception as e_pi:
-                            print(f"Info insert preuves_numeriques attente : {e_pi}")
-                        invalidate_dashboard_cache(entreprise_id=ent_id)
-
-                        return (
-                            "✅ Preuve reçue et validée avec succès !\n\n"
-                            f"Votre opération de {_fmt_fcfa(tx_target.get('montant_fcfa', 0))} FCFA ({tx_target.get('libelle')}) "
-                            f"est désormais officiellement certifiée et scellée dans votre tableau comptable Growth (Scellé SHA-256 : {sha256_hash[:10]}...).\n\n"
-                            "Growth ne vous relancera plus pour cette écriture."
+                        info_rel = await extraire_donnees_releve_robuste(media_bytes, mime_type or "image/jpeg")
+                        return await _rattacher_preuve_solde_initial(
+                            sp=sp,
+                            ent_id=ent_id,
+                            sender_phone=sender_phone,
+                            media_id=media_id,
+                            media_bytes=media_bytes,
+                            mime_type=mime_type or "image/jpeg",
+                            user_text=user_text or "",
+                            info_rel=info_rel,
                         )
-            except Exception as e_pv:
-                print(f"Info validation preuve en attente : {e_pv}")
+                except Exception as e_si:
+                    print(f"Info rattachement preuve solde initial : {e_si}")
+
+            # Priorité B.1 : Rattachement intelligent à une DÉPENSE (SORTIE) en attente de preuve
+            # (JAMAIS sur une vente espèces ENTREE, et JAMAIS aveuglément si l'image est une capture de solde Wave/Max it !)
+            if sp and ent_id and media_type in ["PHOTO", "DOCUMENT"]:
+                try:
+                    tx_wait = (
+                        sp.table("transactions")
+                        .select("*")
+                        .eq("entreprise_id", ent_id)
+                        .eq("type_flux", "SORTIE")
+                        .in_("statut_validation", ["EN_ATTENTE_PREUVE", "EN_ATTENTE_JUSTIFICATIF"])
+                        .order("created_at", desc=True)
+                        .limit(1)
+                        .execute()
+                    )
+                    if tx_wait.data and len(tx_wait.data) > 0:
+                        tx_target = tx_wait.data[0]
+                        media_bytes, mime_type = await download_meta_media(media_id)
+                        if media_bytes:
+                            # Vérifier avant tout si l'image est une capture d'écran de solde (Wave / Max it)
+                            if media_type == "PHOTO":
+                                info_check = await extraire_donnees_releve_robuste(media_bytes, mime_type or "image/jpeg")
+                                if info_check.get("type_document") == "CAPTURE_SOLDE_APP":
+                                    return await _rattacher_preuve_solde_initial(
+                                        sp=sp,
+                                        ent_id=ent_id,
+                                        sender_phone=sender_phone,
+                                        media_id=media_id,
+                                        media_bytes=media_bytes,
+                                        mime_type=mime_type or "image/jpeg",
+                                        user_text=user_text or "",
+                                        info_rel=info_check,
+                                    )
+
+                            sha256_hash = hashlib.sha256(media_bytes).hexdigest()
+                            is_pdf_att = "pdf" in (mime_type or "").lower()
+                            ext_att = "pdf" if is_pdf_att else "jpg"
+                            ct_att = "application/pdf" if is_pdf_att else (mime_type or "image/jpeg")
+                            url_preuve_pub = f"preuves/{ent_id}/{media_id}.{ext_att}"
+                            try:
+                                sp.storage.from_("preuves").upload(
+                                    file=media_bytes,
+                                    path=f"{ent_id}/{media_id}.{ext_att}",
+                                    file_options={"content-type": ct_att, "upsert": "true"}
+                                )
+                                url_preuve_pub = sp.storage.from_("preuves").get_public_url(f"{ent_id}/{media_id}.{ext_att}")
+                            except Exception as e_st:
+                                print(f"Info upload preuve attente : {e_st}")
+
+                            try:
+                                sp.table("transactions").update({
+                                    "statut_validation": "VALIDE_PME"
+                                }).eq("id", tx_target["id"]).execute()
+                            except Exception as e_tu:
+                                print(f"Info maj statut tx preuve : {e_tu}")
+
+                            try:
+                                sp.table("preuves_numeriques").insert({
+                                    "transaction_id": tx_target["id"],
+                                    "type_preuve": "DOCUMENT_PDF" if is_pdf_att else "PHOTO_RECU",
+                                    "url_fichier": url_preuve_pub,
+                                    "hash_sha256": sha256_hash
+                                }).execute()
+                            except Exception as e_pi:
+                                print(f"Info insert preuves_numeriques attente : {e_pi}")
+                            try:
+                                update_onboarding_state(sender_phone, "pending_preuve_tx", None)
+                            except Exception:
+                                pass
+                            invalidate_dashboard_cache(entreprise_id=ent_id)
+
+                            return (
+                                "Preuve reçue et validée avec succès !\n\n"
+                                f"Votre opération de {_fmt_fcfa(tx_target.get('montant_fcfa', 0))} FCFA ({tx_target.get('libelle')}) "
+                                f"est désormais officiellement certifiée et scellée dans votre tableau comptable Growth (Scellé SHA-256 : {sha256_hash[:10]}...).\n\n"
+                                "Growth ne vous relancera plus pour cette écriture."
+                            )
+                except Exception as e_pv:
+                    print(f"Info validation preuve en attente : {e_pv}")
 
         # Détection Relevé Financier / Document d'Historique (CSV, TXT, PDF)
         if media_type == "DOCUMENT":
@@ -7536,23 +7600,27 @@ Format JSON STRICT attendu :
                     print(f"Info pypdf: {e_pdf}")
 
                 if pdf_text and len(pdf_text.strip()) > 50:
-                    res = client.models.generate_content(
-                        model="gemini-3.1-flash-lite",
-                        contents=[prompt_verification, f"Voici le texte extrait du document PDF :\n{pdf_text[:15000]}"]
-                    )
+                    _rel_contents = [prompt_verification, f"Voici le texte extrait du document PDF :\n{pdf_text[:15000]}"]
                 else:
                     part = types.Part.from_bytes(data=media_bytes, mime_type="application/pdf")
-                    res = client.models.generate_content(
-                        model="gemini-3.1-flash-lite",
-                        contents=[part, prompt_verification]
-                    )
+                    _rel_contents = [part, prompt_verification]
             # Si Image
             else:
                 part = types.Part.from_bytes(data=media_bytes, mime_type=mime_type or "image/jpeg")
-                res = client.models.generate_content(
-                    model="gemini-3.1-flash-lite",
-                    contents=[part, prompt_verification]
-                )
+                _rel_contents = [part, prompt_verification]
+
+            res = None
+            _last_err = None
+            for _m_name in ("gemini-3.1-flash-lite", "gemini-2.5-flash"):
+                try:
+                    res = client.models.generate_content(model=_m_name, contents=_rel_contents)
+                    if res and getattr(res, "text", None):
+                        break
+                except Exception as _e_m:
+                    _last_err = _e_m
+                    print(f"Info fallback Gemini ({_m_name}) verification relevé : {_e_m}")
+            if res is None and _last_err is not None:
+                raise _last_err
 
             raw = res.text.strip()
             m = re.search(r'\{.*\}', raw, re.DOTALL)
@@ -7592,6 +7660,199 @@ Format JSON STRICT attendu :
         "claires": claires,
         "questions_groupees": questions_groupees
     }
+
+
+# Mémoire courte d'album Solde Initial + verrou séquentiel par téléphone pour éviter les race conditions multi-photos
+_SOLDE_INIT_ALBUM_TS: Dict[str, float] = {}
+_MEDIA_PHONE_LOCKS: Dict[str, asyncio.Lock] = {}
+
+
+def est_legende_solde_initial(txt: str) -> bool:
+    """Détecte si la légende/texte désigne une pièce justificative de solde initial / d'ouverture."""
+    if not txt:
+        return False
+    low = txt.lower().strip()
+    mots = [
+        "solde initial", "soldes initiaux", "solde de depart", "solde de départ",
+        "soldes de depart", "soldes de départ", "solde depart", "solde départ",
+        "bilan de depart", "bilan de départ", "capture solde",
+        "solde d'ouverture", "solde douverture", "solde ouverture"
+    ]
+    return any(m in low for m in mots)
+
+
+def _match_operateur_source(op_code: str, source_paiement: str) -> bool:
+    op = (op_code or "").upper()
+    sp_u = (source_paiement or "").upper()
+    if op == "WAVE_BUSINESS":
+        return "WAVE_BUSINESS" in sp_u or "WAVE BUSINESS" in sp_u
+    if op == "ORANGE_BUSINESS":
+        return "ORANGE_BUSINESS" in sp_u or "OM_BUSINESS" in sp_u
+    if op == "WAVE":
+        return ("WAVE" in sp_u) and ("BUSINESS" not in sp_u)
+    if op == "ORANGE_MONEY":
+        return any(k in sp_u for k in ["ORANGE", "OM", "MAXIT", "MAX_IT", "MAX IT"]) and ("BUSINESS" not in sp_u)
+    if op == "BANQUE":
+        return "BANQ" in sp_u
+    return False
+
+
+async def _rattacher_preuve_solde_initial(
+    sp,
+    ent_id: str,
+    sender_phone: str,
+    media_id: str,
+    media_bytes: bytes,
+    mime_type: str,
+    user_text: str = "",
+    info_rel: Optional[dict] = None,
+    url_deja_stockee: Optional[str] = None,
+    sha_deja_calcule: Optional[str] = None,
+) -> str:
+    """
+    Rattache proprement une capture de solde initial (Wave / Orange Money Max it / Banque)
+    à l'écriture 'Solde initial de départ' correspondante (sans JAMAIS la coller sur une vente/dépense).
+    """
+    sha256_hash = sha_deja_calcule or hashlib.sha256(media_bytes).hexdigest()
+    is_pdf = "pdf" in (mime_type or "").lower()
+    ext = "pdf" if is_pdf else "jpg"
+    ct = "application/pdf" if is_pdf else (mime_type or "image/jpeg")
+    url_pub = url_deja_stockee or f"preuves/{ent_id}/{media_id}.{ext}"
+
+    if not url_deja_stockee:
+        try:
+            sp.storage.from_("preuves").upload(
+                file=media_bytes,
+                path=f"{ent_id}/{media_id}.{ext}",
+                file_options={"content-type": ct, "upsert": "true"},
+            )
+            url_pub = sp.storage.from_("preuves").get_public_url(f"{ent_id}/{media_id}.{ext}")
+        except Exception as e_st:
+            print(f"Info upload preuve solde initial : {e_st}")
+
+    info_rel = info_rel or {}
+    op = str(info_rel.get("operateur") or "INCONNU").upper()
+    solde_detecte = bool(info_rel.get("solde_detecte"))
+    solde_fcfa = int(info_rel.get("solde_fcfa") or 0)
+
+    # Fallback léger sur la légende si l'IA n'a pas identifié l'opérateur (ex: 503 temporaire)
+    if op == "INCONNU" and user_text:
+        u_low = user_text.lower()
+        has_w = "wave" in u_low
+        has_o = any(k in u_low for k in ["orange", "max it", "maxit", " om "])
+        if has_w and not has_o:
+            op = "WAVE"
+        elif has_o and not has_w:
+            op = "ORANGE_MONEY"
+        elif "banque" in u_low:
+            op = "BANQUE"
+
+    # Chercher les écritures de solde initial existantes pour cette entreprise
+    txs_all = sp.table("transactions").select("*").eq("entreprise_id", ent_id).order("created_at", desc=True).execute().data or []
+    txs_solde = [
+        t for t in txs_all
+        if ("solde initial" in str(t.get("libelle") or "").lower())
+        or (str(t.get("compte_syscohada") or "").startswith("521") and "solde" in str(t.get("libelle") or "").lower())
+        or (str(t.get("compte_syscohada") or "").startswith("571") and "solde" in str(t.get("libelle") or "").lower())
+    ]
+
+    # Preuves déjà rattachées aux écritures de solde initial
+    solde_ids = [t["id"] for t in txs_solde if t.get("id")]
+    existing_proofs_by_tx: Dict[str, list] = {}
+    if solde_ids:
+        try:
+            prvs = sp.table("preuves_numeriques").select("id,transaction_id,hash_sha256").in_("transaction_id", solde_ids).execute().data or []
+            for p in prvs:
+                existing_proofs_by_tx.setdefault(p["transaction_id"], []).append(p)
+        except Exception:
+            pass
+
+    tx_match = None
+    # 1) Correspondance exacte par opérateur
+    if op != "INCONNU":
+        cands = [t for t in txs_solde if _match_operateur_source(op, t.get("source_paiement", ""))]
+        sans_preuve = [t for t in cands if not existing_proofs_by_tx.get(t["id"])]
+        tx_match = sans_preuve[0] if sans_preuve else (cands[0] if cands else None)
+
+    # 2) Fallback ultime si opérateur toujours INCONNU : prendre la première écriture Solde initial sans preuve
+    if tx_match is None and txs_solde:
+        sans_preuve_all = [t for t in txs_solde if not existing_proofs_by_tx.get(t["id"])]
+        tx_match = sans_preuve_all[0] if sans_preuve_all else None
+        if tx_match and op == "INCONNU":
+            op = str(tx_match.get("source_paiement") or "WAVE").upper()
+
+    labels_op = {
+        "WAVE": "Wave",
+        "WAVE_BUSINESS": "Wave Business",
+        "ORANGE_MONEY": "Orange Money (Max it)",
+        "ORANGE_BUSINESS": "Orange Business",
+        "BANQUE": "Banque",
+    }
+    label_op = labels_op.get(op, "Trésorerie")
+
+    if tx_match:
+        tx_id = tx_match["id"]
+        already_same_hash = any(p.get("hash_sha256") == sha256_hash for p in existing_proofs_by_tx.get(tx_id, []))
+        if not already_same_hash:
+            try:
+                sp.table("preuves_numeriques").insert({
+                    "transaction_id": tx_id,
+                    "type_preuve": "DOCUMENT_PDF" if is_pdf else "PHOTO_RECU",
+                    "url_fichier": url_pub,
+                    "hash_sha256": sha256_hash,
+                }).execute()
+            except Exception as e_pi:
+                print(f"Info insert preuves_numeriques solde initial : {e_pi}")
+        try:
+            sp.table("transactions").update({"statut_validation": "VALIDE_PME"}).eq("id", tx_id).execute()
+        except Exception:
+            pass
+        invalidate_dashboard_cache(entreprise_id=ent_id)
+        mnt_tx = int(round(float(tx_match.get("montant_fcfa") or 0)))
+        return (
+            f"Capture du solde initial {label_op} reçue et rattachée avec succès !\n\n"
+            f"Votre écriture « {tx_match.get('libelle')} » ({_fmt_fcfa(mnt_tx)} FCFA) "
+            f"dispose désormais de sa pièce justificative certifiée dans votre journal comptable "
+            f"(Scellé SHA-256 : {sha256_hash[:10]}...)."
+        )
+
+    # 3) Aucune écriture de solde initial trouvée pour cet opérateur : on la crée proprement si le solde est lisible
+    if solde_detecte and op != "INCONNU":
+        tx_created = save_transaction_resilient({
+            "entreprise_id": ent_id,
+            "date_operation": datetime.now().strftime("%Y-%m-%d"),
+            "libelle": f"Solde initial de départ - Trésorerie {label_op}",
+            "compte_syscohada": "521",
+            "type_flux": "ENTREE",
+            "montant_fcfa": solde_fcfa,
+            "source_paiement": op,
+            "statut_validation": "VALIDE_PME",
+            "est_professionnel": True,
+        })
+        tx_new_id = (tx_created or {}).get("id")
+        if tx_new_id:
+            try:
+                sp.table("preuves_numeriques").insert({
+                    "transaction_id": tx_new_id,
+                    "type_preuve": "DOCUMENT_PDF" if is_pdf else "PHOTO_RECU",
+                    "url_fichier": url_pub,
+                    "hash_sha256": sha256_hash,
+                }).execute()
+            except Exception as e_pi2:
+                print(f"Info insert preuves_numeriques nouveau solde initial : {e_pi2}")
+        invalidate_dashboard_cache(entreprise_id=ent_id)
+        return (
+            f"Solde initial {label_op} enregistré et certifié avec sa capture !\n\n"
+            f"• Libellé : Solde initial de départ - Trésorerie {label_op}\n"
+            f"• Montant : {_fmt_fcfa(solde_fcfa)} FCFA\n"
+            f"• Empreinte probatoire : Scellé SHA-256 ({sha256_hash[:10]}...)\n\n"
+            "L'écriture et sa capture sont désormais visibles dans votre journal comptable."
+        )
+
+    return (
+        "J'ai bien reçu votre capture de solde initial, mais je n'ai pas pu identifier l'opérateur (Wave ou Orange Money) sur l'image.\n\n"
+        "Pouvez-vous me renvoyer la capture nette en précisant en légende « Solde initial Wave » ou « Solde initial Orange Money » ?"
+    )
 
 
 # Buffer anti-album MacroDroid : regroupe toutes les photos envoyées d'un coup (3s) avant analyse unique
@@ -9112,7 +9373,7 @@ Extrais les informations sous forme de JSON strict :
   "description_visuelle_complete": "Description détaillée de ce qui est visible (type d'interface, document, objets, photos)",
   "texte_integral_ocr": "Transcription ligne par ligne de TOUT le texte, montants, noms et chiffres visibles",
   
-  "type_document": "RELEVE_TABLEAU_WAVE_OM" ou "RECU_FACTURE" ou "NOTIFICATION_PUSH" ou "NINEA_RCCM" ou "MATERIEL_IMMOBILISATION" ou "STOCK_MARCHANDISES" or "AUTRE",
+  "type_document": "CAPTURE_SOLDE_APP" (écran d'accueil app Wave ou Max it/Orange Money affichant le solde en gros + QR code) ou "RELEVE_TABLEAU_WAVE_OM" ou "RECU_FACTURE" ou "NOTIFICATION_PUSH" ou "NINEA_RCCM" ou "MATERIEL_IMMOBILISATION" ou "STOCK_MARCHANDISES" ou "AUTRE",
   
   "is_ninea_document": true si attestation NINEA/RCCM (sinon false),
   "ninea": "numéro NINEA ou null",
@@ -9154,10 +9415,18 @@ Extrais les informations sous forme de JSON strict :
 }
 Réponds UNIQUEMENT le JSON brut sans balises markdown.
 """
-        res = client.models.generate_content(
-            model="gemini-3.1-flash-lite",
-            contents=[part, prompt]
-        )
+        res = None
+        _last_err_vis = None
+        for _m_vis in ("gemini-3.1-flash-lite", "gemini-2.5-flash"):
+            try:
+                res = client.models.generate_content(model=_m_vis, contents=[part, prompt])
+                if res and getattr(res, "text", None):
+                    break
+            except Exception as _ev:
+                _last_err_vis = _ev
+                print(f"Info fallback Gemini Vision ({_m_vis}) : {_ev}")
+        if res is None and _last_err_vis is not None:
+            raise _last_err_vis
         raw = res.text.strip()
         m = re.search(r"\{.*\}", raw, re.DOTALL)
         if m:
@@ -9248,6 +9517,32 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
             "Vos comptes, vos bilans comptables SYSCOHADA et vos dossiers de financement sont désormais officiellement rattachés à votre attestation NINEA."
         )
 
+    # Si l'image est une capture d'écran de solde d'application (Wave / Max it / Orange Money)
+    if str(extracted_data.get("type_document") or "").upper() == "CAPTURE_SOLDE_APP" and sp and entreprise_id:
+        _op_cap = str(extracted_data.get("source_paiement") or "INCONNU").upper()
+        _raw_sol = extracted_data.get("solde_affiche_fcfa")
+        _sol_det = _raw_sol is not None
+        _sol_val = int(round(float(_raw_sol))) if isinstance(_raw_sol, (int, float)) else (
+            int(re.sub(r"[^\d]", "", str(_raw_sol))) if (_raw_sol is not None and re.sub(r"[^\d]", "", str(_raw_sol))) else 0
+        )
+        return await _rattacher_preuve_solde_initial(
+            sp=sp,
+            ent_id=entreprise_id,
+            sender_phone=sender_phone,
+            media_id=media_id,
+            media_bytes=media_bytes,
+            mime_type=mime_type or "image/jpeg",
+            user_text=context_text or "",
+            info_rel={
+                "type_document": "CAPTURE_SOLDE_APP",
+                "operateur": _op_cap,
+                "solde_detecte": _sol_det,
+                "solde_fcfa": _sol_val,
+            },
+            url_deja_stockee=url_stockage,
+            sha_deja_calcule=sha256_hash,
+        )
+
     # Si l'image est un relevé ou un portail avec un tableau de PLUSIEURS transactions (ex: capture Wave Business)
     tx_list = extracted_data.get("transactions_list") or []
     if extracted_data.get("is_tableau_multi_transactions") and len(tx_list) >= 2 and sp and entreprise_id:
@@ -9325,6 +9620,7 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
                 sp.table("transactions")
                 .select("*")
                 .eq("entreprise_id", entreprise_id)
+                .eq("type_flux", "SORTIE")
                 .in_("statut_validation", ["EN_ATTENTE_JUSTIFICATIF", "EN_ATTENTE_PREUVE"])
                 .order("created_at", desc=True)
                 .limit(1)
@@ -10015,7 +10311,7 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                 manquants = [t for t in txs if t.get("statut_validation") == "EN_ATTENTE_JUSTIFICATIF"]
 
                 td = get_tresorerie_stats_detail(sp, entreprise_id)
-                def _fmt_f(v): return f"{int(round(v)):,.0f}".replace(",", " ")
+                def _fmt_f(v): return _fmt_fcfa(v)
                 synth_msg = (
                     f"Situation trésorerie en direct ({today_str}) :\n\n"
                     f"• Wave = {_fmt_f(td['wave'])} FCFA\n"

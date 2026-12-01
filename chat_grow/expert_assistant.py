@@ -236,12 +236,27 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
         "ana sama solde", "ana sama xalis", "ana sama xaalis", "wax ma solde",
         "solde bi", "kom-kom bi", "kom kom", "xaalis bi", "solde", "mes comptes", "tresorerie", "trésorerie"
     ]
-    if any(k in clean for k in mots_solde):
+    # Garde stricte : ne JAMAIS détourner un message de correction, de pièce justificative ou de solde initial
+    mots_exclusion_solde = [
+        "piece justificative", "pièce justificative", "justificatif", "preuve",
+        "solde initial", "soldes initiaux", "solde de depart", "solde de départ",
+        "soldes de depart", "soldes de départ", "solde depart", "solde départ",
+        "bilan de depart", "bilan de départ", "solde d'ouverture", "solde douverture",
+        "n'est pas pour", "nest pas pour", "pas pour la", "pas pour le", "pas pour cette",
+        "ajouter dans mon journal", "ajouter ds mon journal", "mettre dans mon journal",
+        "a ajouter", "à ajouter", "rattacher", "corriger", "modifier", "erreur",
+        "capture", "photo", "recu", "reçu", "facture",
+        "j'ai vendu", "jai vendu", "j'ai paye", "j'ai payé", "jai paye", "jai payé",
+        "j'ai achete", "j'ai acheté", "jai achete", "jai acheté"
+    ]
+    if any(k in clean for k in mots_solde) and not any(ex in clean for ex in mots_exclusion_solde):
         try:
             txs = []
             if sp and entreprise_id:
                 try:
-                    txs = sp.table("transactions").select("source_paiement, type_flux, montant_fcfa").eq("entreprise_id", entreprise_id).execute().data or []
+                    txs = sp.table("transactions").select(
+                        "source_paiement, type_flux, montant_fcfa, compte_syscohada, libelle, est_professionnel"
+                    ).eq("entreprise_id", entreprise_id).execute().data or []
                 except Exception:
                     pass
             if not txs:
@@ -249,43 +264,83 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
                     from database import get_sqlite_conn
                     conn = get_sqlite_conn()
                     cur = conn.cursor()
-                    cur.execute("SELECT source_paiement, type_flux, montant_fcfa FROM transactions WHERE entreprise_id = ?", (entreprise_id,))
+                    cur.execute(
+                        "SELECT source_paiement, type_flux, montant_fcfa, compte_syscohada, libelle, est_professionnel "
+                        "FROM transactions WHERE entreprise_id = ?",
+                        (entreprise_id,)
+                    )
                     rows = cur.fetchall()
-                    txs = [{"source_paiement": r["source_paiement"], "type_flux": r["type_flux"], "montant_fcfa": r["montant_fcfa"]} for r in rows]
+                    txs = [dict(r) for r in rows]
                     conn.close()
                 except Exception as e_sql:
                     print(f"Info sqlite solde: {e_sql}")
 
-            soldes = {"WAVE": 0, "ORANGE_MONEY": 0, "ESPECES": 0, "BANQUE": 0}
-            for t in txs:
-                src = t.get("source_paiement", "ESPECES")
-                montant = int(t.get("montant_fcfa") or 0)
-                flux = t.get("type_flux", "ENTREE")
-                if src in soldes:
-                    if flux == "ENTREE":
-                        soldes[src] += montant
-                    else:
-                        soldes[src] -= montant
+            wave = 0
+            orange = 0
+            wave_business = 0
+            orange_business = 0
+            especes = 0
+            recettes = 0
+            depenses = 0
 
-            total = sum(soldes.values())
+            for t in txs:
+                src = str(t.get("source_paiement") or "WAVE").upper()
+                montant = int(round(float(t.get("montant_fcfa") or 0)))
+                flux = str(t.get("type_flux") or "ENTREE").upper()
+                cpt = str(t.get("compte_syscohada") or "").strip()
+                raw_lib = str(t.get("libelle") or "").lower()
+                est_pro = t.get("est_professionnel", True)
+                if isinstance(est_pro, int):
+                    est_pro = bool(est_pro)
+
+                delta = montant if flux == "ENTREE" else -montant
+
+                if "WAVE_BUSINESS" in src or "WAVE BUSINESS" in src:
+                    wave_business += delta
+                elif "ORANGE_BUSINESS" in src or "ORANGE BUSINESS" in src or "OM_BUSINESS" in src:
+                    orange_business += delta
+                elif "ORANGE" in src or "OM" in src or "MAXIT" in src or "MAX_IT" in src or "MAX IT" in src:
+                    orange += delta
+                elif "ESPEC" in src or "CAISSE" in src or "CASH" in src:
+                    especes += delta
+                else:
+                    wave += delta
+
+                is_virement = cpt.startswith("585") or "sweep" in raw_lib or "balayage" in raw_lib or "virement" in raw_lib
+                is_solde_init = cpt.startswith("521") or cpt.startswith("571") or "solde initial" in raw_lib
+                is_perso = cpt.startswith("104") or cpt.startswith("108") or (est_pro is False)
+
+                if not is_virement and not is_solde_init and not is_perso:
+                    if flux == "ENTREE" or cpt.startswith("7"):
+                        recettes += montant
+                    elif flux == "SORTIE":
+                        depenses += montant
+
+            total = wave + orange + wave_business + orange_business + especes
             is_wolof = any(w in clean for w in ["ana", "sama", "xalis", "xaalis", "wax", "kom-kom", "tollu"])
             if is_wolof:
                 return (
                     f"Sa kom-kom ak sa solde ci direct leegi :\n\n"
-                    f"• Compte Wave : {_fmt_fcfa(soldes['WAVE'])} FCFA\n"
-                    f"• Compte Orange Money : {_fmt_fcfa(soldes['ORANGE_MONEY'])} FCFA\n"
-                    f"• Caisse Espèces : {_fmt_fcfa(soldes['ESPECES'])} FCFA\n"
-                    f"• Compte Banque : {_fmt_fcfa(soldes['BANQUE'])} FCFA\n\n"
-                    f"Total sa kom-kom disponible : {_fmt_fcfa(total)} FCFA\n\n"
+                    f"• Wave = {_fmt_fcfa(wave)} FCFA\n"
+                    f"• Orange Money (Max it) = {_fmt_fcfa(orange)} FCFA\n"
+                    f"• Wave Business = {_fmt_fcfa(wave_business)} FCFA\n"
+                    f"• Orange Business = {_fmt_fcfa(orange_business)} FCFA\n"
+                    f"• Espèces = {_fmt_fcfa(especes)} FCFA\n"
+                    f"• Recettes = {_fmt_fcfa(recettes)} FCFA\n"
+                    f"• Dépenses = {_fmt_fcfa(depenses)} FCFA\n"
+                    f"• Total Trésorerie = {_fmt_fcfa(total)} FCFA\n\n"
                     "Lépp leer na ci norme SYSCOHADA SMT."
                 )
             return (
-                "État de votre trésorerie en direct :\n\n"
-                f"• Compte Wave : {_fmt_fcfa(soldes['WAVE'])} FCFA\n"
-                f"• Compte Orange Money : {_fmt_fcfa(soldes['ORANGE_MONEY'])} FCFA\n"
-                f"• Caisse Espèces : {_fmt_fcfa(soldes['ESPECES'])} FCFA\n"
-                f"• Compte Bancaire : {_fmt_fcfa(soldes['BANQUE'])} FCFA\n\n"
-                f"Total Trésorerie disponible : {_fmt_fcfa(total)} FCFA\n\n"
+                "Situation trésorerie en direct :\n\n"
+                f"• Wave = {_fmt_fcfa(wave)} FCFA\n"
+                f"• Orange Money (Max it) = {_fmt_fcfa(orange)} FCFA\n"
+                f"• Wave Business = {_fmt_fcfa(wave_business)} FCFA\n"
+                f"• Orange Business = {_fmt_fcfa(orange_business)} FCFA\n"
+                f"• Espèces = {_fmt_fcfa(especes)} FCFA\n"
+                f"• Recettes = {_fmt_fcfa(recettes)} FCFA\n"
+                f"• Dépenses = {_fmt_fcfa(depenses)} FCFA\n"
+                f"• Total Trésorerie = {_fmt_fcfa(total)} FCFA\n\n"
                 "Données certifiées à la norme SYSCOHADA SMT."
             )
         except Exception as e:
