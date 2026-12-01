@@ -6236,23 +6236,19 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
     # op_credit et op_dette_fournisseur sont désormais gérés en direct via Supabase dans le bloc E.2 ci-dessus.
 
     if user_txt_lower in ["op_pret_express", "pret express", "capacité emprunt", "capacite emprunt"]:
-        from chat_grow.database import get_transactions_resilient, get_entreprise_by_phone_resilient
-        ent = get_entreprise_by_phone_resilient(clean_p) or {}
-        txs = get_transactions_resilient(ent.get("id") or clean_p) or []
-        ca_total = sum(t.get("montant_fcfa", 0) for t in txs if t.get("type_flux") != "DEPENSE")
-        mensualite = int((ca_total * 0.30) / 6) if ca_total > 50000 else 125000
-        pret_max = mensualite * 24
-        ca_fmt = f"{ca_total:,} FCFA".replace(",", " ")
-        mens_fmt = f"{mensualite:,} FCFA".replace(",", " ")
-        pret_fmt = f"{pret_max:,} FCFA".replace(",", " ")
+        sp_pr = get_supabase()
+        ent_pr = get_or_create_entreprise(sp_pr, clean_p) if sp_pr else {}
+        ent_id_pr = ent_pr.get("id")
+        if sp_pr and ent_id_pr:
+            res_diag = executer_consultation_donnees_locale("mon score de crédit et capacité d'emprunt", ent_id_pr, sp_pr)
+            if res_diag:
+                return res_diag
         return (
-            "🏦 *Dossier Prêt Express & Diagnostic d'Éligibilité Bancaire*\n\n"
-            f"• Total Flux Détectés : *{ca_fmt}*\n"
-            f"• Mensualité Max Remboursable (Ratio 33%) : *{mens_fmt} / mois*\n"
-            f"• Capacité d'Emprunt Estimée : *jusqu'à {pret_fmt}* (sur 24 mois)\n\n"
-            "🏛️ *Institutions Financières Partenaires :*\n"
-            "CBAO Attijariwafa, Ecobank, Banque de l'Habitat (BHS), PAMECAS, Baobab Microcred, CMS.\n\n"
-            "👉 Pour transmettre votre demande de Bilan Officiel à votre cabinet comptable, écrivez simplement : *« Bilan »* !"
+            "DIAGNOSTIC PRUDENTIEL DE CAPACITÉ D'EMPRUNT (ESTIMATION INTERNE)\n\n"
+            "Enregistrez vos premières ventes et charges pour calculer votre Capacité d'Autofinancement (CAF) "
+            "et votre capacité d'emprunt selon la règle prudentielle BCEAO (ratio max 33%).\n\n"
+            "Statut partenaires financiers : Aucune banque ni institution de microfinance partenaire n'est encore intégrée à Growth pour le moment.\n\n"
+            "Tapez « Bilan » pour transmettre votre demande de Bilan officiel à votre cabinet comptable."
         )
 
     if user_txt_lower in ["op_cloture_soir", "cloture", "clôture", "rituel"]:

@@ -503,49 +503,107 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
     ]
     if any(k in clean for k in mots_score):
         try:
-            # Récupération transactions pour ratios prudentiels
+            # Récupération transactions réelles + dettes fournisseurs ouvertes pour calcul prudentiel BCEAO / UEMOA
             txs = []
+            dettes_fourn_total = 0
             if sp and entreprise_id:
-                txs = sp.table("transactions").select("montant_fcfa, type_flux, source_paiement, statut_validation, est_professionnel, compte_syscohada").eq("entreprise_id", entreprise_id).execute().data or []
-            
-            total_in = sum(int(t.get("montant_fcfa") or 0) for t in txs if t.get("type_flux") == "ENTREE" or t.get("compte_syscohada") == "701")
-            total_out = sum(int(t.get("montant_fcfa") or 0) for t in txs if t.get("type_flux") == "SORTIE" and t.get("est_professionnel", True) != False and t.get("compte_syscohada") != "104")
-            solde_net = max(0, total_in - total_out)
-            
-            tx_cert = sum(1 for t in txs if t.get("statut_validation") == "VALIDE_PME" or t.get("source_paiement") in ["WAVE", "ORANGE_MONEY", "BANQUE"])
-            taux_cert = (tx_cert / len(txs)) if txs else 1.0
-            
-            # Formule de notation bancaire Growth / ONECCA
-            pts_treso = 30 if solde_net > 500000 else (25 if solde_net > 200000 else (20 if solde_net > 50000 else 15))
-            taux_marge = ((total_in - total_out) / total_in) if total_in > 0 else 0.30
-            pts_marge = 25 if taux_marge >= 0.25 else (20 if taux_marge >= 0.15 else 15)
+                txs = sp.table("transactions").select(
+                    "montant_fcfa, type_flux, source_paiement, statut_validation, est_professionnel, compte_syscohada, libelle, date_operation, created_at"
+                ).eq("entreprise_id", entreprise_id).execute().data or []
+                try:
+                    d_rows = sp.table("dettes_creances").select("montant_restant_fcfa, type, statut").eq("entreprise_id", entreprise_id).neq("statut", "SOLDE").execute().data or []
+                    dettes_fourn_total = sum(int(round(float(d.get("montant_restant_fcfa") or 0))) for d in d_rows if d.get("type") == "DETTE_FOURNISSEUR")
+                except Exception:
+                    dettes_fourn_total = 0
+
+            recettes = 0
+            charges_pro = 0
+            perso_104 = 0
+            tx_cert = 0
+            dates_obs = []
+
+            for t in txs:
+                mnt = int(round(float(t.get("montant_fcfa") or 0)))
+                flux = str(t.get("type_flux") or "ENTREE").upper()
+                cpt = str(t.get("compte_syscohada") or "").strip()
+                raw_lib = str(t.get("libelle") or "").lower()
+                est_pro = t.get("est_professionnel", True)
+                if isinstance(est_pro, int):
+                    est_pro = bool(est_pro)
+
+                d_str = str(t.get("date_operation") or t.get("created_at") or "")[:10]
+                if len(d_str) == 10 and d_str[4] == "-":
+                    dates_obs.append(d_str)
+
+                if str(t.get("statut_validation") or "").upper() in ["VALIDE_PME", "VALIDE_COMPTABLE"]:
+                    tx_cert += 1
+
+                is_virement = cpt.startswith("585") or "sweep" in raw_lib or "balayage" in raw_lib or "virement" in raw_lib
+                is_solde_init = cpt.startswith("521") or cpt.startswith("571") or "solde initial" in raw_lib
+                is_perso = cpt.startswith("104") or cpt.startswith("108") or (est_pro is False)
+
+                if is_virement or is_solde_init:
+                    continue
+                if is_perso:
+                    perso_104 += mnt
+                elif flux == "ENTREE" or cpt.startswith("7"):
+                    recettes += mnt
+                elif flux == "SORTIE":
+                    charges_pro += mnt
+
+            # Durée réelle d'historique observé (les banques UEMOA exigent 3 à 6 mois de suivi)
+            nb_jours = 1
+            if len(dates_obs) >= 2:
+                try:
+                    d_min = datetime.strptime(min(dates_obs), "%Y-%m-%d")
+                    d_max = datetime.strptime(max(dates_obs), "%Y-%m-%d")
+                    nb_jours = max(1, (d_max - d_min).days + 1)
+                except Exception:
+                    nb_jours = 1
+            mois_obs = max(1.0, nb_jours / 30.0)
+
+            excedent_net_total = max(0, recettes - charges_pro - perso_104)
+            caf_mensuelle = int(excedent_net_total / mois_obs) if excedent_net_total > 0 else 0
+            # Ratio prudentiel BCEAO : mensualité max <= 33% de la Capacité d'Autofinancement (CAF) mensuelle
+            mensualite_max = int(caf_mensuelle * 0.33)
+            # Formule financière réelle d'actualisation à annuités constantes (taux indicatif PME UEMOA : 12%/an = 1%/mois)
+            r_m = 0.12 / 12.0
+            cap_12 = int(mensualite_max * (1 - (1 + r_m) ** (-12)) / r_m) if mensualite_max > 0 else 0
+            cap_24 = int(mensualite_max * (1 - (1 + r_m) ** (-24)) / r_m) if mensualite_max > 0 else 0
+
+            taux_cert = (tx_cert / len(txs)) if txs else 0.0
+            taux_marge = ((recettes - charges_pro) / recettes) if recettes > 0 else 0.0
+            pts_treso = 30 if excedent_net_total >= 500000 else (22 if excedent_net_total >= 200000 else (14 if excedent_net_total >= 50000 else (6 if excedent_net_total > 0 else 0)))
+            pts_marge = 25 if taux_marge >= 0.25 else (18 if taux_marge >= 0.15 else (10 if taux_marge > 0 else 0))
             pts_tracabilite = int(taux_cert * 25)
-            pts_solvabilite = 18
-            
-            score_final = min(98, max(50, pts_treso + pts_marge + pts_tracabilite + pts_solvabilite)) if txs else 78
-            grade = "A+" if score_final >= 88 else ("A" if score_final >= 75 else ("B" if score_final >= 65 else "C"))
-            
-            mensualite_max = max(50000, int(solde_net * 0.33)) if solde_net > 0 else 150000
-            capacite_emprunt = max(1500000, min(15000000, mensualite_max * 24))
-            
+            pts_historique = 20 if nb_jours >= 90 else (12 if nb_jours >= 30 else (6 if len(txs) >= 5 else 2))
+            score_final = min(100, pts_treso + pts_marge + pts_tracabilite + pts_historique) if txs else 0
+            grade = "A+" if score_final >= 85 else ("A" if score_final >= 70 else ("B" if score_final >= 55 else "C"))
+
+            avert_hist = (
+                f"\nNote d'ancienneté : Historique actuel de {nb_jours} jour(s) — estimation préliminaire. "
+                "Les banques et microfinances exigent en général 3 à 6 mois de suivi régulier."
+                if nb_jours < 90 else ""
+            )
+            dettes_line = f"\n• Dettes fournisseurs en cours : {_fmt_fcfa(dettes_fourn_total)} FCFA" if dettes_fourn_total > 0 else ""
+
             return (
-                f"RAPPORT OFFICIEL DE BANKABILITÉ GROWTH\n"
-                f"Normes BCEAO & SYSCOHADA SMT ({datetime.now().strftime('%d/%m/%Y')})\n\n"
-                f"• Score de Crédit : {score_final}/100 (Grade {grade})\n"
-                f"• Statut : {'Excellente solvabilité (Financement prioritaire)' if score_final >= 85 else 'Profil bancable éligible'}\n\n"
-                f"DÉTAIL DES RATIOS D'ÉVALUATION :\n"
-                f"1. Flux de trésorerie nette : {pts_treso}/30 pts\n"
-                f"2. Rentabilité & Marge d'exploitation : {pts_marge}/25 pts\n"
-                f"3. Traçabilité probatoire & Pièces scellées : {pts_tracabilite}/25 pts ({int(taux_cert*100)}% d'écritures certifiées)\n"
-                f"4. Solvabilité & Actifs circulants : {pts_solvabilite}/20 pts\n\n"
-                f"CAPACITÉ D'EMPRUNT RECOMMANDÉE :\n"
-                f"• Montant finançable : {_fmt_fcfa(capacite_emprunt)} FCFA\n"
-                f"• Remboursement mensuel prudentiel (33% du cash-flow) : {_fmt_fcfa(mensualite_max)} FCFA / mois\n\n"
-                f"INSTITUTIONS FINANCIÈRES PARTENAIRES ADAPTÉES :\n"
-                f"• DER / FJ (Taux bonifié 5% PME)\n"
-                f"• Baobab Sénégal & Cofina (Crédit express commerçants)\n"
-                f"• CBAO & Ecobank Sénégal (Financement de stock & équipement)\n\n"
-                f"Votre dossier complet est directement exportable depuis votre tableau de bord."
+                f"DIAGNOSTIC PRUDENTIEL DE CAPACITÉ D'EMPRUNT (ESTIMATION INTERNE)\n"
+                f"Méthode CAF / Ratio 33% BCEAO & SYSCOHADA SMT ({datetime.now().strftime('%d/%m/%Y')})\n\n"
+                f"• Score de dossier : {score_final}/100 (Grade {grade})\n"
+                f"• Recettes réelles (7xx) : {_fmt_fcfa(recettes)} FCFA\n"
+                f"• Charges pro (6xx/2xx) : {_fmt_fcfa(charges_pro)} FCFA\n"
+                f"• Prélèvements perso (104) : {_fmt_fcfa(perso_104)} FCFA{dettes_line}\n"
+                f"• Excédent net mensuel estimé (CAF) : {_fmt_fcfa(caf_mensuelle)} FCFA / mois\n"
+                f"• Pièces certifiées : {int(taux_cert * 100)}%\n\n"
+                f"CAPACITÉ D'EMPRUNT INDICATIVE (taux moyen 12%/an, ratio 33%) :\n"
+                f"• Mensualité maximale soutenable : {_fmt_fcfa(mensualite_max)} FCFA / mois\n"
+                f"• Estimation sur 12 mois : jusqu'à {_fmt_fcfa(cap_12)} FCFA\n"
+                f"• Estimation sur 24 mois : jusqu'à {_fmt_fcfa(cap_24)} FCFA{avert_hist}\n\n"
+                "STATUT PARTENAIRES FINANCIERS :\n"
+                "Aucune banque ni institution de microfinance partenaire n'est encore intégrée à Growth pour le moment.\n"
+                "Votre dossier SYSCOHADA SMT (visé par votre cabinet comptable) reste toutefois au format officiel pour être déposé auprès de l'établissement de votre choix.\n\n"
+                "Tapez « Bilan » pour transmettre votre demande de Bilan officiel à votre cabinet comptable."
             )
         except Exception as e:
             print(f"Erreur consultation bankability : {e}")
