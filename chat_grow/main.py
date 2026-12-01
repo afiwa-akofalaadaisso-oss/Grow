@@ -482,7 +482,8 @@ def get_tresorerie_stats_detail(sp, entreprise_id: str) -> dict:
     """
     Calcule la situation de trésorerie exacte en direct ventilée sur les 5 canaux :
     Wave (perso), Orange Money / Max it (perso), Wave Business, Orange Business, Espèces,
-    ainsi que les vraies Recettes (7xx), Dépenses pro (6xx) et Total Trésorerie.
+    ainsi que les vraies Recettes (7xx), Charges d'exploitation (6xx), Investissements (2xx),
+    Popote/Perso (104) et Total Trésorerie.
     """
     empty = {
         "wave": 0,
@@ -492,18 +493,51 @@ def get_tresorerie_stats_detail(sp, entreprise_id: str) -> dict:
         "especes": 0,
         "recettes": 0,
         "depenses": 0,
+        "charges_exploitation": 0,
+        "investissements": 0,
+        "perso": 0,
         "total_tresorerie": 0
     }
     if not sp or not entreprise_id:
         return empty
     txs = sp.table("transactions").select("*").eq("entreprise_id", entreprise_id).execute().data or []
-    wave = 0
-    orange = 0
-    wave_business = 0
-    orange_business = 0
-    especes = 0
+
+    def _detect_channel(src_u: str) -> str:
+        if "WAVE_BUSINESS" in src_u or "WAVE BUSINESS" in src_u:
+            return "wave_business"
+        if "ORANGE_BUSINESS" in src_u or "ORANGE BUSINESS" in src_u or "OM_BUSINESS" in src_u:
+            return "orange_business"
+        if "ORANGE" in src_u or "OM" in src_u or "MAXIT" in src_u or "MAX_IT" in src_u or "MAX IT" in src_u:
+            return "orange"
+        if "ESPEC" in src_u or "CAISSE" in src_u or "CASH" in src_u:
+            return "especes"
+        return "wave"
+
+    # Repérer la date du Solde initial (521/571) par canal :
+    # Un virement interne historique (585) antérieur au solde initial du canal destination
+    # est déjà inclus dans ce solde initial et ne doit PAS être recrédité une seconde fois.
+    init_dates = {"wave": "", "orange": "", "wave_business": "", "orange_business": "", "especes": ""}
+    for t in txs:
+        cpt0 = str(t.get("compte_syscohada") or "").strip()
+        lib0 = str(t.get("libelle") or "").lower()
+        if cpt0.startswith("521") or cpt0.startswith("571") or "solde initial" in lib0:
+            ch0 = _detect_channel((t.get("source_paiement") or "WAVE").upper())
+            dt0 = str(t.get("date_operation") or "")[:10]
+            if dt0 and (not init_dates[ch0] or dt0 > init_dates[ch0]):
+                init_dates[ch0] = dt0
+
+    def _can_credit_dest(dest_ch: str, tx_dt: str) -> bool:
+        init_dt = init_dates.get(dest_ch, "")
+        if init_dt and tx_dt and tx_dt < init_dt:
+            return False
+        return True
+
+    soldes = {"wave": 0, "orange": 0, "wave_business": 0, "orange_business": 0, "especes": 0}
     recettes = 0
     depenses = 0
+    charges_exploitation = 0
+    investissements = 0
+    perso = 0
 
     for t in txs:
         src = (t.get("source_paiement") or "WAVE").upper()
@@ -511,6 +545,7 @@ def get_tresorerie_stats_detail(sp, entreprise_id: str) -> dict:
         flux = (t.get("type_flux") or "ENTREE").upper()
         cpt = str(t.get("compte_syscohada") or "").strip()
         raw_lib = str(t.get("libelle") or "").lower()
+        tx_dt = str(t.get("date_operation") or "")[:10]
         est_pro = t.get("est_professionnel", True)
         if isinstance(est_pro, int):
             est_pro = bool(est_pro)
@@ -520,81 +555,75 @@ def get_tresorerie_stats_detail(sp, entreprise_id: str) -> dict:
             continue
 
         delta = montant if flux == "ENTREE" else -montant
+        ch_src = _detect_channel(src)
         is_vir_585 = cpt.startswith("585") or "sweep" in raw_lib or "virement interne" in raw_lib or "transfert interne" in raw_lib
 
         # Ventilation exacte sur les 5 canaux
         if is_vir_585 and flux == "SORTIE":
-            # Mouvement interne neutre : sort de la poche source et entre dans la poche destination -> trésorerie totale inchangée !
-            if "WAVE_BUSINESS" in src or "WAVE BUSINESS" in src:
-                wave_business -= montant
+            # Mouvement interne : sort toujours de la poche source ; crédite la poche destination
+            # uniquement si ce virement n'est pas antérieur au solde initial de la poche destination
+            soldes[ch_src] -= montant
+            if ch_src == "wave_business":
                 if "caisse" in raw_lib:
-                    especes += montant
+                    dest_ch = "especes"
                 elif "orange" in raw_lib or " om" in raw_lib:
-                    orange += montant
+                    dest_ch = "orange"
                 else:
-                    wave += montant
-            elif "ORANGE_BUSINESS" in src or "ORANGE BUSINESS" in src or "OM_BUSINESS" in src:
-                orange_business -= montant
+                    dest_ch = "wave"
+            elif ch_src == "orange_business":
                 if "caisse" in raw_lib:
-                    especes += montant
+                    dest_ch = "especes"
                 elif "wave" in raw_lib:
-                    wave += montant
+                    dest_ch = "wave"
                 else:
-                    orange += montant
-            elif "ESPEC" in src or "CAISSE" in src or "CASH" in src:
-                especes -= montant
-                if "orange" in raw_lib:
-                    orange += montant
-                else:
-                    wave += montant
+                    dest_ch = "orange"
+            elif ch_src == "especes":
+                dest_ch = "orange" if "orange" in raw_lib else "wave"
+            elif ch_src == "orange":
+                dest_ch = "especes" if "caisse" in raw_lib else "wave"
             else:
-                # Wave perso ou OM perso vers caisse / autre poche
-                if "ORANGE" in src or "OM" in src:
-                    orange -= montant
-                    if "caisse" in raw_lib:
-                        especes += montant
-                    else:
-                        wave += montant
+                if "caisse" in raw_lib:
+                    dest_ch = "especes"
+                elif "orange" in raw_lib:
+                    dest_ch = "orange"
                 else:
-                    wave -= montant
-                    if "caisse" in raw_lib:
-                        especes += montant
-                    elif "orange" in raw_lib:
-                        orange += montant
-                    else:
-                        wave += montant
+                    dest_ch = "wave"
+            if _can_credit_dest(dest_ch, tx_dt):
+                soldes[dest_ch] += montant
         else:
-            if "WAVE_BUSINESS" in src or "WAVE BUSINESS" in src:
-                wave_business += delta
-            elif "ORANGE_BUSINESS" in src or "ORANGE BUSINESS" in src or "OM_BUSINESS" in src:
-                orange_business += delta
-            elif "ORANGE" in src or "OM" in src or "MAXIT" in src or "MAX_IT" in src or "MAX IT" in src:
-                orange += delta
-            elif "ESPEC" in src or "CAISSE" in src or "CASH" in src:
-                especes += delta
-            else:
-                wave += delta
+            soldes[ch_src] += delta
 
-        # Vraies Recettes (7xx) et Dépenses pro (6xx) : strictement hors solde initial (521/571), virements internes (585) et perso (104)
+        # Vraies Recettes (7xx), Charges (6xx), Investissements (2xx) et Perso (104) :
+        # strictement hors solde initial (521/571) et virements internes (585)
         is_virement = cpt.startswith("585") or "sweep" in raw_lib or "balayage" in raw_lib or "virement" in raw_lib
         is_solde_init = cpt.startswith("521") or cpt.startswith("571") or "solde initial" in raw_lib
         is_perso = cpt.startswith("104") or cpt.startswith("108") or (est_pro is False)
 
-        if not is_virement and not is_solde_init and not is_perso:
-            if flux == "ENTREE" or cpt.startswith("7"):
-                recettes += montant
-            elif flux == "SORTIE":
-                depenses += montant
+        if is_virement or is_solde_init:
+            continue
+        if is_perso:
+            perso += montant
+        elif flux == "ENTREE" or cpt.startswith("7"):
+            recettes += montant
+        elif flux == "SORTIE":
+            depenses += montant
+            if cpt.startswith("2"):
+                investissements += montant
+            else:
+                charges_exploitation += montant
 
-    total_treso = wave + orange + wave_business + orange_business + especes
+    total_treso = sum(soldes.values())
     return {
-        "wave": wave,
-        "orange": orange,
-        "wave_business": wave_business,
-        "orange_business": orange_business,
-        "especes": especes,
+        "wave": soldes["wave"],
+        "orange": soldes["orange"],
+        "wave_business": soldes["wave_business"],
+        "orange_business": soldes["orange_business"],
+        "especes": soldes["especes"],
         "recettes": recettes,
         "depenses": depenses,
+        "charges_exploitation": charges_exploitation,
+        "investissements": investissements,
+        "perso": perso,
         "total_tresorerie": total_treso
     }
 

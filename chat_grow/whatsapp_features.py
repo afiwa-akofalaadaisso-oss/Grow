@@ -1153,21 +1153,39 @@ async def generer_et_envoyer_infographie_pme(sender_phone: str) -> bool:
     ent_id = ent.get("id") or clean_p
     txs = get_transactions_resilient(ent_id) or get_transactions_resilient(clean_p) or []
 
-    # Calcul exact des vraies Recettes (7xx), Dépenses pro (6xx) et Trésorerie
+    # Calcul exact des vraies Recettes (7xx), Charges (6xx), Investissements (2xx), Trésorerie & Carnets (411/401)
     sp = get_supabase()
+    creances_clients = 0
+    dettes_fournisseurs = 0
+    charges_6xx = 0
+    investissements_2xx = 0
     if sp and ent.get("id"):
         td = get_tresorerie_stats_detail(sp, ent["id"])
         total_ca = td.get("recettes", 0)
         total_dep = td.get("depenses", 0)
+        charges_6xx = td.get("charges_exploitation", 0)
+        investissements_2xx = td.get("investissements", 0)
         treso = td.get("total_tresorerie", 0)
+        try:
+            d_rows = sp.table("dettes_creances").select("montant_restant_fcfa, type, statut").eq("entreprise_id", ent["id"]).neq("statut", "SOLDE").execute().data or []
+            creances_clients = sum(int(round(float(d.get("montant_restant_fcfa") or 0))) for d in d_rows if d.get("type") == "CREANCE_CLIENT")
+            dettes_fournisseurs = sum(int(round(float(d.get("montant_restant_fcfa") or 0))) for d in d_rows if d.get("type") == "DETTE_FOURNISSEUR")
+        except Exception:
+            pass
     else:
         total_ca = sum(int(t.get("montant_fcfa") or 0) for t in txs if str(t.get("type_flux") or "").upper() == "ENTREE" and not str(t.get("compte_syscohada") or "").startswith(("521", "571", "585")))
         total_dep = sum(int(t.get("montant_fcfa") or 0) for t in txs if str(t.get("type_flux") or "").upper() == "SORTIE" and not str(t.get("compte_syscohada") or "").startswith(("104", "108", "585")))
+        charges_6xx = sum(int(t.get("montant_fcfa") or 0) for t in txs if str(t.get("type_flux") or "").upper() == "SORTIE" and not str(t.get("compte_syscohada") or "").startswith(("104", "108", "585", "2")))
+        investissements_2xx = sum(int(t.get("montant_fcfa") or 0) for t in txs if str(t.get("type_flux") or "").upper() == "SORTIE" and str(t.get("compte_syscohada") or "").startswith("2"))
         treso = total_ca - total_dep
 
     stats = {
         "ca": f"{_fmt_fcfa(total_ca)} FCFA",
         "depenses": f"{_fmt_fcfa(total_dep)} FCFA",
+        "charges_exploitation": charges_6xx,
+        "investissements": investissements_2xx,
+        "creances_clients": creances_clients,
+        "dettes_fournisseurs": dettes_fournisseurs,
         "treso": f"{_fmt_fcfa(treso)} FCFA",
         "nb_operations": len(txs)
     }
