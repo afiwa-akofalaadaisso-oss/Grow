@@ -1599,7 +1599,7 @@
 
                                 <!-- Popover Calendrier Sur-Mesure Fintech Pro (Sans aucun popup natif OS) -->
                                 <div id="agenceCalendarPopover" class="calendar-popover-box"
-                                    style="position: absolute; right: 0; left: auto; top: calc(100% + 6px);"
+                                    style="position: absolute; left: 0; right: auto; top: calc(100% + 6px); max-width: calc(100vw - 24px);"
                                     onclick="event.stopPropagation()">
                                     <!-- Raccourcis rapides d'intervalles courants -->
                                     <div class="cal-quick-presets">
@@ -5886,19 +5886,28 @@
             const tbody = document.getElementById('table-body');
             if (!tbody) return;
 
-            const total = pme.ecritures.length;
+            let sourceEcritures = Array.isArray(pme.ecritures) ? pme.ecritures : [];
+            if (window.AGENCE_DATE_FILTER_ACTIVE && typeof agenceStartDate === 'string' && agenceStartDate && typeof agenceEndDate === 'string' && agenceEndDate) {
+                sourceEcritures = sourceEcritures.filter(ec => {
+                    const iso = typeof parseFRDateToISO === 'function' ? parseFRDateToISO(ec.date || '') : null;
+                    if (!iso) return true;
+                    return iso >= agenceStartDate && iso <= agenceEndDate;
+                });
+            }
+
+            const total = sourceEcritures.length;
             const totalPages = Math.ceil(total / ecrituresPerPage) || 1;
 
             if (ecrituresCurrentPage > totalPages) ecrituresCurrentPage = 1;
 
             let startIndex = 0;
             let endIndex = total;
-            let displayList = pme.ecritures;
+            let displayList = sourceEcritures;
 
             if (!ecrituresShowAll && total > ecrituresPerPage) {
                 startIndex = (ecrituresCurrentPage - 1) * ecrituresPerPage;
                 endIndex = Math.min(startIndex + ecrituresPerPage, total);
-                displayList = pme.ecritures.slice(startIndex, endIndex);
+                displayList = sourceEcritures.slice(startIndex, endIndex);
             }
 
             // Mise à jour de la barre de pagination
@@ -7107,6 +7116,343 @@
         // GESTION DYNAMIQUE DE LA LIASSE DANS DOCUMENTS & LIASSES (PDF / WORD / EXCEL)
         // =========================================================================
         
+        // =========================================================================
+        // CALENDRIER SUR-MESURE FINTECH — PÉRIODE DU JOURNAL & BILAN + MENTIONS LIASSE
+        // =========================================================================
+        const AGENCE_MONTH_NAMES = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+        const AGENCE_MONTH_SHORT = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc'];
+
+        function parseFRDateToISO(str) {
+            if (!str) return null;
+            const s = String(str).trim();
+            if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+            const m = s.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})$/);
+            if (!m) return null;
+            const d = m[1].padStart(2, '0');
+            const mo = m[2].padStart(2, '0');
+            const y = m[3];
+            const moNum = parseInt(mo, 10), dNum = parseInt(d, 10);
+            if (moNum < 1 || moNum > 12 || dNum < 1 || dNum > 31) return null;
+            return `${y}-${mo}-${d}`;
+        }
+
+        const _nowCalInit = new Date();
+        const _curY = _nowCalInit.getFullYear();
+        const _curM = _nowCalInit.getMonth();
+        const _curLastDay = new Date(_curY, _curM + 1, 0).getDate();
+        let agenceCalCurrentMonth = new Date(_curY, _curM, 1);
+        let agenceStartDate = `${_curY}-${String(_curM + 1).padStart(2, '0')}-01`;
+        let agenceEndDate = `${_curY}-${String(_curM + 1).padStart(2, '0')}-${String(_curLastDay).padStart(2, '0')}`;
+        window.AGENCE_DATE_FILTER_ACTIVE = false;
+
+        // Initialiser le libellé du bouton Période sur le vrai mois en cours dès le chargement
+        (function initAgenceDateBtnDefault() {
+            const btnLbl = document.getElementById('agenceDateBtnLabel');
+            const debEl = document.getElementById('dateBilanDebut');
+            const finEl = document.getElementById('dateBilanFin');
+            const mm = String(_curM + 1).padStart(2, '0');
+            const ddEnd = String(_curLastDay).padStart(2, '0');
+            if (debEl) debEl.value = agenceStartDate;
+            if (finEl) finEl.value = agenceEndDate;
+            if (btnLbl) btnLbl.textContent = `Du 01/${mm}/${_curY} au ${ddEnd}/${mm}/${_curY}`;
+        })();
+
+        function toggleAgenceCalendar(event) {
+            if (event) {
+                event.stopPropagation();
+                event.preventDefault();
+            }
+            const pop = document.getElementById('agenceCalendarPopover');
+            const chev = document.getElementById('agenceDateChevron');
+            if (!pop) return;
+            const isOpen = pop.style.display === 'block';
+            if (isOpen) {
+                closeAgenceCalendar();
+            } else {
+                // Fermer d'autres popovers éventuels
+                if (typeof closeDocLiasseCalendar === 'function') closeDocLiasseCalendar();
+                const caPop = document.getElementById('compteAssociesPopover');
+                if (caPop) caPop.style.display = 'none';
+                pop.style.display = 'block';
+                if (chev) chev.style.transform = 'rotate(180deg)';
+                renderAgenceCalendar();
+            }
+        }
+
+        function closeAgenceCalendar() {
+            const pop = document.getElementById('agenceCalendarPopover');
+            const chev = document.getElementById('agenceDateChevron');
+            if (pop) pop.style.display = 'none';
+            if (chev) chev.style.transform = 'rotate(0deg)';
+        }
+
+        function changeAgenceCalendarMonth(delta) {
+            agenceCalCurrentMonth.setMonth(agenceCalCurrentMonth.getMonth() + delta);
+            renderAgenceCalendar();
+            renderAgenceMonthGrid();
+        }
+
+        function changeAgenceCalendarYear(delta) {
+            const newY = agenceCalCurrentMonth.getFullYear() + delta;
+            if (newY >= 2016 && newY <= 2035) {
+                agenceCalCurrentMonth.setFullYear(newY);
+                renderAgenceCalendar();
+                renderAgenceMonthGrid();
+            }
+        }
+
+        function toggleAgenceMonthYearPicker() {
+            const pickerView = document.getElementById('agenceMonthYearPickerView');
+            const chev = document.getElementById('agenceCalPickerChevron');
+            if (!pickerView) return;
+            const isOpening = pickerView.style.display !== 'block';
+            pickerView.style.display = isOpening ? 'block' : 'none';
+            if (chev) chev.style.transform = isOpening ? 'rotate(180deg)' : 'rotate(0deg)';
+            if (isOpening) renderAgenceMonthGrid();
+        }
+
+        function renderAgenceMonthGrid() {
+            const grid = document.getElementById('agenceCalMonthsGrid');
+            const yrDisplay = document.getElementById('agenceCalYearDisplay');
+            if (!grid) return;
+            const y = agenceCalCurrentMonth.getFullYear();
+            const curM = agenceCalCurrentMonth.getMonth();
+            if (yrDisplay) yrDisplay.textContent = y;
+            grid.innerHTML = '';
+            AGENCE_MONTH_SHORT.forEach((mLabel, mIdx) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = mLabel;
+                const isAct = (mIdx === curM);
+                btn.style.cssText = `padding: 6px 4px; border-radius: 7px; font-size: 11px; font-weight: 700; cursor: pointer; border: 1px solid ${isAct ? '#168078' : '#e2e8f0'}; background: ${isAct ? '#168078' : '#ffffff'}; color: ${isAct ? '#ffffff' : '#334155'};`;
+                btn.onclick = (e) => {
+                    e.stopPropagation();
+                    agenceCalCurrentMonth = new Date(y, mIdx, 1);
+                    const pv = document.getElementById('agenceMonthYearPickerView');
+                    if (pv) pv.style.display = 'none';
+                    const ch = document.getElementById('agenceCalPickerChevron');
+                    if (ch) ch.style.transform = 'rotate(0deg)';
+                    renderAgenceCalendar();
+                };
+                grid.appendChild(btn);
+            });
+        }
+
+        function selectAgenceCalendarPreset(preset) {
+            const now = new Date();
+            const yNow = now.getFullYear();
+            const mNow = now.getMonth();
+            if (preset === 'mois_actuel') {
+                const lastD = new Date(yNow, mNow + 1, 0).getDate();
+                agenceStartDate = `${yNow}-${String(mNow + 1).padStart(2, '0')}-01`;
+                agenceEndDate = `${yNow}-${String(mNow + 1).padStart(2, '0')}-${String(lastD).padStart(2, '0')}`;
+                agenceCalCurrentMonth = new Date(yNow, mNow, 1);
+            } else if (preset === 'mois_precedent') {
+                const prev = new Date(yNow, mNow - 1, 1);
+                const py = prev.getFullYear(), pm = prev.getMonth();
+                const lastD = new Date(py, pm + 1, 0).getDate();
+                agenceStartDate = `${py}-${String(pm + 1).padStart(2, '0')}-01`;
+                agenceEndDate = `${py}-${String(pm + 1).padStart(2, '0')}-${String(lastD).padStart(2, '0')}`;
+                agenceCalCurrentMonth = new Date(py, pm, 1);
+            } else if (preset === 't1_2026') {
+                agenceStartDate = '2026-01-01'; agenceEndDate = '2026-03-31';
+                agenceCalCurrentMonth = new Date(2026, 0, 1);
+            } else if (preset === 't2_2026') {
+                agenceStartDate = '2026-04-01'; agenceEndDate = '2026-06-30';
+                agenceCalCurrentMonth = new Date(2026, 3, 1);
+            } else if (preset === 'annee_2026') {
+                agenceStartDate = '2026-01-01'; agenceEndDate = '2026-12-31';
+                agenceCalCurrentMonth = new Date(2026, 0, 1);
+            } else if (preset === 'annee_2025') {
+                agenceStartDate = '2025-01-01'; agenceEndDate = '2025-12-31';
+                agenceCalCurrentMonth = new Date(2025, 0, 1);
+            }
+
+            const pop = document.getElementById('agenceCalendarPopover');
+            if (pop) {
+                pop.querySelectorAll('.cal-preset-pill').forEach(pill => {
+                    const oc = pill.getAttribute('onclick') || '';
+                    if (oc.includes(`'${preset}'`)) pill.classList.add('active');
+                    else pill.classList.remove('active');
+                });
+            }
+
+            renderAgenceCalendar();
+            applyAgenceCalendarFilter();
+        }
+
+        function onAgenceManualDateInput() {
+            const inpD = document.getElementById('agenceCalInputDebut');
+            const inpF = document.getElementById('agenceCalInputFin');
+            if (!inpD || !inpF) return;
+            const isoD = parseFRDateToISO(inpD.value);
+            const isoF = parseFRDateToISO(inpF.value);
+            if (isoD) {
+                agenceStartDate = isoD;
+                const [y, m] = isoD.split('-');
+                agenceCalCurrentMonth = new Date(parseInt(y, 10), parseInt(m, 10) - 1, 1);
+            }
+            if (isoF) {
+                agenceEndDate = isoF;
+            }
+            renderAgenceCalendar();
+        }
+
+        function onAgenceDayClick(dayStr) {
+            if (!agenceStartDate || (agenceStartDate && agenceEndDate)) {
+                agenceStartDate = dayStr;
+                agenceEndDate = '';
+            } else if (agenceStartDate && !agenceEndDate) {
+                if (dayStr < agenceStartDate) {
+                    agenceEndDate = agenceStartDate;
+                    agenceStartDate = dayStr;
+                } else {
+                    agenceEndDate = dayStr;
+                }
+            }
+            renderAgenceCalendar();
+        }
+
+        function updateAgenceCalSummary() {
+            const sum = document.getElementById('agenceCalSummary');
+            const inpD = document.getElementById('agenceCalInputDebut');
+            const inpF = document.getElementById('agenceCalInputFin');
+            if (agenceStartDate && agenceEndDate) {
+                const [y1, m1, d1] = agenceStartDate.split('-');
+                const [y2, m2, d2] = agenceEndDate.split('-');
+                if (inpD) inpD.value = `${d1}/${m1}/${y1}`;
+                if (inpF) inpF.value = `${d2}/${m2}/${y2}`;
+                if (sum) {
+                    sum.innerHTML = (agenceStartDate === agenceEndDate)
+                        ? `<span style="color: #0e7647; font-weight: 800;">✓ Date unique :</span> ${d1}/${m1}/${y1}`
+                        : `<span style="color: #0e7647; font-weight: 800;">✓ Période :</span> Du ${d1}/${m1}/${y1} au ${d2}/${m2}/${y2}`;
+                }
+            } else if (agenceStartDate) {
+                const [y1, m1, d1] = agenceStartDate.split('-');
+                if (inpD) inpD.value = `${d1}/${m1}/${y1}`;
+                if (inpF) inpF.value = '';
+                if (sum) sum.innerHTML = `<strong>Début :</strong> ${d1}/${m1}/${y1} <span style="color: #168078; font-weight: 700;">→ Cliquez sur la date de fin</span>`;
+            }
+        }
+
+        function renderAgenceCalendar() {
+            const y = agenceCalCurrentMonth.getFullYear();
+            const m = agenceCalCurrentMonth.getMonth();
+            const titleEl = document.getElementById('agenceCalMonthYearTitle');
+            if (titleEl) titleEl.textContent = `${AGENCE_MONTH_NAMES[m]} ${y}`;
+            const yrEl = document.getElementById('agenceCalYearDisplay');
+            if (yrEl) yrEl.textContent = y;
+
+            const grid = document.getElementById('agenceCalDaysGrid');
+            if (!grid) return;
+            grid.innerHTML = '';
+
+            const firstDayIdx = new Date(y, m, 1).getDay();
+            const startOffset = (firstDayIdx === 0 ? 7 : firstDayIdx) - 1;
+            const daysInMonth = new Date(y, m + 1, 0).getDate();
+
+            for (let i = 0; i < startOffset; i++) {
+                const empty = document.createElement('div');
+                empty.className = 'cal-day-cell empty';
+                grid.appendChild(empty);
+            }
+
+            const today = new Date();
+            const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
+            for (let day = 1; day <= daysInMonth; day++) {
+                const cell = document.createElement('div');
+                cell.className = 'cal-day-cell';
+                const dayStr = `${y}-${String(m + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                cell.textContent = day;
+                if (dayStr === todayStr) cell.classList.add('today');
+                if (agenceStartDate && dayStr === agenceStartDate) cell.classList.add('selected-start');
+                else if (agenceEndDate && dayStr === agenceEndDate) cell.classList.add('selected-end');
+                else if (agenceStartDate && agenceEndDate && dayStr > agenceStartDate && dayStr < agenceEndDate) cell.classList.add('in-range');
+                cell.onclick = (e) => {
+                    e.stopPropagation();
+                    onAgenceDayClick(dayStr);
+                };
+                grid.appendChild(cell);
+            }
+            updateAgenceCalSummary();
+        }
+
+        function applyAgenceCalendarFilter() {
+            if (agenceStartDate && !agenceEndDate) agenceEndDate = agenceStartDate;
+            if (!agenceStartDate || !agenceEndDate) {
+                closeAgenceCalendar();
+                return;
+            }
+            const debEl = document.getElementById('dateBilanDebut');
+            const finEl = document.getElementById('dateBilanFin');
+            const btnLbl = document.getElementById('agenceDateBtnLabel');
+            if (debEl) debEl.value = agenceStartDate;
+            if (finEl) finEl.value = agenceEndDate;
+
+            const [y1, m1, d1] = agenceStartDate.split('-');
+            const [y2, m2, d2] = agenceEndDate.split('-');
+            const labelTxt = (agenceStartDate === agenceEndDate) ? `Le ${d1}/${m1}/${y1}` : `Du ${d1}/${m1}/${y1} au ${d2}/${m2}/${y2}`;
+            if (btnLbl) btnLbl.textContent = labelTxt;
+
+            window.AGENCE_DATE_FILTER_ACTIVE = true;
+            if (typeof ecrituresCurrentPage !== 'undefined') ecrituresCurrentPage = 1;
+            const pme = (typeof PME_DATABASE !== 'undefined' && PME_DATABASE[currentPmeKey]) ? PME_DATABASE[currentPmeKey] : null;
+            if (pme && typeof remplirTableauEcritures === 'function') {
+                remplirTableauEcritures(pme);
+            }
+            mettreAJourDocPreview();
+            closeAgenceCalendar();
+            if (typeof showToast === 'function') showToast(`Période appliquée : ${labelTxt}`);
+        }
+
+        // Fonctions de personnalisation des mentions de l'Expert-Comptable (Liasse / Observations)
+        function toggleCustomDocFields() {
+            const bar = document.getElementById('customizationBar');
+            if (!bar) return;
+            bar.style.display = (bar.style.display === 'block') ? 'none' : 'block';
+        }
+
+        function appliquerModeleObservation(modele) {
+            const obs = document.getElementById('customObservations');
+            const modeles = {
+                'banque': "Les présents états financiers sont réguliers et sincères. Les recettes ont été intégralement rapprochées avec les flux numériques (Wave / Orange Money) et le livre de caisse. Capacité de remboursement et trésorerie saines pour tout concours bancaire.",
+                'dgid': "États financiers établis conformément au Système Minimal de Trésorerie (SYSCOHADA Révisé) et certifiés sincères pour dépôt auprès de la Direction Générale des Impôts et des Domaines (DGID).",
+                'presentation': "En notre qualité d'Expert-Comptable inscrit au Tableau de l'ONECCA, nous avons effectué la mission de présentation des comptes annuels. Aucune anomalie significative n'a été relevée.",
+                'interne': "Rapport de synthèse interne établi à l'attention de la gérance pour le pilotage de la trésorerie, du besoin en fonds de roulement et de la rentabilité d'exploitation."
+            };
+            if (obs && modeles[modele]) {
+                obs.value = modeles[modele];
+                try { localStorage.setItem('growth_custom_observations', obs.value); } catch (e) {}
+            }
+            mettreAJourDocPreview();
+            if (typeof showToast === 'function') showToast('Modèle d\'observation appliqué !');
+        }
+
+        function ajouterNotePredefinie(texte) {
+            const inp = document.getElementById('customNoteExtra');
+            if (inp) {
+                inp.value = texte || '';
+            }
+            mettreAJourDocPreview();
+            if (typeof showToast === 'function') showToast('Note annexe ajoutée au document.');
+        }
+
+        function mettreAJourDocPreview() {
+            const obs = document.getElementById('customObservations')?.value || '';
+            const cab = document.getElementById('customCabNom')?.value || '';
+            const sig = document.getElementById('customSignataire')?.value || '';
+            const note = document.getElementById('customNoteExtra')?.value || '';
+            const attEl = document.getElementById('docAttestationText');
+            if (attEl && obs) attEl.textContent = obs;
+            const cabEl = document.getElementById('docCabNomText');
+            if (cabEl && cab) cabEl.textContent = cab;
+            const sigEl = document.getElementById('docSignataireText');
+            if (sigEl && sig) sigEl.textContent = sig;
+            const noteEl = document.getElementById('docNoteExtraText');
+            if (noteEl) noteEl.textContent = note;
+        }
+
         // =========================================================================
         // CALENDRIER SUR-MESURE DE LA LIASSE FISCALE & ÉTATS RÉGLEMENTAIRES
         // =========================================================================
