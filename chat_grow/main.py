@@ -6045,34 +6045,55 @@ def generer_message_felicitations_et_regles(nom_ent: str, smartphone: str = "AND
     intro_phone = ""
     if smartphone == "IPHONE":
         intro_phone = (
-            "🍏 *Note pour votre iPhone :*\n"
+            "*Note pour votre iPhone :*\n"
             "Comme le système Apple bloque la lecture des notifications en arrière-plan, "
             "votre IA Growth gère votre comptabilité directement ici sur WhatsApp par notes vocales, messages écrits et photos de reçus !\n\n"
         )
 
     return (
-        f"🎉 *FÉLICITATIONS ! « {nom_ent.upper()} » EST OFFICIELLEMENT ACTIVE SUR GROWTH !* 🚀\n\n"
+        f"*FÉLICITATIONS ! « {nom_ent.upper()} » EST OFFICIELLEMENT ACTIVE SUR GROWTH !*\n\n"
         f"{intro_phone}"
-        "🎁 **VOS 7 JOURS D'ESSAI 100% GRATUITS SONT ACTIVÉS !**\n"
+        "*VOS 7 JOURS D'ESSAI 100% GRATUITS SONT ACTIVÉS !*\n"
         "Vous profitez de toutes les fonctionnalités sans aucune restriction (Bilan officiel, Journal certifié SYSCOHADA, et tous les outils PME).\n"
-        "Après vos 7 jours d'essai, l'abonnement officiel est de seulement **3 000 FCFA / mois** (soit 100 F par jour seulement) pour garder votre copilote actif 24h/24 !\n\n"
-        "────────────────────────────\n"
-        "⚡ **CE QUI EST DÉJÀ AUTOMATISÉ (Sans lever le petit doigt) :**\n"
-        "• 📱 **Paiements & Encaissements Wave / Orange Money :** Dès qu'un client vous paie ou que vous effectuez un virement, notre IA Growth capte et classe automatiquement l'opération dans vos comptes.\n"
-        "• 📊 **Calcul de votre Trésorerie en temps réel :** Votre solde disponible est recalculé en direct à chaque minute sur votre Compte 521.\n"
-        "• 📋 **Tenue du Journal Général SYSCOHADA :** Toutes vos écritures sont numérotées, équilibrées (Débit/Crédit) et prêtes pour votre comptable ou votre banquier.\n\n"
-        "────────────────────────────\n"
-        "✍️ **CE QUE VOUS DEVEZ FAIRE RÉGULIÈREMENT AU QUOTIDIEN :**\n"
-        "1. 💵 **Vos espèces (Caisse tiroir physique) :**\n"
+        "Après vos 7 jours d'essai, l'abonnement officiel est de seulement *3 000 FCFA / mois* (soit 100 F par jour seulement) pour garder votre copilote actif 24h/24 !\n\n"
+        "*CE QUI EST DÉJÀ AUTOMATISÉ (Sans lever le petit doigt) :*\n"
+        "• *Paiements & Encaissements Wave / Orange Money :* Dès qu'un client vous paie ou que vous effectuez un virement, notre IA Growth capte et classe automatiquement l'opération dans vos comptes.\n"
+        "• *Calcul de votre Trésorerie en temps réel :* Votre solde disponible est recalculé en direct à chaque minute sur votre Compte 521.\n"
+        "• *Tenue du Journal Général SYSCOHADA :* Toutes vos écritures sont numérotées, équilibrées (Débit/Crédit) et prêtes pour votre comptable ou votre banquier.\n\n"
+        "*CE QUE VOUS DEVEZ FAIRE RÉGULIÈREMENT AU QUOTIDIEN :*\n"
+        "1. *Vos espèces (Caisse tiroir physique) :*\n"
         "   Pour chaque vente ou dépense en espèces, dictez-la simplement par une courte note vocale ou écrivez-la (ex: « Vente cash 15 000 F » ou « Dépense taxi 2 000 F en espèces »).\n\n"
-        "2. ❓ **Répondre rapidement aux questions de qualification :**\n"
+        "2. *Répondre rapidement aux questions de qualification :*\n"
         "   Si un transfert entrant ou sortant a une nature incertaine, Growth vous pose une question rapide en 1 clic (Vente, Dépense personnelle 104, Achat stock 601, etc.). Répondez vite pour garder votre comptabilité propre !\n\n"
-        "3. 📸 **Photos réelles des matériels & stocks :**\n"
+        "3. *Photos réelles des matériels & stocks :*\n"
         "   Pour tout achat d'équipement (machine, frigo, étagère) ou grosse rentrée de stock, envoyez simplement une photo réelle pour lui donner sa valeur probatoire auprès du fisc et des banques.\n\n"
-        "4. 🌙 **Clôture du soir (20h00) :**\n"
-        "   Chaque soir à 20h00, Growth vous envoie la synthèse de votre journée pour faire le point et valider votre caisse en toute tranquillité.\n\n"
-        "👉 *Je viens de vous envoyer ci-dessous votre Menu Principal : choisissez une action ou dictez-moi directement votre première opération en note vocale !*"
+        "4. *Clôture du soir (20h00) :*\n"
+        "   Chaque soir à 20h00, Growth vous envoie la synthèse de votre journée pour faire le point et valider votre caisse en toute tranquillité."
     )
+
+
+async def envoyer_cloture_onboarding_avec_menu(clean_phone: str, msg_final: str):
+    """
+    Envoie strictement dans l'ordre :
+    1. Le message de félicitations & règles d'utilisation
+    2. Le rappel critique de rester 100% connecté à Internet (message dédié court, jamais caché sous 'Voir plus')
+    3. Le Menu Principal interactif WhatsApp
+    """
+    from chat_grow.whatsapp_features import send_whatsapp_interactive_list, build_main_operations_list
+
+    msg_rappel_internet = (
+        "*RAPPEL TRÈS IMPORTANT — CONNEXION INTERNET 100% ACTIVE :*\n\n"
+        "Votre téléphone doit impérativement rester *100% connecté à Internet* (données mobiles ou Wi-Fi activés en permanence).\n\n"
+        "Si votre téléphone est hors ligne, *Growth ne pourra pas capter vos flux en ligne (Wave / Orange Money)* et vous *perdrez toutes les données des opérations passées pendant votre temps hors ligne*.\n\n"
+        "*Voici maintenant votre Menu Principal ci-dessous : choisissez une action ou dictez-moi directement votre première opération !*"
+    )
+
+    await send_whatsapp_message(clean_phone, msg_final, with_buttons=False)
+    await asyncio.sleep(1.5)
+    await send_whatsapp_message(clean_phone, msg_rappel_internet, with_buttons=False)
+    await asyncio.sleep(1.5)
+    h, b, lbl, secs, ftr = build_main_operations_list()
+    await send_whatsapp_interactive_list(clean_phone, h, b, lbl, secs, ftr)
 
 
 def regrouper_incomprehensions_releve(transactions: list) -> tuple[list, list]:
@@ -7276,10 +7297,8 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             activer_essai_gratuit_7_jours(sender_phone, nom_ent)
             msg_final = generer_message_felicitations_et_regles(nom_ent=nom_ent, smartphone="IPHONE", base_url=base_url)
 
-            from chat_grow.whatsapp_features import send_whatsapp_interactive_list, build_main_operations_list
-            h, b, lbl, secs, ftr = build_main_operations_list()
-            asyncio.create_task(send_whatsapp_interactive_list(clean_phone, h, b, lbl, secs, ftr))
-            return msg_final
+            asyncio.create_task(envoyer_cloture_onboarding_avec_menu(clean_phone, msg_final))
+            return ""
 
         # Cas Android
         if any(k in u_clean for k in ["phone_android", "android", "samsung", "xiaomi", "redmi", "tecno", "infinix", "huawei", "oppo"]):
@@ -7333,16 +7352,14 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
 
                 points_reussis = "\n".join([f"• ✅ {pt}" for pt in diag.get("points_ok", [])[:4]])
                 msg_final = (
-                    "✅ *Capture MacroDroid validée avec succès !* 🚀\n\n"
-                    + (f"**Points vérifiés et conformes :**\n{points_reussis}\n\n" if points_reussis else "")
+                    "*Capture MacroDroid validée avec succès !*\n\n"
+                    + (f"*Points vérifiés et conformes :*\n{points_reussis}\n\n" if points_reussis else "")
                     + "Vos flux Wave et Orange Money (entrants et sortants) sont désormais automatiquement reliés à notre IA Growth.\n\n"
                     + generer_message_felicitations_et_regles(nom_ent=nom_ent, smartphone="ANDROID", base_url=base_url)
                 )
 
-                from chat_grow.whatsapp_features import send_whatsapp_interactive_list, build_main_operations_list
-                h, b, lbl, secs, ftr = build_main_operations_list()
-                asyncio.create_task(send_whatsapp_interactive_list(clean_phone, h, b, lbl, secs, ftr))
-                return msg_final
+                asyncio.create_task(envoyer_cloture_onboarding_avec_menu(clean_phone, msg_final))
+                return ""
 
         # 2. Si le commerçant écrit qu'il a terminé ou confirme par texte
         mots_conf = ["c'est fait", "cest fait", "fait", "c'est bon", "cest bon", "ok", "valider", "passer", "continuer", "suivant", "oui"]
@@ -7352,15 +7369,13 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             activer_essai_gratuit_7_jours(sender_phone, nom_ent)
 
             msg_final = (
-                "✅ *Super ! Tout a été bien configuré sur votre Android !* 🚀\n"
+                "*Super ! Tout a été bien configuré sur votre Android !*\n"
                 "Vos flux Wave et Orange Money (entrants et sortants) sont désormais automatiquement reliés à notre IA Growth.\n\n"
                 + generer_message_felicitations_et_regles(nom_ent=nom_ent, smartphone="ANDROID", base_url=base_url)
             )
 
-            from chat_grow.whatsapp_features import send_whatsapp_interactive_list, build_main_operations_list
-            h, b, lbl, secs, ftr = build_main_operations_list()
-            asyncio.create_task(send_whatsapp_interactive_list(clean_phone, h, b, lbl, secs, ftr))
-            return msg_final
+            asyncio.create_task(envoyer_cloture_onboarding_avec_menu(clean_phone, msg_final))
+            return ""
 
         return (
             "📸 Envoyez-moi une capture d'écran de votre configuration MacroDroid (déclencheur et action),\n"
