@@ -617,8 +617,8 @@
                 </div>
             </div>
 
-            <h1 class="hero-title" id="heroTitle">Carnet de Crédits Clients (411)</h1>
-            <p class="hero-sub" id="heroSub">Suivez chaque client débiteur, ses acomptes, le reste dû, l'échéance et l'inscription au Journal dès la création et à la clôture.</p>
+            <h1 class="hero-title" id="heroTitle">Crédits Clients</h1>
+            <p class="hero-sub" id="heroSub">Suivez facilement qui vous doit de l'argent.</p>
 
             <div class="tab-switcher">
                 <button type="button" class="tab-btn active" id="tabBtnClients" onclick="switchCarnetTab('clients')">
@@ -653,17 +653,11 @@
             </div>
         </div>
 
-        <div class="rule-banner">
-            <i class="fa-solid fa-shield-halved" style="color: var(--accent); font-size: 16px; flex-shrink: 0;"></i>
-            <div>
-                <strong>Règle comptable Growth :</strong> Dès qu'une créance client (<strong>411</strong>) ou dette fournisseur (<strong>401</strong>) est créée, elle est <strong>immédiatement inscrite dans votre Journal comptable</strong> (constatation à crédit). Puis dès qu'elle est réglée totalement (reste <strong>0 FCFA</strong>), son <strong>règlement intégral est également inscrit au Journal</strong>.
-            </div>
-        </div>
 
         <div class="toolbar">
             <div class="search-wrap">
                 <i class="fa-solid fa-magnifying-glass"></i>
-                <input type="text" id="carnetSearch" placeholder="Rechercher un nom, un article ou un montant..." oninput="renderCards()">
+                <input type="text" id="carnetSearch" placeholder="Rechercher un nom ou un montant..." oninput="renderCards()">
             </div>
             <div class="filter-pills">
                 <button type="button" class="fpill active" data-st="open" onclick="setStatusFilter('open')">En cours</button>
@@ -829,11 +823,11 @@
             document.getElementById('tabBtnClients').classList.toggle('active', !isF);
             document.getElementById('tabBtnFournisseurs').classList.toggle('active', isF);
             document.getElementById('heroTitle').textContent = isF
-                ? 'Carnet de Dettes Fournisseurs (401)'
-                : 'Carnet de Crédits Clients (411)';
+                ? 'Dettes Fournisseurs'
+                : 'Crédits Clients';
             document.getElementById('heroSub').textContent = isF
-                ? "Suivez vos fournisseurs créanciers, vos versements, le reste à régler, l'échéance et l'inscription au Journal dès la création et à la clôture."
-                : "Suivez chaque client débiteur, ses acomptes, le reste dû, l'échéance et l'inscription au Journal dès la création et à la clôture.";
+                ? "Suivez facilement ce que vous devez à vos fournisseurs."
+                : "Suivez facilement qui vous doit de l'argent.";
             document.getElementById('btnNewLabel').textContent = isF ? 'Nouvelle Dette Fournisseur' : 'Nouveau Crédit Client';
             document.getElementById('kpiPayeLbl').textContent = isF ? 'Déjà remboursé' : 'Déjà encaissé';
             renderCards();
@@ -968,7 +962,7 @@
 
                         <div>
                             <div style="display:flex;justify-content:space-between;font-size:10.5px;font-weight:700;color:#64748b;margin-bottom:5px;">
-                                <span>Progression du règlement</span>
+                                <span>Réglé</span>
                                 <span>${pct}%</span>
                             </div>
                             <div class="prog-track"><div class="prog-fill" style="width:${pct}%;"></div></div>
@@ -996,7 +990,7 @@
                         <div class="card-footer">
                             ${!isSolde ? `
                                 <button type="button" class="btn-primary" onclick="openPayModal('${esc(it.id)}')">
-                                    <i class="fa-solid fa-coins"></i> Enregistrer paiement
+                                    <i class="fa-solid fa-coins"></i> Encaisser / Payer
                                 </button>
                             ` : ''}
                             <button type="button" class="btn-secondary" style="${isSolde ? 'flex:1;' : ''}" onclick="openFormModal('${esc(it.id)}')">
