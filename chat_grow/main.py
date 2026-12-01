@@ -201,17 +201,37 @@ async def security_headers_middleware(request: Request, call_next):
 PROCESSED_MESSAGE_IDS: dict[str, float] = {}
 
 def is_duplicate_message(msg_id: str) -> bool:
-    """Evite le double traitement d'un message WhatsApp si Meta renvoie le webhook."""
+    """
+    Evite le double traitement d'un message WhatsApp si Meta renvoie le webhook
+    (timeout, retry reseau ou redemarrage serveur). Persiste en RAM + SQLite.
+    """
     if not msg_id:
         return False
-    import time
+    import time, sqlite3
     now = time.time()
-    # Nettoyage des entrees de plus de 10 minutes
-    to_delete = [k for k, t in PROCESSED_MESSAGE_IDS.items() if now - t > 600]
+    to_delete = [k for k, t in PROCESSED_MESSAGE_IDS.items() if now - t > 3600]
     for k in to_delete:
         PROCESSED_MESSAGE_IDS.pop(k, None)
     if msg_id in PROCESSED_MESSAGE_IDS:
         return True
+
+    # Verification atomique persistante dans SQLite (survit aux redemarrages Render)
+    try:
+        db_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "growth_local.db")
+        conn = sqlite3.connect(db_path, timeout=5)
+        try:
+            conn.execute("CREATE TABLE IF NOT EXISTS processed_whatsapp_messages (msg_id TEXT PRIMARY KEY, created_at REAL)")
+            conn.execute("DELETE FROM processed_whatsapp_messages WHERE created_at < ?", (now - 86400,))
+            cur = conn.execute("INSERT OR IGNORE INTO processed_whatsapp_messages (msg_id, created_at) VALUES (?, ?)", (str(msg_id), now))
+            conn.commit()
+            if cur.rowcount == 0:
+                PROCESSED_MESSAGE_IDS[msg_id] = now
+                return True
+        finally:
+            conn.close()
+    except Exception as e_dup:
+        print(f"Info anti-doublon SQLite : {e_dup}")
+
     PROCESSED_MESSAGE_IDS[msg_id] = now
     return False
 
@@ -4424,141 +4444,148 @@ async def receive_message(request: Request):
             if msg_id:
                 asyncio.create_task(mark_whatsapp_message_as_read(msg_id))
 
-            # 1. MESSAGE TEXTE
-            if msg_type == "text":
-                user_text = message.get("text", {}).get("body", "")
-                print(f"Message texte de {sender_phone} ({contact_name}) : '{user_text}'")
+            # Traitement asynchrone en arriere-plan pour repondre 200 OK a Meta en < 50ms (ZERO timeout / ZERO retry double)
+            async def _traiter_message_whatsapp_bg():
+                try:
+                    # 1. MESSAGE TEXTE
+                    if msg_type == "text":
+                        user_text = message.get("text", {}).get("body", "")
+                        print(f"Message texte de {sender_phone} ({contact_name}) : '{user_text}'")
 
-                reply_text = await handle_incoming_message(sender_phone, user_text, None, contact_name)
-                st_chk = get_onboarding_state(sender_phone) or {}
-                est_onb = st_chk.get("etape", "PHASE_1_ACCUEIL") != "TERMINE"
-                await deliver_whatsapp_response(sender_phone, reply_text, with_feedback_buttons=(not est_onb))
+                        reply_text = await handle_incoming_message(sender_phone, user_text, None, contact_name)
+                        st_chk = get_onboarding_state(sender_phone) or {}
+                        est_onb = st_chk.get("etape", "PHASE_1_ACCUEIL") != "TERMINE"
+                        await deliver_whatsapp_response(sender_phone, reply_text, with_feedback_buttons=(not est_onb))
 
-            # 1.bis BOUTON INTERACTIF OU MENU LISTE CLIQUÉ (Feedback 👍 / 👎, Menu Opérations, Action rapide)
-            elif msg_type == "interactive":
-                interactive = message.get("interactive", {})
-                btn_reply = interactive.get("button_reply", {})
-                list_reply = interactive.get("list_reply", {})
-                btn_id = btn_reply.get("id") or list_reply.get("id", "")
-                btn_title = btn_reply.get("title") or list_reply.get("title", "")
-                context = message.get("context", {})
-                ref_msg_id = context.get("id") or message.get("id")
-                print(f"[INTERACTION META] Clic de {sender_phone} : ID='{btn_id}' | Titre='{btn_title}' sur msg {ref_msg_id}")
+                    # 1.bis BOUTON INTERACTIF OU MENU LISTE CLIQUÉ (Feedback 👍 / 👎, Menu Opérations, Action rapide)
+                    elif msg_type == "interactive":
+                        interactive = message.get("interactive", {})
+                        btn_reply = interactive.get("button_reply", {})
+                        list_reply = interactive.get("list_reply", {})
+                        btn_id = btn_reply.get("id") or list_reply.get("id", "")
+                        btn_title = btn_reply.get("title") or list_reply.get("title", "")
+                        context = message.get("context", {})
+                        ref_msg_id = context.get("id") or message.get("id")
+                        print(f"[INTERACTION META] Clic de {sender_phone} : ID='{btn_id}' | Titre='{btn_title}' sur msg {ref_msg_id}")
 
-                if btn_id in ["feedback_like", "feedback_dislike"] or any(k in (btn_title or "").lower() for k in ["utile", "corriger"]):
-                    rating = "LIKE" if (btn_id == "feedback_like" or "utile" in (btn_title or "").lower()) else "DISLIKE"
-                    # 1. Enregistrement silencieux du feedback pour évaluer les réponses de Growth
-                    enregistrer_feedback_utilisateur(sender_phone, rating, ref_msg_id)
+                        if btn_id in ["feedback_like", "feedback_dislike"] or any(k in (btn_title or "").lower() for k in ["utile", "corriger"]):
+                            rating = "LIKE" if (btn_id == "feedback_like" or "utile" in (btn_title or "").lower()) else "DISLIKE"
+                            # 1. Enregistrement silencieux du feedback pour évaluer les réponses de Growth
+                            enregistrer_feedback_utilisateur(sender_phone, rating, ref_msg_id)
 
-                    # 1.bis Si dépréciation (👎 À corriger) : signalement immédiat dans le backlog d'apprentissage continu
-                    if rating == "DISLIKE":
-                        enregistrer_cas_amelioration_ia(
-                            sender_phone,
-                            "Interaction évaluée négativement",
-                            f"Le commerçant a cliqué sur 👎 À corriger sur la réponse (Réf msg: {ref_msg_id})",
-                            0.2,
-                            "Dépréciation directe par le commerçant via bouton WhatsApp"
-                        )
+                            # 1.bis Si dépréciation (👎 À corriger) : signalement immédiat dans le backlog d'apprentissage continu
+                            if rating == "DISLIKE":
+                                enregistrer_cas_amelioration_ia(
+                                    sender_phone,
+                                    "Interaction évaluée négativement",
+                                    f"Le commerçant a cliqué sur 👎 À corriger sur la réponse (Réf msg: {ref_msg_id})",
+                                    0.2,
+                                    "Dépréciation directe par le commerçant via bouton WhatsApp"
+                                )
 
-                    # 2. Réaction emoji sur la bulle cliquée (silencieux, AUCUN message texte envoyé)
-                    reaction_emoji = "👍" if rating == "LIKE" else "👌"
-                    if ref_msg_id:
-                        asyncio.create_task(send_whatsapp_reaction(sender_phone, ref_msg_id, reaction_emoji))
-                    print(f"[FEEDBACK IA] Évaluation enregistrée pour {sender_phone} : {rating} (Réaction {reaction_emoji} posée)")
-                else:
-                    reply_text = await handle_incoming_message(sender_phone, btn_id or btn_title, None, contact_name)
-                    st_chk = get_onboarding_state(sender_phone) or {}
-                    est_onb = st_chk.get("etape", "PHASE_1_ACCUEIL") != "TERMINE"
-                    await deliver_whatsapp_response(sender_phone, reply_text, with_feedback_buttons=(not est_onb))
+                            # 2. Réaction emoji sur la bulle cliquée (silencieux, AUCUN message texte envoyé)
+                            reaction_emoji = "👍" if rating == "LIKE" else "👌"
+                            if ref_msg_id:
+                                asyncio.create_task(send_whatsapp_reaction(sender_phone, ref_msg_id, reaction_emoji))
+                            print(f"[FEEDBACK IA] Évaluation enregistrée pour {sender_phone} : {rating} (Réaction {reaction_emoji} posée)")
+                        else:
+                            reply_text = await handle_incoming_message(sender_phone, btn_id or btn_title, None, contact_name)
+                            st_chk = get_onboarding_state(sender_phone) or {}
+                            est_onb = st_chk.get("etape", "PHASE_1_ACCUEIL") != "TERMINE"
+                            await deliver_whatsapp_response(sender_phone, reply_text, with_feedback_buttons=(not est_onb))
 
-            # 2. IMAGE (NINEA, Reçu papier, capture Wave)
-            elif msg_type == "image":
-                image_info = message.get("image", {})
-                media_id = image_info.get("id")
-                caption = image_info.get("caption", "")
-                print(f"Image reçue de {sender_phone} (ID: {media_id})")
+                    # 2. IMAGE (NINEA, Reçu papier, capture Wave)
+                    elif msg_type == "image":
+                        image_info = message.get("image", {})
+                        media_id = image_info.get("id")
+                        caption = image_info.get("caption", "")
+                        print(f"Image reçue de {sender_phone} (ID: {media_id})")
 
-                reply_text = await handle_incoming_message(sender_phone, caption, ("PHOTO", media_id), contact_name)
-                await deliver_whatsapp_response(sender_phone, reply_text)
-
-            # 3. DOCUMENT (PDF NINEA ou Relevé)
-            elif msg_type == "document":
-                doc_info = message.get("document", {})
-                media_id = doc_info.get("id")
-                filename = doc_info.get("filename", "document.pdf")
-                caption = (doc_info.get("caption") or "").strip()
-                doc_text = caption if caption else filename
-                print(f"Document reçu de {sender_phone} : {filename} | Légende/Caption: '{caption}'")
-
-                reply_text = await handle_incoming_message(sender_phone, doc_text, ("DOCUMENT", media_id, filename, doc_info.get("mime_type", "")), contact_name)
-                await deliver_whatsapp_response(sender_phone, reply_text)
-
-            # 4. NOTE VOCALE - Pipeline Gemini (prioritaire) + fallback Groq/Whisper
-            elif msg_type == "audio":
-                audio_info = message.get("audio", {})
-                media_id = audio_info.get("id")
-
-                media_bytes, mime_type = await download_meta_media(media_id)
-                if media_bytes:
-                    gemini_result = None
-                    texte_transcrit = None
-                    lang_vocale = "fr"
-                    reponse_wolof_gemini = None
-
-                    # NIVEAU 1 : Gemini (comprend OGG wolof/francais directement, 0 transcription intermediaire)
-                    if est_gemini_disponible():
-                        try:
-                            gemini_result = await analyser_audio_gemini(media_bytes, mime_type)
-                            if gemini_result:
-                                texte_transcrit = extraire_transcription(gemini_result)
-                                lang_vocale = extraire_langue(gemini_result)
-                                reponse_wolof_gemini = extraire_reponse_wolof(gemini_result)
-                                print(f"[GEMINI PIPELINE] Transcription : \"{texte_transcrit}\" | Langue : {lang_vocale}")
-                        except Exception as e_gem:
-                            print(f"[GEMINI] Erreur pipeline : {e_gem}")
-
-                    # NIVEAU 2 : Fallback Groq/Whisper si Gemini indisponible ou echec
-                    if not texte_transcrit:
-                        texte_transcrit = await transcrire_note_vocale(media_bytes, mime_type)
-                        if texte_transcrit:
-                            lang_vocale = detecter_langue_texte(texte_transcrit)
-
-                    if texte_transcrit:
-                        # Si accidentellement la chaîne contient un bloc JSON avec "transcription"
-                        if isinstance(texte_transcrit, str) and '"transcription"' in texte_transcrit:
-                            m_tr = re.search(r'"transcription"\s*:\s*"([^"]+)"', texte_transcrit)
-                            if m_tr:
-                                texte_transcrit = m_tr.group(1)
-                        print(f"[NOTE VOCALE DE {sender_phone}] Transcrite : \"{texte_transcrit}\" | Langue : {lang_vocale}")
-
-                        # Traitement comptable via handle_incoming_message
-                        reponse_interne = await handle_incoming_message(sender_phone, texte_transcrit, None, contact_name)
-                        await deliver_whatsapp_response(sender_phone, reponse_interne)
-                    else:
-                        reply_text = "Je n'ai pas réussi à entendre clairement votre note vocale. Pourriez-vous la renvoyer ou écrire votre message ?"
+                        reply_text = await handle_incoming_message(sender_phone, caption, ("PHOTO", media_id), contact_name)
                         await deliver_whatsapp_response(sender_phone, reply_text)
-                else:
-                    reply_text = "Je n'ai pas pu télécharger votre note vocale. Veuillez réessayer de me l'envoyer."
-                    await deliver_whatsapp_response(sender_phone, reply_text)
 
-            # 5. LOCALISATION GPS DE LA BOUTIQUE (Géocodage officiel PME)
-            elif msg_type == "location":
-                st_loc_chk = get_onboarding_state(sender_phone) or {}
-                if st_loc_chk.get("etape") in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"] and st_loc_chk.get("statut") != "COMPLET":
-                    reply_text = await handle_incoming_message(sender_phone, "localisation", None, contact_name)
-                    await deliver_whatsapp_response(sender_phone, reply_text, with_feedback_buttons=False)
-                else:
-                    loc = message.get("location", {})
-                    lat = loc.get("latitude")
-                    lon = loc.get("longitude")
-                    loc_name = loc.get("name", "")
-                    loc_addr = loc.get("address", "")
-                    print(f"[GPS BOUTIQUE] Reçu de {sender_phone} : ({lat}, {lon}) - {loc_name} {loc_addr}")
-                    from chat_grow.whatsapp_features import enregistrer_localisation_boutique
-                    reply_text = enregistrer_localisation_boutique(sender_phone, lat, lon, loc_name, loc_addr)
-                    await deliver_whatsapp_response(sender_phone, reply_text, with_feedback_buttons=True)
-                    if msg_id:
-                        asyncio.create_task(send_whatsapp_reaction(sender_phone, msg_id, "📍"))
+                    # 3. DOCUMENT (PDF NINEA ou Relevé)
+                    elif msg_type == "document":
+                        doc_info = message.get("document", {})
+                        media_id = doc_info.get("id")
+                        filename = doc_info.get("filename", "document.pdf")
+                        caption = (doc_info.get("caption") or "").strip()
+                        doc_text = caption if caption else filename
+                        print(f"Document reçu de {sender_phone} : {filename} | Légende/Caption: '{caption}'")
+
+                        reply_text = await handle_incoming_message(sender_phone, doc_text, ("DOCUMENT", media_id, filename, doc_info.get("mime_type", "")), contact_name)
+                        await deliver_whatsapp_response(sender_phone, reply_text)
+
+                    # 4. NOTE VOCALE - Pipeline Gemini (prioritaire) + fallback Groq/Whisper
+                    elif msg_type == "audio":
+                        audio_info = message.get("audio", {})
+                        media_id = audio_info.get("id")
+
+                        media_bytes, mime_type = await download_meta_media(media_id)
+                        if media_bytes:
+                            gemini_result = None
+                            texte_transcrit = None
+                            lang_vocale = "fr"
+                            reponse_wolof_gemini = None
+
+                            # NIVEAU 1 : Gemini (comprend OGG wolof/francais directement, 0 transcription intermediaire)
+                            if est_gemini_disponible():
+                                try:
+                                    gemini_result = await analyser_audio_gemini(media_bytes, mime_type)
+                                    if gemini_result:
+                                        texte_transcrit = extraire_transcription(gemini_result)
+                                        lang_vocale = extraire_langue(gemini_result)
+                                        reponse_wolof_gemini = extraire_reponse_wolof(gemini_result)
+                                        print(f"[GEMINI PIPELINE] Transcription : \"{texte_transcrit}\" | Langue : {lang_vocale}")
+                                except Exception as e_gem:
+                                    print(f"[GEMINI] Erreur pipeline : {e_gem}")
+
+                            # NIVEAU 2 : Fallback Groq/Whisper si Gemini indisponible ou echec
+                            if not texte_transcrit:
+                                texte_transcrit = await transcrire_note_vocale(media_bytes, mime_type)
+                                if texte_transcrit:
+                                    lang_vocale = detecter_langue_texte(texte_transcrit)
+
+                            if texte_transcrit:
+                                # Si accidentellement la chaîne contient un bloc JSON avec "transcription"
+                                if isinstance(texte_transcrit, str) and '"transcription"' in texte_transcrit:
+                                    m_tr = re.search(r'"transcription"\s*:\s*"([^"]+)"', texte_transcrit)
+                                    if m_tr:
+                                        texte_transcrit = m_tr.group(1)
+                                print(f"[NOTE VOCALE DE {sender_phone}] Transcrite : \"{texte_transcrit}\" | Langue : {lang_vocale}")
+
+                                # Traitement comptable via handle_incoming_message
+                                reponse_interne = await handle_incoming_message(sender_phone, texte_transcrit, None, contact_name)
+                                await deliver_whatsapp_response(sender_phone, reponse_interne)
+                            else:
+                                reply_text = "Je n'ai pas réussi à entendre clairement votre note vocale. Pourriez-vous la renvoyer ou écrire votre message ?"
+                                await deliver_whatsapp_response(sender_phone, reply_text)
+                        else:
+                            reply_text = "Je n'ai pas pu télécharger votre note vocale. Veuillez réessayer de me l'envoyer."
+                            await deliver_whatsapp_response(sender_phone, reply_text)
+
+                    # 5. LOCALISATION GPS DE LA BOUTIQUE (Géocodage officiel PME)
+                    elif msg_type == "location":
+                        st_loc_chk = get_onboarding_state(sender_phone) or {}
+                        if st_loc_chk.get("etape") in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"] and st_loc_chk.get("statut") != "COMPLET":
+                            reply_text = await handle_incoming_message(sender_phone, "localisation", None, contact_name)
+                            await deliver_whatsapp_response(sender_phone, reply_text, with_feedback_buttons=False)
+                        else:
+                            loc = message.get("location", {})
+                            lat = loc.get("latitude")
+                            lon = loc.get("longitude")
+                            loc_name = loc.get("name", "")
+                            loc_addr = loc.get("address", "")
+                            print(f"[GPS BOUTIQUE] Reçu de {sender_phone} : ({lat}, {lon}) - {loc_name} {loc_addr}")
+                            from chat_grow.whatsapp_features import enregistrer_localisation_boutique
+                            reply_text = enregistrer_localisation_boutique(sender_phone, lat, lon, loc_name, loc_addr)
+                            await deliver_whatsapp_response(sender_phone, reply_text, with_feedback_buttons=True)
+                            if msg_id:
+                                asyncio.create_task(send_whatsapp_reaction(sender_phone, msg_id, "📍"))
+                except Exception as e_bg:
+                    print(f"Erreur traitement message WhatsApp en arriere-plan : {e_bg}")
+
+            asyncio.create_task(_traiter_message_whatsapp_bg())
 
     except Exception as e:
         print(f"Erreur traitement webhook : {e}")
@@ -9208,6 +9235,19 @@ async def process_text_with_ai(sender_phone: str, user_text: str) -> str:
             "👉 *Dès qu'une de ces opérations a lieu, dictez-la moi en 1 note vocale ou message rapide* (ex : « Pris 5 000 popote, Moussa doit 15 000, et acheté 1 étagère à 30 000 ») !"
         )
 
+    # 1.9 Accusés de réception courts en Français ("D'accord c'est compris", "OK", "Compris", "C'est noté")
+    # Réponse instantanée en Français pur (évite tout appel LLM inutile et tout basculement en Wolof)
+    clean_ack = re.sub(r"[^\w\s'’]", "", txt_clean).strip()
+    clean_ack_norm = clean_ack.replace("’", "'")
+    if clean_ack_norm in [
+        "d'accord", "daccord", "d accord", "d'acc", "dacc",
+        "d'accord c'est compris", "daccord cest compris", "d'accord cest compris", "daccord c'est compris",
+        "c'est compris", "cest compris", "compris", "bien compris",
+        "c'est noté", "c'est note", "cest note", "bien noté", "bien note", "noté", "note",
+        "entendu", "très bien", "tres bien", "parfait", "ok", "okay", "ok merci", "d'accord merci", "merci beaucoup"
+    ]:
+        return "C'est bien noté ! Dès que vous avez la photo du reçu ou une nouvelle opération à enregistrer, envoyez-la moi directement ici."
+
     # 2. Salutations et présentations générales (ponctuation nettoyée)
     clean_no_punct = re.sub(r'[^\w\s]', '', txt_clean).strip()
     if clean_no_punct in ["bonjour", "salut", "bonsoir", "coucou", "qui es tu", "qui est tu", "cest quoi grow", "tu es qui", "aide", "help", "merci"]:
@@ -9372,14 +9412,30 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
     elif dernier_msg_g:
         contexte_dialogue = f"Question ou message précédent que Growth venait d'envoyer au commerçant : « {dernier_msg_g} »\n\n"
 
-    # 1. Tentative prioritaire avec Gemini 3.1 Flash Lite (ultra-rapide, quota généreux)
+    # VERROU STRICT DE LANGUE : impose au LLM la langue EXACTE du message actuel (évite le basculement accidentel en Wolof)
+    lang_msg_actuel = detecter_langue_texte(user_text or "")
+    if lang_msg_actuel == "wo":
+        consigne_langue = "RÈGLE ABSOLUE DE LANGUE : Le message actuel est en WOLOF. Formule reponse_whatsapp en Wolof urbain dakarois naturel."
+    elif lang_msg_actuel == "en":
+        consigne_langue = "STRICT LANGUAGE RULE: The current user message is in ENGLISH. Write reponse_whatsapp strictly in English."
+    else:
+        consigne_langue = (
+            "RÈGLE ABSOLUE DE LANGUE : Le message actuel de l'utilisateur est en FRANÇAIS. "
+            "Tu DOIS rédiger reponse_whatsapp 100% en FRANÇAIS uniquement. "
+            "INTERDICTION STRICTE d'utiliser le moindre mot en Wolof (pas de 'Jërejëf', 'Jaay', 'Bor', 'Naka', etc.), "
+            "même si l'historique contient un ancien mot en Wolof."
+        )
+
+    # 1. Tentative prioritaire avec Gemini 3.1 Flash Lite (non-bloquant via asyncio.to_thread)
     if gemini_key:
         try:
             from google import genai
             client_gem = genai.Client(api_key=gemini_key)
-            res_gem = client_gem.models.generate_content(
+            prompt_user_llm = f"{consigne_langue}\n\n{contexte_dialogue}Message actuel de l'utilisateur : « {user_text} »\nJSON :"
+            res_gem = await asyncio.to_thread(
+                client_gem.models.generate_content,
                 model="gemini-3.1-flash-lite",
-                contents=[system_prompt, f"{contexte_dialogue}Message actuel de l'utilisateur : « {user_text} »\nJSON :"]
+                contents=[system_prompt, prompt_user_llm]
             )
             raw = (res_gem.text or "").strip()
             m_j = re.search(r'\{.*\}', raw, re.DOTALL)
@@ -9388,14 +9444,15 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
         except Exception as e_gem:
             print(f"Info fallback Gemini -> Claude : {e_gem}")
 
-    # 2. Fallback Anthropic Claude
+    # 2. Fallback Anthropic Claude (non-bloquant via asyncio.to_thread)
     if not parsed and anthropic_key:
         try:
             client = anthropic.Anthropic(api_key=anthropic_key)
-            res = client.messages.create(
+            res = await asyncio.to_thread(
+                client.messages.create,
                 model="claude-haiku-4-5-20251001",
                 max_tokens=900,
-                system=system_prompt,
+                system=f"{system_prompt}\n\n{consigne_langue}",
                 messages=[{"role": "user", "content": f"{contexte_dialogue}Message de l'utilisateur : {user_text}"}]
             )
             raw = "".join(b.text for b in res.content if hasattr(b, "text")).strip()

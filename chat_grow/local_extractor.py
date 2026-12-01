@@ -613,8 +613,8 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
             "source_paiement": source,
             "source_mentionnee": source_mentionnee,
             "compte_syscohada": "701",
-            "libelle_base": "Vente de marchandises / Jaay",
-            "libelle": f"Vente de marchandises / Jaay ({source})",
+            "libelle_base": "Vente de marchandises",
+            "libelle": f"Vente de marchandises ({source})",
             "besoin_justificatif": False
         }
 
@@ -631,8 +631,8 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
             "source_paiement": source,
             "source_mentionnee": source_mentionnee,
             "compte_syscohada": "601",
-            "libelle_base": "Achat de marchandises / Jënd",
-            "libelle": f"Achat de marchandises / Jënd ({source})",
+            "libelle_base": "Achat de marchandises",
+            "libelle": f"Achat de marchandises ({source})",
             "besoin_justificatif": source == "ESPECES"
         }
 
