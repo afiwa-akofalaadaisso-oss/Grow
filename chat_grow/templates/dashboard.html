@@ -1074,12 +1074,12 @@
                     </span>
                 </div>
 
-                <!-- Photo originale envoyée sur WhatsApp (reçu, facture, matériel ou stock) -->
+                <!-- 1. Photo / Reçu original envoyé sur WhatsApp -->
                 <div id="pcPhotoContainer" class="hidden bg-white border border-slate-200 rounded-2xl p-3 shadow-sm space-y-2">
                     <div class="flex items-center justify-between text-[11px]">
                         <span class="font-bold text-slate-700 flex items-center gap-1.5">
                             <i class="fa-solid fa-camera text-emerald-600"></i>
-                            <span>Photo justificative originale</span>
+                            <span id="pcPhotoTitle">Photo justificative originale</span>
                         </span>
                         <a id="pcPhotoOpenLink" href="#" target="_blank" rel="noopener noreferrer"
                             class="text-[10.5px] font-bold text-[#168078] hover:underline flex items-center gap-1">
@@ -1091,6 +1091,44 @@
                         <img id="pcPhotoImg" src="" alt="Pièce justificative originale"
                             class="w-full max-h-[340px] object-contain"
                             onerror="document.getElementById('pcPhotoContainer').classList.add('hidden')">
+                    </div>
+                </div>
+
+                <!-- 2. Document PDF original (Relevé Bilan de départ ou Facture PDF) -->
+                <div id="pcPdfContainer" class="hidden bg-white border border-slate-200 rounded-2xl p-3 shadow-sm space-y-2.5">
+                    <div class="flex items-center justify-between text-[11px] gap-2">
+                        <span class="font-bold text-slate-800 flex items-center gap-1.5">
+                            <i class="fa-solid fa-file-pdf text-rose-600 text-sm"></i>
+                            <span id="pcPdfTitle">Document PDF justificatif archivé</span>
+                        </span>
+                        <a id="pcPdfOpenLink" href="#" target="_blank" rel="noopener noreferrer"
+                            class="px-2.5 py-1 rounded-lg bg-[#222222] text-white text-[10.5px] font-bold hover:bg-[#333333] transition flex items-center gap-1 shrink-0">
+                            <span>Ouvrir le PDF</span>
+                            <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
+                        </a>
+                    </div>
+                    <div class="rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
+                        <iframe id="pcPdfFrame" src="" title="Aperçu PDF justificatif" class="w-full h-[260px] bg-white"></iframe>
+                    </div>
+                </div>
+
+                <!-- 2.bis Ligne exacte extraite du relevé PDF / Bilan de départ -->
+                <div id="pcLigneReleveBox" class="hidden bg-emerald-50/80 border border-emerald-200 rounded-xl px-3.5 py-2.5 space-y-1">
+                    <div class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-highlighter text-emerald-600"></i>
+                        <span>Ligne exacte lue dans le relevé d'origine</span>
+                    </div>
+                    <div id="pcLigneReleveText" class="text-[11.5px] font-mono font-semibold text-slate-800 break-words leading-snug"></div>
+                </div>
+
+                <!-- 3. Origine certifiée sans fichier (Flux automatique opérateur ou Vente espèces déclarée) -->
+                <div id="pcOrigineBox" class="hidden bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-xs flex items-start gap-3">
+                    <div id="pcOrigineIcon" class="w-9 h-9 rounded-xl bg-teal-50 text-[#168078] flex items-center justify-center shrink-0 text-sm">
+                        <i class="fa-solid fa-bolt"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div id="pcOrigineTitle" class="text-xs font-extrabold text-slate-900">Flux automatique capté par Wave Business</div>
+                        <div id="pcOrigineSub" class="text-[11px] text-slate-500 leading-snug mt-0.5">Opération interceptée automatiquement en temps réel — preuve numérique opérateur certifiée.</div>
                     </div>
                 </div>
 
@@ -3131,6 +3169,8 @@
                     const safeTiers = ec.tiers || pme.nom || 'Fournisseur / Client';
                     const safeImg = escapeQuotes(ec.preuve || ec.justificatif_url || '');
                     const safeSource = escapeQuotes(ec.source || '');
+                    const safeOrigine = escapeQuotes(ec.origine_preuve || '');
+                    const safeLigneReleve = escapeQuotes(ec.ligne_releve || '');
 
                     const rawDate = ec.date || '';
                     const dateParts = rawDate.split('/');
@@ -3170,7 +3210,7 @@
                             <td class="col-piece text-center">
                                 <div class="flex items-center justify-center">
                                     <button type="button" class="btn-table-piece" title="Voir la pièce justificative"
-                                        onclick="ouvrirPieceComptableModal('${safeRef}', '${escapeQuotes(ec.libelle)}', '${montantAffiche}', '${escapeQuotes(dateAvecHeure)}', '${escapeQuotes(rawCpt)}', '${escapeQuotes(safeTiers)}', '${safeImg}', '${safeSource}')">
+                                        onclick="ouvrirPieceComptableModal('${safeRef}', '${escapeQuotes(ec.libelle)}', '${montantAffiche}', '${escapeQuotes(dateAvecHeure)}', '${escapeQuotes(rawCpt)}', '${escapeQuotes(safeTiers)}', '${safeImg}', '${safeSource}', '${safeOrigine}', '${safeLigneReleve}')">
                                         <i class="fa-solid fa-file-invoice text-slate-800"></i>
                                     </button>
                                 </div>
@@ -3199,7 +3239,7 @@
                             <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
                                 <span class="text-slate-500 font-medium truncate max-w-[160px]">${safeTiers}</span>
                                 <button type="button" class="btn-card-receipt"
-                                    onclick="ouvrirPieceComptableModal('${safeRef}', '${escapeQuotes(ec.libelle)}', '${montantAffiche}', '${escapeQuotes(dateAvecHeure)}', '${escapeQuotes(rawCpt)}', '${escapeQuotes(safeTiers)}', '${safeImg}', '${safeSource}')">
+                                    onclick="ouvrirPieceComptableModal('${safeRef}', '${escapeQuotes(ec.libelle)}', '${montantAffiche}', '${escapeQuotes(dateAvecHeure)}', '${escapeQuotes(rawCpt)}', '${escapeQuotes(safeTiers)}', '${safeImg}', '${safeSource}', '${safeOrigine}', '${safeLigneReleve}')">
                                     <i class="fa-solid fa-file-invoice text-[#222222]"></i>
                                     <span>Voir le Reçu</span>
                                 </button>
@@ -3310,29 +3350,57 @@
             }
         }
 
-        // Modale Pièce Comptable (Haute Définition Fintech + Photo Justificative Originale)
-        function ouvrirPieceComptableModal(ref, libelle, montant, date, compte, tiers, imgUrl, source) {
+        // Modale Pièce Comptable (Photo, PDF, Relevé Bilan de départ + Ligne source, Flux automatique, Vente espèces)
+        function ouvrirPieceComptableModal(ref, libelle, montant, date, compte, tiers, imgUrl, source, originePreuve, ligneReleve) {
             const pme = (typeof PME_DATABASE !== 'undefined' && PME_DATABASE[currentPmeKey]) ? PME_DATABASE[currentPmeKey] : (typeof PME_DATABASE !== 'undefined' ? PME_DATABASE['diop'] : null);
 
-            // 0. Affichage de la vraie photo justificative envoyée sur WhatsApp (reçu, facture, fauteuil/matériel, stock)
             const photoBox = document.getElementById('pcPhotoContainer');
             const photoImg = document.getElementById('pcPhotoImg');
             const photoLink = document.getElementById('pcPhotoOpenLink');
-            const cleanImgUrl = (imgUrl || '').trim();
-            const isRealPhoto = Boolean(
-                cleanImgUrl
-                && cleanImgUrl !== '/static/mock_receipt_photo.png'
-                && (cleanImgUrl.startsWith('http://') || cleanImgUrl.startsWith('https://') || cleanImgUrl.startsWith('/static/') || cleanImgUrl.startsWith('data:image/'))
+            const photoTitle = document.getElementById('pcPhotoTitle');
+            const pdfBox = document.getElementById('pcPdfContainer');
+            const pdfFrame = document.getElementById('pcPdfFrame');
+            const pdfLink = document.getElementById('pcPdfOpenLink');
+            const pdfTitle = document.getElementById('pcPdfTitle');
+            const ligneBox = document.getElementById('pcLigneReleveBox');
+            const ligneText = document.getElementById('pcLigneReleveText');
+            const origineBox = document.getElementById('pcOrigineBox');
+            const origineIcon = document.getElementById('pcOrigineIcon');
+            const origineTitle = document.getElementById('pcOrigineTitle');
+            const origineSub = document.getElementById('pcOrigineSub');
+
+            // Reset visibilité
+            if (photoBox) photoBox.classList.add('hidden');
+            if (photoImg) photoImg.src = '';
+            if (pdfBox) pdfBox.classList.add('hidden');
+            if (pdfFrame) pdfFrame.src = '';
+            if (ligneBox) ligneBox.classList.add('hidden');
+            if (origineBox) origineBox.classList.add('hidden');
+
+            const cleanUrl = (imgUrl || '').trim();
+            const hasValidUrl = Boolean(
+                cleanUrl
+                && cleanUrl !== '/static/mock_receipt_photo.png'
+                && (cleanUrl.startsWith('http://') || cleanUrl.startsWith('https://') || cleanUrl.startsWith('/static/') || cleanUrl.startsWith('data:'))
             );
-            if (photoBox && photoImg) {
-                if (isRealPhoto) {
-                    photoImg.src = cleanImgUrl;
-                    if (photoLink) photoLink.href = cleanImgUrl;
-                    photoBox.classList.remove('hidden');
-                } else {
-                    photoImg.src = '';
-                    photoBox.classList.add('hidden');
-                }
+            const origCode = (originePreuve || '').toUpperCase().trim();
+            const isPdf = hasValidUrl && (cleanUrl.toLowerCase().includes('.pdf') || origCode === 'DOCUMENT_PDF' || origCode === 'RELEVE_PDF');
+
+            if (hasValidUrl && isPdf && pdfBox && pdfFrame) {
+                pdfFrame.src = cleanUrl;
+                if (pdfLink) pdfLink.href = cleanUrl;
+                if (pdfTitle) pdfTitle.textContent = (origCode === 'RELEVE_PDF' || ligneReleve) ? 'Relevé PDF d\'origine (Bilan de départ)' : 'Document PDF justificatif archivé';
+                pdfBox.classList.remove('hidden');
+            } else if (hasValidUrl && photoBox && photoImg) {
+                photoImg.src = cleanUrl;
+                if (photoLink) photoLink.href = cleanUrl;
+                if (photoTitle) photoTitle.textContent = (origCode === 'CAPTURE_RELEVE' || ligneReleve) ? 'Capture du relevé d\'origine' : 'Photo justificative originale';
+                photoBox.classList.remove('hidden');
+            }
+
+            if (ligneReleve && ligneBox && ligneText) {
+                ligneText.textContent = ligneReleve;
+                ligneBox.classList.remove('hidden');
             }
 
             // 1. En-tête de référence
@@ -3406,6 +3474,27 @@
 
             const canalEl = document.getElementById('pcModalCanal');
             if (canalEl) canalEl.innerHTML = canalHtml;
+
+            // Si aucun fichier photo/PDF joint : afficher clairement l'origine (Flux automatique par opérateur OU Vente espèces déclarée)
+            if (!hasValidUrl && origineBox && origineTitle && origineSub && origineIcon) {
+                if (origCode === 'DECLARATION_ESPECES' || (modePaiementTexte.includes('Espèces') && (compte || '').startsWith('7'))) {
+                    origineIcon.className = 'w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 text-sm';
+                    origineIcon.innerHTML = '<i class="fa-solid fa-money-bill-wave"></i>';
+                    origineTitle.textContent = 'Vente en espèces déclarée (Cahier de caisse SMT)';
+                    origineSub.textContent = 'Encaissement validé sur déclaration du commerçant — aucune photo obligatoire pour les ventes en espèces.';
+                } else if (origCode === 'ATTENTE_PREUVE_ESPECES') {
+                    origineIcon.className = 'w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0 text-sm';
+                    origineIcon.innerHTML = '<i class="fa-solid fa-camera"></i>';
+                    origineTitle.textContent = 'Dépense en espèces — En attente de justificatif';
+                    origineSub.textContent = 'Envoyez la photo du reçu, de la facture ou de l\'article acheté sur WhatsApp pour certifier cette dépense.';
+                } else {
+                    origineIcon.className = 'w-9 h-9 rounded-xl bg-teal-50 text-[#168078] flex items-center justify-center shrink-0 text-sm';
+                    origineIcon.innerHTML = '<i class="fa-solid fa-bolt"></i>';
+                    origineTitle.textContent = `Flux automatique capté par ${modePaiementTexte}`;
+                    origineSub.textContent = 'Opération transmise automatiquement — preuve numérique opérateur certifiée.';
+                }
+                origineBox.classList.remove('hidden');
+            }
 
             const dateEl = document.getElementById('pcModalDate');
             if (dateEl) dateEl.textContent = date || '';

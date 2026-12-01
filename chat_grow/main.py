@@ -3833,18 +3833,40 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
                     if m_h_cr:
                         heure = m_h_cr.group(1)
 
-        # Extraction de la photo/pièce justificative réelle (depuis preuves_numeriques ou justificatif_url)
+        # Extraction complète de la pièce justificative : Photo, PDF, Relevé PDF + Ligne exacte, Flux automatique, ou Vente espèces
         preuve_url = ""
         preuve_hash = ""
+        preuve_type = ""
+        ligne_releve = ""
         prvs_tx = tx.get("preuves_numeriques") or []
         if isinstance(prvs_tx, list) and len(prvs_tx) > 0:
             first_p = prvs_tx[0] if isinstance(prvs_tx[0], dict) else {}
             preuve_url = str(first_p.get("url_fichier") or first_p.get("url") or first_p.get("url_stockage_s3") or "").strip()
             preuve_hash = str(first_p.get("hash_sha256") or "").strip()
+            raw_tp = str(first_p.get("type_preuve") or "").strip()
+            if "||" in raw_tp:
+                preuve_type, ligne_releve = raw_tp.split("||", 1)
+                preuve_type = preuve_type.strip().upper()
+                ligne_releve = ligne_releve.strip()
+            else:
+                preuve_type = raw_tp.upper()
         if not preuve_url:
             raw_ju = str(tx.get("justificatif_url") or "").strip()
             if raw_ju and not raw_ju.startswith("data:text/"):
                 preuve_url = raw_ju
+
+        src_code = str(tx.get("source_paiement") or source).upper()
+        is_pdf_url = preuve_url.lower().endswith(".pdf") or ".pdf?" in preuve_url.lower() or preuve_type in ["DOCUMENT_PDF", "RELEVE_PDF"]
+        if preuve_url and (preuve_type == "RELEVE_PDF" or ligne_releve):
+            origine_preuve = "RELEVE_PDF" if is_pdf_url else "CAPTURE_RELEVE"
+        elif preuve_url and is_pdf_url:
+            origine_preuve = "DOCUMENT_PDF"
+        elif preuve_url:
+            origine_preuve = "PHOTO"
+        elif src_code in ["ESPECES", "CASH", "CAISSE"]:
+            origine_preuve = "DECLARATION_ESPECES" if is_vente else "ATTENTE_PREUVE_ESPECES"
+        else:
+            origine_preuve = "FLUX_AUTO"
 
         formatted_ecritures.append({
             "id": tx.get("id") or f"ec_{idx+1}",
@@ -3858,9 +3880,12 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
             "credit": credit,
             "tiers": tiers_nom,
             "statut": "Certifiée" if tx.get("statut_validation") in ["VALIDE_PME", "VALIDE_COMPTABLE"] else "Conforme",
-            "source": str(tx.get("source_paiement") or source).upper(),
+            "source": src_code,
             "preuve": preuve_url,
             "justificatif_url": preuve_url,
+            "preuve_type": preuve_type,
+            "ligne_releve": ligne_releve,
+            "origine_preuve": origine_preuve,
             "hash_preuve": preuve_hash
         })
 
@@ -4736,12 +4761,21 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
     lib_final = op_loc.get("libelle") if cpt_loc == "654" else f"{lib_base} ({src_display})"
 
     u_text_low = (user_text or "").lower()
-    is_exige_preuve = (
-        op_loc.get("besoin_justificatif", False)
-        or src_loc in ["ESPECES", "CASH", "CAISSE"]
-        or any(k in u_text_low for k in ["espece", "espèces", "cash", "caisse", "stock", "marchandise", "dette", "creance", "créance", "materiel", "matériel", "immobilisation", "equipement", "équipement", "machine"])
-        or cpt_loc.startswith(("2", "3", "40", "41", "57"))
-    )
+    est_vente_entree = (flux_loc == "ENTREE" or cpt_loc.startswith("7"))
+
+    # RÈGLE TERRAIN & SYSCOHADA SMT :
+    # - Ventes en espèces (ENTREE / 7xx) : VALIDÉES DIRECTEMENT sans bloquer ni exiger de photo !
+    #   (Optionnel uniquement si gros montant >= 200.000 FCFA pour renforcer le dossier bancaire.)
+    # - Achats, dépenses, stocks, dettes, immobilisations en espèces (SORTIE / 6xx, 2xx, 3xx, 40x) : JUSTIFICATIF OBLIGATOIRE !
+    if est_vente_entree and not cpt_loc.startswith(("2", "3", "40", "41")):
+        is_exige_preuve = False
+    else:
+        is_exige_preuve = (
+            op_loc.get("besoin_justificatif", False)
+            or src_loc in ["ESPECES", "CASH", "CAISSE"]
+            or any(k in u_text_low for k in ["stock", "marchandise", "dette", "creance", "créance", "materiel", "matériel", "immobilisation", "equipement", "équipement", "machine"])
+            or cpt_loc.startswith(("2", "3", "40", "41", "57"))
+        )
 
     if cpt_loc in ["104", "585", "654"]:
         is_exige_preuve = False
@@ -4884,6 +4918,8 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             alerte_stock_txt = "\n\n⚠️ ALERTE RUPTURE DE STOCK : Votre stock de marchandises est désormais totalement épuisé (0 FCFA). Pensez à réapprovisionner auprès de vos fournisseurs."
         elif nouveau_s < 50000:
             alerte_stock_txt = f"\n\n💡 Stock restant estimé : {_fmt_fcfa(nouveau_s)} FCFA (Alerte seuil de sécurité réassort)."
+        if src_loc in ["ESPECES", "CASH", "CAISSE"] and mnt_loc >= 200000:
+            alerte_stock_txt += "\n\n💡 Optionnel : pour ce gros montant en espèces, si vous avez établi un reçu ou un bon de vente, vous pouvez m'en envoyer la photo pour renforcer votre dossier bancaire (ce n'est pas obligatoire)."
 
     if cpt_loc == "601":
         ajuster_stock_dynamique(ent_id, sender_phone, delta_fcfa=mnt_loc)
@@ -4991,7 +5027,8 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             op_saved["source_paiement"] = src_choisie
             op_saved["source_mentionnee"] = True
             cpt_s = str(op_saved.get("compte_syscohada") or "")
-            op_saved["besoin_justificatif"] = (src_choisie == "ESPECES" and cpt_s not in ["104", "585", "654"])
+            flux_s = str(op_saved.get("type_flux") or "SORTIE").upper()
+            op_saved["besoin_justificatif"] = (src_choisie == "ESPECES" and flux_s != "ENTREE" and not cpt_s.startswith("7") and cpt_s not in ["104", "585", "654"])
             return finaliser_operation_locale(sender_phone, orig_txt, op_saved, orig_lang)
 
         if any(k in user_txt_lower for k in ["annuler", "annule", "laisse tomber", "laisser tomber"]):
@@ -5990,26 +6027,62 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                             ent = get_or_create_entreprise(sp, sender_phone) if sp else {}
                             ent_id = ent.get("id") if ent else None
                             if ent_id:
-                                for op in res_recon.get("operations", []):
+                                # Archiver le PDF / document relevé dans Supabase Storage pour le rendre visible sur chaque écriture
+                                is_pdf_dn = ("pdf" in (mime_type or m_mime or filename or "").lower())
+                                ext_dn = "pdf" if is_pdf_dn else "txt"
+                                ct_dn = "application/pdf" if is_pdf_dn else (mime_type or m_mime or "application/octet-stream")
+                                sha_dn = hashlib.sha256(media_bytes).hexdigest()
+                                url_dn = ""
+                                if sp:
+                                    try:
+                                        sp_path_dn = f"{ent_id}/releve_{media_id}.{ext_dn}"
+                                        sp.storage.from_("preuves").upload(
+                                            file=media_bytes,
+                                            path=sp_path_dn,
+                                            file_options={"content-type": ct_dn, "upsert": "true"}
+                                        )
+                                        url_dn = sp.storage.from_("preuves").get_public_url(sp_path_dn)
+                                    except Exception as e_udn:
+                                        print(f"Info archive releve doc : {e_udn}")
+
+                                for idx_dn, op in enumerate(res_recon.get("operations", []), 1):
+                                    tx_id_dn = str(uuid.uuid4())
+                                    flx_dn = str(op.get("type_flux") or "ENTREE").upper()
+                                    mnt_dn = float(op.get("montant") or 0)
                                     tx_row = {
+                                        "id": tx_id_dn,
                                         "entreprise_id": ent_id,
                                         "date_operation": op.get("date") or datetime.now().strftime("%Y-%m-%d"),
                                         "libelle": op.get("libelle") or "Reconstitution historique",
                                         "compte_syscohada": str(op.get("compte_syscohada") or "701"),
-                                        "type_flux": str(op.get("type_flux") or "ENTREE").upper(),
-                                        "montant_fcfa": float(op.get("montant") or 0),
+                                        "type_flux": flx_dn,
+                                        "montant_fcfa": mnt_dn,
                                         "source_paiement": str(op.get("source") or "HISTORIQUE"),
                                         "statut_validation": "VALIDE_PME",
                                         "reference_externe": op.get("reference") or f"HIST-{uuid.uuid4().hex[:8]}",
                                         "est_professionnel": False if op.get("categorie") == "PERSO_EXPLOITANT" else True
                                     }
                                     save_transaction_resilient(tx_row)
+                                    if sp and url_dn:
+                                        signe_dn = "+" if flx_dn == "ENTREE" else "-"
+                                        raw_l_dn = str(op.get("ligne_brute") or f"{tx_row['date_operation']} | {tx_row['libelle']} | {signe_dn}{_fmt_fcfa(mnt_dn)} FCFA")
+                                        ligne_dn = f"Ligne #{idx_dn} : {raw_l_dn}"[:220]
+                                        try:
+                                            sp.table("preuves_numeriques").insert({
+                                                "transaction_id": tx_id_dn,
+                                                "type_preuve": f"RELEVE_PDF||{ligne_dn}",
+                                                "url_fichier": url_dn,
+                                                "hash_sha256": sha_dn
+                                            }).execute()
+                                        except Exception:
+                                            pass
                                 invalidate_dashboard_cache()
 
                             lang_ent = ent.get("langue_preferee") or detecter_langue_texte(user_text or "")
                             return formater_rapport_whatsapp(res_recon, lang=lang_ent)
 
-        return await process_media_with_ai(sender_phone, media_id, "PHOTO_RECU", user_text)
+        tp_media_init = "DOCUMENT_PDF" if media_type == "DOCUMENT" else "PHOTO_RECU"
+        return await process_media_with_ai(sender_phone, media_id, tp_media_init, user_text)
     else:
         # A. Priorité absolue au GRAND EXTRACTEUR LOCAL (0 crédit d'API, 100% gratuit et instantané)
         if user_text:
@@ -7314,7 +7387,9 @@ Format JSON STRICT attendu :
       "type_flux": "ENTREE" ou "SORTIE",
       "montant_fcfa": 10000,
       "tiers": "nom et numéro de téléphone si visible",
-      "reference": "référence de transaction si visible"
+      "reference": "référence de transaction si visible",
+      "numero_ligne": 1,
+      "ligne_source": "copie exacte de la ligne telle qu'elle apparaît dans le relevé (date, libellé, montant, réf)"
     }
   ]
 }
@@ -8150,8 +8225,26 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                     source_op = "WAVE" if type_doc == "CAPTURE_SOLDE_APP" else "WAVE_BUSINESS"
                     label_op = "Wave" if type_doc == "CAPTURE_SOLDE_APP" else "Wave Business"
 
+                # 1.bis Archiver le document original (PDF du relevé ou capture solde) dans Supabase Storage
+                is_pdf_p4 = ("pdf" in (m_mime or "").lower()) or (media_type == "DOCUMENT")
+                ext_p4 = "pdf" if is_pdf_p4 else "jpg"
+                ct_p4 = "application/pdf" if is_pdf_p4 else (m_mime or "image/jpeg")
+                sha_doc_p4 = hashlib.sha256(media_bytes).hexdigest()
+                url_doc_p4 = ""
+                if sp and ent_id:
+                    try:
+                        storage_path_p4 = f"{ent_id}/releve_{media_id}.{ext_p4}"
+                        sp.storage.from_("preuves").upload(
+                            file=media_bytes,
+                            path=storage_path_p4,
+                            file_options={"content-type": ct_p4, "upsert": "true"}
+                        )
+                        url_doc_p4 = sp.storage.from_("preuves").get_public_url(storage_path_p4)
+                    except Exception as e_up4:
+                        print(f"Info archive document bilan depart : {e_up4}")
+
                 # 2. Enregistrer les écritures UNIQUEMENT pour un relevé de compte officiel (pas sur une capture d'écran mobile)
-                for t_item in txs:
+                for idx_tx_p4, t_item in enumerate(txs, 1):
                     m_val = float(t_item.get("montant_fcfa") or 0.0)
                     if m_val <= 0:
                         continue
@@ -8198,6 +8291,25 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                         "est_professionnel": est_pro_val
                     }
                     save_transaction_resilient(tx_payload)
+                    # Rattacher le PDF/relevé d'origine + la ligne exacte du relevé dans preuves_numeriques
+                    if sp and url_doc_p4:
+                        num_l = t_item.get("numero_ligne") or idx_tx_p4
+                        raw_ls = str(t_item.get("ligne_source") or "").strip()
+                        if not raw_ls:
+                            signe_l = "+" if flx == "ENTREE" else "-"
+                            dt_l = t_item.get("date") or ""
+                            raw_ls = f"{dt_l} | {t_item.get('libelle') or lib} | {signe_l}{_fmt_fcfa(m_val)} FCFA"
+                        ligne_info = f"Ligne #{num_l} : {raw_ls}"[:220]
+                        tp_code = "RELEVE_PDF" if is_pdf_p4 else "CAPTURE_RELEVE"
+                        try:
+                            sp.table("preuves_numeriques").insert({
+                                "transaction_id": db_id,
+                                "type_preuve": f"{tp_code}||{ligne_info}",
+                                "url_fichier": url_doc_p4,
+                                "hash_sha256": sha_doc_p4
+                            }).execute()
+                        except Exception as e_pr4:
+                            print(f"Info preuve ligne releve : {e_pr4}")
 
                 # 3. Si capture de solde (sans liste d'opérations mais solde positif) : enregistrer UNIQUEMENT le solde initial de trésorerie
                 if total_ops == 0 and solde > 0:
@@ -8938,15 +9050,18 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
     sha256_hash = hashlib.sha256(media_bytes).hexdigest()
     print(f"Empreinte SHA-256 calculée : {sha256_hash}")
 
-    url_stockage = f"preuves/{entreprise_id}/{media_id}.jpg"
+    is_pdf_pm = ("pdf" in (mime_type or "").lower()) or (type_preuve == "DOCUMENT_PDF")
+    ext_pm = "pdf" if is_pdf_pm else "jpg"
+    ct_pm = "application/pdf" if is_pdf_pm else (mime_type or "image/jpeg")
+    url_stockage = f"preuves/{entreprise_id}/{media_id}.{ext_pm}"
     try:
         if sp and entreprise_id:
             sp.storage.from_("preuves").upload(
                 file=media_bytes,
-                path=f"{entreprise_id}/{media_id}.jpg",
-                file_options={"content-type": mime_type, "upsert": "true"}
+                path=f"{entreprise_id}/{media_id}.{ext_pm}",
+                file_options={"content-type": ct_pm, "upsert": "true"}
             )
-            url_stockage = sp.storage.from_("preuves").get_public_url(f"{entreprise_id}/{media_id}.jpg")
+            url_stockage = sp.storage.from_("preuves").get_public_url(f"{entreprise_id}/{media_id}.{ext_pm}")
     except Exception as e:
         print(f"Info stockage Supabase : {e}")
 
@@ -9032,7 +9147,21 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
                 "reference_externe": ref,
                 "est_professionnel": True
             }
-            save_transaction_resilient(tx_row)
+            tx_m_saved = save_transaction_resilient(tx_row)
+            tx_m_id = (tx_m_saved or {}).get("id")
+            if sp and tx_m_id and url_stockage:
+                signe_m = "+" if typ == "ENTREE" else "-"
+                ligne_m = f"Ligne #{nb_tx + 1} : {tx_row['date_operation']} | {lib} | {signe_m}{_fmt_fcfa(mnt)} FCFA"[:220]
+                tp_m = "RELEVE_PDF" if is_pdf_pm else "CAPTURE_RELEVE"
+                try:
+                    sp.table("preuves_numeriques").insert({
+                        "transaction_id": tx_m_id,
+                        "type_preuve": f"{tp_m}||{ligne_m}",
+                        "url_fichier": url_stockage,
+                        "hash_sha256": sha256_hash
+                    }).execute()
+                except Exception:
+                    pass
             nb_tx += 1
             if typ == "ENTREE":
                 total_in += mnt
@@ -9442,6 +9571,7 @@ TRAITEMENT DES NOTIFICATIONS ET SMS D'OPERATEURS (Wave, Orange Money, Free Money
 
 REGLES D'EXIGENCE DE PREUVES ET JUSTIFICATIFS :
 - Pour les transferts Wave et Orange Money : la preuve numerique est intrinseque via l'operateur, pas de recu papier requis.
+- REGLE SUR LES VENTES EN ESPECES (ENTREE 701) : Les ventes en espèces sont VALIDÉES DIRECTEMENT sur déclaration du commerçant (aucune photo obligatoire). Si la vente en espèces est >= 200.000 FCFA, tu peux simplement ajouter une mention facultative proposant d'envoyer un bon/reçu si disponible.
 - REGLE STRICTE SUR TOUTES LES DEPENSES ET ACHATS EN CASH (ESPECES) :
   CHAQUE depense ou achat fait en cash (stock de marchandises, carburant, transport, fournitures, loyer, electricite Senelec, eau Sen'Eau, repas, reparation ou tout autre achat) DOIT OBLIGATOIREMENT avoir une piece justificative : photo du recu, de la facture, du ticket de caisse, ou photo probante du stock/marchandise achetee avant d'etre acceptee et validee.
   Si le commercant declare une depense en cash par texte sans photo : pre-enregistre l'operation en attente, et dans ta "reponse_whatsapp", rappelle-lui fermement :
