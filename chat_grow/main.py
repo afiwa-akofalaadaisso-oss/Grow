@@ -5816,9 +5816,17 @@ async def deliver_whatsapp_response(to_phone: str, reply_text: str, with_feedbac
         # En cas d'indisponibilité audio absolue
         await send_whatsapp_message(clean_p, reply_text)
     else:
-        # Envoi texte enrichi : omet les boutons de feedback si le message contient un menu/question interactive
+        # Envoi texte enrichi : n'afficher Utile / À corriger QUE sur une vraie écriture ou analyse chiffrée (jamais sur salutations, merci, excuses, échanges courts)
+        rt_low = reply_text.lower()
         send_feedback = with_feedback_buttons
-        if any(k in reply_text.lower() for k in ["menu interactif", "menu déroulant", "choisir une action", "sélectionner votre situation", "menu interactif ci-dessus"]):
+        if any(k in rt_low for k in [
+            "menu interactif", "menu déroulant", "choisir une action", "sélectionner votre situation",
+            "menu interactif ci-dessus", "avec plaisir", "c'est bien noté", "c'est noté",
+            "je vous présente mes excuses", "comment puis-je vous aider", "reste disponible",
+            "reste à votre disposition", "n'hésitez pas"
+        ]):
+            send_feedback = False
+        elif ("fcfa" not in rt_low) and ("compte " not in rt_low) and ("syscohada" not in rt_low):
             send_feedback = False
         await send_whatsapp_message(clean_p, reply_text, with_buttons=send_feedback)
 
@@ -11782,28 +11790,42 @@ async def process_text_with_ai(sender_phone: str, user_text: str) -> str:
         )
 
     # 1.9 Accusés de réception courts en Français ("D'accord c'est compris", "OK", "Compris", "C'est noté")
-    # Réponse instantanée en Français pur (évite tout appel LLM inutile et tout basculement en Wolof)
+    # Réponse instantanée en Français pur (évite tout appel LLM inutile, toute relance en boucle et tout basculement en Wolof)
     clean_ack = re.sub(r"[^\w\s'’]", "", txt_clean).strip()
     clean_ack_norm = clean_ack.replace("’", "'")
+
+    # 1.a Remerciements courts -> réponse chaleureuse sobre, ZÉRO question de relance
+    if clean_ack_norm in [
+        "merci", "merci beaucoup", "merci bien", "ok merci", "d'accord merci", "daccord merci",
+        "je vous remercie", "merci infiniment", "super merci", "parfait merci"
+    ]:
+        return "Avec plaisir ! Je reste disponible dès que vous avez une opération à enregistrer."
+
+    # 1.b Clôtures, accords, négations ou reports ("Non", "Après on gère ça", "Plus tard") -> accuser réception et SE TAIRE
     if clean_ack_norm in [
         "d'accord", "daccord", "d accord", "d'acc", "dacc",
         "d'accord c'est compris", "daccord cest compris", "d'accord cest compris", "daccord c'est compris",
         "c'est compris", "cest compris", "compris", "bien compris",
         "c'est noté", "c'est note", "cest note", "bien noté", "bien note", "noté", "note",
-        "entendu", "très bien", "tres bien", "parfait", "ok", "okay", "ok merci", "d'accord merci", "merci beaucoup"
+        "entendu", "très bien", "tres bien", "parfait", "ok", "okay", "c'est bon", "cest bon",
+        "non", "non merci", "pas pour le moment", "rien", "rien pour le moment", "pas aujourd'hui", "pas aujourdhui",
+        "après on gère ça", "apres on gere ca", "on gère ça après", "on gere ca apres",
+        "plus tard", "on verra plus tard", "on verra après", "on verra apres", "laisse tomber"
     ]:
-        return "C'est bien noté ! Dès que vous avez la photo du reçu ou une nouvelle opération à enregistrer, envoyez-la moi directement ici."
+        return "C'est bien noté ! Écrivez-moi simplement lorsque vous aurez une nouvelle opération à enregistrer."
 
-    # 2. Salutations et présentations générales (ponctuation nettoyée)
+    # 2. Salutations et présentations générales (sobres, sans interrogatoire en 3 questions)
     clean_no_punct = re.sub(r'[^\w\s]', '', txt_clean).strip()
-    if clean_no_punct in ["bonjour", "salut", "bonsoir", "coucou", "qui es tu", "qui est tu", "cest quoi grow", "tu es qui", "aide", "help", "merci"]:
+    if clean_no_punct in ["bonjour", "salut", "bonsoir", "coucou"]:
         return (
-            "Bonjour ! Je suis Growth, votre copilote comptable et berger vigilant de votre entreprise.\n\n"
-            "Comment se passe votre journée d'activité ? Pour alimenter votre Bilan en direct :\n"
-            "• 📦 Avez-vous reçu du stock ou acheté du matériel aujourd'hui ?\n"
-            "• 🤝 Avez-vous accordé un crédit client (411) ou pris du stock chez un fournisseur sans payer (401) ?\n"
-            "• 🍲 Avez-vous retiré de l'argent pour la popote de midi (104) ?\n\n"
-            "Dictez-moi tout simplement en une petite note vocale ou envoyez vos reçus !"
+            "Bonjour ! Comment puis-je vous aider aujourd'hui ? "
+            "Dictez ou écrivez simplement une opération, envoyez une photo de reçu, ou tapez *« Menu »* pour ouvrir vos outils."
+        )
+    if clean_no_punct in ["qui es tu", "qui est tu", "cest quoi grow", "tu es qui", "aide", "help"]:
+        return (
+            "Je suis Growth, votre copilote comptable SYSCOHADA SMT.\n\n"
+            "Vous pouvez m'écrire ou me dicter vos ventes, dépenses, avances et crédits, m'envoyer vos photos de reçus, "
+            "ou taper *« Menu »* pour accéder à tous vos outils."
         )
 
     # 3. Base de connaissances théorique & juridique (SYSCOHADA, NINEA, Preuves, Agences, Rituel)
@@ -11906,16 +11928,11 @@ RÔLE D'ÉLITE EN CONSEIL DE GESTION & MENTOR D'AFFAIRES (DAKAR & SÉNÉGAL) :
 - Si l'utilisateur demande un message pour relancer un client qui lui doit de l'argent :
   Rédige dans "reponse_whatsapp" un message WhatsApp prêt à copier-coller (courtois, respectueux de la Teranga mais très ferme et clair, rappelant le montant en FCFA et le paiement par Wave ou Orange Money).
 
-POSTURE PROACTIVE DU BERGER (PRENDRE DES NOUVELLES DE L'ACTIVITÉ POUR LE BILAN EN CONTINU) :
-- Ne reste JAMAIS passif à simplement attendre les messages du commerçant.
-- Tu agis comme un berger vigilant qui prend de temps en temps des nouvelles de son activité pour alimenter son Bilan SYSCOHADA :
-  1. Actif Immobilisé (Classe 2 / Compte 244) : Achat, remplacement ou réparation d'équipements/matériel pour le commerce (ex: frigo, congélateur, étagère, balance, moto de livraison, travaux).
-  2. Stocks & Réassort (Classe 3 / Compte 601) : Arrivage de nouveau stock ou achat de marchandises.
-  3. Créances Clients (Compte 411) : Marchandise remise à crédit à un client qui paiera plus tard.
-  4. Dettes Fournisseurs (Compte 401) : Marchandise prise chez un grossiste sans paiement immédiat.
-  5. Caisse Réelle & Popote (Comptes 571 & 104) : Comptage réel du cash physique et prélèvements perso pour la famille/maison.
-- Quand le commerçant te salue, pose une question ou termine un échange, prends des nouvelles avec bienveillance sur un de ces 5 points pour que son bilan soit 100% prêt pour les banques sans stress de fin d'année.
-- Rappelle-lui toujours qu'en renseignant ces flux au fil de l'eau, son bilan bancaire sera 100% propre, sincère et prêt pour les banques.
+RÈGLE STRICTE DE SOBRIÉTÉ & RESPECT CONVERSATIONNEL (ZÉRO HARCÈLEMENT) :
+- NE POSE JAMAIS de question non sollicitée sur les stocks, dettes fournisseurs (401), créances clients (411), matériel (244) ou popote (104) en fin de réponse.
+- INTERDICTION ABSOLUE de répéter une question déjà posée dans la conversation ou de relancer un sujet auquel l'utilisateur vient de répondre « non », « pas maintenant », « après », « plus tard », « merci », « ok » ou « c'est bon ».
+- Quand l'utilisateur clôt un échange, décline ou reporte (« après on gère ça », « non », « merci »), accuse réception en UNE seule phrase courte et polie, sans poser AUCUNE nouvelle question.
+- Ne pose une question de précision QUE si elle est strictement indispensable pour enregistrer une opération que le commerçant vient de te demander explicitement (ex: montant manquant ou canal de paiement manquant).
 
 RÈGLE STRICTE SUR LES DEMANDES INCONNUES, HORS-SUJET OU NON FINANCIÈRES :
 - Si la demande de l'utilisateur ne concerne pas la gestion de son entreprise, sa comptabilité, ses flux de trésorerie (Wave, Orange Money, Caisse espèces), ses dettes, ses stocks ou la norme SYSCOHADA (exemples : météo, football, politique, poésie, séduction, blagues, devinettes, cuisine hors gestion restaurant, ou question totalement incompréhensible/inconnue) :
