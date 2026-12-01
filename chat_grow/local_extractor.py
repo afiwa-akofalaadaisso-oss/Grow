@@ -305,6 +305,19 @@ def parse_operator_sms_local(sms_text: str) -> Optional[Dict[str, Any]]:
     clean = normaliser_texte(sms_text)
     lower = clean.lower()
 
+    # Une déclaration humaine ("J'ai payé 50000 de loyer", "Vente 120000 par Orange Business", "Achat stock 50000")
+    # n'est PAS une notification SMS opérateur automatique (qui utilise "Vous avez reçu / envoyé", "Solde", "Réf", etc.).
+    est_declaration_humaine = bool(re.match(
+        r"^\s*(?:j['’]ai|jai|je\s+viens|je\s+|dama\s+|nous\s+avons|vente\b|achat\b|d[ée]pense\b|loyer\b|salaire\b|carburant\b|popote\b)",
+        lower
+    ))
+    a_marqueur_sms_officiel = any(m in lower for m in [
+        "vous avez reçu", "vous avez recu", "vous avez envoyé", "vous avez envoye",
+        "nouveau solde", "solde:", "solde :", "frais:", "frais :", "réf:", "ref:", "id transaction", "id:"
+    ]) or bool(re.search(r"\b(?:wv-|ci\d{6,}|mp\d{6,}|tx\d{5,})", lower))
+    if est_declaration_humaine and not a_marqueur_sms_officiel:
+        return None
+
     # Détection précise Wave (Personnel vs Business)
     is_wave_biz = ("wave" in lower or "wv-" in lower or "w-" in lower) and any(b in lower for b in ["business", "marchand", "merchant", "magasin", "pro"])
     is_wave = is_wave_biz or "wave" in lower or "wv-" in lower or "w-" in lower or bool(re.search(r'\bw-[a-z0-9]+', lower))
@@ -453,10 +466,46 @@ def parse_operator_sms_local(sms_text: str) -> Optional[Dict[str, Any]]:
 # 4. PARSEUR LOCAL D'OPÉRATIONS FINANCIÈRES & CHARGES COURANTES (SYSCOHADA)
 # ==============================================================================
 
+def detecter_source_paiement_explicite(text: str) -> tuple:
+    """
+    Détecte si un opérateur ou un mode de paiement (Wave, Wave Business, Orange Money / Max it,
+    Orange Business, Espèces/Cash, Banque) est explicitement mentionné dans le message.
+    Retourne (source_code, True) si mentionné, sinon (None, False).
+    """
+    if not text:
+        return (None, False)
+    low = normaliser_texte(text).lower()
+
+    # 1. Opérateurs Business spécifiques d'abord (avant les génériques)
+    if any(k in low for k in ["wave business", "wave pro", "wave marchand", "wave entreprise", "wave_business"]):
+        return ("WAVE_BUSINESS", True)
+    if any(k in low for k in ["orange business", "orange money business", "om business", "maxit business", "max it business", "orange marchand", "orange_business"]):
+        return ("ORANGE_BUSINESS", True)
+
+    # 2. Wave personnel
+    if re.search(r"\bwave\b", low):
+        return ("WAVE", True)
+
+    # 3. Orange Money / Max it
+    if any(k in low for k in ["orange money", "orange_money", "orange", "max it", "maxit", "max-it"]) or re.search(r"\bom\b", low):
+        return ("ORANGE_MONEY", True)
+
+    # 4. Banque / Virement / Chèque
+    if any(k in low for k in ["banque", "bancaire", "chèque", "cheque", "virement", "kàmp", "carte bancaire"]):
+        return ("BANQUE", True)
+
+    # 5. Espèces / Cash / Liquide / Caisse / Wolof ci loxo
+    if any(k in low for k in ["espece", "espèces", "espèce", "especes", "liquide", "caisse", "ci loxo", "main propre", "main a main", "main à main"]) or re.search(r"\b(?:cash|loxo)\b", low):
+        return ("ESPECES", True)
+
+    return (None, False)
+
+
 def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]]:
     """
     Extrait les transactions de vente ou dépense courantes déclarées par texte.
     100% Local - 0 Crédit API.
+    Indique via `source_mentionnee` si l'utilisateur a explicitement précisé l'opérateur / espèces.
     """
     if not user_text:
         return None
@@ -468,16 +517,9 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
     if montant <= 0:
         return None
 
-    # Source de paiement (Français & Wolof)
-    source = "ESPECES"
-    if "wave" in lower:
-        source = "WAVE"
-    elif "orange" in lower or "om" in lower:
-        source = "ORANGE_MONEY"
-    elif any(k in lower for k in ["banque", "chèque", "cheque", "virement", "kàmp"]):
-        source = "BANQUE"
-    elif any(k in lower for k in ["espece", "espèces", "cash", "loxo", "ci loxo"]):
-        source = "ESPECES"
+    # Source de paiement explicite (Français & Wolof)
+    source_detectee, source_mentionnee = detecter_source_paiement_explicite(lower)
+    source = source_detectee or "ESPECES"
 
     # 0.bis Prélèvements personnels de l'exploitant / Popote / Famille / Maison (SYSCOHADA Compte 104)
     # Important : Dépenses non déductibles de l'entreprise mais imputées sur la caisse privée de l'exploitant
@@ -494,8 +536,10 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
             "type_flux": "SORTIE",
             "montant_fcfa": montant,
             "source_paiement": source,
+            "source_mentionnee": source_mentionnee,
             "compte_syscohada": "104",
             "est_professionnel": False,
+            "libelle_base": "Prélèvement personnel exploitant / Popote",
             "libelle": f"Prélèvement personnel exploitant / Popote ({source})",
             "besoin_justificatif": False
         }
@@ -517,8 +561,10 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
             "type_flux": "VIREMENT_INTERNE",
             "montant_fcfa": montant,
             "source_paiement": source,
+            "source_mentionnee": source_mentionnee,
             "compte_syscohada": "585",
             "est_professionnel": True,
+            "libelle_base": "Virement interne de trésorerie",
             "libelle": f"Virement interne de trésorerie ({source})",
             "besoin_justificatif": False
         }
@@ -536,8 +582,10 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
             "type_flux": "PERTE_STOCK",
             "montant_fcfa": montant,
             "source_paiement": source,
+            "source_mentionnee": True,
             "compte_syscohada": "654",
             "est_professionnel": True,
+            "libelle_base": "Pertes sur stocks et avaries (SYSCOHADA 654)",
             "libelle": f"Pertes sur stocks et avaries (SYSCOHADA 654)",
             "besoin_justificatif": False
         }
@@ -554,7 +602,9 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
             "type_flux": "ENTREE",
             "montant_fcfa": montant,
             "source_paiement": source,
+            "source_mentionnee": source_mentionnee,
             "compte_syscohada": "701",
+            "libelle_base": "Vente de marchandises / Jaay",
             "libelle": f"Vente de marchandises / Jaay ({source})",
             "besoin_justificatif": False
         }
@@ -570,7 +620,9 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
             "type_flux": "SORTIE",
             "montant_fcfa": montant,
             "source_paiement": source,
+            "source_mentionnee": source_mentionnee,
             "compte_syscohada": "601",
+            "libelle_base": "Achat de marchandises / Jënd",
             "libelle": f"Achat de marchandises / Jënd ({source})",
             "besoin_justificatif": source == "ESPECES"
         }
@@ -586,7 +638,9 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
             "type_flux": "SORTIE",
             "montant_fcfa": montant,
             "source_paiement": source,
+            "source_mentionnee": source_mentionnee,
             "compte_syscohada": "605",
+            "libelle_base": "Frais de carburant et déplacements",
             "libelle": f"Frais de carburant et déplacements ({source})",
             "besoin_justificatif": source == "ESPECES"
         }
@@ -598,7 +652,9 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
             "type_flux": "SORTIE",
             "montant_fcfa": montant,
             "source_paiement": source,
+            "source_mentionnee": source_mentionnee,
             "compte_syscohada": "622",
+            "libelle_base": "Paiement du loyer commercial",
             "libelle": f"Paiement du loyer commercial ({source})",
             "besoin_justificatif": source == "ESPECES"
         }
@@ -610,7 +666,9 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
             "type_flux": "SORTIE",
             "montant_fcfa": montant,
             "source_paiement": source,
+            "source_mentionnee": source_mentionnee,
             "compte_syscohada": "605",
+            "libelle_base": "Facture Senelec / Eau",
             "libelle": f"Facture Senelec / Eau ({source})",
             "besoin_justificatif": source == "ESPECES"
         }
@@ -622,7 +680,9 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
             "type_flux": "SORTIE",
             "montant_fcfa": montant,
             "source_paiement": source,
+            "source_mentionnee": source_mentionnee,
             "compte_syscohada": "661",
+            "libelle_base": "Règlement salaires du personnel",
             "libelle": f"Règlement salaires du personnel ({source})",
             "besoin_justificatif": source == "ESPECES"
         }
@@ -634,7 +694,9 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
             "type_flux": "SORTIE",
             "montant_fcfa": montant,
             "source_paiement": source,
+            "source_mentionnee": source_mentionnee,
             "compte_syscohada": "601",
+            "libelle_base": "Achat de marchandises / stock",
             "libelle": f"Achat de marchandises / stock ({source})",
             "besoin_justificatif": source == "ESPECES"
         }

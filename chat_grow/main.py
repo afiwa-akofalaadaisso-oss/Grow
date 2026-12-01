@@ -60,6 +60,7 @@ from local_extractor import (
     extract_business_identity_local,
     parse_operator_sms_local,
     parse_operation_financiere_locale,
+    detecter_source_paiement_explicite,
     parse_soldes_multi_operateurs,
     parse_paiement_mixte_local,
     detecter_declaration_rupture_stock,
@@ -4615,6 +4616,248 @@ async def repondre_hors_sujet_ou_inconnu(sender_phone: str, suffixe_etape: str =
     return msg
 
 
+LABEL_SOURCE_PAIEMENT = {
+    "ESPECES": "ESPECES",
+    "WAVE": "Wave Perso",
+    "WAVE_BUSINESS": "Wave Business",
+    "ORANGE_MONEY": "Orange Money (Max it)",
+    "ORANGE_BUSINESS": "Orange Business",
+    "BANQUE": "Banque / Virement",
+}
+
+
+def build_choix_operateur_operation_list(op_loc: dict, lang_user: str = "fr"):
+    """
+    Construit le menu déroulant WhatsApp demandant au commerçant par quel opérateur
+    (Wave, Wave Business, Orange Money / Max it, Orange Business, Banque) ou en espèces
+    l'opération a été réalisée, AVANT son enregistrement.
+    """
+    mnt_loc = int(op_loc.get("montant_fcfa") or 0)
+    lib_base = op_loc.get("libelle_base") or re.sub(r"\s*\([^)]*\)\s*$", "", str(op_loc.get("libelle") or "Opération")).strip()
+
+    if lang_user == "wo":
+        body = (
+            f"Jot naa sa opération :\n"
+            f"• Nature : {lib_base}\n"
+            f"• Montant : {mnt_loc:,.0f} FCFA\n\n"
+            f"Bala ñu koy bind, yan opérateur lañu ko feye (walla xaliss ci loxo / espèces) ?"
+        )
+    else:
+        body = (
+            f"J'ai bien noté votre opération :\n"
+            f"• Nature : {lib_base}\n"
+            f"• Montant : {mnt_loc:,.0f} FCFA\n\n"
+            f"Avant de l'enregistrer, par quel opérateur le paiement a-t-il été fait (ou est-ce en espèces) ?"
+        )
+
+    sections = [
+        {
+            "title": "Mode de paiement",
+            "rows": [
+                {"id": "op_mode_ESPECES", "title": "Espèces (Caisse)", "description": "Paiement en liquide / main propre"},
+                {"id": "op_mode_WAVE", "title": "Wave Perso", "description": "Compte Wave personnel"},
+                {"id": "op_mode_WAVE_BUSINESS", "title": "Wave Business", "description": "Compte marchand Wave Business"},
+                {"id": "op_mode_ORANGE_MONEY", "title": "Orange Money (Max it)", "description": "Compte Orange Money / Max it"},
+                {"id": "op_mode_ORANGE_BUSINESS", "title": "Orange Business", "description": "Compte marchand Orange Business"},
+                {"id": "op_mode_BANQUE", "title": "Banque / Virement", "description": "Virement bancaire ou chèque"},
+            ]
+        }
+    ]
+    return ("Mode de paiement", body, "Choisir l'opérateur", sections, "Growth • Paiement exact")
+
+
+def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, lang_user: str = None) -> str:
+    """
+    Enregistre définitivement une opération locale (après confirmation de l'opérateur / espèces)
+    et retourne le message officiel (validation directe ou demande de justificatif).
+    """
+    if not lang_user:
+        lang_user = detecter_langue_texte(user_text or "")
+    cpt_loc = str(op_loc.get("compte_syscohada", ""))
+    mnt_loc = int(op_loc.get("montant_fcfa", 0))
+    src_loc = op_loc.get("source_paiement", "ESPECES")
+    src_display = LABEL_SOURCE_PAIEMENT.get(src_loc, src_loc)
+    flux_loc = op_loc.get("type_flux", "SORTIE")
+    est_pro = False if cpt_loc == "104" else True
+
+    lib_base = op_loc.get("libelle_base") or re.sub(r"\s*\([^)]*\)\s*$", "", str(op_loc.get("libelle") or "Opération")).strip()
+    lib_final = op_loc.get("libelle") if cpt_loc == "654" else f"{lib_base} ({src_display})"
+
+    u_text_low = (user_text or "").lower()
+    is_exige_preuve = (
+        op_loc.get("besoin_justificatif", False)
+        or src_loc in ["ESPECES", "CASH", "CAISSE"]
+        or any(k in u_text_low for k in ["espece", "espèces", "cash", "caisse", "stock", "marchandise", "dette", "creance", "créance", "materiel", "matériel", "immobilisation", "equipement", "équipement", "machine"])
+        or cpt_loc.startswith(("2", "3", "40", "41", "57"))
+    )
+
+    if cpt_loc in ["104", "585", "654"]:
+        is_exige_preuve = False
+
+    sp = get_supabase()
+    ent = get_or_create_entreprise(sp, sender_phone) if sp else {}
+    ent_id = ent.get("id")
+
+    if is_exige_preuve:
+        if ent_id:
+            try:
+                save_transaction_resilient({
+                    "entreprise_id": ent_id,
+                    "libelle": lib_final,
+                    "compte_syscohada": cpt_loc,
+                    "type_flux": flux_loc,
+                    "est_professionnel": True,
+                    "montant_fcfa": mnt_loc,
+                    "source_paiement": src_loc,
+                    "statut_validation": "EN_ATTENTE_PREUVE"
+                })
+                invalidate_dashboard_cache(entreprise_id=ent_id)
+            except Exception as e_tx:
+                print(f"Info enregistrement transaction en attente de preuve : {e_tx}")
+
+        if lang_user == "wo":
+            return (
+                f"⚠️ Sa {lib_final} bu {mnt_loc:,.0f} FCFA bind nañu ko waaye MËGEUTUL VALIDER.\n\n"
+                "RÉSUMÉ CI SA TEERE :\n"
+                f"• Montant : {mnt_loc:,.0f} FCFA\n"
+                f"• Mode de paiement : {src_display}\n"
+                f"• Compte SYSCOHADA : {cpt_loc}\n\n"
+                "Sartu Growth bu am solo :\n"
+                "Xaliss ci loxo, dettes, créances, stock ak immobilisations dafa laaj foto preuve (reçu walla facture).\n\n"
+                "📸 Yónneel foto reçu bi leegi ngir nu valider ko. Bu dul loolu, Growth dina la ko laaj bés bu nekk waxtu yu nekk (chaque 3h) !"
+            )
+        return (
+            "⚠️ Opération enregistrée mais NON VALIDÉE.\n\n"
+            f"• Nature : {lib_final}\n"
+            f"• Montant : {mnt_loc:,.0f} FCFA\n"
+            f"• Mode de paiement : {src_display}\n"
+            f"• Compte pré-affecté : Compte SYSCOHADA {cpt_loc}\n\n"
+            "Conformément aux règles Growth, les espèces, dettes, créances, stocks et immobilisations doivent obligatoirement être appuyés d'une preuve justificative stockée dans votre tableau.\n\n"
+            "📸 Veuillez m'envoyer la photo du reçu, de la facture ou de la capture d'écran dès maintenant pour valider cette écriture dans votre bilan.\n"
+            "(Growth vous relancera toutes les 3h tant que la preuve n'est pas envoyée)."
+        )
+
+    if ent_id:
+        try:
+            save_transaction_resilient({
+                "entreprise_id": ent_id,
+                "libelle": lib_final,
+                "compte_syscohada": cpt_loc,
+                "type_flux": flux_loc,
+                "est_professionnel": est_pro,
+                "montant_fcfa": mnt_loc,
+                "source_paiement": src_loc,
+                "statut_validation": "VALIDE_PME"
+            })
+            invalidate_dashboard_cache(entreprise_id=ent_id)
+        except Exception as e_tx:
+            print(f"Info enregistrement transaction locale : {e_tx}")
+
+    if cpt_loc == "104":
+        if lang_user == "wo":
+            return (
+                f"Xaalis bu nga jël ci sa caisse ngir sa kër/bop bu {mnt_loc:,.0f} FCFA bind nañu ko.\n\n"
+                "RÉSUMÉ SYSCOHADA (Compte 104) :\n"
+                f"• Montant : {mnt_loc:,.0f} FCFA ({src_display})\n"
+                "• Imputation : Compte 104 (Prélèvements personnels de l'exploitant)\n"
+                "• Règle SYSCOHADA : Xaalis bi dafa wàññiku ci sa caisse waaye du dencu ci charges yi entreprise bi ngir sa résultat net leer te baax ci kanam banques yi.\n\n"
+                "Statut : Validé et certifié."
+            )
+        return (
+            "Prélèvement personnel de l'exploitant (Popote / Dépense personnelle) enregistré avec succès.\n\n"
+            "RÉSUMÉ DE L'ENREGISTREMENT :\n"
+            f"• Nature : {lib_final}\n"
+            f"• Montant décaissé : {mnt_loc:,.0f} FCFA ({src_display})\n"
+            "• Compte SYSCOHADA : 104 (Compte de l'exploitant)\n"
+            "• Règle SYSCOHADA : Ce montant est débité de votre trésorerie mais reste rigoureusement exclu de vos charges d'exploitation pour préserver la rentabilité officielle de votre entreprise.\n\n"
+            "Statut : Validé et certifié."
+        )
+
+    if cpt_loc == "585":
+        if lang_user == "wo":
+            return (
+                f"Transfert de compte à compte bu {mnt_loc:,.0f} FCFA bind nañu ko.\n\n"
+                "RÉSUMÉ SYSCOHADA (Compte 585) :\n"
+                f"• Montant : {mnt_loc:,.0f} FCFA ({src_display})\n"
+                "• Compte : 585 (Virements internes de trésorerie)\n"
+                "• Règle : Opération strictement neutre (du jaay te du dépense entreprise). Sa solde équilibré na.\n\n"
+                "Statut : Validé et conforme."
+            )
+        return (
+            "Virement interne de trésorerie enregistré avec succès.\n\n"
+            "RÉSUMÉ DE L'ENREGISTREMENT :\n"
+            f"• Nature : {lib_final}\n"
+            f"• Montant transféré : {mnt_loc:,.0f} FCFA ({src_display})\n"
+            "• Compte SYSCOHADA : 585 (Virements internes)\n"
+            "• Règle de cohérence : Opération strictement neutre (ni vente ni charge d'exploitation). Vos soldes de trésorerie sont équilibrés.\n\n"
+            "Statut : Validé et conforme."
+        )
+
+    if cpt_loc == "654":
+        ajuster_stock_dynamique(ent_id, sender_phone, delta_fcfa=-mnt_loc)
+        if lang_user == "wo":
+            return (
+                f"Perte de stock / marchandise bu yakhou bu {mnt_loc:,.0f} FCFA régulariser nañu ko.\n\n"
+                "RÉSUMÉ SYSCOHADA (Compte 654) :\n"
+                f"• Montant : {mnt_loc:,.0f} FCFA\n"
+                "• Compte : 654 (Pertes sur stocks et avaries)\n"
+                "• Bilan : Wàññi nañu ko ci valeur sa stock ngir teere bi wane li nga am dëgg.\n\n"
+                "Statut : Régularisation d'actif validée."
+            )
+        return (
+            "Perte sur stock ou marchandise avariée enregistrée avec succès.\n\n"
+            "RÉSUMÉ DE L'ENREGISTREMENT :\n"
+            f"• Nature : {lib_final}\n"
+            f"• Montant de la perte : {mnt_loc:,.0f} FCFA\n"
+            "• Compte SYSCOHADA : 654 (Pertes sur stocks et avaries)\n"
+            "• Impact Bilan : La valeur de votre stock a été déduite de ce montant pour maintenir un actif circulant rigoureusement sincère.\n\n"
+            "Statut : Régularisation d'actif validée."
+        )
+
+    alerte_stock_txt = ""
+    if cpt_loc == "701":
+        camv = int(mnt_loc * 0.70)
+        ancien_s, nouveau_s = ajuster_stock_dynamique(ent_id, sender_phone, delta_fcfa=-camv)
+        if nouveau_s == 0:
+            alerte_stock_txt = "\n\n⚠️ ALERTE RUPTURE DE STOCK : Votre stock de marchandises est désormais totalement épuisé (0 FCFA). Pensez à réapprovisionner auprès de vos fournisseurs."
+        elif nouveau_s < 50000:
+            alerte_stock_txt = f"\n\n💡 Stock restant estimé : {nouveau_s:,.0f} FCFA (Alerte seuil de sécurité réassort)."
+
+    if cpt_loc == "601":
+        ajuster_stock_dynamique(ent_id, sender_phone, delta_fcfa=mnt_loc)
+
+    if lang_user == "wo":
+        return (
+            f"Jërejëf ! Sa {lib_final} bu {mnt_loc:,.0f} FCFA ci {src_display} dug na bu baax te bind nañu ko.\n\n"
+            "RÉSUMÉ CI SA TEERE :\n"
+            f"• Nature : {lib_final}\n"
+            f"• Montant : {mnt_loc:,.0f} FCFA\n"
+            f"• Mode de paiement : {src_display}\n"
+            f"• Compte SYSCOHADA : {cpt_loc}\n\n"
+            f"Statut : Validé et certifié dans votre journal financier.{alerte_stock_txt}"
+        )
+    elif lang_user == "en":
+        return (
+            "Accounting entry recorded successfully.\n\n"
+            "TRANSACTION SUMMARY:\n"
+            f"• Nature: {lib_final}\n"
+            f"• Amount: {mnt_loc:,.0f} CFA francs\n"
+            f"• Payment method: {src_display}\n"
+            f"• SYSCOHADA Account: {cpt_loc}\n\n"
+            f"Status: Validated and posted to your ledger.{alerte_stock_txt}"
+        )
+    else:
+        return (
+            "Ecriture comptable enregistree avec succes.\n\n"
+            "RESUME DE L'ENREGISTREMENT :\n"
+            f"• Nature : {lib_final}\n"
+            f"• Montant : {mnt_loc:,.0f} FCFA\n"
+            f"• Mode de paiement : {src_display}\n"
+            f"• Compte SYSCOHADA : {cpt_loc}\n\n"
+            f"Statut : Validee et imputee a votre journal financier.{alerte_stock_txt}"
+        )
+
+
 async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple, contact_name: str = None) -> str:
     """Aiguille entre le premier message exclusif de bienvenue, le tunnel d'Onboarding en 5 étapes, la vérification d'abonnement et le fonctionnement normal de l'IA."""
     if user_text:
@@ -4660,6 +4903,53 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
     # le client ne peut RIEN faire d'autre (ni bouton, ni menu, ni bilan, ni opération, ni vocal, ni document) — il doit finir cette étape.
     if st_flow.get("etape") in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"] and st_flow.get("statut") != "COMPLET":
         return await process_onboarding_step(sender_phone, user_text, media_tuple, st_flow, contact_name)
+
+    # 0.03bis RÉPONSE DU COMMERÇANT SUR L'OPÉRATEUR / ESPÈCES D'UNE OPÉRATION EN ATTENTE
+    pending_op = st_flow.get("pending_op_operateur")
+    if pending_op and user_text and not media_tuple:
+        MAP_OP_MODE = {
+            "op_mode_especes": "ESPECES",
+            "op_mode_wave": "WAVE",
+            "op_mode_wave_business": "WAVE_BUSINESS",
+            "op_mode_orange_money": "ORANGE_MONEY",
+            "op_mode_orange_business": "ORANGE_BUSINESS",
+            "op_mode_banque": "BANQUE",
+        }
+        src_choisie = MAP_OP_MODE.get(user_txt_lower)
+        if not src_choisie:
+            src_det, is_det = detecter_source_paiement_explicite(user_text)
+            if is_det and src_det:
+                src_choisie = src_det
+
+        if src_choisie:
+            update_onboarding_state(clean_p, "pending_op_operateur", None)
+            op_saved = dict(pending_op.get("op_loc") or {})
+            orig_txt = pending_op.get("user_text") or ""
+            orig_lang = pending_op.get("lang_user") or "fr"
+            op_saved["source_paiement"] = src_choisie
+            op_saved["source_mentionnee"] = True
+            cpt_s = str(op_saved.get("compte_syscohada") or "")
+            op_saved["besoin_justificatif"] = (src_choisie == "ESPECES" and cpt_s not in ["104", "585", "654"])
+            return finaliser_operation_locale(sender_phone, orig_txt, op_saved, orig_lang)
+
+        if any(k in user_txt_lower for k in ["annuler", "annule", "laisse tomber", "laisser tomber"]):
+            update_onboarding_state(clean_p, "pending_op_operateur", None)
+            return "Opération annulée. Dites-moi dès que vous souhaitez enregistrer une autre opération."
+
+        is_nouvelle_action = (
+            user_txt_lower in ["menu", "bilan", "solde", "tresorerie", "trésorerie", "aide", "bonjour", "salut"]
+            or user_txt_lower.startswith(("qualif_", "op_menu_", "menu_"))
+            or parse_montant_fcfa(user_text) > 0
+        )
+        if is_nouvelle_action:
+            update_onboarding_state(clean_p, "pending_op_operateur", None)
+        else:
+            op_saved = pending_op.get("op_loc") or {}
+            orig_lang = pending_op.get("lang_user") or "fr"
+            h_op, b_op, lbl_op, secs_op, ftr_op = build_choix_operateur_operation_list(op_saved, orig_lang)
+            from chat_grow.whatsapp_features import send_whatsapp_interactive_list
+            sent_ok = await send_whatsapp_interactive_list(clean_p, h_op, b_op, lbl_op, secs_op, ftr_op)
+            return "" if sent_ok else b_op
 
     # Cas A : Traitement du clic de qualification sur la liste interactive (qualif_...)
     if user_text and user_text.startswith("qualif_"):
@@ -5479,7 +5769,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         etape = "PHASE_1_ACCUEIL"
 
     # GESTION PAIEMENT INSTANTANÉ SUR MOT-CLÉ (« J'ai payé », « Fey naa », etc.)
-    if user_text and is_paiement_keyword(user_text):
+    if user_text and is_paiement_keyword(user_text) and not (is_abonne and parse_operation_financiere_locale(user_text)):
         res_abo = activer_ou_renouveler_abonnement(sender_phone, montant=10000.0, operateur="WAVE", reference="MOT_CLE_PAIEMENT")
         update_onboarding_state(sender_phone, "statut", "COMPLET")
         update_onboarding_state(sender_phone, "etape", "TERMINE")
@@ -5867,193 +6157,20 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             if op_loc and op_loc.get("montant_fcfa", 0) > 0:
                 lang_user = detecter_langue_texte(user_text)
                 cpt_loc = str(op_loc.get("compte_syscohada", ""))
-                mnt_loc = int(op_loc.get("montant_fcfa", 0))
-                src_loc = op_loc.get("source_paiement", "ESPECES")
-                flux_loc = op_loc.get("type_flux", "SORTIE")
-                est_pro = False if cpt_loc == "104" else True
 
-                # Règle d'or de certification Growth : les espèces, dettes, créances, stocks et immobilisations
-                # doivent obligatoirement avoir une preuve justificative stockée dans le tableau.
-                u_text_low = user_text.lower()
-                is_exige_preuve = (
-                    op_loc.get("besoin_justificatif", False)
-                    or op_loc.get("source_paiement") in ["ESPECES", "CASH", "CAISSE"]
-                    or any(k in u_text_low for k in ["espece", "espèces", "cash", "caisse", "stock", "marchandise", "dette", "creance", "créance", "materiel", "matériel", "immobilisation", "equipement", "équipement", "machine"])
-                    or cpt_loc.startswith(("2", "3", "40", "41", "57"))
-                )
+                # Si l'opérateur ou "espèces" N'EST PAS mentionné dans le message -> demander AVANT d'enregistrer et d'envoyer le message final !
+                if not op_loc.get("source_mentionnee", False) and cpt_loc != "654":
+                    update_onboarding_state(clean_p, "pending_op_operateur", {
+                        "op_loc": op_loc,
+                        "user_text": user_text,
+                        "lang_user": lang_user,
+                    })
+                    h_op, b_op, lbl_op, secs_op, ftr_op = build_choix_operateur_operation_list(op_loc, lang_user)
+                    from chat_grow.whatsapp_features import send_whatsapp_interactive_list
+                    sent_ok = await send_whatsapp_interactive_list(clean_p, h_op, b_op, lbl_op, secs_op, ftr_op)
+                    return "" if sent_ok else b_op
 
-                # Exceptions SYSCOHADA : Compte 104 (Popote / Dépense privée), 585 (Virement interne) et 654 (Perte stock)
-                # Ces opérations internes ne bloquent jamais en attente de reçu fournisseur
-                if cpt_loc in ["104", "585", "654"]:
-                    is_exige_preuve = False
-
-                sp = get_supabase()
-                ent = get_or_create_entreprise(sp, sender_phone) if sp else {}
-                ent_id = ent.get("id")
-
-                if is_exige_preuve:
-                    # Enregistrement en attente de preuve (Non validé)
-                    if sp and ent_id:
-                        try:
-                            sp.table("transactions").insert({
-                                "entreprise_id": ent_id,
-                                "libelle": op_loc.get("libelle"),
-                                "compte_syscohada": cpt_loc,
-                                "type_flux": flux_loc,
-                                "est_professionnel": True,
-                                "montant_fcfa": mnt_loc,
-                                "source_paiement": src_loc,
-                                "statut_validation": "EN_ATTENTE_PREUVE"
-                            }).execute()
-                            invalidate_dashboard_cache(entreprise_id=ent_id)
-                        except Exception as e_tx:
-                            print(f"Info enregistrement transaction en attente de preuve : {e_tx}")
-
-                    if lang_user == "wo":
-                        return (
-                            f"⚠️ Sa {op_loc.get('libelle')} bu {mnt_loc:,.0f} FCFA bind nañu ko waaye MËGEUTUL VALIDER.\n\n"
-                            "RÉSUMÉ CI SA TEERE :\n"
-                            f"• Montant : {mnt_loc:,.0f} FCFA\n"
-                            f"• Compte SYSCOHADA : {cpt_loc}\n\n"
-                            "Sartu Growth bu am solo :\n"
-                            "Xaliss ci loxo, dettes, créances, stock ak immobilisations dafa laaj foto preuve (reçu walla facture).\n\n"
-                            "📸 Yónneel foto reçu bi leegi ngir nu valider ko. Bu dul loolu, Growth dina la ko laaj bés bu nekk waxtu yu nekk (chaque 3h) !"
-                        )
-                    return (
-                        "⚠️ Opération enregistrée mais NON VALIDÉE.\n\n"
-                        f"• Nature : {op_loc.get('libelle')}\n"
-                        f"• Montant : {mnt_loc:,.0f} FCFA\n"
-                        f"• Compte pré-affecté : Compte SYSCOHADA {cpt_loc}\n\n"
-                        "Conformément aux règles Growth, les espèces, dettes, créances, stocks et immobilisations doivent obligatoirement être appuyés d'une preuve justificative stockée dans votre tableau.\n\n"
-                        "📸 Veuillez m'envoyer la photo du reçu, de la facture ou de la capture d'écran dès maintenant pour valider cette écriture dans votre bilan.\n"
-                        "(Growth vous relancera toutes les 3h tant que la preuve n'est pas envoyée)."
-                    )
-
-                # Écriture Validée Directement
-                if sp and ent_id:
-                    try:
-                        sp.table("transactions").insert({
-                            "entreprise_id": ent_id,
-                            "libelle": op_loc.get("libelle"),
-                            "compte_syscohada": cpt_loc,
-                            "type_flux": flux_loc,
-                            "est_professionnel": est_pro,
-                            "montant_fcfa": mnt_loc,
-                            "source_paiement": src_loc,
-                            "statut_validation": "VALIDE_PME"
-                        }).execute()
-                        invalidate_dashboard_cache(entreprise_id=ent_id)
-                    except Exception as e_tx:
-                        print(f"Info enregistrement transaction locale : {e_tx}")
-
-                # 1) Cas Compte 104 : Prélèvement personnel exploitant (Popote / Dépenses personnelles)
-                if cpt_loc == "104":
-                    if lang_user == "wo":
-                        return (
-                            f"Xaalis bu nga jël ci sa caisse ngir sa kër/bop bu {mnt_loc:,.0f} FCFA bind nañu ko.\n\n"
-                            "RÉSUMÉ SYSCOHADA (Compte 104) :\n"
-                            f"• Montant : {mnt_loc:,.0f} FCFA ({src_loc})\n"
-                            "• Imputation : Compte 104 (Prélèvements personnels de l'exploitant)\n"
-                            "• Règle SYSCOHADA : Xaalis bi dafa wàññiku ci sa caisse waaye du dencu ci charges yi entreprise bi ngir sa résultat net leer te baax ci kanam banques yi.\n\n"
-                            "Statut : Validé et certifié."
-                        )
-                    return (
-                        "Prélèvement personnel de l'exploitant (Popote / Dépense personnelle) enregistré avec succès.\n\n"
-                        "RÉSUMÉ DE L'ENREGISTREMENT :\n"
-                        f"• Nature : {op_loc.get('libelle')}\n"
-                        f"• Montant décaissé : {mnt_loc:,.0f} FCFA ({src_loc})\n"
-                        "• Compte SYSCOHADA : 104 (Compte de l'exploitant)\n"
-                        "• Règle SYSCOHADA : Ce montant est débité de votre trésorerie mais reste rigoureusement exclu de vos charges d'exploitation pour préserver la rentabilité officielle de votre entreprise.\n\n"
-                        "Statut : Validé et certifié."
-                    )
-
-                # 2) Cas Compte 585 : Virement interne de trésorerie (Transfert neutre)
-                if cpt_loc == "585":
-                    if lang_user == "wo":
-                        return (
-                            f"Transfert de compte à compte bu {mnt_loc:,.0f} FCFA bind nañu ko.\n\n"
-                            "RÉSUMÉ SYSCOHADA (Compte 585) :\n"
-                            f"• Montant : {mnt_loc:,.0f} FCFA ({src_loc})\n"
-                            "• Compte : 585 (Virements internes de trésorerie)\n"
-                            "• Règle : Opération strictement neutre (du jaay te du dépense entreprise). Sa solde équilibré na.\n\n"
-                            "Statut : Validé et conforme."
-                        )
-                    return (
-                        "Virement interne de trésorerie enregistré avec succès.\n\n"
-                        "RÉSUMÉ DE L'ENREGISTREMENT :\n"
-                        f"• Nature : {op_loc.get('libelle')}\n"
-                        f"• Montant transféré : {mnt_loc:,.0f} FCFA ({src_loc})\n"
-                        "• Compte SYSCOHADA : 585 (Virements internes)\n"
-                        "• Règle de cohérence : Opération strictement neutre (ni vente ni charge d'exploitation). Vos soldes de trésorerie sont équilibrés.\n\n"
-                        "Statut : Validé et conforme."
-                    )
-
-                # 3) Cas Compte 654 : Pertes sur stocks et avaries (Dépréciation d'actif)
-                if cpt_loc == "654":
-                    ajuster_stock_dynamique(ent_id, sender_phone, delta_fcfa=-mnt_loc)
-                    if lang_user == "wo":
-                        return (
-                            f"Perte de stock / marchandise bu yakhou bu {mnt_loc:,.0f} FCFA régulariser nañu ko.\n\n"
-                            "RÉSUMÉ SYSCOHADA (Compte 654) :\n"
-                            f"• Montant : {mnt_loc:,.0f} FCFA\n"
-                            "• Compte : 654 (Pertes sur stocks et avaries)\n"
-                            "• Bilan : Wàññi nañu ko ci valeur sa stock ngir teere bi wane li nga am dëgg.\n\n"
-                            "Statut : Régularisation d'actif validée."
-                        )
-                    return (
-                        "Perte sur stock ou marchandise avariée enregistrée avec succès.\n\n"
-                        "RÉSUMÉ DE L'ENREGISTREMENT :\n"
-                        f"• Nature : {op_loc.get('libelle')}\n"
-                        f"• Montant de la perte : {mnt_loc:,.0f} FCFA\n"
-                        "• Compte SYSCOHADA : 654 (Pertes sur stocks et avaries)\n"
-                        "• Impact Bilan : La valeur de votre stock a été déduite de ce montant pour maintenir un actif circulant rigoureusement sincère.\n\n"
-                        "Statut : Régularisation d'actif validée."
-                    )
-
-                # 4) Cas Compte 701 : Vente de marchandises avec déstockage dynamique CAMV
-                alerte_stock_txt = ""
-                if cpt_loc == "701":
-                    camv = int(mnt_loc * 0.70)
-                    ancien_s, nouveau_s = ajuster_stock_dynamique(ent_id, sender_phone, delta_fcfa=-camv)
-                    if nouveau_s == 0:
-                        alerte_stock_txt = "\n\n⚠️ ALERTE RUPTURE DE STOCK : Votre stock de marchandises est désormais totalement épuisé (0 FCFA). Pensez à réapprovisionner auprès de vos fournisseurs."
-                    elif nouveau_s < 50000:
-                        alerte_stock_txt = f"\n\n💡 Stock restant estimé : {nouveau_s:,.0f} FCFA (Alerte seuil de sécurité réassort)."
-
-                # 5) Cas Compte 601 : Achat de stock (Réassort d'actif)
-                if cpt_loc == "601":
-                    ajuster_stock_dynamique(ent_id, sender_phone, delta_fcfa=mnt_loc)
-
-                if lang_user == "wo":
-                    return (
-                        f"Jërejëf ! Sa {op_loc.get('libelle', 'opération')} bu {mnt_loc:,.0f} FCFA ci {src_loc} dug na bu baax te bind nañu ko.\n\n"
-                        "RÉSUMÉ CI SA TEERE :\n"
-                        f"• Nature : {op_loc.get('libelle')}\n"
-                        f"• Montant : {mnt_loc:,.0f} FCFA\n"
-                        f"• Mode de paiement : {src_loc}\n"
-                        f"• Compte SYSCOHADA : {cpt_loc}\n\n"
-                        f"Statut : Validé et certifié dans votre journal financier.{alerte_stock_txt}"
-                    )
-                elif lang_user == "en":
-                    return (
-                        "Accounting entry recorded successfully.\n\n"
-                        "TRANSACTION SUMMARY:\n"
-                        f"• Nature: {op_loc.get('libelle')}\n"
-                        f"• Amount: {mnt_loc:,.0f} CFA francs\n"
-                        f"• Payment method: {src_loc}\n"
-                        f"• SYSCOHADA Account: {cpt_loc}\n\n"
-                        f"Status: Validated and posted to your ledger.{alerte_stock_txt}"
-                    )
-                else:
-                    return (
-                        "Ecriture comptable enregistree avec succes.\n\n"
-                        "RESUME DE L'ENREGISTREMENT :\n"
-                        f"• Nature : {op_loc.get('libelle')}\n"
-                        f"• Montant : {mnt_loc:,.0f} FCFA\n"
-                        f"• Mode de paiement : {src_loc}\n"
-                        f"• Compte SYSCOHADA : {cpt_loc}\n\n"
-                        f"Statut : Validee et imputee a votre journal financier.{alerte_stock_txt}"
-                    )
+                return finaliser_operation_locale(sender_phone, user_text, op_loc, lang_user)
 
         # B. Fallback IA pour les questions libres, conseils ou clarifications
         return await process_text_with_ai(sender_phone, user_text)
