@@ -73,6 +73,11 @@ def get_description_etape(etape: str, onboarding: dict) -> str:
             f"ÉTAPE : CHOIX DU SMARTPHONE (Entreprise: {nom_ent}).\n"
             "Action attendue : Choisir son type de téléphone (Android ou iPhone)."
         )
+    if etape == "PHASE_5_APP_ANDROID":
+        return (
+            f"ÉTAPE : INSTALLATION DE L'APPLI ANDROID GROWTH PME (Entreprise: {nom_ent}).\n"
+            "Action attendue : Installer l'appli Growth PME via le lien envoyé, entrer son numéro WhatsApp et appuyer sur 'Autoriser' (accès aux notifications). La validation est automatique."
+        )
     if etape in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"]:
         return (
             f"ÉTAPE : CONFIGURATION MACRODROID ANDROID (Entreprise: {nom_ent}).\n"
@@ -109,6 +114,8 @@ def prompt_rappel_etape(etape: str, onboarding: dict) -> str:
         return "Répondez simplement à la question sur ces paiements, ou dites « Je ne sais pas » si vous avez oublié !"
     if etape in ["PHASE_5_CHOIX_SMARTPHONE", "PHASE_3_CHOIX_SMARTPHONE", "PHASE_3_SMARTPHONE", "CHOIX_SMARTPHONE"]:
         return "Quel type de téléphone utilisez-vous pour votre activité ? (Android ou iPhone)"
+    if etape == "PHASE_5_APP_ANDROID":
+        return "Installez l'appli Growth PME avec le lien envoyé, entrez votre numéro puis appuyez sur « Autoriser ». Je vous confirme ici automatiquement."
     if etape in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"]:
         return "Envoyez-moi une capture d'écran de votre configuration MacroDroid, ou dites simplement « C'est bon » pour terminer !"
     return "Je reste à votre écoute pour enregistrer vos opérations au quotidien !"
@@ -147,11 +154,11 @@ def sauter_vers_etape_suivante(etape_actuelle: str, onboarding: dict) -> tuple[s
             + prompt_rappel_etape("PHASE_5_CHOIX_SMARTPHONE", onboarding)
         )
     if etape_actuelle in ["PHASE_5_CHOIX_SMARTPHONE", "PHASE_3_CHOIX_SMARTPHONE"]:
-        return "PHASE_5_MACRODROID", (
+        return "PHASE_5_APP_ANDROID", (
             "C'est noté !\n\n"
-            + prompt_rappel_etape("PHASE_5_MACRODROID", onboarding)
+            + prompt_rappel_etape("PHASE_5_APP_ANDROID", onboarding)
         )
-    if etape_actuelle in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"]:
+    if etape_actuelle in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID", "PHASE_5_APP_ANDROID"]:
         return "TERMINE", (
             f"Félicitations ! « {nom_ent} » est officiellement configurée sur Growth : votre copilote financier et comptable permanent.\n\n"
             "Vous pouvez dès à présent m'envoyer vos ventes, vos dépenses ou vos questions financières."
@@ -212,7 +219,7 @@ CONNAISSANCES JURIDIQUES, FISCALES & TARIFS AU SÉNÉGAL (À UTILISER AVEC EXACT
   * 7 jours d'essai 100% gratuit et sans engagement pour tester toutes les fonctionnalités (Bilan, Journal, Reçus, Outils PME).
   * Après l'essai : seulement 3 000 FCFA / mois (soit 100 FCFA par jour !) accessible à toutes les PME et commerces.
 - Choix Smartphone (Android vs iPhone) :
-  * Sur Android : automatisation 100% intelligente grâce à notre IA Growth. Pour cela, Growth a simplement besoin que le commerçant installe le petit relais gratuit MacroDroid sur son téléphone afin de lui transmettre les notifications de paiement Wave / Orange Money sans saisie manuelle.
+  * Sur Android : automatisation 100% intelligente grâce à notre IA Growth. Pour cela, le commerçant installe l'appli officielle Growth PME (lien /app), entre son numéro WhatsApp et appuie sur « Autoriser » : l'appli capte automatiquement les notifications de paiement Wave / Orange Money et donne aussi accès au Journal, aux Carnets et au Livre de Paie. MacroDroid n'est plus nécessaire.
   * Sur iPhone : l'automatisation en arrière-plan n'est pas encore disponible (Apple bloque la lecture des notifications des autres applications). Le client iPhone utilise Growth à 100% sur WhatsApp par notes vocales, captures d'écran de transferts, photos de factures et relevés du soir.
 - RÈGLES DU JEU D'UTILISATION :
   * Tout ce qui est numérique / en ligne (Wave, OM, Free, banques) : géré et synchronisé automatiquement.

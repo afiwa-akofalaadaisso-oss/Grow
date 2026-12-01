@@ -6153,7 +6153,7 @@ async def receive_message(request: Request):
                     # 5. LOCALISATION GPS DE LA BOUTIQUE (Géocodage officiel PME)
                     elif msg_type == "location":
                         st_loc_chk = get_onboarding_state(sender_phone) or {}
-                        if st_loc_chk.get("etape") in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"] and st_loc_chk.get("statut") != "COMPLET":
+                        if st_loc_chk.get("etape") in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID", "PHASE_5_APP_ANDROID"] and st_loc_chk.get("statut") != "COMPLET":
                             reply_text = await handle_incoming_message(sender_phone, "localisation", None, contact_name)
                             await deliver_whatsapp_response(sender_phone, reply_text, with_feedback_buttons=False)
                         else:
@@ -6706,7 +6706,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
 
     # VERROU STRICT MACRODROID : Tant que les 4 captures MacroDroid ne sont pas toutes validées,
     # le client ne peut RIEN faire d'autre (ni bouton, ni menu, ni bilan, ni opération, ni vocal, ni document) — il doit finir cette étape.
-    if st_flow.get("etape") in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"] and st_flow.get("statut") != "COMPLET":
+    if st_flow.get("etape") in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID", "PHASE_5_APP_ANDROID"] and st_flow.get("statut") != "COMPLET":
         return await process_onboarding_step(sender_phone, user_text, media_tuple, st_flow, contact_name)
 
     # 0.03a RÉPONSE DU COMMERÇANT SUR DOUBLON POTENTIEL ("C'est la même" vs "C'est une autre")
@@ -8993,6 +8993,28 @@ def preparer_message_et_videos_etape_4(clean_phone: str, statut_op: str, base_ur
         )
 
 
+def _message_installation_app_android(clean_phone: str, base_url: str = "", rappel: bool = False) -> str:
+    """Message WhatsApp d'installation de l'appli Android Growth PME (remplace le tuto MacroDroid)."""
+    base = (base_url or get_public_base_url() or "https://grow-2epo.onrender.com").rstrip("/")
+    lien = f"{base}/app?phone={clean_phone}"
+    if rappel:
+        return (
+            "Il reste juste à installer l'appli *Growth PME* pour que tes paiements Wave et Orange Money arrivent tout seuls :\n"
+            f"{lien}\n\n"
+            "Une fois l'accès aux notifications autorisé dans l'appli, je te confirme ici automatiquement."
+        )
+    return (
+        "Sur Android, tes paiements Wave et Orange Money peuvent être enregistrés automatiquement.\n\n"
+        "Installe l'appli *Growth PME* :\n"
+        f"{lien}\n\n"
+        "1. Télécharge et installe l'appli.\n"
+        "2. Entre ton numéro WhatsApp.\n"
+        "3. Appuie sur *Autoriser* pour activer la détection Wave et Orange Money.\n\n"
+        "Dans l'appli tu retrouves aussi ton Journal, tes Carnets et ton Livre de Paie. "
+        "Dès que c'est activé, je te confirme ici automatiquement."
+    )
+
+
 def generer_message_felicitations_et_regles(nom_ent: str, smartphone: str = "ANDROID", base_url: str = "") -> str:
     """Génère le message de clôture d'onboarding avec mise en avant des 7 jours gratuits, ce qui est déjà automatisé et ce qu'elle doit faire régulièrement."""
     intro_phone = ""
@@ -10173,7 +10195,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
 
     # VERROU STRICT MACRODROID : En phase MacroDroid, aucune interception webhook texte ni superviseur IA (SAUTER_ETAPE, Menu, etc.)
     # ne doit détourner ou débloquer le client tant que les 4 captures ne sont pas validées.
-    est_verrou_macrodroid = etape in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"]
+    est_verrou_macrodroid = etape in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID", "PHASE_5_APP_ANDROID"]
 
     # 0.bis INTERCEPTION DES URLS / IDENTIFIANTS WEBHOOK ENVOYÉS DANS LE CHAT
     if not est_verrou_macrodroid and user_text and not media_tuple and any(w in u_strip_lower for w in ["webhook", "web hook", "http://", "https://", "m_sn_", "acc_"]):
@@ -11331,13 +11353,11 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
         # Cas Android
         if any(k in u_clean for k in ["phone_android", "android", "samsung", "xiaomi", "redmi", "tecno", "infinix", "huawei", "oppo"]):
             update_onboarding_state(sender_phone, "smartphone", "ANDROID")
-            update_onboarding_state(sender_phone, "macrodroid_ecrans_valides", [])
-            update_onboarding_state(sender_phone, "macrodroid_valide", False)
-            update_onboarding_state(sender_phone, "etape", "PHASE_5_MACRODROID")
+            update_onboarding_state(sender_phone, "etape", "PHASE_5_APP_ANDROID")
+            return _message_installation_app_android(clean_phone, base_url)
 
+            # (Ancien parcours MacroDroid conservé uniquement en secours via le mot-clé "macrodroid")
             tuto_macro_url = f"{base_url}/static/videos/growth_demo_officielle.mp4"
-            asyncio.create_task(send_whatsapp_video(clean_phone, tuto_macro_url, caption="🎬 Tutoriel : Configuration MacroDroid pour Wave"))
-
             return (
                 "*Automatisation 100% intelligente avec votre copilote IA Growth !*\n\n"
                 "Sur Android, vous pouvez automatiser 100% de la capture de vos encaissements et dépenses Wave & Max it (Orange Money) sans lever le petit doigt *grâce à notre IA Growth*.\n\n"
@@ -11353,9 +11373,65 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             )
 
     # =========================================================================
+    # ÉTAPE 5 (ANDROID) : INSTALLATION DE L'APPLI GROWTH PME (REMPLACE MACRODROID)
+    # La validation se fait automatiquement dès que l'appli envoie son signal
+    # (/api/app/heartbeat) avec l'accès aux notifications activé.
+    # =========================================================================
+    if etape == "PHASE_5_APP_ANDROID":
+        u_app = (user_text or "").strip().lower()
+        nom_ent_app = onboarding.get("nom_entreprise") or "votre entreprise"
+
+        # a) L'appli est déjà connectée (signal reçu) -> clôture de l'onboarding
+        if onboarding.get("app_relais_actif"):
+            activer_essai_gratuit_7_jours(sender_phone, nom_ent_app)
+            msg_ok = (
+                "Ton appli *Growth PME* est bien connectée. Tes paiements Wave et Orange Money seront enregistrés automatiquement.\n\n"
+                + generer_message_felicitations_et_regles(nom_ent=nom_ent_app, smartphone="ANDROID", base_url=base_url)
+            )
+            asyncio.create_task(envoyer_cloture_onboarding_avec_menu(clean_phone, msg_ok))
+            return ""
+
+        # b) Secours : le commerçant préfère l'ancien relais MacroDroid
+        if "macrodroid" in u_app or "macro droid" in u_app:
+            update_onboarding_state(sender_phone, "macrodroid_ecrans_valides", [])
+            update_onboarding_state(sender_phone, "macrodroid_valide", False)
+            update_onboarding_state(sender_phone, "etape", "PHASE_5_MACRODROID")
+            return (
+                "D'accord, on passe par MacroDroid.\n\n"
+                "Installe *MacroDroid* depuis le Play Store, configure la macro (notification Wave / Orange Money → requête HTTP POST vers Growth), "
+                "puis envoie-moi tes 4 captures :\n"
+                "1. Le *Déclencheur* (Notification reçue)\n"
+                "2. Les *Paramètres* (POST + lien Growth)\n"
+                "3. Le *Corps du contenu Entrant* (`{notification}`)\n"
+                "4. Le *Corps du contenu Sortant* (`application/json` + `{screen_content}`)"
+            )
+
+        # c) Le commerçant dit que c'est fait, mais aucun signal reçu
+        if any(k in u_app for k in ["fait", "installé", "installe", "ok", "c bon", "c'est bon", "cest bon", "terminé", "termine", "fini", "done"]):
+            return (
+                "Je ne reçois pas encore le signal de ton appli.\n\n"
+                "Ouvre *Growth PME*, vérifie que ton numéro est bien saisi, puis appuie sur *Autoriser* et active "
+                "« Growth — Relais Wave & Orange Money ». Reviens ensuite dans l'appli : je te confirme ici dès que c'est bon.\n\n"
+                f"Lien de l'appli : {base_url}/app?phone={clean_phone}"
+            )
+
+        # d) Problème d'installation
+        if any(k in u_app for k in ["bloqué", "bloque", "marche pas", "erreur", "impossible", "peux pas", "n'arrive", "narrive", "aide"]):
+            return (
+                "Si Android bloque l'installation :\n"
+                "• Ouvre le fichier téléchargé, appuie sur *Paramètres* quand Android le demande, puis active *Autoriser cette source*.\n"
+                "• Reviens en arrière et appuie sur *Installer*.\n\n"
+                f"Lien de l'appli : {base_url}/app?phone={clean_phone}\n\n"
+                "Si ça ne passe toujours pas, écris *macrodroid* et on utilisera l'ancienne méthode."
+            )
+
+        # e) Par défaut : rappel court du lien
+        return _message_installation_app_android(clean_phone, base_url, rappel=True)
+
+    # =========================================================================
     # ÉTAPE 5.BIS : VALIDATION STRICTE MACRODROID (VERROU 4/4 CAPTURES OBLIGATOIRES)
     # =========================================================================
-    if etape in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"]:
+    if etape in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID", "PHASE_5_APP_ANDROID"]:
         ECRANS_REQUIS_MD = [
             ("DECLENCHEUR", "1. Déclencheur (Notification reçue)"),
             ("ACTION_PARAMETRES", "2. Paramètres HTTP (POST + lien Growth)"),
@@ -11396,7 +11472,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                     s_phone = lot["sender_phone"]
                     b_url = lot["base_url"]
                     ob_now = get_onboarding_state(s_phone) or {}
-                    if ob_now.get("etape") not in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"]:
+                    if ob_now.get("etape") not in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID", "PHASE_5_APP_ANDROID"]:
                         return
 
                     diag = await valider_captures_macrodroid_lot(lot["images"])
@@ -13782,16 +13858,27 @@ async def api_app_heartbeat(request: Request):
 
         if notif_ok:
             update_onboarding_state(clean_phone, "macrodroid_valide", True)
-            if etape_avant in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"]:
-                update_onboarding_state(clean_phone, "etape", "TERMINE")
-                if not was_active:
-                    try:
-                        await send_whatsapp_message(
-                            clean_phone,
-                            "Ton appli *Growth PME* est bien connectée. La détection automatique Wave et Orange Money est active — tu n'as plus besoin de MacroDroid."
-                        )
-                    except Exception:
-                        pass
+            en_onboarding = (
+                etape_avant in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID", "PHASE_5_APP_ANDROID"]
+                and str(ob_before.get("statut") or "") != "COMPLET"
+            )
+            if en_onboarding:
+                # Fin d'onboarding Android : 7 jours d'essai + félicitations + menu principal
+                nom_ent_hb = ob_before.get("nom_entreprise") or "votre entreprise"
+                activer_essai_gratuit_7_jours(clean_phone, nom_ent_hb)
+                msg_hb = (
+                    "Ton appli *Growth PME* est bien connectée. Tes paiements Wave et Orange Money seront enregistrés automatiquement.\n\n"
+                    + generer_message_felicitations_et_regles(nom_ent=nom_ent_hb, smartphone="ANDROID", base_url=get_public_base_url())
+                )
+                asyncio.create_task(envoyer_cloture_onboarding_avec_menu(clean_phone, msg_hb))
+            elif not was_active:
+                try:
+                    await send_whatsapp_message(
+                        clean_phone,
+                        "Ton appli *Growth PME* est connectée : la détection automatique Wave et Orange Money est active."
+                    )
+                except Exception:
+                    pass
     except Exception as e_hb:
         print(f"Info heartbeat app Android: {e_hb}")
 
