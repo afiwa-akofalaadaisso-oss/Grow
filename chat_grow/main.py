@@ -6175,7 +6175,9 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             sous_104_eff = "SORTIE_FAMILLE_PERSO"
 
     if is_perso_104:
-        is_exige_preuve = sous_104_eff in ["SANTE_MEDICAMENTS", "POPOTE_SUPERMARCHE"]
+        # RÈGLE TERRAIN : Tout ce qui est Popote & Dépense familiale / personnelle (Compte 104/108)
+        # passe directement en VALIDE_PME sur simple déclaration (aucun reçu obligatoire, photo facultative).
+        is_exige_preuve = False
     elif cpt_loc in ["585", "654"]:
         is_exige_preuve = False
 
@@ -12103,12 +12105,8 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
             # - Santé / Médicaments & Supermarché / Supérette -> EN_ATTENTE_PREUVE (rappel 3h)
             # - Popote marché (tchiep) & Sortie en famille / dépense privée -> VALIDE_PME sur simple déclaration !
             if cpt in ["104", "108"] or est_pro is False:
-                _u_104 = (user_text or "").lower()
-                _exige_104 = any(k in _u_104 for k in [
-                    "malad", "médicament", "medicament", "ordonnance", "pharmacie", "clinique", "hopital", "hôpital", "docteur", "soins",
-                    "supermarché", "supermarche", "supérette", "superette", "auchan", "carrefour", "casino", "hypermarché", "hypermarche"
-                ])
-                statut_init = "EN_ATTENTE_PREUVE" if _exige_104 else "VALIDE_PME"
+                # Tout ce qui est popote et dépense familiale / personnelle (104/108) -> validé sur déclaration
+                statut_init = "VALIDE_PME"
             elif cpt in ["585", "654"]:
                 statut_init = "VALIDE_PME"
             elif src in ["WAVE", "ORANGE_MONEY", "BANQUE"] and not cpt.startswith("471"):
@@ -13027,6 +13025,7 @@ async def relance_preuves_manquantes_3h():
             lib_low = str(libelle).lower()
 
             if cpt_p.startswith("104") or cpt_p.startswith("108") or premiere.get("est_professionnel") is False:
+                continue  # Popote & dépenses familiales (104/108) validées sur déclaration : jamais de relance preuve
                 if any(k in lib_low for k in ["santé", "sante", "médicament", "medicament", "ordonnance", "pharmacie", "malad"]):
                     detail_preuve = "photo du ticket de pharmacie, de l'ordonnance ou du reçu clinique (ou capture Wave/OM)"
                 else:
