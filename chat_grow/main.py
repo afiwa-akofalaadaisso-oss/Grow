@@ -6000,7 +6000,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
 
     # Cas 2 : Clic sur une action du menu sans entreprise enregistrée
     actions_operationnelles = [
-        "op_vente", "op_depense", "op_popote", "op_credit", "op_dette_fournisseur", "op_bilan_pdf",
+        "op_vente", "op_depense", "op_popote", "op_credit", "op_dette_fournisseur", "op_solde_direct", "op_journal_web", "op_bilan_pdf",
         "op_infographie", "op_fiscalite", "op_pret_express", "op_cloture_soir",
         "op_salaires", "op_calculateur_marge", "op_controle_caisse", "op_anti_arnaque",
         "op_scanner_recu", "op_recu_client", "op_relance", "op_archives_hd", "op_barometre", "op_stocks", "op_acomptes"
@@ -6292,22 +6292,43 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 f"Lien direct : {url_carnet}"
             )
 
+    # F.0) CONSULTATION DIRECTE DU SOLDE / TRÉSORERIE (8 LIGNES OFFICIELLES GROWTH)
+    if user_txt_lower in ["op_solde_direct", "consulter mon solde", "mon solde", "solde"]:
+        sp_sd = get_supabase()
+        ent_sd = get_or_create_entreprise(sp_sd, clean_p) if sp_sd else {}
+        ent_id_sd = ent_sd.get("id")
+        td = get_tresorerie_stats_detail(sp_sd, ent_id_sd) if (sp_sd and ent_id_sd) else {
+            "wave": 0, "orange": 0, "wave_business": 0, "orange_business": 0,
+            "especes": 0, "recettes": 0, "depenses": 0, "total_tresorerie": 0
+        }
+        return (
+            f"Situation trésorerie en direct ({datetime.now().strftime('%d/%m/%Y')}) :\n\n"
+            f"• Wave = {_fmt_fcfa(td['wave'])} FCFA\n"
+            f"• Orange Money (Max it) = {_fmt_fcfa(td['orange'])} FCFA\n"
+            f"• Wave Business = {_fmt_fcfa(td['wave_business'])} FCFA\n"
+            f"• Orange Business = {_fmt_fcfa(td['orange_business'])} FCFA\n"
+            f"• Espèces = {_fmt_fcfa(td['especes'])} FCFA\n"
+            f"• Recettes = {_fmt_fcfa(td['recettes'])} FCFA\n"
+            f"• Dépenses = {_fmt_fcfa(td['depenses'])} FCFA\n"
+            f"• Total Trésorerie = {_fmt_fcfa(td['total_tresorerie'])} FCFA\n\n"
+            "Données certifiées à la norme SYSCOHADA SMT."
+        )
+
     # F) LIEN DIRECT VERS LE JOURNAL WEB COMPTABLE SÉCURISÉ (CTA URL)
-    if user_txt_lower in ["op_journal_web", "journal web", "mon journal", "acceder journal", "accéder au journal", "portail"]:
+    if user_txt_lower in ["op_journal_web", "journal web", "mon journal", "mon journal web", "acceder journal", "accéder au journal", "portail"]:
         from chat_grow.whatsapp_features import send_whatsapp_cta_url
-        url_journal = f"{get_public_base_url()}/journal-pme?phone={clean_p}"
+        url_journal = f"{get_public_base_url()}/dashboard?phone={clean_p}"
         asyncio.create_task(send_whatsapp_cta_url(
             clean_p,
             "Consultez en direct votre journal d'écritures, vos pièces justificatives scellées et votre trésorerie :",
-            "📊 Mon Journal Web",
+            "Mon Journal Web",
             url_journal,
-            header_text="🌐 PORTAIL COMPTABLE PME",
-            footer_text="Scellé cryptographique SHA-256"
+            header_text="PORTAIL COMPTABLE PME",
+            footer_text="Growth • Scellé SHA-256"
         ))
         return (
-            "🌐 *Portail Comptable Sécurisé*\n\n"
-            f"Consultez votre journal en direct avec le lien ci-dessous :\n{url_journal}\n\n"
-            "Vous pouvez également cliquer sur le bouton interactif ci-dessus."
+            "Portail Comptable PME Growth\n\n"
+            f"Cliquez sur « Mon Journal Web » ci-dessus ou ouvrez directement ce lien :\n{url_journal}"
         )
 
     # G) ASSISTANCE RAPIDE & NAVIGATION INTERACTIVE DANS LES MENUS
@@ -12341,6 +12362,52 @@ async def check_and_send_abonnement_j7_reminders():
 
 
 @app.on_event("startup")
+async def check_and_send_dgid_reminders():
+    """
+    Rappel fiscal automatique DGID Sénégal envoyé UNIQUEMENT 5 jours avant les vraies échéances légales :
+    - Le 10 de chaque mois (J-5 avant le 15 : retenues BRS / VRS / salaires)
+    - Le 23 février (J-5 avant le 28 février : 1er acompte CGU)
+    - Le 25 avril (J-5 avant le 30 avril : dépôt Bilan / Liasse fiscale SYSCOHADA + 2e acompte CGU)
+    - Le 25 juin (J-5 avant le 30 juin : 3e acompte CGU)
+    """
+    now_dk = datetime.now(TZ_DAKAR)
+    d, m = now_dk.day, now_dk.month
+    alerte_txt = None
+    if (d, m) == (25, 4):
+        alerte_txt = (
+            "Rappel Échéance Fiscale DGID (J-5 — 30 avril) :\n\n"
+            "Il reste 5 jours avant la date limite légale du 30 avril pour le dépôt de votre Bilan / Liasse SYSCOHADA SMT "
+            "et le 2e acompte CGU.\n\n"
+            "Tapez « Bilan » pour transmettre immédiatement votre dossier au visa de votre cabinet comptable."
+        )
+    elif (d, m) in ((23, 2), (25, 6)):
+        echeance_lbl = "28 février (1er acompte CGU)" if m == 2 else "30 juin (3e acompte CGU)"
+        alerte_txt = (
+            f"Rappel Échéance CGU DGID (J-5 — {echeance_lbl}) :\n\n"
+            "Pensez à préparer le versement de votre acompte CGU (Contribution Globale Unique).\n"
+            "Consultez votre provision estimée dans votre Tableau de Bord HD ou demandez conseil à votre cabinet."
+        )
+    elif d == 10:
+        alerte_txt = (
+            "Rappel Échéance Mensuelle DGID (J-5 — 15 du mois) :\n\n"
+            "Si vous avez des retenues à la source (BRS / VRS / salaires déclarés), la date limite de déclaration est le 15 de ce mois."
+        )
+    if not alerte_txt:
+        return
+
+    sp = get_supabase()
+    if not sp:
+        return
+    try:
+        ents = sp.table("entreprises").select("telephone_whatsapp").execute().data or []
+        for e in ents:
+            ph = re.sub(r"\D", "", str(e.get("telephone_whatsapp") or ""))
+            if ph:
+                await deliver_whatsapp_response(ph, alerte_txt)
+    except Exception as e_dg:
+        print(f"Info rappel auto DGID : {e_dg}")
+
+
 async def start_scheduler():
     """Demarrage du planificateur de taches de fond rigoureusement cale sur le fuseau Africa/Dakar (GMT)."""
     # 1. Vérification minute par minute pour le Grand Bilan de Minuit (00h00 par défaut ou heure personnalisée)
@@ -12381,6 +12448,7 @@ async def start_scheduler():
     # 5. Point hebdomadaire et mensuel
     scheduler.add_job(weekly_closure_check, "cron", day_of_week="sun", hour="18", minute="00", timezone=TZ_DAKAR)
     scheduler.add_job(monthly_closure_check, "cron", day="28", hour="09", minute="00", timezone=TZ_DAKAR)
+    scheduler.add_job(check_and_send_dgid_reminders, "cron", hour="09", minute="15", timezone=TZ_DAKAR)
 
     scheduler.start()
     # Dépiler immédiatement toute écriture hors-ligne résiduelle

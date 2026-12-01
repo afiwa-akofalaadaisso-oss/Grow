@@ -155,24 +155,24 @@ def build_main_operations_list(body_override: str = None) -> tuple:
             "title": "PILOTAGE & SÉCURITÉ",
             "rows": [
                 {
-                    "id": "op_bilan_pdf",
-                    "title": "Bilan & Visa Cabinet",
-                    "description": "Demande transmise au cabinet comptable"
+                    "id": "op_solde_direct",
+                    "title": "Consulter mon Solde",
+                    "description": "Trésorerie en direct (Wave, OM, Espèces)"
+                },
+                {
+                    "id": "op_journal_web",
+                    "title": "Mon Journal Web",
+                    "description": "Écritures, pièces & export comptable"
                 },
                 {
                     "id": "op_infographie",
                     "title": "Tableau de Bord HD",
-                    "description": "Synthèse financière visuelle"
+                    "description": "Synthèse financière visuelle Growth"
                 },
                 {
-                    "id": "op_pret_express",
-                    "title": "Dossier Prêt Express",
-                    "description": "Capacité d'emprunt & banques"
-                },
-                {
-                    "id": "op_cloture_soir",
-                    "title": "Clôture de Caisse 20h",
-                    "description": "Arrêté de caisse & solde du jour"
+                    "id": "op_bilan_pdf",
+                    "title": "Bilan & Visa Cabinet",
+                    "description": "Demande transmise au cabinet comptable"
                 }
             ]
         },
@@ -182,7 +182,7 @@ def build_main_operations_list(body_override: str = None) -> tuple:
                 {
                     "id": "op_hub_tpe",
                     "title": "Tous les Outils PME ➔",
-                    "description": "Salaires, Marge, Anti-fraude, Scanner..."
+                    "description": "Paie, Clôture 20h, Prêt, Archives HD..."
                 }
             ]
         }
@@ -211,6 +211,11 @@ def build_all_pme_hub_list() -> tuple:
                     "description": "Livre de paie commis & apprentis"
                 },
                 {
+                    "id": "op_cloture_soir",
+                    "title": "Clôture de Caisse 20h",
+                    "description": "Arrêté de caisse & solde du jour"
+                },
+                {
                     "id": "op_calculateur_marge",
                     "title": "Calculateur de Marge",
                     "description": "Prix de vente & rentabilité nette"
@@ -224,36 +229,31 @@ def build_all_pme_hub_list() -> tuple:
                     "id": "op_anti_arnaque",
                     "title": "Anti-Arnaque Wave",
                     "description": "Détecter faux transferts & SMS"
-                },
-                {
-                    "id": "op_scanner_recu",
-                    "title": "Scanner Reçu Froissé",
-                    "description": "Photo ticket grossiste par IA Vision"
                 }
             ]
         },
         {
-            "title": "CROISSANCE & DGID",
+            "title": "FINANCES & ARCHIVES",
             "rows": [
-                {
-                    "id": "op_recu_client",
-                    "title": "Émettre Reçu Client",
-                    "description": "Facturette WhatsApp instantanée"
-                },
-                {
-                    "id": "op_relance",
-                    "title": "Relancer Débiteurs",
-                    "description": "Modèles de rappels diplomatiques"
-                },
                 {
                     "id": "op_archives_hd",
                     "title": "Archives Tableaux HD",
                     "description": "Carrousel de tous vos tableaux envoyés"
                 },
                 {
-                    "id": "op_fiscalite",
-                    "title": "Simulateur Impôt CGU",
-                    "description": "Barème DGID & provisions fiscales"
+                    "id": "op_pret_express",
+                    "title": "Capacité d'Emprunt",
+                    "description": "Diagnostic prudentiel BCEAO (ratio 33%)"
+                },
+                {
+                    "id": "op_recu_client",
+                    "title": "Émettre Reçu Client",
+                    "description": "Facturette WhatsApp instantanée"
+                },
+                {
+                    "id": "op_scanner_recu",
+                    "title": "Scanner Reçu Froissé",
+                    "description": "Photo ticket grossiste par IA Vision"
                 },
                 {
                     "id": "op_menu_principal",
