@@ -12591,13 +12591,18 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                 d_lines = "\n".join([f"  - {d.get('tiers_nom')} : {_fmt_fcfa(int(d.get('montant_restant_fcfa')))} FCFA" for d in dettes]) or "  - Aucune dette fournisseur en cours."
                 c_lines = "\n".join([f"  - {c.get('tiers_nom')} : {_fmt_fcfa(int(c.get('montant_restant_fcfa')))} FCFA" for c in creances]) or "  - Aucune creance client en attente."
 
+                u_c_low = (user_text or "").lower()
+                if any(k in u_c_low for k in ["client", "qui me doit", "créance", "creance"]) and not any(k in u_c_low for k in ["fournisseur", "je dois"]):
+                    if not creances:
+                        return "Aucun client ne vous doit d'argent actuellement."
+                    return f"Voici les clients qui vous doivent actuellement de l'argent :\n\n{c_lines}\n\nTotal à encaisser : *{_fmt_fcfa(tot_c)} FCFA*"
+                if any(k in u_c_low for k in ["fournisseur", "à qui je dois", "a qui je dois", "je dois"]) and not any(k in u_c_low for k in ["client", "me doit"]):
+                    if not dettes:
+                        return "Vous n'avez aucune dette fournisseur en cours actuellement."
+                    return f"Voici les fournisseurs qu'il vous reste à régler :\n\n{d_lines}\n\nTotal à régler : *{_fmt_fcfa(tot_d)} FCFA*"
                 return (
-                    "Etat de vos engagements financiers et creances :\n\n"
-                    f"1. Dettes Fournisseurs (Total : {_fmt_fcfa(tot_d)} FCFA) :\n"
-                    f"{d_lines}\n\n"
-                    f"2. Creances Clients a recouvrer (Total : {_fmt_fcfa(tot_c)} FCFA) :\n"
-                    f"{c_lines}\n\n"
-                    "Un rappel automatique est programme tous les 3 jours jusqu'au solde complet."
+                    f"*Clients qui vous doivent* ({_fmt_fcfa(tot_c)} FCFA) :\n{c_lines}\n\n"
+                    f"*Fournisseurs à régler* ({_fmt_fcfa(tot_d)} FCFA) :\n{d_lines}"
                 )
             except Exception as e:
                 print(f"Info consultation dettes : {e}")

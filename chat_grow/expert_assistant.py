@@ -392,34 +392,79 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
         except Exception as e:
             print(f"Erreur consultation ventes jour : {e}")
 
-    # 3. Consultation des Dettes & Créances
+    # 3. Consultation ciblée des Créances Clients (411) et/ou Dettes Fournisseurs (401)
     is_redaction = any(k in clean for k in ["rédige", "redige", "écris", "ecris", "message", "relance", "relancer"])
-    if not is_redaction and any(k in clean for k in ["mes dettes", "qui me doit", "mes creances", "mes créances", "argent dehors", "combien je dois", "liste des dettes"]):
+    q_clients_only = any(k in clean for k in [
+        "quel client me doit", "quels clients me doivent", "client me doit", "clients me doivent",
+        "qui me doit", "qui doit", "mes creances", "mes créances", "mes credits clients", "mes crédits clients",
+        "argent dehors", "clients qui me doivent", "impayés clients", "impayes clients"
+    ])
+    q_fourn_only = any(k in clean for k in [
+        "à qui je dois", "a qui je dois", "quel fournisseur", "quels fournisseurs",
+        "dettes fournisseurs", "dette fournisseur", "combien je dois", "je dois à qui", "je dois a qui"
+    ])
+    q_both = any(k in clean for k in ["mes dettes", "liste des dettes", "dettes et créances", "dettes et creances"])
+
+    if not is_redaction and (q_clients_only or q_fourn_only or q_both):
         try:
             dettes = sp.table("dettes_creances").select("*").eq("entreprise_id", entreprise_id).neq("statut", "SOLDE").execute().data or []
             creances_clients = [d for d in dettes if d.get("type") == "CREANCE_CLIENT"]
             dettes_fournisseurs = [d for d in dettes if d.get("type") == "DETTE_FOURNISSEUR"]
 
-            tot_creances = sum(int(d.get("montant_restant_fcfa") or 0) for d in creances_clients)
-            tot_dettes = sum(int(d.get("montant_restant_fcfa") or 0) for d in dettes_fournisseurs)
+            def _fmt_fiche_line(item: dict) -> str:
+                nom = item.get("tiers_nom") or "Tiers"
+                rest = int(round(float(item.get("montant_restant_fcfa") or 0)))
+                meta = parse_notes_carnet(item.get("notes"))
+                motif = (meta.get("motif") or "").strip()
+                d_deb = str(meta.get("date_debut") or item.get("created_at") or "")[:10]
+                d_fr = f"{d_deb[8:10]}/{d_deb[5:7]}/{d_deb[0:4]}" if len(d_deb) == 10 and d_deb[4] == "-" else ""
+                ech = str(item.get("date_echeance") or "")[:10]
+                ech_fr = f"{ech[8:10]}/{ech[5:7]}/{ech[0:4]}" if len(ech) == 10 and ech[4] == "-" else ""
+                details = []
+                if motif:
+                    details.append(motif)
+                if d_fr:
+                    details.append(f"depuis le {d_fr}")
+                if ech_fr:
+                    details.append(f"délai {ech_fr}")
+                det_s = f" ({' — '.join(details)})" if details else ""
+                return f"• *{nom}* : *{_fmt_fcfa(rest)} FCFA*{det_s}"
 
-            lignes = ["État de vos créances et dettes en cours :\n"]
-            if creances_clients:
-                lignes.append("Clients qui vous doivent de l'argent (Créances) :")
+            tot_creances = sum(int(round(float(d.get("montant_restant_fcfa") or 0))) for d in creances_clients)
+            tot_dettes = sum(int(round(float(d.get("montant_restant_fcfa") or 0))) for d in dettes_fournisseurs)
+
+            if q_clients_only and not q_fourn_only:
+                if not creances_clients:
+                    return "Aucun client ne vous doit d'argent actuellement."
+                lignes = ["Voici les clients qui vous doivent actuellement de l'argent :\n"]
                 for c in creances_clients:
-                    lignes.append(f"  • {c.get('tiers_nom')} : {_fmt_fcfa(int(c.get('montant_restant_fcfa') or 0))} FCFA")
-                lignes.append(f"Total à recouvrer : {_fmt_fcfa(tot_creances)} FCFA\n")
-            else:
-                lignes.append("Clients impayés : Aucun client ne vous doit de l'argent actuellement.\n")
+                    lignes.append(_fmt_fiche_line(c))
+                if len(creances_clients) > 1:
+                    lignes.append(f"\nTotal à encaisser : *{_fmt_fcfa(tot_creances)} FCFA*")
+                return "\n".join(lignes)
 
-            if dettes_fournisseurs:
-                lignes.append("Dettes à régler (Fournisseurs) :")
+            if q_fourn_only and not q_clients_only:
+                if not dettes_fournisseurs:
+                    return "Vous n'avez aucune dette fournisseur en cours actuellement."
+                lignes = ["Voici les fournisseurs qu'il vous reste à régler :\n"]
                 for d in dettes_fournisseurs:
-                    lignes.append(f"  • {d.get('tiers_nom')} : {_fmt_fcfa(int(d.get('montant_restant_fcfa') or 0))} FCFA")
-                lignes.append(f"Total dettes à payer : {_fmt_fcfa(tot_dettes)} FCFA")
-            else:
-                lignes.append("Dettes fournisseurs : Vous n'avez aucune dette fournisseur en cours.")
+                    lignes.append(_fmt_fiche_line(d))
+                if len(dettes_fournisseurs) > 1:
+                    lignes.append(f"\nTotal à régler : *{_fmt_fcfa(tot_dettes)} FCFA*")
+                return "\n".join(lignes)
 
+            lignes = []
+            if creances_clients:
+                lignes.append(f"*Clients qui vous doivent* ({_fmt_fcfa(tot_creances)} FCFA) :")
+                lignes.extend(_fmt_fiche_line(c) for c in creances_clients)
+            else:
+                lignes.append("*Clients qui vous doivent :* Aucun impayé en cours.")
+            lignes.append("")
+            if dettes_fournisseurs:
+                lignes.append(f"*Fournisseurs à régler* ({_fmt_fcfa(tot_dettes)} FCFA) :")
+                lignes.extend(_fmt_fiche_line(d) for d in dettes_fournisseurs)
+            else:
+                lignes.append("*Fournisseurs à régler :* Aucune dette en cours.")
             return "\n".join(lignes)
         except Exception as e:
             print(f"Erreur consultation dettes : {e}")
