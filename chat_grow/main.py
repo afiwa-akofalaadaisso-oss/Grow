@@ -7140,15 +7140,23 @@ Format JSON STRICT attendu :
 # Buffer anti-album MacroDroid : regroupe toutes les photos envoyées d'un coup (3s) avant analyse unique
 _MACRODROID_ALBUM_BUFFER: Dict[str, Dict[str, Any]] = {}
 
+MACRODROID_REF_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "reference_macrodroid")
+MACRODROID_REF_FILES = [
+    ("MODÈLE 1 (DECLENCHEUR)", "ref_1_declencheur.jpg"),
+    ("MODÈLE 2 (ACTION_PARAMETRES)", "ref_2_parametres.jpg"),
+    ("MODÈLE 3 (ACTION_CORPS_NOTIF)", "ref_3_corps_notif.jpg"),
+    ("MODÈLE 4 (ACTION_CORPS_JSON)", "ref_4_corps_json.jpg"),
+]
+
 
 async def valider_captures_macrodroid_lot(images_list: list) -> dict:
     """
-    Analyse en UN SEUL appel Vision IA toutes les captures d'écran MacroDroid envoyées (1 à 4 photos ensemble).
-    - Vérifie précisément les 3 écrans réels : DECLENCHEUR, ACTION_PARAMETRES, ACTION_CORPS
-    - Zéro hallucination : ne signale que les vraies erreurs visibles (ex: GET au lieu de POST, mauvaise URL,
-      champ {notification} absent, aucune appli Wave/OM sélectionnée).
-    - Accepte '{notification}' en Texte brut OU en JSON (car notre serveur /api/sms-gateway accepte les deux).
-    - Formule des consignes simples, fluides et directes sans jargon ni 'Bonjour' redondant.
+    Comparaison visuelle directe (Few-Shot Vision IA) entre les 4 MODÈLES DE RÉFÉRENCE OFFICIELS (Y-Patterns)
+    et les captures d'écran envoyées par le commerçant Android :
+      1. DECLENCHEUR        (ref_1_declencheur.jpg)  : Notification reçue -> Wave/Wave Business/Max it/OM, Tout, Insensible à la casse, Empêcher les déclencheurs successifs
+      2. ACTION_PARAMETRES  (ref_2_parametres.jpg)   : Requête HTTP -> Paramètres : POST, URL grow-2epo.onrender.com, Suivre les redirections
+      3. ACTION_CORPS_NOTIF (ref_3_corps_notif.jpg)  : Requête HTTP -> Corps du contenu : (non défini), Texte, {notification}
+      4. ACTION_CORPS_JSON  (ref_4_corps_json.jpg)   : Requête HTTP -> Corps du contenu : application/json, Texte, {"text":"{notification} {screen_content}", "screen_content":"{screen_content}"}
     """
     result_default = {
         "est_macrodroid": False,
@@ -7161,37 +7169,34 @@ async def valider_captures_macrodroid_lot(images_list: list) -> dict:
     if not images_list:
         return result_default
 
-    prompt = """Tu es le coach technique bienveillant de Growth au Sénégal.
-Le commerçant vient de t'envoyer une ou plusieurs captures d'écran de sa configuration MacroDroid sur Android.
-Examine TOUTES les images reçues ensemble avec précision.
+    prompt = """Tu es le coach technique vérificateur de Growth au Sénégal.
+Je viens de te montrer d'abord les **4 MODÈLES OFFICIELS DE RÉFÉRENCE (Y-PATTERNS)** qui représentent la configuration EXACTEMENT attendue dans MacroDroid :
+- MODÈLE 1 → code "DECLENCHEUR" : écran « Notification reçue » avec Applications (Wave, Wave Business et/ou Orange Money / Max it), « Tout » coché, « Insensible à la casse » coché, « Empêcher les déclencheurs successifs » coché.
+- MODÈLE 2 → code "ACTION_PARAMETRES" : onglet « Paramètres » avec Méthode de requête = « POST », URL contenant « grow-2epo.onrender.com », « Suivre les redirections » coché.
+- MODÈLE 3 → code "ACTION_CORPS_NOTIF" : onglet « Corps du contenu » avec Type de contenu « (non défini) » (ou texte), « Texte » coché et le champ contenant exactement « {notification} ».
+- MODÈLE 4 → code "ACTION_CORPS_JSON" : onglet « Corps du contenu » avec Type de contenu « application/json », « Texte » coché et le champ contenant « "text" », « {notification} » et « {screen_content} » (comme sur le Modèle 4).
 
-LES 3 ÉCRANS À VÉRIFIER (uniquement ceux présents dans les images) :
-1. "DECLENCHEUR" (écran « Notification reçue ») :
-   - VALIDE si au moins une application de paiement est sélectionnée ('Wave', 'Wave Business', 'Max it', 'Orange Money' ou 'Messages') ET 'Tout' est coché dans Contenu du texte.
-   - ERREUR RÉELLE uniquement si aucune appli de paiement n'est choisie ou si 'Tout' n'est pas sélectionné (ex: texte filtré à tort).
+Ensuite, tu as les **CAPTURES DU CLIENT** à vérifier.
 
-2. "ACTION_PARAMETRES" (onglet « Paramètres » de Requête HTTP) :
-   - VALIDE si la Méthode est 'POST', que l'URL contient bien 'grow-2epo.onrender.com' (ou 'grow' + 'onrender.com'), et que 'Suivre les redirections' est coché.
-   - ERREUR RÉELLE si la Méthode est 'GET' (ou autre que POST), si l'URL est vide ou erronée, ou si 'Suivre les redirections' est décoché.
-
-3. "ACTION_CORPS" (onglet « Corps du contenu » de Requête HTTP) :
-   - VALIDE si 'Texte' est sélectionné et que le champ contient '{notification}' (en texte brut OU dans un JSON — les DEUX fonctionnent parfaitement sur notre serveur !).
-   - NE SIGNALE PAS D'ERREUR sur 'Type de contenu' (text/plain ou application/json ou coupé hors écran : tout est accepté dès que '{notification}' est dans Texte !).
-   - ERREUR RÉELLE uniquement si 'Fichier' est choisi à la place de 'Texte', ou si le champ est vide / ne contient pas '{notification}'.
-
-RÈGLES STRICTES ANTI-FAUX POSITIFS :
-- N'INVENTE JAMAIS une erreur sur un champ qui est coupé ou non visible sur la photo.
-- Si les images ne sont PAS du tout MacroDroid (ex: photo de facture, selfie, objet), mets "est_macrodroid": false.
-- Si tu donnes une consigne de correction ("consigne_fluide"), parle de façon TRÈS SIMPLE, FLUIDE et DIRECTE (tutoiement ou vouvoiement naturel, 2 à 3 phrases courtes max, JAMAIS de "Bonjour !" ni de formule robotique). Dis exactement sur quel onglet cliquer et quoi modifier.
+TA MISSION :
+1. Compare CHAQUE capture du client aux 4 MODÈLES OFFICIELS ci-dessus.
+2. Identifie quel(s) écran(s) parmi ["DECLENCHEUR", "ACTION_PARAMETRES", "ACTION_CORPS_NOTIF", "ACTION_CORPS_JSON"] sont présents dans les captures du client.
+3. Pour CHAQUE écran envoyé par le client, vérifie s'il respecte le modèle correspondant :
+   - Si un écran correspond bien au modèle → ajoute son code dans "ecrans_valides".
+   - S'il y a une VRAIE différence ou erreur visible par rapport au modèle (ex: GET au lieu de POST, mauvaise URL, 'Suivre les redirections' décoché, 'Contient' au lieu de 'Tout', 'Insensible à la casse' ou 'Empêcher les déclencheurs successifs' décoché, aucune appli Wave/OM sélectionnée, 'Fichier' au lieu de 'Texte', '{notification}' ou '{screen_content}' manquant, ou Type de contenu pas sur 'application/json' alors qu'il y a du JSON) → ajoute son code dans "ecrans_en_erreur" et décris l'erreur simplement dans "erreurs".
+   - IMPORTANT : N'invente JAMAIS d'erreur sur un écran qui n'a PAS été envoyé par le client (mets-le simplement ni dans ecrans_valides ni dans ecrans_en_erreur : notre code gère les captures manquantes automatiquement !).
+   - IMPORTANT : Ne rejette PAS le Modèle 3 pour Type de contenu = "(non défini)" ! Sur le Modèle 3, "(non défini)" + "{notification}" est 100% NORMAL ET VALIDE !
+   - IMPORTANT : Sur le Modèle 4, les retours à la ligne visuels dus à la largeur de l'écran du téléphone (ex: "{screen_conten" puis "t}" à la ligne suivante) sont 100% NORMAUX et NE SONT PAS une erreur de syntaxe ! Dès que Type de contenu = "application/json", "Texte" est coché et que le corps contient "text", "{notification}" et "screen_content" / "{screen_content}", ACTION_CORPS_JSON est 100% VALIDE !
+4. Rédige "consigne_fluide" en 2 à 3 phrases TRÈS SIMPLES, CHALEUREUSES ET FLUIDES (comme un ami qui guide au téléphone, ZERO "Bonjour !", ZERO ton robotique) disant exactement sur quel onglet cliquer et quoi corriger. Si tout est parfait sur les captures envoyées, laisse "consigne_fluide": "".
 
 FORMAT JSON STRICT ATTENDU :
 {
   "est_macrodroid": true,
-  "ecrans_valides": ["DECLENCHEUR", "ACTION_PARAMETRES"],
-  "ecrans_en_erreur": ["ACTION_CORPS"],
-  "points_ok": ["Déclencheur Wave bien réglé", "Requête POST et lien Growth OK"],
-  "erreurs": ["Il manque {notification} dans le champ Texte de l'onglet Corps du contenu"],
-  "consigne_fluide": "Ouvre l'onglet « Corps du contenu », écris exactement {notification} dans le champ Texte, puis renvoie-moi juste cette capture !"
+  "ecrans_valides": ["DECLENCHEUR", "ACTION_PARAMETRES", "ACTION_CORPS_NOTIF", "ACTION_CORPS_JSON"],
+  "ecrans_en_erreur": [],
+  "points_ok": ["Déclencheur conforme au modèle 1", "..."],
+  "erreurs": [],
+  "consigne_fluide": ""
 }
 """
 
@@ -7208,9 +7213,18 @@ FORMAT JSON STRICT ATTENDU :
         from google.genai import types
         client = genai.Client(api_key=gem_key)
 
-        contents_list = []
-        for img_bytes, img_mime in images_list:
+        contents_list = ["=== DÉBUT DES 4 MODÈLES OFFICIELS DE RÉFÉRENCE (Y-PATTERNS) ==="]
+        for label_ref, fname_ref in MACRODROID_REF_FILES:
+            fpath = os.path.join(MACRODROID_REF_DIR, fname_ref)
+            if os.path.exists(fpath):
+                with open(fpath, "rb") as f_ref:
+                    contents_list.append(label_ref)
+                    contents_list.append(types.Part.from_bytes(data=f_ref.read(), mime_type="image/jpeg"))
+
+        contents_list.append("=== DÉBUT DES CAPTURES ENVOYÉES PAR LE CLIENT À VÉRIFIER ===")
+        for idx_c, (img_bytes, img_mime) in enumerate(images_list, 1):
             if img_bytes:
+                contents_list.append(f"CAPTURE CLIENT #{idx_c} :")
                 contents_list.append(types.Part.from_bytes(data=img_bytes, mime_type=img_mime or "image/jpeg"))
         contents_list.append(prompt)
 
@@ -8328,14 +8342,17 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             asyncio.create_task(send_whatsapp_video(clean_phone, tuto_macro_url, caption="🎬 Tutoriel : Configuration MacroDroid pour Wave"))
 
             return (
-                "🤖 *Automatisation 100% intelligente avec votre copilote IA Growth !*\n\n"
-                "Sur Android, vous pouvez automatiser 100% de la capture de vos encaissements et dépenses Wave & Orange Money sans lever le petit doigt **grâce à notre IA Growth**.\n\n"
-                "Pour cela, Growth a simplement besoin que vous installiez le petit relais gratuit **MacroDroid** sur votre téléphone afin de lui transmettre automatiquement les notifications de paiement.\n\n"
-                "🎬 *Voici la vidéo explicative en 2 minutes :*\n"
+                "*Automatisation 100% intelligente avec votre copilote IA Growth !*\n\n"
+                "Sur Android, vous pouvez automatiser 100% de la capture de vos encaissements et dépenses Wave & Max it (Orange Money) sans lever le petit doigt *grâce à notre IA Growth*.\n\n"
+                "Pour cela, installez simplement le petit relais gratuit *MacroDroid* sur votre téléphone afin de transmettre automatiquement vos notifications de paiement.\n\n"
+                "*Voici la vidéo explicative en 2 minutes :*\n"
                 f"{tuto_macro_url}\n\n"
-                "👉 *Une fois configuré sur votre téléphone :*\n"
-                "Envoyez-moi une **capture d'écran de votre déclencheur et de votre action** (Wave entrant et Wave sortant) pour que je valide que la liaison avec Growth fonctionne parfaitement !\n\n"
-                "*(Dès que c'est fait, envoyez votre capture ou répondez simplement « C'est bon » pour terminer votre configuration)*."
+                "*Une fois configuré, envoyez-moi vos 4 captures d'écran :*\n"
+                "1. Le *Déclencheur* (Notification reçue)\n"
+                "2. Les *Paramètres* (POST + lien Growth)\n"
+                "3. Le *Corps du contenu* (`{notification}`)\n"
+                "4. Le *Corps du contenu JSON* (`application/json` + `{screen_content}`)\n\n"
+                "*(Envoyez vos 4 captures d'un coup ou l'une après l'autre, ou répondez simplement « C'est bon » pour finir plus tard.)*"
             )
 
     # =========================================================================
@@ -8400,14 +8417,15 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                     update_onboarding_state(s_phone, "macrodroid_ecrans_valides", sorted(list(ecrans_ok_total)))
 
                     ECRANS_REQUIS = [
-                        ("DECLENCHEUR", "Déclencheur (Notifications Wave / OM)"),
-                        ("ACTION_PARAMETRES", "Paramètres HTTP (POST + lien Growth)"),
-                        ("ACTION_CORPS", "Corps du contenu ({notification})")
+                        ("DECLENCHEUR", "1. Déclencheur (Notification reçue)"),
+                        ("ACTION_PARAMETRES", "2. Paramètres HTTP (POST + lien Growth)"),
+                        ("ACTION_CORPS_NOTIF", "3. Corps du contenu ({notification})"),
+                        ("ACTION_CORPS_JSON", "4. Corps du contenu JSON (application/json + {screen_content})")
                     ]
                     manquants = [(code, lbl) for code, lbl in ECRANS_REQUIS if code not in ecrans_ok_total]
                     erreurs = diag.get("erreurs") or []
 
-                    # Cas A : Il y a au moins une vraie erreur détectée -> message fluide, simple et direct
+                    # Cas A : Il y a au moins une vraie erreur détectée par rapport aux 4 modèles -> message fluide et direct
                     if erreurs:
                         lignes_statut = []
                         for code, lbl in ECRANS_REQUIS:
@@ -8417,48 +8435,50 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                                 lignes_statut.append(f"• {lbl} : *à corriger*")
                             else:
                                 lignes_statut.append(f"• {lbl} : *en attente*")
-                        err_txt = "\n".join([f"• {e}" for e in erreurs[:3]])
+                        err_txt = "\n".join([f"• {e}" for e in erreurs[:4]])
                         consigne = diag.get("consigne_fluide") or "Corrige ce réglage sur MacroDroid puis renvoie-moi juste la capture concernée !"
 
                         msg_err = (
-                            "*On y est presque !* Voici le point sur ton MacroDroid :\n\n"
+                            "*On y est presque !* Voici le point sur tes 4 captures MacroDroid :\n\n"
                             + "\n".join(lignes_statut)
-                            + f"\n\n*Petit ajustement à faire :*\n{err_txt}\n\n"
+                            + f"\n\n*Ce qu'il faut ajuster :*\n{err_txt}\n\n"
                             + f"{consigne}\n\n"
                             + "*(Ou réponds simplement « C'est bon » si tu préfères finir plus tard.)*"
                         )
                         await send_whatsapp_message(p_key, msg_err, with_buttons=False)
                         return
 
-                    # Cas B : Aucune erreur, mais il manque encore 1 ou 2 écrans sur les 3
+                    # Cas B : Aucune erreur, mais il manque encore 1 ou plusieurs captures parmi les 4 requises
                     if manquants:
                         lignes_statut = []
                         for code, lbl in ECRANS_REQUIS:
                             if code in ecrans_ok_total:
                                 lignes_statut.append(f"• {lbl} : *OK*")
                             else:
-                                lignes_statut.append(f"• {lbl} : *à envoyer*")
-                        manq_noms = " et ".join([lbl for _, lbl in manquants])
+                                lignes_statut.append(f"• {lbl} : *manquante*")
+                        manq_noms = "\n".join([f"• *{lbl}*" for _, lbl in manquants])
                         msg_partiel = (
                             "*C'est tout bon pour ce que tu viens d'envoyer !*\n\n"
                             + "\n".join(lignes_statut)
-                            + f"\n\nEnvoie-moi juste la capture de : *{manq_noms}* pour que je valide tout.\n"
+                            + f"\n\nIl me manque juste :\n{manq_noms}\n\n"
+                            + "Envoie-moi la/les capture(s) manquante(s) pour que je valide tout !\n"
                             + "*(Ou réponds « C'est bon » si tu veux passer directement à la suite.)*"
                         )
                         await send_whatsapp_message(p_key, msg_partiel, with_buttons=False)
                         return
 
-                    # Cas C : Les 3 écrans sont TOUS validés et 0 erreur -> Clôture UNIQUE et propre !
+                    # Cas C : Les 4 écrans (Y-patterns) sont TOUS validés et 0 erreur -> Clôture UNIQUE et propre !
                     nom_ent = ob_now.get("nom_entreprise") or "votre entreprise"
                     update_onboarding_state(s_phone, "macrodroid_valide", True)
                     activer_essai_gratuit_7_jours(s_phone, nom_ent)
 
                     msg_final = (
-                        "*Parfait ! Toute ta configuration MacroDroid est validée !*\n"
-                        "• Déclencheur (Notifications) : *OK*\n"
+                        "*Parfait ! Tes 4 captures MacroDroid sont 100% conformes et validées !*\n"
+                        "• Déclencheur (Notification reçue) : *OK*\n"
                         "• Paramètres HTTP (POST + lien Growth) : *OK*\n"
-                        "• Corps du contenu (`{notification}`) : *OK*\n\n"
-                        "Pense juste à bien cliquer sur *Enregistrer* et vérifier que la macro est activée (*ON*).\n\n"
+                        "• Corps du contenu (`{notification}`) : *OK*\n"
+                        "• Corps du contenu JSON (`application/json` + `{screen_content}`) : *OK*\n\n"
+                        "Pense bien à enregistrer ta macro et vérifier que l'interrupteur est activé (*ON*).\n\n"
                         + generer_message_felicitations_et_regles(nom_ent=nom_ent, smartphone="ANDROID", base_url=b_url)
                     )
                     await envoyer_cloture_onboarding_avec_menu(p_key, msg_final)
