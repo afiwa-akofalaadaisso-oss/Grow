@@ -3178,6 +3178,7 @@
                     const safeSource = escapeQuotes(ec.source || '');
                     const safeOrigine = escapeQuotes(ec.origine_preuve || '');
                     const safeLigneReleve = escapeQuotes(ec.ligne_releve || '');
+                    const safeRefOp = escapeQuotes(ec.ref_operateur || '');
 
                     const rawDate = ec.date || '';
                     const dateParts = rawDate.split('/');
@@ -3217,7 +3218,7 @@
                             <td class="col-piece text-center">
                                 <div class="flex items-center justify-center">
                                     <button type="button" class="btn-table-piece" title="Voir la pièce justificative"
-                                        onclick="ouvrirPieceComptableModal('${safeRef}', '${escapeQuotes(ec.libelle)}', '${montantAffiche}', '${escapeQuotes(dateAvecHeure)}', '${escapeQuotes(rawCpt)}', '${escapeQuotes(safeTiers)}', '${safeImg}', '${safeSource}', '${safeOrigine}', '${safeLigneReleve}')">
+                                        onclick="ouvrirPieceComptableModal('${safeRef}', '${escapeQuotes(ec.libelle)}', '${montantAffiche}', '${escapeQuotes(dateAvecHeure)}', '${escapeQuotes(rawCpt)}', '${escapeQuotes(safeTiers)}', '${safeImg}', '${safeSource}', '${safeOrigine}', '${safeLigneReleve}', '${safeRefOp}')">
                                         <i class="fa-solid fa-file-invoice text-slate-800"></i>
                                     </button>
                                 </div>
@@ -3246,7 +3247,7 @@
                             <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
                                 <span class="text-slate-500 font-medium truncate max-w-[160px]">${safeTiers}</span>
                                 <button type="button" class="btn-card-receipt"
-                                    onclick="ouvrirPieceComptableModal('${safeRef}', '${escapeQuotes(ec.libelle)}', '${montantAffiche}', '${escapeQuotes(dateAvecHeure)}', '${escapeQuotes(rawCpt)}', '${escapeQuotes(safeTiers)}', '${safeImg}', '${safeSource}', '${safeOrigine}', '${safeLigneReleve}')">
+                                    onclick="ouvrirPieceComptableModal('${safeRef}', '${escapeQuotes(ec.libelle)}', '${montantAffiche}', '${escapeQuotes(dateAvecHeure)}', '${escapeQuotes(rawCpt)}', '${escapeQuotes(safeTiers)}', '${safeImg}', '${safeSource}', '${safeOrigine}', '${safeLigneReleve}', '${safeRefOp}')">
                                     <i class="fa-solid fa-file-invoice text-[#222222]"></i>
                                     <span>Voir le Reçu</span>
                                 </button>
@@ -3358,7 +3359,7 @@
         }
 
         // Modale Pièce Comptable (Photo, PDF, Relevé Bilan de départ + Ligne source, Flux automatique, Vente espèces)
-        function ouvrirPieceComptableModal(ref, libelle, montant, date, compte, tiers, imgUrl, source, originePreuve, ligneReleve) {
+        function ouvrirPieceComptableModal(ref, libelle, montant, date, compte, tiers, imgUrl, source, originePreuve, ligneReleve, refOperateur) {
             const pme = (typeof PME_DATABASE !== 'undefined' && PME_DATABASE[currentPmeKey]) ? PME_DATABASE[currentPmeKey] : (typeof PME_DATABASE !== 'undefined' ? PME_DATABASE['diop'] : null);
 
             const photoBox = document.getElementById('pcPhotoContainer');
@@ -3553,10 +3554,9 @@
                     // Aucune référence de transaction opérateur pour un paiement en espèces
                     ticketRefRow.style.display = 'none';
                 } else {
-                    // Extraire une vraie référence opérateur si présente dans le libellé (ex: Réf: WV-... / T...)
-                    const mOpRef = (libelle || '').match(/(?:r[ée]f\.?\s*:?\s*)([A-Za-z0-9_-]{4,28})/i);
-                    if (mOpRef && mOpRef[1]) {
-                        ticketRef.textContent = mOpRef[1];
+                    const realRef = (refOperateur || '').trim();
+                    if (realRef) {
+                        ticketRef.textContent = realRef;
                         ticketRefRow.style.display = 'flex';
                     } else {
                         ticketRefRow.style.display = 'none';

@@ -112,6 +112,46 @@ def _fmt_fcfa(v) -> str:
         return str(v)
 
 
+def extraire_vraie_ref_operateur(ref_candidate: str = "", libelle: str = "") -> str:
+    """
+    Retourne UNIQUEMENT une vraie référence de transaction opérateur (Wave, Wave Business,
+    Orange Money / Max it, Banque) — jamais nos identifiants internes synthétiques
+    (REL-, SWP-, HIST-, INIT-, TX-SN-, WA-, SCELLÉ-, AUTO-, TEST-, MOCK-).
+    """
+    FAUX_PREFIXES = ("REL-", "SWP-", "HIST-", "INIT-", "TX-SN-", "WA-", "SCELLE-", "SCELLÉ-", "AUTO-", "MOCK-", "TEST-", "PC-", "TX_")
+
+    def _est_valide(val: str) -> bool:
+        if not val:
+            return False
+        v = str(val).strip().strip("()[].,;:")
+        if len(v) < 5 or len(v) > 36:
+            return False
+        vu = v.upper()
+        if any(vu.startswith(p) for p in FAUX_PREFIXES):
+            return False
+        # Rejeter les faux WV-1000 / OM-5000 (juste préfixe + montant)
+        if re.match(r"^(?:WV|OM|WAVE|FREE)-\d+(?:\.\d+)?$", vu):
+            return False
+        # Doit contenir au moins un chiffre (une vraie référence de transaction contient toujours des chiffres)
+        if not any(ch.isdigit() for ch in v):
+            return False
+        return True
+
+    if _est_valide(ref_candidate):
+        return str(ref_candidate).strip()
+
+    if libelle:
+        m = re.search(r"(?:r[ée]f\.?\s*:?\s*)([A-Za-z0-9_.\-]{5,36})", str(libelle), re.IGNORECASE)
+        if m and _est_valide(m.group(1)):
+            return m.group(1).strip()
+        # Formats officiels opérateurs Sénégal dans un texte brut : Wave (T_...), OM (CI/MP/PP...)
+        m2 = re.search(r"\b(T_[A-Za-z0-9]{6,}|(?:CI|MP|PP|CO)\d{6,}[A-Za-z0-9.\-]*)\b", str(libelle))
+        if m2 and _est_valide(m2.group(1)):
+            return m2.group(1).strip()
+
+    return ""
+
+
 # Fuseau horaire officiel du Sénégal (Dakar / GMT)
 TZ_DAKAR = zoneinfo.ZoneInfo("Africa/Dakar")
 
@@ -1935,11 +1975,12 @@ async def process_payment_notification(payload: dict, query_params: dict = None,
         # Imputation du bon compte de trésorerie SYSCOHADA (5214 pour Orange Money, 5213 pour Wave)
         source_paiement_label = "ORANGE_MONEY" if is_om else "WAVE"
 
-        ref_aff = tx_id if tx_id else f"{prefix}-{amount}"
+        vraie_ref_ppn = extraire_vraie_ref_operateur(tx_id, description)
+        ref_suffix = f" - Réf: {vraie_ref_ppn}" if vraie_ref_ppn else ""
         if not libelle_final or "Encaissement Wave" in libelle_final or "Encaissement Orange" in libelle_final:
-            libelle_final = f"Encaissement {op_label} - {_fmt_fcfa(amount)} FCFA ({tiers_nom} - Réf: {ref_aff})"
+            libelle_final = f"Encaissement {op_label} - {_fmt_fcfa(amount)} FCFA ({tiers_nom}{ref_suffix})"
         elif f"{_fmt_fcfa(amount)}" not in libelle_final:
-            libelle_final = f"{libelle_final} ({_fmt_fcfa(amount)} FCFA - Réf: {ref_aff})"
+            libelle_final = f"{libelle_final} ({_fmt_fcfa(amount)} FCFA{ref_suffix})"
 
         tx_row = {
             "entreprise_id": ent_id,
@@ -3216,6 +3257,7 @@ async def api_comptable_pmes(request: Request):
                 "preuve_type": preuve_type_c,
                 "ligne_releve": ligne_rel_c,
                 "origine_preuve": orig_c,
+                "ref_operateur": "" if src_c in ["ESPECES", "CASH", "CAISSE"] else extraire_vraie_ref_operateur(tx.get("reference_externe") or "", tx.get("libelle") or ""),
                 "hash_preuve": preuve_hash_c,
                 "statut": "validee" if is_val_c else "attente",
                 "statutLabel": "✓ Validée" if is_val_c else "⏳ En attente"
@@ -3957,6 +3999,7 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
             "justificatif_url": preuve_url,
             "preuve_type": preuve_type,
             "ligne_releve": ligne_releve,
+            "ref_operateur": "" if src_code in ["ESPECES", "CASH", "CAISSE"] else extraire_vraie_ref_operateur(tx.get("reference_externe") or "", clean_lib),
             "origine_preuve": origine_preuve,
             "hash_preuve": preuve_hash
         })
@@ -8349,6 +8392,9 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                         lib = t_item.get("libelle") or "Paiement exploitation"
                         ref_tx = t_item.get("reference") or f"REL-{uuid.uuid4().hex[:8]}"
 
+                    vraie_ref_p4 = extraire_vraie_ref_operateur(t_item.get("reference") or "", t_item.get("ligne_source") or "")
+                    if vraie_ref_p4 and vraie_ref_p4 not in lib:
+                        lib = f"{lib} (Réf: {vraie_ref_p4})"
                     tx_payload = {
                         "id": db_id,
                         "entreprise_id": ent_id,

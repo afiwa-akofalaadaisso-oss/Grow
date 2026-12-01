@@ -5968,6 +5968,7 @@
                 const safeOrigine = (ec.origine_preuve || '').replace(/'/g, "\\'");
                 const safeLigne = (ec.ligne_releve || '').replace(/'/g, "\\'");
                 const safeHash = (ec.hash_preuve || '').replace(/'/g, "\\'");
+                const safeRefOp = (ec.ref_operateur || '').replace(/'/g, "\\'");
                 const safeTiers = ec.tiers || pme.nom || 'Fournisseur / Client';
                 const rawCpt = ec.compte || '601100 - Achats de marchandises';
                 const cptCode = rawCpt.replace(/[^0-9]/g, '').slice(0, 6) || '601100';
@@ -6038,7 +6039,7 @@
                         <td style="text-align: right; font-weight: 700; color: #0e7647;">${credAff}</td>
                         <td>
                             <div class="proof-cell" style="justify-content: center; gap: 6px;">
-                                <button type="button" class="btn-piece-comptable" onclick="ouvrirPieceComptableModal('${safeRef}', '${(ec.libelle || '').replace(/'/g, "\\'")}', '${mntAff}', '${dateAvecH}', '${rawCpt.replace(/'/g, "\\'")}', '${safeTiers.replace(/'/g, "\\'")}', '${safeImg}', '${ec.statutLabel}', '${safeSource}', '${safeOrigine}', '${safeLigne}', '${safeHash}')">
+                                <button type="button" class="btn-piece-comptable" onclick="ouvrirPieceComptableModal('${safeRef}', '${(ec.libelle || '').replace(/'/g, "\\'")}', '${mntAff}', '${dateAvecH}', '${rawCpt.replace(/'/g, "\\'")}', '${safeTiers.replace(/'/g, "\\'")}', '${safeImg}', '${ec.statutLabel}', '${safeSource}', '${safeOrigine}', '${safeLigne}', '${safeHash}', '${safeRefOp}')">
                                     <i class="fa-solid fa-file-invoice" style="color: #168078;"></i> Pièce Comptable
                                 </button>
                                 <span class="badge-archive-10ans" title="Conservation garantie 10 ans selon l'Art. 24 SYSCOHADA"><i class="fa-solid fa-shield-check"></i> 10 ans</span>
@@ -6055,7 +6056,7 @@
         // =========================================================================
         // GESTION DE LA PIÈCE COMPTABLE PROBANTE (ARCHIVAGE LÉGAL 10 ANS SYSCOHADA)
         // =========================================================================
-        function ouvrirPieceComptableModal(ref, libelle, montant, date, compte, tiers, preuveUrl, statut, source, originePreuve, ligneReleve, hashPreuve) {
+        function ouvrirPieceComptableModal(ref, libelle, montant, date, compte, tiers, preuveUrl, statut, source, originePreuve, ligneReleve, hashPreuve, refOperateur) {
             const m = document.getElementById('pieceComptableModal');
             if (!m) return;
             document.getElementById('pcModalRef').textContent = `PIÈCE COMPTABLE N° ${ref || 'PC-2026-001'}`;
@@ -6101,9 +6102,9 @@
                     refTxRow.style.display = 'none';
                     refTxEl.textContent = '';
                 } else {
-                    const mOp = (libelle || '').match(/(?:r[ée]f\.?\s*:?\s*)([A-Za-z0-9_-]{4,28})/i);
-                    if (mOp && mOp[1]) {
-                        refTxEl.textContent = mOp[1];
+                    const realRef = (refOperateur || '').trim();
+                    if (realRef) {
+                        refTxEl.textContent = realRef;
                         refTxRow.style.display = 'flex';
                     } else {
                         refTxRow.style.display = 'none';
