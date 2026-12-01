@@ -6524,7 +6524,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             op_saved["source_mentionnee"] = True
             cpt_s = str(op_saved.get("compte_syscohada") or "")
             flux_s = str(op_saved.get("type_flux") or "SORTIE").upper()
-            op_saved["besoin_justificatif"] = (op_saved.get("sous_categorie_104") in ["SANTE_MEDICAMENTS", "POPOTE_SUPERMARCHE"]) if cpt_s in ["104", "108"] else (src_choisie == "ESPECES" and flux_s != "ENTREE" and not cpt_s.startswith("7") and cpt_s not in ["585", "654"])
+            op_saved["besoin_justificatif"] = False if cpt_s in ["104", "108"] else (src_choisie == "ESPECES" and flux_s != "ENTREE" and not cpt_s.startswith("7") and cpt_s not in ["585", "654"])
             return finaliser_operation_locale(sender_phone, orig_txt, op_saved, orig_lang)
 
         if any(k in user_txt_lower for k in ["annuler", "annule", "laisse tomber", "laisser tomber"]):
@@ -8330,6 +8330,34 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     f"• Scellé Probatoire : SHA-256 ({sha_sms[:10]}...)\n\n"
                     f"Statut : Écriture scellée avec succès dans votre journal financier."
                 )
+
+            # 1.ter) PRIORITÉ ABSOLUE : Création directe de Dette Fournisseur (401) ou Créance Client (411)
+            # Avant parse_operation_financiere_locale afin que "Je dois 20k à mon fournisseur..." ou "20k fournisseur Mabaye"
+            # aille directement au Carnet (401/411) + Journal (constatation à crédit) sans jamais demander un mode de paiement !
+            try:
+                sp_dp = get_supabase()
+                ent_dp = get_or_create_entreprise(sp_dp, clean_p) if sp_dp else {}
+                ent_id_dp = ent_dp.get("id") if isinstance(ent_dp, dict) else None
+                ans_dette_prio = gerer_dette_creance_locale(user_text, ent_id_dp, sp_dp) if (sp_dp and ent_id_dp) else None
+                if ans_dette_prio:
+                    invalidate_dashboard_cache(entreprise_id=ent_id_dp)
+                    try:
+                        from chat_grow.whatsapp_features import send_whatsapp_cta_url
+                        tab_dp = "fournisseurs" if "401" in ans_dette_prio else "clients"
+                        url_dp = f"{get_public_base_url()}/carnet-dettes?phone={clean_p}&tab={tab_dp}"
+                        asyncio.create_task(send_whatsapp_cta_url(
+                            clean_p,
+                            "Consultez ou complétez cette fiche (échéance, versements) dans votre Carnet interactif :",
+                            "Ouvrir le Carnet",
+                            url_dp,
+                            header_text="CARNET DETTES FOURNISSEURS" if tab_dp == "fournisseurs" else "CARNET CRÉDITS CLIENTS",
+                            footer_text="Growth • Carnet & Journal 401/411"
+                        ))
+                    except Exception as e_ctadp:
+                        print(f"Info envoi CTA carnet dettes prio : {e_ctadp}")
+                    return ans_dette_prio
+            except Exception as e_dp:
+                print(f"Info priorité dette/créance locale : {e_dp}")
 
             # 2) Détection Opération Financière Courante Locale (Ventes, Carburant, Loyer, Stock, etc.)
             op_loc = parse_operation_financiere_locale(user_text)
@@ -11950,7 +11978,9 @@ REGLES D'EXIGENCE DE PREUVES ET JUSTIFICATIFS :
 - Pour les transferts Wave et Orange Money : la preuve numerique est intrinseque via l'operateur, pas de recu papier requis.
 - REGLE SUR LES VENTES EN ESPECES (ENTREE 701) : Les ventes en espèces sont VALIDÉES DIRECTEMENT sur déclaration du commerçant (aucune photo obligatoire). Si la vente en espèces est >= 200.000 FCFA, tu peux simplement ajouter une mention facultative proposant d'envoyer un bon/reçu si disponible.
 - REGLE STRICTE SUR TOUTES LES DEPENSES ET ACHATS EN CASH (ESPECES) :
-  CHAQUE depense ou achat fait en cash (stock de marchandises, carburant, transport, fournitures, loyer, electricite Senelec, eau Sen'Eau, repas, reparation ou tout autre achat) DOIT OBLIGATOIREMENT avoir une piece justificative : photo du recu, de la facture, du ticket de caisse, ou photo probante du stock/marchandise achetee avant d'etre acceptee et validee.
+  CHAQUE depense professionnelle faite en cash (stock de marchandises, carburant, transport, fournitures, loyer, electricite Senelec, facture eau Sen'Eau, reparation pro) doit avoir une piece justificative (photo du recu, facture, ticket ou stock achete).
+  EXCEPTION ABSOLUE COMPTE 104 (POPOTE & DEPENSES FAMILIALES / PERSONNELLES) : Tout ce qui est popote, repas familial, bouteilles d'eau maison, depense familiale ou personnelle (Compte 104) est VALIDE DIRECTEMENT SUR SIMPLE DECLARATION (besoin_justificatif = false). INTERDICTION STRICTE de demander ou d'exiger un justificatif ou un recu pour une popote ou depense familiale !
+  EXCEPTION DETTES FOURNISSEURS (401) & CREANCES CLIENTS (411) : Une dette fournisseur ("je dois X a Y") ou une creance client ("X me doit Y") N'EST PAS encore payee — ne demande JAMAIS de mode de paiement, enregistre-la directement dans le Carnet 401/411.
   Si le commercant declare une depense en cash par texte sans photo : pre-enregistre l'operation en attente, et dans ta "reponse_whatsapp", rappelle-lui fermement :
   "Votre depense de [montant] FCFA a ete pre-enregistree en attente de justificatif.
   Rappel obligatoire : Pour que cette depense soit acceptee et enregistree dans vos donnees financieres officielles, vous devez obligatoirement envoyer sa piece justificative (photo du recu, facture, ticket ou photo du stock achete).

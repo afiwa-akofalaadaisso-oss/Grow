@@ -522,6 +522,14 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
     clean = normaliser_texte(user_text)
     lower = clean.lower()
 
+    # 0. GARDE-FOU STRICT DETTES & CRÉANCES (401 / 411) :
+    # Ne JAMAIS intercepter une déclaration de dette fournisseur ou créance client comme une dépense déjà payée !
+    if (
+        re.search(r"\bje\s+dois\b|\bme\s+doit\b|\bdette\b|\bcr[ée]ance\b|\b[àa]\s+cr[ée]dit\b|\bsans\s+payer\b|\bpas\s+encore\s+pay[ée]\b", lower)
+        or (re.search(r"\bfournisseur\b", lower) and not re.search(r"\b(?:pay[ée]|r[ée]gl[ée]|achet[ée]|achat|wave|orange|esp[èe]ces|cash|liquide|virement)\b", lower))
+    ):
+        return None
+
     montant = parse_montant_fcfa(clean)
     if montant <= 0:
         return None
@@ -567,19 +575,17 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
         if is_sante_104:
             sous_cat_104 = "SANTE_MEDICAMENTS"
             lib_base_104 = "Prélèvement perso — Santé / Médicaments"
-            besoin_justif_104 = True
         elif is_superm_104:
             sous_cat_104 = "POPOTE_SUPERMARCHE"
             lib_base_104 = "Prélèvement perso — Courses Supermarché"
-            besoin_justif_104 = True
         elif is_popote_104:
             sous_cat_104 = "POPOTE_MAISON"
             lib_base_104 = "Prélèvement perso — Popote / Maison"
-            besoin_justif_104 = False
         else:
             sous_cat_104 = "SORTIE_FAMILLE_PERSO"
             lib_base_104 = "Prélèvement perso — Sortie en famille / Privé"
-            besoin_justif_104 = False
+        # RÈGLE TERRAIN : toute popote et dépense familiale/personnelle (104) passe sur déclaration (reçu facultatif)
+        besoin_justif_104 = False
         return {
             "is_transaction": True,
             "type_flux": "SORTIE",
@@ -709,8 +715,12 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
             "besoin_justificatif": source == "ESPECES"
         }
 
-    # 5. Électricité & Eau (Senelec, Sen'Eau, Woyofal)
-    if any(k in lower for k in ["senelec", "woyofal", "électricité", "electricite", "eau", "sen'eau", "sde", "kuraŋ"]):
+    # 5. Électricité & Eau (Senelec, Sen'Eau, Woyofal — exclure strictement eau minérale / bouteilles d'eau à boire)
+    is_eau_boire = any(k in lower for k in ["eau min", "eau à boire", "eau a boire", "bouteille", "pack d'eau", "pack eau", "bonbonne"])
+    if (not is_eau_boire) and (
+        any(k in lower for k in ["senelec", "woyofal", "électricité", "electricite", "sen'eau", "seneau", "facture eau", "facture d'eau", "kuraŋ"])
+        or re.search(r"\bsde\b", lower)
+    ):
         return {
             "is_transaction": True,
             "type_flux": "SORTIE",

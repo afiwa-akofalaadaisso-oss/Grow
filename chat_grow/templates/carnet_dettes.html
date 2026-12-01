@@ -565,7 +565,7 @@
             </div>
 
             <h1 class="hero-title" id="heroTitle">Carnet de Crédits Clients (411)</h1>
-            <p class="hero-sub" id="heroSub">Suivez chaque client débiteur, ses acomptes, le reste dû, l'échéance et la clôture automatique au Journal.</p>
+            <p class="hero-sub" id="heroSub">Suivez chaque client débiteur, ses acomptes, le reste dû, l'échéance et l'inscription au Journal dès la création et à la clôture.</p>
 
             <div class="tab-switcher">
                 <button type="button" class="tab-btn active" id="tabBtnClients" onclick="switchCarnetTab('clients')">
@@ -779,8 +779,8 @@
                 ? 'Carnet de Dettes Fournisseurs (401)'
                 : 'Carnet de Crédits Clients (411)';
             document.getElementById('heroSub').textContent = isF
-                ? "Suivez vos fournisseurs créanciers, vos versements, le reste à régler, l'échéance et l'inscription au Journal à la clôture."
-                : "Suivez chaque client débiteur, ses acomptes, le reste dû, l'échéance et la clôture automatique au Journal.";
+                ? "Suivez vos fournisseurs créanciers, vos versements, le reste à régler, l'échéance et l'inscription au Journal dès la création et à la clôture."
+                : "Suivez chaque client débiteur, ses acomptes, le reste dû, l'échéance et l'inscription au Journal dès la création et à la clôture.";
             document.getElementById('btnNewLabel').textContent = isF ? 'Nouvelle Dette Fournisseur' : 'Nouveau Crédit Client';
             document.getElementById('kpiPayeLbl').textContent = isF ? 'Déjà remboursé' : 'Déjà encaissé';
             renderCards();

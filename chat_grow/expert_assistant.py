@@ -848,11 +848,24 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp) -> Option
 
     # 2. Création de Dette Fournisseur (Je dois de l'argent à un fournisseur / tiers)
     # Ex: 'Je dois 50 000 à Ets Diop pour 2 sacs de riz'
-    m_dette = re.search(r'je\s+dois\D*?(\d[\d\s\.,kK]{1,12})\D*?(?:à|a|chez)\s+([A-Za-zÀ-ÿ\s\-\'’]{2,35}?)(?:\s+pour\b|\s+avant\b|\s+d[ée]lai\b|$)', user_text, re.IGNORECASE)
+    # Ex: 'Je dois 20k à mon fournisseur d'eau minéral'
+    # Ex: '20k fournisseur mabaye' ou 'fournisseur mabaye 20 000'
+    mont_d = 0
+    tiers_f = ""
+    m_dette = re.search(r'je\s+dois\D*?(\d[\d\s\.,kK]{0,12})\D*?(?:à|a|chez)\s+([A-Za-zÀ-ÿ\s\-\'’]{2,45}?)(?:\s+pour\b|\s+avant\b|\s+d[ée]lai\b|$)', user_text, re.IGNORECASE)
     if m_dette:
         mont_d = parse_montant_fcfa(m_dette.group(1)) or montant
         tiers_f = _nettoyer_nom_tiers(m_dette.group(2))
-        if mont_d > 0:
+    elif montant > 0 and not re.search(r'\b(?:pay[ée]|r[ée]gl[ée]|vers[ée]|achet[ée]|achat|wave|orange|esp[èe]ces|cash|liquide|virement)\b', clean):
+        m_f1 = re.search(r'\bfournisseur\s+(?:de\s+|d[\'’])?([A-Za-zÀ-ÿ\s\-\'’]{2,35}?)(?:\s+\d|\s+pour\b|\s+avant\b|$)', user_text, re.IGNORECASE)
+        if m_f1:
+            cand_f = _nettoyer_nom_tiers(m_f1.group(1))
+            if cand_f and cand_f.lower() not in ["dette", "credit", "crédit", "un", "le", "mon"]:
+                mont_d = montant
+                tiers_f = cand_f
+
+    if mont_d > 0 and tiers_f:
+        if True:
             motif_eff_d = motif or "Fourniture / Marchandise à crédit"
             meta_notes = _json.dumps({
                 "motif": motif_eff_d,
