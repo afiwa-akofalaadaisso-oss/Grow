@@ -3425,7 +3425,7 @@
             if (refEl) refEl.textContent = ref || 'PC-2026-01-05-001';
 
             // 2. Bloc Héros Montant (format point : 130.000 FCFA) & Libellé
-            const rawMntNum = parseInt(String(montant || '0').replace(/\.0+(?=\s|$)/, '').replace(/[^0-9]/g, ''), 10) || 0;
+            const rawMntNum = parseInt(String(montant || '0').replace(/\.0{1,2}(?!\d)/, '').replace(/[^0-9]/g, ''), 10) || 0;
             const montantPropre = rawMntNum > 0
                 ? String(rawMntNum).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
                 : ((montant || '0 FCFA').replace(' FCFA', '').replace('+', '').trim());

@@ -5977,7 +5977,7 @@
                 const dateAvecH = heureEx ? `${ec.date} à ${heureEx}` : ec.date;
                 const fmtNumDot = (v) => {
                     if (!v || v === '-') return '-';
-                    const n = parseInt(String(v).replace(/\.0+$/, '').replace(/[^0-9]/g, ''), 10) || 0;
+                    const n = parseInt(String(v).replace(/\.0{1,2}(?!\d)/, '').replace(/[^0-9]/g, ''), 10) || 0;
                     return n > 0 ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '-';
                 };
                 const debAff = fmtNumDot(ec.debit);
@@ -6063,7 +6063,7 @@
             document.getElementById('pcModalLibelle').textContent = libelle || 'Opération comptable';
             document.getElementById('pcModalDate').textContent = date || '';
 
-            const rawMntNum = parseInt(String(montant || '0').replace(/\.0+(?=\s|$)/, '').replace(/[^0-9]/g, ''), 10) || 0;
+            const rawMntNum = parseInt(String(montant || '0').replace(/\.0{1,2}(?!\d)/, '').replace(/[^0-9]/g, ''), 10) || 0;
             const mntFmt = rawMntNum > 0
                 ? `${String(rawMntNum).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} FCFA`
                 : (montant || '0 FCFA');
