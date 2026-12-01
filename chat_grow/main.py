@@ -8996,7 +8996,7 @@ def preparer_message_et_videos_etape_4(clean_phone: str, statut_op: str, base_ur
 def _message_installation_app_android(clean_phone: str, base_url: str = "", rappel: bool = False) -> str:
     """Message WhatsApp d'installation de l'appli Android Growth PME (remplace le tuto MacroDroid)."""
     base = (base_url or get_public_base_url() or "https://grow-2epo.onrender.com").rstrip("/")
-    lien = f"{base}/app?phone={clean_phone}"
+    lien = (os.getenv("GROWTH_PLAY_URL", "").strip() or f"{base}/app?phone={clean_phone}")
     if rappel:
         return (
             "Il reste juste à installer l'appli *Growth PME* pour que tes paiements Wave et Orange Money arrivent tout seuls :\n"
@@ -11353,11 +11353,16 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
         # Cas Android
         if any(k in u_clean for k in ["phone_android", "android", "samsung", "xiaomi", "redmi", "tecno", "infinix", "huawei", "oppo"]):
             update_onboarding_state(sender_phone, "smartphone", "ANDROID")
-            update_onboarding_state(sender_phone, "etape", "PHASE_5_APP_ANDROID")
-            return _message_installation_app_android(clean_phone, base_url)
+            if os.getenv("GROWTH_PLAY_URL", "").strip():
+                update_onboarding_state(sender_phone, "etape", "PHASE_5_APP_ANDROID")
+                return _message_installation_app_android(clean_phone, base_url)
 
-            # (Ancien parcours MacroDroid conservé uniquement en secours via le mot-clé "macrodroid")
+            # Tant que l'appli n'est pas sur le Play Store, Google bloque l'APK : parcours MacroDroid
+            update_onboarding_state(sender_phone, "macrodroid_ecrans_valides", [])
+            update_onboarding_state(sender_phone, "macrodroid_valide", False)
+            update_onboarding_state(sender_phone, "etape", "PHASE_5_MACRODROID")
             tuto_macro_url = f"{base_url}/static/videos/growth_demo_officielle.mp4"
+            asyncio.create_task(send_whatsapp_video(clean_phone, tuto_macro_url, caption="🎬 Tutoriel : Configuration MacroDroid pour Wave"))
             return (
                 "*Automatisation 100% intelligente avec votre copilote IA Growth !*\n\n"
                 "Sur Android, vous pouvez automatiser 100% de la capture de vos encaissements et dépenses Wave & Max it (Orange Money) sans lever le petit doigt *grâce à notre IA Growth*.\n\n"
