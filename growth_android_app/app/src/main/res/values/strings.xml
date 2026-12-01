@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Growth PME</string>
+    <string name="notif_listener_label">Growth — Relais Wave &amp; Orange Money</string>
+    <string name="setup_title">Growth PME</string>
+    <string name="setup_subtitle">Votre comptabilité et vos flux Wave / Orange Money, sans MacroDroid.</string>
+</resources>

@@ -167,6 +167,8 @@ load_dotenv(os.path.join(BASE_DIR, ".env"), override=True)
 app = FastAPI(title="Growth MVP - Assistant Comptable SYSCOHADA WhatsApp")
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 TEMPLATES_DIR = os.path.join(BASE_DIR, "templates")
+from fastapi.templating import Jinja2Templates
+templates = Jinja2Templates(directory=TEMPLATES_DIR)
 
 if os.path.exists(STATIC_DIR):
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
@@ -13681,6 +13683,144 @@ async def check_and_send_dgid_reminders():
                 await deliver_whatsapp_response(ph, alerte_txt)
     except Exception as e_dg:
         print(f"Info rappel auto DGID : {e_dg}")
+
+
+
+# ==============================================================================
+# APPLICATION ANDROID NATIVE GROWTH PME (ZÉRO MACRODROID) + PWA MANIFEST
+# ==============================================================================
+GROWTH_APK_RELEASE_URL = os.getenv(
+    "GROWTH_APK_URL",
+    "https://github.com/afiwa-akofalaadaisso-oss/Grow/releases/latest/download/Growth-PME.apk"
+)
+
+
+@app.get("/manifest.json")
+async def get_pwa_manifest():
+    return JSONResponse({
+        "name": "Growth PME",
+        "short_name": "Growth",
+        "description": "Journal comptable, Carnets clients/fournisseurs et Livre de Paie PME",
+        "start_url": "/dashboard",
+        "display": "standalone",
+        "background_color": "#0d0f10",
+        "theme_color": "#0d0f10",
+        "orientation": "portrait",
+        "icons": [
+            {
+                "src": "/static/grow_icon_squircle_hd.png",
+                "sizes": "512x512",
+                "type": "image/png",
+                "purpose": "any maskable"
+            },
+            {
+                "src": "/static/grow_icon_squircle.png",
+                "sizes": "192x192",
+                "type": "image/png",
+                "purpose": "any"
+            }
+        ]
+    })
+
+
+@app.get("/app", response_class=HTMLResponse)
+@app.get("/telecharger-app", response_class=HTMLResponse)
+async def page_telecharger_app(request: Request, phone: str = ""):
+    clean_phone = re.sub(r"[^0-9]", "", str(phone or ""))
+    if len(clean_phone) == 9 and clean_phone.startswith(("7", "3")):
+        clean_phone = "221" + clean_phone
+    relay_active = False
+    if clean_phone:
+        try:
+            ob_st = get_onboarding_state(clean_phone) or {}
+            relay_active = bool(ob_st.get("app_relais_actif"))
+        except Exception:
+            relay_active = False
+    return templates.TemplateResponse("telecharger_app.html", {
+        "request": request,
+        "phone": clean_phone,
+        "relay_active": relay_active,
+        "apk_download_url": GROWTH_APK_RELEASE_URL,
+    })
+
+
+@app.post("/api/app/heartbeat")
+async def api_app_heartbeat(request: Request):
+    """
+    Reçoit le signal de connexion de l'application Android native Growth PME.
+    Valide automatiquement l'étape relais Wave/Orange Money (zéro MacroDroid).
+    """
+    try:
+        data = await request.json()
+    except Exception:
+        data = {}
+
+    raw_phone = str(data.get("phone") or request.query_params.get("phone") or "").strip()
+    clean_phone = re.sub(r"[^0-9]", "", raw_phone)
+    if len(clean_phone) == 9 and clean_phone.startswith(("7", "3")):
+        clean_phone = "221" + clean_phone
+    if not clean_phone:
+        return JSONResponse({"status": "error", "message": "Missing phone"}, status_code=400)
+
+    notif_ok = bool(data.get("notification_access", False))
+    battery_ok = bool(data.get("battery_exempt", False))
+    app_ver = str(data.get("app_version") or "1.0.0")[:20]
+    device_model = str(data.get("device_model") or "")[:60]
+    now_iso = datetime.now(timezone.utc).isoformat()
+
+    try:
+        ob_before = get_onboarding_state(clean_phone) or {}
+        was_active = bool(ob_before.get("app_relais_actif"))
+        etape_avant = str(ob_before.get("etape") or "")
+
+        update_onboarding_state(clean_phone, "app_relais_actif", notif_ok)
+        update_onboarding_state(clean_phone, "app_relais_last_ping", now_iso)
+        update_onboarding_state(clean_phone, "app_version", app_ver)
+        update_onboarding_state(clean_phone, "app_battery_exempt", battery_ok)
+        if device_model:
+            update_onboarding_state(clean_phone, "app_device_model", device_model)
+
+        if notif_ok:
+            update_onboarding_state(clean_phone, "macrodroid_valide", True)
+            if etape_avant in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID"]:
+                update_onboarding_state(clean_phone, "etape", "TERMINE")
+                if not was_active:
+                    try:
+                        await send_whatsapp_message(
+                            clean_phone,
+                            "Ton appli *Growth PME* est bien connectée. La détection automatique Wave et Orange Money est active — tu n'as plus besoin de MacroDroid."
+                        )
+                    except Exception:
+                        pass
+    except Exception as e_hb:
+        print(f"Info heartbeat app Android: {e_hb}")
+
+    return {
+        "status": "ok",
+        "phone": clean_phone,
+        "relay_active": notif_ok,
+        "last_ping": now_iso,
+    }
+
+
+@app.get("/api/app/status")
+async def api_app_status(phone: str = ""):
+    clean_phone = re.sub(r"[^0-9]", "", str(phone or ""))
+    if len(clean_phone) == 9 and clean_phone.startswith(("7", "3")):
+        clean_phone = "221" + clean_phone
+    if not clean_phone:
+        return {"relay_active": False, "last_ping": None}
+    try:
+        ob = get_onboarding_state(clean_phone) or {}
+        return {
+            "phone": clean_phone,
+            "relay_active": bool(ob.get("app_relais_actif")),
+            "last_ping": ob.get("app_relais_last_ping"),
+            "app_version": ob.get("app_version"),
+            "device_model": ob.get("app_device_model"),
+        }
+    except Exception:
+        return {"phone": clean_phone, "relay_active": False, "last_ping": None}
 
 
 async def start_scheduler():

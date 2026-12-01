@@ -1,0 +1,61 @@
+name: Build Growth PME Android APK
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'growth_android_app/**'
+      - '.github/workflows/build-android-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build Release APK
+        working-directory: growth_android_app
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Rename APK
+        run: |
+          cp growth_android_app/app/build/outputs/apk/release/app-release.apk Growth-PME.apk
+          ls -lh Growth-PME.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Growth-PME-APK
+          path: Growth-PME.apk
+
+      - name: Publish Latest APK Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: growth-pme-android-latest
+          name: Growth PME — Application Android (Relais Wave/OM + Portail PME)
+          body: |
+            Application Android officielle **Growth PME** :
+            - Portail PME complet en mode sombre (Journal, Carnets, Livre de Paie, Pièces justificatives)
+            - Détection automatique 24h/24 des notifications **Wave**, **Wave Business**, **Orange Money / Max it** et **Mixx** — **sans MacroDroid**.
+            - File d'attente hors-ligne automatique.
+          files: Growth-PME.apk
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

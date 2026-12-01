@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Palette officielle Growth Mode Sombre Mobile -->
+    <color name="growth_bg">#0d0f10</color>
+    <color name="growth_card">#161a1e</color>
+    <color name="growth_card_border">#252b31</color>
+    <color name="growth_mint">#a0d9d2</color>
+    <color name="growth_mint_dark">#7ec4bc</color>
+    <color name="growth_ink">#222222</color>
+    <color name="growth_text_primary">#f1f5f9</color>
+    <color name="growth_text_muted">#94a3b8</color>
+    <color name="growth_warn">#f59e0b</color>
+    <color name="growth_danger">#ef4444</color>
+    <color name="growth_white">#ffffff</color>
+</resources>

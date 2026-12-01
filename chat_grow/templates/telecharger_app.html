@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Growth PME — Application Mobile</title>
+    <meta name="theme-color" content="#0d0f10">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Growth PME">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" type="image/png" href="/static/grow_icon_squircle_hd.png">
+    <link rel="apple-touch-icon" href="/static/grow_icon_squircle_hd.png">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+            background: #0d0f10;
+            color: #f1f5f9;
+            min-height: 100vh;
+            padding: 24px 16px 40px;
+            display: flex;
+            justify-content: center;
+        }
+        .wrap {
+            width: 100%;
+            max-width: 480px;
+        }
+        .header {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            margin-bottom: 22px;
+        }
+        .logo {
+            width: 54px;
+            height: 54px;
+            border-radius: 14px;
+            border: 1.5px solid #a0d9d2;
+            object-fit: cover;
+        }
+        .brand h1 {
+            font-size: 22px;
+            font-weight: 800;
+            color: #ffffff;
+            letter-spacing: -0.02em;
+        }
+        .brand p {
+            font-size: 13px;
+            color: #a0d9d2;
+            margin-top: 2px;
+            font-weight: 600;
+        }
+        .card {
+            background: #161a1e;
+            border: 1px solid #252b31;
+            border-radius: 18px;
+            padding: 20px;
+            margin-bottom: 14px;
+        }
+        .card h2 {
+            font-size: 16px;
+            font-weight: 700;
+            color: #ffffff;
+            margin-bottom: 8px;
+        }
+        .card p.desc {
+            font-size: 13.5px;
+            color: #94a3b8;
+            line-height: 1.5;
+        }
+        .btn-mint {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            width: 100%;
+            background: #a0d9d2;
+            color: #222222;
+            text-decoration: none;
+            font-weight: 800;
+            font-size: 15px;
+            padding: 15px 18px;
+            border-radius: 14px;
+            margin-top: 16px;
+            border: none;
+            cursor: pointer;
+        }
+        .btn-mint:active { opacity: 0.88; }
+        .btn-outline {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            background: transparent;
+            color: #a0d9d2;
+            text-decoration: none;
+            font-weight: 700;
+            font-size: 14px;
+            padding: 13px 16px;
+            border-radius: 14px;
+            border: 1px solid #a0d9d2;
+            margin-top: 10px;
+        }
+        .steps {
+            list-style: none;
+            margin-top: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .steps li {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            font-size: 13.5px;
+            color: #cbd5e1;
+            line-height: 1.45;
+        }
+        .num {
+            min-width: 22px;
+            height: 22px;
+            border-radius: 999px;
+            background: rgba(160, 217, 210, 0.14);
+            border: 1px solid #a0d9d2;
+            color: #a0d9d2;
+            font-size: 12px;
+            font-weight: 800;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            margin-top: 1px;
+        }
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: #161a1e;
+            border: 1px solid #252b31;
+            border-radius: 999px;
+            padding: 7px 14px;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #cbd5e1;
+            margin-bottom: 16px;
+        }
+        .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #64748b;
+        }
+        .dot.on { background: #a0d9d2; }
+        .footer-note {
+            text-align: center;
+            font-size: 12px;
+            color: #64748b;
+            margin-top: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="wrap">
+        <div class="header">
+            <img class="logo" src="/static/grow_icon_squircle_hd.png" alt="Growth">
+            <div class="brand">
+                <h1>Growth PME</h1>
+                <p>Portail PME + Détection Wave &amp; Orange Money</p>
+            </div>
+        </div>
+
+        {% if phone %}
+        <div id="relayStatusPill" class="status-pill">
+            <span id="relayDot" class="dot {% if relay_active %}on{% endif %}"></span>
+            <span id="relayLabel">
+                {% if relay_active %}
+                    Relais Android actif ({{ phone }})
+                {% else %}
+                    Relais Android pas encore activé ({{ phone }})
+                {% endif %}
+            </span>
+        </div>
+        {% endif %}
+
+        <!-- Android APK (remplace MacroDroid) -->
+        <div class="card">
+            <h2>Android — Application Growth PME</h2>
+            <p class="desc">
+                Une seule appli pour voir votre Journal, vos Carnets et votre Livre de Paie, et capter automatiquement vos paiements Wave, Wave Business et Orange Money — <strong>sans MacroDroid</strong>.
+            </p>
+
+            <a class="btn-mint" href="{{ apk_download_url }}">
+                Télécharger Growth PME (.apk)
+            </a>
+
+            <ul class="steps">
+                <li><span class="num">1</span><span>Ouvrez le fichier téléchargé et appuyez sur <strong>Installer</strong>.</span></li>
+                <li><span class="num">2</span><span>Entrez votre numéro WhatsApp (ex: 78 877 38 27).</span></li>
+                <li><span class="num">3</span><span>Appuyez sur <strong>Autoriser</strong> pour activer la détection Wave &amp; Orange Money. C'est fini.</span></li>
+            </ul>
+        </div>
+
+        <!-- iPhone / Web PWA -->
+        <div class="card">
+            <h2>iPhone — Accès direct sur l'écran d'accueil</h2>
+            <p class="desc">
+                Sur iPhone, ajoutez votre espace PME comme une icône d'application en 2 secondes :
+            </p>
+            <ul class="steps">
+                <li><span class="num">1</span><span>Ouvrez votre espace PME dans Safari puis appuyez sur <strong>Partager</strong>.</span></li>
+                <li><span class="num">2</span><span>Choisissez <strong>Sur l'écran d'accueil</strong>.</span></li>
+            </ul>
+            <a class="btn-outline" href="/dashboard{% if phone %}?phone={{ phone }}{% endif %}">
+                Ouvrir mon Espace PME
+            </a>
+        </div>
+
+        <p class="footer-note">Growth • Comptabilité SYSCOHADA PME Sénégal</p>
+    </div>
+</body>
+</html>
