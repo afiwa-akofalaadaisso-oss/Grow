@@ -3133,22 +3133,90 @@ async def api_comptable_pmes(request: Request):
                 elif flux == "SORTIE":
                     dep += mnt
 
-            d_op = str(tx.get("date_operation") or "").split("T")[0].split(" ")[0]
+            raw_d_op = str(tx.get("date_operation") or "").strip()
+            d_op = raw_d_op.split("T")[0].split(" ")[0]
             if "-" in d_op and len(d_op.split("-")) == 3:
                 p_d = d_op.split("-")
                 d_fr = f"{p_d[2]}/{p_d[1]}/{p_d[0]}"
             else:
                 d_fr = d_op or datetime.now(timezone.utc).strftime("%d/%m/%Y")
 
+            # Extraction de l'heure exacte (Dakar UTC+0) identique au tableau PME
+            heure_t = str(tx.get("heure") or "").strip()
+            if not heure_t:
+                m_ht = re.search(r"[T\s](\d{2}:\d{2})", raw_d_op)
+                if m_ht:
+                    heure_t = m_ht.group(1)
+            if not heure_t:
+                cr_str = str(tx.get("created_at") or "").strip()
+                if cr_str:
+                    try:
+                        dt_cr = datetime.fromisoformat(cr_str.replace("Z", "+00:00").replace(" ", "T"))
+                        if dt_cr.tzinfo is not None:
+                            dt_cr = dt_cr.astimezone(timezone.utc)
+                        heure_t = dt_cr.strftime("%H:%M")
+                    except Exception:
+                        m_hc = re.search(r"[T\s](\d{2}:\d{2})", cr_str)
+                        if m_hc:
+                            heure_t = m_hc.group(1)
+
+            # Extraction complète de la pièce justificative (Photo, PDF, Relevé PDF + Ligne, Flux auto, Vente espèces)
+            preuve_url_c = ""
+            preuve_hash_c = ""
+            preuve_type_c = ""
+            ligne_rel_c = ""
+            prvs_c = tx.get("preuves_numeriques") or []
+            if isinstance(prvs_c, list) and len(prvs_c) > 0:
+                fp_c = prvs_c[0] if isinstance(prvs_c[0], dict) else {}
+                preuve_url_c = str(fp_c.get("url_fichier") or fp_c.get("url") or fp_c.get("url_stockage_s3") or "").strip()
+                preuve_hash_c = str(fp_c.get("hash_sha256") or "").strip()
+                rtp_c = str(fp_c.get("type_preuve") or "").strip()
+                if "||" in rtp_c:
+                    preuve_type_c, ligne_rel_c = rtp_c.split("||", 1)
+                    preuve_type_c = preuve_type_c.strip().upper()
+                    ligne_rel_c = ligne_rel_c.strip()
+                else:
+                    preuve_type_c = rtp_c.upper()
+            if not preuve_url_c:
+                rju_c = str(tx.get("justificatif_url") or "").strip()
+                if rju_c and not rju_c.startswith("data:text/"):
+                    preuve_url_c = rju_c
+
+            src_c = str(tx.get("source_paiement") or "WAVE").upper()
+            is_pdf_c = preuve_url_c.lower().endswith(".pdf") or ".pdf?" in preuve_url_c.lower() or preuve_type_c in ["DOCUMENT_PDF", "RELEVE_PDF"]
+            is_vente_c = (flux == "ENTREE" or cpt.startswith("7")) and not is_virement and not is_solde_init
+            if preuve_url_c and (preuve_type_c == "RELEVE_PDF" or ligne_rel_c):
+                orig_c = "RELEVE_PDF" if is_pdf_c else "CAPTURE_RELEVE"
+            elif preuve_url_c and is_pdf_c:
+                orig_c = "DOCUMENT_PDF"
+            elif preuve_url_c:
+                orig_c = "PHOTO"
+            elif src_c in ["ESPECES", "CASH", "CAISSE"]:
+                orig_c = "DECLARATION_ESPECES" if is_vente_c else "ATTENTE_PREUVE_ESPECES"
+            else:
+                orig_c = "FLUX_AUTO"
+
+            statut_v = str(tx.get("statut_validation") or "VALIDE_PME").upper()
+            is_val_c = statut_v in ["VALIDE_PME", "VALIDE_COMPTABLE"]
+
             ecritures_fmt.append({
                 "id": str(tx.get("id") or f"tx_{idx_t+1}"),
+                "ref": f"PC-2026-{idx_t+1:03d}",
                 "date": d_fr,
+                "heure": heure_t,
                 "libelle": tx.get("libelle") or "Opération",
                 "compte": cpt,
-                "debit": f"{mnt:,.0f}".replace(",", " ") if flux == "SORTIE" else "-",
-                "credit": f"{mnt:,.0f}".replace(",", " ") if flux == "ENTREE" else "-",
-                "statut": "validee",
-                "statutLabel": "✓ Validée"
+                "debit": _fmt_fcfa(mnt) if flux == "SORTIE" else "-",
+                "credit": _fmt_fcfa(mnt) if flux == "ENTREE" else "-",
+                "source": src_c,
+                "preuve": preuve_url_c,
+                "justificatif_url": preuve_url_c,
+                "preuve_type": preuve_type_c,
+                "ligne_releve": ligne_rel_c,
+                "origine_preuve": orig_c,
+                "hash_preuve": preuve_hash_c,
+                "statut": "validee" if is_val_c else "attente",
+                "statutLabel": "✓ Validée" if is_val_c else "⏳ En attente"
             })
 
         ob_m = ent.get("_resolved_ob") or {}
@@ -3165,10 +3233,10 @@ async def api_comptable_pmes(request: Request):
             "adresse": ent.get("adresse_siege") or "Dakar, Sénégal",
             "regime": "SYSCOHADA SMT",
             "cabinet_nom": ent.get("_resolved_cab_nom") or cab_nom,
-            "chiffre_affaires": f"{ca:,.0f} FCFA".replace(",", " ") if ca > 0 else "0 FCFA",
-            "depenses": f"{dep:,.0f} FCFA".replace(",", " ") if dep > 0 else "0 FCFA",
-            "benefice_net": f"{benefice:,.0f} FCFA".replace(",", " "),
-            "tresorerie": f"{treso_val:,.0f} FCFA".replace(",", " "),
+            "chiffre_affaires": f"{_fmt_fcfa(ca)} FCFA" if ca > 0 else "0 FCFA",
+            "depenses": f"{_fmt_fcfa(dep)} FCFA" if dep > 0 else "0 FCFA",
+            "benefice_net": f"{_fmt_fcfa(benefice)} FCFA",
+            "tresorerie": f"{_fmt_fcfa(treso_val)} FCFA",
             "nb_transactions": len(raw_txs),
             "ecritures": ecritures_fmt,
             "statut": "Actif"

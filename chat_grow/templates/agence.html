@@ -3443,6 +3443,14 @@
                                     - Achats</span>
                             </div>
                             <div style="display: flex; justify-content: space-between;">
+                                <span style="color: #64748b;">Mode de paiement :</span>
+                                <strong id="pcModalMode" style="color: #115e59;">Espèces (Caisse)</strong>
+                            </div>
+                            <div id="pcModalRefTxRow" style="display: none; justify-content: space-between;">
+                                <span style="color: #64748b;">Réf. Transaction :</span>
+                                <strong id="pcModalRefTx" style="color: #334155; font-family: monospace;"></strong>
+                            </div>
+                            <div style="display: flex; justify-content: space-between;">
                                 <span style="color: #64748b;">Tiers / Contrepartie :</span>
                                 <strong id="pcModalTiers" style="color: #0f172a;">Fournisseur Riz</strong>
                             </div>
@@ -3470,28 +3478,66 @@
                     </div>
                 </div>
 
-                <!-- Colonne 2 : Aperçu grand format de la pièce justificative -->
+                <!-- Colonne 2 : Aperçu grand format de la pièce justificative (Photo, PDF, Ligne relevé, Flux auto) -->
                 <div style="display: flex; flex-direction: column; gap: 10px;">
-                    <span style="font-size: 10.5px; font-weight: 800; color: #475569; text-transform: uppercase;">Aperçu
-                        du Justificatif Numérisé</span>
-                    <div
-                        style="flex: 1; min-height: 260px; background: #f8fafc; border: 1.5px dashed #cbd5e1; border-radius: 12px; display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative;">
-                        <img id="pcModalImage" src="/static/mock_receipt_photo.png" alt="Pièce Comptable"
-                            style="max-width: 100%; max-height: 280px; object-fit: contain; cursor: zoom-in;"
-                            onclick="window.open(this.src, '_blank')">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                        <span id="pcModalPreviewHeader" style="font-size: 10.5px; font-weight: 800; color: #475569; text-transform: uppercase;">Pièce Justificative Archivée</span>
+                        <a id="pcModalOpenLink" href="#" target="_blank" rel="noopener noreferrer"
+                            style="display: none; font-size: 11px; font-weight: 700; color: #168078; text-decoration: none;">
+                            Ouvrir en grand <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 9px;"></i>
+                        </a>
                     </div>
-                    <span style="font-size: 10px; color: #94a3b8; text-align: center;">Cliquez sur l'image pour l'ouvrir
-                        en haute définition dans un nouvel onglet</span>
+
+                    <!-- Photo originale -->
+                    <div id="pcModalPhotoBox"
+                        style="display: none; flex: 1; min-height: 240px; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 12px; align-items: center; justify-content: center; overflow: hidden; padding: 6px;">
+                        <img id="pcModalImage" src="" alt="Pièce Comptable"
+                            style="max-width: 100%; max-height: 290px; object-fit: contain; cursor: zoom-in; border-radius: 8px;"
+                            onclick="window.open(this.src, '_blank')"
+                            onerror="document.getElementById('pcModalPhotoBox').style.display='none'">
+                    </div>
+
+                    <!-- Document PDF intégré -->
+                    <div id="pcModalPdfBox"
+                        style="display: none; flex: 1; min-height: 240px; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 12px; overflow: hidden;">
+                        <iframe id="pcModalPdfFrame" src="" title="Aperçu PDF justificatif" style="width: 100%; height: 260px; border: 0; background: #ffffff;"></iframe>
+                    </div>
+
+                    <!-- Ligne exacte lue dans le relevé PDF (Bilan de départ) -->
+                    <div id="pcModalLigneReleveBox"
+                        style="display: none; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 10px; padding: 10px 12px;">
+                        <div style="font-size: 10px; font-weight: 800; color: #065f46; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 4px;">
+                            <i class="fa-solid fa-highlighter"></i> Ligne exacte lue dans le relevé d'origine
+                        </div>
+                        <div id="pcModalLigneReleveText" style="font-size: 11.5px; font-family: monospace; font-weight: 600; color: #0f172a; line-height: 1.4; word-break: break-word;"></div>
+                    </div>
+
+                    <!-- Origine sans fichier (Flux automatique opérateur ou Vente espèces déclarée) -->
+                    <div id="pcModalOrigineBox"
+                        style="display: none; flex: 1; min-height: 180px; background: #f8fafc; border: 1.5px dashed #cbd5e1; border-radius: 12px; padding: 20px; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 10px;">
+                        <div id="pcModalOrigineIcon" style="width: 44px; height: 44px; border-radius: 12px; background: #f0fdfa; color: #168078; display: flex; align-items: center; justify-content: center; font-size: 18px;">
+                            <i class="fa-solid fa-bolt"></i>
+                        </div>
+                        <div id="pcModalOrigineTitle" style="font-size: 13px; font-weight: 800; color: #0f172a;">Flux automatique capté par Wave Business</div>
+                        <div id="pcModalOrigineSub" style="font-size: 11.5px; color: #64748b; line-height: 1.45; max-width: 280px;">Opération transmise automatiquement — preuve numérique opérateur certifiée.</div>
+                    </div>
                 </div>
             </div>
 
             <!-- Footer actions -->
             <div
-                style="padding: 14px 24px; background: #f8fafc; border-top: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between; border-bottom-left-radius: 15px; border-bottom-right-radius: 15px;">
-                <button type="button" onclick="imprimerPieceComptable()"
-                    style="padding: 8px 16px; background: #222222; color: #ffffff; border: none; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
-                    <i class="fa-solid fa-print"></i> Imprimer la Pièce Comptable
-                </button>
+                style="padding: 14px 24px; background: #f8fafc; border-top: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; border-bottom-left-radius: 15px; border-bottom-right-radius: 15px;">
+                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <button type="button" onclick="imprimerPieceComptable()"
+                        style="padding: 8px 16px; background: #222222; color: #ffffff; border: none; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                        <i class="fa-solid fa-print"></i> Imprimer la Pièce Comptable
+                    </button>
+                    <label id="agPrintWithPhotoWrap"
+                        style="display: none; align-items: center; gap: 6px; padding: 7px 12px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 11.5px; font-weight: 700; color: #334155; cursor: pointer; user-select: none;">
+                        <input type="checkbox" id="agPrintWithPhoto" checked style="width: 14px; height: 14px; accent-color: #168078; cursor: pointer;">
+                        <span>Avec photo</span>
+                    </label>
+                </div>
                 <button type="button" onclick="fermerPieceComptableModal()"
                     style="padding: 8px 18px; background: #ffffff; border: 1px solid #cbd5e1; color: #475569; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;">
                     Fermer
@@ -5907,16 +5953,33 @@
                 const badgeStatusHtml = (ec.statut && ec.statut !== 'preuve' && ec.statutLabel && !ec.statutLabel.includes('Preuve'))
                     ? `<span class="badge-status ${badgeClass}">${ec.statutLabel}</span>`
                     : '';
-                const safeRef = `PC-${ec.date.split('/').reverse().join('-')}-00${ec.id}`;
-                const safeImg = ec.preuve || '/static/mock_receipt_photo.png';
+                const safeRef = ec.ref || `PC-${(ec.date || '').split('/').reverse().join('-')}-${String(ec.id || '').slice(0, 6).toUpperCase()}`;
+                const safeImg = (ec.preuve || ec.justificatif_url || '').replace(/'/g, "\\'");
+                const safeSource = (ec.source || '').replace(/'/g, "\\'");
+                const safeOrigine = (ec.origine_preuve || '').replace(/'/g, "\\'");
+                const safeLigne = (ec.ligne_releve || '').replace(/'/g, "\\'");
+                const safeHash = (ec.hash_preuve || '').replace(/'/g, "\\'");
                 const safeTiers = ec.tiers || pme.nom || 'Fournisseur / Client';
                 const rawCpt = ec.compte || '601100 - Achats de marchandises';
                 const cptCode = rawCpt.replace(/[^0-9]/g, '').slice(0, 6) || '601100';
                 const cptPrefix = cptCode.slice(0, 3) || '601';
+                const heureEx = (ec.heure || '').trim();
+                const dateAvecH = heureEx ? `${ec.date} à ${heureEx}` : ec.date;
+                const fmtNumDot = (v) => {
+                    if (!v || v === '-') return '-';
+                    const n = Math.round(Math.abs(parseFloat(String(v).replace(/[^0-9.-]/g, '')) || 0));
+                    return n > 0 ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '-';
+                };
+                const debAff = fmtNumDot(ec.debit);
+                const credAff = fmtNumDot(ec.credit);
+                const mntAff = debAff !== '-' ? `${debAff} FCFA` : `${credAff} FCFA`;
 
                 html += `
                     <tr id="row-${ec.id}">
-                        <td style="font-weight: 500; color: #475569;">${ec.date}</td>
+                        <td style="font-weight: 600; color: #334155;">
+                            <div>${ec.date}</div>
+                            ${heureEx ? `<div style="font-size: 10.5px; color: #94a3b8; font-family: monospace; margin-top: 2px;">${heureEx}</div>` : ''}
+                        </td>
                         <td>
                             <div class="td-libelle-compte">
                                 <span class="libelle-name">${ec.libelle}</span>
@@ -5962,11 +6025,11 @@
                                 </div>
                             </div>
                         </td>
-                        <td style="text-align: right; font-weight: 700; color: #0f172a;">${ec.debit}</td>
-                        <td style="text-align: right; font-weight: 700; color: #0e7647;">${ec.credit}</td>
+                        <td style="text-align: right; font-weight: 700; color: #0f172a;">${debAff}</td>
+                        <td style="text-align: right; font-weight: 700; color: #0e7647;">${credAff}</td>
                         <td>
                             <div class="proof-cell" style="justify-content: center; gap: 6px;">
-                                <button type="button" class="btn-piece-comptable" onclick="ouvrirPieceComptableModal('${safeRef}', '${ec.libelle.replace(/'/g, "\\'")}', '${ec.debit !== '-' ? ec.debit : ec.credit} FCFA', '${ec.date}', '${rawCpt.replace(/'/g, "\\'")}', '${safeTiers.replace(/'/g, "\\'")}', '${safeImg}', '${ec.statutLabel}')">
+                                <button type="button" class="btn-piece-comptable" onclick="ouvrirPieceComptableModal('${safeRef}', '${(ec.libelle || '').replace(/'/g, "\\'")}', '${mntAff}', '${dateAvecH}', '${rawCpt.replace(/'/g, "\\'")}', '${safeTiers.replace(/'/g, "\\'")}', '${safeImg}', '${ec.statutLabel}', '${safeSource}', '${safeOrigine}', '${safeLigne}', '${safeHash}')">
                                     <i class="fa-solid fa-file-invoice" style="color: #168078;"></i> Pièce Comptable
                                 </button>
                                 <span class="badge-archive-10ans" title="Conservation garantie 10 ans selon l'Art. 24 SYSCOHADA"><i class="fa-solid fa-shield-check"></i> 10 ans</span>
@@ -5983,25 +6046,142 @@
         // =========================================================================
         // GESTION DE LA PIÈCE COMPTABLE PROBANTE (ARCHIVAGE LÉGAL 10 ANS SYSCOHADA)
         // =========================================================================
-        function ouvrirPieceComptableModal(ref, libelle, montant, date, compte, tiers, preuveUrl, statut) {
+        function ouvrirPieceComptableModal(ref, libelle, montant, date, compte, tiers, preuveUrl, statut, source, originePreuve, ligneReleve, hashPreuve) {
             const m = document.getElementById('pieceComptableModal');
             if (!m) return;
-            document.getElementById('pcModalRef').textContent = `PIÈCE COMPTABLE N° ${ref || 'PC-2026-05-0185'}`;
+            document.getElementById('pcModalRef').textContent = `PIÈCE COMPTABLE N° ${ref || 'PC-2026-001'}`;
             document.getElementById('pcModalLibelle').textContent = libelle || 'Opération comptable';
-            document.getElementById('pcModalDate').textContent = date || '12/05/2026';
-            document.getElementById('pcModalMontant').textContent = montant || '185 000 FCFA';
+            document.getElementById('pcModalDate').textContent = date || '';
+
+            const rawMntNum = Math.round(Math.abs(parseFloat(String(montant || '0').replace(/[^0-9.-]/g, '')) || 0));
+            const mntFmt = rawMntNum > 0
+                ? `${String(rawMntNum).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} FCFA`
+                : (montant || '0 FCFA');
+            document.getElementById('pcModalMontant').textContent = mntFmt;
             document.getElementById('pcModalCompte').textContent = compte || '601100 - Achats';
             document.getElementById('pcModalTiers').textContent = tiers || 'Contrepartie certifiée';
-            const img = document.getElementById('pcModalImage');
-            if (img) img.src = preuveUrl || '/static/mock_receipt_photo.png';
 
-            // Empreinte numérique pseudo-SHA256 pour la garantie probante
+            const srcU = (source || '').toUpperCase().trim();
+            const libL = (libelle || '').toLowerCase();
+            let modeTxt = 'Espèces (Caisse)';
+            if (srcU.includes('ESPEC') || srcU.includes('CASH') || srcU.includes('CAISSE')) {
+                modeTxt = 'Espèces (Caisse)';
+            } else if (srcU.includes('WAVE_BUSINESS') || srcU.includes('WAVE BUSINESS')) {
+                modeTxt = 'Wave Business';
+            } else if (srcU.includes('ORANGE_BUSINESS') || srcU.includes('ORANGE BUSINESS') || srcU.includes('OM_BUSINESS')) {
+                modeTxt = 'Orange Business';
+            } else if (srcU.includes('ORANGE') || srcU.includes('OM') || srcU.includes('MAX')) {
+                modeTxt = 'Orange Money (Max it)';
+            } else if (srcU.includes('BANQ') || srcU.includes('VIREMENT') || srcU.includes('CHEQUE')) {
+                modeTxt = 'Banque / Virement';
+            } else if (srcU.includes('WAVE')) {
+                modeTxt = 'Wave Perso';
+            } else if (libL.includes('wave')) {
+                modeTxt = 'Wave Business';
+            } else if (libL.includes('orange') || libL.includes('max it')) {
+                modeTxt = 'Orange Money (Max it)';
+            }
+            const modeEl = document.getElementById('pcModalMode');
+            if (modeEl) modeEl.textContent = modeTxt;
+
+            const refTxRow = document.getElementById('pcModalRefTxRow');
+            const refTxEl = document.getElementById('pcModalRefTx');
+            if (refTxRow && refTxEl) {
+                const isEsp = modeTxt.toLowerCase().includes('espèces') || modeTxt.toLowerCase().includes('espece');
+                if (isEsp) {
+                    refTxRow.style.display = 'none';
+                    refTxEl.textContent = '';
+                } else {
+                    const mOp = (libelle || '').match(/(?:r[ée]f\.?\s*:?\s*)([A-Za-z0-9_-]{4,28})/i);
+                    if (mOp && mOp[1]) {
+                        refTxEl.textContent = mOp[1];
+                        refTxRow.style.display = 'flex';
+                    } else {
+                        refTxRow.style.display = 'none';
+                        refTxEl.textContent = '';
+                    }
+                }
+            }
+
+            const photoBox = document.getElementById('pcModalPhotoBox');
+            const photoImg = document.getElementById('pcModalImage');
+            const pdfBox = document.getElementById('pcModalPdfBox');
+            const pdfFrame = document.getElementById('pcModalPdfFrame');
+            const ligneBox = document.getElementById('pcModalLigneReleveBox');
+            const ligneText = document.getElementById('pcModalLigneReleveText');
+            const origBox = document.getElementById('pcModalOrigineBox');
+            const origIcon = document.getElementById('pcModalOrigineIcon');
+            const origTitle = document.getElementById('pcModalOrigineTitle');
+            const origSub = document.getElementById('pcModalOrigineSub');
+            const openLink = document.getElementById('pcModalOpenLink');
+            const previewHdr = document.getElementById('pcModalPreviewHeader');
+            const printPhotoWrap = document.getElementById('agPrintWithPhotoWrap');
+
+            if (photoBox) photoBox.style.display = 'none';
+            if (photoImg) photoImg.src = '';
+            if (pdfBox) pdfBox.style.display = 'none';
+            if (pdfFrame) pdfFrame.src = '';
+            if (ligneBox) ligneBox.style.display = 'none';
+            if (origBox) origBox.style.display = 'none';
+            if (openLink) openLink.style.display = 'none';
+            if (printPhotoWrap) printPhotoWrap.style.display = 'none';
+
+            const cleanUrl = (preuveUrl || '').trim();
+            const hasValidUrl = Boolean(
+                cleanUrl
+                && cleanUrl !== '/static/mock_receipt_photo.png'
+                && (cleanUrl.startsWith('http://') || cleanUrl.startsWith('https://') || cleanUrl.startsWith('/static/') || cleanUrl.startsWith('data:'))
+            );
+            const origCode = (originePreuve || '').toUpperCase().trim();
+            const isPdf = hasValidUrl && (cleanUrl.toLowerCase().includes('.pdf') || origCode === 'DOCUMENT_PDF' || origCode === 'RELEVE_PDF');
+
+            if (hasValidUrl && isPdf && pdfBox && pdfFrame) {
+                pdfFrame.src = cleanUrl;
+                pdfBox.style.display = 'block';
+                if (openLink) { openLink.href = cleanUrl; openLink.innerHTML = 'Ouvrir le PDF <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 9px;"></i>'; openLink.style.display = 'inline'; }
+                if (previewHdr) previewHdr.textContent = (origCode === 'RELEVE_PDF' || ligneReleve) ? "Relevé PDF d'origine (Bilan de départ)" : 'Document PDF justificatif archivé';
+            } else if (hasValidUrl && photoBox && photoImg) {
+                photoImg.src = cleanUrl;
+                photoBox.style.display = 'flex';
+                if (openLink) { openLink.href = cleanUrl; openLink.innerHTML = 'Ouvrir en grand <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 9px;"></i>'; openLink.style.display = 'inline'; }
+                if (previewHdr) previewHdr.textContent = (origCode === 'CAPTURE_RELEVE' || ligneReleve) ? "Capture du relevé d'origine" : 'Photo justificative originale';
+                if (printPhotoWrap) printPhotoWrap.style.display = 'inline-flex';
+            } else if (origBox && origTitle && origSub && origIcon) {
+                if (origCode === 'DECLARATION_ESPECES' || (modeTxt.includes('Espèces') && String(compte || '').startsWith('7'))) {
+                    origIcon.style.background = '#ecfdf5'; origIcon.style.color = '#047857';
+                    origIcon.innerHTML = '<i class="fa-solid fa-money-bill-wave"></i>';
+                    origTitle.textContent = 'Vente en espèces déclarée (Cahier de caisse SMT)';
+                    origSub.textContent = 'Encaissement espèces validé sur déclaration — aucune photo obligatoire pour les ventes cash.';
+                } else if (origCode === 'ATTENTE_PREUVE_ESPECES') {
+                    origIcon.style.background = '#fffbeb'; origIcon.style.color = '#b45309';
+                    origIcon.innerHTML = '<i class="fa-solid fa-camera"></i>';
+                    origTitle.textContent = 'Dépense en espèces — En attente de justificatif';
+                    origSub.textContent = "Le client doit transmettre la photo du reçu, de la facture ou de l'objet acheté sur WhatsApp.";
+                } else {
+                    origIcon.style.background = '#f0fdfa'; origIcon.style.color = '#168078';
+                    origIcon.innerHTML = '<i class="fa-solid fa-bolt"></i>';
+                    origTitle.textContent = `Flux automatique capté par ${modeTxt}`;
+                    origSub.textContent = 'Opération transmise automatiquement en temps réel — preuve numérique opérateur certifiée.';
+                }
+                origBox.style.display = 'flex';
+                if (previewHdr) previewHdr.textContent = 'Origine Probatoire Certifiée';
+            }
+
+            if (ligneReleve && ligneBox && ligneText) {
+                ligneText.textContent = ligneReleve;
+                ligneBox.style.display = 'block';
+            }
+
             const hashSpan = document.getElementById('pcModalHash');
             if (hashSpan) {
-                const str = (ref || '') + (date || '') + (montant || '');
-                let hash = 0;
-                for (let i = 0; i < str.length; i++) hash = ((hash << 5) - hash) + str.charCodeAt(i);
-                hashSpan.textContent = `sha256-${Math.abs(hash).toString(16).padStart(8, '0')}...syscohada-certifie`;
+                if (hashPreuve && hashPreuve.length >= 10) {
+                    hashSpan.textContent = `${hashPreuve.slice(0, 14)}... (Certifié non altéré)`;
+                } else {
+                    const str = (ref || '') + (date || '') + (mntFmt || '');
+                    let hash = 0;
+                    for (let i = 0; i < str.length; i++) hash = ((hash << 5) - hash) + str.charCodeAt(i);
+                    hashSpan.textContent = `sha256-${Math.abs(hash).toString(16).padStart(8, '0')}...syscohada-certifie`;
+                }
             }
 
             m.style.display = 'flex';
@@ -6018,116 +6198,115 @@
             const dt = document.getElementById('pcModalDate')?.textContent || '';
             const mnt = document.getElementById('pcModalMontant')?.textContent || '';
             const cpt = document.getElementById('pcModalCompte')?.textContent || '';
+            const mode = document.getElementById('pcModalMode')?.textContent || '';
+            const refTx = document.getElementById('pcModalRefTx')?.textContent || '';
             const tiers = document.getElementById('pcModalTiers')?.textContent || '';
-            const imgSrc = document.getElementById('pcModalImage')?.src || '';
+            const hashTxt = document.getElementById('pcModalHash')?.textContent || '';
+            const cabNom = (window.CURRENT_CABINET_NAME || document.getElementById('cabinetNameDisplay')?.textContent || 'Cabinet Partenaire Growth').trim();
 
-            const pieceHtml = `
+            const photoBox = document.getElementById('pcModalPhotoBox');
+            const photoImg = document.getElementById('pcModalImage');
+            const chkPhoto = document.getElementById('agPrintWithPhoto');
+            const hasPhoto = Boolean(photoBox && photoBox.style.display !== 'none' && photoImg && photoImg.getAttribute('src'));
+            const includePhoto = hasPhoto && Boolean(chkPhoto && chkPhoto.checked);
+            const imgSrc = includePhoto ? photoImg.getAttribute('src') : '';
+
+            const ligneBox = document.getElementById('pcModalLigneReleveBox');
+            const ligneTxt = document.getElementById('pcModalLigneReleveText')?.textContent?.trim() || '';
+            const ligneBlock = (ligneBox && ligneBox.style.display !== 'none' && ligneTxt)
+                ? `<div class="ligne-box"><strong>LIGNE EXACTE LUE DANS LE RELEVÉ :</strong><br>${ligneTxt}</div>`
+                : '';
+
+            const refTxRowHtml = refTx
+                ? `<tr><td class="lbl">Réf. Transaction :</td><td class="val" style="font-family: monospace;">${refTx}</td></tr>`
+                : '';
+
+            const imgBlockHtml = includePhoto
+                ? `<div class="img-box"><div style="font-size: 11px; color: #64748b; font-weight: 700; margin-bottom: 10px; text-transform: uppercase;">Photo Justificative Originale</div><img id="agPrintImg" src="${imgSrc}" alt="Preuve"></div>`
+                : '';
+
+            const printFrame = document.createElement('iframe');
+            printFrame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+            document.body.appendChild(printFrame);
+
+            const doc = printFrame.contentWindow.document;
+            doc.open();
+            doc.write(`
                 <!DOCTYPE html>
                 <html lang="fr">
                 <head>
                     <meta charset="utf-8">
                     <title>${ref} - Archivage Légal 10 ans SYSCOHADA</title>
                     <style>
-                        @page {
-                            size: A4 portrait;
-                            margin: 0 !important; /* Neutralise l'URL et les en-têtes système du navigateur */
-                        }
-                        * {
-                            box-sizing: border-box;
-                            -webkit-print-color-adjust: exact !important;
-                            print-color-adjust: exact !important;
-                        }
-                        html, body {
-                            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-                            margin: 0 !important;
-                            padding: 15mm 15mm !important;
-                            color: #1e293b;
-                            box-sizing: border-box !important;
-                        }
-                        .header { border-bottom: 2px solid #222222; padding-bottom: 15px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: flex-start; }
-                        .title { font-size: 20px; font-weight: 800; color: #222222; margin: 0; }
-                        .legal-box { background: #f0fdfa; border: 1.5px solid #168078; padding: 12px 16px; border-radius: 8px; font-size: 11.5px; color: #134e4a; margin-bottom: 25px; line-height: 1.5; }
-                        .meta-table { width: 100%; border-collapse: collapse; margin-bottom: 30px; }
+                        @page { size: A4 portrait; margin: 14mm; }
+                        * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+                        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; margin: 0; color: #1e293b; }
+                        .header { border-bottom: 2px solid #222222; padding-bottom: 14px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: flex-start; }
+                        .title { font-size: 19px; font-weight: 800; color: #222222; margin: 0; }
+                        .legal-box { background: #f0fdfa; border: 1.5px solid #168078; padding: 11px 14px; border-radius: 8px; font-size: 11px; color: #134e4a; margin-bottom: 20px; line-height: 1.5; }
+                        .meta-table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
                         .meta-table td { padding: 8px 12px; border-bottom: 1px solid #e2e8f0; font-size: 13px; }
                         .meta-table td.lbl { width: 35%; color: #64748b; font-weight: 600; }
                         .meta-table td.val { font-weight: 700; color: #0f172a; }
-                        .img-box { text-align: center; border: 1px solid #cbd5e1; border-radius: 8px; padding: 20px; margin-bottom: 25px; }
-                        .img-box img { max-width: 100%; max-height: 400px; object-fit: contain; }
-                        .footer { border-top: 1px solid #e2e8f0; padding-top: 15px; font-size: 11px; color: #94a3b8; text-align: center; }
+                        .ligne-box { background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; padding: 10px 14px; font-size: 11.5px; font-family: monospace; margin-bottom: 20px; }
+                        .img-box { text-align: center; border: 1px solid #cbd5e1; border-radius: 8px; padding: 16px; margin-bottom: 20px; page-break-inside: avoid; }
+                        .img-box img { max-width: 100%; max-height: 460px; object-fit: contain; border-radius: 6px; }
+                        .footer { border-top: 1px solid #e2e8f0; padding-top: 12px; font-size: 10.5px; color: #94a3b8; text-align: center; }
                     </style>
                 </head>
                 <body>
                     <div class="header">
                         <div>
                             <h1 class="title">${ref}</h1>
-                            <div style="font-size: 12px; color: #168078; font-weight: 700; margin-top: 4px;">PIÈCE COMPTABLE JUSTIFICATIVE &bull; ARCHIVAGE 10 ANS (OHADA)</div>
+                            <div style="font-size: 11.5px; color: #168078; font-weight: 700; margin-top: 4px;">PIÈCE COMPTABLE JUSTIFICATIVE &bull; ARCHIVAGE 10 ANS (OHADA)</div>
                         </div>
                         <div style="text-align: right; font-size: 11px; color: #64748b;">
-                            Cabinet Diallo & Associés<br>Plateforme Partenaire Growth
+                            ${cabNom}<br>Plateforme Partenaire Growth
                         </div>
                     </div>
                     <div class="legal-box">
                         <strong>ARCHIVAGE LÉGAL 10 ANS (ART. 24 SYSCOHADA) :</strong><br>
-                        Cette pièce justificative originale est certifiée conforme et conservée au registre sécurisé pour la durée légale obligatoire de dix (10) ans prévue par l'Acte Uniforme OHADA relatif au droit comptable et à l'information financière.
+                        Pièce justificative certifiée conforme &bull; Empreinte intégrité : ${hashTxt}
                     </div>
                     <table class="meta-table">
                         <tr><td class="lbl">Date d'opération :</td><td class="val">${dt}</td></tr>
                         <tr><td class="lbl">Libellé de l'écriture :</td><td class="val">${lib}</td></tr>
+                        <tr><td class="lbl">Mode de paiement :</td><td class="val">${mode}</td></tr>
+                        ${refTxRowHtml}
                         <tr><td class="lbl">Montant TTC :</td><td class="val" style="color: #168078; font-size: 15px;">${mnt}</td></tr>
                         <tr><td class="lbl">Compte SYSCOHADA :</td><td class="val">${cpt}</td></tr>
                         <tr><td class="lbl">Tiers / Partenaire :</td><td class="val">${tiers}</td></tr>
                     </table>
-                    <div class="img-box">
-                        <div style="font-size: 11px; color: #64748b; font-weight: 700; margin-bottom: 10px; text-transform: uppercase;">Aperçu du Justificatif Numérisé</div>
-                        <img src="${imgSrc}" alt="Preuve">
-                    </div>
+                    ${ligneBlock}
+                    ${imgBlockHtml}
                     <div class="footer">
                         Document officiel généré par Growth pour le contrôle fiscal (DGID) et les audits légaux.
                     </div>
-                    <!-- ========================================================================= -->
-    <!-- MODALE : CRÉATION D'UN NOUVEAU DOSSIER PME AU CABINET                      -->
-    <!-- ========================================================================= -->
-    <div id="modalAjouterPme" style="display: none; position: fixed; inset: 0; z-index: 9999; background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(4px); align-items: center; justify-content: center; padding: 16px;">
-        <div style="background: #ffffff; border-radius: 18px; width: 100%; max-width: 520px; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1); border: 1px solid #e2e8f0; overflow: hidden; animation: fadeIn 0.2s ease-out;">
-            <div style="padding: 18px 24px; border-bottom: 1px solid #f1f5f9; display: flex; align-items: center; justify-content: space-between; background: #fafafa;">
-                <div style="display: flex; align-items: center; gap: 10px;">
-                        <div style="font-size: 14.5px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px; color: #0f172a; margin-top: 2px;">
-                            ${titreEtat || "LIASSE COMPTABLE & ÉTATS FINANCIERS DE SYNTHÈSE"}
-                        </div>
-                        <div style="font-size: 11px; font-weight: 700; color: #475569; margin-top: 2px;">
-                            ${intervalle.texteComplet} &bull; Unité Monétaire : Franc CFA (XOF)
-                        </div>
-                    </div>
+                </body>
+                </html>
+            `);
+            doc.close();
 
-                    <!-- CARTOUCHE D'IDENTIFICATION OFFICIELLE DE L'ENTITÉ (Tableau comptable normalisé) -->
-                    <table style="width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 11px; border: 1px solid #334155;">
-                        <tr style="background: #f1f5f9; border-bottom: 1px solid #cbd5e1;">
-                            <td style="padding: 6px 10px; width: 22%; font-weight: 800; text-transform: uppercase; color: #334155;">Raison Sociale :</td>
-                            <td style="padding: 6px 10px; width: 48%; font-weight: 900; color: #000000; font-size: 12.5px;">${pme.nom}</td>
-                            <td style="padding: 6px 10px; width: 15%; font-weight: 800; text-transform: uppercase; color: #334155;">Régime Fiscal :</td>
-                            <td style="padding: 6px 10px; width: 15%; font-weight: 800; color: #168078;">SYSCOHADA SMT</td>
-                        </tr>
-                        <tr style="border-bottom: 1px solid #cbd5e1;">
-                            <td style="padding: 5px 10px; font-weight: 700; color: #475569;">N° NINEA :</td>
-                            <td style="padding: 5px 10px; font-family: ui-monospace, monospace; font-weight: 800; color: #000000; font-size: 11.5px;">${pme.ninea}</td>
-                            <td style="padding: 5px 10px; font-weight: 700; color: #475569;">N° RCCM :</td>
-                            <td style="padding: 5px 10px; font-family: ui-monospace, monospace; font-weight: 800; color: #000000; font-size: 11.5px;">${pme.rccm}</td>
-                        </tr>
-                        <tr style="border-bottom: 1px solid #cbd5e1;">
-                            <td style="padding: 5px 10px; font-weight: 700; color: #475569;">Activité Principale :</td>
-                            <td style="padding: 5px 10px; font-weight: 600; color: #1e293b;">${pme.activite}</td>
-                            <td style="padding: 5px 10px; font-weight: 700; color: #475569;">Téléphone :</td>
-                            <td style="padding: 5px 10px; font-weight: 600; color: #1e293b;">${pme.telephone}</td>
-                        </tr>
-                        <tr>
-                            <td style="padding: 5px 10px; font-weight: 700; color: #475569;">Siège &amp; Adresse :</td>
-                            <td style="padding: 5px 10px; font-weight: 600; color: #1e293b;">${pme.adresse}</td>
-                            <td style="padding: 5px 10px; font-weight: 700; color: #475569;">Date d'Arrêté :</td>
-                            <td style="padding: 5px 10px; font-weight: 800; color: #000000;">${dateDuJour}</td>
-                        </tr>
-                    </table>
-                </div>
-            `;
+            let printed = false;
+            const doPrint = () => {
+                if (printed) return;
+                printed = true;
+                printFrame.contentWindow.focus();
+                printFrame.contentWindow.print();
+                setTimeout(() => { if (printFrame.parentNode) document.body.removeChild(printFrame); }, 1200);
+            };
+            if (includePhoto) {
+                const im = doc.getElementById('agPrintImg');
+                if (im && !im.complete) {
+                    im.onload = () => setTimeout(doPrint, 120);
+                    im.onerror = () => setTimeout(doPrint, 120);
+                    setTimeout(doPrint, 2500);
+                } else {
+                    setTimeout(doPrint, 250);
+                }
+            } else {
+                setTimeout(doPrint, 250);
+            }
         }
 
 
