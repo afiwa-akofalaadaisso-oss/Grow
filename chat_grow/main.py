@@ -6252,38 +6252,88 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         )
 
     if user_txt_lower in ["op_cloture_soir", "cloture", "clôture", "rituel"]:
-        from chat_grow.database import get_transactions_resilient, get_entreprise_by_phone_resilient
-        ent = get_entreprise_by_phone_resilient(clean_p) or {}
-        txs = get_transactions_resilient(ent.get("id") or clean_p) or []
-        st_clo = get_onboarding_state(clean_p) or {}
-        total_ventes = sum(t.get("montant_fcfa", 0) for t in txs if t.get("type_flux") in ["VENTE", "RECETTE"])
-        total_depenses = sum(t.get("montant_fcfa", 0) for t in txs if t.get("type_flux") == "DEPENSE")
-        solde_net = total_ventes - total_depenses
+        sp_cl = get_supabase()
+        ent_cl = get_or_create_entreprise(sp_cl, clean_p) if sp_cl else {}
+        ent_id_cl = ent_cl.get("id")
+        today_iso = datetime.now().strftime("%Y-%m-%d")
+        today_fr = datetime.now().strftime("%d/%m/%Y")
 
-        # Ventilation des 5 poches distinctes sans aucun mélange
-        caisse_tiroir = int(st_clo.get("caisse_especes_fcfa") or 0)
-        wave_biz = sum(t.get("montant_fcfa", 0) for t in txs if "WAVE" in str(t.get("source_paiement", "")).upper() and t.get("type_flux") in ["VENTE", "RECETTE"])
-        om_biz = sum(t.get("montant_fcfa", 0) for t in txs if "ORANGE" in str(t.get("source_paiement", "")).upper() and t.get("type_flux") in ["VENTE", "RECETTE"])
-        part_certifiee_bancaire = wave_biz + om_biz
-        part_declarative = max(0, total_ventes - part_certifiee_bancaire) + caisse_tiroir
+        td = get_tresorerie_stats_detail(sp_cl, ent_id_cl) if (sp_cl and ent_id_cl) else {
+            "wave": 0, "orange": 0, "wave_business": 0, "orange_business": 0,
+            "especes": 0, "recettes": 0, "depenses": 0, "total_tresorerie": 0
+        }
+
+        txs_all = sp_cl.table("transactions").select("*").eq("entreprise_id", ent_id_cl).execute().data or [] if (sp_cl and ent_id_cl) else []
+        ventes_jour = 0
+        charges_jour = 0
+        popote_jour = 0
+        part_numerique_cert = 0
+        part_especes_decl = 0
+        nb_attente = 0
+
+        for t in txs_all:
+            mnt = int(round(float(t.get("montant_fcfa") or 0)))
+            flux = str(t.get("type_flux") or "ENTREE").upper()
+            cpt = str(t.get("compte_syscohada") or "").strip()
+            raw_lib = str(t.get("libelle") or "").lower()
+            src = str(t.get("source_paiement") or "WAVE").upper()
+            est_pro = t.get("est_professionnel", True)
+            if isinstance(est_pro, int):
+                est_pro = bool(est_pro)
+            statut_t = str(t.get("statut_validation") or "").upper()
+            if statut_t in ["EN_ATTENTE_PREUVE", "EN_ATTENTE_JUSTIFICATIF"] and flux == "SORTIE":
+                nb_attente += 1
+
+            d_op = str(t.get("date_operation") or t.get("created_at") or "")[:10]
+            is_today = (d_op == today_iso)
+            is_virement = cpt.startswith("585") or "sweep" in raw_lib or "balayage" in raw_lib or "virement" in raw_lib
+            is_solde_init = cpt.startswith("521") or cpt.startswith("571") or "solde initial" in raw_lib
+            is_perso = cpt.startswith("104") or cpt.startswith("108") or (est_pro is False)
+
+            if is_virement or is_solde_init:
+                continue
+
+            if is_perso:
+                if is_today:
+                    popote_jour += mnt
+            elif flux == "ENTREE" or cpt.startswith("7"):
+                if is_today:
+                    ventes_jour += mnt
+                if "ESPEC" in src or "CAISSE" in src or "CASH" in src:
+                    part_especes_decl += mnt
+                else:
+                    part_numerique_cert += mnt
+            elif flux == "SORTIE":
+                if is_today:
+                    charges_jour += mnt
+
+        solde_net_jour = ventes_jour - charges_jour - popote_jour
+        alerte_attente = (
+            f"\n• Pièces en attente de justificatif : {nb_attente} dépense(s) non encore validée(s)"
+            if nb_attente > 0
+            else "\n• Pièces justificatives : 100% conformes et scellées (Art. 24 SYSCOHADA)"
+        )
 
         return (
-            "🌙 *RITUEL DE CLÔTURE DE CAISSE DU SOIR (20h00 / 00h00)*\n\n"
-            f"📊 **SYNTHÈSE DE LA JOURNÉE :**\n"
-            f"• Total Ventes & Recettes : *{_fmt_fcfa(total_ventes)} FCFA*\n"
-            f"• Total Dépenses & Popote : *{_fmt_fcfa(total_depenses)} FCFA*\n"
-            f"• Solde net de la journée : *{_fmt_fcfa(solde_net)} FCFA*\n\n"
-            "💼 **VENTILATION DES 5 POCHES SANS AUCUN MÉLANGE :**\n"
-            f"1. 🌊 Wave Business (Part certifiée Webhook) : *{_fmt_fcfa(wave_biz)} FCFA*\n"
-            f"2. 🍊 Orange Business (Part certifiée Webhook) : *{_fmt_fcfa(om_biz)} FCFA*\n"
-            "3. 📱 Wave Personnel (Recettes déclarées) : *0 FCFA*\n"
-            "4. 📲 OM Personnel (Recettes déclarées) : *0 FCFA*\n"
-            f"5. 💵 Caisse Espèces Tiroir (Compte 571) : *{_fmt_fcfa(caisse_tiroir)} FCFA*\n\n"
-            f"🏛️ **CONFORMITÉ BANQUES & DGID :**\n"
-            f"• Part Certifiée Bancaire & Webhook : *{_fmt_fcfa(part_certifiee_bancaire)} FCFA* (Preuve légale irréfutable)\n"
-            f"• Part Déclarative & Espèces : *{_fmt_fcfa(part_declarative)} FCFA*\n\n"
-            "👉 Pour ajuster vos espèces du tiroir ou vos dépenses de popote du soir, dictez simplement une note vocale : *« Caisse fermée, 35 000 en espèces, 5 000 popote »*."
-        ).replace(",", " ")
+            f"RITUEL DE CLÔTURE DE CAISSE ({today_fr})\n\n"
+            "SYNTHÈSE DE LA JOURNÉE :\n"
+            f"• Ventes & Recettes du jour (7xx) : {_fmt_fcfa(ventes_jour)} FCFA\n"
+            f"• Charges & Achats pro du jour (6xx/2xx) : {_fmt_fcfa(charges_jour)} FCFA\n"
+            f"• Popote & Prélèvements perso du jour (104) : {_fmt_fcfa(popote_jour)} FCFA\n"
+            f"• Flux net de la journée : {_fmt_fcfa(solde_net_jour)} FCFA\n\n"
+            "VENTILATION RÉELLE DES 5 POCHES DE TRÉSORERIE :\n"
+            f"1. Wave Business : {_fmt_fcfa(td['wave_business'])} FCFA\n"
+            f"2. Orange Business : {_fmt_fcfa(td['orange_business'])} FCFA\n"
+            f"3. Wave Personnel : {_fmt_fcfa(td['wave'])} FCFA\n"
+            f"4. Orange Money (Max it) : {_fmt_fcfa(td['orange'])} FCFA\n"
+            f"5. Caisse Espèces (Compte 571) : {_fmt_fcfa(td['especes'])} FCFA\n"
+            f"• Total Trésorerie disponible : {_fmt_fcfa(td['total_tresorerie'])} FCFA\n\n"
+            "CONFORMITÉ BANQUES & DGID (CUMUL VENTES) :\n"
+            f"• Recettes numériques certifiées (Wave / OM / Banque) : {_fmt_fcfa(part_numerique_cert)} FCFA\n"
+            f"• Recettes déclarées en espèces : {_fmt_fcfa(part_especes_decl)} FCFA"
+            f"{alerte_attente}\n\n"
+            "Pour ajuster vos espèces du tiroir ou noter une popote du soir, écrivez ou dictez simplement votre opération."
+        )
 
     if user_txt_lower in ["op_anti_arnaque", "anti arnaque", "faux wave"]:
         return (
