@@ -495,12 +495,6 @@
                         <i class="fa-solid fa-book-bookmark text-[#168078] text-xs"></i>
                         <span class="hidden sm:inline">Carnets</span>
                     </a>
-                    <a id="pmeNavLivrePaie" href="/livre-paie" onclick="event.preventDefault(); switchPmeTopView('paie');"
-                        class="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] hover:bg-[#a0d9d2]/40 text-[#222222] text-xs font-bold transition shadow-2xs cursor-pointer"
-                        title="Livre de Paie &amp; Avances Salariés (421/661)">
-                        <i class="fa-solid fa-users-gear text-[#168078] text-xs"></i>
-                        <span class="hidden sm:inline">Livre de Paie</span>
-                    </a>
 
                     <!-- Badge PME Actuelle -->
                     <div id="pmeIdentityBadge"
@@ -551,7 +545,7 @@
         </div>
     </header>
 
-    <!-- VUE INTÉGRÉE CARNETS / LIVRE DE PAIE (sous la barre Espace PME toujours visible) -->
+    <!-- VUE INTÉGRÉE CARNETS (sous la barre Espace PME toujours visible) -->
     <div id="pmeEmbeddedViewWrap" class="hidden w-full pme-embed-h">
         <iframe id="pmeEmbeddedFrame" src="" title="Module Espace PME"
             style="width: 100%; height: 100%; border: none; display: block; background: transparent;"></iframe>
@@ -2929,9 +2923,7 @@
             const cleanTelNav = String(pme.telephone || '').replace(/[^0-9]/g, '');
             if (cleanTelNav) {
                 const navC = document.getElementById('pmeNavCarnetDettes');
-                const navP = document.getElementById('pmeNavLivrePaie');
                 if (navC) navC.href = '/carnet-dettes?phone=' + encodeURIComponent(cleanTelNav);
-                if (navP) navP.href = '/livre-paie?phone=' + encodeURIComponent(cleanTelNav);
             }
             if (document.getElementById('pmeMobileNom')) document.getElementById('pmeMobileNom').textContent = nomFinal;
             if (document.getElementById('pmeMobileTel')) document.getElementById('pmeMobileTel').textContent = pme.telephone || '';
@@ -4510,9 +4502,7 @@
             const p = (new URLSearchParams(window.location.search).get('phone') || '').replace(/[^0-9]/g, '');
             if (p) {
                 const c = document.getElementById('pmeNavCarnetDettes');
-                const l = document.getElementById('pmeNavLivrePaie');
                 if (c) c.href = '/carnet-dettes?phone=' + encodeURIComponent(p);
-                if (l) l.href = '/livre-paie?phone=' + encodeURIComponent(p);
             }
         })();
     </script>
@@ -4525,7 +4515,6 @@
             const frameEl = document.getElementById('pmeEmbeddedFrame');
             const btnJ = document.getElementById('pmeNavJournal');
             const btnC = document.getElementById('pmeNavCarnetDettes');
-            const btnP = document.getElementById('pmeNavLivrePaie');
 
             // Résoudre le numéro de téléphone actif de la PME
             const urlPh = (new URLSearchParams(window.location.search).get('phone') || '').replace(/[^0-9]/g, '');
@@ -4559,10 +4548,8 @@
 
             styleTab(btnJ, view === 'journal');
             styleTab(btnC, view === 'carnets');
-            styleTab(btnP, view === 'paie');
             styleMobTab('pmeMobTabJournal', view === 'journal');
             styleMobTab('pmeMobTabCarnets', view === 'carnets');
-            styleMobTab('pmeMobTabPaie', view === 'paie');
 
             if (view === 'journal') {
                 if (wrapEl) wrapEl.classList.add('hidden');
@@ -4575,7 +4562,7 @@
 
             if (mainEl) mainEl.classList.add('hidden');
             if (wrapEl) wrapEl.classList.remove('hidden');
-            const baseUrl = (view === 'carnets') ? '/carnet-dettes' : '/livre-paie';
+            const baseUrl = '/carnet-dettes';
             const targetUrl = baseUrl + '?embed=1' + (activePh ? '&phone=' + encodeURIComponent(activePh) : '');
             if (frameEl && frameEl.getAttribute('data-loaded-url') !== targetUrl) {
                 frameEl.src = targetUrl;
@@ -4601,7 +4588,7 @@
     <!-- BARRE DE NAVIGATION FIXE EN BAS D'ÉCRAN SUR SMARTPHONE (STYLE WAVE / iOS) -->
     <nav id="pmeMobileBottomNav" class="md:hidden no-print fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-6px_24px_rgba(15,23,42,0.08)]"
         style="padding-bottom: max(6px, env(safe-area-inset-bottom));">
-        <div class="grid grid-cols-3 px-2 pt-1.5">
+        <div class="grid grid-cols-2 px-2 pt-1.5">
             <button type="button" id="pmeMobTabJournal" onclick="switchPmeTopView('journal')"
                 class="flex flex-col items-center justify-center gap-0.5 py-1 cursor-pointer bg-transparent border-none">
                 <span class="mob-tab-pill w-11 h-7 rounded-full flex items-center justify-center text-sm transition"
@@ -4617,14 +4604,6 @@
                     <i class="fa-solid fa-book-bookmark"></i>
                 </span>
                 <span class="mob-tab-lbl text-[11px]" style="color: #64748b; font-weight: 600;">Carnets</span>
-            </button>
-            <button type="button" id="pmeMobTabPaie" onclick="switchPmeTopView('paie')"
-                class="flex flex-col items-center justify-center gap-0.5 py-1 cursor-pointer bg-transparent border-none">
-                <span class="mob-tab-pill w-11 h-7 rounded-full flex items-center justify-center text-sm transition"
-                    style="background: transparent; color: #64748b;">
-                    <i class="fa-solid fa-users-gear"></i>
-                </span>
-                <span class="mob-tab-lbl text-[11px]" style="color: #64748b; font-weight: 600;">Livre de Paie</span>
             </button>
         </div>
     </nav>

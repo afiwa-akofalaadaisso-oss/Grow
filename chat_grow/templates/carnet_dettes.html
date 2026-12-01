@@ -567,9 +567,6 @@
             <a id="sharedNavCarnets" href="/carnet-dettes" style="display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:11px;font-size:12px;font-weight:700;text-decoration:none;background:#222222;color:#ffffff;border:1px solid #222222;">
                 <i class="fa-solid fa-book-bookmark" style="color:#a0d9d2;"></i> Carnets
             </a>
-            <a id="sharedNavPaie" href="/livre-paie" style="display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:11px;font-size:12px;font-weight:700;text-decoration:none;background:#eaf7f5;color:#222222;border:1px solid #a0d9d2;">
-                <i class="fa-solid fa-users-gear" style="color:#222222;"></i> Livre de Paie
-            </a>
         </div>
     </header>
     <script>
@@ -584,11 +581,9 @@
                 const elH = document.getElementById('sharedLogoHome');
                 const elJ = document.getElementById('sharedNavJournal');
                 const elC = document.getElementById('sharedNavCarnets');
-                const elP = document.getElementById('sharedNavPaie');
                 if (elH) elH.href = '/dashboard' + q;
                 if (elJ) elJ.href = '/dashboard' + q;
                 if (elC) elC.href = '/carnet-dettes' + q;
-                if (elP) elP.href = '/livre-paie' + q;
             }
             if (isEmbed) {
                 window.addEventListener('DOMContentLoaded', function () {
@@ -1139,7 +1134,7 @@
         }
     </style>
     <nav id="pmeStandaloneBottomNav" style="display:none;position:fixed;bottom:0;left:0;right:0;z-index:60;background:rgba(255,255,255,0.96);backdrop-filter:blur(10px);border-top:1px solid #e2e8f0;box-shadow:0 -6px 24px rgba(15,23,42,0.08);padding:6px 8px max(8px, env(safe-area-inset-bottom)) 8px;">
-        <div style="display:grid;grid-template-columns:repeat(3,1fr);">
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);">
             <a id="mobLinkJournal" href="/dashboard" style="display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;padding:3px 0;">
                 <span style="width:44px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:14px;background:transparent;color:#64748b;"><i class="fa-solid fa-book-journal-whills"></i></span>
                 <span style="font-size:11px;color:#64748b;font-weight:600;">Journal</span>
@@ -1147,10 +1142,6 @@
             <a id="mobLinkCarnets" href="/carnet-dettes" style="display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;padding:3px 0;">
                 <span style="width:44px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:14px;background:#222222;color:#a0d9d2;"><i class="fa-solid fa-book-bookmark"></i></span>
                 <span style="font-size:11px;color:#222222;font-weight:800;">Carnets</span>
-            </a>
-            <a id="mobLinkPaie" href="/livre-paie" style="display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;padding:3px 0;">
-                <span style="width:44px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:14px;background:transparent;color:#64748b;"><i class="fa-solid fa-users-gear"></i></span>
-                <span style="font-size:11px;color:#64748b;font-weight:600;">Livre de Paie</span>
             </a>
         </div>
     </nav>
@@ -1169,10 +1160,8 @@
                 const q = '?phone=' + encodeURIComponent(ph);
                 const a1 = document.getElementById('mobLinkJournal');
                 const a2 = document.getElementById('mobLinkCarnets');
-                const a3 = document.getElementById('mobLinkPaie');
                 if (a1) a1.href = '/dashboard' + q;
                 if (a2) a2.href = '/carnet-dettes' + q;
-                if (a3) a3.href = '/livre-paie' + q;
             }
         })();
     </script>

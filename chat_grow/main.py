@@ -7170,6 +7170,107 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         ca = sum(t.get("montant_fcfa", 0) for t in txs if t.get("type_flux") != "DEPENSE")
         return calculer_alerte_fiscale_dgid(ca)
 
+    # E.00) RÉPONSES AUX RAPPELS TOUS LES 3 JOURS (BOUTONS OU RÉPONSE TEXTE/VOCALE)
+    if user_txt_lower.startswith("relance_solde_"):
+        d_id = user_text.strip()[len("relance_solde_"):].strip()
+        sp_r = get_supabase()
+        ent_r = get_or_create_entreprise(sp_r, clean_p) if sp_r else {}
+        ent_id_r = ent_r.get("id")
+        update_onboarding_state(clean_p, "pending_relance_dette", None)
+        if sp_r and ent_id_r and d_id:
+            try:
+                f_row = sp_r.table("dettes_creances").select("*").eq("id", d_id).eq("entreprise_id", ent_id_r).limit(1).execute().data
+                if f_row:
+                    rest_val = int(round(float(f_row[0].get("montant_restant_fcfa") or 0)))
+                    res_p = _appliquer_paiement_carnet_supabase(sp_r, ent_id_r, d_id, rest_val, "ESPECES")
+                    if not res_p.get("error"):
+                        return (
+                            "C'est enregistré, soldé et inscrit au Journal !\n\n"
+                            f"• Nom : {res_p['tiers_nom']}\n"
+                            f"• Montant total : {_fmt_fcfa(res_p['montant_initial_fcfa'])} FCFA\n"
+                            f"• Déjà payé : {_fmt_fcfa(res_p['montant_paye_fcfa'])} FCFA\n"
+                            f"• Reste : 0 FCFA"
+                        )
+            except Exception as e_rs:
+                print(f"Info relance_solde : {e_rs}")
+        return "Cette fiche est déjà soldée ou introuvable."
+
+    if user_txt_lower.startswith("relance_avance_"):
+        d_id = user_text.strip()[len("relance_avance_"):].strip()
+        sp_r = get_supabase()
+        ent_r = get_or_create_entreprise(sp_r, clean_p) if sp_r else {}
+        ent_id_r = ent_r.get("id")
+        tiers_lbl = "ce tiers"
+        if sp_r and ent_id_r and d_id:
+            try:
+                f_row = sp_r.table("dettes_creances").select("tiers_nom, type, montant_restant_fcfa").eq("id", d_id).eq("entreprise_id", ent_id_r).limit(1).execute().data
+                if f_row:
+                    tiers_lbl = f_row[0].get("tiers_nom") or tiers_lbl
+                    update_onboarding_state(clean_p, "pending_relance_dette", {
+                        "dette_id": d_id,
+                        "tiers_nom": tiers_lbl,
+                        "type": f_row[0].get("type"),
+                        "step": "ATTENTE_MONTANT",
+                    })
+                    return (
+                        f"Combien avez-vous versé ou reçu aujourd'hui pour *{tiers_lbl}* ?\n"
+                        f"(Reste actuel : {_fmt_fcfa(f_row[0].get('montant_restant_fcfa') or 0)} FCFA — Ex : *10 000 espèces* ou *15 000 Wave*)"
+                    )
+            except Exception as e_ra:
+                print(f"Info relance_avance : {e_ra}")
+        return "Indiquez simplement le montant payé ou reçu (ex : 10 000 espèces)."
+
+    if user_txt_lower.startswith("relance_later_"):
+        d_id = user_text.strip()[len("relance_later_"):].strip()
+        update_onboarding_state(clean_p, "pending_relance_dette", None)
+        sp_r = get_supabase()
+        if sp_r and d_id:
+            try:
+                sp_r.table("dettes_creances").update({"derniere_relance": datetime.now().strftime("%Y-%m-%d")}).eq("id", d_id).execute()
+            except Exception:
+                pass
+        return "C'est noté, on refera le point dans 3 jours."
+
+    pending_relance = (get_onboarding_state(clean_p) or {}).get("pending_relance_dette")
+    if isinstance(pending_relance, dict) and pending_relance.get("dette_id") and user_text and not media_tuple and not is_menu_req:
+        d_id_p = pending_relance["dette_id"]
+        step_rel = pending_relance.get("step") or "QUESTION"
+        if any(k in user_txt_lower for k in ["annuler", "annule", "non", "pas encore", "plus tard", "rien", "pas paye", "pas payé", "pas rembourse", "pas remboursé"]):
+            update_onboarding_state(clean_p, "pending_relance_dette", None)
+            sp_r = get_supabase()
+            if sp_r:
+                try:
+                    sp_r.table("dettes_creances").update({"derniere_relance": datetime.now().strftime("%Y-%m-%d")}).eq("id", d_id_p).execute()
+                except Exception:
+                    pass
+            return "C'est noté, on refera le point dans 3 jours."
+
+        mnt_rel = parse_montant_fcfa(user_text)
+        src_rel, _ = detecter_source_paiement_explicite(user_text)
+        est_oui_total = any(k in user_txt_lower for k in ["oui", "tout paye", "tout payé", "tout regle", "tout réglé", "solde", "soldé", "rembourse", "remboursé", "complet"])
+        if mnt_rel > 0 or (step_rel == "QUESTION" and est_oui_total):
+            sp_r = get_supabase()
+            ent_r = get_or_create_entreprise(sp_r, clean_p) if sp_r else {}
+            ent_id_r = ent_r.get("id")
+            if sp_r and ent_id_r:
+                f_row = sp_r.table("dettes_creances").select("*").eq("id", d_id_p).eq("entreprise_id", ent_id_r).limit(1).execute().data
+                if f_row:
+                    rest_act = int(round(float(f_row[0].get("montant_restant_fcfa") or 0)))
+                    mnt_ap = mnt_rel if mnt_rel > 0 else rest_act
+                    res_p = _appliquer_paiement_carnet_supabase(sp_r, ent_id_r, d_id_p, mnt_ap, src_rel or "ESPECES")
+                    update_onboarding_state(clean_p, "pending_relance_dette", None)
+                    if not res_p.get("error"):
+                        st_txt = "Fiche clôturée et inscrite au Journal !" if res_p.get("journal_inscrit") else "Fiche mise à jour !"
+                        return (
+                            f"{st_txt}\n\n"
+                            f"• Nom : {res_p['tiers_nom']}\n"
+                            f"• Montant total : {_fmt_fcfa(res_p['montant_initial_fcfa'])} FCFA\n"
+                            f"• Déjà payé : {_fmt_fcfa(res_p['montant_paye_fcfa'])} FCFA\n"
+                            f"• Reste : {_fmt_fcfa(res_p['montant_restant_fcfa'])} FCFA"
+                        )
+        if step_rel == "ATTENTE_MONTANT":
+            return f"Indiquez le montant versé ou reçu pour *{pending_relance.get('tiers_nom', 'ce tiers')}* (ex : 10 000 espèces), ou dites *Annuler*."
+
     # E.0) GESTION DE LA PERMISSION UTILISATEUR POUR MISE À JOUR DU CARNET (AUTO vs MANUEL)
     pending_carnet = (get_onboarding_state(clean_p) or {}).get("pending_carnet_action")
     if isinstance(pending_carnet, dict) and pending_carnet.get("dette_id"):
@@ -7207,20 +7308,18 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     ))
                     if res_p.get("journal_inscrit"):
                         return (
-                            f"Paiement enregistré et fiche CLÔTURÉE pour {res_p['tiers_nom']} !\n\n"
-                            f"• Montant total soldé : {_fmt_fcfa(res_p['montant_initial_fcfa'])} FCFA\n"
-                            f"• Payé aujourd'hui : {_fmt_fcfa(res_p['montant_verse_fcfa'])} FCFA\n"
-                            f"• Reste à payer : 0 FCFA\n"
-                            f"• Date de clôture : {datetime.now().strftime('%d/%m/%Y')}\n\n"
-                            "La dette étant intégralement réglée, l'écriture complète a été ajoutée automatiquement dans votre Journal comptable !"
+                            "Paiement enregistré et fiche CLÔTURÉE au Journal !\n\n"
+                            f"• Nom : {res_p['tiers_nom']}\n"
+                            f"• Montant total : {_fmt_fcfa(res_p['montant_initial_fcfa'])} FCFA\n"
+                            f"• Déjà payé : {_fmt_fcfa(res_p['montant_paye_fcfa'])} FCFA\n"
+                            "• Reste : 0 FCFA"
                         )
                     return (
-                        f"Paiement de {_fmt_fcfa(res_p['montant_verse_fcfa'])} FCFA enregistré dans votre {lbl_carnet} !\n\n"
-                        f"• Tiers : {res_p['tiers_nom']}\n"
+                        f"Paiement de {_fmt_fcfa(res_p['montant_verse_fcfa'])} FCFA enregistré !\n\n"
+                        f"• Nom : {res_p['tiers_nom']}\n"
                         f"• Montant total : {_fmt_fcfa(res_p['montant_initial_fcfa'])} FCFA\n"
                         f"• Déjà payé : {_fmt_fcfa(res_p['montant_paye_fcfa'])} FCFA\n"
-                        f"• Reste à payer : {_fmt_fcfa(res_p['montant_restant_fcfa'])} FCFA\n\n"
-                        "La fiche reste conservée dans votre carnet et sera inscrite au Journal dès que le solde atteindra 0 FCFA."
+                        f"• Reste : {_fmt_fcfa(res_p['montant_restant_fcfa'])} FCFA"
                     )
         elif is_manuel_perm:
             update_onboarding_state(clean_p, "pending_carnet_action", None)
@@ -7342,8 +7441,8 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 d_ech = f" | Délai : {c['date_echeance'][8:10]}/{c['date_echeance'][5:7]}/{c['date_echeance'][0:4]}" if c.get("date_echeance") else ""
                 motif_s = f" — {c['motif']}" if c.get("motif") else ""
                 lignes.append(
-                    f"{idx}. {c['tiers_nom']}{motif_s}\n"
-                    f"   Total : {_fmt_fcfa(c['montant_initial_fcfa'])} F | Payé : {_fmt_fcfa(c['montant_paye_fcfa'])} F | Reste : {_fmt_fcfa(c['montant_restant_fcfa'])} F\n"
+                    f"{idx}. *Nom :* {c['tiers_nom']}{motif_s}\n"
+                    f"   Montant total : {_fmt_fcfa(c['montant_initial_fcfa'])} FCFA | Déjà payé : {_fmt_fcfa(c['montant_paye_fcfa'])} FCFA | Reste : *{_fmt_fcfa(c['montant_restant_fcfa'])} FCFA*\n"
                     f"   Début : {d_deb}{d_ech}"
                 )
             clot_txt = f"\n• Fiches clôturées & inscrites au Journal : {len(clotures)}" if clotures else ""
@@ -7707,10 +7806,9 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             if nom_emp and mnt_sal > 0:
                 update_onboarding_state(clean_p, "pending_paie_step", None)
                 emp = ajouter_employe_paie(get_supabase(), clean_p, nom_emp, mnt_sal)
-                url_lp = f"{get_public_base_url()}/livre-paie?phone={clean_p}"
                 await send_whatsapp_interactive_buttons(
                     clean_p,
-                    f"Employé ajouté dans votre Livre de Paie :\n• Nom : {emp['nom']}\n• Salaire de base : {_fmt_fcfa(emp['salaire_base'])} FCFA / mois\n\nConsultez ou remplissez votre livre ici : {url_lp}",
+                    f"Employé ajouté :\n• Nom : {emp['nom']}\n• Montant total (salaire) : {_fmt_fcfa(emp['salaire_base'])} FCFA\n• Déjà payé : 0 FCFA\n• Reste : {_fmt_fcfa(emp['salaire_base'])} FCFA",
                     [
                         {"id": "paie_nouvelle_avance", "title": "Nouvelle avance"},
                         {"id": "paie_ajouter_employe", "title": "Ajouter employé"},
@@ -7718,13 +7816,13 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     ],
                 )
                 return ""
-            return "Indiquez simplement le Nom et le salaire de base mensuel (exemple : Fatou Ndiaye 80000), ou cliquez sur le lien du formulaire ci-dessus."
+            return "Indiquez simplement le Nom et le salaire mensuel (exemple : Fatou Ndiaye 80000)."
         elif step_p == "ADD_AVANCE":
             mnt_av = parse_montant_fcfa(user_text)
             src_det_p, _ = detecter_source_paiement_explicite(user_text)
-            typ_op_p = "SALAIRE" if any(k in user_txt_lower for k in ["complet", "solde", "salaire complet", "tout"]) else "AVANCE"
+            typ_op_p = "SALAIRE" if any(k in user_txt_lower for k in ["complet", "solde", "salaire complet", "tout", "paye salaire", "payé salaire"]) else "AVANCE"
             nom_av = re.sub(r"[\d\.,]+\s*(?:k|fcfa|cfa|f\b)?", "", user_text, flags=re.IGNORECASE)
-            nom_av = re.sub(r"\b(?:avance|salaire|complet|solde|wave|orange|max it|esp[èe]ces|espece|cash|par|pour|de|en)\b", "", nom_av, flags=re.IGNORECASE).strip(" ,:;-")
+            nom_av = re.sub(r"\b(?:avance|salaire|complet|solde|wave|orange|max it|esp[èe]ces|espece|cash|par|pour|de|en|à|a)\b", "", nom_av, flags=re.IGNORECASE).strip(" ,:;-")
             if nom_av and mnt_av > 0:
                 update_onboarding_state(clean_p, "pending_paie_step", None)
                 res_v = enregistrer_versement_paie(
@@ -7742,11 +7840,11 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     v_r = res_v.get("versement") or {}
                     await send_whatsapp_interactive_buttons(
                         clean_p,
-                        f"{'Paiement salaire' if typ_op_p == 'SALAIRE' else 'Avance sur salaire'} enregistré et inscrit au Journal (Compte {v_r.get('compte_syscohada')}) !\n\n"
-                        f"• Employé : {emp_r.get('nom', nom_av)}\n"
-                        f"• Montant versé : {_fmt_fcfa(mnt_av)} FCFA ({v_r.get('source_paiement', 'ESPECES')})\n"
-                        f"• Reste à payer fin de mois : {_fmt_fcfa(emp_r.get('reste_a_payer', 0))} FCFA\n\n"
-                        "Cette opération est déjà visible dans votre Journal comptable PME et Cabinet.",
+                        f"{'Paiement salaire' if typ_op_p == 'SALAIRE' else 'Avance sur salaire'} enregistré et inscrit au Journal ({v_r.get('compte_syscohada')}) !\n\n"
+                        f"• Nom : {emp_r.get('nom', nom_av)}\n"
+                        f"• Montant total : {_fmt_fcfa(emp_r.get('salaire_base', mnt_av))} FCFA\n"
+                        f"• Déjà payé : {_fmt_fcfa(emp_r.get('total_verse', mnt_av))} FCFA\n"
+                        f"• Reste : {_fmt_fcfa(emp_r.get('reste_a_payer', 0))} FCFA",
                         [
                             {"id": "paie_nouvelle_avance", "title": "Nouvelle avance"},
                             {"id": "paie_ajouter_employe", "title": "Ajouter employé"},
@@ -7754,47 +7852,20 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                         ],
                     )
                     return ""
-            return "Indiquez simplement le Nom et le montant (exemple : Moussa 15000 espèces), ou utilisez le formulaire Livre de Paie ci-dessus."
+            return "Indiquez simplement le Nom et le montant (exemple : Moussa 15000 espèces)."
 
-    # Boutons métier Livre de Paie (remplacent Utile / À corriger)
+    # Boutons métier Salaires & Avances (100% WhatsApp)
     if user_txt_lower in ["paie_nouvelle_avance", "nouvelle avance"]:
-        from chat_grow.livre_paie import charger_livre_paie
-        from chat_grow.whatsapp_features import send_whatsapp_cta_url
-        lp_av = charger_livre_paie(get_supabase(), clean_p)
-        flow_sent = await send_whatsapp_flow_paie(clean_p, lp_av.get("employes") or [])
-        if not flow_sent:
-            url_lp = f"{get_public_base_url()}/livre-paie?phone={clean_p}&action=avance"
-            await send_whatsapp_cta_url(
-                clean_p,
-                "Choisissez l'employé, saisissez le montant (Avance 421 ou Paiement complet 661) et validez : l'écriture est inscrite directement au Journal !",
-                "Formulaire Avance",
-                url_lp,
-                header_text="NOUVELLE AVANCE / SALAIRE",
-                footer_text="Growth • Synchronisé avec le Journal"
-            )
-            update_onboarding_state(clean_p, "pending_paie_step", {"step": "ADD_AVANCE"})
-            return (
-                "Ouvrez le formulaire « Formulaire Avance » ci-dessus (0 erreur de saisie), "
-                "ou répondez ici directement par le nom et le montant (ex : Moussa 15000 espèces)."
-            )
-        return ""
+        update_onboarding_state(clean_p, "pending_paie_step", {"step": "ADD_AVANCE"})
+        return (
+            "Écrivez ou dictez simplement le nom de l'employé, le montant et le moyen de paiement :\n"
+            "• Ex : *« Moussa 15 000 espèces »* (avance)\n"
+            "• Ex : *« Salaire complet Fatou 80 000 Wave »*"
+        )
 
     if user_txt_lower in ["paie_ajouter_employe", "ajouter employe", "ajouter employé"]:
-        from chat_grow.whatsapp_features import send_whatsapp_cta_url
-        url_lp = f"{get_public_base_url()}/livre-paie?phone={clean_p}&action=employe"
-        await send_whatsapp_cta_url(
-            clean_p,
-            "Ajoutez un employé (Nom, poste et salaire de base mensuel) directement dans votre Livre de Paie :",
-            "Ajouter employé",
-            url_lp,
-            header_text="AJOUTER UN EMPLOYÉ",
-            footer_text="Growth • Livre de Paie TPE"
-        )
         update_onboarding_state(clean_p, "pending_paie_step", {"step": "ADD_EMP"})
-        return (
-            "Cliquez sur « Ajouter employé » ci-dessus pour ouvrir le mini-formulaire, "
-            "ou écrivez simplement ici : Nom + Salaire de base (ex : Fatou Ndiaye 80000)."
-        )
+        return "Écrivez simplement le nom de l'employé et son salaire mensuel (ex : *« Fatou Ndiaye 80000 »*)."
 
     if user_txt_lower in ["paie_export_pdf", "exporter pdf paie", "pdf paie", "bilan paie"]:
         from chat_grow.livre_paie import charger_livre_paie, calculer_recap_paie_mois, generer_pdf_livre_paie
@@ -7807,47 +7878,34 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             clean_p,
             pdf_url,
             filename=f"Livre_Paie_{recap_pdf['mois']}.pdf",
-            caption=f"Livre de Paie officiel ({recap_pdf['mois']}) — Masse salariale : {_fmt_fcfa(recap_pdf['total_masse_salariale'])} FCFA | Reste à payer : {_fmt_fcfa(recap_pdf['total_reste'])} FCFA."
+            caption=f"Salaires & Avances ({recap_pdf['mois']}) — Total : {_fmt_fcfa(recap_pdf['total_masse_salariale'])} FCFA | Reste à payer : {_fmt_fcfa(recap_pdf['total_reste'])} FCFA."
         )
         return ""
 
     if user_txt_lower in ["op_salaires", "salaires", "paie", "livre de paie", "salaires & avances", "salaire avances", "salaires avances"]:
         from chat_grow.livre_paie import charger_livre_paie, calculer_recap_paie_mois
-        from chat_grow.whatsapp_features import send_whatsapp_cta_url
         lp = charger_livre_paie(get_supabase(), clean_p)
         recap = calculer_recap_paie_mois(lp.get("employes") or [], lp.get("versements") or [])
-        url_lp = f"{get_public_base_url()}/livre-paie?phone={clean_p}"
 
         if recap["employes"]:
             lignes = [
-                f"• {e['nom']} : Base {_fmt_fcfa(e['salaire_base'])} F | Versé {_fmt_fcfa(e['total_verse'])} F | Reste {_fmt_fcfa(e['reste_a_payer'])} F"
+                f"• *Nom :* {e['nom']}\n  Montant total : {_fmt_fcfa(e['salaire_base'])} F | Déjà payé : {_fmt_fcfa(e['total_verse'])} F | Reste : *{_fmt_fcfa(e['reste_a_payer'])} F*"
                 for e in recap["employes"][:12]
             ]
             body_paie = (
-                f"LIVRE DE PAIE & AVANCES ({recap['mois']})\n\n"
+                f"*SALAIRES & AVANCES ({recap['mois']})*\n\n"
                 + "\n".join(lignes) +
-                f"\n\n• Masse salariale : {_fmt_fcfa(recap['total_masse_salariale'])} FCFA\n"
-                f"• Avances (421) : {_fmt_fcfa(recap['total_avances'])} FCFA\n"
-                f"• Salaires payés (661) : {_fmt_fcfa(recap['total_salaires_payes'])} FCFA\n"
-                f"• Reste à payer fin de mois : {_fmt_fcfa(recap['total_reste'])} FCFA\n\n"
-                "Chaque avance ou salaire enregistré ici est inscrit directement dans votre Journal comptable."
+                f"\n\n• Total masse salariale : {_fmt_fcfa(recap['total_masse_salariale'])} FCFA\n"
+                f"• Déjà payé ce mois : {_fmt_fcfa(recap['total_avances'] + recap['total_salaires_payes'])} FCFA\n"
+                f"• Reste à payer : *{_fmt_fcfa(recap['total_reste'])} FCFA*"
             )
         else:
             body_paie = (
-                f"LIVRE DE PAIE & AVANCES ({recap['mois']})\n\n"
-                "Aucun employé ni avance enregistré pour ce mois.\n\n"
-                "Utilisez les boutons ci-dessous pour ajouter un employé, enregistrer une avance ou ouvrir votre Livre de Paie complet (chaque opération s'inscrit directement dans votre Journal 421 / 661)."
+                f"*SALAIRES & AVANCES ({recap['mois']})*\n\n"
+                "Aucun employé ni avance enregistré ce mois.\n\n"
+                "Appuyez sur un bouton ci-dessous ou écrivez directement ici (ex : *« Avance 15 000 à Moussa »*)."
             )
 
-        await send_whatsapp_cta_url(
-            clean_p,
-            "Consultez votre Livre de Paie complet ou remplissez le formulaire (Avance 421 / Salaire 661) directement :",
-            "Ouvrir Livre de Paie",
-            url_lp,
-            header_text="LIVRE DE PAIE GROWTH",
-            footer_text="Synchronisé avec le Journal"
-        )
-        await asyncio.sleep(0.4)
         await send_whatsapp_interactive_buttons(
             clean_p,
             body_paie,
@@ -7944,24 +8002,59 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "Je valoriserai immédiatement votre stock au PUMP (Prix Unitaire Moyen Pondéré) pour vos actifs SYSCOHADA !"
         )
 
-    # M) GESTION SALAIRES & AVANCES EMPLOYÉS
-    if "avance" in user_txt_lower and "salaire" in user_txt_lower:
-        m_sal = re.search(r"avance\s+(\d[\d\s]*)\s+(?:sur\s+salaire\s+|salaire\s+)?([A-Za-zÀ-ÿ]+)(?:\s+(?:base\s+)?(\d[\d\s]*))?", user_text, re.IGNORECASE)
-        if m_sal:
-            m_av = int(re.sub(r"\D", "", m_sal.group(1)))
-            nom_emp = m_sal.group(2).strip()
-            sal_base = int(re.sub(r"\D", "", m_sal.group(3))) if m_sal.group(3) else 0
-            from chat_grow.pme_boite_a_outils import enregistrer_avance_salaire
-            res_sal = enregistrer_avance_salaire(clean_p, nom_emp, m_av, sal_base)
-            return (
-                f"👥 *Avance sur Salaire Enregistrée !*\n\n"
-                f"• Employé : *{res_sal['employe']}*\n"
-                f"• Avance versée : *{_fmt_fcfa(res_sal['avance'])} FCFA*\n"
-                f"• Salaire de base : {_fmt_fcfa(res_sal['salaire_base'])} FCFA\n"
-                f"• Total avances du mois : {_fmt_fcfa(res_sal['total_avances'])} FCFA\n"
-                f"• ⏳ *Reste dû fin de mois : {_fmt_fcfa(res_sal['reste_du'])} FCFA*\n\n"
-                f"Imputé au Compte SYSCOHADA 421 (Personnel - Avances) & 66 (Charges de personnel).".replace(",", " ")
-            )
+    # M) GESTION SALAIRES & AVANCES EMPLOYÉS EN MESSAGE LIBRE (421 / 661)
+    est_msg_paie_libre = (
+        any(w in user_txt_lower for w in ["salaire", "salaires", "avance sur salaire", "d'avance", "avance a ", "avance à ", "ajouter employ", "ajoute employ", "nouvel employ"])
+        and not any(w in user_txt_lower for w in ["fournisseur", "grossiste", "client", "combien", "quel ", "reste à payer", "reste a payer", "facture", "loyer"])
+    )
+    if est_msg_paie_libre and user_text and not media_tuple:
+        mnt_libre = parse_montant_fcfa(user_text)
+        if mnt_libre > 0:
+            from chat_grow.livre_paie import ajouter_employe_paie, enregistrer_versement_paie
+            if any(w in user_txt_lower for w in ["ajouter employ", "ajoute employ", "nouvel employ"]):
+                nom_clean = re.sub(r"[\d\.,]+\s*(?:k|fcfa|cfa|f\b)?", "", user_text, flags=re.IGNORECASE)
+                nom_clean = re.sub(r"\b(?:ajouter|ajoute|nouvel|nouveau|employ[ée]|salaire|base|mensuel|fcfa|cfa|par|mois|de|à|a)\b", "", nom_clean, flags=re.IGNORECASE).strip(" ,:;-")
+                if nom_clean:
+                    emp = ajouter_employe_paie(get_supabase(), clean_p, nom_clean, mnt_libre)
+                    return (
+                        "Employé enregistré !\n\n"
+                        f"• Nom : {emp['nom']}\n"
+                        f"• Montant total (salaire) : {_fmt_fcfa(emp['salaire_base'])} FCFA\n"
+                        "• Déjà payé : 0 FCFA\n"
+                        f"• Reste : {_fmt_fcfa(emp['salaire_base'])} FCFA"
+                    )
+            else:
+                src_libre, _ = detecter_source_paiement_explicite(user_text)
+                typ_libre = "AVANCE" if "avance" in user_txt_lower else "SALAIRE"
+                nom_clean = re.sub(r"[\d\.,]+\s*(?:k|fcfa|cfa|f\b)?", "", user_text, flags=re.IGNORECASE)
+                nom_clean = re.sub(
+                    r"\b(?:j'ai|jai|je|donn[ée]|vers[ée]|pay[ée]|regl[ée]|r[ée]gl[ée]|avance|d'avance|sur|le|la|du|de|des|un|une|salaire|salaires|complet|solde|employ[ée]|commis|pour|en|par|via|wave|orange|money|max|it|esp[èe]ces|espece|cash|à|a|mon|ma)\b",
+                    " ",
+                    nom_clean,
+                    flags=re.IGNORECASE,
+                )
+                nom_clean = re.sub(r"\s+", " ", nom_clean).strip(" ,:;-'’")
+                if nom_clean and len(nom_clean) >= 2:
+                    res_v = enregistrer_versement_paie(
+                        get_supabase(),
+                        clean_p,
+                        employe_nom=nom_clean,
+                        montant_fcfa=mnt_libre,
+                        type_op=typ_libre,
+                        source_paiement=src_libre or "ESPECES",
+                        save_tx_fn=save_transaction_resilient,
+                        invalidate_cache_fn=invalidate_dashboard_cache,
+                    )
+                    if not res_v.get("error"):
+                        emp_r = res_v.get("employe") or {}
+                        v_r = res_v.get("versement") or {}
+                        return (
+                            f"{'Avance sur salaire' if typ_libre == 'AVANCE' else 'Paiement salaire'} enregistré et inscrit au Journal ({v_r.get('compte_syscohada')}) !\n\n"
+                            f"• Nom : {emp_r.get('nom', nom_clean)}\n"
+                            f"• Montant total : {_fmt_fcfa(emp_r.get('salaire_base', mnt_libre))} FCFA\n"
+                            f"• Déjà payé : {_fmt_fcfa(emp_r.get('total_verse', mnt_libre))} FCFA\n"
+                            f"• Reste : {_fmt_fcfa(emp_r.get('reste_a_payer', 0))} FCFA"
+                        )
 
     # N) CALCULATEUR DE MARGE COMMERCIALE & PRIX DE VENTE CONSEILLÉ
     if "achat" in user_txt_lower and "marge" in user_txt_lower:
@@ -13354,38 +13447,77 @@ async def morning_greeting_check():
 
 
 async def check_and_send_dettes_reminders():
-    """Relance automatique des dettes et créances tous les 3 jours."""
+    """Relance automatique des dettes et créances tous les 3 jours (avec Nom, Total, Déjà payé, Reste + 3 boutons)."""
     sp = get_supabase()
     if not sp:
         return
     try:
+        from chat_grow.whatsapp_features import send_whatsapp_interactive_buttons
+        today_dt = datetime.now().date()
+        today_str = today_dt.strftime("%Y-%m-%d")
         res = sp.table("dettes_creances").select("*, entreprises(telephone_whatsapp, nom_entreprise)").neq("statut", "SOLDE").execute()
         for item in res.data or []:
-            tiers = item.get("tiers_nom")
-            restant = int(item.get("montant_restant_fcfa") or 0)
+            tiers = item.get("tiers_nom") or "Tiers"
+            restant = int(round(float(item.get("montant_restant_fcfa") or 0)))
+            total_init = int(round(float(item.get("montant_initial_fcfa") or restant)))
+            deja_paye = max(0, total_init - restant)
             dette_type = item.get("type")
-            echeance = item.get("date_echeance")
-            phone = item.get("entreprises", {}).get("telephone_whatsapp")
-            if not phone:
+            echeance = str(item.get("date_echeance") or "")[:10]
+            freq_jours = int(item.get("frequence_relance_jours") or 3)
+            phone = (item.get("entreprises") or {}).get("telephone_whatsapp")
+            if not phone or restant <= 0:
                 continue
 
+            # Vérifier qu'au moins `freq_jours` (3 jours) se sont écoulés depuis la dernière relance ou création
+            ref_raw = str(item.get("derniere_relance") or item.get("created_at") or "")[:10]
+            if len(ref_raw) == 10 and ref_raw[4] == "-":
+                try:
+                    ref_dt = datetime.strptime(ref_raw, "%Y-%m-%d").date()
+                    if (today_dt - ref_dt).days < freq_jours:
+                        continue
+                except Exception:
+                    pass
+
+            ech_txt = f"\n• Délai : {echeance[8:10]}/{echeance[5:7]}/{echeance[0:4]}" if len(echeance) == 10 else ""
             if dette_type == "DETTE_FOURNISSEUR":
                 msg = (
-                    f"Rappel pour votre dette fournisseur :\n"
-                    f"Vous devez encore {_fmt_fcfa(restant)} FCFA à {tiers}"
-                    + (f" (prévu pour le : {echeance})" if echeance else "") + ".\n\n"
-                    f"Avez-vous fait un paiement total ou une avance aujourd'hui ?"
+                    "Rappel (tous les 3 jours) — Dette fournisseur :\n\n"
+                    f"• Nom : {tiers}\n"
+                    f"• Montant total : {_fmt_fcfa(total_init)} FCFA\n"
+                    f"• Déjà payé : {_fmt_fcfa(deja_paye)} FCFA\n"
+                    f"• Reste : {_fmt_fcfa(restant)} FCFA"
+                    f"{ech_txt}\n\n"
+                    f"Avez-vous payé {tiers} (tout ou une avance) ?"
                 )
             else:
                 msg = (
-                    f"Rappel pour l'argent qu'on vous doit :\n"
-                    f"Votre client {tiers} vous doit encore {_fmt_fcfa(restant)} FCFA"
-                    + (f" (prévu pour le : {echeance})" if echeance else "") + ".\n\n"
-                    f"Ce client vous a-t-il versé un paiement ou un acompte ?"
+                    "Rappel (tous les 3 jours) — Crédit client :\n\n"
+                    f"• Nom : {tiers}\n"
+                    f"• Montant total : {_fmt_fcfa(total_init)} FCFA\n"
+                    f"• Déjà payé : {_fmt_fcfa(deja_paye)} FCFA\n"
+                    f"• Reste : {_fmt_fcfa(restant)} FCFA"
+                    f"{ech_txt}\n\n"
+                    f"{tiers} vous a-t-il remboursé (tout ou une tranche) ?"
                 )
-            # Envoi Texte + Note Vocale
-            await send_whatsapp_text_and_audio(phone, msg, langue="fr")
-            sp.table("dettes_creances").update({"derniere_relance": datetime.now().strftime("%Y-%m-%d")}).eq("id", item["id"]).execute()
+
+            item_id = str(item.get("id"))
+            clean_ph = re.sub(r"\D", "", str(phone))
+            update_onboarding_state(clean_ph, "pending_relance_dette", {
+                "dette_id": item_id,
+                "tiers_nom": tiers,
+                "type": dette_type,
+                "step": "QUESTION",
+            })
+            await send_whatsapp_interactive_buttons(
+                clean_ph,
+                msg,
+                [
+                    {"id": f"relance_solde_{item_id}", "title": "Oui, tout réglé"},
+                    {"id": f"relance_avance_{item_id}", "title": "Une avance / tranche"},
+                    {"id": f"relance_later_{item_id}", "title": "Pas encore"},
+                ],
+            )
+            sp.table("dettes_creances").update({"derniere_relance": today_str}).eq("id", item["id"]).execute()
     except Exception as e:
         print(f"Info check_and_send_dettes_reminders : {e}")
 

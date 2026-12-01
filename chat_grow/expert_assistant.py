@@ -392,28 +392,56 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
         except Exception as e:
             print(f"Erreur consultation ventes jour : {e}")
 
-    # 3. Consultation ciblée des Créances Clients (411) et/ou Dettes Fournisseurs (401)
+    # 3. Consultation ciblée des Créances Clients (411), Dettes Fournisseurs (401) & Salaires / Avances (421/661)
     is_redaction = any(k in clean for k in ["rédige", "redige", "écris", "ecris", "message", "relance", "relancer"])
     q_clients_only = any(k in clean for k in [
         "quel client me doit", "quels clients me doivent", "client me doit", "clients me doivent",
         "qui me doit", "qui doit", "mes creances", "mes créances", "mes credits clients", "mes crédits clients",
-        "argent dehors", "clients qui me doivent", "impayés clients", "impayes clients"
+        "argent dehors", "clients qui me doivent", "impayés clients", "impayes clients",
+        "combien à recevoir", "combien a recevoir", "reste à recevoir", "reste a recevoir",
+        "reste à encaisser", "reste a encaisser", "combien on me doit"
     ])
     q_fourn_only = any(k in clean for k in [
         "à qui je dois", "a qui je dois", "quel fournisseur", "quels fournisseurs",
         "dettes fournisseurs", "dette fournisseur", "combien je dois", "je dois à qui", "je dois a qui"
     ])
+    q_paie_only = any(k in clean for k in [
+        "mes employés", "mes employes", "mes salariés", "mes salaries",
+        "reste à payer salaire", "reste a payer salaire", "reste salaire", "salaires à payer", "salaires a payer",
+        "avances employés", "avances employes", "combien je dois à mes employés", "combien je dois a mes employes"
+    ])
+    q_reste_payer = any(k in clean for k in [
+        "il me reste combien à payer", "il me reste combien a payer",
+        "combien il me reste à payer", "combien il me reste a payer",
+        "reste combien à payer", "reste combien a payer",
+        "combien je dois encore payer", "reste à payer", "reste a payer"
+    ])
     q_both = any(k in clean for k in ["mes dettes", "liste des dettes", "dettes et créances", "dettes et creances"])
 
-    if not is_redaction and (q_clients_only or q_fourn_only or q_both):
+    if not is_redaction and (q_clients_only or q_fourn_only or q_paie_only or q_reste_payer or q_both):
         try:
             dettes = sp.table("dettes_creances").select("*").eq("entreprise_id", entreprise_id).neq("statut", "SOLDE").execute().data or []
             creances_clients = [d for d in dettes if d.get("type") == "CREANCE_CLIENT"]
             dettes_fournisseurs = [d for d in dettes if d.get("type") == "DETTE_FOURNISSEUR"]
 
+            # Récupérer aussi le Livre de Paie (employés / avances / reste à payer)
+            emps_paie = []
+            try:
+                ent_r = sp.table("entreprises").select("telephone_whatsapp").eq("id", entreprise_id).limit(1).execute()
+                ent_ph = (ent_r.data[0].get("telephone_whatsapp") or "") if (ent_r and ent_r.data) else ""
+                if ent_ph:
+                    from chat_grow.livre_paie import charger_livre_paie, calculer_recap_paie_mois
+                    lp_q = charger_livre_paie(sp, ent_ph)
+                    recap_q = calculer_recap_paie_mois(lp_q.get("employes") or [], lp_q.get("versements") or [])
+                    emps_paie = list(recap_q.get("employes") or [])
+            except Exception as e_lpq:
+                print(f"Info lecture livre de paie consultation : {e_lpq}")
+
             def _fmt_fiche_line(item: dict) -> str:
                 nom = item.get("tiers_nom") or "Tiers"
                 rest = int(round(float(item.get("montant_restant_fcfa") or 0)))
+                tot = int(round(float(item.get("montant_initial_fcfa") or rest)))
+                paye = max(0, tot - rest)
                 meta = parse_notes_carnet(item.get("notes"))
                 motif = (meta.get("motif") or "").strip()
                 d_deb = str(meta.get("date_debut") or item.get("created_at") or "")[:10]
@@ -428,43 +456,81 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
                 if ech_fr:
                     details.append(f"délai {ech_fr}")
                 det_s = f" ({' — '.join(details)})" if details else ""
-                return f"• *{nom}* : *{_fmt_fcfa(rest)} FCFA*{det_s}"
+                return (
+                    f"• *Nom :* {nom}{det_s}\n"
+                    f"  Montant total : {_fmt_fcfa(tot)} FCFA | Déjà payé : {_fmt_fcfa(paye)} FCFA | Reste : *{_fmt_fcfa(rest)} FCFA*"
+                )
+
+            def _fmt_emp_line(emp: dict) -> str:
+                nom = emp.get("nom") or "Employé"
+                base = int(round(float(emp.get("salaire_base") or 0)))
+                verse = int(round(float(emp.get("total_verse") or 0)))
+                rest = int(round(float(emp.get("reste_a_payer") or 0)))
+                return (
+                    f"• *Nom :* {nom}\n"
+                    f"  Montant total : {_fmt_fcfa(base)} FCFA | Déjà payé : {_fmt_fcfa(verse)} FCFA | Reste : *{_fmt_fcfa(rest)} FCFA*"
+                )
 
             tot_creances = sum(int(round(float(d.get("montant_restant_fcfa") or 0))) for d in creances_clients)
             tot_dettes = sum(int(round(float(d.get("montant_restant_fcfa") or 0))) for d in dettes_fournisseurs)
+            tot_paie_reste = sum(int(round(float(e.get("reste_a_payer") or 0))) for e in emps_paie)
 
-            if q_clients_only and not q_fourn_only:
+            if q_clients_only and not q_fourn_only and not q_reste_payer and not q_paie_only:
                 if not creances_clients:
                     return "Aucun client ne vous doit d'argent actuellement."
-                lignes = ["Voici les clients qui vous doivent actuellement de l'argent :\n"]
+                lignes = ["Voici les clients qui vous doivent actuellement :\n"]
                 for c in creances_clients:
                     lignes.append(_fmt_fiche_line(c))
-                if len(creances_clients) > 1:
-                    lignes.append(f"\nTotal à encaisser : *{_fmt_fcfa(tot_creances)} FCFA*")
+                lignes.append(f"\nTotal restant à encaisser : *{_fmt_fcfa(tot_creances)} FCFA*")
                 return "\n".join(lignes)
 
-            if q_fourn_only and not q_clients_only:
-                if not dettes_fournisseurs:
+            if q_paie_only and not q_fourn_only and not q_reste_payer:
+                if not emps_paie:
+                    return "Aucun employé ni salaire en cours enregistré ce mois."
+                lignes = ["Voici le point sur vos salaires et avances du mois :\n"]
+                for emp in emps_paie:
+                    lignes.append(_fmt_emp_line(emp))
+                lignes.append(f"\nTotal restant à payer (salaires) : *{_fmt_fcfa(tot_paie_reste)} FCFA*")
+                return "\n".join(lignes)
+
+            if (q_fourn_only or q_reste_payer) and not q_clients_only and not q_both:
+                lignes = []
+                if dettes_fournisseurs:
+                    lignes.append("*Fournisseurs à payer (401) :*")
+                    lignes.extend(_fmt_fiche_line(d) for d in dettes_fournisseurs)
+                    lignes.append(f"Total restant fournisseurs : *{_fmt_fcfa(tot_dettes)} FCFA*")
+                elif q_fourn_only and not emps_paie:
                     return "Vous n'avez aucune dette fournisseur en cours actuellement."
-                lignes = ["Voici les fournisseurs qu'il vous reste à régler :\n"]
-                for d in dettes_fournisseurs:
-                    lignes.append(_fmt_fiche_line(d))
-                if len(dettes_fournisseurs) > 1:
-                    lignes.append(f"\nTotal à régler : *{_fmt_fcfa(tot_dettes)} FCFA*")
+
+                if q_reste_payer and emps_paie:
+                    if lignes:
+                        lignes.append("")
+                    lignes.append("*Salaires & Avances du mois (421/661) :*")
+                    lignes.extend(_fmt_emp_line(emp) for emp in emps_paie)
+                    lignes.append(f"Total restant salaires : *{_fmt_fcfa(tot_paie_reste)} FCFA*")
+
+                if not lignes:
+                    return "Vous n'avez rien à payer en cours (0 FCFA de dettes fournisseurs et 0 FCFA de salaires restants)."
+                if dettes_fournisseurs and q_reste_payer and emps_paie:
+                    lignes.append(f"\n*Total global restant à payer : {_fmt_fcfa(tot_dettes + tot_paie_reste)} FCFA*")
                 return "\n".join(lignes)
 
             lignes = []
             if creances_clients:
-                lignes.append(f"*Clients qui vous doivent* ({_fmt_fcfa(tot_creances)} FCFA) :")
+                lignes.append(f"*Clients qui vous doivent* (Reste : {_fmt_fcfa(tot_creances)} FCFA) :")
                 lignes.extend(_fmt_fiche_line(c) for c in creances_clients)
             else:
                 lignes.append("*Clients qui vous doivent :* Aucun impayé en cours.")
             lignes.append("")
             if dettes_fournisseurs:
-                lignes.append(f"*Fournisseurs à régler* ({_fmt_fcfa(tot_dettes)} FCFA) :")
+                lignes.append(f"*Fournisseurs à payer* (Reste : {_fmt_fcfa(tot_dettes)} FCFA) :")
                 lignes.extend(_fmt_fiche_line(d) for d in dettes_fournisseurs)
             else:
-                lignes.append("*Fournisseurs à régler :* Aucune dette en cours.")
+                lignes.append("*Fournisseurs à payer :* Aucune dette en cours.")
+            if emps_paie:
+                lignes.append("")
+                lignes.append(f"*Salaires & Avances du mois* (Reste : {_fmt_fcfa(tot_paie_reste)} FCFA) :")
+                lignes.extend(_fmt_emp_line(emp) for emp in emps_paie)
             return "\n".join(lignes)
         except Exception as e:
             print(f"Erreur consultation dettes : {e}")
@@ -882,9 +948,10 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp) -> Option
             return (
                 "Créance client enregistrée dans votre Carnet Crédits Clients (411) et inscrite au Journal.\n\n"
                 "RÉSUMÉ DE LA FICHE :\n"
-                f"• Client débiteur : {tiers_nom}\n"
+                f"• Nom : {tiers_nom}\n"
                 f"• Montant total : {_fmt_fcfa(montant)} FCFA\n"
-                f"• Payé : 0 FCFA  |  Reste dû : {_fmt_fcfa(montant)} FCFA\n"
+                f"• Déjà payé : 0 FCFA\n"
+                f"• Reste : {_fmt_fcfa(montant)} FCFA\n"
                 f"• Date de début : {datetime.now().strftime('%d/%m/%Y')}{delai_txt}{motif_txt}\n\n"
                 "La constatation (411) est visible dans votre Journal. Dès que le client aura réglé à 100%, le règlement intégral sera également inscrit au Journal."
             )
@@ -954,9 +1021,10 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp) -> Option
                 return (
                     "Dette fournisseur enregistrée dans votre Carnet Dettes Fournisseurs (401) et inscrite au Journal.\n\n"
                     "RÉSUMÉ DE LA FICHE :\n"
-                    f"• Fournisseur créancier : {tiers_f}\n"
+                    f"• Nom : {tiers_f}\n"
                     f"• Montant total : {_fmt_fcfa(mont_d)} FCFA\n"
-                    f"• Payé : 0 FCFA  |  Reste à régler : {_fmt_fcfa(mont_d)} FCFA\n"
+                    f"• Déjà payé : 0 FCFA\n"
+                    f"• Reste : {_fmt_fcfa(mont_d)} FCFA\n"
                     f"• Date de début : {datetime.now().strftime('%d/%m/%Y')}{delai_txt}{motif_txt}\n\n"
                     "La constatation (401) est visible dans votre Journal. Dès que la dette sera soldée à 100%, le règlement intégral sera également inscrit au Journal."
                 )
