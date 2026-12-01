@@ -7286,7 +7286,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             user_txt_lower in ["carnet_perm_auto", "oui mets a jour", "oui, mets à jour", "oui mets à jour", "oui", "vas-y", "vas y", "fais le", "fais-le", "mets a jour", "mets à jour"]
         )
         is_manuel_perm = (
-            user_txt_lower in ["carnet_perm_manuel", "je modifie moi-meme", "je modifie moi-même", "moi meme", "moi-même", "manuel", "ouvrir le carnet", "non"]
+            user_txt_lower in ["carnet_perm_manuel", "carnet_perm_cancel", "je modifie moi-meme", "je modifie moi-même", "non", "non annuler", "non, annuler", "annuler", "annule"]
         )
         if is_auto_perm:
             update_onboarding_state(clean_p, "pending_carnet_action", None)
@@ -7319,21 +7319,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     )
         elif is_manuel_perm:
             update_onboarding_state(clean_p, "pending_carnet_action", None)
-            tab_c = "fournisseurs" if pending_carnet.get("type") == "DETTE_FOURNISSEUR" else "clients"
-            url_c = f"{get_public_base_url()}/carnet-dettes?phone={clean_p}&tab={tab_c}&id={pending_carnet['dette_id']}"
-            from chat_grow.whatsapp_features import send_whatsapp_cta_url
-            asyncio.create_task(send_whatsapp_cta_url(
-                clean_p,
-                f"Voici l'accès direct à la fiche de {pending_carnet.get('tiers_nom')} pour la modifier librement :",
-                "Modifier ma fiche",
-                url_c,
-                header_text="CARNET INTERACTIF GROWTH",
-                footer_text="Modification directe sécurisée"
-            ))
-            return (
-                f"Parfait, je ne touche pas à la fiche de {pending_carnet.get('tiers_nom')}.\n\n"
-                f"Cliquez sur le bouton « Modifier ma fiche » ci-dessus (ou ouvrez ce lien) pour la mettre à jour vous-même :\n{url_c}"
-            )
+            return f"C'est noté, la fiche de {pending_carnet.get('tiers_nom')} reste inchangée."
 
     # E.1) DÉTECTION PAIEMENT / REMBOURSEMENT SUR DETTE OU CRÉANCE -> DEMANDE DE PERMISSION (2 BOUTONS NATIFS META)
     if user_text and not media_tuple:
@@ -7353,11 +7339,11 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     f"• Montant détecté : {_fmt_fcfa(paiement_carnet['montant_paiement_fcfa'])} FCFA\n"
                     f"• Reste actuel : {_fmt_fcfa(paiement_carnet['montant_restant_fcfa'])} FCFA"
                     f"{cloture_hint}\n\n"
-                    "Me donnez-vous la permission de mettre à jour le carnet pour vous, ou préférez-vous le modifier vous-même ?"
+                    "Voulez-vous que je mette à jour cette fiche ?"
                 )
                 await send_whatsapp_interactive_buttons(clean_p, msg_perm, [
                     {"id": "carnet_perm_auto", "title": "Oui, mets à jour"},
-                    {"id": "carnet_perm_manuel", "title": "Je modifie moi-même"},
+                    {"id": "carnet_perm_cancel", "title": "Non, annuler"},
                 ])
                 return ""
 
