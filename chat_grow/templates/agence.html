@@ -4637,8 +4637,8 @@
                             style="width: 100%; height: 340px; border: 1px solid #e2e8f0; border-radius: 6px; background: #f8fafc;"></iframe>
                     </div>
 
-                    <!-- Ligne exacte d'un relevé PDF -->
-                    <div id="gedPdfLigneSection" style="display: none; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 14px;">
+                    <!-- Ligne exacte extraite du relevé PDF (Bilan de départ) -->
+                    <div id="gedPdfLigneSection" style="display: none; background: #f0fdfa; border: 1.5px solid #168078; border-left: 5px solid #168078; border-radius: 10px; padding: 12px 15px;">
                         <div style="font-size: 9.5px; font-weight: 800; color: #334155; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;">
                             Ligne exacte extraite du relevé d'origine
                         </div>
@@ -7440,6 +7440,11 @@
                     origIcon.innerHTML = '<i class="fa-solid fa-camera"></i>';
                     origTitle.textContent = 'Dépense en espèces — En attente de justificatif';
                     origSub.textContent = "Le client doit transmettre la photo du reçu, de la facture ou de l'objet acheté sur WhatsApp.";
+                } else if (origCode === 'RELEVE_PDF' || origCode === 'CAPTURE_RELEVE' || ligneReleve) {
+                    origIcon.style.background = '#f0fdfa'; origIcon.style.color = '#168078';
+                    origIcon.innerHTML = '<i class="fa-solid fa-file-lines"></i>';
+                    origTitle.textContent = `Extrait du Relevé PDF — ${modeTxt} (Bilan de départ)`;
+                    origSub.textContent = "Ligne exacte issue du relevé PDF transmis pour l'établissement du bilan de départ.";
                 } else {
                     origIcon.style.background = '#f0fdfa'; origIcon.style.color = '#168078';
                     origIcon.innerHTML = '<i class="fa-solid fa-bolt"></i>';
@@ -7911,6 +7916,9 @@
                 } else if (it.origine === 'ATTENTE_PREUVE_ESPECES') {
                     origTitle.textContent = 'Dépense en espèces — En attente de justificatif';
                     origSub.textContent = "En attente de transmission de la photo du reçu ou de la facture par l'entreprise.";
+                } else if (it.origine === 'RELEVE_PDF' || it.origine === 'CAPTURE_RELEVE' || it.ligneReleve) {
+                    origTitle.textContent = `Extrait du Relevé PDF — ${it.mode} (Bilan de départ)`;
+                    origSub.textContent = "Opération issue du relevé PDF transmis pour l'établissement du bilan de départ — ligne probante ci-dessous.";
                 } else {
                     origTitle.textContent = `Flux automatique capté par ${it.mode}`;
                     origSub.textContent = 'Opération transmise automatiquement en temps réel — preuve numérique opérateur certifiée.';

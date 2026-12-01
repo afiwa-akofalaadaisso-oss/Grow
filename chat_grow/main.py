@@ -4329,10 +4329,25 @@ async def api_comptable_pmes(request: Request):
             statut_v = str(tx.get("statut_validation") or "VALIDE_PME").upper()
             is_val_c = statut_v in ["VALIDE_PME", "VALIDE_COMPTABLE"]
 
+            # Détecter si l'écriture provient d'un relevé PDF de Bilan de départ (date opération antérieure à la date d'import)
+            is_hist_releve_c = False
+            try:
+                cr_d_c = str(tx.get("created_at") or "")[:10]
+                if len(d_op) == 10 and len(cr_d_c) == 10 and d_op[4] == "-" and cr_d_c[4] == "-":
+                    delta_days_c = (datetime.strptime(cr_d_c, "%Y-%m-%d") - datetime.strptime(d_op, "%Y-%m-%d")).days
+                    if delta_days_c >= 2 and not is_solde_init:
+                        is_hist_releve_c = True
+            except Exception:
+                pass
+
             if not preuve_url_c and not is_val_c and statut_v in ["EN_ATTENTE_PREUVE", "EN_ATTENTE_JUSTIFICATIF"]:
                 orig_c = "ATTENTE_PREUVE_104" if (cpt.startswith("104") or cpt.startswith("108") or (est_pro is False)) else "ATTENTE_PREUVE_ESPECES"
-            elif preuve_url_c and (preuve_type_c == "RELEVE_PDF" or ligne_rel_c):
-                orig_c = "RELEVE_PDF" if is_pdf_c else "CAPTURE_RELEVE"
+            elif (preuve_type_c == "RELEVE_PDF" or ligne_rel_c or is_hist_releve_c):
+                orig_c = "RELEVE_PDF" if (is_pdf_c or not preuve_url_c or preuve_type_c == "RELEVE_PDF" or is_hist_releve_c) else "CAPTURE_RELEVE"
+                if not ligne_rel_c:
+                    op_nom_c = src_c.replace("_", " ").title()
+                    signe_c = "+" if flux == "ENTREE" else "-"
+                    ligne_rel_c = f"Ligne #{idx_t + 1:02d} — Relevé {op_nom_c} (Bilan de départ) | {d_fr} | {tx.get('libelle') or 'Opération'} | {signe_c}{_fmt_fcfa(mnt)} FCFA"
             elif preuve_url_c and is_pdf_c:
                 orig_c = "DOCUMENT_PDF"
             elif preuve_url_c:
@@ -5176,10 +5191,26 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
         statut_tx_v = str(tx.get("statut_validation") or "VALIDE_PME").upper()
         is_en_attente_tx = statut_tx_v in ["EN_ATTENTE_PREUVE", "EN_ATTENTE_JUSTIFICATIF"]
         is_pdf_url = preuve_url.lower().endswith(".pdf") or ".pdf?" in preuve_url.lower() or preuve_type in ["DOCUMENT_PDF", "RELEVE_PDF"]
+        is_hist_releve_d = False
+        try:
+            op_d_d = str(tx.get("date_operation") or "")[:10]
+            cr_d_d = str(tx.get("created_at") or "")[:10]
+            if len(op_d_d) == 10 and len(cr_d_d) == 10 and op_d_d[4] == "-" and cr_d_d[4] == "-":
+                if (datetime.strptime(cr_d_d, "%Y-%m-%d") - datetime.strptime(op_d_d, "%Y-%m-%d")).days >= 2 and not is_solde_initial:
+                    is_hist_releve_d = True
+        except Exception:
+            pass
+
         if not preuve_url and is_en_attente_tx:
             origine_preuve = "ATTENTE_PREUVE_104" if is_perso else "ATTENTE_PREUVE_ESPECES"
-        elif preuve_url and (preuve_type == "RELEVE_PDF" or ligne_releve):
-            origine_preuve = "RELEVE_PDF" if is_pdf_url else "CAPTURE_RELEVE"
+        elif (preuve_type == "RELEVE_PDF" or ligne_releve or is_hist_releve_d):
+            origine_preuve = "RELEVE_PDF" if (is_pdf_url or not preuve_url or preuve_type == "RELEVE_PDF" or is_hist_releve_d) else "CAPTURE_RELEVE"
+            if not ligne_releve:
+                op_nom_d = src_code.replace("_", " ").title()
+                signe_d = "+" if str(tx.get("type_flux") or "ENTREE").upper() == "ENTREE" else "-"
+                d_op_d = str(tx.get("date_operation") or "")[:10]
+                d_fr_d = f"{d_op_d[8:10]}/{d_op_d[5:7]}/{d_op_d[0:4]}" if len(d_op_d) == 10 else d_op_d
+                ligne_releve = f"Ligne #{idx + 1:02d} — Relevé {op_nom_d} (Bilan de départ) | {d_fr_d} | {tx.get('libelle') or 'Opération'} | {signe_d}{_fmt_fcfa(mnt)} FCFA"
         elif preuve_url and is_pdf_url:
             origine_preuve = "DOCUMENT_PDF"
         elif preuve_url:
@@ -10350,6 +10381,17 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                         url_doc_p4 = sp.storage.from_("preuves").get_public_url(storage_path_p4)
                     except Exception as e_up4:
                         print(f"Info archive document bilan depart : {e_up4}")
+                if not url_doc_p4 and is_pdf_p4 and media_bytes:
+                    try:
+                        from chat_grow.whatsapp_features import get_media_base_url
+                        docs_dir_p4 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "documents")
+                        os.makedirs(docs_dir_p4, exist_ok=True)
+                        loc_name_p4 = f"releve_{media_id}.pdf"
+                        with open(os.path.join(docs_dir_p4, loc_name_p4), "wb") as f_p4:
+                            f_p4.write(media_bytes)
+                        url_doc_p4 = f"{get_media_base_url().rstrip('/')}/static/documents/{loc_name_p4}"
+                    except Exception as e_loc4:
+                        print(f"Info fallback local PDF bilan depart : {e_loc4}")
 
                 # 2. Enregistrer les écritures UNIQUEMENT pour un relevé de compte officiel (pas sur une capture d'écran mobile)
                 for idx_tx_p4, t_item in enumerate(txs, 1):

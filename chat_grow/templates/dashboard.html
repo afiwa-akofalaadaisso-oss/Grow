@@ -3539,6 +3539,11 @@
                     origineIcon.innerHTML = '<i class="fa-solid fa-camera"></i>';
                     origineTitle.textContent = 'Dépense en espèces — En attente de justificatif';
                     origineSub.textContent = 'Envoyez la photo du reçu, de la facture ou de l\'article acheté sur WhatsApp pour certifier cette dépense.';
+                } else if (origCode === 'RELEVE_PDF' || origCode === 'CAPTURE_RELEVE' || ligneReleve) {
+                    origineIcon.className = 'w-9 h-9 rounded-xl bg-teal-50 text-[#168078] flex items-center justify-center shrink-0 text-sm';
+                    origineIcon.innerHTML = '<i class="fa-solid fa-file-lines"></i>';
+                    origineTitle.textContent = `Extrait du Relevé PDF — ${modePaiementTexte} (Bilan de départ)`;
+                    origineSub.textContent = "Ligne exacte issue du relevé PDF transmis pour l'établissement du bilan de départ.";
                 } else {
                     origineIcon.className = 'w-9 h-9 rounded-xl bg-teal-50 text-[#168078] flex items-center justify-center shrink-0 text-sm';
                     origineIcon.innerHTML = '<i class="fa-solid fa-bolt"></i>';
