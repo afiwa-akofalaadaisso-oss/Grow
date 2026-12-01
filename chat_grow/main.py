@@ -3708,6 +3708,86 @@ async def api_comptable_demandes_visa(request: Request):
     return {"status": "success", "demandes": demandes, "total": len(demandes)}
 
 
+@app.get("/api/comptable/messagerie")
+async def api_comptable_messagerie(request: Request):
+    """Retourne tous les messages (Boîte de réception, Envoyés, En attente, Suivis, Brouillons) pour la Messagerie Cabinet."""
+    from chat_grow.visa_manager import load_demandes_visa
+    from chat_grow.messagerie_cabinet import lister_messages_cabinet
+    sp = get_supabase()
+    demandes = load_demandes_visa()
+    msgs = lister_messages_cabinet(sp, demandes_visa=demandes)
+    non_lus = sum(1 for m in msgs if m.get("dossier") == "inbox" and not m.get("lu"))
+    return {"status": "success", "messages": msgs, "non_lus": non_lus, "total": len(msgs)}
+
+
+@app.post("/api/comptable/messagerie/envoyer")
+async def api_comptable_messagerie_envoyer(payload: Dict[str, Any], request: Request):
+    """Envoie un message direct du Cabinet vers le WhatsApp de la PME et l'archive dans Messages envoyés."""
+    from chat_grow.messagerie_cabinet import enregistrer_message_cabinet
+    pme_phone = re.sub(r"\D", "", str(payload.get("pme_phone") or ""))
+    pme_nom = str(payload.get("pme_nom") or "Entreprise PME").strip()
+    objet = str(payload.get("objet") or "Message de votre Cabinet Comptable").strip()
+    corps = str(payload.get("corps") or "").strip()
+    libelle = str(payload.get("libelle") or "Message PME").strip()
+    is_draft = bool(payload.get("brouillon", False))
+    draft_id = str(payload.get("id") or "").strip() or None
+    cab_nom = request.cookies.get("growth_cabinet_nom") or "Cabinet Partenaire Growth"
+
+    if not corps and not is_draft:
+        return JSONResponse({"status": "error", "message": "Le contenu du message est vide."}, status_code=400)
+
+    sp = get_supabase()
+    if is_draft:
+        msg = enregistrer_message_cabinet(
+            sp,
+            dossier="drafts",
+            pme_nom=pme_nom,
+            pme_phone=pme_phone,
+            objet=objet,
+            corps=corps,
+            libelle=libelle,
+            expediteur=cab_nom,
+            lu=True,
+            msg_id=draft_id,
+        )
+        return {"status": "success", "message": "Brouillon enregistré.", "item": msg}
+
+    if not pme_phone:
+        return JSONResponse({"status": "error", "message": "Numéro WhatsApp de la PME introuvable."}, status_code=400)
+
+    wa_txt = (
+        f"MESSAGE DE VOTRE CABINET COMPTABLE ({cab_nom})\n\n"
+        f"Objet : {objet}\n\n"
+        f"{corps}"
+    )
+    asyncio.create_task(send_whatsapp_message(pme_phone, wa_txt, with_buttons=False))
+
+    msg = enregistrer_message_cabinet(
+        sp,
+        dossier="sent",
+        pme_nom=pme_nom,
+        pme_phone=pme_phone,
+        objet=objet,
+        corps=corps,
+        libelle=libelle,
+        expediteur=cab_nom,
+        lu=True,
+    )
+    return {"status": "success", "message": f"Message envoyé sur WhatsApp à {pme_nom}.", "item": msg}
+
+
+@app.post("/api/comptable/messagerie/action")
+async def api_comptable_messagerie_action(payload: Dict[str, Any]):
+    """Met à jour l'état d'un message (lu, suivi/étoile, supprimé, libellé)."""
+    from chat_grow.messagerie_cabinet import maj_etat_message_cabinet
+    msg_id = str(payload.get("id") or "").strip()
+    if not msg_id:
+        return JSONResponse({"status": "error", "message": "ID message requis."}, status_code=400)
+    sp = get_supabase()
+    upd = maj_etat_message_cabinet(sp, msg_id, payload)
+    return {"status": "success", "item": upd}
+
+
 @app.post("/api/comptable/approuver-visa")
 async def api_comptable_approuver_visa(payload: Dict[str, Any], request: Request):
     """
@@ -3778,6 +3858,27 @@ async def api_comptable_approuver_visa(payload: Dict[str, Any], request: Request
             f"Vous pouvez l'imprimer ou le transférer directement à votre banque ou inspecteur fiscal."
         )
         asyncio.create_task(send_whatsapp_message(phone, msg_congrat, with_buttons=True))
+        try:
+            from chat_grow.messagerie_cabinet import enregistrer_message_cabinet, maj_etat_message_cabinet
+            sp_mv = get_supabase()
+            slug_v = re.sub(r"[^a-zA-Z0-9]+", "_", str(nom_ent or "PME")).strip("_") or "PME"
+            enregistrer_message_cabinet(
+                sp_mv,
+                dossier="sent",
+                pme_nom=nom_ent or "Entreprise PME",
+                pme_phone=phone or "",
+                objet=f"Visa Officiel Apposé — Bilan SYSCOHADA ({visa_ref})",
+                corps=f"Visa officiel ({visa_ref}) apposé par {expert_nom} ({cab_nom}). Le Bilan PDF certifié a été expédié directement sur le WhatsApp de {nom_ent}.",
+                libelle="Visa & Certification",
+                expediteur=cab_nom,
+                piece_jointe=f"Bilan_Certifie_{slug_v}.pdf",
+                visa_demande_id=demande_id,
+                statut_visa="APPROUVE",
+                lu=True,
+            )
+            maj_etat_message_cabinet(sp_mv, f"visa_mail_{demande_id}", {"lu": True, "statut_visa": "APPROUVE"})
+        except Exception as e_mv:
+            print(f"Info log messagerie visa : {e_mv}")
 
         return {
             "status": "success",
@@ -5800,7 +5901,35 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
 
         cabinet_cible = cab_nom or "Cabinet d'Expertise Comptable Agréé ONECCA"
         from chat_grow.visa_manager import creer_demande_visa
+        from chat_grow.messagerie_cabinet import enregistrer_message_cabinet
         demande = creer_demande_visa(clean_p, nom_ent, "BILAN_SYSCOHADA", "Dossier bancaire et conformité", cabinet_nom=cabinet_cible)
+        try:
+            slug_b = re.sub(r"[^a-zA-Z0-9]+", "_", nom_ent).strip("_") or "PME"
+            enregistrer_message_cabinet(
+                get_supabase(),
+                dossier="inbox",
+                pme_nom=nom_ent,
+                pme_phone=clean_p,
+                objet="Demande de Bilan Officiel SYSCOHADA SMT & Visa",
+                corps=(
+                    f"Bonjour,\n\n"
+                    f"L'entreprise {nom_ent} (+{clean_p}) vient de demander l'examen et le visa officiel "
+                    f"de son Bilan SYSCOHADA SMT & Liasse Fiscale via WhatsApp.\n\n"
+                    f"• Motif : Dossier bancaire et conformité SYSCOHADA\n"
+                    f"• Cabinet destinataire : {cabinet_cible}\n"
+                    f"• Référence demande : {demande.get('id')}\n\n"
+                    "Vous pouvez valider le dossier et envoyer le PDF certifié directement sur son WhatsApp ci-dessous."
+                ),
+                libelle="Demande de Bilan",
+                expediteur=nom_ent,
+                piece_jointe=f"Bilan_SYSCOHADA_{slug_b}.pdf",
+                visa_demande_id=demande.get("id"),
+                statut_visa="EN_ATTENTE",
+                lu=False,
+                msg_id=f"visa_mail_{demande.get('id')}",
+            )
+        except Exception as e_mb:
+            print(f"Info création message messagerie bilan : {e_mb}")
         return (
             f"📑 *DEMANDE TRANSMISE À VOTRE EXPERT-COMPTABLE*\n\n"
             f"Votre demande de Bilan Officiel SYSCOHADA pour *{nom_ent}* a bien été transmise à votre cabinet (*{cabinet_cible}*).\n\n"

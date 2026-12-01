@@ -514,6 +514,287 @@
             animation: journalAuditPulse 3.4s ease-out forwards;
         }
 
+        /* =========================================================
+           MESSAGERIE CABINET — INTERFACE STYLE GMAIL
+           ========================================================= */
+        .gmail-shell {
+            background: #f6f8fc;
+            border: 1px solid #e2e8f0;
+            border-radius: 18px;
+            padding: 12px 16px 16px 16px;
+            min-height: 76vh;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .gmail-topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            flex-wrap: wrap;
+        }
+        .gmail-search-pill {
+            flex: 1 1 360px;
+            max-width: 680px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: #eaf1fb;
+            border-radius: 999px;
+            padding: 9px 16px;
+            transition: background 0.15s, box-shadow 0.15s;
+        }
+        .gmail-search-pill:focus-within {
+            background: #ffffff;
+            box-shadow: 0 1px 6px rgba(15, 23, 42, 0.14);
+        }
+        .gmail-search-pill input {
+            border: none;
+            background: transparent;
+            outline: none;
+            width: 100%;
+            font-size: 13.5px;
+            color: #1f1f1f;
+        }
+        .gmail-status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            background: #ffffff;
+            border: 1px solid #dadce0;
+            border-radius: 999px;
+            padding: 6px 13px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #1f1f1f;
+        }
+        .gmail-workspace {
+            display: grid;
+            grid-template-columns: 236px 1fr;
+            gap: 14px;
+            flex: 1;
+            min-height: 560px;
+        }
+        .gmail-rail {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .gmail-compose-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 11px;
+            background: #c2e7ff;
+            color: #001d35;
+            border: none;
+            border-radius: 16px;
+            padding: 15px 22px;
+            font-size: 13.5px;
+            font-weight: 700;
+            cursor: pointer;
+            width: fit-content;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+            transition: box-shadow 0.15s, background 0.15s;
+        }
+        .gmail-compose-btn:hover {
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
+            background: #b5e0ff;
+        }
+        .gmail-nav-list {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .gmail-nav-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 8px 14px 8px 16px;
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: 500;
+            color: #1f1f1f;
+            cursor: pointer;
+            border: none;
+            background: transparent;
+            text-align: left;
+            transition: background 0.12s;
+        }
+        .gmail-nav-item:hover { background: #e8edf5; }
+        .gmail-nav-item.active {
+            background: #d3e3fd;
+            color: #001d35;
+            font-weight: 800;
+        }
+        .gmail-nav-left {
+            display: inline-flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 0;
+        }
+        .gmail-nav-left i { width: 16px; text-align: center; font-size: 13px; }
+        .gmail-nav-count {
+            font-size: 11.5px;
+            font-weight: 700;
+            color: #444746;
+        }
+        .gmail-labels-hdr {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 14px 4px 16px;
+            font-size: 12.5px;
+            font-weight: 700;
+            color: #444746;
+        }
+        .gmail-main-card {
+            background: #ffffff;
+            border-radius: 16px;
+            border: 1px solid #e2e8f0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+        }
+        .gmail-toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 16px;
+            border-bottom: 1px solid #edf2f7;
+            gap: 10px;
+        }
+        .gmail-tool-btn {
+            background: transparent;
+            border: none;
+            color: #444746;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 13.5px;
+        }
+        .gmail-tool-btn:hover { background: #f1f5f9; color: #0f172a; }
+        .gmail-rows {
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            max-height: 62vh;
+        }
+        .gmail-row {
+            display: grid;
+            grid-template-columns: 28px 28px 185px 1fr 78px;
+            align-items: center;
+            gap: 8px;
+            padding: 9px 16px;
+            border-bottom: 1px solid #f1f5f9;
+            cursor: pointer;
+            font-size: 13px;
+            background: #f2f6fc;
+            color: #444746;
+            transition: box-shadow 0.12s, background 0.12s;
+        }
+        .gmail-row.unread {
+            background: #ffffff;
+            color: #1f1f1f;
+            font-weight: 700;
+        }
+        .gmail-row:hover {
+            box-shadow: inset 1px 0 0 #dadce0, inset -1px 0 0 #dadce0, 0 1px 3px rgba(60, 64, 67, 0.18);
+            z-index: 2;
+        }
+        .gmail-star {
+            background: none;
+            border: none;
+            cursor: pointer;
+            color: #94a3b8;
+            font-size: 14px;
+            padding: 2px;
+        }
+        .gmail-star.starred { color: #f59e0b; }
+        .gmail-sender {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .gmail-content-col {
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .gmail-subj-line {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .gmail-label-chip {
+            font-size: 10.5px;
+            font-weight: 700;
+            padding: 2px 7px;
+            border-radius: 5px;
+            background: #e2e8f0;
+            color: #334155;
+            flex-shrink: 0;
+        }
+        .gmail-snippet {
+            font-weight: 400;
+            color: #5f6368;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .gmail-attach-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            width: fit-content;
+            max-width: 240px;
+            padding: 3px 10px;
+            border: 1px solid #dadce0;
+            border-radius: 999px;
+            background: #ffffff;
+            font-size: 11px;
+            font-weight: 600;
+            color: #3c4043;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .gmail-time {
+            text-align: right;
+            font-size: 11.5px;
+            white-space: nowrap;
+        }
+        /* Fenêtre flottante Nouveau message (style Gmail bas droite) */
+        .gmail-compose-popup {
+            display: none;
+            position: fixed;
+            bottom: 0;
+            right: 28px;
+            width: 500px;
+            max-width: calc(100vw - 24px);
+            background: #ffffff;
+            border-top-left-radius: 12px;
+            border-top-right-radius: 12px;
+            box-shadow: 0 12px 42px rgba(15, 23, 42, 0.28);
+            border: 1px solid #cbd5e1;
+            z-index: 99990;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        @media (max-width: 920px) {
+            .gmail-workspace { grid-template-columns: 1fr; }
+            .gmail-row { grid-template-columns: 24px 24px 120px 1fr 56px; font-size: 12px; }
+        }
+
         .sidebar {
             width: 268px;
             min-width: 268px;
@@ -1621,6 +1902,13 @@
                             <span id="sidePiecesCountBadge"
                                 style="margin-left: auto; font-size: 10px; font-weight: 800; background: #f1f5f9; color: #334155; padding: 2px 7px; border-radius: 999px; border: 1px solid #e2e8f0;">0</span>
                         </a>
+                        <a href="javascript:void(0)" onclick="switchAgencyTab('messagerie')" class="menu-item"
+                            id="sideLinkMessagerie">
+                            <i class="fa-solid fa-envelope"></i>
+                            <span>Messagerie</span>
+                            <span id="sideMessagerieBadge"
+                                style="margin-left: auto; font-size: 10px; font-weight: 800; background: #dbeafe; color: #1d4ed8; padding: 2px 7px; border-radius: 999px; display: none;">0</span>
+                        </a>
                         <a href="javascript:void(0)" onclick="switchAgencyTab('documents')" class="menu-item"
                             id="sideLinkDocuments">
                             <i class="fa-solid fa-folder-open"></i>
@@ -2361,6 +2649,217 @@
                         </div>
                     </div>
                 </div> <!-- Fin #sectionPieces -->
+
+                <!-- ========================================================= -->
+                <!-- ONGLET MESSAGERIE CABINET (INTERFACE STYLE GMAIL)         -->
+                <!-- ========================================================= -->
+                <div id="sectionMessagerie" class="agency-tab-pane" style="display: none;">
+                    <div class="gmail-shell">
+                        <!-- Barre supérieure Gmail -->
+                        <div class="gmail-topbar">
+                            <div style="display: flex; align-items: center; gap: 10px;">
+                                <div style="width: 34px; height: 34px; border-radius: 10px; background: #168078; color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 16px;">
+                                    <i class="fa-solid fa-envelope-open-text"></i>
+                                </div>
+                                <span style="font-size: 18px; font-weight: 800; color: #1f1f1f; letter-spacing: -0.2px;">Messagerie</span>
+                            </div>
+
+                            <div class="gmail-search-pill">
+                                <i class="fa-solid fa-magnifying-glass" style="color: #5f6368; font-size: 14px;"></i>
+                                <input type="text" id="gmailSearchInput" placeholder="Rechercher dans les messages (PME, bilan, visa, WhatsApp...)" oninput="renderMessagerieList()">
+                                <button type="button" onclick="clearGmailSearch()" id="gmailSearchClear" style="display: none; background: none; border: none; color: #5f6368; cursor: pointer;">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                                <i class="fa-solid fa-sliders" style="color: #5f6368; font-size: 13px;"></i>
+                            </div>
+
+                            <div style="display: flex; align-items: center; gap: 10px;">
+                                <div class="gmail-status-pill">
+                                    <span style="width: 9px; height: 9px; border-radius: 50%; background: #188038; display: inline-block;"></span>
+                                    <span>Actif</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Corps 2 colonnes Gmail -->
+                        <div class="gmail-workspace">
+                            <!-- Rail gauche Gmail -->
+                            <div class="gmail-rail">
+                                <button type="button" class="gmail-compose-btn" onclick="ouvrirGmailCompose()">
+                                    <i class="fa-solid fa-pen"></i>
+                                    <span>Nouveau message</span>
+                                </button>
+
+                                <div class="gmail-nav-list" id="gmailFolderList">
+                                    <button type="button" class="gmail-nav-item active" data-folder="inbox" onclick="setGmailFolder('inbox')">
+                                        <span class="gmail-nav-left"><i class="fa-solid fa-inbox"></i><span>Boîte de réception</span></span>
+                                        <span class="gmail-nav-count" id="gmCountInbox">0</span>
+                                    </button>
+                                    <button type="button" class="gmail-nav-item" data-folder="starred" onclick="setGmailFolder('starred')">
+                                        <span class="gmail-nav-left"><i class="fa-regular fa-star"></i><span>Messages suivis</span></span>
+                                        <span class="gmail-nav-count" id="gmCountStarred"></span>
+                                    </button>
+                                    <button type="button" class="gmail-nav-item" data-folder="pending" onclick="setGmailFolder('pending')">
+                                        <span class="gmail-nav-left"><i class="fa-regular fa-clock"></i><span>En attente</span></span>
+                                        <span class="gmail-nav-count" id="gmCountPending"></span>
+                                    </button>
+                                    <button type="button" class="gmail-nav-item" data-folder="sent" onclick="setGmailFolder('sent')">
+                                        <span class="gmail-nav-left"><i class="fa-regular fa-paper-plane"></i><span>Messages envoyés</span></span>
+                                        <span class="gmail-nav-count" id="gmCountSent"></span>
+                                    </button>
+                                    <button type="button" class="gmail-nav-item" data-folder="drafts" onclick="setGmailFolder('drafts')">
+                                        <span class="gmail-nav-left"><i class="fa-regular fa-file"></i><span>Brouillons</span></span>
+                                        <span class="gmail-nav-count" id="gmCountDrafts"></span>
+                                    </button>
+                                </div>
+
+                                <div style="border-top: 1px solid #e2e8f0; padding-top: 4px;">
+                                    <div class="gmail-labels-hdr">
+                                        <span>Libellés</span>
+                                        <button type="button" onclick="ouvrirGmailCompose()" title="Nouveau message" style="background:none;border:none;color:#444746;cursor:pointer;font-size:15px;">+</button>
+                                    </div>
+                                    <div class="gmail-nav-list" id="gmailLabelList">
+                                        <button type="button" class="gmail-nav-item" data-label="Demande de Bilan" onclick="setGmailLabel('Demande de Bilan')">
+                                            <span class="gmail-nav-left"><i class="fa-solid fa-tag" style="color: #0f766e;"></i><span>Demande de Bilan</span></span>
+                                            <span class="gmail-nav-count" id="gmLblBilan"></span>
+                                        </button>
+                                        <button type="button" class="gmail-nav-item" data-label="Visa & Certification" onclick="setGmailLabel('Visa & Certification')">
+                                            <span class="gmail-nav-left"><i class="fa-solid fa-tag" style="color: #1d4ed8;"></i><span>Visa &amp; Certification</span></span>
+                                            <span class="gmail-nav-count" id="gmLblVisa"></span>
+                                        </button>
+                                        <button type="button" class="gmail-nav-item" data-label="Pièces manquantes" onclick="setGmailLabel('Pièces manquantes')">
+                                            <span class="gmail-nav-left"><i class="fa-solid fa-tag" style="color: #d97706;"></i><span>Pièces manquantes</span></span>
+                                            <span class="gmail-nav-count" id="gmLblPieces"></span>
+                                        </button>
+                                        <button type="button" class="gmail-nav-item" data-label="Dossier Crédit" onclick="setGmailLabel('Dossier Crédit')">
+                                            <span class="gmail-nav-left"><i class="fa-solid fa-tag" style="color: #4f46e5;"></i><span>Dossier Crédit</span></span>
+                                            <span class="gmail-nav-count" id="gmLblCredit"></span>
+                                        </button>
+                                        <button type="button" class="gmail-nav-item" data-label="Message PME" onclick="setGmailLabel('Message PME')">
+                                            <span class="gmail-nav-left"><i class="fa-solid fa-tag" style="color: #475569;"></i><span>Message PME</span></span>
+                                            <span class="gmail-nav-count" id="gmLblDirect"></span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Panneau principal blanc Gmail (Liste ou Lecture) -->
+                            <div class="gmail-main-card">
+                                <!-- Barre d'outils Liste -->
+                                <div class="gmail-toolbar" id="gmailListToolbar">
+                                    <div style="display: flex; align-items: center; gap: 6px;">
+                                        <input type="checkbox" id="gmailSelectAll" onchange="toggleGmailSelectAll(this.checked)" style="width: 15px; height: 15px; cursor: pointer; margin-right: 6px;">
+                                        <button type="button" class="gmail-tool-btn" title="Actualiser" onclick="chargerMessagerieCabinet(false)">
+                                            <i class="fa-solid fa-rotate-right"></i>
+                                        </button>
+                                        <button type="button" class="gmail-tool-btn" title="Marquer la sélection comme lue" onclick="gmailBulkMarkRead()">
+                                            <i class="fa-regular fa-envelope-open"></i>
+                                        </button>
+                                        <button type="button" class="gmail-tool-btn" title="Supprimer la sélection" onclick="gmailBulkDelete()">
+                                            <i class="fa-regular fa-trash-can"></i>
+                                        </button>
+                                    </div>
+                                    <div style="display: flex; align-items: center; gap: 10px; font-size: 12px; color: #5f6368;">
+                                        <span id="gmailRangeText">0 sur 0</span>
+                                    </div>
+                                </div>
+
+                                <!-- Liste des messages -->
+                                <div id="gmailRowsList" class="gmail-rows">
+                                    <div style="text-align: center; padding: 48px 20px; color: #5f6368; font-size: 13px;">
+                                        Chargement de la messagerie cabinet...
+                                    </div>
+                                </div>
+
+                                <!-- Vue Lecture d'un message (cachée par défaut) -->
+                                <div id="gmailReadView" style="display: none; flex-direction: column; flex: 1;">
+                                    <div class="gmail-toolbar">
+                                        <div style="display: flex; align-items: center; gap: 6px;">
+                                            <button type="button" class="gmail-tool-btn" title="Retour à la liste" onclick="fermerGmailMessage()">
+                                                <i class="fa-solid fa-arrow-left"></i>
+                                            </button>
+                                            <button type="button" class="gmail-tool-btn" id="gmReadStarBtn" title="Suivre" onclick="toggleCurrentGmailStar()">
+                                                <i class="fa-regular fa-star"></i>
+                                            </button>
+                                            <button type="button" class="gmail-tool-btn" title="Marquer comme non lu" onclick="markCurrentGmailUnread()">
+                                                <i class="fa-regular fa-envelope"></i>
+                                            </button>
+                                            <button type="button" class="gmail-tool-btn" title="Supprimer" onclick="deleteCurrentGmailMessage()">
+                                                <i class="fa-regular fa-trash-can"></i>
+                                            </button>
+                                        </div>
+                                        <button type="button" id="gmBtnOpenPmeDossier" onclick="ouvrirDossierPmeDepuisMail()"
+                                            style="padding: 6px 12px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 11.5px; font-weight: 700; color: #0f172a; cursor: pointer;">
+                                            <i class="fa-solid fa-folder-open"></i> Ouvrir le dossier PME
+                                        </button>
+                                    </div>
+
+                                    <div style="padding: 22px 26px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 16px;">
+                                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                                            <h2 id="gmReadSubject" style="margin: 0; font-size: 19px; font-weight: 700; color: #1f1f1f;">Objet du message</h2>
+                                            <span id="gmReadLabel" class="gmail-label-chip">Demande de Bilan</span>
+                                        </div>
+
+                                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid #f1f5f9; padding-bottom: 14px;">
+                                            <div style="display: flex; align-items: center; gap: 12px;">
+                                                <div id="gmReadAvatar" style="width: 40px; height: 40px; border-radius: 50%; background: #168078; color: #ffffff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px;">IT</div>
+                                                <div>
+                                                    <div style="font-size: 13.5px; font-weight: 800; color: #1f1f1f;">
+                                                        <span id="gmReadSender">Infini Tech</span>
+                                                        <span id="gmReadPhone" style="font-weight: 500; color: #5f6368; font-size: 12px; margin-left: 6px;">+221...</span>
+                                                    </div>
+                                                    <div style="font-size: 11.5px; color: #5f6368;">à Cabinet Comptable (via WhatsApp Growth)</div>
+                                                </div>
+                                            </div>
+                                            <span id="gmReadDate" style="font-size: 12px; color: #5f6368; font-weight: 600;">01/12/2026 à 16:28</span>
+                                        </div>
+
+                                        <div id="gmReadBody" style="font-size: 13.5px; color: #1f1f1f; line-height: 1.65; white-space: pre-line;"></div>
+
+                                        <!-- Pièce jointe & Action Visa Directe -->
+                                        <div id="gmReadAttachBox" style="display: none; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px;">
+                                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+                                                <div style="display: flex; align-items: center; gap: 10px;">
+                                                    <i class="fa-solid fa-file-pdf" style="color: #dc2626; font-size: 24px;"></i>
+                                                    <div>
+                                                        <div id="gmReadAttachName" style="font-size: 13px; font-weight: 800; color: #0f172a;">Bilan_SYSCOHADA.pdf</div>
+                                                        <div style="font-size: 11px; color: #64748b;">Document généré à partir du journal certifié SYSCOHADA SMT</div>
+                                                    </div>
+                                                </div>
+                                                <div id="gmReadVisaActionBox" style="display: none; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                                    <select id="gmVisaHonorairesSelect" style="padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 12px; font-weight: 700; color: #0f172a; background: #ffffff;">
+                                                        <option value="0">0 FCFA (Inclus contrat)</option>
+                                                        <option value="25000">25.000 FCFA (Honoraires Visa)</option>
+                                                        <option value="50000">50.000 FCFA (Liasse complète)</option>
+                                                    </select>
+                                                    <button type="button" id="gmBtnApproveVisa" onclick="approuverVisaDepuisMessagerie()"
+                                                        style="padding: 8px 15px; background: #168078; color: #ffffff; border: none; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                                                        <i class="fa-solid fa-stamp"></i> Approuver &amp; Envoyer sur WhatsApp
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- Réponse rapide Gmail -> WhatsApp PME -->
+                                        <div style="border: 1px solid #dadce0; border-radius: 12px; padding: 14px; background: #ffffff; margin-top: 6px;">
+                                            <div style="font-size: 12px; font-weight: 700; color: #444746; margin-bottom: 8px;">
+                                                <i class="fa-solid fa-reply"></i> Répondre directement sur WhatsApp à <strong id="gmReplyToName">la PME</strong>
+                                            </div>
+                                            <textarea id="gmReplyTextarea" rows="3" placeholder="Écrivez votre réponse au dirigeant (elle sera expédiée immédiatement sur son WhatsApp)..."
+                                                style="width: 100%; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; font-size: 13px; font-family: inherit; resize: vertical; outline: none;"></textarea>
+                                            <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px;">
+                                                <button type="button" onclick="envoyerReponseMessagerie()"
+                                                    style="padding: 9px 18px; background: #0b57d0; color: #ffffff; border: none; border-radius: 999px; font-size: 12.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 7px;">
+                                                    <i class="fa-solid fa-paper-plane"></i> Envoyer sur WhatsApp
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div> <!-- Fin #sectionMessagerie -->
 
                 <!-- ========================================================================= -->
                 <!-- ONGLET 2 : PORTEFEUILLE DES PME CLIENTES DU CABINET COMPTABLE             -->
@@ -4060,6 +4559,52 @@
         </div>
     </div>
 
+    <!-- FENÊTRE FLOTTANTE NOUVEAU MESSAGE (STYLE GMAIL BAS DROITE) -->
+    <div id="gmailComposePopup" class="gmail-compose-popup">
+        <div style="background: #f2f6fc; padding: 11px 16px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #e2e8f0;">
+            <strong style="font-size: 13.5px; color: #041e49;">Nouveau message</strong>
+            <button type="button" onclick="fermerGmailCompose()" style="background: none; border: none; color: #444746; font-size: 18px; cursor: pointer; line-height: 1;">&times;</button>
+        </div>
+        <div style="padding: 12px 16px; display: flex; flex-direction: column; gap: 10px;">
+            <input type="hidden" id="gmComposeDraftId">
+            <div style="display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #edf2f7; padding-bottom: 6px;">
+                <span style="font-size: 12.5px; color: #5f6368; font-weight: 600; width: 46px;">À</span>
+                <select id="gmComposeDestSelect" style="flex: 1; border: none; outline: none; font-size: 13px; color: #1f1f1f; background: transparent; font-weight: 600;"></select>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #edf2f7; padding-bottom: 6px;">
+                <span style="font-size: 12.5px; color: #5f6368; font-weight: 600; width: 46px;">Objet</span>
+                <input type="text" id="gmComposeObjet" placeholder="Ex: Pièce justificative manquante / Bilan prêt" style="flex: 1; border: none; outline: none; font-size: 13px; color: #1f1f1f;">
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #edf2f7; padding-bottom: 6px;">
+                <span style="font-size: 12.5px; color: #5f6368; font-weight: 600; width: 46px;">Libellé</span>
+                <select id="gmComposeLibelle" style="flex: 1; border: none; outline: none; font-size: 12.5px; color: #334155; background: transparent;">
+                    <option value="Message PME">Message PME</option>
+                    <option value="Demande de Bilan">Demande de Bilan</option>
+                    <option value="Visa & Certification">Visa &amp; Certification</option>
+                    <option value="Pièces manquantes">Pièces manquantes</option>
+                    <option value="Dossier Crédit">Dossier Crédit</option>
+                </select>
+            </div>
+            <textarea id="gmComposeCorps" rows="7" placeholder="Écrivez votre message (il sera transmis directement sur le WhatsApp de la PME)..."
+                style="width: 100%; border: none; outline: none; font-size: 13px; font-family: inherit; color: #1f1f1f; resize: vertical;"></textarea>
+        </div>
+        <div style="padding: 10px 16px 14px 16px; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #f1f5f9;">
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <button type="button" onclick="envoyerNouveauMessageCabinet(false)"
+                    style="padding: 9px 20px; background: #0b57d0; color: #ffffff; border: none; border-radius: 999px; font-size: 13px; font-weight: 700; cursor: pointer;">
+                    Envoyer
+                </button>
+                <button type="button" onclick="envoyerNouveauMessageCabinet(true)"
+                    style="padding: 8px 13px; background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer;">
+                    Brouillon
+                </button>
+            </div>
+            <button type="button" onclick="fermerGmailCompose()" title="Fermer" style="background: none; border: none; color: #5f6368; cursor: pointer; font-size: 15px;">
+                <i class="fa-regular fa-trash-can"></i>
+            </button>
+        </div>
+    </div>
+
     <!-- MODAL OFFICIEL ATTESTATION DE SOLVABILITÉ BANCAIRE -->
     <div id="modalAttestationBancaire" class="modal-report-overlay" style="display: none;"
         onclick="fermerAttestationBancaireModal()">
@@ -4786,7 +5331,7 @@
 
         // Navigation par onglets Espace Cabinet Comptable (Top Navbar & Sidebar)
         function switchAgencyTab(tabName) {
-            const allTabs = ['tableau', 'pieces', 'pme', 'documents', 'reporting', 'comptes', 'scoring', 'inventaires', 'parametres', 'notifications'];
+            const allTabs = ['tableau', 'pieces', 'messagerie', 'pme', 'documents', 'reporting', 'comptes', 'scoring', 'inventaires', 'parametres', 'notifications'];
 
             allTabs.forEach(t => {
                 const secId = 'section' + t.charAt(0).toUpperCase() + t.slice(1);
@@ -4806,12 +5351,13 @@
             const sideMap = {
                 'tableau': 'sideLinkDashboard',
                 'pieces': 'sideLinkPieces',
+                'messagerie': 'sideLinkMessagerie',
                 'pme': 'sideLinkPme',
                 'reporting': 'sideLinkReporting',
                 'documents': 'sideLinkDocuments',
                 'parametres': 'sideLinkParametres'
             };
-            ['sideLinkDashboard', 'sideLinkPieces', 'sideLinkPme', 'sideLinkReporting', 'sideLinkDocuments', 'sideLinkParametres'].forEach(id => {
+            ['sideLinkDashboard', 'sideLinkPieces', 'sideLinkMessagerie', 'sideLinkPme', 'sideLinkReporting', 'sideLinkDocuments', 'sideLinkParametres'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.classList.remove('active');
             });
@@ -4822,12 +5368,15 @@
             if (tabName === 'pieces' && typeof renderPiecesExplorer === 'function') {
                 renderPiecesExplorer();
             }
+            if (tabName === 'messagerie' && typeof chargerMessagerieCabinet === 'function') {
+                chargerMessagerieCabinet(false);
+            }
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
 
         window.addEventListener('DOMContentLoaded', () => {
             const hash = window.location.hash.replace('#', '');
-            if (hash && ['tableau', 'pieces', 'pme', 'documents', 'reporting', 'comptes', 'scoring', 'inventaires', 'parametres', 'notifications'].includes(hash)) {
+            if (hash && ['tableau', 'pieces', 'messagerie', 'pme', 'documents', 'reporting', 'comptes', 'scoring', 'inventaires', 'parametres', 'notifications'].includes(hash)) {
                 switchAgencyTab(hash);
             }
             // Initialisation dynamique du Cabinet Comptable connecté
@@ -4837,6 +5386,7 @@
             chargerPmesCabinet();
             // Chargement des demandes de visa Human-in-the-Loop en attente
             chargerDemandesVisa();
+            if (typeof chargerMessagerieCabinet === 'function') chargerMessagerieCabinet(true);
             if (typeof renderDocLiasseCalendar === 'function') {
                 renderDocLiasseCalendar();
             }
@@ -7377,6 +7927,448 @@
                 if (gm && gm.style.display === 'flex') fermerGedPdfViewer();
             }
         });
+
+        // =========================================================================
+        // MESSAGERIE CABINET (STYLE GMAIL CONNECTÉ WHATSAPP & VISA BILAN)
+        // =========================================================================
+        window.CABINET_MESSAGES = [];
+        window.GMAIL_ACTIVE_FOLDER = 'inbox';
+        window.GMAIL_ACTIVE_LABEL = null;
+        window.GMAIL_SELECTED_IDS = new Set();
+        window.GMAIL_CURRENT_MSG = null;
+
+        async function chargerMessagerieCabinet(silent = false) {
+            try {
+                const resp = await fetch(`/api/comptable/messagerie?_t=${Date.now()}`, { cache: 'no-store' });
+                const data = await resp.json();
+                window.CABINET_MESSAGES = Array.isArray(data.messages) ? data.messages : [];
+                updateMessagerieBadges();
+                if (!silent || (document.getElementById('sectionMessagerie')?.style.display !== 'none')) {
+                    renderMessagerieList();
+                }
+            } catch (e) {
+                console.error("Erreur chargement messagerie cabinet :", e);
+            }
+        }
+
+        setInterval(() => { chargerMessagerieCabinet(true); }, 15000);
+
+        function updateMessagerieBadges() {
+            const msgs = window.CABINET_MESSAGES || [];
+            const unreadInbox = msgs.filter(m => m.dossier === 'inbox' && !m.lu).length;
+            const totalInbox = msgs.filter(m => m.dossier === 'inbox').length;
+            const starredCnt = msgs.filter(m => m.suivi).length;
+            const pendingCnt = msgs.filter(m => m.statut_visa === 'EN_ATTENTE').length;
+            const sentCnt = msgs.filter(m => m.dossier === 'sent').length;
+            const draftsCnt = msgs.filter(m => m.dossier === 'drafts').length;
+
+            const sideBadge = document.getElementById('sideMessagerieBadge');
+            if (sideBadge) {
+                sideBadge.textContent = String(unreadInbox);
+                sideBadge.style.display = unreadInbox > 0 ? 'inline-block' : 'none';
+            }
+            const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val > 0 ? String(val) : ''; };
+            const inboxEl = document.getElementById('gmCountInbox');
+            if (inboxEl) inboxEl.textContent = String(unreadInbox > 0 ? unreadInbox : totalInbox);
+            setTxt('gmCountStarred', starredCnt);
+            setTxt('gmCountPending', pendingCnt);
+            setTxt('gmCountSent', sentCnt);
+            setTxt('gmCountDrafts', draftsCnt);
+
+            setTxt('gmLblBilan', msgs.filter(m => m.libelle === 'Demande de Bilan').length);
+            setTxt('gmLblVisa', msgs.filter(m => m.libelle === 'Visa & Certification').length);
+            setTxt('gmLblPieces', msgs.filter(m => m.libelle === 'Pièces manquantes').length);
+            setTxt('gmLblCredit', msgs.filter(m => m.libelle === 'Dossier Crédit').length);
+            setTxt('gmLblDirect', msgs.filter(m => m.libelle === 'Message PME').length);
+        }
+
+        function setGmailFolder(folder) {
+            window.GMAIL_ACTIVE_FOLDER = folder;
+            window.GMAIL_ACTIVE_LABEL = null;
+            window.GMAIL_SELECTED_IDS.clear();
+            fermerGmailMessage();
+            document.querySelectorAll('#gmailFolderList .gmail-nav-item').forEach(b => {
+                b.classList.toggle('active', b.getAttribute('data-folder') === folder);
+            });
+            document.querySelectorAll('#gmailLabelList .gmail-nav-item').forEach(b => b.classList.remove('active'));
+            renderMessagerieList();
+        }
+
+        function setGmailLabel(label) {
+            window.GMAIL_ACTIVE_LABEL = label;
+            window.GMAIL_SELECTED_IDS.clear();
+            fermerGmailMessage();
+            document.querySelectorAll('#gmailFolderList .gmail-nav-item').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('#gmailLabelList .gmail-nav-item').forEach(b => {
+                b.classList.toggle('active', b.getAttribute('data-label') === label);
+            });
+            renderMessagerieList();
+        }
+
+        function clearGmailSearch() {
+            const inp = document.getElementById('gmailSearchInput');
+            if (inp) inp.value = '';
+            renderMessagerieList();
+        }
+
+        function _gmEsc(s) {
+            return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+        }
+
+        function renderMessagerieList() {
+            const box = document.getElementById('gmailRowsList');
+            if (!box) return;
+            const inp = document.getElementById('gmailSearchInput');
+            const q = (inp ? inp.value : '').trim().toLowerCase();
+            const clr = document.getElementById('gmailSearchClear');
+            if (clr) clr.style.display = q ? 'inline-block' : 'none';
+
+            let list = (window.CABINET_MESSAGES || []).filter(m => {
+                if (window.GMAIL_ACTIVE_LABEL) {
+                    if (m.libelle !== window.GMAIL_ACTIVE_LABEL) return false;
+                } else {
+                    const f = window.GMAIL_ACTIVE_FOLDER;
+                    if (f === 'inbox' && m.dossier !== 'inbox') return false;
+                    if (f === 'sent' && m.dossier !== 'sent') return false;
+                    if (f === 'drafts' && m.dossier !== 'drafts') return false;
+                    if (f === 'starred' && !m.suivi) return false;
+                    if (f === 'pending' && m.statut_visa !== 'EN_ATTENTE') return false;
+                }
+                if (q) {
+                    const hay = `${m.expediteur} ${m.pme_nom} ${m.pme_phone} ${m.objet} ${m.corps} ${m.libelle} ${m.piece_jointe}`.toLowerCase();
+                    if (!hay.includes(q)) return false;
+                }
+                return true;
+            });
+
+            const rangeEl = document.getElementById('gmailRangeText');
+            if (rangeEl) rangeEl.textContent = list.length > 0 ? `1–${list.length} sur ${list.length}` : '0 sur 0';
+
+            if (list.length === 0) {
+                box.innerHTML = `
+                    <div style="text-align: center; padding: 56px 20px; color: #5f6368;">
+                        <i class="fa-regular fa-envelope-open" style="font-size: 32px; color: #94a3b8; margin-bottom: 10px;"></i>
+                        <div style="font-size: 14px; font-weight: 700; color: #1f1f1f;">Aucun message dans cette vue</div>
+                        <div style="font-size: 12px; margin-top: 4px;">Les demandes de Bilan &amp; Visa envoyées par vos PME sur WhatsApp apparaîtront automatiquement ici.</div>
+                    </div>
+                `;
+                return;
+            }
+
+            box.innerHTML = list.map(m => {
+                const isUnread = (m.dossier === 'inbox' && !m.lu);
+                const checked = window.GMAIL_SELECTED_IDS.has(m.id) ? 'checked' : '';
+                const starCls = m.suivi ? 'fa-solid fa-star starred' : 'fa-regular fa-star';
+                const senderDisp = m.dossier === 'sent' ? `À : ${m.pme_nom}` : (m.dossier === 'drafts' ? `Brouillon (${m.pme_nom})` : m.expediteur);
+                const labelBg = m.libelle === 'Demande de Bilan' ? '#ccfbf1;color:#0f766e;'
+                    : (m.libelle === 'Visa & Certification' ? '#dbeafe;color:#1d4ed8;'
+                    : (m.libelle === 'Pièces manquantes' ? '#fef3c7;color:#b45309;' : '#e2e8f0;color:#334155;'));
+                const attachHtml = m.piece_jointe
+                    ? `<span class="gmail-attach-chip"><i class="fa-solid fa-file-pdf" style="color:#dc2626;"></i><span>${_gmEsc(m.piece_jointe)}</span></span>`
+                    : '';
+                const safeId = String(m.id).replace(/'/g, "\\'");
+                return `
+                    <div class="gmail-row ${isUnread ? 'unread' : ''}" onclick="ouvrirGmailMessage('${safeId}')">
+                        <input type="checkbox" ${checked} onclick="event.stopPropagation(); toggleGmailSelectRow('${safeId}', this.checked)" style="width: 15px; height: 15px; cursor: pointer;">
+                        <button type="button" class="gmail-star ${m.suivi ? 'starred' : ''}" onclick="event.stopPropagation(); toggleGmailStar('${safeId}')">
+                            <i class="${starCls}"></i>
+                        </button>
+                        <div class="gmail-sender" style="${m.dossier === 'drafts' ? 'color:#d93025;' : ''}">${_gmEsc(senderDisp)}</div>
+                        <div class="gmail-content-col">
+                            <div class="gmail-subj-line">
+                                <span class="gmail-label-chip" style="background:${labelBg}">${_gmEsc(m.libelle)}</span>
+                                <span>${_gmEsc(m.objet)}</span>
+                                <span class="gmail-snippet">— ${_gmEsc(m.extrait)}</span>
+                            </div>
+                            ${attachHtml}
+                        </div>
+                        <div class="gmail-time">${_gmEsc(m.heure_aff || '')}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function toggleGmailSelectRow(id, checked) {
+            if (checked) window.GMAIL_SELECTED_IDS.add(id);
+            else window.GMAIL_SELECTED_IDS.delete(id);
+        }
+
+        function toggleGmailSelectAll(checked) {
+            window.GMAIL_SELECTED_IDS.clear();
+            if (checked) {
+                (window.CABINET_MESSAGES || []).forEach(m => window.GMAIL_SELECTED_IDS.add(m.id));
+            }
+            renderMessagerieList();
+        }
+
+        async function toggleGmailStar(id) {
+            const m = (window.CABINET_MESSAGES || []).find(x => x.id === id);
+            if (!m) return;
+            m.suivi = !m.suivi;
+            updateMessagerieBadges();
+            renderMessagerieList();
+            try {
+                await fetch('/api/comptable/messagerie/action', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id, suivi: m.suivi })
+                });
+            } catch (e) {}
+        }
+
+        async function gmailBulkMarkRead() {
+            const ids = Array.from(window.GMAIL_SELECTED_IDS);
+            for (const id of ids) {
+                const m = (window.CABINET_MESSAGES || []).find(x => x.id === id);
+                if (m) m.lu = true;
+                fetch('/api/comptable/messagerie/action', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id, lu: true })
+                }).catch(() => {});
+            }
+            window.GMAIL_SELECTED_IDS.clear();
+            updateMessagerieBadges();
+            renderMessagerieList();
+        }
+
+        async function gmailBulkDelete() {
+            const ids = Array.from(window.GMAIL_SELECTED_IDS);
+            if (ids.length === 0) return;
+            window.CABINET_MESSAGES = (window.CABINET_MESSAGES || []).filter(m => !window.GMAIL_SELECTED_IDS.has(m.id));
+            for (const id of ids) {
+                fetch('/api/comptable/messagerie/action', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id, supprime: true })
+                }).catch(() => {});
+            }
+            window.GMAIL_SELECTED_IDS.clear();
+            updateMessagerieBadges();
+            renderMessagerieList();
+        }
+
+        function ouvrirGmailMessage(id) {
+            const m = (window.CABINET_MESSAGES || []).find(x => x.id === id);
+            if (!m) return;
+            if (m.dossier === 'drafts') {
+                ouvrirGmailCompose(m);
+                return;
+            }
+            window.GMAIL_CURRENT_MSG = m;
+            if (!m.lu) {
+                m.lu = true;
+                updateMessagerieBadges();
+                fetch('/api/comptable/messagerie/action', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id, lu: true })
+                }).catch(() => {});
+            }
+
+            document.getElementById('gmailListToolbar').style.display = 'none';
+            document.getElementById('gmailRowsList').style.display = 'none';
+            document.getElementById('gmailReadView').style.display = 'flex';
+
+            document.getElementById('gmReadSubject').textContent = m.objet || '(Sans objet)';
+            document.getElementById('gmReadLabel').textContent = m.libelle || 'Message PME';
+            const initials = (m.pme_nom || 'PM').split(/\s+/).slice(0,2).map(w => w[0] || '').join('').toUpperCase() || 'PM';
+            document.getElementById('gmReadAvatar').textContent = initials;
+            document.getElementById('gmReadSender').textContent = m.expediteur || m.pme_nom;
+            document.getElementById('gmReadPhone').textContent = m.pme_phone ? `+${m.pme_phone}` : '';
+            document.getElementById('gmReadDate').textContent = m.date_aff || m.heure_aff || '';
+            document.getElementById('gmReadBody').textContent = m.corps || '';
+            document.getElementById('gmReplyToName').textContent = m.pme_nom || 'la PME';
+            document.getElementById('gmReplyTextarea').value = '';
+
+            const starBtn = document.getElementById('gmReadStarBtn');
+            if (starBtn) {
+                starBtn.innerHTML = m.suivi ? '<i class="fa-solid fa-star" style="color:#f59e0b;"></i>' : '<i class="fa-regular fa-star"></i>';
+            }
+
+            const attachBox = document.getElementById('gmReadAttachBox');
+            const visaBox = document.getElementById('gmReadVisaActionBox');
+            if (m.piece_jointe || m.visa_demande_id) {
+                document.getElementById('gmReadAttachName').textContent = m.piece_jointe || 'Bilan_SYSCOHADA.pdf';
+                attachBox.style.display = 'block';
+                visaBox.style.display = (m.visa_demande_id && m.statut_visa === 'EN_ATTENTE') ? 'flex' : 'none';
+            } else {
+                attachBox.style.display = 'none';
+                visaBox.style.display = 'none';
+            }
+        }
+
+        function fermerGmailMessage() {
+            const tb = document.getElementById('gmailListToolbar');
+            const rows = document.getElementById('gmailRowsList');
+            const rv = document.getElementById('gmailReadView');
+            if (tb) tb.style.display = 'flex';
+            if (rows) rows.style.display = 'flex';
+            if (rv) rv.style.display = 'none';
+            window.GMAIL_CURRENT_MSG = null;
+            renderMessagerieList();
+        }
+
+        function toggleCurrentGmailStar() {
+            if (!window.GMAIL_CURRENT_MSG) return;
+            toggleGmailStar(window.GMAIL_CURRENT_MSG.id);
+            const starBtn = document.getElementById('gmReadStarBtn');
+            if (starBtn) {
+                starBtn.innerHTML = window.GMAIL_CURRENT_MSG.suivi ? '<i class="fa-solid fa-star" style="color:#f59e0b;"></i>' : '<i class="fa-regular fa-star"></i>';
+            }
+        }
+
+        async function markCurrentGmailUnread() {
+            const m = window.GMAIL_CURRENT_MSG;
+            if (!m) return;
+            m.lu = false;
+            await fetch('/api/comptable/messagerie/action', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: m.id, lu: false })
+            }).catch(() => {});
+            updateMessagerieBadges();
+            fermerGmailMessage();
+        }
+
+        async function deleteCurrentGmailMessage() {
+            const m = window.GMAIL_CURRENT_MSG;
+            if (!m) return;
+            window.CABINET_MESSAGES = (window.CABINET_MESSAGES || []).filter(x => x.id !== m.id);
+            await fetch('/api/comptable/messagerie/action', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: m.id, supprime: true })
+            }).catch(() => {});
+            updateMessagerieBadges();
+            fermerGmailMessage();
+        }
+
+        function ouvrirDossierPmeDepuisMail() {
+            const m = window.GMAIL_CURRENT_MSG;
+            if (!m) return;
+            const entries = Object.entries(PME_DATABASE || {});
+            const found = entries.find(([k, p]) =>
+                (m.pme_phone && String(p.telephone || '').replace(/\D/g, '') === m.pme_phone)
+                || (m.pme_nom && String(p.nom || '').toLowerCase() === m.pme_nom.toLowerCase())
+            );
+            if (found && typeof changerPmeActive === 'function') {
+                changerPmeActive(found[0]);
+            }
+            switchAgencyTab('tableau');
+        }
+
+        async function approuverVisaDepuisMessagerie() {
+            const m = window.GMAIL_CURRENT_MSG;
+            if (!m || !m.visa_demande_id) return;
+            const hon = parseInt(document.getElementById('gmVisaHonorairesSelect')?.value || '0', 10) || 0;
+            const btn = document.getElementById('gmBtnApproveVisa');
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Traitement...'; }
+            try {
+                const resp = await fetch('/api/comptable/approuver-visa', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ demande_id: m.visa_demande_id, honoraires_fcfa: hon })
+                });
+                const res = await resp.json();
+                alert(res.message || 'Visa apposé et envoyé sur WhatsApp !');
+                m.statut_visa = res.statut_visa || 'APPROUVE';
+                document.getElementById('gmReadVisaActionBox').style.display = 'none';
+                await chargerMessagerieCabinet(false);
+                if (typeof chargerDemandesVisa === 'function') chargerDemandesVisa();
+            } catch (e) {
+                alert('Erreur lors de la validation du visa.');
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-stamp"></i> Approuver &amp; Envoyer sur WhatsApp'; }
+            }
+        }
+
+        async function envoyerReponseMessagerie() {
+            const m = window.GMAIL_CURRENT_MSG;
+            const txt = (document.getElementById('gmReplyTextarea')?.value || '').trim();
+            if (!m || !txt) { alert('Écrivez votre message avant d’envoyer.'); return; }
+            try {
+                const resp = await fetch('/api/comptable/messagerie/envoyer', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        pme_phone: m.pme_phone,
+                        pme_nom: m.pme_nom,
+                        objet: m.objet.startsWith('Re:') ? m.objet : `Re: ${m.objet}`,
+                        corps: txt,
+                        libelle: m.libelle || 'Message PME',
+                        brouillon: false
+                    })
+                });
+                const res = await resp.json();
+                if (res.status === 'success') {
+                    document.getElementById('gmReplyTextarea').value = '';
+                    alert(res.message || 'Réponse envoyée sur WhatsApp !');
+                    await chargerMessagerieCabinet(false);
+                } else {
+                    alert(res.message || 'Erreur lors de l’envoi.');
+                }
+            } catch (e) {
+                alert('Erreur réseau lors de l’envoi.');
+            }
+        }
+
+        function ouvrirGmailCompose(draft = null) {
+            const pop = document.getElementById('gmailComposePopup');
+            const sel = document.getElementById('gmComposeDestSelect');
+            if (!pop || !sel) return;
+            const pmes = Object.values(PME_DATABASE || {});
+            if (pmes.length === 0) {
+                sel.innerHTML = '<option value="">Aucune PME disponible</option>';
+            } else {
+                sel.innerHTML = pmes.map(p => {
+                    const ph = String(p.telephone || '').replace(/\D/g, '');
+                    return `<option value="${ph}" data-nom="${_gmEsc(p.nom)}">${_gmEsc(p.nom)} (+${ph})</option>`;
+                }).join('');
+            }
+            document.getElementById('gmComposeDraftId').value = draft ? (draft.id || '') : '';
+            document.getElementById('gmComposeObjet').value = draft ? (draft.objet || '') : '';
+            document.getElementById('gmComposeCorps').value = draft ? (draft.corps || '') : '';
+            document.getElementById('gmComposeLibelle').value = draft ? (draft.libelle || 'Message PME') : 'Message PME';
+            if (draft && draft.pme_phone) sel.value = draft.pme_phone;
+            pop.style.display = 'flex';
+        }
+
+        function fermerGmailCompose() {
+            const pop = document.getElementById('gmailComposePopup');
+            if (pop) pop.style.display = 'none';
+        }
+
+        async function envoyerNouveauMessageCabinet(isDraft) {
+            const sel = document.getElementById('gmComposeDestSelect');
+            const pme_phone = sel ? sel.value : '';
+            const pme_nom = (sel && sel.selectedOptions[0]) ? (sel.selectedOptions[0].getAttribute('data-nom') || sel.selectedOptions[0].textContent) : 'Entreprise PME';
+            const objet = (document.getElementById('gmComposeObjet')?.value || '').trim() || 'Message de votre Cabinet Comptable';
+            const corps = (document.getElementById('gmComposeCorps')?.value || '').trim();
+            const libelle = document.getElementById('gmComposeLibelle')?.value || 'Message PME';
+            const id = document.getElementById('gmComposeDraftId')?.value || undefined;
+            if (!isDraft && (!pme_phone || !corps)) {
+                alert('Choisissez une PME destinataire et écrivez votre message.');
+                return;
+            }
+            try {
+                const resp = await fetch('/api/comptable/messagerie/envoyer', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id, pme_phone, pme_nom, objet, corps, libelle, brouillon: isDraft })
+                });
+                const res = await resp.json();
+                if (res.status === 'success') {
+                    fermerGmailCompose();
+                    alert(res.message || (isDraft ? 'Brouillon enregistré.' : 'Message envoyé sur WhatsApp !'));
+                    await chargerMessagerieCabinet(false);
+                } else {
+                    alert(res.message || 'Erreur lors de l’envoi.');
+                }
+            } catch (e) {
+                alert('Erreur réseau.');
+            }
+        }
 
         function fermerPieceComptableModal() {
             const m = document.getElementById('pieceComptableModal');
