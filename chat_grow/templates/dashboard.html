@@ -1187,12 +1187,19 @@
         </div>
 
         <!-- Footer propre avec actions claires (masqué à l'impression) -->
-        <div class="no-print p-4 bg-white border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
-            <button type="button" onclick="imprimerTicketSeul()"
-                class="no-print hidden sm:flex px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition items-center gap-1.5 cursor-pointer">
-                <i class="fa-solid fa-print text-slate-500"></i>
-                <span>Imprimer</span>
-            </button>
+        <div class="no-print p-4 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="imprimerTicketSeul()"
+                    class="no-print flex px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-print text-slate-500"></i>
+                    <span>Imprimer</span>
+                </button>
+                <label id="pcPrintWithPhotoWrap"
+                    class="hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-[11px] font-bold text-slate-700 cursor-pointer select-none transition">
+                    <input type="checkbox" id="pcPrintWithPhoto" checked class="w-3.5 h-3.5 accent-[#168078] rounded cursor-pointer">
+                    <span>Avec photo</span>
+                </label>
+            </div>
             <button type="button" onclick="fermerPieceComptableModal()"
                 class="no-print flex-1 sm:flex-none px-6 py-2.5 rounded-xl bg-[#222222] hover:bg-[#333333] text-white text-xs font-extrabold transition shadow-md shadow-black/15 cursor-pointer text-center">
                 Fermer la pièce
@@ -3398,6 +3405,15 @@
                 photoBox.classList.remove('hidden');
             }
 
+            const printPhotoWrap = document.getElementById('pcPrintWithPhotoWrap');
+            if (printPhotoWrap) {
+                if (hasValidUrl && !isPdf) {
+                    printPhotoWrap.classList.remove('hidden');
+                } else {
+                    printPhotoWrap.classList.add('hidden');
+                }
+            }
+
             if (ligneReleve && ligneBox && ligneText) {
                 ligneText.textContent = ligneReleve;
                 ligneBox.classList.remove('hidden');
@@ -3564,6 +3580,23 @@
                 return;
             }
 
+            const photoBox = document.getElementById('pcPhotoContainer');
+            const photoImg = document.getElementById('pcPhotoImg');
+            const chkPhoto = document.getElementById('pcPrintWithPhoto');
+            const hasVisiblePhoto = Boolean(photoBox && !photoBox.classList.contains('hidden') && photoImg && photoImg.getAttribute('src'));
+            const includePhoto = hasVisiblePhoto && Boolean(chkPhoto && chkPhoto.checked);
+            const photoSrc = includePhoto ? photoImg.getAttribute('src') : '';
+
+            const ligneBox = document.getElementById('pcLigneReleveBox');
+            const ligneText = document.getElementById('pcLigneReleveText');
+            const ligneHtml = (ligneBox && !ligneBox.classList.contains('hidden') && ligneText && ligneText.textContent.trim())
+                ? `<div class="ligne-box"><div class="ligne-title">LIGNE EXACTE LUE DANS LE RELEVÉ</div><div>${ligneText.textContent.trim()}</div></div>`
+                : '';
+
+            const photoHtml = includePhoto
+                ? `<div class="photo-block"><div class="photo-title">PHOTO JUSTIFICATIVE ORIGINALE</div><img id="printProofImg" src="${photoSrc}" alt="Photo justificative" /></div>`
+                : '';
+
             const printFrame = document.createElement('iframe');
             printFrame.style.position = 'fixed';
             printFrame.style.right = '0';
@@ -3583,8 +3616,8 @@
                     <title>Pièce Justificative - Growth</title>
                     <style>
                         @page {
-                            size: 80mm auto;
-                            margin: 5mm;
+                            size: ${includePhoto ? 'A4 portrait' : '80mm auto'};
+                            margin: ${includePhoto ? '12mm' : '5mm'};
                         }
                         body {
                             margin: 0;
@@ -3595,12 +3628,51 @@
                             font-size: 11.5px;
                             line-height: 1.35;
                         }
+                        .wrap {
+                            max-width: ${includePhoto ? '540px' : '100%'};
+                            margin: 0 auto;
+                        }
                         .ticket {
                             border: 1px dashed #94a3b8;
                             border-radius: 8px;
-                            padding: 12px;
+                            padding: 14px;
                             background: #ffffff;
                             box-sizing: border-box;
+                        }
+                        .photo-block {
+                            margin-top: 14px;
+                            border: 1px solid #cbd5e1;
+                            border-radius: 10px;
+                            padding: 10px;
+                            text-align: center;
+                            page-break-inside: avoid;
+                        }
+                        .photo-title {
+                            font-size: 10px;
+                            font-weight: 800;
+                            color: #475569;
+                            letter-spacing: 0.06em;
+                            margin-bottom: 8px;
+                        }
+                        .photo-block img {
+                            max-width: 100%;
+                            max-height: 520px;
+                            object-fit: contain;
+                            border-radius: 6px;
+                        }
+                        .ligne-box {
+                            margin-top: 10px;
+                            border: 1px solid #a7f3d0;
+                            background: #ecfdf5;
+                            border-radius: 8px;
+                            padding: 8px 10px;
+                            font-size: 10.5px;
+                        }
+                        .ligne-title {
+                            font-size: 9.5px;
+                            font-weight: 800;
+                            color: #065f46;
+                            margin-bottom: 3px;
                         }
                         .text-center { text-align: center; }
                         .pb-3 { padding-bottom: 8px; }
@@ -3632,21 +3704,41 @@
                     </style>
                 </head>
                 <body>
-                    <div class="ticket">
-                        ${ticketEl.innerHTML}
+                    <div class="wrap">
+                        <div class="ticket">
+                            ${ticketEl.innerHTML}
+                        </div>
+                        ${ligneHtml}
+                        ${photoHtml}
                     </div>
                 </body>
                 </html>
             `);
             doc.close();
 
-            printFrame.contentWindow.focus();
-            setTimeout(() => {
+            let printed = false;
+            const triggerPrint = () => {
+                if (printed) return;
+                printed = true;
+                printFrame.contentWindow.focus();
                 printFrame.contentWindow.print();
                 setTimeout(() => {
-                    document.body.removeChild(printFrame);
-                }, 1000);
-            }, 250);
+                    if (printFrame.parentNode) document.body.removeChild(printFrame);
+                }, 1200);
+            };
+
+            if (includePhoto) {
+                const imgEl = doc.getElementById('printProofImg');
+                if (imgEl && !imgEl.complete) {
+                    imgEl.onload = () => setTimeout(triggerPrint, 120);
+                    imgEl.onerror = () => setTimeout(triggerPrint, 120);
+                    setTimeout(triggerPrint, 2500);
+                } else {
+                    setTimeout(triggerPrint, 250);
+                }
+            } else {
+                setTimeout(triggerPrint, 250);
+            }
         }
 
         function fermerPieceComptableModal() {
