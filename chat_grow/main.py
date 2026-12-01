@@ -6172,29 +6172,34 @@ def regrouper_incomprehensions_releve(transactions: list) -> tuple[list, list]:
 async def extraire_donnees_releve_robuste(media_bytes: bytes, mime_type: str) -> dict:
     """
     Vérification stricte et extraction hyper robuste de relevés de compte et captures Wave/OM/Banque :
-    - Détermine formellement si le document est un vrai relevé ou une capture d'écran de l'application
+    - Détermine formellement si le document est un relevé officiel (PDF/export) ou une capture d'écran mobile
+    - Pour une capture d'écran mobile (Wave / Orange Money personnel) : extrait UNIQUEMENT le solde de trésorerie
+      (jamais les transactions personnelles récentes affichées en bas d'écran)
+    - Pour un relevé de compte officiel (Wave Business / Orange Business / Banque) : extrait le solde ET les transactions
     - Rejette formellement les reçus unitaires, factures isolées, photos d'objets ou documents sans rapport
-    - Extrait le solde disponible officiel
-    - Extrait la liste des transactions
     """
     solde = 0
+    solde_detecte = False
     transactions = []
     est_valide = False
     motif_rejet = None
     type_doc = "INCONNU"
+    operateur = "INCONNU"
 
     prompt_verification = """Tu es l'expert vérificateur comptable de Growth au Sénégal (SYSCOHADA).
 Ta mission est d'examiner ce document avec la plus grande rigueur technique et financière.
 
-DÉTERMINATION STRICTE DE VALIDITÉ :
-Le document DOIT être accepté (est_releve_valide = true) s'il s'agit :
-1. D'un relevé de compte officiel ou export d'historique de transactions (Wave, Wave Business, Orange Money, Free Money, ou Banque officielle - format PDF ou export image) avec tableau ou liste de transactions et/ou solde final.
-2. D'une capture d'écran authentique de l'application mobile Wave, Orange Money ou bancaire (compte personnel ou marchand) :
-   - Qu'elle affiche le solde disponible (ex: en haut ou au milieu de l'écran).
-   - OU qu'elle affiche l'écran de l'application (avec QR code scanner, icônes Transfert/Paiements/Crédit) et/ou la liste des transferts récents en bas d'écran.
-   - Si des transactions récentes apparaissent sur la capture, extrais-les TOUTES dans "transactions" avec leur montant, libellé, tiers et type de flux.
-   - Si le solde disponible est visible, extrais-le dans "solde_officiel_fcfa".
-   - Si le solde disponible est masqué (icône œil) ou hors champ, indique "solde_officiel_fcfa": null.
+DÉTERMINATION STRICTE DE VALIDITÉ ET RÈGLES D'EXTRACTION :
+Le document DOIT être accepté (est_releve_valide = true) dans les 2 cas suivants :
+
+1. "RELEVE_OFFICIEL" : Relevé de compte officiel ou export d'historique de transactions (Wave Business, Orange Money Business, Free Money Business, ou relevé bancaire officiel - généralement un PDF ou un tableau d'export).
+   - Extrais le solde final disponible (si visible) dans "solde_officiel_fcfa".
+   - Extrais les transactions du tableau dans "transactions".
+
+2. "CAPTURE_SOLDE_APP" : Capture d'écran de l'application mobile Wave, Orange Money, Free Money ou bancaire (ex: écran d'accueil avec le solde affiché en haut en gros comme "778F" ou "150 000 F", carte QR Code, icônes Transfert/Paiements/Crédit/Coffre, même si quelques transferts récents apparaissent en bas de l'écran).
+   - RÈGLE ABSOLUE ET IMPÉRATIVE : Pour "CAPTURE_SOLDE_APP", tu dois récupérer UNIQUEMENT le solde de la trésorerie affiché sur l'écran dans "solde_officiel_fcfa" (en nombre entier FCFA, ex: "778F" -> 778, "125.000F" -> 125000).
+   - INTERDICTION ABSOLUE d'extraire les opérations récentes visibles en bas d'une capture d'écran d'application mobile ! Pour "CAPTURE_SOLDE_APP", retourne TOUJOURS "a_tableau_transactions": false et "transactions": [].
+   - Si le solde est masqué (ex: "••••••" ou "***"), indique "solde_officiel_fcfa": null.
 
 REJET OBLIGATOIRE (est_releve_valide = false) UNIQUEMENT SI :
 - C'est une photo totalement hors sujet (selfie, paysage, voiture, photo d'objet non financier, reçu de restaurant unique isolé, image floue totalement illisible).
@@ -6271,10 +6276,22 @@ Format JSON STRICT attendu :
                 rj = json.loads(m.group(0))
                 est_valide = bool(rj.get("est_releve_valide"))
                 motif_rejet = rj.get("motif_rejet")
-                type_doc = rj.get("type_document") or "INCONNU"
-                if rj.get("solde_officiel_fcfa") is not None:
-                    solde = int(rj.get("solde_officiel_fcfa") or 0)
+                type_doc = str(rj.get("type_document") or "INCONNU").upper()
+                operateur = str(rj.get("operateur") or "INCONNU").upper()
+                raw_solde = rj.get("solde_officiel_fcfa")
+                if raw_solde is not None:
+                    solde_detecte = True
+                    if isinstance(raw_solde, (int, float)):
+                        solde = int(round(raw_solde))
+                    else:
+                        digits = re.sub(r"[^\d]", "", str(raw_solde))
+                        solde = int(digits) if digits else 0
                 transactions = rj.get("transactions") or []
+
+                # RÈGLE MÉTIER STRICTE : Sur une capture d'écran d'application (Wave / OM personnel),
+                # on récupère UNIQUEMENT le solde de trésorerie, JAMAIS les opérations récentes affichées en bas d'écran.
+                if type_doc == "CAPTURE_SOLDE_APP":
+                    transactions = []
         except Exception as e_gem:
             print(f"Info Gemini verification relevé : {e_gem}")
 
@@ -6284,7 +6301,9 @@ Format JSON STRICT attendu :
         "est_releve_valide": est_valide,
         "motif_rejet": motif_rejet,
         "type_document": type_doc,
+        "operateur": operateur,
         "solde_fcfa": solde,
+        "solde_detecte": solde_detecte,
         "transactions": transactions,
         "claires": claires,
         "questions_groupees": questions_groupees
@@ -6869,11 +6888,30 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                     )
 
                 # B. Document valide confirmé
+                type_doc = str(analyse.get("type_document") or "INCONNU").upper()
+                operateur_raw = str(analyse.get("operateur") or "WAVE").upper()
                 solde = analyse.get("solde_fcfa", 0)
-                txs = analyse.get("transactions", [])
-                total_ops = len(txs)
-                claires = analyse.get("claires", [])
-                questions_groupees = analyse.get("questions_groupees", [])
+                solde_detecte = bool(analyse.get("solde_detecte", solde > 0))
+
+                # Si capture d'écran mobile avec solde masqué (ex: ••••)
+                if type_doc == "CAPTURE_SOLDE_APP" and not solde_detecte:
+                    return (
+                        "👀 *Votre solde semble masqué sur la capture d'écran.*\n\n"
+                        "Appuyez sur l'icône d'œil dans votre application pour afficher le montant de votre solde, puis renvoyez la capture d'écran (ou écrivez directement le montant de votre solde ici)."
+                    )
+
+                # RÈGLE STRICTE : Sur une capture d'écran d'application mobile (Wave / OM personnel),
+                # on récupère UNIQUEMENT le solde de trésorerie — JAMAIS les opérations récentes visibles en bas d'écran !
+                if type_doc == "CAPTURE_SOLDE_APP":
+                    txs = []
+                    total_ops = 0
+                    claires = []
+                    questions_groupees = []
+                else:
+                    txs = analyse.get("transactions", [])
+                    total_ops = len(txs)
+                    claires = analyse.get("claires", [])
+                    questions_groupees = analyse.get("questions_groupees", [])
 
                 ancien_solde = int(onboarding.get("tresorerie_initiale") or 0)
                 solde_total = (ancien_solde + solde) if ancien_solde > 0 else solde
@@ -6896,8 +6934,18 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                             ent_id = ee.get("id")
                             break
 
-                # 2. Enregistrer TOUTES les écritures extraites du relevé dans la table `transactions`
-                source_op = "WAVE_BUSINESS" if "wave" in str(analyse.get("operateur") or "").lower() else "ORANGE_MONEY"
+                # Détermination précise de l'opérateur
+                if "ORANGE" in operateur_raw or "OM" in operateur_raw:
+                    source_op = "ORANGE_MONEY"
+                    label_op = "Orange Money"
+                elif "BANQ" in operateur_raw:
+                    source_op = "BANQUE"
+                    label_op = "Banque"
+                else:
+                    source_op = "WAVE" if type_doc == "CAPTURE_SOLDE_APP" else "WAVE_BUSINESS"
+                    label_op = "Wave" if type_doc == "CAPTURE_SOLDE_APP" else "Wave Business"
+
+                # 2. Enregistrer les écritures UNIQUEMENT pour un relevé de compte officiel (pas sur une capture d'écran mobile)
                 for t_item in txs:
                     m_val = float(t_item.get("montant_fcfa") or 0.0)
                     if m_val <= 0:
@@ -6936,18 +6984,18 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                     }
                     save_transaction_resilient(tx_payload)
 
-                # 3. Si capture de solde (sans liste d'opérations mais solde positif)
+                # 3. Si capture de solde (sans liste d'opérations mais solde positif) : enregistrer UNIQUEMENT le solde initial de trésorerie
                 if total_ops == 0 and solde > 0:
                     tx_init = {
                         "entreprise_id": ent_id,
                         "date_operation": datetime.now().strftime("%Y-%m-%d"),
-                        "libelle": "Solde initial de départ - Trésorerie déclarée",
+                        "libelle": f"Solde initial de départ - Trésorerie {label_op}",
                         "compte_syscohada": "521100",
                         "type_flux": "ENTREE",
                         "montant_fcfa": float(solde),
                         "source_paiement": source_op,
                         "statut_validation": "VALIDE_PME",
-                        "reference_externe": f"INIT-{clean_phone[-4:]}",
+                        "reference_externe": f"INIT-{source_op}-{uuid.uuid4().hex[:6]}",
                         "est_professionnel": True
                     }
                     save_transaction_resilient(tx_init)
@@ -6955,7 +7003,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 if ent_id:
                     invalidate_dashboard_cache(entreprise_id=ent_id)
 
-                # Enregistrer les transactions potentielles
+                # Enregistrer les questions de clarification uniquement pour les relevés officiels avec opérations
                 if total_ops > 0 and questions_groupees:
                     anciennes_questions = onboarding.get("questions_releve") or []
                     all_questions = anciennes_questions + questions_groupees
@@ -6973,29 +7021,31 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 ]
                 annonce_autre_document = any(k in u_clean for k in mots_annoncant_suite)
 
+                titre_capture = f"Capture {label_op} validée avec succès !" if type_doc == "CAPTURE_SOLDE_APP" else f"Relevé {label_op} validé avec succès !"
+
                 if annonce_autre_document:
                     # L'utilisateur a explicitement prévenu qu'il envoie d'autres documents !
                     msg_attente_autre = (
-                        "📋 *Relevé / Capture Wave bien reçu et analysé avec succès !*\n\n"
-                        f"• 💰 **Solde disponible extrait :** {solde:,.0f} FCFA\n"
-                        + (f"• 📊 **Trésorerie globale consolidée :** {solde_total:,.0f} FCFA\n" if ancien_solde > 0 else "")
-                        + (f"• 📈 **Opérations détectées :** {total_ops} transaction(s)\n\n" if total_ops > 0 else "\n")
-                        + "🤝 **C'est parfaitement noté :** vous m'avez précisé que vous alliez envoyer les autres.\n"
-                        "👉 **J'attends votre prochain document (relevé Wave/Orange pro ou d'autres captures de vos comptes personnels Wave / Orange Money)** pour tout consolider !"
+                        f"📋 *{titre_capture}*\n\n"
+                        f"• *Solde de trésorerie récupéré :* {solde:,.0f} FCFA\n"
+                        + (f"• *Trésorerie globale consolidée :* {solde_total:,.0f} FCFA\n" if ancien_solde > 0 else "")
+                        + (f"• *Opérations détectées :* {total_ops} transaction(s)\n\n" if total_ops > 0 else "\n")
+                        + "*C'est parfaitement noté :* vous m'avez précisé que vous alliez envoyer les autres.\n"
+                        "*J'attends votre prochain document (relevé Wave/Orange pro ou d'autres captures de vos comptes personnels Wave / Orange Money)* pour tout consolider !"
                     )
                     return msg_attente_autre
 
                 # D. Si l'utilisateur n'a rien précisé : Growth demande explicitement s'il y a d'autres comptes à envoyer
                 buttons_autre_ou_fin = [
-                    {"id": "btn_releve_autre", "title": "J'envoie un autre 📄"},
-                    {"id": "btn_releve_fini", "title": "C'est tout, on valide ✅"}
+                    {"id": "btn_releve_autre", "title": "J'envoie un autre"},
+                    {"id": "btn_releve_fini", "title": "C'est tout, valider"}
                 ]
                 msg_demande_suite = (
-                    "📋 *Relevé / Capture validé avec succès !*\n\n"
-                    f"• 💰 **Solde disponible extrait :** {solde:,.0f} FCFA\n"
-                    + (f"• 📊 **Trésorerie globale consolidée :** {solde_total:,.0f} FCFA\n" if ancien_solde > 0 else "")
-                    + (f"• 📈 **Opérations détectées :** {total_ops} transaction(s)\n\n" if total_ops > 0 else "\n")
-                    + "👉 *Est-ce tout ce que vous avez à fournir, ou avez-vous un autre relevé (Wave/Orange Money pro) ou d'autres captures de vos comptes personnels (Wave / Orange Money) à ajouter ?*"
+                    f"📋 *{titre_capture}*\n\n"
+                    f"• *Solde de trésorerie récupéré :* {solde:,.0f} FCFA\n"
+                    + (f"• *Trésorerie globale consolidée :* {solde_total:,.0f} FCFA\n" if ancien_solde > 0 else "")
+                    + (f"• *Opérations détectées :* {total_ops} transaction(s)\n\n" if total_ops > 0 else "\n")
+                    + "*Est-ce tout ce que vous avez à fournir, ou avez-vous un autre relevé (Wave/Orange Money pro) ou d'autres captures de vos comptes personnels (Wave / Orange Money) à ajouter ?*"
                 )
                 asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_demande_suite, buttons_autre_ou_fin))
                 return ""
