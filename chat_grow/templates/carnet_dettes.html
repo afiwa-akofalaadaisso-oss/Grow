@@ -9,22 +9,22 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <style>
         :root {
-            --bg-canvas: linear-gradient(135deg, #f4fbf9 0%, #f8fafc 55%, #eef7f5 100%);
-            --hero-grad: linear-gradient(135deg, #222222 0%, #0f3f3b 52%, #168078 100%);
-            --accent: #168078;
-            --accent-soft: #f0fdfa;
+            --bg-canvas: #f8fafc;
+            --hero-grad: #a0d9d2;
+            --accent: #222222;
+            --accent-soft: #eaf7f5;
             --accent-border: #a0d9d2;
-            --prog-grad: linear-gradient(90deg, #222222 0%, #168078 100%);
+            --prog-grad: linear-gradient(90deg, #222222 0%, #a0d9d2 100%);
             --text-main: #222222;
-            --text-muted: #64748b;
+            --text-muted: #52525b;
         }
         body.theme-fournisseurs {
-            --bg-canvas: linear-gradient(135deg, #f4fbf9 0%, #f8fafc 55%, #eef7f5 100%);
-            --hero-grad: linear-gradient(135deg, #222222 0%, #0f3f3b 52%, #168078 100%);
-            --accent: #168078;
-            --accent-soft: #f0fdfa;
+            --bg-canvas: #f8fafc;
+            --hero-grad: #a0d9d2;
+            --accent: #222222;
+            --accent-soft: #eaf7f5;
             --accent-border: #a0d9d2;
-            --prog-grad: linear-gradient(90deg, #222222 0%, #168078 100%);
+            --prog-grad: linear-gradient(90deg, #222222 0%, #a0d9d2 100%);
         }
         * { box-sizing: border-box; }
         body {
@@ -44,10 +44,11 @@
         }
         .hero {
             background: var(--hero-grad);
-            color: #ffffff;
+            color: #222222;
+            border: 1px solid #8ecfc7;
             border-radius: 22px;
             padding: 22px 24px 20px 24px;
-            box-shadow: 0 18px 42px rgba(15, 23, 42, 0.18);
+            box-shadow: 0 12px 30px rgba(34, 34, 34, 0.08);
             position: relative;
             overflow: hidden;
             margin-bottom: 18px;
@@ -77,9 +78,9 @@
             display: inline-flex;
             align-items: center;
             gap: 9px;
-            background: rgba(255,255,255,0.14);
+            background: rgba(255,255,255,0.65);
             backdrop-filter: blur(8px);
-            border: 1px solid rgba(255,255,255,0.22);
+            border: 1px solid rgba(34,34,34,0.12); color: #222222;
             padding: 6px 12px;
             border-radius: 999px;
             font-size: 12px;
@@ -92,9 +93,9 @@
             flex-wrap: wrap;
         }
         .btn-glass {
-            background: rgba(255,255,255,0.16);
-            color: #ffffff;
-            border: 1px solid rgba(255,255,255,0.28);
+            background: rgba(255,255,255,0.75);
+            color: #222222;
+            border: 1px solid rgba(34,34,34,0.14);
             padding: 8px 13px;
             border-radius: 10px;
             font-size: 12px;
@@ -108,8 +109,8 @@
         }
         .btn-glass:hover { background: rgba(255,255,255,0.26); }
         .btn-hero-cta {
-            background: #ffffff;
-            color: #0f172a;
+            background: #222222;
+            color: #ffffff;
             border: none;
             padding: 9px 15px;
             border-radius: 10px;
@@ -134,7 +135,7 @@
         .hero-sub {
             margin: 0 0 16px 0;
             font-size: 12.5px;
-            color: rgba(255,255,255,0.86);
+            color: rgba(34,34,34,0.80);
             position: relative;
             z-index: 1;
         }
@@ -142,7 +143,7 @@
             display: grid;
             grid-template-columns: 1fr 1fr;
             gap: 8px;
-            background: rgba(15, 23, 42, 0.28);
+            background: rgba(255, 255, 255, 0.55); border: 1px solid rgba(34,34,34,0.10);
             padding: 5px;
             border-radius: 14px;
             position: relative;
@@ -157,7 +158,7 @@
             font-weight: 800;
             cursor: pointer;
             background: transparent;
-            color: rgba(255,255,255,0.82);
+            color: #222222;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -165,8 +166,8 @@
             transition: all 0.2s;
         }
         .tab-btn.active {
-            background: #ffffff;
-            color: #0f172a;
+            background: #222222;
+            color: #ffffff;
             box-shadow: 0 4px 14px rgba(15, 23, 42, 0.2);
         }
         .tab-count {
@@ -195,7 +196,7 @@
             font-weight: 700;
             text-transform: uppercase;
             letter-spacing: 0.5px;
-            color: rgba(255,255,255,0.78);
+            color: rgba(34,34,34,0.72);
             margin-bottom: 4px;
         }
         .kpi-val {
@@ -554,14 +555,14 @@
             <span class="shared-badge-pme" style="background:#f1f5f9;color:#475569;font-size:10px;font-weight:800;padding:3px 8px;border-radius:999px;border:1px solid #e2e8f0;text-transform:uppercase;">Espace PME</span>
         </a>
         <div class="shared-desktop-tabs" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <a id="sharedNavJournal" href="/dashboard" style="display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:11px;font-size:12px;font-weight:700;text-decoration:none;background:#f0fdfa;color:#222222;border:1px solid #a0d9d2;">
-                <i class="fa-solid fa-book-journal-whills" style="color:#168078;"></i> Journal
+            <a id="sharedNavJournal" href="/dashboard" style="display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:11px;font-size:12px;font-weight:700;text-decoration:none;background:#eaf7f5;color:#222222;border:1px solid #a0d9d2;">
+                <i class="fa-solid fa-book-journal-whills" style="color:#222222;"></i> Journal
             </a>
             <a id="sharedNavCarnets" href="/carnet-dettes" style="display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:11px;font-size:12px;font-weight:700;text-decoration:none;background:#222222;color:#ffffff;border:1px solid #222222;">
                 <i class="fa-solid fa-book-bookmark" style="color:#a0d9d2;"></i> Carnets
             </a>
-            <a id="sharedNavPaie" href="/livre-paie" style="display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:11px;font-size:12px;font-weight:700;text-decoration:none;background:#f0fdfa;color:#222222;border:1px solid #a0d9d2;">
-                <i class="fa-solid fa-users-gear" style="color:#168078;"></i> Livre de Paie
+            <a id="sharedNavPaie" href="/livre-paie" style="display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:11px;font-size:12px;font-weight:700;text-decoration:none;background:#eaf7f5;color:#222222;border:1px solid #a0d9d2;">
+                <i class="fa-solid fa-users-gear" style="color:#222222;"></i> Livre de Paie
             </a>
         </div>
     </header>
