@@ -7639,16 +7639,14 @@
         }
 
         function _gedPdfSvgIcon(hasPhoto, isPdfOrig) {
-            const accent = (hasPhoto || isPdfOrig) ? '#168078' : '#222222';
-            const tag = 'PDF';
             return `
-                <svg viewBox="0 0 56 64" width="54" height="62" xmlns="http://www.w3.org/2000/svg" style="filter: drop-shadow(0 2px 4px rgba(15,23,42,0.12));">
+                <svg viewBox="0 0 56 64" width="54" height="62" xmlns="http://www.w3.org/2000/svg" style="filter: drop-shadow(0 2px 4px rgba(15,23,42,0.10));">
                     <path d="M6 4 C6 1.8 7.8 0 10 0 L37 0 L50 13 L50 60 C50 62.2 48.2 64 46 64 L10 64 C7.8 64 6 62.2 6 60 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
                     <path d="M37 0 L50 13 L40 13 C38.3 13 37 11.7 37 10 Z" fill="#e2e8f0"/>
-                    <rect x="2" y="34" width="38" height="17" rx="4" fill="${accent}"/>
-                    <text x="21" y="46" text-anchor="middle" fill="#ffffff" font-family="Inter, Arial, sans-serif" font-size="10.5" font-weight="800" letter-spacing="0.6">${tag}</text>
-                    <line x1="14" y1="20" x2="36" y2="20" stroke="#cbd5e1" stroke-width="2" stroke-linecap="round"/>
-                    <line x1="14" y1="26" x2="42" y2="26" stroke="#e2e8f0" stroke-width="2" stroke-linecap="round"/>
+                    <line x1="14" y1="22" x2="35" y2="22" stroke="#cbd5e1" stroke-width="2.2" stroke-linecap="round"/>
+                    <line x1="14" y1="30" x2="42" y2="30" stroke="#e2e8f0" stroke-width="2.2" stroke-linecap="round"/>
+                    <line x1="14" y1="38" x2="42" y2="38" stroke="#e2e8f0" stroke-width="2.2" stroke-linecap="round"/>
+                    <line x1="14" y1="46" x2="32" y2="46" stroke="#e2e8f0" stroke-width="2.2" stroke-linecap="round"/>
                 </svg>
             `;
         }
