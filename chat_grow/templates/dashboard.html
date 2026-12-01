@@ -460,18 +460,18 @@
                 <!-- Informations PME Connectée & Actions -->
                 <div class="flex items-center gap-2 sm:gap-3">
 
-                    <!-- Outils Quotidiens PME (visibles uniquement sur le Portail PME) -->
+                    <!-- Outils Quotidiens PME (Palette Growth 2 couleurs — visibles uniquement sur le Portail PME) -->
                     <a id="pmeNavCarnetDettes" href="/carnet-dettes"
-                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 hover:bg-amber-100 text-amber-900 text-xs font-bold transition shadow-2xs"
+                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] hover:bg-[#a0d9d2]/40 text-[#222222] text-xs font-bold transition shadow-2xs"
                         title="Carnets Crédits Clients (411) &amp; Dettes Fournisseurs (401)">
-                        <i class="fa-solid fa-book-bookmark text-amber-700 text-xs"></i>
-                        <span class="hidden md:inline">Carnets 411/401</span>
+                        <i class="fa-solid fa-book-bookmark text-[#168078] text-xs"></i>
+                        <span class="hidden sm:inline">Carnets</span>
                     </a>
                     <a id="pmeNavLivrePaie" href="/livre-paie"
-                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-teal-50 border border-teal-200 hover:bg-teal-100 text-teal-900 text-xs font-bold transition shadow-2xs"
+                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#222222] border border-[#222222] hover:bg-[#168078] hover:border-[#168078] text-white text-xs font-bold transition shadow-2xs"
                         title="Livre de Paie &amp; Avances Salariés (421/661)">
-                        <i class="fa-solid fa-users-gear text-teal-700 text-xs"></i>
-                        <span class="hidden md:inline">Livre de Paie</span>
+                        <i class="fa-solid fa-users-gear text-[#a0d9d2] text-xs"></i>
+                        <span class="hidden sm:inline">Livre de Paie</span>
                     </a>
 
                     <!-- Badge PME Actuelle -->
@@ -4452,6 +4452,19 @@
                 </div>
             `;
         }
+    </script>
+
+
+    <script>
+        (function () {
+            const p = (new URLSearchParams(window.location.search).get('phone') || '').replace(/[^0-9]/g, '');
+            if (p) {
+                const c = document.getElementById('pmeNavCarnetDettes');
+                const l = document.getElementById('pmeNavLivrePaie');
+                if (c) c.href = '/carnet-dettes?phone=' + encodeURIComponent(p);
+                if (l) l.href = '/livre-paie?phone=' + encodeURIComponent(p);
+            }
+        })();
     </script>
 
 </body>
