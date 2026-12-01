@@ -7171,7 +7171,7 @@ async def valider_captures_macrodroid_lot(images_list: list) -> dict:
 
     prompt = """Tu es le coach technique vérificateur de Growth au Sénégal.
 Je viens de te montrer d'abord les **4 MODÈLES OFFICIELS DE RÉFÉRENCE (Y-PATTERNS)** qui représentent la configuration EXACTEMENT attendue dans MacroDroid :
-- MODÈLE 1 → code "DECLENCHEUR" : écran « Notification reçue » avec Applications (Wave, Wave Business et/ou Orange Money / Max it), « Tout » coché, « Insensible à la casse » coché, « Empêcher les déclencheurs successifs » coché.
+- MODÈLE 1 → code "DECLENCHEUR" : écran « Notification reçue » (même déclencheur pour les entrées et les sorties). Dans « Applications », le client est 100% LIBRE de cocher les applis de paiement qu'il utilise réellement (une seule, 2, 3 ou les 4 parmi : Wave, Wave Business, Max it / Orange Money, Orange Business, Messages) — NE JAMAIS rejeter parce qu'il n'a coché qu'une partie des 4 ! Il doit avoir « Tout » coché, « Insensible à la casse » coché et « Empêcher les déclencheurs successifs » coché.
 - MODÈLE 2 → code "ACTION_PARAMETRES" : onglet « Paramètres » avec Méthode de requête = « POST », URL contenant « grow-2epo.onrender.com », « Suivre les redirections » coché.
 - MODÈLE 3 → code "ACTION_CORPS_NOTIF" : onglet « Corps du contenu » avec Type de contenu « (non défini) » (ou texte), « Texte » coché et le champ contenant exactement « {notification} ».
 - MODÈLE 4 → code "ACTION_CORPS_JSON" : onglet « Corps du contenu » avec Type de contenu « application/json », « Texte » coché et le champ contenant « "text" », « {notification} » et « {screen_content} » (comme sur le Modèle 4).
@@ -8348,7 +8348,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 "*Voici la vidéo explicative en 2 minutes :*\n"
                 f"{tuto_macro_url}\n\n"
                 "*Une fois configuré, envoyez-moi vos 4 captures d'écran :*\n"
-                "1. Le *Déclencheur* (Notification reçue)\n"
+                "1. Le *Déclencheur* (Notification reçue — cochez librement les applis que vous utilisez : Wave, Wave Business, Max it / Orange Money, Orange Business)\n"
                 "2. Les *Paramètres* (POST + lien Growth)\n"
                 "3. Le *Corps du contenu* (`{notification}`)\n"
                 "4. Le *Corps du contenu JSON* (`application/json` + `{screen_content}`)\n\n"
