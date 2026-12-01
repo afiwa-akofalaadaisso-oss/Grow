@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Growth PME — Application Mobile</title>
     <meta name="theme-color" content="#0d0f10">
+    <meta name="format-detection" content="telephone=no">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Growth PME">
@@ -18,7 +19,7 @@
             background: #0d0f10;
             color: #f1f5f9;
             min-height: 100vh;
-            padding: 24px 16px 40px;
+            padding: calc(env(safe-area-inset-top, 0px) + 24px) 16px calc(env(safe-area-inset-bottom, 0px) + 40px);
             display: flex;
             justify-content: center;
         }
@@ -157,6 +158,21 @@
             color: #64748b;
             margin-top: 14px;
         }
+        .wrap { display: flex; flex-direction: column; }
+        .note-ios {
+            background: rgba(160, 217, 210, 0.08);
+            border: 1px solid #2f3a3f;
+            border-radius: 12px;
+            padding: 12px 14px;
+            font-size: 13px;
+            color: #cbd5e1;
+            line-height: 1.5;
+            margin-top: 14px;
+        }
+        body.is-ios #cardAndroid { order: 2; opacity: 0.75; }
+        body.is-ios #cardIphone { order: 1; }
+        body.is-ios .footer-note { order: 3; }
+        body.is-ios .header, body.is-ios #relayStatusPill { order: 0; }
     </style>
 </head>
 <body>
@@ -165,7 +181,7 @@
             <img class="logo" src="/static/grow_icon_squircle_hd.png" alt="Growth">
             <div class="brand">
                 <h1>Growth PME</h1>
-                <p>Portail PME + Détection Wave &amp; Orange Money</p>
+                <p>Votre espace comptable sur téléphone</p>
             </div>
         </div>
 
@@ -183,8 +199,9 @@
         {% endif %}
 
         <!-- Android APK (remplace MacroDroid) -->
-        <div class="card">
+        <div class="card" id="cardAndroid">
             <h2>Android — Application Growth PME</h2>
+            <p class="desc ios-only-hint" style="display:none;color:#a0d9d2;margin-bottom:6px;">Réservé aux téléphones Android (ne s'installe pas sur iPhone).</p>
             <p class="desc">
                 Une seule appli pour voir votre Journal, vos Carnets et votre Livre de Paie, et capter automatiquement vos paiements Wave, Wave Business et Orange Money — <strong>sans MacroDroid</strong>.
             </p>
@@ -201,7 +218,7 @@
         </div>
 
         <!-- iPhone / Web PWA -->
-        <div class="card">
+        <div class="card" id="cardIphone">
             <h2>iPhone — Accès direct sur l'écran d'accueil</h2>
             <p class="desc">
                 Sur iPhone, ajoutez votre espace PME comme une icône d'application en 2 secondes :
@@ -213,9 +230,24 @@
             <a class="btn-outline" href="/dashboard{% if phone %}?phone={{ phone }}{% endif %}">
                 Ouvrir mon Espace PME
             </a>
+            <p class="note-ios">
+                Sur iPhone, Apple ne permet à aucune appli de lire les notifications Wave ou Orange Money.
+                Envoyez vos paiements sur WhatsApp (note vocale, message ou capture d'écran) : Growth les enregistre.
+            </p>
         </div>
 
         <p class="footer-note">Growth • Comptabilité SYSCOHADA PME Sénégal</p>
     </div>
+    <script>
+        (function () {
+            var ua = navigator.userAgent || "";
+            var isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+            if (isIOS) {
+                document.body.classList.add("is-ios");
+                var hint = document.querySelector(".ios-only-hint");
+                if (hint) hint.style.display = "block";
+            }
+        })();
+    </script>
 </body>
 </html>
