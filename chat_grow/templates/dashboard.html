@@ -433,6 +433,11 @@
                 display: grid !important;
             }
         }
+
+        .pme-embed-h { height: calc(100dvh - 65px); }
+        @media (max-width: 767px) {
+            .pme-embed-h { height: calc(100dvh - 166px); }
+        }
     </style>
 </head>
 
@@ -462,7 +467,7 @@
                         <div class="flex items-center gap-2">
                             <span class="text-base sm:text-lg font-black tracking-tight text-slate-900">Growth</span>
                             <span
-                                class="bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded-full border border-slate-200 uppercase tracking-wider">Espace
+                                class="hidden md:inline-block bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded-full border border-slate-200 uppercase tracking-wider whitespace-nowrap">Espace
                                 PME</span>
                         </div>
                     </a>
@@ -473,19 +478,19 @@
 
                     <!-- Onglets Permanents Espace PME (La barre du haut ne disparaît jamais !) -->
                     <button type="button" id="pmeNavJournal" onclick="switchPmeTopView('journal')"
-                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#222222] border border-[#222222] text-white text-xs font-bold transition shadow-2xs cursor-pointer"
+                        class="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#222222] border border-[#222222] text-white text-xs font-bold transition shadow-2xs cursor-pointer"
                         title="Journal Comptable PME">
                         <i class="fa-solid fa-book-journal-whills text-[#a0d9d2] text-xs"></i>
                         <span class="hidden sm:inline">Journal</span>
                     </button>
                     <a id="pmeNavCarnetDettes" href="/carnet-dettes" onclick="event.preventDefault(); switchPmeTopView('carnets');"
-                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] hover:bg-[#a0d9d2]/40 text-[#222222] text-xs font-bold transition shadow-2xs cursor-pointer"
+                        class="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] hover:bg-[#a0d9d2]/40 text-[#222222] text-xs font-bold transition shadow-2xs cursor-pointer"
                         title="Carnets Crédits Clients (411) &amp; Dettes Fournisseurs (401)">
                         <i class="fa-solid fa-book-bookmark text-[#168078] text-xs"></i>
                         <span class="hidden sm:inline">Carnets</span>
                     </a>
                     <a id="pmeNavLivrePaie" href="/livre-paie" onclick="event.preventDefault(); switchPmeTopView('paie');"
-                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] hover:bg-[#a0d9d2]/40 text-[#222222] text-xs font-bold transition shadow-2xs cursor-pointer"
+                        class="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] hover:bg-[#a0d9d2]/40 text-[#222222] text-xs font-bold transition shadow-2xs cursor-pointer"
                         title="Livre de Paie &amp; Avances Salariés (421/661)">
                         <i class="fa-solid fa-users-gear text-[#168078] text-xs"></i>
                         <span class="hidden sm:inline">Livre de Paie</span>
@@ -541,7 +546,7 @@
     </header>
 
     <!-- VUE INTÉGRÉE CARNETS / LIVRE DE PAIE (sous la barre Espace PME toujours visible) -->
-    <div id="pmeEmbeddedViewWrap" class="hidden w-full" style="height: calc(100vh - 65px);">
+    <div id="pmeEmbeddedViewWrap" class="hidden w-full pme-embed-h">
         <iframe id="pmeEmbeddedFrame" src="" title="Module Espace PME"
             style="width: 100%; height: 100%; border: none; display: block; background: transparent;"></iframe>
     </div>
@@ -549,7 +554,7 @@
     <!-- ========================================================================= -->
     <!-- CONTENU PRINCIPAL : JOURNAL DES ÉCRITURES DE LA PME                      -->
     <!-- ========================================================================= -->
-    <main id="pmeJournalMain" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 relative z-10">
+    <main id="pmeJournalMain" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-24 md:py-7 relative z-10">
 
         <!-- ========================================================================= -->
         <!-- VOLET / MODALE DE SYNTHÈSE DES 4 BLOCS FINANCIERS (MENU 3 TRAITS)         -->
@@ -4520,17 +4525,33 @@
                 if (!el) return;
                 const ico = el.querySelector('i');
                 if (active) {
-                    el.className = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#222222] border border-[#222222] text-white text-xs font-bold transition shadow-2xs cursor-pointer';
+                    el.className = 'hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#222222] border border-[#222222] text-white text-xs font-bold transition shadow-2xs cursor-pointer';
                     if (ico) ico.className = ico.className.replace('text-[#168078]', 'text-[#a0d9d2]');
                 } else {
-                    el.className = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] hover:bg-[#a0d9d2]/40 text-[#222222] text-xs font-bold transition shadow-2xs cursor-pointer';
+                    el.className = 'hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] hover:bg-[#a0d9d2]/40 text-[#222222] text-xs font-bold transition shadow-2xs cursor-pointer';
                     if (ico) ico.className = ico.className.replace('text-[#a0d9d2]', 'text-[#168078]');
+                }
+            };
+            const styleMobTab = (id, active) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                const pill = el.querySelector('.mob-tab-pill');
+                const lbl = el.querySelector('.mob-tab-lbl');
+                if (active) {
+                    if (pill) { pill.style.background = '#222222'; pill.style.color = '#a0d9d2'; }
+                    if (lbl) { lbl.style.color = '#222222'; lbl.style.fontWeight = '800'; }
+                } else {
+                    if (pill) { pill.style.background = 'transparent'; pill.style.color = '#64748b'; }
+                    if (lbl) { lbl.style.color = '#64748b'; lbl.style.fontWeight = '600'; }
                 }
             };
 
             styleTab(btnJ, view === 'journal');
             styleTab(btnC, view === 'carnets');
             styleTab(btnP, view === 'paie');
+            styleMobTab('pmeMobTabJournal', view === 'journal');
+            styleMobTab('pmeMobTabCarnets', view === 'carnets');
+            styleMobTab('pmeMobTabPaie', view === 'paie');
 
             if (view === 'journal') {
                 if (wrapEl) wrapEl.classList.add('hidden');
@@ -4564,6 +4585,38 @@
             window.addEventListener('resize', enforceMobileCardsOnly);
         })();
     </script>
+
+
+    <!-- BARRE DE NAVIGATION FIXE EN BAS D'ÉCRAN SUR SMARTPHONE (STYLE WAVE / iOS) -->
+    <nav id="pmeMobileBottomNav" class="md:hidden no-print fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-6px_24px_rgba(15,23,42,0.08)]"
+        style="padding-bottom: max(6px, env(safe-area-inset-bottom));">
+        <div class="grid grid-cols-3 px-2 pt-1.5">
+            <button type="button" id="pmeMobTabJournal" onclick="switchPmeTopView('journal')"
+                class="flex flex-col items-center justify-center gap-0.5 py-1 cursor-pointer bg-transparent border-none">
+                <span class="mob-tab-pill w-11 h-7 rounded-full flex items-center justify-center text-sm transition"
+                    style="background: #222222; color: #a0d9d2;">
+                    <i class="fa-solid fa-book-journal-whills"></i>
+                </span>
+                <span class="mob-tab-lbl text-[11px]" style="color: #222222; font-weight: 800;">Journal</span>
+            </button>
+            <button type="button" id="pmeMobTabCarnets" onclick="switchPmeTopView('carnets')"
+                class="flex flex-col items-center justify-center gap-0.5 py-1 cursor-pointer bg-transparent border-none">
+                <span class="mob-tab-pill w-11 h-7 rounded-full flex items-center justify-center text-sm transition"
+                    style="background: transparent; color: #64748b;">
+                    <i class="fa-solid fa-book-bookmark"></i>
+                </span>
+                <span class="mob-tab-lbl text-[11px]" style="color: #64748b; font-weight: 600;">Carnets</span>
+            </button>
+            <button type="button" id="pmeMobTabPaie" onclick="switchPmeTopView('paie')"
+                class="flex flex-col items-center justify-center gap-0.5 py-1 cursor-pointer bg-transparent border-none">
+                <span class="mob-tab-pill w-11 h-7 rounded-full flex items-center justify-center text-sm transition"
+                    style="background: transparent; color: #64748b;">
+                    <i class="fa-solid fa-users-gear"></i>
+                </span>
+                <span class="mob-tab-lbl text-[11px]" style="color: #64748b; font-weight: 600;">Livre de Paie</span>
+            </button>
+        </div>
+    </nav>
 
 </body>
 

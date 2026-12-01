@@ -68,9 +68,9 @@
         <a id="sharedLogoHome" href="/dashboard" style="display:flex;align-items:center;gap:10px;text-decoration:none;color:#222222;">
             <img src="/static/grow_icon_official.png?v=6" alt="Growth" style="width:36px;height:36px;border-radius:10px;object-fit:contain;">
             <span style="font-size:17px;font-weight:900;letter-spacing:-0.3px;">Growth</span>
-            <span style="background:#f1f5f9;color:#475569;font-size:10px;font-weight:800;padding:3px 8px;border-radius:999px;border:1px solid #e2e8f0;text-transform:uppercase;">Espace PME</span>
+            <span class="shared-badge-pme" style="background:#f1f5f9;color:#475569;font-size:10px;font-weight:800;padding:3px 8px;border-radius:999px;border:1px solid #e2e8f0;text-transform:uppercase;">Espace PME</span>
         </a>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div class="shared-desktop-tabs" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <a id="sharedNavJournal" href="/dashboard" style="display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:11px;font-size:12px;font-weight:700;text-decoration:none;background:#f0fdfa;color:#222222;border:1px solid #a0d9d2;">
                 <i class="fa-solid fa-book-journal-whills" style="color:#168078;"></i> Journal
             </a>
@@ -431,5 +431,53 @@
             if (ACTION === 'employe') scrollToEmpForm();
         });
     </script>
+
+    <style>
+        @media (max-width: 767px) {
+            #pmeSharedTopbar .shared-desktop-tabs { display: none !important; }
+            #pmeSharedTopbar .shared-badge-pme { display: none !important; }
+            #pmeStandaloneBottomNav { display: block !important; }
+            body.standalone-mob-pad { padding-bottom: 84px !important; }
+        }
+    </style>
+    <nav id="pmeStandaloneBottomNav" style="display:none;position:fixed;bottom:0;left:0;right:0;z-index:60;background:rgba(255,255,255,0.96);backdrop-filter:blur(10px);border-top:1px solid #e2e8f0;box-shadow:0 -6px 24px rgba(15,23,42,0.08);padding:6px 8px max(8px, env(safe-area-inset-bottom)) 8px;">
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);">
+            <a id="mobLinkJournal" href="/dashboard" style="display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;padding:3px 0;">
+                <span style="width:44px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:14px;background:transparent;color:#64748b;"><i class="fa-solid fa-book-journal-whills"></i></span>
+                <span style="font-size:11px;color:#64748b;font-weight:600;">Journal</span>
+            </a>
+            <a id="mobLinkCarnets" href="/carnet-dettes" style="display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;padding:3px 0;">
+                <span style="width:44px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:14px;background:transparent;color:#64748b;"><i class="fa-solid fa-book-bookmark"></i></span>
+                <span style="font-size:11px;color:#64748b;font-weight:600;">Carnets</span>
+            </a>
+            <a id="mobLinkPaie" href="/livre-paie" style="display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;padding:3px 0;">
+                <span style="width:44px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:14px;background:#222222;color:#a0d9d2;"><i class="fa-solid fa-users-gear"></i></span>
+                <span style="font-size:11px;color:#222222;font-weight:800;">Livre de Paie</span>
+            </a>
+        </div>
+    </nav>
+    <script>
+        (function () {
+            const usp = new URLSearchParams(window.location.search);
+            const isEmbed = usp.get('embed') === '1' || window.self !== window.top;
+            const nav = document.getElementById('pmeStandaloneBottomNav');
+            if (isEmbed) {
+                if (nav) nav.remove();
+                return;
+            }
+            document.body.classList.add('standalone-mob-pad');
+            const ph = (usp.get('phone') || '').replace(/[^0-9]/g, '');
+            if (ph) {
+                const q = '?phone=' + encodeURIComponent(ph);
+                const a1 = document.getElementById('mobLinkJournal');
+                const a2 = document.getElementById('mobLinkCarnets');
+                const a3 = document.getElementById('mobLinkPaie');
+                if (a1) a1.href = '/dashboard' + q;
+                if (a2) a2.href = '/carnet-dettes' + q;
+                if (a3) a3.href = '/livre-paie' + q;
+            }
+        })();
+    </script>
+
 </body>
 </html>
