@@ -422,6 +422,17 @@
         ::-webkit-scrollbar-thumb:hover {
             background: #94a3b8;
         }
+    
+        /* Smartphone (< 768px) : désactiver la fonction Tableur du Journal comptable, afficher uniquement la vue Cartes */
+        @media (max-width: 767px) {
+            #journalViewSwitcher,
+            #containerVueTableau {
+                display: none !important;
+            }
+            #containerVueCartes {
+                display: grid !important;
+            }
+        }
     </style>
 </head>
 
@@ -668,8 +679,8 @@
 
                 <!-- Boutons d'Action Rapide : Bascule Vue (Mobile/Tableau), Période & Export -->
                 <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                    <!-- Bascule Vue Cartes / Tableau -->
-                    <div class="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
+                    <!-- Bascule Vue Cartes / Tableau (masquée sur smartphone : seule la vue Cartes s'affiche) -->
+                    <div id="journalViewSwitcher" class="hidden md:inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
                         <button type="button" id="btnViewCards" onclick="setJournalDisplayMode('cards')"
                             class="px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1 text-slate-600 hover:text-slate-900">
                             <i class="fa-solid fa-grip-vertical text-xs"></i>
@@ -2935,8 +2946,11 @@
             rendreJournal();
         }
 
-        // Bascule mode d'affichage Vue Cartes / Vue Tableau
+        // Bascule mode d'affichage Vue Cartes / Vue Tableau (mode Tableur désactivé sur smartphone < 768px)
         function setJournalDisplayMode(mode) {
+            if (window.innerWidth < 768) {
+                mode = 'cards';
+            }
             currentJournalMode = mode;
             const btnCards = document.getElementById('btnViewCards');
             const btnTable = document.getElementById('btnViewTable');
@@ -4536,6 +4550,19 @@
                 frameEl.setAttribute('data-loaded-url', targetUrl);
             }
         };
+    </script>
+
+
+    <script>
+        (function () {
+            function enforceMobileCardsOnly() {
+                if (window.innerWidth < 768 && typeof setJournalDisplayMode === 'function') {
+                    setJournalDisplayMode('cards');
+                }
+            }
+            window.addEventListener('DOMContentLoaded', enforceMobileCardsOnly);
+            window.addEventListener('resize', enforceMobileCardsOnly);
+        })();
     </script>
 
 </body>
