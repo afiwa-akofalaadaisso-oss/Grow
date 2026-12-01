@@ -2883,11 +2883,18 @@ async def api_comptable_email_preview(nom_complet: str = "Mamadou Diallo", nom_c
 
 @app.get("/api/comptable/pmes")
 async def api_comptable_pmes(request: Request):
-    """Retourne la liste des dossiers PME supervisés exclusivement par le cabinet connecté (cloisonnement strict)."""
+    """
+    Retourne la liste en temps réel des dossiers PME supervisés exclusivement par le cabinet connecté
+    (cloisonnement strict). Consolide Supabase + SQLite + donnees_onboarding + onboarding_states.json
+    afin que toute PME rattachée sur WhatsApp apparaisse INSTANTANÉMENT dans le portail cabinet.
+    """
     pmes = []
-    conn = None
     cab_nom = request.cookies.get("growth_cabinet_nom")
     cab_id = request.cookies.get("growth_cabinet_id")
+    if cab_nom:
+        cab_nom = urllib.parse.unquote(cab_nom).strip('"').strip("'")
+    if cab_id:
+        cab_id = urllib.parse.unquote(cab_id).strip('"').strip("'")
 
     if not cab_nom:
         try:
@@ -2900,58 +2907,173 @@ async def api_comptable_pmes(request: Request):
             pass
 
     cab_nom = cab_nom or "Cabinet Adaisso & Partenaires"
+    cab_nom_low = cab_nom.strip().lower()
+    cab_id_str = str(cab_id or "").strip()
 
+    # Charger aussi onboarding_states.json pour compléter les rattachements frais
+    ob_states = load_onboarding_states() or {}
+
+    # 1. Consolider toutes les entreprises (Supabase live + SQLite)
+    all_ents_by_id: Dict[str, Dict[str, Any]] = {}
+    try:
+        for e in (get_all_entreprises_resilient() or []):
+            eid = str(e.get("id") or "")
+            if eid:
+                all_ents_by_id[eid] = dict(e)
+    except Exception as e_res:
+        print(f"Info lecture entreprises resilient pour cabinet: {e_res}")
+
+    # Compléter avec SQLite direct (si une PME créée localement via /ajouter-pme n'est pas encore sur Supabase)
+    conn = None
     try:
         from chat_grow.database import get_sqlite_conn
         conn = get_sqlite_conn()
         cur = conn.cursor()
-        if cab_id:
-            cur.execute("""
-                SELECT id, nom_entreprise, telephone_whatsapp, ninea, secteur_activite, adresse_siege, cabinet_nom, cabinet_id
-                FROM entreprises
-                WHERE lower(cabinet_nom) = lower(?) OR cabinet_id = ?
-                ORDER BY nom_entreprise ASC
-            """, (cab_nom, cab_id))
-        else:
-            cur.execute("""
-                SELECT id, nom_entreprise, telephone_whatsapp, ninea, secteur_activite, adresse_siege, cabinet_nom, cabinet_id
-                FROM entreprises
-                WHERE lower(cabinet_nom) = lower(?)
-                ORDER BY nom_entreprise ASC
-            """, (cab_nom,))
-        rows = cur.fetchall()
-        for r in rows:
-            pme_id = r["id"]
-            cur.execute("""
-                SELECT COUNT(id),
-                       SUM(CASE WHEN type_flux = 'ENTREE' THEN montant_fcfa ELSE 0 END),
-                       SUM(CASE WHEN type_flux = 'SORTIE' THEN montant_fcfa ELSE 0 END)
-                FROM transactions WHERE entreprise_id = ?
-            """, (pme_id,))
-            stat = cur.fetchone()
-            nb_trans = stat[0] if stat else 0
-            ca = stat[1] if (stat and stat[1]) else 0
-            dep = stat[2] if (stat and stat[2]) else 0
-
-            pmes.append({
-                "id": pme_id,
-                "nom": r["nom_entreprise"],
-                "telephone": r["telephone_whatsapp"] or "",
-                "ninea": r["ninea"] or "En cours d'enregistrement",
-                "secteur": r["secteur_activite"] or "Commerce & Distribution",
-                "adresse": r["adresse_siege"] or "Dakar, Sénégal",
-                "regime": "SYSCOHADA SMT",
-                "cabinet_nom": r["cabinet_nom"] or cab_nom,
-                "chiffre_affaires": f"{ca:,.0f} FCFA".replace(",", " ") if ca > 0 else "0 FCFA",
-                "depenses": f"{dep:,.0f} FCFA".replace(",", " ") if dep > 0 else "0 FCFA",
-                "nb_transactions": nb_trans,
-                "statut": "Actif"
-            })
-    except Exception as e:
-        print(f"Erreur lecture SQLite entreprises par cabinet: {e}")
+        cur.execute("""
+            SELECT id, nom_entreprise, telephone_whatsapp, ninea, secteur_activite, adresse_siege, cabinet_nom, cabinet_id, donnees_onboarding
+            FROM entreprises
+        """)
+        for r in cur.fetchall():
+            d = dict(r)
+            eid = str(d.get("id") or "")
+            if not eid:
+                continue
+            if eid not in all_ents_by_id:
+                all_ents_by_id[eid] = d
+            else:
+                # Fusionner cabinet_nom/cabinet_id s'ils sont présents en SQLite
+                if d.get("cabinet_nom") and not all_ents_by_id[eid].get("cabinet_nom"):
+                    all_ents_by_id[eid]["cabinet_nom"] = d.get("cabinet_nom")
+                if d.get("cabinet_id") and not all_ents_by_id[eid].get("cabinet_id"):
+                    all_ents_by_id[eid]["cabinet_id"] = d.get("cabinet_id")
+    except Exception as e_sq:
+        print(f"Info lecture SQLite entreprises cabinet: {e_sq}")
     finally:
         if conn:
             conn.close()
+
+    # 2. Filtrage strict par cabinet connecté (en lisant colonnes directes + donnees_onboarding + onboarding_states)
+    matched_ents = []
+    for eid, ent in all_ents_by_id.items():
+        raw_ob = ent.get("donnees_onboarding")
+        ob_d = {}
+        if isinstance(raw_ob, dict):
+            ob_d = raw_ob
+        elif isinstance(raw_ob, str) and raw_ob.strip().startswith("{"):
+            try:
+                ob_d = json.loads(raw_ob)
+            except Exception:
+                ob_d = {}
+
+        # Chercher aussi dans onboarding_states.json par téléphone
+        tel_ent = re.sub(r"\D", "", str(ent.get("telephone_whatsapp") or ""))
+        ob_file = {}
+        if tel_ent:
+            for k_tel, v_ob in ob_states.items():
+                k_dig = re.sub(r"\D", "", str(k_tel))
+                if k_dig and (k_dig == tel_ent or (len(tel_ent) >= 9 and k_dig.endswith(tel_ent[-9:]))):
+                    ob_file = v_ob if isinstance(v_ob, dict) else {}
+                    break
+
+        ent_cab_nom = (
+            ent.get("cabinet_nom")
+            or ob_d.get("cabinet_nom")
+            or ob_file.get("cabinet_nom")
+            or ""
+        ).strip()
+        ent_cab_id = str(
+            ent.get("cabinet_id")
+            or ob_d.get("cabinet_id")
+            or ob_file.get("cabinet_id")
+            or ""
+        ).strip()
+
+        # Respect strict de la confidentialité : si la PME est explicitement en gestion autonome, aucun cabinet ne la voit
+        est_autonome = (
+            (ob_d.get("gestion_autonome") is True and not ob_d.get("rattache_cabinet"))
+            or (ob_file.get("gestion_autonome") is True and not ob_file.get("rattache_cabinet"))
+        )
+        if est_autonome and not ent_cab_nom and not ent_cab_id:
+            continue
+
+        match_nom = bool(ent_cab_nom) and (
+            ent_cab_nom.lower() == cab_nom_low
+            or cab_nom_low in ent_cab_nom.lower()
+            or ent_cab_nom.lower() in cab_nom_low
+        )
+        match_id = bool(cab_id_str and ent_cab_id and ent_cab_id == cab_id_str)
+
+        if match_nom or match_id:
+            ent["_resolved_cab_nom"] = ent_cab_nom or cab_nom
+            ent["_resolved_ob"] = ob_d or ob_file
+            matched_ents.append(ent)
+
+    matched_ents.sort(key=lambda x: str(x.get("nom_entreprise") or "").lower())
+
+    # 3. Calcul des KPIs réels et écritures en direct (Supabase + SQLite)
+    for ent in matched_ents:
+        pme_id = str(ent.get("id"))
+        raw_txs = get_transactions_resilient(pme_id) or []
+        ca = 0.0
+        dep = 0.0
+        ecritures_fmt = []
+
+        for idx_t, tx in enumerate(raw_txs):
+            mnt = float(tx.get("montant_fcfa") or 0)
+            flux = str(tx.get("type_flux") or "ENTREE").upper()
+            cpt = str(tx.get("compte_syscohada") or "701100").strip()
+            raw_lib = str(tx.get("libelle") or "").lower()
+            is_virement = cpt.startswith("585") or "sweep" in raw_lib or "balayage" in raw_lib
+            est_pro = tx.get("est_professionnel", True)
+            if isinstance(est_pro, int):
+                est_pro = bool(est_pro)
+
+            if not is_virement and est_pro and not cpt.startswith("104"):
+                if flux == "ENTREE" and (cpt.startswith("7") or not cpt.startswith("521")):
+                    ca += mnt
+                elif flux == "SORTIE":
+                    dep += mnt
+
+            d_op = str(tx.get("date_operation") or "").split("T")[0].split(" ")[0]
+            if "-" in d_op and len(d_op.split("-")) == 3:
+                p_d = d_op.split("-")
+                d_fr = f"{p_d[2]}/{p_d[1]}/{p_d[0]}"
+            else:
+                d_fr = d_op or datetime.now(timezone.utc).strftime("%d/%m/%Y")
+
+            ecritures_fmt.append({
+                "id": str(tx.get("id") or f"tx_{idx_t+1}"),
+                "date": d_fr,
+                "libelle": tx.get("libelle") or "Opération",
+                "compte": cpt,
+                "debit": f"{mnt:,.0f}".replace(",", " ") if flux == "SORTIE" else "-",
+                "credit": f"{mnt:,.0f}".replace(",", " ") if flux == "ENTREE" else "-",
+                "statut": "validee",
+                "statutLabel": "✓ Validée"
+            })
+
+        ob_m = ent.get("_resolved_ob") or {}
+        treso_init = float(ob_m.get("tresorerie_initiale") or 0)
+        treso_val = treso_init if (treso_init > 0 and ca == 0 and dep == 0) else max(0.0, ca - dep + treso_init)
+        benefice = ca - dep
+
+        pmes.append({
+            "id": pme_id,
+            "nom": ent.get("nom_entreprise") or "PME Partenaire",
+            "telephone": ent.get("telephone_whatsapp") or "",
+            "ninea": ent.get("ninea") or ob_m.get("ninea") or "En cours d'enregistrement",
+            "secteur": ent.get("secteur_activite") or "Commerce & Distribution",
+            "adresse": ent.get("adresse_siege") or "Dakar, Sénégal",
+            "regime": "SYSCOHADA SMT",
+            "cabinet_nom": ent.get("_resolved_cab_nom") or cab_nom,
+            "chiffre_affaires": f"{ca:,.0f} FCFA".replace(",", " ") if ca > 0 else "0 FCFA",
+            "depenses": f"{dep:,.0f} FCFA".replace(",", " ") if dep > 0 else "0 FCFA",
+            "benefice_net": f"{benefice:,.0f} FCFA".replace(",", " "),
+            "tresorerie": f"{treso_val:,.0f} FCFA".replace(",", " "),
+            "nb_transactions": len(raw_txs),
+            "ecritures": ecritures_fmt,
+            "statut": "Actif"
+        })
 
     return {"status": "success", "pmes": pmes, "total": len(pmes), "cabinet": cab_nom}
 

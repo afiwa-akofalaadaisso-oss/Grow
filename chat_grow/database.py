@@ -430,7 +430,7 @@ def run_with_timeout(func, timeout_seconds=2.0, fallback=None):
 # =========================================================================
 
 def mirror_entreprises_to_sqlite(rows: List[Dict[str, Any]]):
-    """Met à jour le cache local SQLite des entreprises."""
+    """Met à jour le cache local SQLite des entreprises (avec persistance garantie de cabinet_id & cabinet_nom)."""
     if not rows:
         return
     conn = get_sqlite_conn()
@@ -440,26 +440,50 @@ def mirror_entreprises_to_sqlite(rows: List[Dict[str, Any]]):
         ent_id = r.get("id")
         if not ent_id:
             continue
+        raw_ob = r.get("donnees_onboarding")
+        ob_dict = {}
+        if isinstance(raw_ob, dict):
+            ob_dict = raw_ob
+        elif isinstance(raw_ob, str) and raw_ob.strip().startswith("{"):
+            try:
+                ob_dict = json.loads(raw_ob)
+            except Exception:
+                ob_dict = {}
+
+        # Extraction fiable de cabinet_id / cabinet_nom (direct ou depuis donnees_onboarding)
+        has_explicit_cab_id = "cabinet_id" in r
+        has_explicit_cab_nom = "cabinet_nom" in r
+        cab_id_val = r.get("cabinet_id") if has_explicit_cab_id else ob_dict.get("cabinet_id")
+        cab_nom_val = r.get("cabinet_nom") if has_explicit_cab_nom else ob_dict.get("cabinet_nom")
+        if ob_dict.get("gestion_autonome") is True and not ob_dict.get("rattache_cabinet"):
+            cab_id_val = None
+            cab_nom_val = None
+
+        ob_json = json.dumps(ob_dict, ensure_ascii=False) if ob_dict else (raw_ob if isinstance(raw_ob, str) else "")
+        op_json = json.dumps(r.get("operateurs_paiement") or {}, ensure_ascii=False) if isinstance(r.get("operateurs_paiement"), (dict, list)) else str(r.get("operateurs_paiement") or "")
+
         cur.execute("""
         INSERT INTO entreprises (
             id, nom_entreprise, telephone_whatsapp, secteur_activite, capital_initial_fcfa,
             date_inscription, heure_rappel_quotidien, ninea, date_creation_officielle,
             adresse_siege, nombre_employes, operateurs_paiement, etape_onboarding,
-            donnees_onboarding, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            donnees_onboarding, cabinet_id, cabinet_nom, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
-            nom_entreprise=excluded.nom_entreprise,
-            telephone_whatsapp=excluded.telephone_whatsapp,
-            secteur_activite=excluded.secteur_activite,
-            capital_initial_fcfa=excluded.capital_initial_fcfa,
-            heure_rappel_quotidien=excluded.heure_rappel_quotidien,
-            ninea=excluded.ninea,
-            date_creation_officielle=excluded.date_creation_officielle,
-            adresse_siege=excluded.adresse_siege,
-            nombre_employes=excluded.nombre_employes,
-            operateurs_paiement=excluded.operateurs_paiement,
-            etape_onboarding=excluded.etape_onboarding,
-            donnees_onboarding=excluded.donnees_onboarding,
+            nom_entreprise=COALESCE(NULLIF(excluded.nom_entreprise, ''), entreprises.nom_entreprise),
+            telephone_whatsapp=COALESCE(NULLIF(excluded.telephone_whatsapp, ''), entreprises.telephone_whatsapp),
+            secteur_activite=COALESCE(NULLIF(excluded.secteur_activite, ''), entreprises.secteur_activite),
+            capital_initial_fcfa=CASE WHEN excluded.capital_initial_fcfa > 0 THEN excluded.capital_initial_fcfa ELSE entreprises.capital_initial_fcfa END,
+            heure_rappel_quotidien=COALESCE(NULLIF(excluded.heure_rappel_quotidien, ''), entreprises.heure_rappel_quotidien),
+            ninea=COALESCE(NULLIF(excluded.ninea, ''), entreprises.ninea),
+            date_creation_officielle=COALESCE(NULLIF(excluded.date_creation_officielle, ''), entreprises.date_creation_officielle),
+            adresse_siege=COALESCE(NULLIF(excluded.adresse_siege, ''), entreprises.adresse_siege),
+            nombre_employes=CASE WHEN excluded.nombre_employes > 0 THEN excluded.nombre_employes ELSE entreprises.nombre_employes END,
+            operateurs_paiement=CASE WHEN excluded.operateurs_paiement != '' AND excluded.operateurs_paiement != '{}' THEN excluded.operateurs_paiement ELSE entreprises.operateurs_paiement END,
+            etape_onboarding=COALESCE(NULLIF(excluded.etape_onboarding, ''), entreprises.etape_onboarding),
+            donnees_onboarding=CASE WHEN excluded.donnees_onboarding != '' AND excluded.donnees_onboarding != '{}' THEN excluded.donnees_onboarding ELSE entreprises.donnees_onboarding END,
+            cabinet_id=CASE WHEN ? = 1 THEN excluded.cabinet_id ELSE COALESCE(NULLIF(excluded.cabinet_id, ''), entreprises.cabinet_id) END,
+            cabinet_nom=CASE WHEN ? = 1 THEN excluded.cabinet_nom ELSE COALESCE(NULLIF(excluded.cabinet_nom, ''), entreprises.cabinet_nom) END,
             updated_at=excluded.updated_at
         """, (
             str(ent_id),
@@ -473,10 +497,14 @@ def mirror_entreprises_to_sqlite(rows: List[Dict[str, Any]]):
             r.get("date_creation_officielle"),
             r.get("adresse_siege"),
             int(r.get("nombre_employes") or 0),
-            json.dumps(r.get("operateurs_paiement") or {}, ensure_ascii=False) if isinstance(r.get("operateurs_paiement"), (dict, list)) else str(r.get("operateurs_paiement") or ""),
+            op_json,
             r.get("etape_onboarding"),
-            json.dumps(r.get("donnees_onboarding") or {}, ensure_ascii=False) if isinstance(r.get("donnees_onboarding"), (dict, list)) else str(r.get("donnees_onboarding") or ""),
-            now_str
+            ob_json,
+            cab_id_val,
+            cab_nom_val,
+            now_str,
+            1 if has_explicit_cab_id else 0,
+            1 if has_explicit_cab_nom else 0
         ))
     conn.commit()
 

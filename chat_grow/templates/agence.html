@@ -5508,14 +5508,17 @@
         let currentReportType = 'bilan';
         const PME_DATABASE = {};
 
-        async function chargerPmesCabinet() {
+        async function chargerPmesCabinet(silent = false) {
             try {
-                const resp = await fetch('/api/comptable/pmes');
+                const resp = await fetch(`/api/comptable/pmes?_t=${Date.now()}`, {
+                    cache: 'no-store',
+                    headers: { 'Cache-Control': 'no-cache' }
+                });
                 const data = await resp.json();
                 const pmes = (data && data.pmes) ? data.pmes : [];
 
                 if (pmes.length === 0) {
-                    afficherEtatVideCabinet();
+                    if (!silent) afficherEtatVideCabinet();
                     return;
                 }
 
@@ -5533,34 +5536,42 @@
                         ca: p.chiffre_affaires || '0 FCFA',
                         score: '90/100',
                         tauxValidation: '100%',
-                        totalActifPassif: p.chiffre_affaires || '0 FCFA',
-                        beneficeNet: '0 FCFA',
-                        tresoFinale: '0 FCFA',
-                        bilan: { immo: '0', stocks: '0', creances: '0', treso: '0', capital: '0', resultat: '0', fournisseurs: '0', dettesFiscales: '0', total: '0' },
+                        totalActifPassif: p.tresorerie || p.chiffre_affaires || '0 FCFA',
+                        beneficeNet: p.benefice_net || '0 FCFA',
+                        tresoFinale: p.tresorerie || '0 FCFA',
+                        bilan: { immo: '0', stocks: '0', creances: '0', treso: p.tresorerie || '0', capital: '0', resultat: p.benefice_net || '0', fournisseurs: '0', dettesFiscales: '0', total: p.tresorerie || '0' },
                         resultatLignes: [
                             { label: "Chiffre d'Affaires (701100)", mnt: p.chiffre_affaires || '0 FCFA', color: "#0e7647", bold: true },
-                            { label: "RÉSULTAT NET COMPTABLE", mnt: "0 FCFA", color: "#4ade80", bold: true, isFinal: true }
+                            { label: "Dépenses & Charges", mnt: p.depenses || '0 FCFA', color: "#e11d48", bold: false },
+                            { label: "RÉSULTAT NET COMPTABLE", mnt: p.benefice_net || '0 FCFA', color: "#4ade80", bold: true, isFinal: true }
                         ],
                         fluxLignes: [
-                            { label: "Trésorerie de départ", mnt: "0 FCFA", bold: true },
-                            { label: "TRÉSORERIE DE CLÔTURE", mnt: "0 FCFA", color: "#ffffff", bold: true, isFinalTreso: true }
+                            { label: "Trésorerie disponible", mnt: p.tresorerie || '0 FCFA', bold: true },
+                            { label: "TRÉSORERIE DE CLÔTURE", mnt: p.tresorerie || '0 FCFA', color: "#ffffff", bold: true, isFinalTreso: true }
                         ],
                         notes: [
                             "Note 1 — Référentiel Comptable : Dossier tenu en Système Minimal de Trésorerie (SMT) SYSCOHADA.",
                             "Note 2 — Rapprochement automatique Wave, OM et Caisse physique en direct."
                         ],
-                        ecritures: []
+                        ecritures: p.ecritures || []
                     };
                 }
 
                 afficherPmesCabinet(pmes);
-                const firstKey = pmes[0].id || Object.keys(PME_DATABASE)[0];
-                changerPmeActive(firstKey);
+                if (!currentPmeKey || !PME_DATABASE[currentPmeKey]) {
+                    const firstKey = pmes[0].id || Object.keys(PME_DATABASE)[0];
+                    changerPmeActive(firstKey);
+                } else if (!silent) {
+                    changerPmeActive(currentPmeKey);
+                }
             } catch (err) {
                 console.error("Erreur chargement dossiers PME:", err);
-                afficherEtatVideCabinet();
+                if (!silent) afficherEtatVideCabinet();
             }
         }
+
+        // Synchronisation automatique toutes les 15 secondes pour voir les nouvelles PME WhatsApp en direct
+        setInterval(() => { chargerPmesCabinet(true); }, 15000);
 
         function afficherEtatVideCabinet() {
             currentPmeKey = null;
