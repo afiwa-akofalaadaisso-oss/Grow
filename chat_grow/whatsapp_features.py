@@ -111,7 +111,7 @@ def build_operators_choice_list() -> tuple:
 
 
 def build_main_operations_list(body_override: str = None) -> tuple:
-    """Construit le menu interactif WhatsApp : 6 actions (vente, dépense, popote, carnet, emprunt, clôture de caisse)."""
+    """Construit le menu interactif WhatsApp : 5 actions (vente, dépense, carnet, emprunt, clôture de caisse)."""
     header_text = "MENU PRINCIPAL GROWTH"
     body_text = body_override or (
         "Copilote comptable certifié SYSCOHADA SMT.\n\n"
@@ -133,11 +133,6 @@ def build_main_operations_list(body_override: str = None) -> tuple:
                     "id": "op_depense",
                     "title": "Noter une Dépense",
                     "description": "Achats stocks, réassort, loyer ou facture"
-                },
-                {
-                    "id": "op_popote",
-                    "title": "Popote Maison",
-                    "description": "Dépense de la famille, sans fausser la marge"
                 },
                 {
                     "id": "op_carnet",
