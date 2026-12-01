@@ -991,6 +991,7 @@ def get_onboarding_state(phone: str) -> dict:
                         "nom_entreprise": ent.get("nom_entreprise"),
                         "nom_personne_physique": donnees.get("nom_personne_physique"),
                         "capital": ent.get("capital_initial_fcfa"),
+                        "capital_renseigne": bool(donnees.get("capital_renseigne")),
                         "forme_juridique": donnees.get("forme_juridique"),
                         "activite_principale": ent.get("secteur_activite") or donnees.get("activite_principale"),
                         "registre_commerce": donnees.get("registre_commerce"),
@@ -8002,6 +8003,24 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "Je valoriserai immédiatement votre stock au PUMP (Prix Unitaire Moyen Pondéré) pour vos actifs SYSCOHADA !"
         )
 
+    # L.bis) ENREGISTREMENT / MISE À JOUR DU CAPITAL DE DÉPART (APRÈS FORMALISATION)
+    if user_text and not media_tuple and any(k in user_txt_lower for k in ["capital de depart", "capital de départ", "capital initial", "mon capital est", "capital social"]):
+        mnt_cap_post = parse_montant_fcfa(user_text)
+        if mnt_cap_post > 0:
+            ent_cp = get_entreprise_by_phone_resilient(clean_p) or {}
+            nom_cp = ent_cp.get("nom_entreprise") or (get_onboarding_state(clean_p) or {}).get("nom_entreprise") or "Votre Entreprise"
+            update_onboarding_state(clean_p, "capital", int(round(mnt_cap_post)))
+            update_onboarding_state(clean_p, "capital_renseigne", True)
+            save_or_update_entreprise_resilient({
+                "telephone_whatsapp": clean_p,
+                "nom_entreprise": nom_cp,
+                "capital_initial_fcfa": int(round(mnt_cap_post)),
+            })
+            return (
+                f"Capital de départ mis à jour pour *{nom_cp}* : *{_fmt_fcfa(mnt_cap_post)} FCFA* (Compte 101/103).\n"
+                "Il sera pris en compte dans votre Bilan officiel sans modifier vos soldes actuels de caisse / Wave."
+            )
+
     # M) GESTION SALAIRES & AVANCES EMPLOYÉS EN MESSAGE LIBRE (421 / 661)
     est_msg_paie_libre = (
         any(w in user_txt_lower for w in ["salaire", "salaires", "avance sur salaire", "d'avance", "avance a ", "avance à ", "ajouter employ", "ajoute employ", "nouvel employ"])
@@ -10384,6 +10403,10 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
     # =========================================================================
     nom_deja_connu = onboarding.get("nom_entreprise")
     if nom_deja_connu and etape == "PHASE_1_NOM_ENTREPRISE":
+        etape = "PHASE_2_NINEA" if onboarding.get("capital_renseigne") else "PHASE_1_CAPITAL"
+        update_onboarding_state(sender_phone, "etape", etape)
+
+    if onboarding.get("capital_renseigne") and etape == "PHASE_1_CAPITAL":
         etape = "PHASE_2_NINEA"
         update_onboarding_state(sender_phone, "etape", "PHASE_2_NINEA")
 
@@ -10437,7 +10460,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
         return ""
 
     # =========================================================================
-    # ÉTAPE 1.BIS : ENREGISTREMENT DU NOM DE L'ENTREPRISE
+    # ÉTAPE 1.BIS : ENREGISTREMENT DU NOM DE L'ENTREPRISE -> CAPITAL DE DÉPART
     # =========================================================================
     if etape == "PHASE_1_NOM_ENTREPRISE":
         u_nom = (user_text or "").strip()
@@ -10445,24 +10468,97 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
         if not nom_propre or len(nom_propre) < 2:
             nom_propre = u_nom.title() if u_nom else "Votre Entreprise"
 
+        _, _, cap_dans_phrase = extraire_ninea_nom_capital_local(u_nom, sender_phone, contact_name or "")
         update_onboarding_state(sender_phone, "nom_entreprise", nom_propre)
-        update_onboarding_state(sender_phone, "etape", "PHASE_2_NINEA")
+
+        if cap_dans_phrase and cap_dans_phrase > 0:
+            update_onboarding_state(sender_phone, "capital", cap_dans_phrase)
+            update_onboarding_state(sender_phone, "capital_renseigne", True)
+            update_onboarding_state(sender_phone, "etape", "PHASE_2_NINEA")
+            save_or_update_entreprise_resilient({
+                "telephone_whatsapp": clean_phone,
+                "nom_entreprise": nom_propre,
+                "capital_initial_fcfa": cap_dans_phrase,
+            })
+            buttons_ninea = [
+                {"id": "ninea_oui", "title": "J'ai un NINEA"},
+                {"id": "ninea_non", "title": "Pas encore"}
+            ]
+            msg_ninea = (
+                f"Enchanté ! L'entreprise *« {nom_propre} »* (Capital : *{_fmt_fcfa(cap_dans_phrase)} FCFA*) est enregistrée.\n\n"
+                "👉 *Avez-vous un document NINEA ou un Registre de Commerce (RCCM) pour votre entreprise ?*\n"
+                "*(Pas d'inquiétude si vous n'en avez pas encore, ce n'est pas un blocage pour démarrer !)*"
+            )
+            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_ninea, buttons_ninea))
+            return ""
+
+        update_onboarding_state(sender_phone, "etape", "PHASE_1_CAPITAL")
         save_or_update_entreprise_resilient({
             "telephone_whatsapp": clean_phone,
             "nom_entreprise": nom_propre
         })
+        msg_cap = (
+            f"Enchanté ! L'entreprise *« {nom_propre} »* est enregistrée.\n\n"
+            "Pour inscrire les capitaux de départ dans votre bilan officiel :\n"
+            "*Quel est votre capital de départ (en FCFA) ?*\n"
+            "*(Ex : 500 000 — ou écrivez 0 / appuyez sur « Plus tard »)*"
+        )
+        asyncio.create_task(send_whatsapp_interactive_buttons(
+            clean_phone,
+            msg_cap,
+            [{"id": "cap_skip", "title": "Plus tard"}],
+        ))
+        return ""
 
+    # =========================================================================
+    # ÉTAPE 1.TER : ENREGISTREMENT DU CAPITAL DE DÉPART (COMPTE 101 / 103)
+    # =========================================================================
+    if etape == "PHASE_1_CAPITAL":
+        u_cap = (user_text or "").strip().lower()
+        nom_ent_c = onboarding.get("nom_entreprise") or "Votre Entreprise"
         buttons_ninea = [
             {"id": "ninea_oui", "title": "J'ai un NINEA"},
             {"id": "ninea_non", "title": "Pas encore"}
         ]
-        msg_ninea = (
-            f"Enchanté ! L'entreprise *« {nom_propre} »* est officiellement enregistrée sur Growth. 🤝\n\n"
-            "Pour la certification de vos comptes et de vos documents officiels :\n"
-            "👉 *Avez-vous un document NINEA ou un Registre de Commerce (RCCM) pour votre entreprise ?*\n"
-            "*(Pas d'inquiétude si vous n'en avez pas encore, ce n'est pas un blocage pour démarrer !)*"
-        )
-        asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_ninea, buttons_ninea))
+        mots_skip_cap = ["cap_skip", "plus tard", "passer", "sauter", "je sais pas", "je ne sais pas", "aucun", "rien", "amuma", "0", "zero", "zéro"]
+        cap_saisi = parse_montant_fcfa(user_text) if user_text else 0
+
+        if any(u_cap == k or (len(k) >= 4 and k in u_cap) for k in mots_skip_cap) and cap_saisi <= 0:
+            update_onboarding_state(sender_phone, "capital", 0)
+            update_onboarding_state(sender_phone, "capital_renseigne", True)
+            update_onboarding_state(sender_phone, "etape", "PHASE_2_NINEA")
+            msg_ninea = (
+                "C'est noté, on pourra l'ajouter à tout moment (il suffit d'écrire « mon capital de départ est … »).\n\n"
+                "👉 *Avez-vous un document NINEA ou un Registre de Commerce (RCCM) pour votre entreprise ?*\n"
+                "*(Pas d'inquiétude si vous n'en avez pas encore, ce n'est pas un blocage pour démarrer !)*"
+            )
+            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_ninea, buttons_ninea))
+            return ""
+
+        if cap_saisi > 0 or u_cap in ["0", "zero", "zéro"]:
+            val_cap = max(0, int(round(cap_saisi)))
+            update_onboarding_state(sender_phone, "capital", val_cap)
+            update_onboarding_state(sender_phone, "capital_renseigne", True)
+            update_onboarding_state(sender_phone, "etape", "PHASE_2_NINEA")
+            save_or_update_entreprise_resilient({
+                "telephone_whatsapp": clean_phone,
+                "nom_entreprise": nom_ent_c,
+                "capital_initial_fcfa": val_cap,
+            })
+            cap_ack = f"Capital de départ enregistré : *{_fmt_fcfa(val_cap)} FCFA*." if val_cap > 0 else "Capital de départ noté à *0 FCFA*."
+            msg_ninea = (
+                f"{cap_ack}\n\n"
+                "👉 *Avez-vous un document NINEA ou un Registre de Commerce (RCCM) pour votre entreprise ?*\n"
+                "*(Pas d'inquiétude si vous n'en avez pas encore, ce n'est pas un blocage pour démarrer !)*"
+            )
+            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_ninea, buttons_ninea))
+            return ""
+
+        asyncio.create_task(send_whatsapp_interactive_buttons(
+            clean_phone,
+            "Indiquez simplement un montant en FCFA pour votre capital de départ (ex : *500 000*), ou appuyez sur *Plus tard*.",
+            [{"id": "cap_skip", "title": "Plus tard"}],
+        ))
         return ""
 
     # =========================================================================

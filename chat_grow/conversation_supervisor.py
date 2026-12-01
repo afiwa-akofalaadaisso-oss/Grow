@@ -43,6 +43,11 @@ def get_description_etape(etape: str, onboarding: dict) -> str:
             "ÉTAPE : NOM DE L'ENTREPRISE OU ENSEIGNE COMMERCIALE.\n"
             "Action attendue : Donner le nom de son entreprise, boutique, atelier ou activité (ex: Keur Fatou Cosmétiques, Atelier Moussa, Éts Diallo)."
         )
+    if etape == "PHASE_1_CAPITAL":
+        return (
+            f"ÉTAPE : CAPITAL DE DÉPART (Entreprise: {nom_ent}).\n"
+            "Action attendue : Indiquer son capital de départ en FCFA (ex: 500 000), ou dire '0' / 'Plus tard'."
+        )
     if etape in ["PHASE_2_NINEA", "PHASE_3_IDENTIFICATION_NINEA", "PHASE_2_CREATION_ENTREPRISE", "DEMANDE_NINEA", "PHASE_2_CHOIX_OPERATEURS"]:
         return (
             f"ÉTAPE : IDENTITÉ OFFICIELLE & NINEA/RCCM (Entreprise: {nom_ent}).\n"
@@ -94,6 +99,8 @@ def prompt_rappel_etape(etape: str, onboarding: dict) -> str:
         return "Cliquez sur le bouton ci-dessous pour démarrer !"
     if etape == "PHASE_1_NOM_ENTREPRISE":
         return "Quel est le nom ou l'enseigne commerciale de votre entreprise ? (Ex: Keur Fatou Cosmétiques, Atelier Moussa...)"
+    if etape == "PHASE_1_CAPITAL":
+        return "Quel est votre capital de départ en FCFA ? (Ex : 500 000 — ou dites 0 / Plus tard)"
     if etape in ["PHASE_2_NINEA", "PHASE_3_IDENTIFICATION_NINEA", "PHASE_2_CREATION_ENTREPRISE", "DEMANDE_NINEA", "PHASE_2_CHOIX_OPERATEURS"]:
         return (
             "Avez-vous un document NINEA ou Registre de Commerce (RCCM) pour votre entreprise ?\n"
@@ -134,8 +141,13 @@ def sauter_vers_etape_suivante(etape_actuelle: str, onboarding: dict) -> tuple[s
             + prompt_rappel_etape("PHASE_1_NOM_ENTREPRISE", onboarding)
         )
     if etape_actuelle == "PHASE_1_NOM_ENTREPRISE":
-        return "PHASE_2_NINEA", (
+        return "PHASE_1_CAPITAL", (
             "C'est noté, passons à l'étape suivante !\n\n"
+            + prompt_rappel_etape("PHASE_1_CAPITAL", onboarding)
+        )
+    if etape_actuelle == "PHASE_1_CAPITAL":
+        return "PHASE_2_NINEA", (
+            "Très bien, on garde le capital pour plus tard !\n\n"
             + prompt_rappel_etape("PHASE_2_NINEA", onboarding)
         )
     if etape_actuelle in ["PHASE_2_NINEA", "PHASE_3_IDENTIFICATION_NINEA", "PHASE_2_CREATION_ENTREPRISE", "DEMANDE_NINEA"]:

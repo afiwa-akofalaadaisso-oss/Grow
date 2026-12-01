@@ -145,6 +145,11 @@ def generer_bilan_pdf(pme: dict, ecritures: list = None, out_path: str = None) -
     # 3. Calculs des totaux
     total_debit = 0
     total_credit = 0
+    capital_init = 0
+    try:
+        capital_init = int(round(float(pme.get("capital_initial_fcfa") or pme.get("capital") or 0)))
+    except Exception:
+        capital_init = 0
     if ecritures:
         for ec in ecritures:
             d = str(ec.get("debit", "0")).replace(" ", "").replace("-", "0")
@@ -169,7 +174,7 @@ def generer_bilan_pdf(pme: dict, ecritures: list = None, out_path: str = None) -
             Paragraph("Immobilisations d'exploitation", body_style),
             Paragraph("0 F", ParagraphStyle('R', parent=body_style, alignment=2)),
             Paragraph("Capitaux propres &amp; Dotations", body_style),
-            Paragraph("0 F", ParagraphStyle('R', parent=body_style, alignment=2))
+            Paragraph(f"{capital_init:,} F".replace(",", " "), ParagraphStyle('R', parent=body_style, alignment=2))
         ],
         [
             Paragraph("Stocks de Marchandises au PUMP", body_style),
