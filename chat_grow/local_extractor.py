@@ -12,6 +12,15 @@ from datetime import datetime
 from typing import Optional, Dict, Any, Tuple
 
 
+def _fmt_fcfa(v) -> str:
+    """Formate un montant FCFA avec des points comme séparateurs de milliers (ex: 650.000)."""
+    try:
+        return f"{int(round(float(v))):,}".replace(",", ".")
+    except Exception:
+        return str(v)
+
+
+
 def normaliser_texte(texte: str) -> str:
     """Nettoie et normalise une chaîne de caractères pour faciliter la recherche par motifs."""
     if not texte:
@@ -815,7 +824,7 @@ def parse_paiement_mixte_local(texte: str) -> Optional[Dict[str, Any]]:
             "part_om": part_om,
             "part_cash": part_cash,
             "compte_syscohada": compte,
-            "libelle": f"{'Vente' if type_flux == 'ENTREE' else 'Achat'} mixte ({f'{part_wave:,.0f} Wave' if part_wave else ''} {f'+ {part_om:,.0f} OM' if part_om else ''} + {part_cash:,.0f} Espèces)"
+            "libelle": f"{'Vente' if type_flux == 'ENTREE' else 'Achat'} mixte ({f'{_fmt_fcfa(part_wave)} Wave' if part_wave else ''} {f'+ {_fmt_fcfa(part_om)} OM' if part_om else ''} + {_fmt_fcfa(part_cash)} Espèces)"
         }
 
     return None

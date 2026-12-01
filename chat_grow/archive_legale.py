@@ -28,6 +28,15 @@ from chat_grow.database import (
     SQLITE_DB_PATH
 )
 
+
+def _fmt_fcfa(v) -> str:
+    """Formate un montant FCFA avec des points comme séparateurs de milliers (ex: 650.000)."""
+    try:
+        return f"{int(round(float(v))):,}".replace(",", ".")
+    except Exception:
+        return str(v)
+
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 PREUVES_DIR = os.path.join(STATIC_DIR, "uploads", "preuves")
@@ -261,9 +270,9 @@ Gouvernance Comptable   : Growth FinTech & Assistance SYSCOHADA
 --------------------------------------------------------------------------------
 Date de certification   : {now_str}
 Nombre d'écritures      : {total_tx} opérations auditées et certifiées
-Total des Recettes (+)  : {int(total_credit):,} FCFA
-Total des Dépenses (-)  : {int(total_debit):,} FCFA
-Solde Net Certifié      : {int(solde):,} FCFA
+Total des Recettes (+)  : {_fmt_fcfa(int(total_credit))} FCFA
+Total des Dépenses (-)  : {_fmt_fcfa(int(total_debit))} FCFA
+Solde Net Certifié      : {_fmt_fcfa(int(solde))} FCFA
 
 3. SÉCURITÉ CRYPTOGRAPHIQUE & PISTE D'AUDIT FIABLE (10 ANS)
 --------------------------------------------------------------------------------

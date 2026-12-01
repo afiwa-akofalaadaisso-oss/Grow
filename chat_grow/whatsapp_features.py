@@ -24,6 +24,15 @@ from dotenv import load_dotenv
 from chat_grow.pdf_generator import generer_bilan_pdf
 from chat_grow.infography_generator import generer_infographie_hebdo
 
+
+def _fmt_fcfa(v) -> str:
+    """Formate un montant FCFA avec des points comme séparateurs de milliers (ex: 650.000)."""
+    try:
+        return f"{int(round(float(v))):,}".replace(",", ".")
+    except Exception:
+        return str(v)
+
+
 DEFAULT_PHONE_NUMBER_ID = os.getenv("PHONE_NUMBER_ID", "1432871489913065")
 RENDER_PRODUCTION_URL = "https://grow-2epo.onrender.com"
 
@@ -274,6 +283,8 @@ async def send_whatsapp_interactive_list(
     """
     Envoi d'un menu déroulant interactif natif Meta WhatsApp (jusqu'à 10 options).
     """
+    if body_text:
+        body_text = re.sub(r"\b(\d{1,3}(?:,\d{3})+)(?=\s*(?:FCFA|F\s*CFA|CFA|F\b|francs?\b))", lambda m: m.group(1).replace(",", "."), body_text, flags=re.IGNORECASE)
     token, phone_id = get_whatsapp_credentials()
     if not token or not phone_id or not to_phone:
         return False
@@ -870,7 +881,7 @@ def build_qualification_depense_list(montant: float, tiers_nom: str = "Tiers", r
     """Construit la liste interactive de qualification d'une dépense/décaissement (10 options SYSCOHADA)."""
     header_text = "NATURE DE LA DÉPENSE"
     body_text = (
-        f"🔔 Paiement de *{montant:,.0f} FCFA* envoyé à *{tiers_nom}*.\n\n"
+        f"🔔 Paiement de *{_fmt_fcfa(montant)} FCFA* envoyé à *{tiers_nom}*.\n\n"
         "Quelle est la nature comptable de cette dépense ? (Cliquez ci-dessous pour choisir ou écrivez directement votre description) :"
     )
     button_label = "Choisir la nature"
@@ -945,7 +956,7 @@ def build_qualification_recette_list(montant: float, tiers_nom: str = "Tiers", r
     """Construit la liste interactive de qualification d'un encaissement (exacte liste des 10 natures)."""
     header_text = "NATURE DE L'OPÉRATION"
     body_text = (
-        f"🔔 Encaissement de *{montant:,.0f} FCFA* reçu de *{tiers_nom}*.\n\n"
+        f"🔔 Encaissement de *{_fmt_fcfa(montant)} FCFA* reçu de *{tiers_nom}*.\n\n"
         "Quelle est la nature exacte de cette opération ? (Cliquez ci-dessous pour choisir ou écrivez directement votre description) :"
     )
     button_label = "Choisir la nature"

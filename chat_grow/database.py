@@ -18,6 +18,15 @@ import hmac
 from typing import Tuple
 from dotenv import load_dotenv
 
+
+def _fmt_fcfa(v) -> str:
+    """Formate un montant FCFA avec des points comme séparateurs de milliers (ex: 650.000)."""
+    try:
+        return f"{int(round(float(v))):,}".replace(",", ".")
+    except Exception:
+        return str(v)
+
+
 PBKDF2_SALT = b"GROW_SYSCOHADA_PBKDF2_SALT_DAKAR_2026"
 LEGACY_SALT_1 = "GROW_SYSCOHADA_SALT_2026"
 
@@ -1482,7 +1491,7 @@ def enregistrer_paiement_abonnement(telephone: str, nom_entreprise: str = "", pl
         """, (clean_p, nom_entreprise, plan, float(montant_fcfa), operateur.upper(), now_str, reference))
         conn.commit()
         conn.close()
-        return {"status": "success", "message": f"Abonnement {plan} de {montant_fcfa:,.0f} FCFA encaissé avec succès."}
+        return {"status": "success", "message": f"Abonnement {plan} de {_fmt_fcfa(montant_fcfa)} FCFA encaissé avec succès."}
     except Exception as e:
         print(f"Erreur enregistrer_paiement_abonnement: {e}")
         return {"status": "error", "message": str(e)}
@@ -1508,7 +1517,7 @@ def enregistrer_depense_createur(motif: str, montant_fcfa: float, categorie: str
         """, (motif.strip(), categorie.strip().upper(), float(montant_fcfa), source_paiement.strip().upper(), beneficiaire.strip() if beneficiaire else None, now_str, justificatif_note.strip() if justificatif_note else None))
         conn.commit()
         conn.close()
-        return {"status": "success", "message": f"Sortie de {float(montant_fcfa):,.0f} FCFA enregistrée : {motif.strip()}"}
+        return {"status": "success", "message": f"Sortie de {_fmt_fcfa(float(montant_fcfa))} FCFA enregistrée : {motif.strip()}"}
     except Exception as e:
         print(f"Erreur enregistrer_depense_createur: {e}")
         return {"status": "error", "message": str(e)}

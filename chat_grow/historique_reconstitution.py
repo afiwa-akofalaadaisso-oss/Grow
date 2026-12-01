@@ -11,6 +11,15 @@ import io
 from datetime import datetime
 from typing import Dict, Any, List, Optional
 
+
+def _fmt_fcfa(v) -> str:
+    """Formate un montant FCFA avec des points comme séparateurs de milliers (ex: 650.000)."""
+    try:
+        return f"{int(round(float(v))):,}".replace(",", ".")
+    except Exception:
+        return str(v)
+
+
 # Mots-clés des fournisseurs et charges pro récurrentes au Sénégal
 CHARGES_PRO_PATTERNS = [
     (r"\b(?:senelec|woyofal|sodeci)\b", "605", "Électricité & Énergie (Senelec/Woyofal)", "SORTIE"),
@@ -355,7 +364,7 @@ def parser_releve_wave_perso_sms(contenu_texte: str) -> List[Dict[str, Any]]:
         lignes.append({
             "date": normaliser_date_iso(date_str),
             "reference": ref,
-            "libelle": f"Wave Perso (SMS) : {sens} {montant:,.0f} F - {tiers}",
+            "libelle": f"Wave Perso (SMS) : {sens} {_fmt_fcfa(montant)} F - {tiers}",
             "montant": montant,
             "frais": 0.0,
             "source": "WAVE_PERSO_SMS",
@@ -520,11 +529,11 @@ def formater_rapport_whatsapp(res: Dict[str, Any], lang: str = "fr") -> str:
             "📊 *DEFARAT SA HISTORIQUE COMPTES CI GROW* 🚀\n\n"
             f"Saytu nañu sa document bi ak jàmm !\n\n"
             f"🎯 *Taux bu nu certifier :* {taux}% ci say préuves financières wer nañu te mengóok SYSCOHADA.\n\n"
-            f"📈 *Jaay / Koom-koom Pro (Ventes 701) :* +{recettes:,.0f} FCFA\n"
-            f"📉 *Dépenses Pro d'Exploitation (60-66) :* -{charges:,.0f} FCFA\n"
-            f"👤 *Dépenses personnelles yi nu ber (Compte 104) :* {perso:,.0f} FCFA\n"
-            f"❓ *Yiy xaar clarification (Compte 471) :* {attente:,.0f} FCFA\n\n"
-            f"💰 *Bénéfice Net d'Exploitation :* {signe}{abs(net):,.0f} FCFA\n\n"
+            f"📈 *Jaay / Koom-koom Pro (Ventes 701) :* +{_fmt_fcfa(recettes)} FCFA\n"
+            f"📉 *Dépenses Pro d'Exploitation (60-66) :* -{_fmt_fcfa(charges)} FCFA\n"
+            f"👤 *Dépenses personnelles yi nu ber (Compte 104) :* {_fmt_fcfa(perso)} FCFA\n"
+            f"❓ *Yiy xaar clarification (Compte 471) :* {_fmt_fcfa(attente)} FCFA\n\n"
+            f"💰 *Bénéfice Net d'Exploitation :* {signe}{_fmt_fcfa(abs(net))} FCFA\n\n"
             f"✅ *{nb_total} écritures yépp dugal nañu leen ci sa teere compte !*\n"
             "Sa pré-bilan ngir banque bi pare na leegi.\n"
             "Bindal *BILAN* ngir giss liasse bi !"
@@ -535,11 +544,11 @@ def formater_rapport_whatsapp(res: Dict[str, Any], lang: str = "fr") -> str:
             "📊 *RECONSTITUTION HISTORIQUE DE VOS COMPTES GROW* 🚀\n\n"
             f"J'ai analysé votre historique ({nb_total} opérations) avec succès !\n\n"
             f"🎯 *Taux de qualification :* {taux}% de vos preuves financières sont isolées et conformes SYSCOHADA.\n\n"
-            f"📈 *Chiffre d'Affaires Pro (Ventes 701) :* +{recettes:,.0f} FCFA\n"
-            f"📉 *Charges d'Exploitation Pro (60-66) :* -{charges:,.0f} FCFA\n"
-            f"👤 *Dépenses Personnelles isolées (Compte 104) :* {perso:,.0f} FCFA\n"
-            f"❓ *Opérations en attente (Compte 471) :* {attente:,.0f} FCFA\n\n"
-            f"💰 *Bénéfice Net d'Exploitation :* {signe}{abs(net):,.0f} FCFA\n\n"
+            f"📈 *Chiffre d'Affaires Pro (Ventes 701) :* +{_fmt_fcfa(recettes)} FCFA\n"
+            f"📉 *Charges d'Exploitation Pro (60-66) :* -{_fmt_fcfa(charges)} FCFA\n"
+            f"👤 *Dépenses Personnelles isolées (Compte 104) :* {_fmt_fcfa(perso)} FCFA\n"
+            f"❓ *Opérations en attente (Compte 471) :* {_fmt_fcfa(attente)} FCFA\n\n"
+            f"💰 *Bénéfice Net d'Exploitation :* {signe}{_fmt_fcfa(abs(net))} FCFA\n\n"
             f"✅ *Les {nb_total} écritures ont été intégrées dans votre journal comptable !*\n"
             "Votre historique et votre pré-bilan pour la banque sont prêts.\n"
             "Tapez *BILAN* pour consulter votre synthèse financière !"

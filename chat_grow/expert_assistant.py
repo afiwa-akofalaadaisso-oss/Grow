@@ -9,6 +9,15 @@ from datetime import datetime
 from typing import Optional, Dict, Any, Tuple
 
 
+def _fmt_fcfa(v) -> str:
+    """Formate un montant FCFA avec des points comme séparateurs de milliers (ex: 650.000)."""
+    try:
+        return f"{int(round(float(v))):,}".replace(",", ".")
+    except Exception:
+        return str(v)
+
+
+
 # ==============================================================================
 # 1. BASE DE CONNAISSANCES COMPTABLE & JURIDIQUE EXPERTE (SYSCOHADA SMT)
 # ==============================================================================
@@ -263,20 +272,20 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
             if is_wolof:
                 return (
                     f"Sa kom-kom ak sa solde ci direct leegi :\n\n"
-                    f"• Compte Wave : {soldes['WAVE']:,.0f} FCFA\n"
-                    f"• Compte Orange Money : {soldes['ORANGE_MONEY']:,.0f} FCFA\n"
-                    f"• Caisse Espèces : {soldes['ESPECES']:,.0f} FCFA\n"
-                    f"• Compte Banque : {soldes['BANQUE']:,.0f} FCFA\n\n"
-                    f"Total sa kom-kom disponible : {total:,.0f} FCFA\n\n"
+                    f"• Compte Wave : {_fmt_fcfa(soldes['WAVE'])} FCFA\n"
+                    f"• Compte Orange Money : {_fmt_fcfa(soldes['ORANGE_MONEY'])} FCFA\n"
+                    f"• Caisse Espèces : {_fmt_fcfa(soldes['ESPECES'])} FCFA\n"
+                    f"• Compte Banque : {_fmt_fcfa(soldes['BANQUE'])} FCFA\n\n"
+                    f"Total sa kom-kom disponible : {_fmt_fcfa(total)} FCFA\n\n"
                     "Lépp leer na ci norme SYSCOHADA SMT."
                 )
             return (
                 "État de votre trésorerie en direct :\n\n"
-                f"• Compte Wave : {soldes['WAVE']:,.0f} FCFA\n"
-                f"• Compte Orange Money : {soldes['ORANGE_MONEY']:,.0f} FCFA\n"
-                f"• Caisse Espèces : {soldes['ESPECES']:,.0f} FCFA\n"
-                f"• Compte Bancaire : {soldes['BANQUE']:,.0f} FCFA\n\n"
-                f"Total Trésorerie disponible : {total:,.0f} FCFA\n\n"
+                f"• Compte Wave : {_fmt_fcfa(soldes['WAVE'])} FCFA\n"
+                f"• Compte Orange Money : {_fmt_fcfa(soldes['ORANGE_MONEY'])} FCFA\n"
+                f"• Caisse Espèces : {_fmt_fcfa(soldes['ESPECES'])} FCFA\n"
+                f"• Compte Bancaire : {_fmt_fcfa(soldes['BANQUE'])} FCFA\n\n"
+                f"Total Trésorerie disponible : {_fmt_fcfa(total)} FCFA\n\n"
                 "Données certifiées à la norme SYSCOHADA SMT."
             )
         except Exception as e:
@@ -316,13 +325,13 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
                 return (
                     f"Sa jaay yi tey ({datetime.now().strftime('%d/%m/%Y')}) :\n\n"
                     f"• Limu jaay yi : {nb_ventes}\n"
-                    f"• Xaalis bu duggu tey : {total_ventes:,.0f} FCFA\n\n"
+                    f"• Xaalis bu duggu tey : {_fmt_fcfa(total_ventes)} FCFA\n\n"
                     "Bu ngoonee ci rituel bi nu dresseel la bilan bi lépp."
                 )
             return (
                 f"Synthèse de vos ventes du jour ({datetime.now().strftime('%d/%m/%Y')}) :\n\n"
                 f"• Nombre d'encaissements : {nb_ventes}\n"
-                f"• Chiffre d'affaires encaissé : {total_ventes:,.0f} FCFA\n\n"
+                f"• Chiffre d'affaires encaissé : {_fmt_fcfa(total_ventes)} FCFA\n\n"
                 "Ce montant sera récapitulé ce soir à 20h00 lors de votre rituel de caisse."
             )
         except Exception as e:
@@ -343,16 +352,16 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
             if creances_clients:
                 lignes.append("Clients qui vous doivent de l'argent (Créances) :")
                 for c in creances_clients:
-                    lignes.append(f"  • {c.get('tiers_nom')} : {int(c.get('montant_restant_fcfa') or 0):,.0f} FCFA")
-                lignes.append(f"Total à recouvrer : {tot_creances:,.0f} FCFA\n")
+                    lignes.append(f"  • {c.get('tiers_nom')} : {_fmt_fcfa(int(c.get('montant_restant_fcfa') or 0))} FCFA")
+                lignes.append(f"Total à recouvrer : {_fmt_fcfa(tot_creances)} FCFA\n")
             else:
                 lignes.append("Clients impayés : Aucun client ne vous doit de l'argent actuellement.\n")
 
             if dettes_fournisseurs:
                 lignes.append("Dettes à régler (Fournisseurs) :")
                 for d in dettes_fournisseurs:
-                    lignes.append(f"  • {d.get('tiers_nom')} : {int(d.get('montant_restant_fcfa') or 0):,.0f} FCFA")
-                lignes.append(f"Total dettes à payer : {tot_dettes:,.0f} FCFA")
+                    lignes.append(f"  • {d.get('tiers_nom')} : {_fmt_fcfa(int(d.get('montant_restant_fcfa') or 0))} FCFA")
+                lignes.append(f"Total dettes à payer : {_fmt_fcfa(tot_dettes)} FCFA")
             else:
                 lignes.append("Dettes fournisseurs : Vous n'avez aucune dette fournisseur en cours.")
 
@@ -401,7 +410,7 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
                     )
                 return (
                     f"Sa état de stock ci teere bi ({datetime.now().strftime('%d/%m/%Y')}) :\n\n"
-                    f"• Valeur stock disponible : {val_stock:,.0f} FCFA\n"
+                    f"• Valeur stock disponible : {_fmt_fcfa(val_stock)} FCFA\n"
                     f"• Statut : {'Baax na' if statut_stock == 'NORMAL' else 'Dafa dess tuuti'}\n\n"
                     "Bés bu nekk bu nga jaayee, Growth dina déstocker automatiquement ci sa bilan."
                 )
@@ -416,14 +425,14 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
             elif statut_stock == "FAIBLE":
                 return (
                     f"Point sur votre stock de marchandises ({datetime.now().strftime('%d/%m/%Y')}) :\n\n"
-                    f"• Valeur estimée en stock : {val_stock:,.0f} FCFA\n"
+                    f"• Valeur estimée en stock : {_fmt_fcfa(val_stock)} FCFA\n"
                     "• Statut : Seuil d'alerte (Stock faible)\n\n"
                     "Recommandation : Pensez à passer commande avant d'atteindre la rupture."
                 )
             else:
                 return (
                     f"Point sur votre stock de marchandises ({datetime.now().strftime('%d/%m/%Y')}) :\n\n"
-                    f"• Valeur d'actif en stock : {val_stock:,.0f} FCFA\n"
+                    f"• Valeur d'actif en stock : {_fmt_fcfa(val_stock)} FCFA\n"
                     "• Statut : Niveau satisfaisant\n"
                     "• Méthode SYSCOHADA : Déstockage dynamique à chaque vente (CAMV) et revalorisation aux achats."
                 )
@@ -475,8 +484,8 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
                 f"3. Traçabilité probatoire & Pièces scellées : {pts_tracabilite}/25 pts ({int(taux_cert*100)}% d'écritures certifiées)\n"
                 f"4. Solvabilité & Actifs circulants : {pts_solvabilite}/20 pts\n\n"
                 f"CAPACITÉ D'EMPRUNT RECOMMANDÉE :\n"
-                f"• Montant finançable : {capacite_emprunt:,.0f} FCFA\n"
-                f"• Remboursement mensuel prudentiel (33% du cash-flow) : {mensualite_max:,.0f} FCFA / mois\n\n"
+                f"• Montant finançable : {_fmt_fcfa(capacite_emprunt)} FCFA\n"
+                f"• Remboursement mensuel prudentiel (33% du cash-flow) : {_fmt_fcfa(mensualite_max)} FCFA / mois\n\n"
                 f"INSTITUTIONS FINANCIÈRES PARTENAIRES ADAPTÉES :\n"
                 f"• DER / FJ (Taux bonifié 5% PME)\n"
                 f"• Baobab Sénégal & Cofina (Crédit express commerçants)\n"
@@ -551,12 +560,12 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp) -> Option
                     }).execute()
 
                     return (
-                        f"Remboursement de {montant:,.0f} FCFA enregistre avec succes pour {nom_reel}.\n\n"
+                        f"Remboursement de {_fmt_fcfa(montant)} FCFA enregistre avec succes pour {nom_reel}.\n\n"
                         "RESUME DE L'ENREGISTREMENT :\n"
                         f"• Tiers concerne : {nom_reel}\n"
-                        f"• Montant encaisse : {montant:,.0f} FCFA\n"
+                        f"• Montant encaisse : {_fmt_fcfa(montant)} FCFA\n"
                         f"• Imputation : Compte SYSCOHADA 411 (Creance Client)\n"
-                        f"• Solde restant du : {nouveau:,.0f} FCFA\n\n"
+                        f"• Solde restant du : {_fmt_fcfa(nouveau)} FCFA\n\n"
                         f"Statut : {'Dette entierement soldee !' if nouveau == 0 else 'Creance mise a jour au journal financier.'}"
                     )
             except Exception as e:
@@ -581,7 +590,7 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp) -> Option
                 "Creance client enregistree avec succes.\n\n"
                 "RESUME DE L'ENREGISTREMENT :\n"
                 f"• Client debiteur : {tiers_nom}\n"
-                f"• Montant a recouvrer : {montant:,.0f} FCFA\n"
+                f"• Montant a recouvrer : {_fmt_fcfa(montant)} FCFA\n"
                 f"• Imputation : Compte SYSCOHADA 411 (Clients)\n"
                 "• Relance automatique : Activee (tous les 3 jours)\n\n"
                 "Statut : Creance sous surveillance Grow."
@@ -611,7 +620,7 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp) -> Option
                     "Dette fournisseur enregistree avec succes.\n\n"
                     "RESUME DE L'ENREGISTREMENT :\n"
                     f"• Fournisseur creancier : {tiers_f}\n"
-                    f"• Montant du : {mont_d:,.0f} FCFA\n"
+                    f"• Montant du : {_fmt_fcfa(mont_d)} FCFA\n"
                     f"• Imputation : Compte SYSCOHADA 401 (Fournisseurs)\n"
                     "• Rappel d'echeance : Actif\n\n"
                     "Statut : Dette inscrite a vos engagements financiers."
@@ -633,7 +642,7 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp) -> Option
                 return (
                     f"Dette fournisseur enregistrée avec succès.\n\n"
                     f"• Bénéficiaire : {tiers_f}\n"
-                    f"• Montant à régler : {mont_d:,.0f} FCFA (Compte SYSCOHADA 401)\n"
+                    f"• Montant à régler : {_fmt_fcfa(mont_d)} FCFA (Compte SYSCOHADA 401)\n"
                     f"• Échéance : Suivie dans votre journal des dettes\n\n"
                     "Statut : Dette comptabilisée au passif circulant."
                 )

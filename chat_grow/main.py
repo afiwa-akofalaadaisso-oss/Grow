@@ -103,6 +103,15 @@ from database import (
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
+
+def _fmt_fcfa(v) -> str:
+    """Formate un montant FCFA avec des points comme séparateurs de milliers (ex: 650.000)."""
+    try:
+        return f"{int(round(float(v))):,}".replace(",", ".")
+    except Exception:
+        return str(v)
+
+
 # Fuseau horaire officiel du Sénégal (Dakar / GMT)
 TZ_DAKAR = zoneinfo.ZoneInfo("Africa/Dakar")
 
@@ -700,7 +709,7 @@ def activer_ou_renouveler_abonnement(phone: str, montant: float = 3000.0, operat
         return {
             "status": "error",
             "valide": False,
-            "motif": f"Montant insuffisant ({montant_f:,.0f} FCFA reçus au lieu de 3 000 FCFA requis).",
+            "motif": f"Montant insuffisant ({_fmt_fcfa(montant_f)} FCFA reçus au lieu de 3 000 FCFA requis).",
             "montant_recu": montant_f,
             "montant_attendu": 3000.0
         }
@@ -1632,7 +1641,7 @@ async def executer_simulation_test_webhook(clean_phone: str, provider: str = "WA
     if sp and ent_id and not str(ent_id).startswith("new_"):
         row = {
             "entreprise_id": ent_id,
-            "libelle": f"Test Connexion Réussi - Encaissement Wave ({amount:,.0f} FCFA)",
+            "libelle": f"Test Connexion Réussi - Encaissement Wave ({_fmt_fcfa(amount)} FCFA)",
             "compte_syscohada": compte,
             "type_flux": "ENTREE",
             "est_professionnel": True,
@@ -1650,7 +1659,7 @@ async def executer_simulation_test_webhook(clean_phone: str, provider: str = "WA
         "TEST DE CONNEXION WEBHOOK RÉUSSI\n\n"
         "RÉSUMÉ DU TEST EN DIRECT :\n"
         f"• Canal vérifié : Webhook Opérateur {provider}\n"
-        f"• Montant test : {amount:,.0f} FCFA\n"
+        f"• Montant test : {_fmt_fcfa(amount)} FCFA\n"
         f"• Référence test : {tx_id}\n"
         "• Imputation : Compte SYSCOHADA 701 (Vente de marchandises)\n"
         f"• Trésorerie créditée : Compte SYSCOHADA 521 ({provider})\n"
@@ -1771,8 +1780,8 @@ async def process_payment_notification(payload: dict, query_params: dict = None,
                 if amount < 2500:
                     print(f"[PAIEMENT WAVE INSUFFISANT] Reçu {amount} FCFA de {clean_client} pour abonnement (Requis : 3 000 FCFA).")
                     msg_refus = (
-                        f"⚠️ *Paiement Wave Incomplet Reçu ({amount:,.0f} FCFA)*\n\n"
-                        f"Nous avons bien reçu votre paiement de *{amount:,.0f} FCFA* via Wave (Réf: `{tx_id}`).\n\n"
+                        f"⚠️ *Paiement Wave Incomplet Reçu ({_fmt_fcfa(amount)} FCFA)*\n\n"
+                        f"Nous avons bien reçu votre paiement de *{_fmt_fcfa(amount)} FCFA* via Wave (Réf: `{tx_id}`).\n\n"
                         f"Cependant, le tarif de l'abonnement Copilote Growth est de *3 000 FCFA* (ou 2 500 FCFA tarif fidélité).\n\n"
                         f"Votre accès n'a pas pu être activé avec ce montant. Merci de régler le complément pour activer votre assistant."
                     )
@@ -1789,7 +1798,7 @@ async def process_payment_notification(payload: dict, query_params: dict = None,
                     date_fin = res_abo.get("date_expiration_fr", "dans 30 jours")
                     msg_succes = (
                         f"🎉 *Paiement d'Abonnement Validé !*\n\n"
-                        f"Nous confirmons la bonne réception de votre règlement de *{amount:,.0f} FCFA* via Wave Business (Réf: `{tx_id}`).\n\n"
+                        f"Nous confirmons la bonne réception de votre règlement de *{_fmt_fcfa(amount)} FCFA* via Wave Business (Réf: `{tx_id}`).\n\n"
                         f"✅ Votre accès complet au Copilote Growth est débloqué 24h/24 jusqu'au *{date_fin}* ! 🚀\n\n"
                         f"Vous pouvez m'envoyer dès maintenant vos ventes, vos dépenses ou vos notes vocales."
                     )
@@ -1908,9 +1917,9 @@ async def process_payment_notification(payload: dict, query_params: dict = None,
 
         ref_aff = tx_id if tx_id else f"{prefix}-{amount}"
         if not libelle_final or "Encaissement Wave" in libelle_final or "Encaissement Orange" in libelle_final:
-            libelle_final = f"Encaissement {op_label} - {amount:,.0f} FCFA ({tiers_nom} - Réf: {ref_aff})"
-        elif f"{amount:,.0f}" not in libelle_final:
-            libelle_final = f"{libelle_final} ({amount:,.0f} FCFA - Réf: {ref_aff})"
+            libelle_final = f"Encaissement {op_label} - {_fmt_fcfa(amount)} FCFA ({tiers_nom} - Réf: {ref_aff})"
+        elif f"{_fmt_fcfa(amount)}" not in libelle_final:
+            libelle_final = f"{libelle_final} ({_fmt_fcfa(amount)} FCFA - Réf: {ref_aff})"
 
         tx_row = {
             "entreprise_id": ent_id,
@@ -1974,7 +1983,7 @@ async def webhook_wave_direct(request: Request):
         # Les encaissements numériques Wave sont comptabilisés silencieusement en temps réel (ZÉRO saturation WhatsApp en journée).
         # Le commerçant reçoit un bilan consolidé complet à 23h00 récapitulant toutes ses ventes.
         if amount > 0 and phone_dest:
-            print(f"[ENCAISSEMENT WAVE ENREGISTRÉ SILENCIEUSEMENT] {amount:,.0f} FCFA pour {phone_dest} - Réf: {tx_id} (Comptabilité à jour, résumé consolidé à 23h00).")
+            print(f"[ENCAISSEMENT WAVE ENREGISTRÉ SILENCIEUSEMENT] {_fmt_fcfa(amount)} FCFA pour {phone_dest} - Réf: {tx_id} (Comptabilité à jour, résumé consolidé à 23h00).")
             
         return res
     except Exception as e:
@@ -2019,7 +2028,7 @@ async def webhook_orange_money(request: Request):
         amount = res.get("amount", 0)
         tx_id = res.get("tx_id", "")
         if amount > 0 and phone_dest:
-            print(f"[ENCAISSEMENT ORANGE MONEY ENREGISTRÉ SILENCIEUSEMENT] {amount:,.0f} FCFA pour {phone_dest} - Réf: {tx_id} (Comptabilité à jour, résumé consolidé à 23h00).")
+            print(f"[ENCAISSEMENT ORANGE MONEY ENREGISTRÉ SILENCIEUSEMENT] {_fmt_fcfa(amount)} FCFA pour {phone_dest} - Réf: {tx_id} (Comptabilité à jour, résumé consolidé à 23h00).")
 
         return {
             "status": "SUCCESS",
@@ -2202,7 +2211,7 @@ async def api_sms_gateway(request: Request):
 
         invalidate_dashboard_cache(entreprise_id=ent_id)
 
-        print(f"[RELAIS SMS SUCCÈS] Enregistré : {montant:,.0f} FCFA ({operateur}) pour {clean_phone}")
+        print(f"[RELAIS SMS SUCCÈS] Enregistré : {_fmt_fcfa(montant)} FCFA ({operateur}) pour {clean_phone}")
 
         # Notification instantanée et qualification intelligente sur WhatsApp
         from chat_grow.whatsapp_features import (
@@ -2212,7 +2221,7 @@ async def api_sms_gateway(request: Request):
         )
         is_compte_business = (operateur in ["WAVE_BUSINESS", "ORANGE_BUSINESS"])
         base_url = get_public_base_url()
-        solde_txt = f"• Nouveau solde {operateur} : {solde_nouveau:,.0f} FCFA\n" if solde_nouveau > 0 else ""
+        solde_txt = f"• Nouveau solde {operateur} : {_fmt_fcfa(solde_nouveau)} FCFA\n" if solde_nouveau > 0 else ""
         type_desc = "Encaissement (Recette)" if type_flux == "ENTREE" else "Décaissement (Dépense)"
 
         # 1. Cas Compte Marchand Professionnel (Wave Business / Orange Business) en Entrée :
@@ -2220,7 +2229,7 @@ async def api_sms_gateway(request: Request):
         if is_compte_business and type_flux == "ENTREE":
             msg_notif = (
                 f"✅ *ENCAISSEMENT MARCHAND PROFESSIONNEL ({operateur})*\n\n"
-                f"• Montant : *{montant:,.0f} FCFA*\n"
+                f"• Montant : *{_fmt_fcfa(montant)} FCFA*\n"
                 f"• Client : *{tiers_nom}*\n"
                 f"• Nature : Vente marchande certifiée (Compte 701)\n"
                 f"• Référence officielle : `{ref_externe}`\n\n"
@@ -2278,7 +2287,7 @@ async def api_sms_gateway(request: Request):
                     pass
                 msg_auto = (
                     f"*{type_desc.upper()} CLASSÉ AUTOMATIQUEMENT ({operateur})*\n\n"
-                    f"• Montant : *{montant:,.0f} FCFA*\n"
+                    f"• Montant : *{_fmt_fcfa(montant)} FCFA*\n"
                     f"• Nature : *{nat_auto}* (Compte {cpt_auto})\n"
                     f"• Référence : `{ref_externe}`\n\n"
                     f"Journal en direct : {base_url}/dashboard?phone={clean_phone}"
@@ -2300,7 +2309,7 @@ async def api_sms_gateway(request: Request):
                 label_mixte = f"{nat_mixte} ({ens_mixte})" if ens_mixte and _est_tiers_reel(ens_mixte) and ens_mixte.lower() not in nat_mixte.lower() else nat_mixte
 
                 msg_mixte = (
-                    f"Tu viens de payer *{montant:,.0f} F* pour *{label_mixte}* ({operateur}).\n\n"
+                    f"Tu viens de payer *{_fmt_fcfa(montant)} F* pour *{label_mixte}* ({operateur}).\n\n"
                     "C'était pour la boutique ou pour toi personnellement ?"
                 )
                 buttons_mixte = [
@@ -2328,7 +2337,7 @@ async def api_sms_gateway(request: Request):
                     )
                     msg_txt_fallback = (
                         f"🔔 *{type_desc.upper()} SUR COMPTE PERSONNEL ({operateur})*\n\n"
-                        f"• Montant : *{montant:,.0f} FCFA*\n"
+                        f"• Montant : *{_fmt_fcfa(montant)} FCFA*\n"
                         f"• Tiers : *{tiers_nom}*\n"
                         f"{solde_txt}"
                         f"• Réf : `{ref_externe}`\n\n"
@@ -2339,7 +2348,7 @@ async def api_sms_gateway(request: Request):
         else:
             msg_notif = (
                 f"✅ *{type_desc.upper()} RECONNU & ENREGISTRÉ ({operateur})*\n\n"
-                f"• Montant : *{montant:,.0f} FCFA*\n"
+                f"• Montant : *{_fmt_fcfa(montant)} FCFA*\n"
                 f"• Tiers : *{tiers_nom}*\n"
                 f"• Nature appliquée : *{nature_affiche}* (Règle mémorisée)\n"
                 f"• Imputation : Compte SYSCOHADA {compte_syscohada}\n"
@@ -2701,7 +2710,7 @@ async def api_historique_injecter(payload: dict = Body(...)):
         invalidate_dashboard_cache()
         return {
             "status": "success",
-            "message": f"{nb_injectees} opérations historiques injectées avec succès ({total_fcfa:,.0f} FCFA) !",
+            "message": f"{nb_injectees} opérations historiques injectées avec succès ({_fmt_fcfa(total_fcfa)} FCFA) !",
             "nb_injectees": nb_injectees,
             "total_fcfa": total_fcfa
         }
@@ -3297,7 +3306,7 @@ async def api_comptable_approuver_visa(payload: Dict[str, Any], request: Request
             f"🎉 *VOTRE BILAN A ÉTÉ AUDITÉ ET APPROUVÉ PAR VOTRE CABINET !*\n\n"
             f"Votre expert-comptable (*{cab_nom}*) a examiné l'ensemble de vos écritures SYSCOHADA et validé votre dossier.\n\n"
             f"Pour apposer son visa officiel légal et débloquer le téléchargement instantané de votre Bilan certifié scellé (avec QR Code d'authenticité bancaire), veuillez régler les honoraires de visa du cabinet :\n\n"
-            f"• *Montant des honoraires :* {honoraires_fcfa:,} FCFA\n"
+            f"• *Montant des honoraires :* {_fmt_fcfa(honoraires_fcfa)} FCFA\n"
             f"• *Cabinet émetteur :* {cab_nom}\n"
             f"• *Objet :* Visa Légal & Attestation Bancaire SYSCOHADA\n\n"
             f"👉 *Lien de règlement sécurisé Wave :*\n"
@@ -3390,7 +3399,7 @@ async def api_pme_valider_paiement_visa(payload: Dict[str, Any]):
 
     msg_confirm = (
         f"🎉 *PAIEMENT CONFIRMÉ & VISA COMPTABLE DÉLIVRÉ !*\n\n"
-        f"Votre règlement de *{montant:,} FCFA* d'honoraires pour le visa officiel auprès de *{cab_nom}* a bien été validé.\n\n"
+        f"Votre règlement de *{_fmt_fcfa(montant)} FCFA* d'honoraires pour le visa officiel auprès de *{cab_nom}* a bien été validé.\n\n"
         f"🛡️ *Authentification & Visa Légal :*\n"
         f"• Référence Visa : `{visa_ref}`\n"
         f"• Statut : Certifié conforme SYSCOHADA\n"
@@ -4188,7 +4197,7 @@ async def api_valider_abonnement_client(payload: dict = Body(...)):
         if peut_envoyer_confirmation_paiement(clean_p, cooldown_seconds=600):
             msg_felicitations = (
                 f"🎉 *Paiement {operateur} Validé avec Succès !*\n\n"
-                f"Félicitations ! Votre abonnement Growth *Pack {plan}* ({montant:,.0f} FCFA / mois) est désormais activé 24h/24 ! 🚀\n\n"
+                f"Félicitations ! Votre abonnement Growth *Pack {plan}* ({_fmt_fcfa(montant)} FCFA / mois) est désormais activé 24h/24 ! 🚀\n\n"
                 "Votre copilote comptable et financier SYSCOHADA est 100% débloqué.\n\n"
             )
             if etape in ["PHASE_1_ACCUEIL", "DEMANDE_MODE"] or not onboarding.get("mode_communication"):
@@ -4639,14 +4648,14 @@ def build_choix_operateur_operation_list(op_loc: dict, lang_user: str = "fr"):
         body = (
             f"Jot naa sa opération :\n"
             f"• Nature : {lib_base}\n"
-            f"• Montant : {mnt_loc:,.0f} FCFA\n\n"
+            f"• Montant : {_fmt_fcfa(mnt_loc)} FCFA\n\n"
             f"Bala ñu koy bind, yan opérateur lañu ko feye (walla xaliss ci loxo / espèces) ?"
         )
     else:
         body = (
             f"J'ai bien noté votre opération :\n"
             f"• Nature : {lib_base}\n"
-            f"• Montant : {mnt_loc:,.0f} FCFA\n\n"
+            f"• Montant : {_fmt_fcfa(mnt_loc)} FCFA\n\n"
             f"Avant de l'enregistrer, par quel opérateur le paiement a-t-il été fait (ou est-ce en espèces) ?"
         )
 
@@ -4717,9 +4726,9 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
 
         if lang_user == "wo":
             return (
-                f"⚠️ Sa {lib_final} bu {mnt_loc:,.0f} FCFA bind nañu ko waaye MËGEUTUL VALIDER.\n\n"
+                f"⚠️ Sa {lib_final} bu {_fmt_fcfa(mnt_loc)} FCFA bind nañu ko waaye MËGEUTUL VALIDER.\n\n"
                 "RÉSUMÉ CI SA TEERE :\n"
-                f"• Montant : {mnt_loc:,.0f} FCFA\n"
+                f"• Montant : {_fmt_fcfa(mnt_loc)} FCFA\n"
                 f"• Mode de paiement : {src_display}\n"
                 f"• Compte SYSCOHADA : {cpt_loc}\n\n"
                 "Sartu Growth bu am solo :\n"
@@ -4729,7 +4738,7 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
         return (
             "⚠️ Opération enregistrée mais NON VALIDÉE.\n\n"
             f"• Nature : {lib_final}\n"
-            f"• Montant : {mnt_loc:,.0f} FCFA\n"
+            f"• Montant : {_fmt_fcfa(mnt_loc)} FCFA\n"
             f"• Mode de paiement : {src_display}\n"
             f"• Compte pré-affecté : Compte SYSCOHADA {cpt_loc}\n\n"
             "Conformément aux règles Growth, les espèces, dettes, créances, stocks et immobilisations doivent obligatoirement être appuyés d'une preuve justificative stockée dans votre tableau.\n\n"
@@ -4756,9 +4765,9 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
     if cpt_loc == "104":
         if lang_user == "wo":
             return (
-                f"Xaalis bu nga jël ci sa caisse ngir sa kër/bop bu {mnt_loc:,.0f} FCFA bind nañu ko.\n\n"
+                f"Xaalis bu nga jël ci sa caisse ngir sa kër/bop bu {_fmt_fcfa(mnt_loc)} FCFA bind nañu ko.\n\n"
                 "RÉSUMÉ SYSCOHADA (Compte 104) :\n"
-                f"• Montant : {mnt_loc:,.0f} FCFA ({src_display})\n"
+                f"• Montant : {_fmt_fcfa(mnt_loc)} FCFA ({src_display})\n"
                 "• Imputation : Compte 104 (Prélèvements personnels de l'exploitant)\n"
                 "• Règle SYSCOHADA : Xaalis bi dafa wàññiku ci sa caisse waaye du dencu ci charges yi entreprise bi ngir sa résultat net leer te baax ci kanam banques yi.\n\n"
                 "Statut : Validé et certifié."
@@ -4767,7 +4776,7 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             "Prélèvement personnel de l'exploitant (Popote / Dépense personnelle) enregistré avec succès.\n\n"
             "RÉSUMÉ DE L'ENREGISTREMENT :\n"
             f"• Nature : {lib_final}\n"
-            f"• Montant décaissé : {mnt_loc:,.0f} FCFA ({src_display})\n"
+            f"• Montant décaissé : {_fmt_fcfa(mnt_loc)} FCFA ({src_display})\n"
             "• Compte SYSCOHADA : 104 (Compte de l'exploitant)\n"
             "• Règle SYSCOHADA : Ce montant est débité de votre trésorerie mais reste rigoureusement exclu de vos charges d'exploitation pour préserver la rentabilité officielle de votre entreprise.\n\n"
             "Statut : Validé et certifié."
@@ -4776,9 +4785,9 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
     if cpt_loc == "585":
         if lang_user == "wo":
             return (
-                f"Transfert de compte à compte bu {mnt_loc:,.0f} FCFA bind nañu ko.\n\n"
+                f"Transfert de compte à compte bu {_fmt_fcfa(mnt_loc)} FCFA bind nañu ko.\n\n"
                 "RÉSUMÉ SYSCOHADA (Compte 585) :\n"
-                f"• Montant : {mnt_loc:,.0f} FCFA ({src_display})\n"
+                f"• Montant : {_fmt_fcfa(mnt_loc)} FCFA ({src_display})\n"
                 "• Compte : 585 (Virements internes de trésorerie)\n"
                 "• Règle : Opération strictement neutre (du jaay te du dépense entreprise). Sa solde équilibré na.\n\n"
                 "Statut : Validé et conforme."
@@ -4787,7 +4796,7 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             "Virement interne de trésorerie enregistré avec succès.\n\n"
             "RÉSUMÉ DE L'ENREGISTREMENT :\n"
             f"• Nature : {lib_final}\n"
-            f"• Montant transféré : {mnt_loc:,.0f} FCFA ({src_display})\n"
+            f"• Montant transféré : {_fmt_fcfa(mnt_loc)} FCFA ({src_display})\n"
             "• Compte SYSCOHADA : 585 (Virements internes)\n"
             "• Règle de cohérence : Opération strictement neutre (ni vente ni charge d'exploitation). Vos soldes de trésorerie sont équilibrés.\n\n"
             "Statut : Validé et conforme."
@@ -4797,9 +4806,9 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
         ajuster_stock_dynamique(ent_id, sender_phone, delta_fcfa=-mnt_loc)
         if lang_user == "wo":
             return (
-                f"Perte de stock / marchandise bu yakhou bu {mnt_loc:,.0f} FCFA régulariser nañu ko.\n\n"
+                f"Perte de stock / marchandise bu yakhou bu {_fmt_fcfa(mnt_loc)} FCFA régulariser nañu ko.\n\n"
                 "RÉSUMÉ SYSCOHADA (Compte 654) :\n"
-                f"• Montant : {mnt_loc:,.0f} FCFA\n"
+                f"• Montant : {_fmt_fcfa(mnt_loc)} FCFA\n"
                 "• Compte : 654 (Pertes sur stocks et avaries)\n"
                 "• Bilan : Wàññi nañu ko ci valeur sa stock ngir teere bi wane li nga am dëgg.\n\n"
                 "Statut : Régularisation d'actif validée."
@@ -4808,7 +4817,7 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             "Perte sur stock ou marchandise avariée enregistrée avec succès.\n\n"
             "RÉSUMÉ DE L'ENREGISTREMENT :\n"
             f"• Nature : {lib_final}\n"
-            f"• Montant de la perte : {mnt_loc:,.0f} FCFA\n"
+            f"• Montant de la perte : {_fmt_fcfa(mnt_loc)} FCFA\n"
             "• Compte SYSCOHADA : 654 (Pertes sur stocks et avaries)\n"
             "• Impact Bilan : La valeur de votre stock a été déduite de ce montant pour maintenir un actif circulant rigoureusement sincère.\n\n"
             "Statut : Régularisation d'actif validée."
@@ -4821,17 +4830,17 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
         if nouveau_s == 0:
             alerte_stock_txt = "\n\n⚠️ ALERTE RUPTURE DE STOCK : Votre stock de marchandises est désormais totalement épuisé (0 FCFA). Pensez à réapprovisionner auprès de vos fournisseurs."
         elif nouveau_s < 50000:
-            alerte_stock_txt = f"\n\n💡 Stock restant estimé : {nouveau_s:,.0f} FCFA (Alerte seuil de sécurité réassort)."
+            alerte_stock_txt = f"\n\n💡 Stock restant estimé : {_fmt_fcfa(nouveau_s)} FCFA (Alerte seuil de sécurité réassort)."
 
     if cpt_loc == "601":
         ajuster_stock_dynamique(ent_id, sender_phone, delta_fcfa=mnt_loc)
 
     if lang_user == "wo":
         return (
-            f"Jërejëf ! Sa {lib_final} bu {mnt_loc:,.0f} FCFA ci {src_display} dug na bu baax te bind nañu ko.\n\n"
+            f"Jërejëf ! Sa {lib_final} bu {_fmt_fcfa(mnt_loc)} FCFA ci {src_display} dug na bu baax te bind nañu ko.\n\n"
             "RÉSUMÉ CI SA TEERE :\n"
             f"• Nature : {lib_final}\n"
-            f"• Montant : {mnt_loc:,.0f} FCFA\n"
+            f"• Montant : {_fmt_fcfa(mnt_loc)} FCFA\n"
             f"• Mode de paiement : {src_display}\n"
             f"• Compte SYSCOHADA : {cpt_loc}\n\n"
             f"Statut : Validé et certifié dans votre journal financier.{alerte_stock_txt}"
@@ -4841,7 +4850,7 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             "Accounting entry recorded successfully.\n\n"
             "TRANSACTION SUMMARY:\n"
             f"• Nature: {lib_final}\n"
-            f"• Amount: {mnt_loc:,.0f} CFA francs\n"
+            f"• Amount: {_fmt_fcfa(mnt_loc)} CFA francs\n"
             f"• Payment method: {src_display}\n"
             f"• SYSCOHADA Account: {cpt_loc}\n\n"
             f"Status: Validated and posted to your ledger.{alerte_stock_txt}"
@@ -4851,7 +4860,7 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             "Ecriture comptable enregistree avec succes.\n\n"
             "RESUME DE L'ENREGISTREMENT :\n"
             f"• Nature : {lib_final}\n"
-            f"• Montant : {mnt_loc:,.0f} FCFA\n"
+            f"• Montant : {_fmt_fcfa(mnt_loc)} FCFA\n"
             f"• Mode de paiement : {src_display}\n"
             f"• Compte SYSCOHADA : {cpt_loc}\n\n"
             f"Statut : Validee et imputee a votre journal financier.{alerte_stock_txt}"
@@ -5423,18 +5432,18 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         return (
             "🌙 *RITUEL DE CLÔTURE DE CAISSE DU SOIR (20h00 / 00h00)*\n\n"
             f"📊 **SYNTHÈSE DE LA JOURNÉE :**\n"
-            f"• Total Ventes & Recettes : *{total_ventes:,} FCFA*\n"
-            f"• Total Dépenses & Popote : *{total_depenses:,} FCFA*\n"
-            f"• Solde net de la journée : *{solde_net:,} FCFA*\n\n"
+            f"• Total Ventes & Recettes : *{_fmt_fcfa(total_ventes)} FCFA*\n"
+            f"• Total Dépenses & Popote : *{_fmt_fcfa(total_depenses)} FCFA*\n"
+            f"• Solde net de la journée : *{_fmt_fcfa(solde_net)} FCFA*\n\n"
             "💼 **VENTILATION DES 5 POCHES SANS AUCUN MÉLANGE :**\n"
-            f"1. 🌊 Wave Business (Part certifiée Webhook) : *{wave_biz:,} FCFA*\n"
-            f"2. 🍊 Orange Business (Part certifiée Webhook) : *{om_biz:,} FCFA*\n"
+            f"1. 🌊 Wave Business (Part certifiée Webhook) : *{_fmt_fcfa(wave_biz)} FCFA*\n"
+            f"2. 🍊 Orange Business (Part certifiée Webhook) : *{_fmt_fcfa(om_biz)} FCFA*\n"
             "3. 📱 Wave Personnel (Recettes déclarées) : *0 FCFA*\n"
             "4. 📲 OM Personnel (Recettes déclarées) : *0 FCFA*\n"
-            f"5. 💵 Caisse Espèces Tiroir (Compte 571) : *{caisse_tiroir:,} FCFA*\n\n"
+            f"5. 💵 Caisse Espèces Tiroir (Compte 571) : *{_fmt_fcfa(caisse_tiroir)} FCFA*\n\n"
             f"🏛️ **CONFORMITÉ BANQUES & DGID :**\n"
-            f"• Part Certifiée Bancaire & Webhook : *{part_certifiee_bancaire:,} FCFA* (Preuve légale irréfutable)\n"
-            f"• Part Déclarative & Espèces : *{part_declarative:,} FCFA*\n\n"
+            f"• Part Certifiée Bancaire & Webhook : *{_fmt_fcfa(part_certifiee_bancaire)} FCFA* (Preuve légale irréfutable)\n"
+            f"• Part Déclarative & Espèces : *{_fmt_fcfa(part_declarative)} FCFA*\n\n"
             "👉 Pour ajuster vos espèces du tiroir ou vos dépenses de popote du soir, dictez simplement une note vocale : *« Caisse fermée, 35 000 en espèces, 5 000 popote »*."
         ).replace(",", " ")
 
@@ -5477,9 +5486,9 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             return (
                 f"👥 *Livre de Paie & Salaires du Personnel ({recap['mois']})*\n\n"
                 + "\n".join(lignes) +
-                f"\n\n💰 Total Masse Salariale : {recap['total_salaires']:,} FCFA\n"
-                f"💸 Total Avances Versées : {recap['total_avances']:,} FCFA\n"
-                f"⏳ Reste à Payer en fin de mois : *{recap['total_reste_a_verser']:,} FCFA*\n\n"
+                f"\n\n💰 Total Masse Salariale : {_fmt_fcfa(recap['total_salaires'])} FCFA\n"
+                f"💸 Total Avances Versées : {_fmt_fcfa(recap['total_avances'])} FCFA\n"
+                f"⏳ Reste à Payer en fin de mois : *{_fmt_fcfa(recap['total_reste_a_verser'])} FCFA*\n\n"
                 "👉 Pour noter une nouvelle avance, écrivez simplement :\n*« Avance 15000 salaire [Nom] »*."
             ).replace(",", " ")
         else:
@@ -5605,10 +5614,10 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             return (
                 f"👥 *Avance sur Salaire Enregistrée !*\n\n"
                 f"• Employé : *{res_sal['employe']}*\n"
-                f"• Avance versée : *{res_sal['avance']:,} FCFA*\n"
-                f"• Salaire de base : {res_sal['salaire_base']:,} FCFA\n"
-                f"• Total avances du mois : {res_sal['total_avances']:,} FCFA\n"
-                f"• ⏳ *Reste dû fin de mois : {res_sal['reste_du']:,} FCFA*\n\n"
+                f"• Avance versée : *{_fmt_fcfa(res_sal['avance'])} FCFA*\n"
+                f"• Salaire de base : {_fmt_fcfa(res_sal['salaire_base'])} FCFA\n"
+                f"• Total avances du mois : {_fmt_fcfa(res_sal['total_avances'])} FCFA\n"
+                f"• ⏳ *Reste dû fin de mois : {_fmt_fcfa(res_sal['reste_du'])} FCFA*\n\n"
                 f"Imputé au Compte SYSCOHADA 421 (Personnel - Avances) & 66 (Charges de personnel).".replace(",", " ")
             )
 
@@ -5623,11 +5632,11 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             res_mrg = calculer_marge_et_prix_conseille(p_ach, f_ann, pct_mrg)
             return (
                 f"📊 *Calcul de Marge & Prix de Vente Conseillé*\n\n"
-                f"• Prix d'Achat Grossiste : *{res_mrg['prix_achat_grossiste']:,} FCFA*\n"
-                f"• Frais annexes (transport/dockers) : *{res_mrg['frais_annexes']:,} FCFA*\n"
-                f"• Coût de Revient Réel : *{res_mrg['cout_revient_total']:,} FCFA*\n\n"
+                f"• Prix d'Achat Grossiste : *{_fmt_fcfa(res_mrg['prix_achat_grossiste'])} FCFA*\n"
+                f"• Frais annexes (transport/dockers) : *{_fmt_fcfa(res_mrg['frais_annexes'])} FCFA*\n"
+                f"• Coût de Revient Réel : *{_fmt_fcfa(res_mrg['cout_revient_total'])} FCFA*\n\n"
                 f"🎯 *Objectif Marge Nette : {res_mrg['marge_cible_pct']}%*\n"
-                f"👉 *PRIX DE VENTE AU DÉTAIL CONSEILLÉ : {res_mrg['prix_vente_conseille']:,} FCFA*\n"
+                f"👉 *PRIX DE VENTE AU DÉTAIL CONSEILLÉ : {_fmt_fcfa(res_mrg['prix_vente_conseille'])} FCFA*\n"
                 f"💰 Bénéfice net unitaire garanti : *+{res_mrg['gain_net_unitaire']:,} FCFA / unité*.".replace(",", " ")
             )
 
@@ -5647,9 +5656,9 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
 
             return (
                 f"🔎 *Contrôle du Tiroir-Caisse (Point Espèces)*\n\n"
-                f"• Espèces Réelles comptées : *{res_tir['especes_tiroir']:,} FCFA*\n"
-                f"• Solde Théorique attendu : *{res_tir['caisse_theorique']:,} FCFA*\n"
-                f"  (Ventes espèces {res_tir['ventes_jour_especes']:,} F - Dépenses {res_tir['depenses_jour_especes']:,} F)\n\n"
+                f"• Espèces Réelles comptées : *{_fmt_fcfa(res_tir['especes_tiroir'])} FCFA*\n"
+                f"• Solde Théorique attendu : *{_fmt_fcfa(res_tir['caisse_theorique'])} FCFA*\n"
+                f"  (Ventes espèces {_fmt_fcfa(res_tir['ventes_jour_especes'])} F - Dépenses {_fmt_fcfa(res_tir['depenses_jour_especes'])} F)\n\n"
                 f"{verdict}"
             ).replace(",", " ")
 
@@ -5666,12 +5675,12 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             if trouve:
                 return (
                     f"🟢 *TRANSFERT CONFIRMÉ AUTHENTIQUE !*\n\n"
-                    f"Le virement de *{montant_vrf:,} FCFA* a bien été reçu et scellé sur votre compte marchand par Webhook officiel.\n"
+                    f"Le virement de *{_fmt_fcfa(montant_vrf)} FCFA* a bien été reçu et scellé sur votre compte marchand par Webhook officiel.\n"
                     f"Vous pouvez remettre la marchandise au client en toute sérénité !".replace(",", " ")
                 )
             else:
                 return (
-                    f"🚨 *ALERTE FRAUDE : AUCUN TRANSFERT DE {montant_vrf:,} FCFA REÇU !*\n\n"
+                    f"🚨 *ALERTE FRAUDE : AUCUN TRANSFERT DE {_fmt_fcfa(montant_vrf)} FCFA REÇU !*\n\n"
                     f"Nous avons vérifié en temps réel les flux officiels de votre passerelle.\n"
                     f"Aucun paiement de ce montant n'a crédité votre compte marchand aujourd'hui.\n\n"
                     f"⚠️ *NE LIVREZ PAS LA MARCHANDISE !* Il s'agit très probablement d'une fausse capture d'écran ou d'un faux SMS.".replace(",", " ")
@@ -5890,7 +5899,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
 
                         return (
                             "✅ Preuve reçue et validée avec succès !\n\n"
-                            f"Votre opération de {tx_target.get('montant_fcfa', 0):,.0f} FCFA ({tx_target.get('libelle')}) "
+                            f"Votre opération de {_fmt_fcfa(tx_target.get('montant_fcfa', 0))} FCFA ({tx_target.get('libelle')}) "
                             f"est désormais officiellement certifiée et scellée dans votre tableau comptable Growth (Scellé SHA-256 : {sha256_hash[:10]}...).\n\n"
                             "Growth ne vous relancera plus pour cette écriture."
                         )
@@ -6057,14 +6066,14 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
 
                     invalidate_dashboard_cache()
 
-                part_w = f"\n• Part Wave (Compte 571) : +{op_mixte.get('part_wave'):,.0f} FCFA" if op_mixte.get('part_wave') else ""
-                part_o = f"\n• Part Orange Money : +{op_mixte.get('part_om'):,.0f} FCFA" if op_mixte.get('part_om') else ""
-                part_c = f"\n• Part Espèces (Compte 53) : +{op_mixte.get('part_cash'):,.0f} FCFA" if op_mixte.get('part_cash') else ""
+                part_w = f"\n• Part Wave (Compte 571) : +{_fmt_fcfa(op_mixte.get('part_wave'))} FCFA" if op_mixte.get('part_wave') else ""
+                part_o = f"\n• Part Orange Money : +{_fmt_fcfa(op_mixte.get('part_om'))} FCFA" if op_mixte.get('part_om') else ""
+                part_c = f"\n• Part Espèces (Compte 53) : +{_fmt_fcfa(op_mixte.get('part_cash'))} FCFA" if op_mixte.get('part_cash') else ""
 
                 return (
                     f"✅ {op_mixte.get('libelle')} ventilée et enregistrée avec succès !\n\n"
                     f"RÉPARTITION DU FLUX ({op_mixte.get('type_flux')}) :\n"
-                    f"• Montant Total : {op_mixte.get('total_fcfa'):,.0f} FCFA"
+                    f"• Montant Total : {_fmt_fcfa(op_mixte.get('total_fcfa'))} FCFA"
                     f"{part_w}{part_o}{part_c}\n"
                     f"• Scellé Probatoire : SHA-256 ({sha_txt[:10]}...)\n\n"
                     f"Statut : Écritures SYSCOHADA réparties et certifiées dans votre tableau financier."
@@ -6086,7 +6095,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     if doublon:
                         return (
                             f"⚠️ ALERTE SÉCURITÉ : DOUBLON {sms_op.get('operateur')} DÉTECTÉ !\n\n"
-                            f"La transaction avec la référence {ref_ext} ({sms_op.get('montant_fcfa'):,.0f} FCFA) "
+                            f"La transaction avec la référence {ref_ext} ({_fmt_fcfa(sms_op.get('montant_fcfa'))} FCFA) "
                             f"a DÉJÀ été enregistrée dans vos comptes le {doublon.get('date_operation', 'récemment')}.\n\n"
                             f"🛑 Aucun doublon n'a été ajouté à votre tableau de bord.\n"
                             f"💡 Conseil anti-arnaque : Vérifiez toujours votre solde directement dans l'application Wave "
@@ -6134,14 +6143,14 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
 
                     invalidate_dashboard_cache()
 
-                solde_txt = f"\n• Nouveau solde opérateur : {sms_op.get('solde_nouveau_fcfa'):,.0f} FCFA" if sms_op.get('solde_nouveau_fcfa') else ""
-                frais_txt = f"\n• Frais enregistrés (Compte 631) : {sms_op.get('frais_fcfa'):,.0f} FCFA" if sms_op.get('frais_fcfa') else ""
+                solde_txt = f"\n• Nouveau solde opérateur : {_fmt_fcfa(sms_op.get('solde_nouveau_fcfa'))} FCFA" if sms_op.get('solde_nouveau_fcfa') else ""
+                frais_txt = f"\n• Frais enregistrés (Compte 631) : {_fmt_fcfa(sms_op.get('frais_fcfa'))} FCFA" if sms_op.get('frais_fcfa') else ""
 
                 return (
                     f"Notification {sms_op.get('operateur')} interceptée et certifiée avec succès.\n\n"
                     f"RÉSUMÉ DE L'ENREGISTREMENT :\n"
                     f"• Nature : {sms_op.get('type_flux')}\n"
-                    f"• Montant : {sms_op.get('montant_fcfa'):,.0f} FCFA\n"
+                    f"• Montant : {_fmt_fcfa(sms_op.get('montant_fcfa'))} FCFA\n"
                     f"• Source : {sms_op.get('operateur')}\n"
                     f"• Compte SYSCOHADA : {sms_op.get('compte_syscohada')} ({sms_op.get('libelle')})\n"
                     f"• Bénéficiaire / Émetteur : {sms_op.get('tiers_nom')}\n"
@@ -7018,13 +7027,13 @@ async def regrouper_incomprehensions_releve(transactions: list) -> tuple[list, l
         if len(group_m) == 1:
             dt_str = f"Le *{dates_m[0]}*, " if dates_m else ""
             q_m = (
-                f"{dt_str}tu as payé *{total_m:,.0f} F* pour *{label_ens}*.\n\n"
+                f"{dt_str}tu as payé *{_fmt_fcfa(total_m)} F* pour *{label_ens}*.\n\n"
                 "C'était pour la boutique ou pour toi personnellement ?"
             )
         else:
             last_d = f", dernier le *{dates_m[-1]}*" if dates_m else ""
             q_m = (
-                f"Tu as *{len(group_m)} paiements* pour *{label_ens}* (total *{total_m:,.0f} F*{last_d}).\n\n"
+                f"Tu as *{len(group_m)} paiements* pour *{label_ens}* (total *{_fmt_fcfa(total_m)} F*{last_d}).\n\n"
                 "C'était pour la boutique ou pour toi personnellement ?"
             )
 
@@ -7066,13 +7075,13 @@ async def regrouper_incomprehensions_releve(transactions: list) -> tuple[list, l
             if flux_tx == 'ENTREE':
                 q_txt = (
                     f"Tu as reçu *{len(items)} fois* de l'argent de *{nom_aff}* "
-                    f"(total *{total:,.0f} F*{date_info}).\n\n"
+                    f"(total *{_fmt_fcfa(total)} F*{date_info}).\n\n"
                     "C'était pour quoi ?"
                 )
             else:
                 q_txt = (
                     f"Tu as envoyé *{len(items)} fois* de l'argent à *{nom_aff}* "
-                    f"(total *{total:,.0f} F*{date_info}).\n\n"
+                    f"(total *{_fmt_fcfa(total)} F*{date_info}).\n\n"
                     "C'était pour quoi ?"
                 )
             questions_groupees.append({
@@ -7110,7 +7119,7 @@ async def regrouper_incomprehensions_releve(transactions: list) -> tuple[list, l
             'total_fcfa': total,
             'tx_ids': tx_ids,
             'question': (
-                f"Tu as fait *{len(retraits)} retraits d'espèces* pour un total de *{total:,.0f} F*{date_info}.\n\n"
+                f"Tu as fait *{len(retraits)} retraits d'espèces* pour un total de *{_fmt_fcfa(total)} F*{date_info}.\n\n"
                 "Cet argent est allé dans la caisse de ta boutique ou c'était pour tes dépenses personnelles ?"
             )
         })
@@ -7141,7 +7150,7 @@ async def regrouper_incomprehensions_releve(transactions: list) -> tuple[list, l
                 'total_fcfa': total,
                 'tx_ids': tx_ids,
                 'question': (
-                    f"Tu as payé *{len(items)} fois* exactement *{mnt:,.0f} F* (total *{total:,.0f} F*){date_info}.\n\n"
+                    f"Tu as payé *{len(items)} fois* exactement *{_fmt_fcfa(mnt)} F* (total *{_fmt_fcfa(total)} F*){date_info}.\n\n"
                     "C'est ton loyer, un salaire ou une autre charge habituelle ?"
                 )
             })
@@ -7161,18 +7170,18 @@ async def regrouper_incomprehensions_releve(transactions: list) -> tuple[list, l
 
         if flux_tx == 'ENTREE':
             if _est_tiers_reel(tiers_raw):
-                q_txt = f"{prefix_date}tu as reçu *{mnt:,.0f} F* de *{tiers_raw}*.\n\nC'était pour quoi ?"
+                q_txt = f"{prefix_date}tu as reçu *{_fmt_fcfa(mnt)} F* de *{tiers_raw}*.\n\nC'était pour quoi ?"
             elif _est_libelle_parlant(lib_raw):
-                q_txt = f"{prefix_date}tu as reçu *{mnt:,.0f} F* (*{lib_raw}*).\n\nC'était pour quoi ?"
+                q_txt = f"{prefix_date}tu as reçu *{_fmt_fcfa(mnt)} F* (*{lib_raw}*).\n\nC'était pour quoi ?"
             else:
-                q_txt = f"{prefix_date}tu as reçu *{mnt:,.0f} F* (aucun nom affiché sur le relevé).\n\nSi tu t'en rappelles, c'était pour quoi ? Sinon choisis « Je ne sais plus »."
+                q_txt = f"{prefix_date}tu as reçu *{_fmt_fcfa(mnt)} F* (aucun nom affiché sur le relevé).\n\nSi tu t'en rappelles, c'était pour quoi ? Sinon choisis « Je ne sais plus »."
         else:
             if _est_tiers_reel(tiers_raw):
-                q_txt = f"{prefix_date}tu as envoyé *{mnt:,.0f} F* à *{tiers_raw}*.\n\nC'était pour quoi ?"
+                q_txt = f"{prefix_date}tu as envoyé *{_fmt_fcfa(mnt)} F* à *{tiers_raw}*.\n\nC'était pour quoi ?"
             elif _est_libelle_parlant(lib_raw):
-                q_txt = f"{prefix_date}tu as eu une sortie de *{mnt:,.0f} F* (*{lib_raw}*).\n\nC'était pour quoi ?"
+                q_txt = f"{prefix_date}tu as eu une sortie de *{_fmt_fcfa(mnt)} F* (*{lib_raw}*).\n\nC'était pour quoi ?"
             else:
-                q_txt = f"{prefix_date}tu as eu une sortie de *{mnt:,.0f} F* (aucun nom affiché sur le relevé).\n\nSi tu t'en rappelles, c'était pour quoi ? Sinon choisis « Je ne sais plus »."
+                q_txt = f"{prefix_date}tu as eu une sortie de *{_fmt_fcfa(mnt)} F* (aucun nom affiché sur le relevé).\n\nSi tu t'en rappelles, c'était pour quoi ? Sinon choisis « Je ne sais plus »."
 
         questions_groupees.append({
             'type': 'TRANSACTION_ISOLEE',
@@ -8167,8 +8176,8 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                     # L'utilisateur a explicitement prévenu qu'il envoie d'autres documents !
                     msg_attente_autre = (
                         f"📋 *{titre_capture}*\n\n"
-                        f"• *Solde de trésorerie récupéré :* {solde:,.0f} FCFA\n"
-                        + (f"• *Trésorerie globale consolidée :* {solde_total:,.0f} FCFA\n" if ancien_solde > 0 else "")
+                        f"• *Solde de trésorerie récupéré :* {_fmt_fcfa(solde)} FCFA\n"
+                        + (f"• *Trésorerie globale consolidée :* {_fmt_fcfa(solde_total)} FCFA\n" if ancien_solde > 0 else "")
                         + (f"• *Opérations détectées :* {total_ops} transaction(s)\n\n" if total_ops > 0 else "\n")
                         + "*C'est parfaitement noté :* vous m'avez précisé que vous alliez envoyer les autres.\n"
                         "*J'attends votre prochain document (relevé Wave/Orange pro ou d'autres captures de vos comptes personnels Wave / Orange Money)* pour tout consolider !"
@@ -8182,8 +8191,8 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 ]
                 msg_demande_suite = (
                     f"📋 *{titre_capture}*\n\n"
-                    f"• *Solde de trésorerie récupéré :* {solde:,.0f} FCFA\n"
-                    + (f"• *Trésorerie globale consolidée :* {solde_total:,.0f} FCFA\n" if ancien_solde > 0 else "")
+                    f"• *Solde de trésorerie récupéré :* {_fmt_fcfa(solde)} FCFA\n"
+                    + (f"• *Trésorerie globale consolidée :* {_fmt_fcfa(solde_total)} FCFA\n" if ancien_solde > 0 else "")
                     + (f"• *Opérations détectées :* {total_ops} transaction(s)\n\n" if total_ops > 0 else "\n")
                     + "*Est-ce tout ce que vous avez à fournir, ou avez-vous un autre relevé (Wave/Orange Money pro) ou d'autres captures de vos comptes personnels (Wave / Orange Money) à ajouter ?*"
                 )
@@ -8220,7 +8229,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 ]
                 msg_bilan = (
                     "📋 *Trésorerie consolidée avec succès !*\n\n"
-                    f"• 💰 **Solde total retenu :** {int(onboarding.get('tresorerie_initiale') or 0):,.0f} FCFA\n"
+                    f"• 💰 **Solde total retenu :** {_fmt_fcfa(int(onboarding.get('tresorerie_initiale') or 0))} FCFA\n"
                     f"• ❓ **Points à préciser ensemble :** {len(questions_en_attente)} question(s) groupée(s)\n\n"
                     "👉 *Êtes-vous prêt(e) à répondre rapidement à ces questions pour finaliser votre journal ?*"
                 )
@@ -8234,7 +8243,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 ]
                 msg_ok = (
                     "✅ *Trésorerie de départ validée !*\n\n"
-                    f"💰 Votre solde initial a été scellé à **{int(onboarding.get('tresorerie_initiale') or 0):,.0f} FCFA** sur votre Compte 521.\n\n"
+                    f"💰 Votre solde initial a été scellé à **{_fmt_fcfa(int(onboarding.get('tresorerie_initiale') or 0))} FCFA** sur votre Compte 521.\n\n"
                     "👉 *Quel type de téléphone utilisez-vous pour votre activité ?*"
                 )
                 asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_ok, buttons_phone))
@@ -8301,8 +8310,8 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 {"id": "btn_releve_fini", "title": "C'est tout, on valide ✅"}
             ]
             msg_solde_saisi = (
-                f"💰 **Montant de {solde:,.0f} FCFA bien pris en compte !**\n\n"
-                + (f"📊 **Trésorerie totale consolidée : {solde_total:,.0f} FCFA**\n\n" if ancien_solde > 0 else "")
+                f"💰 **Montant de {_fmt_fcfa(solde)} FCFA bien pris en compte !**\n\n"
+                + (f"📊 **Trésorerie totale consolidée : {_fmt_fcfa(solde_total)} FCFA**\n\n" if ancien_solde > 0 else "")
                 + "👉 *Est-ce tout ce que vous avez à fournir, ou avez-vous un autre montant, un autre relevé ou d'autres captures de vos comptes personnels (Wave / Orange Money) à ajouter ?*"
             )
             asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_solde_saisi, buttons_autre_ou_fin))
@@ -8339,7 +8348,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             ]
             msg_done = (
                 "*Reconstitution de votre passé financier terminée !*\n\n"
-                f"Votre trésorerie de départ est calée à *{solde:,.0f} FCFA*.\n\n"
+                f"Votre trésorerie de départ est calée à *{_fmt_fcfa(solde)} FCFA*.\n\n"
                 "*Quel type de téléphone utilisez-vous pour votre activité ?*"
             )
             asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_done, buttons_phone))
@@ -8357,7 +8366,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             msg_fin_skip = (
                 "*Reconstitution de votre passé financier terminée !*\n\n"
                 f"*{pct}%* de vos opérations passées ont été classées dans votre Journal officiel SYSCOHADA.\n"
-                f"Votre trésorerie de départ est calée à *{solde:,.0f} FCFA*.\n\n"
+                f"Votre trésorerie de départ est calée à *{_fmt_fcfa(solde)} FCFA*.\n\n"
                 "*Quel type de téléphone utilisez-vous pour votre activité ?*"
             )
             asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_fin_skip, buttons_phone))
@@ -8507,7 +8516,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             f"{reponse_bienveillante}\n\n"
             "*Reconstitution de votre passé financier terminée avec succès !*\n\n"
             f"*{pct}%* de vos opérations passées ont été classées et scellées dans votre Journal officiel SYSCOHADA.\n"
-            f"Votre trésorerie de départ est calée à *{solde:,.0f} FCFA*.\n\n"
+            f"Votre trésorerie de départ est calée à *{_fmt_fcfa(solde)} FCFA*.\n\n"
             "*Quel type de téléphone utilisez-vous pour votre activité ?*"
         )
         asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_fin_succes, buttons_phone))
@@ -8914,7 +8923,7 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
         act_t = f"• Activité principale : {act_n}\n" if act_n else ""
         rc_t = f"• Registre du Commerce (RCCM) : {rc_n}\n" if rc_n else ""
         ninea_t = f"• Numéro NINEA officiel : {ninea_n}\n" if ninea_n else ""
-        cap_t = f"• Capital social certifié : {cap_n:,.0f} FCFA\n" if cap_n else ""
+        cap_t = f"• Capital social certifié : {_fmt_fcfa(cap_n)} FCFA\n" if cap_n else ""
 
         return (
             "Attestation papier NINEA reçue et certifiée avec succès.\n\n"
@@ -8961,10 +8970,10 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
             nb_tx += 1
             if typ == "ENTREE":
                 total_in += mnt
-                lignes_rapport.append(f"• +{mnt:,.0f} FCFA : {lib} (Réf: {ref})")
+                lignes_rapport.append(f"• +{_fmt_fcfa(mnt)} FCFA : {lib} (Réf: {ref})")
             else:
                 total_out += mnt
-                lignes_rapport.append(f"• -{mnt:,.0f} FCFA : {lib} (Réf: {ref})")
+                lignes_rapport.append(f"• -{_fmt_fcfa(mnt)} FCFA : {lib} (Réf: {ref})")
 
         invalidate_dashboard_cache(entreprise_id=entreprise_id)
         solde_vis = extracted_data.get("solde_affiche_fcfa")
@@ -8974,8 +8983,8 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
         return (
             f"📄 Relevé Wave / Portail Marchand reconnu et certifié avec succès !\n\n"
             f"• *{nb_tx} transactions détectées et intégrées* à votre comptabilité SYSCOHADA\n"
-            f"• Total des encaissements (Ventes) : *+{total_in:,.0f} FCFA*\n"
-            f"• Total des transferts/dépenses : *-{total_out:,.0f} FCFA*{solde_info}\n"
+            f"• Total des encaissements (Ventes) : *+{_fmt_fcfa(total_in)} FCFA*\n"
+            f"• Total des transferts/dépenses : *-{_fmt_fcfa(total_out)} FCFA*{solde_info}\n"
             f"• Empreinte probatoire : Scellé SHA-256 ({sha256_hash[:10]}...)\n\n"
             f"Détail des opérations enregistrées :\n{lignes_txt}\n\n"
             "Toutes ces écritures sont désormais scellées dans votre tableau de bord officiel Growth !"
@@ -8989,9 +8998,9 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
         mois_courant = datetime.now().strftime("%Y-%m")
         if mat_val > 0:
             synchroniser_bilan_structurel_depart(sender_phone, "MATERIEL", mat_val, mat_desc)
-            update_onboarding_state(sender_phone, "bilan_materiel", f"{mat_desc} ({mat_val:,} FCFA)")
+            update_onboarding_state(sender_phone, "bilan_materiel", f"{mat_desc} ({_fmt_fcfa(mat_val)} FCFA)")
             update_onboarding_state(sender_phone, "immobilisations_fcfa", mat_val)
-            val_txt = f"\n• Valeur estimée inscrite à l'actif : *{mat_val:,.0f} FCFA* (Compte 241/244)"
+            val_txt = f"\n• Valeur estimée inscrite à l'actif : *{_fmt_fcfa(mat_val)} FCFA* (Compte 241/244)"
         else:
             val_txt = "\n\n💡 Pour l'inscrire avec exactitude à l'actif de votre bilan, dites-moi simplement sa valeur estimée en FCFA (ex: « 400 000 FCFA »)."
 
@@ -9010,7 +9019,7 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
         if stk_val > 0:
             synchroniser_bilan_structurel_depart(sender_phone, "STOCK", stk_val, stk_desc)
             update_onboarding_state(sender_phone, "valeur_stock_fcfa", stk_val)
-            val_txt = f"\n• Valeur inscrite aux stocks : *{stk_val:,.0f} FCFA* (Compte 311/321)"
+            val_txt = f"\n• Valeur inscrite aux stocks : *{_fmt_fcfa(stk_val)} FCFA* (Compte 311/321)"
         else:
             val_txt = "\n\n💡 Pour sceller la valeur de ce stock au bilan, dites-moi à combien vous estimez ces marchandises (ex: « 300 000 FCFA »)."
 
@@ -9070,7 +9079,7 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
             "Justificatif verifie et archive avec succes.\n\n"
             f"RESUME DE L'ENREGISTREMENT :\n"
             f"• Nature : {libelle}\n"
-            f"• Montant : {montant:,.0f} FCFA\n"
+            f"• Montant : {_fmt_fcfa(montant)} FCFA\n"
             f"• Compte SYSCOHADA : {extracted_data.get('compte_syscohada', '601')}\n"
             f"• Preuve probatoire : Certifiee conforme (SHA-256 : {short_hash}...)\n\n"
             "Statut : L'operation est validee et imputee a votre journal comptable."
@@ -9136,7 +9145,7 @@ async def process_text_with_ai(sender_phone: str, user_text: str) -> str:
                 
                 msg_confirmation = (
                     f"Écriture validée et certifiée.\n\n"
-                    f"L'opération de {montant:,.0f} FCFA (Réf: {ref}) est désormais imputée au Compte SYSCOHADA {nouveau_compte} ({libelle_compte}).\n\n"
+                    f"L'opération de {_fmt_fcfa(montant)} FCFA (Réf: {ref}) est désormais imputée au Compte SYSCOHADA {nouveau_compte} ({libelle_compte}).\n\n"
                     f"Statut : Vérifiée."
                 )
                 if tiers_nom and len(tiers_nom) > 2:
@@ -9599,14 +9608,14 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                 tot_d = sum(int(d.get("montant_restant_fcfa") or 0) for d in dettes)
                 tot_c = sum(int(d.get("montant_restant_fcfa") or 0) for d in creances)
 
-                d_lines = "\n".join([f"  - {d.get('tiers_nom')} : {int(d.get('montant_restant_fcfa')):,.0f} FCFA" for d in dettes]) or "  - Aucune dette fournisseur en cours."
-                c_lines = "\n".join([f"  - {c.get('tiers_nom')} : {int(c.get('montant_restant_fcfa')):,.0f} FCFA" for c in creances]) or "  - Aucune creance client en attente."
+                d_lines = "\n".join([f"  - {d.get('tiers_nom')} : {_fmt_fcfa(int(d.get('montant_restant_fcfa')))} FCFA" for d in dettes]) or "  - Aucune dette fournisseur en cours."
+                c_lines = "\n".join([f"  - {c.get('tiers_nom')} : {_fmt_fcfa(int(c.get('montant_restant_fcfa')))} FCFA" for c in creances]) or "  - Aucune creance client en attente."
 
                 return (
                     "Etat de vos engagements financiers et creances :\n\n"
-                    f"1. Dettes Fournisseurs (Total : {tot_d:,.0f} FCFA) :\n"
+                    f"1. Dettes Fournisseurs (Total : {_fmt_fcfa(tot_d)} FCFA) :\n"
                     f"{d_lines}\n\n"
-                    f"2. Creances Clients a recouvrer (Total : {tot_c:,.0f} FCFA) :\n"
+                    f"2. Creances Clients a recouvrer (Total : {_fmt_fcfa(tot_c)} FCFA) :\n"
                     f"{c_lines}\n\n"
                     "Un rappel automatique est programme tous les 3 jours jusqu'au solde complet."
                 )
@@ -9657,6 +9666,8 @@ async def send_whatsapp_message(to_phone: str, text: str, with_buttons: bool = T
     Par défaut, attache SYSTÉMATIQUEMENT les boutons interactifs [👍 Utile] et [👎 À corriger]
     pour permettre l'évaluation continue par le commerçant et l'Active Learning du créateur.
     """
+    if text:
+        text = re.sub(r"\b(\d{1,3}(?:,\d{3})+)(?=\s*(?:FCFA|F\s*CFA|CFA|F\b|francs?\b))", lambda m: m.group(1).replace(",", "."), text, flags=re.IGNORECASE)
     load_dotenv(override=True)
     token = os.getenv("WHATSAPP_TOKEN")
     phone_id = os.getenv("PHONE_NUMBER_ID", DEFAULT_PHONE_NUMBER_ID) or DEFAULT_PHONE_NUMBER_ID
@@ -9876,6 +9887,8 @@ async def send_whatsapp_reaction(to_phone: str, message_id: str, emoji: str):
 
 async def send_whatsapp_interactive_buttons(to_phone: str, text: str, buttons: list):
     """Envoi d'un message avec boutons interactifs cliquables de feedback (👍 Utile / 👎 À corriger)."""
+    if text:
+        text = re.sub(r"\b(\d{1,3}(?:,\d{3})+)(?=\s*(?:FCFA|F\s*CFA|CFA|F\b|francs?\b))", lambda m: m.group(1).replace(",", "."), text, flags=re.IGNORECASE)
     load_dotenv(override=True)
     token = os.getenv("WHATSAPP_TOKEN")
     phone_id = os.getenv("PHONE_NUMBER_ID", DEFAULT_PHONE_NUMBER_ID) or DEFAULT_PHONE_NUMBER_ID
@@ -10219,14 +10232,14 @@ async def check_and_send_dettes_reminders():
             if dette_type == "DETTE_FOURNISSEUR":
                 msg = (
                     f"Rappel pour votre dette fournisseur :\n"
-                    f"Vous devez encore {restant:,.0f} FCFA à {tiers}"
+                    f"Vous devez encore {_fmt_fcfa(restant)} FCFA à {tiers}"
                     + (f" (prévu pour le : {echeance})" if echeance else "") + ".\n\n"
                     f"Avez-vous fait un paiement total ou une avance aujourd'hui ?"
                 )
             else:
                 msg = (
                     f"Rappel pour l'argent qu'on vous doit :\n"
-                    f"Votre client {tiers} vous doit encore {restant:,.0f} FCFA"
+                    f"Votre client {tiers} vous doit encore {_fmt_fcfa(restant)} FCFA"
                     + (f" (prévu pour le : {echeance})" if echeance else "") + ".\n\n"
                     f"Ce client vous a-t-il versé un paiement ou un acompte ?"
                 )
@@ -10259,10 +10272,10 @@ async def weekly_closure_check():
                 f"Bonjour {nom}.\n\n"
                 f"C'est le moment de faire le point de la semaine sur vos impayés :\n\n"
                 f"1. L'argent que vos clients vous doivent :\n"
-                f"• Montant total restant : {creances:,.0f} FCFA\n"
+                f"• Montant total restant : {_fmt_fcfa(creances)} FCFA\n"
                 f"Est-ce que certains clients vous ont remboursé tout ou une partie ce week-end ?\n\n"
                 f"2. L'argent que vous devez à vos fournisseurs :\n"
-                f"• Montant total restant : {dettes:,.0f} FCFA\n"
+                f"• Montant total restant : {_fmt_fcfa(dettes)} FCFA\n"
                 f"Avez-vous payé une facture ou versé une avance cette semaine ?\n\n"
                 f"Envoyez vos mises à jour pour que vos comptes restent toujours exacts."
             )
@@ -10340,7 +10353,7 @@ async def relance_preuves_manquantes_3h():
             
             msg = (
                 f"⚠️ Rappel Growth (Règle des 3h) : Vous avez {nb} opération(s) en attente de justificatif dans votre tableau Growth.\n\n"
-                f"Notamment votre opération : « {libelle} » de {montant:,.0f} FCFA.\n\n"
+                f"Notamment votre opération : « {libelle} » de {_fmt_fcfa(montant)} FCFA.\n\n"
                 "Rappel : Tant que la photo de la preuve (reçu, facture ou reçu d'espèces) n'est pas fournie, cette écriture ne peut pas être validée dans votre bilan officiel.\n\n"
                 "📸 Veuillez m'envoyer la photo de la preuve dès maintenant pour que Growth puisse la sceller et cesser ces relances."
             )
@@ -10434,7 +10447,7 @@ async def notifier_nouveaux_flux_wave_om():
                         f"Un nouveau flux {op_name} a été enregistré dans votre tableau de bord officiel Growth !\n\n"
                         f"• Opérateur : {op_name}\n"
                         f"• Nature : {flux_desc} — {t.get('libelle')}\n"
-                        f"• Montant : {montant:,.0f} FCFA\n"
+                        f"• Montant : {_fmt_fcfa(montant)} FCFA\n"
                         f"• Compte SYSCOHADA : {compte}\n"
                         f"• Référence : {ref}\n\n"
                         "Statut : Écriture certifiée dans votre comptabilité officielle Growth.\n"
@@ -10442,7 +10455,7 @@ async def notifier_nouveaux_flux_wave_om():
                     )
 
                     await deliver_whatsapp_response(clean_p, msg)
-                    print(f"[POINT FLUX {op_name} 1 MIN] Notification envoyée à {clean_p} pour {montant:,.0f} FCFA")
+                    print(f"[POINT FLUX {op_name} 1 MIN] Notification envoyée à {clean_p} pour {_fmt_fcfa(montant)} FCFA")
                     notified_ids.add(t_id)
 
         if _is_first_flux_scan:

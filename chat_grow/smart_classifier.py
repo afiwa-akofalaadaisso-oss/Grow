@@ -208,15 +208,15 @@ def generer_message_rituel_soir(nom_entreprise: str, txs_du_jour: list, treso_st
         f"Bonsoir {nom_entreprise} !\n\n"
         f"Il est minuit (00h00) : voici votre grand bilan financier consolidé de clôture de la journée.\n\n"
         f"Point Trésorerie en direct :\n"
-        f"• Compte Wave : {wave:,.0f} FCFA\n"
-        f"• Compte Orange Money : {om:,.0f} FCFA\n"
-        f"• Caisse Espèces : {especes:,.0f} FCFA\n"
-        f"• Total Trésorerie disponible : {total_dispo:,.0f} FCFA\n\n"
+        f"• Compte Wave : {_fmt_fcfa(wave)} FCFA\n"
+        f"• Compte Orange Money : {_fmt_fcfa(om)} FCFA\n"
+        f"• Caisse Espèces : {_fmt_fcfa(especes)} FCFA\n"
+        f"• Total Trésorerie disponible : {_fmt_fcfa(total_dispo)} FCFA\n\n"
         f"Bilan de votre journée terminée :\n"
         f"• Opérations comptabilisées : {total_tx}\n"
-        f"• Chiffre d'affaires encaissé : {total_in:,.0f} FCFA\n"
-        f"• Dépenses certifiées : {total_out:,.0f} FCFA\n"
-        f"• Bénéfice net estimé : {(total_in - total_out):,.0f} FCFA\n\n"
+        f"• Chiffre d'affaires encaissé : {_fmt_fcfa(total_in)} FCFA\n"
+        f"• Dépenses certifiées : {_fmt_fcfa(total_out)} FCFA\n"
+        f"• Bénéfice net estimé : {_fmt_fcfa((total_in - total_out))} FCFA\n\n"
     )
 
     if not en_attente:
@@ -232,7 +232,7 @@ def generer_message_rituel_soir(nom_entreprise: str, txs_du_jour: list, treso_st
         for i, tx in enumerate(en_attente[:5], 1):
             m = int(tx.get("montant_fcfa") or 0)
             lib = tx.get("libelle") or "Décaissement"
-            msg += f"{i}. {m:,.0f} FCFA ({lib})\n"
+            msg += f"{i}. {_fmt_fcfa(m)} FCFA ({lib})\n"
 
         msg += (
             "\nPour tout valider d'un coup, vous pourrez simplement envoyer une note vocale ou un court message "
@@ -370,12 +370,12 @@ def generer_message_matin_6h(nom_entreprise: str, txs_nuit: list, treso_stats: t
             src = t.get("source_paiement", "WAVE")
             lib = t.get("libelle", "Paiement reçu")
             flux_signe = "+" if t.get("type_flux") == "ENTREE" else "-"
-            lignes_nuit.append(f"  • {flux_signe}{m:,.0f} FCFA via {src} ({lib})")
+            lignes_nuit.append(f"  • {flux_signe}{_fmt_fcfa(m)} FCFA via {src} ({lib})")
         resume_nuit = "\n".join(lignes_nuit)
         bilan_nuit_txt = (
             f"Pendant votre nuit, Growth a intercepté et certifié {len(txs_nuit)} opération(s) :\n"
             f"{resume_nuit}\n"
-            f"Total encaissé cette nuit : +{total_nuit_in:,.0f} FCFA\n\n"
+            f"Total encaissé cette nuit : +{_fmt_fcfa(total_nuit_in)} FCFA\n\n"
         )
     else:
         bilan_nuit_txt = "Aucune transaction financière n'est intervenue pendant la nuit.\n\n"
@@ -385,10 +385,10 @@ def generer_message_matin_6h(nom_entreprise: str, txs_nuit: list, treso_stats: t
         f"Il est 06h00, une nouvelle journée d'activité commence.\n\n"
         f"{bilan_nuit_txt}"
         f"État exact de vos comptes au réveil :\n"
-        f"• Compte Wave : {wave:,.0f} FCFA\n"
-        f"• Compte Orange Money : {om:,.0f} FCFA\n"
-        f"• Caisse Espèces : {especes:,.0f} FCFA\n"
-        f"• Total Trésorerie de départ : {total_dispo:,.0f} FCFA\n\n"
+        f"• Compte Wave : {_fmt_fcfa(wave)} FCFA\n"
+        f"• Compte Orange Money : {_fmt_fcfa(om)} FCFA\n"
+        f"• Caisse Espèces : {_fmt_fcfa(especes)} FCFA\n"
+        f"• Total Trésorerie de départ : {_fmt_fcfa(total_dispo)} FCFA\n\n"
         f"🐑 *Rattrapage du Berger* :\n"
         f"Si vous vous êtes endormi hier soir avant le pointage final, pas d'inquiétude ! "
         f"Dictez-moi rapidement votre caisse de fermeture ou vos crédits d'hier en 1 note vocale avant votre première vente.\n\n"
