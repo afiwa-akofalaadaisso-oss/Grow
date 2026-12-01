@@ -3438,8 +3438,11 @@
             }
 
             if (ligneReleve && ligneBox && ligneText) {
-                ligneText.textContent = ligneReleve;
+                ligneText.innerHTML = renderReleveTableHtml(ligneReleve);
                 ligneBox.classList.remove('hidden');
+                if (origineBox && (origCode === 'RELEVE_PDF' || origCode === 'CAPTURE_RELEVE')) {
+                    origineBox.classList.add('hidden');
+                }
             }
 
             // 1. En-tête de référence
@@ -4393,6 +4396,61 @@
                     iframe.contentWindow.print();
                 }, 500);
             }
+        }
+    </script>
+
+
+    <script>
+        function renderReleveTableHtml(raw) {
+            const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+            const str = String(raw || '').trim();
+            if (!str) return '';
+            let cols = null;
+            if (str.startsWith('RELEVE_ROW|')) {
+                const p = str.split('|');
+                cols = {
+                    horodatage: p[1] || '',
+                    identifiant: p[2] || '—',
+                    type_tx: p[3] || '',
+                    montant: p[4] || '0',
+                    frais: p[5] || '0',
+                    solde: p[6] || '—',
+                    devise: p[7] || 'XOF'
+                };
+            } else if (str.startsWith('{') && str.includes('releve_table')) {
+                try { cols = JSON.parse(str); } catch (e) { cols = null; }
+            }
+            if (!cols) {
+                return `<div style="font-family:monospace;font-size:11.5px;color:#0f172a;word-break:break-word;">${esc(str)}</div>`;
+            }
+            return `
+                <div style="overflow-x:auto;background:#ffffff;">
+                    <table style="width:100%;border-collapse:collapse;font-family:Arial,Inter,sans-serif;font-size:11.5px;color:#111827;background:#ffffff;">
+                        <thead>
+                            <tr>
+                                <th style="border:1px solid #9ca3af;padding:7px 8px;text-align:left;font-weight:700;font-style:italic;background:#ffffff;white-space:nowrap;">Horodatage</th>
+                                <th style="border:1px solid #9ca3af;padding:7px 8px;text-align:left;font-weight:700;font-style:italic;background:#ffffff;white-space:nowrap;">Identifiant de transaction</th>
+                                <th style="border:1px solid #9ca3af;padding:7px 8px;text-align:left;font-weight:700;font-style:italic;background:#ffffff;white-space:nowrap;">Type de transaction</th>
+                                <th style="border:1px solid #9ca3af;padding:7px 8px;text-align:left;font-weight:700;font-style:italic;background:#ffffff;white-space:nowrap;">Montant</th>
+                                <th style="border:1px solid #9ca3af;padding:7px 8px;text-align:left;font-weight:700;font-style:italic;background:#ffffff;white-space:nowrap;">Frais</th>
+                                <th style="border:1px solid #9ca3af;padding:7px 8px;text-align:left;font-weight:700;font-style:italic;background:#ffffff;white-space:nowrap;">Solde</th>
+                                <th style="border:1px solid #9ca3af;padding:7px 8px;text-align:left;font-weight:700;font-style:italic;background:#ffffff;white-space:nowrap;">Devise</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td style="border:1px solid #9ca3af;padding:8px;vertical-align:top;white-space:nowrap;">${esc(cols.horodatage)}</td>
+                                <td style="border:1px solid #9ca3af;padding:8px;vertical-align:top;font-family:monospace;white-space:nowrap;">${esc(cols.identifiant)}</td>
+                                <td style="border:1px solid #9ca3af;padding:8px;vertical-align:top;white-space:nowrap;">${esc(cols.type_tx)}</td>
+                                <td style="border:1px solid #9ca3af;padding:8px;vertical-align:top;white-space:nowrap;">${esc(cols.montant)}</td>
+                                <td style="border:1px solid #9ca3af;padding:8px;vertical-align:top;white-space:nowrap;">${esc(cols.frais)}</td>
+                                <td style="border:1px solid #9ca3af;padding:8px;vertical-align:top;white-space:nowrap;">${esc(cols.solde)}</td>
+                                <td style="border:1px solid #9ca3af;padding:8px;vertical-align:top;white-space:nowrap;">${esc(cols.devise)}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            `;
         }
     </script>
 

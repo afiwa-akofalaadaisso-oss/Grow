@@ -4345,9 +4345,22 @@ async def api_comptable_pmes(request: Request):
             elif (preuve_type_c == "RELEVE_PDF" or ligne_rel_c or is_hist_releve_c):
                 orig_c = "RELEVE_PDF" if (is_pdf_c or not preuve_url_c or preuve_type_c == "RELEVE_PDF" or is_hist_releve_c) else "CAPTURE_RELEVE"
                 if not ligne_rel_c:
-                    op_nom_c = src_c.replace("_", " ").title()
-                    signe_c = "+" if flux == "ENTREE" else "-"
-                    ligne_rel_c = f"Ligne #{idx_t + 1:02d} — Relevé {op_nom_c} (Bilan de départ) | {d_fr} | {tx.get('libelle') or 'Opération'} | {signe_c}{_fmt_fcfa(mnt)} FCFA"
+                    from chat_grow.pdf_line_cropper import encoder_ligne_releve_json
+                    mnt_signed_c = str(int(round(mnt))) if flux == "ENTREE" else str(-int(round(mnt)))
+                    if "WAVE" in src_c:
+                        type_tx_c = "merchant_payment" if flux == "ENTREE" else ("merchant_sweep" if is_virement else "payout")
+                    else:
+                        type_tx_c = "credit" if flux == "ENTREE" else "debit"
+                    real_id_c = extraire_vraie_ref_operateur(tx.get("reference_externe") or "", tx.get("libelle") or "") or "—"
+                    ligne_rel_c = encoder_ligne_releve_json(
+                        horodatage=d_op,
+                        identifiant=real_id_c,
+                        type_tx=type_tx_c,
+                        montant=mnt_signed_c,
+                        frais="0",
+                        solde="—",
+                        devise="XOF",
+                    )
             elif preuve_url_c and is_pdf_c:
                 orig_c = "DOCUMENT_PDF"
             elif preuve_url_c:
@@ -5206,11 +5219,23 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
         elif (preuve_type == "RELEVE_PDF" or ligne_releve or is_hist_releve_d):
             origine_preuve = "RELEVE_PDF" if (is_pdf_url or not preuve_url or preuve_type == "RELEVE_PDF" or is_hist_releve_d) else "CAPTURE_RELEVE"
             if not ligne_releve:
-                op_nom_d = src_code.replace("_", " ").title()
-                signe_d = "+" if str(tx.get("type_flux") or "ENTREE").upper() == "ENTREE" else "-"
-                d_op_d = str(tx.get("date_operation") or "")[:10]
-                d_fr_d = f"{d_op_d[8:10]}/{d_op_d[5:7]}/{d_op_d[0:4]}" if len(d_op_d) == 10 else d_op_d
-                ligne_releve = f"Ligne #{idx + 1:02d} — Relevé {op_nom_d} (Bilan de départ) | {d_fr_d} | {tx.get('libelle') or 'Opération'} | {signe_d}{_fmt_fcfa(mnt)} FCFA"
+                from chat_grow.pdf_line_cropper import encoder_ligne_releve_json
+                flx_d = str(tx.get("type_flux") or "ENTREE").upper()
+                mnt_signed_d = str(int(round(mnt))) if flx_d == "ENTREE" else str(-int(round(mnt)))
+                if "WAVE" in src_code:
+                    type_tx_d = "merchant_payment" if flx_d == "ENTREE" else ("merchant_sweep" if str(tx.get("compte_syscohada") or "").startswith("585") else "payout")
+                else:
+                    type_tx_d = "credit" if flx_d == "ENTREE" else "debit"
+                real_id_d = extraire_vraie_ref_operateur(tx.get("reference_externe") or "", tx.get("libelle") or "") or "—"
+                ligne_releve = encoder_ligne_releve_json(
+                    horodatage=str(tx.get("date_operation") or "")[:10],
+                    identifiant=real_id_d,
+                    type_tx=type_tx_d,
+                    montant=mnt_signed_d,
+                    frais="0",
+                    solde="—",
+                    devise="XOF",
+                )
         elif preuve_url and is_pdf_url:
             origine_preuve = "DOCUMENT_PDF"
         elif preuve_url:
@@ -10393,6 +10418,16 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                     except Exception as e_loc4:
                         print(f"Info fallback local PDF bilan depart : {e_loc4}")
 
+                # 1.bis Extraire les lignes brutes exactes (7 colonnes) du PDF original pour découpe PNG haute définition
+                raw_pdf_rows_p4 = []
+                if is_pdf_p4 and media_bytes:
+                    try:
+                        from chat_grow.pdf_line_cropper import extraire_lignes_brutes_pdf
+                        raw_pdf_rows_p4 = extraire_lignes_brutes_pdf(media_bytes)
+                    except Exception as e_raw4:
+                        print(f"Info extraction colonnes brutes PDF : {e_raw4}")
+                used_raw_idx_p4 = set()
+
                 # 2. Enregistrer les écritures UNIQUEMENT pour un relevé de compte officiel (pas sur une capture d'écran mobile)
                 for idx_tx_p4, t_item in enumerate(txs, 1):
                     m_val = float(t_item.get("montant_fcfa") or 0.0)
@@ -10448,17 +10483,65 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                     if sp and url_doc_p4:
                         num_l = t_item.get("numero_ligne") or idx_tx_p4
                         raw_ls = str(t_item.get("ligne_source") or "").strip()
-                        if not raw_ls:
-                            signe_l = "+" if flx == "ENTREE" else "-"
-                            dt_l = t_item.get("date") or ""
-                            raw_ls = f"{dt_l} | {t_item.get('libelle') or lib} | {signe_l}{_fmt_fcfa(m_val)} FCFA"
-                        ligne_info = f"Ligne #{num_l} : {raw_ls}"[:220]
+                        from chat_grow.pdf_line_cropper import decouper_ligne_pdf_en_png, encoder_ligne_releve_json
+                        dt_l = str(t_item.get("date") or "")[:10]
+                        mnt_int_l = int(round(m_val))
+                        mnt_signed_l = str(mnt_int_l) if flx == "ENTREE" else str(-mnt_int_l)
+                        matched_raw = None
+                        for r_idx, rr in enumerate(raw_pdf_rows_p4):
+                            if r_idx in used_raw_idx_p4:
+                                continue
+                            rr_m = str(rr.get("montant") or "").replace(" ", "").replace(",", "")
+                            if (not dt_l or rr.get("date") == dt_l) and (rr_m == mnt_signed_l or rr_m.lstrip("-") == str(mnt_int_l)):
+                                matched_raw = rr
+                                used_raw_idx_p4.add(r_idx)
+                                break
+
+                        horo_l = (matched_raw or {}).get("horodatage") or dt_l
+                        id_tx_l = (matched_raw or {}).get("identifiant") or str(t_item.get("reference") or "") or "—"
+                        type_tx_l = (matched_raw or {}).get("type_tx") or ("merchant_payment" if flx == "ENTREE" else "merchant_sweep")
+                        frais_l = (matched_raw or {}).get("frais") or "0"
+                        solde_l = (matched_raw or {}).get("solde") or "—"
+                        dev_l = (matched_raw or {}).get("devise") or "XOF"
+
+                        ligne_info = encoder_ligne_releve_json(
+                            horodatage=horo_l,
+                            identifiant=id_tx_l,
+                            type_tx=type_tx_l,
+                            montant=(matched_raw or {}).get("montant") or mnt_signed_l,
+                            frais=frais_l,
+                            solde=solde_l,
+                            devise=dev_l,
+                        )
+
+                        # Découper l'image PNG réelle [En-tête + Ligne exacte] directement dans le PDF original !
+                        final_url_p4 = url_doc_p4
+                        if is_pdf_p4 and media_bytes:
+                            try:
+                                crop_png = decouper_ligne_pdf_en_png(
+                                    media_bytes,
+                                    identifiant=(id_tx_l if id_tx_l != "—" else ""),
+                                    date_iso=dt_l,
+                                    montant=mnt_int_l,
+                                    type_flux=flx,
+                                )
+                                if crop_png and ent_id:
+                                    crop_path = f"{ent_id}/releve_ligne_{db_id}.png"
+                                    sp.storage.from_("preuves").upload(
+                                        file=crop_png,
+                                        path=crop_path,
+                                        file_options={"content-type": "image/png", "upsert": "true"}
+                                    )
+                                    final_url_p4 = sp.storage.from_("preuves").get_public_url(crop_path)
+                            except Exception as e_crp:
+                                print(f"Info upload crop ligne PDF : {e_crp}")
+
                         tp_code = "RELEVE_PDF" if is_pdf_p4 else "CAPTURE_RELEVE"
                         try:
                             sp.table("preuves_numeriques").insert({
                                 "transaction_id": db_id,
                                 "type_preuve": f"{tp_code}||{ligne_info}",
-                                "url_fichier": url_doc_p4,
+                                "url_fichier": final_url_p4,
                                 "hash_sha256": sha_doc_p4
                             }).execute()
                         except Exception as e_pr4:
