@@ -15,7 +15,7 @@ import asyncio
 import re
 import urllib.request
 from typing import Optional, List, Dict, Any, Tuple
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import zoneinfo
 import httpx
 import anthropic
@@ -3406,16 +3406,17 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
         flux = str(tx.get("type_flux") or "ENTREE").upper()
         montant = float(tx.get("montant_fcfa") or 0.0)
         source = str(tx.get("source_paiement") or "Wave").title()
-        date_op = str(tx.get("date_operation") or datetime.now().strftime("%Y-%m-%d"))
-        
-        if "-" in date_op:
-            parts = date_op.split("-")
+        raw_date_op = str(tx.get("date_operation") or datetime.now(timezone.utc).strftime("%Y-%m-%d")).strip()
+        date_op_only = raw_date_op.split("T")[0].split(" ")[0]
+
+        if "-" in date_op_only:
+            parts = date_op_only.split("-")
             if len(parts) == 3:
                 date_fr = f"{parts[2]}/{parts[1]}/{parts[0]}"
             else:
-                date_fr = date_op
+                date_fr = date_op_only
         else:
-            date_fr = date_op
+            date_fr = date_op_only
 
         ref_seq = f"PC-2026-{idx+1:03d}"
         raw_lib = str(tx.get("libelle") or "").lower()
@@ -3448,10 +3449,27 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
 
         intitule = INTITULES_SYSCOHADA.get(cpt_full) or INTITULES_SYSCOHADA.get(cpt) or "Opération courante"
 
-        created_str = str(tx.get("created_at") or "")
-        heure = "10:30"
-        if "T" in created_str:
-            heure = created_str.split("T")[1][:5]
+        # Extraction de l'heure exacte (heure Sénégal / Dakar = UTC+0 / GMT)
+        heure = str(tx.get("heure") or "").strip()
+        if not heure:
+            # 1. Si date_operation contient déjà une heure explicite
+            m_h_op = re.search(r"[T\s](\d{2}:\d{2})", raw_date_op)
+            if m_h_op:
+                heure = m_h_op.group(1)
+        if not heure:
+            # 2. Sinon extraire l'heure exacte depuis created_at (Supabase ISO UTC ou SQLite)
+            created_str = str(tx.get("created_at") or "").strip()
+            if created_str:
+                try:
+                    iso_norm = created_str.replace("Z", "+00:00").replace(" ", "T")
+                    dt_created = datetime.fromisoformat(iso_norm)
+                    if dt_created.tzinfo is not None:
+                        dt_created = dt_created.astimezone(timezone.utc)
+                    heure = dt_created.strftime("%H:%M")
+                except Exception:
+                    m_h_cr = re.search(r"[T\s](\d{2}:\d{2})", created_str)
+                    if m_h_cr:
+                        heure = m_h_cr.group(1)
 
         formatted_ecritures.append({
             "id": tx.get("id") or f"ec_{idx+1}",
@@ -3479,11 +3497,12 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
         tresorerie_finale = total_ventes - total_depenses
 
     if solde_initial > 0 and len(formatted_ecritures) == 0:
+        now_dakar = datetime.now(timezone.utc)
         formatted_ecritures.append({
             "id": "ec_init_001",
             "ref": "PC-2026-001",
-            "date": datetime.now().strftime("%d/%m/%Y"),
-            "heure": "08:30",
+            "date": now_dakar.strftime("%d/%m/%Y"),
+            "heure": now_dakar.strftime("%H:%M"),
             "libelle": "Solde initial de départ - Trésorerie déclarée Wave / OM",
             "compte": "521100",
             "intitule": "Trésorerie & Établissements financiers",

@@ -858,7 +858,7 @@
             <table class="agency-table" id="journalTable">
                 <thead>
                     <tr>
-                        <th class="col-date">Date</th>
+                        <th class="col-date">Date & Heure</th>
                         <th class="col-libelle">Opération</th>
                         <th class="col-debit" style="text-align: right;">Débit</th>
                         <th class="col-credit" style="text-align: right;">Crédit</th>
@@ -2950,7 +2950,7 @@
             // Filtrage par texte de recherche
             if (currentSearchQuery) {
                 allList = allList.filter(ec => {
-                    const text = `${ec.libelle} ${ec.compte} ${ec.tiers || ''} ${ec.debit} ${ec.credit} ${ec.date}`.toLowerCase();
+                    const text = `${ec.libelle} ${ec.compte} ${ec.tiers || ''} ${ec.debit} ${ec.credit} ${ec.date} ${ec.heure || ''}`.toLowerCase();
                     return text.includes(currentSearchQuery);
                 });
             }
@@ -3093,6 +3093,8 @@
                     const dateParts = rawDate.split('/');
                     const dateCourt = dateParts.length >= 2 ? `${dateParts[0]}/${dateParts[1]}` : rawDate;
                     const dateAnnee = dateParts.length >= 3 ? dateParts[2] : '';
+                    const heureExacte = (ec.heure || '').trim();
+                    const dateAvecHeure = heureExacte ? `${ec.date} à ${heureExacte}` : ec.date;
 
                     // Formatage propre des montants numériques
                     const fmtDebit = (ec.debit && ec.debit !== '-' && ec.debit !== '0' && ec.debit !== '0.0')
@@ -3106,8 +3108,10 @@
                     tableHtml += `
                         <tr id="row-${ec.id}">
                             <td class="col-date font-bold text-slate-800 text-[11px] leading-tight">
-                                <span>${dateCourt}</span>
-                                ${dateAnnee ? `<span class="text-[9.5px] text-slate-400 font-normal hidden sm:inline">/${dateAnnee}</span>` : ''}
+                                <div>
+                                    <span>${dateCourt}</span>${dateAnnee ? `<span class="text-[9.5px] text-slate-400 font-normal hidden sm:inline">/${dateAnnee}</span>` : ''}
+                                </div>
+                                ${heureExacte ? `<div class="text-[10px] font-mono font-semibold text-slate-400 mt-0.5 flex items-center gap-1"><i class="fa-regular fa-clock text-[9px] hidden sm:inline"></i><span>${heureExacte}</span></div>` : ''}
                             </td>
                             <td class="col-libelle">
                                 <div class="flex flex-col gap-0.5">
@@ -3123,7 +3127,7 @@
                             <td class="col-piece text-center">
                                 <div class="flex items-center justify-center">
                                     <button type="button" class="btn-table-piece" title="Voir la pièce justificative"
-                                        onclick="ouvrirPieceComptableModal('${safeRef}', '${escapeQuotes(ec.libelle)}', '${montantAffiche}', '${ec.date}', '${escapeQuotes(rawCpt)}', '${escapeQuotes(safeTiers)}', '${safeImg}')">
+                                        onclick="ouvrirPieceComptableModal('${safeRef}', '${escapeQuotes(ec.libelle)}', '${montantAffiche}', '${escapeQuotes(dateAvecHeure)}', '${escapeQuotes(rawCpt)}', '${escapeQuotes(safeTiers)}', '${safeImg}')">
                                         <i class="fa-solid fa-file-invoice text-slate-800"></i>
                                     </button>
                                 </div>
@@ -3136,7 +3140,7 @@
                         <div class="mobile-entry-card flex flex-col justify-between gap-3">
                             <div class="flex items-start justify-between gap-2">
                                 <div>
-                                    <span class="text-[11px] font-bold text-slate-500">${ec.date}</span>
+                                    <span class="text-[11px] font-bold text-slate-500">${ec.date}${heureExacte ? ` <span class="font-mono font-semibold text-slate-400">· ${heureExacte}</span>` : ''}</span>
                                     <h4 class="text-sm font-bold text-slate-900 leading-snug mt-0.5">${ec.libelle}</h4>
                                     <div class="inline-flex items-center gap-1.5 mt-1.5">
                                         <span class="acc-badge">${cptPrefix}</span>
@@ -3152,7 +3156,7 @@
                             <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
                                 <span class="text-slate-500 font-medium truncate max-w-[160px]">${safeTiers}</span>
                                 <button type="button" class="btn-card-receipt"
-                                    onclick="ouvrirPieceComptableModal('${safeRef}', '${escapeQuotes(ec.libelle)}', '${montantAffiche}', '${ec.date}', '${escapeQuotes(rawCpt)}', '${escapeQuotes(safeTiers)}', '${safeImg}')">
+                                    onclick="ouvrirPieceComptableModal('${safeRef}', '${escapeQuotes(ec.libelle)}', '${montantAffiche}', '${escapeQuotes(dateAvecHeure)}', '${escapeQuotes(rawCpt)}', '${escapeQuotes(safeTiers)}', '${safeImg}')">
                                     <i class="fa-solid fa-file-invoice text-[#222222]"></i>
                                     <span>Voir le Reçu</span>
                                 </button>
@@ -3881,7 +3885,7 @@
 
                 ecritures.forEach((ec, idx) => {
                     const id = ec.id || (idx + 1);
-                    const dt = ec.date || "";
+                    const dt = (ec.date || "") + (ec.heure ? ` ${ec.heure}` : "");
                     const ref = `PC-2026-${String(id).padStart(4, '0')}`;
                     const lib = (ec.libelle || "").replace(/;/g, ",");
                     const cpt = (ec.compte || "").replace(/;/g, ",");
@@ -3941,7 +3945,7 @@
 
                     rowsHtml += `
                         <tr style="border-bottom: 1px solid #e2e8f0; font-size: 10px;">
-                            <td style="padding: 6px 8px; font-family: monospace; font-weight: bold; color: #475569;">${ec.date}</td>
+                            <td style="padding: 6px 8px; font-family: monospace; font-weight: bold; color: #475569;">${ec.date}${ec.heure ? `<div style="font-size: 9px; font-weight: normal; color: #94a3b8;">${ec.heure}</div>` : ''}</td>
                             <td style="padding: 6px 8px; font-family: monospace; font-weight: 700; color: #0f172a;">${ref}</td>
                             <td style="padding: 6px 8px;">
                                 <div style="font-weight: 700; color: #0f172a;">${ec.libelle}</div>
