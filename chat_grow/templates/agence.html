@@ -3382,12 +3382,12 @@
     <!-- ========================================================================= -->
     <div id="pieceComptableModal" class="modal-piece-backdrop" onclick="if (event.target === this) fermerPieceComptableModal()">
         <div class="modal-piece-card" onclick="event.stopPropagation()">
-            <!-- En-tête noble #222222 avec garanties légales -->
+            <!-- En-tête noble monochrome #222222 -->
             <div
-                style="background: #222222; padding: 18px 24px; border-bottom: 2px solid #168078; display: flex; align-items: center; justify-content: space-between; border-top-left-radius: 15px; border-top-right-radius: 15px;">
+                style="background: #222222; padding: 18px 24px; border-bottom: 1px solid #334155; display: flex; align-items: center; justify-content: space-between; border-top-left-radius: 15px; border-top-right-radius: 15px;">
                 <div style="display: flex; align-items: center; gap: 12px;">
                     <div
-                        style="width: 38px; height: 38px; border-radius: 10px; background: rgba(22, 128, 120, 0.2); border: 1px solid #168078; display: flex; align-items: center; justify-content: center; color: #a0d9d2; font-size: 16px;">
+                        style="width: 38px; height: 38px; border-radius: 10px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.16); display: flex; align-items: center; justify-content: center; color: #e2e8f0; font-size: 16px;">
                         <i class="fa-solid fa-file-invoice"></i>
                     </div>
                     <div>
@@ -3396,11 +3396,11 @@
                                 style="margin: 0; font-size: 15px; font-weight: 800; color: #ffffff; letter-spacing: 0.3px;">
                                 PIÈCE COMPTABLE N° PC-2026-05-0185</h3>
                             <span
-                                style="background: #065f46; color: #a7f3d0; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 5px; border: 1px solid #059669;">
+                                style="background: rgba(255, 255, 255, 0.12); color: #f8fafc; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 5px; border: 1px solid rgba(255, 255, 255, 0.2);">
                                 <i class="fa-solid fa-lock"></i> Scellée &amp; Validée
                             </span>
                         </div>
-                        <p style="margin: 3px 0 0 0; font-size: 11px; color: #a0d9d2; font-weight: 600;">
+                        <p style="margin: 3px 0 0 0; font-size: 11px; color: #cbd5e1; font-weight: 600;">
                             <i class="fa-solid fa-shield-halved"></i> Archivage légal obligatoire 10 ans garanti &bull;
                             Art. 24 SYSCOHADA (Droit OHADA)
                         </p>
@@ -3433,18 +3433,18 @@
                             <div style="display: flex; justify-content: space-between;">
                                 <span style="color: #64748b;">Montant TTC :</span>
                                 <strong id="pcModalMontant"
-                                    style="color: #168078; font-size: 14px; font-family: monospace;">185 000
+                                    style="color: #0f172a; font-size: 14px; font-family: monospace;">185 000
                                     FCFA</strong>
                             </div>
                             <div style="display: flex; justify-content: space-between;">
                                 <span style="color: #64748b;">Imputation Compte :</span>
                                 <span id="pcModalCompte"
-                                    style="font-weight: 700; color: #0e7647; background: #ecfdf5; padding: 2px 7px; border-radius: 5px; border: 1px solid #a7f3d0; font-size: 11px;">601100
+                                    style="font-weight: 700; color: #0f172a; background: #f1f5f9; padding: 2px 7px; border-radius: 5px; border: 1px solid #cbd5e1; font-size: 11px;">601100
                                     - Achats</span>
                             </div>
                             <div style="display: flex; justify-content: space-between;">
                                 <span style="color: #64748b;">Mode de paiement :</span>
-                                <strong id="pcModalMode" style="color: #115e59;">Espèces (Caisse)</strong>
+                                <strong id="pcModalMode" style="color: #0f172a;">Espèces (Caisse)</strong>
                             </div>
                             <div id="pcModalRefTxRow" style="display: none; justify-content: space-between;">
                                 <span style="color: #64748b;">Réf. Transaction :</span>
@@ -3457,21 +3457,21 @@
                         </div>
                     </div>
 
-                    <!-- Encart Réf légale SYSCOHADA 10 ans -->
-                    <div style="background: #f0fdfa; border: 1.5px solid #a0d9d2; border-radius: 12px; padding: 14px;">
+                    <!-- Encart Réf légale SYSCOHADA 10 ans (Monochrome sobre) -->
+                    <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px;">
                         <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
-                            <i class="fa-solid fa-box-archive" style="color: #0f766e; font-size: 14px;"></i>
-                            <strong style="font-size: 11.5px; color: #0f766e;">Obligation Légale de Conservation : 10
+                            <i class="fa-solid fa-box-archive" style="color: #334155; font-size: 14px;"></i>
+                            <strong style="font-size: 11.5px; color: #0f172a;">Obligation Légale de Conservation : 10
                                 Ans</strong>
                         </div>
-                        <p style="margin: 0; font-size: 11px; color: #134e4a; line-height: 1.5;">
+                        <p style="margin: 0; font-size: 11px; color: #475569; line-height: 1.5;">
                             Conformément à l'<strong>Article 24 de l'Acte Uniforme OHADA</strong> relatif au droit
                             comptable (SYSCOHADA Révisé), toutes les pièces justificatives d'écritures doivent être
                             conservées et tenues à disposition de l'administration fiscale (DGID) et des commissaires
                             aux comptes pendant <strong>10 ans</strong>.
                         </p>
                         <div
-                            style="margin-top: 8px; font-size: 10px; color: #0d9488; font-family: monospace; background: #ffffff; padding: 4px 8px; border-radius: 5px; border: 1px solid #99f6e4;">
+                            style="margin-top: 8px; font-size: 10px; color: #475569; font-family: monospace; background: #ffffff; padding: 4px 8px; border-radius: 5px; border: 1px solid #e2e8f0;">
                             Empreinte intégrité SHA-256 : <span id="pcModalHash">e8b4...92f1 (Certifié non
                                 altéré)</span>
                         </div>
@@ -3483,7 +3483,7 @@
                     <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
                         <span id="pcModalPreviewHeader" style="font-size: 10.5px; font-weight: 800; color: #475569; text-transform: uppercase;">Pièce Justificative Archivée</span>
                         <a id="pcModalOpenLink" href="#" target="_blank" rel="noopener noreferrer"
-                            style="display: none; font-size: 11px; font-weight: 700; color: #168078; text-decoration: none;">
+                            style="display: none; font-size: 11px; font-weight: 700; color: #0f172a; text-decoration: none;">
                             Ouvrir en grand <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 9px;"></i>
                         </a>
                     </div>
@@ -5977,7 +5977,7 @@
                 const dateAvecH = heureEx ? `${ec.date} à ${heureEx}` : ec.date;
                 const fmtNumDot = (v) => {
                     if (!v || v === '-') return '-';
-                    const n = Math.round(Math.abs(parseFloat(String(v).replace(/[^0-9.-]/g, '')) || 0));
+                    const n = parseInt(String(v).replace(/\.0+$/, '').replace(/[^0-9]/g, ''), 10) || 0;
                     return n > 0 ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '-';
                 };
                 const debAff = fmtNumDot(ec.debit);
@@ -6063,7 +6063,7 @@
             document.getElementById('pcModalLibelle').textContent = libelle || 'Opération comptable';
             document.getElementById('pcModalDate').textContent = date || '';
 
-            const rawMntNum = Math.round(Math.abs(parseFloat(String(montant || '0').replace(/[^0-9.-]/g, '')) || 0));
+            const rawMntNum = parseInt(String(montant || '0').replace(/\.0+(?=\s|$)/, '').replace(/[^0-9]/g, ''), 10) || 0;
             const mntFmt = rawMntNum > 0
                 ? `${String(rawMntNum).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} FCFA`
                 : (montant || '0 FCFA');
@@ -6258,12 +6258,12 @@
                         body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; margin: 0; color: #1e293b; }
                         .header { border-bottom: 2px solid #222222; padding-bottom: 14px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: flex-start; }
                         .title { font-size: 19px; font-weight: 800; color: #222222; margin: 0; }
-                        .legal-box { background: #f0fdfa; border: 1.5px solid #168078; padding: 11px 14px; border-radius: 8px; font-size: 11px; color: #134e4a; margin-bottom: 20px; line-height: 1.5; }
+                        .legal-box { background: #f8fafc; border: 1px solid #cbd5e1; padding: 11px 14px; border-radius: 8px; font-size: 11px; color: #334155; margin-bottom: 20px; line-height: 1.5; }
                         .meta-table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
                         .meta-table td { padding: 8px 12px; border-bottom: 1px solid #e2e8f0; font-size: 13px; }
                         .meta-table td.lbl { width: 35%; color: #64748b; font-weight: 600; }
                         .meta-table td.val { font-weight: 700; color: #0f172a; }
-                        .ligne-box { background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; padding: 10px 14px; font-size: 11.5px; font-family: monospace; margin-bottom: 20px; }
+                        .ligne-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 14px; font-size: 11.5px; font-family: monospace; margin-bottom: 20px; }
                         .img-box { text-align: center; border: 1px solid #cbd5e1; border-radius: 8px; padding: 16px; margin-bottom: 20px; page-break-inside: avoid; }
                         .img-box img { max-width: 100%; max-height: 460px; object-fit: contain; border-radius: 6px; }
                         .footer { border-top: 1px solid #e2e8f0; padding-top: 12px; font-size: 10.5px; color: #94a3b8; text-align: center; }
@@ -6273,7 +6273,7 @@
                     <div class="header">
                         <div>
                             <h1 class="title">${ref}</h1>
-                            <div style="font-size: 11.5px; color: #168078; font-weight: 700; margin-top: 4px;">PIÈCE COMPTABLE JUSTIFICATIVE &bull; ARCHIVAGE 10 ANS (OHADA)</div>
+                            <div style="font-size: 11.5px; color: #475569; font-weight: 700; margin-top: 4px;">PIÈCE COMPTABLE JUSTIFICATIVE &bull; ARCHIVAGE 10 ANS (OHADA)</div>
                         </div>
                         <div style="text-align: right; font-size: 11px; color: #64748b;">
                             ${cabNom}<br>Plateforme Partenaire Growth
@@ -6288,7 +6288,7 @@
                         <tr><td class="lbl">Libellé de l'écriture :</td><td class="val">${lib}</td></tr>
                         <tr><td class="lbl">Mode de paiement :</td><td class="val">${mode}</td></tr>
                         ${refTxRowHtml}
-                        <tr><td class="lbl">Montant TTC :</td><td class="val" style="color: #168078; font-size: 15px;">${mnt}</td></tr>
+                        <tr><td class="lbl">Montant TTC :</td><td class="val" style="color: #0f172a; font-size: 15px;">${mnt}</td></tr>
                         <tr><td class="lbl">Compte SYSCOHADA :</td><td class="val">${cpt}</td></tr>
                         <tr><td class="lbl">Tiers / Partenaire :</td><td class="val">${tiers}</td></tr>
                     </table>
