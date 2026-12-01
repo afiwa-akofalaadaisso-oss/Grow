@@ -4706,7 +4706,7 @@
                 const cptNum = cptParts[0].trim();
                 const cptLib = cptParts[1] ? cptParts[1].trim() : 'Opération';
                 const cleanMnt = (ec.debit && ec.debit !== '-' ? ec.debit : (ec.credit && ec.credit !== '-' ? ec.credit : '0')).toString().replace(/\s+/g, '').replace('FCFA', '');
-                const mnt = parseFloat(cleanMnt) || 0;
+                const mnt = parseInt(cleanMnt.replace(/\.0{1,2}(?!\d)/, '').replace(/[^0-9]/g, ''), 10) || 0;
                 const isDebit = ec.debit && ec.debit !== '-';
                 const jCode = isDebit ? 'ACH' : 'VTE';
                 const jLib = isDebit ? 'ACHATS' : 'VENTES';
@@ -4763,7 +4763,7 @@
                 const cptNum = cptParts[0].trim();
                 const cptLib = cptParts[1] ? cptParts[1].trim() : 'Opération';
                 const cleanMnt = (ec.debit && ec.debit !== '-' ? ec.debit : (ec.credit && ec.credit !== '-' ? ec.credit : '0')).toString().replace(/\s+/g, '').replace('FCFA', '');
-                const mnt = parseFloat(cleanMnt) || 0;
+                const mnt = parseInt(cleanMnt.replace(/\.0{1,2}(?!\d)/, '').replace(/[^0-9]/g, ''), 10) || 0;
                 const isDebit = ec.debit && ec.debit !== '-';
                 const jCode = isDebit ? 'ACH' : 'VTE';
                 const jLib = isDebit ? 'ACHATS' : 'VENTES';
