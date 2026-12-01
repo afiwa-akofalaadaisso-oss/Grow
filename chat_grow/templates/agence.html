@@ -481,13 +481,16 @@
             background: #475569;
             display: flex;
             justify-content: center;
+            align-items: flex-start;
         }
         .ged-pdf-sheet {
             width: 100%;
             max-width: 660px;
+            height: auto;
+            flex-shrink: 0;
             background: #ffffff;
             color: #0f172a;
-            border-radius: 6px;
+            border-radius: 8px;
             padding: 26px 30px 28px 30px;
             box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -4546,7 +4549,7 @@
             <!-- Barre supérieure lecteur PDF -->
             <div class="ged-pdf-topbar">
                 <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
-                    <span style="background: #dc2626; color: #ffffff; font-size: 10px; font-weight: 800; padding: 3px 7px; border-radius: 5px; letter-spacing: 0.4px;">PDF</span>
+                    <span style="background: #168078; color: #ffffff; font-size: 10px; font-weight: 800; padding: 3px 7px; border-radius: 5px; letter-spacing: 0.4px;">PDF</span>
                     <span id="gedPdfTopFilename" style="font-size: 12.5px; font-weight: 700; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">PC-2026-001.pdf</span>
                 </div>
                 <div style="display: flex; align-items: center; gap: 10px; flex-shrink: 0;">
@@ -4605,7 +4608,7 @@
                                 <div style="font-size: 9.5px; font-weight: 800; color: #64748b; letter-spacing: 0.6px; text-transform: uppercase;">TOTAL NET RÉGLÉ :</div>
                                 <div id="gedPdfMontantTotal" style="font-size: 17px; font-weight: 800; color: #0f172a; font-family: monospace; margin-top: 2px;">130.000 FCFA</div>
                             </div>
-                            <div style="border: 1.5px solid #334155; color: #0f172a; font-size: 10.5px; font-weight: 800; padding: 5px 12px; border-radius: 7px; letter-spacing: 0.5px; transform: rotate(-2deg);">
+                            <div style="border: 1.5px solid #168078; color: #168078; background: #f0fdfa; font-size: 10.5px; font-weight: 800; padding: 5px 12px; border-radius: 7px; letter-spacing: 0.5px;">
                                 &#10003; PAYÉ / AUDITÉ
                             </div>
                         </div>
@@ -4621,7 +4624,7 @@
                             PHOTO JUSTIFICATIVE ORIGINALE
                         </div>
                         <img id="gedPdfPhotoImg" src="" alt="Photo justificative originale"
-                            style="max-width: 100%; max-height: 440px; border-radius: 8px; border: 1px solid #e2e8f0; object-fit: contain; cursor: zoom-in;"
+                            style="display: block; margin: 0 auto; max-width: 100%; max-height: 440px; border-radius: 8px; border: 1px solid #e2e8f0; object-fit: contain; cursor: zoom-in;"
                             onclick="window.open(this.src, '_blank')">
                     </div>
 
