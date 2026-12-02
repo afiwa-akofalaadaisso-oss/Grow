@@ -490,20 +490,13 @@
                 <!-- Informations PME Connectée & Actions -->
                 <div class="flex items-center gap-2 sm:gap-3">
 
-                    <!-- Onglets Permanents Espace PME (La barre du haut ne disparaît jamais !) -->
+                    <!-- Onglets Permanents Espace PME -->
                     <button type="button" id="pmeNavJournal" onclick="switchPmeTopView('journal')"
                         class="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#222222] border border-[#222222] text-white text-xs font-bold transition shadow-2xs cursor-pointer"
                         title="Journal Comptable PME">
                         <i class="fa-solid fa-book-journal-whills text-[#a0d9d2] text-xs"></i>
                         <span class="hidden sm:inline">Journal</span>
                     </button>
-                    <a id="pmeNavCarnetDettes" href="/carnet-dettes"
-                        onclick="event.preventDefault(); switchPmeTopView('carnets');"
-                        class="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] hover:bg-[#a0d9d2]/40 text-[#222222] text-xs font-bold transition shadow-2xs cursor-pointer"
-                        title="Carnets Crédits Clients (411) &amp; Dettes Fournisseurs (401)">
-                        <i class="fa-solid fa-book-bookmark text-[#168078] text-xs"></i>
-                        <span class="hidden sm:inline">Carnets</span>
-                    </a>
 
                     <!-- Badge PME Actuelle -->
                     <div id="pmeIdentityBadge"
@@ -4682,30 +4675,6 @@
         })();
     </script>
 
-
-    <!-- BARRE DE NAVIGATION FIXE EN BAS D'ÉCRAN SUR SMARTPHONE (STYLE WAVE / iOS) -->
-    <nav id="pmeMobileBottomNav"
-        class="md:hidden no-print fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-6px_24px_rgba(15,23,42,0.08)]"
-        style="padding-bottom: max(6px, env(safe-area-inset-bottom));">
-        <div class="grid grid-cols-2 px-2 pt-1.5">
-            <button type="button" id="pmeMobTabJournal" onclick="switchPmeTopView('journal')"
-                class="flex flex-col items-center justify-center gap-0.5 py-1 cursor-pointer bg-transparent border-none">
-                <span class="mob-tab-pill w-11 h-7 rounded-full flex items-center justify-center text-sm transition"
-                    style="background: #222222; color: #a0d9d2;">
-                    <i class="fa-solid fa-book-journal-whills"></i>
-                </span>
-                <span class="mob-tab-lbl text-[11px]" style="color: #222222; font-weight: 800;">Journal</span>
-            </button>
-            <button type="button" id="pmeMobTabCarnets" onclick="switchPmeTopView('carnets')"
-                class="flex flex-col items-center justify-center gap-0.5 py-1 cursor-pointer bg-transparent border-none">
-                <span class="mob-tab-pill w-11 h-7 rounded-full flex items-center justify-center text-sm transition"
-                    style="background: transparent; color: #64748b;">
-                    <i class="fa-solid fa-book-bookmark"></i>
-                </span>
-                <span class="mob-tab-lbl text-[11px]" style="color: #64748b; font-weight: 600;">Carnets</span>
-            </button>
-        </div>
-    </nav>
 
 </body>
 
