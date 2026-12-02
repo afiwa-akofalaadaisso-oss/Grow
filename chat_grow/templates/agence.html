@@ -3441,7 +3441,7 @@
                             </div>
                         </div>
 
-                        <!-- 2. Export FEC (Fichier des Écritures Comptables DGID) -->
+                        <!-- 2. Exports Comptables & Balance Générale -->
                         <div
                             style="background: white; border: 1px solid #e2e8f0; border-radius: 14px; padding: 22px; box-shadow: 0 2px 6px rgba(0,0,0,0.03);">
                             <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 14px;">
@@ -3450,14 +3450,14 @@
                                     <i class="fa-solid fa-file-code"></i>
                                 </div>
                                 <div>
-                                    <h3 style="font-size: 15px; font-weight: 800; color: #0f172a;">Export FEC (Norme
-                                        Fiscale DGID)</h3>
-                                    <p style="font-size: 11.5px; color: #64748b;">Fichier des Écritures Comptables
-                                        conforme contrôle fiscal</p>
+                                    <h3 style="font-size: 15px; font-weight: 800; color: #0f172a;">Exports Comptables
+                                        &amp; Balance</h3>
+                                    <p style="font-size: 11.5px; color: #64748b;">FEC DGID, import Sage/Odoo/Ciel &amp;
+                                        Balance 6 colonnes</p>
                                 </div>
                             </div>
                             <ul
-                                style="list-style: none; padding: 0; margin-bottom: 18px; font-size: 12.5px; color: #334155;">
+                                style="list-style: none; padding: 0; margin-bottom: 16px; font-size: 12.5px; color: #334155;">
                                 <li
                                     style="padding: 6px 0; border-bottom: 1px dashed #f1f5f9; display: flex; justify-content: space-between;">
                                     <span>&bull; Norme de tabulation officielle</span>
@@ -3470,7 +3470,7 @@
                                 </li>
                                 <li
                                     style="padding: 6px 0; border-bottom: 1px dashed #f1f5f9; display: flex; justify-content: space-between;">
-                                    <span>&bull; Numérotation continue des pièces</span>
+                                    <span>&bull; Pièces justificatives liées</span>
                                     <strong style="color: #0f172a;">Traçable</strong>
                                 </li>
                             </ul>
@@ -3483,19 +3483,24 @@
                                     <i class="fa-solid fa-file-code" style="font-size: 13px;"></i>
                                     <span>FEC Officiel (.txt DGID)</span>
                                 </button>
-                                <button type="button" onclick="telechargerFecExcel()"
-                                    style="width: 100%; padding: 9px 12px; background: #ffffff; color: #0f172a; border: 1.5px solid #cbd5e1; border-radius: 9px; font-weight: 700; font-size: 11.5px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 7px; transition: all 0.15s; box-shadow: 0 1px 2px rgba(0,0,0,0.03);"
-                                    onmouseover="this.style.borderColor='#0f172a'; this.style.background='#f8fafc';"
-                                    onmouseout="this.style.borderColor='#cbd5e1'; this.style.background='#ffffff';"
-                                    title="Export comptable CSV avec justificatifs liés (Sage, Saari, Odoo, Ciel, Excel)">
-                                    <i class="fa-regular fa-file-excel" style="color: #475569; font-size: 13px;"></i>
-                                    <span>Export CSV (Sage / Odoo / Ciel)</span>
-                                </button>
-                            </div>
-                            <div
-                                style="font-size: 10px; color: #64748b; margin-top: 8px; display: flex; align-items: center; gap: 5px;">
-                                <i class="fa-solid fa-circle-info" style="color: #64748b; font-size: 11px;"></i>
-                                <span>Le .txt suit le format DGID ; le .csv inclut <strong>Canal &amp; Pièce liée</strong> pour Sage / Odoo / Excel.</span>
+                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                                    <button type="button" onclick="telechargerFecExcel()"
+                                        style="padding: 9px 10px; background: #ffffff; color: #0f172a; border: 1.5px solid #cbd5e1; border-radius: 9px; font-weight: 700; font-size: 11px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.15s; box-shadow: 0 1px 2px rgba(0,0,0,0.03);"
+                                        onmouseover="this.style.borderColor='#0f172a'; this.style.background='#f8fafc';"
+                                        onmouseout="this.style.borderColor='#cbd5e1'; this.style.background='#ffffff';"
+                                        title="Export comptable CSV avec justificatifs liés (Sage, Saari, Odoo, Ciel, Excel)">
+                                        <i class="fa-regular fa-file-excel" style="color: #475569; font-size: 12px;"></i>
+                                        <span>CSV Sage / Odoo</span>
+                                    </button>
+                                    <button type="button" onclick="telechargerGrandLivre()"
+                                        style="padding: 9px 10px; background: #ffffff; color: #0f172a; border: 1.5px solid #cbd5e1; border-radius: 9px; font-weight: 700; font-size: 11px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.15s; box-shadow: 0 1px 2px rgba(0,0,0,0.03);"
+                                        onmouseover="this.style.borderColor='#0f172a'; this.style.background='#f8fafc';"
+                                        onmouseout="this.style.borderColor='#cbd5e1'; this.style.background='#ffffff';"
+                                        title="Télécharger la Balance Générale à 6 colonnes (.csv)">
+                                        <i class="fa-solid fa-book" style="color: #475569; font-size: 12px;"></i>
+                                        <span>Balance (.csv)</span>
+                                    </button>
+                                </div>
                             </div>
                         </div>
 
@@ -3527,35 +3532,7 @@
                             </button>
                         </div>
 
-                        <!-- 4. Grand Livre & Balance Générale -->
-                        <div
-                            style="background: white; border: 1px solid #e2e8f0; border-radius: 14px; padding: 22px; box-shadow: 0 2px 6px rgba(0,0,0,0.03);">
-                            <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 14px;">
-                                <div
-                                    style="width: 40px; height: 40px; border-radius: 10px; background: #f8fafc; color: #0f172a; border: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: center; font-size: 18px;">
-                                    <i class="fa-solid fa-book"></i>
-                                </div>
-                                <div>
-                                    <h3 style="font-size: 15px; font-weight: 800; color: #0f172a;">Grand Livre &amp;
-                                        Balance Générale</h3>
-                                    <p style="font-size: 11.5px; color: #64748b;">Comptes à 6 chiffres SYSCOHADA révisés
-                                    </p>
-                                </div>
-                            </div>
-                            <p style="font-size: 12.5px; color: #475569; line-height: 1.5; margin-bottom: 16px;">
-                                Exportez la balance générale calculée sur les écritures réelles (Débits, Crédits,
-                                Soldes) de l'entreprise.
-                            </p>
-                            <button type="button" onclick="telechargerGrandLivre()"
-                                style="width: 100%; padding: 11px 16px; background: #0f172a; color: white; border: 1px solid #1e293b; border-radius: 10px; font-weight: 800; font-size: 12.5px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 4px 12px rgba(15,23,42,0.18); transition: all 0.2s;"
-                                onmouseover="this.style.background='#1e293b'; this.style.transform='translateY(-1px)';"
-                                onmouseout="this.style.background='#0f172a'; this.style.transform='translateY(0)';">
-                                <i class="fa-regular fa-file-excel"></i>
-                                <span>Télécharger Balance Générale (.csv)</span>
-                            </button>
-                        </div>
-
-                        <!-- 5. Démarche Comptable & Traçabilité des Montants PME -->
+                        <!-- 4. Démarche Comptable & Traçabilité des Montants PME -->
                         <div
                             style="background: white; border: 1px solid #e2e8f0; border-radius: 14px; padding: 22px; box-shadow: 0 2px 6px rgba(0,0,0,0.03); position: relative;">
                             <div
