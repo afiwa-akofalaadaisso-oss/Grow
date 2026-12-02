@@ -4550,7 +4550,29 @@ async def api_comptable_pmes(request: Request):
             })
 
         ob_m = ent.get("_resolved_ob") or {}
-        treso_init = float(ob_m.get("tresorerie_initiale") or 0)
+        treso_init = float(ent.get("solde_tresorerie") or ob_m.get("tresorerie_initiale") or 0)
+        capital_init = float(ent.get("capital_initial_fcfa") or ob_m.get("capital_initial_fcfa") or 0)
+        immo_init = float(ent.get("immobilisations_fcfa") or ob_m.get("immobilisations_fcfa") or ob_m.get("valeur_equipements_fcfa") or 0)
+        stock_init = float(ent.get("valeur_stock_fcfa") or ob_m.get("valeur_stock_fcfa") or ob_m.get("stock_initial_fcfa") or 0)
+
+        creances_clients = 0.0
+        dettes_fournisseurs = 0.0
+        try:
+            sp_dc = get_supabase()
+            if sp_dc and pme_id and not str(pme_id).startswith("loc_"):
+                dc_rows = sp_dc.table("dettes_creances").select("type, montant_restant_fcfa, statut").eq("entreprise_id", pme_id).execute().data or []
+                for dr in dc_rows:
+                    if str(dr.get("statut") or "").upper() == "SOLDE":
+                        continue
+                    mnt_dr = float(dr.get("montant_restant_fcfa") or 0)
+                    tp_dr = str(dr.get("type") or "").upper()
+                    if "CREANCE" in tp_dr or "CLIENT" in tp_dr:
+                        creances_clients += mnt_dr
+                    elif "DETTE" in tp_dr or "FOURN" in tp_dr:
+                        dettes_fournisseurs += mnt_dr
+        except Exception:
+            pass
+
         treso_val = max(0.0, treso_flux_net) if len(raw_txs) > 0 else treso_init
         benefice = ca - dep
 
@@ -4567,6 +4589,12 @@ async def api_comptable_pmes(request: Request):
             "depenses": f"{_fmt_fcfa(dep)} FCFA" if dep > 0 else "0 FCFA",
             "benefice_net": f"{_fmt_fcfa(benefice)} FCFA",
             "tresorerie": f"{_fmt_fcfa(treso_val)} FCFA",
+            "capital_initial": capital_init,
+            "immobilisations_initiales": immo_init,
+            "stock_initial": stock_init,
+            "creances_clients": creances_clients,
+            "dettes_fournisseurs": dettes_fournisseurs,
+            "tresorerie_initiale": treso_init,
             "nb_transactions": len(raw_txs),
             "ecritures": ecritures_fmt,
             "statut": "Actif"

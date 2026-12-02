@@ -3464,17 +3464,17 @@
                                         style="padding: 9px 12px; background: #ffffff; color: #0f172a; border: 1.5px solid #cbd5e1; border-radius: 9px; font-weight: 700; font-size: 11.5px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 7px; transition: all 0.15s; box-shadow: 0 1px 2px rgba(0,0,0,0.03);"
                                         onmouseover="this.style.borderColor='#0f172a'; this.style.background='#f8fafc';"
                                         onmouseout="this.style.borderColor='#cbd5e1'; this.style.background='#ffffff';"
-                                        title="Télécharger au format Microsoft Word (.doc)">
+                                        title="Télécharger au format Microsoft Word (.rtf)">
                                         <i class="fa-regular fa-file-word" style="color: #475569; font-size: 13px;"></i>
-                                        <span>Word (.doc)</span>
+                                        <span>Word (.rtf)</span>
                                     </button>
                                     <button type="button" onclick="exporterLiasseExcel()"
                                         style="padding: 9px 12px; background: #ffffff; color: #0f172a; border: 1.5px solid #cbd5e1; border-radius: 9px; font-weight: 700; font-size: 11.5px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 7px; transition: all 0.15s; box-shadow: 0 1px 2px rgba(0,0,0,0.03);"
                                         onmouseover="this.style.borderColor='#0f172a'; this.style.background='#f8fafc';"
                                         onmouseout="this.style.borderColor='#cbd5e1'; this.style.background='#ffffff';"
-                                        title="Télécharger au format Microsoft Excel (.xls)">
+                                        title="Télécharger au format Excel (.csv UTF-8)">
                                         <i class="fa-regular fa-file-excel" style="color: #475569; font-size: 13px;"></i>
-                                        <span>Excel (.xls)</span>
+                                        <span>Excel (.csv)</span>
                                     </button>
                                 </div>
                             </div>
@@ -3504,13 +3504,13 @@
                                 </li>
                                 <li
                                     style="padding: 6px 0; border-bottom: 1px dashed #f1f5f9; display: flex; justify-content: space-between;">
-                                    <span>&bull; Clôture d'exercice horodatée</span>
-                                    <strong style="color: #0f172a;">Validée</strong>
+                                    <span>&bull; Contreparties trésorerie &amp; tiers</span>
+                                    <strong style="color: #0f172a;">Équilibré D=C</strong>
                                 </li>
                                 <li
                                     style="padding: 6px 0; border-bottom: 1px dashed #f1f5f9; display: flex; justify-content: space-between;">
-                                    <span>&bull; Numérotation sans rupture</span>
-                                    <strong style="color: #0f172a;">Audité</strong>
+                                    <span>&bull; Numérotation continue des pièces</span>
+                                    <strong style="color: #0f172a;">Traçable</strong>
                                 </li>
                             </ul>
                             <div style="display: flex; flex-direction: column; gap: 8px;">
@@ -3518,7 +3518,7 @@
                                     style="width: 100%; padding: 11px 16px; background: #0f172a; color: #ffffff; border: 1px solid #1e293b; border-radius: 10px; font-weight: 800; font-size: 12px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 4px 12px rgba(15,23,42,0.18); transition: all 0.2s;"
                                     onmouseover="this.style.background='#1e293b'; this.style.transform='translateY(-1px)';"
                                     onmouseout="this.style.background='#0f172a'; this.style.transform='translateY(0)';"
-                                    title="Format réglementaire officiel .txt délimité par tabulation pour le serveur DGID">
+                                    title="Format réglementaire officiel .txt délimité par tabulation pour le contrôle fiscal">
                                     <i class="fa-solid fa-file-code" style="font-size: 13px;"></i>
                                     <span>FEC Officiel (.txt DGID)</span>
                                 </button>
@@ -3526,20 +3526,20 @@
                                     style="width: 100%; padding: 9px 12px; background: #ffffff; color: #0f172a; border: 1.5px solid #cbd5e1; border-radius: 9px; font-weight: 700; font-size: 11.5px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 7px; transition: all 0.15s; box-shadow: 0 1px 2px rgba(0,0,0,0.03);"
                                     onmouseover="this.style.borderColor='#0f172a'; this.style.background='#f8fafc';"
                                     onmouseout="this.style.borderColor='#cbd5e1'; this.style.background='#ffffff';"
-                                    title="Ouvrir directement dans Excel avec toutes les colonnes parfaitement alignées">
+                                    title="Ouvrir directement dans Excel sans alerte de format">
                                     <i class="fa-regular fa-file-excel" style="color: #475569; font-size: 13px;"></i>
-                                    <span>Excel (.xls)</span>
+                                    <span>Excel (.csv)</span>
                                 </button>
                             </div>
                             <div
                                 style="font-size: 10px; color: #64748b; margin-top: 8px; display: flex; align-items: center; gap: 5px;">
                                 <i class="fa-solid fa-circle-info" style="color: #64748b; font-size: 11px;"></i>
-                                <span>Le fichier .txt est destiné au fisc (à ouvrir dans <strong>Excel</strong> ou
-                                    <strong>Bloc-notes</strong>, pas dans Word).</span>
+                                <span>Le fichier .txt est destiné au fisc ; le .csv s'ouvre directement dans
+                                    <strong>Excel</strong> (séparateur point-virgule).</span>
                             </div>
                         </div>
 
-                        <!-- 3. Dossiers Bancaires & Scoring Crédit -->
+                        <!-- 3. Dossiers Bancaires & Note de Synthèse -->
                         <div
                             style="background: white; border: 1px solid #e2e8f0; border-radius: 14px; padding: 22px; box-shadow: 0 2px 6px rgba(0,0,0,0.03);">
                             <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 14px;">
@@ -3548,22 +3548,22 @@
                                     <i class="fa-solid fa-building-columns"></i>
                                 </div>
                                 <div>
-                                    <h3 style="font-size: 15px; font-weight: 800; color: #0f172a;">Attestations de Prêt
+                                    <h3 style="font-size: 15px; font-weight: 800; color: #0f172a;">Note de Synthèse
                                         Bancaire</h3>
-                                    <p style="font-size: 11.5px; color: #64748b;">Dossiers prioritaires FONGIP, DER/FJ,
+                                    <p style="font-size: 11.5px; color: #64748b;">Projet pour dossiers FONGIP, DER/FJ,
                                         BDK, CBAO</p>
                                 </div>
                             </div>
                             <p style="font-size: 12.5px; color: #475569; line-height: 1.5; margin-bottom: 16px;">
-                                Générez en un clic l'attestation de solvabilité prévisionnelle pour appuyer les demandes
-                                de crédit de vos clients auprès des banques sénégalaises.
+                                Préparez un projet de synthèse financière chiffrée à revoir, compléter et signer par le
+                                cabinet pour appuyer les demandes de crédit.
                             </p>
                             <button type="button" onclick="genererDossierBancaire()"
                                 style="width: 100%; padding: 11px 16px; background: #0f172a; color: white; border: 1px solid #1e293b; border-radius: 10px; font-weight: 800; font-size: 12.5px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 4px 12px rgba(15,23,42,0.18); transition: all 0.2s;"
                                 onmouseover="this.style.background='#1e293b'; this.style.transform='translateY(-1px)';"
                                 onmouseout="this.style.background='#0f172a'; this.style.transform='translateY(0)';">
-                                <i class="fa-solid fa-stamp"></i>
-                                <span>Émettre Attestation de Solvabilité</span>
+                                <i class="fa-solid fa-file-signature"></i>
+                                <span>Préparer Note de Synthèse Bancaire</span>
                             </button>
                         </div>
 
@@ -3583,15 +3583,15 @@
                                 </div>
                             </div>
                             <p style="font-size: 12.5px; color: #475569; line-height: 1.5; margin-bottom: 16px;">
-                                Exportez la balance générale à 6 colonnes et le grand livre analytique de tous les flux
-                                de caisse, achats et ventes de l'entreprise.
+                                Exportez la balance générale calculée sur les écritures réelles (Débits, Crédits,
+                                Soldes) de l'entreprise.
                             </p>
                             <button type="button" onclick="telechargerGrandLivre()"
                                 style="width: 100%; padding: 11px 16px; background: #0f172a; color: white; border: 1px solid #1e293b; border-radius: 10px; font-weight: 800; font-size: 12.5px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 4px 12px rgba(15,23,42,0.18); transition: all 0.2s;"
                                 onmouseover="this.style.background='#1e293b'; this.style.transform='translateY(-1px)';"
                                 onmouseout="this.style.background='#0f172a'; this.style.transform='translateY(0)';">
                                 <i class="fa-regular fa-file-excel"></i>
-                                <span>Télécharger Balance Générale (.xls)</span>
+                                <span>Télécharger Balance Générale (.csv)</span>
                             </button>
                         </div>
 
@@ -3616,8 +3616,7 @@
                             </div>
                             <p style="font-size: 12px; color: #475569; line-height: 1.5; margin-bottom: 16px;">
                                 Visualisez comment les encaissements Wave, les sorties d'espèces et les factures
-                                fournisseurs de la PME sont réconciliés et convertis en Bilan et Compte de Résultat
-                                certifiés.
+                                fournisseurs de la PME sont réconciliés et ventilés dans le Bilan et le Compte de Résultat.
                             </p>
                             <button type="button" onclick="openReport('demarche')"
                                 style="width: 100%; padding: 11px 16px; background: #0f172a; color: white; border: 1px solid #1e293b; border-radius: 10px; font-weight: 800; font-size: 12.5px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 4px 12px rgba(15,23,42,0.18); transition: all 0.2s;"
@@ -4735,11 +4734,11 @@
                         <i class="fa-solid fa-stamp"></i>
                     </div>
                     <div>
-                        <h3 style="margin: 0; font-size: 15px; font-weight: 800; color: #0f172a;">Attestation Officielle
-                            de Solvabilité Bancaire</h3>
+                        <h3 style="margin: 0; font-size: 15px; font-weight: 800; color: #0f172a;">Note de Synthèse
+                            Financière (Projet Cabinet)</h3>
                         <p id="attestationSub"
-                            style="margin: 2px 0 0 0; font-size: 11px; color: #64748b; font-weight: 600;">Dossier Crédit
-                            &amp; Éligibilité (BCEAO / FONGIP / DER-FJ)</p>
+                            style="margin: 2px 0 0 0; font-size: 11px; color: #64748b; font-weight: 600;">Projet
+                            chiffré à revoir et valider par l'Expert-Comptable</p>
                     </div>
                 </div>
                 <div style="display: flex; align-items: center; gap: 10px;">
@@ -5899,50 +5898,87 @@
             showToast(`Dossier « ${nom} » chargé avec succès.`);
         }
 
-        function telechargerFec(pmeName) {
-            const pme = (typeof PME_DATABASE !== 'undefined' && PME_DATABASE[currentPmeKey]) || (typeof PME_DATABASE !== 'undefined' && PME_DATABASE['diop']) || { nom: 'Entreprise' };
-            const targetNom = pmeName || pme.nom || 'Entreprise';
-
-            // Construction des vraies lignes FEC à partir des écritures du dossier
-            let content = "JournalCode\tJournalLib\tEcritureNum\tEcritureDate\tCompteNum\tCompteLib\tPieceRef\tPieceDate\tEcritureLib\tDebit\tCredit\tEcritureLet\tDateLet\tValidDate\tMontantdevise\tIdevise\n";
-
+        function construireLignesFecReelles(pme) {
+            const ecrituresList = (pme && Array.isArray(pme.ecritures)) ? pme.ecritures : [];
+            const rows = [];
             let numPiece = 1;
-            const ecrituresList = (pme.ecritures && pme.ecritures.length > 0) ? pme.ecritures : [
-                { id: 1, date: "05/01/2026", libelle: "Achat Marchandises Riz Keur Yoff", compte: "601100 - Achats de marchandises", debit: "925 000", credit: "-" },
-                { id: 2, date: "08/01/2026", libelle: "Ventes de riz par Wave Business", compte: "701100 - Ventes de marchandises", debit: "-", credit: "1 450 000" },
-                { id: 3, date: "12/01/2026", libelle: "Règlement Fournisseur Huile", compte: "401100 - Fournisseurs", debit: "650 000", credit: "-" },
-                { id: 4, date: "15/01/2026", libelle: "Encaissement Client Caisse Espèces", compte: "701100 - Ventes de marchandises", debit: "-", credit: "820 000" }
-            ];
 
             ecrituresList.forEach(ec => {
-                const rawDate = (ec.date || '2026-01-01').toString();
-                let d = "20260115";
+                const rawDate = (ec.date || '').toString();
+                let d = new Date().toISOString().slice(0, 10).replace(/-/g, '');
                 if (rawDate.includes('/')) {
                     const p = rawDate.split('/');
-                    if (p.length === 3) d = `${p[2]}${p[1]}${p[0]}`;
+                    if (p.length === 3) d = `${p[2]}${p[1].padStart(2, '0')}${p[0].padStart(2, '0')}`;
                 } else if (rawDate.includes('-')) {
-                    d = rawDate.replace(/-/g, '');
+                    d = rawDate.replace(/-/g, '').slice(0, 8);
                 }
-                const cptParts = (ec.compte || '601100 - Achats').split(' - ');
-                const cptNum = cptParts[0].trim();
-                const cptLib = cptParts[1] ? cptParts[1].trim() : 'Opération';
-                const cleanMnt = (ec.debit && ec.debit !== '-' ? ec.debit : (ec.credit && ec.credit !== '-' ? ec.credit : '0')).toString().replace(/\s+/g, '').replace('FCFA', '');
-                const mnt = parseInt(cleanMnt.replace(/\.0{1,2}(?!\d)/, '').replace(/[^0-9]/g, ''), 10) || 0;
-                const isDebit = ec.debit && ec.debit !== '-';
-                const jCode = isDebit ? 'ACH' : 'VTE';
-                const jLib = isDebit ? 'ACHATS' : 'VENTES';
-                const pieceRef = `PIECE-2026-${String(numPiece).padStart(4, '0')}`;
 
-                // Ligne de l'écriture principale
-                content += `${jCode}\t${jLib}\t${numPiece}\t${d}\t${cptNum}\t${cptLib}\t${pieceRef}\t${d}\t${ec.libelle}\t${isDebit ? mnt : 0}\t${isDebit ? 0 : mnt}\t\t\t${d}\t${mnt}\tXOF\n`;
+                const cptParts = String(ec.compte || '601100 - Opération').split(' - ');
+                const rawDigits = cptParts[0].trim().replace(/[^0-9]/g, '') || '601100';
+                const cptNum = rawDigits.length >= 6 ? rawDigits.substring(0, 6) : rawDigits.padEnd(6, '0');
+                const root = cptNum.substring(0, 3);
+                const cptLib = ec.intitule || (cptParts[1] ? cptParts[1].trim() : 'Opération');
 
-                // Contrepartie de trésorerie (Wave ou Caisse)
-                const isWave = (ec.libelle || '').toLowerCase().includes('wave');
-                const cpteTreso = isWave ? '514100' : '571100';
-                const libTreso = isWave ? 'Trésorerie Wave Business' : 'Caisse Principale Espèces';
-                content += `${jCode}\t${jLib}\t${numPiece}\t${d}\t${cpteTreso}\t${libTreso}\t${pieceRef}\t${d}\t${ec.libelle}\t${isDebit ? 0 : mnt}\t${isDebit ? mnt : 0}\t\t\t${d}\t${mnt}\tXOF\n`;
+                const parseMnt = (v) => {
+                    if (v === undefined || v === null || v === '-' || v === '') return 0;
+                    if (typeof v === 'number') return Math.round(v) || 0;
+                    return parseInt(String(v).replace(/\s+/g, '').replace(/FCFA/gi, '').replace(/[^0-9]/g, ''), 10) || 0;
+                };
+                const dVal = parseMnt(ec.debit);
+                const cVal = parseMnt(ec.credit);
+                const isDebit = dVal > 0 && String(ec.debit || '').trim() !== '-';
+                const mnt = isDebit ? dVal : cVal;
+                if (mnt <= 0) return;
 
+                if (root === '585') return; // Neutralisation virement interne 585
+
+                const pieceRef = ec.ref || `PIECE-2026-${String(numPiece).padStart(4, '0')}`;
+                const libEcr = String(ec.libelle || cptLib).replace(/[\t\r\n]+/g, ' ').trim();
+                const treso = detecterCompteTresoEcriture(ec);
+
+                let jCode = isDebit ? 'DEC' : 'ENC';
+                let jLib = isDebit ? 'DECAISSEMENTS' : 'ENCAISSEMENTS';
+                if (root.startsWith('6') || root.startsWith('2')) { jCode = 'ACH'; jLib = 'ACHATS_CHARGES'; }
+                else if (root.startsWith('7')) { jCode = 'VTE'; jLib = 'VENTES_PRODUITS'; }
+                else if (root.startsWith('5') || root.startsWith('1')) { jCode = 'OD'; jLib = 'OPERATIONS_DIVERSES'; }
+
+                // Cas particulier : ouverture directe en compte de trésorerie 521/571/514
+                if (root === '521' || root === '571' || root === '514') {
+                    rows.push({ jCode, jLib, numPiece, d, cptNum, cptLib, pieceRef, libEcr, debit: isDebit ? 0 : mnt, credit: isDebit ? mnt : 0 });
+                    rows.push({ jCode, jLib, numPiece, d, cptNum: '103100', cptLib: 'Capital personnel / Solde ouverture', pieceRef, libEcr, debit: isDebit ? mnt : 0, credit: isDebit ? 0 : mnt });
+                    numPiece++;
+                    return;
+                }
+
+                // Ligne principale
+                rows.push({ jCode, jLib, numPiece, d, cptNum, cptLib, pieceRef, libEcr, debit: isDebit ? mnt : 0, credit: isDebit ? 0 : mnt });
+
+                // Contrepartie
+                if (root === '311') {
+                    rows.push({ jCode, jLib, numPiece, d, cptNum: '603100', cptLib: 'Variations de stocks', pieceRef, libEcr, debit: isDebit ? 0 : mnt, credit: isDebit ? mnt : 0 });
+                } else {
+                    rows.push({ jCode, jLib, numPiece, d, cptNum: treso.code, cptLib: treso.lib, pieceRef, libEcr, debit: isDebit ? 0 : mnt, credit: isDebit ? mnt : 0 });
+                }
                 numPiece++;
+            });
+
+            return rows;
+        }
+
+        function telechargerFec(pmeName) {
+            const pme = (typeof PME_DATABASE !== 'undefined' && PME_DATABASE[currentPmeKey]) || Object.values(PME_DATABASE || {})[0] || { nom: 'Entreprise', ecritures: [] };
+            const targetNom = pmeName || pme.nom || 'Entreprise';
+            const rows = construireLignesFecReelles(pme);
+
+            if (rows.length === 0) {
+                showToast(`Aucune écriture comptable réelle à exporter pour ${targetNom}.`, false);
+                return;
+            }
+
+            let content = "JournalCode\tJournalLib\tEcritureNum\tEcritureDate\tCompteNum\tCompteLib\tPieceRef\tPieceDate\tEcritureLib\tDebit\tCredit\tEcritureLet\tDateLet\tValidDate\tMontantdevise\tIdevise\n";
+            rows.forEach(r => {
+                const mnt = Math.max(r.debit, r.credit);
+                content += `${r.jCode}\t${r.jLib}\t${r.numPiece}\t${r.d}\t${r.cptNum}\t${r.cptLib}\t${r.pieceRef}\t${r.d}\t${r.libEcr}\t${r.debit}\t${r.credit}\t\t\t${r.d}\t${mnt}\tXOF\n`;
             });
 
             const blob = new Blob(["\ufeff" + content], { type: 'text/plain;charset=utf-8' });
@@ -5953,574 +5989,209 @@
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
-            showToast(`Fichier FEC officiel DGID (${ecrituresList.length * 2} écritures générées) exporté pour ${targetNom} !`);
+            showToast(`Fichier FEC (.txt DGID, ${rows.length} lignes équilibrées) exporté pour ${targetNom} !`);
         }
 
         function telechargerFecExcel(pmeName) {
-            const pme = (typeof PME_DATABASE !== 'undefined' && PME_DATABASE[currentPmeKey]) || (typeof PME_DATABASE !== 'undefined' && PME_DATABASE['diop']) || { nom: 'Entreprise' };
+            const pme = (typeof PME_DATABASE !== 'undefined' && PME_DATABASE[currentPmeKey]) || Object.values(PME_DATABASE || {})[0] || { nom: 'Entreprise', ecritures: [] };
             const targetNom = pmeName || pme.nom || 'Entreprise';
+            const rows = construireLignesFecReelles(pme);
 
-            const ecrituresList = (pme.ecritures && pme.ecritures.length > 0) ? pme.ecritures : [
-                { id: 1, date: "05/01/2026", libelle: "Achat Marchandises Riz Keur Yoff", compte: "601100 - Achats de marchandises", debit: "925 000", credit: "-" },
-                { id: 2, date: "08/01/2026", libelle: "Ventes de riz par Wave Business", compte: "701100 - Ventes de marchandises", debit: "-", credit: "1 450 000" },
-                { id: 3, date: "12/01/2026", libelle: "Règlement Fournisseur Huile", compte: "401100 - Fournisseurs", debit: "650 000", credit: "-" },
-                { id: 4, date: "15/01/2026", libelle: "Encaissement Client Caisse Espèces", compte: "701100 - Ventes de marchandises", debit: "-", credit: "820 000" }
-            ];
+            if (rows.length === 0) {
+                showToast(`Aucune écriture comptable réelle à exporter pour ${targetNom}.`, false);
+                return;
+            }
 
-            let rowsHtml = '';
-            let numPiece = 1;
+            const escCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+            const headers = ['JournalCode', 'JournalLib', 'EcritureNum', 'EcritureDate', 'CompteNum', 'CompteLib', 'PieceRef', 'PieceDate', 'EcritureLib', 'Debit', 'Credit', 'EcritureLet', 'DateLet', 'ValidDate', 'Montantdevise', 'Idevise'];
+            const lines = [headers.map(escCsv).join(';')];
 
-            ecrituresList.forEach(ec => {
-                const rawDate = (ec.date || '2026-01-01').toString();
-                let d = "20260115";
-                if (rawDate.includes('/')) {
-                    const p = rawDate.split('/');
-                    if (p.length === 3) d = `${p[2]}${p[1]}${p[0]}`;
-                } else if (rawDate.includes('-')) {
-                    const p = rawDate.split('-');
-                    if (p.length === 3) d = `${p[0]}${p[1]}${p[2]}`;
-                }
-                const cptParts = (ec.compte || '601100 - Achats').split(' - ');
-                const cptNum = cptParts[0].trim();
-                const cptLib = cptParts[1] ? cptParts[1].trim() : 'Opération';
-                const cleanMnt = (ec.debit && ec.debit !== '-' ? ec.debit : (ec.credit && ec.credit !== '-' ? ec.credit : '0')).toString().replace(/\s+/g, '').replace('FCFA', '');
-                const mnt = parseInt(cleanMnt.replace(/\.0{1,2}(?!\d)/, '').replace(/[^0-9]/g, ''), 10) || 0;
-                const isDebit = ec.debit && ec.debit !== '-';
-                const jCode = isDebit ? 'ACH' : 'VTE';
-                const jLib = isDebit ? 'ACHATS' : 'VENTES';
-                const pieceRef = `PIECE-2026-${String(numPiece).padStart(4, '0')}`;
-
-                // Ligne écriture principale
-                rowsHtml += `
-                    <tr>
-                        <td style="text-align: center; font-weight: bold;">${jCode}</td>
-                        <td>${jLib}</td>
-                        <td style="text-align: center;">${numPiece}</td>
-                        <td style="text-align: center;">${d}</td>
-                        <td style="font-family: monospace; font-weight: bold;">${cptNum}</td>
-                        <td>${cptLib}</td>
-                        <td>${pieceRef}</td>
-                        <td style="text-align: center;">${d}</td>
-                        <td>${ec.libelle}</td>
-                        <td style="text-align: right; font-weight: bold;">${isDebit ? mnt : 0}</td>
-                        <td style="text-align: right; font-weight: bold;">${isDebit ? 0 : mnt}</td>
-                        <td></td>
-                        <td></td>
-                        <td style="text-align: center;">${d}</td>
-                        <td style="text-align: right;">${mnt}</td>
-                        <td style="text-align: center;">XOF</td>
-                    </tr>
-                `;
-
-                // Contrepartie de trésorerie
-                const isWave = (ec.libelle || '').toLowerCase().includes('wave');
-                const cpteTreso = isWave ? '514100' : '571100';
-                const libTreso = isWave ? 'Trésorerie Wave Business' : 'Caisse Principale Espèces';
-
-                rowsHtml += `
-                    <tr style="background-color: #f8fafc;">
-                        <td style="text-align: center; font-weight: bold;">${jCode}</td>
-                        <td>${jLib}</td>
-                        <td style="text-align: center;">${numPiece}</td>
-                        <td style="text-align: center;">${d}</td>
-                        <td style="font-family: monospace; font-weight: bold;">${cpteTreso}</td>
-                        <td>${libTreso}</td>
-                        <td>${pieceRef}</td>
-                        <td style="text-align: center;">${d}</td>
-                        <td>${ec.libelle}</td>
-                        <td style="text-align: right; font-weight: bold;">${isDebit ? 0 : mnt}</td>
-                        <td style="text-align: right; font-weight: bold;">${isDebit ? mnt : 0}</td>
-                        <td></td>
-                        <td></td>
-                        <td style="text-align: center;">${d}</td>
-                        <td style="text-align: right;">${mnt}</td>
-                        <td style="text-align: center;">XOF</td>
-                    </tr>
-                `;
-
-                numPiece++;
+            rows.forEach(r => {
+                const mnt = Math.max(r.debit, r.credit);
+                lines.push([r.jCode, r.jLib, r.numPiece, r.d, r.cptNum, r.cptLib, r.pieceRef, r.d, r.libEcr, r.debit, r.credit, '', '', r.d, mnt, 'XOF'].map(escCsv).join(';'));
             });
 
-            const excelDoc = `
-                <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
-                <head>
-                    <meta charset="utf-8">
-                    <!--[if gte mso 9]>
-                    <xml>
-                    <x:ExcelWorkbook>
-                        <x:ExcelWorksheets>
-                            <x:ExcelWorksheet>
-                                <x:Name>FEC DGID 2026</x:Name>
-                                <x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions>
-                            </x:ExcelWorksheet>
-                        </x:ExcelWorksheets>
-                    </x:ExcelWorkbook>
-                    </xml>
-                    <![endif]-->
-                    <style>
-                        body { font-family: Calibri, Arial, sans-serif; font-size: 10pt; color: #0f172a; margin: 0; padding: 0; }
-                        table { border-collapse: collapse; table-layout: auto; width: 100%; }
-                        th { background-color: #168078; color: #ffffff; font-weight: bold; border: 0.5pt solid #cbd5e1; padding: 8px 12px; font-size: 10pt; text-align: left; white-space: nowrap !important; mso-line-break: none; }
-                        td { border: 0.5pt solid #cbd5e1; padding: 6px 10px; font-size: 9.5pt; white-space: nowrap !important; mso-line-break: none; }
-                    </style>
-                </head>
-                <body>
-                    <h2 style="color: #168078; font-family: Calibri, sans-serif; white-space: nowrap;">Fichier des Écritures Comptables (FEC) DGID - ${targetNom}</h2>
-                    <p style="font-size: 10pt; color: #64748b; font-family: Calibri, sans-serif; white-space: nowrap;">Norme fiscale SYSCOHADA &bull; Exercice 2026 &bull; Débit = Crédit équilibré</p>
-                    <table border="1">
-                        <thead>
-                            <tr style="height: 26pt;">
-                                <th nowrap>JournalCode</th>
-                                <th nowrap>JournalLib</th>
-                                <th nowrap>EcritureNum</th>
-                                <th nowrap>EcritureDate</th>
-                                <th nowrap>CompteNum</th>
-                                <th nowrap>CompteLib</th>
-                                <th nowrap>PieceRef</th>
-                                <th nowrap>PieceDate</th>
-                                <th nowrap>EcritureLib</th>
-                                <th nowrap>Debit</th>
-                                <th nowrap>Credit</th>
-                                <th nowrap>EcritureLet</th>
-                                <th nowrap>DateLet</th>
-                                <th nowrap>ValidDate</th>
-                                <th nowrap>Montantdevise</th>
-                                <th nowrap>Idevise</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            ${rowsHtml}
-                        </tbody>
-                    </table>
-                    <!-- ========================================================================= -->
-    <!-- MODALE : CRÉATION D'UN NOUVEAU DOSSIER PME AU CABINET                      -->
-    <!-- ========================================================================= -->
-    <div id="modalAjouterPme" style="display: none; position: fixed; inset: 0; z-index: 9999; background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(4px); align-items: center; justify-content: center; padding: 16px;">
-        <div style="background: #ffffff; border-radius: 18px; width: 100%; max-width: 520px; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1); border: 1px solid #e2e8f0; overflow: hidden; animation: fadeIn 0.2s ease-out;">
-            <div style="padding: 18px 24px; border-bottom: 1px solid #f1f5f9; display: flex; align-items: center; justify-content: space-between; background: #fafafa;">
-                <div style="display: flex; align-items: center; gap: 10px;">
-                    <div style="width: 36px; height: 36px; border-radius: 10px; background: #18181b; color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 14px;">
-                        <i class="fa-solid fa-building"></i>
-                    </div>
-                    <div>
-                        <h3 style="margin: 0; font-size: 15px; font-weight: 800; color: #0f172a;">Nouveau Dossier PME</h3>
-                        <p style="margin: 0; font-size: 11px; color: #64748b;">Rattachement immédiat d'une PME au portefeuille du cabinet</p>
-                    </div>
-                </div>
-                <button type="button" onclick="fermerModalAjouterPme()" style="background: none; border: none; font-size: 18px; color: #94a3b8; cursor: pointer; padding: 4px;">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-            
-            <form onsubmit="enregistrerNouveauDossierPme(event)" style="padding: 20px 24px;">
-                <div style="margin-bottom: 14px;">
-                    <label style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 5px;">Nom de l'Entreprise ou Enseigne *</label>
-                    <input type="text" id="addPmeNom" required placeholder="Ex: Boulangerie Moderne Dakar" style="width: 100%; padding: 9px 12px; border: 1.5px solid #e2e8f0; border-radius: 9px; font-size: 12.5px; outline: none; box-sizing: border-box;">
-                </div>
-                
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px;">
-                    <div>
-                        <label style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 5px;">Secteur d'Activité</label>
-                        <input type="text" id="addPmeSecteur" placeholder="Ex: Boulangerie & Pâtisserie" style="width: 100%; padding: 9px 12px; border: 1.5px solid #e2e8f0; border-radius: 9px; font-size: 12.5px; outline: none; box-sizing: border-box;">
-                    </div>
-                    <div>
-                        <label style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 5px;">Numéro NINEA</label>
-                        <input type="text" id="addPmeNinea" placeholder="Ex: 009845210" style="width: 100%; padding: 9px 12px; border: 1.5px solid #e2e8f0; border-radius: 9px; font-size: 12.5px; outline: none; box-sizing: border-box;">
-                    </div>
-                </div>
-
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 18px;">
-                    <div>
-                        <label style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 5px;">Téléphone WhatsApp</label>
-                        <input type="text" id="addPmeTel" placeholder="Ex: +221 77 123 45 67" style="width: 100%; padding: 9px 12px; border: 1.5px solid #e2e8f0; border-radius: 9px; font-size: 12.5px; outline: none; box-sizing: border-box;">
-                    </div>
-                    <div>
-                        <label style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 5px;">Régime Fiscal</label>
-                        <select id="addPmeRegime" style="width: 100%; padding: 9px 12px; border: 1.5px solid #e2e8f0; border-radius: 9px; font-size: 12.5px; outline: none; background: #fff; box-sizing: border-box;">
-                            <option value="SYSCOHADA SMT">SYSCOHADA SMT (Par défaut)</option>
-                            <option value="SYSCOHADA NORMAL">SYSCOHADA Réel Normal</option>
-                        </select>
-                    </div>
-                </div>
-
-                <div style="display: flex; justify-content: flex-end; gap: 10px; padding-top: 10px; border-top: 1px solid #f1f5f9;">
-                    <button type="button" onclick="fermerModalAjouterPme()" style="padding: 9px 16px; border-radius: 9px; border: 1px solid #cbd5e1; background: #fff; font-size: 12px; font-weight: 700; color: #475569; cursor: pointer;">
-                        Annuler
-                    </button>
-                    <button type="submit" id="btnSubmitAddPme" style="padding: 9px 20px; border-radius: 9px; border: none; background: #18181b; font-size: 12px; font-weight: 800; color: #fff; cursor: pointer; display: flex; align-items: center; gap: 8px;">
-                        <i class="fa-solid fa-check"></i>
-                        <span>Créer & Rattacher le Dossier</span>
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-</body>
-                </html>
-            `;
-
-            const blob = new Blob(["\ufeff" + excelDoc], { type: 'application/vnd.ms-excel;charset=utf-8' });
+            const blob = new Blob(["\ufeff" + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `FEC_DGID_${targetNom.replace(/[^a-zA-Z0-9]/g, '_')}_2026.xls`;
+            a.download = `FEC_DGID_${targetNom.replace(/[^a-zA-Z0-9]/g, '_')}_2026.csv`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
-            showToast(`Fichier FEC format Excel (.xls) avec colonnes alignées généré pour ${targetNom} !`);
+            showToast(`Export FEC (.csv Excel, ${rows.length} lignes) généré pour ${targetNom} !`);
         }
 
         function telechargerGrandLivre(pmeName) {
-            const pme = (typeof PME_DATABASE !== 'undefined' && PME_DATABASE[currentPmeKey]) || (typeof PME_DATABASE !== 'undefined' && PME_DATABASE['diop']) || { nom: 'Établissement Mamadou Diop', ninea: '005489210' };
+            const pme = (typeof PME_DATABASE !== 'undefined' && PME_DATABASE[currentPmeKey]) || Object.values(PME_DATABASE || {})[0] || { nom: 'Entreprise', ninea: 'Non identifié', ecritures: [] };
             const targetNom = pmeName || pme.nom || 'Entreprise';
-            const cabNom = document.getElementById('cabNom')?.value || localStorage.getItem('growth_cabinet_nom') || "Cabinet Diallo & Associés";
-            const dateStr = new Date().toLocaleDateString('fr-FR');
+            const cabNom = document.getElementById('cabNom')?.value || localStorage.getItem('growth_cabinet_nom') || "Cabinet Comptable Partenaire";
+            const d = calculerSyntheseComptableFec(pme);
 
-            const cleanNum = (val) => {
-                if (!val) return 0;
-                const n = parseInt(String(val).replace(/[^0-9]/g, ''), 10);
-                return isNaN(n) ? 0 : n;
-            };
-
-            const b = pme.bilan || {};
-            const capVal = cleanNum(b.capital || "5000000");
-            const immoVal = cleanNum(b.immo || "1500000");
-            const stocksVal = cleanNum(b.stocks || "3200000");
-            const fourVal = cleanNum(b.fournisseurs || "850000");
-            const creanceVal = cleanNum(b.creances || "1150000");
-            const dettFiscVal = cleanNum(b.dettesFiscales || "450000");
-            const caVal = cleanNum(pme.chiffreAffaires || "14850000");
-
-            const comptaRows = [
-                { code: "101100", lib: "Capital social souscrit & libéré", cl: "1 - Capitaux Propres", d: 0, c: capVal, sd: 0, sc: capVal },
-                { code: "241100", lib: "Matériel et outillage d'exploitation", cl: "2 - Immobilisations", d: immoVal, c: 0, sd: immoVal, sc: 0 },
-                { code: "311100", lib: "Stocks de marchandises (Riz & Denrées)", cl: "3 - Stocks", d: stocksVal, c: 0, sd: stocksVal, sc: 0 },
-                { code: "401100", lib: "Fournisseurs d'exploitation", cl: "4 - Tiers", d: 0, c: fourVal, sd: 0, sc: fourVal },
-                { code: "411100", lib: "Clients et comptes rattachés", cl: "4 - Tiers", d: creanceVal, c: 0, sd: creanceVal, sc: 0 },
-                { code: "441100", lib: "État, Dettes fiscales et impôts exigibles", cl: "4 - Tiers", d: 0, c: dettFiscVal, sd: 0, sc: dettFiscVal },
-                { code: "514100", lib: "Trésorerie Wave Business", cl: "5 - Trésorerie", d: 6500000, c: 5200000, sd: 1300000, sc: 0 },
-                { code: "571100", lib: "Caisse principale espèces physique", cl: "5 - Trésorerie", d: 4200000, c: 3650000, sd: 550000, sc: 0 },
-                { code: "601100", lib: "Achats de marchandises (Approvisionnements)", cl: "6 - Charges", d: 11500000, c: 0, sd: 11500000, sc: 0 },
-                { code: "624100", lib: "Frais de transport & livraisons", cl: "6 - Charges", d: 450000, c: 0, sd: 450000, sc: 0 },
-                { code: "661100", lib: "Charges de personnel et salaires", cl: "6 - Charges", d: 1250000, c: 0, sd: 1250000, sc: 0 },
-                { code: "701100", lib: "Ventes de marchandises (Chiffre d'Affaires)", cl: "7 - Produits", d: 0, c: caVal, sd: 0, sc: caVal }
-            ];
+            if (!d.accountsList || d.accountsList.length === 0) {
+                showToast(`Aucune écriture comptable disponible pour générer la balance de ${targetNom}.`, false);
+                return;
+            }
 
             let totD = 0, totC = 0, totSD = 0, totSC = 0;
-            comptaRows.forEach(r => {
-                totD += r.d;
-                totC += r.c;
-                totSD += r.sd;
-                totSC += r.sc;
+            d.accountsList.forEach(r => {
+                totD += r.debit;
+                totC += r.credit;
+                totSD += r.soldeDebiteur;
+                totSC += r.soldeCrediteur;
             });
 
-            const fmtM = (n) => n.toLocaleString('fr-FR');
+            const escCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+            const lines = [
+                [escCsv(`BALANCE GENERALE SYSCOHADA - ${targetNom}`), escCsv(`NINEA: ${pme.ninea || 'Non identifié'}`), escCsv(`Cabinet: ${cabNom}`), escCsv(`Date: ${new Date().toLocaleDateString('fr-FR')}`)].join(';'),
+                '',
+                ['N° COMPTE', 'INTITULÉ DU COMPTE', 'CLASSE', 'NB OPS', 'DÉBIT CUMULÉ (FCFA)', 'CRÉDIT CUMULÉ (FCFA)', 'SOLDE DÉBITEUR (FCFA)', 'SOLDE CRÉDITEUR (FCFA)'].map(escCsv).join(';')
+            ];
 
-            let rowsHtml = '';
-            comptaRows.forEach((r, idx) => {
-                const bg = idx % 2 === 0 ? '#ffffff' : '#f8fafc';
-                rowsHtml += `
-                    <tr style="background-color: ${bg}; height: 20pt;">
-                        <td nowrap style="border: 0.5pt solid #cbd5e1; text-align: center; font-weight: 700; font-family: Calibri, sans-serif; padding: 6px 10px; color: #0f172a; white-space: nowrap;">${r.code}</td>
-                        <td nowrap style="border: 0.5pt solid #cbd5e1; text-align: left; font-family: Calibri, sans-serif; padding: 6px 12px; color: #1e293b; font-weight: 600; white-space: nowrap;">${r.lib}</td>
-                        <td nowrap style="border: 0.5pt solid #cbd5e1; text-align: left; font-family: Calibri, sans-serif; padding: 6px 10px; color: #64748b; font-size: 9.5pt; white-space: nowrap;">${r.cl}</td>
-                        <td nowrap style="border: 0.5pt solid #cbd5e1; text-align: right; font-family: Calibri, sans-serif; padding: 6px 10px; mso-number-format:'#,##0'; color: #0f172a; white-space: nowrap;">${r.d ? fmtM(r.d) : '0'}</td>
-                        <td nowrap style="border: 0.5pt solid #cbd5e1; text-align: right; font-family: Calibri, sans-serif; padding: 6px 10px; mso-number-format:'#,##0'; color: #0f172a; white-space: nowrap;">${r.c ? fmtM(r.c) : '0'}</td>
-                        <td nowrap style="border: 0.5pt solid #cbd5e1; text-align: right; font-family: Calibri, sans-serif; padding: 6px 10px; mso-number-format:'#,##0'; font-weight: 700; color: #168078; white-space: nowrap;">${r.sd ? fmtM(r.sd) : '0'}</td>
-                        <td nowrap style="border: 0.5pt solid #cbd5e1; text-align: right; font-family: Calibri, sans-serif; padding: 6px 10px; mso-number-format:'#,##0'; font-weight: 700; color: #0e7647; white-space: nowrap;">${r.sc ? fmtM(r.sc) : '0'}</td>
-                    </tr>
-                `;
+            d.accountsList.forEach(r => {
+                lines.push([r.code, r.lib, r.classe, r.nbOps, Math.round(r.debit), Math.round(r.credit), Math.round(r.soldeDebiteur), Math.round(r.soldeCrediteur)].map(escCsv).join(';'));
             });
 
-            const excelTemplate = `
-                <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
-                <head>
-                    <meta charset="utf-8">
-                    <!--[if gte mso 9]>
-                    <xml>
-                    <x:ExcelWorkbook>
-                        <x:ExcelWorksheets>
-                            <x:ExcelWorksheet>
-                                <x:Name>Balance Générale SYSCOHADA</x:Name>
-                                <x:WorksheetOptions>
-                                    <x:DisplayGridlines/>
-                                </x:WorksheetOptions>
-                            </x:ExcelWorksheet>
-                        </x:ExcelWorksheets>
-                    </x:ExcelWorkbook>
-                    </xml>
-                    <![endif]-->
-                    <style>
-                        body { font-family: Calibri, Arial, sans-serif; font-size: 10pt; color: #0f172a; margin: 0; padding: 0; }
-                        table { border-collapse: collapse; table-layout: auto; width: 100%; }
-                        th { font-family: Calibri, Arial, sans-serif; font-size: 10pt; font-weight: bold; white-space: nowrap !important; mso-line-break: none; }
-                        td { font-family: Calibri, Arial, sans-serif; font-size: 10pt; white-space: nowrap !important; mso-line-break: none; }
-                    </style>
-                </head>
-                <body>
-                    <table>
-                        <colgroup>
-                            <col style="mso-width-source:userset;mso-width-alt:4200;width:90pt">
-                            <col style="mso-width-source:userset;mso-width-alt:16000;width:340pt">
-                            <col style="mso-width-source:userset;mso-width-alt:9500;width:200pt">
-                            <col style="mso-width-source:userset;mso-width-alt:7500;width:155pt">
-                            <col style="mso-width-source:userset;mso-width-alt:7500;width:155pt">
-                            <col style="mso-width-source:userset;mso-width-alt:8000;width:165pt">
-                            <col style="mso-width-source:userset;mso-width-alt:8000;width:165pt">
-                        </colgroup>
+            lines.push(['TOTAL', 'TOTAL GÉNÉRAL BALANCE', '', d.totalEcritures, Math.round(totD), Math.round(totC), Math.round(totSD), Math.round(totSC)].map(escCsv).join(';'));
 
-                        <!-- En-tête Institutionnel et Officiel -->
-                        <tr style="height: 32pt;">
-                            <td colspan="7" nowrap style="background-color: #0e7647; color: #ffffff; font-size: 13pt; font-weight: bold; text-align: center; padding: 10px; border: 1pt solid #0a5a36; white-space: nowrap;">
-                                RÉPUBLIQUE DU SÉNÉGAL &bull; SYSTÈME COMPTABLE OHADA RÉVISÉ (SYSCOHADA)
-                            </td>
-                        </tr>
-                        <tr style="height: 24pt;">
-                            <td colspan="7" nowrap style="background-color: #f0fdf4; color: #0e7647; font-size: 11pt; font-weight: bold; text-align: center; padding: 6px; border: 0.5pt solid #cbd5e1; white-space: nowrap;">
-                                BALANCE GÉNÉRALE DES COMPTES À 6 CHIFFRES &bull; EXERCICE FISCAL 2026
-                            </td>
-                        </tr>
-                        <tr style="height: 22pt;">
-                            <td colspan="7" nowrap style="background-color: #f8fafc; color: #334155; font-size: 9.5pt; text-align: center; padding: 5px; border: 0.5pt solid #cbd5e1; white-space: nowrap;">
-                                <strong>Entreprise Requérante :</strong> ${targetNom} &nbsp;&bull;&nbsp; <strong>NINEA :</strong> ${pme.ninea || '005489210'} &nbsp;&bull;&nbsp; <strong>Cabinet Référent :</strong> ${cabNom} &nbsp;&bull;&nbsp; <strong>Date :</strong> ${dateStr}
-                            </td>
-                        </tr>
-                        <tr style="height: 8pt;"><td colspan="7" style="height: 8pt; border: none;"></td></tr>
-
-                        <!-- En-têtes des Colonnes Format Pro -->
-                        <tr style="background-color: #0f172a; color: #ffffff; height: 26pt;">
-                            <th nowrap style="border: 1pt solid #0f172a; padding: 8px 10px; text-align: center; color: #ffffff; background-color: #0f172a; white-space: nowrap;">N° COMPTE</th>
-                            <th nowrap style="border: 1pt solid #0f172a; padding: 8px 12px; text-align: left; color: #ffffff; background-color: #0f172a; white-space: nowrap;">INTITULÉ DU COMPTE SYSCOHADA</th>
-                            <th nowrap style="border: 1pt solid #0f172a; padding: 8px 10px; text-align: left; color: #ffffff; background-color: #0f172a; white-space: nowrap;">CLASSE COMPTABLE</th>
-                            <th nowrap style="border: 1pt solid #0f172a; padding: 8px 12px; text-align: right; color: #ffffff; background-color: #0f172a; white-space: nowrap;">DÉBIT CUMULÉ (FCFA)</th>
-                            <th nowrap style="border: 1pt solid #0f172a; padding: 8px 12px; text-align: right; color: #ffffff; background-color: #0f172a; white-space: nowrap;">CRÉDIT CUMULÉ (FCFA)</th>
-                            <th nowrap style="border: 1pt solid #0f172a; padding: 8px 12px; text-align: right; color: #ffffff; background-color: #0f172a; white-space: nowrap;">SOLDE DÉBITEUR (FCFA)</th>
-                            <th nowrap style="border: 1pt solid #0f172a; padding: 8px 12px; text-align: right; color: #ffffff; background-color: #0f172a; white-space: nowrap;">SOLDE CRÉDITEUR (FCFA)</th>
-                        </tr>
-
-                        <!-- Lignes de Données -->
-                        ${rowsHtml}
-
-                        <!-- Ligne Total Général de la Balance -->
-                        <tr style="background-color: #f1f5f9; font-weight: bold; height: 24pt;">
-                            <td colspan="3" nowrap style="border-top: 1.5pt solid #0f172a; border-bottom: 2.5pt double #0f172a; border-left: 0.5pt solid #cbd5e1; border-right: 0.5pt solid #cbd5e1; text-align: right; padding: 8px 12px; font-size: 10.5pt; color: #0f172a; white-space: nowrap;">
-                                TOTAL GÉNÉRAL DES FLUX &amp; SOLDES :
-                            </td>
-                            <td nowrap style="border-top: 1.5pt solid #0f172a; border-bottom: 2.5pt double #0f172a; border-left: 0.5pt solid #cbd5e1; border-right: 0.5pt solid #cbd5e1; text-align: right; padding: 8px 10px; font-size: 10.5pt; font-weight: bold; mso-number-format:'#,##0'; color: #0f172a; white-space: nowrap;">
-                                ${fmtM(totD)}
-                            </td>
-                            <td nowrap style="border-top: 1.5pt solid #0f172a; border-bottom: 2.5pt double #0f172a; border-left: 0.5pt solid #cbd5e1; border-right: 0.5pt solid #cbd5e1; text-align: right; padding: 8px 10px; font-size: 10.5pt; font-weight: bold; mso-number-format:'#,##0'; color: #0f172a; white-space: nowrap;">
-                                ${fmtM(totC)}
-                            </td>
-                            <td nowrap style="border-top: 1.5pt solid #0f172a; border-bottom: 2.5pt double #0f172a; border-left: 0.5pt solid #cbd5e1; border-right: 0.5pt solid #cbd5e1; text-align: right; padding: 8px 10px; font-size: 10.5pt; font-weight: bold; mso-number-format:'#,##0'; color: #168078; white-space: nowrap;">
-                                ${fmtM(totSD)}
-                            </td>
-                            <td nowrap style="border-top: 1.5pt solid #0f172a; border-bottom: 2.5pt double #0f172a; border-left: 0.5pt solid #cbd5e1; border-right: 0.5pt solid #cbd5e1; text-align: right; padding: 8px 10px; font-size: 10.5pt; font-weight: bold; mso-number-format:'#,##0'; color: #0e7647; white-space: nowrap;">
-                                ${fmtM(totSC)}
-                            </td>
-                        </tr>
-                            <td style="border-top: 1.5pt solid #0f172a; border-bottom: 2.5pt double #0f172a; border-left: 0.5pt solid #cbd5e1; border-right: 0.5pt solid #cbd5e1; text-align: right; padding: 9px 8px; font-size: 10.5pt; font-weight: bold; mso-number-format:'#,##0'; color: #0f172a;">
-                                ${fmtM(totD)}
-                            </td>
-                            <td style="border-top: 1.5pt solid #0f172a; border-bottom: 2.5pt double #0f172a; border-left: 0.5pt solid #cbd5e1; border-right: 0.5pt solid #cbd5e1; text-align: right; padding: 9px 8px; font-size: 10.5pt; font-weight: bold; mso-number-format:'#,##0'; color: #0f172a;">
-                                ${fmtM(totC)}
-                            </td>
-                            <td style="border-top: 1.5pt solid #0f172a; border-bottom: 2.5pt double #0f172a; border-left: 0.5pt solid #cbd5e1; border-right: 0.5pt solid #cbd5e1; text-align: right; padding: 9px 8px; font-size: 10.5pt; font-weight: bold; mso-number-format:'#,##0'; color: #168078;">
-                                ${fmtM(totSD)}
-                            </td>
-                            <td style="border-top: 1.5pt solid #0f172a; border-bottom: 2.5pt double #0f172a; border-left: 0.5pt solid #cbd5e1; border-right: 0.5pt solid #cbd5e1; text-align: right; padding: 9px 8px; font-size: 10.5pt; font-weight: bold; mso-number-format:'#,##0'; color: #0e7647;">
-                                ${fmtM(totSC)}
-                            </td>
-                        </tr>
-
-                        
-                    </table>
-                    <!-- ========================================================================= -->
-    <!-- MODALE : CRÉATION D'UN NOUVEAU DOSSIER PME AU CABINET                      -->
-    <!-- ========================================================================= -->
-    <div id="modalAjouterPme" style="display: none; position: fixed; inset: 0; z-index: 9999; background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(4px); align-items: center; justify-content: center; padding: 16px;">
-        <div style="background: #ffffff; border-radius: 18px; width: 100%; max-width: 520px; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1); border: 1px solid #e2e8f0; overflow: hidden; animation: fadeIn 0.2s ease-out;">
-            <div style="padding: 18px 24px; border-bottom: 1px solid #f1f5f9; display: flex; align-items: center; justify-content: space-between; background: #fafafa;">
-                <div style="display: flex; align-items: center; gap: 10px;">
-                    <div style="width: 36px; height: 36px; border-radius: 10px; background: #18181b; color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 14px;">
-                        <i class="fa-solid fa-building"></i>
-                    </div>
-                    <div>
-                        <h3 style="margin: 0; font-size: 15px; font-weight: 800; color: #0f172a;">Nouveau Dossier PME</h3>
-                        <p style="margin: 0; font-size: 11px; color: #64748b;">Rattachement immédiat d'une PME au portefeuille du cabinet</p>
-                    </div>
-                </div>
-                <button type="button" onclick="fermerModalAjouterPme()" style="background: none; border: none; font-size: 18px; color: #94a3b8; cursor: pointer; padding: 4px;">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-            
-            <form onsubmit="enregistrerNouveauDossierPme(event)" style="padding: 20px 24px;">
-                <div style="margin-bottom: 14px;">
-                    <label style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 5px;">Nom de l'Entreprise ou Enseigne *</label>
-                    <input type="text" id="addPmeNom" required placeholder="Ex: Boulangerie Moderne Dakar" style="width: 100%; padding: 9px 12px; border: 1.5px solid #e2e8f0; border-radius: 9px; font-size: 12.5px; outline: none; box-sizing: border-box;">
-                </div>
-                
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px;">
-                    <div>
-                        <label style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 5px;">Secteur d'Activité</label>
-                        <input type="text" id="addPmeSecteur" placeholder="Ex: Boulangerie & Pâtisserie" style="width: 100%; padding: 9px 12px; border: 1.5px solid #e2e8f0; border-radius: 9px; font-size: 12.5px; outline: none; box-sizing: border-box;">
-                    </div>
-                    <div>
-                        <label style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 5px;">Numéro NINEA</label>
-                        <input type="text" id="addPmeNinea" placeholder="Ex: 009845210" style="width: 100%; padding: 9px 12px; border: 1.5px solid #e2e8f0; border-radius: 9px; font-size: 12.5px; outline: none; box-sizing: border-box;">
-                    </div>
-                </div>
-
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 18px;">
-                    <div>
-                        <label style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 5px;">Téléphone WhatsApp</label>
-                        <input type="text" id="addPmeTel" placeholder="Ex: +221 77 123 45 67" style="width: 100%; padding: 9px 12px; border: 1.5px solid #e2e8f0; border-radius: 9px; font-size: 12.5px; outline: none; box-sizing: border-box;">
-                    </div>
-                    <div>
-                        <label style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 5px;">Régime Fiscal</label>
-                        <select id="addPmeRegime" style="width: 100%; padding: 9px 12px; border: 1.5px solid #e2e8f0; border-radius: 9px; font-size: 12.5px; outline: none; background: #fff; box-sizing: border-box;">
-                            <option value="SYSCOHADA SMT">SYSCOHADA SMT (Par défaut)</option>
-                            <option value="SYSCOHADA NORMAL">SYSCOHADA Réel Normal</option>
-                        </select>
-                    </div>
-                </div>
-
-                <div style="display: flex; justify-content: flex-end; gap: 10px; padding-top: 10px; border-top: 1px solid #f1f5f9;">
-                    <button type="button" onclick="fermerModalAjouterPme()" style="padding: 9px 16px; border-radius: 9px; border: 1px solid #cbd5e1; background: #fff; font-size: 12px; font-weight: 700; color: #475569; cursor: pointer;">
-                        Annuler
-                    </button>
-                    <button type="submit" id="btnSubmitAddPme" style="padding: 9px 20px; border-radius: 9px; border: none; background: #18181b; font-size: 12px; font-weight: 800; color: #fff; cursor: pointer; display: flex; align-items: center; gap: 8px;">
-                        <i class="fa-solid fa-check"></i>
-                        <span>Créer & Rattacher le Dossier</span>
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-</body>
-                </html>
-            `;
-
-            const blob = new Blob(['\ufeff' + excelTemplate], { type: 'application/vnd.ms-excel;charset=utf-8' });
+            const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `BALANCE_GENERALE_SYSCOHADA_${targetNom.replace(/[^a-zA-Z0-9]/g, '_')}_2026.xls`;
+            a.download = `BALANCE_GENERALE_SYSCOHADA_${targetNom.replace(/[^a-zA-Z0-9]/g, '_')}_2026.csv`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
-            showToast(`Balance Générale Excel (.xls) stylisée avec succès pour ${targetNom} !`);
+            showToast(`Balance Générale (.csv, ${d.accountsList.length} comptes réels) exportée pour ${targetNom} !`);
         }
 
         function genererDossierBancaire() {
-            const pme = (typeof PME_DATABASE !== 'undefined' && PME_DATABASE[currentPmeKey]) || (typeof PME_DATABASE !== 'undefined' && PME_DATABASE['diop']) || { nom: 'Dossier PME', ninea: '005489210', secteur: 'Commerce', chiffreAffaires: '14 850 000 FCFA', tresoFinale: '1 850 000 FCFA' };
-            const cabNom = document.getElementById('cabNom')?.value || localStorage.getItem('growth_cabinet_nom') || "Cabinet Diallo & Associés";
-            const cabResp = document.getElementById('cabResponsable')?.value || localStorage.getItem('growth_cabinet_expert') || "L'Expert-Comptable Référent";
+            const pme = (typeof PME_DATABASE !== 'undefined' && PME_DATABASE[currentPmeKey]) || Object.values(PME_DATABASE || {})[0];
+            if (!pme) {
+                showToast("Sélectionnez d'abord un dossier PME pour générer la note de synthèse.", false);
+                return;
+            }
+            const d = calculerSyntheseComptableFec(pme);
+            const fmt = (n) => Math.round(n || 0).toLocaleString('fr-FR') + ' FCFA';
+            const cabNom = document.getElementById('cabNom')?.value || localStorage.getItem('growth_cabinet_nom') || "Cabinet Comptable Partenaire";
+            const cabResp = document.getElementById('cabResponsable')?.value || localStorage.getItem('growth_cabinet_expert') || "L'Expert-Comptable Référent (ONECCA)";
             const modal = document.getElementById('modalAttestationBancaire');
             const body = document.getElementById('attestationBody');
             const sub = document.getElementById('attestationSub');
-            if (sub) sub.textContent = `Dossier Partenaire : ${pme.nom} • NINEA: ${pme.ninea}`;
+            if (sub) sub.textContent = `Projet de synthèse financière : ${pme.nom} • NINEA : ${pme.ninea || 'Non identifié'}`;
+
+            const txMargeTxt = d.vtes701 > 0 ? `${((d.margeBrute / d.vtes701) * 100).toFixed(1)} %` : 'N/A (0 ventes)';
+            const mensIndic = d.resultatNet > 0 ? Math.round((d.resultatNet * 0.33) / 12) : 0;
+            const mensTxt = d.resultatNet > 0 ? `${fmt(mensIndic)} / mois (33 % de l'excédent / 12)` : '0 FCFA / mois (excédent non positif)';
 
             if (body) {
                 body.innerHTML = `
                 <div id="attestationPrintArea" style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 28px 32px; font-family: 'Inter', -apple-system, sans-serif; box-shadow: 0 2px 8px rgba(0,0,0,0.04);">
-                    <!-- En-tête officiel Cabinet -->
-                    <div style="border-bottom: 2px solid #0f172a; padding-bottom: 16px; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: flex-start;">
+                    <!-- En-tête Cabinet -->
+                    <div style="border-bottom: 2px solid #0f172a; padding-bottom: 16px; margin-bottom: 22px; display: flex; justify-content: space-between; align-items: flex-start;">
                         <div>
                             <div style="font-size: 18px; font-weight: 900; color: #0f172a; letter-spacing: -0.3px;">${cabNom.toUpperCase()}</div>
-                            <div style="font-size: 11px; color: #168078; font-weight: 700; text-transform: uppercase; margin-top: 2px;">Expertise Comptable, Audit &amp; Conseil Financier SYSCOHADA</div>
-                            <div style="font-size: 10.5px; color: #64748b; margin-top: 3px;">Plateforme Partenaire Certifiée Growth • République du Sénégal</div>
+                            <div style="font-size: 11px; color: #168078; font-weight: 700; text-transform: uppercase; margin-top: 2px;">Expertise Comptable &amp; Conseil Financier SYSCOHADA</div>
+                            <div style="font-size: 10.5px; color: #64748b; margin-top: 3px;">Pré-comptabilisation Growth • République du Sénégal</div>
                         </div>
                         <div style="text-align: right;">
-                            <span style="display: inline-block; padding: 3px 8px; background: #fef3c7; border: 1px solid #fde68a; border-radius: 6px; font-size: 10.5px; font-weight: 800; color: #92400e;">VISA BANCAIRE PRIORITAIRE</span>
-                            <div style="font-size: 10.5px; color: #64748b; margin-top: 4px;">Réf : ATT-SOLV-2026-${(pme.nom || 'PME').substring(0, 3).toUpperCase()}</div>
+                            <span style="display: inline-block; padding: 3px 8px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 10px; font-weight: 800; color: #0f172a;">PROJET À VALIDER PAR LE CABINET</span>
+                            <div style="font-size: 10.5px; color: #64748b; margin-top: 4px;">Réf : SYNTH-2026-${(pme.nom || 'PME').replace(/[^a-zA-Z0-9]/g, '').substring(0, 4).toUpperCase() || 'PME'}</div>
                             <div style="font-size: 10.5px; color: #64748b;">Date : ${new Date().toLocaleDateString('fr-FR')}</div>
                         </div>
                     </div>
                     
                     <!-- Titre Document -->
-                    <div style="text-align: center; margin-bottom: 22px;">
-                        <h2 style="font-size: 16px; font-weight: 900; color: #0f172a; text-transform: uppercase; letter-spacing: 0.5px; margin: 0;">
-                            ATTESTATION OFFICIELLE DE SOLVABILITÉ &amp; CAPACITÉ D'ENDETTEMENT
+                    <div style="text-align: center; margin-bottom: 20px;">
+                        <h2 style="font-size: 15.5px; font-weight: 900; color: #0f172a; text-transform: uppercase; letter-spacing: 0.4px; margin: 0;">
+                            NOTE DE SYNTHÈSE FINANCIÈRE — PROJET POUR SIGNATURE CABINET
                         </h2>
                         <div style="font-size: 11px; color: #475569; margin-top: 4px; font-weight: 600;">
-                            Destinée aux Établissements Bancaires (CBAO, BDK, BOA, Ecobank) et Fonds de Financement (DER/FJ, FONGIP)
+                            Document préparatoire destiné aux Établissements Bancaires (CBAO, BDK, BOA, Ecobank) et Fonds (DER/FJ, FONGIP)
                         </div>
                     </div>
                     
                     <!-- Identification PME -->
-                    <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 18px; margin-bottom: 20px; font-size: 12px; line-height: 1.6;">
+                    <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 18px; margin-bottom: 18px; font-size: 12px; line-height: 1.6;">
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
-                            <div><strong style="color: #64748b;">Entreprise Requérante :</strong> <span style="font-weight: 800; color: #0f172a;">${pme.nom}</span></div>
-                            <div><strong style="color: #64748b;">Identification Fiscale :</strong> <span style="font-weight: 700; color: #0f172a;">${pme.ninea}</span></div>
-                            <div><strong style="color: #64748b;">Secteur d'Activité :</strong> <span style="font-weight: 600; color: #0f172a;">${pme.secteur || 'Commerce Général'}</span></div>
-                            <div><strong style="color: #64748b;">Régime Comptable :</strong> <span style="font-weight: 700; color: #168078;">SYSCOHADA Révisé (SMT)</span></div>
+                            <div><strong style="color: #64748b;">Entreprise :</strong> <span style="font-weight: 800; color: #0f172a;">${pme.nom}</span></div>
+                            <div><strong style="color: #64748b;">NINEA :</strong> <span style="font-weight: 700; color: #0f172a;">${pme.ninea || 'Non identifié'}</span></div>
+                            <div><strong style="color: #64748b;">Activité :</strong> <span style="font-weight: 600; color: #0f172a;">${pme.activite || 'Commerce & Services'}</span></div>
+                            <div><strong style="color: #64748b;">Régime :</strong> <span style="font-weight: 700; color: #168078;">${pme.regime || 'SYSCOHADA SMT'}</span></div>
                         </div>
                     </div>
                     
-                    <!-- Données Certifiées -->
-                    <div style="margin-bottom: 22px;">
+                    <!-- Indicateurs réels calculés -->
+                    <div style="margin-bottom: 20px;">
                         <div style="font-size: 11px; font-weight: 800; color: #475569; text-transform: uppercase; margin-bottom: 8px; letter-spacing: 0.4px;">
-                            Indicateurs Financiers &amp; Liquidité Contrôlés par le Cabinet :
+                            Indicateurs Financiers Calculés sur les Écritures Enregistrées (${d.totalEcritures} opérations) :
                         </div>
                         <table style="width: 100%; border-collapse: collapse; font-size: 11.5px; border: 1px solid #e2e8f0;">
                             <tr style="background: #f1f5f9; font-weight: 700; color: #334155;">
-                                <th style="padding: 8px 12px; text-align: left; border: 1px solid #e2e8f0;">Indicateur Clé</th>
-                                <th style="padding: 8px 12px; text-align: right; border: 1px solid #e2e8f0;">Valeur Constatée</th>
-                                <th style="padding: 8px 12px; text-align: left; border: 1px solid #e2e8f0;">Appréciation Prudentielle BCEAO</th>
+                                <th style="padding: 8px 12px; text-align: left; border: 1px solid #e2e8f0;">Indicateur</th>
+                                <th style="padding: 8px 12px; text-align: right; border: 1px solid #e2e8f0;">Valeur Calculée</th>
+                                <th style="padding: 8px 12px; text-align: left; border: 1px solid #e2e8f0;">Base de Calcul / Traçabilité</th>
                             </tr>
                             <tr>
-                                <td style="padding: 8px 12px; border: 1px solid #e2e8f0;">Chiffre d'Affaires Période</td>
-                                <td style="padding: 8px 12px; text-align: right; font-weight: 800; border: 1px solid #e2e8f0; font-family: monospace;">${pme.chiffreAffaires || '14 850 000 FCFA'}</td>
-                                <td style="padding: 8px 12px; border: 1px solid #e2e8f0; color: #16a34a; font-weight: 600;">Flux réguliers tracés Wave &amp; Caisse</td>
+                                <td style="padding: 8px 12px; border: 1px solid #e2e8f0;">Chiffre d'Affaires &amp; Produits (7xx)</td>
+                                <td style="padding: 8px 12px; text-align: right; font-weight: 800; border: 1px solid #e2e8f0; font-family: monospace;">${fmt(d.totalProduits)}</td>
+                                <td style="padding: 8px 12px; border: 1px solid #e2e8f0; color: #475569;">Somme des écritures de produits (701/706/7xx)</td>
                             </tr>
                             <tr style="background: #fafafa;">
+                                <td style="padding: 8px 12px; border: 1px solid #e2e8f0;">Charges d'Exploitation Totales (6xx)</td>
+                                <td style="padding: 8px 12px; text-align: right; font-weight: 800; border: 1px solid #e2e8f0; font-family: monospace;">${fmt(d.totalCharges)}</td>
+                                <td style="padding: 8px 12px; border: 1px solid #e2e8f0; color: #475569;">Achats consommés, loyers, salaires, transport, énergie</td>
+                            </tr>
+                            <tr>
                                 <td style="padding: 8px 12px; border: 1px solid #e2e8f0;">Marge Commerciale Brute</td>
-                                <td style="padding: 8px 12px; text-align: right; font-weight: 800; border: 1px solid #e2e8f0; font-family: monospace;">34.2 %</td>
-                                <td style="padding: 8px 12px; border: 1px solid #e2e8f0; color: #16a34a; font-weight: 600;">Excellente rentabilité opérationnelle</td>
-                            </tr>
-                            <tr>
-                                <td style="padding: 8px 12px; border: 1px solid #e2e8f0;">Trésorerie Disponible Immédiate</td>
-                                <td style="padding: 8px 12px; text-align: right; font-weight: 800; border: 1px solid #e2e8f0; font-family: monospace; color: #168078;">${pme.tresoFinale || '1 850 000 FCFA'}</td>
-                                <td style="padding: 8px 12px; border: 1px solid #e2e8f0; color: #16a34a; font-weight: 600;">Fonds disponibles vérifiés sur comptes</td>
+                                <td style="padding: 8px 12px; text-align: right; font-weight: 800; border: 1px solid #e2e8f0; font-family: monospace;">${txMargeTxt}</td>
+                                <td style="padding: 8px 12px; border: 1px solid #e2e8f0; color: #475569;">(${fmt(d.margeBrute)} / ${fmt(d.vtes701)})</td>
                             </tr>
                             <tr style="background: #fafafa;">
-                                <td style="padding: 8px 12px; border: 1px solid #e2e8f0;">Indice de Solvabilité Bancaire</td>
-                                <td style="padding: 8px 12px; text-align: right; font-weight: 900; border: 1px solid #e2e8f0; font-family: monospace; color: #16a34a;">2.4 / 3.0</td>
-                                <td style="padding: 8px 12px; border: 1px solid #e2e8f0; color: #16a34a; font-weight: 700;">Profil Risque Faible (Éligible au crédit)</td>
+                                <td style="padding: 8px 12px; border: 1px solid #e2e8f0;">Résultat Net Constaté</td>
+                                <td style="padding: 8px 12px; text-align: right; font-weight: 800; border: 1px solid #e2e8f0; font-family: monospace; color: ${d.resultatNet >= 0 ? '#0f766e' : '#b91c1c'};">${fmt(d.resultatNet)}</td>
+                                <td style="padding: 8px 12px; border: 1px solid #e2e8f0; color: #475569;">Produits - Charges sur la période</td>
                             </tr>
                             <tr>
-                                <td style="padding: 8px 12px; border: 1px solid #e2e8f0;">Capacité Mensuelle de Remboursement</td>
-                                <td style="padding: 8px 12px; text-align: right; font-weight: 900; border: 1px solid #e2e8f0; font-family: monospace; color: #0f172a;">250 000 FCFA / mois</td>
-                                <td style="padding: 8px 12px; border: 1px solid #e2e8f0; color: #16a34a; font-weight: 600;">Basée sur la CAF moyenne constatée</td>
+                                <td style="padding: 8px 12px; border: 1px solid #e2e8f0;">Trésorerie Disponible (514 / 521 / 571)</td>
+                                <td style="padding: 8px 12px; text-align: right; font-weight: 800; border: 1px solid #e2e8f0; font-family: monospace; color: #168078;">${fmt(d.tresoTotale)}</td>
+                                <td style="padding: 8px 12px; border: 1px solid #e2e8f0; color: #475569;">Wave/OM: ${fmt(d.actifWave514)} | Caisse: ${fmt(d.actifCaisse571)} | Banque: ${fmt(d.actifBanque521)}</td>
+                            </tr>
+                            <tr style="background: #fafafa;">
+                                <td style="padding: 8px 12px; border: 1px solid #e2e8f0;">Couverture par Pièces Justificatives</td>
+                                <td style="padding: 8px 12px; text-align: right; font-weight: 800; border: 1px solid #e2e8f0; font-family: monospace;">${d.auditStats.tauxJustifPct} % (${d.auditStats.nbAvecPreuve}/${d.totalEcritures})</td>
+                                <td style="padding: 8px 12px; border: 1px solid #e2e8f0; color: #475569;">${d.auditStats.nbSansPreuve} opération(s) sans justificatif attaché</td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 8px 12px; border: 1px solid #e2e8f0;">Estimation Prudentielle Mensualité</td>
+                                <td style="padding: 8px 12px; text-align: right; font-weight: 800; border: 1px solid #e2e8f0; font-family: monospace; color: #0f172a;">${mensTxt}</td>
+                                <td style="padding: 8px 12px; border: 1px solid #e2e8f0; color: #475569;">Indicatif uniquement — à ajuster selon l'endettement existant (${fmt(d.emprunts16 + d.dettesFourn401)})</td>
                             </tr>
                         </table>
                     </div>
                     
-                    <!-- Avis de l'Expert-Comptable -->
-                    <div style="background: #f0fdfa; border: 1.5px solid #a0d9d2; border-radius: 8px; padding: 16px; margin-bottom: 24px; font-size: 12px; color: #134e4a; line-height: 1.6;">
-                        <strong style="color: #0f766e; display: block; font-size: 12.5px; margin-bottom: 4px;">
-                            <i class="fa-solid fa-certificate"></i> CONCLUSION &amp; AVIS DU CABINET COMPTABLE :
+                    <!-- Opinion modifiable par l'Expert-Comptable -->
+                    <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px 16px; margin-bottom: 22px; font-size: 12px; color: #1e293b; line-height: 1.6;">
+                        <strong style="color: #0f172a; display: block; font-size: 12px; margin-bottom: 6px;">
+                            AVIS ET OBSERVATIONS DU CABINET (ÉDITABLE AVANT IMPRESSION) :
                         </strong>
-                        Nous soussignés, <strong>${cabNom}</strong>, attestons que la situation financière et la tenue des comptes de <strong>${pme.nom}</strong> présentent une parfaite régularité au regard du droit comptable SYSCOHADA (SMT). Les recettes et décaissements ont fait l'objet d'un contrôle de sincérité complet. En conséquence, nous émettons un <strong>AVIS TRÈS FAVORABLE SANS RÉSERVE</strong> pour l'octroi des facilités de crédit ou des concours bancaires sollicités par l'entreprise.
+                        <div contenteditable="true" style="outline: none; padding: 6px 8px; background: #ffffff; border: 1px dashed #cbd5e1; border-radius: 6px;">
+                            Projet de synthèse établi par <strong>${cabNom}</strong> à partir des ${d.totalEcritures} écritures enregistrées pour <strong>${pme.nom}</strong> (couverture documentaire : ${d.auditStats.tauxJustifPct} %). L'avis définitif (favorable sans réserve, avec réserves, ou défavorable) relève exclusivement de l'examen des pièces justificatives et de la validation signée de l'Expert-Comptable inscrit à l'ONECCA.
+                        </div>
                     </div>
                     
                     <!-- Signatures & Cachets -->
                     <div style="display: flex; justify-content: space-between; align-items: flex-end; padding-top: 10px; border-top: 1px solid #e2e8f0;">
                         <div style="font-size: 10.5px; color: #64748b;">
                             <div>Fait à Dakar, République du Sénégal</div>
-                            <div style="margin-top: 3px; font-family: monospace;">Empreinte d'intégrité : SHA256-V-${(pme.ninea || '005489').substring(0, 6)}</div>
-                            <div style="color: #16a34a; font-weight: 700; margin-top: 2px;">✓ Document certifié conforme &bull; SYSCOHADA SMT</div>
+                            <div style="margin-top: 3px;">Référentiel : SYSCOHADA SMT (AUDCIF révisé)</div>
+                            <div style="color: #475569; margin-top: 2px;">Document de travail cabinet — non valable sans cachet et signature</div>
                         </div>
                         <div style="text-align: center; border: 1.5px dashed #cbd5e1; border-radius: 8px; padding: 12px 20px; background: #ffffff; min-width: 220px;">
-                            <div style="font-size: 11px; font-weight: 800; color: #0f172a;">Pour le ${cabNom}</div>
+                            <div style="font-size: 11px; font-weight: 800; color: #0f172a;">Pour ${cabNom}</div>
                             <div style="font-size: 10px; color: #64748b; margin-top: 2px;">${cabResp}</div>
-                            <!-- Espace blanc officiel réservé pour signature manuscrite au bic et cachet physique -->
                             <div style="height: 65px; display: flex; align-items: center; justify-content: center;">
-                                <span style="font-size: 9px; color: #cbd5e1; font-style: italic;">(Cadre réservé au cachet et à la signature)</span>
+                                <span style="font-size: 9px; color: #94a3b8; font-style: italic;">(Cadre réservé au cachet ONECCA et à la signature)</span>
                             </div>
                             <div style="font-size: 9.5px; color: #64748b; border-top: 1px dashed #e2e8f0; padding-top: 4px;">Délivré le ${new Date().toLocaleDateString('fr-FR')}</div>
                         </div>
@@ -6564,7 +6235,7 @@
                     <html lang="fr">
                     <head>
                         <meta charset="utf-8">
-                        <title>Attestation Officielle de Solvabilité Bancaire</title>
+                        <title>Note de Synthèse Financière Cabinet</title>
                         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
                         <style>
                             @page { size: A4 portrait; margin: 0 !important; }
@@ -6575,71 +6246,7 @@
                     </head>
                     <body>
                         ${printEl.innerHTML}
-                        <!-- ========================================================================= -->
-    <!-- MODALE : CRÉATION D'UN NOUVEAU DOSSIER PME AU CABINET                      -->
-    <!-- ========================================================================= -->
-    <div id="modalAjouterPme" style="display: none; position: fixed; inset: 0; z-index: 9999; background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(4px); align-items: center; justify-content: center; padding: 16px;">
-        <div style="background: #ffffff; border-radius: 18px; width: 100%; max-width: 520px; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1); border: 1px solid #e2e8f0; overflow: hidden; animation: fadeIn 0.2s ease-out;">
-            <div style="padding: 18px 24px; border-bottom: 1px solid #f1f5f9; display: flex; align-items: center; justify-content: space-between; background: #fafafa;">
-                <div style="display: flex; align-items: center; gap: 10px;">
-                    <div style="width: 36px; height: 36px; border-radius: 10px; background: #18181b; color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 14px;">
-                        <i class="fa-solid fa-building"></i>
-                    </div>
-                    <div>
-                        <h3 style="margin: 0; font-size: 15px; font-weight: 800; color: #0f172a;">Nouveau Dossier PME</h3>
-                        <p style="margin: 0; font-size: 11px; color: #64748b;">Rattachement immédiat d'une PME au portefeuille du cabinet</p>
-                    </div>
-                </div>
-                <button type="button" onclick="fermerModalAjouterPme()" style="background: none; border: none; font-size: 18px; color: #94a3b8; cursor: pointer; padding: 4px;">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-            
-            <form onsubmit="enregistrerNouveauDossierPme(event)" style="padding: 20px 24px;">
-                <div style="margin-bottom: 14px;">
-                    <label style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 5px;">Nom de l'Entreprise ou Enseigne *</label>
-                    <input type="text" id="addPmeNom" required placeholder="Ex: Boulangerie Moderne Dakar" style="width: 100%; padding: 9px 12px; border: 1.5px solid #e2e8f0; border-radius: 9px; font-size: 12.5px; outline: none; box-sizing: border-box;">
-                </div>
-                
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px;">
-                    <div>
-                        <label style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 5px;">Secteur d'Activité</label>
-                        <input type="text" id="addPmeSecteur" placeholder="Ex: Boulangerie & Pâtisserie" style="width: 100%; padding: 9px 12px; border: 1.5px solid #e2e8f0; border-radius: 9px; font-size: 12.5px; outline: none; box-sizing: border-box;">
-                    </div>
-                    <div>
-                        <label style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 5px;">Numéro NINEA</label>
-                        <input type="text" id="addPmeNinea" placeholder="Ex: 009845210" style="width: 100%; padding: 9px 12px; border: 1.5px solid #e2e8f0; border-radius: 9px; font-size: 12.5px; outline: none; box-sizing: border-box;">
-                    </div>
-                </div>
-
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 18px;">
-                    <div>
-                        <label style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 5px;">Téléphone WhatsApp</label>
-                        <input type="text" id="addPmeTel" placeholder="Ex: +221 77 123 45 67" style="width: 100%; padding: 9px 12px; border: 1.5px solid #e2e8f0; border-radius: 9px; font-size: 12.5px; outline: none; box-sizing: border-box;">
-                    </div>
-                    <div>
-                        <label style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 5px;">Régime Fiscal</label>
-                        <select id="addPmeRegime" style="width: 100%; padding: 9px 12px; border: 1.5px solid #e2e8f0; border-radius: 9px; font-size: 12.5px; outline: none; background: #fff; box-sizing: border-box;">
-                            <option value="SYSCOHADA SMT">SYSCOHADA SMT (Par défaut)</option>
-                            <option value="SYSCOHADA NORMAL">SYSCOHADA Réel Normal</option>
-                        </select>
-                    </div>
-                </div>
-
-                <div style="display: flex; justify-content: flex-end; gap: 10px; padding-top: 10px; border-top: 1px solid #f1f5f9;">
-                    <button type="button" onclick="fermerModalAjouterPme()" style="padding: 9px 16px; border-radius: 9px; border: 1px solid #cbd5e1; background: #fff; font-size: 12px; font-weight: 700; color: #475569; cursor: pointer;">
-                        Annuler
-                    </button>
-                    <button type="submit" id="btnSubmitAddPme" style="padding: 9px 20px; border-radius: 9px; border: none; background: #18181b; font-size: 12px; font-weight: 800; color: #fff; cursor: pointer; display: flex; align-items: center; gap: 8px;">
-                        <i class="fa-solid fa-check"></i>
-                        <span>Créer & Rattacher le Dossier</span>
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-</body>
+                    </body>
                     </html>
                 `);
                 doc.close();
@@ -6792,6 +6399,7 @@
                 // Si des PMEs réelles sont connectées
                 for (const p of pmes) {
                     const key = p.id || 'pme_' + p.nom.replace(/\s+/g, '_').toLowerCase();
+                    const fmtNum = (n) => Math.round(Number(n) || 0).toLocaleString('fr-FR');
                     PME_DATABASE[key] = {
                         id: key,
                         nom: p.nom,
@@ -6801,15 +6409,33 @@
                         ninea: p.ninea || 'En cours',
                         regime: p.regime || 'SYSCOHADA SMT',
                         ca: p.chiffre_affaires || '0 FCFA',
-                        score: '90/100',
-                        tauxValidation: '100%',
+                        chiffreAffaires: p.chiffre_affaires || '0 FCFA',
+                        depenses: p.depenses || '0 FCFA',
+                        score: '—',
+                        tauxValidation: '—',
                         totalActifPassif: p.tresorerie || p.chiffre_affaires || '0 FCFA',
                         beneficeNet: p.benefice_net || '0 FCFA',
                         tresoFinale: p.tresorerie || '0 FCFA',
-                        bilan: { immo: '0', stocks: '0', creances: '0', treso: p.tresorerie || '0', capital: '0', resultat: p.benefice_net || '0', fournisseurs: '0', dettesFiscales: '0', total: p.tresorerie || '0' },
+                        capitalInitial: Number(p.capital_initial) || 0,
+                        immobilisationsInitiales: Number(p.immobilisations_initiales) || 0,
+                        stockInitial: Number(p.stock_initial) || 0,
+                        creancesClients: Number(p.creances_clients) || 0,
+                        dettesFournisseurs: Number(p.dettes_fournisseurs) || 0,
+                        tresorerieInitiale: Number(p.tresorerie_initiale) || 0,
+                        bilan: {
+                            immo: fmtNum(p.immobilisations_initiales),
+                            stocks: fmtNum(p.stock_initial),
+                            creances: fmtNum(p.creances_clients),
+                            treso: p.tresorerie || '0',
+                            capital: fmtNum(p.capital_initial),
+                            resultat: p.benefice_net || '0',
+                            fournisseurs: fmtNum(p.dettes_fournisseurs),
+                            dettesFiscales: '0',
+                            total: p.tresorerie || '0'
+                        },
                         resultatLignes: [
-                            { label: "Chiffre d'Affaires (701100)", mnt: p.chiffre_affaires || '0 FCFA', color: "#0e7647", bold: true },
-                            { label: "Dépenses & Charges", mnt: p.depenses || '0 FCFA', color: "#e11d48", bold: false },
+                            { label: "Chiffre d'Affaires (7xx)", mnt: p.chiffre_affaires || '0 FCFA', color: "#0e7647", bold: true },
+                            { label: "Dépenses & Charges (6xx)", mnt: p.depenses || '0 FCFA', color: "#e11d48", bold: false },
                             { label: "RÉSULTAT NET COMPTABLE", mnt: p.benefice_net || '0 FCFA', color: "#4ade80", bold: true, isFinal: true }
                         ],
                         fluxLignes: [
@@ -6818,7 +6444,7 @@
                         ],
                         notes: [
                             "Note 1 — Référentiel Comptable : Dossier tenu en Système Minimal de Trésorerie (SMT) SYSCOHADA.",
-                            "Note 2 — Rapprochement automatique Wave, OM et Caisse physique en direct."
+                            "Note 2 — Rapprochement des flux Wave, Mobile Money et Caisse physique."
                         ],
                         ecritures: p.ecritures || []
                     };
@@ -8700,9 +8326,9 @@
         }
 
         function genererFooterOfficielDoc(pme) {
-            const cabNom = document.getElementById('customCabNom')?.value || localStorage.getItem('growth_cabinet_nom') || "CABINET DIALLO & ASSOCIÉS — EXPERTISE COMPTABLE & AUDIT";
+            const cabNom = document.getElementById('customCabNom')?.value || localStorage.getItem('growth_cabinet_nom') || "Cabinet Comptable Partenaire";
             const signataire = document.getElementById('customSignataire')?.value || localStorage.getItem('growth_cabinet_expert') || "Expert-Comptable Référent (Agrément ONECCA)";
-            const obs = document.getElementById('customObservations')?.value || localStorage.getItem('growth_custom_observations') || "Les présents états financiers sont réguliers et sincères. Les recettes ont été intégralement rapprochées avec les flux Wave et le livre de caisse. Capacité de remboursement et trésorerie saines pour tout concours bancaire.";
+            const obs = document.getElementById('customObservations')?.value || localStorage.getItem('growth_custom_observations') || "Document préparatoire établi à partir des écritures et justificatifs enregistrés dans Growth (référentiel SYSCOHADA SMT). L'appréciation finale, les éventuelles réserves et la certification relèvent exclusivement de la revue et de la signature de l'Expert-Comptable inscrit à l'ONECCA.";
             const noteExtra = document.getElementById('customNoteExtra')?.value || "";
             const dateDuJour = new Date().toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
@@ -8915,100 +8541,337 @@
         // MOTEUR D'AGRÉGATION COMPTABLE DYNAMIQUE FEC SYSCOHADA SMT (100% MATHÉMATIQUE)
         // Calcule le Bilan, le Compte de Résultat et les Flux directement depuis les écritures réelles
         // =========================================================================
+        function detecterCompteTresoEcriture(ec) {
+            const src = String(ec && ec.source || '').toUpperCase();
+            const lib = String(ec && ec.libelle || '').toLowerCase();
+            if (src.includes('WAVE') || src.includes('OM') || src.includes('ORANGE') || src.includes('MAX') || lib.includes('wave') || lib.includes('orange money') || lib.includes('max it')) {
+                return { code: '514100', root: '514', lib: 'Trésorerie Mobile Money (Wave / OM)', canal: 'wave' };
+            }
+            if (src.includes('BANQ') || src.includes('CBAO') || src.includes('BDK') || src.includes('BOA') || src.includes('ECOBANK') || lib.includes('banque') || lib.includes('cbao')) {
+                return { code: '521100', root: '521', lib: 'Banques locales', canal: 'banque' };
+            }
+            return { code: '571100', root: '571', lib: 'Caisse principale espèces', canal: 'caisse' };
+        }
+
         function calculerSyntheseComptableFec(pme) {
-            const ecritures = (pme && pme.ecritures && pme.ecritures.length > 0) ? pme.ecritures : [];
+            const ecritures = (pme && Array.isArray(pme.ecritures)) ? pme.ecritures : [];
             const parseVal = (v) => {
-                if (!v || v === '-') return 0;
-                return parseInt(String(v).replace(/\s/g, '').replace(/FCFA/gi, ''), 10) || 0;
+                if (v === undefined || v === null || v === '-' || v === '') return 0;
+                if (typeof v === 'number') return Math.round(v) || 0;
+                return parseInt(String(v).replace(/\s/g, '').replace(/FCFA/gi, '').replace(/[^0-9-]/g, ''), 10) || 0;
+            };
+
+            const defaultLibByRoot = {
+                '101': 'Capital social',
+                '103': 'Capital personnel & Apports',
+                '104': 'Compte de l\'exploitant',
+                '108': 'Compte de l\'exploitant',
+                '161': 'Emprunts et dettes financières',
+                '241': 'Matériel et outillage industriel/commercial',
+                '244': 'Matériel de bureau et informatique',
+                '245': 'Matériel de transport',
+                '311': 'Stocks de marchandises',
+                '321': 'Matières premières et fournitures',
+                '401': 'Fournisseurs d\'exploitation',
+                '411': 'Clients et comptes rattachés',
+                '421': 'Personnel — Rémunérations dues',
+                '431': 'Organismes sociaux (IPRES / CSS)',
+                '441': 'État — Impôts et taxes exigibles',
+                '514': 'Trésorerie Mobile Money (Wave / OM)',
+                '521': 'Banques locales',
+                '571': 'Caisse principale espèces',
+                '601': 'Achats de marchandises',
+                '603': 'Variations de stocks de marchandises',
+                '605': 'Autres achats (Eau, Énergie, Fournitures)',
+                '612': 'Transports et livraisons',
+                '622': 'Locations et charges locatives',
+                '624': 'Entretien, réparations et maintenance',
+                '641': 'Impôts, patentes et taxes',
+                '661': 'Rémunérations directes du personnel',
+                '701': 'Ventes de marchandises',
+                '706': 'Prestations de services vendues',
+                '707': 'Produits accessoires'
             };
 
             const soldeComptes = {};
-            const addMvt = (num, lib, debit, credit) => {
-                const root = num.substring(0, 3);
+            const comptesDetail = {};
+            const addMvt = (numRaw, libRaw, debit, credit, hasPreuve = false) => {
+                const digits = String(numRaw || '601100').replace(/[^0-9]/g, '') || '601100';
+                const root = digits.substring(0, 3);
+                const fullCode = digits.length >= 6 ? digits.substring(0, 6) : digits.padEnd(6, '0');
+                const lib = (libRaw && libRaw !== 'Opération') ? libRaw : (defaultLibByRoot[root] || `Compte ${root}`);
+
                 if (!soldeComptes[root]) {
-                    soldeComptes[root] = { root, num, lib, debit: 0, credit: 0 };
+                    soldeComptes[root] = { root, num: fullCode, lib, debit: 0, credit: 0 };
                 }
                 soldeComptes[root].debit += debit;
                 soldeComptes[root].credit += credit;
+
+                if (!comptesDetail[fullCode]) {
+                    comptesDetail[fullCode] = { code: fullCode, root, lib, debit: 0, credit: 0, nbOps: 0, nbPreuves: 0 };
+                }
+                comptesDetail[fullCode].debit += debit;
+                comptesDetail[fullCode].credit += credit;
+                comptesDetail[fullCode].nbOps += 1;
+                if (hasPreuve) comptesDetail[fullCode].nbPreuves += 1;
             };
 
+            const tresoByCanal = {
+                wave: { label: 'Mobile Money (Wave / OM)', compte: '514100', entree: 0, sortie: 0, count: 0 },
+                banque: { label: 'Banque', compte: '521100', entree: 0, sortie: 0, count: 0 },
+                caisse: { label: 'Caisse Espèces', compte: '571100', entree: 0, sortie: 0, count: 0 }
+            };
+
+            let nbValidees = 0;
+            let nbAttente = 0;
+            let nbAvecPreuve = 0;
+            let nbSansPreuve = 0;
+            let nbVirements585 = 0;
+            let nbEcrituresComptables = 0;
+
             ecritures.forEach(ec => {
-                const cptParts = (ec.compte || '').split(' - ');
-                const num = cptParts[0].trim();
-                const lib = cptParts[1] ? cptParts[1].trim() : 'Opération';
-                const isDebit = ec.debit && ec.debit !== '-';
-                const mnt = isDebit ? parseVal(ec.debit) : parseVal(ec.credit);
+                const cptParts = String(ec.compte || '').split(' - ');
+                const numRaw = cptParts[0].trim();
+                const digits = numRaw.replace(/[^0-9]/g, '') || '601100';
+                const root = digits.substring(0, 3);
+                const lib = ec.intitule || (cptParts[1] ? cptParts[1].trim() : defaultLibByRoot[root] || 'Opération');
 
-                // Ligne principale du journal
-                addMvt(num, lib, isDebit ? mnt : 0, isDebit ? 0 : mnt);
+                const dVal = parseVal(ec.debit);
+                const cVal = parseVal(ec.credit);
+                const isDebit = dVal > 0 && (String(ec.debit || '').trim() !== '-');
+                const mnt = isDebit ? dVal : cVal;
+                if (mnt <= 0) return;
 
-                // Contrepartie de trésorerie ou de régularisation (identique au FEC)
-                let cpteTreso = '571';
-                let libTreso = 'Caisse Principale';
-                if (num.startsWith('311')) {
-                    cpteTreso = '603';
-                    libTreso = 'Variation de stocks de marchandises';
-                } else if (num.startsWith('103')) {
-                    cpteTreso = '571';
-                    libTreso = 'Caisse Principale (Apport initial)';
-                } else if ((ec.libelle || '').toLowerCase().includes('wave')) {
-                    cpteTreso = '514';
-                    libTreso = 'Trésorerie Wave Business';
+                if (root === '585') {
+                    nbVirements585++;
+                    return;
                 }
-                addMvt(cpteTreso, libTreso, isDebit ? 0 : mnt, isDebit ? mnt : 0);
+
+                nbEcrituresComptables++;
+                const stLow = String(ec.statut || ec.statutLabel || '').toLowerCase();
+                if (stLow.includes('attente')) nbAttente++;
+                else nbValidees++;
+
+                const hasPreuve = Boolean(
+                    (ec.preuve && String(ec.preuve).trim()) ||
+                    (ec.justificatif_url && String(ec.justificatif_url).trim()) ||
+                    (ec.origine_preuve && !['ATTENTE_PREUVE_ESPECES', 'DECLARATION_ESPECES'].includes(ec.origine_preuve))
+                );
+                if (hasPreuve) nbAvecPreuve++;
+                else nbSansPreuve++;
+
+                const tresoInfo = detecterCompteTresoEcriture(ec);
+                if (isDebit) {
+                    tresoByCanal[tresoInfo.canal].sortie += mnt;
+                } else {
+                    tresoByCanal[tresoInfo.canal].entree += mnt;
+                }
+                tresoByCanal[tresoInfo.canal].count++;
+
+                // Cas particulier : écriture directe de solde initial en compte 521/571/514
+                if (root === '521' || root === '571' || root === '514') {
+                    if (!isDebit) {
+                        addMvt(digits, lib, mnt, 0, hasPreuve);
+                        addMvt('103100', 'Capital personnel / Solde d\'ouverture', 0, mnt, hasPreuve);
+                    } else {
+                        addMvt(digits, lib, 0, mnt, hasPreuve);
+                        addMvt('103100', 'Capital personnel / Retrait d\'ouverture', mnt, 0, hasPreuve);
+                    }
+                    return;
+                }
+
+                // Ligne principale du journal (convention backend : SORTIE -> debit, ENTREE -> credit)
+                addMvt(digits, lib, isDebit ? mnt : 0, isDebit ? 0 : mnt, hasPreuve);
+
+                // Contrepartie réelle (uniquement pour les flux d'encaissement / décaissement hors écritures non-monétaires 311/603)
+                if (root === '311') {
+                    addMvt('603100', 'Variations de stocks de marchandises', isDebit ? 0 : mnt, isDebit ? mnt : 0, hasPreuve);
+                } else {
+                    addMvt(tresoInfo.code, tresoInfo.lib, isDebit ? 0 : mnt, isDebit ? mnt : 0, hasPreuve);
+                }
             });
 
-            // 1. Compte de Résultat
-            const vtes701 = soldeComptes['701'] ? (soldeComptes['701'].credit - soldeComptes['701'].debit) : 0;
-            const achBruts601 = soldeComptes['601'] ? (soldeComptes['601'].debit - soldeComptes['601'].credit) : 0;
-            const varStock603 = soldeComptes['603'] ? (soldeComptes['603'].credit - soldeComptes['603'].debit) : 0;
+            // 1. Compte de Résultat (tous les comptes Classe 7 et Classe 6)
+            let vtes701 = 0;
+            let autresProd7 = 0;
+            let achBruts601 = 0;
+            let varStock603 = 0;
+            let energ605 = 0;
+            let transp612_624 = 0;
+            let loyer622 = 0;
+            let impots64 = 0;
+            let salaires661 = 0;
+            let autresCharges6 = 0;
+
+            Object.values(soldeComptes).forEach(sc => {
+                const netProd = sc.credit - sc.debit;
+                const netChrg = sc.debit - sc.credit;
+                if (sc.root.startsWith('7')) {
+                    if (sc.root === '701') vtes701 += netProd;
+                    else autresProd7 += netProd;
+                } else if (sc.root.startsWith('6')) {
+                    if (sc.root === '601') achBruts601 += netChrg;
+                    else if (sc.root === '603') varStock603 += (sc.credit - sc.debit);
+                    else if (sc.root === '605') energ605 += netChrg;
+                    else if (sc.root === '612' || sc.root === '624') transp612_624 += netChrg;
+                    else if (sc.root === '622') loyer622 += netChrg;
+                    else if (sc.root.startsWith('64')) impots64 += netChrg;
+                    else if (sc.root === '661' || sc.root.startsWith('66')) salaires661 += netChrg;
+                    else autresCharges6 += netChrg;
+                }
+            });
+
+            const totalProduits = vtes701 + autresProd7;
             const achConsommes = Math.max(0, achBruts601 - varStock603);
             const margeBrute = vtes701 - achConsommes;
-            const energ605 = soldeComptes['605'] ? (soldeComptes['605'].debit - soldeComptes['605'].credit) : 0;
-            const transp612 = soldeComptes['612'] ? (soldeComptes['612'].debit - soldeComptes['612'].credit) : 0;
-            const resultatNet = margeBrute - energ605 - transp612;
+            const totalCharges = achConsommes + energ605 + transp612_624 + loyer622 + impots64 + salaires661 + autresCharges6;
+            const resultatNet = totalProduits - totalCharges;
 
-            // 2. Bilan Actif
-            const stock311 = soldeComptes['311'] ? Math.max(0, soldeComptes['311'].debit - soldeComptes['311'].credit) : 0;
-            const actifFourn401 = soldeComptes['401'] ? Math.max(0, soldeComptes['401'].debit - soldeComptes['401'].credit) : 0;
+            // 2. Bilan Actif (incluant immobilisations 2xx, stocks 3xx, créances 411, trésorerie 5xx + données d'ouverture si absentes du journal)
+            let immoJournal = 0;
+            let stockJournal = 0;
+            let actif411 = 0;
+            let actifFourn401 = 0;
+            let passifFourn401 = 0;
+            let passifClients411 = 0;
+            let dettesFiscSoc4 = 0;
+            let capitalJournal = 0;
+            let exploitant104 = 0;
+            let emprunts16 = 0;
+
+            Object.values(soldeComptes).forEach(sc => {
+                if (sc.root.startsWith('2')) {
+                    immoJournal += (sc.debit - sc.credit);
+                } else if (sc.root.startsWith('3')) {
+                    stockJournal += (sc.debit - sc.credit);
+                } else if (sc.root === '411') {
+                    const solde = sc.debit - sc.credit;
+                    if (solde >= 0) actif411 += solde;
+                    else passifClients411 += Math.abs(solde);
+                } else if (sc.root === '401') {
+                    const solde = sc.credit - sc.debit;
+                    if (solde >= 0) passifFourn401 += solde;
+                    else actifFourn401 += Math.abs(solde);
+                } else if (sc.root.startsWith('42') || sc.root.startsWith('43') || sc.root.startsWith('44')) {
+                    dettesFiscSoc4 += Math.max(0, sc.credit - sc.debit);
+                } else if (sc.root === '101' || sc.root === '103') {
+                    capitalJournal += Math.max(0, sc.credit - sc.debit);
+                } else if (sc.root === '104' || sc.root === '108') {
+                    exploitant104 += (sc.credit - sc.debit);
+                } else if (sc.root.startsWith('16')) {
+                    emprunts16 += Math.max(0, sc.credit - sc.debit);
+                }
+            });
+
+            const immoInit = Number(pme && pme.immobilisationsInitiales) || 0;
+            const stockInit = Number(pme && pme.stockInitial) || 0;
+            const capitalInit = Number(pme && pme.capitalInitial) || 0;
+            const carnetCreances = Number(pme && pme.creancesClients) || 0;
+            const carnetDettes = Number(pme && pme.dettesFournisseurs) || 0;
+
+            const immo24 = Math.max(0, immoInit + immoJournal);
+            const stock311 = Math.max(0, stockJournal > 0 ? stockJournal : stockInit);
+            const creances411 = Math.max(0, actif411 + carnetCreances);
+            const dettesFourn401 = Math.max(0, passifFourn401 + carnetDettes);
+            const capital103 = Math.max(capitalJournal, capitalInit);
+
             const actifBanque521 = soldeComptes['521'] ? Math.max(0, soldeComptes['521'].debit - soldeComptes['521'].credit) : 0;
             const actifWave514 = soldeComptes['514'] ? Math.max(0, soldeComptes['514'].debit - soldeComptes['514'].credit) : 0;
             const actifCaisse571 = soldeComptes['571'] ? Math.max(0, soldeComptes['571'].debit - soldeComptes['571'].credit) : 0;
-            const totalActif = stock311 + actifFourn401 + actifBanque521 + actifWave514 + actifCaisse571;
 
-            // 3. Bilan Passif
-            const capital103 = soldeComptes['103'] ? Math.max(0, soldeComptes['103'].credit - soldeComptes['103'].debit) : 0;
-            const passifClients411 = soldeComptes['411'] ? Math.max(0, soldeComptes['411'].credit - soldeComptes['411'].debit) : 0;
+            const passifBanqueDeficit = soldeComptes['521'] && (soldeComptes['521'].credit > soldeComptes['521'].debit) ? (soldeComptes['521'].credit - soldeComptes['521'].debit) : 0;
             const passifCaisseDeficit = soldeComptes['571'] && (soldeComptes['571'].credit > soldeComptes['571'].debit) ? (soldeComptes['571'].credit - soldeComptes['571'].debit) : 0;
-            const totalPassif = capital103 + resultatNet + passifClients411 + passifCaisseDeficit;
+
+            const tresoTotale = actifBanque521 + actifWave514 + actifCaisse571;
+            const totalActif = immo24 + stock311 + creances411 + actifFourn401 + tresoTotale;
+            const totalPassif = capital103 + exploitant104 + resultatNet + emprunts16 + dettesFourn401 + passifClients411 + dettesFiscSoc4 + passifBanqueDeficit + passifCaisseDeficit;
+            const ecartBilan = totalActif - totalPassif;
+
+            // Balance Générale détaillée triée par numéro de compte
+            const accountsList = Object.values(comptesDetail)
+                .map(c => {
+                    const diff = c.debit - c.credit;
+                    const clNum = c.code.charAt(0);
+                    const clMap = {
+                        '1': '1 - Capitaux propres & Ressources',
+                        '2': '2 - Immobilisations',
+                        '3': '3 - Stocks',
+                        '4': '4 - Tiers (Clients / Fournisseurs / État)',
+                        '5': '5 - Trésorerie',
+                        '6': '6 - Charges',
+                        '7': '7 - Produits'
+                    };
+                    return {
+                        code: c.code,
+                        root: c.root,
+                        lib: c.lib,
+                        classe: clMap[clNum] || `Classe ${clNum}`,
+                        nbOps: c.nbOps,
+                        nbPreuves: c.nbPreuves,
+                        debit: c.debit,
+                        credit: c.credit,
+                        soldeDebiteur: diff > 0 ? diff : 0,
+                        soldeCrediteur: diff < 0 ? Math.abs(diff) : 0
+                    };
+                })
+                .sort((a, b) => a.code.localeCompare(b.code));
+
+            const tauxJustifPct = nbEcrituresComptables > 0 ? Math.round((nbAvecPreuve / nbEcrituresComptables) * 100) : 0;
 
             return {
                 vtes701,
+                autresProd7,
+                totalProduits,
                 achBruts601,
                 varStock603,
                 achConsommes,
                 margeBrute,
                 energ605,
-                transp612,
+                transp612: transp612_624,
+                loyer622,
+                impots64,
+                salaires661,
+                autresCharges6,
+                totalCharges,
                 resultatNet,
+                immo24,
                 stock311,
+                creances411,
                 actifFourn401,
                 actifBanque521,
                 actifWave514,
                 actifCaisse571,
+                tresoTotale,
                 totalActif,
                 capital103,
+                exploitant104,
+                emprunts16,
+                dettesFourn401,
                 passifClients411,
+                dettesFiscSoc4,
+                passifBanqueDeficit,
                 passifCaisseDeficit,
                 totalPassif,
+                ecartBilan,
                 soldeComptes,
-                totalEcritures: ecritures.length,
-                equilibre: totalActif === totalPassif
+                accountsList,
+                tresoByCanal,
+                auditStats: {
+                    totalOps: nbEcrituresComptables,
+                    nbValidees,
+                    nbAttente,
+                    nbAvecPreuve,
+                    nbSansPreuve,
+                    nbVirements585,
+                    tauxJustifPct
+                },
+                totalEcritures: nbEcrituresComptables,
+                equilibre: Math.abs(ecartBilan) < 1
             };
         }
 
         // =========================================================================
-        // CONSTRUCTEURS DYNAMIQUES DES 4 ÉTATS FINANCIERS SYSCOHADA SMT (100% CONFORMES FEC)
+        // CONSTRUCTEURS DYNAMIQUES DES ÉTATS FINANCIERS SYSCOHADA SMT
         // =========================================================================
         function buildSectionBilanHtml(pme, intervalle, isFirst = true) {
             const tableHeaderStyle = "background: #f8fafc; color: #0f172a; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 2px solid #0f172a;";
@@ -9019,14 +8882,30 @@
             const headerHtml = genererHeaderOfficielDoc(pme, intervalle, "ÉTAT 1 : BILAN RÉGLEMENTAIRE (ACTIF / PASSIF SMT)", isFirst);
 
             const d = calculerSyntheseComptableFec(pme);
-            const fmt = (n) => (n || 0).toLocaleString('fr-FR') + ' FCFA';
-            const fmtNet = (n) => (n < 0 ? `- ${Math.abs(n).toLocaleString('fr-FR')}` : (n > 0 ? `+ ${n.toLocaleString('fr-FR')}` : '0')) + ' FCFA';
+            const fmt = (n) => Math.round(n || 0).toLocaleString('fr-FR') + ' FCFA';
+            const fmtNet = (n) => (n < 0 ? `- ${Math.abs(Math.round(n)).toLocaleString('fr-FR')}` : (n > 0 ? `+ ${Math.round(n).toLocaleString('fr-FR')}` : '0')) + ' FCFA';
+
+            const auditBanner = d.equilibre
+                ? `<div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 14px; margin-top: 10px; font-size: 11px; color: #1e293b; line-height: 1.55;">
+                        <div style="font-weight: 800; text-transform: uppercase; margin-bottom: 4px; color: #0f172a;">
+                            <i class="fa-solid fa-circle-check" style="color: #168078;"></i>
+                            Équilibre comptable vérifié : Total Actif = Total Passif (${fmt(d.totalActif)}) &bull; Écart : 0 FCFA
+                        </div>
+                        <div>Contrôle arithmétique validé sur les ${d.totalEcritures} écritures comptabilisées du dossier.</div>
+                   </div>`
+                : `<div style="background: #fffbeb; border: 1px solid #f59e0b; border-radius: 6px; padding: 10px 14px; margin-top: 10px; font-size: 11px; color: #78350f; line-height: 1.55;">
+                        <div style="font-weight: 800; text-transform: uppercase; margin-bottom: 4px;">
+                            <i class="fa-solid fa-triangle-exclamation"></i>
+                            Écart d'ouverture / révision à ajuster par le cabinet : ${fmtNet(d.ecartBilan)}
+                        </div>
+                        <div>Total Actif (${fmt(d.totalActif)}) diffère du Total Passif (${fmt(d.totalPassif)}). Cela provient généralement des valeurs d'ouverture (immobilisations, stock ou carnet dettes/créances) saisies sans écriture de contrepartie en 103. À régulariser en OD de révision avant dépôt.</div>
+                   </div>`;
 
             return `
                 <div class="print-page-sheet" style="margin-bottom: 24px;">
                     ${headerHtml}
                     <div style="font-size: 11px; color: #64748b; margin-bottom: 10px; font-weight: 600;">
-                        Établi à partir du FEC 2026 (${d.totalEcritures} écritures réelles). Solde d'ouverture et inventaire de clôture intégrés.
+                        Établi à partir des ${d.totalEcritures} écritures enregistrées et des soldes structurels déclarés du dossier.
                     </div>
                     <table style="width: 100%; border-collapse: collapse; margin-bottom: 14px; border: 1px solid #cbd5e1; box-shadow: 0 1px 3px rgba(0,0,0,0.03);">
                         <tr style="${tableHeaderStyle}">
@@ -9036,34 +8915,46 @@
                             <th style="${thCell} text-align: right; width: 15%;">MONTANT (FCFA)</th>
                         </tr>
                         <tr>
-                            <td style="${tdCell}">Stocks de marchandises (Inventaire au prix d'achat) – 311</td>
-                            <td style="${tdMono} font-weight: 800;">${fmt(d.stock311)}</td>
-                            <td style="${tdCell}">Capital personnel &amp; Apports d'ouverture – 103</td>
+                            <td style="${tdCell}">Immobilisations corporelles &amp; équipements – 241/244</td>
+                            <td style="${tdMono} font-weight: 800;">${fmt(d.immo24)}</td>
+                            <td style="${tdCell}">Capital personnel &amp; Apports – 101/103</td>
                             <td style="${tdMono} font-weight: 800;">${fmt(d.capital103)}</td>
+                        </tr>
+                        <tr style="background: #fafafa;">
+                            <td style="${tdCell}">Stocks de marchandises (Inventaire au coût) – 311</td>
+                            <td style="${tdMono} font-weight: 800;">${fmt(d.stock311)}</td>
+                            <td style="${tdCell}">Compte de l'exploitant (Apports / Retraits nets) – 104/108</td>
+                            <td style="${tdMono}">${fmtNet(d.exploitant104)}</td>
+                        </tr>
+                        <tr>
+                            <td style="${tdCell}">Créances clients (Carnet &amp; journal) – 411</td>
+                            <td style="${tdMono}">${fmt(d.creances411)}</td>
+                            <td style="${tdCell}">Résultat net de la période (${d.resultatNet >= 0 ? 'Bénéfice' : 'Déficit'})</td>
+                            <td style="${tdMono} font-weight: 900; color: #000000;">${fmtNet(d.resultatNet)}</td>
                         </tr>
                         <tr style="background: #fafafa;">
                             <td style="${tdCell}">Fournisseurs débiteurs (Avances versées) – 401</td>
                             <td style="${tdMono}">${fmt(d.actifFourn401)}</td>
-                            <td style="${tdCell}">Résultat net de la période (${d.resultatNet >= 0 ? 'Bénéfice' : 'Perte'})</td>
-                            <td style="${tdMono} font-weight: 900; color: #000000;">${fmtNet(d.resultatNet)}</td>
+                            <td style="${tdCell}">Dettes fournisseurs &amp; créditeurs – 401</td>
+                            <td style="${tdMono}">${fmt(d.dettesFourn401)}</td>
                         </tr>
                         <tr>
-                            <td style="${tdCell}">Banque CBAO (Disponibilités) – 521</td>
+                            <td style="${tdCell}">Banque (Disponibilités) – 521</td>
                             <td style="${tdMono}">${fmt(d.actifBanque521)}</td>
-                            <td style="${tdCell}">Clients créditeurs (Avances &amp; acomptes reçus) – 411</td>
+                            <td style="${tdCell}">Clients créditeurs (Acomptes reçus) – 411</td>
                             <td style="${tdMono}">${fmt(d.passifClients411)}</td>
                         </tr>
                         <tr style="background: #fafafa;">
-                            <td style="${tdCell}">Trésorerie Wave Business – 514</td>
+                            <td style="${tdCell}">Trésorerie Mobile Money (Wave / OM) – 514</td>
                             <td style="${tdMono} font-weight: 800; color: #000000;">${fmt(d.actifWave514)}</td>
-                            <td style="${tdCell}; color: #64748b;">Trésorerie-passif : Découverts bancaires</td>
-                            <td style="${tdMono}; color: #64748b;">0 FCFA</td>
+                            <td style="${tdCell}">Emprunts &amp; dettes financières – 16</td>
+                            <td style="${tdMono}">${fmt(d.emprunts16)}</td>
                         </tr>
                         <tr>
-                            <td style="${tdCell}">Caisse Principale Espèces (Solde actif disponible) – 571</td>
+                            <td style="${tdCell}">Caisse Principale Espèces – 571</td>
                             <td style="${tdMono} font-weight: 800; color: #000000;">${fmt(d.actifCaisse571)}</td>
-                            <td style="${tdCell}; color: #64748b;">Dettes fiscales &amp; sociales (Échéance N+1)</td>
-                            <td style="${tdMono}; color: #64748b;">0 FCFA</td>
+                            <td style="${tdCell}">Dettes fiscales, sociales &amp; découverts – 42/43/44/5xx</td>
+                            <td style="${tdMono}">${fmt(d.dettesFiscSoc4 + d.passifBanqueDeficit + d.passifCaisseDeficit)}</td>
                         </tr>
                         <tr style="${trTotal}">
                             <td style="padding: 10px 12px; font-weight: 900; color: #000000; border: 1px solid #cbd5e1;">TOTAL ACTIF GÉNÉRAL</td>
@@ -9072,17 +8963,7 @@
                             <td style="padding: 10px 12px; text-align: right; font-family: ui-monospace, monospace; font-weight: 900; font-size: 13px; color: #000000; border: 1px solid #cbd5e1;">${fmt(d.totalPassif)}</td>
                         </tr>
                     </table>
-
-                    <!-- VALIDATION D'AUDIT COMPTABLE (CONFORME & SOBRE) -->
-                    <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 14px; margin-top: 10px; font-size: 11px; color: #1e293b; line-height: 1.55;">
-                        <div style="font-weight: 800; text-transform: uppercase; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; color: #0f172a;">
-                            <i class="fa-solid fa-circle-check" style="color: #475569;"></i>
-                            Certification d'équilibre SYSCOHADA : Total Actif = Total Passif (${fmt(d.totalActif)}) &bull; Écart : 0 FCFA
-                        </div>
-                        <div>
-                            Toutes les écritures du journal ont été réconciliées : le solde d'ouverture du capital en caisse et le stock final de marchandises rendent la trésorerie saine et le bénéfice net sincère et certifiable.
-                        </div>
-                    </div>
+                    ${auditBanner}
                 </div>
             `;
         }
@@ -9095,15 +8976,12 @@
             const headerHtml = genererHeaderOfficielDoc(pme, intervalle, "ÉTAT 2 : COMPTE DE RÉSULTAT (PRODUITS & CHARGES SMT)", isFirst);
 
             const d = calculerSyntheseComptableFec(pme);
-            const fmt = (n) => (n || 0).toLocaleString('fr-FR') + ' FCFA';
+            const fmt = (n) => Math.round(n || 0).toLocaleString('fr-FR') + ' FCFA';
             const fmtSigne = (n, isCharge = false) => {
-                if (isCharge) {
-                    return `- ${Math.abs(n).toLocaleString('fr-FR')} FCFA`;
-                }
-                return (n < 0 ? `- ${Math.abs(n).toLocaleString('fr-FR')}` : `+ ${n.toLocaleString('fr-FR')}`) + ' FCFA';
+                if (isCharge) return `- ${Math.abs(Math.round(n)).toLocaleString('fr-FR')} FCFA`;
+                return (n < 0 ? `- ${Math.abs(Math.round(n)).toLocaleString('fr-FR')}` : `+ ${Math.round(n).toLocaleString('fr-FR')}`) + ' FCFA';
             };
-
-            const txMarge = d.vtes701 > 0 ? Math.round((d.margeBrute / d.vtes701) * 100) : 0;
+            const txMarge = d.vtes701 > 0 ? ((d.margeBrute / d.vtes701) * 100).toFixed(1) : '0.0';
 
             return `
                 <div class="print-page-sheet" style="margin-bottom: 24px;">
@@ -9118,32 +8996,48 @@
                             <td style="${tdMono} font-weight: 800; color: #000000;">${fmtSigne(d.vtes701)}</td>
                         </tr>
                         <tr style="background: #fafafa;">
-                            <td style="${tdCell} color: #334155;">Achats de marchandises (Bruts) – Compte 601</td>
+                            <td style="${tdCell} color: #334155;">Prestations de services &amp; autres produits – Comptes 706/7xx</td>
+                            <td style="${tdMono} color: #000000;">${fmtSigne(d.autresProd7)}</td>
+                        </tr>
+                        <tr>
+                            <td style="${tdCell} color: #334155;">Achats de marchandises – Compte 601</td>
                             <td style="${tdMono} color: #000000;">${fmtSigne(d.achBruts601, true)}</td>
                         </tr>
-                        <tr>
-                            <td style="${tdCell} color: #0f172a;">Variation de stocks (Déduction du stock final inventorié) – Compte 603</td>
-                            <td style="${tdMono} font-weight: 700; color: #000000;">+ ${fmt(d.varStock603)}</td>
-                        </tr>
-                        <tr style="background: #f8fafc;">
-                            <td style="${tdCell} font-weight: 700; color: #334155;">Coût d'Achat des Marchandises Vendues (Achats consommés)</td>
-                            <td style="${tdMono} font-weight: 800; color: #000000;">${fmtSigne(d.achConsommes, true)}</td>
+                        <tr style="background: #fafafa;">
+                            <td style="${tdCell} color: #0f172a;">Variation de stocks – Compte 603</td>
+                            <td style="${tdMono} font-weight: 700; color: #000000;">${fmtSigne(d.varStock603)}</td>
                         </tr>
                         <tr style="background: #f1f5f9; font-weight: 800;">
-                            <td style="${tdCell}">MARGE COMMERCIALE BRUTE (Taux de marge : ${txMarge}%)</td>
-                            <td style="${tdMono} font-weight: 900; color: #000000;">+ ${fmt(d.margeBrute)}</td>
+                            <td style="${tdCell}">MARGE COMMERCIALE BRUTE (Taux sur ventes 701 : ${txMarge} %)</td>
+                            <td style="${tdMono} font-weight: 900; color: #000000;">${fmtSigne(d.margeBrute)}</td>
                         </tr>
                         <tr>
-                            <td style="${tdCell} color: #334155;">Énergie, eau et fournitures consommées – Compte 605</td>
+                            <td style="${tdCell} color: #334155;">Énergie, eau et fournitures – Compte 605</td>
                             <td style="${tdMono} color: #000000;">${fmtSigne(d.energ605, true)}</td>
                         </tr>
                         <tr style="background: #fafafa;">
-                            <td style="${tdCell} color: #334155;">Transports et logistique de marchandises – Compte 612</td>
+                            <td style="${tdCell} color: #334155;">Transports, livraisons et logistique – Comptes 612/624</td>
                             <td style="${tdMono} color: #000000;">${fmtSigne(d.transp612, true)}</td>
                         </tr>
+                        <tr>
+                            <td style="${tdCell} color: #334155;">Locations et charges locatives – Compte 622</td>
+                            <td style="${tdMono} color: #000000;">${fmtSigne(d.loyer622, true)}</td>
+                        </tr>
+                        <tr style="background: #fafafa;">
+                            <td style="${tdCell} color: #334155;">Charges de personnel &amp; salaires – Comptes 66x</td>
+                            <td style="${tdMono} color: #000000;">${fmtSigne(d.salaires661, true)}</td>
+                        </tr>
+                        <tr>
+                            <td style="${tdCell} color: #334155;">Impôts, patentes et taxes – Comptes 64x</td>
+                            <td style="${tdMono} color: #000000;">${fmtSigne(d.impots64, true)}</td>
+                        </tr>
+                        <tr style="background: #fafafa;">
+                            <td style="${tdCell} color: #334155;">Autres charges d'exploitation – Autres comptes 6xx</td>
+                            <td style="${tdMono} color: #000000;">${fmtSigne(d.autresCharges6, true)}</td>
+                        </tr>
                         <tr style="background: #f8fafc; font-weight: 900; border-top: 2px solid #000; border-bottom: 3px double #000;">
-                            <td style="${tdCell} font-size: 12.5px; font-weight: 900; color: #0f172a;">RÉSULTAT NET COMPTABLE DE LA PÉRIODE (BÉNÉFICE NET)</td>
-                            <td style="${tdMono} font-size: 13.5px; font-weight: 900; color: #000000;">+ ${fmt(d.resultatNet)}</td>
+                            <td style="${tdCell} font-size: 12.5px; font-weight: 900; color: #0f172a;">RÉSULTAT NET COMPTABLE DE LA PÉRIODE (${d.resultatNet >= 0 ? 'BÉNÉFICE NET' : 'DÉFICIT'})</td>
+                            <td style="${tdMono} font-size: 13.5px; font-weight: 900; color: #000000;">${fmtSigne(d.resultatNet)}</td>
                         </tr>
                     </table>
                 </div>
@@ -9158,7 +9052,7 @@
             const headerHtml = genererHeaderOfficielDoc(pme, intervalle, "ÉTAT 3 : TABLEAU DES FLUX DE TRÉSORERIE (MÉTHODE DIRECTE SMT)", isFirst);
 
             const d = calculerSyntheseComptableFec(pme);
-            const fmt = (n) => (n || 0).toLocaleString('fr-FR') + ' FCFA';
+            const fmt = (n) => Math.round(n || 0).toLocaleString('fr-FR') + ' FCFA';
 
             return `
                 <div class="print-page-sheet" style="margin-bottom: 24px;">
@@ -9169,20 +9063,20 @@
                             <th style="${thCell} text-align: right; width: 25%;">SOLDE NET (FCFA)</th>
                         </tr>
                         <tr>
-                            <td style="${tdCell} font-weight: 700;">Caisse Principale Espèces (Solde actif après règlements) – Compte 571</td>
-                            <td style="${tdMono} font-weight: 800; color: #000000;">+ ${fmt(d.actifCaisse571)}</td>
+                            <td style="${tdCell} font-weight: 700;">Caisse Principale Espèces – Compte 571</td>
+                            <td style="${tdMono} font-weight: 800; color: #000000;">${fmt(d.actifCaisse571)}</td>
                         </tr>
                         <tr style="background: #fafafa;">
-                            <td style="${tdCell} font-weight: 700;">Trésorerie Wave Business (Encaissements marchands) – Compte 514</td>
-                            <td style="${tdMono} font-weight: 800; color: #000000;">+ ${fmt(d.actifWave514)}</td>
+                            <td style="${tdCell} font-weight: 700;">Trésorerie Mobile Money (Wave / OM) – Compte 514</td>
+                            <td style="${tdMono} font-weight: 800; color: #000000;">${fmt(d.actifWave514)}</td>
                         </tr>
                         <tr>
-                            <td style="${tdCell} font-weight: 700;">Banque CBAO (Disponibilités sur compte bancaire) – Compte 521</td>
-                            <td style="${tdMono} font-weight: 800; color: #000000;">+ ${fmt(d.actifBanque521)}</td>
+                            <td style="${tdCell} font-weight: 700;">Banque (Disponibilités bancaires) – Compte 521</td>
+                            <td style="${tdMono} font-weight: 800; color: #000000;">${fmt(d.actifBanque521)}</td>
                         </tr>
                         <tr style="background: #f8fafc; font-weight: 900; border-top: 2px solid #000; border-bottom: 3px double #000;">
                             <td style="${tdCell} font-size: 12px; font-weight: 900;">TRÉSORERIE GLOBALE DE CLÔTURE (DISPONIBILITÉS TOTALES)</td>
-                            <td style="${tdMono} font-size: 13px; font-weight: 900; color: #000000;">${fmt(d.actifCaisse571 + d.actifWave514 + d.actifBanque521)}</td>
+                            <td style="${tdMono} font-size: 13px; font-weight: 900; color: #000000;">${fmt(d.tresoTotale)}</td>
                         </tr>
                     </table>
                 </div>
@@ -9192,20 +9086,20 @@
         function buildSectionAnnexesHtml(pme, intervalle, isFirst = true) {
             const headerHtml = genererHeaderOfficielDoc(pme, intervalle, "ÉTAT 4 : NOTES ANNEXES & INFORMATIONS COMPLÉMENTAIRES SMT", isFirst);
             const d = calculerSyntheseComptableFec(pme);
-            const fmt = (n) => (n || 0).toLocaleString('fr-FR') + ' FCFA';
+            const fmt = (n) => Math.round(n || 0).toLocaleString('fr-FR') + ' FCFA';
 
             const notes = [
-                `Note 1 — Référentiel Comptable : États financiers établis selon le Système Minimal de Trésorerie (SMT) de l'Acte Uniforme AUDCIF SYSCOHADA révisé. Les ${d.totalEcritures} écritures enregistrées dans le journal couvrent la période d'activité arrêtée au 25 mai 2026.`,
-                `Note 2 — Rapprochement de Trésorerie : La trésorerie totale disponible s'élève à ${fmt(d.actifCaisse571 + d.actifWave514 + d.actifBanque521)}, répartie entre la caisse physique (${fmt(d.actifCaisse571)}), Wave Business (${fmt(d.actifWave514)}) et la Banque CBAO (${fmt(d.actifBanque521)}). Rapprochement probatoire effectué à 100%.`,
-                `Note 3 — Stocks et Marge : L'inventaire physique de fin d'exercice s'élève à ${fmt(d.stock311)}. La déduction de ce stock permet de dégager une marge commerciale brute réelle de ${fmt(d.margeBrute)} et un bénéfice net de ${fmt(d.resultatNet)}.`,
-                `Note 4 — Tiers et Dettes : Soldes d'avances fournisseurs de ${fmt(d.actifFourn401)} et acomptes clients de ${fmt(d.passifClients411)} en cours d'apurement régulier sans aucun litige commercial.`
+                `Note 1 — Référentiel Comptable : États préparés selon le Système Minimal de Trésorerie (SMT) de l'Acte Uniforme AUDCIF SYSCOHADA révisé, à partir de ${d.totalEcritures} écritures enregistrées (${d.auditStats.nbValidees} validées, ${d.auditStats.nbAttente} en attente de contrôle).`,
+                `Note 2 — Trésorerie & Pièces Justificatives : Disponibilités totales de ${fmt(d.tresoTotale)} (Caisse : ${fmt(d.actifCaisse571)}, Wave/OM : ${fmt(d.actifWave514)}, Banque : ${fmt(d.actifBanque521)}). Taux de couverture documentaire : ${d.auditStats.tauxJustifPct} % (${d.auditStats.nbAvecPreuve}/${d.totalEcritures} opérations justifiées par pièce/relevé).`,
+                `Note 3 — Actifs & Stocks : Immobilisations retenues : ${fmt(d.immo24)} ; Stocks inventoriés : ${fmt(d.stock311)}. Marge commerciale brute calculée : ${fmt(d.margeBrute)} et résultat net : ${fmt(d.resultatNet)}.`,
+                `Note 4 — Tiers (Clients & Fournisseurs) : Créances clients enregistrées : ${fmt(d.creances411)} ; Dettes fournisseurs : ${fmt(d.dettesFourn401)} ; Dettes fiscales/sociales comptabilisées : ${fmt(d.dettesFiscSoc4)}.`
             ];
 
             let notesHtml = '';
             notes.forEach(n => {
                 const parts = n.split(' : ');
                 notesHtml += `
-                    <div style="margin-bottom: 12px; padding: 10px 14px; background: #fafafa; border-left: 3px solid #0f172a; border-radius: 4px; border: 1px solid #e2e8f0; border-left-width: 3px;">
+                    <div style="margin-bottom: 12px; padding: 10px 14px; background: #fafafa; border: 1px solid #e2e8f0; border-left: 3px solid #0f172a; border-radius: 4px;">
                         <div style="font-weight: 800; font-size: 12px; color: #0f172a; text-transform: uppercase;">${parts[0]}</div>
                         <div style="font-size: 11.5px; line-height: 1.5; color: #334155; margin-top: 3px;">${parts[1] || ''}</div>
                     </div>
@@ -9221,6 +9115,103 @@
                 </div>
             `;
         }
+
+        function buildSectionDemarcheHtml(pme, intervalle, isFirst = true) {
+            const headerHtml = genererHeaderOfficielDoc(pme, intervalle, "ÉTAT 5 : DÉMARCHE DE CALCUL & PISTE D'AUDIT COMPTABLE", isFirst);
+            const d = calculerSyntheseComptableFec(pme);
+            const fmt = (n) => Math.round(n || 0).toLocaleString('fr-FR') + ' FCFA';
+            const thCell = "padding: 8px 10px; border: 1px solid #cbd5e1; background: #f8fafc; color: #0f172a; font-size: 10.5px; font-weight: 800; text-transform: uppercase;";
+            const tdCell = "padding: 6px 10px; border: 1px solid #cbd5e1; font-size: 11px;";
+            const tdMono = "padding: 6px 10px; border: 1px solid #cbd5e1; font-family: ui-monospace, monospace; font-size: 11px; font-weight: 700; text-align: right;";
+
+            const canalRows = Object.values(d.tresoByCanal).map(c => {
+                const net = c.entree - c.sortie;
+                return `
+                    <tr>
+                        <td style="${tdCell} font-weight: 700;">${c.label} (${c.compte})</td>
+                        <td style="${tdMono}">${c.count}</td>
+                        <td style="${tdMono} color: #0f766e;">+ ${fmt(c.entree)}</td>
+                        <td style="${tdMono} color: #b91c1c;">- ${fmt(c.sortie)}</td>
+                        <td style="${tdMono} font-weight: 900;">${fmt(net)}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            const accountRows = d.accountsList.length > 0
+                ? d.accountsList.map((a, idx) => `
+                    <tr style="background: ${idx % 2 === 0 ? '#ffffff' : '#fafafa'};">
+                        <td style="${tdCell} font-family: monospace; font-weight: 800;">${a.code}</td>
+                        <td style="${tdCell}">${a.lib}</td>
+                        <td style="${tdMono}">${a.nbOps}</td>
+                        <td style="${tdMono}">${a.nbPreuves}/${a.nbOps}</td>
+                        <td style="${tdMono}">${fmt(a.debit)}</td>
+                        <td style="${tdMono}">${fmt(a.credit)}</td>
+                        <td style="${tdMono} color: #0f766e;">${a.soldeDebiteur > 0 ? fmt(a.soldeDebiteur) : '-'}</td>
+                        <td style="${tdMono} color: #0f172a;">${a.soldeCrediteur > 0 ? fmt(a.soldeCrediteur) : '-'}</td>
+                    </tr>
+                `).join('')
+                : `<tr><td colspan="8" style="${tdCell} text-align: center; color: #64748b;">Aucune écriture enregistrée pour ce dossier sur la période sélectionnée.</td></tr>`;
+
+            return `
+                <div class="print-page-sheet" style="margin-bottom: 24px;">
+                    ${headerHtml}
+
+                    <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px;">
+                        <div style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 12px; background: #f8fafc;">
+                            <div style="font-size: 10px; font-weight: 700; color: #64748b; text-transform: uppercase;">Écritures analysées</div>
+                            <div style="font-size: 16px; font-weight: 900; color: #0f172a; margin-top: 2px;">${d.auditStats.totalOps}</div>
+                            <div style="font-size: 10px; color: #475569;">${d.auditStats.nbVirements585} virement(s) 585 neutralisé(s)</div>
+                        </div>
+                        <div style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 12px; background: #f8fafc;">
+                            <div style="font-size: 10px; font-weight: 700; color: #64748b; text-transform: uppercase;">Justificatifs joints</div>
+                            <div style="font-size: 16px; font-weight: 900; color: #0f766e; margin-top: 2px;">${d.auditStats.tauxJustifPct} %</div>
+                            <div style="font-size: 10px; color: #475569;">${d.auditStats.nbAvecPreuve} avec pièce / ${d.auditStats.nbSansPreuve} sans pièce</div>
+                        </div>
+                        <div style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 12px; background: #f8fafc;">
+                            <div style="font-size: 10px; font-weight: 700; color: #64748b; text-transform: uppercase;">Statut révision</div>
+                            <div style="font-size: 16px; font-weight: 900; color: #0f172a; margin-top: 2px;">${d.auditStats.nbValidees} / ${d.auditStats.totalOps}</div>
+                            <div style="font-size: 10px; color: #475569;">${d.auditStats.nbAttente} en attente de preuve</div>
+                        </div>
+                        <div style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 12px; background: #f8fafc;">
+                            <div style="font-size: 10px; font-weight: 700; color: #64748b; text-transform: uppercase;">Formule Résultat Net</div>
+                            <div style="font-size: 13px; font-weight: 900; color: #0f172a; margin-top: 4px;">${fmt(d.resultatNet)}</div>
+                            <div style="font-size: 10px; color: #475569;">${fmt(d.totalProduits)} - ${fmt(d.totalCharges)}</div>
+                        </div>
+                    </div>
+
+                    <div style="font-size: 11px; font-weight: 800; color: #0f172a; text-transform: uppercase; margin: 12px 0 6px 0;">
+                        Étape 1 — Rapprochement des flux par canal d'encaissement / paiement
+                    </div>
+                    <table style="width: 100%; border-collapse: collapse; margin-bottom: 16px; border: 1px solid #cbd5e1;">
+                        <tr>
+                            <th style="${thCell} text-align: left;">Canal de règlement</th>
+                            <th style="${thCell} text-align: right;">Nb ops</th>
+                            <th style="${thCell} text-align: right;">Encaissements</th>
+                            <th style="${thCell} text-align: right;">Décaissements</th>
+                            <th style="${thCell} text-align: right;">Solde net calculé</th>
+                        </tr>
+                        ${canalRows}
+                    </table>
+
+                    <div style="font-size: 11px; font-weight: 800; color: #0f172a; text-transform: uppercase; margin: 12px 0 6px 0;">
+                        Étape 2 — Décomposition compte par compte (passage du Journal vers Bilan &amp; Résultat)
+                    </div>
+                    <table style="width: 100%; border-collapse: collapse; margin-bottom: 12px; border: 1px solid #cbd5e1;">
+                        <tr>
+                            <th style="${thCell} text-align: left;">Compte</th>
+                            <th style="${thCell} text-align: left;">Intitulé SYSCOHADA</th>
+                            <th style="${thCell} text-align: right;">Ops</th>
+                            <th style="${thCell} text-align: right;">Pièces</th>
+                            <th style="${thCell} text-align: right;">Débit</th>
+                            <th style="${thCell} text-align: right;">Crédit</th>
+                            <th style="${thCell} text-align: right;">Solde Déb.</th>
+                            <th style="${thCell} text-align: right;">Solde Créd.</th>
+                        </tr>
+                        ${accountRows}
+                    </table>
+                </div>
+            `;
+        }
         
 
         // =========================================================================
@@ -9231,11 +9222,11 @@
             const m = document.getElementById('reportModal');
             const t = document.getElementById('repTitle');
             const b = document.getElementById('repBody');
-            const pme = PME_DATABASE[currentPmeKey] || PME_DATABASE['diop'];
+            const pme = PME_DATABASE[currentPmeKey] || Object.values(PME_DATABASE)[0] || { nom: 'Entreprise', ecritures: [] };
             const intervalle = obtenirIntervalleTexteActuel();
 
             // Mise à jour de l'état actif des onglets
-            ['tabRepBilan', 'tabRepResultat', 'tabRepFlux', 'tabRepAnnexes', 'tabRepTout', 'tabRepComposer'].forEach(id => {
+            ['tabRepBilan', 'tabRepResultat', 'tabRepFlux', 'tabRepAnnexes', 'tabRepDemarche', 'tabRepTout', 'tabRepComposer'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.classList.remove('active');
             });
@@ -9244,7 +9235,7 @@
                 'resultat': 'tabRepResultat',
                 'flux': 'tabRepFlux',
                 'annexes': 'tabRepAnnexes',
-                
+                'demarche': 'tabRepDemarche',
                 'tout': 'tabRepTout',
                 'composer': 'tabRepComposer'
             };
@@ -9273,7 +9264,14 @@
             } else if (type === 'annexes') {
                 t.textContent = `4. Notes Annexes & Rapprochement — ${pme.nom}`;
                 if (sub) sub.textContent = `Dossier PME : ${pme.nom} • ${intervalle.texteComplet}`;
-                b.innerHTML = buildSectionAnnexesHtml(pme, intervalle, true) + footerHtml;} else if (type === 'tout') {
+                b.innerHTML = buildSectionAnnexesHtml(pme, intervalle, true) + footerHtml;
+
+            } else if (type === 'demarche') {
+                t.textContent = `5. Démarche de Calcul & Piste d'Audit — ${pme.nom}`;
+                if (sub) sub.textContent = `Dossier PME : ${pme.nom} • ${intervalle.texteComplet} • Justification compte par compte`;
+                b.innerHTML = buildSectionDemarcheHtml(pme, intervalle, true) + footerHtml;
+
+            } else if (type === 'tout') {
                 t.textContent = `Liasse Financière Complète SYSCOHADA SMT — ${pme.nom}`;
                 if (sub) sub.textContent = `Dossier PME : ${pme.nom} • ${intervalle.texteComplet} • Les 4 états réglementaires réunis`;
 
@@ -9375,11 +9373,8 @@
                 docTitre = `Tableau des Flux de Trésorerie — ${pme.nom}`;
             } else if (currentReportType === 'annexes') {
                 docTitre = `Notes Annexes SYSCOHADA — ${pme.nom}`;
-                if (sel.length === 4) {
-                    docTitre = `Liasse Fiscale Complète SYSCOHADA SMT — ${pme.nom}`;
-                } else {
-                    docTitre = `Dossier Financier (${sel.join(' + ')}) — ${pme.nom}`;
-                }
+            } else if (currentReportType === 'demarche') {
+                docTitre = `Démarche de Calcul & Piste d'Audit — ${pme.nom}`;
             }
 
             try {
@@ -10230,104 +10225,119 @@
             }
         }
 
+        function escapeRtfText(str) {
+            return String(str || '').replace(/\\/g, '\\\\').replace(/\{/g, '\\{').replace(/\}/g, '\\}').replace(/[^\x00-\x7F]/g, (ch) => {
+                const code = ch.charCodeAt(0);
+                return `\\u${code}?`;
+            });
+        }
+
         function exporterLiasseWord() {
-            const pme = (typeof PME_DATABASE !== 'undefined' && PME_DATABASE[currentPmeKey]) || (typeof PME_DATABASE !== 'undefined' && PME_DATABASE['diop']) || { nom: 'Dossier PME' };
+            const pme = (typeof PME_DATABASE !== 'undefined' && PME_DATABASE[currentPmeKey]) || Object.values(PME_DATABASE || {})[0] || { nom: 'Dossier PME', ecritures: [] };
             const intervalle = obtenirIntervalleTexteActuel();
-            const repBody = document.getElementById('repBody');
-            
-            let htmlToExport = '';
-            if (repBody && repBody.innerHTML && repBody.innerHTML.trim().length > 100) {
-                htmlToExport = repBody.innerHTML;
-            } else {
-                htmlToExport = buildSectionBilanHtml(pme, intervalle, true) +
-                    "<br><br>" + buildSectionResultatHtml(pme, intervalle, false) +
-                    "<br><br>" + buildSectionFluxHtml(pme, intervalle, false) +
-                    "<br><br>" + buildSectionAnnexesHtml(pme, intervalle, false) +
-                    genererFooterOfficielDoc(pme);
-            }
+            const d = calculerSyntheseComptableFec(pme);
+            const cabNom = document.getElementById('customCabNom')?.value || localStorage.getItem('growth_cabinet_nom') || "Cabinet Comptable Partenaire";
+            const fmt = (n) => Math.round(n || 0).toLocaleString('fr-FR') + ' FCFA';
 
-            const wordDoc = `
-                <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
-                <head>
-                    <meta charset='utf-8'>
-                    <title>Liasse Fiscale SYSCOHADA - ${pme.nom}</title>
-                    <style>
-                        body { font-family: 'Calibri', 'Arial', sans-serif; font-size: 11pt; color: #1e293b; }
-                        table { width: 100%; border-collapse: collapse; margin-bottom: 16pt; }
-                        th, td { border: 1pt solid #cbd5e1; padding: 6pt 8pt; font-size: 10pt; }
-                        th { background-color: #f1f5f9; font-weight: bold; color: #0f172a; }
-                        h1, h2, h3 { color: #0f172a; }
-                    </style>
-                </head>
-                <body>
-                    ${htmlToExport}
-                </body>
-                </html>
-            `;
+            const rtfRow = (c1, c2) => `\\trowd\\trgaph108\\trleft0\\cellx5500\\cellx9000\\intbl ${escapeRtfText(c1)}\\cell ${escapeRtfText(c2)}\\cell\\row\n`;
+            const rtfTitle = (txt) => `\\par\\pard\\sa120\\b\\fs24 ${escapeRtfText(txt)}\\b0\\fs20\\par\n`;
 
-            const blob = new Blob(['\\ufeff' + wordDoc], { type: 'application/msword' });
+            let rtf = `{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}}\\fs20\n`;
+            rtf += `\\b\\fs28 LIASSE PRÉPARATOIRE SYSCOHADA SMT - ${escapeRtfText(pme.nom)}\\b0\\fs20\\par\n`;
+            rtf += `NINEA : ${escapeRtfText(pme.ninea || 'Non identifié')} | Période : ${escapeRtfText(intervalle.texteComplet)} | Cabinet : ${escapeRtfText(cabNom)}\\par\n`;
+
+            rtf += rtfTitle("1. BILAN RÉGLEMENTAIRE (ACTIF / PASSIF SMT)");
+            rtf += rtfRow("Immobilisations (241/244)", fmt(d.immo24));
+            rtf += rtfRow("Stocks de marchandises (311)", fmt(d.stock311));
+            rtf += rtfRow("Créances clients (411)", fmt(d.creances411));
+            rtf += rtfRow("Trésorerie totale (514 / 521 / 571)", fmt(d.tresoTotale));
+            rtf += rtfRow("TOTAL ACTIF", fmt(d.totalActif));
+            rtf += rtfRow("Capital & Apports (101/103)", fmt(d.capital103));
+            rtf += rtfRow("Compte de l'exploitant (104/108)", fmt(d.exploitant104));
+            rtf += rtfRow("Résultat net de la période", fmt(d.resultatNet));
+            rtf += rtfRow("Dettes fournisseurs & autres tiers (401/42/43/44)", fmt(d.dettesFourn401 + d.passifClients411 + d.dettesFiscSoc4));
+            rtf += rtfRow("TOTAL PASSIF", fmt(d.totalPassif));
+
+            rtf += rtfTitle("2. COMPTE DE RÉSULTAT (PRODUITS & CHARGES)");
+            rtf += rtfRow("Ventes de marchandises (701)", fmt(d.vtes701));
+            rtf += rtfRow("Prestations & autres produits (706/7xx)", fmt(d.autresProd7));
+            rtf += rtfRow("Achats consommés (601 - 603)", fmt(d.achConsommes));
+            rtf += rtfRow("Marge commerciale brute", fmt(d.margeBrute));
+            rtf += rtfRow("Énergie, eau, fournitures (605)", fmt(d.energ605));
+            rtf += rtfRow("Transports & logistique (612/624)", fmt(d.transp612));
+            rtf += rtfRow("Locations & charges locatives (622)", fmt(d.loyer622));
+            rtf += rtfRow("Charges de personnel (66x)", fmt(d.salaires661));
+            rtf += rtfRow("Impôts, patentes & taxes (64x)", fmt(d.impots64));
+            rtf += rtfRow("Autres charges (6xx)", fmt(d.autresCharges6));
+            rtf += rtfRow("RÉSULTAT NET COMPTABLE", fmt(d.resultatNet));
+
+            rtf += rtfTitle("3. FLUX DE TRÉSORERIE");
+            rtf += rtfRow("Caisse Principale Espèces (571)", fmt(d.actifCaisse571));
+            rtf += rtfRow("Mobile Money Wave / OM (514)", fmt(d.actifWave514));
+            rtf += rtfRow("Banques locales (521)", fmt(d.actifBanque521));
+            rtf += rtfRow("TRÉSORERIE GLOBALE", fmt(d.tresoTotale));
+
+            rtf += `\\par\\pard\\sa100\\i Document préparatoire généré depuis ${d.totalEcritures} écritures dans Growth. Validation et signature réservées à l'Expert-Comptable inscrit à l'ONECCA.\\i0\\par}`;
+
+            const blob = new Blob([rtf], { type: 'application/rtf;charset=utf-8' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `LIASSE_SYSCOHADA_${(pme.nom || 'PME').replace(/[^a-zA-Z0-9]/g, '_')}_2026.doc`;
+            a.download = `LIASSE_SYSCOHADA_${(pme.nom || 'PME').replace(/[^a-zA-Z0-9]/g, '_')}_2026.rtf`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
-            showToast(`Document Word (.doc) officiel généré pour ${pme.nom} !`);
+            showToast(`Document Word (.rtf) généré sans alerte pour ${pme.nom} !`);
         }
 
         function exporterLiasseExcel() {
-            const pme = (typeof PME_DATABASE !== 'undefined' && PME_DATABASE[currentPmeKey]) || (typeof PME_DATABASE !== 'undefined' && PME_DATABASE['diop']) || { nom: 'Dossier PME' };
+            const pme = (typeof PME_DATABASE !== 'undefined' && PME_DATABASE[currentPmeKey]) || Object.values(PME_DATABASE || {})[0] || { nom: 'Dossier PME', ecritures: [] };
             const intervalle = obtenirIntervalleTexteActuel();
-            const repBody = document.getElementById('repBody');
-            
-            let htmlToExport = '';
-            if (repBody && repBody.innerHTML && repBody.innerHTML.trim().length > 100) {
-                htmlToExport = repBody.innerHTML;
-            } else {
-                htmlToExport = buildSectionBilanHtml(pme, intervalle, true) +
-                    "<br><br>" + buildSectionResultatHtml(pme, intervalle, false) +
-                    "<br><br>" + buildSectionFluxHtml(pme, intervalle, false);
-            }
+            const d = calculerSyntheseComptableFec(pme);
+            const escCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
 
-            const excelDoc = `
-                <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
-                <head>
-                    <meta charset="utf-8">
-                    <!--[if gte mso 9]>
-                    <xml>
-                    <x:ExcelWorkbook>
-                        <x:ExcelWorksheets>
-                            <x:ExcelWorksheet>
-                                <x:Name>Liasse Fiscale SYSCOHADA</x:Name>
-                                <x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions>
-                            </x:ExcelWorksheet>
-                        </x:ExcelWorksheets>
-                    </x:ExcelWorkbook>
-                    </xml>
-                    <![endif]-->
-                    <style>
-                        body { font-family: Arial, sans-serif; font-size: 10pt; }
-                        table { border-collapse: collapse; width: 100%; margin-bottom: 20px; }
-                        th { background-color: #f1f5f9; font-weight: bold; border: 0.5pt solid #cbd5e1; padding: 6px; }
-                        td { border: 0.5pt solid #cbd5e1; padding: 6px; }
-                    </style>
-                </head>
-                <body>
-                    ${htmlToExport}
-                </body>
-                </html>
-            `;
+            const lines = [
+                [escCsv(`LIASSE PREPARATOIRE SYSCOHADA SMT - ${pme.nom}`), escCsv(`NINEA: ${pme.ninea || 'Non identifié'}`), escCsv(intervalle.texteComplet)].join(';'),
+                '',
+                ['SECTION', 'CODE / COMPTE', 'POSTE / INTITULE', 'MONTANT (FCFA)'].map(escCsv).join(';'),
+                ['BILAN ACTIF', '241/244', 'Immobilisations corporelles & équipements', Math.round(d.immo24)].map(escCsv).join(';'),
+                ['BILAN ACTIF', '311', 'Stocks de marchandises', Math.round(d.stock311)].map(escCsv).join(';'),
+                ['BILAN ACTIF', '411', 'Créances clients', Math.round(d.creances411)].map(escCsv).join(';'),
+                ['BILAN ACTIF', '401', 'Fournisseurs débiteurs', Math.round(d.actifFourn401)].map(escCsv).join(';'),
+                ['BILAN ACTIF', '521', 'Banques locales', Math.round(d.actifBanque521)].map(escCsv).join(';'),
+                ['BILAN ACTIF', '514', 'Trésorerie Mobile Money (Wave / OM)', Math.round(d.actifWave514)].map(escCsv).join(';'),
+                ['BILAN ACTIF', '571', 'Caisse Principale Espèces', Math.round(d.actifCaisse571)].map(escCsv).join(';'),
+                ['BILAN ACTIF', 'TOTAL', 'TOTAL ACTIF GENERAL', Math.round(d.totalActif)].map(escCsv).join(';'),
+                ['BILAN PASSIF', '101/103', 'Capital & Apports', Math.round(d.capital103)].map(escCsv).join(';'),
+                ['BILAN PASSIF', '104/108', 'Compte de l\'exploitant', Math.round(d.exploitant104)].map(escCsv).join(';'),
+                ['BILAN PASSIF', '13', 'Résultat net de la période', Math.round(d.resultatNet)].map(escCsv).join(';'),
+                ['BILAN PASSIF', '401', 'Dettes fournisseurs', Math.round(d.dettesFourn401)].map(escCsv).join(';'),
+                ['BILAN PASSIF', '411', 'Clients créditeurs (Acomptes)', Math.round(d.passifClients411)].map(escCsv).join(';'),
+                ['BILAN PASSIF', '42/43/44', 'Dettes fiscales & sociales', Math.round(d.dettesFiscSoc4)].map(escCsv).join(';'),
+                ['BILAN PASSIF', 'TOTAL', 'TOTAL PASSIF GENERAL', Math.round(d.totalPassif)].map(escCsv).join(';'),
+                '',
+                ['RESULTAT', '701', 'Ventes de marchandises', Math.round(d.vtes701)].map(escCsv).join(';'),
+                ['RESULTAT', '706/7xx', 'Prestations & autres produits', Math.round(d.autresProd7)].map(escCsv).join(';'),
+                ['RESULTAT', '601/603', 'Achats consommés', Math.round(d.achConsommes)].map(escCsv).join(';'),
+                ['RESULTAT', 'MARGE', 'Marge commerciale brute', Math.round(d.margeBrute)].map(escCsv).join(';'),
+                ['RESULTAT', '605', 'Énergie, eau, fournitures', Math.round(d.energ605)].map(escCsv).join(';'),
+                ['RESULTAT', '612/624', 'Transports & livraisons', Math.round(d.transp612)].map(escCsv).join(';'),
+                ['RESULTAT', '622', 'Locations & charges locatives', Math.round(d.loyer622)].map(escCsv).join(';'),
+                ['RESULTAT', '66x', 'Charges de personnel', Math.round(d.salaires661)].map(escCsv).join(';'),
+                ['RESULTAT', '64x', 'Impôts, patentes & taxes', Math.round(d.impots64)].map(escCsv).join(';'),
+                ['RESULTAT', '6xx', 'Autres charges d\'exploitation', Math.round(d.autresCharges6)].map(escCsv).join(';'),
+                ['RESULTAT', 'NET', 'RESULTAT NET COMPTABLE', Math.round(d.resultatNet)].map(escCsv).join(';')
+            ];
 
-            const blob = new Blob(['\\ufeff' + excelDoc], { type: 'application/vnd.ms-excel;charset=utf-8' });
+            const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `LIASSE_SYSCOHADA_${(pme.nom || 'PME').replace(/[^a-zA-Z0-9]/g, '_')}_2026.xls`;
+            a.download = `LIASSE_SYSCOHADA_${(pme.nom || 'PME').replace(/[^a-zA-Z0-9]/g, '_')}_2026.csv`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
-            showToast(`Tableau Excel (.xls) officiel généré pour ${pme.nom} !`);
+            showToast(`Export Excel (.csv) généré pour ${pme.nom} !`);
         }
     </script>
 
