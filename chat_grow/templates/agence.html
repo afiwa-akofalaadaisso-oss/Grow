@@ -1910,45 +1910,6 @@
                             <i class="fa-solid fa-folder-open"></i>
                             <span>Documents &amp; Liasses</span>
                         </a>
-                        <a href="javascript:void(0)" onclick="switchAgencyTab('reporting')" class="menu-item"
-                            id="sideLinkReporting">
-                            <i class="fa-solid fa-chart-line"></i>
-                            <span>Reporting &amp; Ratios</span>
-                        </a>
-
-                        <div style="margin: 8px 10px; border-top: 1px solid #f1f5f9;"></div>
-                        <div style="font-size: 9.5px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.7px; padding: 2px 14px 4px 14px;">
-                            Audit &amp; Attestations
-                        </div>
-                        <a href="javascript:void(0)" onclick="ouvrirModalAuditTemporaire()" class="menu-item"
-                            id="sideLinkAuditTemp">
-                            <i class="fa-solid fa-key" style="color: #168078;"></i>
-                            <span>Audit Temporaire (DGID)</span>
-                        </a>
-                        <a id="swLinkGrossistePdf" href="/api/export/attestation-grossiste" target="_blank" class="menu-item">
-                            <i class="fa-solid fa-file-shield" style="color: #168078;"></i>
-                            <span>Attestation Grossiste</span>
-                        </a>
-                        <a id="swLinkAssureurPdf" href="/api/export/dossier-assureur" target="_blank" class="menu-item">
-                            <i class="fa-solid fa-shield-halved" style="color: #222222;"></i>
-                            <span>Dossier Assureur 244/601</span>
-                        </a>
-                        <a id="swLinkIpresPdf" href="/api/export/ipres-css-pdf" target="_blank" class="menu-item">
-                            <i class="fa-solid fa-building-shield" style="color: #168078;"></i>
-                            <span>IPRES / CSS (PDF)</span>
-                        </a>
-                        <a id="swLinkIpresCsv" href="/api/export/ipres-css-csv" class="menu-item">
-                            <i class="fa-solid fa-file-excel" style="color: #222222;"></i>
-                            <span>IPRES / CSS (Excel)</span>
-                        </a>
-
-                        <div style="margin: 8px 10px; border-top: 1px solid #f1f5f9;"></div>
-
-                        <a href="javascript:void(0)" onclick="switchAgencyTab('parametres')" class="menu-item"
-                            id="sideLinkParametres">
-                            <i class="fa-solid fa-gear"></i>
-                            <span>Paramètres Cabinet</span>
-                        </a>
                     </div>
                 </div>
             </div>
@@ -3526,16 +3487,15 @@
                                     style="width: 100%; padding: 9px 12px; background: #ffffff; color: #0f172a; border: 1.5px solid #cbd5e1; border-radius: 9px; font-weight: 700; font-size: 11.5px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 7px; transition: all 0.15s; box-shadow: 0 1px 2px rgba(0,0,0,0.03);"
                                     onmouseover="this.style.borderColor='#0f172a'; this.style.background='#f8fafc';"
                                     onmouseout="this.style.borderColor='#cbd5e1'; this.style.background='#ffffff';"
-                                    title="Ouvrir directement dans Excel sans alerte de format">
+                                    title="Export comptable CSV avec justificatifs liés (Sage, Saari, Odoo, Ciel, Excel)">
                                     <i class="fa-regular fa-file-excel" style="color: #475569; font-size: 13px;"></i>
-                                    <span>Excel (.csv)</span>
+                                    <span>Export CSV (Sage / Odoo / Ciel)</span>
                                 </button>
                             </div>
                             <div
                                 style="font-size: 10px; color: #64748b; margin-top: 8px; display: flex; align-items: center; gap: 5px;">
                                 <i class="fa-solid fa-circle-info" style="color: #64748b; font-size: 11px;"></i>
-                                <span>Le fichier .txt est destiné au fisc ; le .csv s'ouvre directement dans
-                                    <strong>Excel</strong> (séparateur point-virgule).</span>
+                                <span>Le .txt suit le format DGID ; le .csv inclut <strong>Canal &amp; Pièce liée</strong> pour Sage / Odoo / Excel.</span>
                             </div>
                         </div>
 
@@ -5836,6 +5796,8 @@
                 const pieceRef = ec.ref || `PIECE-2026-${String(numPiece).padStart(4, '0')}`;
                 const libEcr = String(ec.libelle || cptLib).replace(/[\t\r\n]+/g, ' ').trim();
                 const treso = detecterCompteTresoEcriture(ec);
+                const canalPaiement = ec.source || treso.label;
+                const justificatifUrl = (ec.preuve && String(ec.preuve).trim()) || (ec.justificatif_url && String(ec.justificatif_url).trim()) || '';
 
                 let jCode = isDebit ? 'DEC' : 'ENC';
                 let jLib = isDebit ? 'DECAISSEMENTS' : 'ENCAISSEMENTS';
@@ -5845,20 +5807,20 @@
 
                 // Cas particulier : ouverture directe en compte de trésorerie 521/571/514
                 if (root === '521' || root === '571' || root === '514') {
-                    rows.push({ jCode, jLib, numPiece, d, cptNum, cptLib, pieceRef, libEcr, debit: isDebit ? 0 : mnt, credit: isDebit ? mnt : 0 });
-                    rows.push({ jCode, jLib, numPiece, d, cptNum: '103100', cptLib: 'Capital personnel / Solde ouverture', pieceRef, libEcr, debit: isDebit ? mnt : 0, credit: isDebit ? 0 : mnt });
+                    rows.push({ jCode, jLib, numPiece, d, cptNum, cptLib, pieceRef, libEcr, debit: isDebit ? 0 : mnt, credit: isDebit ? mnt : 0, canalPaiement, justificatifUrl });
+                    rows.push({ jCode, jLib, numPiece, d, cptNum: '103100', cptLib: 'Capital personnel / Solde ouverture', pieceRef, libEcr, debit: isDebit ? mnt : 0, credit: isDebit ? 0 : mnt, canalPaiement, justificatifUrl });
                     numPiece++;
                     return;
                 }
 
                 // Ligne principale
-                rows.push({ jCode, jLib, numPiece, d, cptNum, cptLib, pieceRef, libEcr, debit: isDebit ? mnt : 0, credit: isDebit ? 0 : mnt });
+                rows.push({ jCode, jLib, numPiece, d, cptNum, cptLib, pieceRef, libEcr, debit: isDebit ? mnt : 0, credit: isDebit ? 0 : mnt, canalPaiement, justificatifUrl });
 
                 // Contrepartie
                 if (root === '311') {
-                    rows.push({ jCode, jLib, numPiece, d, cptNum: '603100', cptLib: 'Variations de stocks', pieceRef, libEcr, debit: isDebit ? 0 : mnt, credit: isDebit ? mnt : 0 });
+                    rows.push({ jCode, jLib, numPiece, d, cptNum: '603100', cptLib: 'Variations de stocks', pieceRef, libEcr, debit: isDebit ? 0 : mnt, credit: isDebit ? mnt : 0, canalPaiement: 'Stock / Inventaire', justificatifUrl });
                 } else {
-                    rows.push({ jCode, jLib, numPiece, d, cptNum: treso.code, cptLib: treso.lib, pieceRef, libEcr, debit: isDebit ? 0 : mnt, credit: isDebit ? mnt : 0 });
+                    rows.push({ jCode, jLib, numPiece, d, cptNum: treso.code, cptLib: treso.lib, pieceRef, libEcr, debit: isDebit ? 0 : mnt, credit: isDebit ? mnt : 0, canalPaiement, justificatifUrl });
                 }
                 numPiece++;
             });
@@ -5904,23 +5866,23 @@
             }
 
             const escCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
-            const headers = ['JournalCode', 'JournalLib', 'EcritureNum', 'EcritureDate', 'CompteNum', 'CompteLib', 'PieceRef', 'PieceDate', 'EcritureLib', 'Debit', 'Credit', 'EcritureLet', 'DateLet', 'ValidDate', 'Montantdevise', 'Idevise'];
+            const headers = ['JournalCode', 'JournalLib', 'EcritureNum', 'EcritureDate', 'CompteNum', 'CompteLib', 'PieceRef', 'PieceDate', 'EcritureLib', 'Debit', 'Credit', 'EcritureLet', 'DateLet', 'ValidDate', 'Montantdevise', 'Idevise', 'CanalPaiement', 'JustificatifURL'];
             const lines = [headers.map(escCsv).join(';')];
 
             rows.forEach(r => {
                 const mnt = Math.max(r.debit, r.credit);
-                lines.push([r.jCode, r.jLib, r.numPiece, r.d, r.cptNum, r.cptLib, r.pieceRef, r.d, r.libEcr, r.debit, r.credit, '', '', r.d, mnt, 'XOF'].map(escCsv).join(';'));
+                lines.push([r.jCode, r.jLib, r.numPiece, r.d, r.cptNum, r.cptLib, r.pieceRef, r.d, r.libEcr, r.debit, r.credit, '', '', r.d, mnt, 'XOF', r.canalPaiement || '', r.justificatifUrl || ''].map(escCsv).join(';'));
             });
 
             const blob = new Blob(["\ufeff" + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `FEC_DGID_${targetNom.replace(/[^a-zA-Z0-9]/g, '_')}_2026.csv`;
+            a.download = `EXPORT_COMPTABLE_SYSCOHADA_${targetNom.replace(/[^a-zA-Z0-9]/g, '_')}_2026.csv`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
-            showToast(`Export FEC (.csv Excel, ${rows.length} lignes) généré pour ${targetNom} !`);
+            showToast(`Export comptable CSV (${rows.length} lignes + pièces liées) généré pour ${targetNom} !`);
         }
 
         function telechargerGrandLivre(pmeName) {
@@ -8574,7 +8536,7 @@
 
             const soldeComptes = {};
             const comptesDetail = {};
-            const addMvt = (numRaw, libRaw, debit, credit, hasPreuve = false) => {
+            const addMvt = (numRaw, libRaw, debit, credit, hasPreuve = false, opMeta = null) => {
                 const digits = String(numRaw || '601100').replace(/[^0-9]/g, '') || '601100';
                 const root = digits.substring(0, 3);
                 const fullCode = digits.length >= 6 ? digits.substring(0, 6) : digits.padEnd(6, '0');
@@ -8587,12 +8549,24 @@
                 soldeComptes[root].credit += credit;
 
                 if (!comptesDetail[fullCode]) {
-                    comptesDetail[fullCode] = { code: fullCode, root, lib, debit: 0, credit: 0, nbOps: 0, nbPreuves: 0 };
+                    comptesDetail[fullCode] = { code: fullCode, root, lib, debit: 0, credit: 0, nbOps: 0, nbPreuves: 0, ops: [] };
                 }
                 comptesDetail[fullCode].debit += debit;
                 comptesDetail[fullCode].credit += credit;
                 comptesDetail[fullCode].nbOps += 1;
                 if (hasPreuve) comptesDetail[fullCode].nbPreuves += 1;
+                if (opMeta) {
+                    comptesDetail[fullCode].ops.push({
+                        date: opMeta.date || '',
+                        ref: opMeta.ref || '',
+                        libelle: opMeta.libelle || lib,
+                        canal: opMeta.canal || '',
+                        debit,
+                        credit,
+                        preuveUrl: opMeta.preuveUrl || '',
+                        hasPreuve
+                    });
+                }
             };
 
             const tresoByCanal = {
@@ -8639,7 +8613,15 @@
                 if (hasPreuve) nbAvecPreuve++;
                 else nbSansPreuve++;
 
+                const preuveUrl = (ec.preuve && String(ec.preuve).trim()) || (ec.justificatif_url && String(ec.justificatif_url).trim()) || '';
                 const tresoInfo = detecterCompteTresoEcriture(ec);
+                const opMeta = {
+                    date: ec.date || '',
+                    ref: ec.ref || '',
+                    libelle: ec.libelle || lib,
+                    canal: ec.source || tresoInfo.label,
+                    preuveUrl
+                };
                 if (isDebit) {
                     tresoByCanal[tresoInfo.canal].sortie += mnt;
                 } else {
@@ -8650,23 +8632,23 @@
                 // Cas particulier : écriture directe de solde initial en compte 521/571/514
                 if (root === '521' || root === '571' || root === '514') {
                     if (!isDebit) {
-                        addMvt(digits, lib, mnt, 0, hasPreuve);
-                        addMvt('103100', 'Capital personnel / Solde d\'ouverture', 0, mnt, hasPreuve);
+                        addMvt(digits, lib, mnt, 0, hasPreuve, opMeta);
+                        addMvt('103100', 'Capital personnel / Solde d\'ouverture', 0, mnt, hasPreuve, opMeta);
                     } else {
-                        addMvt(digits, lib, 0, mnt, hasPreuve);
-                        addMvt('103100', 'Capital personnel / Retrait d\'ouverture', mnt, 0, hasPreuve);
+                        addMvt(digits, lib, 0, mnt, hasPreuve, opMeta);
+                        addMvt('103100', 'Capital personnel / Retrait d\'ouverture', mnt, 0, hasPreuve, opMeta);
                     }
                     return;
                 }
 
                 // Ligne principale du journal (convention backend : SORTIE -> debit, ENTREE -> credit)
-                addMvt(digits, lib, isDebit ? mnt : 0, isDebit ? 0 : mnt, hasPreuve);
+                addMvt(digits, lib, isDebit ? mnt : 0, isDebit ? 0 : mnt, hasPreuve, opMeta);
 
                 // Contrepartie réelle (uniquement pour les flux d'encaissement / décaissement hors écritures non-monétaires 311/603)
                 if (root === '311') {
-                    addMvt('603100', 'Variations de stocks de marchandises', isDebit ? 0 : mnt, isDebit ? mnt : 0, hasPreuve);
+                    addMvt('603100', 'Variations de stocks de marchandises', isDebit ? 0 : mnt, isDebit ? mnt : 0, hasPreuve, opMeta);
                 } else {
-                    addMvt(tresoInfo.code, tresoInfo.lib, isDebit ? 0 : mnt, isDebit ? mnt : 0, hasPreuve);
+                    addMvt(tresoInfo.code, tresoInfo.lib, isDebit ? 0 : mnt, isDebit ? mnt : 0, hasPreuve, opMeta);
                 }
             });
 
@@ -8787,6 +8769,7 @@
                         classe: clMap[clNum] || `Classe ${clNum}`,
                         nbOps: c.nbOps,
                         nbPreuves: c.nbPreuves,
+                        ops: c.ops || [],
                         debit: c.debit,
                         credit: c.credit,
                         soldeDebiteur: diff > 0 ? diff : 0,
@@ -9095,10 +9078,20 @@
             `;
         }
 
+        function toggleDemarcheAccountDetails(code) {
+            const row = document.getElementById(`demarcheDetailRow-${code}`);
+            const chev = document.getElementById(`demarcheChevron-${code}`);
+            if (!row) return;
+            const isHidden = (row.style.display === 'none' || !row.style.display);
+            row.style.display = isHidden ? 'table-row' : 'none';
+            if (chev) chev.style.transform = isHidden ? 'rotate(90deg)' : 'rotate(0deg)';
+        }
+
         function buildSectionDemarcheHtml(pme, intervalle, isFirst = true) {
             const headerHtml = genererHeaderOfficielDoc(pme, intervalle, "ÉTAT 5 : DÉMARCHE DE CALCUL & PISTE D'AUDIT COMPTABLE", isFirst);
             const d = calculerSyntheseComptableFec(pme);
             const fmt = (n) => Math.round(n || 0).toLocaleString('fr-FR') + ' FCFA';
+            const escH = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
             const thCell = "padding: 8px 10px; border: 1px solid #cbd5e1; background: #f8fafc; color: #0f172a; font-size: 10.5px; font-weight: 800; text-transform: uppercase;";
             const tdCell = "padding: 6px 10px; border: 1px solid #cbd5e1; font-size: 11px;";
             const tdMono = "padding: 6px 10px; border: 1px solid #cbd5e1; font-family: ui-monospace, monospace; font-size: 11px; font-weight: 700; text-align: right;";
@@ -9117,10 +9110,44 @@
             }).join('');
 
             const accountRows = d.accountsList.length > 0
-                ? d.accountsList.map((a, idx) => `
-                    <tr style="background: ${idx % 2 === 0 ? '#ffffff' : '#fafafa'};">
-                        <td style="${tdCell} font-family: monospace; font-weight: 800;">${a.code}</td>
-                        <td style="${tdCell}">${a.lib}</td>
+                ? d.accountsList.map((a, idx) => {
+                    const opsHtml = (a.ops && a.ops.length > 0)
+                        ? `<table style="width: 100%; border-collapse: collapse; font-size: 10.5px; background: #ffffff; border: 1px solid #e2e8f0;">
+                            <tr style="background: #f1f5f9; color: #475569; font-weight: 800;">
+                                <th style="padding: 5px 8px; text-align: left; border-bottom: 1px solid #cbd5e1;">Date</th>
+                                <th style="padding: 5px 8px; text-align: left; border-bottom: 1px solid #cbd5e1;">Réf</th>
+                                <th style="padding: 5px 8px; text-align: left; border-bottom: 1px solid #cbd5e1;">Opération</th>
+                                <th style="padding: 5px 8px; text-align: left; border-bottom: 1px solid #cbd5e1;">Canal</th>
+                                <th style="padding: 5px 8px; text-align: right; border-bottom: 1px solid #cbd5e1;">Débit</th>
+                                <th style="padding: 5px 8px; text-align: right; border-bottom: 1px solid #cbd5e1;">Crédit</th>
+                                <th style="padding: 5px 8px; text-align: center; border-bottom: 1px solid #cbd5e1;">Justificatif</th>
+                            </tr>
+                            ${a.ops.map(op => `
+                                <tr>
+                                    <td style="padding: 5px 8px; border-bottom: 1px solid #f1f5f9; white-space: nowrap;">${escH(op.date)}</td>
+                                    <td style="padding: 5px 8px; border-bottom: 1px solid #f1f5f9; font-family: monospace;">${escH(op.ref || '—')}</td>
+                                    <td style="padding: 5px 8px; border-bottom: 1px solid #f1f5f9;">${escH(op.libelle)}</td>
+                                    <td style="padding: 5px 8px; border-bottom: 1px solid #f1f5f9;">${escH(op.canal || '—')}</td>
+                                    <td style="padding: 5px 8px; border-bottom: 1px solid #f1f5f9; text-align: right; font-family: monospace;">${op.debit > 0 ? fmt(op.debit) : '-'}</td>
+                                    <td style="padding: 5px 8px; border-bottom: 1px solid #f1f5f9; text-align: right; font-family: monospace;">${op.credit > 0 ? fmt(op.credit) : '-'}</td>
+                                    <td style="padding: 5px 8px; border-bottom: 1px solid #f1f5f9; text-align: center;">
+                                        ${op.preuveUrl
+                                            ? `<a href="${escH(op.preuveUrl)}" target="_blank" style="color: #168078; font-weight: 800; text-decoration: underline;">Voir pièce</a>`
+                                            : (op.hasPreuve ? '<span style="color:#168078;font-weight:700;">Justifié</span>' : '<span style="color:#94a3b8;">Sans pièce</span>')}
+                                    </td>
+                                </tr>
+                            `).join('')}
+                           </table>`
+                        : '<div style="font-size: 11px; color: #64748b;">Aucune écriture détaillée.</div>';
+
+                    return `
+                    <tr onclick="toggleDemarcheAccountDetails('${a.code}')" title="Cliquer pour voir les ${a.nbOps} opération(s) et justificatifs"
+                        style="background: ${idx % 2 === 0 ? '#ffffff' : '#fafafa'}; cursor: pointer;"
+                        onmouseover="this.style.background='#f0fdfa';" onmouseout="this.style.background='${idx % 2 === 0 ? '#ffffff' : '#fafafa'}';">
+                        <td style="${tdCell} font-family: monospace; font-weight: 800; white-space: nowrap;">
+                            <i id="demarcheChevron-${a.code}" class="fa-solid fa-chevron-right no-print" style="font-size: 9px; color: #168078; margin-right: 6px; transition: transform 0.15s;"></i>${a.code}
+                        </td>
+                        <td style="${tdCell} font-weight: 700;">${escH(a.lib)}</td>
                         <td style="${tdMono}">${a.nbOps}</td>
                         <td style="${tdMono}">${a.nbPreuves}/${a.nbOps}</td>
                         <td style="${tdMono}">${fmt(a.debit)}</td>
@@ -9128,7 +9155,16 @@
                         <td style="${tdMono} color: #0f766e;">${a.soldeDebiteur > 0 ? fmt(a.soldeDebiteur) : '-'}</td>
                         <td style="${tdMono} color: #0f172a;">${a.soldeCrediteur > 0 ? fmt(a.soldeCrediteur) : '-'}</td>
                     </tr>
-                `).join('')
+                    <tr id="demarcheDetailRow-${a.code}" style="display: none; background: #f8fafc;">
+                        <td colspan="8" style="padding: 10px 14px; border: 1px solid #cbd5e1;">
+                            <div style="font-size: 10.5px; font-weight: 800; color: #0f172a; margin-bottom: 6px;">
+                                Détail du compte ${a.code} (${escH(a.lib)}) — ${a.nbOps} opération(s), ${a.nbPreuves} justificatif(s) :
+                            </div>
+                            ${opsHtml}
+                        </td>
+                    </tr>
+                    `;
+                }).join('')
                 : `<tr><td colspan="8" style="${tdCell} text-align: center; color: #64748b;">Aucune écriture enregistrée pour ce dossier sur la période sélectionnée.</td></tr>`;
 
             return `
