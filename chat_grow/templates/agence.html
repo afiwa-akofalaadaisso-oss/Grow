@@ -3659,6 +3659,8 @@
                     </div>
 
 
+                    <div id="reportingDynamicGrid" style="display: none; margin: 16px 0;"></div>
+
                 </div>
 
 
@@ -3894,119 +3896,14 @@
 
 
                 <!-- ========================================================================= -->
-                <!-- SECTION : SCORING (SCORING FINANCIER & ÉLIGIBILITÉ AUX PRÊTS BANCAIRES)    -->
+                <!-- SECTION : SCORING (SYNTHÈSE PRUDENTIELLE DYNAMIQUE DE LA PME)             -->
                 <!-- ========================================================================= -->
                 <div id="sectionScoring" class="agency-tab-pane" style="display: none;">
-                    <div class="content-header-tag">Analyse du Risque &bull; Normes BCEAO / FONGIP / Banques</div>
-                    <h1 class="content-title">Scoring Financier &amp; Solvabilité de la PME</h1>
-
-                    <!-- Carte Grand Score -->
-                    <div
-                        style="background: white; border: 1.5px solid #0e7647; border-radius: 16px; padding: 24px; margin-bottom: 24px; display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap;">
-                        <div style="display: flex; align-items: center; gap: 20px;">
-                            <div
-                                style="width: 80px; height: 80px; border-radius: 50%; background: #ecfdf5; border: 3px solid #0e7647; display: flex; flex-direction: column; align-items: center; justify-content: center;">
-                                <span
-                                    style="font-size: 26px; font-weight: 900; color: #0e7647; line-height: 1;">92</span>
-                                <span style="font-size: 10px; font-weight: 700; color: #065f46;">/ 100</span>
-                            </div>
-                            <div>
-                                <div
-                                    style="display: inline-block; padding: 3px 10px; border-radius: 6px; font-size: 11px; font-weight: 800; background: #ecfdf5; color: #0e7647; text-transform: uppercase;">
-                                    Excellente Solvabilité</div>
-                                <h2 style="font-size: 20px; font-weight: 900; color: #0f172a; margin-top: 4px;">Dossier
-                                    Hautement Bancable (Établissement Mamadou Diop)</h2>
-                                <p style="font-size: 12px; color: #64748b; margin-top: 2px;">Conforme aux exigences
-                                    d'éligibilité au crédit des banques CBAO, BDK et du FONGIP</p>
-                            </div>
-                        </div>
-                        <button type="button" onclick="genererDossierBancaire()"
-                            style="background: #0e7647; color: white; border: none; padding: 12px 22px; border-radius: 10px; font-weight: 800; font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 8px;">
-                            <i class="fa-solid fa-stamp"></i>
-                            <span>Émettre Note de Synthèse Bancaire</span>
-                        </button>
-                    </div>
-
-                    <!-- 4 Piliers du Score -->
-                    <div
-                        style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-bottom: 24px;">
-                        <div style="background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px;">
-                            <div style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase;">
-                                1. Régularité des Encaissements</div>
-                            <div style="font-size: 24px; font-weight: 900; color: #0e7647; margin: 6px 0;">96 / 100
-                            </div>
-                            <div style="font-size: 11.5px; color: #16a34a; font-weight: 600;">Flux Wave &amp; Espèces
-                                constants</div>
-                            <p style="font-size: 11px; color: #94a3b8; margin-top: 4px;">Aucun jour ouvré sans recette
-                                enregistrée sur les 30 derniers jours.</p>
-                        </div>
-                        <div style="background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px;">
-                            <div style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase;">
-                                2. Marge Nette d'Exploitation</div>
-                            <div style="font-size: 24px; font-weight: 900; color: #0e7647; margin: 6px 0;">88 / 100
-                            </div>
-                            <div style="font-size: 11.5px; color: #16a34a; font-weight: 600;">Marge commerciale de 34.2%
-                            </div>
-                            <p style="font-size: 11px; color: #94a3b8; margin-top: 4px;">Rentabilité supérieure à la
-                                médiane sectorielle de Dakar (28%).</p>
-                        </div>
-                        <div style="background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px;">
-                            <div style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase;">
-                                3. Maîtrise du BFR</div>
-                            <div style="font-size: 24px; font-weight: 900; color: #2563eb; margin: 6px 0;">94 / 100
-                            </div>
-                            <div style="font-size: 11.5px; color: #2563eb; font-weight: 600;">Besoin en fonds : 12 jours
-                            </div>
-                            <p style="font-size: 11px; color: #94a3b8; margin-top: 4px;">Paiements clients comptant
-                                limitant le risque d'impayé.</p>
-                        </div>
-                        <div style="background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px;">
-                            <div style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase;">
-                                4. Couverture des Dettes Court Terme</div>
-                            <div style="font-size: 24px; font-weight: 900; color: #d97706; margin: 6px 0;">90 / 100
-                            </div>
-                            <div style="font-size: 11.5px; color: #d97706; font-weight: 600;">Ratio de liquidité : 2.1
-                            </div>
-                            <p style="font-size: 11px; color: #94a3b8; margin-top: 4px;">Disponibilités bancaires
-                                couvrant 2x les dettes fournisseurs échues.</p>
-                        </div>
-                    </div>
-
-                    <!-- Simulation de Capacité d'Emprunt -->
-                    <div style="background: white; border: 1px solid #e2e8f0; border-radius: 14px; padding: 22px;">
-                        <h3 style="font-size: 16px; font-weight: 800; color: #0f172a; margin-bottom: 8px;">Capacité
-                            d'Endettement Recommandée par le Cabinet</h3>
-                        <p style="font-size: 12.5px; color: #64748b; margin-bottom: 16px;">
-                            D'après les flux financiers certifiés, la PME peut absorber un crédit de refinancement de
-                            stock dans les conditions suivantes :
-                        </p>
-                        <div
-                            style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px;">
-                            <div
-                                style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px;">
-                                <span
-                                    style="font-size: 11px; color: #64748b; font-weight: 700; text-transform: uppercase;">Plafond
-                                    Recommandé</span>
-                                <div style="font-size: 20px; font-weight: 900; color: #0e7647; margin-top: 4px;">5 000
-                                    000 FCFA</div>
-                            </div>
-                            <div
-                                style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px;">
-                                <span
-                                    style="font-size: 11px; color: #64748b; font-weight: 700; text-transform: uppercase;">Durée
-                                    Maximale</span>
-                                <div style="font-size: 20px; font-weight: 900; color: #0f172a; margin-top: 4px;">24 Mois
-                                </div>
-                            </div>
-                            <div
-                                style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px;">
-                                <span
-                                    style="font-size: 11px; color: #64748b; font-weight: 700; text-transform: uppercase;">Mensualité
-                                    Supportable</span>
-                                <div style="font-size: 20px; font-weight: 900; color: #0f172a; margin-top: 4px;">225 000
-                                    FCFA / mois</div>
-                            </div>
-                        </div>
+                    <div class="content-header-tag">Analyse du Risque &bull; Indicateurs Calculés SYSCOHADA</div>
+                    <h1 class="content-title">Synthèse Financière &amp; Solvabilité de la PME</h1>
+                    <div id="scoringDynamicContainer"
+                        style="background: white; border: 1px solid #e2e8f0; border-radius: 14px; padding: 24px; color: #475569; font-size: 13px;">
+                        Sélectionnez une PME pour afficher sa synthèse prudentielle calculée en direct.
                     </div>
                 </div>
 
@@ -5485,6 +5382,10 @@
             if (tabName === 'pieces' && typeof renderPiecesExplorer === 'function') {
                 renderPiecesExplorer();
             }
+            if ((tabName === 'reporting' || tabName === 'scoring') && typeof renderReportingRatios === 'function') {
+                const actPme = (typeof PME_DATABASE !== 'undefined' && currentPmeKey) ? (PME_DATABASE[currentPmeKey] || Object.values(PME_DATABASE)[0]) : null;
+                renderReportingRatios(actPme);
+            }
             if (tabName === 'messagerie' && typeof chargerMessagerieCabinet === 'function') {
                 chargerMessagerieCabinet(false);
             }
@@ -6656,10 +6557,14 @@
             const nm = document.getElementById('sidebarActivePmeName');
             const dt = document.getElementById('sidebarActivePmeDetails');
             const tr = document.getElementById('sidebarActivePmeTreso');
-            if (av) av.textContent = pmeAvatars[pmeKey] || 'PME';
+            if (av) {
+                const words = String(pme.nom || 'PME').trim().split(/\s+/);
+                const initTxt = words.length >= 2 ? (words[0][0] + words[1][0]).toUpperCase() : String(pme.nom || 'PME').substring(0, 2).toUpperCase();
+                av.textContent = pmeAvatars[pmeKey] || initTxt || 'PME';
+            }
             if (nm) nm.innerHTML = `<span>${pme.nom}</span><i class="fa-solid fa-circle-check" style="color: #168078; font-size: 10.5px;"></i>`;
             if (dt) dt.textContent = pmeSubtitles[pmeKey] || `${pme.ninea} • ${pme.adresse}`;
-            if (tr) tr.textContent = pme.tresoFinale || (pme.bilan?.treso ? pme.bilan.treso + ' FCFA' : '1 850 000 FCFA');
+            if (tr) tr.textContent = pme.tresoFinale || (pme.bilan?.treso ? pme.bilan.treso + ' FCFA' : '0 FCFA');
 
             // Mise à jour de la sélection visuelle dans le popover sidebar
             document.querySelectorAll('.sidebar-pme-option').forEach(opt => {
@@ -6685,10 +6590,13 @@
                 selectEl.value = pmeKey;
             }
 
-            // Mise à jour du tableau des écritures et du classeur GED
+            // Mise à jour du tableau des écritures, des ratios et du classeur GED
             remplirTableauEcritures(pme);
             if (typeof renderPiecesExplorer === 'function') {
                 renderPiecesExplorer();
+            }
+            if (typeof renderReportingRatios === 'function') {
+                renderReportingRatios(pme);
             }
 
             // Si la modale des états est ouverte, la rafraîchir en direct
@@ -6696,6 +6604,75 @@
             if (m && m.style.display === 'flex') {
                 openReport(currentReportType);
             }
+        }
+
+        function renderReportingRatios(pme) {
+            const emptyEl = document.getElementById('reportingEmptyState');
+            const gridEl = document.getElementById('reportingDynamicGrid');
+            const scoringEl = document.getElementById('scoringDynamicContainer');
+
+            if (!pme || !Array.isArray(pme.ecritures) || pme.ecritures.length === 0) {
+                if (emptyEl) emptyEl.style.display = 'block';
+                if (gridEl) { gridEl.style.display = 'none'; gridEl.innerHTML = ''; }
+                if (scoringEl) scoringEl.innerHTML = '<div style="color:#64748b;">Aucune écriture enregistrée pour cette PME.</div>';
+                return;
+            }
+
+            const d = calculerSyntheseComptableFec(pme);
+            const fmt = (n) => Math.round(n || 0).toLocaleString('fr-FR') + ' FCFA';
+            const txMarge = d.vtes701 > 0 ? ((d.margeBrute / d.vtes701) * 100).toFixed(1) + ' %' : 'N/A';
+            const txMargeNet = d.totalProduits > 0 ? ((d.resultatNet / d.totalProduits) * 100).toFixed(1) + ' %' : 'N/A';
+            const dettesCT = d.dettesFourn401 + d.dettesFiscSoc4 + d.passifClients411;
+            const ratioLiq = dettesCT > 0 ? (d.tresoTotale / dettesCT).toFixed(2) + 'x' : 'Sans dette CT';
+            const mensIndic = d.resultatNet > 0 ? Math.round((d.resultatNet * 0.33) / 12) : 0;
+
+            const cardsHtml = `
+                <div style="background: white; border: 1px solid #e2e8f0; border-radius: 14px; padding: 18px 20px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+                    <div>
+                        <div style="font-size: 11px; font-weight: 800; color: #168078; text-transform: uppercase;">Dossier Actif : ${pme.nom}</div>
+                        <div style="font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px;">Indicateurs calculés sur ${d.totalEcritures} écritures réelles (${d.auditStats.tauxJustifPct} % avec pièces justificatives)</div>
+                    </div>
+                    <button type="button" onclick="genererDossierBancaire()" style="padding: 9px 16px; background: #0f172a; color: #ffffff; border: none; border-radius: 9px; font-weight: 800; font-size: 12px; cursor: pointer;">
+                        <i class="fa-solid fa-file-signature"></i> Préparer Note de Synthèse Bancaire
+                    </button>
+                </div>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px;">
+                    <div style="background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px;">
+                        <div style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase;">Chiffre d'Affaires (7xx)</div>
+                        <div style="font-size: 20px; font-weight: 900; color: #0f172a; margin: 6px 0; font-family: monospace;">${fmt(d.totalProduits)}</div>
+                        <div style="font-size: 11px; color: #475569;">Charges : ${fmt(d.totalCharges)}</div>
+                    </div>
+                    <div style="background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px;">
+                        <div style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase;">Marge Brute / Nette</div>
+                        <div style="font-size: 20px; font-weight: 900; color: #168078; margin: 6px 0; font-family: monospace;">${txMarge}</div>
+                        <div style="font-size: 11px; color: #475569;">Résultat net : ${fmt(d.resultatNet)} (${txMargeNet})</div>
+                    </div>
+                    <div style="background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px;">
+                        <div style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase;">Trésorerie &amp; Liquidité CT</div>
+                        <div style="font-size: 20px; font-weight: 900; color: #0f172a; margin: 6px 0; font-family: monospace;">${fmt(d.tresoTotale)}</div>
+                        <div style="font-size: 11px; color: #475569;">Couverture dettes CT : ${ratioLiq}</div>
+                    </div>
+                    <div style="background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px;">
+                        <div style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase;">Encours Tiers (411 / 401)</div>
+                        <div style="font-size: 16px; font-weight: 900; color: #0f766e; margin: 6px 0; font-family: monospace;">Clients : ${fmt(d.creances411)}</div>
+                        <div style="font-size: 11px; color: #b45309; font-weight: 700;">Fournisseurs : ${fmt(d.dettesFourn401)}</div>
+                    </div>
+                    <div style="background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px;">
+                        <div style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase;">Couverture Documentaire</div>
+                        <div style="font-size: 20px; font-weight: 900; color: #0f172a; margin: 6px 0; font-family: monospace;">${d.auditStats.tauxJustifPct} %</div>
+                        <div style="font-size: 11px; color: #475569;">${d.auditStats.nbAvecPreuve} pièces / ${d.totalEcritures} écritures</div>
+                    </div>
+                    <div style="background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px;">
+                        <div style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase;">Mensualité Indicative (33 %)</div>
+                        <div style="font-size: 20px; font-weight: 900; color: #0f172a; margin: 6px 0; font-family: monospace;">${fmt(mensIndic)} / mois</div>
+                        <div style="font-size: 11px; color: #64748b;">Estimation brute hors emprunts tiers (${fmt(d.emprunts16)})</div>
+                    </div>
+                </div>
+            `;
+
+            if (emptyEl) emptyEl.style.display = 'none';
+            if (gridEl) { gridEl.style.display = 'block'; gridEl.innerHTML = cardsHtml; }
+            if (scoringEl) { scoringEl.innerHTML = cardsHtml; }
         }
 
         // =========================================================================
@@ -6706,7 +6683,8 @@
         let ecrituresShowAll = false;
 
         function changerPageEcritures(delta) {
-            const pme = PME_DATABASE[currentPmeKey] || PME_DATABASE['diop'];
+            const pme = PME_DATABASE[currentPmeKey] || Object.values(PME_DATABASE)[0];
+            if (!pme) return;
             const total = pme.ecritures.length;
             const totalPages = Math.ceil(total / ecrituresPerPage) || 1;
             const newPage = ecrituresCurrentPage + delta;
@@ -6717,7 +6695,8 @@
         }
 
         function allerPageEcritures(page) {
-            const pme = PME_DATABASE[currentPmeKey] || PME_DATABASE['diop'];
+            const pme = PME_DATABASE[currentPmeKey] || Object.values(PME_DATABASE)[0];
+            if (!pme) return;
             ecrituresCurrentPage = page;
             ecrituresShowAll = false;
             remplirTableauEcritures(pme);
@@ -6729,8 +6708,8 @@
             if (btn) {
                 btn.textContent = ecrituresShowAll ? 'Paginer (par 20)' : 'Afficher les 100';
             }
-            const pme = PME_DATABASE[currentPmeKey] || PME_DATABASE['diop'];
-            remplirTableauEcritures(pme);
+            const pme = PME_DATABASE[currentPmeKey] || Object.values(PME_DATABASE)[0];
+            if (pme) remplirTableauEcritures(pme);
         }
 
         // Remplissage dynamique du tableau des écritures (Avec Pagination fluide)
