@@ -119,6 +119,7 @@ from eligibilite_syscohada import (
     SERVICE_CLIENT_TEL,
     classifier_secteur_depuis_ninea,
     generer_guide_refus_sans_ninea_rccm,
+    generer_guide_refus_sans_wave_business,
     generer_guide_capture_wave_business,
     analyser_capture_ca_wave_business_gemini,
     evaluer_eligibilite_syscohada,
@@ -6836,7 +6837,7 @@ def _construire_memoire_dossier_llm(sender_phone: str, entreprise_id: str = None
         f"• Statut juridique : {ob.get('statut_juridique') or 'Non précisé'} ({ob.get('forme_juridique') or '—'})",
         f"• NINEA : {ob.get('ninea') or 'Non renseigné'} | RCCM : {ob.get('registre_commerce') or 'Non renseigné'}",
         f"• Secteur / Activité : {ob.get('secteur_activite') or 'Non déduit'} | Éligibilité SMT : {ob.get('eligibilite_statut') or 'EN_COURS'} ({ob.get('eligibilite_score') or 0}%)",
-        f"• CA mensuel Wave Business : {_fmt_fcfa(ob.get('ca_mensuel_wave_fcfa') or 0)} FCFA",
+        f"• Wave Business (encaissements pro) : {'Oui' if ob.get('utilise_wave_business') else 'Non vérifié'} | CA mois dernier : {_fmt_fcfa(ob.get('ca_mois_dernier_wave_fcfa') or ob.get('ca_mensuel_wave_fcfa') or 0)} FCFA",
         f"• Capital officiel au Bilan : {_fmt_fcfa(ob.get('capital') or 0)} FCFA (Statut : {ob.get('capital_statut') or 'STANDARD'})",
         f"• KYC Gérant (CNI + Selfie) : {ob.get('gerant_kyc_statut') or 'NON_VERIFIE'} (Titulaire CNI : {ob.get('gerant_nom_cni') or '—'})",
         f"• Conformité Anti-Fraude : {ob.get('fraude_statut') or 'PROPRE'}",
@@ -11578,7 +11579,9 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
     # Ne s'exécute pas si l'utilisateur clique sur un bouton interactif prédéfini.
     boutons_directs = [
         "opt_a", "opt_b", "opt_c", "opt_d", "opt_e",
-        "statut_ei", "statut_soc", "docs_pas_encore", "docs_sans_attestation", "ei_docs_ok",
+        "statut_ei", "statut_soc", "statut_non_immat", "pas de ninea/rccm", "j_ai_mes_papiers",
+        "j'ai obtenu ninea/rccm", "kyc_skip", "pas_wave_business",
+        "docs_pas_encore", "docs_sans_attestation", "ei_docs_ok",
         "att_cap_envoyer", "att_cap_7j",
         "ninea_oui", "ninea_non", "pret_commencer", "mode_vocal", "mode_ecrit",
         "cab_oui", "cab_non", "btn_etape_4", "clarif_releve_pret", "clarif_releve_skip",
@@ -11590,7 +11593,14 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
 
     # VERROU STRICT MACRODROID : En phase MacroDroid, aucune interception webhook texte ni superviseur IA (SAUTER_ETAPE, Menu, etc.)
     # ne doit détourner ou débloquer le client tant que les 4 captures ne sont pas validées.
-    est_verrou_macrodroid = etape in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID", "PHASE_5_APP_ANDROID"]
+    est_verrou_macrodroid = (
+        etape in ["PHASE_0_NON_ELIGIBLE", "PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID", "PHASE_5_APP_ANDROID"]
+        or (etape == "PHASE_2_CAPTURE_CA_WAVE_BUSINESS" and any(k in u_strip_lower for k in [
+            "pas wave", "pas de wave", "n'utilise pas wave", "n utilise pas wave",
+            "j'ai pas wave", "jai pas wave", "pas d'appli wave", "seulement especes",
+            "que des especes", "que des espèces", "aucun wave", "pas_wave_business"
+        ]))
+    )
 
     # 0.bis INTERCEPTION DES URLS / IDENTIFIANTS WEBHOOK ENVOYÉS DANS LE CHAT
     if not est_verrou_macrodroid and user_text and not media_tuple and any(w in u_strip_lower for w in ["webhook", "web hook", "http://", "https://", "m_sn_", "acc_"]):
@@ -11707,12 +11717,16 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             ))
             return ""
         if media_tuple:
-            # L'utilisateur envoie directement une photo/PDF officiel après refus -> contrôle strict dans PHASE_2_DOCUMENTS_ETAT
-            etape = "PHASE_2_DOCUMENTS_ETAT"
-            update_onboarding_state(sender_phone, "etape", "PHASE_2_DOCUMENTS_ETAT")
+            motif_ne_m = onboarding.get("eligibilite_motif") or ""
+            if motif_ne_m == "ABSENCE_WAVE_BUSINESS":
+                etape = "PHASE_2_CAPTURE_CA_WAVE_BUSINESS"
+                update_onboarding_state(sender_phone, "etape", "PHASE_2_CAPTURE_CA_WAVE_BUSINESS")
+            else:
+                etape = "PHASE_2_DOCUMENTS_ETAT"
+                update_onboarding_state(sender_phone, "etape", "PHASE_2_DOCUMENTS_ETAT")
         else:
             motif_ne = onboarding.get("eligibilite_motif") or "ABSENCE_NINEA_RCCM"
-            if motif_ne in ("NON_ELIGIBLE_SECTEUR_EXCLU", "NON_ELIGIBLE_PLAFOND_SMT") and onboarding.get("eligibilite_message_refus"):
+            if motif_ne in ("NON_ELIGIBLE_SECTEUR_EXCLU", "NON_ELIGIBLE_PLAFOND_SMT", "ABSENCE_WAVE_BUSINESS") and onboarding.get("eligibilite_message_refus"):
                 return onboarding["eligibilite_message_refus"]
             asyncio.create_task(send_whatsapp_interactive_buttons(
                 clean_phone,
@@ -12105,6 +12119,21 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
     # ÉTAPE 2 ÉLIGIBILITÉ : CAPTURE DU CA DU MOIS SUR WAVE BUSINESS -> VERDICT 0% / 90% / 100%
     # =========================================================================
     if etape == "PHASE_2_CAPTURE_CA_WAVE_BUSINESS":
+        u_wb = (user_text or "").strip().lower()
+        if not media_tuple and any(k in u_wb for k in [
+            "pas wave", "pas de wave", "n'utilise pas wave", "n utilise pas wave",
+            "j'ai pas wave", "jai pas wave", "pas d'appli wave", "j'utilise orange money seulement",
+            "seulement especes", "que des especes", "que des espèces", "aucun wave", "pas_wave_business"
+        ]):
+            msg_no_wb = generer_guide_refus_sans_wave_business()
+            update_onboarding_state(sender_phone, "utilise_wave_business", False)
+            update_onboarding_state(sender_phone, "eligibilite_statut", "NON_ELIGIBLE")
+            update_onboarding_state(sender_phone, "eligibilite_score", 0)
+            update_onboarding_state(sender_phone, "eligibilite_motif", "ABSENCE_WAVE_BUSINESS")
+            update_onboarding_state(sender_phone, "eligibilite_message_refus", msg_no_wb)
+            update_onboarding_state(sender_phone, "etape", "PHASE_0_NON_ELIGIBLE")
+            return msg_no_wb
+
         if media_tuple:
             _, m_id_w = media_tuple[0], media_tuple[1]
             wb_bytes, wb_mime = await download_meta_media(m_id_w)
@@ -12122,7 +12151,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             res_wb = await analyser_capture_ca_wave_business_gemini(wb_bytes, wb_mime or "image/jpeg", texte_fallback=user_text or "")
             if not res_wb.get("est_capture_wave_business_mois") or res_wb.get("indices_montage_suspect"):
                 return (
-                    f"❌ *{res_wb.get('motif_rejet') or 'Cette image ne montre pas l’écran Wave Business (Chiffres → Mois).'}*\n\n"
+                    f"❌ *{res_wb.get('motif_rejet') or 'Format refusé : cette capture ne correspond pas à Wave Business (Chiffres → Mois).'}*\n\n"
                     f"{generer_guide_capture_wave_business()}"
                 )
 
@@ -12134,7 +12163,14 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 except Exception:
                     pass
 
-            ca_mois_wb = int(res_wb.get("ca_mensuel_fcfa") or 0)
+            ca_mois_dernier = int(
+                res_wb.get("ca_mois_dernier_fcfa")
+                if res_wb.get("ca_mois_dernier_fcfa") is not None
+                else (res_wb.get("ca_mensuel_fcfa") or 0)
+            )
+            mois_ref_lbl = str(res_wb.get("mois_dernier_label") or res_wb.get("periode_affichee") or "le mois dernier")
+            ca_mois_courant = int(res_wb.get("ca_mois_en_cours_fcfa") or 0)
+
             ent_wb = get_entreprise_by_phone_resilient(clean_phone) or {}
             enregistrer_preuve_document_officiel_resilient(
                 entreprise_id=(ent_wb or {}).get("id") or "",
@@ -12143,7 +12179,12 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 url_fichier=url_wb,
                 sha256_hash=sha_wb,
                 statut_verification="VALIDE",
-                metadata_ocr={"ca_mensuel_fcfa": ca_mois_wb, "periode": res_wb.get("periode_affichee")},
+                metadata_ocr={
+                    "ca_mois_dernier_fcfa": ca_mois_dernier,
+                    "mois_dernier_label": mois_ref_lbl,
+                    "ca_mois_en_cours_fcfa": ca_mois_courant,
+                    "format_valide": True,
+                },
             )
 
             docs_acc_wb = dict(onboarding.get("docs_etat_recus") or {})
@@ -12161,12 +12202,16 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 has_rccm=bool(onboarding.get("registre_commerce") or docs_acc_wb.get("rccm")),
                 has_attestation_capital=has_att_wb,
                 secteur_info=sec_info_wb,
-                ca_mensuel_wave_fcfa=ca_mois_wb,
+                ca_mensuel_wave_fcfa=ca_mois_dernier,
                 ca_capture_validee=True,
                 nom_entreprise=nom_wb,
+                mois_reference_label=mois_ref_lbl,
             )
 
-            update_onboarding_state(sender_phone, "ca_mensuel_wave_fcfa", ca_mois_wb)
+            update_onboarding_state(sender_phone, "utilise_wave_business", True)
+            update_onboarding_state(sender_phone, "ca_mois_dernier_wave_fcfa", ca_mois_dernier)
+            update_onboarding_state(sender_phone, "ca_mensuel_wave_fcfa", ca_mois_dernier)
+            update_onboarding_state(sender_phone, "ca_mois_en_cours_wave_fcfa", ca_mois_courant)
             update_onboarding_state(sender_phone, "ca_annuel_estime_fcfa", verdict_elig.get("ca_annuel_estime_fcfa") or 0)
             update_onboarding_state(sender_phone, "eligibilite_score", verdict_elig.get("score_pct") or 0)
             update_onboarding_state(sender_phone, "eligibilite_motif", verdict_elig.get("code"))

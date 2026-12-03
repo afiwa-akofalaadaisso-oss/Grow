@@ -1,11 +1,12 @@
 """
-Module d'Éligibilité SYSCOHADA SMT en 3 étapes (Growth) :
+Module d'Éligibilité SYSCOHADA SMT en 3 conditions (Growth) :
   1. Vérification administrative : NINEA + RCCM obligatoires (+ Attestation pour Société),
      extraction silencieuse des 5 infos + déduction automatique du secteur depuis l'activité NINEA.
-  2. Vérification volume : capture d'écran du chiffre d'affaires du mois sur Wave Business
-     (avec guidage pas-à-pas : Wave Business -> Chiffres -> code -> Mois -> capture).
-  3. Verdict immédiat transparent (0%, 90%, 100%) avec explication exacte en cas de refus
-     et orientation APIX/BCE + Service Client (78 195 40 86).
+  2. Vérification volume : capture d'écran EXACTE de Wave Business -> Chiffres -> Mois
+     (refus strict de tout autre format) et extraction du CA du MOIS DERNIER
+     (section « Par rapport aux mois précédents ») pour calculer le CA annuel (x 12) face aux plafonds SMT.
+  3. Utilisation de Wave Business pour les encaissements de l'entreprise :
+     prouvée automatiquement par l'envoi de la capture (sans question supplémentaire).
 """
 import os
 import re
@@ -148,46 +149,104 @@ def generer_guide_refus_sans_ninea_rccm(tentative_contournement: bool = False) -
     )
 
 
-def generer_guide_capture_wave_business() -> str:
-    """Consigne exacte pour la capture d'écran du CA du mois sur Wave Business."""
+def generer_guide_refus_sans_wave_business() -> str:
+    """Explication exacte lorsqu'une PME indique ne pas utiliser Wave Business pour ses encaissements."""
     return (
-        "📊 *Étape suivante — Vérification de votre Chiffre d'Affaires du mois :*\n\n"
-        "Envoyez-moi maintenant une **capture d'écran de votre chiffre d'affaires du mois sur Wave Business**.\n\n"
-        "📱 *Comment faire (si vous ne savez pas où la trouver) :*\n"
-        "1. Entrez dans votre application **Wave Business**\n"
+        "❌ *Votre dossier n'est pas encore éligible à Growth (0 %)*\n\n"
+        "*Pourquoi exactement ?* Une des **3 conditions d'éligibilité** est d'utiliser **Wave Business** pour les encaissements de votre entreprise "
+        "(avec la capture de l'écran *Chiffres → Mois* montrant le chiffre d'affaires du mois dernier).\n\n"
+        "👉 *Dès que votre compte Wave Business est actif*, envoyez la capture ici pour débloquer votre dossier.\n"
+        f"📞 Pour toute question ou accompagnement d'activation, contactez notre service client au *{SERVICE_CLIENT_TEL}*."
+    )
+
+
+def generer_guide_capture_wave_business() -> str:
+    """Consigne exacte pour la capture d'écran du CA du MOIS DERNIER sur Wave Business (écran Chiffres -> Mois)."""
+    return (
+        "📊 *Étape 2 — Capture du Chiffre d'Affaires du mois dernier (Wave Business) :*\n\n"
+        "Envoyez-moi maintenant la **capture d'écran exacte de votre onglet Chiffres → Mois dans Wave Business** "
+        "(où apparaît en bas **« Par rapport aux mois précédents »** avec votre **chiffre d'affaires du mois dernier** — "
+        "tout autre format d'écran sera refusé).\n\n"
+        "📱 *Comment faire dans Wave Business :*\n"
+        "1. Entrez dans **Wave Business**\n"
         "2. Cliquez sur **Chiffres**\n"
         "3. Entrez votre **code**\n"
-        "4. Cliquez sur **Mois**\n"
+        "4. Cliquez sur **Mois** *(veillez à ce que la section « Par rapport aux mois précédents » avec le mois dernier soit bien visible)*\n"
         "5. Faites une **capture d'écran** et collez-la ici dans la discussion WhatsApp !"
     )
 
 
 def parse_capture_ca_wave_texte(texte: str) -> Dict[str, Any]:
-    """Fallback regex local sur OCR d'une capture Wave Business (Chiffres -> Mois)."""
+    """
+    Validation stricte par regex/OCR du format EXACT Wave Business :
+    Chiffres / Total encaissé / Aujourd'hui | Semaine | Mois / Résumé de ce mois-ci / Par rapport aux mois précédents.
+    Extrait le CA du MOIS DERNIER (première barre de « Par rapport aux mois précédents »).
+    """
     t = str(texte or "").strip()
-    t_low = t.lower()
-    est_wb = ("wave" in t_low or "business" in t_low) and any(
-        k in t_low for k in ["chiffres", "mois", "chiffre d'affaires", "chiffre d affaires", "encaissements", "total du mois", "reçu ce mois", "recu ce mois"]
-    )
-    ca_val = 0
-    m_ca = re.search(
-        r"(?:chiffres?\s*(?:d['’]?affaires)?|mois(?:\s+en\s+cours)?|total(?:\s+du\s+mois)?|encaissements?)\D{0,25}(\d[\d\s\.,]*)\s*(?:f\s*cfa|fcfa|f\b)?",
-        t,
-        re.IGNORECASE,
-    )
-    if m_ca:
-        ca_val = int(round(float(parse_montant_fcfa(m_ca.group(1)) or 0)))
-    elif est_wb:
-        m_any = re.search(r"(\d[\d\s\.]{0,12})\s*(?:f\s*cfa|fcfa|f\b)", t, re.IGNORECASE)
-        if m_any:
-            ca_val = int(round(float(parse_montant_fcfa(m_any.group(1)) or 0)))
+    t_low = _norm(t)
+
+    has_chiffres = "chiffres" in t_low
+    has_total_enc = ("total encaisse" in t_low) or ("paiements recus" in t_low) or ("revenu net" in t_low)
+    has_resume_mois = ("resume de ce mois" in t_low) or ("aujourd'hui" in t_low and "semaine" in t_low and "mois" in t_low) or ("frais wave" in t_low)
+    has_mois_prec = "par rapport aux mois precedents" in t_low
+
+    est_format_exact = has_chiffres and (has_total_enc or has_resume_mois) and has_mois_prec
+
+    ca_mois_courant = 0
+    m_cur = re.search(r"total\s+encaiss[ée]\s*[:\n\s]*(\d[\d\s\.,]*)\s*f?\b", t, re.IGNORECASE)
+    if m_cur:
+        ca_mois_courant = int(round(float(parse_montant_fcfa(m_cur.group(1)) or 0)))
+
+    ca_mois_dernier = None
+    mois_dernier_label = None
+    if has_mois_prec:
+        after_sec = t_low.split("par rapport aux mois precedents", 1)[1]
+        # Cherche les couples valeur + mois (ex: "450 000" / "1.2m" / "0" suivis de "nov." / "oct." / etc.)
+        m_bars = re.findall(
+            r"(\d[\d\s\.,]*\s*[km]?)\s+(janv?|f[ée]vr?|mars|avr|mai|juin|juil|ao[ûu]t|sept?|oct|nov|d[ée]c)\.?",
+            after_sec,
+            re.IGNORECASE,
+        )
+        if not m_bars:
+            # Chercher valeurs numériques avant la liste des mois
+            nums = re.findall(r"\b(\d[\d\s\.,]*\s*[km]?)\b", after_sec)
+            months = re.findall(r"\b(janv?|fevr?|mars|avr|mai|juin|juil|aout|sept?|oct|nov|dec)\.?\b", after_sec)
+            if nums and len(months) >= 2:
+                ca_mois_dernier = int(round(float(parse_montant_fcfa(nums[0]) or 0)))
+                mois_dernier_label = months[0].capitalize()
+            elif nums and len(months) == 1:
+                ca_mois_dernier = int(round(float(parse_montant_fcfa(nums[0]) or 0)))
+                mois_dernier_label = months[0].capitalize()
+        else:
+            # La barre de gauche est le mois précédent (ex: Nov. avant Déc.)
+            ca_mois_dernier = int(round(float(parse_montant_fcfa(m_bars[0][0]) or 0)))
+            mois_dernier_label = m_bars[0][1].capitalize()
+
+    if not est_format_exact:
+        return {
+            "est_capture_wave_business_mois": False,
+            "format_valide": False,
+            "ca_mois_dernier_fcfa": None,
+            "ca_mois_en_cours_fcfa": ca_mois_courant,
+            "ca_mensuel_fcfa": 0,
+            "mois_dernier_label": None,
+            "indices_montage_suspect": False,
+            "motif_rejet": (
+                "Format refusé : cette capture ne correspond pas à l'écran officiel Wave Business "
+                "(« Chiffres → Total encaissé → onglet Mois → Résumé de ce mois-ci → Par rapport aux mois précédents »)."
+            ),
+        }
 
     return {
-        "est_capture_wave_business_mois": bool(est_wb),
-        "ca_mensuel_fcfa": max(0, ca_val),
-        "periode_affichee": "Mois en cours" if est_wb else None,
+        "est_capture_wave_business_mois": True,
+        "format_valide": True,
+        "ca_mois_dernier_fcfa": ca_mois_dernier if ca_mois_dernier is not None else ca_mois_courant,
+        "ca_mois_en_cours_fcfa": ca_mois_courant,
+        "ca_mensuel_fcfa": ca_mois_dernier if ca_mois_dernier is not None else ca_mois_courant,
+        "mois_dernier_label": mois_dernier_label or "Mois dernier",
+        "periode_affichee": mois_dernier_label or "Mois dernier",
         "indices_montage_suspect": False,
-        "motif_rejet": None if est_wb else "Cette image ne montre pas l'écran Wave Business > Chiffres > Mois.",
+        "motif_rejet": None,
     }
 
 
@@ -197,8 +256,13 @@ async def analyser_capture_ca_wave_business_gemini(
     texte_fallback: str = "",
 ) -> Dict[str, Any]:
     """
-    Vérifie strictement que l'image envoyée est une capture Wave Business (onglet Chiffres -> Mois)
-    et extrait le chiffre d'affaires mensuel en FCFA.
+    Vérifie STRICTEMENT que l'image respecte le format exact Wave Business :
+      - Titre en haut : « Chiffres » (flèche retour '<')
+      - Libellé « Total encaissé » + montant
+      - Sélecteur « Aujourd'hui | Semaine | Mois » avec l'onglet « Mois » ACTIF (blanc)
+      - Carte « Résumé de ce mois-ci » (X paiements reçus / Frais Wave* / Revenu net)
+      - Carte « Par rapport aux mois précédents » affichant les barres des mois (ex: Nov., Déc.)
+    Refuse tout autre format et extrait en priorité le chiffre d'affaires du MOIS DERNIER (barre de gauche dans « Par rapport aux mois précédents »).
     """
     loc = parse_capture_ca_wave_texte(texte_fallback)
     api_key = os.getenv("GEMINI_API_KEY")
@@ -211,18 +275,27 @@ async def analyser_capture_ca_wave_business_gemini(
         client = genai.Client(api_key=api_key)
         part = types.Part.from_bytes(data=media_bytes, mime_type=mime_type or "image/jpeg")
         prompt = (
-            "Tu es un auditeur financier expert de Wave Business au Sénégal.\n"
-            "Analyse cette capture d'écran envoyée sur WhatsApp.\n"
-            "Détermine s'il s'agit BIEN de l'écran officiel de l'application **Wave Business** "
-            "dans l'onglet **Chiffres** filtré sur **Mois** (et NON une capture Wave personnel, un SMS, une facture papier ou une page blanche).\n\n"
+            "Tu es un auditeur strict de l'application Wave Business au Sénégal.\n"
+            "Vérifie que cette image correspond EXACTEMENT au format de l'écran Wave Business -> Chiffres -> Mois :\n"
+            "1. Titre en haut : 'Chiffres' avec flèche retour '<'\n"
+            "2. 'Total encaissé' avec montant en FCFA\n"
+            "3. Onglets 'Aujourd'hui | Semaine | Mois' avec l'onglet 'Mois' sélectionné (et NON 'Aujourd'hui' ni 'Semaine')\n"
+            "4. Bloc 'Résumé de ce mois-ci' (paiements reçus, Frais Wave*, Revenu net)\n"
+            "5. Bloc 'Par rapport aux mois précédents' montrant la barre du mois dernier (à gauche, ex: Nov.) et du mois en cours (à droite, ex: Déc.)\n\n"
+            "Si UN SEUL de ces éléments manque, ou si c'est Wave Personnel, l'écran d'accueil avec QR code, un SMS, une facture ou un montage -> mets est_capture_wave_business_mois = false.\n"
+            "IMPORTANT : Ne retiens pas le chiffre du mois en cours pour le CA ; extrais le montant de la barre du MOIS DERNIER dans 'Par rapport aux mois précédents' (ca_mois_dernier_fcfa). "
+            "Note : sur ce graphique Wave Business, les montants peuvent être abrégés (ex: 450k = 450000, 1,2M = 1200000, 0 = 0) — convertis toujours en entier FCFA.\n\n"
             "Réponds UNIQUEMENT en JSON strict :\n"
             "{\n"
             '  "est_capture_wave_business_mois": true ou false,\n'
-            '  "ca_mensuel_fcfa": 0,\n'
-            '  "periode_affichee": "ex: Décembre 2026 ou Ce mois-ci, ou null",\n'
-            '  "indices_montage_suspect": true si retouche visible / chiffre collé / faux écran, sinon false,\n'
-            '  "motif_rejet": "Raison claire si false, sinon null",\n'
-            '  "texte_integral_ocr": "Texte lu sur la capture"\n'
+            '  "onglet_actif": "Mois" ou "Aujourd\'hui" ou "Semaine" ou "Autre",\n'
+            '  "has_resume_mois": true ou false,\n'
+            '  "has_mois_precedents": true ou false,\n'
+            '  "ca_mois_dernier_fcfa": 0,\n'
+            '  "mois_dernier_label": "ex: Nov.",\n'
+            '  "ca_mois_en_cours_fcfa": 0,\n'
+            '  "indices_montage_suspect": true si retouche ou faux écran, sinon false,\n'
+            '  "motif_rejet": "Explication exacte si false, sinon null"\n'
             "}"
         )
         res = None
@@ -237,10 +310,27 @@ async def analyser_capture_ca_wave_business_gemini(
             m = re.search(r"\{.*\}", res.text.strip(), re.DOTALL)
             if m:
                 parsed = json.loads(m.group(0))
-                try:
-                    parsed["ca_mensuel_fcfa"] = max(0, int(round(float(parsed.get("ca_mensuel_fcfa") or 0))))
-                except Exception:
-                    parsed["ca_mensuel_fcfa"] = 0
+                ong = str(parsed.get("onglet_actif") or "").lower()
+                format_ok = (
+                    bool(parsed.get("est_capture_wave_business_mois"))
+                    and ("mois" in ong or ong == "")
+                    and (parsed.get("has_resume_mois") is not False)
+                    and (parsed.get("has_mois_precedents") is not False)
+                )
+                parsed["est_capture_wave_business_mois"] = format_ok
+                parsed["format_valide"] = format_ok
+                if not format_ok and not parsed.get("motif_rejet"):
+                    parsed["motif_rejet"] = (
+                        "Format refusé : la capture doit montrer l'écran Wave Business « Chiffres » avec l'onglet « Mois » "
+                        "sélectionné et le bloc « Par rapport aux mois précédents »."
+                    )
+                for _k in ("ca_mois_dernier_fcfa", "ca_mois_en_cours_fcfa"):
+                    try:
+                        parsed[_k] = max(0, int(round(float(parsed.get(_k) or 0))))
+                    except Exception:
+                        parsed[_k] = 0
+                parsed["ca_mensuel_fcfa"] = parsed["ca_mois_dernier_fcfa"]
+                parsed["periode_affichee"] = parsed.get("mois_dernier_label") or "Mois dernier"
                 return parsed
     except Exception as e:
         print(f"Erreur analyse capture Wave Business : {e}")
@@ -259,10 +349,13 @@ def evaluer_eligibilite_syscohada(
     nom_entreprise: str = "Votre Entreprise",
     fraude_bloquante: bool = False,
     motif_fraude: str = "",
+    mois_reference_label: str = "le mois dernier",
 ) -> Dict[str, Any]:
     """
-    Évalue l'éligibilité exacte d'une PME au régime SYSCOHADA SMT (0%, 90% ou 100%)
-    et génère une explication précise et transparente en cas de non-éligibilité ou d'attente.
+    Évalue les 3 conditions d'éligibilité SYSCOHADA SMT (0%, 90% ou 100%) :
+      1. NINEA + RCCM obligatoires (+ Attestation de dépôt pour Société, 90% si en attente)
+      2. Secteur autorisé & CA annuel estimé (CA du mois dernier x 12) <= plafond SMT (60M / 40M / 30M)
+      3. Utilisation de Wave Business pour les encaissements (prouvée par l'envoi de la capture)
     """
     statut_j = str(statut_juridique or "EI").upper()
     secteur_code = str((secteur_info or {}).get("secteur_smt") or "COMMERCE").upper()
@@ -275,6 +368,7 @@ def evaluer_eligibilite_syscohada(
             "eligible": False,
             "score_pct": 0,
             "code": "BLOQUE_SECURITE_FRAUDE",
+            "utilise_wave_business": False,
             "ca_annuel_estime_fcfa": 0,
             "message": (
                 "🚫 *Dossier bloqué par sécurité anti-fraude (0 %)*\n\n"
@@ -283,7 +377,7 @@ def evaluer_eligibilite_syscohada(
             ),
         }
 
-    # 1. Absence NINEA ou RCCM -> Non éligible (0%)
+    # Condition 1 : NINEA et RCCM obligatoires
     if not (has_ninea and has_rccm):
         manquants = []
         if not has_ninea:
@@ -294,22 +388,23 @@ def evaluer_eligibilite_syscohada(
             "eligible": False,
             "score_pct": 0,
             "code": "NON_ELIGIBLE_PAPIERS_MANQUANTS",
+            "utilise_wave_business": bool(ca_capture_validee),
             "ca_annuel_estime_fcfa": 0,
             "message": (
                 "❌ *Dossier incomplet — Non éligible pour le moment (0 %)*\n\n"
                 f"*Pourquoi exactement :* Il manque encore {' et '.join(manquants)}. "
                 "L'application exige obligatoirement le NINEA et le RCCM officiels pour certifier votre comptabilité.\n\n"
-                "👉 Envoyez ici la pièce manquante ou contactez notre service client au *"
-                f"{SERVICE_CLIENT_TEL}*."
+                f"👉 Envoyez ici la pièce manquante ou contactez notre service client au *{SERVICE_CLIENT_TEL}*."
             ),
         }
 
-    # 2. Secteur exclu du SMT
+    # Condition 2a : Secteur autorisé au SMT
     if not (secteur_info or {}).get("eligible_secteur", True) or secteur_code == "EXCLU":
         return {
             "eligible": False,
             "score_pct": 0,
             "code": "NON_ELIGIBLE_SECTEUR_EXCLU",
+            "utilise_wave_business": bool(ca_capture_validee),
             "ca_annuel_estime_fcfa": 0,
             "message": (
                 "❌ *Votre entreprise n'est pas éligible au régime Growth / SYSCOHADA SMT (0 %)*\n\n"
@@ -319,31 +414,33 @@ def evaluer_eligibilite_syscohada(
             ),
         }
 
-    # 3. Capture Wave Business attendue
+    # Condition 3 : Utilisation de Wave Business (prouvée par l'envoi de la capture exacte)
     if not ca_capture_validee or ca_mensuel_wave_fcfa is None:
         return {
             "eligible": False,
             "score_pct": 0,
             "code": "ATTENTE_CAPTURE_WAVE_BUSINESS",
+            "utilise_wave_business": False,
             "ca_annuel_estime_fcfa": 0,
             "message": generer_guide_capture_wave_business(),
         }
 
-    ca_mois = max(0, int(ca_mensuel_wave_fcfa or 0))
-    ca_an = ca_mois * 12
+    ca_mois_dernier = max(0, int(ca_mensuel_wave_fcfa or 0))
+    ca_an = ca_mois_dernier * 12
 
-    # 4. Vérification des plafonds SYSCOHADA SMT (30M / 40M / 60M FCFA)
+    # Condition 2b : Plafonds SYSCOHADA SMT calculés sur le CA du mois dernier (x 12)
     if ca_an > plafond_an:
         return {
             "eligible": False,
             "score_pct": 0,
             "code": "NON_ELIGIBLE_PLAFOND_SMT",
+            "utilise_wave_business": True,
             "ca_annuel_estime_fcfa": ca_an,
             "message": (
                 "❌ *Votre entreprise n'est pas éligible au régime SYSCOHADA SMT (0 %)*\n\n"
-                "*Pourquoi exactement :* D'après votre capture Wave Business du mois (*"
-                f"{_fmt_f(ca_mois)} FCFA*), votre chiffre d'affaires annualisé est estimé à *{_fmt_f(ca_an)} FCFA / an* "
-                f"({_fmt_f(ca_mois)} × 12).\n"
+                f"*Pourquoi exactement :* D'après votre capture Wave Business pour **{mois_reference_label}** (*"
+                f"{_fmt_f(ca_mois_dernier)} FCFA*), votre chiffre d'affaires annuel estimé est de *{_fmt_f(ca_an)} FCFA / an* "
+                f"({_fmt_f(ca_mois_dernier)} × 12).\n"
                 f"Ce volume dépasse le plafond légal SYSCOHADA SMT fixé à *{_fmt_f(plafond_an)} FCFA / an* "
                 f"pour votre secteur (**{secteur_lbl}** — activité : _{activite_det}_).\n"
                 "Votre entreprise relève légalement du **Système Normal OHADA** et doit être suivie par un cabinet comptable classique.\n\n"
@@ -351,33 +448,35 @@ def evaluer_eligibilite_syscohada(
             ),
         }
 
-    # 5. Société sans attestation de dépôt -> Éligible à 90 % (utilisable en attente)
+    # Société sans attestation -> Éligible 90 %
     if statut_j == "SOCIETE" and not has_attestation_capital:
         return {
             "eligible": True,
             "score_pct": 90,
             "code": "ELIGIBLE_90_ATTENTE_ATTESTATION",
+            "utilise_wave_business": True,
             "ca_annuel_estime_fcfa": ca_an,
             "message": (
                 f"👏 *Bravo {nom_entreprise} ! Votre dossier est éligible à 90 % au régime SYSCOHADA SMT.*\n\n"
-                f"• **NINEA, RCCM et secteur ({activite_det} → {secteur_lbl}) :** validés.\n"
-                f"• **Volume d'activité :** {_fmt_f(ca_mois)} FCFA/mois (estimé {_fmt_f(ca_an)} FCFA/an, conforme au plafond {_fmt_f(plafond_an)} FCFA).\n"
+                f"• **Conditions validées :** NINEA + RCCM, activité **{activite_det}** ({secteur_lbl}), encaissements **Wave Business** "
+                f"(*{_fmt_f(ca_mois_dernier)} FCFA* sur {mois_reference_label} → estimé *{_fmt_f(ca_an)} FCFA/an*, sous le plafond {_fmt_f(plafond_an)} FCFA).\n"
                 "• **Pourquoi 90 % et pas encore 100 % :** il manque votre **attestation de dépôt de capital**. "
                 "Vous pouvez utiliser l'application dès maintenant, mais votre capital restera à **0 FCFA** au Bilan jusqu'à réception de cette attestation (rappels automatiques tous les 3 jours)."
             ),
         }
 
-    # 6. Éligibilité complète 100 %
+    # Éligibilité complète 100 %
     return {
         "eligible": True,
         "score_pct": 100,
         "code": "ELIGIBLE_100",
+        "utilise_wave_business": True,
         "ca_annuel_estime_fcfa": ca_an,
         "message": (
             f"🎉 *Félicitations {nom_entreprise} ! Votre dossier est 100 % éligible à l'accompagnement comptable et bancaire "
             "(régime SYSCOHADA - Système Minimal de Trésorerie).*\n\n"
-            f"Votre NINEA et votre activité de **{activite_det}** ({secteur_lbl}) ainsi que votre volume Wave Business "
-            f"(*{_fmt_f(ca_mois)} FCFA/mois*, sous le plafond de *{_fmt_f(plafond_an)} FCFA/an*) sont validés.\n"
+            f"Votre NINEA, votre activité de **{activite_det}** ({secteur_lbl}) et vos encaissements **Wave Business** "
+            f"(*{_fmt_f(ca_mois_dernier)} FCFA* sur {mois_reference_label} → *{_fmt_f(ca_an)} FCFA/an*, sous le plafond de *{_fmt_f(plafond_an)} FCFA/an*) sont validés.\n"
             "Passons maintenant à la finalisation de votre identité gérant et à la configuration de votre patrimoine de départ pour préparer votre futur dossier bancaire."
         ),
     }
