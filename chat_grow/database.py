@@ -1909,13 +1909,14 @@ def obtenir_registre_depenses_createur() -> list:
 
 def reinitialiser_donnees_plateforme_a_zero() -> dict:
     """
-    Réinitialise complètement la base SQLite locale et la base Supabase à zéro (Clean Slate)
-    pour démarrer l'exploitation commerciale sans aucune donnée de test résiduelle.
+    Réinitialise complètement la base SQLite locale, onboarding_states.json, cache KYC
+    et la base Supabase à zéro (Clean Slate) pour démarrer les tests ou l'exploitation
+    sans aucune donnée résiduelle (tout en préservant les comptes cabinets).
     """
     try:
         conn = get_sqlite_conn()
         cur = conn.cursor()
-        for t in ["transactions", "entreprises", "conversation_messages", "ai_feedback", "ai_learning_backlog", "sync_queue", "abonnements_growth", "depenses_createur_growth"]:
+        for t in ["transactions", "entreprises", "preuves_documents", "conversation_messages", "ai_feedback", "ai_learning_backlog", "sync_queue", "abonnements_growth", "depenses_createur_growth"]:
             try:
                 cur.execute(f"DELETE FROM {t}")
             except Exception:
@@ -1925,18 +1926,29 @@ def reinitialiser_donnees_plateforme_a_zero() -> dict:
     except Exception as e_sql:
         print(f"Erreur purge SQLite: {e_sql}")
 
+    try:
+        ob_path = os.path.join(DB_DIR, "onboarding_states.json")
+        with open(ob_path, "w", encoding="utf-8") as f_ob:
+            f_ob.write("{}")
+        kyc_dir = os.path.join(DB_DIR, ".kyc_cache")
+        if os.path.isdir(kyc_dir):
+            for fn in os.listdir(kyc_dir):
+                try:
+                    os.remove(os.path.join(kyc_dir, fn))
+                except Exception:
+                    pass
+    except Exception as e_fs:
+        print(f"Erreur purge onboarding_states/.kyc_cache: {e_fs}")
+
     sp_status = False
     try:
         sp = get_supabase_client()
         if sp:
-            try:
-                sp.table("transactions").delete().neq("id", "00000000-0000-0000-0000-000000000000").execute()
-            except Exception:
-                pass
-            try:
-                sp.table("entreprises").delete().neq("id", "00000000-0000-0000-0000-000000000000").execute()
-            except Exception:
-                pass
+            for sp_tbl in ("preuves_numeriques", "dettes_creances", "transactions", "entreprises"):
+                try:
+                    sp.table(sp_tbl).delete().neq("id", "00000000-0000-0000-0000-000000000000").execute()
+                except Exception:
+                    pass
             sp_status = True
     except Exception as e_sp:
         print(f"Erreur purge Supabase: {e_sp}")
