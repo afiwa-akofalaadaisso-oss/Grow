@@ -6276,6 +6276,7 @@
                         tresoFinale: p.tresorerie || '0 FCFA',
                         capitalInitial: Number(p.capital_initial) || 0,
                         immobilisationsInitiales: Number(p.immobilisations_initiales) || 0,
+                        immobilisationsTableau: Array.isArray(p.tableau_amortissement) ? p.tableau_amortissement : [],
                         stockInitial: Number(p.stock_initial) || 0,
                         creancesClients: Number(p.creances_clients) || 0,
                         dettesFournisseurs: Number(p.dettes_fournisseurs) || 0,
@@ -8675,7 +8676,11 @@
             const totalProduits = vtes701 + autresProd7;
             const achConsommes = achBruts601 - varStock603;
             const margeBrute = vtes701 - achConsommes;
-            const totalCharges = achConsommes + energ605 + transp612_624 + loyer622 + impots64 + salaires661 + autresCharges6;
+            const immoTableau = (pme && Array.isArray(pme.immobilisationsTableau)) ? pme.immobilisationsTableau : [];
+            const dotations681 = immoTableau.reduce((acc, r) => acc + Math.max(0, Number(r.dotation_exercice) || 0), 0);
+            const amortAnterieur284 = immoTableau.reduce((acc, r) => acc + Math.max(0, Number(r.amort_anterieur) || 0), 0);
+            const amortCumule284 = immoTableau.reduce((acc, r) => acc + Math.max(0, Number(r.amort_cumule) || 0), 0);
+            const totalCharges = achConsommes + energ605 + transp612_624 + loyer622 + impots64 + salaires661 + autresCharges6 + dotations681;
             const resultatNet = totalProduits - totalCharges;
 
             // 2. Bilan Actif (incluant immobilisations 2xx, stocks 3xx, créances 411, trésorerie 5xx + données d'ouverture si absentes du journal)
@@ -8720,7 +8725,9 @@
             const carnetCreances = Number(pme && pme.creancesClients) || 0;
             const carnetDettes = Number(pme && pme.dettesFournisseurs) || 0;
 
-            const immo24 = Math.max(0, immoInit + immoJournal);
+            const immoBrut = Math.max(0, immoInit + immoJournal);
+            const amortExercice284 = Math.min(immoBrut, Math.max(0, dotations681));
+            const immo24 = Math.max(0, immoBrut - amortExercice284);
             const stock311 = Math.max(0, stockInit + stockJournal);
             const creances411 = Math.max(0, Math.max(actif411, carnetCreances));
             const dettesFourn401 = Math.max(0, Math.max(passifFourn401, carnetDettes));
@@ -8805,6 +8812,11 @@
                 passifCaisseDeficit,
                 totalPassif,
                 ecartBilan,
+                immoBrut,
+                dotations681: amortExercice284,
+                amortAnterieur284,
+                amortCumule284,
+                immoTableau,
                 soldeComptes,
                 accountsList,
                 tresoByCanal,
@@ -8867,7 +8879,7 @@
                             <th style="${thCell} text-align: right; width: 15%;">MONTANT (FCFA)</th>
                         </tr>
                         <tr>
-                            <td style="${tdCell}">Immobilisations corporelles &amp; équipements – 241/244</td>
+                            <td style="${tdCell}">${d.dotations681 > 0 ? `Immobilisations corporelles (Brut ${fmt(d.immoBrut)} − Amort. ${fmt(d.dotations681)}) – 24x/284` : 'Immobilisations corporelles &amp; équipements – 241/244'}</td>
                             <td style="${tdMono} font-weight: 800;">${fmt(d.immo24)}</td>
                             <td style="${tdCell}">Capital personnel &amp; Apports – 101/103</td>
                             <td style="${tdMono} font-weight: 800;">${fmt(d.capital103)}</td>
@@ -8987,6 +8999,10 @@
                             <td style="${tdCell} color: #334155;">Autres charges d'exploitation – Autres comptes 6xx</td>
                             <td style="${tdMono} color: #000000;">${fmtSigne(d.autresCharges6, true)}</td>
                         </tr>
+                        ${d.dotations681 > 0 ? `<tr>
+                            <td style="${tdCell} color: #0f172a;">Dotations aux amortissements des immobilisations – Compte 681</td>
+                            <td style="${tdMono} color: #000000;">${fmtSigne(d.dotations681, true)}</td>
+                        </tr>` : ''}
                         <tr style="background: #f8fafc; font-weight: 900; border-top: 2px solid #000; border-bottom: 3px double #000;">
                             <td style="${tdCell} font-size: 12.5px; font-weight: 900; color: #0f172a;">RÉSULTAT NET COMPTABLE DE LA PÉRIODE (${d.resultatNet >= 0 ? 'BÉNÉFICE NET' : 'DÉFICIT'})</td>
                             <td style="${tdMono} font-size: 13.5px; font-weight: 900; color: #000000;">${fmtSigne(d.resultatNet)}</td>
@@ -9058,11 +9074,51 @@
                 `;
             });
 
+            let tblAmortHtml = '';
+            if (Array.isArray(d.immoTableau) && d.immoTableau.length > 0) {
+                const escA = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                const rowsA = d.immoTableau.map(it => {
+                    const dtStr = String(it.date_acquisition || '');
+                    const dtFr = dtStr.length === 10 && dtStr.includes('-') ? `${dtStr.slice(8, 10)}/${dtStr.slice(5, 7)}/${dtStr.slice(0, 4)}` : (dtStr || '—');
+                    return `
+                        <tr>
+                            <td style="padding: 6px 8px; border: 1px solid #cbd5e1; font-size: 11px;">${escA(it.designation)} (${escA(it.compte)})</td>
+                            <td style="padding: 6px 8px; border: 1px solid #cbd5e1; font-size: 11px; text-align: center;">${dtFr}</td>
+                            <td style="padding: 6px 8px; border: 1px solid #cbd5e1; font-size: 11px; text-align: right; font-family: ui-monospace, monospace;">${fmt(it.valeur_brute)}</td>
+                            <td style="padding: 6px 8px; border: 1px solid #cbd5e1; font-size: 11px; text-align: center;">${Number(it.taux_pct || 20).toFixed(0)} %</td>
+                            <td style="padding: 6px 8px; border: 1px solid #cbd5e1; font-size: 11px; text-align: right; font-family: ui-monospace, monospace;">${fmt(it.amort_anterieur)}</td>
+                            <td style="padding: 6px 8px; border: 1px solid #cbd5e1; font-size: 11px; text-align: right; font-family: ui-monospace, monospace; font-weight: 700;">${fmt(it.dotation_exercice)}</td>
+                            <td style="padding: 6px 8px; border: 1px solid #cbd5e1; font-size: 11px; text-align: right; font-family: ui-monospace, monospace;">${fmt(it.amort_cumule)}</td>
+                            <td style="padding: 6px 8px; border: 1px solid #cbd5e1; font-size: 11px; text-align: right; font-family: ui-monospace, monospace; font-weight: 800;">${fmt(it.vnc)}</td>
+                        </tr>
+                    `;
+                }).join('');
+                tblAmortHtml = `
+                    <div style="margin-top: 16px;">
+                        <div style="font-weight: 900; font-size: 12px; color: #0f172a; text-transform: uppercase; margin-bottom: 8px;">Tableau des Immobilisations &amp; Amortissements (Comptes 24x / 284 / 681)</div>
+                        <table style="width: 100%; border-collapse: collapse; border: 1px solid #cbd5e1;">
+                            <tr style="background: #f8fafc; font-size: 10px; font-weight: 800; text-transform: uppercase;">
+                                <th style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: left;">Désignation (Compte)</th>
+                                <th style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: center;">Date acq.</th>
+                                <th style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: right;">Valeur Brute</th>
+                                <th style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: center;">Taux</th>
+                                <th style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: right;">Amort. Ant.</th>
+                                <th style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: right;">Dotation Ex.</th>
+                                <th style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: right;">Cumul 284</th>
+                                <th style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: right;">VNC Nette</th>
+                            </tr>
+                            ${rowsA}
+                        </table>
+                    </div>
+                `;
+            }
+
             return `
                 <div class="print-page-sheet" style="margin-bottom: 24px;">
                     ${headerHtml}
                     <div style="border: 1px solid #cbd5e1; padding: 18px 20px; background: #ffffff; margin-bottom: 14px; border-radius: 6px;">
                         ${notesHtml}
+                        ${tblAmortHtml}
                     </div>
                 </div>
             `;

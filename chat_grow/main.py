@@ -1095,6 +1095,264 @@ def get_or_create_entreprise(sp, sender_phone: str) -> dict:
     return save_or_update_entreprise_resilient(new_ent)
 
 
+def _extraire_date_acquisition_texte(text: str, today_dt=None) -> Optional[str]:
+    """Extrait une date d'acquisition (YYYY-MM-DD) depuis un message texte/vocal (FR)."""
+    if today_dt is None:
+        today_dt = datetime.now().date()
+    t = (text or "").strip().lower()
+    if not t:
+        return None
+    if any(k in t for k in ["immo_date_neuf", "cette année", "cette annee", "aujourd", "ce mois", "neuf", "neuve", "récent", "recent"]):
+        return today_dt.strftime("%Y-%m-%d")
+    if any(k in t for k in ["immo_date_1an", "il y a 1 an", "l'an dernier", "an dernier", "année dernière", "annee derniere"]):
+        try:
+            return today_dt.replace(year=today_dt.year - 1).strftime("%Y-%m-%d")
+        except ValueError:
+            return (today_dt - timedelta(days=365)).strftime("%Y-%m-%d")
+    if any(k in t for k in ["immo_date_2ans"]):
+        try:
+            return today_dt.replace(year=today_dt.year - 2).strftime("%Y-%m-%d")
+        except ValueError:
+            return (today_dt - timedelta(days=730)).strftime("%Y-%m-%d")
+    if "hier" in t:
+        return (today_dt - timedelta(days=1)).strftime("%Y-%m-%d")
+
+    m_ans = re.search(r"il\s+y\s+a\s+(\d{1,2})\s+ans?", t)
+    if m_ans:
+        nb_a = min(20, max(1, int(m_ans.group(1))))
+        try:
+            return today_dt.replace(year=today_dt.year - nb_a).strftime("%Y-%m-%d")
+        except ValueError:
+            return (today_dt - timedelta(days=365 * nb_a)).strftime("%Y-%m-%d")
+
+    m_mois = re.search(r"il\s+y\s+a\s+(\d{1,2})\s+mois", t)
+    if m_mois:
+        nb_m = min(120, max(1, int(m_mois.group(1))))
+        return (today_dt - timedelta(days=30 * nb_m)).strftime("%Y-%m-%d")
+
+    m_dmy = re.search(r"\b(\d{1,2})[/\-](\d{1,2})[/\-](20\d{2}|19\d{2})\b", t)
+    if m_dmy:
+        d_i, m_i, y_i = int(m_dmy.group(1)), int(m_dmy.group(2)), int(m_dmy.group(3))
+        if 1 <= m_i <= 12 and 1 <= d_i <= 31:
+            try:
+                return datetime(y_i, m_i, min(d_i, 28 if m_i == 2 else d_i)).strftime("%Y-%m-%d")
+            except Exception:
+                pass
+
+    mois_map = {
+        "janvier": 1, "jan": 1, "février": 2, "fevrier": 2, "fév": 2, "fev": 2,
+        "mars": 3, "avril": 4, "avr": 4, "mai": 5, "juin": 6, "juillet": 7, "juil": 7,
+        "août": 8, "aout": 8, "septembre": 9, "sept": 9, "octobre": 10, "oct": 10,
+        "novembre": 11, "nov": 11, "décembre": 12, "decembre": 12, "déc": 12, "dec": 12,
+    }
+    m_my = re.search(r"\b(" + "|".join(mois_map.keys()) + r")\s+(20\d{2})\b", t)
+    if m_my:
+        return f"{int(m_my.group(2)):04d}-{mois_map[m_my.group(1)]:02d}-01"
+
+    m_yr = re.search(r"\b(20[0-3]\d)\b", t)
+    if m_yr and any(k in t for k in ["en ", "depuis", "achet", "acqui", "date", "année", "annee"]):
+        yr_v = int(m_yr.group(1))
+        if 2000 <= yr_v <= today_dt.year:
+            return f"{yr_v:04d}-01-01"
+    if re.fullmatch(r"\s*(20[0-3]\d)\s*", t):
+        yr_v = int(t.strip())
+        if 2000 <= yr_v <= today_dt.year:
+            return f"{yr_v:04d}-01-01"
+    return None
+
+
+def _determiner_duree_et_compte_immo(designation: str, compte_hint: str = "") -> Tuple[str, int, float]:
+    """Détermine le sous-compte SYSCOHADA (241/244/245), la durée d'amortissement (ans) et le taux (%)."""
+    low = (designation or "").lower()
+    cpt = str(compte_hint or "").strip()[:3]
+    if cpt == "245" or any(k in low for k in ["voiture", "camion", "véhicule", "vehicule", "moto", "jakarta", "tricycle", "pickup", "utilitaire"]):
+        return "245", 4, 25.0
+    if cpt == "244" or any(k in low for k in ["ordinateur", "laptop", "pc ", "imprimante", "bureau", "téléphone", "telephone", "tablette", "caisse", "mobilier", "chaise", "table"]):
+        return "244", 5, 20.0
+    return (cpt if cpt.startswith("2") else "241"), 5, 20.0
+
+
+def enregistrer_immobilisation_au_registre(
+    phone: str,
+    designation: str,
+    valeur_fcfa: int,
+    date_acquisition: Optional[str] = None,
+    compte: str = "",
+    origine: str = "ONBOARDING",
+    tx_id: Optional[str] = None,
+    preuve_url: str = "",
+    duree_ans: int = 0,
+) -> dict:
+    """
+    Ajoute ou met à jour une immobilisation dans `onboarding_states['immobilisations_registre']`
+    (désignation, compte, valeur d'achat brute, date d'acquisition, durée/taux d'amortissement).
+    """
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    val_i = max(0, int(round(float(valeur_fcfa or 0))))
+    if not clean_p or val_i <= 0:
+        return {}
+    ob = get_onboarding_state(clean_p) or {}
+    registre = list(ob.get("immobilisations_registre") or [])
+    des_clean = (designation or "Équipement professionnel").strip()[:120]
+    cpt_eff, dur_auto, taux_auto = _determiner_duree_et_compte_immo(des_clean, compte)
+    dur_eff = duree_ans if duree_ans > 0 else dur_auto
+    taux_eff = round(100.0 / dur_eff, 2)
+    dt_acq = (date_acquisition or datetime.now().strftime("%Y-%m-%d"))[:10]
+
+    # Déduplication par tx_id (ou remplacement si même libellé + onboarding existant)
+    if tx_id:
+        for existing in registre:
+            if existing.get("tx_id") == tx_id:
+                if preuve_url and not existing.get("preuve_url"):
+                    existing["preuve_url"] = preuve_url
+                    update_onboarding_state(clean_p, "immobilisations_registre", registre)
+                return existing
+
+    entry = {
+        "id": f"immo_{len(registre) + 1}",
+        "designation": des_clean,
+        "compte": cpt_eff,
+        "valeur_achat_fcfa": val_i,
+        "date_acquisition": dt_acq,
+        "duree_ans": dur_eff,
+        "taux_pct": taux_eff,
+        "origine": origine,
+        "tx_id": tx_id,
+        "preuve_url": preuve_url or "",
+    }
+    registre.append(entry)
+    update_onboarding_state(clean_p, "immobilisations_registre", registre)
+
+    # Recalculer l'amortissement annuel consolidé + base initiale si ONBOARDING
+    if origine == "ONBOARDING":
+        tot_onb = sum(int(r.get("valeur_achat_fcfa") or 0) for r in registre if r.get("origine") == "ONBOARDING")
+        update_onboarding_state(clean_p, "immobilisations_fcfa", tot_onb)
+    calc = calculer_tableau_amortissement(registre)
+    update_onboarding_state(clean_p, "amortissement_annuel_fcfa", calc.get("total_dotation_exercice", 0))
+    return entry
+
+
+def calculer_tableau_amortissement(
+    registre: Optional[list],
+    raw_txs: Optional[list] = None,
+    immo_init_fallback: float = 0.0,
+    date_cloture=None,
+) -> Dict[str, Any]:
+    """
+    Calcule le tableau d'amortissement linéaire SYSCOHADA à partir du registre d'immobilisations
+    et des nouvelles acquisitions Classe 2 (hors PATRIMOINE) de l'exercice.
+    """
+    if date_cloture is None:
+        yr = datetime.now().year
+        date_cloture = datetime(yr, 12, 31).date()
+    debut_ex = datetime(date_cloture.year, 1, 1).date()
+
+    items: List[dict] = [dict(r) for r in (registre or []) if isinstance(r, dict) and float(r.get("valeur_achat_fcfa") or 0) > 0]
+    seen_tx_ids = {str(r.get("tx_id")) for r in items if r.get("tx_id")}
+
+    for tx in (raw_txs or []):
+        cpt_t = str(tx.get("compte_syscohada") or "").strip()
+        src_t = str(tx.get("source_paiement") or "").upper()
+        tx_id_t = str(tx.get("id") or "")
+        mnt_t = int(round(float(tx.get("montant_fcfa") or 0)))
+        if cpt_t.startswith("2") and src_t not in ["PATRIMOINE"] and mnt_t > 0:
+            if tx_id_t and tx_id_t in seen_tx_ids:
+                continue
+            des_t = tx.get("libelle") or "Acquisition immobilisation"
+            cpt_e, dur_e, taux_e = _determiner_duree_et_compte_immo(des_t, cpt_t)
+            dt_op_t = str(tx.get("date_operation") or tx.get("created_at") or datetime.now().strftime("%Y-%m-%d"))[:10]
+            items.append({
+                "id": f"tx_{tx_id_t or len(items) + 1}",
+                "designation": des_t,
+                "compte": cpt_e,
+                "valeur_achat_fcfa": mnt_t,
+                "date_acquisition": dt_op_t,
+                "duree_ans": dur_e,
+                "taux_pct": taux_e,
+                "origine": "ACQUISITION",
+                "tx_id": tx_id_t,
+            })
+
+    if not items and float(immo_init_fallback or 0) > 0:
+        val_fb = int(round(float(immo_init_fallback)))
+        items.append({
+            "id": "immo_init_1",
+            "designation": "Immobilisations & Équipements initiaux",
+            "compte": "241",
+            "valeur_achat_fcfa": val_fb,
+            "date_acquisition": f"{date_cloture.year:04d}-01-01",
+            "duree_ans": 5,
+            "taux_pct": 20.0,
+            "origine": "ONBOARDING",
+        })
+
+    lignes_out = []
+    tot_brut = 0
+    tot_ant = 0
+    tot_dot = 0
+    tot_cum = 0
+    tot_vnc = 0
+
+    for it in items:
+        brut = max(0, int(round(float(it.get("valeur_achat_fcfa") or 0))))
+        if brut <= 0:
+            continue
+        dur = max(1, int(it.get("duree_ans") or 5))
+        taux = float(it.get("taux_pct") or round(100.0 / dur, 2))
+        dt_str = str(it.get("date_acquisition") or f"{date_cloture.year:04d}-01-01")[:10]
+        try:
+            acq_dt = datetime.strptime(dt_str, "%Y-%m-%d").date()
+        except Exception:
+            acq_dt = debut_ex
+
+        if acq_dt > date_cloture:
+            amort_ant = 0
+            dot_ex = 0
+        elif acq_dt < debut_ex:
+            jours_ant = (debut_ex - acq_dt).days
+            amort_ant = min(brut, int(round(brut * (taux / 100.0) * (jours_ant / 365.0))))
+            rest_avant = max(0, brut - amort_ant)
+            jours_ex = (date_cloture - debut_ex).days + 1
+            dot_ex = min(rest_avant, int(round(brut * (taux / 100.0) * min(1.0, jours_ex / 365.0))))
+        else:
+            amort_ant = 0
+            jours_ex = max(1, (date_cloture - acq_dt).days + 1)
+            dot_ex = min(brut, int(round(brut * (taux / 100.0) * min(1.0, jours_ex / 365.0))))
+
+        cumul = min(brut, amort_ant + dot_ex)
+        vnc = max(0, brut - cumul)
+
+        tot_brut += brut
+        tot_ant += amort_ant
+        tot_dot += dot_ex
+        tot_cum += cumul
+        tot_vnc += vnc
+
+        lignes_out.append({
+            "id": it.get("id"),
+            "designation": it.get("designation") or "Immobilisation",
+            "compte": it.get("compte") or "241",
+            "date_acquisition": acq_dt.strftime("%Y-%m-%d"),
+            "valeur_brute": brut,
+            "duree_ans": dur,
+            "taux_pct": taux,
+            "amort_anterieur": amort_ant,
+            "dotation_exercice": dot_ex,
+            "amort_cumule": cumul,
+            "vnc": vnc,
+            "origine": it.get("origine") or "ONBOARDING",
+        })
+
+    return {
+        "lignes": lignes_out,
+        "total_brut": tot_brut,
+        "total_amort_anterieur": tot_ant,
+        "total_dotation_exercice": tot_dot,
+        "total_amort_cumule": tot_cum,
+        "total_vnc": tot_vnc,
+    }
+
+
 def _enregistrer_preuve_patrimoine_db(
     sp,
     entreprise_id: str,
@@ -4524,6 +4782,9 @@ async def api_comptable_pmes(request: Request):
         treso_val = max(0.0, treso_flux_net) if len(raw_txs) > 0 else treso_init
         benefice = ca - dep
 
+        immo_reg_ob = ob_m.get("immobilisations_registre") if isinstance(ob_m.get("immobilisations_registre"), list) else []
+        tbl_amort = calculer_tableau_amortissement(immo_reg_ob, raw_txs=raw_txs, immo_init_fallback=immo_init)
+
         pmes.append({
             "id": pme_id,
             "nom": ent.get("nom_entreprise") or "PME Partenaire",
@@ -4539,6 +4800,8 @@ async def api_comptable_pmes(request: Request):
             "tresorerie": f"{_fmt_fcfa(treso_val)} FCFA",
             "capital_initial": capital_init,
             "immobilisations_initiales": immo_init,
+            "tableau_amortissement": tbl_amort.get("lignes") or [],
+            "amortissement_exercice_fcfa": tbl_amort.get("total_dotation_exercice") or 0,
             "stock_initial": stock_init,
             "creances_clients": creances_clients,
             "dettes_fournisseurs": dettes_fournisseurs,
@@ -6601,6 +6864,18 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             "Statut : Régularisation d'actif validée."
         )
 
+    if cpt_loc.startswith("2") and ent_id:
+        try:
+            enregistrer_immobilisation_au_registre(
+                phone=sender_phone,
+                designation=lib_final,
+                valeur_fcfa=mnt_loc,
+                date_acquisition=datetime.now().strftime("%Y-%m-%d"),
+                compte=cpt_loc,
+                origine="ACQUISITION",
+            )
+        except Exception:
+            pass
     # Inventaire intermittent SYSCOHADA : en cours de période, les achats (601) et ventes (701)
     # n'impactent PAS le compte de stock 311 (seul l'inventaire physique de clôture ajuste 311 via 6031).
     alerte_stock_txt = ""
@@ -10649,14 +10924,15 @@ async def valider_capture_macrodroid_robuste(media_bytes: bytes, mime_type: str)
 
 
 def _envoyer_question_inventaire_immo(sender_phone: str, clean_phone: str, prefix_msg: str):
-    """Transition propre de fin d'Étape 4 vers l'Inventaire des Immobilisations (241/244)."""
+    """Transition propre de fin d'Étape 4 vers l'Inventaire des Immobilisations (241/244/245 + date d'acquisition)."""
     update_onboarding_state(sender_phone, "etape", "PHASE_5_INVENTAIRE_IMMOBILISATIONS")
     msg_immo = (
         f"{prefix_msg}\n\n"
         "*Immobilisations & Équipements Professionnels (Compte 241/244) :*\n"
-        "Avez-vous du matériel professionnel, machines, congélateurs, véhicules ou ordinateurs utilisés pour votre activité ?\n\n"
-        "Dites-moi ce que vous possédez et sa valeur d'achat estimée (ex : *« 2 congélateurs et 1 balance : 600 000 FCFA »*), "
-        "ou envoyez une photo. Growth calcule automatiquement vos amortissements annuels (20 %/an sur 5 ans)."
+        "Avez-vous déjà du matériel professionnel, machines, congélateurs, véhicules ou ordinateurs utilisés pour votre activité ?\n\n"
+        "Indiquez *ce que vous possédez, la valeur d'achat et si possible l'année/date d'acquisition* "
+        "(ex : *« 2 congélateurs 600 000 FCFA achetés en mars 2025 »*), ou envoyez une photo.\n"
+        "Growth initialisera automatiquement votre *tableau d'amortissement* dès le départ."
     )
     asyncio.create_task(send_whatsapp_interactive_buttons(
         clean_phone,
@@ -11932,7 +12208,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
         return ""
 
     # =========================================================================
-    # ÉTAPE 4.TER : IMMOBILISATIONS & ÉQUIPEMENTS PROFESSIONNELS (COMPTE 241/244)
+    # ÉTAPE 4.TER : IMMOBILISATIONS & ÉQUIPEMENTS PROFESSIONNELS (COMPTE 241/244/245 + TABLEAU D'AMORTISSEMENT)
     # =========================================================================
     if etape in ["PHASE_5_INVENTAIRE_IMMOBILISATIONS", "PHASE_3_MATERIEL"]:
         u_txt = (user_text or "").strip()
@@ -11972,7 +12248,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 if mat_val <= 0:
                     return (
                         "Justificatif de votre matériel bien reçu et scellé !" + preuve_photo + "\n\n"
-                        "Quelle est la valeur d'achat totale estimée de ce matériel en FCFA ? (Ex : *600 000*)"
+                        "Indiquez sa *valeur d'achat* et son *année/date d'acquisition* (ex : *« 600 000 FCFA, mars 2025 »*)"
                     )
 
         est_aucun_immo = (
@@ -11983,17 +12259,55 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             mat_val = 0
             update_onboarding_state(sender_phone, "immobilisations_fcfa", 0)
             update_onboarding_state(sender_phone, "amortissement_annuel_fcfa", 0)
+            update_onboarding_state(sender_phone, "immobilisations_registre", [])
             synchroniser_bilan_structurel_depart(clean_phone, "MATERIEL", 0, "Aucun équipement")
+            immo_ack_txt = "Immobilisations notées à *0 FCFA*."
         elif mat_val > 0:
             mat_val = int(round(mat_val))
-            dotation_annuelle = int(round(mat_val * 0.20))
-            update_onboarding_state(sender_phone, "immobilisations_fcfa", mat_val)
-            update_onboarding_state(sender_phone, "amortissement_annuel_fcfa", dotation_annuelle)
+            des_clean = re.sub(r"\d[\d\s\.,kK]*\s*(?:fcfa|f\s*cfa|cfa|f)?", " ", u_txt, flags=re.IGNORECASE)
+            des_clean = re.sub(r"\b(?:achet[ée]s?|acquis|depuis|en|le|du|pour|valeur|env\.?|environ|à|a)\b", " ", des_clean, flags=re.IGNORECASE)
+            des_clean = re.sub(r"\s+", " ", des_clean).strip(" ,:-.") or "Équipement / matériel professionnel"
+            date_acq_det = _extraire_date_acquisition_texte(u_txt)
+            if not date_acq_det:
+                update_onboarding_state(sender_phone, "pending_immo_onboarding", {
+                    "designation": des_clean,
+                    "valeur_fcfa": mat_val,
+                    "photo_url": mat_photo_url,
+                    "photo_hash": mat_photo_hash,
+                    "photo_type": mat_photo_type,
+                    "preuve_photo_txt": preuve_photo,
+                })
+                update_onboarding_state(sender_phone, "etape", "PHASE_5_IMMO_DATE")
+                await send_whatsapp_interactive_buttons(
+                    clean_phone,
+                    f"📅 *Quand avez-vous acquis « {des_clean} » ({_fmt_fcfa(mat_val)} FCFA) ?*\n"
+                    "Cette date permet d'initialiser votre *tableau d'amortissement* dès le départ.\n"
+                    "_(Appuyez sur un bouton ou tapez la date exacte, ex : `15/03/2025` ou `mars 2024`)_",
+                    [
+                        {"id": "immo_date_neuf", "title": "Cette année"},
+                        {"id": "immo_date_1an", "title": "Il y a 1 an"},
+                        {"id": "immo_date_2ans", "title": "Il y a 2 ans ou +"},
+                    ],
+                )
+                return ""
+
+            reg_entry = enregistrer_immobilisation_au_registre(
+                phone=clean_phone,
+                designation=des_clean,
+                valeur_fcfa=mat_val,
+                date_acquisition=date_acq_det,
+                origine="ONBOARDING",
+                preuve_url=mat_photo_url,
+            )
+            tbl_onb = calculer_tableau_amortissement([reg_entry])
+            dot_ex_0 = tbl_onb["total_dotation_exercice"]
+            vnc_0 = tbl_onb["total_vnc"]
+            update_onboarding_state(sender_phone, "amortissement_annuel_fcfa", dot_ex_0)
             synchroniser_bilan_structurel_depart(
                 clean_phone,
                 "MATERIEL",
                 mat_val,
-                f"Immobilisations (Amortissement : {_fmt_fcfa(dotation_annuelle)} F/an)"
+                f"{des_clean} (Acq. {date_acq_det}, Amort. {_fmt_fcfa(dot_ex_0)} F/an)"
             )
             if mat_photo_url and sp:
                 ent_mat = get_or_create_entreprise(sp, clean_phone)
@@ -12003,27 +12317,100 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                         entreprise_id=ent_mat["id"],
                         sender_phone=clean_phone,
                         categorie="IMMOBILISATION",
-                        compte_syscohada="241",
-                        libelle="Justificatif matériel / immobilisation de départ",
+                        compte_syscohada=reg_entry.get("compte") or "241",
+                        libelle=f"Justificatif {des_clean} (Acq. {date_acq_det})",
                         montant_fcfa=mat_val,
                         url_fichier=mat_photo_url,
                         sha256_hash=mat_photo_hash,
                         type_preuve=mat_photo_type,
                     )
+            immo_ack_txt = (
+                f"Immobilisation enregistrée et tableau d'amortissement initialisé :\n"
+                f"• *{des_clean}* (Compte {reg_entry.get('compte') or '241'}) — Acq. {date_acq_det[8:10]}/{date_acq_det[5:7]}/{date_acq_det[0:4]}\n"
+                f"• Valeur d'achat brute : *{_fmt_fcfa(mat_val)} FCFA* | Dotation exercice : *{_fmt_fcfa(dot_ex_0)} FCFA* | VNC : *{_fmt_fcfa(vnc_0)} FCFA*."
+            )
         else:
             asyncio.create_task(send_whatsapp_interactive_buttons(
                 clean_phone,
-                "Indiquez la valeur estimée de vos équipements en FCFA (ex : *600 000*), envoyez une photo, ou appuyez sur *Aucun matériel*.",
+                "Indiquez le matériel et sa valeur d'achat en FCFA (ex : *2 congélateurs 600 000 mars 2025*), envoyez une photo, ou appuyez sur *Aucun matériel*.",
                 [{"id": "immo_aucun", "title": "Aucun matériel"}]
             ))
             return ""
 
         update_onboarding_state(sender_phone, "etape", "PHASE_5_INVENTAIRE_STOCK")
-        immo_aff = f"{_fmt_fcfa(mat_val)} FCFA"
         msg_stock = (
-            f"Immobilisations scellées à *{immo_aff}* (Compte 241/244"
-            + (f", amortissement : {_fmt_fcfa(int(round(mat_val * 0.20)))} F/an" if mat_val > 0 else "")
-            + ")." + preuve_photo + "\n\n"
+            f"{immo_ack_txt}{preuve_photo}\n\n"
+            "*Stock de Marchandises au Magasin (Compte 311/321) :*\n"
+            "Quelle est la valeur totale de votre stock actuel évaluée au *coût d'achat grossiste* "
+            "(le prix payé chez vos fournisseurs, pas le prix de vente) ?\n\n"
+            "Donnez votre estimation en FCFA (ex : *« 450 000 FCFA »*), ou appuyez sur *Zéro / Service*."
+        )
+        asyncio.create_task(send_whatsapp_interactive_buttons(
+            clean_phone,
+            msg_stock,
+            [{"id": "stock_aucun", "title": "Zéro / Service"}]
+        ))
+        return ""
+
+    if etape == "PHASE_5_IMMO_DATE":
+        pend_im = onboarding.get("pending_immo_onboarding") or {}
+        mat_val = int(pend_im.get("valeur_fcfa") or 0)
+        des_clean = pend_im.get("designation") or "Équipement / matériel professionnel"
+        mat_photo_url = pend_im.get("photo_url") or ""
+        mat_photo_hash = pend_im.get("photo_hash") or ""
+        mat_photo_type = pend_im.get("photo_type") or "PHOTO_PATRIMOINE"
+        preuve_photo = pend_im.get("preuve_photo_txt") or ""
+        date_acq_det = _extraire_date_acquisition_texte(user_text or "")
+        if not date_acq_det:
+            await send_whatsapp_interactive_buttons(
+                clean_phone,
+                f"Indiquez simplement une date d'acquisition pour *{des_clean}* (ex : `15/03/2025` ou `2024`), ou choisissez :",
+                [
+                    {"id": "immo_date_neuf", "title": "Cette année"},
+                    {"id": "immo_date_1an", "title": "Il y a 1 an"},
+                    {"id": "immo_date_2ans", "title": "Il y a 2 ans ou +"},
+                ],
+            )
+            return ""
+        update_onboarding_state(sender_phone, "pending_immo_onboarding", None)
+        reg_entry = enregistrer_immobilisation_au_registre(
+            phone=clean_phone,
+            designation=des_clean,
+            valeur_fcfa=mat_val,
+            date_acquisition=date_acq_det,
+            origine="ONBOARDING",
+            preuve_url=mat_photo_url,
+        )
+        tbl_onb = calculer_tableau_amortissement([reg_entry])
+        dot_ex_0 = tbl_onb["total_dotation_exercice"]
+        vnc_0 = tbl_onb["total_vnc"]
+        update_onboarding_state(sender_phone, "amortissement_annuel_fcfa", dot_ex_0)
+        synchroniser_bilan_structurel_depart(
+            clean_phone,
+            "MATERIEL",
+            mat_val,
+            f"{des_clean} (Acq. {date_acq_det}, Amort. {_fmt_fcfa(dot_ex_0)} F/an)"
+        )
+        if mat_photo_url and sp:
+            ent_mat = get_or_create_entreprise(sp, clean_phone)
+            if ent_mat and ent_mat.get("id"):
+                _enregistrer_preuve_patrimoine_db(
+                    sp=sp,
+                    entreprise_id=ent_mat["id"],
+                    sender_phone=clean_phone,
+                    categorie="IMMOBILISATION",
+                    compte_syscohada=reg_entry.get("compte") or "241",
+                    libelle=f"Justificatif {des_clean} (Acq. {date_acq_det})",
+                    montant_fcfa=mat_val,
+                    url_fichier=mat_photo_url,
+                    sha256_hash=mat_photo_hash,
+                    type_preuve=mat_photo_type,
+                )
+        update_onboarding_state(sender_phone, "etape", "PHASE_5_INVENTAIRE_STOCK")
+        msg_stock = (
+            f"✅ Tableau d'amortissement initialisé :\n"
+            f"• *{des_clean}* (Compte {reg_entry.get('compte') or '241'}) — Acq. {date_acq_det[8:10]}/{date_acq_det[5:7]}/{date_acq_det[0:4]}\n"
+            f"• Brut : *{_fmt_fcfa(mat_val)} FCFA* | Dotation exercice : *{_fmt_fcfa(dot_ex_0)} FCFA* | VNC : *{_fmt_fcfa(vnc_0)} FCFA*.{preuve_photo}\n\n"
             "*Stock de Marchandises au Magasin (Compte 311/321) :*\n"
             "Quelle est la valeur totale de votre stock actuel évaluée au *coût d'achat grossiste* "
             "(le prix payé chez vos fournisseurs, pas le prix de vente) ?\n\n"
@@ -12775,7 +13162,16 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
             if not p_is_carnet and p_src_pay not in ["CREDIT", "A_CREDIT", "CARNET"]:
                 if p_cpt.startswith("2"):
                     try:
-                        synchroniser_bilan_structurel_depart(sender_phone, "MATERIEL", p_mnt, p_lib)
+                        enregistrer_immobilisation_au_registre(
+                            phone=sender_phone,
+                            designation=p_lib,
+                            valeur_fcfa=p_mnt,
+                            date_acquisition=datetime.now().strftime("%Y-%m-%d"),
+                            compte=p_cpt,
+                            origine="ACQUISITION",
+                            tx_id=p_tx_id,
+                            preuve_url=url_stockage,
+                        )
                     except Exception:
                         pass
 
@@ -12829,10 +13225,18 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
         mat_val = int(extracted_data.get("valeur_estimee_materiel_fcfa") or 0)
         
         if mat_val > 0:
+            enregistrer_immobilisation_au_registre(
+                phone=sender_phone,
+                designation=mat_desc,
+                valeur_fcfa=mat_val,
+                date_acquisition=datetime.now().strftime("%Y-%m-%d"),
+                compte="241",
+                origine="ONBOARDING",
+                preuve_url=url_stockage,
+            )
             synchroniser_bilan_structurel_depart(sender_phone, "MATERIEL", mat_val, mat_desc)
             update_onboarding_state(sender_phone, "bilan_materiel", f"{mat_desc} ({_fmt_fcfa(mat_val)} FCFA)")
-            update_onboarding_state(sender_phone, "immobilisations_fcfa", mat_val)
-            val_txt = f"\n• Valeur estimée inscrite à l'actif : *{_fmt_fcfa(mat_val)} FCFA* (Compte 241/244)"
+            val_txt = f"\n• Valeur estimée inscrite à l'actif : *{_fmt_fcfa(mat_val)} FCFA* (Compte 241/244) & ajoutée au tableau d'amortissement."
         else:
             val_txt = "\n\n💡 Pour l'inscrire avec exactitude à l'actif de votre bilan, dites-moi simplement sa valeur estimée en FCFA (ex: « 400.000 FCFA »)."
 
@@ -13472,6 +13876,20 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                 inserted = sp.table("transactions").insert(tx_record).execute()
                 inserted_tx_id = inserted.data[0]["id"] if (inserted and inserted.data) else None
                 print(f"Transaction insérée (fallback) : ID {inserted_tx_id} ({statut_init})")
+
+            if cpt.startswith("2"):
+                try:
+                    enregistrer_immobilisation_au_registre(
+                        phone=sender_phone,
+                        designation=tx_record.get("libelle") or "Acquisition matériel",
+                        valeur_fcfa=mnt_tx,
+                        date_acquisition=datetime.now().strftime("%Y-%m-%d"),
+                        compte=cpt,
+                        origine="ACQUISITION",
+                        tx_id=inserted_tx_id,
+                    )
+                except Exception:
+                    pass
 
             if statut_init in ["EN_ATTENTE_JUSTIFICATIF", "EN_ATTENTE_PREUVE"]:
                 update_onboarding_state(sender_phone, "pending_preuve_tx", {
