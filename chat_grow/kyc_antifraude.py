@@ -473,3 +473,132 @@ def evaluer_verrou_capital_societe(
         )
         return True, msg
     return False, ""
+
+
+def auditer_regularite_dossier_avec_kyc(
+    entreprise: Optional[Dict[str, Any]] = None,
+    onboarding: Optional[Dict[str, Any]] = None,
+    documents_officiels: Optional[List[Dict[str, Any]]] = None,
+    doublon_check: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """
+    Parcourt l'ensemble des documents et métadonnées du dossier (NINEA, RCCM, Attestation de capital,
+    CNI Gérant, Selfie WhatsApp) pour vérifier que tout est réglo et cohérent de bout en bout.
+    """
+    ent = entreprise or {}
+    ob = onboarding or {}
+    docs_acc = dict(ob.get("docs_etat_recus") or {})
+    docs_list = list(documents_officiels or [])
+    types_archives = {str(d.get("type_piece") or "").upper() for d in docs_list}
+
+    ninea = ent.get("ninea") or ob.get("ninea") or docs_acc.get("ninea")
+    rccm = ent.get("registre_commerce") or ent.get("rccm") or ob.get("registre_commerce") or docs_acc.get("rccm")
+    forme_j = ent.get("forme_juridique") or ob.get("forme_juridique") or docs_acc.get("forme_juridique")
+    statut_j = str(ent.get("statut_juridique") or ob.get("statut_juridique") or "EI").upper()
+    nom_ent = ent.get("nom_entreprise") or ob.get("nom_entreprise")
+    titulaire_rccm = docs_acc.get("titulaire_ou_dirigeant")
+
+    nom_cni = ent.get("gerant_nom_cni") or ob.get("gerant_nom_cni")
+    num_cni = ent.get("gerant_cni_numero") or ob.get("gerant_cni_numero")
+    cni_url = ent.get("gerant_cni_url") or ob.get("gerant_cni_url")
+    selfie_url = ent.get("gerant_selfie_url") or ob.get("gerant_selfie_url")
+    kyc_st = str(ent.get("gerant_kyc_statut") or ob.get("gerant_kyc_statut") or "NON_VERIFIE").upper()
+    cap_st = str(ent.get("capital_statut") or ob.get("capital_statut") or "NON_JUSTIFIE").upper()
+    att_url = ent.get("attestation_capital_url") or ob.get("attestation_capital_url")
+    fraude_st = str(ent.get("fraude_statut") or ob.get("fraude_statut") or "PROPRE").upper()
+    alertes_ex = list(ent.get("fraude_alertes") or ob.get("fraude_alertes") or [])
+
+    controles: List[Dict[str, str]] = []
+    anomalies: List[str] = list(alertes_ex)
+    points = 0
+    total_points = 5
+
+    # 1. CNI / Passeport du gérant
+    has_cni = bool(cni_url or ("CNI_GERANT" in types_archives))
+    if has_cni and num_cni:
+        controles.append({"controle": "CNI / Passeport Gérant", "statut": "OK", "detail": f"{nom_cni or 'Titulaire'} ({num_cni})"})
+        points += 1
+    else:
+        controles.append({"controle": "CNI / Passeport Gérant", "statut": "MANQUANT", "detail": "Pièce d'identité requise"})
+
+    # 2. Selfie en direct WhatsApp & Face Match
+    has_selfie = bool(selfie_url or ("SELFIE_GERANT" in types_archives))
+    if has_selfie and kyc_st == "VALIDE":
+        controles.append({"controle": "Selfie WhatsApp & Face Match", "statut": "OK", "detail": "Visage vérifié contre CNI"})
+        points += 1
+    elif has_selfie:
+        controles.append({"controle": "Selfie WhatsApp & Face Match", "statut": "A_VERIFIER", "detail": f"Statut KYC : {kyc_st}"})
+    else:
+        controles.append({"controle": "Selfie WhatsApp & Face Match", "statut": "MANQUANT", "detail": "Photo en direct non fournie"})
+
+    # 3. Correspondance Nom CNI <-> RCCM / NINEA
+    nm_res = verifier_correspondance_nom_gerant(nom_cni, titulaire_rccm=titulaire_rccm, nom_commercial=nom_ent) if nom_cni else {"match": False, "statut": "MANQUANT"}
+    if nom_cni and nm_res.get("match"):
+        controles.append({"controle": "Cohérence CNI ↔ RCCM/NINEA", "statut": "OK", "detail": nm_res.get("statut")})
+        points += 1
+    elif nom_cni:
+        controles.append({"controle": "Cohérence CNI ↔ RCCM/NINEA", "statut": "ALERTE", "detail": nm_res.get("statut")})
+        msg_nm = f"ECART_NOM_CNI_DOSSIER ({nom_cni} vs {titulaire_rccm or nom_ent})"
+        if msg_nm not in anomalies:
+            anomalies.append(msg_nm)
+    else:
+        controles.append({"controle": "Cohérence CNI ↔ RCCM/NINEA", "statut": "INCOMPLET", "detail": "CNI non encore analysée"})
+
+    # 4. NINEA / RCCM & Statut EI vs Société
+    has_ninea = bool(normaliser_identifiant_alphanum(ninea))
+    has_rccm = bool(normaliser_identifiant_alphanum(rccm))
+    deg = detecter_societe_deguisee(statut_j, rccm=rccm, forme_juridique=forme_j)
+    if (has_ninea or has_rccm) and not deg.get("societe_deguisee"):
+        controles.append({"controle": "Pièces État (NINEA / RCCM)", "statut": "OK", "detail": f"NINEA: {ninea or '—'} | RCCM: {rccm or '—'}"})
+        points += 1
+    elif deg.get("societe_deguisee"):
+        controles.append({"controle": "Pièces État (NINEA / RCCM)", "statut": "ALERTE", "detail": deg.get("motif")})
+        if deg.get("motif") not in anomalies:
+            anomalies.append(deg.get("motif"))
+    else:
+        controles.append({"controle": "Pièces État (NINEA / RCCM)", "statut": "MANQUANT", "detail": "NINEA/RCCM en attente"})
+
+    # 5. Attestation dépôt de capital (si Société) & Anti-doublon global
+    dbl_hit = bool((doublon_check or {}).get("est_doublon")) or (fraude_st == "ALERTE_DOUBLON")
+    if dbl_hit:
+        for al_d in ((doublon_check or {}).get("alertes") or []):
+            if al_d not in anomalies:
+                anomalies.append(al_d)
+    est_soc = (statut_j == "SOCIETE") or (deg.get("statut_reel") == "SOCIETE")
+    if dbl_hit:
+        controles.append({"controle": "Capital & Unicité documents", "statut": "ALERTE", "detail": "Doublon NINEA/RCCM/CNI/SHA-256 détecté"})
+    elif est_soc and not (att_url or ("ATTESTATION_CAPITAL" in types_archives) or cap_st == "JUSTIFIE"):
+        controles.append({"controle": "Attestation Dépôt Capital", "statut": "MANQUANT", "detail": "Obligatoire pour Société (capital=0 F)"})
+    elif est_soc and cap_st in ("A_VERIFIER_CABINET", "REJETE"):
+        controles.append({"controle": "Attestation Dépôt Capital", "statut": "ALERTE", "detail": f"Statut : {cap_st}"})
+    else:
+        controles.append({"controle": "Capital & Unicité documents", "statut": "OK", "detail": f"Statut capital : {cap_st}"})
+        points += 1
+
+    if dbl_hit or fraude_st == "ALERTE_FRAUDE" or kyc_st == "REJETE" or cap_st == "REJETE":
+        verdict = "ALERTE_FRAUDE"
+    elif anomalies or kyc_st == "A_VERIFIER_CABINET" or cap_st == "A_VERIFIER_CABINET":
+        verdict = "A_VERIFIER_CABINET"
+    elif points == total_points:
+        verdict = "REGLO"
+    else:
+        verdict = "INCOMPLET"
+
+    score_pct = int(round((points / total_points) * 100))
+    if verdict == "ALERTE_FRAUDE":
+        score_pct = min(score_pct, 35)
+    elif verdict == "A_VERIFIER_CABINET":
+        score_pct = min(score_pct, 75)
+
+    resume = (
+        f"Audit croisé CNI/Selfie/Documents : {verdict} ({score_pct}% • {points}/{total_points} contrôles conformes)"
+        + (f" — Anomalies : {'; '.join(anomalies)}" if anomalies else "")
+    )
+    return {
+        "verdict": verdict,
+        "est_reglo": verdict == "REGLO",
+        "score_regularite": score_pct,
+        "controles": controles,
+        "anomalies": anomalies,
+        "resume_lisible": resume,
+    }
