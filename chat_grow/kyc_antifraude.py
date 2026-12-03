@@ -1,0 +1,475 @@
+"""
+Module Anti-Fraude & KYC Identité Gérant (Pilier 1 — SYSCOHADA Growth)
+Couvre les 6 procédures anti-fraude :
+  1. Validation stricte du type de pièce & détection anti-montage (Photoshop/Canva)
+  2. Détection automatique « Société déguisée en Entreprise Individuelle » (RCCM -B-, SARL/SAS...)
+  3. Contrôle croisé multi-pièces (NINEA <-> RCCM <-> Attestation de capital)
+  4. Anti-doublon & unicité cryptographique inter-comptes (SHA-256, NINEA, RCCM, CNI)
+  5. KYC biométrique du gérant sur WhatsApp : CNI/Passeport + Selfie en direct (liveness + Face Match + Name Match)
+  6. Verrouillage comptable du capital Société tant que l'attestation probante n'est pas certifiée
+"""
+import os
+import re
+import json
+import unicodedata
+from datetime import datetime
+from typing import Any, Dict, List, Optional, Tuple
+
+
+FORMES_SOCIETES = ("SUARL", "SARL", "SASU", "SAS", "SA", "SNC", "SCS", "SCI", "GIE")
+STOPWORDS_NOMS = {
+    "ets", "etablissement", "etablissements", "ste", "societe", "entreprise", "individuelle",
+    "sarl", "sas", "sasu", "suarl", "sa", "snc", "scs", "gie", "commerce", "general",
+    "services", "service", "distribution", "groupe", "group", "m", "mme", "monsieur", "madame",
+    "de", "du", "des", "la", "le", "les", "et", "a", "au", "aux", "senegal", "dakar",
+}
+
+
+def normaliser_texte_identite(txt: Optional[str]) -> str:
+    """Supprime accents, ponctuation et espaces superflus pour comparer proprement noms/identifiants."""
+    if not txt:
+        return ""
+    s = unicodedata.normalize("NFD", str(txt))
+    s = "".join(ch for ch in s if unicodedata.category(ch) != "Mn")
+    s = re.sub(r"[^a-zA-Z0-9\s]", " ", s).lower()
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _tokens_significatifs(txt: Optional[str]) -> set:
+    norm = normaliser_texte_identite(txt)
+    return {t for t in norm.split() if len(t) >= 2 and t not in STOPWORDS_NOMS}
+
+
+def normaliser_identifiant_alphanum(val: Optional[str]) -> str:
+    s = re.sub(r"[^A-Z0-9]", "", str(val or "").upper())
+    if s in ("", "NONE", "NULL", "NONIDENTIFIE", "NONRENSEIGNE", "ENCOURS"):
+        return ""
+    return s
+
+
+def detecter_societe_deguisee(
+    statut_choisi: str,
+    rccm: Optional[str] = None,
+    forme_juridique: Optional[str] = None,
+    texte_ocr: str = "",
+) -> Dict[str, Any]:
+    """
+    Procédure 2 : Détecte une Société (SARL/SAS/SUARL/SA ou RCCM '-B-')
+    qui tenterait de passer par le parcours 'Entreprise Individuelle' pour esquiver l'attestation de capital.
+    """
+    statut_up = str(statut_choisi or "EI").upper().strip()
+    rccm_up = str(rccm or "").upper().strip()
+    forme_up = str(forme_juridique or "").upper().strip()
+    ocr_up = str(texte_ocr or "").upper()
+
+    is_rccm_b = bool(re.search(r"(?:^|[\s\-\.])20\d{2}[\s\-\.]?B[\s\-\.]?\d{2,}", rccm_up)) or ("-B-" in rccm_up)
+    if not is_rccm_b and ocr_up:
+        is_rccm_b = bool(re.search(r"\bSN[\s\-\.]?[A-Z]{2,4}[\s\-\.]?20\d{2}[\s\-\.]?B[\s\-\.]?\d{2,8}\b", ocr_up))
+
+    forme_detectee = None
+    for f in FORMES_SOCIETES:
+        if re.search(rf"\b{f}\b", forme_up) or re.search(rf"\b{f}\b", ocr_up):
+            forme_detectee = f
+            break
+
+    est_personne_morale = is_rccm_b or bool(forme_detectee)
+    if statut_up == "EI" and est_personne_morale:
+        motifs = []
+        if is_rccm_b:
+            motifs.append(f"RCCM de personne morale ('-B-') détecté ({rccm_up or 'dans OCR'})")
+        if forme_detectee:
+            motifs.append(f"Forme sociale '{forme_detectee}' détectée")
+        return {
+            "societe_deguisee": True,
+            "statut_reel": "SOCIETE",
+            "forme_detectee": forme_detectee or "Société",
+            "motif": " ; ".join(motifs),
+        }
+    return {
+        "societe_deguisee": False,
+        "statut_reel": "SOCIETE" if (statut_up == "SOCIETE" or est_personne_morale) else "EI",
+        "forme_detectee": forme_detectee or (forme_juridique or None),
+        "motif": "",
+    }
+
+
+def valider_piece_officielle_stricte(
+    type_attendu: str,
+    infos_5: Optional[Dict[str, Any]] = None,
+    vis_data: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """
+    Procédure 1 : Validation stricte du type de pièce et détection anti-montage (Photoshop/Canva).
+    Ne tolère aucun fallback aveugle sur une image quelconque (Wave, photo floue, facture, page blanche).
+    """
+    infos = infos_5 or {}
+    vis = vis_data or {}
+    tp_vis = str(vis.get("type_document") or "").upper()
+    ocr_txt = str(infos.get("texte_ocr") or vis.get("texte_integral_ocr") or "")
+    ocr_low = ocr_txt.lower()
+
+    if tp_vis in ("CAPTURE_SOLDE_APP", "RELEVE_TABLEAU_WAVE_OM", "NOTIFICATION_PUSH", "MATERIEL_IMMOBILISATION", "STOCK_MARCHANDISES"):
+        return {
+            "valide": False,
+            "statut_piece": "REJETE",
+            "motif_rejet": (
+                "Cette image ressemble à une capture Wave/OM ou à une photo d'opération courante, "
+                "pas à un document officiel d'immatriculation."
+            ),
+            "alertes": ["PIECE_HORS_SUJET"],
+        }
+
+    score_auth = vis.get("score_authenticite")
+    try:
+        score_auth = int(score_auth) if score_auth is not None else 85
+    except Exception:
+        score_auth = 75
+    indices_montage = bool(vis.get("indices_montage_suspect"))
+
+    if type_attendu == "ATTESTATION_CAPITAL":
+        est_att = bool(infos.get("is_attestation_capital") or vis.get("is_attestation_capital"))
+        if not est_att:
+            return {
+                "valide": False,
+                "statut_piece": "REJETE",
+                "motif_rejet": (
+                    "Ce document ne correspond pas à une attestation de dépôt / blocage de capital "
+                    "ou DNSV délivrée par une banque, un notaire ou l'APIX/BCE."
+                ),
+                "alertes": ["PAS_UNE_ATTESTATION_CAPITAL"],
+            }
+        has_cachet = vis.get("has_cachet_tampon")
+        has_sig = vis.get("has_signature")
+        emetteur = str(vis.get("emetteur_officiel") or "").strip()
+        alertes: List[str] = []
+        if indices_montage:
+            alertes.append("INDICE_MONTAGE_ATTESTATION")
+        if has_cachet is False:
+            alertes.append("ATTESTATION_SANS_CACHET")
+        if has_sig is False:
+            alertes.append("ATTESTATION_SANS_SIGNATURE")
+        if score_auth < 70:
+            alertes.append(f"SCORE_AUTHENTICITE_FAIBLE_{score_auth}")
+        if not emetteur and not any(k in ocr_low for k in ["banque", "bank", "notaire", "me ", "maitre", "maître", "apix", "bce", "uba", "cba", "sgbs", "bhs", "boa", "ecobank", "bicis", "coris", "orabank"]):
+            alertes.append("EMETTEUR_OFFICIEL_NON_IDENTIFIE")
+
+        if alertes:
+            return {
+                "valide": True,
+                "statut_piece": "A_VERIFIER_CABINET",
+                "motif_rejet": None,
+                "alertes": alertes,
+            }
+        return {"valide": True, "statut_piece": "VALIDE", "motif_rejet": None, "alertes": []}
+
+    # type_attendu == "NINEA_RCCM" (ou document d'État d'onboarding pouvant contenir NINEA, RCCM ou Attestation)
+    est_ninea_ou_rccm = bool(
+        infos.get("is_ninea_document")
+        or infos.get("is_attestation_capital")
+        or infos.get("ninea")
+        or infos.get("rccm")
+        or vis.get("is_ninea_document")
+        or tp_vis == "NINEA_RCCM"
+    )
+    if not est_ninea_ou_rccm:
+        return {
+            "valide": False,
+            "statut_piece": "REJETE",
+            "motif_rejet": (
+                "Je ne reconnais pas de document officiel NINEA, RCCM ni d'attestation de capital sur cette photo "
+                "(image floue, facture ou hors-sujet). Merci d'envoyer une photo nette ou le PDF original."
+            ),
+            "alertes": ["DOCUMENT_ETAT_NON_RECONNU"],
+        }
+
+    alertes_doc: List[str] = []
+    if indices_montage or score_auth < 60:
+        alertes_doc.append("INDICE_MONTAGE_DOCUMENT_ETAT")
+    if infos.get("is_attestation_capital"):
+        att_res = valider_piece_officielle_stricte("ATTESTATION_CAPITAL", infos_5=infos, vis_data=vis)
+        if not att_res["valide"]:
+            return att_res
+        alertes_doc.extend(att_res["alertes"])
+
+    statut_p = "A_VERIFIER_CABINET" if alertes_doc else "VALIDE"
+    return {"valide": True, "statut_piece": statut_p, "motif_rejet": None, "alertes": alertes_doc}
+
+
+def controler_coherence_inter_pieces(
+    docs_acc: Optional[Dict[str, Any]],
+    nouvelle_infos: Optional[Dict[str, Any]],
+    capital_rccm_reference: int = 0,
+) -> Dict[str, Any]:
+    """
+    Procédure 3 : Contrôle croisé entre pièces soumises (NINEA <-> RCCM <-> Attestation).
+    Détecte le panachage Entreprise A + Entreprise B et les écarts de capital.
+    """
+    acc = docs_acc or {}
+    new = nouvelle_infos or {}
+    alertes: List[str] = []
+    bloquant = False
+
+    old_nin = normaliser_identifiant_alphanum(acc.get("ninea"))
+    new_nin = normaliser_identifiant_alphanum(new.get("ninea"))
+    if old_nin and new_nin and old_nin != new_nin:
+        bloquant = True
+        alertes.append(f"CONFLIT_NINEA_INTER_PIECES ({acc.get('ninea')} vs {new.get('ninea')})")
+
+    old_rc = normaliser_identifiant_alphanum(acc.get("rccm") or acc.get("registre_commerce"))
+    new_rc = normaliser_identifiant_alphanum(new.get("rccm") or new.get("registre_commerce"))
+    if old_rc and new_rc and old_rc != new_rc:
+        bloquant = True
+        alertes.append(f"CONFLIT_RCCM_INTER_PIECES ({acc.get('rccm')} vs {new.get('rccm')})")
+
+    # Comparaison des noms / titulaires entre documents
+    old_noms = [acc.get("nom_commercial"), acc.get("titulaire_ou_dirigeant")]
+    new_noms = [new.get("nom_commercial"), new.get("titulaire_ou_dirigeant")]
+    old_toks = set()
+    for n in old_noms:
+        old_toks |= _tokens_significatifs(n)
+    new_toks = set()
+    for n in new_noms:
+        new_toks |= _tokens_significatifs(n)
+    if old_toks and new_toks and not (old_toks & new_toks):
+        alertes.append(
+            f"INCOHERENCE_NOM_INTER_PIECES ({acc.get('nom_commercial') or acc.get('titulaire_ou_dirigeant')} "
+            f"vs {new.get('nom_commercial') or new.get('titulaire_ou_dirigeant')})"
+        )
+
+    # Comparaison du capital si une référence RCCM existait déjà et une attestation arrive avec un montant différent
+    cap_ref = int(capital_rccm_reference or acc.get("capital_social_fcfa") or 0)
+    cap_new = int(new.get("capital_social_fcfa") or 0)
+    if new.get("is_attestation_capital") and cap_ref > 0 and cap_new > 0:
+        ecart = abs(cap_new - cap_ref)
+        if ecart > max(1000, int(0.05 * cap_ref)):
+            alertes.append(f"ECART_CAPITAL_RCCM_VS_ATTESTATION (RCCM: {cap_ref} F vs Attestation: {cap_new} F)")
+
+    return {
+        "coherent": len(alertes) == 0,
+        "bloquant": bloquant,
+        "a_verifier_cabinet": len(alertes) > 0,
+        "alertes": alertes,
+    }
+
+
+def verifier_correspondance_nom_gerant(
+    nom_cni: Optional[str],
+    titulaire_rccm: Optional[str] = None,
+    nom_commercial: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Compare le nom extrait de la CNI avec le nom du gérant / titulaire inscrit sur le RCCM ou NINEA."""
+    toks_cni = _tokens_significatifs(nom_cni)
+    toks_rccm = _tokens_significatifs(titulaire_rccm)
+    toks_comm = _tokens_significatifs(nom_commercial)
+
+    if not toks_cni:
+        return {"match": False, "statut": "NOM_CNI_ILLISIBLE", "score": 0.0}
+
+    if toks_rccm:
+        inter = toks_cni & toks_rccm
+        score = len(inter) / max(1, min(len(toks_cni), len(toks_rccm)))
+        if len(inter) >= 2 or score >= 0.6:
+            return {"match": True, "statut": "CONCORDANT", "score": round(score, 2)}
+        return {"match": False, "statut": "ECART_NOM_CNI_VS_RCCM", "score": round(score, 2)}
+
+    if toks_comm:
+        inter_c = toks_cni & toks_comm
+        if len(inter_c) >= 1:
+            return {"match": True, "statut": "CONCORDANT_NOM_COMMERCIAL", "score": 0.8}
+        # Si l'entreprise a un nom commercial sans nom de gérant sur l'OCR du NINEA, le cabinet vérifie
+        return {"match": True, "statut": "A_VERIFIER_MANDAT_CABINET", "score": 0.5}
+
+    return {"match": True, "statut": "NON_COMPARABLE", "score": 0.5}
+
+
+def extraire_infos_cni_texte(texte: str) -> Dict[str, Any]:
+    """Fallback regex local sur OCR CNI CEDEAO / Passeport."""
+    t = str(texte or "").strip()
+    out: Dict[str, Any] = {
+        "est_piece_identite": False,
+        "type_piece_identite": None,
+        "nom_complet": None,
+        "numero_cni": None,
+        "date_expiration": None,
+        "est_expiree": False,
+    }
+    if not t:
+        return out
+    t_low = t.lower()
+    if any(k in t_low for k in [
+        "carte d'identite", "carte d'identité", "carte nationale", "cedeao", "ecowas",
+        "passeport", "passport", "republique du senegal", "république du sénégal", "nin"
+    ]):
+        out["est_piece_identite"] = True
+        out["type_piece_identite"] = "PASSEPORT" if ("passeport" in t_low or "passport" in t_low) else "CNI"
+
+    m_num = re.search(r"\b(?:NIN|N°\s*CNI|CNI|ID|PASSEPORT)\s*[:\-]?\s*([A-Z0-9]{7,20})\b", t, re.IGNORECASE)
+    if not m_num:
+        m_num = re.search(r"\b(\d{13,17})\b", t)
+    if m_num:
+        out["numero_cni"] = m_num.group(1).strip().upper()
+        out["est_piece_identite"] = True
+
+    m_nom = re.search(r"(?:pr[ée]noms?\s*(?:et\s*nom)?|nom\s*complet)\s*[:\-]\s*([A-ZÀ-Ÿa-zà-ÿ\s\-\'’]{3,60})", t, re.IGNORECASE)
+    if m_nom:
+        out["nom_complet"] = re.sub(r"\s+", " ", m_nom.group(1)).strip().title()
+    else:
+        m_n = re.search(r"\bnom\s*[:\-]\s*([A-ZÀ-Ÿa-zà-ÿ\-\'’]{2,30})", t, re.IGNORECASE)
+        m_p = re.search(r"\bpr[ée]noms?\s*[:\-]\s*([A-ZÀ-Ÿa-zà-ÿ\s\-\'’]{2,40})", t, re.IGNORECASE)
+        if m_n and m_p:
+            out["nom_complet"] = f"{m_p.group(1).strip()} {m_n.group(1).strip()}".title()
+
+    m_exp = re.search(r"(?:expir|validit[ée]|date\s*d'expiration)[^\d]{0,12}(\d{2}[\/\-]\d{2}[\/\-]\d{4})", t, re.IGNORECASE)
+    if m_exp:
+        d_str = m_exp.group(1).replace("-", "/")
+        out["date_expiration"] = d_str
+        try:
+            dt_e = datetime.strptime(d_str, "%d/%m/%Y")
+            if dt_e.date() < datetime.now().date():
+                out["est_expiree"] = True
+        except Exception:
+            pass
+    return out
+
+
+async def analyser_kyc_identite_gemini(
+    media_bytes: Optional[bytes],
+    mime_type: str = "image/jpeg",
+    mode: str = "CNI",
+    cni_bytes: Optional[bytes] = None,
+    cni_mime: Optional[str] = None,
+    nom_attendu: Optional[str] = None,
+    texte_fallback: str = "",
+) -> Dict[str, Any]:
+    """
+    Analyse multimodale KYC pour :
+    - mode='CNI' : validation CNI / Passeport + extraction nom, numéro, expiration, indices montage.
+    - mode='SELFIE' : vivacité (photo prise en direct WhatsApp vs photo d'écran) + Face Match avec la CNI.
+    """
+    loc = extraire_infos_cni_texte(texte_fallback)
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key or not media_bytes:
+        if mode == "CNI":
+            return {
+                "est_piece_identite": bool(loc.get("est_piece_identite")),
+                "type_piece_identite": loc.get("type_piece_identite") or "CNI",
+                "nom_complet": loc.get("nom_complet"),
+                "numero_cni": loc.get("numero_cni"),
+                "date_expiration": loc.get("date_expiration"),
+                "est_expiree": bool(loc.get("est_expiree")),
+                "visage_lisible": True,
+                "indices_montage_suspect": False,
+                "score_authenticite": 75 if loc.get("est_piece_identite") else 0,
+                "texte_ocr": texte_fallback,
+            }
+        return {
+            "est_photo_en_direct": False,
+            "visage_detecte": False,
+            "visage_match_cni": False,
+            "score_ressemblance": 0,
+            "indices_fraude_visuelle": True,
+            "motif": "Analyse biométrique indisponible sans clé Vision ou image.",
+        }
+
+    try:
+        from google import genai
+        from google.genai import types
+        client = genai.Client(api_key=api_key)
+        parts = [types.Part.from_bytes(data=media_bytes, mime_type=mime_type or "image/jpeg")]
+
+        if mode == "CNI":
+            prompt = (
+                "Tu es expert KYC bancaire au Sénégal / UEMOA.\n"
+                "Analyse cette image et détermine s'il s'agit d'une vraie pièce d'identité (CNI CEDEAO/Sénégal ou Passeport).\n"
+                f"Nom indicatif attendu (RCCM) : {nom_attendu or 'Non précisé'}\n\n"
+                "Réponds UNIQUEMENT en JSON strict :\n"
+                "{\n"
+                '  "est_piece_identite": true ou false,\n'
+                '  "type_piece_identite": "CNI" ou "PASSEPORT" ou "AUTRE",\n'
+                '  "nom_complet": "Prénom(s) et Nom exacts lus sur la pièce, ou null",\n'
+                '  "numero_cni": "Numéro NIN / CNI / Passeport lu, ou null",\n'
+                '  "date_expiration": "JJ/MM/AAAA ou null",\n'
+                '  "est_expiree": false,\n'
+                '  "visage_lisible": true si la photo du titulaire est nette et visible,\n'
+                '  "indices_montage_suspect": true si retouche, écran d\'ordinateur, texte collé ou document factice,\n'
+                '  "score_authenticite": 0 a 100,\n'
+                '  "texte_integral_ocr": "Texte lu sur la pièce"\n'
+                "}"
+            )
+        else:
+            if cni_bytes:
+                parts.append(types.Part.from_bytes(data=cni_bytes, mime_type=cni_mime or "image/jpeg"))
+                consigne_cmp = "Image 1 = selfie pris en direct dans WhatsApp. Image 2 = pièce d'identité (CNI/Passeport) du gérant."
+            else:
+                consigne_cmp = "Image 1 = selfie pris en direct dans WhatsApp."
+            prompt = (
+                "Tu es expert KYC anti-usurpation et vérification faciale bancaire.\n"
+                f"{consigne_cmp}\n"
+                f"Identité attendue : {nom_attendu or 'Dirigeant'}\n\n"
+                "Vérifie strictement :\n"
+                "1. L'image 1 est-elle une vraie photo prise en direct d'une personne réelle (et NON la photo d'un écran, d'un portrait imprimé ou d'un avatar) ?\n"
+                "2. Un visage humain net est-il bien visible sur l'image 1 ?\n"
+                "3. Si l'image 2 (CNI) est fournie, la personne du selfie correspond-elle bien au visage figurant sur la CNI ?\n\n"
+                "Réponds UNIQUEMENT en JSON strict :\n"
+                "{\n"
+                '  "est_photo_en_direct": true ou false,\n'
+                '  "visage_detecte": true ou false,\n'
+                '  "visage_match_cni": true ou false,\n'
+                '  "score_ressemblance": 0 a 100,\n'
+                '  "indices_fraude_visuelle": true si photo d\'écran/papier/montage détectée,\n'
+                '  "motif": "Explication courte"\n'
+                "}"
+            )
+
+        res = None
+        for _m in ("gemini-3.1-flash-lite", "gemini-2.5-flash"):
+            try:
+                res = client.models.generate_content(model=_m, contents=parts + [prompt])
+                if res and getattr(res, "text", None):
+                    break
+            except Exception:
+                pass
+        if res and getattr(res, "text", None):
+            m = re.search(r"\{.*\}", res.text.strip(), re.DOTALL)
+            if m:
+                parsed = json.loads(m.group(0))
+                if mode == "CNI":
+                    ocr_all = str(parsed.get("texte_integral_ocr") or "")
+                    loc2 = extraire_infos_cni_texte(ocr_all)
+                    if not parsed.get("numero_cni") and loc2.get("numero_cni"):
+                        parsed["numero_cni"] = loc2["numero_cni"]
+                    if not parsed.get("nom_complet") and loc2.get("nom_complet"):
+                        parsed["nom_complet"] = loc2["nom_complet"]
+                    if parsed.get("est_expiree") is False and loc2.get("est_expiree"):
+                        parsed["est_expiree"] = True
+                return parsed
+    except Exception as e:
+        print(f"Erreur KYC Vision ({mode}) : {e}")
+
+    return {"error": True, **loc}
+
+
+def evaluer_verrou_capital_societe(
+    onboarding_state: Optional[Dict[str, Any]],
+    entreprise_row: Optional[Dict[str, Any]] = None,
+) -> Tuple[bool, str]:
+    """
+    Procédure 6 : Interdit toute modification orale / par texte libre du capital
+    d'une Société tant que son attestation de dépôt n'est pas certifiée (JUSTIFIE).
+    """
+    ob = onboarding_state or {}
+    ent = entreprise_row or {}
+    statut_j = str(ent.get("statut_juridique") or ob.get("statut_juridique") or "").upper()
+    forme_j = str(ent.get("forme_juridique") or ob.get("forme_juridique") or "").upper()
+    cap_st = str(ent.get("capital_statut") or ob.get("capital_statut") or "").upper()
+
+    est_soc = statut_j == "SOCIETE" or any(re.search(rf"\b{f}\b", forme_j) for f in FORMES_SOCIETES)
+    if est_soc and cap_st != "JUSTIFIE":
+        msg = (
+            "🔒 *Modification du capital verrouillée par conformité SYSCOHADA*\n\n"
+            "Pour une **Société**, le capital officiel au Bilan (Compte 101) ne peut pas être modifié sur simple déclaration écrite ou orale.\n"
+            "Il reste à **0 FCFA** tant que vous n'avez pas envoyé ici la photo ou le PDF de votre **attestation de dépôt de capital / DNSV** "
+            "(banque, notaire ou APIX/BCE)."
+        )
+        return True, msg
+    return False, ""

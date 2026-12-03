@@ -2588,6 +2588,9 @@
                         </div>
                     </div>
 
+                    <!-- Panneau dynamique Conformité Juridique, Capital & KYC Gérant -->
+                    <div id="gedKycConformiteBar" style="margin-bottom: 14px;"></div>
+
                     <!-- Barre de recherche & filtres d'audit -->
                     <div class="ged-toolbar">
                         <div class="ged-search-box">
@@ -6265,6 +6268,19 @@
                         adresse: p.adresse || 'Dakar, Sénégal',
                         telephone: p.telephone || '',
                         ninea: p.ninea || 'En cours',
+                        rccm: p.rccm || p.registre_commerce || 'Non renseigné',
+                        statutJuridique: p.statut_juridique || 'EI',
+                        formeJuridique: p.forme_juridique || 'PME',
+                        capitalStatut: p.capital_statut || 'STANDARD',
+                        attestationCapitalUrl: p.attestation_capital_url || '',
+                        gerantNomCni: p.gerant_nom_cni || '',
+                        gerantCniNumero: p.gerant_cni_numero || '',
+                        gerantKycStatut: p.gerant_kyc_statut || 'NON_VERIFIE',
+                        gerantCniUrl: p.gerant_cni_url || '',
+                        gerantSelfieUrl: p.gerant_selfie_url || '',
+                        fraudeStatut: p.fraude_statut || 'PROPRE',
+                        fraudeAlertes: Array.isArray(p.fraude_alertes) ? p.fraude_alertes : [],
+                        documentsOfficiels: Array.isArray(p.documents_officiels) ? p.documents_officiels : [],
                         regime: p.regime || 'SYSCOHADA SMT',
                         ca: p.chiffre_affaires || '0 FCFA',
                         chiffreAffaires: p.chiffre_affaires || '0 FCFA',
@@ -6416,8 +6432,8 @@
                     <tr style="border-bottom: 1px solid #f1f5f9; transition: background 0.15s;">
                         <td style="padding: 14px 16px;">
                             <div>
-                                <div style="font-weight: 800; color: #0f172a; font-size: 13.5px;">${nom}</div>
-                                <div style="font-size: 11.5px; color: #64748b; margin-top: 1px;">${tel} &bull; NINEA: ${ninea}</div>
+                                <div style="font-weight: 800; color: #0f172a; font-size: 13.5px;">${nom} ${(p.fraude_statut && p.fraude_statut !== 'PROPRE') ? '<span style="font-size:10px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;padding:2px 6px;border-radius:99px;margin-left:6px;">À vérifier</span>' : ((p.gerant_kyc_statut === 'VALIDE') ? '<span style="font-size:10px;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;padding:2px 6px;border-radius:99px;margin-left:6px;">KYC OK</span>' : '')}</div>
+                                <div style="font-size: 11.5px; color: #64748b; margin-top: 1px;">${tel} &bull; NINEA: ${ninea}${p.rccm && p.rccm !== 'Non renseigné' ? ' &bull; RCCM: ' + p.rccm : ''}</div>
                             </div>
                         </td>
                         <td style="padding: 14px 16px;">
@@ -7224,8 +7240,77 @@
             `;
         }
 
+        function renderGedKycConformiteBar(pme) {
+            const box = document.getElementById('gedKycConformiteBar');
+            if (!box) return;
+            if (!pme) { box.innerHTML = ''; return; }
+            const esc = _gedEscapeHtml;
+            const alertes = Array.isArray(pme.fraudeAlertes) ? pme.fraudeAlertes : [];
+            const hasAlert = (pme.fraudeStatut && pme.fraudeStatut !== 'PROPRE') || alertes.length > 0;
+            const bg = hasAlert ? '#fef2f2' : '#f8fafc';
+            const bdr = hasAlert ? '#fecaca' : '#e2e8f0';
+            const kycOk = String(pme.gerantKycStatut || '').toUpperCase() === 'VALIDE';
+            const capSt = String(pme.capitalStatut || 'STANDARD').toUpperCase();
+            const capColor = capSt === 'JUSTIFIE' ? '#047857' : (capSt === 'EN_ATTENTE_ATTESTATION' ? '#b45309' : '#b91c1c');
+            const kycColor = kycOk ? '#047857' : '#b45309';
+            const docLinks = [];
+            if (pme.gerantCniUrl && pme.gerantCniUrl.startsWith('http')) docLinks.push(`<a href="${esc(pme.gerantCniUrl)}" target="_blank" style="font-size:11px;font-weight:700;color:#0f766e;text-decoration:underline;">CNI Gérant</a>`);
+            if (pme.gerantSelfieUrl && pme.gerantSelfieUrl.startsWith('http')) docLinks.push(`<a href="${esc(pme.gerantSelfieUrl)}" target="_blank" style="font-size:11px;font-weight:700;color:#0f766e;text-decoration:underline;">Selfie WhatsApp</a>`);
+            if (pme.attestationCapitalUrl && pme.attestationCapitalUrl.startsWith('http')) docLinks.push(`<a href="${esc(pme.attestationCapitalUrl)}" target="_blank" style="font-size:11px;font-weight:700;color:#0f766e;text-decoration:underline;">Attestation Capital</a>`);
+            const alertsHtml = alertes.length > 0
+                ? `<div style="margin-top:6px;font-size:11px;color:#991b1b;font-weight:600;">Alertes : ${esc(alertes.join(' • '))}</div>`
+                : '';
+            const actionBtns = (pme.telephone && (hasAlert || !kycOk || capSt === 'A_VERIFIER_CABINET'))
+                ? `<div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <button type="button" onclick="arbitrerIdentitePmeCabinet('${esc(pme.telephone)}', 'CERTIFIER')" style="padding:6px 12px;border-radius:8px;border:none;background:#168078;color:#fff;font-size:11.5px;font-weight:700;cursor:pointer;">Certifier Identité &amp; Capital</button>
+                        <button type="button" onclick="arbitrerIdentitePmeCabinet('${esc(pme.telephone)}', 'REJETER')" style="padding:6px 12px;border-radius:8px;border:1px solid #fecaca;background:#fff;color:#b91c1c;font-size:11.5px;font-weight:700;cursor:pointer;">Rejeter / Redemander</button>
+                   </div>`
+                : '';
+            box.innerHTML = `
+                <div style="background:${bg};border:1px solid ${bdr};border-radius:12px;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+                    <div>
+                        <div style="font-size:11.5px;font-weight:800;color:#0f172a;">
+                            Identité Officielle &amp; KYC : ${esc(pme.formeJuridique || 'PME')} &bull; NINEA ${esc(pme.ninea || '—')} &bull; RCCM ${esc(pme.rccm || '—')}
+                        </div>
+                        <div style="font-size:11px;color:#475569;margin-top:3px;display:flex;gap:12px;flex-wrap:wrap;">
+                            <span>Capital : <strong style="color:${capColor};">${esc(capSt)}</strong></span>
+                            <span>KYC Gérant : <strong style="color:${kycColor};">${esc(pme.gerantKycStatut || 'NON_VERIFIE')}</strong>${pme.gerantNomCni ? ' (' + esc(pme.gerantNomCni) + ')' : ''}</span>
+                            ${docLinks.length ? '<span>Pièces : ' + docLinks.join(' &bull; ') + '</span>' : ''}
+                        </div>
+                        ${alertsHtml}
+                    </div>
+                    ${actionBtns}
+                </div>
+            `;
+        }
+
+        async function arbitrerIdentitePmeCabinet(phone, decision) {
+            let motif = '';
+            if (decision === 'REJETER') {
+                motif = window.prompt("Motif du rejet envoyé à la PME sur WhatsApp :", "Document ou selfie illisible, merci de renvoyer une photo nette.") || '';
+                if (!motif) return;
+            }
+            try {
+                const res = await fetch('/api/comptable/arbitrer-identite', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ telephone: phone, decision, motif })
+                });
+                const d = await res.json();
+                if (d && d.status === 'success') {
+                    if (typeof chargerPmesCabinet === 'function') await chargerPmesCabinet(true);
+                    renderPiecesExplorer();
+                } else {
+                    alert((d && d.message) || 'Erreur lors de la mise à jour.');
+                }
+            } catch (e) {
+                alert('Erreur réseau lors de l’arbitrage cabinet.');
+            }
+        }
+
         function renderPiecesExplorer() {
             const pme = PME_DATABASE[currentPmeKey] || Object.values(PME_DATABASE)[0];
+            renderGedKycConformiteBar(pme);
             const allItems = _gedBuildItems(pme);
 
             const sideBadge = document.getElementById('sidePiecesCountBadge');

@@ -66,12 +66,71 @@ SUPABASE_TRANSACTION_COLUMNS = {
     "statut_validation", "created_at"
 }
 
-SUPABASE_ENTREPRISE_COLUMNS = {
+SUPABASE_ENTREPRISE_BASE_COLUMNS = {
     "id", "nom_entreprise", "telephone_whatsapp", "secteur_activite",
     "capital_initial_fcfa", "date_inscription", "heure_rappel_quotidien",
     "ninea", "date_creation_officielle", "adresse_siege", "nombre_employes",
     "operateurs_paiement", "etape_onboarding", "donnees_onboarding"
 }
+
+SUPABASE_ENTREPRISE_EXTENDED_COLUMNS = {
+    "registre_commerce", "forme_juridique", "statut_juridique",
+    "capital_statut", "attestation_capital_url", "attestation_capital_sha256",
+    "gerant_nom_cni", "gerant_cni_numero", "gerant_kyc_statut",
+    "gerant_cni_url", "gerant_cni_sha256", "gerant_selfie_url",
+    "gerant_selfie_sha256", "fraude_statut", "fraude_alertes"
+}
+
+SUPABASE_ENTREPRISE_COLUMNS = SUPABASE_ENTREPRISE_BASE_COLUMNS | SUPABASE_ENTREPRISE_EXTENDED_COLUMNS
+
+
+def _hydrater_champs_identite_entreprise(ent: Dict[str, Any]) -> Dict[str, Any]:
+    """Assure la cohérence des champs Pilier 1 / KYC / Anti-fraude depuis colonnes directes ou donnees_onboarding."""
+    if not isinstance(ent, dict):
+        return ent
+    ob = ent.get("donnees_onboarding")
+    if isinstance(ob, str):
+        try:
+            ob = json.loads(ob)
+            ent["donnees_onboarding"] = ob
+        except Exception:
+            ob = {}
+    if not isinstance(ob, dict):
+        ob = {}
+    mapping_pairs = [
+        ("registre_commerce", ("registre_commerce", "rccm")),
+        ("forme_juridique", ("forme_juridique",)),
+        ("statut_juridique", ("statut_juridique",)),
+        ("capital_statut", ("capital_statut",)),
+        ("attestation_capital_url", ("attestation_capital_url",)),
+        ("attestation_capital_sha256", ("attestation_capital_sha256", "attestation_capital_hash")),
+        ("gerant_nom_cni", ("gerant_nom_cni",)),
+        ("gerant_cni_numero", ("gerant_cni_numero",)),
+        ("gerant_kyc_statut", ("gerant_kyc_statut",)),
+        ("gerant_cni_url", ("gerant_cni_url",)),
+        ("gerant_cni_sha256", ("gerant_cni_sha256",)),
+        ("gerant_selfie_url", ("gerant_selfie_url",)),
+        ("gerant_selfie_sha256", ("gerant_selfie_sha256",)),
+        ("fraude_statut", ("fraude_statut",)),
+    ]
+    for col, ob_keys in mapping_pairs:
+        if not ent.get(col):
+            for ok in ob_keys:
+                if ob.get(ok):
+                    ent[col] = ob.get(ok)
+                    break
+    if not ent.get("rccm") and ent.get("registre_commerce"):
+        ent["rccm"] = ent["registre_commerce"]
+    fa = ent.get("fraude_alertes")
+    if fa is None:
+        fa = ob.get("fraude_alertes")
+    if isinstance(fa, str):
+        try:
+            fa = json.loads(fa)
+        except Exception:
+            fa = [fa] if fa.strip() else []
+    ent["fraude_alertes"] = fa if isinstance(fa, list) else []
+    return ent
 
 
 def sanitize_payload_for_supabase(table: str, payload: Dict[str, Any]) -> Dict[str, Any]:
@@ -93,7 +152,13 @@ def sanitize_payload_for_supabase(table: str, payload: Dict[str, Any]) -> Dict[s
                 clean["date_operation"] = f"{year}-{int(month):02d}-{int(day):02d}"
         return clean
     elif table == "entreprises":
-        return {k: v for k, v in payload.items() if k in SUPABASE_ENTREPRISE_COLUMNS and v is not None}
+        clean = {k: v for k, v in payload.items() if k in SUPABASE_ENTREPRISE_COLUMNS and v is not None}
+        if "fraude_alertes" in clean and isinstance(clean["fraude_alertes"], str):
+            try:
+                clean["fraude_alertes"] = json.loads(clean["fraude_alertes"])
+            except Exception:
+                clean["fraude_alertes"] = []
+        return clean
     return payload
 DB_DIR = os.path.dirname(os.path.abspath(__file__))
 SQLITE_DB_PATH = os.path.join(DB_DIR, "grow_compta.db")
@@ -213,23 +278,68 @@ def init_local_sqlite():
         donnees_onboarding TEXT,
         updated_at TEXT,
         cabinet_id TEXT,
-        cabinet_nom TEXT
+        cabinet_nom TEXT,
+        registre_commerce TEXT,
+        forme_juridique TEXT,
+        statut_juridique TEXT,
+        capital_statut TEXT,
+        attestation_capital_url TEXT,
+        attestation_capital_sha256 TEXT,
+        gerant_nom_cni TEXT,
+        gerant_cni_numero TEXT,
+        gerant_kyc_statut TEXT,
+        gerant_cni_url TEXT,
+        gerant_cni_sha256 TEXT,
+        gerant_selfie_url TEXT,
+        gerant_selfie_sha256 TEXT,
+        fraude_statut TEXT,
+        fraude_alertes TEXT
     )
     """)
 
-    # Migration dynamique des colonnes de cloisonnement multi-cabinets
+    # Migration dynamique des colonnes multi-cabinets, identité fiscale, capital et KYC gérant
     cur.execute("PRAGMA table_info(entreprises)")
     cols_ent = [c["name"] for c in cur.fetchall()]
-    if "cabinet_id" not in cols_ent:
-        try:
-            cur.execute("ALTER TABLE entreprises ADD COLUMN cabinet_id TEXT")
-        except Exception:
-            pass
-    if "cabinet_nom" not in cols_ent:
-        try:
-            cur.execute("ALTER TABLE entreprises ADD COLUMN cabinet_nom TEXT")
-        except Exception:
-            pass
+    for _col_name, _col_type in [
+        ("cabinet_id", "TEXT"),
+        ("cabinet_nom", "TEXT"),
+        ("registre_commerce", "TEXT"),
+        ("forme_juridique", "TEXT"),
+        ("statut_juridique", "TEXT"),
+        ("capital_statut", "TEXT"),
+        ("attestation_capital_url", "TEXT"),
+        ("attestation_capital_sha256", "TEXT"),
+        ("gerant_nom_cni", "TEXT"),
+        ("gerant_cni_numero", "TEXT"),
+        ("gerant_kyc_statut", "TEXT"),
+        ("gerant_cni_url", "TEXT"),
+        ("gerant_cni_sha256", "TEXT"),
+        ("gerant_selfie_url", "TEXT"),
+        ("gerant_selfie_sha256", "TEXT"),
+        ("fraude_statut", "TEXT"),
+        ("fraude_alertes", "TEXT"),
+    ]:
+        if _col_name not in cols_ent:
+            try:
+                cur.execute(f"ALTER TABLE entreprises ADD COLUMN {_col_name} {_col_type}")
+            except Exception:
+                pass
+
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS preuves_documents (
+        id TEXT PRIMARY KEY,
+        entreprise_id TEXT,
+        telephone_whatsapp TEXT,
+        type_piece TEXT,
+        url_fichier TEXT,
+        hash_sha256 TEXT,
+        statut_verification TEXT DEFAULT 'VALIDE',
+        metadata_ocr TEXT,
+        created_at TEXT
+    )
+    """)
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_pdocs_sha ON preuves_documents(hash_sha256)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_pdocs_ent ON preuves_documents(entreprise_id)")
 
     cur.execute("""
     CREATE TABLE IF NOT EXISTS transactions (
@@ -468,21 +578,39 @@ def mirror_entreprises_to_sqlite(rows: List[Dict[str, Any]]):
             cab_id_val = None
             cab_nom_val = None
 
+        # Hydrater les champs étendus depuis donnees_onboarding si absents au top-level
+        r_hyd = _hydrater_champs_identite_entreprise(dict(r))
+        ob_dict = r_hyd.get("donnees_onboarding") if isinstance(r_hyd.get("donnees_onboarding"), dict) else ob_dict
+        for _ek in SUPABASE_ENTREPRISE_EXTENDED_COLUMNS:
+            if r_hyd.get(_ek) not in (None, "", []):
+                ob_dict[_ek] = r_hyd.get(_ek)
+
         ob_json = json.dumps(ob_dict, ensure_ascii=False) if ob_dict else (raw_ob if isinstance(raw_ob, str) else "")
         op_json = json.dumps(r.get("operateurs_paiement") or {}, ensure_ascii=False) if isinstance(r.get("operateurs_paiement"), (dict, list)) else str(r.get("operateurs_paiement") or "")
+        fa_val = r_hyd.get("fraude_alertes")
+        fa_json = json.dumps(fa_val, ensure_ascii=False) if isinstance(fa_val, list) else (str(fa_val) if fa_val else "[]")
 
         cur.execute("""
         INSERT INTO entreprises (
             id, nom_entreprise, telephone_whatsapp, secteur_activite, capital_initial_fcfa,
             date_inscription, heure_rappel_quotidien, ninea, date_creation_officielle,
             adresse_siege, nombre_employes, operateurs_paiement, etape_onboarding,
-            donnees_onboarding, cabinet_id, cabinet_nom, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            donnees_onboarding, cabinet_id, cabinet_nom, updated_at,
+            registre_commerce, forme_juridique, statut_juridique, capital_statut,
+            attestation_capital_url, attestation_capital_sha256,
+            gerant_nom_cni, gerant_cni_numero, gerant_kyc_statut,
+            gerant_cni_url, gerant_cni_sha256, gerant_selfie_url, gerant_selfie_sha256,
+            fraude_statut, fraude_alertes
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
             nom_entreprise=COALESCE(NULLIF(excluded.nom_entreprise, ''), entreprises.nom_entreprise),
             telephone_whatsapp=COALESCE(NULLIF(excluded.telephone_whatsapp, ''), entreprises.telephone_whatsapp),
             secteur_activite=COALESCE(NULLIF(excluded.secteur_activite, ''), entreprises.secteur_activite),
-            capital_initial_fcfa=CASE WHEN excluded.capital_initial_fcfa > 0 THEN excluded.capital_initial_fcfa ELSE entreprises.capital_initial_fcfa END,
+            capital_initial_fcfa=CASE
+                WHEN excluded.capital_statut IN ('EN_ATTENTE_ATTESTATION', 'REJETE') THEN 0
+                WHEN excluded.capital_initial_fcfa > 0 THEN excluded.capital_initial_fcfa
+                ELSE entreprises.capital_initial_fcfa
+            END,
             heure_rappel_quotidien=COALESCE(NULLIF(excluded.heure_rappel_quotidien, ''), entreprises.heure_rappel_quotidien),
             ninea=COALESCE(NULLIF(excluded.ninea, ''), entreprises.ninea),
             date_creation_officielle=COALESCE(NULLIF(excluded.date_creation_officielle, ''), entreprises.date_creation_officielle),
@@ -493,7 +621,22 @@ def mirror_entreprises_to_sqlite(rows: List[Dict[str, Any]]):
             donnees_onboarding=CASE WHEN excluded.donnees_onboarding != '' AND excluded.donnees_onboarding != '{}' THEN excluded.donnees_onboarding ELSE entreprises.donnees_onboarding END,
             cabinet_id=CASE WHEN ? = 1 THEN excluded.cabinet_id ELSE COALESCE(NULLIF(excluded.cabinet_id, ''), entreprises.cabinet_id) END,
             cabinet_nom=CASE WHEN ? = 1 THEN excluded.cabinet_nom ELSE COALESCE(NULLIF(excluded.cabinet_nom, ''), entreprises.cabinet_nom) END,
-            updated_at=excluded.updated_at
+            updated_at=excluded.updated_at,
+            registre_commerce=COALESCE(NULLIF(excluded.registre_commerce, ''), entreprises.registre_commerce),
+            forme_juridique=COALESCE(NULLIF(excluded.forme_juridique, ''), entreprises.forme_juridique),
+            statut_juridique=COALESCE(NULLIF(excluded.statut_juridique, ''), entreprises.statut_juridique),
+            capital_statut=COALESCE(NULLIF(excluded.capital_statut, ''), entreprises.capital_statut),
+            attestation_capital_url=COALESCE(NULLIF(excluded.attestation_capital_url, ''), entreprises.attestation_capital_url),
+            attestation_capital_sha256=COALESCE(NULLIF(excluded.attestation_capital_sha256, ''), entreprises.attestation_capital_sha256),
+            gerant_nom_cni=COALESCE(NULLIF(excluded.gerant_nom_cni, ''), entreprises.gerant_nom_cni),
+            gerant_cni_numero=COALESCE(NULLIF(excluded.gerant_cni_numero, ''), entreprises.gerant_cni_numero),
+            gerant_kyc_statut=COALESCE(NULLIF(excluded.gerant_kyc_statut, ''), entreprises.gerant_kyc_statut),
+            gerant_cni_url=COALESCE(NULLIF(excluded.gerant_cni_url, ''), entreprises.gerant_cni_url),
+            gerant_cni_sha256=COALESCE(NULLIF(excluded.gerant_cni_sha256, ''), entreprises.gerant_cni_sha256),
+            gerant_selfie_url=COALESCE(NULLIF(excluded.gerant_selfie_url, ''), entreprises.gerant_selfie_url),
+            gerant_selfie_sha256=COALESCE(NULLIF(excluded.gerant_selfie_sha256, ''), entreprises.gerant_selfie_sha256),
+            fraude_statut=COALESCE(NULLIF(excluded.fraude_statut, ''), entreprises.fraude_statut),
+            fraude_alertes=CASE WHEN excluded.fraude_alertes != '' AND excluded.fraude_alertes != '[]' THEN excluded.fraude_alertes ELSE COALESCE(entreprises.fraude_alertes, excluded.fraude_alertes) END
         """, (
             str(ent_id),
             r.get("nom_entreprise"),
@@ -512,6 +655,21 @@ def mirror_entreprises_to_sqlite(rows: List[Dict[str, Any]]):
             cab_id_val,
             cab_nom_val,
             now_str,
+            r_hyd.get("registre_commerce"),
+            r_hyd.get("forme_juridique"),
+            r_hyd.get("statut_juridique"),
+            r_hyd.get("capital_statut"),
+            r_hyd.get("attestation_capital_url"),
+            r_hyd.get("attestation_capital_sha256"),
+            r_hyd.get("gerant_nom_cni"),
+            r_hyd.get("gerant_cni_numero"),
+            r_hyd.get("gerant_kyc_statut"),
+            r_hyd.get("gerant_cni_url"),
+            r_hyd.get("gerant_cni_sha256"),
+            r_hyd.get("gerant_selfie_url"),
+            r_hyd.get("gerant_selfie_sha256"),
+            r_hyd.get("fraude_statut"),
+            fa_json,
             1 if has_explicit_cab_id else 0,
             1 if has_explicit_cab_nom else 0
         ))
@@ -598,6 +756,7 @@ def get_all_entreprises_resilient() -> List[Dict[str, Any]]:
 
         data = run_with_timeout(fetch_sp, timeout_seconds=2.5, fallback=None)
         if data is not None:
+            data = [_hydrater_champs_identite_entreprise(d) for d in data]
             # Réplication asynchrone / threadée dans SQLite
             try:
                 mirror_entreprises_to_sqlite(data)
@@ -609,14 +768,8 @@ def get_all_entreprises_resilient() -> List[Dict[str, Any]]:
     conn = get_sqlite_conn()
     cur = conn.cursor()
     cur.execute("SELECT * FROM entreprises ORDER BY date_inscription DESC")
-    rows = [dict(r) for r in cur.fetchall()]
+    rows = [_hydrater_champs_identite_entreprise(dict(r)) for r in cur.fetchall()]
     conn.close()
-    for r in rows:
-        if r.get("donnees_onboarding") and isinstance(r["donnees_onboarding"], str):
-            try:
-                r["donnees_onboarding"] = json.loads(r["donnees_onboarding"])
-            except Exception:
-                pass
     return rows
 
 
@@ -701,6 +854,7 @@ def get_entreprise_by_phone_resilient(phone: str) -> Optional[Dict[str, Any]]:
 
         data = run_with_timeout(fetch_sp, timeout_seconds=2.0, fallback=None)
         if data is not None:
+            data = _hydrater_champs_identite_entreprise(data)
             try:
                 mirror_entreprises_to_sqlite([data])
             except Exception:
@@ -714,13 +868,7 @@ def get_entreprise_by_phone_resilient(phone: str) -> Optional[Dict[str, Any]]:
     row = cur.fetchone()
     conn.close()
     if row:
-        d = dict(row)
-        if d.get("donnees_onboarding") and isinstance(d["donnees_onboarding"], str):
-            try:
-                d["donnees_onboarding"] = json.loads(d["donnees_onboarding"])
-            except Exception:
-                pass
-        return d
+        return _hydrater_champs_identite_entreprise(dict(row))
     return None
 
 
@@ -863,27 +1011,235 @@ def update_transaction_resilient(tx_id: str, update_fields: Dict[str, Any]) -> D
 
 
 def save_or_update_entreprise_resilient(ent_dict: Dict[str, Any]) -> Dict[str, Any]:
-    """Crée ou met à jour une entreprise avec réplication locale et queue de secours."""
+    """Crée ou met à jour une entreprise avec réplication locale et compatibilité schéma Supabase."""
     tel = ent_dict.get("telephone_whatsapp")
     ex = get_entreprise_by_phone_resilient(tel) if tel else None
     ent_id = ent_dict.get("id") or (ex.get("id") if ex else None) or str(uuid.uuid4())
+    ent_dict = dict(ent_dict)
     ent_dict["id"] = ent_id
     if not ent_dict.get("nom_entreprise"):
         if ex and ex.get("nom_entreprise"):
             ent_dict["nom_entreprise"] = ex["nom_entreprise"]
         elif tel:
             ent_dict["nom_entreprise"] = f"Entreprise {str(tel)[-4:]}"
+
+    # Fusionner aussi les colonnes étendues dans donnees_onboarding pour garantie 100% pré-migration SQL
+    ex_ob = (ex.get("donnees_onboarding") if isinstance(ex, dict) and isinstance(ex.get("donnees_onboarding"), dict) else {})
+    cur_ob = ent_dict.get("donnees_onboarding")
+    if isinstance(cur_ob, str):
+        try:
+            cur_ob = json.loads(cur_ob)
+        except Exception:
+            cur_ob = {}
+    merged_ob = dict(ex_ob)
+    if isinstance(cur_ob, dict):
+        merged_ob.update(cur_ob)
+    for _ek in SUPABASE_ENTREPRISE_EXTENDED_COLUMNS:
+        if ent_dict.get(_ek) not in (None, ""):
+            merged_ob[_ek] = ent_dict[_ek]
+    if merged_ob:
+        ent_dict["donnees_onboarding"] = merged_ob
+
     mirror_entreprises_to_sqlite([ent_dict])
 
     sp = get_supabase_client()
     if sp:
         def push_ent():
             ent_sp = sanitize_payload_for_supabase("entreprises", ent_dict)
-            res = sp.table("entreprises").upsert(ent_sp).execute()
-            return res.data
-        run_with_timeout(push_ent, timeout_seconds=2.0, fallback=None)
+            try:
+                res = sp.table("entreprises").upsert(ent_sp).execute()
+                return res.data
+            except Exception:
+                # Repli automatique sur les colonnes historiques si la migration SQL n'a pas encore été jouée
+                base_sp = {k: v for k, v in ent_sp.items() if k in SUPABASE_ENTREPRISE_BASE_COLUMNS}
+                res = sp.table("entreprises").upsert(base_sp).execute()
+                return res.data
+        run_with_timeout(push_ent, timeout_seconds=2.5, fallback=None)
 
-    return ent_dict
+    return _hydrater_champs_identite_entreprise(ent_dict)
+
+
+def enregistrer_preuve_document_officiel_resilient(
+    entreprise_id: str,
+    telephone_whatsapp: str,
+    type_piece: str,
+    url_fichier: str,
+    sha256_hash: str,
+    statut_verification: str = "VALIDE",
+    metadata_ocr: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """
+    Archive une pièce officielle / KYC (NINEA, RCCM, ATTESTATION_CAPITAL, CNI_GERANT, SELFIE_GERANT)
+    dans SQLite `preuves_documents` ET dans Supabase `preuves_numeriques` (tolérant pré/post migration SQL).
+    """
+    doc_id = str(uuid.uuid4())
+    now_iso = datetime.utcnow().isoformat()
+    meta_dict = metadata_ocr if isinstance(metadata_ocr, dict) else {}
+    meta_json = json.dumps(meta_dict, ensure_ascii=False)
+    clean_p = re.sub(r"\D", "", str(telephone_whatsapp or ""))
+
+    conn = get_sqlite_conn()
+    cur = conn.cursor()
+    cur.execute("""
+    INSERT INTO preuves_documents (
+        id, entreprise_id, telephone_whatsapp, type_piece, url_fichier, hash_sha256,
+        statut_verification, metadata_ocr, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        doc_id, str(entreprise_id or ""), clean_p, str(type_piece or "DOCUMENT").upper(),
+        str(url_fichier or ""), str(sha256_hash or ""), str(statut_verification or "VALIDE"),
+        meta_json, now_iso
+    ))
+    conn.commit()
+    conn.close()
+
+    sp = get_supabase_client()
+    if sp and url_fichier:
+        def push_pdoc():
+            row_sp = {
+                "entreprise_id": str(entreprise_id) if entreprise_id else None,
+                "transaction_id": None,
+                "type_piece": str(type_piece or "DOCUMENT").upper(),
+                "type_preuve": "DOCUMENT_PDF" if str(url_fichier).lower().endswith(".pdf") else "PHOTO_IDENTITE",
+                "url_fichier": url_fichier,
+                "hash_sha256": sha256_hash or "",
+                "statut_verification": statut_verification or "VALIDE",
+                "metadata_ocr": meta_dict,
+                "est_valide": statut_verification in ("VALIDE", "CERTIFIE_CABINET"),
+            }
+            try:
+                sp.table("preuves_numeriques").insert({k: v for k, v in row_sp.items() if v is not None or k == "transaction_id"}).execute()
+                return True
+            except Exception:
+                return False
+        run_with_timeout(push_pdoc, timeout_seconds=2.0, fallback=False)
+
+    return {
+        "id": doc_id,
+        "entreprise_id": entreprise_id,
+        "telephone_whatsapp": clean_p,
+        "type_piece": str(type_piece or "DOCUMENT").upper(),
+        "url_fichier": url_fichier,
+        "hash_sha256": sha256_hash,
+        "statut_verification": statut_verification,
+        "metadata_ocr": meta_dict,
+        "created_at": now_iso,
+    }
+
+
+def lister_preuves_documents_officiels_resilient(entreprise_id: str = None, phone: str = None) -> List[Dict[str, Any]]:
+    """Liste les documents officiels / KYC archivés pour une entreprise (SQLite + Supabase)."""
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    conn = get_sqlite_conn()
+    cur = conn.cursor()
+    if entreprise_id and clean_p:
+        cur.execute("SELECT * FROM preuves_documents WHERE entreprise_id = ? OR telephone_whatsapp = ? ORDER BY created_at DESC", (str(entreprise_id), clean_p))
+    elif entreprise_id:
+        cur.execute("SELECT * FROM preuves_documents WHERE entreprise_id = ? ORDER BY created_at DESC", (str(entreprise_id),))
+    elif clean_p:
+        cur.execute("SELECT * FROM preuves_documents WHERE telephone_whatsapp = ? ORDER BY created_at DESC", (clean_p,))
+    else:
+        cur.execute("SELECT * FROM preuves_documents ORDER BY created_at DESC LIMIT 200")
+    rows = [dict(r) for r in cur.fetchall()]
+    conn.close()
+    for r in rows:
+        if isinstance(r.get("metadata_ocr"), str):
+            try:
+                r["metadata_ocr"] = json.loads(r["metadata_ocr"])
+            except Exception:
+                r["metadata_ocr"] = {}
+    return rows
+
+
+def rechercher_doublons_identite_resilient(
+    current_phone: str,
+    ninea: Optional[str] = None,
+    rccm: Optional[str] = None,
+    cni_numero: Optional[str] = None,
+    sha256_hash: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Vérifie qu'un NINEA, RCCM, N° CNI ou hash SHA-256 n'est pas déjà rattaché à un AUTRE compte WhatsApp.
+    Interroge SQLite (entreprises + preuves_documents) et Supabase (si disponible).
+    """
+    clean_cur = re.sub(r"\D", "", str(current_phone or ""))
+    norm_nin = re.sub(r"[^A-Z0-9]", "", str(ninea or "").upper())
+    if norm_nin in ("", "NONIDENTIFIE", "ENCOURS", "NONE", "NULL"):
+        norm_nin = ""
+    norm_rc = re.sub(r"[^A-Z0-9]", "", str(rccm or "").upper())
+    if norm_rc in ("", "NONRENSEIGNE", "NONIDENTIFIE", "NONE", "NULL"):
+        norm_rc = ""
+    norm_cni = re.sub(r"[^A-Z0-9]", "", str(cni_numero or "").upper())
+    norm_sha = str(sha256_hash or "").strip().lower()
+
+    conflits: List[Dict[str, str]] = []
+
+    def _same_account(other_phone: str) -> bool:
+        o_cl = re.sub(r"\D", "", str(other_phone or ""))
+        if not clean_cur or not o_cl:
+            return False
+        return (clean_cur == o_cl) or (clean_cur[-9:] == o_cl[-9:])
+
+    all_ents = get_all_entreprises_resilient()
+    for e in all_ents:
+        o_tel = str(e.get("telephone_whatsapp") or "")
+        if _same_account(o_tel):
+            continue
+        o_nom = e.get("nom_entreprise") or o_tel[-4:]
+        e_nin = re.sub(r"[^A-Z0-9]", "", str(e.get("ninea") or "").upper())
+        e_rc = re.sub(r"[^A-Z0-9]", "", str(e.get("registre_commerce") or e.get("rccm") or "").upper())
+        e_cni = re.sub(r"[^A-Z0-9]", "", str(e.get("gerant_cni_numero") or "").upper())
+        e_att_sha = str(e.get("attestation_capital_sha256") or "").strip().lower()
+        e_cni_sha = str(e.get("gerant_cni_sha256") or "").strip().lower()
+        e_slf_sha = str(e.get("gerant_selfie_sha256") or "").strip().lower()
+
+        if norm_nin and e_nin and norm_nin == e_nin:
+            conflits.append({"type": "DOUBLON_NINEA", "valeur": ninea or norm_nin, "compte": o_nom, "telephone": o_tel})
+        if norm_rc and e_rc and norm_rc == e_rc:
+            conflits.append({"type": "DOUBLON_RCCM", "valeur": rccm or norm_rc, "compte": o_nom, "telephone": o_tel})
+        if norm_cni and e_cni and norm_cni == e_cni:
+            conflits.append({"type": "DOUBLON_CNI", "valeur": cni_numero or norm_cni, "compte": o_nom, "telephone": o_tel})
+        if norm_sha and norm_sha in (e_att_sha, e_cni_sha, e_slf_sha):
+            conflits.append({"type": "DOUBLON_FICHIER_SHA256", "valeur": norm_sha[:12], "compte": o_nom, "telephone": o_tel})
+
+    if norm_sha:
+        conn = get_sqlite_conn()
+        cur = conn.cursor()
+        cur.execute("SELECT entreprise_id, telephone_whatsapp, type_piece FROM preuves_documents WHERE LOWER(hash_sha256) = ?", (norm_sha,))
+        for r in cur.fetchall():
+            r_tel = str(r["telephone_whatsapp"] or "")
+            if r_tel and not _same_account(r_tel):
+                conflits.append({"type": "DOUBLON_FICHIER_SHA256", "valeur": norm_sha[:12], "compte": r["type_piece"] or "Document", "telephone": r_tel})
+        conn.close()
+
+        sp = get_supabase_client()
+        if sp:
+            def _chk_sp_sha():
+                try:
+                    res = sp.table("preuves_numeriques").select("transaction_id, url_fichier").eq("hash_sha256", norm_sha).limit(5).execute()
+                    return res.data or []
+                except Exception:
+                    return []
+            sp_hits = run_with_timeout(_chk_sp_sha, timeout_seconds=1.5, fallback=[]) or []
+            for h in sp_hits:
+                u = str(h.get("url_fichier") or "")
+                if u and clean_cur and clean_cur not in u and not any(c["type"] == "DOUBLON_FICHIER_SHA256" for c in conflits):
+                    conflits.append({"type": "DOUBLON_FICHIER_SHA256", "valeur": norm_sha[:12], "compte": "Archive Supabase", "telephone": "Autre compte"})
+
+    # Dédupliquer par (type, telephone)
+    seen = set()
+    uniq = []
+    for c in conflits:
+        k = (c["type"], c["telephone"])
+        if k not in seen:
+            seen.add(k)
+            uniq.append(c)
+
+    return {
+        "est_doublon": len(uniq) > 0,
+        "conflits": uniq,
+        "alertes": [f"{c['type']} ({c['valeur']}) déjà associé au dossier {c['compte']}" for c in uniq],
+    }
 
 
 # =========================================================================

@@ -3642,7 +3642,7 @@
             const ticketNineaRccm = document.getElementById('pcTicketNineaRccm');
             if (ticketNineaRccm) {
                 const nineaStr = (pme && pme.ninea) ? String(pme.ninea).trim() : '';
-                const rccmStr = (pme && pme.rccm) ? String(pme.rccm).trim() : '';
+                const rccmStr = (pme && (pme.rccm || pme.registre_commerce)) ? String(pme.rccm || pme.registre_commerce).trim() : '';
                 const nineaVal = (nineaStr && !['005489210', '005489210 2Y3', '009845210', 'Non identifié', 'undefined', 'null'].includes(nineaStr)) ? nineaStr : 'Non identifié';
                 const rccmVal = (rccmStr && !['SN-DKR-2022-B-4819', 'SN-DKR-2024-B-12940', 'SN-DKR-2022-A-8741', 'SN-DKR-2022-B-1102', 'Non identifié', 'undefined', 'null'].includes(rccmStr)) ? rccmStr : 'Non identifié';
                 ticketNineaRccm.innerHTML = `NINEA : ${nineaVal} &bull; RCCM : ${rccmVal}`;

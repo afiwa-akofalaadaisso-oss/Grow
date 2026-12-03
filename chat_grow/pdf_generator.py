@@ -15,10 +15,20 @@ def generer_bilan_pdf(pme: dict, ecritures: list = None, out_path: str = None) -
     """
     Génère la Liasse Fiscale et Bilan Récapitulatif SYSCOHADA SMT au format PDF.
     """
+    ob_pdf = (pme.get("donnees_onboarding") or {}) if isinstance(pme, dict) else {}
+    if isinstance(ob_pdf, str):
+        try:
+            import json as _json_pdf
+            ob_pdf = _json_pdf.loads(ob_pdf)
+        except Exception:
+            ob_pdf = {}
     nom_ent = pme.get("nom_entreprise") or pme.get("nom") or "Entreprise PME"
     tel = pme.get("telephone_whatsapp") or pme.get("telephone") or ""
-    ninea = pme.get("ninea") or "En cours"
-    rccm = pme.get("rccm") or "SN-DKR-2026-B-001"
+    ninea = pme.get("ninea") or ob_pdf.get("ninea") or "En cours"
+    rccm = pme.get("registre_commerce") or pme.get("rccm") or ob_pdf.get("registre_commerce") or "Non renseigné"
+    forme_jur = pme.get("forme_juridique") or ob_pdf.get("forme_juridique") or pme.get("statut_juridique") or ob_pdf.get("statut_juridique") or "PME"
+    cap_statut = str(pme.get("capital_statut") or ob_pdf.get("capital_statut") or "STANDARD").upper()
+    kyc_statut = str(pme.get("gerant_kyc_statut") or ob_pdf.get("gerant_kyc_statut") or "NON_VERIFIE").upper()
     regime = pme.get("regime") or "SYSCOHADA SMT (Système Minimal de Trésorerie)"
     date_jour = datetime.now().strftime("%d/%m/%Y")
 
@@ -125,6 +135,10 @@ def generer_bilan_pdf(pme: dict, ecritures: list = None, out_path: str = None) -
             Paragraph(f"<b>Registre Commerce :</b> {rccm}", body_style)
         ],
         [
+            Paragraph(f"<b>Forme Juridique :</b> {forme_jur}", body_style),
+            Paragraph(f"<b>Capital / KYC :</b> {cap_statut} &bull; {kyc_statut}", body_style)
+        ],
+        [
             Paragraph(f"<b>Référentiel :</b> {regime}", body_style),
             Paragraph(f"<b>Certification :</b> Scellé Numérique SHA-256", body_style)
         ]
@@ -145,7 +159,6 @@ def generer_bilan_pdf(pme: dict, ecritures: list = None, out_path: str = None) -
     # 3. Calculs des totaux
     total_debit = 0
     total_credit = 0
-    ob_pdf = (pme.get("donnees_onboarding") or {}) if isinstance(pme, dict) else {}
     def _num_pme(*keys):
         for k in keys:
             v = (pme.get(k) if isinstance(pme, dict) else None)
@@ -158,6 +171,9 @@ def generer_bilan_pdf(pme: dict, ecritures: list = None, out_path: str = None) -
                     pass
         return 0
     capital_init = _num_pme("capital_initial_fcfa", "capital")
+    statut_j_pdf = str(pme.get("statut_juridique") or ob_pdf.get("statut_juridique") or "").upper()
+    if statut_j_pdf == "SOCIETE" and cap_statut in ("EN_ATTENTE_ATTESTATION", "A_VERIFIER_CABINET", "REJETE"):
+        capital_init = 0
     immo_init = _num_pme("immobilisations_fcfa", "valeur_equipements_fcfa")
     stock_init = _num_pme("valeur_stock_fcfa", "stock_initial_fcfa")
     if ecritures:
