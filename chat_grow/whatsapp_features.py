@@ -237,6 +237,14 @@ def build_innovations_menu_list() -> tuple:
     return build_all_pme_hub_list()
 
 
+def _strip_asterisks(txt: str) -> str:
+    """Supprime tout astérisque (*) des messages WhatsApp sortants."""
+    if not txt:
+        return ""
+    s = re.sub(r"(?m)^\s*\*\s+", "• ", str(txt))
+    return s.replace("*", "")
+
+
 async def send_whatsapp_interactive_list(
     to_phone: str,
     header_text: str,
@@ -248,11 +256,18 @@ async def send_whatsapp_interactive_list(
     """
     Envoi d'un menu déroulant interactif natif Meta WhatsApp (jusqu'à 10 options).
     """
+    header_text = _strip_asterisks(header_text)
+    footer_text = _strip_asterisks(footer_text)
     if body_text:
         body_text = re.sub(r"\b(\d{1,3}(?:,\d{3})+)(?=\s*(?:FCFA|F\s*CFA|CFA|F\b|francs?\b))", lambda m: m.group(1).replace(",", "."), body_text, flags=re.IGNORECASE)
+        body_text = _strip_asterisks(body_text)
     token, phone_id = get_whatsapp_credentials()
     if not token or not phone_id or not to_phone:
         return False
+
+    body_text = _strip_asterisks(body_text)
+    footer_text = _strip_asterisks(footer_text or "Growth • Copilote Financier PME")
+    header_text = _strip_asterisks(header_text or "")
 
     clean_phone = re.sub(r"\D", "", str(to_phone))
     url = f"https://graph.facebook.com/v21.0/{phone_id}/messages"
@@ -335,6 +350,10 @@ async def send_whatsapp_cta_url(
     token, phone_id = get_whatsapp_credentials()
     if not token or not phone_id or not to_phone:
         return False
+
+    body_text = _strip_asterisks(body_text)
+    footer_text = _strip_asterisks(footer_text or "Growth • Copilote Financier PME")
+    header_text = _strip_asterisks(header_text or "")
 
     clean_phone = re.sub(r"\D", "", str(to_phone))
     url = f"https://graph.facebook.com/v21.0/{phone_id}/messages"

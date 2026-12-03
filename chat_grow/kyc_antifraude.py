@@ -466,9 +466,9 @@ def evaluer_verrou_capital_societe(
     est_soc = statut_j == "SOCIETE" or any(re.search(rf"\b{f}\b", forme_j) for f in FORMES_SOCIETES)
     if est_soc and cap_st != "JUSTIFIE":
         msg = (
-            "🔒 *Modification du capital verrouillée par conformité SYSCOHADA*\n\n"
-            "Pour une **Société**, le capital officiel au Bilan (Compte 101) ne peut pas être modifié sur simple déclaration écrite ou orale.\n"
-            "Il reste à **0 FCFA** tant que vous n'avez pas envoyé ici la photo ou le PDF de votre **attestation de dépôt de capital / DNSV** "
+            "🔒 Modification du capital verrouillée par conformité SYSCOHADA\n\n"
+            "Pour une Société, le capital officiel au Bilan (Compte 101) ne peut pas être modifié sur simple déclaration écrite ou orale.\n"
+            "Il reste à 0 FCFA tant que vous n'avez pas envoyé ici la photo ou le PDF de votre attestation de dépôt de capital / DNSV "
             "(banque, notaire ou APIX/BCE)."
         )
         return True, msg

@@ -131,56 +131,56 @@ def classifier_secteur_depuis_ninea(activite_principale: Optional[str], texte_oc
 def generer_guide_refus_sans_ninea_rccm(tentative_contournement: bool = False) -> str:
     """Message ferme et utile lorsqu'une entreprise n'a ni NINEA ni RCCM (non éligible 0%)."""
     intro = (
-        "🚫 *Accès bloqué — Entreprise non éligible pour le moment (0 %)*\n\n"
+        "🚫 Accès bloqué — Entreprise non éligible pour le moment (0 %)\n\n"
         if tentative_contournement
-        else "❌ *Votre entreprise n'est malheureusement pas encore éligible à Growth (0 %)*\n\n"
+        else "❌ Votre entreprise n'est malheureusement pas encore éligible à Growth (0 %)\n\n"
     )
     return (
         f"{intro}"
-        "*Pourquoi ?* Pour utiliser l'application et produire des bilans conformes SYSCOHADA reconnus par les banques et cabinets comptables, "
-        "votre **NINEA** et votre **Registre de Commerce (RCCM)** officiels sont **strictement obligatoires**.\n\n"
-        "📋 *Création Entreprise Individuelle au BCE de l'APIX :*\n"
-        "• *Où aller & Horaires :* au **Bureau de Création d'Entreprise (BCE) de l'APIX**. *Dépôt des demandes de 8h à 11h* (obligatoirement par vous-même ou une personne munie d'une procuration légalisée).\n"
-        "• *Pièces à fournir :*\n"
-        "  - **2 copies de la CNI** (nationaux) ou **2 copies du Passeport** (étrangers) ;\n"
-        "  - **1 extrait de casier judiciaire** (< 3 mois) ou **Déclaration sur l'Honneur** (modèle disponible à l'APIX, à régulariser sous 75 jours ; + casier du pays d'origine < 3 mois pour les étrangers) ;\n"
-        "  - **1 certificat de résidence** (délivré par la Mairie ou la Police) ;\n"
-        "  - **1 copie du certificat de mariage** (Mairie, uniquement si vous êtes marié(e) — non demandé si célibataire) ;\n"
-        "  - **2 timbres fiscaux de 2 000 FCFA** (pour le RC et le NINEA, disponibles sur place à l'APIX).\n"
-        "• *Frais de constitution :*\n"
-        "  - **14 000 FCFA** (personne physique *sans* nom commercial) ;\n"
-        "  - **25 000 FCFA** (personne physique *avec* nom commercial) ;\n"
-        "  *(+ les 2 timbres fiscaux de 2 000 FCFA sur place ; pour une Société SARL/SAS, prévoir frais d'enregistrement, timbres et notaire/statuts selon le capital).*\n"
-        "• *Délai officiel :* immatriculation en **48h** au niveau du BCE de l'APIX.\n\n"
-        "👉 *Revenez ici dès que vous avez votre NINEA et votre RCCM* pour ouvrir votre compte.\n"
-        f"📞 Pour toute autre question ou assistance, contactez notre service client au *{SERVICE_CLIENT_TEL}*."
+        "Pourquoi ? Pour utiliser l'application et produire des bilans conformes SYSCOHADA reconnus par les banques et cabinets comptables, "
+        "votre NINEA et votre Registre de Commerce (RCCM) officiels sont strictement obligatoires.\n\n"
+        "📋 Création Entreprise Individuelle au BCE de l'APIX :\n"
+        "• Où aller & Horaires : au Bureau de Création d'Entreprise (BCE) de l'APIX. Dépôt des demandes de 8h à 11h (obligatoirement par vous-même ou une personne munie d'une procuration légalisée).\n"
+        "• Pièces à fournir :\n"
+        "  - 2 copies de la CNI (nationaux) ou 2 copies du Passeport (étrangers) ;\n"
+        "  - 1 extrait de casier judiciaire (< 3 mois) ou Déclaration sur l'Honneur (modèle disponible à l'APIX, à régulariser sous 75 jours ; + casier du pays d'origine < 3 mois pour les étrangers) ;\n"
+        "  - 1 certificat de résidence (délivré par la Mairie ou la Police) ;\n"
+        "  - 1 copie du certificat de mariage (Mairie, uniquement si vous êtes marié(e) — non demandé si célibataire) ;\n"
+        "  - 2 timbres fiscaux de 2 000 FCFA (pour le RC et le NINEA, disponibles sur place à l'APIX).\n"
+        "• Frais de constitution :\n"
+        "  - 14 000 FCFA (personne physique sans nom commercial) ;\n"
+        "  - 25 000 FCFA (personne physique avec nom commercial) ;\n"
+        "  (+ les 2 timbres fiscaux de 2 000 FCFA sur place ; pour une Société SARL/SAS, prévoir frais d'enregistrement, timbres et notaire/statuts selon le capital).\n"
+        "• Délai officiel : immatriculation en 48h au niveau du BCE de l'APIX.\n\n"
+        "👉 Revenez ici dès que vous avez votre NINEA et votre RCCM pour ouvrir votre compte.\n"
+        f"📞 Pour toute autre question ou assistance, contactez notre service client au {SERVICE_CLIENT_TEL}."
     )
 
 
 def generer_guide_refus_sans_wave_business() -> str:
     """Explication exacte lorsqu'une PME indique ne pas utiliser Wave Business pour ses encaissements."""
     return (
-        "❌ *Votre dossier n'est pas encore éligible à Growth (0 %)*\n\n"
-        "*Pourquoi exactement ?* Une des **3 conditions d'éligibilité** est d'utiliser **Wave Business** pour les encaissements de votre entreprise "
-        "(avec la capture de l'écran *Chiffres → Mois* montrant le chiffre d'affaires du mois dernier).\n\n"
-        "👉 *Dès que votre compte Wave Business est actif*, envoyez la capture ici pour débloquer votre dossier.\n"
-        f"📞 Pour toute question ou accompagnement d'activation, contactez notre service client au *{SERVICE_CLIENT_TEL}*."
+        "❌ Votre dossier n'est pas encore éligible à Growth (0 %)\n\n"
+        "Pourquoi exactement ? Une des 3 conditions d'éligibilité est d'utiliser Wave Business pour les encaissements de votre entreprise "
+        "(avec la capture de l'écran Chiffres → Mois montrant le chiffre d'affaires du mois dernier).\n\n"
+        "👉 Dès que votre compte Wave Business est actif, envoyez la capture ici pour débloquer votre dossier.\n"
+        f"📞 Pour toute question ou accompagnement d'activation, contactez notre service client au {SERVICE_CLIENT_TEL}."
     )
 
 
 def generer_guide_capture_wave_business() -> str:
     """Consigne exacte pour la capture d'écran du CA du MOIS DERNIER sur Wave Business (écran Chiffres -> Mois)."""
     return (
-        "📊 *Étape 2 — Capture du Chiffre d'Affaires du mois dernier (Wave Business) :*\n\n"
-        "Envoyez-moi maintenant la **capture d'écran exacte de votre onglet Chiffres → Mois dans Wave Business** "
-        "(où apparaît en bas **« Par rapport aux mois précédents »** avec votre **chiffre d'affaires du mois dernier** — "
+        "📊 Étape 2 — Capture du Chiffre d'Affaires du mois dernier (Wave Business) :\n\n"
+        "Envoyez-moi maintenant la capture d'écran exacte de votre onglet Chiffres → Mois dans Wave Business "
+        "(où apparaît en bas « Par rapport aux mois précédents » avec votre chiffre d'affaires du mois dernier — "
         "tout autre format d'écran sera refusé).\n\n"
-        "📱 *Comment faire dans Wave Business :*\n"
-        "1. Entrez dans **Wave Business**\n"
-        "2. Cliquez sur **Chiffres**\n"
-        "3. Entrez votre **code**\n"
-        "4. Cliquez sur **Mois** *(veillez à ce que la section « Par rapport aux mois précédents » avec le mois dernier soit bien visible)*\n"
-        "5. Faites une **capture d'écran** et collez-la ici dans la discussion WhatsApp !"
+        "📱 Comment faire dans Wave Business :\n"
+        "1. Entrez dans Wave Business\n"
+        "2. Cliquez sur Chiffres\n"
+        "3. Entrez votre code\n"
+        "4. Cliquez sur Mois (veillez à ce que la section « Par rapport aux mois précédents » avec le mois dernier soit bien visible)\n"
+        "5. Faites une capture d'écran et collez-la ici dans la discussion WhatsApp !"
     )
 
 
@@ -379,9 +379,9 @@ def evaluer_eligibilite_syscohada(
             "utilise_wave_business": False,
             "ca_annuel_estime_fcfa": 0,
             "message": (
-                "🚫 *Dossier bloqué par sécurité anti-fraude (0 %)*\n\n"
-                f"*Pourquoi exactement :* {motif_fraude or 'Incohérence ou réutilisation de pièces détectée.'}\n\n"
-                f"📞 Pour toute vérification ou assistance, contactez notre service client au *{SERVICE_CLIENT_TEL}*."
+                "🚫 Dossier bloqué par sécurité anti-fraude (0 %)\n\n"
+                f"Pourquoi exactement : {motif_fraude or 'Incohérence ou réutilisation de pièces détectée.'}\n\n"
+                f"📞 Pour toute vérification ou assistance, contactez notre service client au {SERVICE_CLIENT_TEL}."
             ),
         }
 
@@ -389,9 +389,9 @@ def evaluer_eligibilite_syscohada(
     if not (has_ninea and has_rccm):
         manquants = []
         if not has_ninea:
-            manquants.append("votre **NINEA**")
+            manquants.append("votre NINEA")
         if not has_rccm:
-            manquants.append("votre **RCCM**")
+            manquants.append("votre RCCM")
         return {
             "eligible": False,
             "score_pct": 0,
@@ -399,10 +399,10 @@ def evaluer_eligibilite_syscohada(
             "utilise_wave_business": bool(ca_capture_validee),
             "ca_annuel_estime_fcfa": 0,
             "message": (
-                "❌ *Dossier incomplet — Non éligible pour le moment (0 %)*\n\n"
-                f"*Pourquoi exactement :* Il manque encore {' et '.join(manquants)}. "
+                "❌ Dossier incomplet — Non éligible pour le moment (0 %)\n\n"
+                f"Pourquoi exactement : Il manque encore {' et '.join(manquants)}. "
                 "L'application exige obligatoirement le NINEA et le RCCM officiels pour certifier votre comptabilité.\n\n"
-                f"👉 Envoyez ici la pièce manquante ou contactez notre service client au *{SERVICE_CLIENT_TEL}*."
+                f"👉 Envoyez ici la pièce manquante ou contactez notre service client au {SERVICE_CLIENT_TEL}."
             ),
         }
 
@@ -415,10 +415,10 @@ def evaluer_eligibilite_syscohada(
             "utilise_wave_business": bool(ca_capture_validee),
             "ca_annuel_estime_fcfa": 0,
             "message": (
-                "❌ *Votre entreprise n'est pas éligible au régime Growth / SYSCOHADA SMT (0 %)*\n\n"
-                f"*Pourquoi exactement :* {(secteur_info or {}).get('motif_exclusion') or 'Secteur exclu du Système Minimal de Trésorerie.'}\n"
+                "❌ Votre entreprise n'est pas éligible au régime Growth / SYSCOHADA SMT (0 %)\n\n"
+                f"Pourquoi exactement : {(secteur_info or {}).get('motif_exclusion') or 'Secteur exclu du Système Minimal de Trésorerie.'}\n"
                 "Ce régime simplifié couvre exclusivement le Commerce, l'Artisanat et les Services de petite taille.\n\n"
-                f"📞 Notre service client (*{SERVICE_CLIENT_TEL}*) peut vous orienter vers un accompagnement comptable adapté au Système Normal."
+                f"📞 Notre service client ({SERVICE_CLIENT_TEL}) peut vous orienter vers un accompagnement comptable adapté au Système Normal."
             ),
         }
 
@@ -445,14 +445,14 @@ def evaluer_eligibilite_syscohada(
             "utilise_wave_business": True,
             "ca_annuel_estime_fcfa": ca_an,
             "message": (
-                "❌ *Votre entreprise n'est pas éligible au régime SYSCOHADA SMT (0 %)*\n\n"
-                f"*Pourquoi exactement :* D'après votre capture Wave Business pour **{mois_reference_label}** (*"
-                f"{_fmt_f(ca_mois_dernier)} FCFA*), votre chiffre d'affaires annuel estimé est de *{_fmt_f(ca_an)} FCFA / an* "
+                "❌ Votre entreprise n'est pas éligible au régime SYSCOHADA SMT (0 %)\n\n"
+                f"Pourquoi exactement : D'après votre capture Wave Business pour {mois_reference_label} ("
+                f"{_fmt_f(ca_mois_dernier)} FCFA), votre chiffre d'affaires annuel estimé est de {_fmt_f(ca_an)} FCFA / an "
                 f"({_fmt_f(ca_mois_dernier)} × 12).\n"
-                f"Ce volume dépasse le plafond légal SYSCOHADA SMT fixé à *{_fmt_f(plafond_an)} FCFA / an* "
-                f"pour votre secteur (**{secteur_lbl}** — activité : _{activite_det}_).\n"
-                "Votre entreprise relève légalement du **Système Normal OHADA** et doit être suivie par un cabinet comptable classique.\n\n"
-                f"📞 Si ce mois était exceptionnel ou pour être mis en relation avec un cabinet, contactez notre service client au *{SERVICE_CLIENT_TEL}*."
+                f"Ce volume dépasse le plafond légal SYSCOHADA SMT fixé à {_fmt_f(plafond_an)} FCFA / an "
+                f"pour votre secteur ({secteur_lbl} — activité : {activite_det}).\n"
+                "Votre entreprise relève légalement du Système Normal OHADA et doit être suivie par un cabinet comptable classique.\n\n"
+                f"📞 Si ce mois était exceptionnel ou pour être mis en relation avec un cabinet, contactez notre service client au {SERVICE_CLIENT_TEL}."
             ),
         }
 
@@ -465,11 +465,11 @@ def evaluer_eligibilite_syscohada(
             "utilise_wave_business": True,
             "ca_annuel_estime_fcfa": ca_an,
             "message": (
-                f"👏 *Bravo {nom_entreprise} ! Votre dossier est éligible à 90 % au régime SYSCOHADA SMT.*\n\n"
-                f"• **Conditions validées :** NINEA + RCCM, activité **{activite_det}** ({secteur_lbl}), encaissements **Wave Business** "
-                f"(*{_fmt_f(ca_mois_dernier)} FCFA* sur {mois_reference_label} → estimé *{_fmt_f(ca_an)} FCFA/an*, sous le plafond {_fmt_f(plafond_an)} FCFA).\n"
-                "• **Pourquoi 90 % et pas encore 100 % :** il manque votre **attestation de dépôt de capital**. "
-                "Vous pouvez utiliser l'application dès maintenant, mais votre capital restera à **0 FCFA** au Bilan jusqu'à réception de cette attestation (rappels automatiques tous les 3 jours)."
+                f"👏 Bravo {nom_entreprise} ! Votre dossier est éligible à 90 % au régime SYSCOHADA SMT.\n\n"
+                f"• Conditions validées : NINEA + RCCM, activité {activite_det} ({secteur_lbl}), encaissements Wave Business "
+                f"({_fmt_f(ca_mois_dernier)} FCFA sur {mois_reference_label} → estimé {_fmt_f(ca_an)} FCFA/an, sous le plafond {_fmt_f(plafond_an)} FCFA).\n"
+                "• Pourquoi 90 % et pas encore 100 % : il manque votre attestation de dépôt de capital. "
+                "Vous pouvez utiliser l'application dès maintenant, mais votre capital restera à 0 FCFA au Bilan jusqu'à réception de cette attestation (rappels automatiques tous les 3 jours)."
             ),
         }
 
@@ -481,10 +481,10 @@ def evaluer_eligibilite_syscohada(
         "utilise_wave_business": True,
         "ca_annuel_estime_fcfa": ca_an,
         "message": (
-            f"🎉 *Félicitations {nom_entreprise} ! Votre dossier est 100 % éligible à l'accompagnement comptable et bancaire "
-            "(régime SYSCOHADA - Système Minimal de Trésorerie).*\n\n"
-            f"Votre NINEA, votre activité de **{activite_det}** ({secteur_lbl}) et vos encaissements **Wave Business** "
-            f"(*{_fmt_f(ca_mois_dernier)} FCFA* sur {mois_reference_label} → *{_fmt_f(ca_an)} FCFA/an*, sous le plafond de *{_fmt_f(plafond_an)} FCFA/an*) sont validés.\n"
+            f"🎉 Félicitations {nom_entreprise} ! Votre dossier est 100 % éligible à l'accompagnement comptable et bancaire "
+            "(régime SYSCOHADA - Système Minimal de Trésorerie).\n\n"
+            f"Votre NINEA, votre activité de {activite_det} ({secteur_lbl}) et vos encaissements Wave Business "
+            f"({_fmt_f(ca_mois_dernier)} FCFA sur {mois_reference_label} → {_fmt_f(ca_an)} FCFA/an, sous le plafond de {_fmt_f(plafond_an)} FCFA/an) sont validés.\n"
             "Passons maintenant à la finalisation de votre identité gérant et à la configuration de votre patrimoine de départ pour préparer votre futur dossier bancaire."
         ),
     }

@@ -495,10 +495,13 @@ def remove_all_emojis(text: str) -> str:
 
 
 def format_grow_message(body_text: str) -> str:
-    """Structure Growth : Pas d'emoji, corps clair, fluide et sobre sans répétition de pied de page."""
+    """Structure Growth : Pas d'emoji, pas d'astérisque (*), corps clair, fluide et sobre sans répétition de pied de page."""
     clean_body = remove_all_emojis(body_text)
     # Suppression absolue de tout séparateur tirets ou barres
     clean_body = re.sub(r'[-=─━_]{2,}', '', clean_body)
+    # Conversion des puces '* ' en '• ' et suppression totale des astérisques (*)
+    clean_body = re.sub(r'(?m)^\s*\*\s+', '• ', clean_body)
+    clean_body = clean_body.replace('*', '')
     return clean_body.strip()
 
 
@@ -6374,6 +6377,7 @@ async def deliver_whatsapp_response(to_phone: str, reply_text: str, with_feedbac
         return
 
     reply_text = assainir_mention_bilan(reply_text)
+    reply_text = re.sub(r'(?m)^\s*\*\s+', '• ', reply_text).replace('*', '')
 
     clean_p = str(to_phone).replace("+", "").replace(" ", "").strip()
     save_chat_message(clean_p, "growth", reply_text)
@@ -11734,10 +11738,10 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
         else:
             update_onboarding_state(sender_phone, "etape", "PHASE_1_STATUT_JURIDIQUE")
             welcome_text = (
-                f"Bonjour *{prenom_contact}* ! 🌟\n\n"
-                "Je suis *Growth*, votre copilote financier et comptable SYSCOHADA.\n\n"
+                f"Bonjour {prenom_contact} ! 🌟\n\n"
+                "Je suis Growth, votre copilote financier et comptable SYSCOHADA.\n\n"
                 "Pour vérifier votre éligibilité et ouvrir votre dossier dès maintenant :\n"
-                "👉 *Quel est votre type d'entreprise ?*"
+                "👉 Quel est votre type d'entreprise ?"
             )
             buttons_statut = [
                 {"id": "statut_ei", "title": "Entreprise Indiv."},
