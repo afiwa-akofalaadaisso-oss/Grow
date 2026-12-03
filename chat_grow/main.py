@@ -11735,7 +11735,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             update_onboarding_state(sender_phone, "etape", "PHASE_1_STATUT_JURIDIQUE")
             welcome_text = (
                 f"Bonjour *{prenom_contact}* ! 🌟\n\n"
-                "Je suis *Growth*, votre copilote financier et comptable SYSCOHADA (notes vocales ou écrites, en Français ou en Wolof).\n\n"
+                "Je suis *Growth*, votre copilote financier et comptable SYSCOHADA.\n\n"
                 "Pour vérifier votre éligibilité et ouvrir votre dossier dès maintenant :\n"
                 "👉 *Quel est votre type d'entreprise ?*"
             )
