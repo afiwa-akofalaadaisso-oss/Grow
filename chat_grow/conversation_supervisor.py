@@ -33,15 +33,35 @@ def get_description_etape(etape: str, onboarding: dict) -> str:
     """Fournit une description contextuelle précise de l'étape active pour le LLM."""
     nom_ent = onboarding.get("nom_entreprise") or onboarding.get("nom_entreprise_detecte") or "votre entreprise"
 
+    if etape == "PHASE_0_NON_ELIGIBLE":
+        return (
+            "ÉTAPE : DOSSIER NON ÉLIGIBLE (ABSENCE NINEA/RCCM OU HORS CRITÈRES SYSCOHADA SMT).\n"
+            "Action attendue : Envoyer obligatoirement un document officiel NINEA / RCCM ou contacter le service client au 78 195 40 86. Aucune autre action comptable n'est autorisée."
+        )
     if etape in ["PHASE_1_ACCUEIL", "DEMANDE_MODE"]:
         return (
             "ÉTAPE : ACCUEIL ET STATUT JURIDIQUE.\n"
-            "Action attendue : Saluer ou choisir si l'entreprise est une Entreprise Individuelle ou une Société (SARL/SAS...)."
+            "Action attendue : Saluer ou choisir si l'entreprise est une Entreprise Individuelle, une Société (SARL/SAS...) ou si elle n'a pas encore de NINEA/RCCM."
         )
     if etape == "PHASE_1_STATUT_JURIDIQUE":
         return (
-            f"ÉTAPE : CHOIX DU STATUT JURIDIQUE (Entreprise Individuelle vs Société).\n"
-            "Action attendue : Choisir 'Entreprise Individuelle' ou 'Société (SARL/SAS...)'."
+            "ÉTAPE : CHOIX DU STATUT JURIDIQUE.\n"
+            "Action attendue : Choisir 'Entreprise Individuelle', 'Société (SARL/SAS...)' ou 'Pas de NINEA/RCCM'."
+        )
+    if etape == "PHASE_2_CAPTURE_CA_WAVE_BUSINESS":
+        return (
+            f"ÉTAPE : CAPTURE DU CHIFFRE D'AFFAIRES WAVE BUSINESS (Entreprise : {nom_ent}).\n"
+            "Action attendue : Envoyer la capture d'écran de Wave Business -> Chiffres -> code -> Mois (obligatoire pour vérifier le plafond SYSCOHADA SMT)."
+        )
+    if etape == "PHASE_2_KYC_CNI_GERANT":
+        return (
+            f"ÉTAPE : VÉRIFICATION IDENTITÉ GÉRANT (Entreprise : {nom_ent}).\n"
+            "Action attendue : Envoyer la photo de sa CNI ou de son Passeport."
+        )
+    if etape == "PHASE_2_KYC_SELFIE_GERANT":
+        return (
+            f"ÉTAPE : SELFIE EN DIRECT WHATSAPP (Entreprise : {nom_ent}).\n"
+            "Action attendue : Prendre un selfie en direct avec la caméra WhatsApp."
         )
     if etape == "PHASE_2_DOCUMENTS_ETAT":
         st_j = (onboarding.get("statut_juridique") or "EI").upper()
@@ -126,10 +146,21 @@ def prompt_rappel_etape(etape: str, onboarding: dict) -> str:
     """Retourne la question de l'étape active formulée avec courtoisie pour relancer après une explication."""
     nom_ent = onboarding.get("nom_entreprise") or onboarding.get("nom_entreprise_detecte") or "votre entreprise"
 
+    if etape == "PHASE_0_NON_ELIGIBLE":
+        return onboarding.get("eligibilite_message_refus") or (
+            "Votre dossier n'est pas encore éligible (NINEA et RCCM obligatoires). "
+            "Envoyez vos documents officiels ici ou contactez notre service client au 78 195 40 86."
+        )
     if etape in ["PHASE_1_ACCUEIL", "DEMANDE_MODE"]:
-        return "Choisissez votre statut pour démarrer : Entreprise Individuelle ou Société (SARL/SAS) !"
+        return "Choisissez votre situation pour démarrer : Entreprise Individuelle, Société (SARL/SAS) ou Pas de NINEA/RCCM !"
     if etape == "PHASE_1_STATUT_JURIDIQUE":
-        return "Votre activité est-elle une Entreprise Individuelle ou une Société (SARL, SAS...) ?"
+        return "Votre activité est-elle une Entreprise Individuelle, une Société (SARL, SAS...) ou n'avez-vous pas encore de NINEA/RCCM ?"
+    if etape == "PHASE_2_CAPTURE_CA_WAVE_BUSINESS":
+        return "Envoyez la capture d'écran de votre chiffre d'affaires du mois dans Wave Business (Chiffres → code → Mois)."
+    if etape == "PHASE_2_KYC_CNI_GERANT":
+        return "Envoyez une photo nette de votre CNI ou Passeport pour sécuriser votre dossier."
+    if etape == "PHASE_2_KYC_SELFIE_GERANT":
+        return "Prenez un selfie en direct avec l'appareil photo WhatsApp pour confirmer votre identité."
     if etape == "PHASE_2_DOCUMENTS_ETAT":
         st_j = (onboarding.get("statut_juridique") or "EI").upper()
         if st_j == "SOCIETE":
@@ -184,15 +215,10 @@ def sauter_vers_etape_suivante(etape_actuelle: str, onboarding: dict) -> tuple[s
             "C'est parti, commençons la configuration de votre entreprise !\n\n"
             + prompt_rappel_etape("PHASE_1_STATUT_JURIDIQUE", onboarding)
         )
-    if etape_actuelle == "PHASE_1_STATUT_JURIDIQUE":
-        return "PHASE_2_DOCUMENTS_ETAT", (
-            "Très bien, notons votre statut !\n\n"
-            + prompt_rappel_etape("PHASE_2_DOCUMENTS_ETAT", onboarding)
-        )
-    if etape_actuelle in ["PHASE_2_DOCUMENTS_ETAT", "PHASE_2_NOM_TITULAIRE_OFFICIEL"]:
-        return "PHASE_3_QUESTION_CABINET", (
-            "Très bien, on garde ces justificatifs de côté pour le moment.\n\n"
-            + prompt_rappel_etape("PHASE_3_QUESTION_CABINET", onboarding)
+    if etape_actuelle in ["PHASE_0_NON_ELIGIBLE", "PHASE_1_STATUT_JURIDIQUE", "PHASE_2_DOCUMENTS_ETAT", "PHASE_2_NOM_TITULAIRE_OFFICIEL", "PHASE_2_CAPTURE_CA_WAVE_BUSINESS"]:
+        return etape_actuelle, (
+            "Cette vérification est obligatoire pour vérifier l'éligibilité officielle de votre entreprise avant d'utiliser Growth.\n\n"
+            + prompt_rappel_etape(etape_actuelle, onboarding)
         )
     if etape_actuelle == "PHASE_1_NOM_ENTREPRISE":
         return "PHASE_1_CAPITAL", (

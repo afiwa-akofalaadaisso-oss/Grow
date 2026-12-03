@@ -115,6 +115,14 @@ from kyc_antifraude import (
     evaluer_verrou_capital_societe,
     auditer_regularite_dossier_avec_kyc,
 )
+from eligibilite_syscohada import (
+    SERVICE_CLIENT_TEL,
+    classifier_secteur_depuis_ninea,
+    generer_guide_refus_sans_ninea_rccm,
+    generer_guide_capture_wave_business,
+    analyser_capture_ca_wave_business_gemini,
+    evaluer_eligibilite_syscohada,
+)
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
@@ -6827,6 +6835,8 @@ def _construire_memoire_dossier_llm(sender_phone: str, entreprise_id: str = None
         f"• Entreprise / Titulaire : {ob.get('nom_entreprise') or 'Non encore identifiée'}",
         f"• Statut juridique : {ob.get('statut_juridique') or 'Non précisé'} ({ob.get('forme_juridique') or '—'})",
         f"• NINEA : {ob.get('ninea') or 'Non renseigné'} | RCCM : {ob.get('registre_commerce') or 'Non renseigné'}",
+        f"• Secteur / Activité : {ob.get('secteur_activite') or 'Non déduit'} | Éligibilité SMT : {ob.get('eligibilite_statut') or 'EN_COURS'} ({ob.get('eligibilite_score') or 0}%)",
+        f"• CA mensuel Wave Business : {_fmt_fcfa(ob.get('ca_mensuel_wave_fcfa') or 0)} FCFA",
         f"• Capital officiel au Bilan : {_fmt_fcfa(ob.get('capital') or 0)} FCFA (Statut : {ob.get('capital_statut') or 'STANDARD'})",
         f"• KYC Gérant (CNI + Selfie) : {ob.get('gerant_kyc_statut') or 'NON_VERIFIE'} (Titulaire CNI : {ob.get('gerant_nom_cni') or '—'})",
         f"• Conformité Anti-Fraude : {ob.get('fraude_statut') or 'PROPRE'}",
@@ -7353,7 +7363,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
 
     # VERROU STRICT MACRODROID : Tant que les 4 captures MacroDroid ne sont pas toutes validées,
     # le client ne peut RIEN faire d'autre (ni bouton, ni menu, ni bilan, ni opération, ni vocal, ni document) — il doit finir cette étape.
-    if st_flow.get("etape") in ["PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID", "PHASE_5_APP_ANDROID"] and st_flow.get("statut") != "COMPLET":
+    if st_flow.get("etape") in ["PHASE_0_NON_ELIGIBLE", "PHASE_2_CAPTURE_CA_WAVE_BUSINESS", "PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID", "PHASE_5_APP_ANDROID"] and st_flow.get("statut") != "COMPLET" and user_txt_lower not in ["recommencer", "reset", "redemarrer", "redémarrer", "nouveau"]:
         return await process_onboarding_step(sender_phone, user_text, media_tuple, st_flow, contact_name)
 
     # 0.03a RÉPONSE DU COMMERÇANT SUR DOUBLON POTENTIEL ("C'est la même" vs "C'est une autre")
@@ -9294,6 +9304,12 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         update_onboarding_state(sender_phone, "premier_contact_effectue", False)
         update_onboarding_state(sender_phone, "macrodroid_ecrans_valides", [])
         update_onboarding_state(sender_phone, "macrodroid_valide", False)
+        update_onboarding_state(sender_phone, "eligibilite_statut", None)
+        update_onboarding_state(sender_phone, "eligibilite_score", 0)
+        update_onboarding_state(sender_phone, "eligibilite_motif", None)
+        update_onboarding_state(sender_phone, "eligibilite_message_refus", None)
+        update_onboarding_state(sender_phone, "docs_etat_recus", {})
+        update_onboarding_state(sender_phone, "ca_mensuel_wave_fcfa", None)
         onboarding = get_onboarding_state(sender_phone)
         etape = "PHASE_1_ACCUEIL"
 
@@ -11372,7 +11388,7 @@ def _demander_kyc_cni_whatsapp(clean_phone: str, intro_msg: str):
     ))
 
 
-def _finaliser_docs_etat_et_passer_kyc(
+def _finaliser_docs_etat_et_passer_wave_business(
     sender_phone: str,
     clean_phone: str,
     nom_off: str,
@@ -11382,8 +11398,8 @@ def _finaliser_docs_etat_et_passer_kyc(
     sp=None,
 ) -> str:
     """
-    Finalise l'identité fiscale & capital (NINEA/RCCM/Attestation) en appliquant les verrous anti-fraude,
-    archive chaque pièce officielle dans `preuves_numeriques`, puis lance l'étape KYC CNI Gérant.
+    Finalise l'étape 1 administrative (NINEA/RCCM/Attestation + déduction auto secteur depuis NINEA + anti-fraude),
+    archive chaque pièce dans `preuves_numeriques`, bloque si secteur exclu, sinon passe à la capture Wave Business.
     """
     ninea_f = docs_acc.get("ninea")
     rccm_f = docs_acc.get("rccm")
@@ -11392,9 +11408,35 @@ def _finaliser_docs_etat_et_passer_kyc(
     att_statut = str(docs_acc.get("attestation_statut_piece") or ("VALIDE" if docs_acc.get("has_attestation") else "")).upper()
     est_suspect = bool(alertes_ex) or (att_statut == "A_VERIFIER_CABINET")
 
+    secteur_info = docs_acc.get("secteur_info") or classifier_secteur_depuis_ninea(
+        docs_acc.get("activite_principale"),
+        docs_acc.get("texte_ocr_cumule") or "",
+    )
+    if not secteur_info.get("eligible_secteur"):
+        refus = evaluer_eligibilite_syscohada(
+            statut_juridique=statut_j,
+            has_ninea=bool(ninea_f),
+            has_rccm=bool(rccm_f),
+            has_attestation_capital=bool(docs_acc.get("has_attestation")),
+            secteur_info=secteur_info,
+            ca_mensuel_wave_fcfa=0,
+            ca_capture_validee=True,
+            nom_entreprise=nom_off,
+        )
+        update_onboarding_state(sender_phone, "eligibilite_statut", "NON_ELIGIBLE")
+        update_onboarding_state(sender_phone, "eligibilite_score", 0)
+        update_onboarding_state(sender_phone, "eligibilite_motif", refus["code"])
+        update_onboarding_state(sender_phone, "eligibilite_message_refus", refus["message"])
+        update_onboarding_state(sender_phone, "etape", "PHASE_0_NON_ELIGIBLE")
+        return refus["message"]
+
     update_onboarding_state(sender_phone, "nom_entreprise", nom_off)
     update_onboarding_state(sender_phone, "nom_source_etat", src_nom)
     update_onboarding_state(sender_phone, "statut_juridique", statut_j)
+    update_onboarding_state(sender_phone, "secteur_activite", secteur_info.get("activite_detectee") or secteur_info.get("secteur_label"))
+    update_onboarding_state(sender_phone, "secteur_smt", secteur_info.get("secteur_smt"))
+    update_onboarding_state(sender_phone, "module_stock_actif", bool(secteur_info.get("module_stock")))
+    update_onboarding_state(sender_phone, "secteur_info", secteur_info)
     update_onboarding_state(sender_phone, "fraude_alertes", alertes_ex)
     fraude_statut_f = "ALERTE_DOUBLON" if any("DOUBLON" in a for a in alertes_ex) else ("A_VERIFIER_CABINET" if est_suspect else "PROPRE")
     update_onboarding_state(sender_phone, "fraude_statut", fraude_statut_f)
@@ -11402,8 +11444,9 @@ def _finaliser_docs_etat_et_passer_kyc(
     ent_payload_st = {
         "telephone_whatsapp": clean_phone,
         "nom_entreprise": nom_off,
-        "ninea": ninea_f or "Non identifié",
+        "ninea": ninea_f,
         "registre_commerce": rccm_f,
+        "secteur_activite": secteur_info.get("activite_detectee") or secteur_info.get("secteur_label"),
         "statut_juridique": statut_j,
         "forme_juridique": docs_acc.get("forme_juridique") or ("Société" if statut_j == "SOCIETE" else "Entreprise Individuelle"),
         "fraude_statut": fraude_statut_f,
@@ -11437,18 +11480,13 @@ def _finaliser_docs_etat_et_passer_kyc(
                     statut_verification=f_doc.get("statut_verification") or ("A_VERIFIER_CABINET" if est_suspect else "VALIDE"),
                     metadata_ocr={"ninea": ninea_f, "rccm": rccm_f, "alertes": alertes_ex},
                 )
-        update_onboarding_state(sender_phone, "etape", "PHASE_2_KYC_CNI_GERANT")
-        if cap_stat_soc == "A_VERIFIER_CABINET":
-            intro = (
-                f"✅ Dossier enregistré pour *{nom_off}* !\n\n"
-                "⚠️ *Contrôle cabinet en cours :* votre attestation présente un point à vérifier (capital conservé provisoirement à *0 FCFA* jusqu'au visa de votre cabinet)."
-            )
-        else:
-            guidage = _generer_guidage_attestation_depot(nom_off, ninea=ninea_f, rccm=rccm_f)
-            bascule_note = "🔄 *Statut ajusté automatiquement en Société* d'après votre document officiel (RCCM/forme sociale).\n\n" if docs_acc.get("societe_deguisee") else ""
-            intro = f"✅ Dossier ouvert pour *{nom_off}* !\n\n{bascule_note}{guidage}"
-        _demander_kyc_cni_whatsapp(clean_phone, intro)
-        return ""
+        update_onboarding_state(sender_phone, "etape", "PHASE_2_CAPTURE_CA_WAVE_BUSINESS")
+        bascule_note = "🔄 *Statut ajusté en Société* d'après votre RCCM/acte officiel.\n\n" if docs_acc.get("societe_deguisee") else ""
+        return (
+            f"✅ Pièces officielles validées pour *{nom_off}* "
+            f"(Secteur détecté : **{secteur_info.get('activite_detectee')}** — {secteur_info.get('secteur_label')}).\n\n"
+            f"{bascule_note}{generer_guide_capture_wave_business()}"
+        )
 
     cap_valide = cap_det if (docs_acc.get("has_attestation") or (statut_j == "EI" and cap_det > 0)) else 0
     cap_stat_ok = "A_VERIFIER_CABINET" if est_suspect else ("JUSTIFIE" if (cap_valide > 0 or statut_j == "EI") else "NON_JUSTIFIE")
@@ -11492,9 +11530,12 @@ def _finaliser_docs_etat_et_passer_kyc(
             sha256_hash=docs_acc.get("attestation_hash") or "",
             type_preuve="DOCUMENT_PDF" if docs_acc.get("attestation_is_pdf") else "PHOTO_PATRIMOINE",
         )
-    update_onboarding_state(sender_phone, "etape", "PHASE_2_KYC_CNI_GERANT")
-    _demander_kyc_cni_whatsapp(clean_phone, f"✅ Dossier officiel créé pour *{nom_off}* !")
-    return ""
+    update_onboarding_state(sender_phone, "etape", "PHASE_2_CAPTURE_CA_WAVE_BUSINESS")
+    return (
+        f"✅ Pièces officielles validées pour *{nom_off}* "
+        f"(Secteur détecté : **{secteur_info.get('activite_detectee')}** — {secteur_info.get('secteur_label')}).\n\n"
+        f"{generer_guide_capture_wave_business()}"
+    )
 
 
 async def _finaliser_kyc_et_passer_cabinet(sender_phone: str, clean_phone: str, message_intro: str):
@@ -11650,36 +11691,49 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
         update_onboarding_state(sender_phone, "etape", "PHASE_3_ATTENTE_CONTINUER_ETAPE_4")
 
     # =========================================================================
-    # ÉTAPE 1 : ACCUEIL CHALEUREUX -> STATUT JURIDIQUE (EI vs SOCIÉTÉ)
+    # ÉTAPE 0 : VERROU ANTI-CONTOURNEMENT DOSSIER NON ÉLIGIBLE
+    # =========================================================================
+    if etape == "PHASE_0_NON_ELIGIBLE":
+        u_ne = (user_text or "").strip().lower()
+        if u_ne in ["j_ai_mes_papiers", "j'ai obtenu ninea/rccm", "j ai mes papiers", "j'ai mes papiers", "j'ai mon ninea", "j ai mon ninea"]:
+            update_onboarding_state(sender_phone, "etape", "PHASE_1_STATUT_JURIDIQUE")
+            asyncio.create_task(send_whatsapp_interactive_buttons(
+                clean_phone,
+                "Parfait ! Indiquez votre statut juridique puis envoyez immédiatement la photo/PDF de votre **NINEA** et de votre **RCCM** :",
+                [
+                    {"id": "statut_ei", "title": "Entreprise Indiv."},
+                    {"id": "statut_soc", "title": "Société (SARL/SAS)"},
+                ],
+            ))
+            return ""
+        if media_tuple:
+            # L'utilisateur envoie directement une photo/PDF officiel après refus -> contrôle strict dans PHASE_2_DOCUMENTS_ETAT
+            etape = "PHASE_2_DOCUMENTS_ETAT"
+            update_onboarding_state(sender_phone, "etape", "PHASE_2_DOCUMENTS_ETAT")
+        else:
+            motif_ne = onboarding.get("eligibilite_motif") or "ABSENCE_NINEA_RCCM"
+            if motif_ne in ("NON_ELIGIBLE_SECTEUR_EXCLU", "NON_ELIGIBLE_PLAFOND_SMT") and onboarding.get("eligibilite_message_refus"):
+                return onboarding["eligibilite_message_refus"]
+            asyncio.create_task(send_whatsapp_interactive_buttons(
+                clean_phone,
+                generer_guide_refus_sans_ninea_rccm(tentative_contournement=True),
+                [{"id": "j_ai_mes_papiers", "title": "J'ai obtenu NINEA/RCCM"}],
+            ))
+            return ""
+
+    # =========================================================================
+    # ÉTAPE 1 : ACCUEIL CHALEUREUX -> STATUT JURIDIQUE (EI vs SOCIÉTÉ vs SANS PAPIERS)
     # =========================================================================
     if etape in ["PHASE_1_ACCUEIL", "DEMANDE_MODE"]:
         u_txt = (user_text or "").strip().lower()
         prenom_contact = contact_name or "cher partenaire"
+        est_non_imm = u_txt in ["statut_non_immat", "pas de ninea/rccm", "pas encore", "aucun", "pas d'entreprise", "pas de ninea"]
         est_ei_dir = u_txt in ["statut_ei", "entreprise indiv.", "entreprise individuelle", "individuelle", "ei", "nom propre"]
         est_soc_dir = u_txt in ["statut_soc", "société (sarl/sas)", "societe (sarl/sas)", "société", "societe", "sarl", "sas", "suarl", "sa", "gie"]
-        if est_ei_dir or est_soc_dir:
+        if est_non_imm or est_ei_dir or est_soc_dir:
             etape = "PHASE_1_STATUT_JURIDIQUE"
             update_onboarding_state(sender_phone, "etape", "PHASE_1_STATUT_JURIDIQUE")
         else:
-            mots_declencheurs_pret = [
-                "pret", "prêt", "commencer", "oui", "ok", "vu", "d'accord", "daccord",
-                "allons-y", "parti", "1", "c'est parti", "cest parti", "pret_commencer",
-                "go", "en avant", "demarrer", "démarrer", "vocal", "ecrit", "écrit"
-            ]
-            if any(k in u_txt for k in mots_declencheurs_pret) and not is_greeting(user_text):
-                update_onboarding_state(sender_phone, "etape", "PHASE_1_STATUT_JURIDIQUE")
-                buttons_statut = [
-                    {"id": "statut_ei", "title": "Entreprise Indiv."},
-                    {"id": "statut_soc", "title": "Société (SARL/SAS)"},
-                ]
-                msg_statut = (
-                    f"C'est parti *{prenom_contact}* ! 🚀\n\n"
-                    "Pour ouvrir votre dossier dans les règles, dites-moi d'abord :\n"
-                    "👉 *Votre activité est-elle une Entreprise Individuelle ou une Société (SARL, SAS, SUARL...) ?*"
-                )
-                asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_statut, buttons_statut))
-                return ""
-
             tuto_video_url = f"{base_url}/static/videos/growth_demo_officielle.mp4"
             if not onboarding.get("accueil_video_envoyee"):
                 update_onboarding_state(sender_phone, "accueil_video_envoyee", True)
@@ -11688,22 +11742,41 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             update_onboarding_state(sender_phone, "etape", "PHASE_1_STATUT_JURIDIQUE")
             welcome_text = (
                 f"Bonjour *{prenom_contact}* ! Bienvenue sur *Growth* 🌟\n\n"
-                "Je suis votre copilote financier et comptable SYSCOHADA (notes vocales ou écrites, en Français ou en Wolof).\n\n"
-                "Pour bien démarrer ensemble :\n"
-                "👉 *Votre activité est-elle une Entreprise Individuelle ou une Société (SARL, SAS...) ?*"
+                "Je suis *Léa*, votre copilote financier et comptable SYSCOHADA (notes vocales ou écrites, en Français ou en Wolof).\n\n"
+                "Pour vérifier votre éligibilité et ouvrir votre dossier dès maintenant :\n"
+                "👉 *Quel est votre type d'entreprise ?*"
             )
             buttons_statut = [
                 {"id": "statut_ei", "title": "Entreprise Indiv."},
                 {"id": "statut_soc", "title": "Société (SARL/SAS)"},
+                {"id": "statut_non_immat", "title": "Pas de NINEA/RCCM"},
             ]
             asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, welcome_text, buttons_statut))
             return ""
 
     # =========================================================================
-    # ÉTAPE 1.BIS-NEW : CHOIX STATUT JURIDIQUE (EI vs SOCIÉTÉ) -> COLLECTE DOCUMENTS
+    # ÉTAPE 1.BIS-NEW : CHOIX STATUT JURIDIQUE -> REFUS SI PAS DE PAPIERS, SINON COLLECTE OBLIGATOIRE
     # =========================================================================
     if etape == "PHASE_1_STATUT_JURIDIQUE":
         u_st = (user_text or "").strip().lower()
+        est_non_imm = (
+            u_st in ["statut_non_immat", "pas de ninea/rccm", "pas encore", "aucun"]
+            or any(k in u_st for k in ["pas de ninea", "pas de rccm", "pas d'entreprise", "pas immatricul", "j'en ai pas", "j en ai pas", "amuma"])
+        )
+        if est_non_imm:
+            msg_ref = generer_guide_refus_sans_ninea_rccm(tentative_contournement=False)
+            update_onboarding_state(sender_phone, "eligibilite_statut", "NON_ELIGIBLE")
+            update_onboarding_state(sender_phone, "eligibilite_score", 0)
+            update_onboarding_state(sender_phone, "eligibilite_motif", "ABSENCE_NINEA_RCCM")
+            update_onboarding_state(sender_phone, "eligibilite_message_refus", msg_ref)
+            update_onboarding_state(sender_phone, "etape", "PHASE_0_NON_ELIGIBLE")
+            asyncio.create_task(send_whatsapp_interactive_buttons(
+                clean_phone,
+                msg_ref,
+                [{"id": "j_ai_mes_papiers", "title": "J'ai obtenu NINEA/RCCM"}],
+            ))
+            return ""
+
         est_soc = (
             u_st in ["statut_soc", "société (sarl/sas)", "societe (sarl/sas)"]
             or any(k in u_st for k in ["société", "societe", "sarl", "sas", "sasu", "suarl", "surl", " sa ", "gie", "snc"])
@@ -11716,17 +11789,17 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             update_onboarding_state(sender_phone, "statut_juridique", "SOCIETE")
             update_onboarding_state(sender_phone, "etape", "PHASE_2_DOCUMENTS_ETAT")
             msg_soc = (
-                "Parfait ! Pour créer votre dossier de société, envoyez-moi simplement ici les photos ou PDF de :\n"
+                "Parfait ! Pour votre **Société**, envoyez-moi ici les photos ou PDF obligatoires de :\n"
                 "• Votre **NINEA**\n"
                 "• Votre **Registre de Commerce (RCCM)**\n"
-                "• Et votre **attestation de dépôt de capital**."
+                "• Et votre **attestation de dépôt de capital** *(si vous ne l'avez pas encore, vous pourrez continuer à 90 % en attente)*."
             )
             asyncio.create_task(send_whatsapp_interactive_buttons(
                 clean_phone,
                 msg_soc,
                 [
                     {"id": "docs_sans_attestation", "title": "Pas l'attestation"},
-                    {"id": "docs_pas_encore", "title": "Pas encore"},
+                    {"id": "docs_pas_encore", "title": "Pas de NINEA/RCCM"},
                 ],
             ))
             return ""
@@ -11734,60 +11807,53 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             update_onboarding_state(sender_phone, "statut_juridique", "EI")
             update_onboarding_state(sender_phone, "etape", "PHASE_2_DOCUMENTS_ETAT")
             msg_ei = (
-                "Parfait ! Pour créer votre dossier d'Entreprise Individuelle, envoyez-moi simplement ici "
+                "Parfait ! Pour votre **Entreprise Individuelle**, envoyez-moi obligatoirement ici "
                 "la photo ou le PDF de votre **NINEA** et de votre **Registre de Commerce (RCCM)**."
             )
             asyncio.create_task(send_whatsapp_interactive_buttons(
                 clean_phone,
                 msg_ei,
-                [{"id": "docs_pas_encore", "title": "Pas encore"}],
+                [{"id": "docs_pas_encore", "title": "Pas de NINEA/RCCM"}],
             ))
             return ""
 
         asyncio.create_task(send_whatsapp_interactive_buttons(
             clean_phone,
-            "Choisissez simplement votre statut juridique pour continuer :",
+            "Choisissez votre type d'entreprise pour continuer :",
             [
                 {"id": "statut_ei", "title": "Entreprise Indiv."},
                 {"id": "statut_soc", "title": "Société (SARL/SAS)"},
+                {"id": "statut_non_immat", "title": "Pas de NINEA/RCCM"},
             ],
         ))
         return ""
 
     # =========================================================================
-    # ÉTAPE 2-NEW : RÉCEPTION NINEA + RCCM (+ ATTESTATION POUR SOCIÉTÉ) & EXTRACTION SILENCIEUSE DES 5 INFOS
+    # ÉTAPE 1 ÉLIGIBILITÉ : COLLECTE OBLIGATOIRE NINEA + RCCM (+ ATTESTATION SOCIÉTÉ) & EXTRACTION SILENCIEUSE
     # =========================================================================
     if etape == "PHASE_2_DOCUMENTS_ETAT":
         u_doc = (user_text or "").strip().lower()
         statut_j = str(onboarding.get("statut_juridique") or "EI").upper()
         docs_acc = dict(onboarding.get("docs_etat_recus") or {})
-        buttons_cabinet = [
-            {"id": "cab_oui", "title": "J'ai un cabinet"},
-            {"id": "cab_non", "title": "Gestion autonome"},
-        ]
 
-        # A. Aucun papier pour le moment ("Pas encore")
-        if any(k in u_doc for k in ["docs_pas_encore", "pas encore", "aucun", "ninea_non", "j en ai pas", "j'en ai pas"]):
+        # A. Absence NINEA/RCCM -> Refus strict (non éligible 0% + guide APIX + service client 78 195 40 86)
+        if any(k in u_doc for k in ["docs_pas_encore", "pas de ninea/rccm", "pas encore", "aucun", "ninea_non", "j en ai pas", "j'en ai pas"]):
+            msg_ref = generer_guide_refus_sans_ninea_rccm(tentative_contournement=False)
             update_onboarding_state(sender_phone, "ninea", None)
             update_onboarding_state(sender_phone, "ninea_valide_par_preuve", False)
-            update_onboarding_state(sender_phone, "capital", 0)
-            update_onboarding_state(sender_phone, "capital_renseigne", True)
-            update_onboarding_state(sender_phone, "capital_statut", "NON_JUSTIFIE")
-            update_onboarding_state(sender_phone, "ninea_rappel_hebdo", True)
-            nom_prov = onboarding.get("nom_entreprise")
-            if not nom_prov:
-                update_onboarding_state(sender_phone, "etape", "PHASE_2_NOM_TITULAIRE_OFFICIEL")
-                update_onboarding_state(sender_phone, "docs_etat_recus", docs_acc)
-                return (
-                    "C'est bien noté, pas d'inquiétude : on démarre tout de suite !\n\n"
-                    "Comme il n'y a pas encore de document officiel enregistré auprès de l'État, "
-                    "👉 *quel est votre nom complet officiel* (tel qu'il figure sur votre pièce d'identité) ?"
-                )
-            update_onboarding_state(sender_phone, "etape", "PHASE_2_KYC_CNI_GERANT")
-            _demander_kyc_cni_whatsapp(clean_phone, "C'est bien noté, on continue votre ouverture de dossier !")
+            update_onboarding_state(sender_phone, "eligibilite_statut", "NON_ELIGIBLE")
+            update_onboarding_state(sender_phone, "eligibilite_score", 0)
+            update_onboarding_state(sender_phone, "eligibilite_motif", "ABSENCE_NINEA_RCCM")
+            update_onboarding_state(sender_phone, "eligibilite_message_refus", msg_ref)
+            update_onboarding_state(sender_phone, "etape", "PHASE_0_NON_ELIGIBLE")
+            asyncio.create_task(send_whatsapp_interactive_buttons(
+                clean_phone,
+                msg_ref,
+                [{"id": "j_ai_mes_papiers", "title": "J'ai obtenu NINEA/RCCM"}],
+            ))
             return ""
 
-        # B. Réception d'une photo ou d'un PDF officiel (NINEA, RCCM, ou Attestation de dépôt) — AVEC CONTRÔLES ANTI-FRAUDE
+        # B. Réception d'une photo ou d'un PDF officiel (NINEA, RCCM, Attestation) — ANTI-FRAUDE + SECTEUR AUTO
         if media_tuple:
             m_tp_d, m_id_d = media_tuple[0], media_tuple[1]
             m_bytes_d, m_mime_d = await download_meta_media(m_id_d)
@@ -11803,7 +11869,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 update_onboarding_state(sender_phone, "fraude_alertes", docs_acc["alertes_fraude"])
                 return (
                     "🚫 *Document bloqué par sécurité anti-fraude :* ce fichier exact est déjà enregistré sur un autre compte client.\n"
-                    "Merci d'envoyer une photo originale de vos propres documents officiels (ou contactez votre cabinet pour transfert de dossier)."
+                    f"Merci d'envoyer une photo originale de vos propres documents (ou contactez notre service client au *{SERVICE_CLIENT_TEL}*)."
                 )
 
             infos_5 = await extraire_5_infos_etat_silencieux(media_bytes=m_bytes_d, mime_type=m_mime_d or "", texte_fallback=user_text or "")
@@ -11811,9 +11877,9 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             val_piece = valider_piece_officielle_stricte("NINEA_RCCM", infos_5=infos_5, vis_data=infos_5.get("vis_data"))
             if not val_piece.get("valide"):
                 btns_rej = (
-                    [{"id": "docs_sans_attestation", "title": "Pas l'attestation"}, {"id": "docs_pas_encore", "title": "Pas encore"}]
+                    [{"id": "docs_sans_attestation", "title": "Pas l'attestation"}, {"id": "docs_pas_encore", "title": "Pas de NINEA/RCCM"}]
                     if statut_j == "SOCIETE"
-                    else [{"id": "docs_pas_encore", "title": "Pas encore"}]
+                    else [{"id": "docs_pas_encore", "title": "Pas de NINEA/RCCM"}]
                 )
                 asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, f"❌ {val_piece.get('motif_rejet')}", btns_rej))
                 return ""
@@ -11874,8 +11940,37 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             if infos_5.get("forme_juridique"):
                 docs_acc["forme_juridique"] = infos_5["forme_juridique"]
                 update_onboarding_state(sender_phone, "forme_juridique", infos_5["forme_juridique"])
+            if infos_5.get("activite_principale"):
+                docs_acc["activite_principale"] = infos_5["activite_principale"]
+            if infos_5.get("texte_ocr"):
+                docs_acc["texte_ocr_cumule"] = (str(docs_acc.get("texte_ocr_cumule") or "") + "\n" + str(infos_5["texte_ocr"])).strip()
             if int(infos_5.get("capital_social_fcfa") or 0) > 0:
                 docs_acc["capital_social_fcfa"] = int(infos_5["capital_social_fcfa"])
+
+            # Déduction automatique du secteur depuis l'activité du NINEA/RCCM
+            sec_cur = classifier_secteur_depuis_ninea(
+                docs_acc.get("activite_principale"),
+                docs_acc.get("texte_ocr_cumule") or infos_5.get("texte_ocr") or "",
+            )
+            docs_acc["secteur_info"] = sec_cur
+            if not sec_cur.get("eligible_secteur"):
+                refus_sec = evaluer_eligibilite_syscohada(
+                    statut_juridique=statut_j,
+                    has_ninea=True,
+                    has_rccm=True,
+                    has_attestation_capital=bool(docs_acc.get("has_attestation")),
+                    secteur_info=sec_cur,
+                    ca_mensuel_wave_fcfa=0,
+                    ca_capture_validee=True,
+                    nom_entreprise=docs_acc.get("nom_commercial") or "Votre Entreprise",
+                )
+                update_onboarding_state(sender_phone, "docs_etat_recus", docs_acc)
+                update_onboarding_state(sender_phone, "eligibilite_statut", "NON_ELIGIBLE")
+                update_onboarding_state(sender_phone, "eligibilite_score", 0)
+                update_onboarding_state(sender_phone, "eligibilite_motif", refus_sec["code"])
+                update_onboarding_state(sender_phone, "eligibilite_message_refus", refus_sec["message"])
+                update_onboarding_state(sender_phone, "etape", "PHASE_0_NON_ELIGIBLE")
+                return refus_sec["message"]
 
             alertes_tour = (val_piece.get("alertes") or []) + (cross.get("alertes") or []) + (dbl_ids.get("alertes") or [])
             if alertes_tour:
@@ -11903,32 +11998,52 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             update_onboarding_state(sender_phone, "docs_etat_recus", docs_acc)
             update_onboarding_state(sender_phone, "ninea_valide_par_preuve", bool(docs_acc.get("has_ninea_ou_rccm")))
 
-            if statut_j == "SOCIETE" and not docs_acc.get("has_attestation"):
-                bascule_msg = "\n🔄 *Note :* votre document correspond à une Société — une attestation de dépôt de capital est requise (vous pouvez l'envoyer maintenant ou continuer sans attendre)." if docs_acc.get("societe_deguisee") else ""
+            # Obligation stricte NINEA ET RCCM pour avancer
+            manq = []
+            if not docs_acc.get("ninea"):
+                manq.append("**NINEA**")
+            if not docs_acc.get("rccm"):
+                manq.append("**RCCM**")
+            if manq:
+                btns_m = (
+                    [{"id": "docs_sans_attestation", "title": "Pas l'attestation"}, {"id": "docs_pas_encore", "title": "Pas de NINEA/RCCM"}]
+                    if statut_j == "SOCIETE"
+                    else [{"id": "docs_pas_encore", "title": "Pas de NINEA/RCCM"}]
+                )
                 await send_whatsapp_interactive_buttons(
                     clean_phone,
-                    "📄 Document officiel bien reçu et vérifié !" + bascule_msg + "\n\n"
-                    "Si vous avez d'autres pièces (NINEA, RCCM ou votre **attestation de dépôt de capital**), envoyez-les maintenant — "
-                    "sinon appuyez simplement sur **Pas l'attestation** pour continuer.",
-                    [{"id": "docs_sans_attestation", "title": "Pas l'attestation"}],
+                    f"📄 Pièce enregistrée ! Il me manque encore votre {' et '.join(manq)} obligatoire(s) pour valider cette étape.",
+                    btns_m,
                 )
                 return ""
 
-            if statut_j == "EI" and not (docs_acc.get("ninea") and docs_acc.get("rccm")) and len(docs_acc.get("fichiers") or []) < 2:
+            # Société : NINEA + RCCM acquis -> vérifier attestation de dépôt de capital
+            if statut_j == "SOCIETE" and not docs_acc.get("has_attestation"):
+                bascule_msg = "\n🔄 *Note :* votre RCCM correspond à une Société — une attestation de dépôt de capital est requise (vous pouvez l'envoyer maintenant ou continuer à 90 % en attente)." if docs_acc.get("societe_deguisee") else ""
                 await send_whatsapp_interactive_buttons(
                     clean_phone,
-                    "📄 Premier document bien reçu !\n"
-                    "Si vous avez le second document (NINEA ou RCCM) sur un autre fichier, envoyez-le ici — ou cliquez sur *Continuer*.",
-                    [{"id": "ei_docs_ok", "title": "Continuer"}],
+                    "📄 NINEA et RCCM bien reçus et validés !" + bascule_msg + "\n\n"
+                    "Envoyez maintenant votre **attestation de dépôt de capital**, ou appuyez sur **Pas l'attestation** pour continuer (90 % d'éligibilité).",
+                    [{"id": "docs_sans_attestation", "title": "Pas l'attestation"}],
                 )
                 return ""
 
             u_doc = "ei_docs_ok"
 
-        # C. Finalisation des documents reçus
+        # C. Finalisation Étape 1 -> passe à Étape 2 (Capture CA Wave Business)
         if u_doc in ["docs_sans_attestation", "pas l'attestation", "ei_docs_ok", "continuer"] or (
             any(k in u_doc for k in ["pas d'attestation", "pas attestation", "sans attestation", "plus tard"])
         ):
+            if not (docs_acc.get("ninea") and docs_acc.get("rccm")):
+                manq2 = [x for cond, x in [(not docs_acc.get("ninea"), "**NINEA**"), (not docs_acc.get("rccm"), "**RCCM**")] if cond]
+                await send_whatsapp_interactive_buttons(
+                    clean_phone,
+                    f"❌ *Impossible de continuer sans vos papiers officiels :* il manque encore votre {' et '.join(manq2)}.\n"
+                    "Envoyez ici la photo ou le PDF manquant.",
+                    [{"id": "docs_pas_encore", "title": "Pas de NINEA/RCCM"}],
+                )
+                return ""
+
             sans_att = u_doc in ["docs_sans_attestation", "pas l'attestation"] or any(
                 k in u_doc for k in ["pas d'attestation", "pas attestation", "sans attestation", "plus tard"]
             )
@@ -11943,7 +12058,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                     "👉 *quel est le nom officiel de la personne (titulaire / gérant)* inscrit sur votre registre ou pièce ?"
                 )
 
-            return _finaliser_docs_etat_et_passer_kyc(
+            return _finaliser_docs_etat_et_passer_wave_business(
                 sender_phone=sender_phone,
                 clean_phone=clean_phone,
                 nom_off=nom_off,
@@ -11953,38 +12068,15 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 sp=sp,
             )
 
-        # D. Si le commerçant tape un numéro NINEA/RCCM en texte libre
-        if user_text:
-            inf_txt = _extraire_infos_etat_depuis_texte(user_text)
-            chiffres_nin = re.sub(r"[^\d]", "", u_doc)
-            if inf_txt.get("ninea") or inf_txt.get("rccm") or (7 <= len(chiffres_nin) <= 10):
-                if inf_txt.get("ninea"):
-                    docs_acc["ninea"] = inf_txt["ninea"]
-                elif 7 <= len(chiffres_nin) <= 10:
-                    docs_acc["ninea"] = chiffres_nin
-                if inf_txt.get("rccm"):
-                    docs_acc["rccm"] = inf_txt["rccm"]
-                if inf_txt.get("nom_commercial"):
-                    docs_acc["nom_commercial"] = inf_txt["nom_commercial"]
-                if inf_txt.get("capital_social_fcfa"):
-                    docs_acc["capital_social_fcfa"] = inf_txt["capital_social_fcfa"]
-                docs_acc["has_ninea_ou_rccm"] = True
-                update_onboarding_state(sender_phone, "docs_etat_recus", docs_acc)
-                return (
-                    "📄 Références bien notées ! Pour certifier officiellement votre dossier auprès des banques et du cabinet, "
-                    "envoyez ici la *photo ou le PDF* de votre document NINEA / RCCM"
-                    + (" (et votre attestation de dépôt si vous l'avez)." if statut_j == "SOCIETE" else ".")
-                )
-
-        # Relance douce
+        # Relance ferme : photo ou PDF obligatoire (pas de simple texte pour NINEA/RCCM)
         btns_rel_d = (
-            [{"id": "docs_sans_attestation", "title": "Pas l'attestation"}, {"id": "docs_pas_encore", "title": "Pas encore"}]
+            [{"id": "docs_sans_attestation", "title": "Pas l'attestation"}, {"id": "docs_pas_encore", "title": "Pas de NINEA/RCCM"}]
             if statut_j == "SOCIETE"
-            else [{"id": "docs_pas_encore", "title": "Pas encore"}]
+            else [{"id": "docs_pas_encore", "title": "Pas de NINEA/RCCM"}]
         )
         asyncio.create_task(send_whatsapp_interactive_buttons(
             clean_phone,
-            "Envoyez ici une photo ou un PDF de votre **NINEA et RCCM**" + (" (+ attestation de dépôt)" if statut_j == "SOCIETE" else "") + ".",
+            "📄 Envoyez obligatoirement ici la **photo ou le PDF** de votre **NINEA** et de votre **RCCM**" + (" (+ attestation de dépôt)" if statut_j == "SOCIETE" else "") + ".",
             btns_rel_d,
         ))
         return ""
@@ -11999,7 +12091,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
         nom_off_t = u_tit.title()
         docs_acc = dict(onboarding.get("docs_etat_recus") or {})
         statut_j = str(onboarding.get("statut_juridique") or "EI").upper()
-        return _finaliser_docs_etat_et_passer_kyc(
+        return _finaliser_docs_etat_et_passer_wave_business(
             sender_phone=sender_phone,
             clean_phone=clean_phone,
             nom_off=nom_off_t,
@@ -12008,6 +12100,100 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             statut_j=statut_j,
             sp=sp,
         )
+
+    # =========================================================================
+    # ÉTAPE 2 ÉLIGIBILITÉ : CAPTURE DU CA DU MOIS SUR WAVE BUSINESS -> VERDICT 0% / 90% / 100%
+    # =========================================================================
+    if etape == "PHASE_2_CAPTURE_CA_WAVE_BUSINESS":
+        if media_tuple:
+            _, m_id_w = media_tuple[0], media_tuple[1]
+            wb_bytes, wb_mime = await download_meta_media(m_id_w)
+            if not wb_bytes:
+                return "⚠️ Je n'ai pas réussi à récupérer votre capture Wave Business. Pouvez-vous me la renvoyer ?"
+
+            sha_wb = hashlib.sha256(wb_bytes).hexdigest()
+            dbl_wb = rechercher_doublons_identite_resilient(clean_phone, sha256_hash=sha_wb)
+            if dbl_wb.get("est_doublon"):
+                return (
+                    "🚫 *Capture refusée :* cette capture d'écran a déjà été utilisée sur un autre compte.\n"
+                    f"Merci d'ouvrir votre propre application Wave Business (ou contactez notre service client au *{SERVICE_CLIENT_TEL}*)."
+                )
+
+            res_wb = await analyser_capture_ca_wave_business_gemini(wb_bytes, wb_mime or "image/jpeg", texte_fallback=user_text or "")
+            if not res_wb.get("est_capture_wave_business_mois") or res_wb.get("indices_montage_suspect"):
+                return (
+                    f"❌ *{res_wb.get('motif_rejet') or 'Cette image ne montre pas l’écran Wave Business (Chiffres → Mois).'}*\n\n"
+                    f"{generer_guide_capture_wave_business()}"
+                )
+
+            url_wb = f"preuves/{clean_phone}/wave_business_ca_{m_id_w}.jpg"
+            if sp:
+                try:
+                    sp.storage.from_("preuves").upload(file=wb_bytes, path=f"{clean_phone}/wave_business_ca_{m_id_w}.jpg", file_options={"content-type": wb_mime or "image/jpeg", "upsert": "true"})
+                    url_wb = sp.storage.from_("preuves").get_public_url(f"{clean_phone}/wave_business_ca_{m_id_w}.jpg")
+                except Exception:
+                    pass
+
+            ca_mois_wb = int(res_wb.get("ca_mensuel_fcfa") or 0)
+            ent_wb = get_entreprise_by_phone_resilient(clean_phone) or {}
+            enregistrer_preuve_document_officiel_resilient(
+                entreprise_id=(ent_wb or {}).get("id") or "",
+                telephone_whatsapp=clean_phone,
+                type_piece="CAPTURE_CA_WAVE_BUSINESS",
+                url_fichier=url_wb,
+                sha256_hash=sha_wb,
+                statut_verification="VALIDE",
+                metadata_ocr={"ca_mensuel_fcfa": ca_mois_wb, "periode": res_wb.get("periode_affichee")},
+            )
+
+            docs_acc_wb = dict(onboarding.get("docs_etat_recus") or {})
+            sec_info_wb = onboarding.get("secteur_info") or docs_acc_wb.get("secteur_info") or classifier_secteur_depuis_ninea(
+                docs_acc_wb.get("activite_principale"),
+                docs_acc_wb.get("texte_ocr_cumule") or "",
+            )
+            statut_j_wb = str(onboarding.get("statut_juridique") or "EI").upper()
+            nom_wb = onboarding.get("nom_entreprise") or ent_wb.get("nom_entreprise") or "Votre Entreprise"
+            has_att_wb = bool(docs_acc_wb.get("has_attestation") or onboarding.get("attestation_capital_url"))
+
+            verdict_elig = evaluer_eligibilite_syscohada(
+                statut_juridique=statut_j_wb,
+                has_ninea=bool(onboarding.get("ninea") or docs_acc_wb.get("ninea")),
+                has_rccm=bool(onboarding.get("registre_commerce") or docs_acc_wb.get("rccm")),
+                has_attestation_capital=has_att_wb,
+                secteur_info=sec_info_wb,
+                ca_mensuel_wave_fcfa=ca_mois_wb,
+                ca_capture_validee=True,
+                nom_entreprise=nom_wb,
+            )
+
+            update_onboarding_state(sender_phone, "ca_mensuel_wave_fcfa", ca_mois_wb)
+            update_onboarding_state(sender_phone, "ca_annuel_estime_fcfa", verdict_elig.get("ca_annuel_estime_fcfa") or 0)
+            update_onboarding_state(sender_phone, "eligibilite_score", verdict_elig.get("score_pct") or 0)
+            update_onboarding_state(sender_phone, "eligibilite_motif", verdict_elig.get("code"))
+
+            if not verdict_elig.get("eligible"):
+                update_onboarding_state(sender_phone, "eligibilite_statut", "NON_ELIGIBLE")
+                update_onboarding_state(sender_phone, "eligibilite_message_refus", verdict_elig.get("message"))
+                update_onboarding_state(sender_phone, "etape", "PHASE_0_NON_ELIGIBLE")
+                save_or_update_entreprise_resilient({
+                    "telephone_whatsapp": clean_phone,
+                    "nom_entreprise": nom_wb,
+                    "fraude_statut": "NON_ELIGIBLE",
+                    "fraude_alertes": [f"HORS_ELIGIBILITE_SMT ({verdict_elig.get('code')})"],
+                })
+                return verdict_elig["message"]
+
+            update_onboarding_state(sender_phone, "eligibilite_statut", "ELIGIBLE")
+            save_or_update_entreprise_resilient({
+                "telephone_whatsapp": clean_phone,
+                "nom_entreprise": nom_wb,
+                "secteur_activite": sec_info_wb.get("activite_detectee") or sec_info_wb.get("secteur_label"),
+            })
+            update_onboarding_state(sender_phone, "etape", "PHASE_2_KYC_CNI_GERANT")
+            _demander_kyc_cni_whatsapp(clean_phone, verdict_elig["message"])
+            return ""
+
+        return generer_guide_capture_wave_business()
 
     # =========================================================================
     # ÉTAPE 2.QUATER-KYC : CNI / PASSEPORT DU GÉRANT DANS WHATSAPP
