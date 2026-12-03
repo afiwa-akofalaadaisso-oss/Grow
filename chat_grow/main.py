@@ -7251,29 +7251,73 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         ca = sum(t.get("montant_fcfa", 0) for t in txs if t.get("type_flux") != "DEPENSE")
         return calculer_alerte_fiscale_dgid(ca)
 
-    # E.00) RÉPONSES AUX RAPPELS TOUS LES 3 JOURS (BOUTONS OU RÉPONSE TEXTE/VOCALE)
-    if user_txt_lower.startswith("relance_solde_"):
+    # E.00) RÉPONSES AUX RAPPELS D'ÉCHÉANCE (BOUTONS OU RÉPONSE TEXTE/VOCALE)
+    if user_txt_lower.startswith("relance_solde_") or user_txt_lower.startswith("rel_canal_"):
+        if user_txt_lower.startswith("rel_canal_"):
+            rest_tok = user_text.strip()[len("rel_canal_"):]
+            parts_rc = rest_tok.split("_", 1)
+            c_key = parts_rc[0].lower() if len(parts_rc) == 2 else "esp"
+            d_id = parts_rc[1].strip() if len(parts_rc) == 2 else rest_tok.strip()
+            src_choisi = "WAVE" if c_key == "wave" else ("ORANGE_MONEY" if c_key == "om" else "ESPECES")
+            sp_r = get_supabase()
+            ent_r = get_or_create_entreprise(sp_r, clean_p) if sp_r else {}
+            ent_id_r = ent_r.get("id")
+            pending_rc = (get_onboarding_state(clean_p) or {}).get("pending_relance_dette") or {}
+            mnt_custom_rc = int(pending_rc.get("montant_custom") or 0) if isinstance(pending_rc, dict) and pending_rc.get("dette_id") == d_id else 0
+            update_onboarding_state(clean_p, "pending_relance_dette", None)
+            if sp_r and ent_id_r and d_id:
+                try:
+                    f_row = sp_r.table("dettes_creances").select("*").eq("id", d_id).eq("entreprise_id", ent_id_r).limit(1).execute().data
+                    if f_row:
+                        rest_val = int(round(float(f_row[0].get("montant_restant_fcfa") or 0)))
+                        mnt_to_pay = mnt_custom_rc if mnt_custom_rc > 0 else rest_val
+                        res_p = _appliquer_paiement_carnet_supabase(sp_r, ent_id_r, d_id, mnt_to_pay, src_choisi)
+                        if not res_p.get("error"):
+                            mode_lbl = LABEL_SOURCE_PAIEMENT.get(src_choisi, src_choisi)
+                            est_sold = res_p.get("montant_restant_fcfa", 0) == 0
+                            st_lbl = "C'est enregistré, soldé et inscrit au Journal !" if est_sold else f"Acompte de {_fmt_fcfa(res_p['montant_verse_fcfa'])} FCFA enregistré et inscrit au Journal !"
+                            return (
+                                f"{st_lbl}\n\n"
+                                f"• Nom : {res_p['tiers_nom']}\n"
+                                f"• Mode de règlement : {mode_lbl}\n"
+                                f"• Montant total : {_fmt_fcfa(res_p['montant_initial_fcfa'])} FCFA\n"
+                                f"• Déjà payé : {_fmt_fcfa(res_p['montant_paye_fcfa'])} FCFA\n"
+                                f"• Reste : {_fmt_fcfa(res_p['montant_restant_fcfa'])} FCFA"
+                            )
+                except Exception as e_rs:
+                    print(f"Info rel_canal : {e_rs}")
+            return "Cette fiche est déjà soldée ou introuvable."
+
         d_id = user_text.strip()[len("relance_solde_"):].strip()
         sp_r = get_supabase()
         ent_r = get_or_create_entreprise(sp_r, clean_p) if sp_r else {}
         ent_id_r = ent_r.get("id")
-        update_onboarding_state(clean_p, "pending_relance_dette", None)
         if sp_r and ent_id_r and d_id:
             try:
                 f_row = sp_r.table("dettes_creances").select("*").eq("id", d_id).eq("entreprise_id", ent_id_r).limit(1).execute().data
                 if f_row:
+                    tiers_lbl = f_row[0].get("tiers_nom") or "ce tiers"
                     rest_val = int(round(float(f_row[0].get("montant_restant_fcfa") or 0)))
-                    res_p = _appliquer_paiement_carnet_supabase(sp_r, ent_id_r, d_id, rest_val, "ESPECES")
-                    if not res_p.get("error"):
-                        return (
-                            "C'est enregistré, soldé et inscrit au Journal !\n\n"
-                            f"• Nom : {res_p['tiers_nom']}\n"
-                            f"• Montant total : {_fmt_fcfa(res_p['montant_initial_fcfa'])} FCFA\n"
-                            f"• Déjà payé : {_fmt_fcfa(res_p['montant_paye_fcfa'])} FCFA\n"
-                            f"• Reste : 0 FCFA"
-                        )
-            except Exception as e_rs:
-                print(f"Info relance_solde : {e_rs}")
+                    update_onboarding_state(clean_p, "pending_relance_dette", {
+                        "dette_id": d_id,
+                        "tiers_nom": tiers_lbl,
+                        "type": f_row[0].get("type"),
+                        "step": "ATTENTE_CANAL_SOLDE",
+                        "montant_custom": rest_val,
+                    })
+                    await send_whatsapp_interactive_buttons(
+                        clean_p,
+                        f"Par quel canal le règlement intégral de *{_fmt_fcfa(rest_val)} FCFA* ({tiers_lbl}) a-t-il été effectué ?",
+                        [
+                            {"id": f"rel_canal_esp_{d_id}", "title": "Espèces"},
+                            {"id": f"rel_canal_wave_{d_id}", "title": "Wave"},
+                            {"id": f"rel_canal_om_{d_id}", "title": "Orange Money"},
+                        ],
+                    )
+                    return ""
+            except Exception as e_rs2:
+                print(f"Info relance_solde canal : {e_rs2}")
+        update_onboarding_state(clean_p, "pending_relance_dette", None)
         return "Cette fiche est déjà soldée ou introuvable."
 
     if user_txt_lower.startswith("relance_avance_"):
@@ -7310,7 +7354,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 sp_r.table("dettes_creances").update({"derniere_relance": datetime.now().strftime("%Y-%m-%d")}).eq("id", d_id).execute()
             except Exception:
                 pass
-        return "C'est noté, on refera le point dans 3 jours."
+        return "C'est noté, on refera le point au prochain rappel."
 
     pending_relance = (get_onboarding_state(clean_p) or {}).get("pending_relance_dette")
     if isinstance(pending_relance, dict) and pending_relance.get("dette_id") and user_text and not media_tuple and not is_menu_req:
@@ -7324,10 +7368,33 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     sp_r.table("dettes_creances").update({"derniere_relance": datetime.now().strftime("%Y-%m-%d")}).eq("id", d_id_p).execute()
                 except Exception:
                     pass
-            return "C'est noté, on refera le point dans 3 jours."
+            return "C'est noté, on refera le point au prochain rappel."
+
+        src_rel, src_expl_rel = detecter_source_paiement_explicite(user_text)
+        if step_rel == "ATTENTE_CANAL_SOLDE" and src_expl_rel:
+            sp_r = get_supabase()
+            ent_r = get_or_create_entreprise(sp_r, clean_p) if sp_r else {}
+            ent_id_r = ent_r.get("id")
+            mnt_c_rc = int(pending_relance.get("montant_custom") or 0)
+            update_onboarding_state(clean_p, "pending_relance_dette", None)
+            if sp_r and ent_id_r:
+                f_row = sp_r.table("dettes_creances").select("*").eq("id", d_id_p).eq("entreprise_id", ent_id_r).limit(1).execute().data
+                if f_row:
+                    rest_act = int(round(float(f_row[0].get("montant_restant_fcfa") or 0)))
+                    mnt_ap = mnt_c_rc if mnt_c_rc > 0 else rest_act
+                    res_p = _appliquer_paiement_carnet_supabase(sp_r, ent_id_r, d_id_p, mnt_ap, src_rel or "ESPECES")
+                    if not res_p.get("error"):
+                        st_txt = "Fiche soldée et inscrite au Journal !" if res_p.get("montant_restant_fcfa", 0) == 0 else "Acompte enregistré et inscrit au Journal !"
+                        return (
+                            f"{st_txt}\n\n"
+                            f"• Nom : {res_p['tiers_nom']}\n"
+                            f"• Mode : {LABEL_SOURCE_PAIEMENT.get(src_rel or 'ESPECES', src_rel or 'Espèces')}\n"
+                            f"• Montant total : {_fmt_fcfa(res_p['montant_initial_fcfa'])} FCFA\n"
+                            f"• Déjà payé : {_fmt_fcfa(res_p['montant_paye_fcfa'])} FCFA\n"
+                            f"• Reste : {_fmt_fcfa(res_p['montant_restant_fcfa'])} FCFA"
+                        )
 
         mnt_rel = parse_montant_fcfa(user_text)
-        src_rel, _ = detecter_source_paiement_explicite(user_text)
         est_oui_total = any(k in user_txt_lower for k in ["oui", "tout paye", "tout payé", "tout regle", "tout réglé", "solde", "soldé", "rembourse", "remboursé", "complet"])
         if mnt_rel > 0 or (step_rel == "QUESTION" and est_oui_total):
             sp_r = get_supabase()
@@ -7338,6 +7405,25 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 if f_row:
                     rest_act = int(round(float(f_row[0].get("montant_restant_fcfa") or 0)))
                     mnt_ap = mnt_rel if mnt_rel > 0 else rest_act
+                    if not src_expl_rel:
+                        tiers_r = f_row[0].get("tiers_nom") or "ce tiers"
+                        update_onboarding_state(clean_p, "pending_relance_dette", {
+                            "dette_id": d_id_p,
+                            "tiers_nom": tiers_r,
+                            "type": f_row[0].get("type"),
+                            "step": "ATTENTE_CANAL_SOLDE",
+                            "montant_custom": mnt_ap,
+                        })
+                        await send_whatsapp_interactive_buttons(
+                            clean_p,
+                            f"Par quel canal avez-vous {'réglé' if f_row[0].get('type') == 'DETTE_FOURNISSEUR' else 'encaissé'} *{_fmt_fcfa(mnt_ap)} FCFA* ({tiers_r}) ?",
+                            [
+                                {"id": f"rel_canal_esp_{d_id_p}", "title": "Espèces"},
+                                {"id": f"rel_canal_wave_{d_id_p}", "title": "Wave"},
+                                {"id": f"rel_canal_om_{d_id_p}", "title": "Orange Money"},
+                            ],
+                        )
+                        return ""
                     res_p = _appliquer_paiement_carnet_supabase(sp_r, ent_id_r, d_id_p, mnt_ap, src_rel or "ESPECES")
                     update_onboarding_state(clean_p, "pending_relance_dette", None)
                     if not res_p.get("error"):
@@ -7345,6 +7431,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                         return (
                             f"{st_txt}\n\n"
                             f"• Nom : {res_p['tiers_nom']}\n"
+                            f"• Mode : {LABEL_SOURCE_PAIEMENT.get(src_rel or 'ESPECES', src_rel or 'Espèces')}\n"
                             f"• Montant total : {_fmt_fcfa(res_p['montant_initial_fcfa'])} FCFA\n"
                             f"• Déjà payé : {_fmt_fcfa(res_p['montant_paye_fcfa'])} FCFA\n"
                             f"• Reste : {_fmt_fcfa(res_p['montant_restant_fcfa'])} FCFA"
@@ -7432,7 +7519,244 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         )
         return ""
 
-    # E.2) CARNET CRÉDITS CLIENTS (411) & CARNET DETTES FOURNISSEURS (401) — LIVE SUPABASE + BOUTON CTA META
+    # E.2) MENU DÉCLARATIF CARNET CRÉDITS CLIENTS (411) & DETTES FOURNISSEURS (401)
+    if user_txt_lower in ["carnet_new_411", "carnet_new_401"]:
+        typ_s = "DETTE_FOURNISSEUR" if user_txt_lower == "carnet_new_401" else "CREANCE_CLIENT"
+        update_onboarding_state(clean_p, "pending_carnet_saisie", {"step": "SAISIE_TIERS_MONTANT", "type": typ_s})
+        if typ_s == "DETTE_FOURNISSEUR":
+            return (
+                "➕ *Nouvelle Dette Fournisseur (401)*\n\n"
+                "Indiquez le *nom du fournisseur* et le *montant* dû (et le motif si souhaité) :\n"
+                "Ex : *« Ets Diop 50 000 pour 2 sacs de riz »*"
+            )
+        return (
+            "➕ *Nouveau Crédit Client (411)*\n\n"
+            "Indiquez le *nom du client* et le *montant* (et l'article si souhaité) :\n"
+            "Ex : *« Fatou Ndiaye 25 000 pour 2 robes »*"
+        )
+
+    if user_txt_lower in ["carnet_pay_411", "carnet_pay_401"]:
+        typ_p = "DETTE_FOURNISSEUR" if user_txt_lower == "carnet_pay_401" else "CREANCE_CLIENT"
+        sp_cp = get_supabase()
+        ent_cp = get_or_create_entreprise(sp_cp, clean_p) if sp_cp else {}
+        ent_id_cp = ent_cp.get("id")
+        fiches_open = []
+        if sp_cp and ent_id_cp:
+            try:
+                raw_cp = sp_cp.table("dettes_creances").select("*").eq("entreprise_id", ent_id_cp).eq("type", typ_p).neq("statut", "SOLDE").order("created_at", desc=True).execute().data or []
+                fiches_open = [_format_carnet_row(r) for r in raw_cp if int(r.get("montant_restant_fcfa") or 0) > 0]
+            except Exception:
+                pass
+        if not fiches_open:
+            update_onboarding_state(clean_p, "pending_carnet_saisie", None)
+            return "Aucune fiche ouverte à régler dans ce carnet."
+        lignes_pay = [f"{i}. *{f['tiers_nom']}* — Reste : *{_fmt_fcfa(f['montant_restant_fcfa'])} FCFA*" for i, f in enumerate(fiches_open[:10], 1)]
+        update_onboarding_state(clean_p, "pending_carnet_saisie", {
+            "step": "SAISIE_PAIEMENT_CARNET",
+            "type": typ_p,
+            "fiches": [{"id": f["id"], "tiers_nom": f["tiers_nom"], "reste": f["montant_restant_fcfa"]} for f in fiches_open[:10]],
+        })
+        ex_pay = "« 1 15 000 Wave »" if len(fiches_open) > 1 else "« 15 000 Wave » ou « tout payé espèces »"
+        return (
+            "💰 *Enregistrer un acompte / remboursement :*\n\n"
+            + "\n".join(lignes_pay)
+            + f"\n\nIndiquez le nom (ou numéro), le montant versé et le canal :\nEx : {ex_pay}"
+        )
+
+    if user_txt_lower == "carnet_rel_411":
+        sp_rl = get_supabase()
+        ent_rl = get_or_create_entreprise(sp_rl, clean_p) if sp_rl else {}
+        ent_id_rl = ent_rl.get("id")
+        if sp_rl and ent_id_rl:
+            from chat_grow.whatsapp_features import generer_message_relance_debiteur
+            rows_411 = sp_rl.table("dettes_creances").select("*").eq("entreprise_id", ent_id_rl).eq("type", "CREANCE_CLIENT").neq("statut", "SOLDE").order("date_echeance", desc=False).execute().data or []
+            rows_411 = [r for r in rows_411 if int(r.get("montant_restant_fcfa") or 0) > 0]
+            if rows_411:
+                top = rows_411[0]
+                nom_b = (ent_rl.get("nom_entreprise") or "notre boutique")
+                return generer_message_relance_debiteur(top.get("tiers_nom") or "Client", int(top.get("montant_restant_fcfa") or 0), nom_b, clean_p)
+        return "Aucun client débiteur en attente de relance."
+
+    pending_saisie = (get_onboarding_state(clean_p) or {}).get("pending_carnet_saisie")
+    if isinstance(pending_saisie, dict) and pending_saisie.get("step") and user_text and not media_tuple and not is_menu_req:
+        st_cs = pending_saisie.get("step")
+        if any(k in user_txt_lower for k in ["annuler", "annule", "quitter", "stop"]):
+            update_onboarding_state(clean_p, "pending_carnet_saisie", None)
+            return "Saisie carnet annulée."
+
+        if st_cs == "SAISIE_PAIEMENT_CARNET":
+            fiches_l = pending_saisie.get("fiches") or []
+            target_f = None
+            m_idx = re.match(r"^\s*(\d{1,2})\b", user_text.strip())
+            if m_idx and 1 <= int(m_idx.group(1)) <= len(fiches_l):
+                target_f = fiches_l[int(m_idx.group(1)) - 1]
+                txt_after_idx = user_text.strip()[m_idx.end():].strip()
+            else:
+                txt_after_idx = user_text.strip()
+                for f_item in fiches_l:
+                    if (f_item.get("tiers_nom") or "").lower() in user_txt_lower:
+                        target_f = f_item
+                        break
+                if not target_f and len(fiches_l) == 1:
+                    target_f = fiches_l[0]
+            if target_f:
+                est_tout = any(k in user_txt_lower for k in ["tout", "solde", "complet", "total", "100%"])
+                mnt_pay_cs = int(target_f.get("reste") or 0) if est_tout else parse_montant_fcfa(txt_after_idx)
+                src_cs, src_cs_ok = detecter_source_paiement_explicite(user_text)
+                if mnt_pay_cs > 0:
+                    sp_cs = get_supabase()
+                    ent_cs = get_or_create_entreprise(sp_cs, clean_p) if sp_cs else {}
+                    ent_id_cs = ent_cs.get("id")
+                    if sp_cs and ent_id_cs:
+                        res_cs = _appliquer_paiement_carnet_supabase(sp_cs, ent_id_cs, target_f["id"], mnt_pay_cs, src_cs if src_cs_ok else "ESPECES")
+                        update_onboarding_state(clean_p, "pending_carnet_saisie", None)
+                        if not res_cs.get("error"):
+                            mode_cs = LABEL_SOURCE_PAIEMENT.get(src_cs if src_cs_ok else "ESPECES", src_cs or "Espèces")
+                            lbl_s = "Fiche soldée et inscrite au Journal !" if res_cs.get("montant_restant_fcfa", 0) == 0 else "Acompte enregistré et inscrit au Journal !"
+                            return (
+                                f"{lbl_s}\n\n"
+                                f"• Nom : {res_cs['tiers_nom']}\n"
+                                f"• Montant versé : {_fmt_fcfa(res_cs['montant_verse_fcfa'])} FCFA ({mode_cs})\n"
+                                f"• Reste : *{_fmt_fcfa(res_cs['montant_restant_fcfa'])} FCFA*"
+                            )
+            return "Indiquez simplement le numéro ou le nom + montant + mode (ex : *1 15 000 Wave*), ou tapez *Annuler*."
+
+        if st_cs == "SAISIE_TIERS_MONTANT":
+            mnt_cs = parse_montant_fcfa(user_text)
+            if mnt_cs > 0:
+                from chat_grow.expert_assistant import _extraire_date_echeance_texte, _nettoyer_nom_tiers
+                motif_cs = ""
+                m_mot_cs = re.search(r'\b(?:pour|motif|article|achat)\s+([^,\n]{2,50}?)(?:\s+(?:avant|d[ée]lai|échéance|echeance)|$)', user_text, re.IGNORECASE)
+                if m_mot_cs:
+                    motif_cs = m_mot_cs.group(1).strip()
+                # Isoler le nom du tiers avant le montant
+                m_nom_cs = re.search(r'^([A-Za-zÀ-ÿ\s\-\'’\.]{2,40}?)\s+(?:de\s+|à\s+|a\s+)?\d', user_text.strip(), re.IGNORECASE)
+                tiers_cs = _nettoyer_nom_tiers(m_nom_cs.group(1)) if m_nom_cs else ""
+                if not tiers_cs:
+                    sans_num = re.sub(r'\d[\d\s\.,kK]*\s*(?:fcfa|f\s*cfa|cfa|f)?', ' ', user_text, flags=re.IGNORECASE)
+                    sans_num = re.sub(r'\b(?:pour|avant|d[ée]lai|le|du|de|chez)\b.*$', '', sans_num, flags=re.IGNORECASE)
+                    tiers_cs = _nettoyer_nom_tiers(sans_num) or "Tiers non précisé"
+                ech_auto = _extraire_date_echeance_texte(user_text)
+                if ech_auto:
+                    # Date déjà fournie dans la même phrase -> enregistrer directement !
+                    user_txt_lower = "c_ech_direct"
+                    pending_saisie = {
+                        "step": "SAISIE_ECHEANCE",
+                        "type": pending_saisie.get("type") or "CREANCE_CLIENT",
+                        "tiers_nom": tiers_cs,
+                        "montant": int(round(mnt_cs)),
+                        "motif": motif_cs,
+                        "ech_direct": ech_auto,
+                    }
+                    st_cs = "SAISIE_ECHEANCE"
+                else:
+                    update_onboarding_state(clean_p, "pending_carnet_saisie", {
+                        "step": "SAISIE_ECHEANCE",
+                        "type": pending_saisie.get("type") or "CREANCE_CLIENT",
+                        "tiers_nom": tiers_cs,
+                        "montant": int(round(mnt_cs)),
+                        "motif": motif_cs,
+                    })
+                    await send_whatsapp_interactive_buttons(
+                        clean_p,
+                        f"📅 *Quelle date d'échéance (dernier délai)* pour *{tiers_cs}* (*{_fmt_fcfa(mnt_cs)} FCFA*) ?\n_(Ou tapez directement une date comme `15/12/2026` ou `demain`)_",
+                        [
+                            {"id": "c_ech_7j", "title": "Dans 7 jours"},
+                            {"id": "c_ech_finmois", "title": "Fin du mois"},
+                            {"id": "c_ech_aucune", "title": "Sans délai"},
+                        ],
+                    )
+                    return ""
+            else:
+                return "Indiquez le nom et le montant en FCFA (ex : *Fatou Ndiaye 25 000*), ou tapez *Annuler*."
+
+        if st_cs == "SAISIE_ECHEANCE":
+            from chat_grow.expert_assistant import _extraire_date_echeance_texte
+            typ_ec = pending_saisie.get("type") or "CREANCE_CLIENT"
+            tiers_ec = pending_saisie.get("tiers_nom") or "Tiers"
+            mnt_ec = int(pending_saisie.get("montant") or 0)
+            motif_ec = (pending_saisie.get("motif") or "").strip() or ("Fourniture / Marchandise à crédit" if typ_ec == "DETTE_FOURNISSEUR" else "Crédit marchandise")
+            ech_val = pending_saisie.get("ech_direct")
+            if not ech_val:
+                now_d = datetime.now().date()
+                if user_txt_lower in ["c_ech_7j", "dans 7 jours"]:
+                    ech_val = (now_d + timedelta(days=7)).strftime("%Y-%m-%d")
+                elif user_txt_lower in ["c_ech_finmois", "fin du mois"]:
+                    next_m = (now_d.replace(day=28) + timedelta(days=4))
+                    ech_val = (next_m - timedelta(days=next_m.day)).strftime("%Y-%m-%d")
+                elif user_txt_lower in ["c_ech_aucune", "sans délai", "sans delai"]:
+                    ech_val = None
+                else:
+                    ech_val = _extraire_date_echeance_texte(user_text)
+
+            sp_ec = get_supabase()
+            ent_ec = get_or_create_entreprise(sp_ec, clean_p) if sp_ec else {}
+            ent_id_ec = ent_ec.get("id")
+            update_onboarding_state(clean_p, "pending_carnet_saisie", None)
+            if sp_ec and ent_id_ec and mnt_ec > 0:
+                today_ec = datetime.now().strftime("%Y-%m-%d")
+                meta_ec = {
+                    "motif": motif_ec,
+                    "date_debut": today_ec,
+                    "paiements": [],
+                    "date_cloture": None,
+                    "journal_creation_inscrit": True,
+                    "journal_inscrit": False,
+                }
+                payload_ec = {
+                    "entreprise_id": ent_id_ec,
+                    "type": typ_ec,
+                    "tiers_nom": tiers_ec,
+                    "montant_initial_fcfa": mnt_ec,
+                    "montant_restant_fcfa": mnt_ec,
+                    "frequence_relance_jours": 3,
+                    "statut": "EN_COURS",
+                    "notes": json.dumps(meta_ec, ensure_ascii=False),
+                }
+                if ech_val:
+                    payload_ec["date_echeance"] = ech_val
+                res_ec = sp_ec.table("dettes_creances").insert(payload_ec).execute()
+                d_id_ec = res_ec.data[0].get("id") if (res_ec and res_ec.data) else None
+                cpt_ec = "401" if typ_ec == "DETTE_FOURNISSEUR" else "411"
+                flux_ec = "SORTIE" if typ_ec == "DETTE_FOURNISSEUR" else "ENTREE"
+                lib_ec = (
+                    f"Dette fournisseur enregistrée (à crédit) - {tiers_ec} ({motif_ec})"
+                    if typ_ec == "DETTE_FOURNISSEUR"
+                    else f"Créance client enregistrée (à crédit) - {tiers_ec} ({motif_ec})"
+                )
+                tx_ec = save_transaction_resilient({
+                    "entreprise_id": ent_id_ec,
+                    "date_operation": today_ec,
+                    "libelle": lib_ec,
+                    "compte_syscohada": cpt_ec,
+                    "type_flux": flux_ec,
+                    "est_professionnel": True,
+                    "montant_fcfa": mnt_ec,
+                    "source_paiement": "CREDIT",
+                    "statut_validation": "VALIDE_PME",
+                })
+                tx_id_ec = (tx_ec or {}).get("id")
+                update_onboarding_state(clean_p, "pending_preuve_tx", {
+                    "tx_id": tx_id_ec,
+                    "dette_id": d_id_ec,
+                    "is_carnet": True,
+                    "libelle": lib_ec,
+                    "montant_fcfa": mnt_ec,
+                    "compte_syscohada": cpt_ec,
+                    "source_paiement": "CREDIT",
+                    "type_flux": flux_ec,
+                })
+                ech_aff = f"\n• Échéance (relance auto) : *{ech_val[8:10]}/{ech_val[5:7]}/{ech_val[0:4]}*" if ech_val else "\n• Relance automatique : Tous les 3 jours"
+                titre_res = "Dette fournisseur (401)" if typ_ec == "DETTE_FOURNISSEUR" else "Créance client (411)"
+                return (
+                    f"✅ *{titre_res}* enregistrée au Carnet & Journal !\n\n"
+                    f"• Nom : *{tiers_ec}*\n"
+                    f"• Montant : *{_fmt_fcfa(mnt_ec)} FCFA*\n"
+                    f"• Motif : {motif_ec}"
+                    f"{ech_aff}\n\n"
+                    "📸 *Pièce justificative (optionnel) :* vous pouvez envoyer une photo ou PDF de facture/bon ici pour l'archiver avec cette fiche."
+                )
+
     is_open_carnet_fournisseur = (
         user_txt_lower in ["op_dette_fournisseur", "carnet dettes fournis.", "carnet dettes fournisseurs", "carnet dette fournisseur", "carnet fournisseur", "mes dettes fournisseurs", "dettes fournisseurs"]
         or ("carnet" in user_txt_lower and "fournisseur" in user_txt_lower)
@@ -7444,6 +7768,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
     is_demande_relance = user_txt_lower.startswith("relance") or user_txt_lower == "op_relance"
 
     if is_open_carnet_clients or is_open_carnet_fournisseur or is_demande_relance:
+        update_onboarding_state(clean_p, "pending_carnet_saisie", None)
         from chat_grow.whatsapp_features import generer_message_relance_debiteur, send_whatsapp_cta_url
         sp_cr = get_supabase()
         ent_cr = get_or_create_entreprise(sp_cr, clean_p) if sp_cr else {}
@@ -7481,33 +7806,41 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             for idx, c in enumerate(ouverts[:10], 1):
                 tot_reste += c["montant_restant_fcfa"]
                 d_deb = f"{c['date_debut'][8:10]}/{c['date_debut'][5:7]}/{c['date_debut'][0:4]}" if len(c.get("date_debut") or "") >= 10 else ""
-                d_ech = f" | Délai : {c['date_echeance'][8:10]}/{c['date_echeance'][5:7]}/{c['date_echeance'][0:4]}" if c.get("date_echeance") else ""
+                d_ech = f" | Échéance : {c['date_echeance'][8:10]}/{c['date_echeance'][5:7]}/{c['date_echeance'][0:4]}" if c.get("date_echeance") else ""
                 motif_s = f" — {c['motif']}" if c.get("motif") else ""
                 lignes.append(
                     f"{idx}. *Nom :* {c['tiers_nom']}{motif_s}\n"
-                    f"   Montant total : {_fmt_fcfa(c['montant_initial_fcfa'])} FCFA | Déjà payé : {_fmt_fcfa(c['montant_paye_fcfa'])} FCFA | Reste : *{_fmt_fcfa(c['montant_restant_fcfa'])} FCFA*\n"
+                    f"   Total : {_fmt_fcfa(c['montant_initial_fcfa'])} F | Payé : {_fmt_fcfa(c['montant_paye_fcfa'])} F | Reste : *{_fmt_fcfa(c['montant_restant_fcfa'])} F*\n"
                     f"   Début : {d_deb}{d_ech}"
                 )
-            clot_txt = f"\n• Fiches clôturées & inscrites au Journal : {len(clotures)}" if clotures else ""
-            if not lignes:
-                lignes_str = "Toutes vos fiches de ce carnet sont soldées et clôturées !"
-            else:
-                lignes_str = "\n".join(lignes)
-            hint_pay = "« J'ai payé 10.000 à Ets Diop »" if is_open_carnet_fournisseur else "« Fatou m'a payé 10.000 »"
-            return (
-                f"{titre_c}\n\n"
+            clot_txt = f"\n• Fiches soldées & archivées : {len(clotures)}" if clotures else ""
+            lignes_str = "\n".join(lignes) if lignes else "Toutes vos fiches de ce carnet sont soldées !"
+            body_carnet = (
+                f"*{titre_c}*\n\n"
                 f"{lignes_str}\n\n"
-                f"• Total en cours : {_fmt_fcfa(tot_reste)} FCFA{clot_txt}\n\n"
-                f"Pour ajouter ou noter un paiement, écrivez ou dictez simplement ici (ex : {hint_pay})."
+                f"• Total en cours : *{_fmt_fcfa(tot_reste)} FCFA*{clot_txt}"
             )
         else:
-            ex_txt = "« Je dois 50.000 à Ets Diop pour 2 sacs de riz »" if is_open_carnet_fournisseur else "« Fatou me doit 20.000 pour 1 sac de macaronis »"
-            return (
-                f"{titre_c}\n\n"
-                "Aucune fiche enregistrée pour le moment dans ce carnet.\n\n"
-                f"Pour ajouter une fiche, écrivez ou dictez simplement ici :\n"
-                f"• {ex_txt}"
+            body_carnet = (
+                f"*{titre_c}*\n\n"
+                "Aucune fiche enregistrée pour le moment dans ce carnet."
             )
+
+        btns_carnet = [
+            {
+                "id": "carnet_new_401" if is_open_carnet_fournisseur else "carnet_new_411",
+                "title": "Nouvelle dette" if is_open_carnet_fournisseur else "Nouvelle créance",
+            }
+        ]
+        if ouverts:
+            btns_carnet.append({
+                "id": "carnet_pay_401" if is_open_carnet_fournisseur else "carnet_pay_411",
+                "title": "Noter un acompte",
+            })
+        if not is_open_carnet_fournisseur and ouverts:
+            btns_carnet.append({"id": "carnet_rel_411", "title": "Relancer client"})
+        await send_whatsapp_interactive_buttons(clean_p, body_carnet, btns_carnet[:3])
+        return ""
 
     # E.9) ATTESTATION GROSSISTE (PDF) & DOSSIER ASSUREUR 244/601 (PDF AVEC PHOTOS) SUR DEMANDE EXPLICITE
     if any(k in user_txt_lower for k in ["attestation grossiste", "fiche grossiste", "solvabilite grossiste", "solvabilité grossiste", "credit fournisseur pdf", "crédit fournisseur pdf"]):
@@ -13873,8 +14206,48 @@ async def morning_greeting_check():
         print(f"Info morning_greeting_check : {e}")
 
 
+def _evaluer_relance_dette(item: dict, today_dt=None) -> Tuple[bool, str]:
+    """
+    Évalue si une fiche dettes_creances doit déclencher une relance automatique aujourd'hui :
+    - Priorité échéance : si date_echeance <= aujourd'hui (ou J-1) et pas déjà relancé aujourd'hui -> due !
+    - Sinon : tous les `frequence_relance_jours` (3 jours par défaut).
+    Retourne (est_due, badge_urgence).
+    """
+    if today_dt is None:
+        today_dt = datetime.now().date()
+    today_str = today_dt.strftime("%Y-%m-%d")
+    derniere_r = str(item.get("derniere_relance") or "")[:10]
+    if derniere_r == today_str:
+        return False, ""
+
+    echeance = str(item.get("date_echeance") or "")[:10]
+    if len(echeance) == 10 and echeance[4] == "-":
+        try:
+            ech_dt = datetime.strptime(echeance, "%Y-%m-%d").date()
+            diff_ech = (ech_dt - today_dt).days
+            if diff_ech < 0:
+                return True, f"🚨 *ÉCHÉANCE DÉPASSÉE DE {abs(diff_ech)} JOUR(S)*"
+            if diff_ech == 0:
+                return True, "⚠️ *ÉCHÉANCE AUJOURD'HUI*"
+            if diff_ech == 1:
+                return True, "⏳ *ÉCHÉANCE DEMAIN*"
+        except Exception:
+            pass
+
+    freq_jours = int(item.get("frequence_relance_jours") or 3)
+    ref_raw = str(item.get("derniere_relance") or item.get("created_at") or "")[:10]
+    if len(ref_raw) == 10 and ref_raw[4] == "-":
+        try:
+            ref_dt = datetime.strptime(ref_raw, "%Y-%m-%d").date()
+            if (today_dt - ref_dt).days < freq_jours:
+                return False, ""
+        except Exception:
+            pass
+    return True, ""
+
+
 async def check_and_send_dettes_reminders():
-    """Relance automatique des dettes et créances tous les 3 jours (avec Nom, Total, Déjà payé, Reste + 3 boutons)."""
+    """Relance automatique des dettes et créances : alertes d'échéance (J-1 / J0 / retard) + point périodique tous les 3 jours."""
     sp = get_supabase()
     if not sp:
         return
@@ -13889,41 +14262,35 @@ async def check_and_send_dettes_reminders():
             deja_paye = max(0, total_init - restant)
             dette_type = item.get("type")
             echeance = str(item.get("date_echeance") or "")[:10]
-            freq_jours = int(item.get("frequence_relance_jours") or 3)
             phone = (item.get("entreprises") or {}).get("telephone_whatsapp")
             if not phone or restant <= 0:
                 continue
 
-            # Vérifier qu'au moins `freq_jours` (3 jours) se sont écoulés depuis la dernière relance ou création
-            ref_raw = str(item.get("derniere_relance") or item.get("created_at") or "")[:10]
-            if len(ref_raw) == 10 and ref_raw[4] == "-":
-                try:
-                    ref_dt = datetime.strptime(ref_raw, "%Y-%m-%d").date()
-                    if (today_dt - ref_dt).days < freq_jours:
-                        continue
-                except Exception:
-                    pass
+            est_due, badge_urgence = _evaluer_relance_dette(item, today_dt=today_dt)
+            if not est_due:
+                continue
 
-            ech_txt = f"\n• Délai : {echeance[8:10]}/{echeance[5:7]}/{echeance[0:4]}" if len(echeance) == 10 else ""
+            ech_txt = f"\n• Échéance : {echeance[8:10]}/{echeance[5:7]}/{echeance[0:4]}" if len(echeance) == 10 else ""
+            header_r = f"{badge_urgence}\n" if badge_urgence else ""
             if dette_type == "DETTE_FOURNISSEUR":
                 msg = (
-                    "Rappel (tous les 3 jours) — Dette fournisseur :\n\n"
+                    f"{header_r}Rappel — Dette fournisseur :\n\n"
                     f"• Nom : {tiers}\n"
                     f"• Montant total : {_fmt_fcfa(total_init)} FCFA\n"
                     f"• Déjà payé : {_fmt_fcfa(deja_paye)} FCFA\n"
                     f"• Reste : {_fmt_fcfa(restant)} FCFA"
                     f"{ech_txt}\n\n"
-                    f"Avez-vous payé {tiers} (tout ou une avance) ?"
+                    f"Avez-vous payé {tiers} (tout ou un acompte) ?"
                 )
             else:
                 msg = (
-                    "Rappel (tous les 3 jours) — Crédit client :\n\n"
+                    f"{header_r}Rappel — Crédit client :\n\n"
                     f"• Nom : {tiers}\n"
                     f"• Montant total : {_fmt_fcfa(total_init)} FCFA\n"
                     f"• Déjà payé : {_fmt_fcfa(deja_paye)} FCFA\n"
                     f"• Reste : {_fmt_fcfa(restant)} FCFA"
                     f"{ech_txt}\n\n"
-                    f"{tiers} vous a-t-il remboursé (tout ou une tranche) ?"
+                    f"{tiers} vous a-t-il remboursé (tout ou un acompte) ?"
                 )
 
             item_id = str(item.get("id"))
