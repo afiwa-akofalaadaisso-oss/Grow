@@ -970,7 +970,7 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp, sender_ph
                 f"• Déjà payé : 0 FCFA\n"
                 f"• Reste : {_fmt_fcfa(montant)} FCFA\n"
                 f"• Date de début : {datetime.now().strftime('%d/%m/%Y')}{delai_txt}{motif_txt}\n\n"
-                "La constatation (411) est visible dans votre Journal. Dès que le client aura réglé à 100%, le règlement intégral sera également inscrit au Journal.\n\n"
+                "La constatation (411) est visible dans votre Journal. Chaque acompte ou règlement partiel reçu sera également inscrit immédiatement au Journal jusqu'au solde complet.\n\n"
                 "📸 *Pièce justificative (optionnel) :* si vous avez un bon ou reçu, envoyez la photo ou le PDF ici pour l'archiver avec cette créance."
             )
         except Exception as e:
@@ -1062,7 +1062,7 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp, sender_ph
                     f"• Déjà payé : 0 FCFA\n"
                     f"• Reste : {_fmt_fcfa(mont_d)} FCFA\n"
                     f"• Date de début : {datetime.now().strftime('%d/%m/%Y')}{delai_txt}{motif_txt}\n\n"
-                    "La constatation (401) est visible dans votre Journal. Dès que la dette sera soldée à 100%, le règlement intégral sera également inscrit au Journal.\n\n"
+                    "La constatation (401) est visible dans votre Journal. Chaque acompte ou règlement partiel versé sera également inscrit immédiatement au Journal jusqu'au solde complet.\n\n"
                     "📸 *Pièce justificative (optionnel) :* si vous avez un bon ou facture fournisseur, envoyez la photo ou le PDF ici pour l'archiver avec cette dette."
                 )
             except Exception as e:

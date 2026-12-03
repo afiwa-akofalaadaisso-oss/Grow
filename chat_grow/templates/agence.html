@@ -5795,7 +5795,8 @@
 
                 let jCode = isDebit ? 'DEC' : 'ENC';
                 let jLib = isDebit ? 'DECAISSEMENTS' : 'ENCAISSEMENTS';
-                if (root.startsWith('6') || root.startsWith('2')) { jCode = 'ACH'; jLib = 'ACHATS_CHARGES'; }
+                if (root === '311') { jCode = 'OD'; jLib = 'OPERATIONS_DIVERSES'; }
+                else if (root.startsWith('6') || root.startsWith('2')) { jCode = 'ACH'; jLib = 'ACHATS_CHARGES'; }
                 else if (root.startsWith('7')) { jCode = 'VTE'; jLib = 'VENTES_PRODUITS'; }
                 else if (root.startsWith('5') || root.startsWith('1')) { jCode = 'OD'; jLib = 'OPERATIONS_DIVERSES'; }
 
@@ -8448,6 +8449,9 @@
             if (src === 'CREDIT' || src === 'A_CREDIT' || src === 'CARNET') {
                 return { code: '701100', root: '701', lib: 'À crédit (Sans mouvement trésorerie)', canal: 'credit', isNonTreso: true };
             }
+            if (src === 'INVENTAIRE') {
+                return { code: '603100', root: '603', lib: 'Variations de stocks (Inventaire intermittent)', canal: 'inventaire', isNonTreso: true };
+            }
             if (src === 'PATRIMOINE') {
                 return { code: '103100', root: '103', lib: 'Pièce patrimoniale / Bilan', canal: 'patrimoine', isNonTreso: true };
             }
@@ -8579,7 +8583,7 @@
                 const hasPreuve = Boolean(
                     (ec.preuve && String(ec.preuve).trim()) ||
                     (ec.justificatif_url && String(ec.justificatif_url).trim()) ||
-                    (ec.origine_preuve && !['ATTENTE_PREUVE_ESPECES', 'DECLARATION_ESPECES', 'DECLARATION_CREDIT'].includes(ec.origine_preuve))
+                    (ec.origine_preuve && !['ATTENTE_PREUVE_ESPECES', 'DECLARATION_ESPECES', 'DECLARATION_CREDIT', 'INVENTAIRE_PHYSIQUE'].includes(ec.origine_preuve))
                 );
                 if (hasPreuve) nbAvecPreuve++;
                 else nbSansPreuve++;
@@ -8606,7 +8610,7 @@
                     return;
                 }
 
-                if (tresoByCanal[tresoInfo.canal]) {
+                if (root !== '311' && root !== '603' && tresoByCanal[tresoInfo.canal]) {
                     if (isDebit) {
                         tresoByCanal[tresoInfo.canal].sortie += mnt;
                     } else {
@@ -8669,7 +8673,7 @@
             });
 
             const totalProduits = vtes701 + autresProd7;
-            const achConsommes = Math.max(0, achBruts601 - varStock603);
+            const achConsommes = achBruts601 - varStock603;
             const margeBrute = vtes701 - achConsommes;
             const totalCharges = achConsommes + energ605 + transp612_624 + loyer622 + impots64 + salaires661 + autresCharges6;
             const resultatNet = totalProduits - totalCharges;
@@ -8717,7 +8721,7 @@
             const carnetDettes = Number(pme && pme.dettesFournisseurs) || 0;
 
             const immo24 = Math.max(0, immoInit + immoJournal);
-            const stock311 = Math.max(0, stockJournal > 0 ? stockJournal : stockInit);
+            const stock311 = Math.max(0, stockInit + stockJournal);
             const creances411 = Math.max(0, Math.max(actif411, carnetCreances));
             const dettesFourn401 = Math.max(0, Math.max(passifFourn401, carnetDettes));
             const capital103 = Math.max(capitalJournal, capitalInit);

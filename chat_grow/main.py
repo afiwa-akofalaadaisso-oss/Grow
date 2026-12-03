@@ -552,8 +552,8 @@ def get_tresorerie_stats_detail(sp, entreprise_id: str) -> dict:
         if isinstance(est_pro, int):
             est_pro = bool(est_pro)
 
-        # Les constatations à crédit (411/401 non encaissées/décaissées) et pièces patrimoniales pures apparaissent au Journal/GED sans fausser la trésorerie cash
-        if src in ["CREDIT", "A_CREDIT", "CARNET", "PATRIMOINE"]:
+        # Les constatations à crédit (411/401), pièces patrimoniales et inventaires (311/6031) n'impactent pas la trésorerie cash
+        if src in ["CREDIT", "A_CREDIT", "CARNET", "PATRIMOINE", "INVENTAIRE"]:
             continue
 
         delta = montant if flux == "ENTREE" else -montant
@@ -1145,6 +1145,140 @@ def _enregistrer_preuve_patrimoine_db(
     return tx_id
 
 
+def _lire_stock_actuel_pme(entreprise_id: str, clean_p: str) -> int:
+    """Lit la dernière valeur de stock connue (SI de la période) depuis onboarding_states puis etats_structurels."""
+    onboarding = get_onboarding_state(clean_p) or {}
+    raw_stock = onboarding.get("valeur_stock_fcfa")
+    if raw_stock is not None and str(raw_stock).strip() != "":
+        return max(0, int(round(float(raw_stock))))
+    sp = get_supabase()
+    if sp and entreprise_id:
+        try:
+            res_st = (
+                sp.table("etats_structurels")
+                .select("valeur_stock_fcfa")
+                .eq("entreprise_id", entreprise_id)
+                .order("periode_mois", desc=True)
+                .limit(1)
+                .execute()
+            )
+            if res_st and res_st.data and res_st.data[0].get("valeur_stock_fcfa") is not None:
+                return max(0, int(round(float(res_st.data[0]["valeur_stock_fcfa"]))))
+        except Exception:
+            pass
+    return 0
+
+
+def enregistrer_inventaire_physique_intermittent(
+    sp,
+    entreprise_id: str,
+    phone: str,
+    stock_final_fcfa: int,
+    justificatif_url: str = "",
+    sha256_hash: str = "",
+    type_preuve: str = "PHOTO_RECU",
+    stock_initial_override: Optional[int] = None,
+) -> Dict[str, Any]:
+    """
+    Inventaire physique intermittent SYSCOHADA (comptes 311 / 6031) en fin de mois / clôture :
+    1. Annulation du Stock Initial (SI > 0) :
+       -> Débit 6031 (Variation des stocks de marchandises) / Crédit 311 (Marchandises)
+    2. Constatation du Stock Final réel (SF > 0) :
+       -> Débit 311 (Marchandises) / Crédit 6031 (Variation des stocks de marchandises)
+    3. Synchronise valeur_stock_fcfa = SF (en préservant stock_ouverture_initial_fcfa pour éviter tout double-compte au Bilan).
+    """
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    onboarding = get_onboarding_state(clean_p) or {}
+    stock_initial = (
+        max(0, int(round(float(stock_initial_override))))
+        if stock_initial_override is not None
+        else _lire_stock_actuel_pme(entreprise_id, clean_p)
+    )
+    stock_final = max(0, int(round(float(stock_final_fcfa or 0))))
+
+    # Préserver la valeur de stock d'ouverture initiale avant la première écriture d'inventaire 311/6031
+    if onboarding.get("stock_ouverture_initial_fcfa") is None:
+        update_onboarding_state(clean_p, "stock_ouverture_initial_fcfa", stock_initial)
+
+    today_iso = datetime.now().strftime("%Y-%m-%d")
+    tx_si_id = None
+    tx_sf_id = None
+
+    if sp and entreprise_id:
+        if stock_initial > 0:
+            try:
+                tx_si = save_transaction_resilient({
+                    "entreprise_id": entreprise_id,
+                    "date_operation": today_iso,
+                    "libelle": f"Annulation stock initial SI ({_fmt_fcfa(stock_initial)} F) - Inventaire physique",
+                    "compte_syscohada": "311",
+                    "type_flux": "ENTREE",
+                    "est_professionnel": True,
+                    "montant_fcfa": stock_initial,
+                    "source_paiement": "INVENTAIRE",
+                    "statut_validation": "VALIDE_PME",
+                })
+                tx_si_id = (tx_si or {}).get("id")
+            except Exception as e_si:
+                print(f"Info annulation SI 311/6031 : {e_si}")
+
+        if stock_final > 0:
+            try:
+                tx_sf_payload = {
+                    "entreprise_id": entreprise_id,
+                    "date_operation": today_iso,
+                    "libelle": f"Constatation stock final physique SF ({_fmt_fcfa(stock_final)} F) - Inventaire",
+                    "compte_syscohada": "311",
+                    "type_flux": "SORTIE",
+                    "est_professionnel": True,
+                    "montant_fcfa": stock_final,
+                    "source_paiement": "INVENTAIRE",
+                    "statut_validation": "VALIDE_PME",
+                }
+                if justificatif_url:
+                    tx_sf_payload["justificatif_url"] = justificatif_url
+                tx_sf = save_transaction_resilient(tx_sf_payload)
+                tx_sf_id = (tx_sf or {}).get("id")
+                if tx_sf_id and justificatif_url:
+                    try:
+                        sp.table("preuves_numeriques").insert({
+                            "transaction_id": tx_sf_id,
+                            "type_preuve": type_preuve or "PHOTO_RECU",
+                            "url_fichier": justificatif_url,
+                            "hash_sha256": sha256_hash or "",
+                        }).execute()
+                    except Exception as e_pr_sf:
+                        print(f"Info preuve inventaire SF : {e_pr_sf}")
+            except Exception as e_sf:
+                print(f"Info constatation SF 311/6031 : {e_sf}")
+
+    # Synchroniser le nouveau stock courant (valeur_stock_fcfa = SF) pour les prochains inventaires & l'espace PME
+    update_onboarding_state(clean_p, "valeur_stock_fcfa", stock_final)
+    if sp and entreprise_id:
+        mois_courant = datetime.now().strftime("%Y-%m")
+        try:
+            exist = sp.table("etats_structurels").select("id").eq("entreprise_id", entreprise_id).eq("periode_mois", mois_courant).execute()
+            if exist.data and len(exist.data) > 0:
+                sp.table("etats_structurels").update({"valeur_stock_fcfa": stock_final}).eq("id", exist.data[0]["id"]).execute()
+            else:
+                sp.table("etats_structurels").insert({
+                    "entreprise_id": entreprise_id,
+                    "periode_mois": mois_courant,
+                    "valeur_stock_fcfa": stock_final,
+                }).execute()
+        except Exception as e_st_inv:
+            print(f"Info maj stock etats_structurels inventaire : {e_st_inv}")
+        invalidate_dashboard_cache(entreprise_id=entreprise_id)
+
+    return {
+        "stock_initial": stock_initial,
+        "stock_final": stock_final,
+        "variation_stock": stock_final - stock_initial,
+        "tx_annulation_id": tx_si_id,
+        "tx_constatation_id": tx_sf_id,
+    }
+
+
 def ajuster_stock_dynamique(entreprise_id: str, phone: str, delta_fcfa: int = 0, fixer_a_zero: bool = False) -> Tuple[int, int]:
     """
     Ajuste en temps réel la valeur du stock de marchandises (SYSCOHADA Compte 31) :
@@ -1652,31 +1786,45 @@ def _inscrire_creation_carnet_au_journal(sp, entreprise_id: str, item_row: dict,
         return False
 
 
-def _inscrire_cloture_carnet_au_journal(sp, entreprise_id: str, item_row: dict, meta: dict, source_paiement: str = "ESPECES") -> bool:
+def _inscrire_paiement_partiel_carnet_au_journal(
+    sp,
+    entreprise_id: str,
+    item_row: dict,
+    meta: dict,
+    montant_tranche: int,
+    source_paiement: str = "ESPECES",
+    est_solde: bool = False,
+) -> bool:
     """
-    Inscrit automatiquement l'écriture complète dans le Journal comptable (table transactions)
-    UNIQUEMENT lorsque la dette / créance est soldée à 100% (montant_restant_fcfa == 0),
-    des deux côtés (Créances Clients 411 = ENTREE, Dettes Fournisseurs 401 = SORTIE).
-    Anti-doublon garanti par meta['journal_inscrit'].
+    Inscrit immédiatement un acompte / règlement partiel (ou solde final) d'une créance (411)
+    ou dette fournisseur (401) dans le Journal comptable (`transactions`) pour le montant de la tranche :
+    - Créance client (411) : ENTREE -> Débit Trésorerie (571/514/521) / Crédit 411
+    - Dette fournisseur (401) : SORTIE -> Débit 401 / Crédit Trésorerie (571/514/521)
     """
-    if not sp or not entreprise_id or meta.get("journal_inscrit"):
+    mnt_t = int(round(float(montant_tranche or 0)))
+    if not sp or not entreprise_id or mnt_t <= 0:
         return False
     typ = str(item_row.get("type") or "CREANCE_CLIENT").upper()
     tiers_nom = item_row.get("tiers_nom") or "Tiers"
     init_m = int(round(float(item_row.get("montant_initial_fcfa") or 0)))
-    if init_m <= 0:
-        return False
     motif = (meta.get("motif") or "").strip()
     motif_s = f" ({motif})" if motif else ""
     src_p = str(source_paiement or "ESPECES").upper()
+    if est_solde and init_m > 0 and mnt_t >= init_m:
+        prefix = "Règlement intégral"
+    elif est_solde:
+        prefix = "Règlement solde final"
+    else:
+        prefix = "Acompte / règlement partiel"
+
     if typ == "DETTE_FOURNISSEUR":
         cpt = "401"
         flux = "SORTIE"
-        lib = f"Règlement intégral dette fournisseur - {tiers_nom}{motif_s}"
+        lib = f"{prefix} dette fournisseur - {tiers_nom}{motif_s}"
     else:
         cpt = "411"
         flux = "ENTREE"
-        lib = f"Règlement intégral créance client - {tiers_nom}{motif_s}"
+        lib = f"{prefix} créance client - {tiers_nom}{motif_s}"
     try:
         save_transaction_resilient({
             "entreprise_id": entreprise_id,
@@ -1685,19 +1833,42 @@ def _inscrire_cloture_carnet_au_journal(sp, entreprise_id: str, item_row: dict, 
             "compte_syscohada": cpt,
             "type_flux": flux,
             "est_professionnel": True,
-            "montant_fcfa": init_m,
+            "montant_fcfa": mnt_t,
             "source_paiement": src_p,
             "statut_validation": "VALIDE_PME",
         })
         invalidate_dashboard_cache(entreprise_id=entreprise_id)
         return True
-    except Exception as e_jc:
-        print(f"Info inscription clôture carnet au journal : {e_jc}")
+    except Exception as e_jp:
+        print(f"Info inscription tranche carnet au journal : {e_jp}")
         return False
 
 
+def _inscrire_cloture_carnet_au_journal(sp, entreprise_id: str, item_row: dict, meta: dict, source_paiement: str = "ESPECES") -> bool:
+    """
+    Inscrit le règlement restant non encore journalisé lors de la clôture d'une fiche Carnet.
+    Si toutes les tranches ont déjà été journalisées au fil de l'eau, évite tout doublon.
+    """
+    if not sp or not entreprise_id or meta.get("journal_inscrit"):
+        return False
+    init_m = int(round(float(item_row.get("montant_initial_fcfa") or 0)))
+    if init_m <= 0:
+        return False
+    deja_j = sum(
+        int(round(float(p.get("montant") or 0)))
+        for p in (meta.get("paiements") or [])
+        if isinstance(p, dict) and p.get("journal_inscrit")
+    )
+    reste_a_j = max(0, init_m - deja_j)
+    if reste_a_j <= 0:
+        return True
+    return _inscrire_paiement_partiel_carnet_au_journal(
+        sp, entreprise_id, item_row, meta, reste_a_j, source_paiement=source_paiement, est_solde=True
+    )
+
+
 def _appliquer_paiement_carnet_supabase(sp, entreprise_id: str, dette_id: str, montant_paiement: int, source_paiement: str = "ESPECES") -> dict:
-    """Enregistre un versement/tranche sur une fiche carnet et clôture + inscrit au journal si reste == 0."""
+    """Enregistre un versement/tranche sur une fiche carnet et l'inscrit IMMÉDIATEMENT au Journal (401/411)."""
     res = sp.table("dettes_creances").select("*").eq("id", dette_id).eq("entreprise_id", entreprise_id).limit(1).execute()
     if not res.data:
         return {"error": "Fiche introuvable dans votre carnet."}
@@ -1713,22 +1884,31 @@ def _appliquer_paiement_carnet_supabase(sp, entreprise_id: str, dette_id: str, m
     if not meta.get("date_debut"):
         meta["date_debut"] = str(row.get("created_at") or "")[:10] or today_iso
     paiements = list(meta.get("paiements") or [])
+    tranche_inscrite = False
     if mnt_eff > 0:
+        tranche_inscrite = _inscrire_paiement_partiel_carnet_au_journal(
+            sp,
+            entreprise_id,
+            row,
+            meta,
+            mnt_eff,
+            source_paiement=source_paiement,
+            est_solde=(nouveau == 0),
+        )
         paiements.append({
             "date": today_iso,
             "montant": mnt_eff,
             "mode": LABEL_SOURCE_PAIEMENT.get(str(source_paiement).upper(), str(source_paiement or "Espèces")),
+            "journal_inscrit": bool(tranche_inscrite),
         })
     meta["paiements"] = paiements
 
-    journal_inscrit = bool(meta.get("journal_inscrit", False))
+    journal_inscrit = bool(meta.get("journal_inscrit", False) or tranche_inscrite)
     if nouveau == 0:
         if not meta.get("date_cloture"):
             meta["date_cloture"] = today_iso
-        if not journal_inscrit:
-            if _inscrire_cloture_carnet_au_journal(sp, entreprise_id, row, meta, source_paiement):
-                meta["journal_inscrit"] = True
-                journal_inscrit = True
+        meta["journal_inscrit"] = True
+        journal_inscrit = True
 
     sp.table("dettes_creances").update({
         "montant_restant_fcfa": nouveau,
@@ -1748,6 +1928,7 @@ def _appliquer_paiement_carnet_supabase(sp, entreprise_id: str, dette_id: str, m
         "date_cloture": meta.get("date_cloture"),
         "statut": statut,
         "journal_inscrit": journal_inscrit,
+        "journal_tranche_inscrit": bool(tranche_inscrite),
     }
 
 
@@ -1805,7 +1986,7 @@ async def api_create_carnet_dette(request: Request):
         return JSONResponse({"error": "Nom et montant initial valides requis."}, status_code=400)
 
     statut = "SOLDE" if rest_m == 0 else ("PARTIELLEMENT_REMBOURSE" if paye_m > 0 else "EN_COURS")
-    paiements = [{"date": today_iso, "montant": paye_m, "mode": LABEL_SOURCE_PAIEMENT.get(src_p, src_p)}] if paye_m > 0 else []
+    paiements = [{"date": today_iso, "montant": paye_m, "mode": LABEL_SOURCE_PAIEMENT.get(src_p, src_p), "journal_inscrit": False}] if paye_m > 0 else []
     meta = {
         "motif": motif,
         "date_debut": date_deb,
@@ -1835,10 +2016,12 @@ async def api_create_carnet_dette(request: Request):
         meta["journal_creation_inscrit"] = True
         journal_inscrit = True
         meta_changed = True
-    # 2. Si déjà réglée totalement dès la création (reste == 0), inscrire aussi le règlement intégral au Journal
-    if rest_m == 0 and created.get("id"):
-        if _inscrire_cloture_carnet_au_journal(sp, ent_id, created, meta, src_p):
-            meta["journal_inscrit"] = True
+    # 2. Si un acompte initial ou règlement total a été payé à la création (paye_m > 0), inscrire cette tranche immédiatement
+    if paye_m > 0 and created.get("id"):
+        if _inscrire_paiement_partiel_carnet_au_journal(sp, ent_id, created, meta, paye_m, src_p, est_solde=(rest_m == 0)):
+            if meta["paiements"]:
+                meta["paiements"][0]["journal_inscrit"] = True
+            meta["journal_inscrit"] = (rest_m == 0)
             journal_inscrit = True
             meta_changed = True
     if meta_changed and created.get("id"):
@@ -1899,23 +2082,23 @@ async def api_update_carnet_dette(request: Request):
 
     old_paye = max(0, int(round(float(old_row.get("montant_initial_fcfa") or 0))) - int(round(float(old_row.get("montant_restant_fcfa") or 0))))
     delta_paye = paye_m - old_paye
+    tranche_u_ok = False
     if delta_paye > 0:
+        row_for_j = dict(old_row)
+        row_for_j["tiers_nom"] = tiers_nom
+        row_for_j["montant_initial_fcfa"] = init_m
+        tranche_u_ok = _inscrire_paiement_partiel_carnet_au_journal(sp, ent_id, row_for_j, meta, delta_paye, src_p, est_solde=(rest_m == 0))
         p_list = list(meta.get("paiements") or [])
-        p_list.append({"date": today_iso, "montant": delta_paye, "mode": LABEL_SOURCE_PAIEMENT.get(src_p, src_p)})
+        p_list.append({"date": today_iso, "montant": delta_paye, "mode": LABEL_SOURCE_PAIEMENT.get(src_p, src_p), "journal_inscrit": bool(tranche_u_ok)})
         meta["paiements"] = p_list
 
     statut = "SOLDE" if rest_m == 0 else ("PARTIELLEMENT_REMBOURSE" if paye_m > 0 else "EN_COURS")
-    journal_inscrit = bool(meta.get("journal_inscrit", False))
+    journal_inscrit = bool(meta.get("journal_inscrit", False) or tranche_u_ok)
     if rest_m == 0:
         if not meta.get("date_cloture"):
             meta["date_cloture"] = today_iso
-        if not journal_inscrit:
-            row_for_j = dict(old_row)
-            row_for_j["tiers_nom"] = tiers_nom
-            row_for_j["montant_initial_fcfa"] = init_m
-            if _inscrire_cloture_carnet_au_journal(sp, ent_id, row_for_j, meta, src_p):
-                meta["journal_inscrit"] = True
-                journal_inscrit = True
+        meta["journal_inscrit"] = True
+        journal_inscrit = True
     else:
         meta["date_cloture"] = None
 
@@ -4166,7 +4349,7 @@ async def api_comptable_pmes(request: Request):
             cpt = str(tx.get("compte_syscohada") or "701100").strip()
             raw_lib = str(tx.get("libelle") or "").lower()
             src_tx_ap = str(tx.get("source_paiement") or "").upper()
-            is_non_treso_ecriture = src_tx_ap in ["CREDIT", "A_CREDIT", "CARNET", "PATRIMOINE"]
+            is_non_treso_ecriture = src_tx_ap in ["CREDIT", "A_CREDIT", "CARNET", "PATRIMOINE", "INVENTAIRE"]
             is_virement = cpt.startswith("585") or "sweep" in raw_lib or "balayage" in raw_lib
             is_solde_init = cpt.startswith("521") or cpt.startswith("571") or "solde initial" in raw_lib
             est_pro = tx.get("est_professionnel", True)
@@ -4281,6 +4464,8 @@ async def api_comptable_pmes(request: Request):
                 orig_c = "PHOTO"
             elif src_c in ["CREDIT", "A_CREDIT", "CARNET"]:
                 orig_c = "DECLARATION_CREDIT"
+            elif src_c == "INVENTAIRE":
+                orig_c = "INVENTAIRE_PHYSIQUE"
             elif is_solde_init:
                 orig_c = "SOLDE_OUVERTURE"
             elif (cpt.startswith("104") or cpt.startswith("108") or (est_pro is False)) and is_val_c:
@@ -4315,7 +4500,8 @@ async def api_comptable_pmes(request: Request):
         treso_init = float(ent.get("solde_tresorerie") or ob_m.get("tresorerie_initiale") or 0)
         capital_init = float(ent.get("capital_initial_fcfa") or ob_m.get("capital_initial_fcfa") or 0)
         immo_init = float(ent.get("immobilisations_fcfa") or ob_m.get("immobilisations_fcfa") or ob_m.get("valeur_equipements_fcfa") or 0)
-        stock_init = float(ent.get("valeur_stock_fcfa") or ob_m.get("valeur_stock_fcfa") or ob_m.get("stock_initial_fcfa") or 0)
+        stock_ouv_ob = ob_m.get("stock_ouverture_initial_fcfa")
+        stock_init = float(stock_ouv_ob) if stock_ouv_ob is not None else float(ent.get("valeur_stock_fcfa") or ob_m.get("valeur_stock_fcfa") or ob_m.get("stock_initial_fcfa") or 0)
 
         creances_clients = 0.0
         dettes_fournisseurs = 0.0
@@ -6415,19 +6601,11 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             "Statut : Régularisation d'actif validée."
         )
 
+    # Inventaire intermittent SYSCOHADA : en cours de période, les achats (601) et ventes (701)
+    # n'impactent PAS le compte de stock 311 (seul l'inventaire physique de clôture ajuste 311 via 6031).
     alerte_stock_txt = ""
-    if cpt_loc == "701":
-        camv = int(mnt_loc * 0.70)
-        ancien_s, nouveau_s = ajuster_stock_dynamique(ent_id, sender_phone, delta_fcfa=-camv)
-        if ancien_s > 0 and nouveau_s == 0:
-            alerte_stock_txt = "\n\n⚠️ ALERTE RUPTURE DE STOCK : Votre stock de marchandises est désormais totalement épuisé (0 FCFA). Pensez à réapprovisionner auprès de vos fournisseurs."
-        elif ancien_s > 0 and nouveau_s < 50000:
-            alerte_stock_txt = f"\n\n💡 Stock restant estimé : {_fmt_fcfa(nouveau_s)} FCFA (Alerte seuil de sécurité réassort)."
-        if src_loc in ["ESPECES", "CASH", "CAISSE"] and mnt_loc >= 200000:
-            alerte_stock_txt += "\n\n💡 Optionnel : pour ce gros montant en espèces, si vous avez établi un reçu ou un bon de vente, vous pouvez m'en envoyer la photo pour renforcer votre dossier bancaire (ce n'est pas obligatoire)."
-
-    if cpt_loc == "601":
-        ajuster_stock_dynamique(ent_id, sender_phone, delta_fcfa=mnt_loc)
+    if cpt_loc == "701" and src_loc in ["ESPECES", "CASH", "CAISSE"] and mnt_loc >= 200000:
+        alerte_stock_txt = "\n\n💡 Optionnel : pour ce gros montant en espèces, si vous avez établi un reçu ou un bon de vente, vous pouvez m'en envoyer la photo pour renforcer votre dossier bancaire (ce n'est pas obligatoire)."
 
     if lang_user == "wo":
         return (
@@ -6959,6 +7137,111 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         await generer_et_envoyer_infographie_pme(clean_p)
         return ""
 
+    # D.0) INVENTAIRE PHYSIQUE MENSUEL GUIDÉ (311 / 6031 — INVENTAIRE INTERMITTENT SYSCOHADA)
+    mots_lancer_inv = ["inventaire", "faire inventaire", "faire mon inventaire", "inventaire physique", "inventaire de fin de mois", "cloture stock", "clôture stock", "op_inventaire"]
+    if user_txt_lower in mots_lancer_inv:
+        sp_iv = get_supabase()
+        ent_iv = get_or_create_entreprise(sp_iv, clean_p) if sp_iv else {}
+        ent_id_iv = ent_iv.get("id")
+        nom_iv = (ent_iv.get("nom_entreprise") if isinstance(ent_iv, dict) else None) or "Patron"
+        si_cur = _lire_stock_actuel_pme(ent_id_iv or "", clean_p)
+        update_onboarding_state(clean_p, "pending_inventaire_mensuel", {"si_fcfa": si_cur, "photo_url": "", "photo_hash": "", "photo_type": "PHOTO_RECU"})
+        msg_inv = (
+            "📦 *Inventaire de fin de mois — 2 minutes top chrono !*\n\n"
+            f"Bonjour {nom_iv}, pour que votre Bilan du mois soit juste auprès de votre comptable et des banques, "
+            "vérifions ce qu’il reste réellement en boutique aujourd’hui.\n\n"
+            "👉 *Comment compter sans vous tromper ?*\n"
+            "1️⃣ Regardez vos rayons / magasin (ou ouvrez votre cahier d’inventaire).\n"
+            "2️⃣ Comptez la valeur de ce qu’il reste *au prix où vous l’avez acheté chez le fournisseur* (pas au prix où vous le revendez !).\n\n"
+            "💬 *Répondez simplement de la façon la plus simple pour vous :*\n"
+            "• Tapez le montant estimé (ex : *« il me reste environ 350 000 F »*)\n"
+            "• 🎤 Ou envoyez une *note vocale* en donnant le total estimé\n"
+            "• 📸 Ou envoyez une *photo* de votre feuille/cahier d’inventaire\n\n"
+            f"_(Stock précédent noté : *{_fmt_fcfa(si_cur)} FCFA* — Si vous faites du service ou n’avez aucun stock, appuyez sur le bouton ci-dessous 👇)_"
+        )
+        await send_whatsapp_interactive_buttons(clean_p, msg_inv, [
+            {"id": "inv_fin_garder", "title": "Garder estimation"},
+            {"id": "inv_fin_zero", "title": "Zéro / Service"},
+        ])
+        return ""
+
+    pending_inv = (get_onboarding_state(clean_p) or {}).get("pending_inventaire_mensuel")
+    est_cmd_inv = user_txt_lower in ["inv_fin_garder", "inv_fin_zero", "garder estimation", "zéro / service", "zero / service"]
+    if isinstance(pending_inv, dict) or est_cmd_inv:
+        if any(k in user_txt_lower for k in ["annuler", "annule", "plus tard", "menu", "aide", "bonjour"]):
+            update_onboarding_state(clean_p, "pending_inventaire_mensuel", None)
+        elif media_tuple or est_cmd_inv or (user_text and (parse_montant_fcfa(user_text) > 0 or user_txt_lower in ["0", "zero", "zéro", "aucun", "rien", "vide"])):
+            sp_iv = get_supabase()
+            ent_iv = get_or_create_entreprise(sp_iv, clean_p) if sp_iv else {}
+            ent_id_iv = ent_iv.get("id")
+            si_def = int((pending_inv or {}).get("si_fcfa") if isinstance(pending_inv, dict) and (pending_inv or {}).get("si_fcfa") is not None else _lire_stock_actuel_pme(ent_id_iv or "", clean_p))
+            p_url_inv = (pending_inv or {}).get("photo_url") or ""
+            p_hash_inv = (pending_inv or {}).get("photo_hash") or ""
+            p_type_inv = (pending_inv or {}).get("photo_type") or "PHOTO_RECU"
+
+            if media_tuple and sp_iv and ent_id_iv:
+                m_tp_i, m_id_i = media_tuple[0], media_tuple[1]
+                m_bytes_i, m_mime_i = await download_meta_media(m_id_i)
+                if m_bytes_i:
+                    p_hash_inv = hashlib.sha256(m_bytes_i).hexdigest()
+                    is_pdf_iv = "pdf" in (m_mime_i or "").lower()
+                    ext_iv = "pdf" if is_pdf_iv else "jpg"
+                    ct_iv = "application/pdf" if is_pdf_iv else (m_mime_i or "image/jpeg")
+                    p_type_inv = "DOCUMENT_PDF" if is_pdf_iv else "PHOTO_RECU"
+                    st_path_iv = f"{clean_p}/inventaire_{m_id_i}.{ext_iv}"
+                    p_url_inv = f"preuves/{st_path_iv}"
+                    try:
+                        sp_iv.storage.from_("preuves").upload(file=m_bytes_i, path=st_path_iv, file_options={"content-type": ct_iv, "upsert": "true"})
+                        p_url_inv = sp_iv.storage.from_("preuves").get_public_url(st_path_iv)
+                    except Exception:
+                        pass
+                    val_cap_iv = parse_montant_fcfa(user_text or "")
+                    if val_cap_iv <= 0:
+                        update_onboarding_state(clean_p, "pending_inventaire_mensuel", {
+                            "si_fcfa": si_def,
+                            "photo_url": p_url_inv,
+                            "photo_hash": p_hash_inv,
+                            "photo_type": p_type_inv,
+                        })
+                        return (
+                            f"📸 Photo de votre inventaire bien reçue et scellée (SHA-256 : {p_hash_inv[:10]}...) !\n\n"
+                            "Quel est le montant total de ce stock restant au *prix d'achat grossiste* en FCFA ? (Ex : *350 000*)"
+                        )
+
+            if user_txt_lower in ["inv_fin_garder", "garder estimation"]:
+                sf_val = si_def
+            elif user_txt_lower in ["inv_fin_zero", "zéro / service", "zero / service", "0", "zero", "zéro", "aucun", "rien", "vide"]:
+                sf_val = 0
+            else:
+                sf_val = max(0, int(round(parse_montant_fcfa(user_text or ""))))
+
+            res_iv = enregistrer_inventaire_physique_intermittent(
+                sp=sp_iv,
+                entreprise_id=ent_id_iv,
+                phone=clean_p,
+                stock_final_fcfa=sf_val,
+                justificatif_url=p_url_inv,
+                sha256_hash=p_hash_inv,
+                type_preuve=p_type_inv,
+                stock_initial_override=si_def,
+            )
+            update_onboarding_state(clean_p, "pending_inventaire_mensuel", None)
+            var_s = res_iv["variation_stock"]
+            sens_txt = (
+                f"+{_fmt_fcfa(var_s)} FCFA (Stockage — diminue vos charges consommées)"
+                if var_s > 0
+                else (f"-{_fmt_fcfa(abs(var_s))} FCFA (Déstockage — marchandises consommées/vendues)" if var_s < 0 else "0 FCFA (Stock stable)")
+            )
+            preuve_ok_txt = f"\n• Pièce justificative : Archivée (SHA-256 : {p_hash_inv[:10]}...)" if p_url_inv else ""
+            return (
+                "📦 *Inventaire physique de fin de période validé !*\n\n"
+                "RÉSUMÉ COMPTABLE SYSCOHADA (311 / 6031) :\n"
+                f"• Stock Initial annulé (Débit 6031 / Crédit 311) : *{_fmt_fcfa(res_iv['stock_initial'])} FCFA*\n"
+                f"• Stock Final constaté (Débit 311 / Crédit 6031) : *{_fmt_fcfa(res_iv['stock_final'])} FCFA*\n"
+                f"• Variation de stock (6031) : {sens_txt}{preuve_ok_txt}\n\n"
+                "Votre Bilan (Actif 311) et votre Compte de Résultat (6031) sont à jour !"
+            )
+
     # D) ÉCHÉANCES FISCALES & RETENUES DGID SÉNÉGAL
     if user_txt_lower in ["op_fiscalite", "impot", "impôt", "impots", "impôts", "dgid", "fiscalite", "fiscalité", "declaration", "déclaration", "calendrier fiscal"]:
         from chat_grow.whatsapp_features import calculer_alerte_fiscale_dgid
@@ -7058,7 +7341,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     res_p = _appliquer_paiement_carnet_supabase(sp_r, ent_id_r, d_id_p, mnt_ap, src_rel or "ESPECES")
                     update_onboarding_state(clean_p, "pending_relance_dette", None)
                     if not res_p.get("error"):
-                        st_txt = "Fiche clôturée et inscrite au Journal !" if res_p.get("journal_inscrit") else "Fiche mise à jour !"
+                        st_txt = "Fiche soldée et inscrite au Journal !" if res_p.get("montant_restant_fcfa", 0) == 0 else "Acompte enregistré et inscrit au Journal !"
                         return (
                             f"{st_txt}\n\n"
                             f"• Nom : {res_p['tiers_nom']}\n"
@@ -7092,16 +7375,16 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     pending_carnet.get("source_paiement") or "ESPECES",
                 )
                 if not res_p.get("error"):
-                    if res_p.get("journal_inscrit"):
+                    if res_p.get("montant_restant_fcfa", 0) == 0:
                         return (
-                            "Paiement enregistré et fiche CLÔTURÉE au Journal !\n\n"
+                            "Paiement enregistré et fiche SOLDÉE au Journal !\n\n"
                             f"• Nom : {res_p['tiers_nom']}\n"
                             f"• Montant total : {_fmt_fcfa(res_p['montant_initial_fcfa'])} FCFA\n"
                             f"• Déjà payé : {_fmt_fcfa(res_p['montant_paye_fcfa'])} FCFA\n"
                             "• Reste : 0 FCFA"
                         )
                     return (
-                        f"Paiement de {_fmt_fcfa(res_p['montant_verse_fcfa'])} FCFA enregistré !\n\n"
+                        f"Acompte partiel de {_fmt_fcfa(res_p['montant_verse_fcfa'])} FCFA enregistré et inscrit au Journal !\n\n"
                         f"• Nom : {res_p['tiers_nom']}\n"
                         f"• Montant total : {_fmt_fcfa(res_p['montant_initial_fcfa'])} FCFA\n"
                         f"• Déjà payé : {_fmt_fcfa(res_p['montant_paye_fcfa'])} FCFA\n"
@@ -7122,7 +7405,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 update_onboarding_state(clean_p, "pending_carnet_action", paiement_carnet)
                 is_f_p = paiement_carnet.get("type") == "DETTE_FOURNISSEUR"
                 nouveau_prev = max(0, paiement_carnet["montant_restant_fcfa"] - paiement_carnet["montant_paiement_fcfa"])
-                cloture_hint = "\n• Cela clôturera la fiche à 0 FCFA et l'inscrira automatiquement au Journal comptable." if nouveau_prev == 0 else f"\n• Nouveau reste après mise à jour : {_fmt_fcfa(nouveau_prev)} FCFA (restera dans le carnet)."
+                cloture_hint = "\n• Cela soldera la fiche à 0 FCFA et inscrira le solde au Journal comptable." if nouveau_prev == 0 else f"\n• Cette tranche sera immédiatement inscrite au Journal ({'401' if is_f_p else '411'}) ; nouveau reste : {_fmt_fcfa(nouveau_prev)} FCFA."
                 msg_perm = (
                     f"J'ai retrouvé la fiche de {paiement_carnet['tiers_nom']} dans votre "
                     f"{'Carnet Dettes Fournisseurs (401)' if is_f_p else 'Carnet Crédits Clients (411)'}.\n\n"
@@ -8280,7 +8563,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 sp = get_supabase()
                 ent = get_or_create_entreprise(sp, sender_phone) if sp else {}
                 ent_id = ent.get("id")
-                ajuster_stock_dynamique(ent_id, sender_phone, fixer_a_zero=True)
+                enregistrer_inventaire_physique_intermittent(sp, ent_id, sender_phone, stock_final_fcfa=0)
                 lang_u = detecter_langue_texte(user_text)
                 if lang_u == "wo":
                     return (
@@ -12162,11 +12445,6 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
                         synchroniser_bilan_structurel_depart(sender_phone, "MATERIEL", p_mnt, p_lib)
                     except Exception:
                         pass
-                elif p_cpt == "601":
-                    try:
-                        ajuster_stock_dynamique(entreprise_id, sender_phone, delta_fcfa=p_mnt)
-                    except Exception:
-                        pass
 
             if sp and entreprise_id:
                 try:
@@ -12780,11 +13058,17 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                 elif dette_action == "REMBOURSEMENT":
                     res_dette = sp.table("dettes_creances").select("*").eq("entreprise_id", entreprise_id).eq("tiers_nom", tiers_nom).neq("statut", "SOLDE").limit(1).execute()
                     if res_dette.data:
-                        dette_id = res_dette.data[0]["id"]
-                        actuel_restant = int(res_dette.data[0]["montant_restant_fcfa"])
-                        nouveau_restant = max(0, actuel_restant - montant_dette)
-                        nouveau_statut = "SOLDE" if nouveau_restant == 0 else "PARTIELLEMENT_REMBOURSE"
-                        sp.table("dettes_creances").update({"montant_restant_fcfa": nouveau_restant, "statut": nouveau_statut}).eq("id", dette_id).execute()
+                        dette_id_r = res_dette.data[0]["id"]
+                        tx_remb = parsed.get("transaction") or {}
+                        src_remb = (tx_remb.get("source_paiement") if isinstance(tx_remb, dict) else None) or ""
+                        if not src_remb:
+                            src_remb_d, _ = detecter_source_paiement_explicite(user_text)
+                            src_remb = src_remb_d or "ESPECES"
+                        _appliquer_paiement_carnet_supabase(sp, entreprise_id, dette_id_r, montant_dette, src_remb)
+                        if isinstance(tx_remb, dict) and tx_remb.get("is_transaction"):
+                            cpt_ai_r = str(tx_remb.get("compte_syscohada") or "")
+                            if cpt_ai_r in ["401", "411"] or int(tx_remb.get("montant_fcfa") or 0) == int(montant_dette):
+                                tx_remb["is_transaction"] = False
             except Exception:
                 pass
 
@@ -12828,13 +13112,8 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
             elif cpt == "654":
                 flux_tx = "PERTE_STOCK"
 
-            # Ajustement dynamique du stock pour cohérence du Bilan
-            if cpt == "701":
-                camv = int(mnt_tx * 0.70)
-                ajuster_stock_dynamique(entreprise_id, sender_phone, delta_fcfa=-camv)
-            elif cpt == "601" and statut_init == "VALIDE_PME":
-                ajuster_stock_dynamique(entreprise_id, sender_phone, delta_fcfa=mnt_tx)
-            elif cpt == "654":
+            # Inventaire intermittent : 701 et 601 n'impactent plus le compte 311 en cours de période (sauf avarie/perte 654)
+            if cpt == "654":
                 ajuster_stock_dynamique(entreprise_id, sender_phone, delta_fcfa=-mnt_tx)
             
             ref_ext = tx_data.get("reference_externe")
@@ -13706,7 +13985,7 @@ async def weekly_closure_check():
 
 
 async def monthly_closure_check():
-    """Point mensuel : stock, salaires et renouvellement abonnement (Chaque 28 du mois à 09h00)."""
+    """Inventaire physique guidé de fin de mois (311/6031) & point mensuel (Chaque 28 du mois à 09h00)."""
     sp = get_supabase()
     if not sp:
         return
@@ -13716,25 +13995,38 @@ async def monthly_closure_check():
             phone = ent.get("telephone_whatsapp")
             nom = ent.get("nom_entreprise", "Entreprise")
             lang = ent.get("langue_preferee") or "fr"
+            ent_id = ent.get("id")
 
             clean_p = re.sub(r"\D", "", str(phone or ""))
+            si_cur = _lire_stock_actuel_pme(ent_id or "", clean_p)
+            update_onboarding_state(clean_p, "pending_inventaire_mensuel", {
+                "si_fcfa": si_cur,
+                "photo_url": "",
+                "photo_hash": "",
+                "photo_type": "PHOTO_RECU",
+            })
             lien_abo = f"{get_public_base_url()}/abonnement?phone={clean_p}"
             msg = (
-                f"Bonjour {nom}.\n\n"
-                f"C'est la fin du mois, faisons le point pour clôturer vos comptes :\n\n"
-                f"1. Votre stock restant :\n"
-                f"Quelle est la valeur approximative de votre stock d'entreprise ce soir ? (Si vous vendez des services ou n'avez pas de stock, dites simplement Zéro).\n\n"
-                f"2. Les salaires :\n"
-                f"Avez-vous payé des salaires ou des commissions ce mois-ci ? Quels sont les montants ?\n\n"
-                f"3. Votre bilan du mois :\n"
-                f"Votre récapitulatif du mois est en préparation pour votre comptable.\n\n"
-                f"4. Renouvellement de votre abonnement Growth :\n"
-                f"Pour continuer à suivre vos comptes automatiquement chaque jour, renouvelez votre abonnement mensuel sur ce lien sécurisé :\n"
-                f"{lien_abo}"
+                "📦 *Inventaire de fin de mois — 2 minutes top chrono !*\n\n"
+                f"Bonjour {nom}, pour que votre Bilan du mois soit juste auprès de votre comptable et des banques, "
+                "vérifions ce qu’il reste réellement en boutique aujourd’hui.\n\n"
+                "👉 *Comment compter sans vous tromper ?*\n"
+                "1️⃣ Regardez vos rayons / magasin (ou ouvrez votre cahier d’inventaire).\n"
+                "2️⃣ Comptez la valeur de ce qu’il reste *au prix où vous l’avez acheté chez le fournisseur* (pas au prix où vous le revendez !).\n\n"
+                "💬 *Répondez simplement de la façon la plus simple pour vous :*\n"
+                "• Tapez le montant estimé (ex : *« il me reste environ 350 000 F »*)\n"
+                "• 🎤 Ou envoyez une *note vocale* en donnant le total estimé\n"
+                "• 📸 Ou envoyez une *photo* de votre feuille/cahier d’inventaire\n\n"
+                f"_(Stock précédent noté : *{_fmt_fcfa(si_cur)} FCFA* — Si vous faites du service ou n’avez aucun stock, appuyez sur *Zéro / Service* ci-dessous 👇)_\n\n"
+                f"💳 Renouvellement Growth : {lien_abo}"
             )
-            # Envoi Texte + Note Vocale
-            await send_whatsapp_text_and_audio(phone, msg, langue=lang)
-            print(f"Message mensuel (Texte + Vocal) envoyé à {nom} ({phone})")
+            sent_btn = await send_whatsapp_interactive_buttons(clean_p, msg, [
+                {"id": "inv_fin_garder", "title": "Garder estimation"},
+                {"id": "inv_fin_zero", "title": "Zéro / Service"},
+            ])
+            if not sent_btn:
+                await send_whatsapp_text_and_audio(phone, msg, langue=lang)
+            print(f"Inventaire mensuel guidé envoyé à {nom} ({phone})")
     except Exception as e:
         print(f"Info monthly_closure_check : {e}")
 
