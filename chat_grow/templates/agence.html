@@ -8485,8 +8485,10 @@
                 '311': 'Stocks de marchandises',
                 '321': 'Matières premières et fournitures',
                 '401': 'Fournisseurs d\'exploitation',
+                '409': 'Fournisseurs — Avances et acomptes versés',
                 '411': 'Clients et comptes rattachés',
-                '421': 'Personnel — Rémunérations dues',
+                '419': 'Clients — Avances et acomptes reçus',
+                '421': 'Personnel — Rémunérations & avances',
                 '431': 'Organismes sociaux (IPRES / CSS)',
                 '441': 'État — Impôts et taxes exigibles',
                 '514': 'Trésorerie Mobile Money (Wave / OM)',
@@ -8498,6 +8500,8 @@
                 '612': 'Transports et livraisons',
                 '622': 'Locations et charges locatives',
                 '624': 'Entretien, réparations et maintenance',
+                '628': 'Frais de télécommunications & Internet',
+                '631': 'Frais bancaires & commissions',
                 '641': 'Impôts, patentes et taxes',
                 '661': 'Rémunérations directes du personnel',
                 '701': 'Ventes de marchandises',
@@ -8688,6 +8692,7 @@
             let stockJournal = 0;
             let actif411 = 0;
             let actifFourn401 = 0;
+            let actifPers421 = 0;
             let passifFourn401 = 0;
             let passifClients411 = 0;
             let dettesFiscSoc4 = 0;
@@ -8700,16 +8705,18 @@
                     immoJournal += (sc.debit - sc.credit);
                 } else if (sc.root.startsWith('3')) {
                     stockJournal += (sc.debit - sc.credit);
-                } else if (sc.root === '411') {
+                } else if (sc.root === '411' || sc.root === '419') {
                     const solde = sc.debit - sc.credit;
                     if (solde >= 0) actif411 += solde;
                     else passifClients411 += Math.abs(solde);
-                } else if (sc.root === '401') {
+                } else if (sc.root === '401' || sc.root === '409') {
                     const solde = sc.credit - sc.debit;
                     if (solde >= 0) passifFourn401 += solde;
                     else actifFourn401 += Math.abs(solde);
                 } else if (sc.root.startsWith('42') || sc.root.startsWith('43') || sc.root.startsWith('44')) {
-                    dettesFiscSoc4 += Math.max(0, sc.credit - sc.debit);
+                    const solde = sc.credit - sc.debit;
+                    if (solde >= 0) dettesFiscSoc4 += solde;
+                    else actifPers421 += Math.abs(solde);
                 } else if (sc.root === '101' || sc.root === '103') {
                     capitalJournal += Math.max(0, sc.credit - sc.debit);
                 } else if (sc.root === '104' || sc.root === '108') {
@@ -8738,11 +8745,12 @@
             const actifCaisse571 = soldeComptes['571'] ? Math.max(0, soldeComptes['571'].debit - soldeComptes['571'].credit) : 0;
 
             const passifBanqueDeficit = soldeComptes['521'] && (soldeComptes['521'].credit > soldeComptes['521'].debit) ? (soldeComptes['521'].credit - soldeComptes['521'].debit) : 0;
+            const passifWaveDeficit = soldeComptes['514'] && (soldeComptes['514'].credit > soldeComptes['514'].debit) ? (soldeComptes['514'].credit - soldeComptes['514'].debit) : 0;
             const passifCaisseDeficit = soldeComptes['571'] && (soldeComptes['571'].credit > soldeComptes['571'].debit) ? (soldeComptes['571'].credit - soldeComptes['571'].debit) : 0;
 
             const tresoTotale = actifBanque521 + actifWave514 + actifCaisse571;
-            const totalActif = immo24 + stock311 + creances411 + actifFourn401 + tresoTotale;
-            const totalPassif = capital103 + exploitant104 + resultatNet + emprunts16 + dettesFourn401 + passifClients411 + dettesFiscSoc4 + passifBanqueDeficit + passifCaisseDeficit;
+            const totalActif = immo24 + stock311 + creances411 + actifFourn401 + actifPers421 + tresoTotale;
+            const totalPassif = capital103 + exploitant104 + resultatNet + emprunts16 + dettesFourn401 + passifClients411 + dettesFiscSoc4 + passifBanqueDeficit + passifWaveDeficit + passifCaisseDeficit;
             const ecartBilan = totalActif - totalPassif;
 
             // Balance Générale détaillée triée par numéro de compte
@@ -8797,6 +8805,7 @@
                 stock311,
                 creances411,
                 actifFourn401,
+                actifPers421,
                 actifBanque521,
                 actifWave514,
                 actifCaisse571,
@@ -8809,6 +8818,7 @@
                 passifClients411,
                 dettesFiscSoc4,
                 passifBanqueDeficit,
+                passifWaveDeficit,
                 passifCaisseDeficit,
                 totalPassif,
                 ecartBilan,
@@ -8897,15 +8907,15 @@
                             <td style="${tdMono} font-weight: 900; color: #000000;">${fmtNet(d.resultatNet)}</td>
                         </tr>
                         <tr style="background: #fafafa;">
-                            <td style="${tdCell}">Fournisseurs débiteurs (Avances versées) – 401</td>
-                            <td style="${tdMono}">${fmt(d.actifFourn401)}</td>
+                            <td style="${tdCell}">Fournisseurs débiteurs &amp; avances versées – 409 / 421</td>
+                            <td style="${tdMono}">${fmt(d.actifFourn401 + (d.actifPers421 || 0))}</td>
                             <td style="${tdCell}">Dettes fournisseurs &amp; créditeurs – 401</td>
                             <td style="${tdMono}">${fmt(d.dettesFourn401)}</td>
                         </tr>
                         <tr>
                             <td style="${tdCell}">Banque (Disponibilités) – 521</td>
                             <td style="${tdMono}">${fmt(d.actifBanque521)}</td>
-                            <td style="${tdCell}">Clients créditeurs (Acomptes reçus) – 411</td>
+                            <td style="${tdCell}">Clients créditeurs &amp; avances reçues – 419 / 411</td>
                             <td style="${tdMono}">${fmt(d.passifClients411)}</td>
                         </tr>
                         <tr style="background: #fafafa;">
@@ -8918,7 +8928,7 @@
                             <td style="${tdCell}">Caisse Principale Espèces – 571</td>
                             <td style="${tdMono} font-weight: 800; color: #000000;">${fmt(d.actifCaisse571)}</td>
                             <td style="${tdCell}">Dettes fiscales, sociales &amp; découverts – 42/43/44/5xx</td>
-                            <td style="${tdMono}">${fmt(d.dettesFiscSoc4 + d.passifBanqueDeficit + d.passifCaisseDeficit)}</td>
+                            <td style="${tdMono}">${fmt(d.dettesFiscSoc4 + d.passifBanqueDeficit + (d.passifWaveDeficit || 0) + d.passifCaisseDeficit)}</td>
                         </tr>
                         <tr style="${trTotal}">
                             <td style="padding: 10px 12px; font-weight: 900; color: #000000; border: 1px solid #cbd5e1;">TOTAL ACTIF GÉNÉRAL</td>

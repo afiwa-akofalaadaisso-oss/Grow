@@ -658,8 +658,75 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
             "besoin_justificatif": False
         }
 
+    # 0.quinquies Avances sur salaire / personnel (421) et Avances & Acomptes sur commandes (4091 / 4191)
+    if any(k in lower for k in ["avance sur salaire", "avance salaire", "acompte salaire", "avance personnel", "avance employé", "avance employe"]):
+        return {
+            "is_transaction": True,
+            "type_flux": "SORTIE",
+            "montant_fcfa": montant,
+            "source_paiement": source,
+            "source_mentionnee": source_mentionnee,
+            "compte_syscohada": "421",
+            "est_professionnel": True,
+            "libelle_base": "Avance sur salaire au personnel",
+            "libelle": f"Avance sur salaire au personnel ({source})",
+            "besoin_justificatif": source == "ESPECES",
+        }
+
+    if re.search(r"\b(?:avance|acompte|arrhes)\b", lower):
+        est_fourn_av = (
+            any(k in lower for k in ["fournisseur", "grossiste", "chez le fournisseur", "pour commander", "versé à", "verse a", "donné à", "donne a"])
+            or (any(k in lower for k in ["versé", "verse", "payé", "paye"]) and not any(k in lower for k in ["client", "reçu", "recu", "m'a", "encaiss"]))
+        )
+        est_client_av = any(k in lower for k in ["client", "commande", "reçu", "recu", "m'a", "encaiss", "réserv", "reserv"])
+        if est_fourn_av:
+            return {
+                "is_transaction": True,
+                "type_flux": "SORTIE",
+                "montant_fcfa": montant,
+                "source_paiement": source,
+                "source_mentionnee": source_mentionnee,
+                "compte_syscohada": "4091",
+                "est_professionnel": True,
+                "libelle_base": "Avance / acompte versé sur commande fournisseur",
+                "libelle": f"Avance / acompte versé fournisseur ({source})",
+                "besoin_justificatif": source == "ESPECES",
+            }
+        if est_client_av:
+            return {
+                "is_transaction": True,
+                "type_flux": "ENTREE",
+                "montant_fcfa": montant,
+                "source_paiement": source,
+                "source_mentionnee": source_mentionnee,
+                "compte_syscohada": "4191",
+                "est_professionnel": True,
+                "libelle_base": "Avance / acompte reçu sur commande client",
+                "libelle": f"Avance / acompte reçu client ({source})",
+                "besoin_justificatif": False,
+            }
+
     # Type de flux & Affectation SYSCOHADA (Français & Wolof)
-    # 1. Ventes (Entrées) : vente, vendu, encaissement, reçu, jaay, jaay naa, dug na, jot naa
+    # 1. Prestations de services vendues & produits accessoires (706 / 707)
+    mots_prestations_706 = [
+        "prestation", "service rendu", "honoraire", "honoraires", "main d'oeuvre", "main d'œuvre",
+        "réparation facturée", "reparation facturee", "consultation facturée", "formation facturée",
+        "commission reçue", "commission recue", "devis encaissé", "travaux facturés"
+    ]
+    if any(k in lower for k in mots_prestations_706):
+        return {
+            "is_transaction": True,
+            "type_flux": "ENTREE",
+            "montant_fcfa": montant,
+            "source_paiement": source,
+            "source_mentionnee": source_mentionnee,
+            "compte_syscohada": "706",
+            "libelle_base": "Prestation de services vendue",
+            "libelle": f"Prestation de services vendue ({source})",
+            "besoin_justificatif": False,
+        }
+
+    # 1.bis Ventes de marchandises (701) : vente, vendu, encaissement, reçu, jaay, dug na
     mots_ventes = [
         "vente", "vendu", "encaissement", "reçu", "recu", "chiffre d'affaire", "chiffre d affaire",
         "jaay", "jaay na", "jaay naa", "dama jaay", "am na jaay", "dug na", "dugna", "jot naa", "encaisser"
@@ -695,12 +762,25 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
             "besoin_justificatif": source == "ESPECES"
         }
 
-    # 3. Carburant / Transport : essence, carburant, tiak tiak, taxi, dem ak dikk
-    mots_transport = [
-        "carburant", "essence", "gasoil", "total", "shell", "ola",
-        "transport", "taxi", "tiak tiak", "tiak-tiak", "car rapide", "dem ak dikk"
+    # 3. Transports & livraisons (612) vs Carburant / énergie (605)
+    mots_livraison_612 = [
+        "livraison", "coursier", "tiak tiak", "tiak-tiak", "transport", "taxi", "car rapide", "dem ak dikk", "fret", "expédition", "expedition"
     ]
-    if any(k in lower for k in mots_transport):
+    if any(k in lower for k in mots_livraison_612):
+        return {
+            "is_transaction": True,
+            "type_flux": "SORTIE",
+            "montant_fcfa": montant,
+            "source_paiement": source,
+            "source_mentionnee": source_mentionnee,
+            "compte_syscohada": "612",
+            "libelle_base": "Frais de transport et livraison",
+            "libelle": f"Frais de transport et livraison ({source})",
+            "besoin_justificatif": source == "ESPECES"
+        }
+
+    mots_carburant_605 = ["carburant", "essence", "gasoil", "total", "shell", "ola"]
+    if any(k in lower for k in mots_carburant_605):
         return {
             "is_transaction": True,
             "type_flux": "SORTIE",
@@ -708,13 +788,13 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
             "source_paiement": source,
             "source_mentionnee": source_mentionnee,
             "compte_syscohada": "605",
-            "libelle_base": "Frais de carburant et déplacements",
-            "libelle": f"Frais de carburant et déplacements ({source})",
+            "libelle_base": "Frais de carburant",
+            "libelle": f"Frais de carburant ({source})",
             "besoin_justificatif": source == "ESPECES"
         }
 
-    # 4. Loyer : loyer, bail, kër gi
-    if any(k in lower for k in ["loyer", "bail", "kër gi", "keur gui"]):
+    # 4. Loyer : loyer, bail, kër gi (622)
+    if any(k in lower for k in ["loyer", "bail", "kër gi", "keur gui", "location boutique", "location magasin"]):
         return {
             "is_transaction": True,
             "type_flux": "SORTIE",
@@ -727,7 +807,7 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
             "besoin_justificatif": source == "ESPECES"
         }
 
-    # 5. Électricité & Eau (Senelec, Sen'Eau, Woyofal — exclure strictement eau minérale / bouteilles d'eau à boire)
+    # 5. Électricité & Eau (Senelec, Sen'Eau, Woyofal — 605)
     is_eau_boire = any(k in lower for k in ["eau min", "eau à boire", "eau a boire", "bouteille", "pack d'eau", "pack eau", "bonbonne"])
     if (not is_eau_boire) and (
         any(k in lower for k in ["senelec", "woyofal", "électricité", "electricite", "sen'eau", "seneau", "facture eau", "facture d'eau", "kuraŋ"])
@@ -745,8 +825,61 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
             "besoin_justificatif": source == "ESPECES"
         }
 
-    # 6. Salaires / Fey : salaire, salaires, paie, avance, fey liggeeykat
-    if any(k in lower for k in ["salaire", "salaires", "paie", "avance salaire", "fey liggeeykat", "fey"]):
+    # 5.bis Télécommunications / Internet (628), Entretien / Réparations (624), Fournitures diverses (605), Impôts / Taxes (641)
+    if any(k in lower for k in ["internet", "wifi", "fibre", "sonatel", "pass internet", "crédit téléphone pro", "credit telephone pro", "recharge pro"]):
+        return {
+            "is_transaction": True,
+            "type_flux": "SORTIE",
+            "montant_fcfa": montant,
+            "source_paiement": source,
+            "source_mentionnee": source_mentionnee,
+            "compte_syscohada": "628",
+            "libelle_base": "Frais Internet & Télécommunications",
+            "libelle": f"Frais Internet & Télécommunications ({source})",
+            "besoin_justificatif": source == "ESPECES"
+        }
+
+    if any(k in lower for k in ["réparation", "reparation", "maintenance", "entretien", "plombier", "électricien", "electricien", "climatiseur", "frigoriste", "mécanicien", "mecanicien"]):
+        return {
+            "is_transaction": True,
+            "type_flux": "SORTIE",
+            "montant_fcfa": montant,
+            "source_paiement": source,
+            "source_mentionnee": source_mentionnee,
+            "compte_syscohada": "624",
+            "libelle_base": "Entretien et réparations",
+            "libelle": f"Entretien et réparations ({source})",
+            "besoin_justificatif": source == "ESPECES"
+        }
+
+    if any(k in lower for k in ["patente", "impôt", "impot", "taxe municipale", "taxes municipales", "vignette", "timbre fiscal", "dgid", "quittance fiscale"]):
+        return {
+            "is_transaction": True,
+            "type_flux": "SORTIE",
+            "montant_fcfa": montant,
+            "source_paiement": source,
+            "source_mentionnee": source_mentionnee,
+            "compte_syscohada": "641",
+            "libelle_base": "Impôts, patentes et taxes",
+            "libelle": f"Impôts, patentes et taxes ({source})",
+            "besoin_justificatif": source == "ESPECES"
+        }
+
+    if any(k in lower for k in ["fourniture", "fournitures", "emballage", "emballages", "sachet", "sachets", "carton", "cartons", "ramette", "papier", "encre", "facture diverse", "charge diverse", "charges diverses"]):
+        return {
+            "is_transaction": True,
+            "type_flux": "SORTIE",
+            "montant_fcfa": montant,
+            "source_paiement": source,
+            "source_mentionnee": source_mentionnee,
+            "compte_syscohada": "605",
+            "libelle_base": "Fournitures et charges d'exploitation",
+            "libelle": f"Fournitures et charges d'exploitation ({source})",
+            "besoin_justificatif": source == "ESPECES"
+        }
+
+    # 6. Salaires / Rémunérations (661) : salaire, salaires, paie, journalier, fey liggeeykat
+    if any(k in lower for k in ["salaire", "salaires", "paie", "journalier", "journaliers", "prime employé", "prime employe", "fey liggeeykat", "fey"]):
         return {
             "is_transaction": True,
             "type_flux": "SORTIE",

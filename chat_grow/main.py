@@ -8303,10 +8303,12 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
 
     if user_txt_lower == "op_acomptes":
         return (
-            "⏳ *Suivi des Acomptes & Tranches (« Dama lay fay par tranche »)*\n\n"
-            "Un client vous verse une avance sur sa commande ou règle une partie de sa dette ?\n\n"
-            "👉 Écrivez simplement : *« Acompte 30 000 Fatou tissu »* ou *« Versement 20 000 Moussa »*.\n\n"
-            "Growth met à jour sa fiche client, déduit le montant et calcule le reste exact dû en 1 seconde !"
+            "⏳ *Suivi des Avances & Acomptes (4091 / 4191 / 411 / 401)*\n\n"
+            "• *Avance sur commande avant livraison :*\n"
+            "  - Client : *« Avance reçue 30 000 Fatou commande Wave »* (Compte 4191)\n"
+            "  - Fournisseur : *« Avance versée 50 000 Diop commande espèces »* (Compte 4091)\n"
+            "• *Acompte partiel sur créance ou dette existante :*\n"
+            "  - *« Fatou m'a payé 15 000 Wave »* (Compte 411) ou *« J'ai payé 20 000 à Diop espèces »* (Compte 401)."
         )
 
     # op_credit et op_dette_fournisseur sont désormais gérés en direct via Supabase dans le bloc E.2 ci-dessus.
@@ -13617,7 +13619,7 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
     "type_flux": "ENTREE" | "SORTIE",
     "montant_fcfa": nombre entier,
     "libelle": "description claire",
-    "compte_syscohada": "701" (Ventes) | "601" (Achats stock) | "104" (Popote/dépense personnelle) | "585" (Virement interne) | "654" (Perte stock/avarie) | "401" (Fournisseur/Dette) | "411" (Client/Creance) | "605" (Carburant) | "622" (Loyer) | "661" (Salaires) | "244" (Materiel/Immobilisation) | "471100" (Compte d'attente a clarifier),
+    "compte_syscohada": "701" (Ventes) | "706" (Prestations de services) | "601" (Achats stock) | "104" (Popote/dépense personnelle) | "585" (Virement interne) | "654" (Perte stock/avarie) | "401" (Fournisseur/Dette) | "4091" (Avance versée fournisseur) | "411" (Client/Créance) | "4191" (Avance reçue client) | "421" (Avance salaire) | "605" (Eau/Électricité/Fournitures/Carburant) | "612" (Transport/Livraison) | "622" (Loyer) | "624" (Entretien/Réparation) | "628" (Internet/Télécom) | "641" (Impôts/Patente) | "661" (Salaires) | "244" (Matériel/Immobilisation) | "471100" (Compte d'attente à clarifier),
     "source_paiement": "WAVE" | "ORANGE_MONEY" | "ESPECES" | "BANQUE",
     "reference_externe": "reference de transaction (ex: WV-9842 ou null)",
     "est_professionnel": true,
@@ -14803,6 +14805,7 @@ async def monthly_closure_check():
                 "• 🎤 Ou envoyez une *note vocale* en donnant le total estimé\n"
                 "• 📸 Ou envoyez une *photo* de votre feuille/cahier d’inventaire\n\n"
                 f"_(Stock précédent noté : *{_fmt_fcfa(si_cur)} FCFA* — Si vous faites du service ou n’avez aucun stock, appuyez sur *Zéro / Service* ci-dessous 👇)_\n\n"
+                "📌 _Rappel clôture : vérifiez aussi que vos loyers (622), salaires (661), factures (Senelec/Eau/Internet) et avances/acomptes du mois sont bien enregistrés._\n\n"
                 f"💳 Renouvellement Growth : {lien_abo}"
             )
             sent_btn = await send_whatsapp_interactive_buttons(clean_p, msg, [
