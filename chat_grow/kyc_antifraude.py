@@ -47,6 +47,19 @@ def normaliser_identifiant_alphanum(val: Optional[str]) -> str:
     return s
 
 
+def _nettoyer_ocr_boilerplate_societes(ocr_up: str) -> str:
+    """Supprime les mentions institutionnelles contenant 'SA' (ex: APIX '...GRANDS TRAVAUX SA') avant détection de forme sociale."""
+    if not ocr_up:
+        return ""
+    cleaned = re.sub(
+        r"AGENCE\s+POUR\s+LA\s+PROMOTION\s+DE\s+L['’]?INVESTISSEMENT\s+ET\s+DES\s+GRANDS\s+TRAVAUX\s+S\.?A\.?",
+        " ",
+        ocr_up,
+    )
+    cleaned = re.sub(r"\bAPIX[\s\-]*S\.?A\.?\b", " ", cleaned)
+    return cleaned
+
+
 def detecter_societe_deguisee(
     statut_choisi: str,
     rccm: Optional[str] = None,
@@ -61,14 +74,30 @@ def detecter_societe_deguisee(
     rccm_up = str(rccm or "").upper().strip()
     forme_up = str(forme_juridique or "").upper().strip()
     ocr_up = str(texte_ocr or "").upper()
+    ocr_clean = _nettoyer_ocr_boilerplate_societes(ocr_up)
 
     is_rccm_b = bool(re.search(r"(?:^|[\s\-\.])20\d{2}[\s\-\.]?B[\s\-\.]?\d{2,}", rccm_up)) or ("-B-" in rccm_up)
-    if not is_rccm_b and ocr_up:
-        is_rccm_b = bool(re.search(r"\bSN[\s\-\.]?[A-Z]{2,4}[\s\-\.]?20\d{2}[\s\-\.]?B[\s\-\.]?\d{2,8}\b", ocr_up))
+    if not is_rccm_b and ocr_clean:
+        is_rccm_b = bool(re.search(r"\bSN[\s\-\.]?[A-Z]{2,4}[\s\-\.]?20\d{2}[\s\-\.]?B[\s\-\.]?\d{2,8}\b", ocr_clean))
+
+    is_rccm_a = bool(re.search(r"(?:^|[\s\-\.])20\d{2}[\s\-\.]?A[\s\-\.]?\d{2,}", rccm_up)) or ("-A-" in rccm_up)
+    if not is_rccm_a and ocr_clean:
+        is_rccm_a = bool(re.search(r"\bSN[\s\-\.]?[A-Z]{2,4}[\s\-\.]?20\d{2}[\s\-\.]?A[\s\-\.]?\d{2,8}\b", ocr_clean))
+
+    est_ei_explicite = ("ENTREPRISE INDIVIDUELLE" in forme_up) or ("PERSONNE PHYSIQUE" in forme_up)
 
     forme_detectee = None
     for f in FORMES_SOCIETES:
-        if re.search(rf"\b{f}\b", forme_up) or re.search(rf"\b{f}\b", ocr_up):
+        # Sur forme_juridique explicite (hors mention Entreprise Individuelle), toutes les formes s'appliquent y compris SA
+        if not est_ei_explicite and re.search(rf"\b{f}\b", forme_up):
+            forme_detectee = f
+            break
+        # Sur le texte OCR brut, éviter le faux positif du mot français/boilerplate 'SA' (ex: GRANDS TRAVAUX SA)
+        if f == "SA":
+            if not (is_rccm_a and not is_rccm_b) and re.search(r"(?:SOCI[EÉ]T[EÉ]\s+ANONYME|(?:R[EÉ]GIME|FORME)\s+JURIDIQUE\s*[:\-]?\s*S\.?A\.?\b)", ocr_clean):
+                forme_detectee = "SA"
+                break
+        elif re.search(rf"\b{f}\b", ocr_clean):
             forme_detectee = f
             break
 

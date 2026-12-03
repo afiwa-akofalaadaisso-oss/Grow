@@ -6676,9 +6676,20 @@ def _extraire_infos_etat_depuis_texte(texte: str) -> dict:
         if val_c > 0:
             out["capital_social_fcfa"] = val_c
 
-    m_frm = re.search(r"\b(SUARL|SARL|SASU|SAS|SA|SNC|SCS|GIE|EI|ENTREPRISE\s+INDIVIDUELLE)\b", t, re.IGNORECASE)
+    t_clean_frm = re.sub(
+        r"AGENCE\s+POUR\s+LA\s+PROMOTION\s+DE\s+L['’]?INVESTISSEMENT\s+ET\s+DES\s+GRANDS\s+TRAVAUX\s+S\.?A\.?",
+        " ",
+        t,
+        flags=re.IGNORECASE,
+    )
+    t_clean_frm = re.sub(r"\bAPIX[\s\-]*S\.?A\.?\b", " ", t_clean_frm, flags=re.IGNORECASE)
+    m_frm = re.search(r"\b(ENTREPRISE\s+INDIVIDUELLE|PERSONNE\s+PHYSIQUE|SUARL|SARL|SASU|SAS|SNC|SCS|GIE|SOCI[EÉ]T[EÉ]\s+ANONYME)\b", t_clean_frm, re.IGNORECASE)
     if m_frm:
         out["forme_juridique"] = m_frm.group(1).upper()
+    else:
+        m_frm_sa = re.search(r"(?:R[EÉ]GIME|FORME)\s+JURIDIQUE\s*[:\-]?\s*(S\.?A\.?|EI)\b", t_clean_frm, re.IGNORECASE)
+        if m_frm_sa:
+            out["forme_juridique"] = m_frm_sa.group(1).replace(".", "").upper()
 
     if any(k in t_low for k in [
         "attestation de dépôt", "attestation de depot", "dépôt de capital", "depot de capital",
@@ -11543,7 +11554,17 @@ async def _finaliser_kyc_et_passer_cabinet(sender_phone: str, clean_phone: str, 
     ))
 
 
-async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple, onboarding: dict, contact_name: str = None) -> str:
+async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple, onboarding: dict = None, contact_name: str = None) -> str:
+    clean_p_lock = str(sender_phone).replace("+", "").replace(" ", "").strip()
+    if media_tuple:
+        _ob_lock = _MEDIA_PHONE_LOCKS.setdefault(clean_p_lock, asyncio.Lock())
+        async with _ob_lock:
+            fresh_ob = get_onboarding_state(sender_phone)
+            return await _process_onboarding_step_impl(sender_phone, user_text, media_tuple, fresh_ob, contact_name)
+    return await _process_onboarding_step_impl(sender_phone, user_text, media_tuple, onboarding, contact_name)
+
+
+async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media_tuple, onboarding: dict = None, contact_name: str = None) -> str:
     """
     Machine à états stricte pour l'accompagnement Growth conforme au document Word officiel :
     - Étape 1 : Accueil, choix du mode (Vocal / Écrit) & Vidéo démo officielle.
@@ -12176,8 +12197,35 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
 
             res_wb = await analyser_capture_ca_wave_business_gemini(wb_bytes, wb_mime or "image/jpeg", texte_fallback=user_text or "")
             if not res_wb.get("est_capture_wave_business_mois") or res_wb.get("indices_montage_suspect"):
+                try:
+                    infos_comp = await extraire_5_infos_etat_silencieux(media_bytes=wb_bytes, mime_type=wb_mime or "image/jpeg", texte_fallback=user_text or "")
+                    cur_docs = dict(onboarding.get("docs_etat_recus") or {})
+                    nin_exist = normaliser_identifiant_alphanum(onboarding.get("ninea") or cur_docs.get("ninea"))
+                    rc_exist = normaliser_identifiant_alphanum(onboarding.get("registre_commerce") or cur_docs.get("rccm"))
+                    nin_new = normaliser_identifiant_alphanum(infos_comp.get("ninea"))
+                    rc_new = normaliser_identifiant_alphanum(infos_comp.get("rccm"))
+                    same_company = (nin_new and nin_exist and nin_new == nin_exist) or (rc_new and rc_exist and rc_new == rc_exist)
+                    if same_company or (infos_comp.get("is_ninea_document") and (nin_exist or rc_exist) and not res_wb.get("indices_montage_suspect")):
+                        url_comp = f"preuves/{clean_phone}/doc_etat_comp_{m_id_w}.jpg"
+                        if sp:
+                            try:
+                                sp.storage.from_("preuves").upload(file=wb_bytes, path=f"{clean_phone}/doc_etat_comp_{m_id_w}.jpg", file_options={"content-type": wb_mime or "image/jpeg", "upsert": "true"})
+                                url_comp = sp.storage.from_("preuves").get_public_url(f"{clean_phone}/doc_etat_comp_{m_id_w}.jpg")
+                            except Exception:
+                                pass
+                        cur_docs.setdefault("fichiers", []).append({
+                            "url": url_comp,
+                            "hash": sha_wb,
+                            "is_pdf": "pdf" in (wb_mime or "").lower(),
+                            "type_piece": "RCCM" if (infos_comp.get("rccm") and not infos_comp.get("ninea")) else "NINEA",
+                            "statut_verification": "VALIDE",
+                        })
+                        update_onboarding_state(sender_phone, "docs_etat_recus", cur_docs)
+                        return ""
+                except Exception as _e_comp:
+                    print(f"Info compagnon NINEA/RCCM en phase WB : {_e_comp}")
                 return (
-                    f"❌ *{res_wb.get('motif_rejet') or 'Format refusé : cette capture ne correspond pas à Wave Business (Chiffres → Mois).'}*\n\n"
+                    f"❌ {res_wb.get('motif_rejet') or 'Format refusé : cette capture ne correspond pas à Wave Business (Chiffres → Mois).'}\n\n"
                     f"{generer_guide_capture_wave_business()}"
                 )
 
