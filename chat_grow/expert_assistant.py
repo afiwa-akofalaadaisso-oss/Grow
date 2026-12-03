@@ -880,12 +880,11 @@ def detecter_paiement_carnet(user_text: str, entreprise_id: str, sp) -> Optional
     }
 
 
-def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp) -> Optional[str]:
+def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp, sender_phone: str = "", on_carnet_created=None) -> Optional[str]:
     """
     Détecte et enregistre les créations de créances clients (411) et dettes fournisseurs (401)
-    dans Supabase `dettes_creances` (Carnet).
-    RÈGLE STRICTE : Les dettes/créances restent dans le Carnet tant qu'elles ne sont pas
-    totalement soldées ; elles ne sont ajoutées au Journal comptable qu'à leur clôture (reste = 0).
+    dans Supabase `dettes_creances` (Carnet) et constate l'écriture à crédit au Journal (source='CREDIT').
+    Si sender_phone + on_carnet_created sont fournis, arme pending_preuve_tx pour rattacher un bon/reçu photo.
     """
     if not sp or not entreprise_id or not user_text:
         return None
@@ -927,13 +926,16 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp) -> Option
             }
             if date_echeance:
                 payload["date_echeance"] = date_echeance
-            sp.table("dettes_creances").insert(payload).execute()
+            res_dc1 = sp.table("dettes_creances").insert(payload).execute()
+            dette_id_1 = res_dc1.data[0].get("id") if (res_dc1 and res_dc1.data) else None
+            tx_id_1 = None
+            lib_411 = f"Créance client enregistrée (à crédit) - {tiers_nom} ({motif_eff})"
             # Constatation immédiate dans le Journal comptable (Compte 411 — À crédit)
             try:
-                sp.table("transactions").insert({
+                res_tx1 = sp.table("transactions").insert({
                     "entreprise_id": entreprise_id,
                     "date_operation": today_str,
-                    "libelle": f"Créance client enregistrée (à crédit) - {tiers_nom} ({motif_eff})",
+                    "libelle": lib_411,
                     "compte_syscohada": "411",
                     "type_flux": "ENTREE",
                     "est_professionnel": True,
@@ -941,8 +943,23 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp) -> Option
                     "source_paiement": "CREDIT",
                     "statut_validation": "VALIDE_PME",
                 }).execute()
+                tx_id_1 = res_tx1.data[0].get("id") if (res_tx1 and res_tx1.data) else None
             except Exception as e_jc1:
                 print(f"Info écriture journal création créance 411 : {e_jc1}")
+            if on_carnet_created and sender_phone:
+                try:
+                    on_carnet_created(sender_phone, "pending_preuve_tx", {
+                        "tx_id": tx_id_1,
+                        "dette_id": dette_id_1,
+                        "is_carnet": True,
+                        "libelle": lib_411,
+                        "montant_fcfa": int(round(montant)),
+                        "compte_syscohada": "411",
+                        "source_paiement": "CREDIT",
+                        "type_flux": "ENTREE",
+                    })
+                except Exception:
+                    pass
             delai_txt = f"\n• Dernier délai : {date_echeance[8:10]}/{date_echeance[5:7]}/{date_echeance[0:4]}" if date_echeance else ""
             motif_txt = f"\n• Motif / Article : {motif}" if motif else ""
             return (
@@ -953,7 +970,8 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp) -> Option
                 f"• Déjà payé : 0 FCFA\n"
                 f"• Reste : {_fmt_fcfa(montant)} FCFA\n"
                 f"• Date de début : {datetime.now().strftime('%d/%m/%Y')}{delai_txt}{motif_txt}\n\n"
-                "La constatation (411) est visible dans votre Journal. Dès que le client aura réglé à 100%, le règlement intégral sera également inscrit au Journal."
+                "La constatation (411) est visible dans votre Journal. Dès que le client aura réglé à 100%, le règlement intégral sera également inscrit au Journal.\n\n"
+                "📸 *Pièce justificative (optionnel) :* si vous avez un bon ou reçu, envoyez la photo ou le PDF ici pour l'archiver avec cette créance."
             )
         except Exception as e:
             print(f"Erreur création créance locale : {e}")
@@ -1000,13 +1018,16 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp) -> Option
                 }
                 if date_echeance:
                     payload["date_echeance"] = date_echeance
-                sp.table("dettes_creances").insert(payload).execute()
+                res_dc2 = sp.table("dettes_creances").insert(payload).execute()
+                dette_id_2 = res_dc2.data[0].get("id") if (res_dc2 and res_dc2.data) else None
+                tx_id_2 = None
+                lib_401 = f"Dette fournisseur enregistrée (à crédit) - {tiers_f} ({motif_eff_d})"
                 # Constatation immédiate dans le Journal comptable (Compte 401 — À crédit)
                 try:
-                    sp.table("transactions").insert({
+                    res_tx2 = sp.table("transactions").insert({
                         "entreprise_id": entreprise_id,
                         "date_operation": today_str,
-                        "libelle": f"Dette fournisseur enregistrée (à crédit) - {tiers_f} ({motif_eff_d})",
+                        "libelle": lib_401,
                         "compte_syscohada": "401",
                         "type_flux": "SORTIE",
                         "est_professionnel": True,
@@ -1014,8 +1035,23 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp) -> Option
                         "source_paiement": "CREDIT",
                         "statut_validation": "VALIDE_PME",
                     }).execute()
+                    tx_id_2 = res_tx2.data[0].get("id") if (res_tx2 and res_tx2.data) else None
                 except Exception as e_jc2:
                     print(f"Info écriture journal création dette 401 : {e_jc2}")
+                if on_carnet_created and sender_phone:
+                    try:
+                        on_carnet_created(sender_phone, "pending_preuve_tx", {
+                            "tx_id": tx_id_2,
+                            "dette_id": dette_id_2,
+                            "is_carnet": True,
+                            "libelle": lib_401,
+                            "montant_fcfa": int(round(mont_d)),
+                            "compte_syscohada": "401",
+                            "source_paiement": "CREDIT",
+                            "type_flux": "SORTIE",
+                        })
+                    except Exception:
+                        pass
                 delai_txt = f"\n• Dernier délai : {date_echeance[8:10]}/{date_echeance[5:7]}/{date_echeance[0:4]}" if date_echeance else ""
                 motif_txt = f"\n• Motif / Article : {motif}" if motif else ""
                 return (
@@ -1026,7 +1062,8 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp) -> Option
                     f"• Déjà payé : 0 FCFA\n"
                     f"• Reste : {_fmt_fcfa(mont_d)} FCFA\n"
                     f"• Date de début : {datetime.now().strftime('%d/%m/%Y')}{delai_txt}{motif_txt}\n\n"
-                    "La constatation (401) est visible dans votre Journal. Dès que la dette sera soldée à 100%, le règlement intégral sera également inscrit au Journal."
+                    "La constatation (401) est visible dans votre Journal. Dès que la dette sera soldée à 100%, le règlement intégral sera également inscrit au Journal.\n\n"
+                    "📸 *Pièce justificative (optionnel) :* si vous avez un bon ou facture fournisseur, envoyez la photo ou le PDF ici pour l'archiver avec cette dette."
                 )
             except Exception as e:
                 print(f"Erreur création dette locale : {e}")

@@ -552,8 +552,8 @@ def get_tresorerie_stats_detail(sp, entreprise_id: str) -> dict:
         if isinstance(est_pro, int):
             est_pro = bool(est_pro)
 
-        # Les constatations à crédit (411/401 non encore encaissées/décaissées) apparaissent au Journal sans fausser la trésorerie cash
-        if src in ["CREDIT", "A_CREDIT", "CARNET"]:
+        # Les constatations à crédit (411/401 non encaissées/décaissées) et pièces patrimoniales pures apparaissent au Journal/GED sans fausser la trésorerie cash
+        if src in ["CREDIT", "A_CREDIT", "CARNET", "PATRIMOINE"]:
             continue
 
         delta = montant if flux == "ENTREE" else -montant
@@ -1095,6 +1095,56 @@ def get_or_create_entreprise(sp, sender_phone: str) -> dict:
     return save_or_update_entreprise_resilient(new_ent)
 
 
+def _enregistrer_preuve_patrimoine_db(
+    sp,
+    entreprise_id: str,
+    sender_phone: str,
+    categorie: str,
+    compte_syscohada: str,
+    libelle: str,
+    montant_fcfa: int,
+    url_fichier: str,
+    sha256_hash: str,
+    type_preuve: str = "PHOTO_PATRIMOINE",
+) -> Optional[str]:
+    """
+    Archive une preuve patrimoniale (Capital 101/103, Immobilisation 241/244, Stock 311)
+    dans `transactions` (source_paiement='PATRIMOINE', neutre en trésorerie/CA/Bilan)
+    et `preuves_numeriques` (URL Storage + hash SHA-256) pour la GED du Portail Cabinet.
+    """
+    if not sp or not entreprise_id or not url_fichier:
+        return None
+    mnt_i = max(0, int(round(float(montant_fcfa or 0))))
+    cpt_s = str(compte_syscohada or "241")
+    flux_s = "ENTREE" if cpt_s.startswith("1") else "SORTIE"
+    tx_id = None
+    try:
+        tx_new = save_transaction_resilient({
+            "entreprise_id": entreprise_id,
+            "date_operation": datetime.now().strftime("%Y-%m-%d"),
+            "libelle": (libelle or f"Pièce justificative {categorie}")[:160],
+            "compte_syscohada": cpt_s,
+            "type_flux": flux_s,
+            "est_professionnel": True,
+            "montant_fcfa": mnt_i,
+            "source_paiement": "PATRIMOINE",
+            "statut_validation": "VALIDE_PME",
+            "justificatif_url": url_fichier,
+        })
+        tx_id = (tx_new or {}).get("id")
+        if tx_id:
+            sp.table("preuves_numeriques").insert({
+                "transaction_id": tx_id,
+                "type_preuve": f"{type_preuve}||{str(categorie or 'PATRIMOINE').upper()}",
+                "url_fichier": url_fichier,
+                "hash_sha256": sha256_hash or "",
+            }).execute()
+        invalidate_dashboard_cache(entreprise_id=entreprise_id)
+    except Exception as e_pp:
+        print(f"Info _enregistrer_preuve_patrimoine_db: {e_pp}")
+    return tx_id
+
+
 def ajuster_stock_dynamique(entreprise_id: str, phone: str, delta_fcfa: int = 0, fixer_a_zero: bool = False) -> Tuple[int, int]:
     """
     Ajuste en temps réel la valeur du stock de marchandises (SYSCOHADA Compte 31) :
@@ -1106,7 +1156,26 @@ def ajuster_stock_dynamique(entreprise_id: str, phone: str, delta_fcfa: int = 0,
     """
     clean_p = str(phone).replace("+", "").replace(" ", "").strip()
     onboarding = get_onboarding_state(clean_p)
-    stock_actuel = int(onboarding.get("valeur_stock_fcfa") or 300000)
+    sp = get_supabase()
+    raw_stock = onboarding.get("valeur_stock_fcfa")
+    if raw_stock is not None and str(raw_stock).strip() != "":
+        stock_actuel = max(0, int(round(float(raw_stock))))
+    else:
+        stock_actuel = 0
+        if sp and entreprise_id:
+            try:
+                res_st = (
+                    sp.table("etats_structurels")
+                    .select("valeur_stock_fcfa")
+                    .eq("entreprise_id", entreprise_id)
+                    .order("periode_mois", desc=True)
+                    .limit(1)
+                    .execute()
+                )
+                if res_st and res_st.data and res_st.data[0].get("valeur_stock_fcfa") is not None:
+                    stock_actuel = max(0, int(round(float(res_st.data[0]["valeur_stock_fcfa"]))))
+            except Exception:
+                pass
 
     if fixer_a_zero:
         nouveau_stock = 0
@@ -1115,7 +1184,6 @@ def ajuster_stock_dynamique(entreprise_id: str, phone: str, delta_fcfa: int = 0,
 
     update_onboarding_state(clean_p, "valeur_stock_fcfa", nouveau_stock)
 
-    sp = get_supabase()
     if sp and entreprise_id:
         mois_courant = datetime.now().strftime("%Y-%m")
         try:
@@ -4097,17 +4165,20 @@ async def api_comptable_pmes(request: Request):
             flux = str(tx.get("type_flux") or "ENTREE").upper()
             cpt = str(tx.get("compte_syscohada") or "701100").strip()
             raw_lib = str(tx.get("libelle") or "").lower()
+            src_tx_ap = str(tx.get("source_paiement") or "").upper()
+            is_non_treso_ecriture = src_tx_ap in ["CREDIT", "A_CREDIT", "CARNET", "PATRIMOINE"]
             is_virement = cpt.startswith("585") or "sweep" in raw_lib or "balayage" in raw_lib
             is_solde_init = cpt.startswith("521") or cpt.startswith("571") or "solde initial" in raw_lib
             est_pro = tx.get("est_professionnel", True)
             if isinstance(est_pro, int):
                 est_pro = bool(est_pro)
 
-            # Trésorerie réelle consolidée (Wave Business + Orange Business + Wave Perso + Max it)
-            treso_flux_net += mnt if flux == "ENTREE" else -mnt
+            # Trésorerie réelle consolidée (Wave Business + Orange Business + Wave Perso + Max it), hors CREDIT / PATRIMOINE
+            if not is_non_treso_ecriture:
+                treso_flux_net += mnt if flux == "ENTREE" else -mnt
 
-            # Recettes (7xx) et Dépenses pro (6xx) : strictement hors virements internes (585), soldes d'ouverture (521/571) et perso (104)
-            if not is_virement and not is_solde_init and est_pro and not cpt.startswith("104") and not cpt.startswith("108"):
+            # Recettes (7xx) et Dépenses pro (6xx) : strictement hors crédit/patrimoine, virements internes (585), soldes d'ouverture (521/571) et perso (104)
+            if not is_non_treso_ecriture and not is_virement and not is_solde_init and est_pro and not cpt.startswith("104") and not cpt.startswith("108"):
                 if flux == "ENTREE" or cpt.startswith("7"):
                     ca += mnt
                 elif flux == "SORTIE":
@@ -4202,10 +4273,14 @@ async def api_comptable_pmes(request: Request):
                         solde="—",
                         devise="XOF",
                     )
+            elif preuve_url_c and src_c == "PATRIMOINE":
+                orig_c = "DOCUMENT_PDF" if is_pdf_c else "PHOTO_PATRIMOINE"
             elif preuve_url_c and is_pdf_c:
                 orig_c = "DOCUMENT_PDF"
             elif preuve_url_c:
                 orig_c = "PHOTO"
+            elif src_c in ["CREDIT", "A_CREDIT", "CARNET"]:
+                orig_c = "DECLARATION_CREDIT"
             elif is_solde_init:
                 orig_c = "SOLDE_OUVERTURE"
             elif (cpt.startswith("104") or cpt.startswith("108") or (est_pro is False)) and is_val_c:
@@ -6344,9 +6419,9 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
     if cpt_loc == "701":
         camv = int(mnt_loc * 0.70)
         ancien_s, nouveau_s = ajuster_stock_dynamique(ent_id, sender_phone, delta_fcfa=-camv)
-        if nouveau_s == 0:
+        if ancien_s > 0 and nouveau_s == 0:
             alerte_stock_txt = "\n\n⚠️ ALERTE RUPTURE DE STOCK : Votre stock de marchandises est désormais totalement épuisé (0 FCFA). Pensez à réapprovisionner auprès de vos fournisseurs."
-        elif nouveau_s < 50000:
+        elif ancien_s > 0 and nouveau_s < 50000:
             alerte_stock_txt = f"\n\n💡 Stock restant estimé : {_fmt_fcfa(nouveau_s)} FCFA (Alerte seuil de sécurité réassort)."
         if src_loc in ["ESPECES", "CASH", "CAISSE"] and mnt_loc >= 200000:
             alerte_stock_txt += "\n\n💡 Optionnel : pour ce gros montant en espèces, si vous avez établi un reçu ou un bon de vente, vous pouvez m'en envoyer la photo pour renforcer votre dossier bancaire (ce n'est pas obligatoire)."
@@ -8043,8 +8118,10 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     print(f"Info rattachement preuve solde initial : {e_si}")
 
             # Priorité B.1 : Rattachement intelligent à une DÉPENSE (SORTIE) en attente de preuve
-            # (JAMAIS sur une vente espèces ENTREE, et JAMAIS aveuglément si l'image est une capture de solde Wave/Max it !)
-            if sp and ent_id and media_type in ["PHOTO", "DOCUMENT"]:
+            # (JAMAIS sur une vente espèces ENTREE, et JAMAIS si une fiche Carnet récente attend une pièce prioritairement)
+            pending_carnet_b1 = (get_onboarding_state(sender_phone) or {}).get("pending_preuve_tx")
+            is_pending_carnet_b1 = isinstance(pending_carnet_b1, dict) and bool(pending_carnet_b1.get("is_carnet"))
+            if sp and ent_id and media_type in ["PHOTO", "DOCUMENT"] and not is_pending_carnet_b1:
                 try:
                     tx_wait = (
                         sp.table("transactions")
@@ -8419,7 +8496,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 sp_dp = get_supabase()
                 ent_dp = get_or_create_entreprise(sp_dp, clean_p) if sp_dp else {}
                 ent_id_dp = ent_dp.get("id") if isinstance(ent_dp, dict) else None
-                ans_dette_prio = gerer_dette_creance_locale(user_text, ent_id_dp, sp_dp) if (sp_dp and ent_id_dp) else None
+                ans_dette_prio = gerer_dette_creance_locale(user_text, ent_id_dp, sp_dp, sender_phone=clean_p, on_carnet_created=update_onboarding_state) if (sp_dp and ent_id_dp) else None
                 if ans_dette_prio:
                     invalidate_dashboard_cache(entreprise_id=ent_id_dp)
                     return ans_dette_prio
@@ -10209,6 +10286,41 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
         ]
         mots_skip_cap = ["cap_skip", "plus tard", "passer", "sauter", "je sais pas", "je ne sais pas", "aucun", "rien", "amuma", "0", "zero", "zéro"]
         cap_saisi = parse_montant_fcfa(user_text) if user_text else 0
+        cap_preuve_url = onboarding.get("capital_preuve_url") or ""
+        cap_preuve_hash = onboarding.get("capital_preuve_hash") or ""
+        cap_preuve_type = onboarding.get("capital_preuve_type") or "PHOTO_PATRIMOINE"
+        cap_preuve_txt = ""
+
+        if media_tuple:
+            m_type_cap, m_id_cap = media_tuple[0], media_tuple[1]
+            m_bytes_cap, m_mime_cap = await download_meta_media(m_id_cap)
+            if m_bytes_cap:
+                cap_preuve_hash = hashlib.sha256(m_bytes_cap).hexdigest()
+                is_pdf_cap = "pdf" in (m_mime_cap or "").lower()
+                ext_cap = "pdf" if is_pdf_cap else "jpg"
+                ct_cap = "application/pdf" if is_pdf_cap else (m_mime_cap or "image/jpeg")
+                cap_preuve_type = "DOCUMENT_PDF" if is_pdf_cap else "PHOTO_PATRIMOINE"
+                st_path_cap = f"{clean_phone}/capital_depart_{m_id_cap}.{ext_cap}"
+                cap_preuve_url = f"preuves/{st_path_cap}"
+                if sp:
+                    try:
+                        sp.storage.from_("preuves").upload(
+                            file=m_bytes_cap,
+                            path=st_path_cap,
+                            file_options={"content-type": ct_cap, "upsert": "true"}
+                        )
+                        cap_preuve_url = sp.storage.from_("preuves").get_public_url(st_path_cap)
+                    except Exception:
+                        pass
+                update_onboarding_state(sender_phone, "capital_preuve_url", cap_preuve_url)
+                update_onboarding_state(sender_phone, "capital_preuve_hash", cap_preuve_hash)
+                update_onboarding_state(sender_phone, "capital_preuve_type", cap_preuve_type)
+                cap_preuve_txt = f"\nJustificatif d'apport scellé dans votre dossier (SHA-256 : {cap_preuve_hash[:10]}...)."
+                if cap_saisi <= 0:
+                    return (
+                        "Pièce justificative de votre capital de départ bien reçue et scellée !" + cap_preuve_txt + "\n\n"
+                        "Quel est le montant exact de votre capital de départ en FCFA ? (Ex : *500 000*)"
+                    )
 
         if any(u_cap == k or (len(k) >= 4 and k in u_cap) for k in mots_skip_cap) and cap_saisi <= 0:
             update_onboarding_state(sender_phone, "capital", 0)
@@ -10227,12 +10339,25 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             update_onboarding_state(sender_phone, "capital", val_cap)
             update_onboarding_state(sender_phone, "capital_renseigne", True)
             update_onboarding_state(sender_phone, "etape", "PHASE_2_NINEA")
-            save_or_update_entreprise_resilient({
+            ent_cap = save_or_update_entreprise_resilient({
                 "telephone_whatsapp": clean_phone,
                 "nom_entreprise": nom_ent_c,
                 "capital_initial_fcfa": val_cap,
             })
-            cap_ack = f"Capital de départ enregistré : *{_fmt_fcfa(val_cap)} FCFA*." if val_cap > 0 else "Capital de départ noté à *0 FCFA*."
+            if val_cap > 0 and cap_preuve_url and sp and ent_cap and ent_cap.get("id"):
+                _enregistrer_preuve_patrimoine_db(
+                    sp=sp,
+                    entreprise_id=ent_cap["id"],
+                    sender_phone=clean_phone,
+                    categorie="CAPITAL",
+                    compte_syscohada="103",
+                    libelle=f"Pièce justificative capital de départ ({nom_ent_c})",
+                    montant_fcfa=val_cap,
+                    url_fichier=cap_preuve_url,
+                    sha256_hash=cap_preuve_hash,
+                    type_preuve=cap_preuve_type,
+                )
+            cap_ack = f"Capital de départ enregistré : *{_fmt_fcfa(val_cap)} FCFA*.{cap_preuve_txt}" if val_cap > 0 else "Capital de départ noté à *0 FCFA*."
             msg_ninea = (
                 f"{cap_ack}\n\n"
                 "👉 *Avez-vous un document NINEA ou un Registre de Commerce (RCCM) pour votre entreprise ?*\n"
@@ -11198,27 +11323,39 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
         u_low = u_txt.lower()
         mat_val = parse_montant_fcfa(u_txt)
         preuve_photo = ""
+        mat_photo_url = onboarding.get("materiel_photo_url") or ""
+        mat_photo_hash = onboarding.get("materiel_photo_hash") or ""
+        mat_photo_type = onboarding.get("materiel_photo_type") or "PHOTO_PATRIMOINE"
 
         if media_tuple:
             media_type, media_id = media_tuple[0], media_tuple[1]
             m_bytes, m_mime = await download_meta_media(media_id)
             if m_bytes:
-                sha_hash = hashlib.sha256(m_bytes).hexdigest()
-                update_onboarding_state(sender_phone, "materiel_photo_hash", sha_hash)
+                mat_photo_hash = hashlib.sha256(m_bytes).hexdigest()
+                is_pdf_mat = "pdf" in (m_mime or "").lower()
+                ext_mat = "pdf" if is_pdf_mat else "jpg"
+                ct_mat = "application/pdf" if is_pdf_mat else (m_mime or "image/jpeg")
+                mat_photo_type = "DOCUMENT_PDF" if is_pdf_mat else "PHOTO_PATRIMOINE"
+                st_path_mat = f"{clean_phone}/materiel_depart_{media_id}.{ext_mat}"
+                mat_photo_url = f"preuves/{st_path_mat}"
+                update_onboarding_state(sender_phone, "materiel_photo_hash", mat_photo_hash)
                 update_onboarding_state(sender_phone, "materiel_photo_validee", True)
+                update_onboarding_state(sender_phone, "materiel_photo_type", mat_photo_type)
                 if sp:
                     try:
                         sp.storage.from_("preuves").upload(
                             file=m_bytes,
-                            path=f"{clean_phone}/materiel_depart_{media_id}.jpg",
-                            file_options={"content-type": m_mime or "image/jpeg", "upsert": "true"}
+                            path=st_path_mat,
+                            file_options={"content-type": ct_mat, "upsert": "true"}
                         )
+                        mat_photo_url = sp.storage.from_("preuves").get_public_url(st_path_mat)
                     except Exception:
                         pass
-                preuve_photo = f"\nPhoto scellée dans votre dossier (SHA-256 : {sha_hash[:10]}...)."
+                update_onboarding_state(sender_phone, "materiel_photo_url", mat_photo_url)
+                preuve_photo = f"\nJustificatif scellé dans votre dossier (SHA-256 : {mat_photo_hash[:10]}...)."
                 if mat_val <= 0:
                     return (
-                        "Photo de votre matériel bien reçue et scellée !" + preuve_photo + "\n\n"
+                        "Justificatif de votre matériel bien reçu et scellé !" + preuve_photo + "\n\n"
                         "Quelle est la valeur d'achat totale estimée de ce matériel en FCFA ? (Ex : *600 000*)"
                     )
 
@@ -11242,6 +11379,21 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 mat_val,
                 f"Immobilisations (Amortissement : {_fmt_fcfa(dotation_annuelle)} F/an)"
             )
+            if mat_photo_url and sp:
+                ent_mat = get_or_create_entreprise(sp, clean_phone)
+                if ent_mat and ent_mat.get("id"):
+                    _enregistrer_preuve_patrimoine_db(
+                        sp=sp,
+                        entreprise_id=ent_mat["id"],
+                        sender_phone=clean_phone,
+                        categorie="IMMOBILISATION",
+                        compte_syscohada="241",
+                        libelle="Justificatif matériel / immobilisation de départ",
+                        montant_fcfa=mat_val,
+                        url_fichier=mat_photo_url,
+                        sha256_hash=mat_photo_hash,
+                        type_preuve=mat_photo_type,
+                    )
         else:
             asyncio.create_task(send_whatsapp_interactive_buttons(
                 clean_phone,
@@ -11275,6 +11427,40 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
         u_txt = (user_text or "").strip()
         u_low = u_txt.lower()
         stk_val = parse_montant_fcfa(u_txt)
+        stk_photo_url = onboarding.get("stock_photo_url") or ""
+        stk_photo_hash = onboarding.get("stock_photo_hash") or ""
+        stk_photo_type = onboarding.get("stock_photo_type") or "PHOTO_PATRIMOINE"
+
+        if media_tuple:
+            media_type_s, media_id_s = media_tuple[0], media_tuple[1]
+            s_bytes, s_mime = await download_meta_media(media_id_s)
+            if s_bytes:
+                stk_photo_hash = hashlib.sha256(s_bytes).hexdigest()
+                is_pdf_stk = "pdf" in (s_mime or "").lower()
+                ext_stk = "pdf" if is_pdf_stk else "jpg"
+                ct_stk = "application/pdf" if is_pdf_stk else (s_mime or "image/jpeg")
+                stk_photo_type = "DOCUMENT_PDF" if is_pdf_stk else "PHOTO_PATRIMOINE"
+                st_path_stk = f"{clean_phone}/stock_depart_{media_id_s}.{ext_stk}"
+                stk_photo_url = f"preuves/{st_path_stk}"
+                if sp:
+                    try:
+                        sp.storage.from_("preuves").upload(
+                            file=s_bytes,
+                            path=st_path_stk,
+                            file_options={"content-type": ct_stk, "upsert": "true"}
+                        )
+                        stk_photo_url = sp.storage.from_("preuves").get_public_url(st_path_stk)
+                    except Exception:
+                        pass
+                update_onboarding_state(sender_phone, "stock_photo_url", stk_photo_url)
+                update_onboarding_state(sender_phone, "stock_photo_hash", stk_photo_hash)
+                update_onboarding_state(sender_phone, "stock_photo_type", stk_photo_type)
+                if stk_val <= 0:
+                    return (
+                        f"Pièce justificative de votre stock bien reçue et scellée (SHA-256 : {stk_photo_hash[:10]}...) !\n\n"
+                        "Quelle est la valeur totale de ce stock au *coût d'achat grossiste* en FCFA ? (Ex : *450 000*)"
+                    )
+
         est_aucun_stk = (
             u_low in ["stock_aucun", "zéro / service", "zero / service"]
             or (any(m in u_low for m in ["aucun", "zero", "zéro", "non", "rien", "service", "prestation", "amul", "dara", "plus tard", "0"]) and stk_val == 0)
@@ -11284,7 +11470,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
         elif stk_val <= 0:
             asyncio.create_task(send_whatsapp_interactive_buttons(
                 clean_phone,
-                "Indiquez la valeur de votre stock au prix d'achat grossiste en FCFA (ex : *450 000*), ou appuyez sur *Zéro / Service*.",
+                "Indiquez la valeur de votre stock au prix d'achat grossiste en FCFA (ex : *450 000*), envoyez une photo/facture, ou appuyez sur *Zéro / Service*.",
                 [{"id": "stock_aucun", "title": "Zéro / Service"}]
             ))
             return ""
@@ -11292,6 +11478,21 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
         stk_val = int(round(stk_val))
         update_onboarding_state(sender_phone, "valeur_stock_fcfa", stk_val)
         synchroniser_bilan_structurel_depart(clean_phone, "STOCK", stk_val, "Stock marchandises au coût grossiste")
+        if stk_val > 0 and stk_photo_url and sp:
+            ent_stk = get_or_create_entreprise(sp, clean_phone)
+            if ent_stk and ent_stk.get("id"):
+                _enregistrer_preuve_patrimoine_db(
+                    sp=sp,
+                    entreprise_id=ent_stk["id"],
+                    sender_phone=clean_phone,
+                    categorie="STOCK",
+                    compte_syscohada="311",
+                    libelle="Justificatif inventaire stock de départ",
+                    montant_fcfa=stk_val,
+                    url_fichier=stk_photo_url,
+                    sha256_hash=stk_photo_hash,
+                    type_preuve=stk_photo_type,
+                )
         update_onboarding_state(sender_phone, "etape", "PHASE_5_CHOIX_SMARTPHONE")
 
         buttons_phone = [
@@ -11904,12 +12105,22 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
         except Exception as e_p:
             print(f"Info recherche tx en attente preuve : {e_p}")
 
-    # Priorité absolue : si une opération attend justement cette photo justificative (ex: photo d'un fauteuil à 130.000 FCFA,
-    # photo de stock ou reçu sans montant OCR), on la valide IMMÉDIATEMENT sans redemander le montant ni la nature !
+    # Priorité absolue : si une opération attend justement cette photo justificative (ex: photo de fauteuil,
+    # reçu espèces/stock ou bon de crédit Carnet 401/411 sans montant OCR ou avec montant concordant),
+    # on la rattache IMMÉDIATEMENT sans créer de doublon !
     montant_ocr = int(round(float(extracted_data.get("montant_fcfa") or 0)))
-    if montant_ocr <= 0 and (pending_preuve or pending_db_row):
-        src_p = pending_preuve or pending_db_row
+    src_p_peek = pending_preuve or pending_db_row
+    p_mnt_peek = int(round(float((src_p_peek or {}).get("montant_fcfa") or 0)))
+    mnt_matches_pending = (
+        p_mnt_peek > 0
+        and montant_ocr > 0
+        and abs(montant_ocr - p_mnt_peek) <= max(500, int(p_mnt_peek * 0.05))
+    )
+    if src_p_peek and (montant_ocr <= 0 or mnt_matches_pending):
+        src_p = src_p_peek
         p_tx_id = (pending_preuve or {}).get("tx_id") or (pending_db_row or {}).get("id")
+        p_dette_id = (pending_preuve or {}).get("dette_id")
+        p_is_carnet = bool((pending_preuve or {}).get("is_carnet") or p_dette_id)
         p_mnt = int(round(float(src_p.get("montant_fcfa") or 0)))
         p_lib = src_p.get("libelle") or "Opération justifiée"
         p_cpt = str(src_p.get("compte_syscohada") or "601")
@@ -11945,16 +12156,17 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
                 except Exception as e_ins:
                     print(f"Info insertion tx pending validee : {e_ins}")
 
-            if p_cpt.startswith("2"):
-                try:
-                    synchroniser_bilan_structurel_depart(sender_phone, "MATERIEL", p_mnt, p_lib)
-                except Exception:
-                    pass
-            elif p_cpt == "601":
-                try:
-                    ajuster_stock_dynamique(entreprise_id, sender_phone, delta_fcfa=p_mnt)
-                except Exception:
-                    pass
+            if not p_is_carnet and p_src_pay not in ["CREDIT", "A_CREDIT", "CARNET"]:
+                if p_cpt.startswith("2"):
+                    try:
+                        synchroniser_bilan_structurel_depart(sender_phone, "MATERIEL", p_mnt, p_lib)
+                    except Exception:
+                        pass
+                elif p_cpt == "601":
+                    try:
+                        ajuster_stock_dynamique(entreprise_id, sender_phone, delta_fcfa=p_mnt)
+                    except Exception:
+                        pass
 
             if sp and entreprise_id:
                 try:
@@ -11968,12 +12180,27 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
                 except Exception as e_pr:
                     print(f"Erreur insertion preuve rattachee : {e_pr}")
 
+                if p_dette_id:
+                    try:
+                        res_dn = sp.table("dettes_creances").select("notes").eq("id", p_dette_id).limit(1).execute()
+                        raw_notes = (res_dn.data[0].get("notes") if (res_dn and res_dn.data) else None)
+                        meta_d = json.loads(raw_notes) if raw_notes else {}
+                        if not isinstance(meta_d, dict):
+                            meta_d = {}
+                        meta_d["preuve_url"] = url_stockage
+                        meta_d["preuve_hash"] = sha256_hash
+                        sp.table("dettes_creances").update({
+                            "notes": json.dumps(meta_d, ensure_ascii=False)
+                        }).eq("id", p_dette_id).execute()
+                    except Exception as e_dn:
+                        print(f"Info maj preuve dettes_creances : {e_dn}")
+
             update_onboarding_state(sender_phone, "pending_preuve_tx", None)
             if entreprise_id:
                 invalidate_dashboard_cache(entreprise_id=entreprise_id)
 
             short_hash = sha256_hash[:10]
-            src_disp = LABEL_SOURCE_PAIEMENT.get(p_src_pay, p_src_pay)
+            src_disp = "À crédit (Carnet 401/411)" if p_src_pay in ["CREDIT", "A_CREDIT", "CARNET"] else LABEL_SOURCE_PAIEMENT.get(p_src_pay, p_src_pay)
             return (
                 "Justificatif vérifié, rattaché et archivé avec succès !\n\n"
                 "RÉSUMÉ DE L'ENREGISTREMENT VALIDÉ :\n"
@@ -11982,7 +12209,7 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
                 f"• Mode de paiement : {src_disp}\n"
                 f"• Compte SYSCOHADA : {p_cpt}\n"
                 f"• Preuve probatoire : Certifiée conforme (SHA-256 : {short_hash}...)\n\n"
-                "Statut : L'opération est désormais officiellement validée et enregistrée dans votre comptabilité."
+                "Statut : L'opération est désormais officiellement validée et archivée dans votre comptabilité."
             )
 
     # Si l'image est une photo de matériel professionnel / équipement (ex: ordinateurs, machines à coudre)
@@ -11990,7 +12217,6 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
         mat_desc = extracted_data.get("description_materiel") or "Équipement professionnel"
         mat_val = int(extracted_data.get("valeur_estimee_materiel_fcfa") or 0)
         
-        mois_courant = datetime.now().strftime("%Y-%m")
         if mat_val > 0:
             synchroniser_bilan_structurel_depart(sender_phone, "MATERIEL", mat_val, mat_desc)
             update_onboarding_state(sender_phone, "bilan_materiel", f"{mat_desc} ({_fmt_fcfa(mat_val)} FCFA)")
@@ -11999,6 +12225,18 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
         else:
             val_txt = "\n\n💡 Pour l'inscrire avec exactitude à l'actif de votre bilan, dites-moi simplement sa valeur estimée en FCFA (ex: « 400.000 FCFA »)."
 
+        _enregistrer_preuve_patrimoine_db(
+            sp=sp,
+            entreprise_id=entreprise_id,
+            sender_phone=sender_phone,
+            categorie="IMMOBILISATION",
+            compte_syscohada="241",
+            libelle=f"Justificatif équipement / matériel : {mat_desc}",
+            montant_fcfa=mat_val,
+            url_fichier=url_stockage,
+            sha256_hash=sha256_hash,
+            type_preuve="DOCUMENT_PDF" if "PDF" in str(type_preuve or "").upper() else "PHOTO_PATRIMOINE",
+        )
         return (
             f"🛠️ Matériel professionnel reconnu avec succès sur votre photo !\n\n"
             f"• Équipement identifié : *{mat_desc}*{val_txt}\n"
@@ -12018,6 +12256,18 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
         else:
             val_txt = "\n\n💡 Pour sceller la valeur de ce stock au bilan, dites-moi à combien vous estimez ces marchandises (ex: « 300.000 FCFA »)."
 
+        _enregistrer_preuve_patrimoine_db(
+            sp=sp,
+            entreprise_id=entreprise_id,
+            sender_phone=sender_phone,
+            categorie="STOCK",
+            compte_syscohada="311",
+            libelle=f"Justificatif inventaire stock : {stk_desc}",
+            montant_fcfa=stk_val,
+            url_fichier=url_stockage,
+            sha256_hash=sha256_hash,
+            type_preuve="DOCUMENT_PDF" if "PDF" in str(type_preuve or "").upper() else "PHOTO_PATRIMOINE",
+        )
         return (
             f"📦 Stock de marchandises reconnu avec succès !\n\n"
             f"• Articles identifiés : *{stk_desc}*{val_txt}\n"
@@ -12245,7 +12495,7 @@ async def process_text_with_ai(sender_phone: str, user_text: str) -> str:
         return ans_consult
 
     # 5. Gestion en langage naturel des Dettes Fournisseurs & Créances Clients
-    ans_dette = gerer_dette_creance_locale(user_text, entreprise_id, sp)
+    ans_dette = gerer_dette_creance_locale(user_text, entreprise_id, sp, sender_phone=sender_phone, on_carnet_created=update_onboarding_state)
     if ans_dette:
         invalidate_dashboard_cache(entreprise_id=entreprise_id)
         return ans_dette
@@ -12469,16 +12719,64 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
         if dette_action and montant_dette > 0 and sp and entreprise_id:
             try:
                 if dette_action == "CREATION":
-                    sp.table("dettes_creances").insert({
+                    t_nom_c = tiers_nom or "Tiers non précisé"
+                    is_df_c = (str(dette_type or "").upper() == "DETTE_FOURNISSEUR")
+                    cpt_c = "401" if is_df_c else "411"
+                    flux_c = "SORTIE" if is_df_c else "ENTREE"
+                    lib_c = (
+                        f"Dette fournisseur enregistrée (à crédit) - {t_nom_c}"
+                        if is_df_c
+                        else f"Créance client enregistrée (à crédit) - {t_nom_c}"
+                    )
+                    today_c = datetime.now().strftime("%Y-%m-%d")
+                    meta_c = json.dumps({
+                        "motif": "Crédit enregistré par Growth",
+                        "date_debut": today_c,
+                        "paiements": [],
+                        "date_cloture": None,
+                        "journal_creation_inscrit": True,
+                        "journal_inscrit": False,
+                    }, ensure_ascii=False)
+                    res_dc_ai = sp.table("dettes_creances").insert({
                         "entreprise_id": entreprise_id,
                         "type": dette_type,
-                        "tiers_nom": tiers_nom or "Tiers non précisé",
+                        "tiers_nom": t_nom_c,
                         "montant_initial_fcfa": montant_dette,
                         "montant_restant_fcfa": montant_dette,
                         "date_echeance": date_echeance,
                         "frequence_relance_jours": 3,
-                        "statut": "EN_COURS"
+                        "statut": "EN_COURS",
+                        "notes": meta_c,
                     }).execute()
+                    dette_id_ai = res_dc_ai.data[0].get("id") if (res_dc_ai and res_dc_ai.data) else None
+                    tx_carnet_ai = save_transaction_resilient({
+                        "entreprise_id": entreprise_id,
+                        "date_operation": today_c,
+                        "libelle": lib_c,
+                        "compte_syscohada": cpt_c,
+                        "type_flux": flux_c,
+                        "est_professionnel": True,
+                        "montant_fcfa": int(round(montant_dette)),
+                        "source_paiement": "CREDIT",
+                        "statut_validation": "VALIDE_PME",
+                    })
+                    tx_id_ai = (tx_carnet_ai or {}).get("id")
+                    update_onboarding_state(sender_phone, "pending_preuve_tx", {
+                        "tx_id": tx_id_ai,
+                        "dette_id": dette_id_ai,
+                        "is_carnet": True,
+                        "libelle": lib_c,
+                        "montant_fcfa": int(round(montant_dette)),
+                        "compte_syscohada": cpt_c,
+                        "source_paiement": "CREDIT",
+                        "type_flux": flux_c,
+                    })
+                    tx_ai_chk = parsed.get("transaction") or {}
+                    if isinstance(tx_ai_chk, dict) and tx_ai_chk.get("is_transaction"):
+                        src_ai_c = str(tx_ai_chk.get("source_paiement") or "").upper()
+                        cpt_ai_c = str(tx_ai_chk.get("compte_syscohada") or "")
+                        if cpt_ai_c in ["401", "411"] or src_ai_c in ["", "CREDIT", "A_CREDIT", "CARNET"]:
+                            tx_ai_chk["is_transaction"] = False
                 elif dette_action == "REMBOURSEMENT":
                     res_dette = sp.table("dettes_creances").select("*").eq("entreprise_id", entreprise_id).eq("tiers_nom", tiers_nom).neq("statut", "SOLDE").limit(1).execute()
                     if res_dette.data:

@@ -5756,6 +5756,7 @@
                 const cptNum = rawDigits.length >= 6 ? rawDigits.substring(0, 6) : rawDigits.padEnd(6, '0');
                 const root = cptNum.substring(0, 3);
                 const cptLib = ec.intitule || (cptParts[1] ? cptParts[1].trim() : 'Opération');
+                const srcUpper = String(ec.source || '').toUpperCase();
 
                 const parseMnt = (v) => {
                     if (v === undefined || v === null || v === '-' || v === '') return 0;
@@ -5768,13 +5769,29 @@
                 const mnt = isDebit ? dVal : cVal;
                 if (mnt <= 0) return;
 
-                if (root === '585') return; // Neutralisation virement interne 585
+                if (root === '585' || srcUpper === 'PATRIMOINE') return; // Neutralisation virement interne 585 & pièces patrimoniales pures (GED uniquement)
 
                 const pieceRef = ec.ref || `PIECE-2026-${String(numPiece).padStart(4, '0')}`;
                 const libEcr = String(ec.libelle || cptLib).replace(/[\t\r\n]+/g, ' ').trim();
                 const treso = detecterCompteTresoEcriture(ec);
                 const canalPaiement = ec.source || treso.label;
                 const justificatifUrl = (ec.preuve && String(ec.preuve).trim()) || (ec.justificatif_url && String(ec.justificatif_url).trim()) || '';
+
+                if (srcUpper === 'CREDIT' || srcUpper === 'A_CREDIT' || srcUpper === 'CARNET') {
+                    if (root === '411' || (!isDebit && root !== '401')) {
+                        const prodCpt = (root === '411') ? '701100' : cptNum;
+                        const prodLib = (root === '411') ? 'Ventes de marchandises à crédit' : cptLib;
+                        rows.push({ jCode: 'VTE', jLib: 'VENTES_PRODUITS', numPiece, d, cptNum: '411100', cptLib: (root === '411' ? cptLib : 'Clients et comptes rattachés'), pieceRef, libEcr, debit: mnt, credit: 0, canalPaiement: 'À crédit (Client 411)', justificatifUrl });
+                        rows.push({ jCode: 'VTE', jLib: 'VENTES_PRODUITS', numPiece, d, cptNum: prodCpt, cptLib: prodLib, pieceRef, libEcr, debit: 0, credit: mnt, canalPaiement: 'À crédit (Client 411)', justificatifUrl });
+                    } else {
+                        const chgCpt = (root === '401') ? '601100' : cptNum;
+                        const chgLib = (root === '401') ? 'Achats de marchandises à crédit' : cptLib;
+                        rows.push({ jCode: 'ACH', jLib: 'ACHATS_CHARGES', numPiece, d, cptNum: chgCpt, cptLib: chgLib, pieceRef, libEcr, debit: mnt, credit: 0, canalPaiement: 'À crédit (Fournisseur 401)', justificatifUrl });
+                        rows.push({ jCode: 'ACH', jLib: 'ACHATS_CHARGES', numPiece, d, cptNum: '401100', cptLib: (root === '401' ? cptLib : 'Fournisseurs d\'exploitation'), pieceRef, libEcr, debit: 0, credit: mnt, canalPaiement: 'À crédit (Fournisseur 401)', justificatifUrl });
+                    }
+                    numPiece++;
+                    return;
+                }
 
                 let jCode = isDebit ? 'DEC' : 'ENC';
                 let jLib = isDebit ? 'DECAISSEMENTS' : 'ENCAISSEMENTS';
@@ -7122,7 +7139,7 @@
                 const dateAff = heure ? `${ec.date} à ${heure}` : (ec.date || '');
                 const slug = _gedCleanSlug(ec.libelle);
                 const filename = `${ref}_${slug}_${_gedFmtDot(mnt)}F.pdf`;
-                const isOuverture = origCode === 'SOLDE_OUVERTURE' || (ec.libelle || '').toLowerCase().includes('solde initial') || cptPrefix === '521' || cptPrefix === '571';
+                const isOuverture = origCode === 'SOLDE_OUVERTURE' || origCode === 'PHOTO_PATRIMOINE' || String(ec.source || '').toUpperCase() === 'PATRIMOINE' || (ec.libelle || '').toLowerCase().includes('solde initial') || cptPrefix === '521' || cptPrefix === '571';
 
                 return {
                     id: ec.id,
@@ -8036,40 +8053,6 @@
         }
 
         async function envoyerNouveauMessageCabinet(isDraft) {
-            const sel = document.getElementById('gmComposeDestSelect');
-            const pme_phone = sel ? sel.value : '';
-            const pme_nom = (sel && sel.selectedOptions[0]) ? (sel.selectedOptions[0].getAttribute('data-nom') || sel.selectedOptions[0].textContent) : 'Entreprise PME';
-            const objet = (document.getElementById('gmComposeObjet')?.value || '').trim() || 'Message de votre Cabinet Comptable';
-            const corps = (document.getElementById('gmComposeCorps')?.value || '').trim();
-            const libelle = document.getElementById('gmComposeLibelle')?.value || 'Message PME';
-            const id = document.getElementById('gmComposeDraftId')?.value || undefined;
-            if (!isDraft && (!pme_phone || !corps)) {
-                alert('Choisissez une PME destinataire et écrivez votre message.');
-                return;
-            }
-            try {
-                const resp = await fetch('/api/comptable/messagerie/envoyer', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ id, pme_phone, pme_nom, objet, corps, libelle, brouillon: isDraft })
-                });
-                const res = await resp.json();
-                if (res.status === 'success') {
-                    fermerGmailCompose();
-                    alert(res.message || (isDraft ? 'Brouillon enregistré.' : 'Message envoyé sur WhatsApp !'));
-                    await chargerMessagerieCabinet(false);
-                } else {
-                    alert(res.message || 'Erreur lors de l’envoi.');
-                }
-            } catch (e) {
-                alert('Erreur réseau.');
-            }
-        }
-
-        function toggleCabinetPortalSwitcher(e) {
-            if (e) e.stopPropagation();
-            const m = document.getElementById('cabinetPortalSwitcherMenu');
-            if (!m) return;
             const willOpen = m.style.display !== 'block';
             m.style.display = willOpen ? 'block' : 'none';
             if (willOpen) {
@@ -8462,6 +8445,12 @@
         function detecterCompteTresoEcriture(ec) {
             const src = String(ec && ec.source || '').toUpperCase();
             const lib = String(ec && ec.libelle || '').toLowerCase();
+            if (src === 'CREDIT' || src === 'A_CREDIT' || src === 'CARNET') {
+                return { code: '701100', root: '701', lib: 'À crédit (Sans mouvement trésorerie)', canal: 'credit', isNonTreso: true };
+            }
+            if (src === 'PATRIMOINE') {
+                return { code: '103100', root: '103', lib: 'Pièce patrimoniale / Bilan', canal: 'patrimoine', isNonTreso: true };
+            }
             if (src.includes('WAVE') || src.includes('OM') || src.includes('ORANGE') || src.includes('MAX') || lib.includes('wave') || lib.includes('orange money') || lib.includes('max it')) {
                 return { code: '514100', root: '514', lib: 'Trésorerie Mobile Money (Wave / OM)', canal: 'wave' };
             }
@@ -8576,6 +8565,11 @@
                     nbVirements585++;
                     return;
                 }
+                const srcUpper = String(ec.source || '').toUpperCase();
+                if (srcUpper === 'PATRIMOINE') {
+                    // Pièce probante patrimoniale (Capital/Immo/Stock de départ) : archivée en GED/Journal sans fausser la trésorerie ni doubler le Bilan
+                    return;
+                }
 
                 nbEcrituresComptables++;
                 const stLow = String(ec.statut || ec.statutLabel || '').toLowerCase();
@@ -8585,7 +8579,7 @@
                 const hasPreuve = Boolean(
                     (ec.preuve && String(ec.preuve).trim()) ||
                     (ec.justificatif_url && String(ec.justificatif_url).trim()) ||
-                    (ec.origine_preuve && !['ATTENTE_PREUVE_ESPECES', 'DECLARATION_ESPECES'].includes(ec.origine_preuve))
+                    (ec.origine_preuve && !['ATTENTE_PREUVE_ESPECES', 'DECLARATION_ESPECES', 'DECLARATION_CREDIT'].includes(ec.origine_preuve))
                 );
                 if (hasPreuve) nbAvecPreuve++;
                 else nbSansPreuve++;
@@ -8599,12 +8593,27 @@
                     canal: ec.source || tresoInfo.label,
                     preuveUrl
                 };
-                if (isDebit) {
-                    tresoByCanal[tresoInfo.canal].sortie += mnt;
-                } else {
-                    tresoByCanal[tresoInfo.canal].entree += mnt;
+
+                // Opérations à crédit (Carnet 411/401 non encore réglées) : zéro impact trésorerie, contrepartie 701/601
+                if (srcUpper === 'CREDIT' || srcUpper === 'A_CREDIT' || srcUpper === 'CARNET') {
+                    if (root === '411' || (!isDebit && root !== '401')) {
+                        addMvt('411100', root === '411' ? lib : 'Clients et comptes rattachés', mnt, 0, hasPreuve, opMeta);
+                        addMvt(root === '411' ? '701100' : digits, root === '411' ? 'Ventes de marchandises à crédit' : lib, 0, mnt, hasPreuve, opMeta);
+                    } else {
+                        addMvt(root === '401' ? '601100' : digits, root === '401' ? 'Achats de marchandises à crédit' : lib, mnt, 0, hasPreuve, opMeta);
+                        addMvt('401100', root === '401' ? lib : 'Fournisseurs d\'exploitation', 0, mnt, hasPreuve, opMeta);
+                    }
+                    return;
                 }
-                tresoByCanal[tresoInfo.canal].count++;
+
+                if (tresoByCanal[tresoInfo.canal]) {
+                    if (isDebit) {
+                        tresoByCanal[tresoInfo.canal].sortie += mnt;
+                    } else {
+                        tresoByCanal[tresoInfo.canal].entree += mnt;
+                    }
+                    tresoByCanal[tresoInfo.canal].count++;
+                }
 
                 // Cas particulier : écriture directe de solde initial en compte 521/571/514
                 if (root === '521' || root === '571' || root === '514') {
@@ -8709,8 +8718,8 @@
 
             const immo24 = Math.max(0, immoInit + immoJournal);
             const stock311 = Math.max(0, stockJournal > 0 ? stockJournal : stockInit);
-            const creances411 = Math.max(0, actif411 + carnetCreances);
-            const dettesFourn401 = Math.max(0, passifFourn401 + carnetDettes);
+            const creances411 = Math.max(0, Math.max(actif411, carnetCreances));
+            const dettesFourn401 = Math.max(0, Math.max(passifFourn401, carnetDettes));
             const capital103 = Math.max(capitalJournal, capitalInit);
 
             const actifBanque521 = soldeComptes['521'] ? Math.max(0, soldeComptes['521'].debit - soldeComptes['521'].credit) : 0;
