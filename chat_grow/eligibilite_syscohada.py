@@ -157,6 +157,28 @@ def generer_guide_refus_sans_ninea_rccm(tentative_contournement: bool = False) -
     )
 
 
+def generer_guide_creation_societe_apix() -> str:
+    """Réponse claire lorsqu'un prospect en attente d'immatriculation pose une question sur la création d'une Société (SARL/SAS/SUARL)."""
+    return (
+        "🏢 Création d'une Société (SARL, SAS, SUARL) au Sénégal :\n\n"
+        "Contrairement à l'Entreprise Individuelle, la création d'une société passe par un Notaire puis par le BCE de l'APIX :\n\n"
+        "• Étape 1 — Notaire & Dépôt de capital :\n"
+        "  - Rédaction et signature des Statuts chez le Notaire ;\n"
+        "  - Dépôt du capital social sur un compte bancaire bloqué (ou entre les mains du Notaire) pour obtenir l'Attestation de dépôt de capital / DNSV.\n\n"
+        "• Étape 2 — Pièces à fournir pour le dossier BCE / APIX :\n"
+        "  - Statuts notariés et DNSV (déclaration de souscription et versement) ;\n"
+        "  - 2 copies de la CNI (nationaux) ou du Passeport (étrangers) des associés et du gérant ;\n"
+        "  - Extrait de casier judiciaire (< 3 mois) du gérant ou Déclaration sur l'Honneur (à régulariser sous 75 jours) ;\n"
+        "  - Justificatif d'adresse / contrat de bail du siège social ;\n"
+        "  - Formulaire de demande au BCE de l'APIX et timbres fiscaux.\n\n"
+        "• Coût & Délai indicatifs :\n"
+        "  - Frais de notaire + droits d'enregistrement + timbres fiscaux + frais BCE/APIX (variables selon le capital et le notaire ; généralement à partir d'environ 150 000 à 250 000 FCFA hors capital déposé) ;\n"
+        "  - Délai d'immatriculation au BCE de l'APIX : 48h une fois le dossier notarié complet déposé (dépôt de 8h à 11h).\n\n"
+        "👉 Dès que vous recevez votre NINEA, votre RCCM et votre Attestation de dépôt de capital, cliquez ci-dessous pour démarrer sur Growth.\n"
+        f"📞 Besoin d'orientation ou de mise en relation ? Service client : {SERVICE_CLIENT_TEL}."
+    )
+
+
 def generer_guide_refus_sans_wave_business() -> str:
     """Explication exacte lorsqu'une PME indique ne pas utiliser Wave Business pour ses encaissements."""
     return (

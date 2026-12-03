@@ -119,6 +119,7 @@ from eligibilite_syscohada import (
     SERVICE_CLIENT_TEL,
     classifier_secteur_depuis_ninea,
     generer_guide_refus_sans_ninea_rccm,
+    generer_guide_creation_societe_apix,
     generer_guide_refus_sans_wave_business,
     generer_guide_capture_wave_business,
     analyser_capture_ca_wave_business_gemini,
@@ -11568,7 +11569,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
     boutons_directs = [
         "opt_a", "opt_b", "opt_c", "opt_d", "opt_e",
         "statut_ei", "statut_soc", "statut_non_immat", "pas de ninea/rccm", "j_ai_mes_papiers",
-        "j'ai obtenu ninea/rccm", "kyc_skip", "pas_wave_business",
+        "j'ai obtenu ninea/rccm", "j'ai ninea et rccm", "kyc_skip", "pas_wave_business",
         "docs_pas_encore", "docs_sans_attestation", "ei_docs_ok",
         "att_cap_envoyer", "att_cap_7j",
         "ninea_oui", "ninea_non", "pret_commencer", "mode_vocal", "mode_ecrit",
@@ -11693,11 +11694,11 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
     # =========================================================================
     if etape == "PHASE_0_NON_ELIGIBLE":
         u_ne = (user_text or "").strip().lower()
-        if u_ne in ["j_ai_mes_papiers", "j'ai obtenu ninea/rccm", "j ai mes papiers", "j'ai mes papiers", "j'ai mon ninea", "j ai mon ninea"]:
+        if u_ne in ["j_ai_mes_papiers", "j'ai obtenu ninea/rccm", "j'ai ninea et rccm", "j ai mes papiers", "j'ai mes papiers", "j'ai mon ninea", "j ai mon ninea"]:
             update_onboarding_state(sender_phone, "etape", "PHASE_1_STATUT_JURIDIQUE")
             asyncio.create_task(send_whatsapp_interactive_buttons(
                 clean_phone,
-                "Parfait ! Indiquez votre statut juridique puis envoyez immédiatement la photo/PDF de votre **NINEA** et de votre **RCCM** :",
+                "Parfait ! Indiquez votre statut juridique puis envoyez immédiatement la photo/PDF de votre NINEA et de votre RCCM :",
                 [
                     {"id": "statut_ei", "title": "Entreprise Indiv."},
                     {"id": "statut_soc", "title": "Société (SARL/SAS)"},
@@ -11714,12 +11715,54 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 update_onboarding_state(sender_phone, "etape", "PHASE_2_DOCUMENTS_ETAT")
         else:
             motif_ne = onboarding.get("eligibilite_motif") or "ABSENCE_NINEA_RCCM"
+            est_tentative_op = any(b in u_ne for b in ["vendu", "vente", "depense", "dépense", "achete", "acheté", "encaisse", "fcfa", "bilan", "enregistre", "paiement"])
+            est_question_soc = any(k in u_ne for k in ["sarl", "sas", "suarl", "societe", "société", "notaire", "statuts", "dnsv"]) and not est_tentative_op
+            if est_question_soc:
+                asyncio.create_task(send_whatsapp_interactive_buttons(
+                    clean_phone,
+                    generer_guide_creation_societe_apix(),
+                    [{"id": "j_ai_mes_papiers", "title": "J'ai NINEA et RCCM"}],
+                ))
+                return ""
+            est_question_info = (
+                "?" in u_ne
+                or any(k in u_ne for k in ["et pour", "comment", "combien", "où", "ou ", "quel", "quelle", "horaire", "adresse", "document", "piece", "pièce", "prix", "cout", "coût", "frais", "contact", "aide", "apix", "casier", "timbre", "certificat"])
+            ) and not est_tentative_op
+            if est_question_info:
+                try:
+                    api_key = os.getenv("GEMINI_API_KEY")
+                    if api_key:
+                        from google import genai
+                        client = genai.Client(api_key=api_key)
+                        prompt_q = (
+                            "Tu es Growth, assistant comptable SYSCOHADA au Sénégal. "
+                            "Le prospect n'a pas encore de NINEA/RCCM et est en attente d'immatriculation (donc pas encore éligible). "
+                            "Réponds de façon claire, brève et utile en français SANS AUCUN ASTÉRISQUE (*) ni markdown à sa question sur l'immatriculation (APIX/BCE, EI : 14 000 FCFA sans nom commercial / 25 000 FCFA avec nom commercial + 2 timbres de 2 000 FCFA, dépôt 8h-11h, délai 48h ; Société SARL/SAS : Notaire + BCE/APIX ; service client : 78 195 40 86) : "
+                            f"\"{user_text}\""
+                        )
+                        res_q = client.models.generate_content(model="gemini-3.1-flash-lite", contents=prompt_q)
+                        rep_q = (getattr(res_q, "text", None) or "").strip()
+                        if rep_q:
+                            asyncio.create_task(send_whatsapp_interactive_buttons(
+                                clean_phone,
+                                f"{rep_q}\n\nService client : {SERVICE_CLIENT_TEL}",
+                                [{"id": "j_ai_mes_papiers", "title": "J'ai NINEA et RCCM"}],
+                            ))
+                            return ""
+                except Exception as e_q:
+                    print(f"Info Q&A PHASE_0_NON_ELIGIBLE : {e_q}")
+                asyncio.create_task(send_whatsapp_interactive_buttons(
+                    clean_phone,
+                    generer_guide_refus_sans_ninea_rccm(tentative_contournement=False),
+                    [{"id": "j_ai_mes_papiers", "title": "J'ai NINEA et RCCM"}],
+                ))
+                return ""
             if motif_ne in ("NON_ELIGIBLE_SECTEUR_EXCLU", "NON_ELIGIBLE_PLAFOND_SMT", "ABSENCE_WAVE_BUSINESS") and onboarding.get("eligibilite_message_refus"):
                 return onboarding["eligibilite_message_refus"]
             asyncio.create_task(send_whatsapp_interactive_buttons(
                 clean_phone,
                 generer_guide_refus_sans_ninea_rccm(tentative_contournement=True),
-                [{"id": "j_ai_mes_papiers", "title": "J'ai obtenu NINEA/RCCM"}],
+                [{"id": "j_ai_mes_papiers", "title": "J'ai NINEA et RCCM"}],
             ))
             return ""
 
@@ -11770,7 +11813,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             asyncio.create_task(send_whatsapp_interactive_buttons(
                 clean_phone,
                 msg_ref,
-                [{"id": "j_ai_mes_papiers", "title": "J'ai obtenu NINEA/RCCM"}],
+                [{"id": "j_ai_mes_papiers", "title": "J'ai NINEA et RCCM"}],
             ))
             return ""
 
@@ -11846,7 +11889,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             asyncio.create_task(send_whatsapp_interactive_buttons(
                 clean_phone,
                 msg_ref,
-                [{"id": "j_ai_mes_papiers", "title": "J'ai obtenu NINEA/RCCM"}],
+                [{"id": "j_ai_mes_papiers", "title": "J'ai NINEA et RCCM"}],
             ))
             return ""
 
