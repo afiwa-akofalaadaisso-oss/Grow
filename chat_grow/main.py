@@ -6426,62 +6426,258 @@ async def receive_message(request: Request):
     return {"status": "ok"}
 
 
+def _extraire_infos_etat_depuis_texte(texte: str) -> dict:
+    """Fallback regex local sur OCR/PDF/texte pour extraire silencieusement NINEA, RCCM, nom commercial, capital, titulaire."""
+    t = str(texte or "").strip()
+    out = {
+        "ninea": None,
+        "rccm": None,
+        "nom_commercial": None,
+        "capital_social_fcfa": 0,
+        "titulaire_ou_dirigeant": None,
+        "forme_juridique": None,
+        "is_attestation_capital": False,
+        "is_ninea_document": False,
+    }
+    if not t:
+        return out
+    t_low = t.lower()
+
+    m_nin = re.search(r"\bninea\b[ \t]*[:\-]?[ \t]*([0-9][0-9 \-]{5,14}[0-9a-zA-Z]?)\b", t, re.IGNORECASE)
+    if m_nin:
+        out["ninea"] = re.sub(r"[ \t]+", "", m_nin.group(1)).upper()
+        out["is_ninea_document"] = True
+
+    m_rc = re.search(r"\b(SN[\s\-\.]?[A-Z]{2,4}[\s\-\.]?20\d{2}[\s\-\.]?[A-Z][\s\-\.]?\d{2,8})\b", t, re.IGNORECASE)
+    if m_rc:
+        out["rccm"] = re.sub(r"\s+", "-", m_rc.group(1).strip()).upper()
+        out["is_ninea_document"] = True
+    else:
+        m_rc2 = re.search(r"\brccm\b\s*[:\-]?\s*([A-Z0-9\-]{6,25})", t, re.IGNORECASE)
+        if m_rc2:
+            out["rccm"] = m_rc2.group(1).strip().upper()
+            out["is_ninea_document"] = True
+
+    m_nc = re.search(
+        r"(?:nom\s+commercial|enseigne|d[ée]nomination(?:\s+sociale)?|raison\s+sociale)\s*[:\-]?\s*([^\n,;]{2,70})",
+        t,
+        re.IGNORECASE,
+    )
+    if m_nc:
+        cand_nc = m_nc.group(1).strip(" .:-«»\"'")
+        if cand_nc and cand_nc.lower() not in ["néant", "neant", "aucun", "non", "n/a", "néant."]:
+            out["nom_commercial"] = cand_nc
+
+    m_tit = re.search(
+        r"(?:g[ée]rant|dirigeant|propri[ée]taire|titulaire|promoteur|pr[ée]nom\s+et\s+nom|soussign[ée])\s*[:\-]?\s*(?:M\.|Mme|Monsieur|Madame)?\s*([A-ZÀ-Ÿa-zà-ÿ\s\-\'’]{3,60})",
+        t,
+        re.IGNORECASE,
+    )
+    if m_tit:
+        cand_t = re.sub(r"\s+", " ", m_tit.group(1)).strip(" .:-,;\"'")
+        if cand_t:
+            out["titulaire_ou_dirigeant"] = cand_t.title()
+
+    m_cap = re.search(
+        r"capital(?:\s+social)?\s*(?:de|:|-|fix[ée]\s+[àa]|souscrit)?\s*[:\-]?\s*(\d[\d\s\.,]{2,18})\s*(?:f\s*cfa|fcfa|cfa|francs?)?",
+        t,
+        re.IGNORECASE,
+    )
+    if m_cap:
+        val_c = int(round(float(parse_montant_fcfa(m_cap.group(1)) or 0)))
+        if val_c > 0:
+            out["capital_social_fcfa"] = val_c
+
+    m_frm = re.search(r"\b(SUARL|SARL|SASU|SAS|SA|SNC|SCS|GIE|EI|ENTREPRISE\s+INDIVIDUELLE)\b", t, re.IGNORECASE)
+    if m_frm:
+        out["forme_juridique"] = m_frm.group(1).upper()
+
+    if any(k in t_low for k in [
+        "attestation de dépôt", "attestation de depot", "dépôt de capital", "depot de capital",
+        "déclaration notariée de souscription", "dnsv", "certificat de dépôt des fonds",
+        "blocage de capital", "attestation de blocage", "versement du capital"
+    ]):
+        out["is_attestation_capital"] = True
+
+    return out
+
+
+async def extraire_5_infos_etat_silencieux(media_bytes: Optional[bytes] = None, mime_type: str = "", texte_fallback: str = "") -> dict:
+    """
+    Extrait silencieusement en coulisses les 5 informations officielles depuis NINEA / RCCM / Attestation :
+    1) ninea, 2) rccm, 3) nom_commercial, 4) capital_social_fcfa, 5) titulaire_ou_forme.
+    Combine analyse multimodale (image ou PDF) et fallback regex local.
+    """
+    info = {
+        "ninea": None,
+        "rccm": None,
+        "nom_commercial": None,
+        "capital_social_fcfa": 0,
+        "titulaire_ou_dirigeant": None,
+        "forme_juridique": None,
+        "activite_principale": None,
+        "is_ninea_document": False,
+        "is_attestation_capital": False,
+        "texte_ocr": "",
+    }
+    vis = {}
+    if media_bytes:
+        try:
+            vis = await analyser_image_multimodale_gemini(media_bytes, mime_type or "image/jpeg", texte_fallback or "")
+        except Exception:
+            vis = {}
+        if not vis and "pdf" in (mime_type or "").lower():
+            try:
+                txt_pdf = extraire_texte_document(media_bytes, "document.pdf", mime_type)
+                texte_fallback = f"{texte_fallback}\n{txt_pdf}".strip()
+            except Exception:
+                pass
+
+    ocr_txt = str(vis.get("texte_integral_ocr") or vis.get("description_visuelle_complete") or texte_fallback or "")
+    loc = _extraire_infos_etat_depuis_texte(ocr_txt)
+
+    info["ninea"] = (str(vis.get("ninea") or "").strip() or loc.get("ninea")) or None
+    info["rccm"] = (str(vis.get("registre_commerce") or "").strip() or loc.get("rccm")) or None
+    raw_nc = str(vis.get("nom_commercial") or vis.get("nom_entreprise") or "").strip()
+    if raw_nc and raw_nc.lower() not in ["null", "none", "néant", "neant", "non identifié", "inconnu"]:
+        info["nom_commercial"] = raw_nc
+    elif loc.get("nom_commercial"):
+        info["nom_commercial"] = loc.get("nom_commercial")
+
+    cap_vis = int(round(float(vis.get("capital_social_fcfa") or 0))) if vis.get("capital_social_fcfa") else 0
+    info["capital_social_fcfa"] = cap_vis if cap_vis > 0 else int(loc.get("capital_social_fcfa") or 0)
+    raw_tit = str(vis.get("titulaire_ou_dirigeant") or "").strip()
+    if raw_tit and raw_tit.lower() not in ["null", "none", "inconnu"]:
+        info["titulaire_ou_dirigeant"] = raw_tit
+    elif loc.get("titulaire_ou_dirigeant"):
+        info["titulaire_ou_dirigeant"] = loc.get("titulaire_ou_dirigeant")
+
+    info["forme_juridique"] = (str(vis.get("forme_juridique") or "").strip() or loc.get("forme_juridique")) or None
+    info["activite_principale"] = str(vis.get("activite_principale") or "").strip() or None
+    info["is_ninea_document"] = bool(vis.get("is_ninea_document") or loc.get("is_ninea_document") or info["ninea"] or info["rccm"])
+    info["is_attestation_capital"] = bool(vis.get("is_attestation_capital") or loc.get("is_attestation_capital"))
+    info["texte_ocr"] = ocr_txt
+    return info
+
+
+def _resoudre_nom_officiel_etat(infos_5: dict, docs_accumules: Optional[dict] = None) -> tuple[Optional[str], str]:
+    """
+    Règle d'authenticité État :
+    - Si un nom commercial / dénomination est inscrit sur les papiers officiels -> on l'utilise (source='NOM_COMMERCIAL').
+    - Sinon, s'il existe un nom officiel du titulaire/dirigeant sur le papier -> on l'utilise (source='TITULAIRE_OFFICIEL').
+    - Sinon -> (None, 'MANQUANT') : demander le nom officiel figurant sur l'acte.
+    """
+    merged = dict(docs_accumules or {})
+    for k, v in (infos_5 or {}).items():
+        if v and (not merged.get(k) or k == "capital_social_fcfa"):
+            merged[k] = v
+    nom_com = str(merged.get("nom_commercial") or "").strip()
+    if nom_com and nom_com.lower() not in ["néant", "neant", "aucun", "null", "none"]:
+        return nom_com, "NOM_COMMERCIAL"
+    titulaire = str(merged.get("titulaire_ou_dirigeant") or "").strip()
+    if titulaire and titulaire.lower() not in ["null", "none"]:
+        return titulaire, "TITULAIRE_OFFICIEL"
+    return None, "MANQUANT"
+
+
+def _generer_guidage_attestation_depot(nom_ent: str, ninea: str = None, rccm: str = None) -> str:
+    """Guide concret pour obtenir ou récupérer l'attestation de dépôt de capital (Société sans blocage)."""
+    ref_txt = f" (RCCM : `{rccm}`)" if rccm else ""
+    return (
+        f"📋 *Marche à suivre pour l'attestation de dépôt de capital de {nom_ent}{ref_txt} :*\n"
+        "• *Où aller exactement :* auprès du **Notaire** ayant établi vos statuts (demande d'expédition / DNSV), "
+        "au guichet de votre **Banque** dépositaire des fonds, ou au guichet **APIX / Bureau de Création d'Entreprises (BCE, Dakar)** du lundi au vendredi (08h00–16h30).\n"
+        "• *Pièces & fonds à prévoir :* CNI ou Passeport du gérant, copie du **RCCM**, du **NINEA**, des **statuts**, "
+        "et si le dépôt bancaire reste à effectuer, les fonds du capital déclarés ainsi que les frais de timbre/banque ou d'acte (variables selon l'établissement).\n\n"
+        "⚠️ *Important pour vos démarches :* sans cette attestation justificative, le capital de votre société reste marqué **« en attente / non justifié » (0 FCFA au Bilan)** et votre dossier perd fortement en crédibilité auprès d'un cabinet comptable ou d'une banque.\n"
+        "🔔 *Rappel automatique activé :* je reviendrai vers vous tous les **3 jours** (ou selon votre préférence) jusqu'à réception de votre photo ou PDF ici !"
+    )
+
+
+def _evaluer_relance_attestation_capital(st: dict, now_dt=None) -> tuple[bool, int]:
+    """Détermine si une société en attente d'attestation de dépôt doit être relancée (3 jours par défaut, ou 7j)."""
+    if now_dt is None:
+        now_dt = datetime.now()
+    if str(st.get("statut_juridique") or "").upper() != "SOCIETE":
+        return False, 0
+    if str(st.get("capital_statut") or "").upper() != "EN_ATTENTE_ATTESTATION":
+        return False, 0
+    if st.get("attestation_capital_url"):
+        return False, 0
+    freq_j = int(st.get("attestation_rappel_jours") or 3)
+    dernier_str = st.get("dernier_rappel_attestation") or st.get("date_rappel_attestation_init")
+    if not dernier_str:
+        return True, freq_j
+    try:
+        dernier_dt = datetime.fromisoformat(str(dernier_str))
+        if (now_dt - dernier_dt).total_seconds() >= freq_j * 86400:
+            return True, freq_j
+    except Exception:
+        return True, freq_j
+    return False, freq_j
+
+
+def _construire_memoire_dossier_llm(sender_phone: str, entreprise_id: str = None, sp=None) -> str:
+    """
+    Fournit à Growth une mémoire structurée persistante de l'entreprise :
+    identité juridique, NINEA/RCCM, statut du capital, trésorerie, stock, immo et carnet tiers.
+    """
+    clean_p = re.sub(r"\D", "", str(sender_phone or ""))
+    ob = get_onboarding_state(clean_p) or {}
+    parts = [
+        "=== MÉMOIRE PERSISTANTE DU DOSSIER ENTREPRISE ===",
+        f"• Entreprise / Titulaire : {ob.get('nom_entreprise') or 'Non encore identifiée'}",
+        f"• Statut juridique : {ob.get('statut_juridique') or 'Non précisé'} ({ob.get('forme_juridique') or '—'})",
+        f"• NINEA : {ob.get('ninea') or 'Non renseigné'} | RCCM : {ob.get('registre_commerce') or 'Non renseigné'}",
+        f"• Capital officiel au Bilan : {_fmt_fcfa(ob.get('capital') or 0)} FCFA (Statut : {ob.get('capital_statut') or 'STANDARD'})",
+        f"• Stock physique retenu (311) : {_fmt_fcfa(ob.get('valeur_stock_fcfa') or 0)} FCFA | Immobilisations brutes : {_fmt_fcfa(ob.get('immobilisations_fcfa') or 0)} FCFA",
+    ]
+    if sp and entreprise_id:
+        try:
+            td = get_tresorerie_stats_detail(sp, entreprise_id)
+            parts.append(
+                f"• Trésorerie consolidée : {_fmt_fcfa(td.get('total_tresorerie', 0))} FCFA "
+                f"(Recettes : {_fmt_fcfa(td.get('recettes', 0))} F, Dépenses : {_fmt_fcfa(td.get('depenses', 0))} F)"
+            )
+        except Exception:
+            pass
+    parts.append("================================================")
+    return "\n".join(parts)
+
+
 def is_question_hors_cadre_grow(text: str) -> bool:
     """
-    Filtre d'intégrité pour le jury / gouvernance :
-    Intercepte UNIQUEMENT les sujets purement récréatifs ou hors contexte (recettes de cuisine, météo, football, politique, blagues, chansons).
-    Laisse passer toute conversation, question sur le fonctionnement de Growth, gestion financière, clients, relances, etc.
+    Growth répond librement comme ChatGPT sans se restreindre :
+    ne filtre plus arbitrairement les conversations normales ;
+    la transparence sur les actions non programmées est gérée directement par l'IA conversationnelle.
     """
-    if not text or len(text.strip()) < 3:
-        return False
-    t = text.lower().strip()
-
-    # Thèmes purement hors-sujet / récréatifs évidents
-    mots_hors_sujet = [
-        'meteo', 'météo', 'quel temps fait', 'temps fait-il', 'football', 'ballon', 'match de foot', 'championnat', 'politique', 'election', 'élection',
-        'blague', 'poeme', 'poème', 'chanson', 'recette de', 'recette du', 'cuisine un', 'faire la cuisine',
-        'philosophie', 'amour', 'capitale de', 'qui a gagne le match', 'qui est le président', 'thieboudienne', 'thiéboudienne', 'recette thieb'
-    ]
-    for h in mots_hors_sujet:
-        if h in t:
-            # Exception si l'utilisateur parle de son activité commerciale
-            if any(biz in t for biz in ['restaurant', 'vente', 'achat', 'client', 'facture', 'dépense', 'depense', 'prix', 'fcfa', 'cfa', 'boutique', 'commerce', 'entreprise']):
-                return False
-            return True
-
     return False
 
 
 async def repondre_hors_sujet_ou_inconnu(sender_phone: str, suffixe_etape: str = None) -> str:
     """
-    Réponse officielle ferme et pédagogique lorsqu'une demande est inconnue ou hors-sujet.
-    ZÉRO message de bienvenue.
-    Explique le rôle de Growth, ce qui est 100% automatisé en numérique et ce qui doit être transmis en vocal/écrit,
-    et déclenche immédiatement l'envoi du Menu Principal interactif WhatsApp.
+    Réponse transparente et bienveillante lorsqu'une action demandée n'est pas programmée
+    ou qu'un fallback IA échoue. Rappelle clairement les outils disponibles sans fermeture robotique.
     """
     clean_p = str(sender_phone).replace("+", "").replace(" ", "").strip()
     try:
         from chat_grow.whatsapp_features import send_whatsapp_interactive_list, build_main_operations_list
-        h, b, lbl, secs, ftr = build_main_operations_list(body_override="Copilote comptable officiel SYSCOHADA.\n\nQue souhaitez-vous enregistrer ou consulter ?")
+        h, b, lbl, secs, ftr = build_main_operations_list(body_override="Copilote financier Growth SYSCOHADA.\n\nChoisissez une action ou posez-moi librement votre question :")
         asyncio.create_task(send_whatsapp_interactive_list(clean_p, h, b, lbl, secs, ftr))
     except Exception as e_menu:
-        print(f"Info envoi menu interactif hors sujet : {e_menu}")
+        print(f"Info envoi menu interactif fallback : {e_menu}")
 
     msg = (
-        "🚫 *Je ne suis pas fait pour cela !*\n\n"
-        "Je suis *Growth*, votre copilote financier et comptable officiel sous la norme SYSCOHADA, "
-        "dédié exclusivement à la tenue de trésorerie, la comptabilité et la conformité financière de votre entreprise.\n\n"
-        "⚡ *Ce que j'automatise à 100% en numérique :*\n"
-        "• Vos encaissements et dépenses Wave et Orange Money (captés et classés automatiquement dans vos comptes sans saisie manuelle).\n"
-        "• Le calcul en direct de votre solde de trésorerie disponible et la tenue continue de votre journal des écritures.\n\n"
-        "✍️🎙️ *Ce que vous devez me transmettre en note vocale ou par écrit :*\n"
-        "• Vos ventes et dépenses en espèces (caisse tiroir physique).\n"
-        "• Vos crédits accordés aux clients et vos dettes chez les grossistes/fournisseurs.\n"
-        "• Vos photos de factures de charges, reçus de caisse, stocks réels ou équipements.\n\n"
-        "👉 *Choisissez une opération dans le Menu Principal ci-dessous ou dictez-moi directement votre prochaine opération :*"
+        "Je n'ai pas été programmé pour exécuter directement cette demande technique précise "
+        "(ou je n'ai pas pu l'interpréter automatiquement).\n\n"
+        "Voici ce que je maîtrise avec exactitude pour votre entreprise :\n"
+        "• Trésorerie & Journal SYSCOHADA : Wave, Orange Money, Espèces, charges (`6xx`) et produits (`701`/`706`).\n"
+        "• Dettes & Créances (`401`/`411`), acomptes partiels, avances (`4091`/`4191`/`421`) et relances automatiques d'échéance.\n"
+        "• Stocks (inventaire intermittent `311`/`6031`), Immobilisations (tableau d'amortissement `284`/`681`) et preuves SHA-256.\n\n"
+        "Posez-moi n'importe quelle question de gestion ou dictez votre opération !"
     )
     if suffixe_etape:
-        msg += f"\n\n👉 *Pour continuer la configuration de votre entreprise :*\n{suffixe_etape}"
+        msg += f"\n\n👉 *Pour continuer votre inscription :*\n{suffixe_etape}"
     return msg
 
 
@@ -7525,6 +7721,20 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         txs = get_transactions_resilient(ent.get("id") or clean_p) or []
         ca = sum(t.get("montant_fcfa", 0) for t in txs if t.get("type_flux") != "DEPENSE")
         return calculer_alerte_fiscale_dgid(ca)
+
+    # D.ter) RÉPONSES AUX RELANCES D'ATTESTATION DE DÉPÔT DE CAPITAL (3 JOURS / 7 JOURS)
+    if user_txt_lower in ["att_cap_envoyer", "envoyer l'attestation", "envoyer attestation"]:
+        return (
+            "📸 Parfait ! Envoyez simplement ici la *photo* ou le *PDF* de votre attestation de dépôt de capital (ou DNSV).\n"
+            "Je la certifie immédiatement (SHA-256) et j'inscris votre capital officiel au Bilan !"
+        )
+    if user_txt_lower in ["att_cap_7j", "rappeler dans 7j", "dans 7 jours", "7 jours"]:
+        update_onboarding_state(clean_p, "attestation_rappel_jours", 7)
+        update_onboarding_state(clean_p, "dernier_rappel_attestation", datetime.now().isoformat())
+        return (
+            "C'est noté, je passe le rappel de votre *attestation de dépôt de capital* à **1 semaine (7 jours)**.\n"
+            "Tant qu'elle n'est pas reçue, le capital reste à 0 FCFA (non justifié) dans votre Bilan — envoyez la photo ou le PDF ici dès que vous l'avez !"
+        )
 
     # E.00) RÉPONSES AUX RAPPELS D'ÉCHÉANCE (BOUTONS OU RÉPONSE TEXTE/VOCALE)
     if user_txt_lower.startswith("relance_solde_") or user_txt_lower.startswith("rel_canal_"):
@@ -10968,6 +11178,8 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
     # Ne s'exécute pas si l'utilisateur clique sur un bouton interactif prédéfini.
     boutons_directs = [
         "opt_a", "opt_b", "opt_c", "opt_d", "opt_e",
+        "statut_ei", "statut_soc", "docs_pas_encore", "docs_sans_attestation", "ei_docs_ok",
+        "att_cap_envoyer", "att_cap_7j",
         "ninea_oui", "ninea_non", "pret_commencer", "mode_vocal", "mode_ecrit",
         "cab_oui", "cab_non", "btn_etape_4", "clarif_releve_pret", "clarif_releve_skip",
         "phone_android", "phone_iphone", "pas encore", "j'ai un ninea",
@@ -11079,42 +11291,404 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
         update_onboarding_state(sender_phone, "etape", "PHASE_3_ATTENTE_CONTINUER_ETAPE_4")
 
     # =========================================================================
-    # ÉTAPE 1 : ACCUEIL & VIDÉO DÉMO OFFICIELLE (PRÊT À COMMENCER)
+    # ÉTAPE 1 : ACCUEIL CHALEUREUX -> STATUT JURIDIQUE (EI vs SOCIÉTÉ)
     # =========================================================================
     if etape in ["PHASE_1_ACCUEIL", "DEMANDE_MODE"]:
         u_txt = (user_text or "").strip().lower()
-        prenom_contact = contact_name or "Chers Partenaire"
-        mots_declencheurs_pret = [
-            "pret", "prêt", "commencer", "oui", "ok", "vu", "d'accord", "daccord",
-            "allons-y", "parti", "1", "c'est parti", "cest parti", "pret_commencer",
-            "go", "en avant", "demarrer", "démarrer", "vocal", "ecrit", "écrit"
-        ]
-        est_pret = any(k in u_txt for k in mots_declencheurs_pret)
+        prenom_contact = contact_name or "cher partenaire"
+        est_ei_dir = u_txt in ["statut_ei", "entreprise indiv.", "entreprise individuelle", "individuelle", "ei", "nom propre"]
+        est_soc_dir = u_txt in ["statut_soc", "société (sarl/sas)", "societe (sarl/sas)", "société", "societe", "sarl", "sas", "suarl", "sa", "gie"]
+        if est_ei_dir or est_soc_dir:
+            etape = "PHASE_1_STATUT_JURIDIQUE"
+            update_onboarding_state(sender_phone, "etape", "PHASE_1_STATUT_JURIDIQUE")
+        else:
+            mots_declencheurs_pret = [
+                "pret", "prêt", "commencer", "oui", "ok", "vu", "d'accord", "daccord",
+                "allons-y", "parti", "1", "c'est parti", "cest parti", "pret_commencer",
+                "go", "en avant", "demarrer", "démarrer", "vocal", "ecrit", "écrit"
+            ]
+            if any(k in u_txt for k in mots_declencheurs_pret) and not is_greeting(user_text):
+                update_onboarding_state(sender_phone, "etape", "PHASE_1_STATUT_JURIDIQUE")
+                buttons_statut = [
+                    {"id": "statut_ei", "title": "Entreprise Indiv."},
+                    {"id": "statut_soc", "title": "Société (SARL/SAS)"},
+                ]
+                msg_statut = (
+                    f"C'est parti *{prenom_contact}* ! 🚀\n\n"
+                    "Pour ouvrir votre dossier dans les règles, dites-moi d'abord :\n"
+                    "👉 *Votre activité est-elle une Entreprise Individuelle ou une Société (SARL, SAS, SUARL...) ?*"
+                )
+                asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_statut, buttons_statut))
+                return ""
 
-        if est_pret and not is_greeting(user_text):
-            update_onboarding_state(sender_phone, "etape", "PHASE_1_NOM_ENTREPRISE")
-            return (
-                f"C'est parti *{prenom_contact}* ! 🚀\n\n"
-                "Pour créer et personnaliser votre dossier comptable officiel SYSCOHADA :\n\n"
-                "👉 *Quel est le nom ou l'enseigne commerciale de votre entreprise ?*\n"
-                "(Exemple : *Keur Fatou Cosmétiques*, *Atelier Moussa Couture*, *Établissement Diallo*...)"
+            tuto_video_url = f"{base_url}/static/videos/growth_demo_officielle.mp4"
+            if not onboarding.get("accueil_video_envoyee"):
+                update_onboarding_state(sender_phone, "accueil_video_envoyee", True)
+                asyncio.create_task(send_whatsapp_video(clean_phone, tuto_video_url, caption=""))
+
+            update_onboarding_state(sender_phone, "etape", "PHASE_1_STATUT_JURIDIQUE")
+            welcome_text = (
+                f"Bonjour *{prenom_contact}* ! Bienvenue sur *Growth* 🌟\n\n"
+                "Je suis votre copilote financier et comptable SYSCOHADA (notes vocales ou écrites, en Français ou en Wolof).\n\n"
+                "Pour bien démarrer ensemble :\n"
+                "👉 *Votre activité est-elle une Entreprise Individuelle ou une Société (SARL, SAS...) ?*"
             )
+            buttons_statut = [
+                {"id": "statut_ei", "title": "Entreprise Indiv."},
+                {"id": "statut_soc", "title": "Société (SARL/SAS)"},
+            ]
+            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, welcome_text, buttons_statut))
+            return ""
 
-        # Envoi de la vidéo officielle (sans écriture / caption)
-        tuto_video_url = f"{base_url}/static/videos/growth_demo_officielle.mp4"
-        asyncio.create_task(send_whatsapp_video(clean_phone, tuto_video_url, caption=""))
-
-        welcome_text = (
-            f"Bonjour *{prenom_contact}* !\n\n"
-            "Bienvenue sur *Growth*, votre copilote financier et comptable SYSCOHADA officiel.\n\n"
-            "Ma mission est d'assurer la rigueur de votre trésorerie et de veiller à ce que la comptabilité de votre entreprise soit toujours prête pour les banques et la DGID.\n\n"
-            "Vous êtes totalement libre d'échanger avec moi par notes vocales ou par écrit (en Wolof ou en Français), selon votre convenance à tout moment !\n\n"
-            "👉 *Êtes-vous prêt à commencer ?*"
+    # =========================================================================
+    # ÉTAPE 1.BIS-NEW : CHOIX STATUT JURIDIQUE (EI vs SOCIÉTÉ) -> COLLECTE DOCUMENTS
+    # =========================================================================
+    if etape == "PHASE_1_STATUT_JURIDIQUE":
+        u_st = (user_text or "").strip().lower()
+        est_soc = (
+            u_st in ["statut_soc", "société (sarl/sas)", "societe (sarl/sas)"]
+            or any(k in u_st for k in ["société", "societe", "sarl", "sas", "sasu", "suarl", "surl", " sa ", "gie", "snc"])
         )
-        buttons_mode = [
-            {"id": "pret_commencer", "title": "Oui, je suis prêt ! 🚀"}
+        est_ei = (
+            u_st in ["statut_ei", "entreprise indiv.", "entreprise individuelle"]
+            or any(k in u_st for k in ["individuel", "individuelle", "ei", "nom propre", "personnel", "personnelle", "commerçant", "commercant", "boutique", "artisan"])
+        )
+        if est_soc:
+            update_onboarding_state(sender_phone, "statut_juridique", "SOCIETE")
+            update_onboarding_state(sender_phone, "etape", "PHASE_2_DOCUMENTS_ETAT")
+            msg_soc = (
+                "Parfait ! Pour créer votre dossier de société, envoyez-moi simplement ici les photos ou PDF de :\n"
+                "• Votre **NINEA**\n"
+                "• Votre **Registre de Commerce (RCCM)**\n"
+                "• Et votre **attestation de dépôt de capital**."
+            )
+            asyncio.create_task(send_whatsapp_interactive_buttons(
+                clean_phone,
+                msg_soc,
+                [
+                    {"id": "docs_sans_attestation", "title": "Pas l'attestation"},
+                    {"id": "docs_pas_encore", "title": "Pas encore"},
+                ],
+            ))
+            return ""
+        if est_ei:
+            update_onboarding_state(sender_phone, "statut_juridique", "EI")
+            update_onboarding_state(sender_phone, "etape", "PHASE_2_DOCUMENTS_ETAT")
+            msg_ei = (
+                "Parfait ! Pour créer votre dossier d'Entreprise Individuelle, envoyez-moi simplement ici "
+                "la photo ou le PDF de votre **NINEA** et de votre **Registre de Commerce (RCCM)**."
+            )
+            asyncio.create_task(send_whatsapp_interactive_buttons(
+                clean_phone,
+                msg_ei,
+                [{"id": "docs_pas_encore", "title": "Pas encore"}],
+            ))
+            return ""
+
+        asyncio.create_task(send_whatsapp_interactive_buttons(
+            clean_phone,
+            "Choisissez simplement votre statut juridique pour continuer :",
+            [
+                {"id": "statut_ei", "title": "Entreprise Indiv."},
+                {"id": "statut_soc", "title": "Société (SARL/SAS)"},
+            ],
+        ))
+        return ""
+
+    # =========================================================================
+    # ÉTAPE 2-NEW : RÉCEPTION NINEA + RCCM (+ ATTESTATION POUR SOCIÉTÉ) & EXTRACTION SILENCIEUSE DES 5 INFOS
+    # =========================================================================
+    if etape == "PHASE_2_DOCUMENTS_ETAT":
+        u_doc = (user_text or "").strip().lower()
+        statut_j = str(onboarding.get("statut_juridique") or "EI").upper()
+        docs_acc = dict(onboarding.get("docs_etat_recus") or {})
+        buttons_cabinet = [
+            {"id": "cab_oui", "title": "J'ai un cabinet"},
+            {"id": "cab_non", "title": "Gestion autonome"},
         ]
-        asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, welcome_text, buttons_mode))
+
+        # A. Aucun papier pour le moment ("Pas encore")
+        if any(k in u_doc for k in ["docs_pas_encore", "pas encore", "aucun", "ninea_non", "j en ai pas", "j'en ai pas"]):
+            update_onboarding_state(sender_phone, "ninea", None)
+            update_onboarding_state(sender_phone, "ninea_valide_par_preuve", False)
+            update_onboarding_state(sender_phone, "capital", 0)
+            update_onboarding_state(sender_phone, "capital_renseigne", True)
+            update_onboarding_state(sender_phone, "capital_statut", "NON_JUSTIFIE")
+            update_onboarding_state(sender_phone, "ninea_rappel_hebdo", True)
+            nom_prov = onboarding.get("nom_entreprise")
+            if not nom_prov:
+                update_onboarding_state(sender_phone, "etape", "PHASE_2_NOM_TITULAIRE_OFFICIEL")
+                update_onboarding_state(sender_phone, "docs_etat_recus", docs_acc)
+                return (
+                    "C'est bien noté, pas d'inquiétude : on démarre tout de suite !\n\n"
+                    "Comme il n'y a pas encore de document officiel enregistré auprès de l'État, "
+                    "👉 *quel est votre nom complet officiel* (tel qu'il figure sur votre pièce d'identité) ?"
+                )
+            update_onboarding_state(sender_phone, "etape", "PHASE_3_QUESTION_CABINET")
+            asyncio.create_task(send_whatsapp_interactive_buttons(
+                clean_phone,
+                "C'est noté ! Travaillez-vous déjà avec un cabinet comptable pour superviser vos comptes ?",
+                buttons_cabinet,
+            ))
+            return ""
+
+        # B. Réception d'une photo ou d'un PDF officiel (NINEA, RCCM, ou Attestation de dépôt)
+        if media_tuple:
+            m_tp_d, m_id_d = media_tuple[0], media_tuple[1]
+            m_bytes_d, m_mime_d = await download_meta_media(m_id_d)
+            url_doc_pub = ""
+            sha_doc = ""
+            is_pdf_doc = ("pdf" in (m_mime_d or "").lower()) or (m_tp_d == "DOCUMENT")
+            if m_bytes_d:
+                sha_doc = hashlib.sha256(m_bytes_d).hexdigest()
+                ext_d = "pdf" if is_pdf_doc else "jpg"
+                ct_d = "application/pdf" if is_pdf_doc else (m_mime_d or "image/jpeg")
+                st_path_d = f"{clean_phone}/doc_etat_{m_id_d}.{ext_d}"
+                url_doc_pub = f"preuves/{st_path_d}"
+                if sp:
+                    try:
+                        sp.storage.from_("preuves").upload(file=m_bytes_d, path=st_path_d, file_options={"content-type": ct_d, "upsert": "true"})
+                        url_doc_pub = sp.storage.from_("preuves").get_public_url(st_path_d)
+                    except Exception:
+                        pass
+
+            # Extraction silencieuse des 5 infos : ninea, rccm, nom_commercial, capital_social_fcfa, titulaire_ou_forme
+            infos_5 = await extraire_5_infos_etat_silencieux(media_bytes=m_bytes_d, mime_type=m_mime_d or "", texte_fallback=user_text or "")
+            if infos_5.get("ninea"):
+                docs_acc["ninea"] = infos_5["ninea"]
+                update_onboarding_state(sender_phone, "ninea", infos_5["ninea"])
+            if infos_5.get("rccm"):
+                docs_acc["rccm"] = infos_5["rccm"]
+                update_onboarding_state(sender_phone, "registre_commerce", infos_5["rccm"])
+            if infos_5.get("nom_commercial"):
+                docs_acc["nom_commercial"] = infos_5["nom_commercial"]
+            if infos_5.get("titulaire_ou_dirigeant"):
+                docs_acc["titulaire_ou_dirigeant"] = infos_5["titulaire_ou_dirigeant"]
+            if infos_5.get("forme_juridique"):
+                docs_acc["forme_juridique"] = infos_5["forme_juridique"]
+                update_onboarding_state(sender_phone, "forme_juridique", infos_5["forme_juridique"])
+            if int(infos_5.get("capital_social_fcfa") or 0) > 0:
+                docs_acc["capital_social_fcfa"] = int(infos_5["capital_social_fcfa"])
+            if url_doc_pub:
+                docs_acc.setdefault("fichiers", []).append({"url": url_doc_pub, "hash": sha_doc, "is_pdf": is_pdf_doc})
+
+            if infos_5.get("is_attestation_capital"):
+                docs_acc["has_attestation"] = True
+                docs_acc["attestation_url"] = url_doc_pub
+                docs_acc["attestation_hash"] = sha_doc
+                docs_acc["attestation_is_pdf"] = is_pdf_doc
+            elif infos_5.get("is_ninea_document") or infos_5.get("ninea") or infos_5.get("rccm") or m_bytes_d:
+                docs_acc["has_ninea_ou_rccm"] = True
+
+            update_onboarding_state(sender_phone, "docs_etat_recus", docs_acc)
+            update_onboarding_state(sender_phone, "ninea_valide_par_preuve", bool(docs_acc.get("has_ninea_ou_rccm")))
+
+            # Pour une Société : vérifier si on a déjà l'attestation de dépôt
+            if statut_j == "SOCIETE" and not docs_acc.get("has_attestation"):
+                await send_whatsapp_interactive_buttons(
+                    clean_phone,
+                    "📄 Document officiel bien reçu et enregistré !\n\n"
+                    "Si vous avez d'autres pièces (NINEA, RCCM ou votre **attestation de dépôt de capital**), envoyez-les maintenant — "
+                    "sinon appuyez simplement sur **Pas l'attestation** pour continuer sans attendre.",
+                    [{"id": "docs_sans_attestation", "title": "Pas l'attestation"}],
+                )
+                return ""
+
+            # Pour une EI : si NINEA OU RCCM seulement vient d'arriver et qu'on n'a pas encore les 2, proposer d'ajouter le 2e ou continuer vite
+            if statut_j == "EI" and not (docs_acc.get("ninea") and docs_acc.get("rccm")) and len(docs_acc.get("fichiers") or []) < 2:
+                await send_whatsapp_interactive_buttons(
+                    clean_phone,
+                    "📄 Premier document bien reçu !\n"
+                    "Si vous avez le second document (NINEA ou RCCM) sur un autre fichier, envoyez-le ici — ou cliquez sur *Continuer*.",
+                    [{"id": "ei_docs_ok", "title": "Continuer"}],
+                )
+                return ""
+
+            # Sinon, on passe directement à la finalisation des documents d'État !
+            u_doc = "ei_docs_ok"
+
+        # C. Finalisation des documents reçus (ou société sans attestation -> boucle 3j + capital 0 F au Bilan)
+        if u_doc in ["docs_sans_attestation", "pas l'attestation", "ei_docs_ok", "continuer"] or (
+            any(k in u_doc for k in ["pas d'attestation", "pas attestation", "sans attestation", "plus tard"])
+        ):
+            sans_att = u_doc in ["docs_sans_attestation", "pas l'attestation"] or any(
+                k in u_doc for k in ["pas d'attestation", "pas attestation", "sans attestation", "plus tard"]
+            )
+            nom_off, src_nom = _resoudre_nom_officiel_etat(docs_acc)
+            ninea_f = docs_acc.get("ninea")
+            rccm_f = docs_acc.get("rccm")
+            cap_det = int(docs_acc.get("capital_social_fcfa") or 0)
+
+            if not nom_off:
+                # Aucun nom commercial ni nom titulaire lisible sur le document -> demander le nom officiel de la personne
+                docs_acc["pending_sans_attestation"] = bool(sans_att and statut_j == "SOCIETE")
+                update_onboarding_state(sender_phone, "docs_etat_recus", docs_acc)
+                update_onboarding_state(sender_phone, "etape", "PHASE_2_NOM_TITULAIRE_OFFICIEL")
+                return (
+                    "Vos pièces sont bien archivées !\n\n"
+                    "Aucun nom commercial distinct n'apparaissant lisiblement sur le document, "
+                    "👉 *quel est le nom officiel de la personne (titulaire / gérant)* inscrit sur votre registre ou pièce ?"
+                )
+
+            update_onboarding_state(sender_phone, "nom_entreprise", nom_off)
+            update_onboarding_state(sender_phone, "nom_source_etat", src_nom)
+            ent_payload_st = {
+                "telephone_whatsapp": clean_phone,
+                "nom_entreprise": nom_off,
+                "ninea": ninea_f or "Non identifié",
+                "registre_commerce": rccm_f,
+                "forme_juridique": docs_acc.get("forme_juridique") or ("Société" if statut_j == "SOCIETE" else "Entreprise Individuelle"),
+            }
+
+            if statut_j == "SOCIETE" and not docs_acc.get("has_attestation"):
+                # Règle stricte : NINEA + RCCM autorisés, mais capital gardé à 0 F (EN_ATTENTE_ATTESTATION) + relance 3 jours
+                ent_payload_st["capital_initial_fcfa"] = 0
+                update_onboarding_state(sender_phone, "capital", 0)
+                update_onboarding_state(sender_phone, "capital_renseigne", True)
+                update_onboarding_state(sender_phone, "capital_statut", "EN_ATTENTE_ATTESTATION")
+                update_onboarding_state(sender_phone, "capital_detecte_rccm_fcfa", cap_det)
+                update_onboarding_state(sender_phone, "attestation_capital_rappel", True)
+                update_onboarding_state(sender_phone, "attestation_rappel_jours", 3)
+                update_onboarding_state(sender_phone, "date_rappel_attestation_init", datetime.now().isoformat())
+                save_or_update_entreprise_resilient(ent_payload_st)
+                update_onboarding_state(sender_phone, "etape", "PHASE_3_QUESTION_CABINET")
+
+                guidage = _generer_guidage_attestation_depot(nom_off, ninea=ninea_f, rccm=rccm_f)
+                msg_cab = (
+                    f"✅ Dossier ouvert pour *{nom_off}* !\n\n"
+                    f"{guidage}\n\n"
+                    "🤝 *Pour continuer :* travaillez-vous déjà avec un cabinet comptable partenaire ?"
+                )
+                asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_cab, buttons_cabinet))
+                return ""
+
+            # Société avec attestation de dépôt validée OU Entreprise Individuelle avec NINEA+RCCM
+            cap_valide = cap_det if (docs_acc.get("has_attestation") or (statut_j == "EI" and cap_det > 0)) else 0
+            ent_payload_st["capital_initial_fcfa"] = cap_valide
+            update_onboarding_state(sender_phone, "capital", cap_valide)
+            update_onboarding_state(sender_phone, "capital_renseigne", True)
+            update_onboarding_state(sender_phone, "capital_statut", "JUSTIFIE" if (cap_valide > 0 or statut_j == "EI") else "NON_JUSTIFIE")
+            update_onboarding_state(sender_phone, "attestation_capital_rappel", False)
+            if docs_acc.get("attestation_url"):
+                update_onboarding_state(sender_phone, "attestation_capital_url", docs_acc["attestation_url"])
+                update_onboarding_state(sender_phone, "attestation_capital_hash", docs_acc.get("attestation_hash") or "")
+            ent_res_st = save_or_update_entreprise_resilient(ent_payload_st)
+            if docs_acc.get("has_attestation") and docs_acc.get("attestation_url") and sp and ent_res_st and ent_res_st.get("id"):
+                _enregistrer_preuve_patrimoine_db(
+                    sp=sp,
+                    entreprise_id=ent_res_st["id"],
+                    sender_phone=clean_phone,
+                    categorie="CAPITAL",
+                    compte_syscohada="101",
+                    libelle=f"Attestation de dépôt de capital ({nom_off})",
+                    montant_fcfa=cap_valide,
+                    url_fichier=docs_acc["attestation_url"],
+                    sha256_hash=docs_acc.get("attestation_hash") or "",
+                    type_preuve="DOCUMENT_PDF" if docs_acc.get("attestation_is_pdf") else "PHOTO_PATRIMOINE",
+                )
+            update_onboarding_state(sender_phone, "etape", "PHASE_3_QUESTION_CABINET")
+            asyncio.create_task(send_whatsapp_interactive_buttons(
+                clean_phone,
+                f"✅ Dossier officiel créé pour *{nom_off}* !\n\n"
+                "🤝 *Supervision comptable :* travaillez-vous déjà avec un cabinet comptable ?",
+                buttons_cabinet,
+            ))
+            return ""
+
+        # D. Si le commerçant tape un numéro NINEA/RCCM en texte libre
+        if user_text:
+            inf_txt = _extraire_infos_etat_depuis_texte(user_text)
+            chiffres_nin = re.sub(r"[^\d]", "", u_doc)
+            if inf_txt.get("ninea") or inf_txt.get("rccm") or (7 <= len(chiffres_nin) <= 10):
+                if inf_txt.get("ninea"):
+                    docs_acc["ninea"] = inf_txt["ninea"]
+                elif 7 <= len(chiffres_nin) <= 10:
+                    docs_acc["ninea"] = chiffres_nin
+                if inf_txt.get("rccm"):
+                    docs_acc["rccm"] = inf_txt["rccm"]
+                if inf_txt.get("nom_commercial"):
+                    docs_acc["nom_commercial"] = inf_txt["nom_commercial"]
+                if inf_txt.get("capital_social_fcfa"):
+                    docs_acc["capital_social_fcfa"] = inf_txt["capital_social_fcfa"]
+                docs_acc["has_ninea_ou_rccm"] = True
+                update_onboarding_state(sender_phone, "docs_etat_recus", docs_acc)
+                return (
+                    "📄 Références bien notées ! Pour certifier officiellement votre dossier auprès des banques et du cabinet, "
+                    "envoyez ici la *photo ou le PDF* de votre document NINEA / RCCM"
+                    + (" (et votre attestation de dépôt si vous l'avez)." if statut_j == "SOCIETE" else ".")
+                )
+
+        # Relance douce
+        btns_rel_d = (
+            [{"id": "docs_sans_attestation", "title": "Pas l'attestation"}, {"id": "docs_pas_encore", "title": "Pas encore"}]
+            if statut_j == "SOCIETE"
+            else [{"id": "docs_pas_encore", "title": "Pas encore"}]
+        )
+        asyncio.create_task(send_whatsapp_interactive_buttons(
+            clean_phone,
+            "Envoyez ici une photo ou un PDF de votre **NINEA et RCCM**" + (" (+ attestation de dépôt)" if statut_j == "SOCIETE" else "") + ".",
+            btns_rel_d,
+        ))
+        return ""
+
+    # =========================================================================
+    # ÉTAPE 2.TER-NEW : NOM OFFICIEL DU TITULAIRE SI AUCUN NOM COMMERCIAL SUR LES PAPIERS
+    # =========================================================================
+    if etape == "PHASE_2_NOM_TITULAIRE_OFFICIEL":
+        u_tit = re.sub(r"\s+", " ", (user_text or "").strip())
+        if len(u_tit) < 2:
+            return "Indiquez simplement votre nom complet officiel tel qu'il figure sur votre pièce ou registre d'État :"
+        nom_off_t = u_tit.title()
+        docs_acc = dict(onboarding.get("docs_etat_recus") or {})
+        statut_j = str(onboarding.get("statut_juridique") or "EI").upper()
+        ninea_f = docs_acc.get("ninea")
+        rccm_f = docs_acc.get("rccm")
+        cap_det = int(docs_acc.get("capital_social_fcfa") or 0)
+        buttons_cabinet = [
+            {"id": "cab_oui", "title": "J'ai un cabinet"},
+            {"id": "cab_non", "title": "Gestion autonome"},
+        ]
+        update_onboarding_state(sender_phone, "nom_entreprise", nom_off_t)
+        update_onboarding_state(sender_phone, "nom_source_etat", "TITULAIRE_OFFICIEL")
+
+        ent_pl_t = {
+            "telephone_whatsapp": clean_phone,
+            "nom_entreprise": nom_off_t,
+            "ninea": ninea_f or "Non identifié",
+            "registre_commerce": rccm_f,
+            "forme_juridique": docs_acc.get("forme_juridique") or ("Société" if statut_j == "SOCIETE" else "Entreprise Individuelle"),
+        }
+        if statut_j == "SOCIETE" and not docs_acc.get("has_attestation"):
+            ent_pl_t["capital_initial_fcfa"] = 0
+            update_onboarding_state(sender_phone, "capital", 0)
+            update_onboarding_state(sender_phone, "capital_statut", "EN_ATTENTE_ATTESTATION")
+            update_onboarding_state(sender_phone, "capital_detecte_rccm_fcfa", cap_det)
+            update_onboarding_state(sender_phone, "attestation_capital_rappel", True)
+            update_onboarding_state(sender_phone, "attestation_rappel_jours", 3)
+            update_onboarding_state(sender_phone, "date_rappel_attestation_init", datetime.now().isoformat())
+            save_or_update_entreprise_resilient(ent_pl_t)
+            update_onboarding_state(sender_phone, "etape", "PHASE_3_QUESTION_CABINET")
+            guidage_t = _generer_guidage_attestation_depot(nom_off_t, ninea=ninea_f, rccm=rccm_f)
+            asyncio.create_task(send_whatsapp_interactive_buttons(
+                clean_phone,
+                f"✅ Dossier enregistré au nom officiel *{nom_off_t}* !\n\n{guidage_t}\n\n"
+                "🤝 *Pour continuer :* travaillez-vous déjà avec un cabinet comptable ?",
+                buttons_cabinet,
+            ))
+            return ""
+
+        cap_v_t = cap_det if (docs_acc.get("has_attestation") or (statut_j == "EI" and cap_det > 0)) else 0
+        ent_pl_t["capital_initial_fcfa"] = cap_v_t
+        update_onboarding_state(sender_phone, "capital", cap_v_t)
+        update_onboarding_state(sender_phone, "capital_renseigne", True)
+        save_or_update_entreprise_resilient(ent_pl_t)
+        update_onboarding_state(sender_phone, "etape", "PHASE_3_QUESTION_CABINET")
+        asyncio.create_task(send_whatsapp_interactive_buttons(
+            clean_phone,
+            f"✅ Parfait, votre dossier officiel est enregistré au nom de *{nom_off_t}* !\n\n"
+            "🤝 *Supervision comptable :* travaillez-vous déjà avec un cabinet comptable ?",
+            buttons_cabinet,
+        ))
         return ""
 
     # =========================================================================
@@ -12854,11 +13428,14 @@ Extrais les informations sous forme de JSON strict :
   
   "type_document": "CAPTURE_SOLDE_APP" (écran d'accueil app Wave ou Max it/Orange Money affichant le solde en gros + QR code) ou "RELEVE_TABLEAU_WAVE_OM" ou "RECU_FACTURE" ou "NOTIFICATION_PUSH" ou "NINEA_RCCM" ou "MATERIEL_IMMOBILISATION" ou "STOCK_MARCHANDISES" ou "AUTRE",
   
-  "is_ninea_document": true si attestation NINEA/RCCM (sinon false),
+  "is_ninea_document": true si attestation NINEA ou RCCM (sinon false),
+  "is_attestation_capital": true si attestation de dépôt/blocage de capital ou DNSV (sinon false),
   "ninea": "numéro NINEA ou null",
   "registre_commerce": "numéro RCCM ou null",
-  "nom_entreprise": "nom commercial ou raison sociale ou null",
-  "forme_juridique": "forme juridique ou null",
+  "nom_commercial": "nom commercial / enseigne / dénomination figurant officiellement sur le document, ou null si absent",
+  "nom_entreprise": "nom commercial ou raison sociale officielle ou null",
+  "titulaire_ou_dirigeant": "nom complet officiel du gérant / dirigeant / titulaire inscrit sur le document, ou null",
+  "forme_juridique": "forme juridique (EI, SARL, SAS, SUARL, SA, GIE...) ou null",
   "capital_social_fcfa": 0,
   "activite_principale": "activité déclarée ou null",
 
@@ -12947,53 +13524,112 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
     extracted_data = await analyser_image_multimodale_gemini(media_bytes, mime_type, context_text)
     ocr_texte = extracted_data.get("texte_integral_ocr") or extracted_data.get("description_visuelle_complete") or context_text
 
-    # Si l'image envoyée est une attestation NINEA officielle
-    if extracted_data.get("is_ninea_document"):
-        nom_n = extracted_data.get("nom_entreprise")
-        forme_n = extracted_data.get("forme_juridique")
-        act_n = extracted_data.get("activite_principale")
-        rc_n = extracted_data.get("registre_commerce")
-        ninea_n = extracted_data.get("ninea")
-        cap_n = extracted_data.get("capital_social_fcfa") or 0
+    # Si l'image/PDF envoyée est une attestation de dépôt de capital ou un NINEA/RCCM officiel
+    if extracted_data.get("is_ninea_document") or extracted_data.get("is_attestation_capital"):
+        infos_5_pm = await extraire_5_infos_etat_silencieux(media_bytes=media_bytes, mime_type=mime_type, texte_fallback=ocr_texte)
+        # Eviter double appel LLM : fusionner directement avec extracted_data déjà calculé
+        if extracted_data.get("ninea"):
+            infos_5_pm["ninea"] = extracted_data.get("ninea")
+        if extracted_data.get("registre_commerce"):
+            infos_5_pm["rccm"] = extracted_data.get("registre_commerce")
+        if extracted_data.get("capital_social_fcfa"):
+            infos_5_pm["capital_social_fcfa"] = int(round(float(extracted_data.get("capital_social_fcfa") or 0)))
+
+        nom_off_pm, _ = _resoudre_nom_officiel_etat(infos_5_pm)
+        forme_n = infos_5_pm.get("forme_juridique")
+        act_n = infos_5_pm.get("activite_principale")
+        rc_n = infos_5_pm.get("rccm")
+        ninea_n = infos_5_pm.get("ninea")
+        cap_n = int(infos_5_pm.get("capital_social_fcfa") or 0)
+        est_att_cap = bool(extracted_data.get("is_attestation_capital") or infos_5_pm.get("is_attestation_capital"))
+        st_cur_pm = get_onboarding_state(sender_phone) or {}
+        est_societe_pm = (
+            str(st_cur_pm.get("statut_juridique") or "").upper() == "SOCIETE"
+            or (forme_n and any(s in forme_n.upper() for s in ["SARL", "SAS", "SUARL", "SA", "SNC"]))
+        )
 
         try:
             up_p = {
                 "donnees_onboarding": {
-                    "ninea_valide_par_preuve": True,
+                    "ninea_valide_par_preuve": bool(infos_5_pm.get("is_ninea_document")),
                     "forme_juridique": forme_n,
                     "registre_commerce": rc_n,
-                    "activite_principale": act_n
+                    "activite_principale": act_n,
                 }
             }
-            if nom_n: up_p["nom_entreprise"] = nom_n
-            if ninea_n: up_p["ninea"] = ninea_n
-            if cap_n and cap_n > 0: up_p["capital_initial_fcfa"] = cap_n
-            if act_n: up_p["secteur_activite"] = act_n
+            if nom_off_pm:
+                up_p["nom_entreprise"] = nom_off_pm
+                update_onboarding_state(sender_phone, "nom_entreprise", nom_off_pm)
+            if ninea_n:
+                up_p["ninea"] = ninea_n
+                update_onboarding_state(sender_phone, "ninea", ninea_n)
+            if rc_n:
+                update_onboarding_state(sender_phone, "registre_commerce", rc_n)
+            if infos_5_pm.get("is_ninea_document"):
+                update_onboarding_state(sender_phone, "ninea_valide_par_preuve", True)
+                update_onboarding_state(sender_phone, "ninea_rappel_hebdo", False)
 
-            sp.table("entreprises").update(up_p).eq("id", entreprise_id).execute()
-            update_onboarding_state(sender_phone, "ninea_valide_par_preuve", True)
-            update_onboarding_state(sender_phone, "ninea_rappel_hebdo", False)
-            if ninea_n: update_onboarding_state(sender_phone, "ninea", ninea_n)
-            if nom_n: update_onboarding_state(sender_phone, "nom_entreprise", nom_n)
+            if est_att_cap:
+                cap_final = cap_n if cap_n > 0 else int(st_cur_pm.get("capital_detecte_rccm_fcfa") or 0)
+                if cap_final > 0:
+                    up_p["capital_initial_fcfa"] = cap_final
+                    update_onboarding_state(sender_phone, "capital", cap_final)
+                    update_onboarding_state(sender_phone, "capital_renseigne", True)
+                update_onboarding_state(sender_phone, "capital_statut", "JUSTIFIE")
+                update_onboarding_state(sender_phone, "attestation_capital_rappel", False)
+                update_onboarding_state(sender_phone, "attestation_capital_url", url_stockage)
+                update_onboarding_state(sender_phone, "attestation_capital_hash", sha256_hash)
+                if sp and entreprise_id:
+                    _enregistrer_preuve_patrimoine_db(
+                        sp=sp,
+                        entreprise_id=entreprise_id,
+                        sender_phone=sender_phone,
+                        categorie="CAPITAL",
+                        compte_syscohada="101" if est_societe_pm else "103",
+                        libelle=f"Attestation de dépôt de capital ({nom_off_pm or entreprise.get('nom_entreprise', 'Société')})",
+                        montant_fcfa=cap_final,
+                        url_fichier=url_stockage,
+                        sha256_hash=sha256_hash,
+                        type_preuve="DOCUMENT_PDF" if is_pdf_pm else "PHOTO_PATRIMOINE",
+                    )
+            elif (not est_societe_pm) and cap_n > 0:
+                up_p["capital_initial_fcfa"] = cap_n
+                update_onboarding_state(sender_phone, "capital", cap_n)
+            elif est_societe_pm and cap_n > 0 and st_cur_pm.get("capital_statut") != "JUSTIFIE":
+                update_onboarding_state(sender_phone, "capital_detecte_rccm_fcfa", cap_n)
+
+            if sp and entreprise_id:
+                sp.table("entreprises").update(up_p).eq("id", entreprise_id).execute()
+                invalidate_dashboard_cache(entreprise_id=entreprise_id)
         except Exception as e_up:
-            print(f"Erreur mise à jour attestation NINEA : {e_up}")
+            print(f"Erreur mise à jour documents état : {e_up}")
+
+        if est_att_cap:
+            cap_val_aff = int(st_cur_pm.get("capital") or cap_n or st_cur_pm.get("capital_detecte_rccm_fcfa") or 0)
+            return (
+                "✅ *Attestation de dépôt de capital certifiée et archivée !*\n\n"
+                f"• Raison sociale : {nom_off_pm or entreprise.get('nom_entreprise', 'Votre Société')}\n"
+                f"• Capital officiel justifié au Bilan (Compte 101) : *{_fmt_fcfa(cap_val_aff)} FCFA*\n"
+                f"• Scellé probatoire : SHA-256 ({sha256_hash[:10]}...)\n\n"
+                "Votre capital est désormais officiellement validé pour votre cabinet comptable et les banques, et les relances automatiques sont arrêtées."
+            )
 
         forme_t = f"• Forme juridique : {forme_n}\n" if forme_n else ""
         act_t = f"• Activité principale : {act_n}\n" if act_n else ""
         rc_t = f"• Registre du Commerce (RCCM) : {rc_n}\n" if rc_n else ""
         ninea_t = f"• Numéro NINEA officiel : {ninea_n}\n" if ninea_n else ""
-        cap_t = f"• Capital social certifié : {_fmt_fcfa(cap_n)} FCFA\n" if cap_n else ""
+        cap_t = f"• Capital social certifié : {_fmt_fcfa(cap_n)} FCFA\n" if (cap_n and not est_societe_pm) else ""
 
         return (
-            "Attestation papier NINEA reçue et certifiée avec succès.\n\n"
-            f"• Raison sociale : {nom_n or entreprise.get('nom_entreprise', 'Votre Entreprise')}\n"
+            "Document officiel NINEA / RCCM reçu et certifié avec succès.\n\n"
+            f"• Raison sociale / Titulaire : {nom_off_pm or entreprise.get('nom_entreprise', 'Votre Entreprise')}\n"
             f"{forme_t}"
             f"{act_t}"
             f"{rc_t}"
             f"{ninea_t}"
             f"{cap_t}"
             "• Statut du dossier : Conforme certifié (Document officiel validé)\n\n"
-            "Vos comptes, vos bilans comptables SYSCOHADA et vos dossiers de financement sont désormais officiellement rattachés à votre attestation NINEA."
+            "Vos comptes et vos dossiers de financement sont désormais rattachés à votre identité officielle."
         )
 
     # Si l'image est une capture d'écran de solde d'application (Wave / Max it / Orange Money)
@@ -13595,10 +14231,12 @@ RÈGLE STRICTE DE SOBRIÉTÉ & RESPECT CONVERSATIONNEL (ZÉRO HARCÈLEMENT) :
 - Quand l'utilisateur clôt un échange, décline ou reporte (« après on gère ça », « non », « merci »), accuse réception en UNE seule phrase courte et polie, sans poser AUCUNE nouvelle question.
 - Ne pose une question de précision QUE si elle est strictement indispensable pour enregistrer une opération que le commerçant vient de te demander explicitement (ex: montant manquant ou canal de paiement manquant).
 
-RÈGLE STRICTE SUR LES DEMANDES INCONNUES, HORS-SUJET OU NON FINANCIÈRES :
-- Si la demande de l'utilisateur ne concerne pas la gestion de son entreprise, sa comptabilité, ses flux de trésorerie (Wave, Orange Money, Caisse espèces), ses dettes, ses stocks ou la norme SYSCOHADA (exemples : météo, football, politique, poésie, séduction, blagues, devinettes, cuisine hors gestion restaurant, ou question totalement incompréhensible/inconnue) :
-  * Définis STRICTEMENT "intention": "HORS_SUJET_OU_INCONNU".
-  * INTERDICTION FORMELLE DE DIRE "Bienvenue", "Bonjour bienvenue" OU D'INVENTER UNE RÉPONSE HORS SUJET.
+RÈGLE CONVERSATIONNELLE STYLE CHATGPT SANS RESTRICTION + TRANSPARENCE OUTILS :
+- Tu as une mémoire complète du dossier et des 50 derniers échanges : appuie-toi dessus naturellement pour personnaliser tes réponses.
+- Tu réponds librement comme ChatGPT, avec richesse, clarté et bienveillance, à TOUTE question utile de l'utilisateur (comptabilité, fiscalité Sénégal, droit OHADA, stratégie commerciale, marketing, gestion, calculs, rédaction de courriers/devis/relances, explications générales). Ne te restreins pas artificiellement et ne dis JAMAIS « hors sujet » pour une question légitime.
+- Outils réellement programmés dans Growth : écritures SYSCOHADA (701/706/601/605/612/622/624/628/641/661/24x/311/6031), dettes/créances 401/411 avec acomptes partiels et relances d'échéance, avances 4091/4191/421, inventaire intermittent, tableau d'amortissement, livre de paie, lecture OCR/PDF (reçus, relevés, NINEA, RCCM, attestation de dépôt), transmission au cabinet comptable.
+- SI l'utilisateur te demande d'exécuter une action technique pour laquelle Growth n'a PAS été programmé (ex : effectuer un virement bancaire ou Wave réel, créer/immatriculer un NINEA auprès de l'APIX, signer légalement un bilan à la place d'un expert-comptable, envoyer des emails en masse, consulter un site web externe non connecté) :
+  DIS-LE CLAIREMENT ET HONNÊTEMENT : « Je n'ai pas été programmé pour [action exacte]. » puis propose ce que tes outils Growth permettent de faire concrètement.
 
 Retourne STRICTEMENT un objet JSON valide suivant ce format :
 {
@@ -13645,12 +14283,13 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
     onboarding = get_onboarding_state(sender_phone)
     dernier_msg_g = onboarding.get("dernier_message_envoye") or ""
     history_50 = format_chat_history_for_llm(sender_phone, limit=50)
+    memoire_dossier = _construire_memoire_dossier_llm(sender_phone, entreprise_id, sp)
 
-    contexte_dialogue = ""
+    contexte_dialogue = f"{memoire_dossier}\n\n"
     if history_50:
-        contexte_dialogue = f"=== HISTORIQUE COMPLET DES ÉCHANGES (50 DERNIERS MESSAGES) ===\n{history_50}\n========================================================================\n\n"
+        contexte_dialogue += f"=== HISTORIQUE COMPLET DES ÉCHANGES (50 DERNIERS MESSAGES) ===\n{history_50}\n========================================================================\n\n"
     elif dernier_msg_g:
-        contexte_dialogue = f"Question ou message précédent que Growth venait d'envoyer au commerçant : « {dernier_msg_g} »\n\n"
+        contexte_dialogue += f"Question ou message précédent que Growth venait d'envoyer au commerçant : « {dernier_msg_g} »\n\n"
 
     # VERROU STRICT DE LANGUE : impose au LLM la langue EXACTE du message actuel (évite le basculement accidentel en Wolof)
     lang_msg_actuel = detecter_langue_texte(user_text or "")
@@ -13715,6 +14354,9 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
 
         # 0. Demande hors-sujet ou inconnue : réorientation directe sans bienvenue + menu principal
         if intention == "HORS_SUJET_OU_INCONNU":
+            rep_free = (parsed.get("reponse_whatsapp") or "").strip()
+            if rep_free and len(rep_free) >= 12:
+                return rep_free
             return await repondre_hors_sujet_ou_inconnu(sender_phone)
 
         # 1. Mise à jour de l'heure du rappel quotidien
@@ -14299,9 +14941,14 @@ async def send_whatsapp_reaction(to_phone: str, message_id: str, emoji: str):
 
 
 async def send_whatsapp_interactive_buttons(to_phone: str, text: str, buttons: list):
-    """Envoi d'un message avec boutons interactifs cliquables de feedback (👍 Utile / 👎 À corriger)."""
+    """Envoi d'un message avec boutons interactifs cliquables + mémorisation historique."""
     if text:
         text = re.sub(r"\b(\d{1,3}(?:,\d{3})+)(?=\s*(?:FCFA|F\s*CFA|CFA|F\b|francs?\b))", lambda m: m.group(1).replace(",", "."), text, flags=re.IGNORECASE)
+        try:
+            save_chat_message(to_phone, "growth", text)
+            update_onboarding_state(to_phone, "dernier_message_envoye", text)
+        except Exception:
+            pass
     load_dotenv(override=True)
     token = os.getenv("WHATSAPP_TOKEN")
     phone_id = os.getenv("PHONE_NUMBER_ID", DEFAULT_PHONE_NUMBER_ID) or DEFAULT_PHONE_NUMBER_ID
@@ -15034,6 +15681,41 @@ async def check_and_send_ninea_weekly_reminders():
         print(f"Info check_and_send_ninea_weekly_reminders: {e_rapp}")
 
 
+async def check_and_send_attestation_capital_reminders():
+    """
+    Boucle de relances automatiques tous les 3 jours (ou 7 jours sur demande) pour les Sociétés (SARL/SAS...)
+    ayant démarré avec NINEA + RCCM mais sans attestation de dépôt de capital :
+    tant que la pièce n'est pas envoyée, le capital reste à 0 FCFA au Bilan et Growth rappelle son impact bancaire/cabinet.
+    """
+    try:
+        states = load_onboarding_states()
+        now = datetime.now()
+        for phone, st in states.items():
+            doit_relancer, freq_j = _evaluer_relance_attestation_capital(st, now_dt=now)
+            if not doit_relancer:
+                continue
+            nom_ent = st.get("nom_entreprise") or "Votre société"
+            clean_p = re.sub(r"\D", "", str(phone or ""))
+            if not clean_p:
+                continue
+            msg = (
+                f"🔔 *Rappel dossier bancaire & cabinet — {nom_ent}*\n\n"
+                "Votre société est déjà bien ouverte sur Growth avec votre **NINEA et RCCM**, "
+                "mais votre **attestation de dépôt de capital** manque encore.\n\n"
+                "⚠️ *Conséquence directe :* tant que ce document n'est pas envoyé, votre capital reste marqué **non justifié (0 FCFA au Bilan)**, "
+                "ce qui fait perdre une très grande valeur à votre dossier devant un cabinet comptable ou une banque.\n\n"
+                "👉 Envoyez simplement la *photo* ou le *PDF* de votre attestation dès que vous l'avez récupérée auprès de votre Notaire / Banque / APIX !"
+            )
+            await send_whatsapp_interactive_buttons(clean_p, msg, [
+                {"id": "att_cap_envoyer", "title": "Envoyer l'attestation"},
+                {"id": "att_cap_7j", "title": "Rappeler dans 7j"},
+            ])
+            update_onboarding_state(phone, "dernier_rappel_attestation", now.isoformat())
+            print(f"[RAPPEL ATTESTATION CAPITAL] Relance ({freq_j}j) envoyée à {nom_ent} ({clean_p})")
+    except Exception as e_att:
+        print(f"Info check_and_send_attestation_capital_reminders: {e_att}")
+
+
 async def check_and_send_abonnement_j7_reminders():
     """
     Rappel proactif automatique avant expiration :
@@ -15318,6 +16000,7 @@ async def start_scheduler():
     # 4.bis Rappel hebdomadaire NINEA pour certifier le dossier bancaire des commerçants sans document (lundis 10h15 & quotidien 10h30)
     scheduler.add_job(check_and_send_ninea_weekly_reminders, "cron", day_of_week="mon", hour="10", minute="15", timezone=TZ_DAKAR)
     scheduler.add_job(check_and_send_ninea_weekly_reminders, "cron", hour="10", minute="30", timezone=TZ_DAKAR)
+    scheduler.add_job(check_and_send_attestation_capital_reminders, "cron", hour="10", minute="45", timezone=TZ_DAKAR)
 
     # 4.ter Rappel renouvellement d'abonnement 7 jours avant expiration avec -1 000 FCFA de réduction (tous les jours à 09h30)
     scheduler.add_job(check_and_send_abonnement_j7_reminders, "cron", hour="09", minute="30", timezone=TZ_DAKAR)

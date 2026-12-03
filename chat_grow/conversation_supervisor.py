@@ -35,8 +35,29 @@ def get_description_etape(etape: str, onboarding: dict) -> str:
 
     if etape in ["PHASE_1_ACCUEIL", "DEMANDE_MODE"]:
         return (
-            "ÉTAPE : ACCUEIL ET CONFIRMATION DE DÉPART.\n"
-            "Action attendue : Dire 'Oui' ou 'Je suis prêt' pour démarrer la configuration."
+            "ÉTAPE : ACCUEIL ET STATUT JURIDIQUE.\n"
+            "Action attendue : Saluer ou choisir si l'entreprise est une Entreprise Individuelle ou une Société (SARL/SAS...)."
+        )
+    if etape == "PHASE_1_STATUT_JURIDIQUE":
+        return (
+            f"ÉTAPE : CHOIX DU STATUT JURIDIQUE (Entreprise Individuelle vs Société).\n"
+            "Action attendue : Choisir 'Entreprise Individuelle' ou 'Société (SARL/SAS...)'."
+        )
+    if etape == "PHASE_2_DOCUMENTS_ETAT":
+        st_j = (onboarding.get("statut_juridique") or "EI").upper()
+        if st_j == "SOCIETE":
+            return (
+                f"ÉTAPE : COLLECTE DES DOCUMENTS D'ÉTAT (Société : {nom_ent}).\n"
+                "Action attendue : Envoyer NINEA, RCCM et Attestation de dépôt de capital (ou dire si l'attestation n'est pas encore prête, sans jamais dévoiler l'extraction silencieuse des 5 infos ni réclamer le capital manuellement)."
+            )
+        return (
+            f"ÉTAPE : COLLECTE DES DOCUMENTS D'ÉTAT (Entreprise Individuelle : {nom_ent}).\n"
+            "Action attendue : Envoyer NINEA et RCCM (ou cliquer 'Pas encore de papiers', sans jamais dévoiler l'extraction silencieuse des 5 infos ni réclamer le capital manuellement)."
+        )
+    if etape == "PHASE_2_NOM_TITULAIRE_OFFICIEL":
+        return (
+            "ÉTAPE : VÉRIFICATION DU NOM OFFICIEL DU TITULAIRE.\n"
+            "Action attendue : Indiquer le nom complet officiel de la personne inscrite sur le document d'État (car aucun nom commercial n'apparaît sur le registre)."
         )
     if etape == "PHASE_1_NOM_ENTREPRISE":
         return (
@@ -106,7 +127,16 @@ def prompt_rappel_etape(etape: str, onboarding: dict) -> str:
     nom_ent = onboarding.get("nom_entreprise") or onboarding.get("nom_entreprise_detecte") or "votre entreprise"
 
     if etape in ["PHASE_1_ACCUEIL", "DEMANDE_MODE"]:
-        return "Cliquez sur le bouton ci-dessous pour démarrer !"
+        return "Choisissez votre statut pour démarrer : Entreprise Individuelle ou Société (SARL/SAS) !"
+    if etape == "PHASE_1_STATUT_JURIDIQUE":
+        return "Votre activité est-elle une Entreprise Individuelle ou une Société (SARL, SAS...) ?"
+    if etape == "PHASE_2_DOCUMENTS_ETAT":
+        st_j = (onboarding.get("statut_juridique") or "EI").upper()
+        if st_j == "SOCIETE":
+            return "Envoyez les photos/PDF de votre NINEA, RCCM et Attestation de dépôt de capital (ou dites si vous n'avez pas encore l'attestation)."
+        return "Envoyez simplement les photos/PDF de votre NINEA et de votre RCCM (ou appuyez sur « Pas encore de papiers »)."
+    if etape == "PHASE_2_NOM_TITULAIRE_OFFICIEL":
+        return "Quel est le nom complet officiel de la personne figurant sur vos papiers d'entreprise ?"
     if etape == "PHASE_1_NOM_ENTREPRISE":
         return "Quel est le nom ou l'enseigne commerciale de votre entreprise ? (Ex: Keur Fatou Cosmétiques, Atelier Moussa...)"
     if etape == "PHASE_1_CAPITAL":
@@ -150,9 +180,19 @@ def sauter_vers_etape_suivante(etape_actuelle: str, onboarding: dict) -> tuple[s
     nom_ent = onboarding.get("nom_entreprise") or onboarding.get("nom_entreprise_detecte") or "votre entreprise"
 
     if etape_actuelle in ["PHASE_1_ACCUEIL", "DEMANDE_MODE"]:
-        return "PHASE_1_NOM_ENTREPRISE", (
+        return "PHASE_1_STATUT_JURIDIQUE", (
             "C'est parti, commençons la configuration de votre entreprise !\n\n"
-            + prompt_rappel_etape("PHASE_1_NOM_ENTREPRISE", onboarding)
+            + prompt_rappel_etape("PHASE_1_STATUT_JURIDIQUE", onboarding)
+        )
+    if etape_actuelle == "PHASE_1_STATUT_JURIDIQUE":
+        return "PHASE_2_DOCUMENTS_ETAT", (
+            "Très bien, notons votre statut !\n\n"
+            + prompt_rappel_etape("PHASE_2_DOCUMENTS_ETAT", onboarding)
+        )
+    if etape_actuelle in ["PHASE_2_DOCUMENTS_ETAT", "PHASE_2_NOM_TITULAIRE_OFFICIEL"]:
+        return "PHASE_3_QUESTION_CABINET", (
+            "Très bien, on garde ces justificatifs de côté pour le moment.\n\n"
+            + prompt_rappel_etape("PHASE_3_QUESTION_CABINET", onboarding)
         )
     if etape_actuelle == "PHASE_1_NOM_ENTREPRISE":
         return "PHASE_1_CAPITAL", (
@@ -308,10 +348,14 @@ RÈGLES FONDAMENTALES :
      Growth n'est pas un courtier de crédit ni un agent administratif de terrain. Growth ne démarche pas les banques pour lui et ne fait pas les démarches à sa place.
      Growth met ses comptes au carré et répond à toutes ses interrogations, mais l'obtention du prêt ou des documents administratifs dépend uniquement du commerçant, de la banque et des administrations compétentes. Ne promets jamais "nous vous accompagnons pour obtenir votre prêt" !
 
-8. RÈGLE STRICTE SUR LES DEMANDES INCONNUES, HORS-SUJET OU NON FINANCIÈRES :
-   - Si le message de l'utilisateur ne concerne pas la gestion de son entreprise, sa comptabilité, son inscription ou la norme SYSCOHADA (exemples : météo, football, politique, poésie, séduction, blagues, devinettes, cuisine hors gestion, ou question totalement incompréhensible/inconnue) :
-   - Assigne STRICTEMENT l'intention "HORS_SUJET_OU_INCONNU".
-   - INTERDICTION ABSOLUE DE DIRE "Bienvenue", "Bonjour bienvenue" OU DE CHERCHER À RÉPONDRE AU SUJET RÉCRÉATIF !
+8. RÈGLE CONVERSATIONNELLE TYPE CHATGPT SANS RESTRICTION + TRANSPARENCE OUTILS :
+   - Tu peux discuter librement avec intelligence, pédagogie et clarté (COMME CHATGPT) sur toute question utile au dirigeant (stratégie, gestion, droit OHADA/Sénégal, fiscalité, marketing, rédaction de messages, calculs, conseils).
+   - N'utilise JAMAIS une excuse robotique ou l'étiquette "HORS_SUJET_OU_INCONNU" pour une question de conseil, d'explication ou de discussion légitime : réponds via "QUESTION_EXPLICATION" avec une réponse complète et utile.
+   - EN REVANCHE, si l'utilisateur demande une ACTION technique que Growth n'a PAS été programmé pour exécuter (ex: effectuer un virement Wave réel, délivrer/créer un NINEA officiel à la place de l'APIX, signer légalement un bilan à la place d'un expert-comptable, envoyer des SMS/emails en masse hors WhatsApp, se connecter à un logiciel non intégré) :
+     SOIS 100% HONNÊTE ET TRANSPARENT dans "explication_pedagogique" : dis clairement "Je n'ai pas été programmé pour [action précise]" puis propose ce que tes outils savent faire concrètement !
+   - Réserve STRICTEMENT "HORS_SUJET_OU_INCONNU" aux messages totalement incompréhensibles ou purement récréatifs sans aucun sens (météo, foot, blagues).
+9. CONFIDENTIALITÉ DU PROCESSUS D'EXTRACTION D'IDENTITÉ :
+   - Ne mentionne JAMAIS que Growth va extraire silencieusement "5 informations" ni ne réclame directement le "capital" pendant la collecte NINEA/RCCM : laisse simplement le client envoyer ses documents naturellement.
 
 CONTEXTE ACTUEL :
 - Nom de l'entreprise : {nom_ent}
