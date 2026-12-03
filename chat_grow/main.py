@@ -9217,22 +9217,15 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     f"⚠️ *NE LIVREZ PAS LA MARCHANDISE !* Il s'agit très probablement d'une fausse capture d'écran ou d'un faux SMS.".replace(",", " ")
                 )
 
-    # 0.05 DÉTECTION DEMANDE DE VIDÉO OU TUTORIEL DÉMONSTRATION
+    # 0.05 DÉTECTION DEMANDE DE GUIDE D'UTILISATION (SANS ENVOI VIDÉO)
     user_txt_lower = (user_text or "").lower().strip()
-    mots_video = ["video", "vidéo", "tuto", "tutoriel", "comment utiliser", "comment ça marche", "démo vidéo", "demo video", "montre moi"]
-    if any(m in user_txt_lower for m in mots_video):
-        clean_p = str(sender_phone).replace("+", "").replace(" ", "").strip()
-        tuto_video_url = f"{get_public_base_url()}/static/videos/growth_demo_officielle.mp4"
-        caption = "🎬 Démo Officielle Growth : Enregistrez vos ventes et dépenses en 1 note vocale WhatsApp !"
-        asyncio.create_task(send_whatsapp_video(clean_p, tuto_video_url, caption))
+    mots_aide = ["comment utiliser", "comment ça marche", "comment ca marche"]
+    if any(m in user_txt_lower for m in mots_aide):
         return (
-            "🎬 *TUTORIEL VIDÉO GROWTH EN COURS D'ENVOI*\n\n"
-            "Je viens de vous envoyer la vidéo de démonstration officielle ci-dessus !\n\n"
-            "👉 *Comment utiliser Growth au quotidien :*\n"
+            "📘 *COMMENT UTILISER GROWTH AU QUOTIDIEN*\n\n"
             "1. Envoyez-moi un message vocal ou texte (ex: 'Vente 50 000 FCFA de tissu' ou 'Achat carburant 10 000 FCFA').\n"
             "2. Ou transférez vos reçus Wave et Orange Money.\n"
             "3. Chaque soir à 20h00, je vous envoie votre Bilan de Caisse certifié conforme SYSCOHADA SMT !\n\n"
-            f"Lien direct pour la visionner en plein écran : {tuto_video_url}\n\n"
             "Faites le test tout de suite : dictez-moi votre première opération ou posez-moi votre question !"
         )
 
@@ -10149,32 +10142,23 @@ def synchroniser_bilan_structurel_depart(clean_phone: str, categorie: str, monta
 
 
 def preparer_message_et_videos_etape_4(clean_phone: str, statut_op: str, base_url: str) -> str:
-    """Envoie la vidéo tutoriel adaptée selon l'opérateur et retourne le message pour l'Étape 4 (Bilan de Départ)."""
+    """Retourne le message d'instructions pour l'Étape 4 (Bilan de Départ), sans envoi vidéo."""
     statut_op = (statut_op or "").upper()
     if statut_op in ["WAVE_BUSINESS"]:
-        vid_url = f"{base_url}/static/videos/tuto_releve_wave.mp4"
-        asyncio.create_task(send_whatsapp_video(clean_phone, vid_url, "🎬 Tuto Wave : Relevé officiel PDF sur le portail Wave Merchant"))
         return (
             "📊 *ÉTAPE 4 : BILAN D'OUVERTURE & RELEVÉ MARCHAND*\n\n"
-            "🎬 Regardez la vidéo tutoriel ci-dessus : elle vous montre pas à pas comment télécharger votre **relevé officiel de compte en PDF depuis le portail web Wave**.\n\n"
+            "Téléchargez votre **relevé officiel de compte en PDF depuis le portail web Wave**.\n\n"
             "👉 Envoyez-moi votre relevé PDF ici, ou indiquez simplement le solde de départ en FCFA (ou une capture d'écran de votre solde Wave) :"
         )
     elif statut_op in ["ORANGE_BUSINESS"]:
-        vid_url = f"{base_url}/static/videos/tuto_releve_orange.mp4"
-        asyncio.create_task(send_whatsapp_video(clean_phone, vid_url, "🎬 Tuto Orange : Relevé officiel PDF dans l'application Orange Money"))
         return (
             "📊 *ÉTAPE 4 : BILAN D'OUVERTURE & RELEVÉ MARCHAND*\n\n"
-            "🎬 Regardez la vidéo tutoriel ci-dessus : pour Orange Money, le téléchargement de votre **relevé officiel en PDF se fait directement dans l'application mobile Orange Money** !\n\n"
+            "Pour Orange Money, le téléchargement de votre **relevé officiel en PDF se fait directement dans l'application mobile Orange Money**.\n\n"
             "👉 Envoyez-moi votre relevé PDF ici, ou indiquez simplement le solde de départ en FCFA (ou une capture d'écran de votre solde OM) :"
         )
     elif statut_op in ["DOUBLE_BUSINESS", "MULTI_5_CANAUX"]:
-        vid_w = f"{base_url}/static/videos/tuto_releve_wave.mp4"
-        vid_o = f"{base_url}/static/videos/tuto_releve_orange.mp4"
-        asyncio.create_task(send_whatsapp_video(clean_phone, vid_w, "🎬 Tuto 1/2 : Relevé PDF sur le portail web Wave"))
-        asyncio.create_task(send_whatsapp_video(clean_phone, vid_o, "🎬 Tuto 2/2 : Relevé PDF dans l'application Orange Money"))
         return (
             "📊 *ÉTAPE 4 : BILAN D'OUVERTURE & HISTORIQUE DES RELEVÉS*\n\n"
-            "🎬 Regardez les 2 vidéos tutoriels ci-dessus selon vos comptes :\n"
             "• Pour **Wave** : Téléchargement du relevé PDF sur le portail web Wave.\n"
             "• Pour **Orange** : Téléchargement du relevé PDF directement dans votre application mobile Orange Money.\n\n"
             "📱 *Pour vos comptes personnels :* Envoyez une capture d'écran claire de vos soldes actuels comme preuve de départ.\n\n"
@@ -11748,11 +11732,6 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             etape = "PHASE_1_STATUT_JURIDIQUE"
             update_onboarding_state(sender_phone, "etape", "PHASE_1_STATUT_JURIDIQUE")
         else:
-            tuto_video_url = f"{base_url}/static/videos/growth_demo_officielle.mp4"
-            if not onboarding.get("accueil_video_envoyee"):
-                update_onboarding_state(sender_phone, "accueil_video_envoyee", True)
-                asyncio.create_task(send_whatsapp_video(clean_phone, tuto_video_url, caption=""))
-
             update_onboarding_state(sender_phone, "etape", "PHASE_1_STATUT_JURIDIQUE")
             welcome_text = (
                 f"Bonjour *{prenom_contact}* ! Bienvenue sur *Growth* 🌟\n\n"
@@ -12964,7 +12943,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
         if any(k in u_clean for k in declencheurs_etape_4) or not user_text:
             update_onboarding_state(sender_phone, "etape", "PHASE_4_ANCIENS_RELEVES")
 
-            tuto_wave_url = f"{base_url}/static/videos/growth_demo_officielle.mp4"
+            # Envoi vidéo désactivé
 
             msg_etape_4 = (
                 "📊 **Étape 4 : Reconstitution de votre trésorerie et de votre passé financier**\n\n"
@@ -12982,7 +12961,7 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
                 "• **Envoyez les 2 à la fois (ou l'un après l'autre) !** Growth additionne automatiquement vos soldes réels pour caler votre trésorerie globale consolidée et intègre toutes vos écritures.\n\n"
                 "*(Si vous démarrez à zéro ou sans historique, répondez simplement « Zéro »)*."
             )
-            asyncio.create_task(send_whatsapp_video(clean_phone, tuto_wave_url, caption="🎬 Comment télécharger votre relevé Wave en 30 secondes"))
+            pass
             return msg_etape_4
 
         return "Cliquez sur le bouton ci-dessous pour passer à l'Étape 4 :"
@@ -13927,14 +13906,10 @@ async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple
             update_onboarding_state(sender_phone, "macrodroid_ecrans_valides", [])
             update_onboarding_state(sender_phone, "macrodroid_valide", False)
             update_onboarding_state(sender_phone, "etape", "PHASE_5_MACRODROID")
-            tuto_macro_url = f"{base_url}/static/videos/growth_demo_officielle.mp4"
-            asyncio.create_task(send_whatsapp_video(clean_phone, tuto_macro_url, caption="🎬 Tutoriel : Configuration MacroDroid pour Wave"))
             return (
                 "*Automatisation 100% intelligente avec votre copilote IA Growth !*\n\n"
                 "Sur Android, vous pouvez automatiser 100% de la capture de vos encaissements et dépenses Wave & Max it (Orange Money) sans lever le petit doigt *grâce à notre IA Growth*.\n\n"
                 "Pour cela, installez simplement le petit relais gratuit *MacroDroid* sur votre téléphone afin de transmettre automatiquement vos notifications de paiement.\n\n"
-                "*Voici la vidéo explicative en 2 minutes :*\n"
-                f"{tuto_macro_url}\n\n"
                 "*Une fois configuré, envoyez-moi vos 4 captures d'écran :*\n"
                 "1. Le *Déclencheur* (Notification reçue — cochez librement les applis que vous utilisez : Wave, Wave Business, Max it / Orange Money, Orange Business)\n"
                 "2. Les *Paramètres* (POST + lien Growth)\n"
@@ -15805,14 +15780,8 @@ async def send_whatsapp_template_otp(to_phone: str, otp_code: str, nom_entrepris
 
 
 async def send_whatsapp_video(to_phone: str, video_url: str, caption: str = ""):
-    """
-    Envoi d'un tutoriel vidéo au commerçant via l'API Cloud de Meta.
-    Idéal pour guider sur :
-    - Comment exporter son relevé Wave Business / Orange Money
-    - Comment configurer le Webhook de vente
-    - Comment dicter son vocal Wolof ou Français
-    """
-    load_dotenv(override=True)
+    """Envoi de vidéos WhatsApp désactivé."""
+    return False
     token = os.getenv("WHATSAPP_TOKEN")
     phone_id = os.getenv("PHONE_NUMBER_ID", DEFAULT_PHONE_NUMBER_ID) or DEFAULT_PHONE_NUMBER_ID
 
