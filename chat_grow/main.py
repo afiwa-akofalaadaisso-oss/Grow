@@ -4556,6 +4556,65 @@ async def api_comptable_email_preview(nom_complet: str = "Mamadou Diallo", nom_c
     return HTMLResponse(content=html_content)
 
 
+def _extraire_urls_pieces_identite_entreprise(ent: dict, ob_m: dict, docs_off: list) -> dict:
+    """Consolide proprement les URLs NINEA, RCCM, Attestation Capital, Wave Business, CNI Recto/Verso et Selfie."""
+    docs_recus_m = ob_m.get("docs_etat_recus") if isinstance(ob_m.get("docs_etat_recus"), dict) else {}
+    fichiers_etat_m = list(docs_recus_m.get("fichiers") or [])
+    ninea_url = ""
+    rccm_url = ""
+    wb_url = ""
+    att_url = ent.get("attestation_capital_url") or ob_m.get("attestation_capital_url") or docs_recus_m.get("attestation_url") or ""
+    cni_recto_url = ent.get("gerant_cni_url") or ob_m.get("gerant_cni_url") or ""
+    cni_verso_url = ob_m.get("gerant_cni_verso_url") or ""
+    selfie_url = ent.get("gerant_selfie_url") or ob_m.get("gerant_selfie_url") or ""
+
+    for _f_it in fichiers_etat_m:
+        _tp_f = str(_f_it.get("type_piece") or "").upper()
+        _u_f = str(_f_it.get("url") or "")
+        if not _u_f:
+            continue
+        if _tp_f == "NINEA" and not ninea_url:
+            ninea_url = _u_f
+        elif _tp_f == "RCCM" and not rccm_url:
+            rccm_url = _u_f
+        elif _tp_f == "ATTESTATION_CAPITAL" and not att_url:
+            att_url = _u_f
+
+    for _d_it in (docs_off or []):
+        _tp_d = str(_d_it.get("type_piece") or "").upper()
+        _u_d = str(_d_it.get("url_fichier") or "")
+        if not _u_d:
+            continue
+        if _tp_d == "NINEA" and not ninea_url:
+            ninea_url = _u_d
+        elif _tp_d == "RCCM" and not rccm_url:
+            rccm_url = _u_d
+        elif _tp_d == "ATTESTATION_CAPITAL" and not att_url:
+            att_url = _u_d
+        elif _tp_d == "CAPTURE_CA_WAVE_BUSINESS" and not wb_url:
+            wb_url = _u_d
+        elif _tp_d == "CNI_GERANT" and not cni_recto_url:
+            cni_recto_url = _u_d
+        elif _tp_d == "CNI_GERANT_VERSO" and not cni_verso_url:
+            cni_verso_url = _u_d
+        elif _tp_d == "SELFIE_GERANT" and not selfie_url:
+            selfie_url = _u_d
+
+    rccm_val = ent.get("registre_commerce") or ent.get("rccm") or ob_m.get("registre_commerce") or ""
+    if not rccm_url and ninea_url and rccm_val and rccm_val not in ("Non renseigné", "Non identifié"):
+        rccm_url = ninea_url
+
+    return {
+        "ninea_url": ninea_url,
+        "rccm_url": rccm_url,
+        "wave_business_url": wb_url,
+        "attestation_capital_url": att_url,
+        "gerant_cni_url": cni_recto_url,
+        "gerant_cni_verso_url": cni_verso_url,
+        "gerant_selfie_url": selfie_url,
+    }
+
+
 @app.get("/api/comptable/pmes")
 async def api_comptable_pmes(request: Request):
     """
@@ -4895,51 +4954,14 @@ async def api_comptable_pmes(request: Request):
         )
 
         docs_recus_m = ob_m.get("docs_etat_recus") if isinstance(ob_m.get("docs_etat_recus"), dict) else {}
-        fichiers_etat_m = list(docs_recus_m.get("fichiers") or [])
-        ninea_url_pme = ""
-        rccm_url_pme = ""
-        wb_url_pme = ""
-        att_url_pme = ent.get("attestation_capital_url") or ob_m.get("attestation_capital_url") or docs_recus_m.get("attestation_url") or ""
-        cni_recto_url_pme = ent.get("gerant_cni_url") or ob_m.get("gerant_cni_url") or ""
-        cni_verso_url_pme = ob_m.get("gerant_cni_verso_url") or ""
-        selfie_url_pme = ent.get("gerant_selfie_url") or ob_m.get("gerant_selfie_url") or ""
-
-        for _f_it in fichiers_etat_m:
-            _tp_f = str(_f_it.get("type_piece") or "").upper()
-            _u_f = str(_f_it.get("url") or "")
-            if not _u_f:
-                continue
-            if _tp_f == "NINEA" and not ninea_url_pme:
-                ninea_url_pme = _u_f
-            elif _tp_f == "RCCM" and not rccm_url_pme:
-                rccm_url_pme = _u_f
-            elif _tp_f == "ATTESTATION_CAPITAL" and not att_url_pme:
-                att_url_pme = _u_f
-
-        for _d_it in (docs_off_pme or []):
-            _tp_d = str(_d_it.get("type_piece") or "").upper()
-            _u_d = str(_d_it.get("url_fichier") or "")
-            if not _u_d:
-                continue
-            if _tp_d == "NINEA" and not ninea_url_pme:
-                ninea_url_pme = _u_d
-            elif _tp_d == "RCCM" and not rccm_url_pme:
-                rccm_url_pme = _u_d
-            elif _tp_d == "ATTESTATION_CAPITAL" and not att_url_pme:
-                att_url_pme = _u_d
-            elif _tp_d == "CAPTURE_CA_WAVE_BUSINESS" and not wb_url_pme:
-                wb_url_pme = _u_d
-            elif _tp_d == "CNI_GERANT" and not cni_recto_url_pme:
-                cni_recto_url_pme = _u_d
-            elif _tp_d == "CNI_GERANT_VERSO" and not cni_verso_url_pme:
-                cni_verso_url_pme = _u_d
-            elif _tp_d == "SELFIE_GERANT" and not selfie_url_pme:
-                selfie_url_pme = _u_d
-
-        # Si l'avis ANSD NINEA porte aussi le RCCM (sans second fichier distinct), le partager proprement en aperçu RCCM
-        if not rccm_url_pme and ninea_url_pme and rccm_pme and rccm_pme != "Non renseigné":
-            rccm_url_pme = ninea_url_pme
-
+        urls_pme = _extraire_urls_pieces_identite_entreprise(ent, ob_m, docs_off_pme)
+        ninea_url_pme = urls_pme["ninea_url"]
+        rccm_url_pme = urls_pme["rccm_url"]
+        wb_url_pme = urls_pme["wave_business_url"]
+        att_url_pme = urls_pme["attestation_capital_url"]
+        cni_recto_url_pme = urls_pme["gerant_cni_url"]
+        cni_verso_url_pme = urls_pme["gerant_cni_verso_url"]
+        selfie_url_pme = urls_pme["gerant_selfie_url"]
         sec_info_pme = ob_m.get("secteur_info") if isinstance(ob_m.get("secteur_info"), dict) else {}
 
         pmes.append({
@@ -6002,10 +6024,21 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
     regime_pme = matched_ent.get("regime_fiscal") or "SYSCOHADA SMT"
     activite_pme = matched_ent.get("secteur_activite") or matched_ent.get("activite") or "Commerce Général"
     adresse_pme = matched_ent.get("adresse") or "Dakar, Sénégal"
-    statut_j_d = matched_ent.get("statut_juridique") or "EI"
-    forme_j_d = matched_ent.get("forme_juridique") or ("Société" if str(statut_j_d).upper() == "SOCIETE" else "Entreprise Individuelle")
-    cap_st_d = str(matched_ent.get("capital_statut") or "STANDARD").upper()
-    cap_init_d = int(round(float(matched_ent.get("capital_initial_fcfa") or 0)))
+    don_j = matched_ent.get("donnees_onboarding") if isinstance(matched_ent.get("donnees_onboarding"), dict) else {}
+    ob_j = dict(get_onboarding_state(tel_pme) or {}) if tel_pme else {}
+    for _k_d, _v_d in don_j.items():
+        if _v_d not in (None, "", []) and not ob_j.get(_k_d):
+            ob_j[_k_d] = _v_d
+    docs_off_j = lister_preuves_documents_officiels_resilient(entreprise_id=str(ent_id or ""), phone=tel_pme)
+    urls_j = _extraire_urls_pieces_identite_entreprise(matched_ent, ob_j, docs_off_j)
+    docs_rec_j = ob_j.get("docs_etat_recus") if isinstance(ob_j.get("docs_etat_recus"), dict) else {}
+    sec_j = ob_j.get("secteur_info") if isinstance(ob_j.get("secteur_info"), dict) else {}
+    audit_j = auditer_regularite_dossier_avec_kyc(entreprise=matched_ent, onboarding=ob_j, documents_officiels=docs_off_j)
+
+    statut_j_d = matched_ent.get("statut_juridique") or ob_j.get("statut_juridique") or "EI"
+    forme_j_d = matched_ent.get("forme_juridique") or ob_j.get("forme_juridique") or ("Société" if str(statut_j_d).upper() == "SOCIETE" else "Entreprise Individuelle")
+    cap_st_d = str(matched_ent.get("capital_statut") or ob_j.get("capital_statut") or "STANDARD").upper()
+    cap_init_d = int(round(float(matched_ent.get("capital_initial_fcfa") or ob_j.get("capital") or 0)))
     if str(statut_j_d).upper() == "SOCIETE" and cap_st_d in ("EN_ATTENTE_ATTESTATION", "A_VERIFIER_CABINET", "REJETE"):
         cap_init_d = 0
 
@@ -6023,9 +6056,25 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
                 "forme_juridique": forme_j_d,
                 "capital_initial": cap_init_d,
                 "capital_statut": cap_st_d,
-                "gerant_kyc_statut": str(matched_ent.get("gerant_kyc_statut") or "NON_VERIFIE").upper(),
-                "fraude_statut": str(matched_ent.get("fraude_statut") or "PROPRE").upper(),
-                "fraude_alertes": matched_ent.get("fraude_alertes") or [],
+                "ninea_url": urls_j["ninea_url"],
+                "rccm_url": urls_j["rccm_url"],
+                "wave_business_url": urls_j["wave_business_url"],
+                "attestation_capital_url": urls_j["attestation_capital_url"],
+                "gerant_cni_url": urls_j["gerant_cni_url"],
+                "gerant_cni_verso_url": urls_j["gerant_cni_verso_url"],
+                "gerant_selfie_url": urls_j["gerant_selfie_url"],
+                "gerant_nom_cni": matched_ent.get("gerant_nom_cni") or ob_j.get("gerant_nom_cni") or docs_rec_j.get("titulaire_ou_dirigeant") or "",
+                "gerant_cni_numero": matched_ent.get("gerant_cni_numero") or ob_j.get("gerant_cni_numero") or "",
+                "gerant_date_naissance_cni": ob_j.get("gerant_date_naissance_cni") or ob_j.get("date_naissance_dirigeant") or docs_rec_j.get("date_naissance_dirigeant") or "",
+                "ca_annuel_estime_fcfa": int(ob_j.get("ca_annuel_estime_fcfa") or 0),
+                "ca_mois_dernier_wave_fcfa": int(ob_j.get("ca_mois_dernier_wave_fcfa") or 0),
+                "eligibilite_score": int(ob_j.get("eligibilite_score") or 0),
+                "eligibilite_statut": ob_j.get("eligibilite_statut") or "",
+                "plafond_smt_fcfa": int(sec_j.get("plafond_annuel_fcfa") or 0),
+                "audit_regularite": audit_j,
+                "gerant_kyc_statut": str(matched_ent.get("gerant_kyc_statut") or ob_j.get("gerant_kyc_statut") or "NON_VERIFIE").upper(),
+                "fraude_statut": str(matched_ent.get("fraude_statut") or ob_j.get("fraude_statut") or "PROPRE").upper(),
+                "fraude_alertes": matched_ent.get("fraude_alertes") or ob_j.get("fraude_alertes") or [],
                 "regime": regime_pme,
                 "activite": activite_pme,
                 "adresse": adresse_pme,

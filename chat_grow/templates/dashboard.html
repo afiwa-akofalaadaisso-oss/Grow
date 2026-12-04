@@ -498,6 +498,13 @@
                         <span class="hidden sm:inline">Journal</span>
                     </button>
 
+                    <button type="button" id="pmeNavIdentite" onclick="switchPmeTopView('identite')"
+                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] hover:bg-[#a0d9d2]/40 text-[#222222] text-xs font-bold transition shadow-2xs cursor-pointer"
+                        title="Identité Gérant, Capital & Pièces">
+                        <i class="fa-solid fa-id-card text-[#168078] text-xs"></i>
+                        <span class="hidden sm:inline">Identité &amp; Pièces</span>
+                    </button>
+
                     <!-- Badge PME Actuelle -->
                     <div id="pmeIdentityBadge"
                         class="hidden sm:flex items-center gap-2 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl">
@@ -554,10 +561,33 @@
     </div>
 
     <!-- ========================================================================= -->
+    <!-- VUE IDENTITÉ GÉRANT, ENTREPRISE, CAPITAL & PIÈCES (IMAGES / PDF)         -->
+    <!-- ========================================================================= -->
+    <section id="pmeIdentiteWrap" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-24 md:py-7 relative z-10">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+            <div>
+                <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#168078]">Dossier Officiel &amp; KYC &bull; SYSCOHADA</div>
+                <h2 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2.5 flex-wrap">
+                    <span>Identité du Gérant &amp; de l'Entreprise</span>
+                    <span id="pmeIdentiteVerdictPill"></span>
+                </h2>
+                <p class="text-xs text-slate-500 mt-0.5" id="pmeIdentiteSubInfo">NINEA, RCCM, CNI, selfie, capital et chiffre d'affaires annuel</p>
+            </div>
+            <button type="button" onclick="switchPmeTopView('journal')"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold transition shadow-2xs cursor-pointer self-start">
+                <i class="fa-solid fa-arrow-left text-slate-500"></i>
+                <span>Retour au Journal</span>
+            </button>
+        </div>
+        <div id="pmeIdentiteBody"></div>
+    </section>
+
+    <!-- ========================================================================= -->
     <!-- CONTENU PRINCIPAL : JOURNAL DES ÉCRITURES DE LA PME                      -->
     <!-- ========================================================================= -->
     <main id="pmeJournalMain"
         class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-24 md:py-7 relative z-10">
+        <div id="pmeDossierStrip" class="hidden mb-4"></div>
 
         <!-- ========================================================================= -->
         <!-- VOLET / MODALE DE SYNTHÈSE DES 4 BLOCS FINANCIERS (MENU 3 TRAITS)         -->
@@ -2978,9 +3008,11 @@
             document.getElementById('kpiDebitVal').innerHTML = `${depText} <span class="text-xs sm:text-sm font-bold text-slate-500">FCFA</span>`;
             document.getElementById('kpiEcrituresCount').innerHTML = `${(pme.ecritures || []).length} <span class="text-xs sm:text-sm font-bold text-slate-500">écritures</span>`;
 
-            // 3. Rendu du journal
+            // 3. Rendu du journal + bandeau dossier/pièces
             ecrituresCurrentPage = 1;
             rendreJournal();
+            if (typeof renderPmeDossierStrip === 'function') renderPmeDossierStrip();
+            if (typeof renderPmeIdentiteDashboard === 'function') renderPmeIdentiteDashboard();
         }
 
         // Bascule mode d'affichage Vue Cartes / Vue Tableau (mode Tableur désactivé sur smartphone < 768px)
@@ -4600,11 +4632,222 @@
 
 
     <script>
+        function _pmeEsc(v) {
+            return String(v == null ? '' : v)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function _pmeFmtFcfa(n) {
+            const v = Math.round(Number(n) || 0);
+            return v.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' FCFA';
+        }
+
+        function _pmeDocCard(titre, sousTitre, url, iconCls, isRequiredHighlight, missingMsg) {
+            const esc = _pmeEsc;
+            const cleanUrl = String(url || '').trim();
+            const hasUrl = cleanUrl.startsWith('http://') || cleanUrl.startsWith('https://') || cleanUrl.startsWith('/');
+            const isPdf = cleanUrl.toLowerCase().split('?')[0].endsWith('.pdf');
+
+            if (!hasUrl) {
+                const bdr = isRequiredHighlight ? 'border-amber-300 bg-amber-50/70' : 'border-slate-300 bg-slate-50';
+                const txt = isRequiredHighlight ? 'text-amber-700' : 'text-slate-500';
+                return `
+                    <div class="rounded-2xl border-2 border-dashed ${bdr} p-4 flex flex-col justify-between min-h-[240px]">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <span class="w-8 h-8 rounded-lg bg-white border border-slate-200 inline-flex items-center justify-center ${txt} shrink-0"><i class="${esc(iconCls)}"></i></span>
+                                <div class="min-w-0">
+                                    <div class="text-xs font-extrabold text-slate-900 truncate">${esc(titre)}</div>
+                                    <div class="text-[11px] text-slate-500 truncate">${esc(sousTitre)}</div>
+                                </div>
+                            </div>
+                            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-white border border-slate-200 ${txt} shrink-0">${isRequiredHighlight ? 'Requis Société' : 'En attente'}</span>
+                        </div>
+                        <div class="flex-1 flex flex-col items-center justify-center text-center py-4 px-2 ${txt}">
+                            <i class="${esc(iconCls)} text-2xl opacity-45 mb-2"></i>
+                            <div class="text-[11.5px] font-semibold leading-relaxed">${esc(missingMsg || 'Pièce non encore transmise sur WhatsApp.')}</div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            const preview = isPdf
+                ? `<div class="h-44 rounded-xl overflow-hidden border border-slate-200 bg-white"><iframe src="${esc(cleanUrl)}#toolbar=0&navpanes=0" title="${esc(titre)}" class="w-full h-full border-0"></iframe></div>`
+                : `<a href="${esc(cleanUrl)}" target="_blank" rel="noopener noreferrer" class="block h-44 rounded-xl overflow-hidden border border-slate-200 bg-slate-900"><img src="${esc(cleanUrl)}" alt="${esc(titre)}" loading="lazy" class="w-full h-full object-cover"></a>`;
+
+            return `
+                <div class="bg-white border border-slate-200 rounded-2xl p-3.5 flex flex-col gap-2.5 shadow-2xs">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="w-8 h-8 rounded-lg bg-[#f0fdfa] border border-[#ccfbf1] inline-flex items-center justify-center text-[#168078] shrink-0"><i class="${esc(iconCls)}"></i></span>
+                            <div class="min-w-0">
+                                <div class="text-xs font-extrabold text-slate-900 truncate">${esc(titre)}</div>
+                                <div class="text-[11px] text-slate-500 truncate">${esc(sousTitre)}</div>
+                            </div>
+                        </div>
+                        <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 ${isPdf ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}">${isPdf ? 'PDF' : 'IMAGE'}</span>
+                    </div>
+                    ${preview}
+                    <div class="flex items-center justify-between pt-0.5">
+                        <span class="text-[11px] font-bold text-emerald-700"><i class="fa-solid fa-circle-check"></i> Archivé</span>
+                        <a href="${esc(cleanUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 hover:border-[#168078] text-slate-800 hover:text-[#168078] text-[11px] font-bold transition">
+                            <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i> Ouvrir ${isPdf ? 'le PDF' : "l'image"}
+                        </a>
+                    </div>
+                </div>
+            `;
+        }
+
+        window.renderPmeDossierStrip = function () {
+            const box = document.getElementById('pmeDossierStrip');
+            if (!box) return;
+            const pme = (typeof PME_DATABASE !== 'undefined' && currentPmeKey) ? PME_DATABASE[currentPmeKey] : null;
+            if (!pme) { box.classList.add('hidden'); return; }
+
+            const estSoc = String(pme.statut_juridique || '').toUpperCase() === 'SOCIETE';
+            const hasNinea = Boolean(pme.ninea_url || (pme.ninea && pme.ninea !== 'Non identifié'));
+            const hasRccm = Boolean(pme.rccm_url || (pme.rccm && pme.rccm !== 'Non identifié'));
+            const hasAtt = Boolean(pme.attestation_capital_url);
+            const hasCap = Number(pme.capital_initial || 0) > 0;
+            const hasKyc = Boolean(pme.gerant_cni_url || pme.gerant_selfie_url);
+
+            if (!hasNinea && !hasRccm && !hasAtt && !hasCap && !hasKyc) {
+                box.classList.add('hidden');
+                return;
+            }
+
+            const totalReq = estSoc ? 3 : 2;
+            const nbRecues = (hasNinea ? 1 : 0) + (hasRccm ? 1 : 0) + (estSoc && hasAtt ? 1 : 0);
+            const esc = _pmeEsc;
+            const caAn = Number(pme.ca_annuel_estime_fcfa || 0);
+            const kycSt = String(pme.gerant_kyc_statut || 'NON_VERIFIE').toUpperCase();
+
+            box.classList.remove('hidden');
+            box.innerHTML = `
+                <div class="bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs">
+                        <span class="font-extrabold text-slate-900 inline-flex items-center gap-1.5">
+                            <i class="fa-solid fa-shield-check text-[#168078]"></i>
+                            ${esc(pme.forme_juridique || (estSoc ? 'Société' : 'Entreprise Individuelle'))}
+                        </span>
+                        <span class="text-slate-600">Pièces État : <strong class="${nbRecues >= totalReq ? 'text-emerald-700' : 'text-amber-700'}">${nbRecues}/${totalReq}</strong></span>
+                        <span class="text-slate-600">Capital : <strong class="text-slate-900">${esc(_pmeFmtFcfa(pme.capital_initial))}</strong></span>
+                        <span class="text-slate-600">CA Annuel : <strong class="text-[#168078]">${esc(caAn > 0 ? _pmeFmtFcfa(caAn) : (pme.ca || '0 FCFA'))}</strong></span>
+                        <span class="text-slate-600">KYC : <strong class="${kycSt === 'VALIDE' ? 'text-emerald-700' : 'text-amber-700'}">${esc(kycSt)}</strong></span>
+                    </div>
+                    <button type="button" onclick="switchPmeTopView('identite')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] hover:bg-[#a0d9d2]/40 text-[#0f766e] text-xs font-extrabold cursor-pointer transition">
+                        <i class="fa-solid fa-id-card"></i> Voir Identité &amp; Pièces
+                    </button>
+                </div>
+            `;
+        };
+
+        window.renderPmeIdentiteDashboard = function () {
+            const body = document.getElementById('pmeIdentiteBody');
+            const pill = document.getElementById('pmeIdentiteVerdictPill');
+            const sub = document.getElementById('pmeIdentiteSubInfo');
+            if (!body) return;
+            const pme = (typeof PME_DATABASE !== 'undefined' && currentPmeKey) ? PME_DATABASE[currentPmeKey] : null;
+            if (!pme) {
+                body.innerHTML = '<div class="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-500">Aucun dossier actif.</div>';
+                return;
+            }
+
+            const esc = _pmeEsc;
+            const estSoc = String(pme.statut_juridique || '').toUpperCase() === 'SOCIETE';
+            const totalReq = estSoc ? 3 : 2;
+            const hasNinea = Boolean(pme.ninea_url || (pme.ninea && pme.ninea !== 'Non identifié'));
+            const hasRccm = Boolean(pme.rccm_url || (pme.rccm && pme.rccm !== 'Non identifié'));
+            const hasAtt = Boolean(pme.attestation_capital_url);
+            const nbRecues = (hasNinea ? 1 : 0) + (hasRccm ? 1 : 0) + (estSoc && hasAtt ? 1 : 0);
+
+            if (sub) {
+                sub.textContent = `${pme.nom || 'PME'} • ${estSoc ? 'Société (3 pièces requises : NINEA, RCCM, Attestation capital)' : 'Entreprise Individuelle (2 pièces suffisantes : NINEA, RCCM)'}`;
+            }
+
+            const aud = pme.audit_regularite;
+            if (pill) {
+                pill.innerHTML = aud
+                    ? `<span class="text-xs font-extrabold px-2.5 py-0.5 rounded-full ${aud.est_reglo ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}">${esc(aud.verdict)} (${aud.score_regularite}%)</span>`
+                    : '';
+            }
+
+            const caAn = Number(pme.ca_annuel_estime_fcfa || 0);
+            const caAnStr = caAn > 0 ? _pmeFmtFcfa(caAn) : (pme.ca || '0 FCFA');
+            const caSub = Number(pme.ca_mois_dernier_wave_fcfa || 0) > 0
+                ? `Wave Business mois dernier : ${_pmeFmtFcfa(pme.ca_mois_dernier_wave_fcfa)} × 12`
+                : (Number(pme.plafond_smt_fcfa || 0) > 0 ? `Plafond SMT : ${_pmeFmtFcfa(pme.plafond_smt_fcfa)} / an` : 'Estimation annuelle SYSCOHADA');
+            const capSt = String(pme.capital_statut || 'STANDARD').toUpperCase();
+            const kycSt = String(pme.gerant_kyc_statut || 'NON_VERIFIE').toUpperCase();
+
+            const cards = [
+                _pmeDocCard('1. NINEA (Avis ANSD)', `N° ${pme.ninea || 'Non identifié'}`, pme.ninea_url, 'fa-solid fa-file-contract', false, 'Avis NINEA non encore transmis.'),
+                _pmeDocCard('2. Registre de Commerce (RCCM)', `N° ${pme.rccm || 'Non identifié'}`, pme.rccm_url, 'fa-solid fa-landmark', false, 'Extrait RCCM non encore transmis.'),
+            ];
+            if (estSoc || pme.attestation_capital_url) {
+                cards.push(_pmeDocCard(
+                    '3. Attestation de Dépôt de Capital / DNSV',
+                    `Statut : ${capSt}`,
+                    pme.attestation_capital_url,
+                    'fa-solid fa-building-columns',
+                    estSoc && !pme.attestation_capital_url,
+                    'Requise pour Société : envoyez votre attestation bancaire ou notariée sur WhatsApp (capital à 0 FCFA en attendant).'
+                ));
+            }
+            cards.push(_pmeDocCard('CNI / Passeport — Recto', pme.gerant_nom_cni ? `${pme.gerant_nom_cni} (${pme.gerant_cni_numero || '—'})` : "Pièce d'identité", pme.gerant_cni_url, 'fa-solid fa-id-card', false, 'Photo recto non encore envoyée.'));
+            if (pme.gerant_cni_verso_url) {
+                cards.push(_pmeDocCard('CNI — Verso', 'Face arrière & MRZ / QR', pme.gerant_cni_verso_url, 'fa-regular fa-id-card', false, ''));
+            }
+            cards.push(_pmeDocCard('Selfie en direct (WhatsApp)', `Statut KYC : ${kycSt}`, pme.gerant_selfie_url, 'fa-solid fa-camera', false, 'Selfie en direct non encore envoyé.'));
+            if (pme.wave_business_url) {
+                cards.push(_pmeDocCard('Capture Wave Business (Mois dernier)', `CA annuel : ${caAnStr}`, pme.wave_business_url, 'fa-solid fa-chart-line', false, ''));
+            }
+
+            body.innerHTML = `
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 mb-5">
+                    <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
+                        <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">Statut Juridique (${nbRecues}/${totalReq} pièces)</div>
+                        <div class="text-base font-black text-slate-900 mt-1">${esc(pme.forme_juridique || (estSoc ? 'Société' : 'Entreprise Individuelle'))}</div>
+                        <div class="text-xs text-slate-600 mt-1.5 leading-relaxed">NINEA : <strong>${esc(pme.ninea || '—')}</strong><br>RCCM : <strong>${esc(pme.rccm || '—')}</strong></div>
+                    </div>
+                    <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
+                        <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">Capital de Départ</div>
+                        <div class="text-lg font-black text-slate-900 mt-1">${esc(_pmeFmtFcfa(pme.capital_initial))}</div>
+                        <span class="inline-block mt-2 text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full ${capSt === 'JUSTIFIE' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}">${esc(capSt)}</span>
+                    </div>
+                    <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
+                        <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">Chiffre d'Affaires Annuel</div>
+                        <div class="text-lg font-black text-[#168078] mt-1">${esc(caAnStr)}</div>
+                        <div class="text-[11px] text-slate-500 mt-1.5">${esc(caSub)}</div>
+                    </div>
+                    <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
+                        <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">Identité du Gérant</div>
+                        <div class="text-sm font-black text-slate-900 mt-1 truncate">${esc(pme.gerant_nom_cni || 'Non renseigné')}</div>
+                        <div class="text-[11px] text-slate-600 mt-1">${pme.gerant_cni_numero ? 'Pièce : <strong>' + esc(pme.gerant_cni_numero) + '</strong>' : ''}${pme.gerant_date_naissance_cni ? ' &bull; Né(e) : <strong>' + esc(pme.gerant_date_naissance_cni) + '</strong>' : ''}</div>
+                        <span class="inline-block mt-1.5 text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full ${kycSt === 'VALIDE' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}">KYC : ${esc(kycSt)}</span>
+                    </div>
+                </div>
+                <div class="text-xs font-extrabold text-slate-900 mb-3 flex items-center gap-2">
+                    <i class="fa-solid fa-images text-[#168078]"></i>
+                    <span>Pièces Officielles (${estSoc ? 'NINEA, RCCM, Attestation Capital + KYC' : 'NINEA, RCCM + KYC'})</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    ${cards.join('')}
+                </div>
+            `;
+        };
+
         window.switchPmeTopView = function (view) {
             const mainEl = document.getElementById('pmeJournalMain') || document.querySelector('main');
             const wrapEl = document.getElementById('pmeEmbeddedViewWrap');
+            const identiteEl = document.getElementById('pmeIdentiteWrap');
             const frameEl = document.getElementById('pmeEmbeddedFrame');
             const btnJ = document.getElementById('pmeNavJournal');
+            const btnI = document.getElementById('pmeNavIdentite');
             const btnC = document.getElementById('pmeNavCarnetDettes');
 
             // Résoudre le numéro de téléphone actif de la PME
@@ -4638,9 +4881,30 @@
             };
 
             styleTab(btnJ, view === 'journal');
+            if (btnI) {
+                const icoI = btnI.querySelector('i');
+                if (view === 'identite') {
+                    btnI.className = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#222222] border border-[#222222] text-white text-xs font-bold transition shadow-2xs cursor-pointer';
+                    if (icoI) icoI.className = 'fa-solid fa-id-card text-[#a0d9d2] text-xs';
+                } else {
+                    btnI.className = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] hover:bg-[#a0d9d2]/40 text-[#222222] text-xs font-bold transition shadow-2xs cursor-pointer';
+                    if (icoI) icoI.className = 'fa-solid fa-id-card text-[#168078] text-xs';
+                }
+            }
             styleTab(btnC, view === 'carnets');
             styleMobTab('pmeMobTabJournal', view === 'journal');
             styleMobTab('pmeMobTabCarnets', view === 'carnets');
+
+            if (view === 'identite') {
+                if (wrapEl) wrapEl.classList.add('hidden');
+                if (mainEl) mainEl.classList.add('hidden');
+                if (identiteEl) identiteEl.classList.remove('hidden');
+                if (typeof renderPmeIdentiteDashboard === 'function') renderPmeIdentiteDashboard();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+                return;
+            }
+
+            if (identiteEl) identiteEl.classList.add('hidden');
 
             if (view === 'journal') {
                 if (wrapEl) wrapEl.classList.add('hidden');
