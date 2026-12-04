@@ -281,34 +281,89 @@ def controler_coherence_inter_pieces(
     }
 
 
+def normaliser_date_naissance(val: Optional[str]) -> Optional[str]:
+    """Normalise une date de naissance (JJ/MM/AAAA, JJ-MM-AAAA, AAAA-MM-JJ) vers AAAA-MM-JJ."""
+    if not val:
+        return None
+    s = str(val).strip()
+    m_dmy = re.search(r"\b(\d{2})[\/\-\.](\d{2})[\/\-\.](\d{4})\b", s)
+    if m_dmy:
+        d, m, y = int(m_dmy.group(1)), int(m_dmy.group(2)), int(m_dmy.group(3))
+        if 1900 <= y <= 2100 and 1 <= m <= 12 and 1 <= d <= 31:
+            return f"{y:04d}-{m:02d}-{d:02d}"
+    m_ymd = re.search(r"\b(\d{4})[\/\-\.](\d{2})[\/\-\.](\d{2})\b", s)
+    if m_ymd:
+        y, m, d = int(m_ymd.group(1)), int(m_ymd.group(2)), int(m_ymd.group(3))
+        if 1900 <= y <= 2100 and 1 <= m <= 12 and 1 <= d <= 31:
+            return f"{y:04d}-{m:02d}-{d:02d}"
+    return None
+
+
 def verifier_correspondance_nom_gerant(
     nom_cni: Optional[str],
     titulaire_rccm: Optional[str] = None,
     nom_commercial: Optional[str] = None,
+    date_naissance_cni: Optional[str] = None,
+    date_naissance_rccm: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Compare le nom extrait de la CNI avec le nom du gérant / titulaire inscrit sur le RCCM ou NINEA."""
+    """Compare le nom (et la date de naissance si disponible) entre la CNI et le RCCM / NINEA."""
     toks_cni = _tokens_significatifs(nom_cni)
     toks_rccm = _tokens_significatifs(titulaire_rccm)
     toks_comm = _tokens_significatifs(nom_commercial)
 
+    dn_cni = normaliser_date_naissance(date_naissance_cni)
+    dn_rccm = normaliser_date_naissance(date_naissance_rccm)
+
     if not toks_cni:
         return {"match": False, "statut": "NOM_CNI_ILLISIBLE", "score": 0.0}
+
+    # Contrôle anti-homonyme : si les deux dates de naissance sont connues et diffèrent -> alerte bloquante cabinet
+    if dn_cni and dn_rccm and dn_cni != dn_rccm:
+        return {
+            "match": False,
+            "statut": "ECART_DATE_NAISSANCE_CNI_VS_RCCM",
+            "score": 0.0,
+            "date_naissance_match": False,
+            "detail_date": f"{dn_cni} vs {dn_rccm}",
+        }
+
+    dn_ok = bool(dn_cni and dn_rccm and dn_cni == dn_rccm)
 
     if toks_rccm:
         inter = toks_cni & toks_rccm
         score = len(inter) / max(1, min(len(toks_cni), len(toks_rccm)))
         if len(inter) >= 2 or score >= 0.6:
-            return {"match": True, "statut": "CONCORDANT", "score": round(score, 2)}
+            return {
+                "match": True,
+                "statut": "CONCORDANT_NOM_ET_NAISSANCE" if dn_ok else "CONCORDANT",
+                "score": round(score, 2),
+                "date_naissance_match": dn_ok if (dn_cni and dn_rccm) else None,
+            }
         return {"match": False, "statut": "ECART_NOM_CNI_VS_RCCM", "score": round(score, 2)}
 
     if toks_comm:
         inter_c = toks_cni & toks_comm
         if len(inter_c) >= 1:
-            return {"match": True, "statut": "CONCORDANT_NOM_COMMERCIAL", "score": 0.8}
+            return {
+                "match": True,
+                "statut": "CONCORDANT_NOM_ET_NAISSANCE" if dn_ok else "CONCORDANT_NOM_COMMERCIAL",
+                "score": 0.8,
+                "date_naissance_match": dn_ok if (dn_cni and dn_rccm) else None,
+            }
         # Si l'entreprise a un nom commercial sans nom de gérant sur l'OCR du NINEA, le cabinet vérifie
-        return {"match": True, "statut": "A_VERIFIER_MANDAT_CABINET", "score": 0.5}
+        return {
+            "match": True,
+            "statut": "CONCORDANT_DATE_NAISSANCE_MANDAT_CABINET" if dn_ok else "A_VERIFIER_MANDAT_CABINET",
+            "score": 0.6 if dn_ok else 0.5,
+            "date_naissance_match": dn_ok if (dn_cni and dn_rccm) else None,
+        }
 
-    return {"match": True, "statut": "NON_COMPARABLE", "score": 0.5}
+    return {
+        "match": True,
+        "statut": "CONCORDANT_DATE_NAISSANCE" if dn_ok else "NON_COMPARABLE",
+        "score": 0.7 if dn_ok else 0.5,
+        "date_naissance_match": dn_ok if (dn_cni and dn_rccm) else None,
+    }
 
 
 def verifier_coherence_cni_recto_verso(
@@ -345,6 +400,13 @@ def verifier_coherence_cni_recto_verso(
                     "coherence_ok": False,
                     "alerte": f"CNI_RECTO_VERSO_INCOHERENT ({nom_r} vs {nom_v})",
                 }
+    dn_r = normaliser_date_naissance(r.get("date_naissance"))
+    dn_v = normaliser_date_naissance(v.get("date_naissance"))
+    if dn_r and dn_v and dn_r != dn_v:
+        return {
+            "coherence_ok": False,
+            "alerte": f"CNI_RECTO_VERSO_DATE_NAISSANCE_INCOHERENTE ({dn_r} vs {dn_v})",
+        }
     return {"coherence_ok": True, "alerte": None}
 
 
@@ -357,6 +419,7 @@ def extraire_infos_cni_texte(texte: str) -> Dict[str, Any]:
         "face_piece": "RECTO",
         "nom_complet": None,
         "numero_cni": None,
+        "date_naissance": None,
         "date_expiration": None,
         "est_expiree": False,
     }
@@ -392,6 +455,14 @@ def extraire_infos_cni_texte(texte: str) -> Dict[str, Any]:
         m_p = re.search(r"\bpr[ée]noms?\s*[:\-]\s*([A-ZÀ-Ÿa-zà-ÿ\s\-\'’]{2,40})", t, re.IGNORECASE)
         if m_n and m_p:
             out["nom_complet"] = f"{m_p.group(1).strip()} {m_n.group(1).strip()}".title()
+
+    m_dn = re.search(
+        r"(?:n[ée]\(?e?\)?\s*(?:le)?|date\s*(?:et\s*lieu\s*)?(?:de\s*)?naissance|birth)\s*[:\-]?\s*(\d{2}[\/\-\.]\d{2}[\/\-\.]\d{4}|\d{4}[\/\-\.]\d{2}[\/\-\.]\d{2})",
+        t,
+        re.IGNORECASE,
+    )
+    if m_dn:
+        out["date_naissance"] = normaliser_date_naissance(m_dn.group(1))
 
     m_exp = re.search(r"(?:expir|validit[ée]|date\s*d'expiration)[^\d]{0,12}(\d{2}[\/\-]\d{2}[\/\-]\d{4})", t, re.IGNORECASE)
     if m_exp:
@@ -430,6 +501,7 @@ async def analyser_kyc_identite_gemini(
                 "face_piece": loc.get("face_piece") or "RECTO",
                 "nom_complet": loc.get("nom_complet"),
                 "numero_cni": loc.get("numero_cni"),
+                "date_naissance": loc.get("date_naissance"),
                 "date_expiration": loc.get("date_expiration"),
                 "est_expiree": bool(loc.get("est_expiree")),
                 "visage_lisible": True,
@@ -468,6 +540,8 @@ async def analyser_kyc_identite_gemini(
                 '  "face_piece": "RECTO" ou "VERSO" ou "PASSEPORT",\n'
                 '  "nom_complet": "Prénom(s) et Nom exacts lus sur la pièce (ou dans la MRZ), ou null",\n'
                 '  "numero_cni": "Numéro NIN / CNI / Passeport lu, ou null",\n'
+                '  "date_naissance": "JJ/MM/AAAA (date de naissance lue sur la pièce) ou null",\n'
+                '  "lieu_naissance": "Ville/Pays de naissance si visible, ou null",\n'
                 '  "date_expiration": "JJ/MM/AAAA ou null",\n'
                 '  "est_expiree": false,\n'
                 '  "visage_lisible": true si la photo du titulaire est nette et visible (ou true si face_piece=VERSO),\n'
@@ -520,6 +594,10 @@ async def analyser_kyc_identite_gemini(
                         parsed["numero_cni"] = loc2["numero_cni"]
                     if not parsed.get("nom_complet") and loc2.get("nom_complet"):
                         parsed["nom_complet"] = loc2["nom_complet"]
+                    if parsed.get("date_naissance"):
+                        parsed["date_naissance"] = normaliser_date_naissance(parsed.get("date_naissance")) or parsed.get("date_naissance")
+                    elif loc2.get("date_naissance"):
+                        parsed["date_naissance"] = loc2["date_naissance"]
                     if parsed.get("est_expiree") is False and loc2.get("est_expiree"):
                         parsed["est_expiree"] = True
                 return parsed
@@ -580,6 +658,8 @@ def auditer_regularite_dossier_avec_kyc(
 
     nom_cni = ent.get("gerant_nom_cni") or ob.get("gerant_nom_cni")
     num_cni = ent.get("gerant_cni_numero") or ob.get("gerant_cni_numero")
+    date_naiss_cni = ent.get("gerant_date_naissance_cni") or ob.get("gerant_date_naissance_cni")
+    date_naiss_rccm = docs_acc.get("date_naissance_dirigeant") or ob.get("date_naissance_dirigeant")
     cni_url = ent.get("gerant_cni_url") or ob.get("gerant_cni_url")
     selfie_url = ent.get("gerant_selfie_url") or ob.get("gerant_selfie_url")
     kyc_st = str(ent.get("gerant_kyc_statut") or ob.get("gerant_kyc_statut") or "NON_VERIFIE").upper()
@@ -611,14 +691,32 @@ def auditer_regularite_dossier_avec_kyc(
     else:
         controles.append({"controle": "Selfie WhatsApp & Face Match", "statut": "MANQUANT", "detail": "Photo en direct non fournie"})
 
-    # 3. Correspondance Nom CNI <-> RCCM / NINEA
-    nm_res = verifier_correspondance_nom_gerant(nom_cni, titulaire_rccm=titulaire_rccm, nom_commercial=nom_ent) if nom_cni else {"match": False, "statut": "MANQUANT"}
+    # 3. Correspondance Nom + Date de naissance CNI <-> RCCM / NINEA
+    nm_res = (
+        verifier_correspondance_nom_gerant(
+            nom_cni,
+            titulaire_rccm=titulaire_rccm,
+            nom_commercial=nom_ent,
+            date_naissance_cni=date_naiss_cni,
+            date_naissance_rccm=date_naiss_rccm,
+        )
+        if nom_cni
+        else {"match": False, "statut": "MANQUANT"}
+    )
     if nom_cni and nm_res.get("match"):
-        controles.append({"controle": "Cohérence CNI ↔ RCCM/NINEA", "statut": "OK", "detail": nm_res.get("statut")})
+        det_nm = nm_res.get("statut")
+        if nm_res.get("date_naissance_match") is True:
+            det_nm = f"{det_nm} (Nom & Date de naissance concordants)"
+        controles.append({"controle": "Cohérence CNI ↔ RCCM/NINEA", "statut": "OK", "detail": det_nm})
         points += 1
     elif nom_cni:
-        controles.append({"controle": "Cohérence CNI ↔ RCCM/NINEA", "statut": "ALERTE", "detail": nm_res.get("statut")})
-        msg_nm = f"ECART_NOM_CNI_DOSSIER ({nom_cni} vs {titulaire_rccm or nom_ent})"
+        det_bad = f"{nm_res.get('statut')} ({nm_res.get('detail_date')})" if nm_res.get("detail_date") else nm_res.get("statut")
+        controles.append({"controle": "Cohérence CNI ↔ RCCM/NINEA", "statut": "ALERTE", "detail": det_bad})
+        msg_nm = (
+            f"ECART_DATE_NAISSANCE_CNI_VS_RCCM ({nm_res.get('detail_date')})"
+            if nm_res.get("statut") == "ECART_DATE_NAISSANCE_CNI_VS_RCCM"
+            else f"ECART_NOM_CNI_DOSSIER ({nom_cni} vs {titulaire_rccm or nom_ent})"
+        )
         if msg_nm not in anomalies:
             anomalies.append(msg_nm)
     else:

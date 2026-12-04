@@ -111,6 +111,7 @@ from kyc_antifraude import (
     controler_coherence_inter_pieces,
     verifier_correspondance_nom_gerant,
     verifier_coherence_cni_recto_verso,
+    normaliser_date_naissance,
     extraire_infos_cni_texte,
     analyser_kyc_identite_gemini,
     evaluer_verrou_capital_societe,
@@ -1061,6 +1062,8 @@ def get_onboarding_state(phone: str) -> dict:
                         "gerant_kyc_statut": ent.get("gerant_kyc_statut") or donnees.get("gerant_kyc_statut"),
                         "gerant_nom_cni": ent.get("gerant_nom_cni") or donnees.get("gerant_nom_cni"),
                         "gerant_cni_numero": ent.get("gerant_cni_numero") or donnees.get("gerant_cni_numero"),
+                        "gerant_date_naissance_cni": donnees.get("gerant_date_naissance_cni"),
+                        "date_naissance_dirigeant": donnees.get("date_naissance_dirigeant"),
                         "gerant_cni_url": ent.get("gerant_cni_url") or donnees.get("gerant_cni_url"),
                         "gerant_cni_sha256": ent.get("gerant_cni_sha256") or donnees.get("gerant_cni_sha256"),
                         "gerant_cni_verso_url": donnees.get("gerant_cni_verso_url"),
@@ -6667,6 +6670,7 @@ def _extraire_infos_etat_depuis_texte(texte: str) -> dict:
         "nom_commercial": None,
         "capital_social_fcfa": 0,
         "titulaire_ou_dirigeant": None,
+        "date_naissance_dirigeant": None,
         "forme_juridique": None,
         "is_attestation_capital": False,
         "is_ninea_document": False,
@@ -6709,6 +6713,14 @@ def _extraire_infos_etat_depuis_texte(texte: str) -> dict:
         cand_t = re.sub(r"\s+", " ", m_tit.group(1)).strip(" .:-,;\"'")
         if cand_t:
             out["titulaire_ou_dirigeant"] = cand_t.title()
+
+    m_dn_et = re.search(
+        r"(?:date\s*(?:et\s*lieu\s*)?de\s*naissance|n[ée]\(?e?\)?\s*(?:le)?)\s*[:\-]?\s*(\d{2}[\/\-\.]\d{2}[\/\-\.]\d{4}|\d{4}[\/\-\.]\d{2}[\/\-\.]\d{2})",
+        t,
+        re.IGNORECASE,
+    )
+    if m_dn_et:
+        out["date_naissance_dirigeant"] = normaliser_date_naissance(m_dn_et.group(1))
 
     m_cap = re.search(
         r"capital(?:\s+social)?\s*(?:de|:|-|fix[ée]\s+[àa]|souscrit)?\s*[:\-]?\s*(\d[\d\s\.,]{2,18})\s*(?:f\s*cfa|fcfa|cfa|francs?)?",
@@ -6764,6 +6776,7 @@ async def extraire_5_infos_etat_silencieux(
         "nom_commercial": None,
         "capital_social_fcfa": 0,
         "titulaire_ou_dirigeant": None,
+        "date_naissance_dirigeant": None,
         "forme_juridique": None,
         "activite_principale": None,
         "is_ninea_document": False,
@@ -6802,6 +6815,9 @@ async def extraire_5_infos_etat_silencieux(
         info["titulaire_ou_dirigeant"] = raw_tit
     elif loc.get("titulaire_ou_dirigeant"):
         info["titulaire_ou_dirigeant"] = loc.get("titulaire_ou_dirigeant")
+
+    dn_vis_et = normaliser_date_naissance(vis.get("date_naissance_dirigeant"))
+    info["date_naissance_dirigeant"] = dn_vis_et or loc.get("date_naissance_dirigeant")
 
     info["forme_juridique"] = (str(vis.get("forme_juridique") or "").strip() or loc.get("forme_juridique")) or None
     info["activite_principale"] = str(vis.get("activite_principale") or "").strip() or None
@@ -12055,6 +12071,9 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                 docs_acc["nom_commercial"] = infos_5["nom_commercial"]
             if infos_5.get("titulaire_ou_dirigeant"):
                 docs_acc["titulaire_ou_dirigeant"] = infos_5["titulaire_ou_dirigeant"]
+            if infos_5.get("date_naissance_dirigeant"):
+                docs_acc["date_naissance_dirigeant"] = infos_5["date_naissance_dirigeant"]
+                update_onboarding_state(sender_phone, "date_naissance_dirigeant", infos_5["date_naissance_dirigeant"])
             if infos_5.get("forme_juridique"):
                 docs_acc["forme_juridique"] = infos_5["forme_juridique"]
                 update_onboarding_state(sender_phone, "forme_juridique", infos_5["forme_juridique"])
@@ -12463,13 +12482,24 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
 
             # Cas Passeport (page unique complète)
             if type_piece_id == "PASSEPORT" or face_piece == "PASSEPORT":
+                dn_cni_p = normaliser_date_naissance(kyc_cni.get("date_naissance"))
+                dn_rccm_k = docs_acc_k.get("date_naissance_dirigeant") or onboarding.get("date_naissance_dirigeant")
                 nm_match = verifier_correspondance_nom_gerant(
                     nom_cni_cur,
                     titulaire_rccm=docs_acc_k.get("titulaire_ou_dirigeant"),
                     nom_commercial=docs_acc_k.get("nom_commercial") or onboarding.get("nom_entreprise"),
+                    date_naissance_cni=dn_cni_p,
+                    date_naissance_rccm=dn_rccm_k,
                 )
+                if dn_cni_p:
+                    update_onboarding_state(sender_phone, "gerant_date_naissance_cni", dn_cni_p)
                 if not nm_match.get("match"):
-                    alertes_cni = _fusionner_alertes_fraude(alertes_cni, [f"{nm_match.get('statut')} ({nom_cni_cur} vs {docs_acc_k.get('titulaire_ou_dirigeant')})"])
+                    al_txt_p = (
+                        f"{nm_match.get('statut')} ({nm_match.get('detail_date')})"
+                        if nm_match.get("detail_date")
+                        else f"{nm_match.get('statut')} ({nom_cni_cur} vs {docs_acc_k.get('titulaire_ou_dirigeant')})"
+                    )
+                    alertes_cni = _fusionner_alertes_fraude(alertes_cni, [al_txt_p])
                 ent_k = save_or_update_entreprise_resilient({
                     "telephone_whatsapp": clean_phone,
                     "nom_entreprise": onboarding.get("nom_entreprise"),
@@ -12515,7 +12545,7 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
 
             if face_piece == "RECTO":
                 recto_recu = True
-                recto_data = {"nom_complet": nom_cni_cur, "numero_cni": num_cni_cur, "url": url_cni_cur, "sha256": sha_cni, "media_id": m_id_k}
+                recto_data = {"nom_complet": nom_cni_cur, "numero_cni": num_cni_cur, "date_naissance": normaliser_date_naissance(kyc_cni.get("date_naissance")), "url": url_cni_cur, "sha256": sha_cni, "media_id": m_id_k}
                 update_onboarding_state(sender_phone, "kyc_cni_recto_recu", True)
                 update_onboarding_state(sender_phone, "kyc_cni_recto_data", recto_data)
                 update_onboarding_state(sender_phone, "gerant_cni_url", url_cni_cur)
@@ -12523,7 +12553,7 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                 update_onboarding_state(sender_phone, "kyc_cni_media_id", m_id_k)
             else:
                 verso_recu = True
-                verso_data = {"nom_complet": nom_cni_cur, "numero_cni": num_cni_cur, "url": url_cni_cur, "sha256": sha_cni, "media_id": m_id_k}
+                verso_data = {"nom_complet": nom_cni_cur, "numero_cni": num_cni_cur, "date_naissance": normaliser_date_naissance(kyc_cni.get("date_naissance")), "url": url_cni_cur, "sha256": sha_cni, "media_id": m_id_k}
                 update_onboarding_state(sender_phone, "kyc_cni_verso_recu", True)
                 update_onboarding_state(sender_phone, "kyc_cni_verso_data", verso_data)
                 update_onboarding_state(sender_phone, "gerant_cni_verso_url", url_cni_cur)
@@ -12562,6 +12592,8 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
 
             nom_cni = recto_data.get("nom_complet") or verso_data.get("nom_complet")
             num_cni = recto_data.get("numero_cni") or verso_data.get("numero_cni")
+            dn_cni = recto_data.get("date_naissance") or verso_data.get("date_naissance")
+            dn_rccm = docs_acc_k.get("date_naissance_dirigeant") or onboarding.get("date_naissance_dirigeant")
             url_cni = recto_data.get("url") or url_cni_cur
             sha_recto = recto_data.get("sha256") or sha_cni
             url_verso = verso_data.get("url") or ""
@@ -12571,9 +12603,18 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                 nom_cni,
                 titulaire_rccm=docs_acc_k.get("titulaire_ou_dirigeant"),
                 nom_commercial=docs_acc_k.get("nom_commercial") or onboarding.get("nom_entreprise"),
+                date_naissance_cni=dn_cni,
+                date_naissance_rccm=dn_rccm,
             )
+            if dn_cni:
+                update_onboarding_state(sender_phone, "gerant_date_naissance_cni", dn_cni)
             if not nm_match.get("match"):
-                alertes_cni = _fusionner_alertes_fraude(alertes_cni, [f"{nm_match.get('statut')} ({nom_cni} vs {docs_acc_k.get('titulaire_ou_dirigeant')})"])
+                al_txt_c = (
+                    f"{nm_match.get('statut')} ({nm_match.get('detail_date')})"
+                    if nm_match.get("detail_date")
+                    else f"{nm_match.get('statut')} ({nom_cni} vs {docs_acc_k.get('titulaire_ou_dirigeant')})"
+                )
+                alertes_cni = _fusionner_alertes_fraude(alertes_cni, [al_txt_c])
 
             ent_k = save_or_update_entreprise_resilient({
                 "telephone_whatsapp": clean_phone,
@@ -14505,6 +14546,7 @@ Extrais les informations sous forme de JSON strict :
   "nom_commercial": "nom commercial / enseigne / dénomination figurant officiellement sur le document, ou null si absent",
   "nom_entreprise": "nom commercial ou raison sociale officielle ou null",
   "titulaire_ou_dirigeant": "nom complet officiel du gérant (SARL), président / directeur général (SAS/SA), administrateur ou titulaire inscrit sur le document, ou null",
+  "date_naissance_dirigeant": "JJ/MM/AAAA (date de naissance du dirigeant/titulaire inscrite sur le NINEA ou RCCM, ou null)",
   "forme_juridique": "forme juridique (EI, SARL, SAS, SUARL, SA, GIE...) ou null",
   "capital_social_fcfa": 0,
   "activite_principale": "activité déclarée ou null",
