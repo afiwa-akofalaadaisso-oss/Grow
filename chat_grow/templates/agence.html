@@ -9471,12 +9471,19 @@
                 const rowsA = d.immoTableau.map(it => {
                     const dtStr = String(it.date_acquisition || '');
                     const dtFr = dtStr.length === 10 && dtStr.includes('-') ? `${dtStr.slice(8, 10)}/${dtStr.slice(5, 7)}/${dtStr.slice(0, 4)}` : (dtStr || '—');
+                    const stConf = String(it.statut_conformite || 'VALIDE').toUpperCase();
+                    const stBadge = stConf === 'A_VERIFIER_CABINET'
+                        ? '<span style="display:inline-block;margin-left:4px;font-size:9px;font-weight:800;padding:1px 6px;border-radius:99px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">À vérifier</span>'
+                        : (stConf === 'AMORTI_100'
+                            ? '<span style="display:inline-block;margin-left:4px;font-size:9px;font-weight:800;padding:1px 6px;border-radius:99px;background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;">Amorti 100%</span>'
+                            : '');
+                    const tauxAff = it.amortissable === false ? 'Non amort.' : `${Number(it.taux_pct || 20).toFixed(0)} %`;
                     return `
                         <tr>
-                            <td style="padding: 6px 8px; border: 1px solid #cbd5e1; font-size: 11px;">${escA(it.designation)} (${escA(it.compte)})</td>
+                            <td style="padding: 6px 8px; border: 1px solid #cbd5e1; font-size: 11px;">${escA(it.designation)} (${escA(it.compte)})${stBadge}</td>
                             <td style="padding: 6px 8px; border: 1px solid #cbd5e1; font-size: 11px; text-align: center;">${dtFr}</td>
                             <td style="padding: 6px 8px; border: 1px solid #cbd5e1; font-size: 11px; text-align: right; font-family: ui-monospace, monospace;">${fmt(it.valeur_brute)}</td>
-                            <td style="padding: 6px 8px; border: 1px solid #cbd5e1; font-size: 11px; text-align: center;">${Number(it.taux_pct || 20).toFixed(0)} %</td>
+                            <td style="padding: 6px 8px; border: 1px solid #cbd5e1; font-size: 11px; text-align: center;">${tauxAff}</td>
                             <td style="padding: 6px 8px; border: 1px solid #cbd5e1; font-size: 11px; text-align: right; font-family: ui-monospace, monospace;">${fmt(it.amort_anterieur)}</td>
                             <td style="padding: 6px 8px; border: 1px solid #cbd5e1; font-size: 11px; text-align: right; font-family: ui-monospace, monospace; font-weight: 700;">${fmt(it.dotation_exercice)}</td>
                             <td style="padding: 6px 8px; border: 1px solid #cbd5e1; font-size: 11px; text-align: right; font-family: ui-monospace, monospace;">${fmt(it.amort_cumule)}</td>

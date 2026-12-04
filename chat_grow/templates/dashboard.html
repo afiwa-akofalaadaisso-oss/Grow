@@ -4835,6 +4835,29 @@
                     <i class="fa-solid fa-images text-[#168078]"></i>
                     <span>Pièces Officielles (${estSoc ? 'NINEA, RCCM, Attestation Capital + KYC' : 'NINEA, RCCM + KYC'})</span>
                 </div>
+                ${(Array.isArray(pme.tableau_amortissement) && pme.tableau_amortissement.length > 0) ? `
+                <div class="bg-white border border-slate-200 rounded-2xl p-4 mb-5 shadow-2xs">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2">
+                            <i class="fa-solid fa-cubes text-[#168078]"></i>
+                            <span>Parc Immobilisé &amp; Amortissements (${pme.tableau_amortissement.length} bien(s))</span>
+                        </div>
+                        <div class="flex flex-wrap gap-3 text-[11px] font-bold text-slate-600">
+                            <span>Brut : <strong class="text-slate-900">${esc(_pmeFmtFcfa(pme.immobilisations_brut_total))}</strong></span>
+                            <span>Dotation Ex. : <strong class="text-amber-700">${esc(_pmeFmtFcfa(pme.amortissement_exercice_fcfa))}</strong></span>
+                            <span>VNC Nette : <strong class="text-[#168078]">${esc(_pmeFmtFcfa(pme.immobilisations_vnc_total))}</strong></span>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                        ${pme.tableau_amortissement.map(it => `
+                            <div class="border border-slate-200 rounded-xl p-2.5 bg-slate-50/70 text-[11px]">
+                                <div class="font-extrabold text-slate-900 truncate">${esc(it.designation)} (${esc(it.compte)})</div>
+                                <div class="text-slate-500 mt-0.5">Brut : ${esc(_pmeFmtFcfa(it.valeur_brute))} &bull; VNC : <strong class="text-[#168078]">${esc(_pmeFmtFcfa(it.vnc))}</strong></div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+                ` : ''}
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     ${cards.join('')}
                 </div>

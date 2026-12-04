@@ -118,6 +118,16 @@ from kyc_antifraude import (
     auditer_regularite_dossier_avec_kyc,
     decouper_et_classer_pdf_etat,
 )
+from immo_antifraude import (
+    determiner_fiche_compte_immo,
+    evaluer_seuil_immobilisation,
+    valider_document_immobilisation,
+    verifier_coherence_materiel_secteur,
+    reconcilier_flux_et_immobilisation,
+    rechercher_doublon_facture_immo,
+    calculer_cession_immobilisation,
+    SEUIL_IMMOBILISATION_FCFA,
+)
 from eligibilite_syscohada import (
     SERVICE_CLIENT_TEL,
     classifier_secteur_depuis_ninea,
@@ -1236,14 +1246,9 @@ def _extraire_date_acquisition_texte(text: str, today_dt=None) -> Optional[str]:
 
 
 def _determiner_duree_et_compte_immo(designation: str, compte_hint: str = "") -> Tuple[str, int, float]:
-    """Détermine le sous-compte SYSCOHADA (241/244/245), la durée d'amortissement (ans) et le taux (%)."""
-    low = (designation or "").lower()
-    cpt = str(compte_hint or "").strip()[:3]
-    if cpt == "245" or any(k in low for k in ["voiture", "camion", "véhicule", "vehicule", "moto", "jakarta", "tricycle", "pickup", "utilitaire"]):
-        return "245", 4, 25.0
-    if cpt == "244" or any(k in low for k in ["ordinateur", "laptop", "pc ", "imprimante", "bureau", "téléphone", "telephone", "tablette", "caisse", "mobilier", "chaise", "table"]):
-        return "244", 5, 20.0
-    return (cpt if cpt.startswith("2") else "241"), 5, 20.0
+    """Détermine le sous-compte SYSCOHADA (213/234/241/2442/244/245/275), la durée (ans) et le taux (%)."""
+    f = determiner_fiche_compte_immo(designation, compte_hint=compte_hint)
+    return f["compte"], int(f["duree_ans"]), float(f["taux_pct"])
 
 
 def enregistrer_immobilisation_au_registre(
@@ -1256,10 +1261,15 @@ def enregistrer_immobilisation_au_registre(
     tx_id: Optional[str] = None,
     preuve_url: str = "",
     duree_ans: int = 0,
+    statut_conformite: str = "VALIDE",
+    alertes: Optional[list] = None,
+    sha256_hash: str = "",
+    ninea_fournisseur: str = "",
+    numero_facture: str = "",
 ) -> dict:
     """
     Ajoute ou met à jour une immobilisation dans `onboarding_states['immobilisations_registre']`
-    (désignation, compte, valeur d'achat brute, date d'acquisition, durée/taux d'amortissement).
+    (désignation, compte, brut, date d'acquisition, durée/taux, statut anti-fraude & traçabilité facture).
     """
     clean_p = re.sub(r"\D", "", str(phone or ""))
     val_i = max(0, int(round(float(valeur_fcfa or 0))))
@@ -1268,12 +1278,14 @@ def enregistrer_immobilisation_au_registre(
     ob = get_onboarding_state(clean_p) or {}
     registre = list(ob.get("immobilisations_registre") or [])
     des_clean = (designation or "Équipement professionnel").strip()[:120]
-    cpt_eff, dur_auto, taux_auto = _determiner_duree_et_compte_immo(des_clean, compte)
-    dur_eff = duree_ans if duree_ans > 0 else dur_auto
-    taux_eff = round(100.0 / dur_eff, 2)
+    fiche = determiner_fiche_compte_immo(des_clean, compte_hint=compte)
+    cpt_eff = fiche["compte"]
+    amortissable = bool(fiche.get("amortissable", True))
+    dur_auto = int(fiche["duree_ans"])
+    dur_eff = (duree_ans if duree_ans > 0 else dur_auto) if amortissable else 0
+    taux_eff = round(100.0 / dur_eff, 2) if (amortissable and dur_eff > 0) else 0.0
     dt_acq = (date_acquisition or datetime.now().strftime("%Y-%m-%d"))[:10]
 
-    # Déduplication par tx_id (ou remplacement si même libellé + onboarding existant)
     if tx_id:
         for existing in registre:
             if existing.get("tx_id") == tx_id:
@@ -1286,6 +1298,9 @@ def enregistrer_immobilisation_au_registre(
         "id": f"immo_{len(registre) + 1}",
         "designation": des_clean,
         "compte": cpt_eff,
+        "compte_amort": fiche["compte_amort"],
+        "compte_dotation": fiche["compte_dotation"],
+        "amortissable": amortissable,
         "valeur_achat_fcfa": val_i,
         "date_acquisition": dt_acq,
         "duree_ans": dur_eff,
@@ -1293,11 +1308,15 @@ def enregistrer_immobilisation_au_registre(
         "origine": origine,
         "tx_id": tx_id,
         "preuve_url": preuve_url or "",
+        "statut_conformite": str(statut_conformite or "VALIDE").upper(),
+        "alertes": list(alertes or []),
+        "sha256_hash": sha256_hash or "",
+        "ninea_fournisseur": ninea_fournisseur or "",
+        "numero_facture": numero_facture or "",
     }
     registre.append(entry)
     update_onboarding_state(clean_p, "immobilisations_registre", registre)
 
-    # Recalculer l'amortissement annuel consolidé + base initiale si ONBOARDING
     if origine == "ONBOARDING":
         tot_onb = sum(int(r.get("valeur_achat_fcfa") or 0) for r in registre if r.get("origine") == "ONBOARDING")
         update_onboarding_state(clean_p, "immobilisations_fcfa", tot_onb)
@@ -1367,19 +1386,28 @@ def calculer_tableau_amortissement(
     tot_cum = 0
     tot_vnc = 0
 
+    brut_cert = 0
+    vnc_cert = 0
+
     for it in items:
         brut = max(0, int(round(float(it.get("valeur_achat_fcfa") or 0))))
         if brut <= 0:
             continue
-        dur = max(1, int(it.get("duree_ans") or 5))
-        taux = float(it.get("taux_pct") or round(100.0 / dur, 2))
+        fiche_c = determiner_fiche_compte_immo(it.get("designation") or "", compte_hint=it.get("compte") or "")
+        cpt_i = str(it.get("compte") or fiche_c["compte"])
+        amortissable = bool(it.get("amortissable", cpt_i != "275"))
+        dur = 0 if not amortissable else max(1, int(it.get("duree_ans") or fiche_c["duree_ans"] or 5))
+        taux = 0.0 if not amortissable else float(it.get("taux_pct") or fiche_c["taux_pct"] or round(100.0 / dur, 2))
         dt_str = str(it.get("date_acquisition") or f"{date_cloture.year:04d}-01-01")[:10]
         try:
             acq_dt = datetime.strptime(dt_str, "%Y-%m-%d").date()
         except Exception:
             acq_dt = debut_ex
 
-        if acq_dt > date_cloture:
+        if not amortissable or taux <= 0:
+            amort_ant = 0
+            dot_ex = 0
+        elif acq_dt > date_cloture:
             amort_ant = 0
             dot_ex = 0
         elif acq_dt < debut_ex:
@@ -1396,16 +1424,26 @@ def calculer_tableau_amortissement(
         cumul = min(brut, amort_ant + dot_ex)
         vnc = max(0, brut - cumul)
 
+        statut_c = str(it.get("statut_conformite") or "VALIDE").upper()
+        if statut_c == "VALIDE" and amortissable and vnc == 0:
+            statut_c = "AMORTI_100"
+
         tot_brut += brut
         tot_ant += amort_ant
         tot_dot += dot_ex
         tot_cum += cumul
         tot_vnc += vnc
+        if statut_c in ("VALIDE", "AMORTI_100"):
+            brut_cert += brut
+            vnc_cert += vnc
 
         lignes_out.append({
             "id": it.get("id"),
             "designation": it.get("designation") or "Immobilisation",
-            "compte": it.get("compte") or "241",
+            "compte": cpt_i,
+            "compte_amort": it.get("compte_amort") or fiche_c["compte_amort"],
+            "compte_dotation": it.get("compte_dotation") or fiche_c["compte_dotation"],
+            "amortissable": amortissable,
             "date_acquisition": acq_dt.strftime("%Y-%m-%d"),
             "valeur_brute": brut,
             "duree_ans": dur,
@@ -1415,6 +1453,9 @@ def calculer_tableau_amortissement(
             "amort_cumule": cumul,
             "vnc": vnc,
             "origine": it.get("origine") or "ONBOARDING",
+            "statut_conformite": statut_c,
+            "alertes": list(it.get("alertes") or []),
+            "preuve_url": it.get("preuve_url") or "",
         })
 
     return {
@@ -1424,6 +1465,8 @@ def calculer_tableau_amortissement(
         "total_dotation_exercice": tot_dot,
         "total_amort_cumule": tot_cum,
         "total_vnc": tot_vnc,
+        "brut_certifiable": brut_cert,
+        "vnc_certifiable": vnc_cert,
     }
 
 
@@ -6039,6 +6082,9 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
     docs_rec_j = ob_j.get("docs_etat_recus") if isinstance(ob_j.get("docs_etat_recus"), dict) else {}
     sec_j = ob_j.get("secteur_info") if isinstance(ob_j.get("secteur_info"), dict) else {}
     audit_j = auditer_regularite_dossier_avec_kyc(entreprise=matched_ent, onboarding=ob_j, documents_officiels=docs_off_j)
+    immo_reg_j = ob_j.get("immobilisations_registre") if isinstance(ob_j.get("immobilisations_registre"), list) else []
+    immo_init_j = float(matched_ent.get("immobilisations_fcfa") or ob_j.get("immobilisations_fcfa") or ob_j.get("valeur_equipements_fcfa") or 0)
+    tbl_amort_j = calculer_tableau_amortissement(immo_reg_j, raw_txs=raw_txs, immo_init_fallback=immo_init_j)
 
     statut_j_d = matched_ent.get("statut_juridique") or ob_j.get("statut_juridique") or "EI"
     forme_j_d = matched_ent.get("forme_juridique") or ob_j.get("forme_juridique") or ("Société" if str(statut_j_d).upper() == "SOCIETE" else "Entreprise Individuelle")
@@ -6077,6 +6123,12 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
                 "eligibilite_statut": ob_j.get("eligibilite_statut") or "",
                 "plafond_smt_fcfa": int(sec_j.get("plafond_annuel_fcfa") or 0),
                 "audit_regularite": audit_j,
+                "immobilisations_initiales": immo_init_j,
+                "immobilisations_brut_total": tbl_amort_j.get("total_brut") or 0,
+                "amortissements_cumules_total": tbl_amort_j.get("total_amort_cumule") or 0,
+                "immobilisations_vnc_total": tbl_amort_j.get("total_vnc") or 0,
+                "amortissement_exercice_fcfa": tbl_amort_j.get("total_dotation_exercice") or 0,
+                "tableau_amortissement": tbl_amort_j.get("lignes") or [],
                 "gerant_kyc_statut": str(matched_ent.get("gerant_kyc_statut") or ob_j.get("gerant_kyc_statut") or "NON_VERIFIE").upper(),
                 "fraude_statut": str(matched_ent.get("fraude_statut") or ob_j.get("fraude_statut") or "PROPRE").upper(),
                 "fraude_alertes": matched_ent.get("fraude_alertes") or ob_j.get("fraude_alertes") or [],
@@ -11725,6 +11777,89 @@ def _finaliser_docs_etat_et_passer_wave_business(
     )
 
 
+def _finaliser_fiche_immo_onboarding(
+    sender_phone: str,
+    clean_phone: str,
+    onboarding: dict,
+    sp,
+    designation: str,
+    mat_val: int,
+    date_acq_det: str,
+    mat_photo_url: str = "",
+    mat_photo_hash: str = "",
+    mat_photo_type: str = "PHOTO_PATRIMOINE",
+    preuve_photo: str = "",
+) -> str:
+    """Enregistre une immobilisation de départ avec contrôle sectoriel et plafond déclaratif > 500 000 F sans preuve."""
+    sec_info = onboarding.get("secteur_info") if isinstance(onboarding.get("secteur_info"), dict) else {}
+    act_ninea = sec_info.get("activite_detectee") or onboarding.get("secteur_activite") or ""
+    sec_smt = onboarding.get("secteur_smt") or sec_info.get("secteur_smt") or ""
+
+    val_doc = valider_document_immobilisation(
+        texte_ocr=designation,
+        montant_fcfa=mat_val,
+        has_preuve=bool(mat_photo_url),
+        origine="ONBOARDING",
+    )
+    coh = verifier_coherence_materiel_secteur(designation, secteur_activite_ninea=act_ninea, secteur_smt=sec_smt)
+    alertes_fin = list(val_doc.get("alertes") or []) + list(coh.get("alertes") or [])
+    statut_conf = "A_VERIFIER_CABINET" if (not coh.get("coherent") or val_doc.get("statut_conformite") == "A_VERIFIER_CABINET" or alertes_fin) else "VALIDE"
+
+    reg_entry = enregistrer_immobilisation_au_registre(
+        phone=clean_phone,
+        designation=designation,
+        valeur_fcfa=mat_val,
+        date_acquisition=date_acq_det,
+        origine="ONBOARDING",
+        preuve_url=mat_photo_url,
+        statut_conformite=statut_conf,
+        alertes=alertes_fin,
+        sha256_hash=mat_photo_hash,
+    )
+    tbl_onb = calculer_tableau_amortissement([reg_entry])
+    ligne_calc = (tbl_onb.get("lignes") or [{}])[0]
+    dot_ex_0 = tbl_onb["total_dotation_exercice"]
+    amort_ant_0 = tbl_onb["total_amort_anterieur"]
+    vnc_0 = tbl_onb["total_vnc"]
+    update_onboarding_state(sender_phone, "amortissement_annuel_fcfa", dot_ex_0)
+    synchroniser_bilan_structurel_depart(
+        clean_phone,
+        "MATERIEL",
+        mat_val,
+        f"{designation} (Acq. {date_acq_det}, Amort. {_fmt_fcfa(dot_ex_0)} F/an)",
+    )
+    if mat_photo_url and sp:
+        ent_mat = get_or_create_entreprise(sp, clean_phone)
+        if ent_mat and ent_mat.get("id"):
+            _enregistrer_preuve_patrimoine_db(
+                sp=sp,
+                entreprise_id=ent_mat["id"],
+                sender_phone=clean_phone,
+                categorie="IMMOBILISATION",
+                compte_syscohada=reg_entry.get("compte") or "241",
+                libelle=f"Justificatif {designation} (Acq. {date_acq_det})",
+                montant_fcfa=mat_val,
+                url_fichier=mat_photo_url,
+                sha256_hash=mat_photo_hash,
+                type_preuve=mat_photo_type,
+            )
+
+    note_statut = ""
+    if not coh.get("coherent"):
+        note_statut = f"\n⚠️ {coh.get('message')}"
+    elif val_doc.get("statut_conformite") == "A_VERIFIER_CABINET":
+        note_statut = "\n⚠️ Bien > 500 000 FCFA déclaré sans facture ni photo : marqué *En attente de justificatif / à vérifier par le cabinet*."
+    elif ligne_calc.get("statut_conformite") == "AMORTI_100":
+        note_statut = "\nℹ️ Bien déjà totalement amorti : inscrit pour mémoire avec VNC = *0 FCFA* et dotation = *0 FCFA*."
+
+    return (
+        f"✅ Immobilisation enregistrée et tableau d'amortissement initialisé :\n"
+        f"• *{designation}* (Compte {reg_entry.get('compte') or '241'}) — Acq. {date_acq_det[8:10]}/{date_acq_det[5:7]}/{date_acq_det[0:4]}\n"
+        f"• Brut : *{_fmt_fcfa(mat_val)} FCFA* | Amort. antérieurs : *{_fmt_fcfa(amort_ant_0)} FCFA* | Dotation exercice : *{_fmt_fcfa(dot_ex_0)} FCFA* | VNC : *{_fmt_fcfa(vnc_0)} FCFA*."
+        f"{note_statut}{preuve_photo}"
+    )
+
+
 def _determiner_besoin_module_stock(onboarding: dict) -> bool:
     """Déduit depuis l'activité exercée (module_stock_actif / secteur_info / docs_etat_recus) si la PME a besoin du module Stock."""
     ob = onboarding or {}
@@ -14176,72 +14311,50 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
             synchroniser_bilan_structurel_depart(clean_phone, "MATERIEL", 0, "Aucun équipement")
             immo_ack_txt = "Immobilisations notées à *0 FCFA*."
         elif mat_val > 0:
+            val_pre = valider_document_immobilisation(texte_ocr=u_txt, montant_fcfa=mat_val, has_preuve=bool(mat_photo_url), origine="ONBOARDING")
+            if not val_pre.get("valide"):
+                return f"❌ {val_pre.get('motif_rejet')}"
             mat_val = int(round(mat_val))
             des_clean = re.sub(r"\d[\d\s\.,kK]*\s*(?:fcfa|f\s*cfa|cfa|f)?", " ", u_txt, flags=re.IGNORECASE)
             des_clean = re.sub(r"\b(?:achet[ée]s?|acquis|depuis|en|le|du|pour|valeur|env\.?|environ|à|a)\b", " ", des_clean, flags=re.IGNORECASE)
             des_clean = re.sub(r"\s+", " ", des_clean).strip(" ,:-.") or "Équipement / matériel professionnel"
-            date_acq_det = _extraire_date_acquisition_texte(u_txt)
-            if not date_acq_det:
-                update_onboarding_state(sender_phone, "pending_immo_onboarding", {
-                    "designation": des_clean,
-                    "valeur_fcfa": mat_val,
-                    "photo_url": mat_photo_url,
-                    "photo_hash": mat_photo_hash,
-                    "photo_type": mat_photo_type,
-                    "preuve_photo_txt": preuve_photo,
-                })
-                update_onboarding_state(sender_phone, "etape", "PHASE_5_IMMO_DATE")
-                await send_whatsapp_interactive_buttons(
-                    clean_phone,
-                    f"📅 *Quand avez-vous acquis « {des_clean} » ({_fmt_fcfa(mat_val)} FCFA) ?*\n"
-                    "Cette date permet d'initialiser votre *tableau d'amortissement* dès le départ.\n"
-                    "_(Appuyez sur un bouton ou tapez la date exacte, ex : `15/03/2025` ou `mars 2024`)_",
-                    [
-                        {"id": "immo_date_neuf", "title": "Cette année"},
-                        {"id": "immo_date_1an", "title": "Il y a 1 an"},
-                        {"id": "immo_date_2ans", "title": "Il y a 2 ans ou +"},
-                    ],
+            seuil_res = evaluer_seuil_immobilisation(des_clean, mat_val)
+            if seuil_res.get("reclasse_en_charge"):
+                update_onboarding_state(sender_phone, "immobilisations_fcfa", int(onboarding.get("immobilisations_fcfa") or 0))
+                immo_ack_txt = (
+                    f"ℹ️ *{des_clean}* ({_fmt_fcfa(mat_val)} FCFA < {_fmt_fcfa(SEUIL_IMMOBILISATION_FCFA)} FCFA) : "
+                    "petit matériel inférieur au seuil d'immobilisation (classé en charge *605*, aucune ligne d'amortissement)."
                 )
-                return ""
-
-            reg_entry = enregistrer_immobilisation_au_registre(
-                phone=clean_phone,
-                designation=des_clean,
-                valeur_fcfa=mat_val,
-                date_acquisition=date_acq_det,
-                origine="ONBOARDING",
-                preuve_url=mat_photo_url,
-            )
-            tbl_onb = calculer_tableau_amortissement([reg_entry])
-            dot_ex_0 = tbl_onb["total_dotation_exercice"]
-            vnc_0 = tbl_onb["total_vnc"]
-            update_onboarding_state(sender_phone, "amortissement_annuel_fcfa", dot_ex_0)
-            synchroniser_bilan_structurel_depart(
-                clean_phone,
-                "MATERIEL",
-                mat_val,
-                f"{des_clean} (Acq. {date_acq_det}, Amort. {_fmt_fcfa(dot_ex_0)} F/an)"
-            )
-            if mat_photo_url and sp:
-                ent_mat = get_or_create_entreprise(sp, clean_phone)
-                if ent_mat and ent_mat.get("id"):
-                    _enregistrer_preuve_patrimoine_db(
-                        sp=sp,
-                        entreprise_id=ent_mat["id"],
-                        sender_phone=clean_phone,
-                        categorie="IMMOBILISATION",
-                        compte_syscohada=reg_entry.get("compte") or "241",
-                        libelle=f"Justificatif {des_clean} (Acq. {date_acq_det})",
-                        montant_fcfa=mat_val,
-                        url_fichier=mat_photo_url,
-                        sha256_hash=mat_photo_hash,
-                        type_preuve=mat_photo_type,
+            else:
+                date_acq_det = _extraire_date_acquisition_texte(u_txt)
+                if not date_acq_det:
+                    update_onboarding_state(sender_phone, "pending_immo_onboarding", {
+                        "designation": des_clean,
+                        "valeur_fcfa": mat_val,
+                        "photo_url": mat_photo_url,
+                        "photo_hash": mat_photo_hash,
+                        "photo_type": mat_photo_type,
+                        "preuve_photo_txt": preuve_photo,
+                    })
+                    update_onboarding_state(sender_phone, "etape", "PHASE_5_IMMO_DATE")
+                    await send_whatsapp_interactive_buttons(
+                        clean_phone,
+                        f"📅 *Quand avez-vous acquis « {des_clean} » ({_fmt_fcfa(mat_val)} FCFA) ?*\n"
+                        "Cette date permet d'initialiser votre *tableau d'amortissement* dès le départ.\n"
+                        "_(Appuyez sur un bouton ou tapez la date exacte, ex : `15/03/2025` ou `mars 2024`)_",
+                        [
+                            {"id": "immo_date_neuf", "title": "Cette année"},
+                            {"id": "immo_date_1an", "title": "Il y a 1 an"},
+                            {"id": "immo_date_2ans", "title": "Il y a 2 ans ou +"},
+                        ],
                     )
-            immo_ack_txt = (
-                f"Immobilisation enregistrée et tableau d'amortissement initialisé :\n"
-                f"• *{des_clean}* (Compte {reg_entry.get('compte') or '241'}) — Acq. {date_acq_det[8:10]}/{date_acq_det[5:7]}/{date_acq_det[0:4]}\n"
-                f"• Valeur d'achat brute : *{_fmt_fcfa(mat_val)} FCFA* | Dotation exercice : *{_fmt_fcfa(dot_ex_0)} FCFA* | VNC : *{_fmt_fcfa(vnc_0)} FCFA*."
-            )
+                    return ""
+
+                full_immo_ack = _finaliser_fiche_immo_onboarding(
+                    sender_phone, clean_phone, onboarding, sp, des_clean, mat_val, date_acq_det,
+                    mat_photo_url=mat_photo_url, mat_photo_hash=mat_photo_hash, mat_photo_type=mat_photo_type, preuve_photo=preuve_photo,
+                )
+                return _router_apres_immo_vers_stock_ou_smartphone(sender_phone, clean_phone, onboarding, full_immo_ack)
         else:
             asyncio.create_task(send_whatsapp_interactive_buttons(
                 clean_phone,
@@ -14273,43 +14386,9 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
             )
             return ""
         update_onboarding_state(sender_phone, "pending_immo_onboarding", None)
-        reg_entry = enregistrer_immobilisation_au_registre(
-            phone=clean_phone,
-            designation=des_clean,
-            valeur_fcfa=mat_val,
-            date_acquisition=date_acq_det,
-            origine="ONBOARDING",
-            preuve_url=mat_photo_url,
-        )
-        tbl_onb = calculer_tableau_amortissement([reg_entry])
-        dot_ex_0 = tbl_onb["total_dotation_exercice"]
-        vnc_0 = tbl_onb["total_vnc"]
-        update_onboarding_state(sender_phone, "amortissement_annuel_fcfa", dot_ex_0)
-        synchroniser_bilan_structurel_depart(
-            clean_phone,
-            "MATERIEL",
-            mat_val,
-            f"{des_clean} (Acq. {date_acq_det}, Amort. {_fmt_fcfa(dot_ex_0)} F/an)"
-        )
-        if mat_photo_url and sp:
-            ent_mat = get_or_create_entreprise(sp, clean_phone)
-            if ent_mat and ent_mat.get("id"):
-                _enregistrer_preuve_patrimoine_db(
-                    sp=sp,
-                    entreprise_id=ent_mat["id"],
-                    sender_phone=clean_phone,
-                    categorie="IMMOBILISATION",
-                    compte_syscohada=reg_entry.get("compte") or "241",
-                    libelle=f"Justificatif {des_clean} (Acq. {date_acq_det})",
-                    montant_fcfa=mat_val,
-                    url_fichier=mat_photo_url,
-                    sha256_hash=mat_photo_hash,
-                    type_preuve=mat_photo_type,
-                )
-        immo_date_ack = (
-            f"✅ Tableau d'amortissement initialisé :\n"
-            f"• *{des_clean}* (Compte {reg_entry.get('compte') or '241'}) — Acq. {date_acq_det[8:10]}/{date_acq_det[5:7]}/{date_acq_det[0:4]}\n"
-            f"• Brut : *{_fmt_fcfa(mat_val)} FCFA* | Dotation exercice : *{_fmt_fcfa(dot_ex_0)} FCFA* | VNC : *{_fmt_fcfa(vnc_0)} FCFA*.{preuve_photo}"
+        immo_date_ack = _finaliser_fiche_immo_onboarding(
+            sender_phone, clean_phone, onboarding, sp, des_clean, mat_val, date_acq_det,
+            mat_photo_url=mat_photo_url, mat_photo_hash=mat_photo_hash, mat_photo_type=mat_photo_type, preuve_photo=preuve_photo,
         )
         return _router_apres_immo_vers_stock_ou_smartphone(sender_phone, clean_phone, onboarding, immo_date_ack)
 
@@ -15387,24 +15466,116 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
             "Photo archivée dans votre tableau de bord."
         )
 
+    # Pilier 5 Anti-fraude sur facture / reçu unitaire (Devis/Proforma, seuil 100k, doublon facture, flux <-> pièce)
+    ocr_txt_raw = f"{extracted_data.get('libelle') or ''} {extracted_data.get('texte_ocr') or ''} {extracted_data.get('type_document') or ''} {context_text or ''}".strip()
+    if extracted_data.get("is_transaction") or extracted_data.get("is_materiel_ou_equipement"):
+        chk_doc_p5 = valider_document_immobilisation(
+            texte_ocr=ocr_txt_raw,
+            montant_fcfa=montant_ocr,
+            has_preuve=bool(url_stockage),
+            origine="ACQUISITION",
+            vis_data=extracted_data,
+        )
+        if not chk_doc_p5.get("valide"):
+            return f"❌ {chk_doc_p5.get('motif_rejet')}"
+
     tx_id = None
+    immo_media_note = ""
     if sp and entreprise_id and extracted_data.get("is_transaction") and montant_ocr > 0:
-        try:
-            tx = sp.table("transactions").insert({
-                "entreprise_id": entreprise_id,
-                "libelle": extracted_data.get("libelle", "Reçu validé"),
-                "compte_syscohada": str(extracted_data.get("compte_syscohada", "601")),
-                "type_flux": extracted_data.get("type_flux", "SORTIE"),
-                "est_professionnel": True,
-                "montant_fcfa": montant_ocr,
-                "source_paiement": extracted_data.get("source_paiement", "ESPECES"),
-                "statut_validation": "VALIDE_PME"
-            }).execute()
-            if tx.data:
-                tx_id = tx.data[0]["id"]
-                invalidate_dashboard_cache(entreprise_id=entreprise_id)
-        except Exception as e:
-            print(f"Erreur insertion transaction : {e}")
+        cpt_media = str(extracted_data.get("compte_syscohada", "601"))
+        lib_media = extracted_data.get("libelle", "Reçu validé")
+        reclasse_note = ""
+        if cpt_media.startswith("2") or extracted_data.get("is_materiel_ou_equipement"):
+            seuil_m = evaluer_seuil_immobilisation(lib_media, montant_ocr, compte_hint=cpt_media)
+            cpt_media = seuil_m["compte_retenu"]
+            if seuil_m.get("reclasse_en_charge"):
+                reclasse_note = f"\nℹ️ {seuil_m['motif']}"
+
+        statut_tx_m = "VALIDE_PME"
+        al_immo_m = []
+        if cpt_media.startswith("2"):
+            dbl_f = rechercher_doublon_facture_immo(
+                clean_phone=sender_phone,
+                sha256_hash=sha256_hash,
+                ninea_fournisseur=extracted_data.get("ninea_fournisseur") or "",
+                numero_facture=extracted_data.get("numero_facture") or "",
+                montant_fcfa=montant_ocr,
+                all_entreprises=get_all_entreprises_resilient() or [],
+            )
+            if dbl_f.get("est_doublon"):
+                return f"🚫 *Facture refusée (alerte sécurité) :* {dbl_f.get('motif')}"
+
+            ob_m_cur = get_onboarding_state(sender_phone) or {}
+            sec_m_cur = ob_m_cur.get("secteur_info") if isinstance(ob_m_cur.get("secteur_info"), dict) else {}
+            coh_m = verifier_coherence_materiel_secteur(
+                lib_media,
+                secteur_activite_ninea=sec_m_cur.get("activite_detectee") or ob_m_cur.get("secteur_activite") or "",
+                secteur_smt=ob_m_cur.get("secteur_smt") or sec_m_cur.get("secteur_smt") or "",
+            )
+            if not coh_m.get("coherent"):
+                statut_tx_m = "A_VERIFIER_CABINET"
+                al_immo_m.extend(coh_m.get("alertes") or [])
+                immo_media_note = f"\n{coh_m.get('message')}"
+
+            # Réconciliation Flux Wave/OM/Caisse <-> Facture Immo (Test I5 : éviter le double comptage 601/605 + 24x)
+            try:
+                tx_recentes = sp.table("transactions").select("*").eq("entreprise_id", entreprise_id).order("created_at", desc=True).limit(20).execute().data or []
+                tx_match = reconcilier_flux_et_immobilisation(tx_recentes, montant_ocr, extracted_data.get("date"))
+                if tx_match and tx_match.get("id"):
+                    tx_id = tx_match["id"]
+                    try:
+                        sp.table("transactions").update({
+                            "compte_syscohada": cpt_media,
+                            "libelle": f"{lib_media} (Réconcilié flux {tx_match.get('source_paiement') or 'Wave'})",
+                            "statut_validation": statut_tx_m,
+                            "justificatif_url": url_stockage,
+                        }).eq("id", tx_id).execute()
+                    except Exception:
+                        sp.table("transactions").update({
+                            "compte_syscohada": cpt_media,
+                            "statut_validation": statut_tx_m,
+                        }).eq("id", tx_id).execute()
+                    reclasse_note = f"\n🔄 Flux {tx_match.get('source_paiement') or ''} existant réconcilié et reclassé en *{cpt_media}* (aucun doublon)."
+            except Exception as e_rec:
+                print(f"Info réconciliation flux immo : {e_rec}")
+
+        if not tx_id:
+            try:
+                tx = sp.table("transactions").insert({
+                    "entreprise_id": entreprise_id,
+                    "libelle": lib_media,
+                    "compte_syscohada": cpt_media,
+                    "type_flux": extracted_data.get("type_flux", "SORTIE"),
+                    "est_professionnel": True,
+                    "montant_fcfa": montant_ocr,
+                    "source_paiement": extracted_data.get("source_paiement", "ESPECES"),
+                    "statut_validation": statut_tx_m
+                }).execute()
+                if tx.data:
+                    tx_id = tx.data[0]["id"]
+            except Exception as e:
+                print(f"Erreur insertion transaction : {e}")
+
+        if cpt_media.startswith("2") and tx_id:
+            enregistrer_immobilisation_au_registre(
+                phone=sender_phone,
+                designation=lib_media,
+                valeur_fcfa=montant_ocr,
+                date_acquisition=(extracted_data.get("date") or datetime.now().strftime("%Y-%m-%d"))[:10],
+                compte=cpt_media,
+                origine="ACQUISITION",
+                tx_id=tx_id,
+                preuve_url=url_stockage,
+                statut_conformite=statut_tx_m if statut_tx_m == "A_VERIFIER_CABINET" else "VALIDE",
+                alertes=al_immo_m,
+                sha256_hash=sha256_hash,
+                ninea_fournisseur=extracted_data.get("ninea_fournisseur") or "",
+                numero_facture=extracted_data.get("numero_facture") or "",
+            )
+        invalidate_dashboard_cache(entreprise_id=entreprise_id)
+        extracted_data["compte_syscohada"] = cpt_media
+        if reclasse_note:
+            immo_media_note = f"{immo_media_note}{reclasse_note}"
 
     if sp and entreprise_id:
         try:
@@ -15431,7 +15602,7 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
             f"• Montant : {_fmt_fcfa(montant)} FCFA\n"
             f"• Compte SYSCOHADA : {extracted_data.get('compte_syscohada', '601')}\n"
             f"• Preuve probatoire : Certifiee conforme (SHA-256 : {short_hash}...)\n\n"
-            "Statut : L'operation est validee et imputee a votre journal comptable."
+            f"Statut : L'operation est validee et imputee a votre journal comptable.{immo_media_note}"
         )
     else:
         return (
@@ -15956,10 +16127,25 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
             if cpt == "654":
                 ajuster_stock_dynamique(entreprise_id, sender_phone, delta_fcfa=-mnt_tx)
             
+            lib_txt_i = tx_data.get("libelle", user_text[:100])
+            if cpt.startswith("2"):
+                seuil_t = evaluer_seuil_immobilisation(lib_txt_i, mnt_tx, compte_hint=cpt)
+                cpt = seuil_t["compte_retenu"]
+            elif cpt.startswith("624"):
+                # Mémoire intelligente Growth : rattacher la dépense d'entretien/réparation à l'équipement du registre si connu
+                reg_mem = (get_onboarding_state(sender_phone) or {}).get("immobilisations_registre") or []
+                u_low_r = (user_text or "").lower()
+                for it_m in reg_mem:
+                    des_m = str(it_m.get("designation") or "")
+                    toks_m = [w for w in re.split(r"\W+", des_m.lower()) if len(w) >= 4]
+                    if any(w in u_low_r for w in toks_m) and des_m.lower() not in lib_txt_i.lower():
+                        lib_txt_i = f"{lib_txt_i} [Parc : {des_m}]"
+                        break
+
             ref_ext = tx_data.get("reference_externe")
             tx_record = {
                 "entreprise_id": entreprise_id,
-                "libelle": tx_data.get("libelle", user_text[:100]),
+                "libelle": lib_txt_i,
                 "compte_syscohada": cpt,
                 "type_flux": flux_tx,
                 "est_professionnel": est_pro,
@@ -15982,6 +16168,13 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
 
             if cpt.startswith("2"):
                 try:
+                    ob_t_cur = get_onboarding_state(sender_phone) or {}
+                    sec_t_cur = ob_t_cur.get("secteur_info") if isinstance(ob_t_cur.get("secteur_info"), dict) else {}
+                    coh_t = verifier_coherence_materiel_secteur(
+                        tx_record.get("libelle") or "",
+                        secteur_activite_ninea=sec_t_cur.get("activite_detectee") or ob_t_cur.get("secteur_activite") or "",
+                        secteur_smt=ob_t_cur.get("secteur_smt") or sec_t_cur.get("secteur_smt") or "",
+                    )
                     enregistrer_immobilisation_au_registre(
                         phone=sender_phone,
                         designation=tx_record.get("libelle") or "Acquisition matériel",
@@ -15990,6 +16183,8 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                         compte=cpt,
                         origine="ACQUISITION",
                         tx_id=inserted_tx_id,
+                        statut_conformite="A_VERIFIER_CABINET" if not coh_t.get("coherent") else "VALIDE",
+                        alertes=coh_t.get("alertes") or [],
                     )
                 except Exception:
                     pass
