@@ -1893,6 +1893,11 @@
                             <i class="fa-solid fa-users"></i>
                             <span>PME Clientes</span>
                         </a>
+                        <a href="javascript:void(0)" onclick="switchAgencyTab('identite')" class="menu-item"
+                            id="sideLinkIdentite">
+                            <i class="fa-solid fa-id-card"></i>
+                            <span>Identité &amp; Dossier</span>
+                        </a>
                         <a href="javascript:void(0)" onclick="switchAgencyTab('tableau')" class="menu-item"
                             id="sideLinkDashboard">
                             <i class="fa-solid fa-book-journal-whills"></i>
@@ -3072,6 +3077,36 @@
                         </table>
                     </div>
                 </div>
+
+
+                <!-- ========================================================================= -->
+                <!-- ONGLET IDENTITÉ : GÉRANT, ENTREPRISE, CAPITAL, CA & PIÈCES (IMAGES / PDF) -->
+                <!-- ========================================================================= -->
+                <div id="sectionIdentite" class="agency-tab-pane" style="display: none;">
+                    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px;">
+                        <div>
+                            <div class="content-header-tag">Conformité &amp; Pièces d'État &bull; SYSCOHADA</div>
+                            <h1 class="content-title" style="margin-bottom: 4px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                                <span>Identité du Gérant &amp; de l'Entreprise</span>
+                                <span id="identiteVerdictBadge"></span>
+                            </h1>
+                            <p style="margin: 0; font-size: 12.5px; color: #64748b; font-weight: 500;">
+                                Dossier actif : <strong id="identiteActivePmeLabel" style="color: #0f172a;">Aucun dossier sélectionné</strong>
+                            </p>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                            <div id="identiteActionBtns" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;"></div>
+                            <button type="button" id="btnRefreshIdentite" onclick="actualiserCabinetDonnees(this, 'identite')" title="Actualiser l'identité et les pièces"
+                                style="width: 36px; height: 36px; border-radius: 10px; border: 1.5px solid #cbd5e1; background: #ffffff; color: #222222; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; transition: all 0.15s; flex-shrink: 0;"
+                                onmouseover="this.style.borderColor='#168078'; this.style.color='#168078'; this.style.background='#f0fdfa';"
+                                onmouseout="this.style.borderColor='#cbd5e1'; this.style.color='#222222'; this.style.background='#ffffff';">
+                                <i class="fa-solid fa-rotate-right"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="identiteDossierBody"></div>
+                </div> <!-- Fin #sectionIdentite -->
 
 
                 <!-- ========================================================================= -->
@@ -5285,7 +5320,7 @@
 
         // Navigation par onglets Espace Cabinet Comptable (Top Navbar & Sidebar)
         function switchAgencyTab(tabName) {
-            const allTabs = ['tableau', 'pieces', 'messagerie', 'pme', 'documents', 'reporting', 'comptes', 'scoring', 'inventaires', 'parametres', 'notifications'];
+            const allTabs = ['tableau', 'pieces', 'identite', 'messagerie', 'pme', 'documents', 'reporting', 'comptes', 'scoring', 'inventaires', 'parametres', 'notifications'];
 
             allTabs.forEach(t => {
                 const secId = 'section' + t.charAt(0).toUpperCase() + t.slice(1);
@@ -5305,13 +5340,14 @@
             const sideMap = {
                 'tableau': 'sideLinkDashboard',
                 'pieces': 'sideLinkPieces',
+                'identite': 'sideLinkIdentite',
                 'messagerie': 'sideLinkMessagerie',
                 'pme': 'sideLinkPme',
                 'reporting': 'sideLinkReporting',
                 'documents': 'sideLinkDocuments',
                 'parametres': 'sideLinkParametres'
             };
-            ['sideLinkDashboard', 'sideLinkPieces', 'sideLinkMessagerie', 'sideLinkPme', 'sideLinkReporting', 'sideLinkDocuments', 'sideLinkParametres'].forEach(id => {
+            ['sideLinkDashboard', 'sideLinkPieces', 'sideLinkIdentite', 'sideLinkMessagerie', 'sideLinkPme', 'sideLinkReporting', 'sideLinkDocuments', 'sideLinkParametres'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.classList.remove('active');
             });
@@ -5321,6 +5357,9 @@
             }
             if (tabName === 'pieces' && typeof renderPiecesExplorer === 'function') {
                 renderPiecesExplorer();
+            }
+            if (tabName === 'identite' && typeof renderIdentiteDossierCabinet === 'function') {
+                renderIdentiteDossierCabinet();
             }
             if ((tabName === 'reporting' || tabName === 'scoring') && typeof renderReportingRatios === 'function') {
                 const actPme = (typeof PME_DATABASE !== 'undefined' && currentPmeKey) ? (PME_DATABASE[currentPmeKey] || Object.values(PME_DATABASE)[0]) : null;
@@ -5334,7 +5373,7 @@
 
         window.addEventListener('DOMContentLoaded', () => {
             const hash = window.location.hash.replace('#', '');
-            if (hash && ['tableau', 'pieces', 'messagerie', 'pme', 'documents', 'reporting', 'comptes', 'scoring', 'inventaires', 'parametres', 'notifications'].includes(hash)) {
+            if (hash && ['tableau', 'pieces', 'identite', 'messagerie', 'pme', 'documents', 'reporting', 'comptes', 'scoring', 'inventaires', 'parametres', 'notifications'].includes(hash)) {
                 switchAgencyTab(hash);
             }
             // Initialisation dynamique du Cabinet Comptable connecté
@@ -6273,10 +6312,21 @@
                         formeJuridique: p.forme_juridique || 'PME',
                         capitalStatut: p.capital_statut || 'STANDARD',
                         attestationCapitalUrl: p.attestation_capital_url || '',
+                        nineaUrl: p.ninea_url || '',
+                        rccmUrl: p.rccm_url || '',
+                        waveBusinessUrl: p.wave_business_url || '',
+                        caAnnuelEstime: Number(p.ca_annuel_estime_fcfa) || 0,
+                        caMoisDernierWave: Number(p.ca_mois_dernier_wave_fcfa) || 0,
+                        eligibiliteScore: Number(p.eligibilite_score) || 0,
+                        eligibiliteStatut: p.eligibilite_statut || '',
+                        secteurSmt: p.secteur_smt || p.secteur || '',
+                        plafondSmt: Number(p.plafond_smt_fcfa) || 0,
                         gerantNomCni: p.gerant_nom_cni || '',
                         gerantCniNumero: p.gerant_cni_numero || '',
+                        gerantDateNaissance: p.gerant_date_naissance_cni || '',
                         gerantKycStatut: p.gerant_kyc_statut || 'NON_VERIFIE',
                         gerantCniUrl: p.gerant_cni_url || '',
+                        gerantCniVersoUrl: p.gerant_cni_verso_url || '',
                         gerantSelfieUrl: p.gerant_selfie_url || '',
                         fraudeStatut: p.fraude_statut || 'PROPRE',
                         fraudeAlertes: Array.isArray(p.fraude_alertes) ? p.fraude_alertes : [],
@@ -6332,8 +6382,9 @@
                     changerPmeActive(firstKey);
                 } else if (!silent) {
                     changerPmeActive(currentPmeKey);
-                } else if (typeof renderPiecesExplorer === 'function') {
-                    renderPiecesExplorer();
+                } else {
+                    if (typeof renderPiecesExplorer === 'function') renderPiecesExplorer();
+                    if (typeof renderIdentiteDossierCabinet === 'function') renderIdentiteDossierCabinet();
                 }
             } catch (err) {
                 console.error("Erreur chargement dossiers PME:", err);
@@ -6389,6 +6440,7 @@
             }
             const pagBar = document.getElementById('ecrituresPaginationBar');
             if (pagBar) pagBar.style.display = 'none';
+            if (typeof renderIdentiteDossierCabinet === 'function') renderIdentiteDossierCabinet();
 
             // 4. PME Table Body
             const pmeTbody = document.getElementById('pmeTableBody');
@@ -6569,6 +6621,9 @@
             remplirTableauEcritures(pme);
             if (typeof renderPiecesExplorer === 'function') {
                 renderPiecesExplorer();
+            }
+            if (typeof renderIdentiteDossierCabinet === 'function') {
+                renderIdentiteDossierCabinet();
             }
             if (typeof renderReportingRatios === 'function') {
                 renderReportingRatios(pme);
@@ -7310,12 +7365,243 @@
                 if (d && d.status === 'success') {
                     if (typeof chargerPmesCabinet === 'function') await chargerPmesCabinet(true);
                     renderPiecesExplorer();
+                    if (typeof renderIdentiteDossierCabinet === 'function') renderIdentiteDossierCabinet();
                 } else {
                     alert((d && d.message) || 'Erreur lors de la mise à jour.');
                 }
             } catch (e) {
                 alert('Erreur réseau lors de l’arbitrage cabinet.');
             }
+        }
+
+        function _identiteEsc(val) {
+            return String(val == null ? '' : val)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function _identiteFmtFcfa(n) {
+            const num = Math.round(Number(n) || 0);
+            return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' FCFA';
+        }
+
+        function _identiteDocCardHtml(titre, sousTitre, url, iconCls, isRequiredHighlight, missingMsg) {
+            const esc = _identiteEsc;
+            const cleanUrl = String(url || '').trim();
+            const isLiveUrl = cleanUrl.startsWith('http://') || cleanUrl.startsWith('https://') || cleanUrl.startsWith('/');
+            const isPdf = cleanUrl.toLowerCase().split('?')[0].endsWith('.pdf');
+
+            if (!isLiveUrl) {
+                const borderCol = isRequiredHighlight ? '#f59e0b' : '#cbd5e1';
+                const bgCol = isRequiredHighlight ? '#fffbeb' : '#f8fafc';
+                const txtCol = isRequiredHighlight ? '#b45309' : '#64748b';
+                return `
+                    <div style="background:${bgCol};border:1.5px dashed ${borderCol};border-radius:14px;padding:16px;display:flex;flex-direction:column;justify-content:space-between;min-height:250px;">
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                            <div style="display:flex;align-items:center;gap:8px;">
+                                <span style="width:30px;height:30px;border-radius:8px;background:#ffffff;border:1px solid ${borderCol};display:inline-flex;align-items:center;justify-content:center;color:${txtCol};"><i class="${esc(iconCls)}"></i></span>
+                                <div>
+                                    <div style="font-size:12.5px;font-weight:800;color:#0f172a;">${esc(titre)}</div>
+                                    <div style="font-size:11px;color:#64748b;">${esc(sousTitre)}</div>
+                                </div>
+                            </div>
+                            <span style="font-size:10px;font-weight:800;padding:3px 8px;border-radius:99px;background:#ffffff;color:${txtCol};border:1px solid ${borderCol};">${isRequiredHighlight ? 'Requis Société' : 'En attente'}</span>
+                        </div>
+                        <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:18px 8px;color:${txtCol};">
+                            <i class="${esc(iconCls)}" style="font-size:28px;opacity:0.45;margin-bottom:8px;"></i>
+                            <div style="font-size:11.5px;font-weight:600;line-height:1.45;">${esc(missingMsg || 'Document non encore transmis sur WhatsApp.')}</div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            const previewHtml = isPdf
+                ? `<div style="position:relative;height:185px;border-radius:10px;overflow:hidden;border:1px solid #e2e8f0;background:#f8fafc;">
+                        <iframe src="${esc(cleanUrl)}#toolbar=0&navpanes=0" title="${esc(titre)}" style="width:100%;height:100%;border:none;background:#ffffff;"></iframe>
+                   </div>`
+                : `<div onclick="zoomImage('${esc(cleanUrl)}')" style="position:relative;height:185px;border-radius:10px;overflow:hidden;border:1px solid #e2e8f0;background:#0f172a;cursor:zoom-in;">
+                        <img src="${esc(cleanUrl)}" alt="${esc(titre)}" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+                        <div style="display:none;width:100%;height:100%;align-items:center;justify-content:center;color:#94a3b8;font-size:12px;background:#f8fafc;">Aperçu indisponible — ouvrir le lien</div>
+                   </div>`;
+
+            return `
+                <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;box-shadow:0 2px 6px rgba(15,23,42,0.03);">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                            <span style="width:30px;height:30px;border-radius:8px;background:#f0fdfa;border:1px solid #ccfbf1;display:inline-flex;align-items:center;justify-content:center;color:#168078;flex-shrink:0;"><i class="${esc(iconCls)}"></i></span>
+                            <div style="min-width:0;">
+                                <div style="font-size:12.5px;font-weight:800;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(titre)}</div>
+                                <div style="font-size:11px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(sousTitre)}</div>
+                            </div>
+                        </div>
+                        <span style="font-size:10px;font-weight:800;padding:3px 8px;border-radius:99px;background:${isPdf ? '#fef2f2' : '#ecfdf5'};color:${isPdf ? '#b91c1c' : '#047857'};border:1px solid ${isPdf ? '#fecaca' : '#a7f3d0'};flex-shrink:0;">${isPdf ? 'PDF' : 'IMAGE'}</span>
+                    </div>
+                    ${previewHtml}
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:2px;">
+                        <span style="font-size:10.5px;color:#047857;font-weight:700;"><i class="fa-solid fa-circle-check"></i> Archivé</span>
+                        <a href="${esc(cleanUrl)}" target="_blank" rel="noopener noreferrer"
+                            style="display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:8px;background:#f8fafc;border:1px solid #cbd5e1;color:#0f172a;font-size:11px;font-weight:700;text-decoration:none;transition:all 0.15s;"
+                            onmouseover="this.style.borderColor='#168078';this.style.color='#168078';"
+                            onmouseout="this.style.borderColor='#cbd5e1';this.style.color='#0f172a';">
+                            <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:10px;"></i> Ouvrir ${isPdf ? 'le PDF' : "l'image"}
+                        </a>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderIdentiteDossierCabinet() {
+            const body = document.getElementById('identiteDossierBody');
+            const pmeLbl = document.getElementById('identiteActivePmeLabel');
+            const badgeEl = document.getElementById('identiteVerdictBadge');
+            const actionsEl = document.getElementById('identiteActionBtns');
+            if (!body) return;
+
+            const pme = (typeof PME_DATABASE !== 'undefined' && currentPmeKey)
+                ? (PME_DATABASE[currentPmeKey] || Object.values(PME_DATABASE)[0])
+                : null;
+
+            if (!pme) {
+                if (pmeLbl) pmeLbl.textContent = 'Aucun dossier sélectionné';
+                if (badgeEl) badgeEl.innerHTML = '';
+                if (actionsEl) actionsEl.innerHTML = '';
+                body.innerHTML = `
+                    <div style="background:#ffffff;border:1px dashed #cbd5e1;border-radius:14px;padding:48px 20px;text-align:center;">
+                        <i class="fa-solid fa-id-card" style="font-size:32px;color:#94a3b8;margin-bottom:10px;"></i>
+                        <div style="font-size:15px;font-weight:800;color:#0f172a;margin-bottom:4px;">Aucun dossier PME actif</div>
+                        <div style="font-size:12px;color:#64748b;">Sélectionnez ou ajoutez une PME cliente pour consulter son NINEA, RCCM, CNI, selfie, capital et chiffre d'affaires annuel.</div>
+                    </div>
+                `;
+                return;
+            }
+
+            const esc = _identiteEsc;
+            if (pmeLbl) pmeLbl.textContent = `${pme.nom || 'PME'} • ${pme.telephone || ''}`;
+
+            const aud = pme.auditRegularite;
+            const alertes = Array.isArray(pme.fraudeAlertes) ? pme.fraudeAlertes : [];
+            const hasAlert = (pme.fraudeStatut && pme.fraudeStatut !== 'PROPRE') || alertes.length > 0;
+            const kycSt = String(pme.gerantKycStatut || 'NON_VERIFIE').toUpperCase();
+            const kycOk = kycSt === 'VALIDE';
+            const capSt = String(pme.capitalStatut || 'STANDARD').toUpperCase();
+            const estSociete = String(pme.statutJuridique || '').toUpperCase() === 'SOCIETE';
+
+            if (badgeEl) {
+                if (aud) {
+                    const bg = aud.est_reglo ? '#ecfdf5' : (aud.verdict === 'ALERTE_FRAUDE' ? '#fef2f2' : '#fffbeb');
+                    const col = aud.est_reglo ? '#047857' : (aud.verdict === 'ALERTE_FRAUDE' ? '#b91c1c' : '#b45309');
+                    const bdr = aud.est_reglo ? '#a7f3d0' : (aud.verdict === 'ALERTE_FRAUDE' ? '#fecaca' : '#fde68a');
+                    badgeEl.innerHTML = `<span style="font-size:11.5px;font-weight:800;padding:4px 11px;border-radius:99px;background:${bg};color:${col};border:1px solid ${bdr};">${esc(aud.verdict)} (${aud.score_regularite}%)</span>`;
+                } else {
+                    badgeEl.innerHTML = '';
+                }
+            }
+
+            if (actionsEl) {
+                actionsEl.innerHTML = (pme.telephone && (hasAlert || !kycOk || capSt === 'A_VERIFIER_CABINET' || capSt === 'EN_ATTENTE_ATTESTATION'))
+                    ? `<button type="button" onclick="arbitrerIdentitePmeCabinet('${esc(pme.telephone)}', 'CERTIFIER')" style="padding:7px 13px;border-radius:9px;border:none;background:#168078;color:#fff;font-size:12px;font-weight:700;cursor:pointer;">Certifier le dossier</button>
+                       <button type="button" onclick="arbitrerIdentitePmeCabinet('${esc(pme.telephone)}', 'REJETER')" style="padding:7px 13px;border-radius:9px;border:1px solid #fecaca;background:#fff;color:#b91c1c;font-size:12px;font-weight:700;cursor:pointer;">Redemander pièce</button>`
+                    : '';
+            }
+
+            const caAnnuelVal = Number(pme.caAnnuelEstime || 0);
+            const caAnnuelStr = caAnnuelVal > 0 ? _identiteFmtFcfa(caAnnuelVal) : (pme.ca || '0 FCFA');
+            const caSubStr = pme.caMoisDernierWave > 0
+                ? `Wave Business mois dernier : ${_identiteFmtFcfa(pme.caMoisDernierWave)} × 12`
+                : (pme.plafondSmt > 0 ? `Plafond SMT : ${_identiteFmtFcfa(pme.plafondSmt)} / an` : 'Estimation annuelle SYSCOHADA');
+
+            const capColor = capSt === 'JUSTIFIE' ? '#047857' : (capSt === 'EN_ATTENTE_ATTESTATION' ? '#b45309' : '#b91c1c');
+            const capBg = capSt === 'JUSTIFIE' ? '#ecfdf5' : (capSt === 'EN_ATTENTE_ATTESTATION' ? '#fffbeb' : '#fef2f2');
+            const kycColor = kycOk ? '#047857' : '#b45309';
+            const kycBg = kycOk ? '#ecfdf5' : '#fffbeb';
+
+            const ctrlsHtml = (aud && Array.isArray(aud.controles) && aud.controles.length)
+                ? `<div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;padding:14px 16px;margin-bottom:18px;">
+                        <div style="font-size:11.5px;font-weight:800;color:#0f172a;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+                            <span><i class="fa-solid fa-shield-halved" style="color:#168078;margin-right:6px;"></i>Contrôle Croisé Multi-Pièces (NINEA ↔ RCCM ↔ CNI ↔ Selfie)</span>
+                            ${pme.eligibiliteScore ? `<span style="font-size:11px;font-weight:700;color:#0f766e;background:#f0fdfa;padding:2px 9px;border-radius:99px;border:1px solid #ccfbf1;">Éligibilité : ${esc(pme.eligibiliteScore)} %</span>` : ''}
+                        </div>
+                        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                            ${aud.controles.map(c => {
+                                const cCol = c.statut === 'OK' ? '#047857' : (c.statut === 'ALERTE' ? '#b91c1c' : '#64748b');
+                                const cBg = c.statut === 'OK' ? '#ecfdf5' : (c.statut === 'ALERTE' ? '#fef2f2' : '#f8fafc');
+                                return `<span title="${esc(c.detail || '')}" style="font-size:11px;padding:5px 10px;border-radius:8px;background:${cBg};border:1px solid #e2e8f0;color:${cCol};font-weight:600;">${esc(c.controle)} : <strong>${esc(c.statut)}</strong>${c.detail ? ' &bull; ' + esc(c.detail) : ''}</span>`;
+                            }).join('')}
+                        </div>
+                        ${alertes.length ? `<div style="margin-top:10px;padding:8px 12px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:11.5px;font-weight:700;">Alertes détectées : ${esc(alertes.join(' • '))}</div>` : ''}
+                   </div>`
+                : '';
+
+            const cardsHtml = [
+                _identiteDocCardHtml('NINEA (Avis ANSD)', `N° ${pme.ninea || 'Non renseigné'}`, pme.nineaUrl, 'fa-solid fa-file-contract', false, 'Avis NINEA non transmis.'),
+                _identiteDocCardHtml('Registre de Commerce (RCCM)', `N° ${pme.rccm || 'Non renseigné'}`, pme.rccmUrl, 'fa-solid fa-landmark', false, 'Extrait RCCM non transmis.'),
+                _identiteDocCardHtml('CNI / Passeport — Recto', pme.gerantNomCni ? `${pme.gerantNomCni} (${pme.gerantCniNumero || '—'})` : 'Pièce du dirigeant', pme.gerantCniUrl, 'fa-solid fa-id-card', false, 'Photo recto non encore envoyée.'),
+            ];
+            if (pme.gerantCniVersoUrl) {
+                cardsHtml.push(_identiteDocCardHtml('CNI — Verso', 'Face arrière & MRZ / QR', pme.gerantCniVersoUrl, 'fa-regular fa-id-card', false, ''));
+            }
+            cardsHtml.push(_identiteDocCardHtml('Selfie en direct (WhatsApp)', `Statut : ${kycSt}`, pme.gerantSelfieUrl, 'fa-solid fa-camera', false, 'Selfie en direct non encore envoyé.'));
+
+            if (estSociete || pme.attestationCapitalUrl) {
+                cardsHtml.push(_identiteDocCardHtml(
+                    'Attestation de Dépôt de Capital / DNSV',
+                    `Statut : ${capSt}`,
+                    pme.attestationCapitalUrl,
+                    'fa-solid fa-building-columns',
+                    estSociete && !pme.attestationCapitalUrl,
+                    'Société en attente d’attestation bancaire/notariée : capital maintenu à 0 FCFA au Bilan.'
+                ));
+            }
+            if (pme.waveBusinessUrl) {
+                cardsHtml.push(_identiteDocCardHtml('Capture Wave Business (Mois dernier)', `CA annuel estimé : ${caAnnuelStr}`, pme.waveBusinessUrl, 'fa-solid fa-chart-line', false, ''));
+            }
+
+            body.innerHTML = `
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:18px;">
+                    <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;padding:16px;">
+                        <div style="font-size:10.5px;font-weight:800;color:#64748b;text-transform:uppercase;letter-spacing:0.5px;">Statut &amp; Forme Juridique</div>
+                        <div style="font-size:16px;font-weight:800;color:#0f172a;margin-top:6px;">${esc(pme.formeJuridique || (estSociete ? 'Société' : 'Entreprise Individuelle'))}</div>
+                        <div style="font-size:11.5px;color:#475569;margin-top:6px;line-height:1.5;">
+                            NINEA : <strong>${esc(pme.ninea || '—')}</strong><br>
+                            RCCM : <strong>${esc(pme.rccm || '—')}</strong>
+                        </div>
+                    </div>
+                    <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;padding:16px;">
+                        <div style="font-size:10.5px;font-weight:800;color:#64748b;text-transform:uppercase;letter-spacing:0.5px;">Capital de Départ</div>
+                        <div style="font-size:18px;font-weight:800;color:#0f172a;margin-top:6px;">${esc(_identiteFmtFcfa(pme.capitalInitial))}</div>
+                        <div style="margin-top:8px;">
+                            <span style="font-size:10.5px;font-weight:800;padding:3px 9px;border-radius:99px;background:${capBg};color:${capColor};">${esc(capSt)}</span>
+                        </div>
+                    </div>
+                    <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;padding:16px;">
+                        <div style="font-size:10.5px;font-weight:800;color:#64748b;text-transform:uppercase;letter-spacing:0.5px;">Chiffre d'Affaires Annuel</div>
+                        <div style="font-size:18px;font-weight:800;color:#168078;margin-top:6px;">${esc(caAnnuelStr)}</div>
+                        <div style="font-size:11px;color:#64748b;margin-top:6px;">${esc(caSubStr)}</div>
+                    </div>
+                    <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;padding:16px;">
+                        <div style="font-size:10.5px;font-weight:800;color:#64748b;text-transform:uppercase;letter-spacing:0.5px;">Identité du Gérant</div>
+                        <div style="font-size:15px;font-weight:800;color:#0f172a;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(pme.gerantNomCni || 'Non renseigné')}</div>
+                        <div style="font-size:11px;color:#475569;margin-top:4px;">
+                            ${pme.gerantCniNumero ? 'Pièce : <strong>' + esc(pme.gerantCniNumero) + '</strong>' : ''}
+                            ${pme.gerantDateNaissance ? ' &bull; Né(e) : <strong>' + esc(pme.gerantDateNaissance) + '</strong>' : ''}
+                        </div>
+                        <div style="margin-top:6px;">
+                            <span style="font-size:10.5px;font-weight:800;padding:3px 9px;border-radius:99px;background:${kycBg};color:${kycColor};">KYC : ${esc(kycSt)}</span>
+                        </div>
+                    </div>
+                </div>
+                ${ctrlsHtml}
+                <div style="font-size:13px;font-weight:800;color:#0f172a;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+                    <i class="fa-solid fa-images" style="color:#168078;"></i>
+                    <span>Pièces Officielles Archivées (Images &amp; PDF)</span>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(265px,1fr));gap:16px;">
+                    ${cardsHtml.join('')}
+                </div>
+            `;
         }
 
         function renderPiecesExplorer() {

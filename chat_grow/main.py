@@ -4894,6 +4894,54 @@ async def api_comptable_pmes(request: Request):
             documents_officiels=docs_off_pme,
         )
 
+        docs_recus_m = ob_m.get("docs_etat_recus") if isinstance(ob_m.get("docs_etat_recus"), dict) else {}
+        fichiers_etat_m = list(docs_recus_m.get("fichiers") or [])
+        ninea_url_pme = ""
+        rccm_url_pme = ""
+        wb_url_pme = ""
+        att_url_pme = ent.get("attestation_capital_url") or ob_m.get("attestation_capital_url") or docs_recus_m.get("attestation_url") or ""
+        cni_recto_url_pme = ent.get("gerant_cni_url") or ob_m.get("gerant_cni_url") or ""
+        cni_verso_url_pme = ob_m.get("gerant_cni_verso_url") or ""
+        selfie_url_pme = ent.get("gerant_selfie_url") or ob_m.get("gerant_selfie_url") or ""
+
+        for _f_it in fichiers_etat_m:
+            _tp_f = str(_f_it.get("type_piece") or "").upper()
+            _u_f = str(_f_it.get("url") or "")
+            if not _u_f:
+                continue
+            if _tp_f == "NINEA" and not ninea_url_pme:
+                ninea_url_pme = _u_f
+            elif _tp_f == "RCCM" and not rccm_url_pme:
+                rccm_url_pme = _u_f
+            elif _tp_f == "ATTESTATION_CAPITAL" and not att_url_pme:
+                att_url_pme = _u_f
+
+        for _d_it in (docs_off_pme or []):
+            _tp_d = str(_d_it.get("type_piece") or "").upper()
+            _u_d = str(_d_it.get("url_fichier") or "")
+            if not _u_d:
+                continue
+            if _tp_d == "NINEA" and not ninea_url_pme:
+                ninea_url_pme = _u_d
+            elif _tp_d == "RCCM" and not rccm_url_pme:
+                rccm_url_pme = _u_d
+            elif _tp_d == "ATTESTATION_CAPITAL" and not att_url_pme:
+                att_url_pme = _u_d
+            elif _tp_d == "CAPTURE_CA_WAVE_BUSINESS" and not wb_url_pme:
+                wb_url_pme = _u_d
+            elif _tp_d == "CNI_GERANT" and not cni_recto_url_pme:
+                cni_recto_url_pme = _u_d
+            elif _tp_d == "CNI_GERANT_VERSO" and not cni_verso_url_pme:
+                cni_verso_url_pme = _u_d
+            elif _tp_d == "SELFIE_GERANT" and not selfie_url_pme:
+                selfie_url_pme = _u_d
+
+        # Si l'avis ANSD NINEA porte aussi le RCCM (sans second fichier distinct), le partager proprement en aperçu RCCM
+        if not rccm_url_pme and ninea_url_pme and rccm_pme and rccm_pme != "Non renseigné":
+            rccm_url_pme = ninea_url_pme
+
+        sec_info_pme = ob_m.get("secteur_info") if isinstance(ob_m.get("secteur_info"), dict) else {}
+
         pmes.append({
             "id": pme_id,
             "nom": ent.get("nom_entreprise") or "PME Partenaire",
@@ -4904,12 +4952,23 @@ async def api_comptable_pmes(request: Request):
             "statut_juridique": statut_j_pme,
             "forme_juridique": forme_j_pme,
             "capital_statut": cap_statut_pme,
-            "attestation_capital_url": ent.get("attestation_capital_url") or ob_m.get("attestation_capital_url") or "",
-            "gerant_nom_cni": ent.get("gerant_nom_cni") or ob_m.get("gerant_nom_cni") or "",
+            "attestation_capital_url": att_url_pme,
+            "ninea_url": ninea_url_pme,
+            "rccm_url": rccm_url_pme,
+            "wave_business_url": wb_url_pme,
+            "ca_annuel_estime_fcfa": int(ob_m.get("ca_annuel_estime_fcfa") or 0),
+            "ca_mois_dernier_wave_fcfa": int(ob_m.get("ca_mois_dernier_wave_fcfa") or 0),
+            "eligibilite_score": int(ob_m.get("eligibilite_score") or 0),
+            "eligibilite_statut": ob_m.get("eligibilite_statut") or "",
+            "secteur_smt": sec_info_pme.get("secteur_label") or ent.get("secteur_activite") or "",
+            "plafond_smt_fcfa": int(sec_info_pme.get("plafond_annuel_fcfa") or 0),
+            "gerant_nom_cni": ent.get("gerant_nom_cni") or ob_m.get("gerant_nom_cni") or docs_recus_m.get("titulaire_ou_dirigeant") or "",
             "gerant_cni_numero": ent.get("gerant_cni_numero") or ob_m.get("gerant_cni_numero") or "",
+            "gerant_date_naissance_cni": ob_m.get("gerant_date_naissance_cni") or ob_m.get("date_naissance_dirigeant") or docs_recus_m.get("date_naissance_dirigeant") or "",
             "gerant_kyc_statut": kyc_statut_pme,
-            "gerant_cni_url": ent.get("gerant_cni_url") or ob_m.get("gerant_cni_url") or "",
-            "gerant_selfie_url": ent.get("gerant_selfie_url") or ob_m.get("gerant_selfie_url") or "",
+            "gerant_cni_url": cni_recto_url_pme,
+            "gerant_cni_verso_url": cni_verso_url_pme,
+            "gerant_selfie_url": selfie_url_pme,
             "fraude_statut": fraude_st_pme,
             "fraude_alertes": fraude_al_pme,
             "documents_officiels": docs_off_pme,

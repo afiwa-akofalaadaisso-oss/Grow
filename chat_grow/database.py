@@ -1111,7 +1111,17 @@ def enregistrer_preuve_document_officiel_resilient(
                 sp.table("preuves_numeriques").insert({k: v for k, v in row_sp.items() if v is not None or k == "transaction_id"}).execute()
                 return True
             except Exception:
-                return False
+                try:
+                    tp_b = "DOCUMENT_PDF" if str(url_fichier).lower().endswith(".pdf") else "PHOTO_IDENTITE"
+                    sp.table("preuves_numeriques").insert({
+                        "transaction_id": None,
+                        "type_preuve": f"{tp_b}||{str(type_piece or 'DOCUMENT').upper()}",
+                        "url_fichier": url_fichier,
+                        "hash_sha256": sha256_hash or "",
+                    }).execute()
+                    return True
+                except Exception:
+                    return False
         run_with_timeout(push_pdoc, timeout_seconds=2.0, fallback=False)
 
     return {
@@ -1148,6 +1158,30 @@ def lister_preuves_documents_officiels_resilient(entreprise_id: str = None, phon
                 r["metadata_ocr"] = json.loads(r["metadata_ocr"])
             except Exception:
                 r["metadata_ocr"] = {}
+    if not rows and clean_p:
+        sp = get_supabase_client()
+        if sp:
+            def _fetch_sp_proofs():
+                try:
+                    res = sp.table("preuves_numeriques").select("*").ilike("url_fichier", f"%/{clean_p}/%").limit(50).execute()
+                    return res.data or []
+                except Exception:
+                    return []
+            sp_rows = run_with_timeout(_fetch_sp_proofs, timeout_seconds=2.0, fallback=[]) or []
+            for sr in sp_rows:
+                tp_raw = str(sr.get("type_piece") or sr.get("type_preuve") or "")
+                tp_piece = tp_raw.split("||")[-1] if "||" in tp_raw else tp_raw
+                rows.append({
+                    "id": sr.get("id") or "",
+                    "entreprise_id": sr.get("entreprise_id") or str(entreprise_id or ""),
+                    "telephone_whatsapp": clean_p,
+                    "type_piece": tp_piece.upper() or "DOCUMENT",
+                    "url_fichier": sr.get("url_fichier") or "",
+                    "hash_sha256": sr.get("hash_sha256") or "",
+                    "statut_verification": sr.get("statut_verification") or "VALIDE",
+                    "metadata_ocr": sr.get("metadata_ocr") or {},
+                    "created_at": sr.get("created_at") or "",
+                })
     return rows
 
 
