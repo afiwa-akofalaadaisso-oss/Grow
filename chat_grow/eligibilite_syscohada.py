@@ -400,7 +400,7 @@ def evaluer_eligibilite_syscohada(
             "utilise_wave_business": False,
             "ca_annuel_estime_fcfa": 0,
             "message": (
-                "🚫 Dossier bloqué par sécurité anti-fraude (0 %)\n\n"
+                "🚫 Dossier bloqué — vérification de conformité requise (0 %)\n\n"
                 f"Pourquoi exactement : {motif_fraude or 'Incohérence ou réutilisation de pièces détectée.'}\n\n"
                 f"📞 Pour toute vérification ou assistance, contactez notre service client au {SERVICE_CLIENT_TEL}."
             ),

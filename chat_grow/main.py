@@ -11435,7 +11435,7 @@ def _demander_kyc_cni_whatsapp(clean_phone: str, intro_msg: str):
     """Envoie la demande de photo CNI (recto et verso) ou Passeport du gérant dans WhatsApp."""
     msg = (
         f"{intro_msg}\n\n"
-        "🛡️ Vérification d'identité du dirigeant (Anti-usurpation) :\n"
+        "🛡️ Vérification d'identité du dirigeant :\n"
         "Pour certifier officiellement votre dossier auprès du cabinet comptable et des banques, "
         "envoyez-moi maintenant une photo nette de votre Carte Nationale d'Identité (RECTO et VERSO) ou de votre Passeport (page photo)."
     )
@@ -11986,7 +11986,7 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                 update_onboarding_state(sender_phone, "fraude_statut", "ALERTE_DOUBLON")
                 update_onboarding_state(sender_phone, "fraude_alertes", docs_acc["alertes_fraude"])
                 return (
-                    "🚫 *Document bloqué par sécurité anti-fraude :* ce fichier exact est déjà enregistré sur un autre compte client.\n"
+                    "🚫 Document non accepté : ce fichier exact est déjà enregistré sur un autre compte client.\n"
                     f"Merci d'envoyer une photo originale de vos propres documents (ou contactez notre service client au *{SERVICE_CLIENT_TEL}*)."
                 )
 
@@ -12501,7 +12501,7 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                 asyncio.create_task(send_whatsapp_interactive_buttons(
                     clean_phone,
                     f"✅ Passeport bien enregistré{' pour ' + nom_cni_cur if nom_cni_cur else ''} !\n\n"
-                    "📸 Dernière étape anti-usurpation (10 secondes) :\n"
+                    "📸 Dernière étape de confirmation d'identité (10 secondes) :\n"
                     "Ouvrez l'appareil photo directement dans WhatsApp et prenez un selfie en direct (visage bien éclairé de face, sans photo d'écran) pour confirmer que c'est bien vous.",
                     [{"id": "kyc_skip", "title": "Plus tard"}],
                 ))
@@ -12620,7 +12620,7 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
             asyncio.create_task(send_whatsapp_interactive_buttons(
                 clean_phone,
                 f"✅ CNI (recto + verso) bien enregistrée{' pour ' + nom_cni if nom_cni else ''} !\n\n"
-                "📸 Dernière étape anti-usurpation (10 secondes) :\n"
+                "📸 Dernière étape de confirmation d'identité (10 secondes) :\n"
                 "Ouvrez l'appareil photo directement dans WhatsApp et prenez un selfie en direct (visage bien éclairé de face, sans photo d'écran) pour confirmer que c'est bien vous.",
                 [{"id": "kyc_skip", "title": "Plus tard"}],
             ))
