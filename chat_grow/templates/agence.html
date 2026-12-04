@@ -9506,6 +9506,15 @@
                                 <th style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: right;">VNC Nette</th>
                             </tr>
                             ${rowsA}
+                            <tr style="background: #f1f5f9; font-weight: 900; font-size: 11px;">
+                                <td colspan="2" style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: left;">TOTAUX PARC IMMOBILISÉ</td>
+                                <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: right; font-family: ui-monospace, monospace;">${fmt(d.immoTableau.reduce((s, r) => s + (Number(r.valeur_brute) || 0), 0))}</td>
+                                <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: center;">—</td>
+                                <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: right; font-family: ui-monospace, monospace;">${fmt(d.immoTableau.reduce((s, r) => s + (Number(r.amort_anterieur) || 0), 0))}</td>
+                                <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: right; font-family: ui-monospace, monospace;">${fmt(d.immoTableau.reduce((s, r) => s + (Number(r.dotation_exercice) || 0), 0))}</td>
+                                <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: right; font-family: ui-monospace, monospace;">${fmt(d.immoTableau.reduce((s, r) => s + (Number(r.amort_cumule) || 0), 0))}</td>
+                                <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: right; font-family: ui-monospace, monospace;">${fmt(d.immoTableau.reduce((s, r) => s + (Number(r.vnc) || 0), 0))}</td>
+                            </tr>
                         </table>
                     </div>
                 `;

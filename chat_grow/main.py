@@ -1391,7 +1391,7 @@ def calculer_tableau_amortissement(
 
     for it in items:
         brut = max(0, int(round(float(it.get("valeur_achat_fcfa") or 0))))
-        if brut <= 0:
+        if brut <= 0 or str(it.get("statut_conformite") or "").upper() == "CEDE":
             continue
         fiche_c = determiner_fiche_compte_immo(it.get("designation") or "", compte_hint=it.get("compte") or "")
         cpt_i = str(it.get("compte") or fiche_c["compte"])
@@ -14856,6 +14856,11 @@ Extrais les informations sous forme de JSON strict :
   "compte_syscohada": "code SYSCOHADA (ex: 701, 601, 605, 521, 241)",
   "reference_externe": "ID ou référence de transaction",
 
+  "est_devis_ou_proforma": false,
+  "ninea_fournisseur": null,
+  "numero_facture": null,
+  "texte_ocr": "",
+
   "is_materiel_ou_equipement": false,
   "description_materiel": null,
   "valeur_estimee_materiel_fcfa": 0,
@@ -15395,24 +15400,63 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
                 "Statut : L'opération est désormais officiellement validée et archivée dans votre comptabilité."
             )
 
+    # Pilier 5 : Rejet immédiat Devis / Proforma avant tout traitement matériel ou facture
+    ocr_txt_raw = f"{extracted_data.get('libelle') or ''} {extracted_data.get('texte_ocr') or ''} {extracted_data.get('description_materiel') or ''} {extracted_data.get('type_document') or ''} {context_text or ''}".strip()
+    if extracted_data.get("is_transaction") or extracted_data.get("is_materiel_ou_equipement"):
+        chk_doc_p5 = valider_document_immobilisation(
+            texte_ocr=ocr_txt_raw,
+            montant_fcfa=montant_ocr or int(extracted_data.get("valeur_estimee_materiel_fcfa") or 0),
+            has_preuve=bool(url_stockage),
+            origine="ACQUISITION",
+            vis_data=extracted_data,
+        )
+        if not chk_doc_p5.get("valide"):
+            return f"❌ {chk_doc_p5.get('motif_rejet')}"
+
     # Si l'image est une photo de matériel professionnel / équipement (ex: ordinateurs, machines à coudre)
     if extracted_data.get("is_materiel_ou_equipement") and sp and entreprise_id:
         mat_desc = extracted_data.get("description_materiel") or "Équipement professionnel"
-        mat_val = int(extracted_data.get("valeur_estimee_materiel_fcfa") or 0)
-        
+        mat_val = int(extracted_data.get("valeur_estimee_materiel_fcfa") or montant_ocr or 0)
+
+        if 0 < mat_val < SEUIL_IMMOBILISATION_FCFA:
+            seuil_m_p = evaluer_seuil_immobilisation(mat_desc, mat_val)
+            return (
+                f"ℹ️ *{mat_desc}* ({_fmt_fcfa(mat_val)} FCFA < {_fmt_fcfa(SEUIL_IMMOBILISATION_FCFA)} FCFA)\n\n"
+                f"{seuil_m_p['motif']}\n"
+                f"Preuve archivée (SHA-256 : {sha256_hash[:10]}...)."
+            )
+
+        fiche_mp = determiner_fiche_compte_immo(mat_desc)
+        cpt_mp = fiche_mp["compte"]
+        ob_mp = get_onboarding_state(sender_phone) or {}
+        sec_mp = ob_mp.get("secteur_info") if isinstance(ob_mp.get("secteur_info"), dict) else {}
+        coh_mp = verifier_coherence_materiel_secteur(
+            mat_desc,
+            secteur_activite_ninea=sec_mp.get("activite_detectee") or ob_mp.get("secteur_activite") or "",
+            secteur_smt=ob_mp.get("secteur_smt") or sec_mp.get("secteur_smt") or "",
+        )
+        statut_mp = "A_VERIFIER_CABINET" if not coh_mp.get("coherent") else "VALIDE"
+
         if mat_val > 0:
             enregistrer_immobilisation_au_registre(
                 phone=sender_phone,
                 designation=mat_desc,
                 valeur_fcfa=mat_val,
                 date_acquisition=datetime.now().strftime("%Y-%m-%d"),
-                compte="241",
+                compte=cpt_mp,
                 origine="ONBOARDING",
                 preuve_url=url_stockage,
+                statut_conformite=statut_mp,
+                alertes=coh_mp.get("alertes") or [],
+                sha256_hash=sha256_hash,
+                ninea_fournisseur=extracted_data.get("ninea_fournisseur") or "",
+                numero_facture=extracted_data.get("numero_facture") or "",
             )
             synchroniser_bilan_structurel_depart(sender_phone, "MATERIEL", mat_val, mat_desc)
             update_onboarding_state(sender_phone, "bilan_materiel", f"{mat_desc} ({_fmt_fcfa(mat_val)} FCFA)")
-            val_txt = f"\n• Valeur estimée inscrite à l'actif : *{_fmt_fcfa(mat_val)} FCFA* (Compte 241/244) & ajoutée au tableau d'amortissement."
+            val_txt = f"\n• Valeur estimée inscrite à l'actif : *{_fmt_fcfa(mat_val)} FCFA* (Compte {cpt_mp}) & ajoutée au tableau d'amortissement."
+            if not coh_mp.get("coherent"):
+                val_txt += f"\n{coh_mp.get('message')}"
         else:
             val_txt = "\n\n💡 Pour l'inscrire avec exactitude à l'actif de votre bilan, dites-moi simplement sa valeur estimée en FCFA (ex: « 400.000 FCFA »)."
 
@@ -15421,7 +15465,7 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
             entreprise_id=entreprise_id,
             sender_phone=sender_phone,
             categorie="IMMOBILISATION",
-            compte_syscohada="241",
+            compte_syscohada=cpt_mp,
             libelle=f"Justificatif équipement / matériel : {mat_desc}",
             montant_fcfa=mat_val,
             url_fichier=url_stockage,
@@ -15465,19 +15509,6 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
             f"• Preuve probatoire : Scellé SHA-256 ({sha256_hash[:10]}...)\n\n"
             "Photo archivée dans votre tableau de bord."
         )
-
-    # Pilier 5 Anti-fraude sur facture / reçu unitaire (Devis/Proforma, seuil 100k, doublon facture, flux <-> pièce)
-    ocr_txt_raw = f"{extracted_data.get('libelle') or ''} {extracted_data.get('texte_ocr') or ''} {extracted_data.get('type_document') or ''} {context_text or ''}".strip()
-    if extracted_data.get("is_transaction") or extracted_data.get("is_materiel_ou_equipement"):
-        chk_doc_p5 = valider_document_immobilisation(
-            texte_ocr=ocr_txt_raw,
-            montant_fcfa=montant_ocr,
-            has_preuve=bool(url_stockage),
-            origine="ACQUISITION",
-            vis_data=extracted_data,
-        )
-        if not chk_doc_p5.get("valide"):
-            return f"❌ {chk_doc_p5.get('motif_rejet')}"
 
     tx_id = None
     immo_media_note = ""
@@ -15677,6 +15708,58 @@ async def process_text_with_ai(sender_phone: str, user_text: str) -> str:
     # ==========================================================================
     # MOTEUR EXPERT MÉTIER & MINI-CHATGPT SPÉCIALISÉ (0 CRÉDIT API / 100% LOCAL)
     # ==========================================================================
+
+    # 0.bis Cession ou mise au rebut d'un équipement du registre (Comptes 24x / 284x / 812 / 822)
+    est_cmd_cession = any(k in txt_clean for k in ("mis au rebut", "mise au rebut", "hors service", "vendu mon", "vendu ma", "vendu le materiel", "vendu l'equipement", "cede mon", "cédé mon", "casse definitive"))
+    if est_cmd_cession:
+        ob_ces = get_onboarding_state(sender_phone) or {}
+        reg_ces = list(ob_ces.get("immobilisations_registre") or [])
+        cible_idx = None
+        for idx_c, it_c in enumerate(reg_ces):
+            if str(it_c.get("statut_conformite") or "").upper() == "CEDE":
+                continue
+            toks_c = [w for w in re.split(r"\W+", str(it_c.get("designation") or "").lower()) if len(w) >= 4]
+            if any(w in txt_clean for w in toks_c):
+                cible_idx = idx_c
+                break
+        if cible_idx is not None:
+            it_target = reg_ces[cible_idx]
+            prix_c = 0 if any(k in txt_clean for k in ("rebut", "hors service", "casse")) else parse_montant_fcfa(user_text or "")
+            ces_res = calculer_cession_immobilisation(it_target, prix_cession_fcfa=prix_c)
+            it_target["statut_conformite"] = "CEDE"
+            it_target["prix_cession_fcfa"] = ces_res["prix_cession"]
+            it_target["vnc_cession_fcfa"] = ces_res["vnc_cession"]
+            reg_ces[cible_idx] = it_target
+            update_onboarding_state(sender_phone, "immobilisations_registre", reg_ces)
+            actifs_restants = [r for r in reg_ces if str(r.get("statut_conformite") or "").upper() != "CEDE"]
+            tbl_apres = calculer_tableau_amortissement(actifs_restants)
+            update_onboarding_state(sender_phone, "amortissement_annuel_fcfa", tbl_apres.get("total_dotation_exercice", 0))
+            if sp and entreprise_id and ces_res["prix_cession"] > 0:
+                try:
+                    save_transaction_resilient({
+                        "entreprise_id": entreprise_id,
+                        "libelle": f"Cession immobilisation : {it_target.get('designation')}",
+                        "compte_syscohada": "822",
+                        "type_flux": "ENTREE",
+                        "est_professionnel": True,
+                        "montant_fcfa": ces_res["prix_cession"],
+                        "source_paiement": "WAVE" if "wave" in txt_clean else ("ORANGE_MONEY" if "orange" in txt_clean else "ESPECES"),
+                        "statut_validation": "VALIDE_PME",
+                    })
+                except Exception:
+                    pass
+            res_txt = (
+                f"Plus-value (Compte 822) : *+{_fmt_fcfa(ces_res['plus_value_822'])} FCFA*"
+                if ces_res["plus_value_822"] > 0
+                else f"Moins-value (Compte 812) : *-{_fmt_fcfa(ces_res['moins_value_812'])} FCFA*"
+            )
+            return (
+                f"📋 *Sortie d'immobilisation enregistrée ({it_target.get('designation')}) :*\n"
+                f"• Brut sorti ({it_target.get('compte')}) : *{_fmt_fcfa(ces_res['valeur_brute'])} FCFA*\n"
+                f"• Amortissements cumulés ({it_target.get('compte_amort') or '284'}) : *{_fmt_fcfa(ces_res['amortissements_cumules'])} FCFA*\n"
+                f"• VNC à la sortie : *{_fmt_fcfa(ces_res['vnc_cession'])} FCFA* | Prix de cession : *{_fmt_fcfa(ces_res['prix_cession'])} FCFA*\n"
+                f"• Résultat de cession : {res_txt}"
+            )
 
     # 1. Modification de l'heure du rituel quotidien (ex: 'change l'heure du rappel à 21h30')
     m_heure = re.search(r'(?:change|modifier|mets|rappel|rituel)\D*?(\d{1,2})[h:](\d{2})?', txt_clean)
