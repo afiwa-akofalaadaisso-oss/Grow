@@ -116,6 +116,7 @@ from kyc_antifraude import (
     analyser_kyc_identite_gemini,
     evaluer_verrou_capital_societe,
     auditer_regularite_dossier_avec_kyc,
+    decouper_et_classer_pdf_etat,
 )
 from eligibilite_syscohada import (
     SERVICE_CLIENT_TEL,
@@ -4560,9 +4561,9 @@ def _extraire_urls_pieces_identite_entreprise(ent: dict, ob_m: dict, docs_off: l
     """Consolide proprement les URLs NINEA, RCCM, Attestation Capital, Wave Business, CNI Recto/Verso et Selfie."""
     docs_recus_m = ob_m.get("docs_etat_recus") if isinstance(ob_m.get("docs_etat_recus"), dict) else {}
     fichiers_etat_m = list(docs_recus_m.get("fichiers") or [])
-    ninea_url = ""
-    rccm_url = ""
-    wb_url = ""
+    ninea_url = ob_m.get("ninea_url") or docs_recus_m.get("ninea_url") or ""
+    rccm_url = ob_m.get("rccm_url") or docs_recus_m.get("rccm_url") or ""
+    wb_url = ob_m.get("wave_business_url") or ""
     att_url = ent.get("attestation_capital_url") or ob_m.get("attestation_capital_url") or docs_recus_m.get("attestation_url") or ""
     cni_recto_url = ent.get("gerant_cni_url") or ob_m.get("gerant_cni_url") or ""
     cni_verso_url = ob_m.get("gerant_cni_verso_url") or ""
@@ -4573,11 +4574,11 @@ def _extraire_urls_pieces_identite_entreprise(ent: dict, ob_m: dict, docs_off: l
         _u_f = str(_f_it.get("url") or "")
         if not _u_f:
             continue
-        if _tp_f == "NINEA" and not ninea_url:
+        if _tp_f == "NINEA" and (not ninea_url or "/ninea_" in _u_f.lower()):
             ninea_url = _u_f
-        elif _tp_f == "RCCM" and not rccm_url:
+        elif _tp_f == "RCCM" and (not rccm_url or "/rccm_" in _u_f.lower()):
             rccm_url = _u_f
-        elif _tp_f == "ATTESTATION_CAPITAL" and not att_url:
+        elif _tp_f == "ATTESTATION_CAPITAL" and (not att_url or "/attestation_capital_" in _u_f.lower()):
             att_url = _u_f
 
     for _d_it in (docs_off or []):
@@ -4602,7 +4603,8 @@ def _extraire_urls_pieces_identite_entreprise(ent: dict, ob_m: dict, docs_off: l
 
     rccm_val = ent.get("registre_commerce") or ent.get("rccm") or ob_m.get("registre_commerce") or ""
     if not rccm_url and ninea_url and rccm_val and rccm_val not in ("Non renseigné", "Non identifié"):
-        rccm_url = ninea_url
+        if "/ninea_" not in ninea_url.lower():
+            rccm_url = ninea_url
 
     return {
         "ninea_url": ninea_url,
@@ -6029,6 +6031,9 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
     for _k_d, _v_d in don_j.items():
         if _v_d not in (None, "", []) and not ob_j.get(_k_d):
             ob_j[_k_d] = _v_d
+    for _k_u in ("ninea_url", "rccm_url", "attestation_capital_url"):
+        if don_j.get(_k_u):
+            ob_j[_k_u] = don_j[_k_u]
     docs_off_j = lister_preuves_documents_officiels_resilient(entreprise_id=str(ent_id or ""), phone=tel_pme)
     urls_j = _extraire_urls_pieces_identite_entreprise(matched_ent, ob_j, docs_off_j)
     docs_rec_j = ob_j.get("docs_etat_recus") if isinstance(ob_j.get("docs_etat_recus"), dict) else {}
@@ -12221,24 +12226,77 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
             if alertes_tour:
                 docs_acc["alertes_fraude"] = _fusionner_alertes_fraude(docs_acc.get("alertes_fraude"), alertes_tour)
 
-            type_piece_doc = "ATTESTATION_CAPITAL" if infos_5.get("is_attestation_capital") else ("RCCM" if (infos_5.get("rccm") and not infos_5.get("ninea")) else "NINEA")
-            if url_doc_pub:
-                docs_acc.setdefault("fichiers", []).append({
-                    "url": url_doc_pub,
-                    "hash": sha_doc,
-                    "is_pdf": is_pdf_doc,
-                    "type_piece": type_piece_doc,
-                    "statut_verification": val_piece.get("statut_piece") or "VALIDE",
-                })
+            # Si PDF multi-pages (ex: dossier groupé NINEA + RCCM + pièces annexes), découper automatiquement par pièce officielle
+            split_res = {"est_multi_page": False, "pieces": {}}
+            if is_pdf_doc:
+                try:
+                    split_res = decouper_et_classer_pdf_etat(m_bytes_d, gemini_api_key=os.getenv("GEMINI_API_KEY") or "")
+                except Exception as e_sp_pdf:
+                    print(f"Info découpage PDF multi-pages: {e_sp_pdf}")
 
-            if infos_5.get("is_attestation_capital"):
-                docs_acc["has_attestation"] = True
-                docs_acc["attestation_url"] = url_doc_pub
-                docs_acc["attestation_hash"] = sha_doc
-                docs_acc["attestation_is_pdf"] = is_pdf_doc
-                docs_acc["attestation_statut_piece"] = "A_VERIFIER_CABINET" if (val_piece.get("statut_piece") == "A_VERIFIER_CABINET" or cross.get("a_verifier_cabinet") or dbl_ids.get("est_doublon")) else "VALIDE"
-            elif infos_5.get("is_ninea_document") or infos_5.get("ninea") or infos_5.get("rccm"):
-                docs_acc["has_ninea_ou_rccm"] = True
+            split_pieces = split_res.get("pieces") or {}
+            if split_res.get("est_multi_page") and split_pieces:
+                if url_doc_pub:
+                    docs_acc["pdf_bundle_original_url"] = url_doc_pub
+                prefix_map = {
+                    "NINEA": "ninea",
+                    "RCCM": "rccm",
+                    "ATTESTATION_CAPITAL": "attestation_capital",
+                }
+                for tp_split, pdf_sub_bytes in split_pieces.items():
+                    if not pdf_sub_bytes:
+                        continue
+                    sub_prefix = prefix_map.get(tp_split, tp_split.lower())
+                    sub_path = f"{clean_phone}/{sub_prefix}_{m_id_d}.pdf"
+                    sub_url = f"preuves/{sub_path}"
+                    if sp:
+                        try:
+                            sp.storage.from_("preuves").upload(file=pdf_sub_bytes, path=sub_path, file_options={"content-type": "application/pdf", "upsert": "true"})
+                            sub_url = sp.storage.from_("preuves").get_public_url(sub_path)
+                        except Exception:
+                            pass
+                    docs_acc.setdefault("fichiers", []).append({
+                        "url": sub_url,
+                        "hash": hashlib.sha256(pdf_sub_bytes).hexdigest(),
+                        "is_pdf": True,
+                        "type_piece": tp_split,
+                        "statut_verification": val_piece.get("statut_piece") or "VALIDE",
+                    })
+                    if tp_split == "NINEA":
+                        docs_acc["ninea_url"] = sub_url
+                        docs_acc["has_ninea_ou_rccm"] = True
+                    elif tp_split == "RCCM":
+                        docs_acc["rccm_url"] = sub_url
+                        docs_acc["has_ninea_ou_rccm"] = True
+                    elif tp_split == "ATTESTATION_CAPITAL":
+                        docs_acc["has_attestation"] = True
+                        docs_acc["attestation_url"] = sub_url
+                        docs_acc["attestation_hash"] = hashlib.sha256(pdf_sub_bytes).hexdigest()
+                        docs_acc["attestation_is_pdf"] = True
+                        docs_acc["attestation_statut_piece"] = "A_VERIFIER_CABINET" if (val_piece.get("statut_piece") == "A_VERIFIER_CABINET" or cross.get("a_verifier_cabinet") or dbl_ids.get("est_doublon")) else "VALIDE"
+            else:
+                type_piece_doc = "ATTESTATION_CAPITAL" if infos_5.get("is_attestation_capital") else ("RCCM" if (infos_5.get("rccm") and not infos_5.get("ninea")) else "NINEA")
+                if url_doc_pub:
+                    docs_acc.setdefault("fichiers", []).append({
+                        "url": url_doc_pub,
+                        "hash": sha_doc,
+                        "is_pdf": is_pdf_doc,
+                        "type_piece": type_piece_doc,
+                        "statut_verification": val_piece.get("statut_piece") or "VALIDE",
+                    })
+                    if type_piece_doc == "NINEA":
+                        docs_acc["ninea_url"] = url_doc_pub
+                    elif type_piece_doc == "RCCM":
+                        docs_acc["rccm_url"] = url_doc_pub
+
+                if infos_5.get("is_attestation_capital"):
+                    docs_acc["has_attestation"] = True
+                    docs_acc["attestation_url"] = url_doc_pub
+                    docs_acc["attestation_hash"] = sha_doc
+                    docs_acc["attestation_is_pdf"] = is_pdf_doc
+                    docs_acc["attestation_statut_piece"] = "A_VERIFIER_CABINET" if (val_piece.get("statut_piece") == "A_VERIFIER_CABINET" or cross.get("a_verifier_cabinet") or dbl_ids.get("est_doublon")) else "VALIDE"
+                elif infos_5.get("is_ninea_document") or infos_5.get("ninea") or infos_5.get("rccm"):
+                    docs_acc["has_ninea_ou_rccm"] = True
 
             update_onboarding_state(sender_phone, "docs_etat_recus", docs_acc)
             update_onboarding_state(sender_phone, "ninea_valide_par_preuve", bool(docs_acc.get("has_ninea_ou_rccm")))

@@ -780,3 +780,202 @@ def auditer_regularite_dossier_avec_kyc(
         "anomalies": anomalies,
         "resume_lisible": resume,
     }
+
+
+def _classer_page_par_texte_pdf(txt_page: str) -> Optional[str]:
+    """Heuristique déterministe quand le PDF contient une couche texte exploitable."""
+    norm = normaliser_texte_identite(txt_page)
+    if len(norm) < 25:
+        return None
+    if any(k in norm for k in ("attestation de depot", "attestation de blocage", "capital bloque", "compte bloque", "notaire", "dnsv", "declaration notariee de souscription")):
+        return "ATTESTATION_CAPITAL"
+    if any(k in norm for k in ("avis d immatriculation", "ansd", "n i n e a")) and "formulaire d accuse" not in norm and "formulaire de demande" not in norm:
+        return "NINEA"
+    if any(k in norm for k in ("registre de commerce", "rccm", "formulaire d accuse", "formulaire de demande", "greffier", "rccm 2010")):
+        return "RCCM"
+    if any(k in norm for k in ("passeport", "passport", "carte nationale d identite", "cedeao")):
+        return "CNI_PASSEPORT"
+    if any(k in norm for k in ("certificat de residence", "quittance", "facture senelec", "facture sde")):
+        return "AUTRE"
+    return None
+
+
+def _extraire_vignette_page_pdf(page: Any, fitz_page: Any = None, max_px: int = 900) -> Optional[bytes]:
+    """Extrait une vignette JPEG légère d'une page PDF (via PyMuPDF si présent, sinon pypdf+Pillow)."""
+    import io
+    if fitz_page is not None:
+        try:
+            pix = fitz_page.get_pixmap(dpi=110)
+            from PIL import Image
+            im = Image.open(io.BytesIO(pix.tobytes("png"))).convert("RGB")
+            im.thumbnail((max_px, max_px))
+            buf = io.BytesIO()
+            im.save(buf, format="JPEG", quality=75)
+            return buf.getvalue()
+        except Exception:
+            pass
+    try:
+        from PIL import Image
+        imgs = sorted(getattr(page, "images", []) or [], key=lambda im: len(getattr(im, "data", b"") or b""), reverse=True)
+        if not imgs:
+            return None
+        im = Image.open(io.BytesIO(imgs[0].data)).convert("RGB")
+        im.thumbnail((max_px, max_px))
+        buf = io.BytesIO()
+        im.save(buf, format="JPEG", quality=75)
+        return buf.getvalue()
+    except Exception:
+        return None
+
+
+def decouper_et_classer_pdf_etat(
+    pdf_bytes: bytes,
+    gemini_api_key: Optional[str] = None,
+    page_labels_override: Optional[List[Dict[str, Any]]] = None,
+    max_pages: int = 15,
+) -> Dict[str, Any]:
+    """
+    Analyse un PDF multi-pages envoyé par une PME (souvent un scan groupé NINEA + RCCM + annexes),
+    classe chaque page ('NINEA', 'RCCM', 'ATTESTATION_CAPITAL', 'CNI_PASSEPORT', 'AUTRE'),
+    applique la rotation éventuelle, et génère des PDFs distincts par pièce officielle.
+    """
+    import io
+    try:
+        import pypdf
+    except Exception:
+        return {"est_multi_page": False, "nb_pages": 0, "pieces": {}, "pages": []}
+
+    try:
+        reader = pypdf.PdfReader(io.BytesIO(pdf_bytes))
+    except Exception:
+        return {"est_multi_page": False, "nb_pages": 0, "pieces": {}, "pages": []}
+
+    nb_pages = len(reader.pages)
+    if nb_pages <= 1:
+        return {"est_multi_page": False, "nb_pages": nb_pages, "pieces": {}, "pages": []}
+
+    nb_analyse = min(nb_pages, max_pages)
+    fitz_doc = None
+    try:
+        import fitz  # PyMuPDF optionnel
+        fitz_doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+    except Exception:
+        fitz_doc = None
+
+    pages_meta: List[Dict[str, Any]] = []
+    if page_labels_override:
+        for item in page_labels_override:
+            p_num = int(item.get("page") or 0)
+            if 1 <= p_num <= nb_analyse:
+                pages_meta.append({
+                    "page": p_num,
+                    "type": str(item.get("type") or "AUTRE").upper(),
+                    "rotation_horaire": int(item.get("rotation_horaire") or 0) % 360,
+                })
+    else:
+        # 1. Essayer classification texte déterministe sur chaque page
+        unresolved_indices: List[int] = []
+        vignettes: Dict[int, bytes] = {}
+        for idx in range(nb_analyse):
+            p_obj = reader.pages[idx]
+            try:
+                txt_p = p_obj.extract_text() or ""
+            except Exception:
+                txt_p = ""
+            cls_txt = _classer_page_par_texte_pdf(txt_p)
+            if cls_txt:
+                pages_meta.append({"page": idx + 1, "type": cls_txt, "rotation_horaire": 0})
+            else:
+                unresolved_indices.append(idx)
+                f_page = fitz_doc[idx] if (fitz_doc is not None and idx < len(fitz_doc)) else None
+                vig = _extraire_vignette_page_pdf(p_obj, fitz_page=f_page)
+                if vig:
+                    vignettes[idx + 1] = vig
+
+        # 2. Appel Gemini Vision unique sur les pages scannées non résolues par texte
+        api_k = (gemini_api_key or os.getenv("GEMINI_API_KEY") or "").strip()
+        if unresolved_indices and vignettes and api_k:
+            try:
+                from google import genai
+                from google.genai import types
+                client = genai.Client(api_key=api_k)
+                contents: List[Any] = [
+                    "Tu es un archiviste documentaire d'entreprise au Sénégal (APIX / BCE / Tribunal de Commerce).\n"
+                    "Analyse chaque page numérotée ci-dessous et classe-la dans UNE SEULE catégorie exacte :\n"
+                    "- 'NINEA' : Avis d'immatriculation ANSD / attribution N.I.N.E.A.\n"
+                    "- 'RCCM' : Extrait ou formulaire Registre du Commerce (RCCM 2010 PE1/P0/P1/M0, Accusé d'enregistrement, Statuts).\n"
+                    "- 'ATTESTATION_CAPITAL' : Attestation bancaire de dépôt/blocage de capital ou DNSV notariée.\n"
+                    "- 'CNI_PASSEPORT' : Carte d'identité ou Passeport du dirigeant.\n"
+                    "- 'AUTRE' : Certificat de résidence, bail, ou autre document annexe.\n"
+                    "Indique aussi 'rotation_horaire' (0, 90, 180 ou 270) = rotation dans le sens des aiguilles d'une montre pour remettre le texte droit à la verticale.\n"
+                    "Réponds UNIQUEMENT en JSON valide : {\"pages\": [{\"page\": 1, \"type\": \"NINEA\", \"rotation_horaire\": 0}]}"
+                ]
+                for idx in unresolved_indices:
+                    p_num = idx + 1
+                    vig = vignettes.get(p_num)
+                    if vig:
+                        contents.append(f"--- PAGE {p_num} ---")
+                        contents.append(types.Part.from_bytes(data=vig, mime_type="image/jpeg"))
+
+                res = None
+                for m_name in ("gemini-2.5-flash", "gemini-3.1-flash-lite"):
+                    try:
+                        res = client.models.generate_content(model=m_name, contents=contents)
+                        if res and getattr(res, "text", None):
+                            break
+                    except Exception:
+                        continue
+                if res and getattr(res, "text", None):
+                    m = re.search(r"\{.*\}", res.text.strip(), re.DOTALL)
+                    if m:
+                        parsed = json.loads(m.group(0))
+                        by_p = {int(x.get("page") or 0): x for x in (parsed.get("pages") or []) if isinstance(x, dict)}
+                        for idx in unresolved_indices:
+                            p_num = idx + 1
+                            info_p = by_p.get(p_num) or {}
+                            tp_p = str(info_p.get("type") or "AUTRE").upper()
+                            if tp_p not in ("NINEA", "RCCM", "ATTESTATION_CAPITAL", "CNI_PASSEPORT", "AUTRE"):
+                                tp_p = "AUTRE"
+                            rot = int(info_p.get("rotation_horaire") or 0)
+                            rot = rot if rot in (0, 90, 180, 270) else 0
+                            pages_meta.append({"page": p_num, "type": tp_p, "rotation_horaire": rot})
+            except Exception as e_cls:
+                print(f"Info classification pages PDF Gemini: {e_cls}")
+
+    if fitz_doc is not None:
+        try:
+            fitz_doc.close()
+        except Exception:
+            pass
+
+    pages_meta.sort(key=lambda x: x["page"])
+    grouped: Dict[str, List[Dict[str, Any]]] = {}
+    for pm in pages_meta:
+        tp = pm.get("type") or "AUTRE"
+        if tp in ("NINEA", "RCCM", "ATTESTATION_CAPITAL"):
+            grouped.setdefault(tp, []).append(pm)
+
+    pieces_pdf: Dict[str, bytes] = {}
+    for tp, items in grouped.items():
+        if not items:
+            continue
+        writer = pypdf.PdfWriter()
+        for pm in items:
+            page_obj = reader.pages[pm["page"] - 1]
+            rot = int(pm.get("rotation_horaire") or 0) % 360
+            if rot in (90, 180, 270):
+                try:
+                    page_obj.rotate(rot)
+                except Exception:
+                    pass
+            writer.add_page(page_obj)
+        out_buf = io.BytesIO()
+        writer.write(out_buf)
+        pieces_pdf[tp] = out_buf.getvalue()
+
+    return {
+        "est_multi_page": True,
+        "nb_pages": nb_pages,
+        "pieces": pieces_pdf,
+        "pages": pages_meta,
+    }

@@ -4676,7 +4676,7 @@
             }
 
             const preview = isPdf
-                ? `<div class="h-44 rounded-xl overflow-hidden border border-slate-200 bg-white"><iframe src="${esc(cleanUrl)}#toolbar=0&navpanes=0" title="${esc(titre)}" class="w-full h-full border-0"></iframe></div>`
+                ? `<div class="h-44 rounded-xl overflow-hidden border border-slate-200 bg-white"><iframe src="${esc(cleanUrl)}#page=1&view=FitH&toolbar=0&navpanes=0" title="${esc(titre)}" class="w-full h-full border-0"></iframe></div>`
                 : `<a href="${esc(cleanUrl)}" target="_blank" rel="noopener noreferrer" class="block h-44 rounded-xl overflow-hidden border border-slate-200 bg-slate-900"><img src="${esc(cleanUrl)}" alt="${esc(titre)}" loading="lazy" class="w-full h-full object-cover"></a>`;
 
             return `
