@@ -686,8 +686,11 @@ def load_onboarding_states() -> dict:
 
 def save_onboarding_states(states: dict):
     try:
-        with open(ONBOARDING_FILE, "w", encoding="utf-8") as f:
-            json.dump(states, f, ensure_ascii=False, indent=2)
+        serialized = json.dumps(states, ensure_ascii=False, indent=2, default=str)
+        tmp_path = f"{ONBOARDING_FILE}.tmp"
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            f.write(serialized)
+        os.replace(tmp_path, ONBOARDING_FILE)
     except Exception as e:
         print(f"Erreur sauvegarde onboarding states : {e}")
 
@@ -1004,12 +1007,29 @@ def get_onboarding_state(phone: str) -> dict:
         # 1. Vérification dans Supabase si l'entreprise a déjà commencé son onboarding
         sp = get_supabase()
         loaded_from_db = False
+        ent_rec = None
         if sp:
             try:
                 res = sp.table("entreprises").select("*").ilike("telephone_whatsapp", f"%{clean_p}%").limit(1).execute()
                 if res.data and len(res.data) > 0:
-                    ent = res.data[0]
+                    ent_rec = res.data[0]
+            except Exception as e:
+                print(f"Info get_onboarding_state Supabase : {e}")
+        if not ent_rec:
+            try:
+                ent_rec = get_entreprise_by_phone_resilient(clean_p)
+            except Exception:
+                ent_rec = None
+        if ent_rec:
+            try:
+                if True:
+                    ent = ent_rec
                     donnees = ent.get("donnees_onboarding") or {}
+                    if isinstance(donnees, str):
+                        try:
+                            donnees = json.loads(donnees)
+                        except Exception:
+                            donnees = {}
                     est_termine = (ent.get("etape_onboarding") == "COMPLET")
                     states[clean_p] = {
                         "etape": "TERMINE" if est_termine else (donnees.get("etape") or "DEMANDE_NINEA"),
@@ -7406,7 +7426,18 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
 
     # VERROU STRICT MACRODROID : Tant que les 4 captures MacroDroid ne sont pas toutes validées,
     # le client ne peut RIEN faire d'autre (ni bouton, ni menu, ni bilan, ni opération, ni vocal, ni document) — il doit finir cette étape.
-    if st_flow.get("etape") in ["PHASE_0_NON_ELIGIBLE", "PHASE_2_CAPTURE_CA_WAVE_BUSINESS", "PHASE_5_MACRODROID", "PHASE_3_MACRODROID", "ATTENTE_CAPTURE_MACRODROID", "PHASE_5_APP_ANDROID"] and st_flow.get("statut") != "COMPLET" and user_txt_lower not in ["recommencer", "reset", "redemarrer", "redémarrer", "nouveau"]:
+    if st_flow.get("etape") in [
+        "PHASE_0_NON_ELIGIBLE",
+        "PHASE_2_DOCUMENTS_ETAT",
+        "PHASE_2_NOM_TITULAIRE_OFFICIEL",
+        "PHASE_2_CAPTURE_CA_WAVE_BUSINESS",
+        "PHASE_2_KYC_CNI_GERANT",
+        "PHASE_2_KYC_SELFIE_GERANT",
+        "PHASE_5_MACRODROID",
+        "PHASE_3_MACRODROID",
+        "ATTENTE_CAPTURE_MACRODROID",
+        "PHASE_5_APP_ANDROID",
+    ] and st_flow.get("statut") != "COMPLET" and user_txt_lower not in ["recommencer", "reset", "redemarrer", "redémarrer", "nouveau"]:
         return await process_onboarding_step(sender_phone, user_text, media_tuple, st_flow, contact_name)
 
     # 0.03a RÉPONSE DU COMMERÇANT SUR DOUBLON POTENTIEL ("C'est la même" vs "C'est une autre")
@@ -12329,12 +12360,13 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                 return verdict_elig["message"]
 
             update_onboarding_state(sender_phone, "eligibilite_statut", "ELIGIBLE")
+            update_onboarding_state(sender_phone, "etape", "PHASE_2_KYC_CNI_GERANT")
             save_or_update_entreprise_resilient({
                 "telephone_whatsapp": clean_phone,
                 "nom_entreprise": nom_wb,
                 "secteur_activite": sec_info_wb.get("activite_detectee") or sec_info_wb.get("secteur_label"),
+                "donnees_onboarding": {"etape": "PHASE_2_KYC_CNI_GERANT", "eligibilite_statut": "ELIGIBLE"},
             })
-            update_onboarding_state(sender_phone, "etape", "PHASE_2_KYC_CNI_GERANT")
             _demander_kyc_cni_whatsapp(clean_phone, verdict_elig["message"])
             return ""
 
