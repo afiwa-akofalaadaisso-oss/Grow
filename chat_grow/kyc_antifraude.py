@@ -311,12 +311,50 @@ def verifier_correspondance_nom_gerant(
     return {"match": True, "statut": "NON_COMPARABLE", "score": 0.5}
 
 
+def verifier_coherence_cni_recto_verso(
+    recto: Optional[Dict[str, Any]],
+    verso: Optional[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Vérifie que le recto et le verso d'une CNI appartiennent bien à la même personne/carte."""
+    r = recto or {}
+    v = verso or {}
+    nom_r = r.get("nom_complet")
+    nom_v = v.get("nom_complet")
+    num_r = normaliser_identifiant_alphanum(r.get("numero_cni"))
+    num_v = normaliser_identifiant_alphanum(v.get("numero_cni"))
+
+    if num_r and num_v and num_r != num_v and num_r not in num_v and num_v not in num_r:
+        # Sur certaines CNI CEDEAO/Togo, le verso porte un numéro de carte / MRZ différent du NIN : vérifier d'abord le nom
+        if nom_r and nom_v:
+            tr = _tokens_significatifs(nom_r)
+            tv = _tokens_significatifs(nom_v)
+            if tr and tv and not (tr & tv):
+                return {
+                    "coherence_ok": False,
+                    "alerte": f"CNI_RECTO_VERSO_INCOHERENT ({nom_r} vs {nom_v})",
+                }
+        return {"coherence_ok": True, "alerte": None}
+
+    if nom_r and nom_v:
+        tr = _tokens_significatifs(nom_r)
+        tv = _tokens_significatifs(nom_v)
+        if tr and tv:
+            inter = tr & tv
+            if len(inter) == 0:
+                return {
+                    "coherence_ok": False,
+                    "alerte": f"CNI_RECTO_VERSO_INCOHERENT ({nom_r} vs {nom_v})",
+                }
+    return {"coherence_ok": True, "alerte": None}
+
+
 def extraire_infos_cni_texte(texte: str) -> Dict[str, Any]:
-    """Fallback regex local sur OCR CNI CEDEAO / Passeport."""
+    """Fallback regex local sur OCR CNI CEDEAO / Passeport (recto & verso)."""
     t = str(texte or "").strip()
     out: Dict[str, Any] = {
         "est_piece_identite": False,
         "type_piece_identite": None,
+        "face_piece": "RECTO",
         "nom_complet": None,
         "numero_cni": None,
         "date_expiration": None,
@@ -325,12 +363,19 @@ def extraire_infos_cni_texte(texte: str) -> Dict[str, Any]:
     if not t:
         return out
     t_low = t.lower()
+    has_mrz = bool(re.search(r"[A-Z0-9]{2,}<{2,}[A-Z0-9<]+", t))
     if any(k in t_low for k in [
         "carte d'identite", "carte d'identité", "carte nationale", "cedeao", "ecowas",
-        "passeport", "passport", "republique du senegal", "république du sénégal", "nin"
-    ]):
+        "passeport", "passport", "republique du senegal", "république du sénégal",
+        "republique togolaise", "nin", "verso"
+    ]) or has_mrz:
         out["est_piece_identite"] = True
-        out["type_piece_identite"] = "PASSEPORT" if ("passeport" in t_low or "passport" in t_low) else "CNI"
+        if "passeport" in t_low or "passport" in t_low:
+            out["type_piece_identite"] = "PASSEPORT"
+            out["face_piece"] = "PASSEPORT"
+        else:
+            out["type_piece_identite"] = "CNI"
+            out["face_piece"] = "VERSO" if (has_mrz or "verso" in t_low or "face arriere" in t_low or "face arrière" in t_low) and "nom:" not in t_low else "RECTO"
 
     m_num = re.search(r"\b(?:NIN|N°\s*CNI|CNI|ID|PASSEPORT)\s*[:\-]?\s*([A-Z0-9]{7,20})\b", t, re.IGNORECASE)
     if not m_num:
@@ -382,6 +427,7 @@ async def analyser_kyc_identite_gemini(
             return {
                 "est_piece_identite": bool(loc.get("est_piece_identite")),
                 "type_piece_identite": loc.get("type_piece_identite") or "CNI",
+                "face_piece": loc.get("face_piece") or "RECTO",
                 "nom_complet": loc.get("nom_complet"),
                 "numero_cni": loc.get("numero_cni"),
                 "date_expiration": loc.get("date_expiration"),
@@ -408,18 +454,23 @@ async def analyser_kyc_identite_gemini(
 
         if mode == "CNI":
             prompt = (
-                "Tu es expert KYC bancaire au Sénégal / UEMOA.\n"
-                "Analyse cette image et détermine s'il s'agit d'une vraie pièce d'identité (CNI CEDEAO/Sénégal ou Passeport).\n"
+                "Tu es expert KYC bancaire au Sénégal / UEMOA / CEDEAO.\n"
+                "Analyse cette image et détermine s'il s'agit d'une vraie pièce d'identité (CNI recto, CNI verso ou Passeport).\n"
+                "Indique impérativement face_piece :\n"
+                "- 'RECTO' si c'est la face avant d'une CNI (avec photo du visage, nom, prénom, numéro),\n"
+                "- 'VERSO' si c'est la face arrière d'une CNI (avec bande MRZ 'I<...', QR code, code-barres, adresse ou signature autorité ; dans ce cas il n'y a pas de photo du visage, mets visage_lisible=true),\n"
+                "- 'PASSEPORT' si c'est la page photo d'un passeport.\n"
                 f"Nom indicatif attendu (RCCM) : {nom_attendu or 'Non précisé'}\n\n"
                 "Réponds UNIQUEMENT en JSON strict :\n"
                 "{\n"
                 '  "est_piece_identite": true ou false,\n'
                 '  "type_piece_identite": "CNI" ou "PASSEPORT" ou "AUTRE",\n'
-                '  "nom_complet": "Prénom(s) et Nom exacts lus sur la pièce, ou null",\n'
+                '  "face_piece": "RECTO" ou "VERSO" ou "PASSEPORT",\n'
+                '  "nom_complet": "Prénom(s) et Nom exacts lus sur la pièce (ou dans la MRZ), ou null",\n'
                 '  "numero_cni": "Numéro NIN / CNI / Passeport lu, ou null",\n'
                 '  "date_expiration": "JJ/MM/AAAA ou null",\n'
                 '  "est_expiree": false,\n'
-                '  "visage_lisible": true si la photo du titulaire est nette et visible,\n'
+                '  "visage_lisible": true si la photo du titulaire est nette et visible (ou true si face_piece=VERSO),\n'
                 '  "indices_montage_suspect": true si retouche, écran d\'ordinateur, texte collé ou document factice,\n'
                 '  "score_authenticite": 0 a 100,\n'
                 '  "texte_integral_ocr": "Texte lu sur la pièce"\n'

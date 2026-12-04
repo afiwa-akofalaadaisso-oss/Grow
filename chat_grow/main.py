@@ -110,6 +110,7 @@ from kyc_antifraude import (
     valider_piece_officielle_stricte,
     controler_coherence_inter_pieces,
     verifier_correspondance_nom_gerant,
+    verifier_coherence_cni_recto_verso,
     extraire_infos_cni_texte,
     analyser_kyc_identite_gemini,
     evaluer_verrou_capital_societe,
@@ -1028,6 +1029,29 @@ def get_onboarding_state(phone: str) -> dict:
                         "valeur_equipements_fcfa": donnees.get("valeur_equipements_fcfa"),
                         "equipements_photo_validee": donnees.get("equipements_valides_par_preuve", False),
                         "statut": "COMPLET" if est_termine else "EN_COURS",
+                        "statut_juridique": donnees.get("statut_juridique"),
+                        "docs_etat_recus": donnees.get("docs_etat_recus") or {},
+                        "secteur_info": donnees.get("secteur_info"),
+                        "eligibilite_statut": donnees.get("eligibilite_statut"),
+                        "eligibilite_score": donnees.get("eligibilite_score"),
+                        "eligibilite_motif": donnees.get("eligibilite_motif"),
+                        "utilise_wave_business": donnees.get("utilise_wave_business"),
+                        "ca_mois_dernier_wave_fcfa": donnees.get("ca_mois_dernier_wave_fcfa"),
+                        "ca_annuel_estime_fcfa": donnees.get("ca_annuel_estime_fcfa"),
+                        "gerant_kyc_statut": ent.get("gerant_kyc_statut") or donnees.get("gerant_kyc_statut"),
+                        "gerant_nom_cni": ent.get("gerant_nom_cni") or donnees.get("gerant_nom_cni"),
+                        "gerant_cni_numero": ent.get("gerant_cni_numero") or donnees.get("gerant_cni_numero"),
+                        "gerant_cni_url": ent.get("gerant_cni_url") or donnees.get("gerant_cni_url"),
+                        "gerant_cni_sha256": ent.get("gerant_cni_sha256") or donnees.get("gerant_cni_sha256"),
+                        "gerant_cni_verso_url": donnees.get("gerant_cni_verso_url"),
+                        "gerant_cni_verso_sha256": donnees.get("gerant_cni_verso_sha256"),
+                        "kyc_cni_recto_recu": bool(donnees.get("kyc_cni_recto_recu")),
+                        "kyc_cni_verso_recu": bool(donnees.get("kyc_cni_verso_recu")),
+                        "kyc_cni_recto_data": donnees.get("kyc_cni_recto_data") or {},
+                        "kyc_cni_verso_data": donnees.get("kyc_cni_verso_data") or {},
+                        "kyc_cni_media_id": donnees.get("kyc_cni_media_id"),
+                        "fraude_statut": ent.get("fraude_statut") or donnees.get("fraude_statut"),
+                        "fraude_alertes": ent.get("fraude_alertes") or donnees.get("fraude_alertes") or [],
                         "abonnement_valide": True,
                         "premier_contact_effectue": True,
                         "plan_abonnement": "Starter"
@@ -11375,12 +11399,12 @@ def _envoyer_question_inventaire_immo(sender_phone: str, clean_phone: str, prefi
 
 
 def _demander_kyc_cni_whatsapp(clean_phone: str, intro_msg: str):
-    """Envoie la demande de photo CNI / Passeport du gérant dans WhatsApp avec bouton de report de secours."""
+    """Envoie la demande de photo CNI (recto et verso) ou Passeport du gérant dans WhatsApp."""
     msg = (
         f"{intro_msg}\n\n"
-        "🛡️ *Vérification d'identité du dirigeant (Anti-usurpation) :*\n"
+        "🛡️ Vérification d'identité du dirigeant (Anti-usurpation) :\n"
         "Pour certifier officiellement votre dossier auprès du cabinet comptable et des banques, "
-        "envoyez-moi maintenant une photo nette de votre **CNI ou Passeport**."
+        "envoyez-moi maintenant une photo nette de votre Carte Nationale d'Identité (RECTO et VERSO) ou de votre Passeport (page photo)."
     )
     asyncio.create_task(send_whatsapp_interactive_buttons(
         clean_phone,
@@ -12362,7 +12386,7 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
             if not kyc_cni.get("est_piece_identite") or kyc_cni.get("indices_montage_suspect"):
                 asyncio.create_task(send_whatsapp_interactive_buttons(
                     clean_phone,
-                    "❌ Je ne reconnais pas une **CNI ou un Passeport valide** sur cette photo (image floue, capture d'écran ou document non officiel).\n"
+                    "❌ Je ne reconnais pas une CNI (recto ou verso) ou un Passeport valide sur cette photo (image floue, capture d'écran ou document non officiel).\n"
                     "Merci d'envoyer une photo nette de votre pièce d'identité originale.",
                     [{"id": "kyc_skip", "title": "Plus tard"}],
                 ))
@@ -12370,17 +12394,144 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
             if kyc_cni.get("est_expiree"):
                 return (
                     f"❌ Votre pièce d'identité semble expirée (date lue : {kyc_cni.get('date_expiration')}). "
-                    "Merci d'envoyer une **CNI ou un Passeport en cours de validité**."
+                    "Merci d'envoyer une CNI ou un Passeport en cours de validité."
                 )
-            if kyc_cni.get("visage_lisible") is False:
+
+            type_piece_id = str(kyc_cni.get("type_piece_identite") or "CNI").upper()
+            face_piece = str(kyc_cni.get("face_piece") or ("PASSEPORT" if type_piece_id == "PASSEPORT" else "RECTO")).upper()
+            if face_piece not in ("RECTO", "VERSO", "PASSEPORT"):
+                face_piece = "PASSEPORT" if type_piece_id == "PASSEPORT" else "RECTO"
+
+            if face_piece in ("RECTO", "PASSEPORT") and kyc_cni.get("visage_lisible") is False:
                 return "❌ La photo du visage sur votre pièce d'identité est illisible ou coupée. Merci de reprendre une photo bien éclairée."
 
-            num_cni = kyc_cni.get("numero_cni")
-            nom_cni = kyc_cni.get("nom_complet")
-            dbl_num = rechercher_doublons_identite_resilient(clean_phone, cni_numero=num_cni)
+            num_cni_cur = kyc_cni.get("numero_cni")
+            nom_cni_cur = kyc_cni.get("nom_complet")
+            dbl_num = rechercher_doublons_identite_resilient(clean_phone, cni_numero=num_cni_cur)
             alertes_cni = list(onboarding.get("fraude_alertes") or [])
             if dbl_num.get("est_doublon"):
                 alertes_cni = _fusionner_alertes_fraude(alertes_cni, dbl_num.get("alertes"))
+
+            url_cni_cur = f"preuves/{clean_phone}/kyc_{face_piece.lower()}_{m_id_k}.jpg"
+            if sp:
+                try:
+                    sp.storage.from_("preuves").upload(file=cni_bytes, path=f"{clean_phone}/kyc_{face_piece.lower()}_{m_id_k}.jpg", file_options={"content-type": cni_mime or "image/jpeg", "upsert": "true"})
+                    url_cni_cur = sp.storage.from_("preuves").get_public_url(f"{clean_phone}/kyc_{face_piece.lower()}_{m_id_k}.jpg")
+                except Exception:
+                    pass
+
+            if face_piece in ("RECTO", "PASSEPORT"):
+                try:
+                    with open(_kyc_cache_path(clean_phone), "wb") as _fc:
+                        _fc.write(cni_bytes)
+                except Exception:
+                    pass
+
+            # Cas Passeport (page unique complète)
+            if type_piece_id == "PASSEPORT" or face_piece == "PASSEPORT":
+                nm_match = verifier_correspondance_nom_gerant(
+                    nom_cni_cur,
+                    titulaire_rccm=docs_acc_k.get("titulaire_ou_dirigeant"),
+                    nom_commercial=docs_acc_k.get("nom_commercial") or onboarding.get("nom_entreprise"),
+                )
+                if not nm_match.get("match"):
+                    alertes_cni = _fusionner_alertes_fraude(alertes_cni, [f"{nm_match.get('statut')} ({nom_cni_cur} vs {docs_acc_k.get('titulaire_ou_dirigeant')})"])
+                ent_k = save_or_update_entreprise_resilient({
+                    "telephone_whatsapp": clean_phone,
+                    "nom_entreprise": onboarding.get("nom_entreprise"),
+                    "gerant_nom_cni": nom_cni_cur,
+                    "gerant_cni_numero": num_cni_cur,
+                    "gerant_cni_url": url_cni_cur,
+                    "gerant_cni_sha256": sha_cni,
+                    "gerant_kyc_statut": "EN_ATTENTE_SELFIE",
+                    "fraude_statut": "ALERTE_DOUBLON" if dbl_num.get("est_doublon") else ("A_VERIFIER_CABINET" if alertes_cni else "PROPRE"),
+                    "fraude_alertes": alertes_cni,
+                })
+                enregistrer_preuve_document_officiel_resilient(
+                    entreprise_id=(ent_k or {}).get("id") or "",
+                    telephone_whatsapp=clean_phone,
+                    type_piece="CNI_GERANT",
+                    url_fichier=url_cni_cur,
+                    sha256_hash=sha_cni,
+                    statut_verification="A_VERIFIER_CABINET" if alertes_cni else "VALIDE",
+                    metadata_ocr={"type": "PASSEPORT", "nom_complet": nom_cni_cur, "numero_cni": num_cni_cur, "name_match": nm_match},
+                )
+                update_onboarding_state(sender_phone, "gerant_nom_cni", nom_cni_cur)
+                update_onboarding_state(sender_phone, "gerant_cni_numero", num_cni_cur)
+                update_onboarding_state(sender_phone, "gerant_cni_url", url_cni_cur)
+                update_onboarding_state(sender_phone, "gerant_cni_sha256", sha_cni)
+                update_onboarding_state(sender_phone, "kyc_cni_media_id", m_id_k)
+                update_onboarding_state(sender_phone, "gerant_kyc_statut", "EN_ATTENTE_SELFIE")
+                update_onboarding_state(sender_phone, "fraude_alertes", alertes_cni)
+                update_onboarding_state(sender_phone, "etape", "PHASE_2_KYC_SELFIE_GERANT")
+                asyncio.create_task(send_whatsapp_interactive_buttons(
+                    clean_phone,
+                    f"✅ Passeport bien enregistré{' pour ' + nom_cni_cur if nom_cni_cur else ''} !\n\n"
+                    "📸 Dernière étape anti-usurpation (10 secondes) :\n"
+                    "Ouvrez l'appareil photo directement dans WhatsApp et prenez un selfie en direct (visage bien éclairé de face, sans photo d'écran) pour confirmer que c'est bien vous.",
+                    [{"id": "kyc_skip", "title": "Plus tard"}],
+                ))
+                return ""
+
+            # Cas Carte Nationale d'Identité -> RECTO + VERSO OBLIGATOIRES
+            recto_recu = bool(onboarding.get("kyc_cni_recto_recu"))
+            verso_recu = bool(onboarding.get("kyc_cni_verso_recu"))
+            recto_data = dict(onboarding.get("kyc_cni_recto_data") or {})
+            verso_data = dict(onboarding.get("kyc_cni_verso_data") or {})
+
+            if face_piece == "RECTO":
+                recto_recu = True
+                recto_data = {"nom_complet": nom_cni_cur, "numero_cni": num_cni_cur, "url": url_cni_cur, "sha256": sha_cni, "media_id": m_id_k}
+                update_onboarding_state(sender_phone, "kyc_cni_recto_recu", True)
+                update_onboarding_state(sender_phone, "kyc_cni_recto_data", recto_data)
+                update_onboarding_state(sender_phone, "gerant_cni_url", url_cni_cur)
+                update_onboarding_state(sender_phone, "gerant_cni_sha256", sha_cni)
+                update_onboarding_state(sender_phone, "kyc_cni_media_id", m_id_k)
+            else:
+                verso_recu = True
+                verso_data = {"nom_complet": nom_cni_cur, "numero_cni": num_cni_cur, "url": url_cni_cur, "sha256": sha_cni, "media_id": m_id_k}
+                update_onboarding_state(sender_phone, "kyc_cni_verso_recu", True)
+                update_onboarding_state(sender_phone, "kyc_cni_verso_data", verso_data)
+                update_onboarding_state(sender_phone, "gerant_cni_verso_url", url_cni_cur)
+                update_onboarding_state(sender_phone, "gerant_cni_verso_sha256", sha_cni)
+
+            # Si une seule face a été envoyée pour l'instant, demander impérativement l'autre face
+            if not (recto_recu and verso_recu):
+                statut_wait = "EN_ATTENTE_VERSO_CNI" if recto_recu else "EN_ATTENTE_RECTO_CNI"
+                update_onboarding_state(sender_phone, "gerant_kyc_statut", statut_wait)
+                update_onboarding_state(sender_phone, "fraude_alertes", alertes_cni)
+                msg_wait = (
+                    "✅ Face RECTO de votre carte d'identité bien reçue !\n\n"
+                    "Envoyez maintenant la photo du VERSO (face arrière) de votre carte d'identité pour continuer."
+                    if recto_recu
+                    else "✅ Face VERSO de votre carte d'identité bien reçue !\n\n"
+                    "Envoyez maintenant la photo du RECTO (face avant avec votre photo) de votre carte d'identité pour continuer."
+                )
+                asyncio.create_task(send_whatsapp_interactive_buttons(
+                    clean_phone,
+                    msg_wait,
+                    [{"id": "kyc_skip", "title": "Plus tard"}],
+                ))
+                return ""
+
+            # Les 2 faces (RECTO + VERSO) sont reçues : vérifier cohérence Recto <-> Verso
+            coh_rv = verifier_coherence_cni_recto_verso(recto_data, verso_data)
+            if not coh_rv.get("coherence_ok"):
+                update_onboarding_state(sender_phone, "kyc_cni_recto_recu", False)
+                update_onboarding_state(sender_phone, "kyc_cni_verso_recu", False)
+                update_onboarding_state(sender_phone, "kyc_cni_recto_data", {})
+                update_onboarding_state(sender_phone, "kyc_cni_verso_data", {})
+                return (
+                    "❌ Le recto et le verso envoyés ne semblent pas correspondre à la même carte d'identité.\n"
+                    "Merci de renvoyer le RECTO puis le VERSO de votre propre carte d'identité."
+                )
+
+            nom_cni = recto_data.get("nom_complet") or verso_data.get("nom_complet")
+            num_cni = recto_data.get("numero_cni") or verso_data.get("numero_cni")
+            url_cni = recto_data.get("url") or url_cni_cur
+            sha_recto = recto_data.get("sha256") or sha_cni
+            url_verso = verso_data.get("url") or ""
+            sha_verso = verso_data.get("sha256") or ""
 
             nm_match = verifier_correspondance_nom_gerant(
                 nom_cni,
@@ -12390,53 +12541,53 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
             if not nm_match.get("match"):
                 alertes_cni = _fusionner_alertes_fraude(alertes_cni, [f"{nm_match.get('statut')} ({nom_cni} vs {docs_acc_k.get('titulaire_ou_dirigeant')})"])
 
-            url_cni = f"preuves/{clean_phone}/kyc_cni_{m_id_k}.jpg"
-            if sp:
-                try:
-                    sp.storage.from_("preuves").upload(file=cni_bytes, path=f"{clean_phone}/kyc_cni_{m_id_k}.jpg", file_options={"content-type": cni_mime or "image/jpeg", "upsert": "true"})
-                    url_cni = sp.storage.from_("preuves").get_public_url(f"{clean_phone}/kyc_cni_{m_id_k}.jpg")
-                except Exception:
-                    pass
-            try:
-                with open(_kyc_cache_path(clean_phone), "wb") as _fc:
-                    _fc.write(cni_bytes)
-            except Exception:
-                pass
-
             ent_k = save_or_update_entreprise_resilient({
                 "telephone_whatsapp": clean_phone,
                 "nom_entreprise": onboarding.get("nom_entreprise"),
                 "gerant_nom_cni": nom_cni,
                 "gerant_cni_numero": num_cni,
                 "gerant_cni_url": url_cni,
-                "gerant_cni_sha256": sha_cni,
+                "gerant_cni_sha256": sha_recto,
                 "gerant_kyc_statut": "EN_ATTENTE_SELFIE",
                 "fraude_statut": "ALERTE_DOUBLON" if dbl_num.get("est_doublon") else ("A_VERIFIER_CABINET" if alertes_cni else "PROPRE"),
                 "fraude_alertes": alertes_cni,
             })
+            ent_k_id = (ent_k or {}).get("id") or ""
             enregistrer_preuve_document_officiel_resilient(
-                entreprise_id=(ent_k or {}).get("id") or "",
+                entreprise_id=ent_k_id,
                 telephone_whatsapp=clean_phone,
                 type_piece="CNI_GERANT",
                 url_fichier=url_cni,
-                sha256_hash=sha_cni,
+                sha256_hash=sha_recto,
                 statut_verification="A_VERIFIER_CABINET" if alertes_cni else "VALIDE",
-                metadata_ocr={"nom_complet": nom_cni, "numero_cni": num_cni, "name_match": nm_match},
+                metadata_ocr={"face": "RECTO", "nom_complet": nom_cni, "numero_cni": num_cni, "name_match": nm_match},
             )
+            if url_verso:
+                enregistrer_preuve_document_officiel_resilient(
+                    entreprise_id=ent_k_id,
+                    telephone_whatsapp=clean_phone,
+                    type_piece="CNI_GERANT_VERSO",
+                    url_fichier=url_verso,
+                    sha256_hash=sha_verso,
+                    statut_verification="A_VERIFIER_CABINET" if alertes_cni else "VALIDE",
+                    metadata_ocr={"face": "VERSO", "nom_complet": nom_cni, "numero_cni": num_cni},
+                )
             update_onboarding_state(sender_phone, "gerant_nom_cni", nom_cni)
             update_onboarding_state(sender_phone, "gerant_cni_numero", num_cni)
             update_onboarding_state(sender_phone, "gerant_cni_url", url_cni)
-            update_onboarding_state(sender_phone, "gerant_cni_sha256", sha_cni)
-            update_onboarding_state(sender_phone, "kyc_cni_media_id", m_id_k)
+            update_onboarding_state(sender_phone, "gerant_cni_sha256", sha_recto)
+            update_onboarding_state(sender_phone, "gerant_cni_verso_url", url_verso)
+            update_onboarding_state(sender_phone, "gerant_cni_verso_sha256", sha_verso)
+            update_onboarding_state(sender_phone, "kyc_cni_media_id", recto_data.get("media_id") or m_id_k)
             update_onboarding_state(sender_phone, "gerant_kyc_statut", "EN_ATTENTE_SELFIE")
             update_onboarding_state(sender_phone, "fraude_alertes", alertes_cni)
             update_onboarding_state(sender_phone, "etape", "PHASE_2_KYC_SELFIE_GERANT")
 
             asyncio.create_task(send_whatsapp_interactive_buttons(
                 clean_phone,
-                f"✅ CNI / Passeport bien enregistré{' pour *' + nom_cni + '*' if nom_cni else ''} !\n\n"
-                "📸 *Dernière étape anti-usurpation (10 secondes) :*\n"
-                "Ouvrez l'appareil photo **directement dans WhatsApp** et prenez un **selfie en direct** (visage bien éclairé de face, sans photo d'écran) pour confirmer que c'est bien vous.",
+                f"✅ CNI (recto + verso) bien enregistrée{' pour ' + nom_cni if nom_cni else ''} !\n\n"
+                "📸 Dernière étape anti-usurpation (10 secondes) :\n"
+                "Ouvrez l'appareil photo directement dans WhatsApp et prenez un selfie en direct (visage bien éclairé de face, sans photo d'écran) pour confirmer que c'est bien vous.",
                 [{"id": "kyc_skip", "title": "Plus tard"}],
             ))
             return ""
@@ -12475,7 +12626,7 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                 return "⚠️ Je n'ai pas réussi à récupérer votre selfie. Ouvrez l'appareil photo WhatsApp et réessayez."
 
             sha_slf = hashlib.sha256(selfie_bytes).hexdigest()
-            if sha_slf == onboarding.get("gerant_cni_sha256"):
+            if sha_slf in (onboarding.get("gerant_cni_sha256"), onboarding.get("gerant_cni_verso_sha256")):
                 return "❌ Vous venez d'envoyer la même photo que votre CNI. Merci d'ouvrir la caméra WhatsApp pour prendre un **selfie en direct de votre visage**."
 
             cni_bytes_cmp = None
