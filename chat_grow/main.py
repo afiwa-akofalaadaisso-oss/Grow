@@ -6681,7 +6681,7 @@ def _extraire_infos_etat_depuis_texte(texte: str) -> dict:
             out["nom_commercial"] = cand_nc
 
     m_tit = re.search(
-        r"(?:g[ée]rant|dirigeant|propri[ée]taire|titulaire|promoteur|pr[ée]nom\s+et\s+nom|soussign[ée])\s*[:\-]?\s*(?:M\.|Mme|Monsieur|Madame)?\s*([A-ZÀ-Ÿa-zà-ÿ\s\-\'’]{3,60})",
+        r"(?:g[ée]rant|pr[ée]sident(?:\s+directeur\s+g[ée]n[ée]ral)?|pdg|directeur\s+g[ée]n[ée]ral|administrateur(?:\s+g[ée]n[ée]ral)?|repr[ée]sentant\s+l[ée]gal|dirigeant|propri[ée]taire|titulaire|promoteur|pr[ée]nom\s+et\s+nom|soussign[ée])\s*[:\-]?\s*(?:M\.|Mme|Monsieur|Madame)?\s*([A-ZÀ-Ÿa-zà-ÿ\s\-\'’]{3,60})",
         t,
         re.IGNORECASE,
     )
@@ -6718,7 +6718,9 @@ def _extraire_infos_etat_depuis_texte(texte: str) -> dict:
     if any(k in t_low for k in [
         "attestation de dépôt", "attestation de depot", "dépôt de capital", "depot de capital",
         "déclaration notariée de souscription", "dnsv", "certificat de dépôt des fonds",
-        "blocage de capital", "attestation de blocage", "versement du capital"
+        "certificat du dépositaire", "certificat du depositaire", "attestation bancaire de blocage",
+        "blocage de capital", "attestation de blocage", "blocage de fonds", "compte bloqué",
+        "compte bloque", "dépôt des fonds", "depot des fonds", "versement du capital"
     ]):
         out["is_attestation_capital"] = True
 
@@ -12104,11 +12106,11 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
 
             # Société : NINEA + RCCM acquis -> vérifier attestation de dépôt de capital
             if statut_j == "SOCIETE" and not docs_acc.get("has_attestation"):
-                bascule_msg = "\n🔄 *Note :* votre RCCM correspond à une Société — une attestation de dépôt de capital est requise (vous pouvez l'envoyer maintenant ou continuer à 90 % en attente)." if docs_acc.get("societe_deguisee") else ""
+                bascule_msg = "\n🔄 Note : votre RCCM correspond à une Société — une attestation de dépôt de capital est requise (vous pouvez l'envoyer maintenant ou continuer à 90 % en attente)." if docs_acc.get("societe_deguisee") else ""
                 await send_whatsapp_interactive_buttons(
                     clean_phone,
                     "📄 NINEA et RCCM bien reçus et validés !" + bascule_msg + "\n\n"
-                    "Envoyez maintenant votre **attestation de dépôt de capital**, ou appuyez sur **Pas l'attestation** pour continuer (90 % d'éligibilité).",
+                    "Envoyez maintenant votre attestation de dépôt de capital, ou appuyez sur Pas l'attestation pour continuer (90 % d'éligibilité).",
                     [{"id": "docs_sans_attestation", "title": "Pas l'attestation"}],
                 )
                 return ""
@@ -14470,7 +14472,7 @@ Extrais les informations sous forme de JSON strict :
   "registre_commerce": "numéro RCCM ou null",
   "nom_commercial": "nom commercial / enseigne / dénomination figurant officiellement sur le document, ou null si absent",
   "nom_entreprise": "nom commercial ou raison sociale officielle ou null",
-  "titulaire_ou_dirigeant": "nom complet officiel du gérant / dirigeant / titulaire inscrit sur le document, ou null",
+  "titulaire_ou_dirigeant": "nom complet officiel du gérant (SARL), président / directeur général (SAS/SA), administrateur ou titulaire inscrit sur le document, ou null",
   "forme_juridique": "forme juridique (EI, SARL, SAS, SUARL, SA, GIE...) ou null",
   "capital_social_fcfa": 0,
   "activite_principale": "activité déclarée ou null",
@@ -14694,7 +14696,7 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
         est_societe_pm = (
             det_deg_pm.get("statut_reel") == "SOCIETE"
             or str(st_cur_pm.get("statut_juridique") or "").upper() == "SOCIETE"
-            or (forme_n and any(s in forme_n.upper() for s in ["SARL", "SAS", "SUARL", "SA", "SNC"]))
+            or (forme_n and any(re.search(rf"\b{s}\b", forme_n.upper()) for s in ["SARL", "SAS", "SASU", "SUARL", "SA", "SNC", "GIE"]))
         )
         alertes_pm = _fusionner_alertes_fraude(
             st_cur_pm.get("fraude_alertes"),
