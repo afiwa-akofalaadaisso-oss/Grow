@@ -11533,8 +11533,8 @@ def _finaliser_docs_etat_et_passer_wave_business(
         )
     update_onboarding_state(sender_phone, "etape", "PHASE_2_CAPTURE_CA_WAVE_BUSINESS")
     return (
-        f"✅ Pièces officielles validées pour *{nom_off}* "
-        f"(Secteur détecté : **{secteur_info.get('activite_detectee')}** — {secteur_info.get('secteur_label')}).\n\n"
+        f"✅ Pièces officielles validées pour {nom_off} "
+        f"(Secteur détecté : {secteur_info.get('activite_detectee')} — {secteur_info.get('secteur_label')}).\n\n"
         f"{generer_guide_capture_wave_business()}"
     )
 

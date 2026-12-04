@@ -191,18 +191,17 @@ def generer_guide_refus_sans_wave_business() -> str:
 
 
 def generer_guide_capture_wave_business() -> str:
-    """Consigne exacte pour la capture d'écran du CA du MOIS DERNIER sur Wave Business (écran Chiffres -> Mois)."""
+    """Consigne claire pour obtenir la capture d'écran du chiffre d'affaires du MOIS DERNIER sur Wave Business."""
     return (
-        "📊 Étape 2 — Capture du Chiffre d'Affaires du mois dernier (Wave Business) :\n\n"
-        "Envoyez-moi maintenant la capture d'écran exacte de votre onglet Chiffres → Mois dans Wave Business "
-        "(où apparaît en bas « Par rapport aux mois précédents » avec votre chiffre d'affaires du mois dernier — "
-        "tout autre format d'écran sera refusé).\n\n"
-        "📱 Comment faire dans Wave Business :\n"
-        "1. Entrez dans Wave Business\n"
-        "2. Cliquez sur Chiffres\n"
-        "3. Entrez votre code\n"
-        "4. Cliquez sur Mois (veillez à ce que la section « Par rapport aux mois précédents » avec le mois dernier soit bien visible)\n"
-        "5. Faites une capture d'écran et collez-la ici dans la discussion WhatsApp !"
+        "Étape 2 — Chiffre d'affaires du mois dernier (Wave Business)\n\n"
+        "J'ai besoin d'une capture d'écran montrant votre chiffre d'affaires du mois dernier (pas celui de ce mois-ci).\n\n"
+        "Comment la prendre dans Wave Business :\n"
+        "1. Ouvrez Wave Business et cliquez sur Chiffres\n"
+        "2. Entrez votre code\n"
+        "3. Cliquez sur Mois\n"
+        "4. En bas de cet écran, dans « Par rapport aux mois précédents », on voit votre chiffre d'affaires du mois dernier\n"
+        "5. Faites une capture de tout cet écran et envoyez-la ici dans la discussion.\n\n"
+        "(Tout autre écran ou format sera refusé.)"
     )
 
 
