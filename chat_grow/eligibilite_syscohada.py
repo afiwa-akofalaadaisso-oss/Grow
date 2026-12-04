@@ -52,7 +52,17 @@ SECTEURS_ARTISANAT_KEYWORDS = (
     "mécanique", "mecanique", "garage", "maçonnerie", "maconnerie", "plomberie", "électricité",
     "electricite", "soudure", "ferronnerie", "boulangerie", "pâtisserie", "patisserie", "coiffure",
     "cordonnerie", "maroquinerie", "bijouterie", "tapisserie", "fabrication", "transformation",
-    "atelier", "bâtiment", "batiment", "btp",
+    "atelier", "bâtiment", "batiment", "btp", "restauration", "traiteur",
+)
+
+SECTEURS_SERVICES_KEYWORDS = (
+    "prestation de service", "prestations de services", "prestations intellectuelles",
+    "prestation intellectuelle", "service", "services", "conseil", "consulting", "cabinet",
+    "agence", "informatique", "logiciel", "developpement", "automatisation",
+    "intelligence artificielle", "ingenierie", "architecture", "audit", "comptabilite",
+    "marketing", "communication", "formation", "transport", "livraison", "logistique",
+    "nettoyage", "gardiennage", "securite", "maintenance", "depannage", "evenementiel",
+    "design", "studio", "hebergement", "immobilier", "location", "courtage", "freelance",
 )
 
 
@@ -62,6 +72,25 @@ def _norm(txt: Optional[str]) -> str:
     s = unicodedata.normalize("NFD", str(txt))
     s = "".join(ch for ch in s if unicodedata.category(ch) != "Mn")
     return re.sub(r"\s+", " ", s.lower()).strip()
+
+
+def _nettoyer_boilerplate_ocr_secteur(texte_ocr: str) -> str:
+    """Supprime les mentions administratives standard ('Registre de commerce', 'APIX', 'ANSD') avant déduction sectorielle."""
+    s = _norm(texte_ocr)
+    if not s:
+        return ""
+    for bp in (
+        r"\bregistre de commerce et de credit mobilier\b",
+        r"\bregistre du? commerce\b",
+        r"\btribunal de commerce\b",
+        r"\bgreffe du tribunal de commerce\b",
+        r"\bchambre de commerce\b",
+        r"\bcode de commerce\b",
+        r"\bcentre de formalites des entreprises\b",
+        r"\bbureau de creation d[' ]entreprise\b",
+    ):
+        s = re.sub(bp, " ", s)
+    return re.sub(r"\s+", " ", s).strip()
 
 
 def _fmt_f(val: float) -> str:
@@ -74,17 +103,22 @@ def _fmt_f(val: float) -> str:
 def classifier_secteur_depuis_ninea(activite_principale: Optional[str], texte_ocr: str = "") -> Dict[str, Any]:
     """
     Déduit automatiquement le secteur SMT (COMMERCE, ARTISANAT, SERVICES ou EXCLU)
-    à partir de l'activité exercée lue sur le NINEA / RCCM, et détermine le plafond annuel + module Stock.
+    et la nature (SERVICES sans stock vs PRODUITS/MIXTE avec stock)
+    à partir de l'activité exercée lue sur le NINEA / RCCM.
     """
     raw_act = str(activite_principale or "").strip()
-    source_txt = f"{raw_act} {texte_ocr or ''}".strip()
-    s_norm = _norm(source_txt)
+    act_norm = _norm(raw_act)
+    ocr_clean = _nettoyer_boilerplate_ocr_secteur(texte_ocr or "")
+    s_norm = act_norm if act_norm else ocr_clean
+    combined_norm = f"{act_norm} {ocr_clean}".strip()
 
     for kw in SECTEURS_EXCLUS_KEYWORDS:
-        if _norm(kw) in s_norm:
+        if _norm(kw) in combined_norm:
             return {
                 "secteur_smt": "EXCLU",
                 "secteur_label": LABELS_SECTEUR["EXCLU"],
+                "nature_activite": "EXCLU",
+                "nature_label": LABELS_SECTEUR["EXCLU"],
                 "activite_detectee": raw_act or kw.title(),
                 "eligible_secteur": False,
                 "module_stock": False,
@@ -95,10 +129,36 @@ def classifier_secteur_depuis_ninea(activite_principale: Optional[str], texte_oc
                 ),
             }
 
-    if any(_norm(kw) in s_norm for kw in SECTEURS_ARTISANAT_KEYWORDS):
+    if not s_norm:
+        return {
+            "secteur_smt": "COMMERCE",
+            "secteur_label": LABELS_SECTEUR["COMMERCE"],
+            "nature_activite": "PRODUITS",
+            "nature_label": "Vente de produits / marchandises (avec stock)",
+            "activite_detectee": "Commerce / Négoce",
+            "eligible_secteur": True,
+            "module_stock": True,
+            "plafond_annuel_fcfa": SEUILS_SMT_FCFA["COMMERCE"],
+            "motif_exclusion": "",
+        }
+
+    has_artisanat = any(_norm(kw) in s_norm for kw in SECTEURS_ARTISANAT_KEYWORDS)
+    has_commerce = any(_norm(kw) in s_norm for kw in SECTEURS_COMMERCE_KEYWORDS)
+    has_services = any(_norm(kw) in s_norm for kw in SECTEURS_SERVICES_KEYWORDS)
+
+    # Si activite_principale ne contenait aucun mot-clé mais ocr_clean en contient un, compléter prudemment
+    if not (has_artisanat or has_commerce or has_services) and ocr_clean:
+        has_artisanat = any(_norm(kw) in ocr_clean for kw in SECTEURS_ARTISANAT_KEYWORDS)
+        has_commerce = any(_norm(kw) in ocr_clean for kw in SECTEURS_COMMERCE_KEYWORDS)
+        has_services = any(_norm(kw) in ocr_clean for kw in SECTEURS_SERVICES_KEYWORDS)
+
+    if has_artisanat:
+        nature = "MIXTE" if has_services else "PRODUITS"
         return {
             "secteur_smt": "ARTISANAT",
             "secteur_label": LABELS_SECTEUR["ARTISANAT"],
+            "nature_activite": nature,
+            "nature_label": "Artisanat & Services (avec stock)" if nature == "MIXTE" else "Artisanat / Fabrication (avec stock)",
             "activite_detectee": raw_act or "Artisanat",
             "eligible_secteur": True,
             "module_stock": True,
@@ -106,10 +166,13 @@ def classifier_secteur_depuis_ninea(activite_principale: Optional[str], texte_oc
             "motif_exclusion": "",
         }
 
-    if any(_norm(kw) in s_norm for kw in SECTEURS_COMMERCE_KEYWORDS) or not s_norm:
+    if has_commerce:
+        nature = "MIXTE" if has_services else "PRODUITS"
         return {
             "secteur_smt": "COMMERCE",
             "secteur_label": LABELS_SECTEUR["COMMERCE"],
+            "nature_activite": nature,
+            "nature_label": "Produits & Services (avec stock)" if nature == "MIXTE" else "Vente de produits / marchandises (avec stock)",
             "activite_detectee": raw_act or "Commerce / Négoce",
             "eligible_secteur": True,
             "module_stock": True,
@@ -120,6 +183,8 @@ def classifier_secteur_depuis_ninea(activite_principale: Optional[str], texte_oc
     return {
         "secteur_smt": "SERVICES",
         "secteur_label": LABELS_SECTEUR["SERVICES"],
+        "nature_activite": "SERVICES",
+        "nature_label": "Prestations de services (sans stock)",
         "activite_detectee": raw_act or "Prestations de Services",
         "eligible_secteur": True,
         "module_stock": False,

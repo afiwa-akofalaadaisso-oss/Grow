@@ -11671,7 +11671,7 @@ def _finaliser_docs_etat_et_passer_wave_business(
         bascule_note = "🔄 *Statut ajusté en Société* d'après votre RCCM/acte officiel.\n\n" if docs_acc.get("societe_deguisee") else ""
         return (
             f"✅ Pièces officielles validées pour *{nom_off}* "
-            f"(Secteur détecté : **{secteur_info.get('activite_detectee')}** — {secteur_info.get('secteur_label')}).\n\n"
+            f"(Secteur détecté : **{secteur_info.get('activite_detectee')}** — {secteur_info.get('nature_label') or secteur_info.get('secteur_label')}).\n\n"
             f"{bascule_note}{generer_guide_capture_wave_business()}"
         )
 
@@ -11720,9 +11720,65 @@ def _finaliser_docs_etat_et_passer_wave_business(
     update_onboarding_state(sender_phone, "etape", "PHASE_2_CAPTURE_CA_WAVE_BUSINESS")
     return (
         f"✅ Pièces officielles validées pour {nom_off} "
-        f"(Secteur détecté : {secteur_info.get('activite_detectee')} — {secteur_info.get('secteur_label')}).\n\n"
+        f"(Secteur détecté : {secteur_info.get('activite_detectee')} — {secteur_info.get('nature_label') or secteur_info.get('secteur_label')}).\n\n"
         f"{generer_guide_capture_wave_business()}"
     )
+
+
+def _determiner_besoin_module_stock(onboarding: dict) -> bool:
+    """Déduit depuis l'activité exercée (module_stock_actif / secteur_info / docs_etat_recus) si la PME a besoin du module Stock."""
+    ob = onboarding or {}
+    if isinstance(ob.get("module_stock_actif"), bool):
+        return bool(ob["module_stock_actif"])
+    sec = ob.get("secteur_info")
+    if isinstance(sec, dict) and "module_stock" in sec:
+        return bool(sec["module_stock"])
+    docs_e = ob.get("docs_etat_recus") if isinstance(ob.get("docs_etat_recus"), dict) else {}
+    sec_d = docs_e.get("secteur_info")
+    if isinstance(sec_d, dict) and "module_stock" in sec_d:
+        return bool(sec_d["module_stock"])
+    act = docs_e.get("activite_principale") or ob.get("secteur_activite") or ""
+    ocr = docs_e.get("texte_ocr_cumule") or ""
+    if act or ocr:
+        return bool(classifier_secteur_depuis_ninea(act, ocr).get("module_stock", True))
+    return True
+
+
+def _router_apres_immo_vers_stock_ou_smartphone(sender_phone: str, clean_phone: str, onboarding: dict, immo_ack_html: str):
+    """Passe à PHASE_5_INVENTAIRE_STOCK uniquement pour les activités Produits/Artisanat ; saute directement au smartphone pour les Services."""
+    if _determiner_besoin_module_stock(onboarding):
+        update_onboarding_state(sender_phone, "etape", "PHASE_5_INVENTAIRE_STOCK")
+        msg_stock = (
+            f"{immo_ack_html}\n\n"
+            "*Stock de Marchandises au Magasin (Compte 311/321) :*\n"
+            "Quelle est la valeur totale de votre stock actuel évaluée au *coût d'achat grossiste* "
+            "(le prix payé chez vos fournisseurs, pas le prix de vente) ?\n\n"
+            "Donnez votre estimation en FCFA (ex : *« 450 000 FCFA »*), ou appuyez sur *Zéro / Service*."
+        )
+        asyncio.create_task(send_whatsapp_interactive_buttons(
+            clean_phone,
+            msg_stock,
+            [{"id": "stock_aucun", "title": "Zéro / Service"}]
+        ))
+        return ""
+
+    update_onboarding_state(sender_phone, "valeur_stock_fcfa", 0)
+    synchroniser_bilan_structurel_depart(clean_phone, "STOCK", 0, "Activité de services — sans stock")
+    update_onboarding_state(sender_phone, "etape", "PHASE_5_CHOIX_SMARTPHONE")
+    msg_phone = (
+        f"{immo_ack_html}\n\n"
+        "⚡ Activité identifiée en *Prestations de Services* : aucun stock de marchandises requis (Stock noté à *0 FCFA*).\n\n"
+        "*Quel type de téléphone utilisez-vous pour votre activité ?*"
+    )
+    asyncio.create_task(send_whatsapp_interactive_buttons(
+        clean_phone,
+        msg_phone,
+        [
+            {"id": "phone_android", "title": "Android"},
+            {"id": "phone_iphone", "title": "iPhone"}
+        ]
+    ))
+    return ""
 
 
 async def _finaliser_kyc_et_passer_cabinet(sender_phone: str, clean_phone: str, message_intro: str):
@@ -14194,20 +14250,7 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
             ))
             return ""
 
-        update_onboarding_state(sender_phone, "etape", "PHASE_5_INVENTAIRE_STOCK")
-        msg_stock = (
-            f"{immo_ack_txt}{preuve_photo}\n\n"
-            "*Stock de Marchandises au Magasin (Compte 311/321) :*\n"
-            "Quelle est la valeur totale de votre stock actuel évaluée au *coût d'achat grossiste* "
-            "(le prix payé chez vos fournisseurs, pas le prix de vente) ?\n\n"
-            "Donnez votre estimation en FCFA (ex : *« 450 000 FCFA »*), ou appuyez sur *Zéro / Service*."
-        )
-        asyncio.create_task(send_whatsapp_interactive_buttons(
-            clean_phone,
-            msg_stock,
-            [{"id": "stock_aucun", "title": "Zéro / Service"}]
-        ))
-        return ""
+        return _router_apres_immo_vers_stock_ou_smartphone(sender_phone, clean_phone, onboarding, f"{immo_ack_txt}{preuve_photo}")
 
     if etape == "PHASE_5_IMMO_DATE":
         pend_im = onboarding.get("pending_immo_onboarding") or {}
@@ -14263,22 +14306,12 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                     sha256_hash=mat_photo_hash,
                     type_preuve=mat_photo_type,
                 )
-        update_onboarding_state(sender_phone, "etape", "PHASE_5_INVENTAIRE_STOCK")
-        msg_stock = (
+        immo_date_ack = (
             f"✅ Tableau d'amortissement initialisé :\n"
             f"• *{des_clean}* (Compte {reg_entry.get('compte') or '241'}) — Acq. {date_acq_det[8:10]}/{date_acq_det[5:7]}/{date_acq_det[0:4]}\n"
-            f"• Brut : *{_fmt_fcfa(mat_val)} FCFA* | Dotation exercice : *{_fmt_fcfa(dot_ex_0)} FCFA* | VNC : *{_fmt_fcfa(vnc_0)} FCFA*.{preuve_photo}\n\n"
-            "*Stock de Marchandises au Magasin (Compte 311/321) :*\n"
-            "Quelle est la valeur totale de votre stock actuel évaluée au *coût d'achat grossiste* "
-            "(le prix payé chez vos fournisseurs, pas le prix de vente) ?\n\n"
-            "Donnez votre estimation en FCFA (ex : *« 450 000 FCFA »*), ou appuyez sur *Zéro / Service*."
+            f"• Brut : *{_fmt_fcfa(mat_val)} FCFA* | Dotation exercice : *{_fmt_fcfa(dot_ex_0)} FCFA* | VNC : *{_fmt_fcfa(vnc_0)} FCFA*.{preuve_photo}"
         )
-        asyncio.create_task(send_whatsapp_interactive_buttons(
-            clean_phone,
-            msg_stock,
-            [{"id": "stock_aucun", "title": "Zéro / Service"}]
-        ))
-        return ""
+        return _router_apres_immo_vers_stock_ou_smartphone(sender_phone, clean_phone, onboarding, immo_date_ack)
 
     # =========================================================================
     # ÉTAPE 4.QUATER : STOCK AU COÛT GROSSISTE (COMPTE 311/321 PUMP)
