@@ -130,6 +130,7 @@ from immo_antifraude import (
     SEUIL_IMMOBILISATION_FCFA,
     DGID_DEPRECIATION_RATES,
     dgid_depreciation_rates,
+    controler_travaux_amenagement_234,
 )
 from stock_antifraude import (
     determiner_regime_stock_ninea,
@@ -11290,8 +11291,8 @@ def generer_message_felicitations_et_regles(nom_ent: str, smartphone: str = "AND
         "   Pour chaque vente ou dépense en espèces, dictez-la simplement par une courte note vocale ou écrivez-la (ex: « Vente cash 15 000 F » ou « Dépense taxi 2 000 F en espèces »).\n\n"
         "2. *Répondre rapidement aux questions de qualification :*\n"
         "   Si un transfert entrant ou sortant a une nature incertaine, Growth vous pose une question rapide en 1 clic (Vente, Dépense personnelle 104, Achat stock 601, etc.). Répondez vite pour garder votre comptabilité propre !\n\n"
-        "3. *Photos réelles des matériels & stocks :*\n"
-        "   Pour tout achat d'équipement (machine, frigo, étagère) ou grosse rentrée de stock, envoyez simplement une photo réelle pour lui donner sa valeur probatoire auprès du fisc et des banques.\n\n"
+        "3. *Équipements professionnels au fil du temps (achats & ventes) :*\n"
+        "   Aucune saisie de vieux matériel d'avant Growth n'est demandée ici (votre cabinet comptable s'en charge lors du bilan). En revanche, dès que vous achetez un nouvel équipement (≥ 100 000 FCFA : machine, ordinateur, véhicule, travaux…) ou revendez un matériel au fil du temps, envoyez simplement la photo de la facture ou dites-le moi ici pour justifier la sortie ou l'entrée d'argent.\n\n"
         "4. *Clôture du soir (20h00) :*\n"
         "   Chaque soir à 20h00, Growth vous envoie la synthèse de votre journée pour faire le point et valider votre caisse en toute tranquillité."
     )
@@ -12411,21 +12412,13 @@ async def valider_capture_macrodroid_robuste(media_bytes: bytes, mime_type: str)
 
 
 def _envoyer_question_inventaire_immo(sender_phone: str, clean_phone: str, prefix_msg: str):
-    """Transition propre de fin d'Étape 4 vers l'Inventaire des Immobilisations (241/244/245 + date d'acquisition)."""
-    update_onboarding_state(sender_phone, "etape", "PHASE_5_INVENTAIRE_IMMOBILISATIONS")
-    msg_immo = (
-        f"{prefix_msg}\n\n"
-        "*Immobilisations & Équipements Professionnels (Compte 241/244) :*\n"
-        "Avez-vous déjà du matériel professionnel, machines, congélateurs, véhicules ou ordinateurs utilisés pour votre activité ?\n\n"
-        "Indiquez *ce que vous possédez, la valeur d'achat et si possible l'année/date d'acquisition* "
-        "(ex : *« 2 congélateurs 600 000 FCFA achetés en mars 2025 »*), ou envoyez une photo.\n"
-        "Growth initialisera automatiquement votre *tableau d'amortissement* dès le départ."
-    )
-    asyncio.create_task(send_whatsapp_interactive_buttons(
-        clean_phone,
-        msg_immo,
-        [{"id": "immo_aucun", "title": "Aucun matériel"}]
-    ))
+    """Transition allégée fin d'Étape 4 : aucune question sur les vieux équipements d'avant Growth (confiés au cabinet), enchaîne directement vers Stock ou Smartphone."""
+    ob_cur = get_onboarding_state(sender_phone) or {}
+    if not ob_cur.get("immobilisations_registre"):
+        update_onboarding_state(sender_phone, "immobilisations_fcfa", 0)
+        update_onboarding_state(sender_phone, "amortissement_annuel_fcfa", 0)
+        update_onboarding_state(sender_phone, "bilan_materiel", "Patrimoine antérieur confié au cabinet comptable")
+    return _router_apres_immo_vers_stock_ou_smartphone(sender_phone, clean_phone, ob_cur, prefix_msg)
 
 
 def _demander_kyc_cni_whatsapp(clean_phone: str, intro_msg: str):
@@ -16519,6 +16512,28 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
                 al_immo_m.extend(coh_m.get("alertes") or [])
                 immo_media_note = f"\n{coh_m.get('message')}"
 
+            if cpt_media == "234":
+                docs_234 = lister_preuves_documents_officiels_resilient(entreprise_id=entreprise_id, phone=sender_phone)
+                low_234 = f"{lib_media} {ocr_texte}".lower()
+                has_mat_234 = any(k in low_234 for k in ("quincaillerie", "ciment", "carrelage", "peinture", "aluminium", "cablage", "câblage", "materiau", "matériau"))
+                has_art_234 = any(k in low_234 for k in ("macon", "maçon", "electricien", "électricien", "menuisier", "plombier", "artisan", "main d'oeuvre", "main-d'oeuvre"))
+                chk_234 = controler_travaux_amenagement_234(
+                    designation=lib_media,
+                    montant_fcfa=montant_ocr,
+                    has_factures_materiaux=has_mat_234,
+                    has_factures_artisans=has_art_234,
+                    documents_officiels=docs_234,
+                )
+                if not chk_234.get("conforme"):
+                    statut_tx_m = "A_VERIFIER_CABINET"
+                    al_immo_m.extend(chk_234.get("alertes") or [])
+                    immo_media_note = f"{immo_media_note}\n{chk_234.get('message_whatsapp')}"
+            else:
+                immo_media_note = (
+                    f"{immo_media_note}\n🏷️ Drapeau *« Équipement à qualifier »* posé pour votre cabinet comptable "
+                    "(sortie justifiée et ajoutée au tableau DGID en brouillon)."
+                )
+
             # Réconciliation Flux Wave/OM/Caisse <-> Facture Immo (Test I5 : éviter le double comptage 601/605 + 24x)
             try:
                 tx_recentes = sp.table("transactions").select("*").eq("entreprise_id", entreprise_id).order("created_at", desc=True).limit(20).execute().data or []
@@ -16832,6 +16847,25 @@ async def process_text_with_ai(sender_phone: str, user_text: str) -> str:
                 f"• Amortissements cumulés ({it_target.get('compte_amort') or '284'}) : *{_fmt_fcfa(ces_res['amortissements_cumules'])} FCFA*\n"
                 f"• VNC à la sortie : *{_fmt_fcfa(ces_res['vnc_cession'])} FCFA* | Prix de cession : *{_fmt_fcfa(ces_res['prix_cession'])} FCFA*\n"
                 f"• Résultat de cession : {res_txt}"
+            )
+        prix_non_reg = 0 if any(k in txt_clean for k in ("rebut", "hors service", "casse")) else parse_montant_fcfa(user_text or "")
+        if prix_non_reg > 0 and entreprise_id:
+            src_ces = "WAVE" if "wave" in txt_clean else ("ORANGE_MONEY" if "orange" in txt_clean else "ESPECES")
+            save_transaction_resilient({
+                "entreprise_id": entreprise_id,
+                "libelle": f"Vente d'équipement à traiter : {(user_text or '')[:70]}",
+                "compte_syscohada": "471",
+                "type_flux": "ENTREE",
+                "est_professionnel": True,
+                "montant_fcfa": prix_non_reg,
+                "source_paiement": src_ces,
+                "statut_validation": "A_VERIFIER_CABINET",
+            })
+            invalidate_dashboard_cache(entreprise_id=entreprise_id)
+            return (
+                f"🏷️ *Entrée de trésorerie enregistrée ({_fmt_fcfa(prix_non_reg)} FCFA — {src_ces}) :*\n"
+                "Opération isolée en *« Vente d'équipement à traiter »* (hors chiffre d'affaires 701) "
+                "afin que votre cabinet comptable calcule la sortie d'actif et la plus/moins-value (812 / 822)."
             )
 
     # 1. Modification de l'heure du rituel quotidien (ex: 'change l'heure du rappel à 21h30')
@@ -17435,6 +17469,18 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                         secteur_activite_ninea=sec_t_cur.get("activite_detectee") or ob_t_cur.get("secteur_activite") or "",
                         secteur_smt=ob_t_cur.get("secteur_smt") or sec_t_cur.get("secteur_smt") or "",
                     )
+                    al_txt_i = list(coh_t.get("alertes") or [])
+                    st_txt_i = "A_VERIFIER_CABINET" if not coh_t.get("coherent") else "PROVISOIRE"
+                    if cpt == "234":
+                        docs_t_234 = lister_preuves_documents_officiels_resilient(entreprise_id=entreprise_id, phone=sender_phone)
+                        chk_t_234 = controler_travaux_amenagement_234(
+                            designation=tx_record.get("libelle") or "Travaux d'aménagement",
+                            montant_fcfa=mnt_tx,
+                            documents_officiels=docs_t_234,
+                        )
+                        if not chk_t_234.get("conforme"):
+                            st_txt_i = "A_VERIFIER_CABINET"
+                            al_txt_i.extend(chk_t_234.get("alertes") or [])
                     enregistrer_immobilisation_au_registre(
                         phone=sender_phone,
                         designation=tx_record.get("libelle") or "Acquisition matériel",
@@ -17443,8 +17489,8 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                         compte=cpt,
                         origine="ACQUISITION",
                         tx_id=inserted_tx_id,
-                        statut_conformite="A_VERIFIER_CABINET" if not coh_t.get("coherent") else "PROVISOIRE",
-                        alertes=coh_t.get("alertes") or [],
+                        statut_conformite=st_txt_i,
+                        alertes=al_txt_i,
                     )
                 except Exception:
                     pass

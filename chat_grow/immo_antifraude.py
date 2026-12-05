@@ -740,3 +740,75 @@ def calculer_cession_immobilisation(
         "moins_value_812": abs(resultat) if resultat < 0 else 0,
         "compte_resultat_cession": "822" if resultat >= 0 else "812",
     }
+
+
+def controler_travaux_amenagement_234(
+    designation: str = "",
+    montant_fcfa: int = 0,
+    has_bail_dgid: bool = False,
+    has_factures_materiaux: bool = False,
+    has_factures_artisans: bool = False,
+    documents_officiels: Optional[List[dict]] = None,
+) -> Dict[str, Any]:
+    """
+    Contrôle critique des travaux d'aménagement / agencement (Compte 234) :
+      1. Contrat de bail commercial enregistré à la DGID au nom de l'entreprise obligatoire
+         (sinon risque fiscal de rejet pour rénovation d'un local personnel ou familial).
+      2. Double justification exigée : factures/reçus des matériaux (quincaillerie)
+         ET des artisans / entrepreneurs (maçon, électricien, menuisier aluminium...).
+    """
+    bail_trouve = bool(has_bail_dgid)
+    if not bail_trouve and documents_officiels:
+        for d in documents_officiels:
+            if not isinstance(d, dict):
+                continue
+            tp = str(d.get("type_piece") or d.get("categorie") or "").upper()
+            txt_d = _norm_immo(f"{tp} {d.get('nom_fichier') or ''} {d.get('metadata_ocr') or ''}")
+            if "bail" in txt_d or "titre foncier" in txt_d or "location commerciale" in txt_d:
+                bail_trouve = True
+                break
+
+    alertes: List[str] = []
+    manquants: List[str] = []
+    if not bail_trouve:
+        alertes.append("TRAVAUX_234_SANS_BAIL_DGID")
+        manquants.append(
+            "le *contrat de bail commercial enregistré à la DGID au nom de l'entreprise* "
+            "(indispensable pour prouver qu'il ne s'agit pas d'un local personnel ou familial)"
+        )
+    if not (has_factures_materiaux and has_factures_artisans):
+        alertes.append("TRAVAUX_234_JUSTIFS_MATERIAUX_ARTISANS_REQUIS")
+        if not has_factures_materiaux and not has_factures_artisans:
+            manquants.append(
+                "les *factures/reçus des matériaux (quincaillerie)* ainsi que ceux de la *main-d'œuvre (maçon, électricien, menuisier aluminium...)*"
+            )
+        elif not has_factures_materiaux:
+            manquants.append("les *factures/reçus des matériaux (quincaillerie)*")
+        else:
+            manquants.append("les *reçus/factures des artisans ou entrepreneurs* (maçon, électricien, menuisier...)")
+
+    if not alertes:
+        return {
+            "conforme": True,
+            "statut_conformite": "PROVISOIRE",
+            "has_bail_dgid": True,
+            "alertes": [],
+            "message_whatsapp": "",
+        }
+
+    des_lbl = designation or "Travaux d'aménagement"
+    mnt_i = max(0, int(round(float(montant_fcfa or 0))))
+    mnt_txt = f" ({mnt_i:,} FCFA)".replace(",", " ") if mnt_i > 0 else ""
+    details_manq = "\n• ".join(manquants)
+    msg = (
+        f"🏗️ *Contrôle Cabinet sur travaux d'aménagement (234){mnt_txt} — « {des_lbl} » :*\n"
+        "Votre sortie de trésorerie est bien enregistrée, mais pour que votre cabinet comptable valide l'amortissement de ces travaux auprès de la DGID, envoyez ici :\n"
+        f"• {details_manq}."
+    )
+    return {
+        "conforme": False,
+        "statut_conformite": "A_VERIFIER_CABINET",
+        "has_bail_dgid": bail_trouve,
+        "alertes": alertes,
+        "message_whatsapp": msg,
+    }
