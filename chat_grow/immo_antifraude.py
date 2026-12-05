@@ -88,10 +88,10 @@ def determiner_fiche_compte_immo(designation: str, compte_hint: str = "") -> Dic
             "compte": "234",
             "compte_amort": "2834",
             "compte_dotation": "6813",
-            "duree_ans": 5,
-            "taux_pct": 20.0,
+            "duree_ans": 10,
+            "taux_pct": 10.0,
             "amortissable": True,
-            "categorie_label": "Aménagements & Installations",
+            "categorie_label": "Aménagements & Installations (DGID 10 %)",
         }
 
     if cpt.startswith("244") or any(k in low for k in ("bureau", "chaise", "fauteuil", "table", "armoire", "comptoir", "mobilier", "telephone")):
@@ -99,10 +99,10 @@ def determiner_fiche_compte_immo(designation: str, compte_hint: str = "") -> Dic
             "compte": "244",
             "compte_amort": "2844",
             "compte_dotation": "6813",
-            "duree_ans": 5,
-            "taux_pct": 20.0,
+            "duree_ans": 10,
+            "taux_pct": 10.0,
             "amortissable": True,
-            "categorie_label": "Matériel de bureau & Mobilier",
+            "categorie_label": "Matériel de bureau & Mobilier (DGID 10 %)",
         }
 
     cpt_def = cpt[:3] if cpt.startswith("2") and len(cpt) >= 3 else "241"
@@ -117,6 +117,56 @@ def determiner_fiche_compte_immo(designation: str, compte_hint: str = "") -> Dic
     }
 
 
+def determiner_contrepartie_patrimoine_initial(
+    statut_juridique: str = "EI",
+    a_facture_societe: bool = False,
+    est_reprise_bilan_anterieur: bool = False,
+) -> Dict[str, Any]:
+    """
+    Règle OHADA stricte sur la contrepartie au Passif du patrimoine de départ :
+      - Entreprise Individuelle (EI) : Crédit du Compte de l'exploitant (104), jamais 101.
+      - Société (SARL/SAS/SA...) : INTERDICTION de créditer le Capital social (101).
+        * Reprise de bilan antérieur => Report à nouveau (11)
+        * Facture au nom de la société payée par le gérant => Compte courant d'associé (455)
+        * Aucune facture au nom de la société => À vérifier / rejet hors actif certifié (acte d'apport ou cession requis).
+    """
+    st = str(statut_juridique or "EI").upper().strip()
+    if st != "SOCIETE":
+        return {
+            "contrepartie_compte": "104",
+            "contrepartie_label": "Compte de l'exploitant (104)",
+            "autorise_actif": True,
+            "statut_initial": "PROVISOIRE",
+            "motif": "",
+        }
+    if est_reprise_bilan_anterieur:
+        return {
+            "contrepartie_compte": "11",
+            "contrepartie_label": "Report à nouveau / Reprise bilan antérieur (11)",
+            "autorise_actif": True,
+            "statut_initial": "PROVISOIRE",
+            "motif": "",
+        }
+    if a_facture_societe:
+        return {
+            "contrepartie_compte": "455",
+            "contrepartie_label": "Compte courant d'associé (455)",
+            "autorise_actif": True,
+            "statut_initial": "PROVISOIRE",
+            "motif": "",
+        }
+    return {
+        "contrepartie_compte": "ATTENTE_ACTE_APPORT",
+        "contrepartie_label": "En attente d'acte d'apport ou facture au nom de la société (interdit en 101)",
+        "autorise_actif": False,
+        "statut_initial": "A_VERIFIER_CABINET",
+        "motif": (
+            "En Société (SARL/SAS), il est interdit d'augmenter le Capital (101) avec un bien préexistant sans acte d'apport/cession : "
+            "fournissez une facture au nom de la société (contrepartie 455) ou une reprise de bilan antérieur (11)."
+        ),
+    }
+
+
 def evaluer_seuil_immobilisation(
     designation: str,
     montant_fcfa: int,
@@ -124,30 +174,34 @@ def evaluer_seuil_immobilisation(
     seuil_fcfa: int = SEUIL_IMMOBILISATION_FCFA,
 ) -> Dict[str, Any]:
     """
-    Règle d'or Growth / SYSCOHADA SMT :
-      - < 100 000 FCFA (hors cautionnement 275) => reclassé automatiquement en charge 605 (Petit matériel).
-      - >= 100 000 FCFA => immobilisé en Classe 2 selon determiner_fiche_compte_immo.
+    Seuil de signification paramétrable par le cabinet comptable (le SYSCOHADA ne fixe aucun seuil en FCFA,
+    seulement le critère de durée > 1 an ; défaut cabinet = 100 000 FCFA, configurable à 0 / 50 000 / 100 000 F) :
+      - < seuil_fcfa (et seuil_fcfa > 0, hors 275) => pré-classé en charge 605 (Petit matériel).
+      - >= seuil_fcfa => pré-classé en Classe 2 selon taux DGID Sénégal.
     """
     mnt = max(0, int(round(float(montant_fcfa or 0))))
+    seuil_val = max(0, int(round(float(seuil_fcfa if seuil_fcfa is not None else SEUIL_IMMOBILISATION_FCFA))))
     fiche = determiner_fiche_compte_immo(designation, compte_hint=compte_hint)
     if fiche["compte"] == "275":
-        return {"est_immobilisable": True, "compte_retenu": "275", "reclasse_en_charge": False, "fiche": fiche, "motif": ""}
+        return {"est_immobilisable": True, "compte_retenu": "275", "reclasse_en_charge": False, "seuil_applique": seuil_val, "fiche": fiche, "motif": ""}
 
-    if 0 < mnt < int(seuil_fcfa):
+    if seuil_val > 0 and 0 < mnt < seuil_val:
         return {
             "est_immobilisable": False,
             "compte_retenu": "605",
             "reclasse_en_charge": True,
+            "seuil_applique": seuil_val,
             "fiche": fiche,
             "motif": (
-                f"Montant ({mnt:,} FCFA < {seuil_fcfa:,} FCFA) : reclassé automatiquement en charge "
-                "d'exploitation (Compte 605 — Petit matériel et outillage), sans ligne d'amortissement."
+                f"Montant ({mnt:,} FCFA < seuil cabinet {seuil_val:,} FCFA) : pré-classé en charge "
+                "d'exploitation (Compte 605 — Petit matériel), ajustable par votre cabinet."
             ).replace(",", " "),
         }
     return {
-        "est_immobilisable": mnt >= int(seuil_fcfa),
+        "est_immobilisable": mnt >= seuil_val if mnt > 0 else False,
         "compte_retenu": fiche["compte"],
         "reclasse_en_charge": False,
+        "seuil_applique": seuil_val,
         "fiche": fiche,
         "motif": "",
     }

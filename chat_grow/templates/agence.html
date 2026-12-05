@@ -6343,6 +6343,7 @@
                         tresoFinale: p.tresorerie || '0 FCFA',
                         capitalInitial: Number(p.capital_initial) || 0,
                         immobilisationsInitiales: Number(p.immobilisations_initiales) || 0,
+                        seuilImmobilisation: p.seuil_immobilisation_fcfa !== undefined ? Number(p.seuil_immobilisation_fcfa) : 100000,
                         immobilisationsTableau: Array.isArray(p.tableau_amortissement) ? p.tableau_amortissement : [],
                         stockInitial: Number(p.stock_initial) || 0,
                         creancesClients: Number(p.creances_clients) || 0,
@@ -7453,6 +7454,38 @@
             `;
         }
 
+        async function enregistrerSeuilImmoCabinet(phone) {
+            const sel = document.getElementById('cabSeuilImmoSelect');
+            const seuil = sel ? Number(sel.value) : 100000;
+            try {
+                const res = await fetch('/api/comptable/immo-arbitrage', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ telephone: phone, action: 'SET_SEUIL', seuil_fcfa: seuil })
+                });
+                const data = await res.json();
+                alert(data.message || 'Seuil enregistré');
+                await chargerPmesCabinet(false);
+            } catch (e) {
+                alert('Erreur mise à jour seuil : ' + e.message);
+            }
+        }
+
+        async function arbitrerImmoCabinet(phone, action, immoId, compte) {
+            try {
+                const res = await fetch('/api/comptable/immo-arbitrage', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ telephone: phone, action: action, immo_id: immoId, compte: compte })
+                });
+                const data = await res.json();
+                alert(data.message || 'Arbitrage enregistré');
+                await chargerPmesCabinet(false);
+            } catch (e) {
+                alert('Erreur arbitrage immobilisation : ' + e.message);
+            }
+        }
+
         function renderIdentiteDossierCabinet() {
             const body = document.getElementById('identiteDossierBody');
             const pmeLbl = document.getElementById('identiteActivePmeLabel');
@@ -7594,6 +7627,46 @@
                     </div>
                 </div>
                 ${ctrlsHtml}
+                ${(() => {
+                    const imTbl = Array.isArray(pme.immobilisationsTableau) ? pme.immobilisationsTableau : [];
+                    const seuilVal = (pme.seuilImmobilisation !== undefined && pme.seuilImmobilisation !== null) ? Number(pme.seuilImmobilisation) : 100000;
+                    const rowBtns = imTbl.length ? imTbl.map(it => {
+                        const stC = String(it.statut_conformite || 'PROVISOIRE').toUpperCase();
+                        const stCol = stC === 'VALIDE' ? '#047857' : (stC === 'A_VERIFIER_CABINET' ? '#b91c1c' : '#b45309');
+                        const stBg = stC === 'VALIDE' ? '#ecfdf5' : (stC === 'A_VERIFIER_CABINET' ? '#fef2f2' : '#fffbeb');
+                        return `<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:9px 11px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;margin-bottom:7px;">
+                            <div style="font-size:11.5px;min-width:220px;">
+                                <strong style="color:#0f172a;">${esc(it.designation)}</strong>
+                                <span style="color:#64748b;"> (${esc(it.compte)} &bull; DGID ${Number(it.taux_pct || 0).toFixed(0)}% &bull; Contrepartie ${esc(it.contrepartie_compte || '104')})</span>
+                                <span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:${stBg};color:${stCol};">${esc(stC)}</span>
+                            </div>
+                            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                                <button type="button" onclick="arbitrerImmoCabinet('${esc(pme.telephone)}', 'VALIDER_IMMO', '${esc(it.id)}', '${esc(it.compte)}')" style="padding:5px 10px;border-radius:7px;border:none;background:#168078;color:#fff;font-size:11px;font-weight:700;cursor:pointer;">Valider 24x DGID</button>
+                                <button type="button" onclick="arbitrerImmoCabinet('${esc(pme.telephone)}', 'FORCER_605', '${esc(it.id)}', '605')" style="padding:5px 10px;border-radius:7px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:11px;font-weight:700;cursor:pointer;">Forcer en 605</button>
+                                <button type="button" onclick="arbitrerImmoCabinet('${esc(pme.telephone)}', 'FORCER_24X', '${esc(it.id)}', '${esc(it.compte)}')" style="padding:5px 10px;border-radius:7px;border:1px solid #0f766e;background:#f0fdfa;color:#0f766e;font-size:11px;font-weight:700;cursor:pointer;">Forcer en 24x</button>
+                            </div>
+                        </div>`;
+                    }).join('') : '<div style="font-size:11.5px;color:#64748b;">Aucune immobilisation enregistrée pour le moment.</div>';
+                    return `<div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;padding:14px 16px;margin-bottom:18px;">
+                        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+                            <div style="font-size:12px;font-weight:800;color:#0f172a;">
+                                <i class="fa-solid fa-sliders" style="color:#168078;margin-right:6px;"></i>Arbitrage Immobilisations SMT &amp; Seuil Cabinet (Taux DGID Sénégal)
+                            </div>
+                            <div style="display:flex;align-items:center;gap:6px;">
+                                <label style="font-size:11px;font-weight:700;color:#475569;">Seuil immo cabinet :</label>
+                                <select id="cabSeuilImmoSelect" style="padding:4px 8px;border-radius:7px;border:1px solid #cbd5e1;font-size:11px;font-weight:700;color:#0f172a;">
+                                    <option value="0" ${seuilVal === 0 ? 'selected' : ''}>0 FCFA (Tout Classe 2)</option>
+                                    <option value="50000" ${seuilVal === 50000 ? 'selected' : ''}>50 000 FCFA</option>
+                                    <option value="100000" ${seuilVal === 100000 ? 'selected' : ''}>100 000 FCFA (Défaut)</option>
+                                    <option value="200000" ${seuilVal === 200000 ? 'selected' : ''}>200 000 FCFA</option>
+                                </select>
+                                <button type="button" onclick="enregistrerSeuilImmoCabinet('${esc(pme.telephone)}')" style="padding:5px 10px;border-radius:7px;border:none;background:#0f172a;color:#fff;font-size:11px;font-weight:700;cursor:pointer;">Appliquer</button>
+                            </div>
+                        </div>
+                        <div style="font-size:10.5px;color:#64748b;margin-bottom:10px;">Règle OHADA : dotations 681/284 comptabilisées en OD d'inventaire de fin d'exercice ; contrepartie d'ouverture EI en 104, Société en 455/11 (interdit en 101).</div>
+                        ${rowBtns}
+                    </div>`;
+                })()}
                 <div style="font-size:13px;font-weight:800;color:#0f172a;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
                     <i class="fa-solid fa-images" style="color:#168078;"></i>
                     <span>Pièces Officielles Archivées (Images &amp; PDF)</span>
@@ -9474,9 +9547,11 @@
                     const stConf = String(it.statut_conformite || 'VALIDE').toUpperCase();
                     const stBadge = stConf === 'A_VERIFIER_CABINET'
                         ? '<span style="display:inline-block;margin-left:4px;font-size:9px;font-weight:800;padding:1px 6px;border-radius:99px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">À vérifier</span>'
-                        : (stConf === 'AMORTI_100'
-                            ? '<span style="display:inline-block;margin-left:4px;font-size:9px;font-weight:800;padding:1px 6px;border-radius:99px;background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;">Amorti 100%</span>'
-                            : '');
+                        : (stConf === 'PROVISOIRE'
+                            ? '<span style="display:inline-block;margin-left:4px;font-size:9px;font-weight:800;padding:1px 6px;border-radius:99px;background:#fffbeb;color:#b45309;border:1px solid #fde68a;">Provisoire</span>'
+                            : (stConf === 'AMORTI_100'
+                                ? '<span style="display:inline-block;margin-left:4px;font-size:9px;font-weight:800;padding:1px 6px;border-radius:99px;background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;">Amorti 100%</span>'
+                                : ''));
                     const tauxAff = it.amortissable === false ? 'Non amort.' : `${Number(it.taux_pct || 20).toFixed(0)} %`;
                     return `
                         <tr>
