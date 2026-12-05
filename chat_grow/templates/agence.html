@@ -6364,6 +6364,8 @@
                         tauxMargePct: Number(p.taux_marge_pct) || 0,
                         achatsSansFacture: Number(p.achats_sans_facture_fcfa) || 0,
                         tresorerieDetailSmt: p.tresorerie_detail_smt || null,
+                        auditAvance: p.audit_avance || null,
+                        nbFacturesSansNineaGt50k: Number(p.nb_factures_sans_ninea_gt50k) || 0,
                         billetageDernier: p.billetage_dernier || null,
                         etatsTiersSmt: p.etats_tiers_smt || null,
                         assujettiTva: Boolean(p.assujetti_tva),
@@ -7773,6 +7775,9 @@
                                 ${tr.solde_585_transit ? `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;">585 en suspens : ${esc(_identiteFmtFcfa(tr.solde_585_transit))}</span>` : `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#ecfdf5;color:#047857;">585 Soldé (0 F)</span>`}
                                 ${tr.alerte_abs_455 ? `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">ALERTE JURIDIQUE ABS : 455 débiteur (${esc(_identiteFmtFcfa(tr.solde_455_net))})</span>` : ''}
                                 ${cashBad.length > 0 ? `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">${cashBad.length} dépense(s) cash &gt; 100k sans reçu (DGID)</span>` : ''}
+                                ${tr.alerte_cavalerie_585 ? `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">CAVALERIE 585 : Mouvements circulaires (${esc(tr.ratio_cavalerie_585_pct || 0)} %)</span>` : ''}
+                                ${Number(pme.nbFacturesSansNineaGt50k || 0) > 0 ? `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;">${Number(pme.nbFacturesSansNineaGt50k)} Facture(s) &gt; 50k sans NINEA fournisseur</span>` : ''}
+                                ${(pme.auditAvance && Array.isArray(pme.auditAvance.alertes) && pme.auditAvance.alertes.length) ? `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">Anti-Fraude Avancé : ${esc(pme.auditAvance.alertes.join(' • '))}</span>` : ''}
                             </div>
                         </div>
                         <div style="font-size:11.5px;color:#475569;display:flex;flex-wrap:wrap;gap:14px;">

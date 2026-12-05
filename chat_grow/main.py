@@ -150,6 +150,9 @@ from treso_antifraude import (
     controler_prelevement_perso_et_abs,
     controler_depense_especes_dgid,
     calculer_et_controler_billetage_caisse,
+    controler_integrite_pdf_releve,
+    controler_continuite_releves_hebdo,
+    auditer_anomalies_avancees_smt,
 )
 from tiers_antifraude import (
     calculer_tva_tiers_selon_regime,
@@ -5393,6 +5396,12 @@ async def api_comptable_pmes(request: Request):
             "module_stock_actif": determiner_regime_stock_ninea(sec_info_pme.get("secteur_smt") or ob_m.get("secteur_smt") or "COMMERCE", ob_m.get("module_stock_actif"), bool(ob_m.get("stock_override_cabinet"))).get("actif", True),
             "inventaires_historique": list(ob_m.get("inventaires_historique") or []),
             "statut_stock": ob_m.get("statut_stock") or "VALIDE",
+            "audit_avance": auditer_anomalies_avancees_smt(raw_txs, capital_social_fcfa=capital_init),
+            "nb_factures_sans_ninea_gt50k": sum(
+                1 for t in (raw_txs or [])
+                if "SANS NINEA" in str(t.get("libelle") or "").upper()
+                or "FACTURE_SANS_NINEA_FOURNISSEUR" in str(t.get("statut_validation") or "").upper()
+            ),
             "marge_commerciale_fcfa": int(ob_m.get("marge_commerciale_fcfa") or 0),
             "taux_marge_pct": float(ob_m.get("taux_marge_pct") or 0.0),
             "achats_sans_facture_fcfa": int(ob_m.get("achats_sans_facture_fcfa") or 0),
@@ -8607,7 +8616,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
 
     # Cas 2 : Clic sur une action du menu sans entreprise enregistrée
     actions_operationnelles = [
-        "op_vente", "op_depense", "op_popote", "op_carnet", "op_credit", "op_dette_fournisseur", "op_solde_direct", "op_journal_web", "op_bilan_pdf",
+        "op_vente", "op_depense", "op_depot_virement", "op_perso_salaires", "op_releve_dimanche", "op_popote", "op_carnet", "op_credit", "op_dette_fournisseur", "op_solde_direct", "op_journal_web", "op_bilan_pdf",
         "op_infographie", "op_fiscalite", "op_pret_express", "op_cloture_soir",
         "op_salaires", "op_calculateur_marge", "op_controle_caisse", "op_anti_arnaque",
         "op_scanner_recu", "op_recu_client", "op_relance", "op_archives_hd", "op_barometre", "op_stocks", "op_acomptes"
@@ -9711,8 +9720,41 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         await send_whatsapp_interactive_list(clean_p, h, b, lbl, secs, ftr)
         return ""
 
-    if user_txt_lower in ["op_vente", "enregistrer vente"]:
-        return "💵 *Enregistrement de Vente*\n\nDictez-moi une note vocale ou écrivez votre vente (ex: *« Vente 50 000 FCFA riz au comptant »* ou *« Encaissement Wave 25 000 FCFA »*).\nJe l'impute automatiquement au Compte SYSCOHADA 701."
+    if user_txt_lower in ["op_vente", "enregistrer vente", "encaisser / ventes"]:
+        return (
+            "💰 *Encaisser / Ventes du jour (Brouillard 571 / 701)*\n\n"
+            "Dictez une note vocale ou écrivez vos ventes en espèces ou règlements clients :\n"
+            "• Exemple ventes cash : *« Recette cash du jour 85 000 F »*\n"
+            "• Exemple règlement client : *« Moussa a payé 25 000 Wave »* (solde automatiquement sa créance 411 sans doubler le CA)."
+        )
+
+    if user_txt_lower in ["op_depot_virement", "depot cash", "dépôt cash"]:
+        return (
+            "🔄 *Dépôt Cash ↔ Wave / Orange Money (Compte pivot 585)*\n\n"
+            "Indiquez simplement le montant transféré entre votre tiroir-caisse et votre compte mobile :\n"
+            "• Exemple dépôt : *« Dépôt Caisse vers Wave 50 000 F »*\n"
+            "• Exemple retrait agent : *« Retrait Wave vers Caisse 30 000 F »*\n"
+            "_(Impact strictement nul sur votre chiffre d'affaires 701)._"
+        )
+
+    if user_txt_lower in ["op_perso_salaires", "perso & salaires", "perso et salaires"]:
+        return (
+            "👤 *Retraits Personnels & Salaires*\n\n"
+            "• *Retrait personnel du dirigeant (104 EI / 455 Société, jamais en charge) :*\n"
+            "  Ex : *« Loyer personnel maison 100 000 Wave »* ou *« 10 000 popote »*\n"
+            "• *Avance ou salaire d'un employé (421 / 661) :*\n"
+            "  Ex : *« Avance sur salaire 25 000 Moussa Wave »* ou *« Payé salaires employés 180 000 Wave »*."
+        )
+
+    if user_txt_lower in ["op_releve_dimanche", "relevé wave/om dim.", "releve wave/om dim."]:
+        return (
+            "📄 *Envoi du Relevé Hebdomadaire Wave / Orange Money (Dimanche)*\n\n"
+            "Téléchargez votre relevé PDF officiel de la semaine sur Wave Business ou Orange Money et envoyez-le ici.\n"
+            "Growth va automatiquement :\n"
+            "• Fusionner sans doublon avec vos reçus déjà photographiés dans la semaine ;\n"
+            "• Isoler les frais opérateurs en *6318* ;\n"
+            "• Neutraliser les dépôts caisse en *585*."
+        )
 
     if user_txt_lower in ["op_depense", "noter une dépense", "noter une depense", "noter dépense", "noter depense"]:
         return "🛒 *Enregistrement de Dépense*\n\nDictez-moi ou écrivez votre dépense, ou photographiez une facture (ex: *« Achat 35 000 FCFA huile de palme »* ou *« Facture Senelec 18 000 FCFA »*).\nJe l'impute automatiquement en classe 6."
@@ -14845,13 +14887,22 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
             )
             return ""
 
-        # D. Saisie d'un montant chiffré en texte (ex: "250000" ou "150 000 fcfa")
-        chiffres = re.sub(r"[^\d]", "", u_clean)
-        if chiffres and int(chiffres) >= 100:
-            solde = int(chiffres)
+        # D. Saisie des soldes d'ouverture (571 Caisse + 5212 Wave + 5213 OM) avec contrepartie 104 (EI) vs 11 / 471 (Société)
+        soldes_map = parse_soldes_multi_operateurs(user_text or "", default_solde=0, default_op="WAVE")
+        solde = sum(int(v or 0) for v in soldes_map.values() if int(v or 0) >= 100)
+        if not soldes_map or solde < 100:
+            chiffres_solo = re.sub(r"[^\d]", "", u_clean)
+            if chiffres_solo and int(chiffres_solo) >= 100:
+                solde = int(chiffres_solo)
+                soldes_map = {"ESPECES" if any(k in u_clean for k in ("caisse", "espece", "espèces", "cash")) else "WAVE": solde}
+        if solde >= 100:
             ancien_solde = int(onboarding.get("tresorerie_initiale") or 0)
             solde_total = (ancien_solde + solde) if ancien_solde > 0 else solde
+            statut_j_ouv = str(onboarding.get("statut_juridique") or "EI").upper()
+            cp_ouverture = "11 / 471" if statut_j_ouv == "SOCIETE" else "104"
             update_onboarding_state(sender_phone, "tresorerie_initiale", solde_total)
+            update_onboarding_state(sender_phone, "contrepartie_tresorerie_ouverture", cp_ouverture)
+            update_onboarding_state(sender_phone, "tresorerie_ouverture_detail", soldes_map)
 
             nom_com = onboarding.get("nom_entreprise") or "PME Partenaire Growth"
             ent_row = save_or_update_entreprise_resilient({
@@ -14865,19 +14916,25 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                     if clean_phone in str(ee.get("telephone_whatsapp") or ""):
                         ent_id = ee.get("id")
                         break
-            tx_init = {
-                "entreprise_id": ent_id,
-                "date_operation": datetime.now().strftime("%Y-%m-%d"),
-                "libelle": "Solde initial de départ - Trésorerie déclarée",
-                "compte_syscohada": "521100",
-                "type_flux": "ENTREE",
-                "montant_fcfa": float(solde),
-                "source_paiement": "WAVE",
-                "statut_validation": "VALIDE_PME",
-                "reference_externe": f"INIT-{clean_phone[-4:]}",
-                "est_professionnel": True
-            }
-            save_transaction_resilient(tx_init)
+            cpt_op_map = {"ESPECES": "571", "WAVE": "5212", "ORANGE_MONEY": "5213", "BANQUE": "5211"}
+            for op_k, mnt_op in soldes_map.items():
+                mnt_op_i = int(round(float(mnt_op or 0)))
+                if mnt_op_i < 100:
+                    continue
+                cpt_op = cpt_op_map.get(op_k, "5212")
+                tx_init = {
+                    "entreprise_id": ent_id,
+                    "date_operation": datetime.now().strftime("%Y-%m-%d"),
+                    "libelle": f"Solde initial d'ouverture {op_k} (Contrepartie {cp_ouverture})",
+                    "compte_syscohada": cpt_op,
+                    "type_flux": "ENTREE",
+                    "montant_fcfa": float(mnt_op_i),
+                    "source_paiement": op_k,
+                    "statut_validation": "A_VERIFIER_CABINET" if statut_j_ouv == "SOCIETE" else "VALIDE_PME",
+                    "reference_externe": f"INIT-{op_k}-{clean_phone[-4:]}",
+                    "est_professionnel": True
+                }
+                save_transaction_resilient(tx_init)
             if ent_id:
                 invalidate_dashboard_cache(entreprise_id=ent_id)
 
@@ -15627,12 +15684,24 @@ def _integrer_releve_hebdo_numerique(
 
     nb_tx = 0
     nb_doublons = 0
+    nb_fusionnees = 0
     total_in = 0
     total_out = 0
     total_frais_6318 = 0
     nb_585 = 0
     nb_411 = 0
     lignes_rapport: List[str] = []
+    depenses_sans_justificatif: List[Dict[str, Any]] = []
+    fused_existing_ids = set()
+
+    def _norm_dt_rel(val_dt: Any) -> Optional[datetime]:
+        s_d = str(val_dt or "").strip()[:10]
+        for fmt_d in ("%Y-%m-%d", "%d/%m/%Y"):
+            try:
+                return datetime.strptime(s_d, fmt_d)
+            except Exception:
+                pass
+        return None
 
     for item in (tx_list or []):
         mnt = int(round(float(item.get("montant_fcfa") or 0)))
@@ -15676,9 +15745,84 @@ def _integrer_releve_hebdo_numerique(
                 lignes_rapport.append(f"• +{_fmt_fcfa(mnt)} FCFA : Règlement 411 {match_c.get('tiers_nom')} (Réf: {ref})")
                 continue
 
+        dt_item_iso = item.get("date") or datetime.now().strftime("%Y-%m-%d")
+        if re.match(r"^\d{2}/\d{2}/\d{4}$", str(dt_item_iso).strip()):
+            dd, mm, yy = str(dt_item_iso).strip().split("/")
+            dt_item_iso = f"{yy}-{mm}-{dd}"
+
+        # Verrou #1 : Fusion automatique Bouton 2 (reçu semaine) <-> Bouton 6 (relevé PDF dimanche) : Montant exact + ±24h + Sens SORTIE
+        if typ == "SORTIE" and not cpt.startswith(("585", "6318")):
+            dt_i_obj = _norm_dt_rel(dt_item_iso)
+            canal_i = "ORANGE" if "ORANGE" in src_i else ("WAVE" if "WAVE" in src_i else src_i)
+            matched_btn2 = None
+            for ex_t in existing_txs:
+                ex_id = str(ex_t.get("id") or "")
+                if ex_id and ex_id in fused_existing_ids:
+                    continue
+                if str(ex_t.get("type_flux") or "").upper() != "SORTIE":
+                    continue
+                if int(round(float(ex_t.get("montant_fcfa") or 0))) != mnt:
+                    continue
+                ex_src = str(ex_t.get("source_paiement") or "").upper()
+                ex_canal = "ORANGE" if "ORANGE" in ex_src else ("WAVE" if "WAVE" in ex_src else ex_src)
+                if canal_i in ("WAVE", "ORANGE") and ex_canal in ("WAVE", "ORANGE") and canal_i != ex_canal:
+                    continue
+                if ex_canal == "ESPECES":
+                    continue
+                dt_ex_obj = _norm_dt_rel(ex_t.get("date_operation") or ex_t.get("created_at"))
+                if dt_i_obj and dt_ex_obj and abs((dt_i_obj - dt_ex_obj).days) > 1:
+                    continue
+                matched_btn2 = ex_t
+                break
+
+            if matched_btn2 is not None:
+                m_id = matched_btn2.get("id")
+                if m_id:
+                    fused_existing_ids.add(str(m_id))
+                if sp and m_id:
+                    try:
+                        sp.table("transactions").update({"reference_externe": ref}).eq("id", m_id).execute()
+                    except Exception:
+                        pass
+                    if url_stockage:
+                        try:
+                            sp.table("preuves_numeriques").insert({
+                                "transaction_id": m_id,
+                                "type_preuve": "RELEVE_PDF_FUSION",
+                                "url_fichier": url_stockage,
+                                "hash_sha256": sha256_hash,
+                            }).execute()
+                        except Exception:
+                            pass
+                nb_fusionnees += 1
+                if frais_i > 0:
+                    save_transaction_resilient({
+                        "entreprise_id": entreprise_id,
+                        "date_operation": dt_item_iso,
+                        "libelle": f"Commission opérateur {src_i} ({ref})"[:110],
+                        "compte_syscohada": "6318",
+                        "type_flux": "SORTIE",
+                        "montant_fcfa": frais_i,
+                        "source_paiement": src_i,
+                        "statut_validation": "VALIDE_PME",
+                        "reference_externe": f"FRAIS-{ref}",
+                        "est_professionnel": True,
+                    })
+                    total_frais_6318 += frais_i
+                    total_out += frais_i
+                lignes_rapport.append(f"• 🔄 -{_fmt_fcfa(mnt)} FCFA : Fusionné avec reçu semaine (Réf: {ref})")
+                continue
+
+        if typ == "SORTIE" and not cpt.startswith(("585", "6318")):
+            depenses_sans_justificatif.append({
+                "date": dt_item_iso,
+                "montant_fcfa": mnt,
+                "libelle": lib,
+            })
+
         tx_row = {
             "entreprise_id": entreprise_id,
-            "date_operation": item.get("date") or datetime.now().strftime("%Y-%m-%d"),
+            "date_operation": dt_item_iso,
             "libelle": lib,
             "compte_syscohada": cpt,
             "type_flux": typ,
@@ -15735,12 +15879,14 @@ def _integrer_releve_hebdo_numerique(
     return {
         "nb_tx": nb_tx,
         "nb_doublons_ignores": nb_doublons,
+        "nb_fusionnees": nb_fusionnees,
         "total_in": total_in,
         "total_out": total_out,
         "total_frais_6318": total_frais_6318,
         "nb_585": nb_585,
         "nb_411": nb_411,
         "lignes_rapport": lignes_rapport,
+        "depenses_sans_justificatif": depenses_sans_justificatif,
     }
 
 
@@ -15825,6 +15971,8 @@ Extrais les informations sous forme de JSON strict :
 
   "is_tableau_multi_transactions": true si c'est un relevé ou une capture d'écran avec plusieurs opérations (comme le portail web Wave/OM),
   "solde_affiche_fcfa": null,
+  "solde_ouverture_releve_fcfa": null,
+  "solde_cloture_releve_fcfa": null,
   "transactions_list": [
     {
       "date": "JJ/MM/AAAA",
@@ -16198,27 +16346,66 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
     # Si l'image/PDF est un relevé ou portail multi-transactions (ex: relevé hebdo Wave Business / OM du dimanche soir)
     tx_list = extracted_data.get("transactions_list") or []
     if (extracted_data.get("is_tableau_multi_transactions") or len(tx_list) >= 2) and len(tx_list) >= 2 and sp and entreprise_id:
+        src_rel_def = str(extracted_data.get("source_paiement") or "WAVE_BUSINESS").upper()
+        so_rel = extracted_data.get("solde_ouverture_releve_fcfa")
+        sc_rel = extracted_data.get("solde_cloture_releve_fcfa") or extracted_data.get("solde_affiche_fcfa")
+        sum_in_rel = sum(int(round(float(x.get("montant_fcfa") or 0))) for x in tx_list if str(x.get("type_flux") or "").upper() == "ENTREE")
+        sum_out_rel = sum(int(round(float(x.get("montant_fcfa") or 0))) for x in tx_list if str(x.get("type_flux") or "").upper() == "SORTIE")
+        sum_fr_rel = sum(int(round(float(x.get("frais_fcfa") or 0))) for x in tx_list)
+
+        if is_pdf_pm:
+            chk_pdf_int = controler_integrite_pdf_releve(
+                media_bytes=media_bytes,
+                solde_ouverture=so_rel,
+                solde_cloture=sc_rel,
+                total_entrees=sum_in_rel,
+                total_sorties=sum_out_rel,
+                total_frais=sum_fr_rel,
+            )
+            if chk_pdf_int.get("bloquant"):
+                return chk_pdf_int["message_rejet"]
+
+        ob_rel = get_onboarding_state(sender_phone) or {}
+        canal_rel_k = "om" if "ORANGE" in src_rel_def else "wave"
+        prev_clot_rel = ob_rel.get(f"dernier_solde_cloture_{canal_rel_k}")
+        chk_cont = controler_continuite_releves_hebdo(so_rel, prev_clot_rel, operateur=src_rel_def)
+        if sc_rel is not None:
+            try:
+                update_onboarding_state(sender_phone, f"dernier_solde_cloture_{canal_rel_k}", int(round(float(sc_rel))))
+            except Exception:
+                pass
+
         res_h = _integrer_releve_hebdo_numerique(
             sp=sp,
             entreprise_id=entreprise_id,
             tx_list=tx_list,
-            source_defaut=str(extracted_data.get("source_paiement") or "WAVE_BUSINESS").upper(),
+            source_defaut=src_rel_def,
             sha256_hash=sha256_hash,
             url_stockage=url_stockage,
             is_pdf=is_pdf_pm,
         )
-        solde_vis = extracted_data.get("solde_affiche_fcfa")
+        solde_vis = sc_rel
         solde_info = f"\n• Solde actuel du compte affiché : *{solde_vis} FCFA*" if solde_vis else ""
         frais_info = f"\n• Commissions opérateur isolées (6318) : *{_fmt_fcfa(res_h['total_frais_6318'])} FCFA*" if res_h["total_frais_6318"] > 0 else ""
+        fus_info = f"\n• Reçus de la semaine fusionnés sans doublon : *{res_h['nb_fusionnees']}*" if res_h.get("nb_fusionnees") else ""
         dup_info = f"\n• Doublons déjà enregistrés ignorés : *{res_h['nb_doublons_ignores']}*" if res_h["nb_doublons_ignores"] > 0 else ""
+        cont_warn = f"\n\n{chk_cont['message']}" if not chk_cont.get("continuite_ok") else ""
+        sans_just = res_h.get("depenses_sans_justificatif") or []
+        manq_note = ""
+        if sans_just:
+            resume_sans = ", ".join(f"{_fmt_fcfa(x['montant_fcfa'])} F ({x['date']})" for x in sans_just[:4])
+            manq_note = (
+                f"\n\n🔍 *Sur votre relevé de la semaine, j'ai vu {len(sans_just)} paiement(s) sans facture :* {resume_sans}.\n"
+                "Pouvez-vous me dire à quoi ils correspondent ou envoyer les photos ?"
+            )
         lignes_txt = "\n".join(res_h["lignes_rapport"][:5])
         return (
             "📄 Relevé Wave / Orange Money analysé et intégré avec succès !\n\n"
             f"• *{res_h['nb_tx']} nouvelles écritures intégrées* (anti-doublon actif)\n"
             f"• Total encaissements : *+{_fmt_fcfa(res_h['total_in'])} FCFA*\n"
-            f"• Total sorties & frais : *-{_fmt_fcfa(res_h['total_out'])} FCFA*{frais_info}{dup_info}{solde_info}\n"
+            f"• Total sorties & frais : *-{_fmt_fcfa(res_h['total_out'])} FCFA*{frais_info}{fus_info}{dup_info}{solde_info}\n"
             f"• Empreinte probatoire : Scellé SHA-256 ({sha256_hash[:10]}...)\n\n"
-            f"Extrait des opérations :\n{lignes_txt}\n\n"
+            f"Extrait des opérations :\n{lignes_txt}{cont_warn}{manq_note}\n\n"
             "Toutes ces écritures sont désormais scellées dans votre tableau de bord officiel Growth !"
         )
 
@@ -16615,6 +16802,21 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
                     )
             except Exception:
                 pass
+
+        # Verrou #2 : Facture normalisée Sénégal (> 50 000 FCFA sans NINEA fournisseur) -> Badge Espace Cabinet
+        ninea_four_m = str(extracted_data.get("ninea_fournisseur") or "").strip()
+        if not ninea_four_m:
+            m_nf = re.search(r"(?:NINEA|N\.I\.N\.E\.A)[^\dA-Z]{0,6}(\d{6,10})", f"{lib_media} {ocr_texte}", re.IGNORECASE)
+            if m_nf:
+                ninea_four_m = m_nf.group(1)
+        if flux_m_eff == "SORTIE" and cpt_media.startswith(("6", "2")) and not cpt_media.startswith(("6318", "585")) and mnt_principal_m > 50_000 and not ninea_four_m:
+            statut_tx_m = "A_VERIFIER_CABINET"
+            if "[SANS NINEA FOURNISSEUR]" not in lib_media:
+                lib_media = f"{lib_media} [SANS NINEA FOURNISSEUR]"
+            reclasse_note = (
+                f"{reclasse_note}\n🏷️ Badge *« Facture sans NINEA fournisseur »* (> 50 000 FCFA) apposé dans l'Espace Cabinet "
+                "(arbitrage déductibilité CGI Sénégal)."
+            )
 
         # Détection Dépôt chez agent / Virement interne 585
         vir_m = detecter_virement_interne_585_et_depot_agent(f"{lib_media} {ocr_texte}", source_hint=src_m_eff)

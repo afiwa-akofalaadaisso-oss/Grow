@@ -18,6 +18,7 @@ Implémente les 5 règles d'or cabinet & les 6 verrous anti-fraude :
 """
 import re
 import unicodedata
+from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
 
@@ -147,6 +148,8 @@ def calculer_soldes_canaux_smt(
     prelevements_104 = 0
     ecarts_658 = 0
     ecarts_758 = 0
+    total_virements_585 = 0
+    encaissements_clients = 0
     cash_gt_100k_sans_preuve: List[Dict[str, Any]] = []
     virements_585_details: List[Dict[str, Any]] = []
 
@@ -169,6 +172,7 @@ def calculer_soldes_canaux_smt(
         )
         if is_585:
             if flux == "SORTIE" or flux == "VIREMENT_INTERNE":
+                total_virements_585 += mnt
                 dest_p = _detecter_dest_virement(src, raw_lib)
                 poches[poche] -= mnt
                 if statut == "EN_ATTENTE_BOUCLAGE_585":
@@ -190,6 +194,8 @@ def calculer_soldes_canaux_smt(
         # Flux standard d'encaissement ou décaissement
         if flux == "ENTREE":
             poches[poche] += mnt
+            if cpt.startswith(("70", "411", "419")):
+                encaissements_clients += mnt
         else:
             poches[poche] -= mnt
 
@@ -237,6 +243,10 @@ def calculer_soldes_canaux_smt(
         alertes.append("COMPTE_COURANT_455_DEBITEUR_ABS")
     if cash_gt_100k_sans_preuve:
         alertes.append("DEPENSES_ESPECES_100K_SANS_FACTURE_DGID")
+    alerte_cavalerie_585 = bool(total_virements_585 > 0 and encaissements_clients > 0 and total_virements_585 > (0.5 * encaissements_clients))
+    ratio_cavalerie = round((total_virements_585 / encaissements_clients) * 100.0, 1) if encaissements_clients > 0 else (100.0 if total_virements_585 > 0 else 0.0)
+    if alerte_cavalerie_585:
+        alertes.append("CAVALERIE_585_MOUVEMENTS_CIRCULAIRES")
 
     return {
         "banque_5211": poches["banque"],
@@ -245,6 +255,10 @@ def calculer_soldes_canaux_smt(
         "caisse_571": poches["caisse"],
         "total_tresorerie": total_treso,
         "solde_585_transit": solde_585_transit,
+        "total_virements_585": total_virements_585,
+        "encaissements_clients": encaissements_clients,
+        "ratio_cavalerie_585_pct": ratio_cavalerie,
+        "alerte_cavalerie_585": alerte_cavalerie_585,
         "frais_6318_total": frais_6318,
         "apports_455": apports_455,
         "retraits_455": retraits_455,
@@ -561,3 +575,227 @@ def calculer_et_controler_billetage_caisse(
             "• *758* : Excédent de caisse signalé au cabinet"
         ),
     }
+
+
+EDITEURS_PDF_SUSPECTS = (
+    "ilovepdf", "canva", "photoshop", "smallpdf", "sejda", "pdf2go",
+    "foxit phantom", "gimp", "microsoft word", "libreoffice", "acrobat",
+)
+
+
+def controler_integrite_pdf_releve(
+    media_bytes: Optional[bytes] = None,
+    metadata_dict: Optional[Dict[str, Any]] = None,
+    solde_ouverture: Optional[int] = None,
+    solde_cloture: Optional[int] = None,
+    total_entrees: int = 0,
+    total_sorties: int = 0,
+    total_frais: int = 0,
+    tolerance_fcfa: int = 10,
+) -> Dict[str, Any]:
+    """
+    Vecteur anti-fraude avancé #1 : Contrôle d'intégrité d'un relevé PDF Wave/OM.
+      1. Inspection métadonnées PDF (/Producer, /Creator) pour repérer les éditeurs tiers.
+      2. Cohérence arithmétique : Solde ouverture + Entrées - Sorties - Frais == Solde clôture.
+    """
+    meta = dict(metadata_dict or {})
+    if media_bytes and not meta:
+        try:
+            import io
+            from pypdf import PdfReader
+            rd = PdfReader(io.BytesIO(media_bytes))
+            raw_m = rd.metadata or {}
+            meta = {str(k).lstrip("/"): str(v or "") for k, v in raw_m.items()}
+        except Exception:
+            pass
+
+    meta_blob = _norm_tr(" ".join(str(v) for v in meta.values()))
+    editeurs_trouves = [ed for ed in EDITEURS_PDF_SUSPECTS if ed in meta_blob]
+    alertes: List[str] = []
+    if editeurs_trouves:
+        alertes.append(f"PDF_METADONNEES_MODIFIEES ({', '.join(editeurs_trouves)})")
+
+    ecart_arith = 0
+    if solde_ouverture is not None and solde_cloture is not None:
+        so = int(round(float(solde_ouverture)))
+        sc = int(round(float(solde_cloture)))
+        attendu = so + int(total_entrees or 0) - int(total_sorties or 0) - int(total_frais or 0)
+        ecart_arith = sc - attendu
+        if abs(ecart_arith) > tolerance_fcfa:
+            alertes.append(f"PDF_INCOHERENCE_ARITHMETIQUE ({ecart_arith:+d} FCFA)")
+
+    if alertes:
+        return {
+            "valide": False,
+            "bloquant": True,
+            "statut": "REJETE_SUSPICION_FRAUDE_PDF",
+            "alertes": alertes,
+            "editeurs_suspects": editeurs_trouves,
+            "ecart_arithmetique_fcfa": ecart_arith,
+            "message_rejet": (
+                "🚫 *Relevé PDF rejeté pour anomalie d'intégrité :*\n"
+                "Ce fichier présente une incohérence arithmétique entre les opérations et le solde final "
+                "ou une trace de modification par un éditeur PDF tiers.\n"
+                "Merci d'exporter directement le PDF original non retouché depuis votre portail Wave Business / Orange Money."
+            ),
+        }
+    return {
+        "valide": True,
+        "bloquant": False,
+        "statut": "VALIDE",
+        "alertes": [],
+        "editeurs_suspects": [],
+        "ecart_arithmetique_fcfa": 0,
+        "message_rejet": "",
+    }
+
+
+def controler_continuite_releves_hebdo(
+    solde_ouverture_semaine_n: Optional[int],
+    dernier_solde_cloture_connu: Optional[int],
+    operateur: str = "WAVE_BUSINESS",
+    tolerance_fcfa: int = 5,
+) -> Dict[str, Any]:
+    """
+    Vecteur anti-fraude avancé #2 : Contrôle de continuité des relevés hebdomadaires (Trou de semaine).
+    Vérifie que Solde d'ouverture Semaine N == Solde de clôture Semaine N-1.
+    """
+    if solde_ouverture_semaine_n is None or dernier_solde_cloture_connu is None:
+        return {"continuite_ok": True, "statut": "VALIDE", "ecart_fcfa": 0, "alertes": [], "message": ""}
+    ouv = int(round(float(solde_ouverture_semaine_n)))
+    clot_prev = int(round(float(dernier_solde_cloture_connu)))
+    ecart = ouv - clot_prev
+    if abs(ecart) > tolerance_fcfa:
+        return {
+            "continuite_ok": False,
+            "statut": "RUPTURE_PISTE_AUDIT",
+            "ecart_fcfa": ecart,
+            "alertes": [f"RUPTURE_CONTINUITE_RELEVE_{operateur} ({ecart:+d} F)"],
+            "message": (
+                f"⚠️ *Rupture de piste d'audit détectée sur votre relevé {operateur} :*\n"
+                f"• Clôture du relevé précédent : *{_fmt_tr(clot_prev)} FCFA*\n"
+                f"• Ouverture de ce relevé : *{_fmt_tr(ouv)} FCFA* (écart : *{ecart:+d} FCFA*).\n\n"
+                "👉 Il manque probablement un relevé hebdomadaire intermédiaire. "
+                "Merci d'envoyer le relevé manquant pour conserver votre certification cabinet/banque."
+            ),
+        }
+    return {"continuite_ok": True, "statut": "VALIDE", "ecart_fcfa": 0, "alertes": [], "message": ""}
+
+
+def _fmt_tr(v: int) -> str:
+    return f"{int(v):,}".replace(",", " ")
+
+
+def auditer_anomalies_avancees_smt(
+    transactions: List[Dict[str, Any]],
+    capital_social_fcfa: int = 0,
+) -> Dict[str, Any]:
+    """
+    Regroupe les vecteurs anti-fraude avancés #4, #5 et #6 sur l'historique des transactions :
+      - #4 : Pic anormal de ventes espèces (mois > 3x moyenne des 3 mois précédents sans hausse achats/numérique)
+      - #5 : Fractionnement d'achats cash < 100 000 F cumulant > 100 000 F sur 24h/7j sans facture
+      - #6 : Caisse négative masquée par apports cash répétés en 104 / 455 (Origine des fonds LAB/DGID)
+    """
+    from collections import defaultdict
+
+    ventes_cash_mois: Dict[str, int] = defaultdict(int)
+    ventes_num_mois: Dict[str, int] = defaultdict(int)
+    achats_601_mois: Dict[str, int] = defaultdict(int)
+    ca_total = 0
+
+    cash_lots: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    apports_cash_104_455: List[Dict[str, Any]] = []
+
+    for tx in (transactions or []):
+        src = str(tx.get("source_paiement") or "ESPECES").upper().strip()
+        if src in ("CREDIT", "A_CREDIT", "CARNET", "PATRIMOINE", "INVENTAIRE", "APUREMENT_OD"):
+            continue
+        cpt = str(tx.get("compte_syscohada") or "").strip()
+        flux = str(tx.get("type_flux") or "SORTIE").upper().strip()
+        mnt = max(0, int(round(float(tx.get("montant_fcfa") or 0))))
+        if mnt <= 0:
+            continue
+        dt_str = str(tx.get("date_operation") or tx.get("created_at") or "")[:10]
+        mois = dt_str[:7] if len(dt_str) >= 7 else "INCONNU"
+        is_cash = _est_source_cash(src)
+
+        if flux == "ENTREE" and cpt.startswith(("701", "702", "706", "707")):
+            ca_total += mnt
+            if is_cash:
+                ventes_cash_mois[mois] += mnt
+            else:
+                ventes_num_mois[mois] += mnt
+        elif flux == "SORTIE" and cpt.startswith(("601", "602")):
+            achats_601_mois[mois] += mnt
+
+        # #5 Fractionnement d'achats cash < 100 000 F sans justificatif
+        has_preuve = bool(tx.get("justificatif_url") or tx.get("preuve"))
+        if is_cash and flux == "SORTIE" and mnt < SEUIL_ESPECES_DGID_FCFA and not cpt.startswith(("585", "104", "455")) and not has_preuve:
+            lib_n = re.sub(r"\d+", "", _norm_tr(tx.get("libelle") or "achat"))
+            toks_f = [
+                w for w in lib_n.split()
+                if len(w) >= 3 and w not in {"achat", "achats", "paiement", "paye", "facture", "recu", "especes", "espece", "cash", "chez", "pour"}
+            ]
+            key_f = " ".join(toks_f[:2]) or "fournisseur_divers"
+            cash_lots[key_f].append({"date": dt_str, "montant": mnt, "libelle": tx.get("libelle") or ""})
+
+        # #6 Apports personnels cash répétés (104 / 455 en ENTREE espèces)
+        if is_cash and flux == "ENTREE" and cpt.startswith(("104", "455", "108")):
+            apports_cash_104_455.append({"date": dt_str, "montant": mnt, "compte": cpt})
+
+    alertes: List[str] = []
+    details: Dict[str, Any] = {
+        "pics_ventes_especes": [],
+        "fractionnements_cash": [],
+        "apports_cash_suspects": {},
+    }
+
+    # Analyse #4 : Pic ventes espèces fin d'année / mois > 3x moyenne 3 mois précédents
+    mois_tries = sorted(m for m in ventes_cash_mois.keys() if m != "INCONNU")
+    for idx in range(1, len(mois_tries)):
+        m_cur = mois_tries[idx]
+        prev_ms = mois_tries[max(0, idx - 3):idx]
+        avg_cash_prev = sum(ventes_cash_mois[pm] for pm in prev_ms) / len(prev_ms)
+        avg_ach_prev = sum(achats_601_mois[pm] for pm in prev_ms) / len(prev_ms)
+        if avg_cash_prev > 0 and ventes_cash_mois[m_cur] > (3.0 * avg_cash_prev) and ventes_cash_mois[m_cur] > 500_000:
+            hausse_achats = (avg_ach_prev > 0 and achats_601_mois[m_cur] > 2.0 * avg_ach_prev)
+            if not hausse_achats:
+                alertes.append(f"PIC_VENTES_ESPECES_ANORMAL_{m_cur}")
+                details["pics_ventes_especes"].append({
+                    "mois": m_cur,
+                    "ventes_cash": ventes_cash_mois[m_cur],
+                    "moyenne_3_mois_prec": int(round(avg_cash_prev)),
+                })
+
+    # Analyse #5 : Fractionnement sur fenêtre glissante 7 jours > 100 000 F
+    for key_f, ops in cash_lots.items():
+        if len(ops) < 2:
+            continue
+        dated_ops = []
+        for o in ops:
+            try:
+                dt_o = datetime.strptime(o["date"], "%Y-%m-%d").date() if o["date"] else datetime.now().date()
+            except Exception:
+                dt_o = datetime.now().date()
+            dated_ops.append((dt_o, o["montant"]))
+        dated_ops.sort(key=lambda x: x[0])
+        for i in range(len(dated_ops)):
+            win_sum = sum(m for d, m in dated_ops if timedelta(0) <= (d - dated_ops[i][0]) <= timedelta(days=7))
+            if win_sum > SEUIL_ESPECES_DGID_FCFA:
+                alertes.append("FRACTIONNEMENT_ACHATS_CASH_DGID")
+                details["fractionnements_cash"].append({"groupe": key_f, "cumul_7j_fcfa": win_sum})
+                break
+
+    # Analyse #6 : Apports cash répétés masquant une caisse négative (LAB / DGID)
+    tot_apports = sum(x["montant"] for x in apports_cash_104_455)
+    seuil_lab = max(500_000, int(round(0.5 * max(ca_total, int(capital_social_fcfa or 0)))))
+    if len(apports_cash_104_455) >= 2 and tot_apports > seuil_lab:
+        alertes.append("APPORTS_CASH_REPETES_ORIGINE_FONDS")
+        details["apports_cash_suspects"] = {
+            "nb_apports": len(apports_cash_104_455),
+            "total_fcfa": tot_apports,
+            "seuil_reference_fcfa": seuil_lab,
+            "motif": "Origine des fonds à justifier (Lutte anti-blanchiment / DGID)",
+        }
+
+    return {"alertes": list(dict.fromkeys(alertes)), "details": details}
