@@ -837,23 +837,115 @@ def extraire_date_creation_rccm(texte_ocr: Optional[str], rccm: Optional[str] = 
     return {"date_iso": None, "annee": None, "precision": None}
 
 
+def _normaliser_date_iso_court(val: Any) -> Optional[str]:
+    s = str(val or "").strip()
+    if not s:
+        return None
+    m1 = re.match(r"^(\d{4})[/\-\.](\d{2})[/\-\.](\d{2})", s)
+    if m1:
+        return f"{m1.group(1)}-{m1.group(2)}-{m1.group(3)}"
+    m2 = re.match(r"^(\d{2})[/\-\.](\d{2})[/\-\.](\d{4})", s)
+    if m2:
+        return f"{m2.group(3)}-{m2.group(2)}-{m2.group(1)}"
+    return None
+
+
+def controler_depart_releve_post_rccm(
+    date_creation_rccm: Optional[str],
+    date_debut_releve: Optional[str],
+    solde_ouverture_releve_fcfa: Any = 0,
+) -> Dict[str, Any]:
+    """
+    Contrôle le décalage pratique entre la naissance juridique (RCCM APIX/BCE)
+    et l'ouverture réelle du compte Wave Business / OM :
+      - Si le premier relevé démarre après le RCCM avec un solde d'ouverture == 0 FCFA :
+        TOLERE_OUVERTURE_ZERO (aucun historique antérieur caché, zéro faux blocage).
+      - Si le premier relevé démarre après le RCCM avec un solde d'ouverture > 0 FCFA :
+        RELEVES_ANTERIEURS_REQUIS (piste d'audit incomplète entre la création RCCM et ce relevé).
+    """
+    dt_rccm = _normaliser_date_iso_court(date_creation_rccm)
+    dt_deb = _normaliser_date_iso_court(date_debut_releve)
+    try:
+        solde_ouv = int(round(float(solde_ouverture_releve_fcfa or 0)))
+    except Exception:
+        solde_ouv = 0
+
+    if not dt_rccm or not dt_deb or dt_deb <= dt_rccm:
+        return {
+            "statut": "CONFORME",
+            "bloque": False,
+            "date_creation_rccm": dt_rccm,
+            "date_debut_releve": dt_deb,
+            "solde_ouverture_fcfa": solde_ouv,
+            "message": "",
+        }
+
+    if solde_ouv <= 0:
+        return {
+            "statut": "TOLERE_OUVERTURE_ZERO",
+            "bloque": False,
+            "date_creation_rccm": dt_rccm,
+            "date_debut_releve": dt_deb,
+            "solde_ouverture_fcfa": solde_ouv,
+            "message": (
+                f"Compte ouvert après le RCCM ({dt_rccm} -> {dt_deb}) avec un solde d'ouverture de 0 FCFA : "
+                "aucun historique antérieur caché (toléré sans blocage)."
+            ),
+        }
+
+    return {
+        "statut": "RELEVES_ANTERIEURS_REQUIS",
+        "bloque": True,
+        "date_creation_rccm": dt_rccm,
+        "date_debut_releve": dt_deb,
+        "solde_ouverture_fcfa": solde_ouv,
+        "message": (
+            f"Votre premier relevé démarre le {dt_deb} (après votre RCCM du {dt_rccm}) avec un solde déjà positif "
+            f"de {solde_ouv:,} FCFA. Pour préserver la piste d'audit OHADA, envoyez également les relevés entre "
+            f"le {dt_rccm} et le {dt_deb}."
+        ).replace(",", " "),
+    }
+
+
+_MOTS_ACTES_FORMATION = (
+    "machine", "equipement", "équipement", "materiel", "matériel",
+    "caution", "bail", "loyer", "notaire", "apix", "bce", "rccm",
+    "enseigne", "travaux", "amenagement", "aménagement", "frigo",
+    "congelateur", "congélateur", "caisse enregistreuse", "ordinateur",
+)
+
+
 def calculer_etats_multi_exercices_ohada(
     transactions: List[Dict[str, Any]],
     annee_courante: Optional[int] = None,
+    date_creation_rccm: Optional[str] = None,
+    statut_juridique: str = "EI",
+    solde_wave_date_rccm: Optional[int] = None,
 ) -> Dict[str, Any]:
     """
-    Découpe strictement les flux par année civile (1er janvier -> 31 décembre, OHADA AUDCIF) :
-      - Chaque exercice clos antérieur (< annee_courante) isole son Chiffre d'Affaires (7xx) et ses Charges (6xx),
-        calcule son Résultat Net et le bascule au Report à nouveau (Compte 12 : 121 créditeur / 129 débiteur)
-        à l'ouverture du 1er janvier suivant.
-      - L'exercice en cours (== annee_courante) ne mélange jamais les recettes/charges d'années passées.
+    Découpe strictement les flux par année civile (1er janvier -> 31 décembre, OHADA AUDCIF)
+    et applique la troncature stricte pré-RCCM (OHADA AUSCGIE & DGID Sénégal) :
+      - Toutes les opérations antérieures à la date d'immatriculation RCCM (< date_creation_rccm)
+        sont exclues du Compte de Résultat (0 FCFA de CA 7xx, 0 FCFA de charges 6xx),
+        conservées en annexe dossier bancaire (ancienneté Wave) et inspectées pour d'éventuels
+        « actes accomplis pour la société en formation ».
+      - Le solde disponible à la date RCCM initialise la trésorerie avec contrepartie 104 (EI) ou 455 (Société).
+      - Chaque exercice clos antérieur (< annee_courante) bascule en Report à nouveau (121 / 129).
     """
     from collections import defaultdict
 
     yr_cur = int(annee_courante or datetime.now().year)
+    dt_rccm_iso = _normaliser_date_iso_court(date_creation_rccm)
+    statut_u = str(statut_juridique or "EI").upper()
+    contrepartie_pre_rccm = "455" if statut_u == "SOCIETE" else "104"
+
     par_annee: Dict[int, Dict[str, int]] = defaultdict(
         lambda: {"chiffre_affaires": 0, "charges_exploitation": 0, "virements_585": 0, "perso_104_455": 0, "nb_tx": 0}
     )
+    pre_rccm_txs: List[Dict[str, Any]] = []
+    actes_en_formation: List[Dict[str, Any]] = []
+    entrees_pre_rccm = 0
+    sorties_pre_rccm = 0
 
     for tx in (transactions or []):
         if not isinstance(tx, dict):
@@ -862,7 +954,8 @@ def calculer_etats_multi_exercices_ohada(
         if src in ("PATRIMOINE", "INVENTAIRE", "APUREMENT_OD"):
             continue
         dt_raw = str(tx.get("date_operation") or tx.get("created_at") or "").strip()
-        m_yr = re.match(r"^(\d{4})-\d{2}-\d{2}", dt_raw)
+        dt_norm = _normaliser_date_iso_court(dt_raw)
+        m_yr = re.match(r"^(\d{4})-\d{2}-\d{2}", dt_norm or dt_raw)
         if not m_yr:
             m_fr = re.match(r"^\d{2}/\d{2}/(\d{4})", dt_raw)
             yr_tx = int(m_fr.group(1)) if m_fr else yr_cur
@@ -874,6 +967,29 @@ def calculer_etats_multi_exercices_ohada(
             continue
         cpt = str(tx.get("compte_syscohada") or "").strip()
         flux = str(tx.get("type_flux") or "SORTIE").upper().strip()
+        lib_tx = str(tx.get("libelle") or "")
+
+        # Troncature stricte pré-RCCM : avant la naissance juridique de l'entreprise, aucune écriture 7xx/6xx !
+        if dt_rccm_iso and dt_norm and dt_norm < dt_rccm_iso:
+            pre_rccm_txs.append({
+                "date": dt_norm,
+                "libelle": lib_tx,
+                "type_flux": flux,
+                "montant_fcfa": mnt,
+            })
+            if flux == "ENTREE":
+                entrees_pre_rccm += mnt
+            else:
+                sorties_pre_rccm += mnt
+                lib_l = lib_tx.lower()
+                if any(k in lib_l for k in _MOTS_ACTES_FORMATION):
+                    actes_en_formation.append({
+                        "date": dt_norm,
+                        "libelle": lib_tx,
+                        "montant_fcfa": mnt,
+                        "motif_ohada": "Acte potentiellement accompli pour la société en formation (à voter/valider par le cabinet)",
+                    })
+            continue
 
         bucket = par_annee[yr_tx]
         bucket["nb_tx"] += 1
@@ -904,8 +1020,14 @@ def calculer_etats_multi_exercices_ohada(
 
     cur_row = par_annee.get(yr_cur, {"chiffre_affaires": 0, "charges_exploitation": 0, "virements_585": 0, "perso_104_455": 0, "nb_tx": 0})
     res_cur = cur_row["chiffre_affaires"] - cur_row["charges_exploitation"]
+    solde_rccm_calc = (
+        max(0, int(solde_wave_date_rccm))
+        if solde_wave_date_rccm is not None
+        else max(0, entrees_pre_rccm - sorties_pre_rccm)
+    )
     return {
         "annee_courante": yr_cur,
+        "date_creation_rccm": dt_rccm_iso,
         "exercices_clos": exercices_clos,
         "report_a_nouveau_12_cumule": report_cumule_12,
         "compte_report_12_global": "121" if report_cumule_12 >= 0 else "129",
@@ -918,4 +1040,14 @@ def calculer_etats_multi_exercices_ohada(
             "nb_tx": cur_row["nb_tx"],
         },
         "nb_exercices_detectes": len(exercices_clos) + (1 if cur_row["nb_tx"] > 0 or not exercices_clos else 0),
+        "troncature_pre_rccm": {
+            "a_historique_pre_rccm": len(pre_rccm_txs) > 0,
+            "nb_tx_pre_rccm_exclues": len(pre_rccm_txs),
+            "total_entrees_pre_rccm_fcfa": entrees_pre_rccm,
+            "total_sorties_pre_rccm_fcfa": sorties_pre_rccm,
+            "solde_ouverture_date_rccm_fcfa": solde_rccm_calc if pre_rccm_txs else 0,
+            "contrepartie_solde_rccm": contrepartie_pre_rccm,
+            "actes_societe_en_formation": actes_en_formation,
+            "annexe_bancaire_conservee": len(pre_rccm_txs) > 0,
+        },
     }

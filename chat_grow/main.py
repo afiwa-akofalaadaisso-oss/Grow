@@ -155,6 +155,7 @@ from treso_antifraude import (
     auditer_anomalies_avancees_smt,
     extraire_date_creation_rccm,
     calculer_etats_multi_exercices_ohada,
+    controler_depart_releve_post_rccm,
 )
 from tiers_antifraude import (
     calculer_tva_tiers_selon_regime,
@@ -5398,8 +5399,13 @@ async def api_comptable_pmes(request: Request):
             "module_stock_actif": determiner_regime_stock_ninea(sec_info_pme.get("secteur_smt") or ob_m.get("secteur_smt") or "COMMERCE", ob_m.get("module_stock_actif"), bool(ob_m.get("stock_override_cabinet"))).get("actif", True),
             "inventaires_historique": list(ob_m.get("inventaires_historique") or []),
             "statut_stock": ob_m.get("statut_stock") or "VALIDE",
-            "date_creation_officielle": ent.get("date_creation_officielle") or ob_m.get("date_creation_officielle") or extraire_date_creation_rccm("", rccm_pme).get("date_iso"),
-            "etats_multi_exercices": calculer_etats_multi_exercices_ohada(raw_txs),
+            "date_creation_officielle": (ent.get("date_creation_officielle") or ob_m.get("date_creation_officielle") or extraire_date_creation_rccm("", rccm_pme).get("date_iso")),
+            "etats_multi_exercices": calculer_etats_multi_exercices_ohada(
+                raw_txs,
+                date_creation_rccm=(ent.get("date_creation_officielle") or ob_m.get("date_creation_officielle") or extraire_date_creation_rccm("", rccm_pme).get("date_iso")),
+                statut_juridique=statut_j_pme,
+            ),
+            "controle_depart_post_rccm": ob_m.get("controle_depart_post_rccm") or None,
             "audit_avance": auditer_anomalies_avancees_smt(raw_txs, capital_social_fcfa=capital_init),
             "nb_factures_sans_ninea_gt50k": sum(
                 1 for t in (raw_txs or [])
@@ -12007,6 +12013,8 @@ async def extraire_donnees_releve_robuste(media_bytes: bytes, mime_type: str) ->
     - Rejette formellement les reçus unitaires, factures isolées, photos d'objets ou documents sans rapport
     """
     solde = 0
+    solde_ouverture = 0
+    date_debut_periode = None
     solde_detecte = False
     transactions = []
     est_valide = False
@@ -12120,6 +12128,14 @@ Format JSON STRICT attendu :
                     else:
                         digits = re.sub(r"[^\d]", "", str(raw_solde))
                         solde = int(digits) if digits else 0
+                raw_ouv = rj.get("solde_ouverture_fcfa")
+                if raw_ouv is not None:
+                    if isinstance(raw_ouv, (int, float)):
+                        solde_ouverture = max(0, int(round(raw_ouv)))
+                    else:
+                        d_ouv = re.sub(r"[^\d]", "", str(raw_ouv))
+                        solde_ouverture = int(d_ouv) if d_ouv else 0
+                date_debut_periode = rj.get("date_debut_periode")
                 transactions = rj.get("transactions") or []
 
                 # RÈGLE MÉTIER STRICTE : Sur une capture d'écran d'application (Wave / OM personnel),
@@ -12131,12 +12147,19 @@ Format JSON STRICT attendu :
 
     claires, questions_groupees = await regrouper_incomprehensions_releve(transactions)
 
+    if not date_debut_periode and transactions:
+        ds_list = sorted([str(t.get("date") or "").strip()[:10] for t in transactions if t.get("date")])
+        if ds_list:
+            date_debut_periode = ds_list[0]
+
     return {
         "est_releve_valide": est_valide,
         "motif_rejet": motif_rejet,
         "type_document": type_doc,
         "operateur": operateur,
         "solde_fcfa": solde,
+        "solde_ouverture_fcfa": solde_ouverture,
+        "date_debut_periode": date_debut_periode,
         "solde_detecte": solde_detecte,
         "transactions": transactions,
         "claires": claires,
@@ -14757,10 +14780,34 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                         print(f"Info extraction colonnes brutes PDF : {e_raw4}")
                 used_raw_idx_p4 = set()
 
-                # 2. Enregistrer les écritures UNIQUEMENT pour un relevé de compte officiel (pas sur une capture d'écran mobile)
+                dt_rccm_ref = (
+                    onboarding.get("date_creation_officielle")
+                    or (onboarding.get("docs_etat_recus") or {}).get("date_creation_officielle")
+                    or extraire_date_creation_rccm("", onboarding.get("registre_commerce") or "").get("date_iso")
+                )
+                statut_j_p4 = str(onboarding.get("statut_juridique") or "EI").upper()
+                ctrl_post_rccm = None
+                if total_ops > 0 and dt_rccm_ref:
+                    dt_deb_rel = analyse.get("date_debut_periode")
+                    if not dt_deb_rel:
+                        ds_p4 = sorted([str(x.get("date") or "").strip()[:10] for x in txs if x.get("date")])
+                        dt_deb_rel = ds_p4[0] if ds_p4 else None
+                    solde_ouv_rel = int(analyse.get("solde_ouverture_fcfa") or 0)
+                    ctrl_post_rccm = controler_depart_releve_post_rccm(dt_rccm_ref, dt_deb_rel, solde_ouv_rel)
+                    update_onboarding_state(sender_phone, "controle_depart_post_rccm", ctrl_post_rccm)
+
+                # 2. Enregistrer les écritures UNIQUEMENT pour un relevé de compte officiel (>= date création RCCM ; le pré-RCCM reste en annexe bancaire !)
                 for idx_tx_p4, t_item in enumerate(txs, 1):
                     m_val = float(t_item.get("montant_fcfa") or 0.0)
                     if m_val <= 0:
+                        continue
+                    dt_raw_i = str(t_item.get("date") or "").strip()[:10]
+                    if re.match(r"^\d{2}/\d{2}/\d{4}$", dt_raw_i):
+                        dt_iso_i = f"{dt_raw_i[6:10]}-{dt_raw_i[3:5]}-{dt_raw_i[0:2]}"
+                    else:
+                        dt_iso_i = dt_raw_i
+                    if dt_rccm_ref and dt_iso_i and dt_iso_i < str(dt_rccm_ref)[:10]:
+                        # Troncature stricte pré-RCCM : aucune vente/charge antérieure au RCCM ne rentre en 7xx/6xx !
                         continue
                     flx = str(t_item.get("type_flux") or "ENTREE").upper()
                     raw_lib = str(t_item.get("libelle") or "").lower()
@@ -14916,19 +14963,39 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                         t for t in txs
                         if mode_hist_sel != "ANNEE_COURANTE" or str(t.get("date") or "").startswith(cur_yr_str)
                     ]
-                    multi_ex_res = calculer_etats_multi_exercices_ohada([
-                        {
-                            "date_operation": t.get("date") or datetime.now().strftime("%Y-%m-%d"),
-                            "type_flux": t.get("type_flux") or "ENTREE",
-                            "montant_fcfa": float(t.get("montant_fcfa") or 0),
-                            "compte_syscohada": t.get("compte_syscohada") or ("701100" if str(t.get("type_flux") or "").upper() == "ENTREE" else "601100"),
-                            "statut_validation": "VALIDE_PME",
-                            "est_professionnel": t.get("est_professionnel", True),
-                        }
-                        for t in txs_pour_etats
-                    ])
+                    multi_ex_res = calculer_etats_multi_exercices_ohada(
+                        [
+                            {
+                                "date_operation": t.get("date") or datetime.now().strftime("%Y-%m-%d"),
+                                "type_flux": t.get("type_flux") or "ENTREE",
+                                "montant_fcfa": float(t.get("montant_fcfa") or 0),
+                                "compte_syscohada": t.get("compte_syscohada") or ("701100" if str(t.get("type_flux") or "").upper() == "ENTREE" else "601100"),
+                                "statut_validation": "VALIDE_PME",
+                                "est_professionnel": t.get("est_professionnel", True),
+                            }
+                            for t in txs_pour_etats
+                        ],
+                        date_creation_rccm=dt_rccm_ref,
+                        statut_juridique=statut_j_p4,
+                    )
                     update_onboarding_state(sender_phone, "etats_multi_exercices", multi_ex_res)
                     update_onboarding_state(sender_phone, "dernier_solde_wave_historique", solde_total)
+                    tronc_pre = (multi_ex_res or {}).get("troncature_pre_rccm") or {}
+                    solde_pre_rccm = int(tronc_pre.get("solde_ouverture_date_rccm_fcfa") or 0)
+                    cp_pre_rccm = tronc_pre.get("contrepartie_solde_rccm") or ("455" if statut_j_p4 == "SOCIETE" else "104")
+                    if tronc_pre.get("a_historique_pre_rccm") and solde_pre_rccm > 0 and ent_id:
+                        save_transaction_resilient({
+                            "entreprise_id": ent_id,
+                            "date_operation": str(dt_rccm_ref),
+                            "libelle": f"Solde d'ouverture Wave à la date RCCM (Contrepartie {cp_pre_rccm})",
+                            "compte_syscohada": "521200",
+                            "type_flux": "ENTREE",
+                            "montant_fcfa": float(solde_pre_rccm),
+                            "source_paiement": source_op,
+                            "statut_validation": "A_VERIFIER_CABINET" if statut_j_p4 == "SOCIETE" else "VALIDE_PME",
+                            "reference_externe": f"RCCM-INIT-{clean_phone[-4:]}",
+                            "est_professionnel": True,
+                        })
 
                 # Garde-fou anti-200 questions sur l'historique : on conserve max 3 questions rapides, le surplus passe en lot A_VERIFIER_CABINET !
                 if total_ops > 0 and questions_groupees:
@@ -14971,12 +15038,26 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                     {"id": "btn_releve_autre", "title": "J'envoie un autre"},
                     {"id": "btn_releve_fini", "title": "C'est tout, valider"}
                 ]
+                bloc_rccm_notice = ""
+                if multi_ex_res and (multi_ex_res.get("troncature_pre_rccm") or {}).get("a_historique_pre_rccm") and dt_rccm_ref:
+                    tr_pr = multi_ex_res["troncature_pre_rccm"]
+                    mnt_ouv_rccm = int(tr_pr.get("solde_ouverture_date_rccm_fcfa") or 0)
+                    cp_rccm_msg = tr_pr.get("contrepartie_solde_rccm") or "104"
+                    bloc_rccm_notice = (
+                        f"\n📜 *Coupure légale à la date RCCM ({dt_rccm_ref}) :*\n"
+                        f"Comme votre entreprise a été officiellement créée le *{dt_rccm_ref}*, j'ai démarré votre comptabilité officielle à cette date "
+                        f"avec votre solde disponible de *{_fmt_fcfa(mnt_ouv_rccm)} FCFA* (contrepartie {cp_rccm_msg}), tout en conservant vos anciens relevés en annexe pour votre dossier bancaire.\n"
+                    )
+                if ctrl_post_rccm and ctrl_post_rccm.get("statut") == "RELEVES_ANTERIEURS_REQUIS":
+                    bloc_rccm_notice += f"\n⚠️ *Piste d'audit incomplète :* {ctrl_post_rccm.get('message')}\n"
+
                 msg_demande_suite = (
                     f"📋 *{titre_capture}*\n\n"
                     f"• *Solde de trésorerie récupéré :* {_fmt_fcfa(solde)} FCFA\n"
                     + (f"• *Trésorerie globale consolidée :* {_fmt_fcfa(solde_total)} FCFA\n" if ancien_solde > 0 else "")
-                    + (f"• *Opérations détectées :* {total_ops} transaction(s)\n\n" if total_ops > 0 else "\n")
-                    + "*Est-ce tout ce que vous avez à fournir, ou avez-vous un autre relevé (Wave/Orange Money pro) ou d'autres captures de vos comptes personnels (Wave / Orange Money) à ajouter ?*"
+                    + (f"• *Opérations détectées :* {total_ops} transaction(s)\n" if total_ops > 0 else "")
+                    + bloc_rccm_notice
+                    + "\n*Est-ce tout ce que vous avez à fournir, ou avez-vous un autre relevé (Wave/Orange Money pro) ou d'autres captures de vos comptes personnels (Wave / Orange Money) à ajouter ?*"
                 )
                 asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_demande_suite, buttons_autre_ou_fin))
                 return ""

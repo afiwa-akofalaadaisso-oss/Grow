@@ -6366,6 +6366,7 @@
                         tresorerieDetailSmt: p.tresorerie_detail_smt || null,
                         dateCreationOfficielle: p.date_creation_officielle || '',
                         etatsMultiExercices: p.etats_multi_exercices || null,
+                        controleDepartPostRccm: p.controle_depart_post_rccm || null,
                         auditAvance: p.audit_avance || null,
                         nbFacturesSansNineaGt50k: Number(p.nb_factures_sans_ninea_gt50k) || 0,
                         billetageDernier: p.billetage_dernier || null,
@@ -7794,12 +7795,17 @@
                         ${(() => {
                             const me = pme.etatsMultiExercices;
                             const clos = (me && Array.isArray(me.exercices_clos)) ? me.exercices_clos : [];
-                            if (!clos.length) return '';
-                            const ran = Number(me.report_a_nouveau_12_cumule || 0);
+                            const trPr = (me && me.troncature_pre_rccm) ? me.troncature_pre_rccm : null;
+                            const cpPost = pme.controleDepartPostRccm;
+                            if (!clos.length && !(trPr && trPr.a_historique_pre_rccm) && !(cpPost && cpPost.statut === 'RELEVES_ANTERIEURS_REQUIS')) return '';
+                            const ran = Number((me && me.report_a_nouveau_12_cumule) || 0);
                             return `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed #e2e8f0;font-size:11px;color:#334155;display:flex;flex-wrap:wrap;gap:12px;align-items:center;">
-                                <span style="font-weight:800;color:#0f766e;">Multi-Exercices OHADA :</span>
+                                <span style="font-weight:800;color:#0f766e;">Multi-Exercices &amp; Coupure RCCM :</span>
                                 ${clos.map(ex => `<span>Ex. ${esc(ex.annee)} : <strong>${esc(_identiteFmtFcfa(ex.resultat_net || 0))}</strong></span>`).join('')}
-                                <span>Report à nouveau (${esc(me.compte_report_12_global || '121')}) : <strong>${esc(_identiteFmtFcfa(ran))}</strong></span>
+                                ${clos.length ? `<span>Report à nouveau (${esc((me && me.compte_report_12_global) || '121')}) : <strong>${esc(_identiteFmtFcfa(ran))}</strong></span>` : ''}
+                                ${(trPr && trPr.a_historique_pre_rccm) ? `<span style="padding:2px 8px;border-radius:99px;background:#f0fdf4;color:#166534;border:1px solid #bbf7d0;">Pré-RCCM exclu du Résultat (${Number(trPr.nb_tx_pre_rccm_exclues || 0)} op. annexe banque • Ouv. ${esc(trPr.contrepartie_solde_rccm || '104')})</span>` : ''}
+                                ${(trPr && Array.isArray(trPr.actes_societe_en_formation) && trPr.actes_societe_en_formation.length) ? `<span style="padding:2px 8px;border-radius:99px;background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;">${trPr.actes_societe_en_formation.length} Acte(s) société en formation à voter</span>` : ''}
+                                ${(cpPost && cpPost.statut === 'RELEVES_ANTERIEURS_REQUIS') ? `<span style="padding:2px 8px;border-radius:99px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">Décalage Post-RCCM : Relevés manquants (solde ouv. &gt; 0)</span>` : ''}
                             </div>`;
                         })()}
                     </div>`;
