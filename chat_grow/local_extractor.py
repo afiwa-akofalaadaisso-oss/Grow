@@ -588,7 +588,10 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
     is_popote_104 = any(k in lower for k in mots_popote_maison)
     is_famille_104 = any(k in lower for k in mots_famille_perso)
 
-    if (is_sante_104 or is_popote_104 or is_famille_104 or is_superm_104) and not any(k in lower for k in ["loyer", "bail"]):
+    mots_loyer_perso = ("loyer personnel", "loyer perso", "loyer maison", "loyer appartement", "loyer domicile", "loyer villa", "loyer familial", "loyer famille", "facture personnelle", "facture perso", "besoin personnel")
+    est_loyer_ou_facture_perso = any(k in lower for k in mots_loyer_perso)
+
+    if est_loyer_ou_facture_perso or ((is_sante_104 or is_popote_104 or is_famille_104 or is_superm_104) and not any(k in lower for k in ["loyer", "bail"])):
         if is_sante_104:
             sous_cat_104 = "SANTE_MEDICAMENTS"
             lib_base_104 = "Prélèvement perso — Santé / Médicaments"

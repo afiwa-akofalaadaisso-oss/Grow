@@ -32,6 +32,8 @@ MOTS_PERSO_EXPLOIT_FILTRE = (
     "scolarite", "scolarité", "fournitures scolaires", "auchan", "carrefour",
     "casino supermarche", "citydia", "courses menageres", "courses ménagères",
     "popote", "pharmacie famille", "sortie famille", "loisir", "restaurant famille",
+    "loyer personnel", "loyer perso", "loyer maison", "loyer domicile", "loyer famille",
+    "facture personnelle", "facture perso",
 )
 
 MOTS_AMENDES_NON_DEDUCTIBLES = (
