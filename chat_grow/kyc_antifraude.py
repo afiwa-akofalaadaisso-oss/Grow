@@ -745,6 +745,9 @@ def auditer_regularite_dossier_avec_kyc(
     est_soc = (statut_j == "SOCIETE") or (deg.get("statut_reel") == "SOCIETE")
     if dbl_hit:
         controles.append({"controle": "Capital & Unicité documents", "statut": "ALERTE", "detail": "Doublon NINEA/RCCM/CNI/SHA-256 détecté"})
+    elif est_soc and cap_st == "LIBERATION_PARTIELLE":
+        controles.append({"controle": "Capital & Unicité documents", "statut": "OK", "detail": "Libération partielle ventilée 1013 / 1011 / 109 par le cabinet"})
+        points += 1
     elif est_soc and not (att_url or ("ATTESTATION_CAPITAL" in types_archives) or cap_st == "JUSTIFIE"):
         controles.append({"controle": "Attestation Dépôt Capital", "statut": "MANQUANT", "detail": "Obligatoire pour Société (capital=0 F)"})
     elif est_soc and cap_st in ("A_VERIFIER_CABINET", "REJETE"):

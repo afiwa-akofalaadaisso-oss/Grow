@@ -5049,6 +5049,10 @@ async def api_comptable_pmes(request: Request):
             "statut_juridique": statut_j_pme,
             "forme_juridique": forme_j_pme,
             "capital_statut": cap_statut_pme,
+            "capital_1013_verse_fcfa": int(ob_m.get("capital_1013_verse_fcfa") or (capital_init if str(statut_j_pme).upper() == "SOCIETE" else 0)),
+            "capital_1011_non_appele_fcfa": int(ob_m.get("capital_1011_non_appele_fcfa") or 0),
+            "capital_109_fcfa": int(ob_m.get("capital_109_fcfa") or 0),
+            "compte_capital_ohada": "1013 / 1011 / 109" if cap_statut_pme == "LIBERATION_PARTIELLE" else ("101" if str(statut_j_pme).upper() == "SOCIETE" else "103"),
             "attestation_capital_url": att_url_pme,
             "ninea_url": ninea_url_pme,
             "rccm_url": rccm_url_pme,
@@ -5317,13 +5321,56 @@ async def api_comptable_arbitrer_identite(payload: Dict[str, Any], request: Requ
     decision = str(payload.get("decision") or "").upper().strip()
     motif = str(payload.get("motif") or "").strip()
     cab_nom = request.cookies.get("growth_cabinet_nom") or "Cabinet Comptable"
-    if not phone or decision not in ("CERTIFIER", "REJETER"):
-        return JSONResponse({"status": "error", "message": "Téléphone PME et décision (CERTIFIER|REJETER) requis."}, status_code=400)
+    if not phone or decision not in ("CERTIFIER", "REJETER", "VENTILER_LIBERATION_PARTIELLE"):
+        return JSONResponse({"status": "error", "message": "Téléphone PME et décision (CERTIFIER|REJETER|VENTILER_LIBERATION_PARTIELLE) requis."}, status_code=400)
 
     ob_cur = get_onboarding_state(phone) or {}
     ent_cur = get_entreprise_by_phone_resilient(phone) or {}
     ent_id_c = ent_cur.get("id")
     cap_detect = int(payload.get("capital_fcfa") or ob_cur.get("capital_detecte_rccm_fcfa") or ent_cur.get("capital_initial_fcfa") or 0)
+
+    if decision == "VENTILER_LIBERATION_PARTIELLE":
+        cap_1013 = max(0, int(round(float(payload.get("capital_1013_verse_fcfa") or 0))))
+        cap_1011 = max(0, int(round(float(payload.get("capital_1011_non_appele_fcfa") or 0))))
+        if cap_1013 <= 0:
+            return JSONResponse({"status": "error", "message": "Le capital appelé versé (1013) doit être strictement positif."}, status_code=400)
+        cap_109 = cap_1011
+        up_lp = {
+            "telephone_whatsapp": phone,
+            "capital_initial_fcfa": cap_1013,
+            "capital_statut": "LIBERATION_PARTIELLE",
+            "gerant_kyc_statut": "VALIDE",
+            "fraude_statut": "PROPRE",
+            "fraude_alertes": [],
+        }
+        update_onboarding_state(phone, "capital", cap_1013)
+        update_onboarding_state(phone, "capital_1013_verse_fcfa", cap_1013)
+        update_onboarding_state(phone, "capital_1011_non_appele_fcfa", cap_1011)
+        update_onboarding_state(phone, "capital_109_fcfa", cap_109)
+        update_onboarding_state(phone, "capital_statut", "LIBERATION_PARTIELLE")
+        update_onboarding_state(phone, "attestation_capital_rappel", False)
+        update_onboarding_state(phone, "gerant_kyc_statut", "VALIDE")
+        update_onboarding_state(phone, "fraude_statut", "PROPRE")
+        update_onboarding_state(phone, "fraude_alertes", [])
+        save_or_update_entreprise_resilient(up_lp)
+        if ent_id_c:
+            invalidate_dashboard_cache(entreprise_id=ent_id_c)
+        asyncio.create_task(send_whatsapp_message(
+            phone,
+            f"✅ *Validation Cabinet — Libération partielle du capital ({cab_nom}) :*\n"
+            f"• Capital appelé & versé (1013) : *{_fmt_fcfa(cap_1013)} FCFA*\n"
+            f"• Capital souscrit non appelé (1011 / 109) : *{_fmt_fcfa(cap_1011)} FCFA*\n"
+            "Votre bilan reflète désormais fidèlement la fraction libérée.",
+            with_buttons=False,
+        ))
+        return {
+            "status": "success",
+            "decision": "VENTILER_LIBERATION_PARTIELLE",
+            "capital_1013_verse_fcfa": cap_1013,
+            "capital_1011_non_appele_fcfa": cap_1011,
+            "capital_109_fcfa": cap_109,
+            "message": f"Libération partielle ventilée (1013: {_fmt_fcfa(cap_1013)} F / 1011-109: {_fmt_fcfa(cap_1011)} F).",
+        }
 
     if decision == "CERTIFIER":
         up = {
@@ -6232,6 +6279,10 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
                 "forme_juridique": forme_j_d,
                 "capital_initial": cap_init_d,
                 "capital_statut": cap_st_d,
+                "capital_1013_verse_fcfa": int(ob_j.get("capital_1013_verse_fcfa") or (cap_init_d if str(statut_j_d).upper() == "SOCIETE" else 0)),
+                "capital_1011_non_appele_fcfa": int(ob_j.get("capital_1011_non_appele_fcfa") or 0),
+                "capital_109_fcfa": int(ob_j.get("capital_109_fcfa") or 0),
+                "compte_capital_ohada": "1013 / 1011 / 109" if cap_st_d == "LIBERATION_PARTIELLE" else ("101" if str(statut_j_d).upper() == "SOCIETE" else "103"),
                 "ninea_url": urls_j["ninea_url"],
                 "rccm_url": urls_j["rccm_url"],
                 "wave_business_url": urls_j["wave_business_url"],

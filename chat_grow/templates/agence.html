@@ -6342,6 +6342,11 @@
                         beneficeNet: p.benefice_net || '0 FCFA',
                         tresoFinale: p.tresorerie || '0 FCFA',
                         capitalInitial: Number(p.capital_initial) || 0,
+                        capital1013Verse: Number(p.capital_1013_verse_fcfa) || 0,
+                        capital1011NonAppele: Number(p.capital_1011_non_appele_fcfa) || 0,
+                        capital109: Number(p.capital_109_fcfa) || 0,
+                        compteCapitalOhada: p.compte_capital_ohada || '',
+                        capitalStatut: p.capital_statut || 'STANDARD',
                         immobilisationsInitiales: Number(p.immobilisations_initiales) || 0,
                         seuilImmobilisation: p.seuil_immobilisation_fcfa !== undefined ? Number(p.seuil_immobilisation_fcfa) : 100000,
                         immobilisationsTableau: Array.isArray(p.tableau_amortissement) ? p.tableau_amortissement : [],
@@ -7350,6 +7355,30 @@
             `;
         }
 
+        async function ventilerLibPartielleCabinet(phone, cur1013, cur1011) {
+            const v1013 = window.prompt("Libération partielle OHADA — Montant appelé & versé en Compte 1013 (FCFA) :", String(cur1013 || 5000000));
+            if (v1013 === null) return;
+            const v1011 = window.prompt("Montant souscrit non appelé en Compte 1011 / 109 (FCFA) :", String(cur1011 || 0));
+            if (v1011 === null) return;
+            try {
+                const res = await fetch('/api/comptable/arbitrer-identite', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        telephone: phone,
+                        decision: 'VENTILER_LIBERATION_PARTIELLE',
+                        capital_1013_verse_fcfa: Number(String(v1013).replace(/[^0-9]/g, '')) || 0,
+                        capital_1011_non_appele_fcfa: Number(String(v1011).replace(/[^0-9]/g, '')) || 0
+                    })
+                });
+                const d = await res.json();
+                alert((d && d.message) || 'Ventilation enregistrée.');
+                if (typeof chargerPmesCabinet === 'function') await chargerPmesCabinet(false);
+            } catch (e) {
+                alert('Erreur réseau lors de la ventilation.');
+            }
+        }
+
         async function arbitrerIdentitePmeCabinet(phone, decision) {
             let motif = '';
             if (decision === 'REJETER') {
@@ -7534,10 +7563,15 @@
             }
 
             if (actionsEl) {
-                actionsEl.innerHTML = (pme.telephone && (hasAlert || !kycOk || capSt === 'A_VERIFIER_CABINET' || capSt === 'EN_ATTENTE_ATTESTATION'))
-                    ? `<button type="button" onclick="arbitrerIdentitePmeCabinet('${esc(pme.telephone)}', 'CERTIFIER')" style="padding:7px 13px;border-radius:9px;border:none;background:#168078;color:#fff;font-size:12px;font-weight:700;cursor:pointer;">Certifier le dossier</button>
-                       <button type="button" onclick="arbitrerIdentitePmeCabinet('${esc(pme.telephone)}', 'REJETER')" style="padding:7px 13px;border-radius:9px;border:1px solid #fecaca;background:#fff;color:#b91c1c;font-size:12px;font-weight:700;cursor:pointer;">Redemander pièce</button>`
-                    : '';
+                const btnsLst = [];
+                if (pme.telephone && (hasAlert || !kycOk || capSt === 'A_VERIFIER_CABINET' || capSt === 'EN_ATTENTE_ATTESTATION')) {
+                    btnsLst.push(`<button type="button" onclick="arbitrerIdentitePmeCabinet('${esc(pme.telephone)}', 'CERTIFIER')" style="padding:7px 13px;border-radius:9px;border:none;background:#168078;color:#fff;font-size:12px;font-weight:700;cursor:pointer;">Certifier le dossier</button>`);
+                    btnsLst.push(`<button type="button" onclick="arbitrerIdentitePmeCabinet('${esc(pme.telephone)}', 'REJETER')" style="padding:7px 13px;border-radius:9px;border:1px solid #fecaca;background:#fff;color:#b91c1c;font-size:12px;font-weight:700;cursor:pointer;">Redemander pièce</button>`);
+                }
+                if (pme.telephone && estSociete) {
+                    btnsLst.push(`<button type="button" onclick="ventilerLibPartielleCabinet('${esc(pme.telephone)}', ${Number(pme.capital1013Verse || pme.capitalInitial || 0)}, ${Number(pme.capital1011NonAppele || 0)})" style="padding:7px 12px;border-radius:9px;border:1px solid #0f766e;background:#f0fdfa;color:#0f766e;font-size:12px;font-weight:700;cursor:pointer;">Ventiler 1011 / 1013</button>`);
+                }
+                actionsEl.innerHTML = btnsLst.join(' ');
             }
 
             const caAnnuelVal = Number(pme.caAnnuelEstime || 0);
@@ -7603,8 +7637,9 @@
                         </div>
                     </div>
                     <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;padding:16px;">
-                        <div style="font-size:10.5px;font-weight:800;color:#64748b;text-transform:uppercase;letter-spacing:0.5px;">Capital de Départ</div>
+                        <div style="font-size:10.5px;font-weight:800;color:#64748b;text-transform:uppercase;letter-spacing:0.5px;">Capital (${esc(estSociete ? (pme.compteCapitalOhada || '101') : '103 EI / 104 courant')})</div>
                         <div style="font-size:18px;font-weight:800;color:#0f172a;margin-top:6px;">${esc(_identiteFmtFcfa(pme.capitalInitial))}</div>
+                        ${(estSociete && capSt === 'LIBERATION_PARTIELLE') ? `<div style="font-size:10.5px;color:#475569;margin-top:4px;">Versé 1013 : <strong>${esc(_identiteFmtFcfa(pme.capital1013Verse))}</strong><br>Non appelé 1011/109 : <strong>${esc(_identiteFmtFcfa(pme.capital1011NonAppele))}</strong></div>` : ''}
                         <div style="margin-top:8px;">
                             <span style="font-size:10.5px;font-weight:800;padding:3px 9px;border-radius:99px;background:${capBg};color:${capColor};">${esc(capSt)}</span>
                         </div>
@@ -9345,7 +9380,7 @@
                         <tr>
                             <td style="${tdCell}">${d.dotations681 > 0 ? `Immobilisations corporelles (Brut ${fmt(d.immoBrut)} − Amort. ${fmt(d.dotations681)}) – 24x/284` : 'Immobilisations corporelles &amp; équipements – 241/244'}</td>
                             <td style="${tdMono} font-weight: 800;">${fmt(d.immo24)}</td>
-                            <td style="${tdCell}">Capital personnel &amp; Apports – 101/103</td>
+                            <td style="${tdCell}">${(pme && String(pme.statutJuridique || '').toUpperCase() === 'SOCIETE') ? (pme.capitalStatut === 'LIBERATION_PARTIELLE' ? `Capital appelé versé (1013 : ${fmt(pme.capital1013Verse)}) &bull; Souscrit non appelé (1011 / −109 : ${fmt(pme.capital1011NonAppele)})` : 'Capital social (Société) – 101') : 'Capital personnel (création EI) – 103'}</td>
                             <td style="${tdMono} font-weight: 800;">${fmt(d.capital103)}</td>
                         </tr>
                         <tr style="background: #fafafa;">
