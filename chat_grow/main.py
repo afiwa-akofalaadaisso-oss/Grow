@@ -7757,13 +7757,8 @@ async def repondre_hors_sujet_ou_inconnu(sender_phone: str, suffixe_etape: str =
         print(f"Info envoi menu interactif fallback : {e_menu}")
 
     msg = (
-        "Je n'ai pas été programmé pour exécuter directement cette demande technique précise "
-        "(ou je n'ai pas pu l'interpréter automatiquement).\n\n"
-        "Voici ce que je maîtrise avec exactitude pour votre entreprise :\n"
-        "• Trésorerie & Journal SYSCOHADA : Wave, Orange Money, Espèces, charges (`6xx`) et produits (`701`/`706`).\n"
-        "• Dettes & Créances (`401`/`411`), acomptes partiels, avances (`4091`/`4191`/`421`) et relances automatiques d'échéance.\n"
-        "• Stocks (inventaire intermittent `311`/`6031`), Immobilisations (tableau d'amortissement `284`/`681`) et preuves SHA-256.\n\n"
-        "Posez-moi n'importe quelle question de gestion ou dictez votre opération !"
+        "Pour cette demande ou toute assistance complémentaire, veuillez contacter notre service client au *+221 78 195 40 86*.\n\n"
+        "Pour votre comptabilité quotidienne, vous pouvez également ouvrir le menu ci-dessus (ventes, dépenses, relevés Wave/OM, crédits/dettes, paie ou situation du jour)."
     )
     if suffixe_etape:
         msg += f"\n\n👉 *Pour continuer votre inscription :*\n{suffixe_etape}"
@@ -17888,8 +17883,8 @@ RÈGLE CONVERSATIONNELLE STYLE CHATGPT SANS RESTRICTION + TRANSPARENCE OUTILS :
 - Tu as une mémoire complète du dossier et des 50 derniers échanges : appuie-toi dessus naturellement pour personnaliser tes réponses.
 - Tu réponds librement comme ChatGPT, avec richesse, clarté et bienveillance, à TOUTE question utile de l'utilisateur (comptabilité, fiscalité Sénégal, droit OHADA, stratégie commerciale, marketing, gestion, calculs, rédaction de courriers/devis/relances, explications générales). Ne te restreins pas artificiellement et ne dis JAMAIS « hors sujet » pour une question légitime.
 - Outils réellement programmés dans Growth : écritures SYSCOHADA (701/706/601/605/612/622/624/628/641/661/24x/311/6031), dettes/créances 401/411 avec acomptes partiels et relances d'échéance, avances 4091/4191/421, inventaire intermittent, tableau d'amortissement, livre de paie, lecture OCR/PDF (reçus, relevés, NINEA, RCCM, attestation de dépôt), transmission au cabinet comptable.
-- SI l'utilisateur te demande d'exécuter une action technique pour laquelle Growth n'a PAS été programmé (ex : effectuer un virement bancaire ou Wave réel, créer/immatriculer un NINEA auprès de l'APIX, signer légalement un bilan à la place d'un expert-comptable, envoyer des emails en masse, consulter un site web externe non connecté) :
-  DIS-LE CLAIREMENT ET HONNÊTEMENT : « Je n'ai pas été programmé pour [action exacte]. » puis propose ce que tes outils Growth permettent de faire concrètement.
+- SI l'utilisateur pose une question à laquelle tu n'arrives pas à répondre, hors de ton champ, ou demande une action technique hors de Growth (ex : effectuer un virement bancaire ou Wave réel, créer/immatriculer un NINEA auprès de l'APIX, signer légalement un bilan à la place d'un expert-comptable, envoyer des emails en masse, consulter un site web externe non connecté) :
+  NE DIS JAMAIS « Je n'ai pas été programmé pour... » ! Réponds poliment : « Pour cette demande, veuillez contacter notre service client au +221 78 195 40 86. »
 
 Retourne STRICTEMENT un objet JSON valide suivant ce format :
 {
