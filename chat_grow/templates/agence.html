@@ -6351,6 +6351,12 @@
                         seuilImmobilisation: p.seuil_immobilisation_fcfa !== undefined ? Number(p.seuil_immobilisation_fcfa) : 100000,
                         immobilisationsTableau: Array.isArray(p.tableau_amortissement) ? p.tableau_amortissement : [],
                         stockInitial: Number(p.stock_initial) || 0,
+                        moduleStockActif: p.module_stock_actif !== false,
+                        inventairesHistorique: Array.isArray(p.inventaires_historique) ? p.inventaires_historique : [],
+                        statutStock: p.statut_stock || 'VALIDE',
+                        margeCommerciale: Number(p.marge_commerciale_fcfa) || 0,
+                        tauxMargePct: Number(p.taux_marge_pct) || 0,
+                        achatsSansFacture: Number(p.achats_sans_facture_fcfa) || 0,
                         creancesClients: Number(p.creances_clients) || 0,
                         dettesFournisseurs: Number(p.dettes_fournisseurs) || 0,
                         tresorerieInitiale: Number(p.tresorerie_initiale) || 0,
@@ -7483,6 +7489,21 @@
             `;
         }
 
+        async function toggleModuleStockCabinet(phone, actifNew) {
+            try {
+                const res = await fetch('/api/comptable/immo-arbitrage', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ telephone: phone, action: 'TOGGLE_STOCK', module_stock_actif: Boolean(actifNew) })
+                });
+                const d = await res.json();
+                alert((d && d.message) || 'Module Stock mis à jour');
+                await chargerPmesCabinet(false);
+            } catch (e) {
+                alert('Erreur mise à jour module Stock : ' + e.message);
+            }
+        }
+
         async function enregistrerSeuilImmoCabinet(phone) {
             const sel = document.getElementById('cabSeuilImmoSelect');
             const seuil = sel ? Number(sel.value) : 100000;
@@ -7700,6 +7721,27 @@
                         </div>
                         <div style="font-size:10.5px;color:#64748b;margin-bottom:10px;">Règle OHADA : dotations 681/284 comptabilisées en OD d'inventaire de fin d'exercice ; contrepartie d'ouverture EI en 104, Société en 455/11 (interdit en 101).</div>
                         ${rowBtns}
+                    </div>`;
+                })()}
+                ${(() => {
+                    const invH = Array.isArray(pme.inventairesHistorique) ? pme.inventairesHistorique : [];
+                    const stkOn = pme.moduleStockActif !== false;
+                    const stStk = String(pme.statutStock || 'VALIDE').toUpperCase();
+                    const lastInv = invH.length ? invH[invH.length - 1] : null;
+                    return `<div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;padding:14px 16px;margin-bottom:18px;">
+                        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
+                            <div style="font-size:12px;font-weight:800;color:#0f172a;">
+                                <i class="fa-solid fa-boxes-stacked" style="color:#168078;margin-right:6px;"></i>Stocks &amp; Inventaire Intermittent (311 / 6031 / 6015)
+                                <span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:${stkOn ? '#ecfdf5' : '#f1f5f9'};color:${stkOn ? '#047857' : '#64748b'};">${stkOn ? 'Module Actif' : 'Désactivé (Services 0 F)'}</span>
+                                ${stStk === 'A_VERIFIER_CABINET' ? '<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">Alerte Marge / Risque Fiscal</span>' : ''}
+                            </div>
+                            <button type="button" onclick="toggleModuleStockCabinet('${esc(pme.telephone)}', ${!stkOn})" style="padding:5px 10px;border-radius:7px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:11px;font-weight:700;cursor:pointer;">${stkOn ? 'Désactiver Stock' : 'Activer Stock (Mixte)'}</button>
+                        </div>
+                        <div style="font-size:11.5px;color:#475569;display:flex;flex-wrap:wrap;gap:14px;">
+                            <span>Stock actuel : <strong>${esc(_identiteFmtFcfa(pme.stockInitial))}</strong></span>
+                            ${lastInv ? `<span>Dernier inventaire (${esc(lastInv.mois)}) : Marge <strong>${esc(_identiteFmtFcfa(lastInv.marge_commerciale))} (${Number(lastInv.taux_marge_pct || 0).toFixed(2)}%)</strong> &bull; Frais 6015 : <strong>${esc(_identiteFmtFcfa(lastInv.frais_6015))}</strong></span>` : ''}
+                            ${pme.achatsSansFacture > 0 ? `<span style="color:#b45309;font-weight:700;">Achats sans facture (DGID) : ${esc(_identiteFmtFcfa(pme.achatsSansFacture))}</span>` : ''}
+                        </div>
                     </div>`;
                 })()}
                 <div style="font-size:13px;font-weight:800;color:#0f172a;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
@@ -9129,8 +9171,8 @@
                 addMvt(digits, lib, isDebit ? mnt : 0, isDebit ? 0 : mnt, hasPreuve, opMeta);
 
                 // Contrepartie réelle (uniquement pour les flux d'encaissement / décaissement hors écritures non-monétaires 311/603)
-                if (root === '311') {
-                    addMvt('603100', 'Variations de stocks de marchandises', isDebit ? 0 : mnt, isDebit ? mnt : 0, hasPreuve, opMeta);
+                if (root === '311' || root === '321') {
+                    addMvt(root === '321' ? '603200' : '603100', root === '321' ? 'Variations de stocks matières premières' : 'Variations de stocks de marchandises', isDebit ? 0 : mnt, isDebit ? mnt : 0, hasPreuve, opMeta);
                 } else {
                     addMvt(tresoInfo.code, tresoInfo.lib, isDebit ? 0 : mnt, isDebit ? mnt : 0, hasPreuve, opMeta);
                 }
@@ -9140,6 +9182,7 @@
             let vtes701 = 0;
             let autresProd7 = 0;
             let achBruts601 = 0;
+            let fraisAchats6015 = 0;
             let varStock603 = 0;
             let energ605 = 0;
             let transp612_624 = 0;
@@ -9152,10 +9195,12 @@
                 const netProd = sc.credit - sc.debit;
                 const netChrg = sc.debit - sc.credit;
                 if (sc.root.startsWith('7')) {
-                    if (sc.root === '701') vtes701 += netProd;
+                    if (sc.root === '701' || sc.root === '702') vtes701 += netProd;
                     else autresProd7 += netProd;
                 } else if (sc.root.startsWith('6')) {
-                    if (sc.root === '601') achBruts601 += netChrg;
+                    if (sc.root === '601' || sc.root === '602') {
+                        achBruts601 += netChrg;
+                    }
                     else if (sc.root === '603') varStock603 += (sc.credit - sc.debit);
                     else if (sc.root === '605') energ605 += netChrg;
                     else if (sc.root === '612' || sc.root === '624') transp612_624 += netChrg;
@@ -9163,6 +9208,11 @@
                     else if (sc.root.startsWith('64')) impots64 += netChrg;
                     else if (sc.root === '661' || sc.root.startsWith('66')) salaires661 += netChrg;
                     else autresCharges6 += netChrg;
+                }
+            });
+            Object.values(comptesDetail).forEach(cd => {
+                if (cd.code && cd.code.startsWith('6015')) {
+                    fraisAchats6015 += (cd.debit - cd.credit);
                 }
             });
 
@@ -9279,6 +9329,7 @@
                 autresProd7,
                 totalProduits,
                 achBruts601,
+                fraisAchats6015,
                 varStock603,
                 achConsommes,
                 margeBrute,
@@ -9463,9 +9514,13 @@
                             <td style="${tdMono} color: #000000;">${fmtSigne(d.autresProd7)}</td>
                         </tr>
                         <tr>
-                            <td style="${tdCell} color: #334155;">Achats de marchandises – Compte 601</td>
-                            <td style="${tdMono} color: #000000;">${fmtSigne(d.achBruts601, true)}</td>
+                            <td style="${tdCell} color: #334155;">Achats de marchandises – Compte 601 / 602</td>
+                            <td style="${tdMono} color: #000000;">${fmtSigne(Math.max(0, d.achBruts601 - (d.fraisAchats6015 || 0)), true)}</td>
                         </tr>
+                        ${d.fraisAchats6015 > 0 ? `<tr>
+                            <td style="${tdCell} color: #334155;">Frais accessoires sur achats (transport/manutention) – Compte 6015</td>
+                            <td style="${tdMono} color: #000000;">${fmtSigne(d.fraisAchats6015, true)}</td>
+                        </tr>` : ''}
                         <tr style="background: #fafafa;">
                             <td style="${tdCell} color: #0f172a;">Variation de stocks – Compte 603</td>
                             <td style="${tdMono} font-weight: 700; color: #000000;">${fmtSigne(d.varStock603)}</td>

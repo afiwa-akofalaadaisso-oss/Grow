@@ -129,6 +129,14 @@ from immo_antifraude import (
     determiner_contrepartie_patrimoine_initial,
     SEUIL_IMMOBILISATION_FCFA,
 )
+from stock_antifraude import (
+    determiner_regime_stock_ninea,
+    ventiler_achat_et_frais_6015,
+    calculer_camv_et_marge_commerciale,
+    controler_inventaire_stock_cabinet,
+    verifier_coherence_achat_stock_ninea,
+    generer_bon_achat_interne_informel,
+)
 from eligibilite_syscohada import (
     SERVICE_CLIENT_TEL,
     classifier_secteur_depuis_ninea,
@@ -1682,6 +1690,119 @@ def enregistrer_inventaire_physique_intermittent(
         "tx_annulation_id": tx_si_id,
         "tx_constatation_id": tx_sf_id,
     }
+
+
+def _collecter_agregats_stock_periode(entreprise_id: str, raw_txs: Optional[list] = None) -> Dict[str, int]:
+    """Calcule Achats (601/602), Frais sur achats (6015) et Ventes (701/702) pour contrôler la marge d'inventaire."""
+    txs = raw_txs if raw_txs is not None else (get_transactions_resilient(entreprise_id) or [])
+    ach_601 = 0
+    frais_6015 = 0
+    ventes_701 = 0
+    for tx in txs:
+        cpt = str(tx.get("compte_syscohada") or "").strip()
+        src = str(tx.get("source_paiement") or "").upper()
+        if src in ("PATRIMOINE", "INVENTAIRE"):
+            continue
+        mnt = max(0, int(round(float(tx.get("montant_fcfa") or 0))))
+        if cpt.startswith("6015"):
+            frais_6015 += mnt
+        elif cpt.startswith("601") or cpt.startswith("602"):
+            ach_601 += mnt
+        elif cpt.startswith("701") or cpt.startswith("702"):
+            ventes_701 += mnt
+    return {"achats_601": ach_601, "frais_6015": frais_6015, "ventes_701": ventes_701}
+
+
+def _cloturer_et_controler_inventaire_mensuel(
+    sp,
+    entreprise_id: str,
+    phone: str,
+    stock_final_fcfa: int,
+    stock_initial_override: Optional[int] = None,
+    pertes_demarques_fcfa: int = 0,
+    justificatif_url: str = "",
+    sha256_hash: str = "",
+    type_preuve: str = "PHOTO_RECU",
+    raw_txs_override: Optional[list] = None,
+) -> Dict[str, Any]:
+    """
+    Applique le protocole Pilier 4 complet :
+      1. Verrou Services purs (0 FCFA sauf dérogation cabinet stock_override_cabinet).
+      2. Contrôle mathématique (SF <= SI + Achats + Frais 6015) & contrôle marge DGID.
+      3. Enregistrement 311/6031 (ou 321/6032 Artisanat) + archivage dans inventaires_historique.
+    """
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    ob = get_onboarding_state(clean_p) or {}
+    regime = determiner_regime_stock_ninea(
+        secteur_smt=ob.get("secteur_smt") or ((ob.get("secteur_info") or {}).get("secteur_smt") if isinstance(ob.get("secteur_info"), dict) else "COMMERCE"),
+        module_stock_actif=ob.get("module_stock_actif"),
+        stock_override_cabinet=bool(ob.get("stock_override_cabinet")),
+    )
+    if not regime.get("actif") and int(round(float(stock_final_fcfa or 0))) > 0:
+        return {
+            "valide": False,
+            "bloquant": True,
+            "code": "VERROU_SERVICES_STOCK",
+            "message_blocage": (
+                "🔒 Module Stock désactivé : d'après votre NINEA, votre activité relève des *Prestations de Services* (Stock = 0 FCFA). "
+                "En cas d'activité mixte achat-revente, votre cabinet comptable peut activer le module Stock dans son portail."
+            ),
+        }
+
+    si_val = (
+        max(0, int(round(float(stock_initial_override))))
+        if stock_initial_override is not None
+        else _lire_stock_actuel_pme(entreprise_id, clean_p)
+    )
+    ag = _collecter_agregats_stock_periode(entreprise_id, raw_txs=raw_txs_override)
+    ctrl = controler_inventaire_stock_cabinet(
+        stock_initial_fcfa=si_val,
+        achats_601_fcfa=ag["achats_601"],
+        frais_6015_fcfa=ag["frais_6015"],
+        stock_final_fcfa=stock_final_fcfa,
+        ventes_fcfa=ag["ventes_701"],
+        pertes_demarques_fcfa=pertes_demarques_fcfa,
+    )
+    if ctrl.get("bloquant"):
+        return ctrl
+
+    res_iv = enregistrer_inventaire_physique_intermittent(
+        sp=sp,
+        entreprise_id=entreprise_id,
+        phone=clean_p,
+        stock_final_fcfa=stock_final_fcfa,
+        justificatif_url=justificatif_url,
+        sha256_hash=sha256_hash,
+        type_preuve=type_preuve,
+        stock_initial_override=si_val,
+    )
+    calc = ctrl["calcul"]
+    hist = list(ob.get("inventaires_historique") or [])
+    entry = {
+        "mois": datetime.now().strftime("%Y-%m"),
+        "date": datetime.now().strftime("%Y-%m-%d"),
+        "compte_stock": regime["compte_stock"],
+        "stock_initial": calc["stock_initial"],
+        "achats_601": calc["achats_601"],
+        "frais_6015": calc["frais_6015"],
+        "stock_final": calc["stock_final"],
+        "variation_6031": calc["variation_6031"],
+        "camv": calc["camv"],
+        "ventes": calc["ventes"],
+        "marge_commerciale": calc["marge_commerciale"],
+        "taux_marge_pct": calc["taux_marge_pct"],
+        "pertes_demarques_fcfa": ctrl["pertes_demarques_fcfa"],
+        "statut_stock": ctrl["statut_stock"],
+        "alertes": ctrl["alertes"],
+        "preuve_url": justificatif_url or "",
+    }
+    hist.append(entry)
+    update_onboarding_state(clean_p, "inventaires_historique", hist[-24:])
+    update_onboarding_state(clean_p, "statut_stock", ctrl["statut_stock"])
+    update_onboarding_state(clean_p, "marge_commerciale_fcfa", calc["marge_commerciale"])
+    update_onboarding_state(clean_p, "taux_marge_pct", calc["taux_marge_pct"])
+    update_onboarding_state(clean_p, "alerte_marge_stock", ctrl["alertes"])
+    return {"valide": True, "bloquant": False, "inventaire": res_iv, "controle": ctrl, "entry": entry}
 
 
 def ajuster_stock_dynamique(entreprise_id: str, phone: str, delta_fcfa: int = 0, fixer_a_zero: bool = False) -> Tuple[int, int]:
@@ -5088,6 +5209,12 @@ async def api_comptable_pmes(request: Request):
             "tableau_amortissement": tbl_amort.get("lignes") or [],
             "amortissement_exercice_fcfa": tbl_amort.get("total_dotation_exercice") or 0,
             "stock_initial": stock_init,
+            "module_stock_actif": determiner_regime_stock_ninea(sec_info_pme.get("secteur_smt") or ob_m.get("secteur_smt") or "COMMERCE", ob_m.get("module_stock_actif"), bool(ob_m.get("stock_override_cabinet"))).get("actif", True),
+            "inventaires_historique": list(ob_m.get("inventaires_historique") or []),
+            "statut_stock": ob_m.get("statut_stock") or "VALIDE",
+            "marge_commerciale_fcfa": int(ob_m.get("marge_commerciale_fcfa") or 0),
+            "taux_marge_pct": float(ob_m.get("taux_marge_pct") or 0.0),
+            "achats_sans_facture_fcfa": int(ob_m.get("achats_sans_facture_fcfa") or 0),
             "creances_clients": creances_clients,
             "dettes_fournisseurs": dettes_fournisseurs,
             "tresorerie_initiale": treso_init,
@@ -5231,13 +5358,21 @@ async def api_comptable_immo_arbitrage(payload: Dict[str, Any], request: Request
     """
     phone = re.sub(r"\D", "", str(payload.get("telephone") or ""))
     action = str(payload.get("action") or "").upper().strip()
-    if not phone or action not in ("SET_SEUIL", "VALIDER_IMMO", "FORCER_605", "FORCER_24X"):
+    if not phone or action not in ("SET_SEUIL", "VALIDER_IMMO", "FORCER_605", "FORCER_24X", "TOGGLE_STOCK"):
         return JSONResponse({"status": "error", "message": "Paramètres téléphone ou action invalides."}, status_code=400)
 
     sp = get_supabase()
     ob_cur = get_onboarding_state(phone) or {}
     ent_cur = get_entreprise_by_phone_resilient(phone) or {}
     ent_id = ent_cur.get("id")
+
+    if action == "TOGGLE_STOCK":
+        actif_new = bool(payload.get("module_stock_actif", True))
+        update_onboarding_state(phone, "stock_override_cabinet", actif_new)
+        update_onboarding_state(phone, "module_stock_actif", actif_new)
+        if ent_id:
+            invalidate_dashboard_cache(entreprise_id=ent_id)
+        return {"status": "success", "module_stock_actif": actif_new, "message": f"Module Stock {'activé (activité mixte)' if actif_new else 'désactivé (0 FCFA)'} par le cabinet."}
 
     if action == "SET_SEUIL":
         seuil_new = max(0, int(round(float(payload.get("seuil_fcfa") if payload.get("seuil_fcfa") is not None else SEUIL_IMMOBILISATION_FCFA))))
@@ -6306,6 +6441,13 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
                 "amortissement_exercice_fcfa": tbl_amort_j.get("total_dotation_exercice") or 0,
                 "seuil_immobilisation_fcfa": _get_seuil_immo_cabinet(ob_j, matched_ent),
                 "tableau_amortissement": tbl_amort_j.get("lignes") or [],
+                "module_stock_actif": determiner_regime_stock_ninea(sec_j.get("secteur_smt") or ob_j.get("secteur_smt") or "COMMERCE", ob_j.get("module_stock_actif"), bool(ob_j.get("stock_override_cabinet"))).get("actif", True),
+                "valeur_stock_fcfa": int(ob_j.get("valeur_stock_fcfa") or 0),
+                "inventaires_historique": list(ob_j.get("inventaires_historique") or []),
+                "statut_stock": ob_j.get("statut_stock") or "VALIDE",
+                "marge_commerciale_fcfa": int(ob_j.get("marge_commerciale_fcfa") or 0),
+                "taux_marge_pct": float(ob_j.get("taux_marge_pct") or 0.0),
+                "achats_sans_facture_fcfa": int(ob_j.get("achats_sans_facture_fcfa") or 0),
                 "gerant_kyc_statut": str(matched_ent.get("gerant_kyc_statut") or ob_j.get("gerant_kyc_statut") or "NON_VERIFIE").upper(),
                 "fraude_statut": str(matched_ent.get("fraude_statut") or ob_j.get("fraude_statut") or "PROPRE").upper(),
                 "fraude_alertes": matched_ent.get("fraude_alertes") or ob_j.get("fraude_alertes") or [],
@@ -8265,7 +8407,8 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "vérifions ce qu’il reste réellement en boutique aujourd’hui.\n\n"
             "👉 *Comment compter sans vous tromper ?*\n"
             "1️⃣ Regardez vos rayons / magasin (ou ouvrez votre cahier d’inventaire).\n"
-            "2️⃣ Comptez la valeur de ce qu’il reste *au prix où vous l’avez acheté chez le fournisseur* (pas au prix où vous le revendez !).\n\n"
+            "2️⃣ Comptez uniquement vos marchandises au *prix où vous les avez achetées* (pas au prix de vente !).\n"
+            "3️⃣ *Important :* ne comptez ni vos machines, ni vos meubles, ni votre matériel (déjà suivis en équipements).\n\n"
             "💬 *Répondez simplement de la façon la plus simple pour vous :*\n"
             "• Tapez le montant estimé (ex : *« il me reste environ 350 000 F »*)\n"
             "• 🎤 Ou envoyez une *note vocale* en donnant le total estimé\n"
@@ -8328,30 +8471,53 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             else:
                 sf_val = max(0, int(round(parse_montant_fcfa(user_text or ""))))
 
-            res_iv = enregistrer_inventaire_physique_intermittent(
+            pertes_dem = 0
+            if any(k in user_txt_lower for k in ("perime", "périmé", "avarie", "avarié", "casse", "cassé", "perdu", "vol")):
+                m_dem = re.search(r"(?:perime|périmé|avarie|avarié|casse|cassé|perdu|vol)\D*(\d[\d\s\.]*)", user_txt_lower)
+                if m_dem:
+                    d_dig = re.sub(r"\D", "", m_dem.group(1))
+                    if d_dig:
+                        pertes_dem = int(d_dig)
+                        sf_val = max(0, sf_val - pertes_dem) if sf_val >= pertes_dem else sf_val
+
+            clot_res = _cloturer_et_controler_inventaire_mensuel(
                 sp=sp_iv,
-                entreprise_id=ent_id_iv,
+                entreprise_id=ent_id_iv or "",
                 phone=clean_p,
                 stock_final_fcfa=sf_val,
+                stock_initial_override=si_def,
+                pertes_demarques_fcfa=pertes_dem,
                 justificatif_url=p_url_inv,
                 sha256_hash=p_hash_inv,
                 type_preuve=p_type_inv,
-                stock_initial_override=si_def,
             )
+            if clot_res.get("bloquant"):
+                return f"❌ *Inventaire bloqué :* {clot_res.get('message_blocage')}"
+
+            res_iv = clot_res["inventaire"]
+            ctrl_iv = clot_res["controle"]
+            calc_iv = ctrl_iv["calcul"]
             update_onboarding_state(clean_p, "pending_inventaire_mensuel", None)
             var_s = res_iv["variation_stock"]
             sens_txt = (
-                f"+{_fmt_fcfa(var_s)} FCFA (Stockage — diminue vos charges consommées)"
+                f"+{_fmt_fcfa(var_s)} FCFA (Stockage)"
                 if var_s > 0
-                else (f"-{_fmt_fcfa(abs(var_s))} FCFA (Déstockage — marchandises consommées/vendues)" if var_s < 0 else "0 FCFA (Stock stable)")
+                else (f"-{_fmt_fcfa(abs(var_s))} FCFA (Déstockage)" if var_s < 0 else "0 FCFA (Stock stable)")
             )
             preuve_ok_txt = f"\n• Pièce justificative : Archivée (SHA-256 : {p_hash_inv[:10]}...)" if p_url_inv else ""
+            dem_txt = f"\n• Démarque / produits périmés exclus de 311 : *{_fmt_fcfa(pertes_dem)} FCFA* (constat archivé pour le cabinet)" if pertes_dem > 0 else ""
+            marge_txt = (
+                f"\n• Marge commerciale calculée : *{_fmt_fcfa(calc_iv['marge_commerciale'])} FCFA* ({calc_iv['taux_marge_pct']} %)"
+                if calc_iv.get("ventes", 0) > 0
+                else ""
+            )
+            alerte_txt = "\n⚠️ *Vigilance marge :* taux de marge anormalement bas/négatif — transmis en vérification cabinet." if ctrl_iv["statut_stock"] == "A_VERIFIER_CABINET" else ""
             return (
                 "📦 *Inventaire physique de fin de période validé !*\n\n"
                 "RÉSUMÉ COMPTABLE SYSCOHADA (311 / 6031) :\n"
                 f"• Stock Initial annulé (Débit 6031 / Crédit 311) : *{_fmt_fcfa(res_iv['stock_initial'])} FCFA*\n"
                 f"• Stock Final constaté (Débit 311 / Crédit 6031) : *{_fmt_fcfa(res_iv['stock_final'])} FCFA*\n"
-                f"• Variation de stock (6031) : {sens_txt}{preuve_ok_txt}\n\n"
+                f"• Variation de stock (6031) : {sens_txt}{dem_txt}{marge_txt}{preuve_ok_txt}{alerte_txt}\n\n"
                 "Votre Bilan (Actif 311) et votre Compte de Résultat (6031) sont à jour !"
             )
 
@@ -14638,9 +14804,18 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
             ))
             return ""
 
+        reg_onb_s = determiner_regime_stock_ninea(
+            secteur_smt=onboarding.get("secteur_smt") or ((onboarding.get("secteur_info") or {}).get("secteur_smt") if isinstance(onboarding.get("secteur_info"), dict) else "COMMERCE"),
+            module_stock_actif=onboarding.get("module_stock_actif"),
+            stock_override_cabinet=bool(onboarding.get("stock_override_cabinet")),
+        )
+        if not reg_onb_s.get("actif"):
+            stk_val = 0
         stk_val = int(round(stk_val))
+        cp_stk_onb = "104" if str(onboarding.get("statut_juridique") or "EI").upper() != "SOCIETE" else ("455" if stk_photo_url else "11")
         update_onboarding_state(sender_phone, "valeur_stock_fcfa", stk_val)
-        synchroniser_bilan_structurel_depart(clean_phone, "STOCK", stk_val, "Stock marchandises au coût grossiste")
+        update_onboarding_state(sender_phone, "stock_initial_contrepartie", cp_stk_onb)
+        synchroniser_bilan_structurel_depart(clean_phone, "STOCK", stk_val, f"Stock {reg_onb_s['compte_stock']} au coût grossiste (contrepartie {cp_stk_onb})")
         if stk_val > 0 and stk_photo_url and sp:
             ent_stk = get_or_create_entreprise(sp, clean_phone)
             if ent_stk and ent_stk.get("id"):
@@ -15049,6 +15224,7 @@ Extrais les informations sous forme de JSON strict :
 
   "est_devis_ou_proforma": false,
   "ninea_fournisseur": null,
+  "frais_accessoires_fcfa": 0,
   "numero_facture": null,
   "texte_ocr": "",
 
@@ -15764,6 +15940,29 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
             except Exception as e_rec:
                 print(f"Info réconciliation flux immo : {e_rec}")
 
+        frais_6015_m = 0
+        mnt_principal_m = montant_ocr
+        if cpt_media.startswith(("601", "602")) and not cpt_media.startswith("6015"):
+            ob_stk_m = get_onboarding_state(sender_phone) or {}
+            sec_stk_m = ob_stk_m.get("secteur_info") if isinstance(ob_stk_m.get("secteur_info"), dict) else {}
+            coh_stk_m = verifier_coherence_achat_stock_ninea(
+                lib_media,
+                secteur_activite_ninea=sec_stk_m.get("activite_detectee") or ob_stk_m.get("secteur_activite") or "",
+                secteur_smt=ob_stk_m.get("secteur_smt") or sec_stk_m.get("secteur_smt") or "COMMERCE",
+            )
+            if not coh_stk_m.get("coherent"):
+                statut_tx_m = "A_VERIFIER_CABINET"
+                immo_media_note = f"{immo_media_note}\n{coh_stk_m.get('message')}"
+            vent_m = ventiler_achat_et_frais_6015(
+                montant_ocr,
+                frais_transport_fcfa=int(extracted_data.get("frais_accessoires_fcfa") or 0),
+                texte_libelle=f"{lib_media} {context_text or ''}",
+            )
+            mnt_principal_m = vent_m["montant_marchandises_601"]
+            frais_6015_m = vent_m["frais_accessoires_6015"]
+            if frais_6015_m > 0:
+                reclasse_note = f"{reclasse_note}\n🚚 Frais accessoires sur achat isolés en *6015* : *{_fmt_fcfa(frais_6015_m)} FCFA*."
+
         if not tx_id:
             try:
                 tx = sp.table("transactions").insert({
@@ -15772,12 +15971,23 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
                     "compte_syscohada": cpt_media,
                     "type_flux": extracted_data.get("type_flux", "SORTIE"),
                     "est_professionnel": True,
-                    "montant_fcfa": montant_ocr,
+                    "montant_fcfa": mnt_principal_m,
                     "source_paiement": extracted_data.get("source_paiement", "ESPECES"),
                     "statut_validation": statut_tx_m
                 }).execute()
                 if tx.data:
                     tx_id = tx.data[0]["id"]
+                if frais_6015_m > 0:
+                    sp.table("transactions").insert({
+                        "entreprise_id": entreprise_id,
+                        "libelle": f"Frais accessoires sur achat : {lib_media}"[:110],
+                        "compte_syscohada": "6015",
+                        "type_flux": "SORTIE",
+                        "est_professionnel": True,
+                        "montant_fcfa": frais_6015_m,
+                        "source_paiement": extracted_data.get("source_paiement", "ESPECES"),
+                        "statut_validation": statut_tx_m,
+                    }).execute()
             except Exception as e:
                 print(f"Erreur insertion transaction : {e}")
 
@@ -16420,6 +16630,27 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                         lib_txt_i = f"{lib_txt_i} [Parc : {des_m}]"
                         break
 
+            frais_6015_t = 0
+            if cpt.startswith(("601", "602")) and not cpt.startswith("6015"):
+                ob_stk_t = get_onboarding_state(sender_phone) or {}
+                sec_stk_t = ob_stk_t.get("secteur_info") if isinstance(ob_stk_t.get("secteur_info"), dict) else {}
+                coh_stk_t = verifier_coherence_achat_stock_ninea(
+                    lib_txt_i,
+                    secteur_activite_ninea=sec_stk_t.get("activite_detectee") or ob_stk_t.get("secteur_activite") or "",
+                    secteur_smt=ob_stk_t.get("secteur_smt") or sec_stk_t.get("secteur_smt") or "COMMERCE",
+                )
+                if not coh_stk_t.get("coherent"):
+                    statut_init = "A_VERIFIER_CABINET"
+                vent_t = ventiler_achat_et_frais_6015(mnt_tx, texte_libelle=user_text or lib_txt_i)
+                mnt_tx = vent_t["montant_marchandises_601"]
+                frais_6015_t = vent_t["frais_accessoires_6015"]
+                u_stk_low = (user_text or "").lower()
+                if any(k in u_stk_low for k in ("sans facture", "sans recu", "sans reçu", "marche informel", "marché informel", "sandaga")) or statut_init == "EN_ATTENTE_PREUVE":
+                    bai_ref = generer_bon_achat_interne_informel(lib_txt_i, mnt_tx)
+                    lib_txt_i = f"{lib_txt_i} [Bon interne {bai_ref}]"
+                    cur_sf = int(ob_stk_t.get("achats_sans_facture_fcfa") or 0)
+                    update_onboarding_state(sender_phone, "achats_sans_facture_fcfa", cur_sf + mnt_tx)
+
             ref_ext = tx_data.get("reference_externe")
             tx_record = {
                 "entreprise_id": entreprise_id,
@@ -16443,6 +16674,21 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                 inserted = sp.table("transactions").insert(tx_record).execute()
                 inserted_tx_id = inserted.data[0]["id"] if (inserted and inserted.data) else None
                 print(f"Transaction insérée (fallback) : ID {inserted_tx_id} ({statut_init})")
+
+            if frais_6015_t > 0:
+                try:
+                    save_transaction_resilient({
+                        "entreprise_id": entreprise_id,
+                        "libelle": f"Frais accessoires sur achat : {lib_txt_i}"[:110],
+                        "compte_syscohada": "6015",
+                        "type_flux": "SORTIE",
+                        "est_professionnel": True,
+                        "montant_fcfa": frais_6015_t,
+                        "source_paiement": src,
+                        "statut_validation": statut_init,
+                    })
+                except Exception:
+                    pass
 
             if cpt.startswith("2"):
                 try:

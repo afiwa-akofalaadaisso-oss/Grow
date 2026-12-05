@@ -4835,6 +4835,18 @@
                     <i class="fa-solid fa-images text-[#168078]"></i>
                     <span>Pièces Officielles (${estSoc ? 'NINEA, RCCM, Attestation Capital + KYC' : 'NINEA, RCCM + KYC'})</span>
                 </div>
+                ${(pme.module_stock_actif && (Number(pme.valeur_stock_fcfa || 0) > 0 || (Array.isArray(pme.inventaires_historique) && pme.inventaires_historique.length > 0))) ? `
+                <div class="bg-white border border-slate-200 rounded-2xl p-4 mb-5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+                    <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2">
+                        <i class="fa-solid fa-boxes-stacked text-[#168078]"></i>
+                        <span>Stock &amp; Marge Commerciale (311 / 6031)</span>
+                    </div>
+                    <div class="flex flex-wrap gap-4 text-[11px] font-bold text-slate-600">
+                        <span>Stock déclaré : <strong class="text-slate-900">${esc(_pmeFmtFcfa(pme.valeur_stock_fcfa))}</strong></span>
+                        ${Number(pme.marge_commerciale_fcfa || 0) !== 0 ? `<span>Marge brute : <strong class="text-[#168078]">${esc(_pmeFmtFcfa(pme.marge_commerciale_fcfa))} (${Number(pme.taux_marge_pct || 0).toFixed(1)}%)</strong></span>` : ''}
+                    </div>
+                </div>
+                ` : ''}
                 ${(Array.isArray(pme.tableau_amortissement) && pme.tableau_amortissement.length > 0) ? `
                 <div class="bg-white border border-slate-200 rounded-2xl p-4 mb-5 shadow-2xs">
                     <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
