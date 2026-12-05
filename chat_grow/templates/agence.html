@@ -6364,6 +6364,8 @@
                         tauxMargePct: Number(p.taux_marge_pct) || 0,
                         achatsSansFacture: Number(p.achats_sans_facture_fcfa) || 0,
                         tresorerieDetailSmt: p.tresorerie_detail_smt || null,
+                        dateCreationOfficielle: p.date_creation_officielle || '',
+                        etatsMultiExercices: p.etats_multi_exercices || null,
                         auditAvance: p.audit_avance || null,
                         nbFacturesSansNineaGt50k: Number(p.nb_factures_sans_ninea_gt50k) || 0,
                         billetageDernier: p.billetage_dernier || null,
@@ -7787,7 +7789,19 @@
                             <span>Caisse (571 J-CAISSE) : <strong style="color:${Number(tr.caisse_571 || 0) < 0 ? '#b91c1c' : '#0f172a'};">${esc(_identiteFmtFcfa(tr.caisse_571 || 0))}</strong></span>
                             <span>Frais 6318 : <strong>${esc(_identiteFmtFcfa(tr.frais_6318_total || 0))}</strong></span>
                             ${bil ? `<span>PV Billetage : <strong>${esc(bil.statut || 'CONFORME')}</strong></span>` : ''}
+                            ${pme.dateCreationOfficielle ? `<span>Création RCCM : <strong>${esc(pme.dateCreationOfficielle)}</strong></span>` : ''}
                         </div>
+                        ${(() => {
+                            const me = pme.etatsMultiExercices;
+                            const clos = (me && Array.isArray(me.exercices_clos)) ? me.exercices_clos : [];
+                            if (!clos.length) return '';
+                            const ran = Number(me.report_a_nouveau_12_cumule || 0);
+                            return `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed #e2e8f0;font-size:11px;color:#334155;display:flex;flex-wrap:wrap;gap:12px;align-items:center;">
+                                <span style="font-weight:800;color:#0f766e;">Multi-Exercices OHADA :</span>
+                                ${clos.map(ex => `<span>Ex. ${esc(ex.annee)} : <strong>${esc(_identiteFmtFcfa(ex.resultat_net || 0))}</strong></span>`).join('')}
+                                <span>Report à nouveau (${esc(me.compte_report_12_global || '121')}) : <strong>${esc(_identiteFmtFcfa(ran))}</strong></span>
+                            </div>`;
+                        })()}
                     </div>`;
                 })()}
                 ${(() => {

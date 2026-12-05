@@ -799,3 +799,123 @@ def auditer_anomalies_avancees_smt(
         }
 
     return {"alertes": list(dict.fromkeys(alertes)), "details": details}
+
+
+def extraire_date_creation_rccm(texte_ocr: Optional[str], rccm: Optional[str] = None) -> Dict[str, Any]:
+    """
+    Extrait la date officielle de création / d'immatriculation de l'entreprise
+    depuis le texte OCR du RCCM/NINEA ou, à défaut, l'année du numéro RCCM (ex: SN-DKR-2024-B-1234).
+    Retourne {'date_iso': 'YYYY-MM-DD' | None, 'annee': int | None, 'precision': 'EXACTE' | 'ANNEE_RCCM' | None}.
+    """
+    txt = str(texte_ocr or "")
+    pats = [
+        r"(?:date\s*(?:de\s*)?(?:cr[ée]ation|d['’]immatriculation|immatriculation|d[ée]but\s*d['’]activit[ée])|immatricul[ée]e?\s*le|cr[ée][ée]e?\s*le)\s*[:\-]?\s*(\d{2})[/\-\.](\d{2})[/\-\.](\d{4})",
+        r"(?:date\s*(?:de\s*)?(?:cr[ée]ation|d['’]immatriculation)|immatricul[ée]e?\s*le)\s*[:\-]?\s*(\d{4})[/\-\.](\d{2})[/\-\.](\d{2})",
+    ]
+    for idx, pat in enumerate(pats):
+        m = re.search(pat, txt, re.IGNORECASE)
+        if m:
+            if idx == 0:
+                d_s, m_s, y_s = m.group(1), m.group(2), m.group(3)
+            else:
+                y_s, m_s, d_s = m.group(1), m.group(2), m.group(3)
+            try:
+                yi, mi, di = int(y_s), int(m_s), int(d_s)
+                if 1960 <= yi <= 2099 and 1 <= mi <= 12 and 1 <= di <= 31:
+                    return {"date_iso": f"{yi:04d}-{mi:02d}-{di:02d}", "annee": yi, "precision": "EXACTE"}
+            except Exception:
+                pass
+
+    rc_s = str(rccm or "").upper()
+    m_rc_y = re.search(r"SN[\s\-\.]?[A-Z]{2,4}[\s\-\.]?(20\d{2})[\s\-\.]?[A-Z]", rc_s)
+    if not m_rc_y and txt:
+        m_rc_y = re.search(r"SN[\s\-\.]?[A-Z]{2,4}[\s\-\.]?(20\d{2})[\s\-\.]?[A-Z]", txt.upper())
+    if m_rc_y:
+        yr_rc = int(m_rc_y.group(1))
+        return {"date_iso": f"{yr_rc:04d}-01-01", "annee": yr_rc, "precision": "ANNEE_RCCM"}
+
+    return {"date_iso": None, "annee": None, "precision": None}
+
+
+def calculer_etats_multi_exercices_ohada(
+    transactions: List[Dict[str, Any]],
+    annee_courante: Optional[int] = None,
+) -> Dict[str, Any]:
+    """
+    Découpe strictement les flux par année civile (1er janvier -> 31 décembre, OHADA AUDCIF) :
+      - Chaque exercice clos antérieur (< annee_courante) isole son Chiffre d'Affaires (7xx) et ses Charges (6xx),
+        calcule son Résultat Net et le bascule au Report à nouveau (Compte 12 : 121 créditeur / 129 débiteur)
+        à l'ouverture du 1er janvier suivant.
+      - L'exercice en cours (== annee_courante) ne mélange jamais les recettes/charges d'années passées.
+    """
+    from collections import defaultdict
+
+    yr_cur = int(annee_courante or datetime.now().year)
+    par_annee: Dict[int, Dict[str, int]] = defaultdict(
+        lambda: {"chiffre_affaires": 0, "charges_exploitation": 0, "virements_585": 0, "perso_104_455": 0, "nb_tx": 0}
+    )
+
+    for tx in (transactions or []):
+        if not isinstance(tx, dict):
+            continue
+        src = str(tx.get("source_paiement") or "ESPECES").upper().strip()
+        if src in ("PATRIMOINE", "INVENTAIRE", "APUREMENT_OD"):
+            continue
+        dt_raw = str(tx.get("date_operation") or tx.get("created_at") or "").strip()
+        m_yr = re.match(r"^(\d{4})-\d{2}-\d{2}", dt_raw)
+        if not m_yr:
+            m_fr = re.match(r"^\d{2}/\d{2}/(\d{4})", dt_raw)
+            yr_tx = int(m_fr.group(1)) if m_fr else yr_cur
+        else:
+            yr_tx = int(m_yr.group(1))
+
+        mnt = max(0, int(round(float(tx.get("montant_fcfa") or 0))))
+        if mnt <= 0:
+            continue
+        cpt = str(tx.get("compte_syscohada") or "").strip()
+        flux = str(tx.get("type_flux") or "SORTIE").upper().strip()
+
+        bucket = par_annee[yr_tx]
+        bucket["nb_tx"] += 1
+        if cpt.startswith("585") or flux == "VIREMENT_INTERNE":
+            bucket["virements_585"] += mnt
+        elif cpt.startswith(("104", "108", "455")):
+            bucket["perso_104_455"] += mnt
+        elif cpt.startswith("7") and not cpt.startswith("758"):
+            bucket["chiffre_affaires"] += mnt if flux == "ENTREE" else -mnt
+        elif cpt.startswith("6") and not cpt.startswith("681"):
+            bucket["charges_exploitation"] += mnt
+
+    exercices_clos: List[Dict[str, Any]] = []
+    report_cumule_12 = 0
+    for yr in sorted(y for y in par_annee.keys() if y < yr_cur):
+        row_y = par_annee[yr]
+        res_net = row_y["chiffre_affaires"] - row_y["charges_exploitation"]
+        report_cumule_12 += res_net
+        exercices_clos.append({
+            "annee": yr,
+            "periode": f"01/01/{yr} - 31/12/{yr}",
+            "chiffre_affaires": row_y["chiffre_affaires"],
+            "charges_exploitation": row_y["charges_exploitation"],
+            "resultat_net": res_net,
+            "compte_report_a_nouveau": "121" if res_net >= 0 else "129",
+            "nb_tx": row_y["nb_tx"],
+        })
+
+    cur_row = par_annee.get(yr_cur, {"chiffre_affaires": 0, "charges_exploitation": 0, "virements_585": 0, "perso_104_455": 0, "nb_tx": 0})
+    res_cur = cur_row["chiffre_affaires"] - cur_row["charges_exploitation"]
+    return {
+        "annee_courante": yr_cur,
+        "exercices_clos": exercices_clos,
+        "report_a_nouveau_12_cumule": report_cumule_12,
+        "compte_report_12_global": "121" if report_cumule_12 >= 0 else "129",
+        "exercice_en_cours": {
+            "annee": yr_cur,
+            "periode": f"01/01/{yr_cur} - Aujourd'hui",
+            "chiffre_affaires": cur_row["chiffre_affaires"],
+            "charges_exploitation": cur_row["charges_exploitation"],
+            "resultat_provisoire": res_cur,
+            "nb_tx": cur_row["nb_tx"],
+        },
+        "nb_exercices_detectes": len(exercices_clos) + (1 if cur_row["nb_tx"] > 0 or not exercices_clos else 0),
+    }

@@ -153,6 +153,8 @@ from treso_antifraude import (
     controler_integrite_pdf_releve,
     controler_continuite_releves_hebdo,
     auditer_anomalies_avancees_smt,
+    extraire_date_creation_rccm,
+    calculer_etats_multi_exercices_ohada,
 )
 from tiers_antifraude import (
     calculer_tva_tiers_selon_regime,
@@ -5396,6 +5398,8 @@ async def api_comptable_pmes(request: Request):
             "module_stock_actif": determiner_regime_stock_ninea(sec_info_pme.get("secteur_smt") or ob_m.get("secteur_smt") or "COMMERCE", ob_m.get("module_stock_actif"), bool(ob_m.get("stock_override_cabinet"))).get("actif", True),
             "inventaires_historique": list(ob_m.get("inventaires_historique") or []),
             "statut_stock": ob_m.get("statut_stock") or "VALIDE",
+            "date_creation_officielle": ent.get("date_creation_officielle") or ob_m.get("date_creation_officielle") or extraire_date_creation_rccm("", rccm_pme).get("date_iso"),
+            "etats_multi_exercices": calculer_etats_multi_exercices_ohada(raw_txs),
             "audit_avance": auditer_anomalies_avancees_smt(raw_txs, capital_social_fcfa=capital_init),
             "nb_factures_sans_ninea_gt50k": sum(
                 1 for t in (raw_txs or [])
@@ -7414,6 +7418,7 @@ def _extraire_infos_etat_depuis_texte(texte: str) -> dict:
         "titulaire_ou_dirigeant": None,
         "date_naissance_dirigeant": None,
         "forme_juridique": None,
+        "date_creation_officielle": None,
         "is_attestation_capital": False,
         "is_ninea_document": False,
     }
@@ -7489,6 +7494,13 @@ def _extraire_infos_etat_depuis_texte(texte: str) -> dict:
         if m_frm_sa:
             out["forme_juridique"] = m_frm_sa.group(1).replace(".", "").upper()
 
+    try:
+        dc_res = extraire_date_creation_rccm(t, out.get("rccm"))
+        if dc_res.get("date_iso"):
+            out["date_creation_officielle"] = dc_res["date_iso"]
+    except Exception:
+        pass
+
     if any(k in t_low for k in [
         "attestation de dépôt", "attestation de depot", "dépôt de capital", "depot de capital",
         "déclaration notariée de souscription", "dnsv", "certificat de dépôt des fonds",
@@ -7521,6 +7533,7 @@ async def extraire_5_infos_etat_silencieux(
         "date_naissance_dirigeant": None,
         "forme_juridique": None,
         "activite_principale": None,
+        "date_creation_officielle": None,
         "is_ninea_document": False,
         "is_attestation_capital": False,
         "texte_ocr": "",
@@ -7563,6 +7576,8 @@ async def extraire_5_infos_etat_silencieux(
 
     info["forme_juridique"] = (str(vis.get("forme_juridique") or "").strip() or loc.get("forme_juridique")) or None
     info["activite_principale"] = str(vis.get("activite_principale") or "").strip() or None
+    dc_fallback = extraire_date_creation_rccm(ocr_txt, info.get("rccm")).get("date_iso")
+    info["date_creation_officielle"] = str(vis.get("date_creation_officielle") or "").strip() or loc.get("date_creation_officielle") or dc_fallback
     info["is_ninea_document"] = bool(vis.get("is_ninea_document") or loc.get("is_ninea_document") or info["ninea"] or info["rccm"])
     info["is_attestation_capital"] = bool(vis.get("is_attestation_capital") or loc.get("is_attestation_capital"))
     info["texte_ocr"] = ocr_txt
@@ -12530,6 +12545,9 @@ def _finaliser_docs_etat_et_passer_wave_business(
     update_onboarding_state(sender_phone, "fraude_alertes", alertes_ex)
     fraude_statut_f = "ALERTE_DOUBLON" if any("DOUBLON" in a for a in alertes_ex) else ("A_VERIFIER_CABINET" if est_suspect else "PROPRE")
     update_onboarding_state(sender_phone, "fraude_statut", fraude_statut_f)
+    date_creat_f = docs_acc.get("date_creation_officielle") or extraire_date_creation_rccm(docs_acc.get("texte_ocr_cumule") or "", rccm_f).get("date_iso")
+    if date_creat_f:
+        update_onboarding_state(sender_phone, "date_creation_officielle", date_creat_f)
 
     ent_payload_st = {
         "telephone_whatsapp": clean_phone,
@@ -12539,6 +12557,7 @@ def _finaliser_docs_etat_et_passer_wave_business(
         "secteur_activite": secteur_info.get("activite_detectee") or secteur_info.get("secteur_label"),
         "statut_juridique": statut_j,
         "forme_juridique": docs_acc.get("forme_juridique") or ("Société" if statut_j == "SOCIETE" else "Entreprise Individuelle"),
+        "date_creation_officielle": date_creat_f,
         "fraude_statut": fraude_statut_f,
         "fraude_alertes": alertes_ex,
     }
@@ -12780,19 +12799,85 @@ def _router_apres_immo_vers_stock_ou_smartphone(sender_phone: str, clean_phone: 
     return ""
 
 
-async def _finaliser_kyc_et_passer_cabinet(sender_phone: str, clean_phone: str, message_intro: str):
-    """Clôture l'étape KYC et passe à la question Cabinet Comptable."""
+def _envoyer_question_cabinet_post_caisse(sender_phone: str, clean_phone: str, message_intro: str):
+    """Étape 4 Post-Selfie (ou rattachement cabinet) : 3 boutons (J'ai un cabinet / Trouver un cabinet / Plus tard)."""
     buttons_cabinet = [
         {"id": "cab_oui", "title": "J'ai un cabinet"},
-        {"id": "cab_non", "title": "Gestion autonome"},
+        {"id": "prop_cab_liste", "title": "Trouver un cabinet"},
+        {"id": "cab_non", "title": "Plus tard"},
     ]
     update_onboarding_state(sender_phone, "etape", "PHASE_3_QUESTION_CABINET")
     asyncio.create_task(send_whatsapp_interactive_buttons(
         clean_phone,
         f"{message_intro}\n\n"
-        "🤝 *Supervision comptable :* travaillez-vous déjà avec un cabinet comptable ?",
+        "🤝 *Supervision comptable (ONECCA) :* travaillez-vous déjà avec un cabinet comptable ?",
         buttons_cabinet,
     ))
+
+
+def _ouvrir_etape_solde_caisse_571(sender_phone: str, clean_phone: str, prefix_msg: str = ""):
+    """Étape 3 Post-Selfie : après les relevés Wave/OM, demande uniquement le solde en espèces du tiroir-caisse (571)."""
+    ob_now = get_onboarding_state(sender_phone) or {}
+    solde_wave_hist = int(ob_now.get("dernier_solde_wave_historique") or ob_now.get("tresorerie_initiale") or 0)
+    update_onboarding_state(sender_phone, "etape", "PHASE_4_SOLDE_CAISSE_571")
+    intro = f"{prefix_msg.strip()}\n\n" if prefix_msg and prefix_msg.strip() else ""
+    msg_caisse = (
+        f"{intro}"
+        f"💵 *Solde de votre Caisse Espèces actuelle (571) :*\n"
+        f"Votre solde Wave / Mobile Money retenu est de *{_fmt_fcfa(solde_wave_hist)} FCFA*.\n\n"
+        "Combien avez-vous *exactement aujourd'hui en espèces* dans votre tiroir-caisse ? "
+        "*(Ex : 120 000 ou dites « 0 » si vous n'avez pas de caisse physique)*."
+    )
+    asyncio.create_task(send_whatsapp_interactive_buttons(
+        clean_phone,
+        msg_caisse,
+        [{"id": "caisse_571_zero", "title": "0 FCFA en caisse"}],
+    ))
+
+
+async def _finaliser_kyc_et_passer_cabinet(sender_phone: str, clean_phone: str, message_intro: str):
+    """Clôture l'étape 1 KYC Selfie et ouvre directement l'étape 2 : Rattrapage Historique Multi-Exercices selon date RCCM."""
+    ob_cur = get_onboarding_state(sender_phone) or {}
+    rccm_val = ob_cur.get("registre_commerce") or (ob_cur.get("docs_etat_recus") or {}).get("rccm") or ""
+    date_creat = ob_cur.get("date_creation_officielle") or (ob_cur.get("docs_etat_recus") or {}).get("date_creation_officielle")
+    if not date_creat and rccm_val:
+        date_creat = extraire_date_creation_rccm("", rccm_val).get("date_iso")
+        if date_creat:
+            update_onboarding_state(sender_phone, "date_creation_officielle", date_creat)
+
+    annee_courante = datetime.now().year
+    annee_creat = int(str(date_creat)[:4]) if (date_creat and len(str(date_creat)) >= 4 and str(date_creat)[:4].isdigit()) else annee_courante
+    update_onboarding_state(sender_phone, "parcours_post_selfie_5_etapes", True)
+    update_onboarding_state(sender_phone, "etape", "PHASE_4_ANCIENS_RELEVES")
+
+    if annee_creat < annee_courante:
+        buttons_hist = [
+            {"id": "hist_depuis_creation", "title": f"Depuis création {annee_creat}"},
+            {"id": "hist_annee_courante", "title": f"Dès 01/01/{annee_courante}"},
+            {"id": "btn_demarre_aujourd_hui", "title": "Je démarre à zéro"},
+        ]
+        msg_hist = (
+            f"{message_intro}\n\n"
+            f"📊 *Rattrapage Historique Multi-Exercices (RCCM : {annee_creat}) :*\n"
+            f"Votre entreprise a été créée en *{annee_creat}*. En droit comptable SYSCOHADA, chaque exercice va du 1er janvier au 31 décembre "
+            "et le résultat passé bascule en Report à nouveau (compte 12).\n\n"
+            "• *Depuis création* : envoyez vos relevés PDF Wave Business / OM depuis votre création pour générer un bilan par année (idéal dossier bancaire).\n"
+            f"• *Dès 01/01/{annee_courante}* : reconstitue uniquement l'exercice en cours.\n\n"
+            "Vous pouvez aussi m'envoyer directement vos relevés PDF ici !"
+        )
+    else:
+        buttons_hist = [
+            {"id": "btn_demarre_aujourd_hui", "title": "Je démarre à zéro"},
+        ]
+        msg_hist = (
+            f"{message_intro}\n\n"
+            f"📊 *Rattrapage Historique ({annee_courante}) :*\n"
+            f"Pour consolider votre bilan complet depuis le 1er janvier {annee_courante} (ou la création de votre activité), "
+            "téléchargez et envoyez vos relevés PDF *Wave Business / Orange Money* ici.\n\n"
+            "*(Si vous démarrez tout juste votre activité aujourd'hui, cliquez ci-dessous)*."
+        )
+
+    asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_hist, buttons_hist))
 
 
 async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple, onboarding: dict = None, contact_name: str = None) -> str:
@@ -13235,6 +13320,9 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
             if infos_5.get("rccm"):
                 docs_acc["rccm"] = infos_5["rccm"]
                 update_onboarding_state(sender_phone, "registre_commerce", infos_5["rccm"])
+            if infos_5.get("date_creation_officielle"):
+                docs_acc["date_creation_officielle"] = infos_5["date_creation_officielle"]
+                update_onboarding_state(sender_phone, "date_creation_officielle", infos_5["date_creation_officielle"])
             if infos_5.get("nom_commercial"):
                 docs_acc["nom_commercial"] = infos_5["nom_commercial"]
             if infos_5.get("titulaire_ou_dirigeant"):
@@ -14322,6 +14410,35 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
         if any(k in u_clean for k in ["cab_oui", "j'ai un cabinet", "oui j'ai un cabinet"]):
             return "Écrivez le nom de votre cabinet comptable (ex: « Cabinet Diallo » ou « Cabinet Adaisso ») :"
 
+        # Cas B.bis : Clic sur "Trouver un cabinet" -> affiche la liste des cabinets ONECCA inscrits
+        if any(k in u_clean for k in ["prop_cab_liste", "trouver un cabinet", "mettre en relation", "mise en relation"]):
+            partenaires_reels = lister_cabinets_partenaires()
+            if partenaires_reels:
+                from chat_grow.whatsapp_features import send_whatsapp_interactive_list
+                rows_cab = []
+                for p_cab in partenaires_reels[:9]:
+                    rows_cab.append({
+                        "id": f"select_cab_{p_cab.get('id')}",
+                        "title": str(p_cab.get("nom_cabinet") or "Cabinet")[:24],
+                        "description": f"Ordre : {p_cab.get('numero_ordre') or 'ONECCA'}"[:72],
+                    })
+                rows_cab.append({
+                    "id": "prop_cab_autonome",
+                    "title": "Plus tard (Autonome)",
+                    "description": "Continuer sans cabinet pour l'instant",
+                })
+                update_onboarding_state(sender_phone, "etape", "PHASE_3_CHOIX_PROPOSITION_CABINET")
+                asyncio.create_task(send_whatsapp_interactive_list(
+                    clean_phone,
+                    "CABINETS PARTENAIRES ONECCA",
+                    "Voici nos cabinets partenaires disponibles pour superviser et certifier vos bilans :",
+                    "Choisir un cabinet",
+                    [{"title": "CABINETS INSCRITS", "rows": rows_cab}],
+                    "Growth • Réseau ONECCA",
+                ))
+                return ""
+            return "Aucun cabinet partenaire n'est encore affiché pour ce filtre : écrivez le nom du cabinet souhaité ou cliquez sur Plus tard." 
+
         # Cas C : L'utilisateur a écrit un nom de cabinet
         cab_trouve = trouver_cabinet_partenaire(u_clean)
         if cab_trouve:
@@ -14483,6 +14600,14 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
         declencheurs_etape_4 = ["btn_etape_4", "etape_4", "etape 4", "continuer", "oui", "ok", "pret", "prêt", "suivant", "allons-y", "go", "d'accord", "c'est bon"]
 
         if any(k in u_clean for k in declencheurs_etape_4) or not user_text:
+            if onboarding.get("historique_ou_ouverture_validee"):
+                solde_final_ob = int(onboarding.get("tresorerie_initiale") or 0)
+                _envoyer_question_inventaire_immo(
+                    sender_phone,
+                    clean_phone,
+                    f"Configuration trésorerie et cabinet validée (Solde initial : *{_fmt_fcfa(solde_final_ob)} FCFA*)."
+                )
+                return ""
             update_onboarding_state(sender_phone, "etape", "PHASE_4_ANCIENS_RELEVES")
 
             # Envoi vidéo désactivé
@@ -14678,7 +14803,7 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                         "type_flux": flx,
                         "montant_fcfa": m_val,
                         "source_paiement": source_op,
-                        "statut_validation": "VALIDE_PME",
+                        "statut_validation": ("A_VERIFIER_CABINET" if str(t_item.get("statut_clair") or "").upper() in ("A_CLARIFIER", "MIXTE", "HISTORIQUE_A_QUALIFIER") and (flx == "SORTIE" and m_val > 100000) else "VALIDE_PME"),
                         "reference_externe": ref_tx,
                         "est_professionnel": est_pro_val
                     }
@@ -14782,10 +14907,37 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                 if ent_id:
                     invalidate_dashboard_cache(entreprise_id=ent_id)
 
-                # Enregistrer les questions de clarification uniquement pour les relevés officiels avec opérations
+                # Calcul Multi-Exercices strict (01/01 - 31/12 + Report à nouveau 12) si opérations historiques
+                multi_ex_res = None
+                if total_ops > 0:
+                    mode_hist_sel = str(onboarding.get("mode_rattrapage_historique") or "CREATION").upper()
+                    cur_yr_str = str(datetime.now().year)
+                    txs_pour_etats = [
+                        t for t in txs
+                        if mode_hist_sel != "ANNEE_COURANTE" or str(t.get("date") or "").startswith(cur_yr_str)
+                    ]
+                    multi_ex_res = calculer_etats_multi_exercices_ohada([
+                        {
+                            "date_operation": t.get("date") or datetime.now().strftime("%Y-%m-%d"),
+                            "type_flux": t.get("type_flux") or "ENTREE",
+                            "montant_fcfa": float(t.get("montant_fcfa") or 0),
+                            "compte_syscohada": t.get("compte_syscohada") or ("701100" if str(t.get("type_flux") or "").upper() == "ENTREE" else "601100"),
+                            "statut_validation": "VALIDE_PME",
+                            "est_professionnel": t.get("est_professionnel", True),
+                        }
+                        for t in txs_pour_etats
+                    ])
+                    update_onboarding_state(sender_phone, "etats_multi_exercices", multi_ex_res)
+                    update_onboarding_state(sender_phone, "dernier_solde_wave_historique", solde_total)
+
+                # Garde-fou anti-200 questions sur l'historique : on conserve max 3 questions rapides, le surplus passe en lot A_VERIFIER_CABINET !
                 if total_ops > 0 and questions_groupees:
                     anciennes_questions = onboarding.get("questions_releve") or []
                     all_questions = anciennes_questions + questions_groupees
+                    if len(all_questions) > 3:
+                        surplus_q = all_questions[3:]
+                        all_questions = all_questions[:3]
+                        update_onboarding_state(sender_phone, "nb_historique_a_verifier_cabinet", int(onboarding.get("nb_historique_a_verifier_cabinet") or 0) + len(surplus_q))
                     update_onboarding_state(sender_phone, "questions_releve", all_questions)
                     update_onboarding_state(sender_phone, "total_ops_releve", (onboarding.get("total_ops_releve") or 0) + total_ops)
                     update_onboarding_state(sender_phone, "nb_claires_releve", (onboarding.get("nb_claires_releve") or 0) + len(claires))
@@ -14833,6 +14985,31 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
         # 2. ACTIONS TEXTE / BOUTONS INTERACTIFS (SANS MÉDIA)
         # ---------------------------------------------------------------------
 
+        # 0. Boutons Multi-Exercices RCCM (Depuis création / 01/01 année courante / Je démarre aujourd'hui)
+        if "hist_depuis_creation" in u_clean:
+            update_onboarding_state(sender_phone, "mode_rattrapage_historique", "CREATION")
+            dc_msg = onboarding.get("date_creation_officielle") or "la création"
+            return (
+                f"Parfait ! Mode *Multi-Exercices depuis {dc_msg}* activé (séparation stricte 01/01 - 31/12 et Report à nouveau 12).\n\n"
+                "Envoyez ici vos relevés PDF *Wave Business / Orange Money* (du plus ancien au plus récent) :"
+            )
+        if "hist_annee_courante" in u_clean:
+            update_onboarding_state(sender_phone, "mode_rattrapage_historique", "ANNEE_COURANTE")
+            yr_cur = datetime.now().year
+            return (
+                f"Parfait ! Mode *Exercice {yr_cur} (dès le 01/01/{yr_cur})* activé.\n\n"
+                f"Envoyez vos relevés PDF *Wave Business / Orange Money* depuis le 1er janvier {yr_cur} :"
+            )
+        if any(k in u_clean for k in ["btn_demarre_aujourd_hui", "je démarre", "je demarre"]):
+            update_onboarding_state(sender_phone, "mode_rattrapage_historique", "AUJOURDHUI")
+            update_onboarding_state(sender_phone, "dernier_solde_wave_historique", int(onboarding.get("tresorerie_initiale") or 0))
+            _ouvrir_etape_solde_caisse_571(
+                sender_phone,
+                clean_phone,
+                "Démarrage d'activité aujourd'hui enregistré (aucun historique antérieur requis).",
+            )
+            return ""
+
         # A. L'utilisateur clique "J'envoie un autre" ou prévient qu'il va envoyer la suite
         if any(k in u_clean for k in ["btn_releve_autre", "j'envoie un autre", "autre relevé", "autre compte", "attends", "j'envoie aussi", "les autres"]):
             return (
@@ -14848,6 +15025,8 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
             "tout est validé", "tout valide", "tout bon", "c'est bon comme ça", "c'est bon comme ca"
         ]
         a_valide_fin = any(k in u_clean for k in mots_fin_valide)
+        cabinet_deja_traite = (onboarding.get("rattache_cabinet") is not None) or (onboarding.get("gestion_autonome") is not None)
+        doit_demander_caisse_571 = bool(onboarding.get("parcours_post_selfie_5_etapes")) and not cabinet_deja_traite
         if a_valide_fin:
             questions_en_attente = onboarding.get("questions_releve") or []
             if questions_en_attente:
@@ -14857,15 +15036,26 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                     {"id": "clarif_releve_pret", "title": "Je suis prêt(e) 🚀"},
                     {"id": "clarif_releve_skip", "title": "Valider ainsi ✅"}
                 ]
+                nb_cab_hist = int(onboarding.get("nb_historique_a_verifier_cabinet") or 0)
+                note_lot = f"\n• 🛡️ *Lot historique confie au cabinet :* {nb_cab_hist} groupe(s) A_VERIFIER_CABINET" if nb_cab_hist > 0 else ""
                 msg_bilan = (
                     "📋 *Trésorerie consolidée avec succès !*\n\n"
                     f"• 💰 **Solde total retenu :** {_fmt_fcfa(int(onboarding.get('tresorerie_initiale') or 0))} FCFA\n"
-                    f"• ❓ **Points à préciser ensemble :** {len(questions_en_attente)} question(s) groupée(s)\n\n"
+                    f"• ❓ **Points à préciser ensemble :** {len(questions_en_attente)} question(s) groupée(s){note_lot}\n\n"
                     "👉 *Êtes-vous prêt(e) à répondre rapidement à ces questions pour finaliser votre journal ?*"
                 )
                 asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_bilan, buttons_clarif))
                 return ""
             else:
+                if doit_demander_caisse_571:
+                    update_onboarding_state(sender_phone, "dernier_solde_wave_historique", int(onboarding.get("tresorerie_initiale") or 0))
+                    _ouvrir_etape_solde_caisse_571(
+                        sender_phone,
+                        clean_phone,
+                        f"Relevés validés : solde Wave / Mobile Money retenu à *{_fmt_fcfa(int(onboarding.get('tresorerie_initiale') or 0))} FCFA*.",
+                    )
+                    return ""
+                update_onboarding_state(sender_phone, "historique_ou_ouverture_validee", True)
                 _envoyer_question_inventaire_immo(
                     sender_phone,
                     clean_phone,
@@ -14880,6 +15070,10 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
 
         if a_repondu_zero:
             update_onboarding_state(sender_phone, "tresorerie_initiale", 0)
+            update_onboarding_state(sender_phone, "historique_ou_ouverture_validee", True)
+            if doit_demander_caisse_571:
+                _ouvrir_etape_solde_caisse_571(sender_phone, clean_phone, "Solde Wave / historique initial calé à *0 FCFA*.")
+                return ""
             _envoyer_question_inventaire_immo(
                 sender_phone,
                 clean_phone,
@@ -14949,13 +15143,70 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
             )
             asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_solde_saisi, buttons_autre_ou_fin))
             return ""
-            asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_solde_ok, buttons_phone))
-            return ""
 
         return (
             "📄 Envoyez votre relevé officiel (PDF ou export) ou une capture d'écran claire affichant votre solde,\n"
             "ou écrivez directement votre montant disponible en FCFA (ou dites « Zéro » si vous commencez sans fonds) :"
         )
+
+    # =========================================================================
+    # ÉTAPE 4.C : SOLDE CAISSE ESPÈCES ACTUEL (571) -> RATTACHEMENT CABINET
+    # =========================================================================
+    if etape == "PHASE_4_SOLDE_CAISSE_571":
+        u_clean = (user_text or "").strip().lower()
+        mnt_caisse = 0
+        if any(k in u_clean for k in ["caisse_571_zero", "zero", "zéro", "0f", "0 fcfa", "aucun", "rien"]) or u_clean == "0":
+            mnt_caisse = 0
+        else:
+            parsed_c = int(round(float(parse_montant_fcfa(user_text or "") or 0)))
+            if parsed_c <= 0:
+                digs = re.sub(r"[^\d]", "", u_clean)
+                if digs:
+                    parsed_c = int(digs)
+            mnt_caisse = max(0, parsed_c)
+
+        solde_wave_prev = int(onboarding.get("dernier_solde_wave_historique") or onboarding.get("tresorerie_initiale") or 0)
+        solde_global_ouv = solde_wave_prev + mnt_caisse
+        statut_j_ouv = str(onboarding.get("statut_juridique") or "EI").upper()
+        cp_ouv = "11 / 471" if statut_j_ouv == "SOCIETE" else "104"
+
+        update_onboarding_state(sender_phone, "caisse_initiale_571_fcfa", mnt_caisse)
+        update_onboarding_state(sender_phone, "tresorerie_initiale", solde_global_ouv)
+        update_onboarding_state(sender_phone, "contrepartie_tresorerie_ouverture", cp_ouv)
+        update_onboarding_state(sender_phone, "historique_ou_ouverture_validee", True)
+
+        nom_com = onboarding.get("nom_entreprise") or "PME Partenaire Growth"
+        ent_row_c = save_or_update_entreprise_resilient({
+            "telephone_whatsapp": clean_phone,
+            "nom_entreprise": nom_com,
+            "solde_tresorerie": solde_global_ouv,
+        })
+        ent_id_c = (ent_row_c or {}).get("id")
+        if mnt_caisse > 0 and ent_id_c:
+            save_transaction_resilient({
+                "entreprise_id": ent_id_c,
+                "date_operation": datetime.now().strftime("%Y-%m-%d"),
+                "libelle": f"Solde d'ouverture Caisse Espèces 571 (Contrepartie {cp_ouv})",
+                "compte_syscohada": "571100",
+                "type_flux": "ENTREE",
+                "montant_fcfa": float(mnt_caisse),
+                "source_paiement": "ESPECES",
+                "statut_validation": "A_VERIFIER_CABINET" if statut_j_ouv == "SOCIETE" else "VALIDE_PME",
+                "reference_externe": f"INIT-571-{clean_phone[-4:]}",
+                "est_professionnel": True,
+            })
+            invalidate_dashboard_cache(entreprise_id=ent_id_c)
+
+        intro_caisse = (
+            f"💵 *Caisse Espèces (571) initialisée à {_fmt_fcfa(mnt_caisse)} FCFA* (contrepartie {cp_ouv}).\n"
+            f"📊 *Trésorerie globale d'ouverture :* {_fmt_fcfa(solde_global_ouv)} FCFA."
+        )
+        cabinet_deja_traite = (onboarding.get("rattache_cabinet") is not None) or (onboarding.get("gestion_autonome") is not None)
+        if not cabinet_deja_traite:
+            _envoyer_question_cabinet_post_caisse(sender_phone, clean_phone, intro_caisse)
+            return ""
+        _envoyer_question_inventaire_immo(sender_phone, clean_phone, intro_caisse)
+        return ""
 
     # =========================================================================
     # ÉTAPE 4.BIS : CLARIFICATION DES INCOMPRÉHENSIONS (MENU 10 NATURES + IA ANTHROPIC)
@@ -14971,9 +15222,14 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
         solde = onboarding.get("tresorerie_initiale", 0)
         attente_autre = bool(onboarding.get("attente_autre_clarif", False))
 
-        # Si plus aucune question en attente -> passer à l'inventaire Matériel & Stock
+        cabinet_deja_traite_c = (onboarding.get("rattache_cabinet") is not None) or (onboarding.get("gestion_autonome") is not None)
+        doit_demander_caisse_c = bool(onboarding.get("parcours_post_selfie_5_etapes")) and not cabinet_deja_traite_c
+        # Si plus aucune question en attente -> Caisse 571 (si nouveau parcours) ou Inventaire Stock/Smartphone
         if not questions or idx_actuel >= len(questions):
             update_onboarding_state(sender_phone, "attente_autre_clarif", False)
+            if doit_demander_caisse_c:
+                _ouvrir_etape_solde_caisse_571(sender_phone, clean_phone, f"Reconstitution du passé terminée : solde Wave/OM calé à *{_fmt_fcfa(solde)} FCFA*.")
+                return ""
             _envoyer_question_inventaire_immo(
                 sender_phone,
                 clean_phone,
@@ -14985,6 +15241,9 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
         if not attente_autre and any(k in u_clean for k in ["clarif_releve_skip", "passer tout", "plus tard", "ignorer tout", "skip", "terminer"]):
             pct = max(50, min(95, round((nb_claires / max(total_ops, 1)) * 100)))
             update_onboarding_state(sender_phone, "attente_autre_clarif", False)
+            if doit_demander_caisse_c:
+                _ouvrir_etape_solde_caisse_571(sender_phone, clean_phone, f"*{pct}%* de vos opérations classées (solde Wave/OM : *{_fmt_fcfa(solde)} FCFA*).")
+                return ""
             _envoyer_question_inventaire_immo(
                 sender_phone,
                 clean_phone,
