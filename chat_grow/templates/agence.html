@@ -7532,12 +7532,16 @@
             }
         }
 
-        async function arbitrerImmoCabinet(phone, action, immoId, compte) {
+        async function arbitrerImmoCabinet(phone, action, immoId, compte, selectId) {
             try {
+                const rateSel = selectId ? document.getElementById(selectId) : null;
+                const tauxPct = rateSel ? Number(rateSel.value) : undefined;
+                const bodyPayload = { telephone: phone, action: action, immo_id: immoId, compte: compte };
+                if (tauxPct !== undefined && !Number.isNaN(tauxPct)) bodyPayload.taux_pct = tauxPct;
                 const res = await fetch('/api/comptable/immo-arbitrage', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ telephone: phone, action: action, immo_id: immoId, compte: compte })
+                    body: JSON.stringify(bodyPayload)
                 });
                 const data = await res.json();
                 alert(data.message || 'Arbitrage enregistré');
@@ -7704,13 +7708,16 @@
                         return `<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:9px 11px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;margin-bottom:7px;">
                             <div style="font-size:11.5px;min-width:220px;">
                                 <strong style="color:#0f172a;">${esc(it.designation)}</strong>
-                                <span style="color:#64748b;"> (${esc(it.compte)} &bull; DGID ${Number(it.taux_pct || 0).toFixed(0)}% &bull; Contrepartie ${esc(it.contrepartie_compte || '104')})</span>
+                                <span style="color:#64748b;"> (${esc(it.compte)} &bull; DGID ${Number(it.taux_pct || 0)}% &bull; Contrepartie ${esc(it.contrepartie_compte || '104')})</span>
                                 <span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:${stBg};color:${stCol};">${esc(stC)}</span>
                             </div>
                             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                                <button type="button" onclick="arbitrerImmoCabinet('${esc(pme.telephone)}', 'VALIDER_IMMO', '${esc(it.id)}', '${esc(it.compte)}')" style="padding:5px 10px;border-radius:7px;border:none;background:#168078;color:#fff;font-size:11px;font-weight:700;cursor:pointer;">Valider 24x DGID</button>
+                                <select id="cabImmoRate_${esc(it.id)}" title="Taux DGID Sénégal modifiable avant certification" style="padding:4px 7px;border-radius:7px;border:1px solid #cbd5e1;font-size:11px;font-weight:700;color:#0f172a;background:#fff;">
+                                    ${[0, 5, 10, 20, 25, 33.33, 50].map(rOpt => `<option value="${rOpt}" ${Math.abs(Number(it.taux_pct || 0) - rOpt) < 0.05 ? 'selected' : ''}>DGID ${rOpt} %</option>`).join('')}
+                                </select>
+                                <button type="button" onclick="arbitrerImmoCabinet('${esc(pme.telephone)}', 'VALIDER_IMMO', '${esc(it.id)}', '${esc(it.compte)}', 'cabImmoRate_${esc(it.id)}')" style="padding:5px 10px;border-radius:7px;border:none;background:#168078;color:#fff;font-size:11px;font-weight:700;cursor:pointer;">Valider DGID</button>
                                 <button type="button" onclick="arbitrerImmoCabinet('${esc(pme.telephone)}', 'FORCER_605', '${esc(it.id)}', '605')" style="padding:5px 10px;border-radius:7px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:11px;font-weight:700;cursor:pointer;">Forcer en 605</button>
-                                <button type="button" onclick="arbitrerImmoCabinet('${esc(pme.telephone)}', 'FORCER_24X', '${esc(it.id)}', '${esc(it.compte)}')" style="padding:5px 10px;border-radius:7px;border:1px solid #0f766e;background:#f0fdfa;color:#0f766e;font-size:11px;font-weight:700;cursor:pointer;">Forcer en 24x</button>
+                                <button type="button" onclick="arbitrerImmoCabinet('${esc(pme.telephone)}', 'FORCER_24X', '${esc(it.id)}', '${esc(it.compte)}', 'cabImmoRate_${esc(it.id)}')" style="padding:5px 10px;border-radius:7px;border:1px solid #0f766e;background:#f0fdfa;color:#0f766e;font-size:11px;font-weight:700;cursor:pointer;">Forcer Classe 2</button>
                             </div>
                         </div>`;
                     }).join('') : '<div style="font-size:11.5px;color:#64748b;">Aucune immobilisation enregistrée pour le moment.</div>';

@@ -128,6 +128,8 @@ from immo_antifraude import (
     calculer_cession_immobilisation,
     determiner_contrepartie_patrimoine_initial,
     SEUIL_IMMOBILISATION_FCFA,
+    DGID_DEPRECIATION_RATES,
+    dgid_depreciation_rates,
 )
 from stock_antifraude import (
     determiner_regime_stock_ninea,
@@ -1346,11 +1348,13 @@ def enregistrer_immobilisation_au_registre(
     registre = list(ob.get("immobilisations_registre") or [])
     des_clean = (designation or "Équipement professionnel").strip()[:120]
     fiche = determiner_fiche_compte_immo(des_clean, compte_hint=compte)
+    if fiche.get("est_immobilisable") is False:
+        return {}
     cpt_eff = fiche["compte"]
     amortissable = bool(fiche.get("amortissable", True))
     dur_auto = int(fiche["duree_ans"])
     dur_eff = (duree_ans if duree_ans > 0 else dur_auto) if amortissable else 0
-    taux_eff = round(100.0 / dur_eff, 2) if (amortissable and dur_eff > 0) else 0.0
+    taux_eff = round(100.0 / dur_eff, 2) if (amortissable and duree_ans > 0) else (float(fiche.get("taux_pct") or 0.0) if amortissable else 0.0)
     dt_acq = (date_acquisition or datetime.now().strftime("%Y-%m-%d"))[:10]
 
     if tx_id:
@@ -1374,6 +1378,7 @@ def enregistrer_immobilisation_au_registre(
         "date_acquisition": dt_acq,
         "duree_ans": dur_eff,
         "taux_pct": taux_eff,
+        "taux_options": list(fiche.get("taux_options") or ([taux_eff] if taux_eff > 0 else [0.0])),
         "origine": origine,
         "tx_id": tx_id,
         "preuve_url": preuve_url or "",
@@ -1472,7 +1477,9 @@ def calculer_tableau_amortissement(
             continue
         fiche_c = determiner_fiche_compte_immo(it.get("designation") or "", compte_hint=it.get("compte") or "")
         cpt_i = str(it.get("compte") or fiche_c["compte"])
-        amortissable = bool(it.get("amortissable", cpt_i != "275"))
+        if not cpt_i.startswith("2") or cpt_i.startswith("201"):
+            continue
+        amortissable = bool(it.get("amortissable", cpt_i not in ("275", "22")))
         dur = 0 if not amortissable else max(1, int(it.get("duree_ans") or fiche_c["duree_ans"] or 5))
         taux = 0.0 if not amortissable else float(it.get("taux_pct") or fiche_c["taux_pct"] or round(100.0 / dur, 2))
         dt_str = str(it.get("date_acquisition") or f"{date_cloture.year:04d}-01-01")[:10]
@@ -1525,6 +1532,7 @@ def calculer_tableau_amortissement(
             "valeur_brute": brut,
             "duree_ans": dur,
             "taux_pct": taux,
+            "taux_options": list(it.get("taux_options") or fiche_c.get("taux_options") or ([taux] if taux > 0 else [0.0])),
             "amort_anterieur": amort_ant,
             "dotation_exercice": dot_ex,
             "amort_cumule": cumul,
@@ -16382,6 +16390,13 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
             )
 
         fiche_mp = determiner_fiche_compte_immo(mat_desc)
+        if fiche_mp.get("est_immobilisable") is False:
+            return (
+                f"ℹ️ *{mat_desc}* ({_fmt_fcfa(mat_val)} FCFA) — Réforme SYSCOHADA Révisé :\n"
+                f"Ce flux relève directement des charges d'exploitation (Compte *{fiche_mp['compte']}* — {fiche_mp['categorie_label']}) "
+                "et ne génère aucun amortissement en Classe 2.\n"
+                f"Preuve archivée (SHA-256 : {sha256_hash[:10]}...)."
+            )
         cpt_mp = fiche_mp["compte"]
         ob_mp = get_onboarding_state(sender_phone) or {}
         sec_mp = ob_mp.get("secteur_info") if isinstance(ob_mp.get("secteur_info"), dict) else {}
@@ -17028,7 +17043,7 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
     "type_flux": "ENTREE" | "SORTIE",
     "montant_fcfa": nombre entier,
     "libelle": "description claire",
-    "compte_syscohada": "701" (Ventes) | "706" (Prestations de services) | "601" (Achats stock) | "104" (Popote/dépense personnelle) | "585" (Virement interne) | "654" (Perte stock/avarie) | "401" (Fournisseur/Dette) | "4091" (Avance versée fournisseur) | "411" (Client/Créance) | "4191" (Avance reçue client) | "421" (Avance salaire) | "605" (Eau/Électricité/Fournitures/Carburant) | "612" (Transport/Livraison) | "622" (Loyer) | "624" (Entretien/Réparation) | "628" (Internet/Télécom) | "641" (Impôts/Patente) | "661" (Salaires) | "244" (Matériel/Immobilisation) | "471100" (Compte d'attente à clarifier),
+    "compte_syscohada": "701" (Ventes) | "706" (Prestations de services) | "601" (Achats stock) | "104" (Popote/dépense personnelle) | "585" (Virement interne) | "654" (Perte stock/avarie) | "401" (Fournisseur/Dette) | "4091" (Avance versée fournisseur) | "411" (Client/Créance) | "4191" (Avance reçue client) | "421" (Avance salaire) | "605" (Eau/Électricité/Fournitures/Carburant) | "612" (Transport/Livraison) | "622" (Loyer) | "624" (Entretien/Réparation) | "628" (Internet/Télécom) | "6324" (Honoraires notaire/conseil) | "6325" (Frais constitution/greffe RCCM/APIX) | "634" (Abonnement SaaS/redevance logiciel) | "641" (Impôts/Patente) | "646" (Droits d'enregistrement/timbres) | "661" (Salaires) | "213" (Logiciel durable acquis) | "2444" (Mobilier/Matériel) | "471100" (Compte d'attente à clarifier),
     "source_paiement": "WAVE" | "ORANGE_MONEY" | "ESPECES" | "BANQUE",
     "reference_externe": "reference de transaction (ex: WV-9842 ou null)",
     "est_professionnel": true,

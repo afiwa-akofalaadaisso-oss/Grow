@@ -1,16 +1,16 @@
 """
-Module Pilier 5 — Immobilisations, Patrimoine de Départ & Amortissements (SYSCOHADA SMT).
+Module Pilier 5 — Immobilisations, Patrimoine de Départ & Amortissements (SYSCOHADA Révisé SMT).
 Implémente :
-  - Plan comptable 7 catégories (213, 234, 241, 2442, 244, 245, 275 non amortissable) + 28xx / 681x
-  - Seuil 100 000 FCFA : Charge immédiate 605 (< 100 000 F) vs Immobilisation Classe 2 (>= 100 000 F)
-  - 6 verrous anti-fraude :
-      1. Plafond déclaratif sans preuve (> 500 000 FCFA) -> A_VERIFIER_CABINET
-      2. Cohérence sectorielle & exclusion biens personnels (ex: TV salon / pétrin chez cabinet conseil)
-      3. Réconciliation flux Wave/OM/Caisse <-> facture immo (évite double comptage charge + classe 2)
-      4. Rejet strict Devis / Facture Proforma / Estimation sans cachet
-      5. Anti-doublon facture inter-comptes (SHA-256 ou NINEA fournisseur + N° facture + montant)
-      6. Calcul antériorité exacte : bien déjà amorti à 100 % => VNC = 0 FCFA, dotation 681 = 0 FCFA
-  - Cession / mise au rebut (sortie 24x/284x, plus-value 822 / moins-value 812)
+  - Table officielle DGID Sénégal (`DGID_DEPRECIATION_RATES` / `dgid_depreciation_rates`) :
+      213 (Logiciels & Sites durables 33,33-50%), 2442 (Info 33,33%), 245 (Transport 20-25%),
+      241 (Matériel/Outillage 10-20%), 2441 (Matériel bureau 10-20%), 2444 (Mobilier 10%),
+      234 (Agencements 10-20%), 231 (Bâtiments 5%), 22 (Terrains 0%), 275 (Dépôts/Cautions 0%).
+  - Réforme SYSCOHADA Révisé :
+      * Frais d'établissement / constitution (greffe RCCM, APIX/BCE, notaire, enregistrement)
+        supprimés de la classe 2 -> charges immédiates 6324 / 6325 / 646 (0 % amortissement).
+      * Abonnements SaaS / Cloud locatifs -> redevances 634 (jamais immobilisés en 213).
+  - Seuil 100 000 FCFA paramétrable : Charge immédiate 605 (< seuil) vs Classe 2 (>= seuil).
+  - 6 verrous anti-fraude + prorata temporis exact (jours / 365) + cession 812 / 822.
 """
 import re
 import unicodedata
@@ -20,6 +20,176 @@ from typing import Any, Dict, List, Optional
 
 SEUIL_IMMOBILISATION_FCFA = 100_000
 SEUIL_PATRIMOINE_SANS_PREUVE_FCFA = 500_000
+
+DGID_DEPRECIATION_RATES: Dict[str, Dict[str, Any]] = {
+    "213": {
+        "categorie": "Logiciels & Sites internet durables",
+        "compte": "213",
+        "compte_amort": "2813",
+        "compte_dotation": "6812",
+        "duree_ans_min": 2,
+        "duree_ans_max": 3,
+        "duree_ans_defaut": 2,
+        "taux_min_pct": 33.33,
+        "taux_max_pct": 50.0,
+        "taux_defaut_pct": 50.0,
+        "taux_options": [50.0, 33.33],
+        "amortissable": True,
+        "regle_dgid": "50 % par défaut (2 ans) pour logiciels standards ; 33,33 % (3 ans) pour progiciels lourds. Hors abonnements SaaS en 634.",
+    },
+    "2442": {
+        "categorie": "Matériel informatique",
+        "compte": "2442",
+        "compte_amort": "2844",
+        "compte_dotation": "6813",
+        "duree_ans_min": 3,
+        "duree_ans_max": 3,
+        "duree_ans_defaut": 3,
+        "taux_min_pct": 33.33,
+        "taux_max_pct": 33.33,
+        "taux_defaut_pct": 33.33,
+        "taux_options": [33.33],
+        "amortissable": True,
+        "regle_dgid": "Taux standard DGID 33,33 % (3 ans) sur PC, serveurs, TPV, imprimantes, smartphones pro.",
+    },
+    "245": {
+        "categorie": "Matériel de transport",
+        "compte": "245",
+        "compte_amort": "2845",
+        "compte_dotation": "6813",
+        "duree_ans_min": 4,
+        "duree_ans_max": 5,
+        "duree_ans_defaut": 5,
+        "taux_min_pct": 20.0,
+        "taux_max_pct": 25.0,
+        "taux_defaut_pct": 20.0,
+        "taux_options": [20.0, 25.0],
+        "amortissable": True,
+        "regle_dgid": "25 % (4 ans) pour utilitaires/livraison intensifs ; 20 % (5 ans) pour véhicules légers (plafond fiscal tourisme).",
+    },
+    "241": {
+        "categorie": "Matériel et outillage industriel / artisanal",
+        "compte": "241",
+        "compte_amort": "2841",
+        "compte_dotation": "6813",
+        "duree_ans_min": 5,
+        "duree_ans_max": 10,
+        "duree_ans_defaut": 5,
+        "taux_min_pct": 10.0,
+        "taux_max_pct": 20.0,
+        "taux_defaut_pct": 20.0,
+        "taux_options": [20.0, 10.0],
+        "amortissable": True,
+        "regle_dgid": "20 % (5 ans) petit outillage et forte usure ; 10 % (10 ans) machines lourdes.",
+    },
+    "2441": {
+        "categorie": "Matériel de bureau",
+        "compte": "2441",
+        "compte_amort": "2844",
+        "compte_dotation": "6813",
+        "duree_ans_min": 5,
+        "duree_ans_max": 10,
+        "duree_ans_defaut": 5,
+        "taux_min_pct": 10.0,
+        "taux_max_pct": 20.0,
+        "taux_defaut_pct": 20.0,
+        "taux_options": [20.0, 10.0],
+        "amortissable": True,
+        "regle_dgid": "20 % (5 ans) climatiseurs/photocopieurs/petits appareils ; 10 % (10 ans) matériel lourd / coffre-fort.",
+    },
+    "2444": {
+        "categorie": "Mobilier de bureau & de magasin",
+        "compte": "2444",
+        "compte_amort": "2844",
+        "compte_dotation": "6813",
+        "duree_ans_min": 10,
+        "duree_ans_max": 10,
+        "duree_ans_defaut": 10,
+        "taux_min_pct": 10.0,
+        "taux_max_pct": 10.0,
+        "taux_defaut_pct": 10.0,
+        "taux_options": [10.0],
+        "amortissable": True,
+        "regle_dgid": "Taux standard DGID 10 % (10 ans) pour bureaux, chaises, comptoirs, rayonnages et armoires.",
+    },
+    "234": {
+        "categorie": "Agencements & Installations",
+        "compte": "234",
+        "compte_amort": "2834",
+        "compte_dotation": "6813",
+        "duree_ans_min": 5,
+        "duree_ans_max": 10,
+        "duree_ans_defaut": 10,
+        "taux_min_pct": 10.0,
+        "taux_max_pct": 20.0,
+        "taux_defaut_pct": 10.0,
+        "taux_options": [10.0, 20.0],
+        "amortissable": True,
+        "regle_dgid": "10 % (10 ans) par défaut ou aligné sur la durée du bail si inférieure (jusqu'à 20 % / 5 ans).",
+    },
+    "231": {
+        "categorie": "Bâtiments commerciaux / industriels (hors terrain)",
+        "compte": "231",
+        "compte_amort": "2831",
+        "compte_dotation": "6813",
+        "duree_ans_min": 20,
+        "duree_ans_max": 20,
+        "duree_ans_defaut": 20,
+        "taux_min_pct": 5.0,
+        "taux_max_pct": 5.0,
+        "taux_defaut_pct": 5.0,
+        "taux_options": [5.0],
+        "amortissable": True,
+        "regle_dgid": "5 % (20 ans) sur la construction uniquement (terrain en 22 jamais amortissable).",
+    },
+    "22": {
+        "categorie": "Terrains",
+        "compte": "22",
+        "compte_amort": "-",
+        "compte_dotation": "-",
+        "duree_ans_min": 0,
+        "duree_ans_max": 0,
+        "duree_ans_defaut": 0,
+        "taux_min_pct": 0.0,
+        "taux_max_pct": 0.0,
+        "taux_defaut_pct": 0.0,
+        "taux_options": [0.0],
+        "amortissable": False,
+        "regle_dgid": "0 % — Terrain jamais amortissable en SYSCOHADA / DGID.",
+    },
+    "275": {
+        "categorie": "Dépôts & Cautionnements",
+        "compte": "275",
+        "compte_amort": "-",
+        "compte_dotation": "-",
+        "duree_ans_min": 0,
+        "duree_ans_max": 0,
+        "duree_ans_defaut": 0,
+        "taux_min_pct": 0.0,
+        "taux_max_pct": 0.0,
+        "taux_defaut_pct": 0.0,
+        "taux_options": [0.0],
+        "amortissable": False,
+        "regle_dgid": "0 % — Immobilisation financière non amortissable (caution loyer, SENELEC, SEN'EAU).",
+    },
+}
+
+dgid_depreciation_rates = DGID_DEPRECIATION_RATES
+
+MOTS_FRAIS_ETABLISSEMENT = (
+    "frais d'etablissement", "frais etablissement", "frais de constitution",
+    "frais constitution", "frais de creation", "greffe", "rccm", "apix", "bce",
+    "statuts", "notaire", "honoraires constitution", "honoraire constitution",
+    "frais d'acte", "publication legale", "annonce legale", "immatriculation",
+    "droits d'enregistrement", "droit d'enregistrement", "timbre constitution",
+)
+
+MOTS_SAAS_REDEVANCE_634 = (
+    "saas", "abonnement logiciel", "abonnement saas", "abonnement cloud",
+    "whatsapp api", "microsoft 365", "office 365", "google workspace",
+    "redevance logiciel", "redevance licence", "licence mensuelle",
+    "licence annuelle", "canva pro", "chatgpt", "adobe creative cloud",
+)
 
 
 def _norm_immo(txt: Optional[str]) -> str:
@@ -32,88 +202,202 @@ def _norm_immo(txt: Optional[str]) -> str:
 
 def determiner_fiche_compte_immo(designation: str, compte_hint: str = "") -> Dict[str, Any]:
     """
-    Détermine le compte Actif SYSCOHADA (213/234/241/2442/244/245/275),
+    Détermine le compte Actif SYSCOHADA (213/231/234/241/2441/2442/2444/245/275/22),
     le compte d'amortissement (28xx), le compte de dotation (6812/6813),
-    la durée d'usage standard, le taux linéaire (%) et amortissable (bool).
+    la durée d'usage standard, le taux linéaire DGID (%) et les options DGID.
+    Applique la réforme SYSCOHADA Révisé :
+      - Frais d'établissement -> charges immédiates 6324 / 6325 / 646 (jamais 213)
+      - Abonnements SaaS / Cloud locatifs -> charge 634 (jamais 213)
     """
     low = _norm_immo(designation)
     cpt = re.sub(r"\D", "", str(compte_hint or ""))[:4]
 
-    if cpt.startswith("275") or any(k in low for k in ("caution", "cautionnement", "depot de garantie", "garantie loyer", "avance loyer bloqu")):
+    # 0A. Réforme SYSCOHADA Révisé : Frais d'établissement interdits en Classe 2 -> 6324 / 6325 / 646
+    if cpt.startswith(("201", "6324", "6325", "646")) or any(k in low for k in MOTS_FRAIS_ETABLISSEMENT):
+        if cpt.startswith("646") or any(k in low for k in ("enregistrement", "timbre")):
+            cpt_f = "646"
+            lbl_f = "Droits d'enregistrement et de timbre (charge SYSCOHADA Révisé)"
+        elif cpt.startswith("6324") or any(k in low for k in ("notaire", "avocat", "honoraire", "statuts")):
+            cpt_f = "6324"
+            lbl_f = "Honoraires de constitution (charge SYSCOHADA Révisé)"
+        else:
+            cpt_f = "6325"
+            lbl_f = "Frais d'actes / Greffe / APIX-BCE (charge SYSCOHADA Révisé)"
         return {
-            "compte": "275",
+            "compte": cpt_f,
             "compte_amort": "-",
             "compte_dotation": "-",
             "duree_ans": 0,
             "taux_pct": 0.0,
+            "taux_options": [0.0],
             "amortissable": False,
-            "categorie_label": "Dépôts & Cautionnements",
+            "est_immobilisable": False,
+            "reclasse_en_charge": True,
+            "categorie_label": lbl_f,
         }
 
-    if cpt.startswith("213") or cpt.startswith("21") or any(k in low for k in ("logiciel", "progiciel", "erp", "licence logicielle", "site web", "application", "frais d'etablissement", "frais etablissement")):
+    # 0B. Abonnements SaaS & redevances périodiques -> 634 (jamais 213)
+    if cpt.startswith("634") or any(k in low for k in MOTS_SAAS_REDEVANCE_634):
+        return {
+            "compte": "634",
+            "compte_amort": "-",
+            "compte_dotation": "-",
+            "duree_ans": 0,
+            "taux_pct": 0.0,
+            "taux_options": [0.0],
+            "amortissable": False,
+            "est_immobilisable": False,
+            "reclasse_en_charge": True,
+            "categorie_label": "Redevances logiciels / Abonnement SaaS (634)",
+        }
+
+    if cpt.startswith("275") or any(k in low for k in ("caution", "cautionnement", "depot de garantie", "garantie loyer", "avance loyer bloqu")):
+        ref = DGID_DEPRECIATION_RATES["275"]
+        return {
+            "compte": "275",
+            "compte_amort": ref["compte_amort"],
+            "compte_dotation": ref["compte_dotation"],
+            "duree_ans": 0,
+            "taux_pct": 0.0,
+            "taux_options": list(ref["taux_options"]),
+            "amortissable": False,
+            "est_immobilisable": True,
+            "categorie_label": ref["categorie"],
+        }
+
+    if cpt.startswith("22") or any(k in low for k in ("terrain", "parcelle", "titre foncier", "bail terrain")):
+        ref = DGID_DEPRECIATION_RATES["22"]
+        return {
+            "compte": "22",
+            "compte_amort": ref["compte_amort"],
+            "compte_dotation": ref["compte_dotation"],
+            "duree_ans": 0,
+            "taux_pct": 0.0,
+            "taux_options": list(ref["taux_options"]),
+            "amortissable": False,
+            "est_immobilisable": True,
+            "categorie_label": ref["categorie"],
+        }
+
+    if cpt.startswith("231") or any(k in low for k in ("batiment", "bâtiment", "entrepot", "hangar", "local commercial acquis", "immeuble", "construction boutique")):
+        ref = DGID_DEPRECIATION_RATES["231"]
+        return {
+            "compte": "231",
+            "compte_amort": ref["compte_amort"],
+            "compte_dotation": ref["compte_dotation"],
+            "duree_ans": 20,
+            "taux_pct": 5.0,
+            "taux_options": list(ref["taux_options"]),
+            "amortissable": True,
+            "est_immobilisable": True,
+            "categorie_label": ref["categorie"],
+        }
+
+    if cpt.startswith("213") or cpt.startswith("21") or any(k in low for k in ("logiciel", "progiciel", "erp", "licence logicielle", "site web", "site internet", "application")):
+        ref = DGID_DEPRECIATION_RATES["213"]
+        est_lourd = any(k in low for k in ("erp", "progiciel", "sur mesure", "integre"))
+        dur_v = 3 if est_lourd else 2
+        taux_v = 33.33 if est_lourd else 50.0
         return {
             "compte": "213",
-            "compte_amort": "2813",
-            "compte_dotation": "6812",
-            "duree_ans": 3,
-            "taux_pct": 33.33,
+            "compte_amort": ref["compte_amort"],
+            "compte_dotation": ref["compte_dotation"],
+            "duree_ans": dur_v,
+            "taux_pct": taux_v,
+            "taux_options": list(ref["taux_options"]),
             "amortissable": True,
-            "categorie_label": "Frais d'établissement / Logiciels",
+            "est_immobilisable": True,
+            "categorie_label": ref["categorie"],
         }
 
-    if cpt.startswith("245") or any(k in low for k in ("voiture", "camion", "vehicule", "moto", "jakarta", "tricycle", "pickup", "utilitaire", "fourgon")):
+    if cpt.startswith("245") or any(k in low for k in ("voiture", "camion", "vehicule", "moto", "jakarta", "tricycle", "triporteur", "pickup", "utilitaire", "fourgon")):
+        ref = DGID_DEPRECIATION_RATES["245"]
+        est_utilitaire = any(k in low for k in ("moto", "jakarta", "tricycle", "triporteur", "camion", "utilitaire", "fourgon", "pickup", "livraison"))
+        dur_v = 4 if est_utilitaire else 5
+        taux_v = 25.0 if est_utilitaire else 20.0
         return {
             "compte": "245",
-            "compte_amort": "2845",
-            "compte_dotation": "6813",
-            "duree_ans": 4,
-            "taux_pct": 25.0,
+            "compte_amort": ref["compte_amort"],
+            "compte_dotation": ref["compte_dotation"],
+            "duree_ans": dur_v,
+            "taux_pct": taux_v,
+            "taux_options": list(ref["taux_options"]),
             "amortissable": True,
-            "categorie_label": "Matériel de transport",
+            "est_immobilisable": True,
+            "categorie_label": ref["categorie"],
         }
 
-    if cpt.startswith("2442") or any(k in low for k in ("ordinateur", "laptop", "macbook", "pc ", "imprimante", "scanner", "tpv", "terminal point de vente", "caisse enregistreuse", "tablette", "serveur", "onduleur")):
+    if cpt.startswith("2442") or any(k in low for k in ("ordinateur", "laptop", "macbook", "pc ", "imprimante", "scanner", "tpv", "terminal point de vente", "caisse enregistreuse", "tablette", "serveur", "onduleur", "smartphone")):
+        ref = DGID_DEPRECIATION_RATES["2442"]
         return {
             "compte": "2442",
-            "compte_amort": "2844",
-            "compte_dotation": "6813",
+            "compte_amort": ref["compte_amort"],
+            "compte_dotation": ref["compte_dotation"],
             "duree_ans": 3,
             "taux_pct": 33.33,
+            "taux_options": list(ref["taux_options"]),
             "amortissable": True,
-            "categorie_label": "Matériel informatique",
+            "est_immobilisable": True,
+            "categorie_label": ref["categorie"],
         }
 
-    if cpt.startswith("234") or any(k in low for k in ("amenagement", "agencement", "installation", "rayonnage", "etagere murale", "carrelage", "vitrine fixe", "climatisation centrale", "enseigne lumineuse")):
+    if cpt.startswith("234") or any(k in low for k in ("amenagement", "agencement", "installation", "etagere murale", "carrelage", "vitrine fixe", "climatisation centrale", "enseigne lumineuse", "cablage")):
+        ref = DGID_DEPRECIATION_RATES["234"]
         return {
             "compte": "234",
-            "compte_amort": "2834",
-            "compte_dotation": "6813",
+            "compte_amort": ref["compte_amort"],
+            "compte_dotation": ref["compte_dotation"],
             "duree_ans": 10,
             "taux_pct": 10.0,
+            "taux_options": list(ref["taux_options"]),
             "amortissable": True,
-            "categorie_label": "Aménagements & Installations (DGID 10 %)",
+            "est_immobilisable": True,
+            "categorie_label": ref["categorie"],
         }
 
-    if cpt.startswith("244") or any(k in low for k in ("bureau", "chaise", "fauteuil", "table", "armoire", "comptoir", "mobilier", "telephone")):
+    if cpt.startswith("2441") or any(k in low for k in ("photocopieur", "climatiseur", "split", "coffre-fort", "coffre fort", "telephone fixe", "destructeur de documents", "badgeuse")):
+        ref = DGID_DEPRECIATION_RATES["2441"]
+        est_lourd = any(k in low for k in ("coffre", "photocopieur industriel"))
+        dur_v = 10 if est_lourd else 5
+        taux_v = 10.0 if est_lourd else 20.0
         return {
-            "compte": "244",
-            "compte_amort": "2844",
-            "compte_dotation": "6813",
-            "duree_ans": 10,
-            "taux_pct": 10.0,
+            "compte": "2441",
+            "compte_amort": ref["compte_amort"],
+            "compte_dotation": ref["compte_dotation"],
+            "duree_ans": dur_v,
+            "taux_pct": taux_v,
+            "taux_options": list(ref["taux_options"]),
             "amortissable": True,
-            "categorie_label": "Matériel de bureau & Mobilier (DGID 10 %)",
+            "est_immobilisable": True,
+            "categorie_label": ref["categorie"],
         }
 
-    cpt_def = cpt[:3] if cpt.startswith("2") and len(cpt) >= 3 else "241"
+    if cpt.startswith(("2444", "244")) or any(k in low for k in ("bureau", "chaise", "fauteuil", "table", "armoire", "comptoir", "rayonnage", "mobilier")):
+        ref = DGID_DEPRECIATION_RATES["2444"]
+        return {
+            "compte": "2444",
+            "compte_amort": ref["compte_amort"],
+            "compte_dotation": ref["compte_dotation"],
+            "duree_ans": 10,
+            "taux_pct": 10.0,
+            "taux_options": list(ref["taux_options"]),
+            "amortissable": True,
+            "est_immobilisable": True,
+            "categorie_label": ref["categorie"],
+        }
+
+    cpt_def = cpt[:4] if cpt.startswith(("2441", "2442", "2444")) else (cpt[:3] if cpt.startswith("2") and len(cpt) >= 3 else "241")
+    ref_def = DGID_DEPRECIATION_RATES.get(cpt_def, DGID_DEPRECIATION_RATES["241"])
     return {
-        "compte": cpt_def,
-        "compte_amort": f"28{cpt_def[1:]}" if len(cpt_def) == 3 else "2841",
-        "compte_dotation": "6812" if cpt_def.startswith("21") else "6813",
-        "duree_ans": 5,
-        "taux_pct": 20.0,
-        "amortissable": True,
-        "categorie_label": "Matériel & Outillage",
+        "compte": ref_def["compte"],
+        "compte_amort": ref_def["compte_amort"],
+        "compte_dotation": ref_def["compte_dotation"],
+        "duree_ans": int(ref_def["duree_ans_defaut"] or 5),
+        "taux_pct": float(ref_def["taux_defaut_pct"] or 20.0),
+        "taux_options": list(ref_def["taux_options"]),
+        "amortissable": bool(ref_def["amortissable"]),
+        "est_immobilisable": True,
+        "categorie_label": ref_def["categorie"],
     }
 
 
@@ -182,8 +466,21 @@ def evaluer_seuil_immobilisation(
     mnt = max(0, int(round(float(montant_fcfa or 0))))
     seuil_val = max(0, int(round(float(seuil_fcfa if seuil_fcfa is not None else SEUIL_IMMOBILISATION_FCFA))))
     fiche = determiner_fiche_compte_immo(designation, compte_hint=compte_hint)
-    if fiche["compte"] == "275":
-        return {"est_immobilisable": True, "compte_retenu": "275", "reclasse_en_charge": False, "seuil_applique": seuil_val, "fiche": fiche, "motif": ""}
+    if fiche.get("est_immobilisable") is False:
+        return {
+            "est_immobilisable": False,
+            "compte_retenu": fiche["compte"],
+            "reclasse_en_charge": True,
+            "seuil_applique": seuil_val,
+            "fiche": fiche,
+            "motif": (
+                f"Réforme SYSCOHADA Révisé : « {designation} » relève des charges d'exploitation "
+                f"(Compte {fiche['compte']} — {fiche['categorie_label']}) et ne peut pas être immobilisé ni amorti."
+            ),
+        }
+
+    if fiche["compte"] in ("275", "22"):
+        return {"est_immobilisable": True, "compte_retenu": fiche["compte"], "reclasse_en_charge": False, "seuil_applique": seuil_val, "fiche": fiche, "motif": ""}
 
     if seuil_val > 0 and 0 < mnt < seuil_val:
         return {

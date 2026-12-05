@@ -742,7 +742,11 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
         "réparation facturée", "reparation facturee", "consultation facturée", "formation facturée",
         "commission reçue", "commission recue", "devis encaissé", "travaux facturés"
     ]
-    if any(k in lower for k in mots_prestations_706):
+    est_depense_honoraire = any(k in lower for k in [
+        "notaire", "avocat", "expert-comptable", "expert comptable", "huissier",
+        "statuts", "payé", "paye", "réglé", "regle", "versé", "verse", "dépense", "depense", "facture fournisseur"
+    ])
+    if any(k in lower for k in mots_prestations_706) and not est_depense_honoraire:
         return {
             "is_transaction": True,
             "type_flux": "ENTREE",
@@ -854,6 +858,46 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
             "besoin_justificatif": source == "ESPECES"
         }
 
+    # 5.ab Abonnements SaaS / Redevances logicielles (634) & Frais d'établissement SYSCOHADA Révisé (6324/6325/646)
+    if any(k in lower for k in ["saas", "abonnement logiciel", "abonnement saas", "whatsapp api", "microsoft 365", "office 365", "google workspace", "redevance logiciel", "redevance licence", "abonnement cloud", "licence mensuelle", "licence annuelle", "canva pro", "chatgpt", "shopify"]):
+        return {
+            "is_transaction": True,
+            "type_flux": "SORTIE",
+            "montant_fcfa": montant,
+            "source_paiement": source,
+            "source_mentionnee": source_mentionnee,
+            "compte_syscohada": "634",
+            "libelle_base": "Redevances pour licences et logiciels SaaS",
+            "libelle": f"Redevances logiciels / SaaS ({source})",
+            "besoin_justificatif": source == "ESPECES",
+        }
+
+    if any(k in lower for k in ["droits d'enregistrement", "droit d'enregistrement", "enregistrement statuts", "enregistrement rccm"]):
+        return {
+            "is_transaction": True,
+            "type_flux": "SORTIE",
+            "montant_fcfa": montant,
+            "source_paiement": source,
+            "source_mentionnee": source_mentionnee,
+            "compte_syscohada": "646",
+            "libelle_base": "Droits d'enregistrement et de timbre",
+            "libelle": f"Droits d'enregistrement / constitution ({source})",
+            "besoin_justificatif": source == "ESPECES",
+        }
+
+    if any(k in lower for k in ["frais d'établissement", "frais d'etablissement", "frais etablissement", "frais de constitution", "frais constitution", "greffe rccm", "frais de greffe", "apix", "bce", "publication légale", "publication legale", "annonce légale"]):
+        return {
+            "is_transaction": True,
+            "type_flux": "SORTIE",
+            "montant_fcfa": montant,
+            "source_paiement": source,
+            "source_mentionnee": source_mentionnee,
+            "compte_syscohada": "6325",
+            "libelle_base": "Frais d'actes et constitution (SYSCOHADA Révisé)",
+            "libelle": f"Frais d'actes / constitution entreprise ({source})",
+            "besoin_justificatif": source == "ESPECES",
+        }
+
     # 5.bis Télécommunications / Internet (628), Entretien / Réparations (624), Fournitures diverses (605), Impôts / Taxes (641)
     if any(k in lower for k in ["internet", "wifi", "fibre", "sonatel", "pass internet", "crédit téléphone pro", "credit telephone pro", "recharge pro"]):
         return {
@@ -902,7 +946,7 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
             "montant_fcfa": montant,
             "source_paiement": source,
             "source_mentionnee": source_mentionnee,
-            "compte_syscohada": "632",
+            "compte_syscohada": "6324",
             "libelle_base": "Honoraires et frais d'actes",
             "libelle": f"Honoraires et frais d'actes ({source})",
             "besoin_justificatif": source == "ESPECES",
