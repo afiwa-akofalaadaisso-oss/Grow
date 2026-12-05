@@ -18264,7 +18264,7 @@ def generer_script_rituel_mensuel(
         f"{num_next}️⃣ *Génération du Bilan & Compte de Résultat provisoires* prêts pour votre cabinet comptable et les banques."
     )
     if len(buttons) < 3:
-        buttons.append({"id": "op_demander_bilan", "title": "Bilan & Résultat"})
+        buttons.append({"id": "op_bilan_pdf", "title": "Bilan & Résultat"})
 
     msg = (
         f"📅 *Rituel Guidé de Clôture Mensuelle (5 min) — {nom_entreprise}*\n\n"
