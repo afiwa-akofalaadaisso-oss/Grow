@@ -137,6 +137,17 @@ from stock_antifraude import (
     verifier_coherence_achat_stock_ninea,
     generer_bon_achat_interne_informel,
 )
+from treso_antifraude import (
+    determiner_compte_et_journal_treso,
+    calculer_soldes_canaux_smt,
+    controler_solde_caisse_non_negatif,
+    ventiler_flux_mobile_money_avec_frais_631,
+    detecter_virement_interne_585_et_depot_agent,
+    valider_authenticite_preuve_mobile_money,
+    controler_prelevement_perso_et_abs,
+    controler_depense_especes_dgid,
+    calculer_et_controler_billetage_caisse,
+)
 from eligibilite_syscohada import (
     SERVICE_CLIENT_TEL,
     classifier_secteur_depuis_ninea,
@@ -676,6 +687,22 @@ def get_tresorerie_stats_detail(sp, entreprise_id: str) -> dict:
         "perso": perso,
         "total_tresorerie": total_treso
     }
+
+
+def _calculer_treso_live_pme(sp, ent_id: Optional[str], phone: str = "") -> Dict[str, Any]:
+    """Retourne les soldes live par canal (5211 Banque, 5212 Wave, 5213 OM, 571 Caisse), 585, 6318 et 455."""
+    txs: List[Dict[str, Any]] = []
+    if ent_id:
+        try:
+            txs = get_transactions_resilient(str(ent_id)) or []
+        except Exception:
+            txs = []
+        if not txs and sp and not str(ent_id).startswith("loc_"):
+            try:
+                txs = sp.table("transactions").select("*").eq("entreprise_id", ent_id).execute().data or []
+            except Exception:
+                txs = []
+    return calculer_soldes_canaux_smt(txs)
 
 
 def get_tresorerie_stats(sp, entreprise_id: str):
@@ -5215,6 +5242,8 @@ async def api_comptable_pmes(request: Request):
             "marge_commerciale_fcfa": int(ob_m.get("marge_commerciale_fcfa") or 0),
             "taux_marge_pct": float(ob_m.get("taux_marge_pct") or 0.0),
             "achats_sans_facture_fcfa": int(ob_m.get("achats_sans_facture_fcfa") or 0),
+            "tresorerie_detail_smt": calculer_soldes_canaux_smt(raw_txs),
+            "billetage_dernier": ob_m.get("billetage_dernier") or None,
             "creances_clients": creances_clients,
             "dettes_fournisseurs": dettes_fournisseurs,
             "tresorerie_initiale": treso_init,
@@ -5345,6 +5374,50 @@ async def api_comptable_auditer_dossier(telephone: str = ""):
     )
     audit = auditer_regularite_dossier_avec_kyc(entreprise=ent, onboarding=ob, documents_officiels=docs_off, doublon_check=dbl)
     return {"status": "success", "audit": audit}
+
+
+@app.post("/api/comptable/treso-arbitrage")
+async def api_comptable_treso_arbitrage(payload: Dict[str, Any]):
+    """Arbitrage Trésorerie cabinet (Piliers 2 & 8) : bouclage 585 ou validation billetage caisse 571."""
+    phone = re.sub(r"\D", "", str(payload.get("telephone") or ""))
+    action = str(payload.get("action") or "").upper().strip()
+    if not phone or action not in ("CLOTURER_585", "VALIDER_BILLETAGE"):
+        return JSONResponse({"status": "error", "message": "Paramètres téléphone ou action invalides."}, status_code=400)
+
+    sp = get_supabase()
+    ent_cur = get_entreprise_by_phone_resilient(phone) or {}
+    ent_id = ent_cur.get("id")
+    if action == "CLOTURER_585":
+        tx_id_585 = str(payload.get("tx_id") or "").strip()
+        if sp and tx_id_585:
+            try:
+                sp.table("transactions").update({"statut_validation": "VALIDE_COMPTABLE"}).eq("id", tx_id_585).execute()
+            except Exception:
+                pass
+        if ent_id:
+            invalidate_dashboard_cache(entreprise_id=ent_id)
+        return {"status": "success", "message": "Virement interne 585 bouclé et validé par le cabinet."}
+
+    spec_cnt = int(round(float(payload.get("especes_comptees_fcfa") or 0)))
+    qual = str(payload.get("qualification_ecart") or "")
+    t_live = _calculer_treso_live_pme(sp, ent_id, phone)
+    res_b = calculer_et_controler_billetage_caisse(t_live["caisse_571"], spec_cnt, qualification_ecart=qual)
+    if not res_b.get("bloquant_cloture") and res_b.get("compte_regularisation") in ("658", "758") and ent_id:
+        cpt_reg = res_b["compte_regularisation"]
+        save_transaction_resilient({
+            "entreprise_id": ent_id,
+            "libelle": f"Régularisation PV Caisse ({cpt_reg})",
+            "compte_syscohada": cpt_reg,
+            "type_flux": "SORTIE" if cpt_reg == "658" else "ENTREE",
+            "est_professionnel": True,
+            "montant_fcfa": int(res_b.get("montant_regularisation") or 0),
+            "source_paiement": "ESPECES",
+            "statut_validation": "VALIDE_COMPTABLE",
+        })
+    update_onboarding_state(phone, "billetage_dernier", res_b)
+    if ent_id:
+        invalidate_dashboard_cache(entreprise_id=ent_id)
+    return {"status": "success", "billetage": res_b}
 
 
 @app.post("/api/comptable/immo-arbitrage")
@@ -6448,6 +6521,8 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
                 "marge_commerciale_fcfa": int(ob_j.get("marge_commerciale_fcfa") or 0),
                 "taux_marge_pct": float(ob_j.get("taux_marge_pct") or 0.0),
                 "achats_sans_facture_fcfa": int(ob_j.get("achats_sans_facture_fcfa") or 0),
+                "tresorerie_detail_smt": calculer_soldes_canaux_smt(raw_txs),
+                "billetage_dernier": ob_j.get("billetage_dernier") or None,
                 "gerant_kyc_statut": str(matched_ent.get("gerant_kyc_statut") or ob_j.get("gerant_kyc_statut") or "NON_VERIFIE").upper(),
                 "fraude_statut": str(matched_ent.get("fraude_statut") or ob_j.get("fraude_statut") or "PROPRE").upper(),
                 "fraude_alertes": matched_ent.get("fraude_alertes") or ob_j.get("fraude_alertes") or [],
@@ -7621,6 +7696,36 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
     sp = get_supabase()
     ent = get_or_create_entreprise(sp, sender_phone) if sp else {}
     ent_id = ent.get("id")
+    ob_loc_f = get_onboarding_state(sender_phone) or {}
+    treso_live_f = _calculer_treso_live_pme(sp, ent_id, sender_phone)
+
+    # Règle d'or #1 (571 >= 0) : Interdiction stricte d'une caisse espèces négative
+    if src_loc in ["ESPECES", "CASH", "CAISSE"] and (flux_loc == "SORTIE" or cpt_loc == "585"):
+        chk_caisse_f = controler_solde_caisse_non_negatif(
+            treso_live_f["caisse_571"],
+            mnt_loc,
+            source_paiement=src_loc,
+            type_flux="SORTIE",
+            langue=lang_user or "fr",
+        )
+        if chk_caisse_f.get("bloquant"):
+            return chk_caisse_f["message_blocage"]
+
+    # Vecteur #5 : 104 (EI) vs 455 (Société SARL/SAS) avec alerte ABS si 455 débiteur
+    abs_alert_msg_f = ""
+    statut_val_loc_eff = "VALIDE_PME"
+    if is_perso_104:
+        st_jur_f = (ent.get("statut_juridique") if isinstance(ent, dict) else None) or ob_loc_f.get("statut_juridique") or "EI"
+        chk_abs_f = controler_prelevement_perso_et_abs(
+            st_jur_f, lib_final, mnt_loc, solde_455_net_actuel=treso_live_f.get("solde_455_net", 0)
+        )
+        cpt_loc = chk_abs_f["compte_syscohada"]
+        statut_val_loc_eff = chk_abs_f["statut_validation"]
+        abs_alert_msg_f = chk_abs_f.get("message_whatsapp") or ""
+
+    # Règle d'or #4 : Dépense cash > 100 000 FCFA sans justificatif (DGID Sénégal)
+    chk_dgid_f = controler_depense_especes_dgid(mnt_loc, src_loc, has_preuve=False, type_flux=flux_loc)
+    dgid_warn_f = chk_dgid_f.get("avertissement_whatsapp") or ""
 
     # GARDE ANTI-DOUBLON INTELLIGENT (Écrit / Vocal / Flux déjà capté) :
     if ent_id and cpt_loc != "585" and not op_loc.get("allow_duplicate"):
@@ -7732,6 +7837,7 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             "Conformément aux règles Growth, les espèces, dettes, créances, stocks et immobilisations doivent obligatoirement être appuyés d'une preuve justificative stockée dans votre tableau.\n\n"
             "📸 Veuillez m'envoyer la photo du reçu, de la facture ou de la capture d'écran dès maintenant pour valider cette écriture dans votre bilan.\n"
             "(Growth vous relancera toutes les 3h tant que la preuve n'est pas envoyée)."
+            f"{dgid_warn_f}"
         )
 
     tx_saved_val_id = None
@@ -7745,14 +7851,14 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
                 "est_professionnel": est_pro,
                 "montant_fcfa": mnt_loc,
                 "source_paiement": src_loc,
-                "statut_validation": "VALIDE_PME"
+                "statut_validation": statut_val_loc_eff
             })
             tx_saved_val_id = (tx_v or {}).get("id")
             invalidate_dashboard_cache(entreprise_id=ent_id)
         except Exception as e_tx:
             print(f"Info enregistrement transaction locale : {e_tx}")
 
-    if cpt_loc == "104":
+    if cpt_loc in ("104", "455"):
         if lang_user == "wo":
             return (
                 f"Xaalis bu nga jël ci sa caisse ngir sa kër/bop bu {_fmt_fcfa(mnt_loc)} FCFA bind nañu ko.\n\n"
@@ -7767,9 +7873,9 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             "RÉSUMÉ DE L'ENREGISTREMENT :\n"
             f"• Nature : {lib_final}\n"
             f"• Montant décaissé : {_fmt_fcfa(mnt_loc)} FCFA ({src_display})\n"
-            "• Compte SYSCOHADA : 104 (Compte de l'exploitant)\n"
+            f"• Compte SYSCOHADA : {cpt_loc} ({'Compte courant associé' if cpt_loc == '455' else 'Compte de l\'exploitant'})\n"
             "• Règle SYSCOHADA : Ce montant est débité de votre trésorerie mais reste rigoureusement exclu de vos charges d'exploitation pour préserver la rentabilité officielle de votre entreprise.\n\n"
-            "Statut : Validé et certifié."
+            f"Statut : {'⚠️ À vérifier cabinet (455 débiteur)' if statut_val_loc_eff == 'A_VERIFIER_CABINET' else 'Validé et certifié.'}{abs_alert_msg_f}"
         )
 
     if cpt_loc == "585":
@@ -8391,6 +8497,80 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         from chat_grow.whatsapp_features import generer_et_envoyer_infographie_pme
         await generer_et_envoyer_infographie_pme(clean_p)
         return ""
+
+    # D.-1) BROUILLARD DE CAISSE & PV DE BILLETAGE (571 théorique vs espèces réelles -> 658 / 758)
+    mots_billetage = ["billetage", "compter caisse", "comptage caisse", "pv caisse", "inventaire caisse", "ecart caisse", "écart caisse", "solde caisse reel", "solde caisse réel"]
+    if user_txt_lower in mots_billetage:
+        sp_bl = get_supabase()
+        ent_bl = get_or_create_entreprise(sp_bl, clean_p) if sp_bl else {}
+        t_bl = _calculer_treso_live_pme(sp_bl, ent_bl.get("id"), clean_p)
+        update_onboarding_state(clean_p, "pending_billetage_caisse", {"solde_571": t_bl["caisse_571"], "attente_qualif": False})
+        return (
+            "💵 *Brouillard & PV d'Inventaire Physique de Caisse (Compte 571)*\n\n"
+            f"• Solde théorique dans votre journal Caisse (571) : *{_fmt_fcfa(t_bl['caisse_571'])} FCFA*\n\n"
+            "Comptez vos billets et pièces physiques, puis répondez simplement avec le montant réel en caisse (ex : *« 120 000 »*)."
+        )
+
+    pending_bl = (get_onboarding_state(clean_p) or {}).get("pending_billetage_caisse")
+    if isinstance(pending_bl, dict):
+        if any(k in user_txt_lower for k in ["annuler", "annule", "menu", "aide"]):
+            update_onboarding_state(clean_p, "pending_billetage_caisse", None)
+        else:
+            sp_bl = get_supabase()
+            ent_bl = get_or_create_entreprise(sp_bl, clean_p) if sp_bl else {}
+            ent_id_bl = ent_bl.get("id")
+            if pending_bl.get("attente_qualif"):
+                qual_b = ""
+                if "701" in user_txt_lower or "vente" in user_txt_lower:
+                    qual_b = "701"
+                elif "104" in user_txt_lower or "455" in user_txt_lower or "apport" in user_txt_lower:
+                    qual_b = "455" if str((ent_bl or {}).get("statut_juridique") or "").upper() == "SOCIETE" else "104"
+                elif "758" in user_txt_lower or "excedent" in user_txt_lower or "excédent" in user_txt_lower:
+                    qual_b = "758"
+                if qual_b:
+                    res_b = calculer_et_controler_billetage_caisse(
+                        pending_bl.get("solde_571", 0),
+                        pending_bl.get("especes_comptees", 0),
+                        qualification_ecart=qual_b,
+                    )
+                    if ent_id_bl and int(res_b.get("montant_regularisation") or 0) > 0:
+                        save_transaction_resilient({
+                            "entreprise_id": ent_id_bl,
+                            "libelle": f"Régularisation PV Billetage Caisse ({qual_b})",
+                            "compte_syscohada": qual_b,
+                            "type_flux": "ENTREE",
+                            "est_professionnel": qual_b not in ("104", "455"),
+                            "montant_fcfa": int(res_b["montant_regularisation"]),
+                            "source_paiement": "ESPECES",
+                            "statut_validation": "A_VERIFIER_CABINET" if qual_b == "758" else "VALIDE_PME",
+                        })
+                    update_onboarding_state(clean_p, "pending_billetage_caisse", None)
+                    update_onboarding_state(clean_p, "billetage_dernier", res_b)
+                    return res_b["message"]
+            elif user_text and (parse_montant_fcfa(user_text) > 0 or user_txt_lower in ("0", "zero", "zéro")):
+                cnt_b = 0 if user_txt_lower in ("0", "zero", "zéro") else parse_montant_fcfa(user_text)
+                res_b = calculer_et_controler_billetage_caisse(pending_bl.get("solde_571", 0), cnt_b)
+                if res_b.get("bloquant_cloture"):
+                    update_onboarding_state(clean_p, "pending_billetage_caisse", {
+                        "solde_571": pending_bl.get("solde_571", 0),
+                        "especes_comptees": cnt_b,
+                        "attente_qualif": True,
+                    })
+                    return res_b["message"]
+                if res_b.get("compte_regularisation") == "658" and ent_id_bl:
+                    save_transaction_resilient({
+                        "entreprise_id": ent_id_bl,
+                        "libelle": "Manquant de caisse constaté au billetage (Compte 658)",
+                        "compte_syscohada": "658",
+                        "type_flux": "SORTIE",
+                        "est_professionnel": True,
+                        "montant_fcfa": int(res_b["montant_regularisation"]),
+                        "source_paiement": "ESPECES",
+                        "statut_validation": "VALIDE_PME",
+                    })
+                update_onboarding_state(clean_p, "pending_billetage_caisse", None)
+                update_onboarding_state(clean_p, "billetage_dernier", res_b)
+                return res_b["message"]
 
     # D.0) INVENTAIRE PHYSIQUE MENSUEL GUIDÉ (311 / 6031 — INVENTAIRE INTERMITTENT SYSCOHADA)
     mots_lancer_inv = ["inventaire", "faire inventaire", "faire mon inventaire", "inventaire physique", "inventaire de fin de mois", "cloture stock", "clôture stock", "op_inventaire"]
@@ -10330,6 +10510,20 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 ref_ext = sms_op.get("reference_externe") or f"SMS-{int(time.time())}"
                 sha_sms = hashlib.sha256(user_text.encode("utf-8")).hexdigest()
 
+                # VECTEUR #1 : AUTHENTICITÉ SMS / ID TRANSACTION OFFICIEL MOBILE MONEY
+                chk_auth_sms = valider_authenticite_preuve_mobile_money(
+                    user_text,
+                    operateur=sms_op.get("operateur") or "",
+                    reference_externe=ref_ext if sms_op.get("has_explicit_ref") else "",
+                    montant_fcfa=sms_op.get("montant_fcfa", 0),
+                )
+                if chk_auth_sms.get("suspect") and not sms_op.get("has_explicit_ref"):
+                    return (
+                        f"🚫 *SMS {sms_op.get('operateur')} bloqué (Sécurité Anti-Fraude) :* "
+                        "aucun identifiant officiel de transaction Wave/OM détecté sur ce message. "
+                        "Vérifiez votre application Wave/OM officielle avant de livrer."
+                    )
+
                 # VÉRIFICATION ANTI-FRAUDE DOUBLONS
                 if ent_id:
                     existing_txs = get_transactions_resilient(ent_id)
@@ -10347,6 +10541,14 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 lib_complet = f"{sms_op.get('libelle')} (Réf: {ref_ext})"
                 now_str = datetime.now().strftime("%Y-%m-%d")
 
+                if ent_id and sms_op.get("compte_syscohada") == "585" and "dépôt" in (sms_op.get("libelle") or "").lower():
+                    t_live_sms = _calculer_treso_live_pme(sp, ent_id, sender_phone)
+                    chk_571_sms = controler_solde_caisse_non_negatif(
+                        t_live_sms["caisse_571"], sms_op.get("montant_fcfa", 0), source_paiement="ESPECES", type_flux="SORTIE"
+                    )
+                    if chk_571_sms.get("bloquant"):
+                        return chk_571_sms["message_blocage"]
+
                 if ent_id:
                     # Enregistrement résilient (SQLite local garanti + Supabase)
                     tx_main = {
@@ -10358,7 +10560,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                         "type_flux": sms_op.get("type_flux", "ENTREE"),
                         "est_professionnel": True,
                         "montant_fcfa": sms_op.get("montant_fcfa"),
-                        "source_paiement": sms_op.get("operateur", "WAVE"),
+                        "source_paiement": "ESPECES" if (sms_op.get("compte_syscohada") == "585" and "dépôt" in (sms_op.get("libelle") or "").lower()) else sms_op.get("operateur", "WAVE"),
                         "statut_validation": "VALIDE_PME",
                         "reference_externe": ref_ext,
                         "justificatif_url": f"data:text/plain;base64,{base64.b64encode(user_text.encode('utf-8')).decode('utf-8')}"
@@ -10372,7 +10574,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                             "entreprise_id": ent_id,
                             "date_operation": now_str,
                             "libelle": f"Frais de transfert {sms_op.get('operateur')} (Réf: {ref_ext})",
-                            "compte_syscohada": "631",
+                            "compte_syscohada": "6318",
                             "type_flux": "SORTIE",
                             "est_professionnel": True,
                             "montant_fcfa": sms_op.get("frais_fcfa"),
@@ -10386,7 +10588,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     invalidate_dashboard_cache()
 
                 solde_txt = f"\n• Nouveau solde opérateur : {_fmt_fcfa(sms_op.get('solde_nouveau_fcfa'))} FCFA" if sms_op.get('solde_nouveau_fcfa') else ""
-                frais_txt = f"\n• Frais enregistrés (Compte 631) : {_fmt_fcfa(sms_op.get('frais_fcfa'))} FCFA" if sms_op.get('frais_fcfa') else ""
+                frais_txt = f"\n• Frais opérateur isolés (Compte 6318) : {_fmt_fcfa(sms_op.get('frais_fcfa'))} FCFA (Net trésorerie : {_fmt_fcfa(max(0, (sms_op.get('montant_fcfa') or 0) - (sms_op.get('frais_fcfa') or 0)))} FCFA)" if sms_op.get('frais_fcfa') else ""
 
                 return (
                     f"Notification {sms_op.get('operateur')} interceptée et certifiée avec succès.\n\n"
@@ -15225,6 +15427,8 @@ Extrais les informations sous forme de JSON strict :
   "est_devis_ou_proforma": false,
   "ninea_fournisseur": null,
   "frais_accessoires_fcfa": 0,
+  "frais_operateur_fcfa": 0,
+  "est_depot_agent": false,
   "numero_facture": null,
   "texte_ocr": "",
 
@@ -15963,18 +16167,55 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
             if frais_6015_m > 0:
                 reclasse_note = f"{reclasse_note}\n🚚 Frais accessoires sur achat isolés en *6015* : *{_fmt_fcfa(frais_6015_m)} FCFA*."
 
+        ref_ext_m = str(extracted_data.get("reference_externe") or "").strip()
+        src_m_eff = str(extracted_data.get("source_paiement") or "ESPECES").upper()
+        flux_m_eff = str(extracted_data.get("type_flux") or "SORTIE").upper()
+        frais_op_m = max(0, int(round(float(extracted_data.get("frais_operateur_fcfa") or 0))))
+
+        # Anti-doublon ID transaction Mobile Money sur captures/reçus
+        if ref_ext_m and len(ref_ext_m) >= 5:
+            try:
+                txs_chk_m = get_transactions_resilient(entreprise_id) or []
+                dup_m = next((t for t in txs_chk_m if str(t.get("reference_externe") or "").strip() == ref_ext_m), None)
+                if dup_m:
+                    return (
+                        f"🚫 *Doublon détecté :* le reçu / capture (ID `{ref_ext_m}`) a déjà été comptabilisé "
+                        f"le {dup_m.get('date_operation') or 'récemment'}. Aucune double écriture n'a été créée."
+                    )
+            except Exception:
+                pass
+
+        # Détection Dépôt chez agent / Virement interne 585
+        vir_m = detecter_virement_interne_585_et_depot_agent(f"{lib_media} {ocr_texte}", source_hint=src_m_eff)
+        if extracted_data.get("est_depot_agent") or vir_m.get("est_virement_585"):
+            cpt_media = "585"
+            flux_m_eff = "VIREMENT_INTERNE"
+            src_m_eff = vir_m.get("source_paiement") or src_m_eff
+
+        if src_m_eff in ("ESPECES", "CASH", "CAISSE") and (flux_m_eff == "SORTIE" or cpt_media == "585"):
+            t_live_m = _calculer_treso_live_pme(sp, entreprise_id, sender_phone)
+            chk_571_m = controler_solde_caisse_non_negatif(t_live_m["caisse_571"], mnt_principal_m, src_m_eff, "SORTIE")
+            if chk_571_m.get("bloquant"):
+                return chk_571_m["message_blocage"]
+
         if not tx_id:
             try:
-                tx = sp.table("transactions").insert({
+                row_med_ins = {
                     "entreprise_id": entreprise_id,
                     "libelle": lib_media,
                     "compte_syscohada": cpt_media,
-                    "type_flux": extracted_data.get("type_flux", "SORTIE"),
+                    "type_flux": flux_m_eff,
                     "est_professionnel": True,
                     "montant_fcfa": mnt_principal_m,
-                    "source_paiement": extracted_data.get("source_paiement", "ESPECES"),
+                    "source_paiement": src_m_eff,
+                    "reference_externe": ref_ext_m or None,
                     "statut_validation": statut_tx_m
-                }).execute()
+                }
+                try:
+                    tx = sp.table("transactions").insert(row_med_ins).execute()
+                except Exception:
+                    row_med_ins.pop("reference_externe", None)
+                    tx = sp.table("transactions").insert(row_med_ins).execute()
                 if tx.data:
                     tx_id = tx.data[0]["id"]
                 if frais_6015_m > 0:
@@ -15985,9 +16226,21 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
                         "type_flux": "SORTIE",
                         "est_professionnel": True,
                         "montant_fcfa": frais_6015_m,
-                        "source_paiement": extracted_data.get("source_paiement", "ESPECES"),
+                        "source_paiement": src_m_eff,
                         "statut_validation": statut_tx_m,
                     }).execute()
+                if frais_op_m > 0:
+                    sp.table("transactions").insert({
+                        "entreprise_id": entreprise_id,
+                        "libelle": f"Frais opérateur {src_m_eff} : {lib_media}"[:110],
+                        "compte_syscohada": "6318",
+                        "type_flux": "SORTIE",
+                        "est_professionnel": True,
+                        "montant_fcfa": frais_op_m,
+                        "source_paiement": src_m_eff,
+                        "statut_validation": "VALIDE_PME",
+                    }).execute()
+                    reclasse_note = f"{reclasse_note}\n💳 Frais opérateur isolés en *6318* : *{_fmt_fcfa(frais_op_m)} FCFA*."
             except Exception as e:
                 print(f"Erreur insertion transaction : {e}")
 
@@ -16605,10 +16858,41 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
             else:
                 statut_init = "EN_ATTENTE_PREUVE" if flux_tx == "SORTIE" else "VALIDE_PME"
 
+            treso_live_ai = _calculer_treso_live_pme(sp, entreprise_id, sender_phone)
+            vir_ai = detecter_virement_interne_585_et_depot_agent(user_text, source_hint=src)
+            if vir_ai.get("est_virement_585") and cpt in ("701", "706", "585"):
+                cpt = "585"
+                src = vir_ai.get("source_paiement") or src
+
             if cpt == "585":
                 flux_tx = "VIREMENT_INTERNE"
             elif cpt == "654":
                 flux_tx = "PERTE_STOCK"
+
+            # Règle d'or #1 (571 >= 0) : Interdiction absolue caisse négative sur texte/note vocale AI
+            if src in ["ESPECES", "CASH", "CAISSE"] and (flux_tx == "SORTIE" or cpt == "585"):
+                chk_571_ai = controler_solde_caisse_non_negatif(
+                    treso_live_ai["caisse_571"], mnt_tx, source_paiement=src, type_flux="SORTIE"
+                )
+                if chk_571_ai.get("bloquant"):
+                    return chk_571_ai["message_blocage"]
+
+            # Vecteur #5 : 104 (EI) vs 455 (Société SARL/SAS) + Alerte ABS si 455 débiteur
+            abs_warn_ai = ""
+            if cpt in ["104", "108", "455"] or est_pro is False:
+                st_jur_ai = (entreprise.get("statut_juridique") if isinstance(entreprise, dict) else None) or (get_onboarding_state(sender_phone) or {}).get("statut_juridique") or "EI"
+                chk_abs_ai = controler_prelevement_perso_et_abs(
+                    st_jur_ai, user_text, mnt_tx, solde_455_net_actuel=treso_live_ai.get("solde_455_net", 0)
+                )
+                cpt = chk_abs_ai["compte_syscohada"]
+                statut_init = chk_abs_ai["statut_validation"]
+                abs_warn_ai = chk_abs_ai.get("message_whatsapp") or ""
+
+            # Règle d'or #4 : Dépense cash > 100 000 FCFA sans facture (DGID Sénégal)
+            chk_dgid_ai = controler_depense_especes_dgid(
+                mnt_tx, src, has_preuve=(statut_init == "VALIDE_PME"), type_flux=flux_tx
+            )
+            dgid_warn_ai = f"{abs_warn_ai}{chk_dgid_ai.get('avertissement_whatsapp') or ''}"
 
             # Inventaire intermittent : 701 et 601 n'impactent plus le compte 311 en cours de période (sauf avarie/perte 654)
             if cpt == "654":
@@ -16826,6 +17110,8 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                 print(f"Info consultation dettes : {e}")
 
         reponse_finale = parsed.get("reponse_whatsapp", "Message bien reçu par Growth !")
+        if "dgid_warn_ai" in locals() and dgid_warn_ai:
+            reponse_finale = f"{reponse_finale}{dgid_warn_ai}"
         rep_low_ai = (reponse_finale or "").lower()
         if any(k in rep_low_ai for k in ["envoyer la photo", "photo de votre justificatif", "photo du justificatif", "photo du reçu", "photo du recu", "une fois la photo reçue", "une fois la photo recu", "pièce justificative", "piece justificative"]):
             st_cur_ai = get_onboarding_state(sender_phone) or {}

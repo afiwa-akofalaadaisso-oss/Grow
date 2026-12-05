@@ -4835,6 +4835,20 @@
                     <i class="fa-solid fa-images text-[#168078]"></i>
                     <span>Pièces Officielles (${estSoc ? 'NINEA, RCCM, Attestation Capital + KYC' : 'NINEA, RCCM + KYC'})</span>
                 </div>
+                ${pme.tresorerie_detail_smt ? `
+                <div class="bg-white border border-slate-200 rounded-2xl p-4 mb-5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+                    <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2">
+                        <i class="fa-solid fa-wallet text-[#168078]"></i>
+                        <span>Trésorerie par Poche (5212 Wave / 5213 OM / 571 Caisse / 6318 Frais)</span>
+                    </div>
+                    <div class="flex flex-wrap gap-4 text-[11px] font-bold text-slate-600">
+                        <span>Wave (5212) : <strong class="text-slate-900">${esc(_pmeFmtFcfa(pme.tresorerie_detail_smt.wave_5212 || 0))}</strong></span>
+                        <span>OM (5213) : <strong class="text-slate-900">${esc(_pmeFmtFcfa(pme.tresorerie_detail_smt.orange_5213 || 0))}</strong></span>
+                        <span>Caisse (571) : <strong class="text-slate-900">${esc(_pmeFmtFcfa(pme.tresorerie_detail_smt.caisse_571 || 0))}</strong></span>
+                        <span>Frais 6318 : <strong class="text-amber-700">${esc(_pmeFmtFcfa(pme.tresorerie_detail_smt.frais_6318_total || 0))}</strong></span>
+                    </div>
+                </div>
+                ` : ''}
                 ${(pme.module_stock_actif && (Number(pme.valeur_stock_fcfa || 0) > 0 || (Array.isArray(pme.inventaires_historique) && pme.inventaires_historique.length > 0))) ? `
                 <div class="bg-white border border-slate-200 rounded-2xl p-4 mb-5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
                     <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2">

@@ -5851,7 +5851,8 @@
                 }
 
                 // Ligne principale
-                rows.push({ jCode, jLib, numPiece, d, cptNum, cptLib, pieceRef, libEcr, debit: isDebit ? mnt : 0, credit: isDebit ? 0 : mnt, canalPaiement, justificatifUrl });
+                const jTresoAux = treso.root === '514' ? ((String(ec.source || '').toUpperCase().includes('ORANGE') || String(ec.source || '').toUpperCase() === 'OM' || String(ec.libelle || '').toLowerCase().includes('orange')) ? 'J-OM' : 'J-WAVE') : (treso.root === '521' ? 'J-BQ' : (treso.root === '571' ? 'J-CAISSE' : 'J-OD'));
+                rows.push({ jCode, jLib, jTresoAux, numPiece, d, cptNum, cptLib, pieceRef, libEcr, debit: isDebit ? mnt : 0, credit: isDebit ? 0 : mnt, canalPaiement, justificatifUrl });
 
                 // Contrepartie
                 if (root === '311') {
@@ -6357,6 +6358,8 @@
                         margeCommerciale: Number(p.marge_commerciale_fcfa) || 0,
                         tauxMargePct: Number(p.taux_marge_pct) || 0,
                         achatsSansFacture: Number(p.achats_sans_facture_fcfa) || 0,
+                        tresorerieDetailSmt: p.tresorerie_detail_smt || null,
+                        billetageDernier: p.billetage_dernier || null,
                         creancesClients: Number(p.creances_clients) || 0,
                         dettesFournisseurs: Number(p.dettes_fournisseurs) || 0,
                         tresorerieInitiale: Number(p.tresorerie_initiale) || 0,
@@ -7744,6 +7747,29 @@
                         </div>
                     </div>`;
                 })()}
+                ${(() => {
+                    const tr = pme.tresorerieDetailSmt || {};
+                    const cashBad = Array.isArray(tr.depenses_cash_100k_sans_facture) ? tr.depenses_cash_100k_sans_facture : [];
+                    const bil = pme.billetageDernier;
+                    return `<div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;padding:14px 16px;margin-bottom:18px;">
+                        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+                            <div style="font-size:12px;font-weight:800;color:#0f172a;">
+                                <i class="fa-solid fa-wallet" style="color:#168078;margin-right:6px;"></i>Trésorerie &amp; Conformité Piliers 2 &amp; 8 (5211 / 5212 / 5213 / 571 / 585 / 6318)
+                                ${tr.solde_585_transit ? `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;">585 en suspens : ${esc(_identiteFmtFcfa(tr.solde_585_transit))}</span>` : `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#ecfdf5;color:#047857;">585 Soldé (0 F)</span>`}
+                                ${tr.alerte_abs_455 ? `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">ALERTE JURIDIQUE ABS : 455 débiteur (${esc(_identiteFmtFcfa(tr.solde_455_net))})</span>` : ''}
+                                ${cashBad.length > 0 ? `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">${cashBad.length} dépense(s) cash &gt; 100k sans reçu (DGID)</span>` : ''}
+                            </div>
+                        </div>
+                        <div style="font-size:11.5px;color:#475569;display:flex;flex-wrap:wrap;gap:14px;">
+                            <span>Wave (5212 J-WAVE) : <strong>${esc(_identiteFmtFcfa(tr.wave_5212 || 0))}</strong></span>
+                            <span>Orange Money (5213 J-OM) : <strong>${esc(_identiteFmtFcfa(tr.orange_5213 || 0))}</strong></span>
+                            <span>Banque (5211 J-BQ) : <strong>${esc(_identiteFmtFcfa(tr.banque_5211 || 0))}</strong></span>
+                            <span>Caisse (571 J-CAISSE) : <strong style="color:${Number(tr.caisse_571 || 0) < 0 ? '#b91c1c' : '#0f172a'};">${esc(_identiteFmtFcfa(tr.caisse_571 || 0))}</strong></span>
+                            <span>Frais 6318 : <strong>${esc(_identiteFmtFcfa(tr.frais_6318_total || 0))}</strong></span>
+                            ${bil ? `<span>PV Billetage : <strong>${esc(bil.statut || 'CONFORME')}</strong></span>` : ''}
+                        </div>
+                    </div>`;
+                })()}
                 <div style="font-size:13px;font-weight:800;color:#0f172a;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
                     <i class="fa-solid fa-images" style="color:#168078;"></i>
                     <span>Pièces Officielles Archivées (Images &amp; PDF)</span>
@@ -8987,6 +9013,9 @@
             if (src === 'PATRIMOINE') {
                 return { code: '103100', root: '103', lib: 'Pièce patrimoniale / Bilan', canal: 'patrimoine', isNonTreso: true };
             }
+            if (src === 'ESPECES' || src === 'CASH' || src === 'CAISSE') {
+                return { code: '571100', root: '571', lib: 'Caisse principale espèces', canal: 'caisse' };
+            }
             if (src.includes('WAVE') || src.includes('OM') || src.includes('ORANGE') || src.includes('MAX') || lib.includes('wave') || lib.includes('orange money') || lib.includes('max it')) {
                 return { code: '514100', root: '514', lib: 'Trésorerie Mobile Money (Wave / OM)', canal: 'wave' };
             }
@@ -9103,6 +9132,23 @@
 
                 if (root === '585') {
                     nbVirements585++;
+                    const tresoSrc585 = detecterCompteTresoEcriture(ec);
+                    const low585 = String(ec.libelle || '').toLowerCase();
+                    let destCode585 = '514100';
+                    let destLib585 = 'Trésorerie Mobile Money (Wave / OM)';
+                    if (low585.includes('vers caisse') || low585.includes('pour caisse') || low585.includes('pour la caisse') || (tresoSrc585.root !== '571' && low585.includes('caisse'))) {
+                        destCode585 = '571100'; destLib585 = 'Caisse principale espèces';
+                    } else if (low585.includes('banque') || low585.includes('cbao')) {
+                        destCode585 = '521100'; destLib585 = 'Banques locales';
+                    }
+                    if (!tresoSrc585.isNonTreso) {
+                        addMvt('585100', 'Virements internes (Compte pivot)', mnt, 0, true);
+                        addMvt(tresoSrc585.code, tresoSrc585.lib, 0, mnt, true);
+                        if (String(ec.statut || '').toUpperCase() !== 'EN_ATTENTE_BOUCLAGE_585') {
+                            addMvt(destCode585, destLib585, mnt, 0, true);
+                            addMvt('585100', 'Virements internes (Soldé à 0 F)', 0, mnt, true);
+                        }
+                    }
                     return;
                 }
                 const srcUpper = String(ec.source || '').toUpperCase();
@@ -9189,6 +9235,7 @@
             let loyer622 = 0;
             let impots64 = 0;
             let salaires661 = 0;
+            let fraisOp631 = 0;
             let autresCharges6 = 0;
 
             Object.values(soldeComptes).forEach(sc => {
@@ -9205,6 +9252,7 @@
                     else if (sc.root === '605') energ605 += netChrg;
                     else if (sc.root === '612' || sc.root === '624') transp612_624 += netChrg;
                     else if (sc.root === '622') loyer622 += netChrg;
+                    else if (sc.root === '631') fraisOp631 += netChrg;
                     else if (sc.root.startsWith('64')) impots64 += netChrg;
                     else if (sc.root === '661' || sc.root.startsWith('66')) salaires661 += netChrg;
                     else autresCharges6 += netChrg;
@@ -9223,7 +9271,7 @@
             const dotations681 = immoTableau.reduce((acc, r) => acc + Math.max(0, Number(r.dotation_exercice) || 0), 0);
             const amortAnterieur284 = immoTableau.reduce((acc, r) => acc + Math.max(0, Number(r.amort_anterieur) || 0), 0);
             const amortCumule284 = immoTableau.reduce((acc, r) => acc + Math.max(0, Number(r.amort_cumule) || 0), 0);
-            const totalCharges = achConsommes + energ605 + transp612_624 + loyer622 + impots64 + salaires661 + autresCharges6 + dotations681;
+            const totalCharges = achConsommes + energ605 + transp612_624 + loyer622 + impots64 + salaires661 + fraisOp631 + autresCharges6 + dotations681;
             const resultatNet = totalProduits - totalCharges;
 
             // 2. Bilan Actif (incluant immobilisations 2xx, stocks 3xx, créances 411, trésorerie 5xx + données d'ouverture si absentes du journal)
@@ -9237,6 +9285,7 @@
             let dettesFiscSoc4 = 0;
             let capitalJournal = 0;
             let exploitant104 = 0;
+            let associe455 = 0;
             let emprunts16 = 0;
 
             Object.values(soldeComptes).forEach(sc => {
@@ -9260,6 +9309,8 @@
                     capitalJournal += Math.max(0, sc.credit - sc.debit);
                 } else if (sc.root === '104' || sc.root === '108') {
                     exploitant104 += (sc.credit - sc.debit);
+                } else if (sc.root === '455') {
+                    associe455 += (sc.credit - sc.debit);
                 } else if (sc.root.startsWith('16')) {
                     emprunts16 += Math.max(0, sc.credit - sc.debit);
                 }
@@ -9289,7 +9340,8 @@
 
             const tresoTotale = actifBanque521 + actifWave514 + actifCaisse571;
             const totalActif = immo24 + stock311 + creances411 + actifFourn401 + actifPers421 + tresoTotale;
-            const totalPassif = capital103 + exploitant104 + resultatNet + emprunts16 + dettesFourn401 + passifClients411 + dettesFiscSoc4 + passifBanqueDeficit + passifWaveDeficit + passifCaisseDeficit;
+            const solde585Transit = soldeComptes['585'] ? (soldeComptes['585'].debit - soldeComptes['585'].credit) : 0;
+            const totalPassif = capital103 + exploitant104 + associe455 + resultatNet + emprunts16 + dettesFourn401 + passifClients411 + dettesFiscSoc4 + passifBanqueDeficit + passifWaveDeficit + passifCaisseDeficit;
             const ecartBilan = totalActif - totalPassif;
 
             // Balance Générale détaillée triée par numéro de compte
@@ -9338,6 +9390,7 @@
                 loyer622,
                 impots64,
                 salaires661,
+                fraisOp631,
                 autresCharges6,
                 totalCharges,
                 resultatNet,
@@ -9353,6 +9406,8 @@
                 totalActif,
                 capital103,
                 exploitant104,
+                associe455,
+                solde585Transit,
                 emprunts16,
                 dettesFourn401,
                 passifClients411,
@@ -9437,8 +9492,8 @@
                         <tr style="background: #fafafa;">
                             <td style="${tdCell}">Stocks de marchandises (Inventaire au coût) – 311</td>
                             <td style="${tdMono} font-weight: 800;">${fmt(d.stock311)}</td>
-                            <td style="${tdCell}">Compte de l'exploitant (Apports / Retraits nets) – 104/108</td>
-                            <td style="${tdMono}">${fmtNet(d.exploitant104)}</td>
+                            <td style="${tdCell}">${((pme && String(pme.statutJuridique || '').toUpperCase() === 'SOCIETE') || (d.associe455 && d.associe455 !== 0)) ? `Compte courant d'associé (${d.associe455 < 0 ? 'ALERTE ABS DÉBITEUR' : 'Société'}) – 455` : "Compte de l'exploitant (Apports / Retraits nets) – 104/108"}</td>
+                            <td style="${tdMono}">${fmtNet((d.exploitant104 || 0) + (d.associe455 || 0))}</td>
                         </tr>
                         <tr>
                             <td style="${tdCell}">Créances clients (Carnet &amp; journal) – 411</td>
@@ -9549,6 +9604,10 @@
                             <td style="${tdCell} color: #334155;">Impôts, patentes et taxes – Comptes 64x</td>
                             <td style="${tdMono} color: #000000;">${fmtSigne(d.impots64, true)}</td>
                         </tr>
+                        ${d.fraisOp631 > 0 ? `<tr>
+                            <td style="${tdCell} color: #334155;">Frais bancaires &amp; Mobile Money (Wave / OM) – Compte 631 / 6318</td>
+                            <td style="${tdMono} color: #000000;">${fmtSigne(d.fraisOp631, true)}</td>
+                        </tr>` : ''}
                         <tr style="background: #fafafa;">
                             <td style="${tdCell} color: #334155;">Autres charges d'exploitation – Autres comptes 6xx</td>
                             <td style="${tdMono} color: #000000;">${fmtSigne(d.autresCharges6, true)}</td>

@@ -410,14 +410,21 @@ def parse_operator_sms_local(sms_text: str) -> Optional[Dict[str, Any]]:
     if (700000000 <= montant <= 799999999) or (330000000 <= montant <= 339999999) or (1990 <= montant <= 2035):
         montant = 0
 
-    # 2.bis Frais de transfert / retrait (Wave / OM)
-    frais_match = re.search(r'(?:frais\s*:?|frais\s+de)\s*(\d[\d\s\.,]{1,8})\s*(?:f|fcfa|frs|cfa)?', lower)
+    # 2.bis Frais de transfert / retrait (Wave / OM) & distinction Brut vs Net
+    frais_match = re.search(r'(?:frais\s*(?:marchand|d[ée]duits?|op[ée]rateur)?\s*:?|frais\s+de)\s*(\d[\d\s\.,]{1,8})\s*(?:f\b|fcfa\b|frs\b|cfa\b)?', lower)
+    if not frais_match:
+        frais_match = re.search(r'(\d[\d\s\.,]{1,8})\s*(?:f|fcfa|frs|cfa)\s+de\s+frais', lower)
     if frais_match:
         try:
             raw_f = re.sub(r'[\.,]00(?:\b|$)', '', frais_match.group(1).strip())
             frais = int(float(re.sub(r'[^\d.]', '', raw_f) or 0))
         except Exception:
             frais = 0
+    if "brut" not in lower and "net" in lower and frais > 0 and montant > 0:
+        m_brut_alt = re.search(r'(\d[\d\s\.,]{1,10})\s*(?:f|fcfa)\s*brut', lower)
+        if not m_brut_alt and montant > frais:
+            # Si seul le net est mentionné avec des frais ("Reçu 198 000 F net, frais 2 000 F")
+            montant = montant + frais
 
     # 3. Référence de transaction
     ref_match = re.search(r'(?:réf|ref|id|transaction)\s*:?\s*([A-Za-z0-9\.\-_]+)', clean, re.IGNORECASE)
@@ -448,8 +455,16 @@ def parse_operator_sms_local(sms_text: str) -> Optional[Dict[str, Any]]:
         except Exception:
             solde_nouveau = int(re.sub(r'[^\d]', '', raw_s) or 0)
 
-    # Imputation SYSCOHADA déterministe
-    if type_flux == "ENTREE":
+    # Imputation SYSCOHADA déterministe (avec verrou Dépôt chez agent / Retrait -> 585 Virement interne)
+    est_depot_agent = any(k in lower for k in [
+        "depot chez agent", "dépôt chez agent", "depot agent", "dépôt agent",
+        "depot cash", "dépôt cash", "versement especes", "retrait wave vers caisse", "retrait chez agent"
+    ])
+    if est_depot_agent:
+        compte = "585"
+        type_flux = "VIREMENT_INTERNE"
+        libelle = f"Virement interne / Dépôt agent {nom_op_affiche} (Caisse <-> {nom_op_affiche})"
+    elif type_flux == "ENTREE":
         compte = "701"  # Ventes de marchandises / Chiffre d'affaires
         libelle = f"Vente encaissée via {nom_op_affiche} - {tiers_nom or 'Client'}"
     else:
@@ -462,8 +477,9 @@ def parse_operator_sms_local(sms_text: str) -> Optional[Dict[str, Any]]:
         "type_flux": type_flux,
         "montant_fcfa": montant,
         "frais_fcfa": frais,
-        "tiers_nom": tiers_nom or "Tiers",
+        "tiers_nom": tiers_nom or ("Agent / Caisse" if est_depot_agent else "Tiers"),
         "tiers_phone": tiers_phone,
+        "has_explicit_ref": bool(reference),
         "reference_externe": reference or f"{operateur[:2]}-{int(montant)}-{int(datetime.now().timestamp()) % 100000}",
         "solde_nouveau_fcfa": solde_nouveau,
         "compte_syscohada": compte,
@@ -610,7 +626,9 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
         "wave business vers wave", "wave business a wave", "wave business à wave",
         "wave business sur wave", "wave business sur mon wave", "vers mon wave", "vers wave perso",
         "sur mon wave perso", "sur mon compte perso", "vers compte perso", "orange business vers orange",
-        "orange business à orange", "orange business a orange", "rapatriement", "merchant_sweep"
+        "orange business à orange", "orange business a orange", "rapatriement", "merchant_sweep",
+        "dépôt chez agent", "depot chez agent", "dépôt caisse vers wave", "depot caisse vers wave",
+        "dépôt espèces wave", "depot especes wave", "versement banque", "dépôt banque", "depot banque"
     ]
     is_virement = any(k in lower for k in mots_virement_interne) or (
         any(k in lower for k in ["retrait", "virement", "transfert", "transféré", "transfere", "envoyé", "envoye", "déplacé", "deplace"])
@@ -621,8 +639,15 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
         ])
     )
     if is_virement:
-        src_v = "WAVE_BUSINESS" if "wave business" in lower else ("ORANGE_BUSINESS" if ("orange business" in lower or "om business" in lower) else source)
-        dest_v = "ESPECES" if "caisse" in lower else ("ORANGE_MONEY" if ("vers orange" in lower or "sur mon om" in lower or "orange perso" in lower) else "WAVE")
+        if any(k in lower for k in ["caisse vers wave", "depot chez agent", "dépôt chez agent", "especes vers wave", "espèces vers wave"]):
+            src_v = "ESPECES"
+            dest_v = "ORANGE_MONEY" if ("orange" in lower or " om" in lower) else ("WAVE_BUSINESS" if "business" in lower else "WAVE")
+        elif any(k in lower for k in ["retrait wave", "wave vers caisse", "pour la caisse", "pour caisse", "alimenter caisse", "alimenter la caisse"]):
+            src_v = "WAVE_BUSINESS" if "business" in lower else ("ORANGE_MONEY" if "orange" in lower else source)
+            dest_v = "ESPECES"
+        else:
+            src_v = "WAVE_BUSINESS" if "wave business" in lower else ("ORANGE_BUSINESS" if ("orange business" in lower or "om business" in lower) else source)
+            dest_v = "ESPECES" if "caisse" in lower else ("BANQUE" if "banque" in lower else ("ORANGE_MONEY" if ("vers orange" in lower or "sur mon om" in lower or "orange perso" in lower) else "WAVE"))
         return {
             "is_transaction": True,
             "type_flux": "SORTIE",
