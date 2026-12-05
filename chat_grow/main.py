@@ -156,6 +156,13 @@ from tiers_antifraude import (
     calculer_et_apurer_avances_salaire_421,
     calculer_etats_tiers_et_balance_agee,
 )
+from charges_paie_senegal import (
+    calculer_bulletin_paie_senegal,
+    controler_conformite_charge_pilier6,
+    verifier_conformite_effectifs_ipres,
+    generer_etats_charges_paie_pilier6,
+    MOTS_SALAIRE_DIRIGEANT,
+)
 from eligibilite_syscohada import (
     SERVICE_CLIENT_TEL,
     classifier_secteur_depuis_ninea,
@@ -5373,6 +5380,11 @@ async def api_comptable_pmes(request: Request):
                 dc_rows, transactions=raw_txs, avances_commandes=list(ob_m.get("avances_commandes_registre") or [])
             ),
             "assujetti_tva": bool(ob_m.get("assujetti_tva")),
+            "etats_pilier6_charges_paie": generer_etats_charges_paie_pilier6(
+                raw_txs,
+                dotations_681=int(tbl_amort.get("total_dotation_exercice") or 0),
+                numero_employeur_ipres=str(ob_m.get("numero_ipres_css") or ""),
+            ),
             "creances_clients": creances_clients,
             "dettes_fournisseurs": dettes_fournisseurs,
             "tresorerie_initiale": treso_init,
@@ -6658,6 +6670,11 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
                     avances_commandes=list(ob_j.get("avances_commandes_registre") or []),
                 ),
                 "assujetti_tva": bool(ob_j.get("assujetti_tva")),
+                "etats_pilier6_charges_paie": generer_etats_charges_paie_pilier6(
+                    raw_txs,
+                    dotations_681=int(tbl_amort_j.get("total_dotation_exercice") or 0),
+                    numero_employeur_ipres=str(ob_j.get("numero_ipres_css") or ""),
+                ),
                 "gerant_kyc_statut": str(matched_ent.get("gerant_kyc_statut") or ob_j.get("gerant_kyc_statut") or "NON_VERIFIE").upper(),
                 "fraude_statut": str(matched_ent.get("fraude_statut") or ob_j.get("fraude_statut") or "PROPRE").upper(),
                 "fraude_alertes": matched_ent.get("fraude_alertes") or ob_j.get("fraude_alertes") or [],
@@ -7858,6 +7875,29 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
         statut_val_loc_eff = chk_abs_f["statut_validation"]
         abs_alert_msg_f = chk_abs_f.get("message_whatsapp") or ""
 
+    # Pilier 6 : Verrou salaire exploitant EI (661->104), amendes 647, carburant sans véhicule 245, BRS 5 %, presta sans NINEA
+    p6_note_f = ""
+    if cpt_loc.startswith("6") or any(w in (user_text or "").lower() for w in ("mon salaire", "salaire du patron", "salaire gerant", "salaire gérant", "amende", "contravention")):
+        sec_f = ob_loc_f.get("secteur_info") if isinstance(ob_loc_f.get("secteur_info"), dict) else {}
+        st_jur_p6 = (ent.get("statut_juridique") if isinstance(ent, dict) else None) or ob_loc_f.get("statut_juridique") or "EI"
+        chk_p6_f = controler_conformite_charge_pilier6(
+            libelle=f"{user_text} {lib_final}",
+            compte_syscohada=cpt_loc,
+            montant_fcfa=mnt_loc,
+            statut_juridique=st_jur_p6,
+            secteur_smt=sec_f.get("secteur_label") or ob_loc_f.get("secteur_activite") or "COMMERCE",
+            immobilisations_registre=list(ob_loc_f.get("immobilisations_registre") or []),
+            transactions=get_transactions_resilient(str(ent_id)) if ent_id else [],
+            assujetti_tva_ou_reel=bool(ob_loc_f.get("assujetti_tva")),
+        )
+        cpt_loc = chk_p6_f["compte_retenu"]
+        est_pro = chk_p6_f["est_professionnel"]
+        is_perso_104 = cpt_loc in ["104", "108", "455"] or (est_pro is False)
+        if chk_p6_f.get("statut_validation") == "A_VERIFIER_CABINET":
+            statut_val_loc_eff = "A_VERIFIER_CABINET"
+        if chk_p6_f.get("message_whatsapp"):
+            p6_note_f = f"\n{chk_p6_f['message_whatsapp']}"
+
     # Règle d'or #4 : Dépense cash > 100 000 FCFA sans justificatif (DGID Sénégal)
     chk_dgid_f = controler_depense_especes_dgid(mnt_loc, src_loc, has_preuve=False, type_flux=flux_loc)
     dgid_warn_f = chk_dgid_f.get("avertissement_whatsapp") or ""
@@ -8021,7 +8061,7 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             f"• Montant décaissé : {_fmt_fcfa(mnt_loc)} FCFA ({src_display})\n"
             f"• Compte SYSCOHADA : {cpt_loc} ({'Compte courant associé' if cpt_loc == '455' else 'Compte de l\'exploitant'})\n"
             "• Règle SYSCOHADA : Ce montant est débité de votre trésorerie mais reste rigoureusement exclu de vos charges d'exploitation pour préserver la rentabilité officielle de votre entreprise.\n\n"
-            f"Statut : {'⚠️ À vérifier cabinet (455 débiteur)' if statut_val_loc_eff == 'A_VERIFIER_CABINET' else 'Validé et certifié.'}{abs_alert_msg_f}"
+            f"Statut : {'⚠️ À vérifier cabinet (455 débiteur)' if statut_val_loc_eff == 'A_VERIFIER_CABINET' else 'Validé et certifié.'}{abs_alert_msg_f}{p6_note_f}"
         )
 
     if cpt_loc == "585":
@@ -10044,6 +10084,25 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                         f"• Reste : {_fmt_fcfa(emp['salaire_base'])} FCFA"
                     )
             else:
+                if any(k in user_txt_lower for k in MOTS_SALAIRE_DIRIGEANT):
+                    ent_dir = get_entreprise_by_phone_resilient(clean_p) or {}
+                    st_j_dir = str(ent_dir.get("statut_juridique") or (get_onboarding_state(clean_p) or {}).get("statut_juridique") or "EI").upper()
+                    if st_j_dir != "SOCIETE" and mnt_libre > 0:
+                        src_dir, _ = detecter_source_paiement_explicite(user_text)
+                        return finaliser_operation_locale(
+                            clean_p,
+                            user_text,
+                            {
+                                "is_transaction": True,
+                                "type_flux": "SORTIE",
+                                "montant_fcfa": mnt_libre,
+                                "source_paiement": src_dir or "ESPECES",
+                                "compte_syscohada": "104",
+                                "est_professionnel": False,
+                                "libelle_base": "Prélèvement exploitant individuel (reclassé 661->104)",
+                                "libelle": "Prélèvement exploitant individuel",
+                            },
+                        )
                 src_libre, _ = detecter_source_paiement_explicite(user_text)
                 typ_libre = "AVANCE" if "avance" in user_txt_lower else "SALAIRE"
                 nom_clean = re.sub(r"[\d\.,]+\s*(?:k|fcfa|cfa|f\b)?", "", user_text, flags=re.IGNORECASE)
@@ -16315,6 +16374,25 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
             except Exception as e_rec:
                 print(f"Info réconciliation flux immo : {e_rec}")
 
+        if cpt_media.startswith("6") or any(w in f"{lib_media} {ocr_texte}".lower() for w in ("amende", "contravention", "canal+", "frais scolaires", "supermarche", "supermarché")):
+            ob_p6_m = get_onboarding_state(sender_phone) or {}
+            sec_p6_m = ob_p6_m.get("secteur_info") if isinstance(ob_p6_m.get("secteur_info"), dict) else {}
+            chk_p6_m = controler_conformite_charge_pilier6(
+                libelle=f"{lib_media} {ocr_texte}",
+                compte_syscohada=cpt_media,
+                montant_fcfa=montant_ocr,
+                statut_juridique=(entreprise.get("statut_juridique") if isinstance(entreprise, dict) else None) or ob_p6_m.get("statut_juridique") or "EI",
+                secteur_smt=sec_p6_m.get("secteur_label") or ob_p6_m.get("secteur_activite") or "COMMERCE",
+                ninea_prestataire=extracted_data.get("ninea_fournisseur") or "",
+                immobilisations_registre=list(ob_p6_m.get("immobilisations_registre") or []),
+                assujetti_tva_ou_reel=bool(ob_p6_m.get("assujetti_tva")),
+            )
+            cpt_media = chk_p6_m["compte_retenu"]
+            if chk_p6_m.get("statut_validation") == "A_VERIFIER_CABINET":
+                statut_tx_m = "A_VERIFIER_CABINET"
+            if chk_p6_m.get("message_whatsapp"):
+                immo_media_note = f"{immo_media_note}\n{chk_p6_m['message_whatsapp']}"
+
         frais_6015_m = 0
         mnt_principal_m = montant_ocr
         if cpt_media.startswith(("601", "602")) and not cpt_media.startswith("6015"):
@@ -17064,6 +17142,26 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                 if chk_571_ai.get("bloquant"):
                     return chk_571_ai["message_blocage"]
 
+            # Pilier 6 : Contrôle charges (661 EI->104, perso->104/455, amendes 647, carburant sans 245, NINEA, BRS 5%)
+            p6_warn_ai = ""
+            if cpt.startswith("6") or any(w in (user_text or "").lower() for w in ("mon salaire", "amende", "contravention", "canal+", "scolar")):
+                ob_p6_t = get_onboarding_state(sender_phone) or {}
+                sec_p6_t = ob_p6_t.get("secteur_info") if isinstance(ob_p6_t.get("secteur_info"), dict) else {}
+                chk_p6_t = controler_conformite_charge_pilier6(
+                    libelle=f"{user_text} {lib_txt_i if 'lib_txt_i' in locals() else ''}",
+                    compte_syscohada=cpt,
+                    montant_fcfa=mnt_tx,
+                    statut_juridique=(entreprise.get("statut_juridique") if isinstance(entreprise, dict) else None) or ob_p6_t.get("statut_juridique") or "EI",
+                    secteur_smt=sec_p6_t.get("secteur_label") or ob_p6_t.get("secteur_activite") or "COMMERCE",
+                    immobilisations_registre=list(ob_p6_t.get("immobilisations_registre") or []),
+                    assujetti_tva_ou_reel=bool(ob_p6_t.get("assujetti_tva")),
+                )
+                cpt = chk_p6_t["compte_retenu"]
+                est_pro = chk_p6_t["est_professionnel"]
+                if chk_p6_t.get("statut_validation") == "A_VERIFIER_CABINET":
+                    statut_init = "A_VERIFIER_CABINET"
+                p6_warn_ai = chk_p6_t.get("message_whatsapp") or ""
+
             # Vecteur #5 : 104 (EI) vs 455 (Société SARL/SAS) + Alerte ABS si 455 débiteur
             abs_warn_ai = ""
             if cpt in ["104", "108", "455"] or est_pro is False:
@@ -17079,7 +17177,7 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
             chk_dgid_ai = controler_depense_especes_dgid(
                 mnt_tx, src, has_preuve=(statut_init == "VALIDE_PME"), type_flux=flux_tx
             )
-            dgid_warn_ai = f"{abs_warn_ai}{chk_dgid_ai.get('avertissement_whatsapp') or ''}"
+            dgid_warn_ai = f"{abs_warn_ai}{p6_warn_ai}{chk_dgid_ai.get('avertissement_whatsapp') or ''}"
 
             # Inventaire intermittent : 701 et 601 n'impactent plus le compte 311 en cours de période (sauf avarie/perte 654)
             if cpt == "654":

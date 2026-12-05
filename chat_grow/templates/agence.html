@@ -6367,6 +6367,7 @@
                         billetageDernier: p.billetage_dernier || null,
                         etatsTiersSmt: p.etats_tiers_smt || null,
                         assujettiTva: Boolean(p.assujetti_tva),
+                        etatsPilier6: p.etats_pilier6_charges_paie || null,
                         creancesClients: Number(p.creances_clients) || 0,
                         dettesFournisseurs: Number(p.dettes_fournisseurs) || 0,
                         tresorerieInitiale: Number(p.tresorerie_initiale) || 0,
@@ -7803,6 +7804,27 @@
                         </div>
                         <div style="font-size:10.5px;color:#64748b;">
                             Balance Âgée Clients : 0–30j (<strong>${esc(_identiteFmtFcfa(baC['0_30'] || 0))}</strong>) &bull; 31–60j (<strong>${esc(_identiteFmtFcfa(baC['31_60'] || 0))}</strong>) &bull; 61–90j (<strong>${esc(_identiteFmtFcfa(baC['61_90'] || 0))}</strong>) &bull; &gt;90j (<strong>${esc(_identiteFmtFcfa(baC['gt_90'] || 0))}</strong>)
+                        </div>
+                    </div>`;
+                })()}
+                ${(() => {
+                    const p6 = pme.etatsPilier6 || {};
+                    const casc = p6.cascade_resultat || {};
+                    const nonDed = Array.isArray(p6.charges_non_deductibles) ? p6.charges_non_deductibles : [];
+                    const totReint = Number(p6.total_a_reintegrer_fiscal || 0);
+                    const brs = Number(p6.brs_5pct_447_estime || 0);
+                    return `<div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;padding:14px 16px;margin-bottom:18px;">
+                        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+                            <div style="font-size:12px;font-weight:800;color:#0f172a;">
+                                <i class="fa-solid fa-file-invoice-dollar" style="color:#168078;margin-right:6px;"></i>Charges, Paie Sénégal (VRS / IPRES / CSS) &amp; Passage Fiscal (Pilier 6)
+                                ${totReint > 0 ? `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">Non déductible CGI à réintégrer : ${esc(_identiteFmtFcfa(totReint))} (${nonDed.length} op.)</span>` : `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#ecfdf5;color:#047857;">0 F non déductible</span>`}
+                                ${brs > 0 ? `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;">BRS 5 % estimé (447) : ${esc(_identiteFmtFcfa(brs))}</span>` : ''}
+                            </div>
+                        </div>
+                        <div style="font-size:11.5px;color:#475569;display:flex;flex-wrap:wrap;gap:14px;">
+                            <span>Valeur Ajoutée : <strong>${esc(_identiteFmtFcfa(casc.valeur_ajoutee || 0))}</strong></span>
+                            <span>EBE : <strong>${esc(_identiteFmtFcfa(casc.ebe || 0))}</strong></span>
+                            <span>Résultat d'Exploitation : <strong>${esc(_identiteFmtFcfa(casc.resultat_exploitation || 0))}</strong></span>
                         </div>
                     </div>`;
                 })()}
@@ -9311,6 +9333,9 @@
             const dotations681 = immoTableau.reduce((acc, r) => acc + Math.max(0, Number(r.dotation_exercice) || 0), 0);
             const amortAnterieur284 = immoTableau.reduce((acc, r) => acc + Math.max(0, Number(r.amort_anterieur) || 0), 0);
             const amortCumule284 = immoTableau.reduce((acc, r) => acc + Math.max(0, Number(r.amort_cumule) || 0), 0);
+            const valeurAjoutee = margeBrute + autresProd7 - (energ605 + transp612_624 + loyer622 + fraisOp631 + autresCharges6);
+            const ebe = valeurAjoutee - impots64 - salaires661;
+            const resultatExploitation = ebe - dotations681;
             const totalCharges = achConsommes + energ605 + transp612_624 + loyer622 + impots64 + salaires661 + fraisOp631 + autresCharges6 + dotations681;
             const resultatNet = totalProduits - totalCharges;
 
@@ -9428,6 +9453,9 @@
                 varStock603,
                 achConsommes,
                 margeBrute,
+                valeurAjoutee,
+                ebe,
+                resultatExploitation,
                 energ605,
                 transp612: transp612_624,
                 loyer622,
@@ -9655,6 +9683,14 @@
                         <tr style="background: #fafafa;">
                             <td style="${tdCell} color: #334155;">Autres charges d'exploitation – Autres comptes 6xx</td>
                             <td style="${tdMono} color: #000000;">${fmtSigne(d.autresCharges6, true)}</td>
+                        </tr>
+                        <tr style="background: #f1f5f9; font-weight: 800;">
+                            <td style="${tdCell}">VALEUR AJOUTÉE (VA — après frais généraux 605 à 63x)</td>
+                            <td style="${tdMono} font-weight: 900; color: #000000;">${fmtSigne(d.valeurAjoutee !== undefined ? d.valeurAjoutee : (d.margeBrute - (d.energ605 + d.transp612 + d.loyer622 + (d.fraisOp631 || 0) + d.autresCharges6)))}</td>
+                        </tr>
+                        <tr style="background: #ecfdf5; font-weight: 800;">
+                            <td style="${tdCell}">EXCÉDENT BRUT D'EXPLOITATION (EBE — après impôts 64x &amp; paie 661/664)</td>
+                            <td style="${tdMono} font-weight: 900; color: #047857;">${fmtSigne(d.ebe !== undefined ? d.ebe : (d.resultatNet + (d.dotations681 || 0)))}</td>
                         </tr>
                         ${d.dotations681 > 0 ? `<tr>
                             <td style="${tdCell} color: #0f172a;">Dotations aux amortissements des immobilisations – Compte 681</td>

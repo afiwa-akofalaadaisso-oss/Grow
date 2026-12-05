@@ -4862,6 +4862,19 @@
                     </div>
                 </div>
                 ` : ''}
+                ${pme.etats_pilier6_charges_paie ? `
+                <div class="bg-white border border-slate-200 rounded-2xl p-4 mb-5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+                    <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2">
+                        <i class="fa-solid fa-file-invoice-dollar text-[#168078]"></i>
+                        <span>Exploitation, Paie Sénégal &amp; EBE (Pilier 6)</span>
+                    </div>
+                    <div class="flex flex-wrap gap-4 text-[11px] font-bold text-slate-600">
+                        <span>Valeur Ajoutée : <strong class="text-slate-900">${esc(_pmeFmtFcfa(((pme.etats_pilier6_charges_paie || {}).cascade_resultat || {}).valeur_ajoutee || 0))}</strong></span>
+                        <span>EBE : <strong class="text-[#168078]">${esc(_pmeFmtFcfa(((pme.etats_pilier6_charges_paie || {}).cascade_resultat || {}).ebe || 0))}</strong></span>
+                        ${Number((pme.etats_pilier6_charges_paie || {}).total_a_reintegrer_fiscal || 0) > 0 ? `<span class="text-rose-700">Non déductible CGI : <strong>${esc(_pmeFmtFcfa(pme.etats_pilier6_charges_paie.total_a_reintegrer_fiscal))}</strong></span>` : ''}
+                    </div>
+                </div>
+                ` : ''}
                 ${(pme.module_stock_actif && (Number(pme.valeur_stock_fcfa || 0) > 0 || (Array.isArray(pme.inventaires_historique) && pme.inventaires_historique.length > 0))) ? `
                 <div class="bg-white border border-slate-200 rounded-2xl p-4 mb-5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
                     <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2">

@@ -579,7 +579,8 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
         "sortie en famille", "sortie famille", "en famille", "famille",
         "dépense personnelle", "depense personnelle", "dépenses personnelles",
         "dépense perso", "depense perso", "perso", "sama bopp", "sama bop",
-        "scolarité", "scolarite", "fourniture scolaire", "retrait personnel", "retrait perso",
+        "scolarité", "scolarite", "frais scolaires", "fourniture scolaire", "fournitures scolaires",
+        "canal+", "canal plus", "retrait personnel", "retrait perso",
         "loisir", "loisirs", "restaurant famille", "resto famille"
     ]
     is_sante_104 = any(k in lower for k in mots_sante_perso)
@@ -875,6 +876,46 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
             "libelle_base": "Entretien et réparations",
             "libelle": f"Entretien et réparations ({source})",
             "besoin_justificatif": source == "ESPECES"
+        }
+
+    if any(k in lower for k in ["amende", "contravention", "pénalité", "penalite", "majoration fiscale", "pv routier"]):
+        return {
+            "is_transaction": True,
+            "type_flux": "SORTIE",
+            "montant_fcfa": montant,
+            "source_paiement": source,
+            "source_mentionnee": source_mentionnee,
+            "compte_syscohada": "647",
+            "non_deductible_fiscal": True,
+            "libelle_base": "Amende / pénalité (non déductible CGI)",
+            "libelle": f"Amende / pénalité non déductible ({source})",
+            "besoin_justificatif": source == "ESPECES",
+        }
+
+    if any(k in lower for k in ["honoraire", "honoraires", "expert-comptable", "expert comptable", "avocat", "notaire", "huissier", "consultant"]):
+        return {
+            "is_transaction": True,
+            "type_flux": "SORTIE",
+            "montant_fcfa": montant,
+            "source_paiement": source,
+            "source_mentionnee": source_mentionnee,
+            "compte_syscohada": "632",
+            "libelle_base": "Honoraires et frais d'actes",
+            "libelle": f"Honoraires et frais d'actes ({source})",
+            "besoin_justificatif": source == "ESPECES",
+        }
+
+    if any(k in lower for k in ["assurance", "prime d'assurance", "police d'assurance", "axa", "nsia", "allianz", "amsa"]):
+        return {
+            "is_transaction": True,
+            "type_flux": "SORTIE",
+            "montant_fcfa": montant,
+            "source_paiement": source,
+            "source_mentionnee": source_mentionnee,
+            "compte_syscohada": "625",
+            "libelle_base": "Primes d'assurance professionnelle",
+            "libelle": f"Primes d'assurance professionnelle ({source})",
+            "besoin_justificatif": source == "ESPECES",
         }
 
     if any(k in lower for k in ["patente", "impôt", "impot", "taxe municipale", "taxes municipales", "vignette", "timbre fiscal", "dgid", "quittance fiscale"]):

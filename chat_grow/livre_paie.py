@@ -273,6 +273,25 @@ def enregistrer_versement_paie(
     }
 
 
+def _calc_cotisations_recap_senegal(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    from charges_paie_senegal import calculer_bulletin_paie_senegal
+    tot_661 = tot_422 = tot_431 = tot_447 = tot_664 = 0
+    for r in rows:
+        b = calculer_bulletin_paie_senegal(int(r.get("salaire_base") or 0), int(r.get("total_avances") or 0))
+        tot_661 += b["salaire_brut_661"]
+        tot_422 += b["net_a_payer_422"]
+        tot_431 += b["compte_431_ipres_css"]
+        tot_447 += b["compte_447_tresor_vrs_cfce"]
+        tot_664 += b["charges_patronales_664"]
+    return {
+        "brut_661": tot_661,
+        "net_a_payer_422": tot_422,
+        "ipres_css_431": tot_431,
+        "tresor_vrs_cfce_447": tot_447,
+        "charges_patronales_664": tot_664,
+    }
+
+
 def calculer_recap_paie_mois(employes: List[dict], versements: List[dict], mois: Optional[str] = None) -> Dict[str, Any]:
     mois_c = mois or datetime.now().strftime("%Y-%m")
     vers_mois = [v for v in (versements or []) if str(v.get("mois") or str(v.get("date") or "")[:7]) == mois_c]
@@ -319,6 +338,7 @@ def calculer_recap_paie_mois(employes: List[dict], versements: List[dict], mois:
         "total_salaires_payes": tot_salaires_payes,
         "total_verse": tot_verse,
         "total_reste": tot_reste,
+        "cotisations_senegal": _calc_cotisations_recap_senegal(emp_rows),
     }
 
 
