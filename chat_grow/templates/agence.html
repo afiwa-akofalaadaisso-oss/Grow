@@ -5812,6 +5812,11 @@
                 if (mnt <= 0) return;
 
                 if (root === '585' || srcUpper === 'PATRIMOINE') return; // Neutralisation virement interne 585 & pièces patrimoniales pures (GED uniquement)
+                if (srcUpper === 'APUREMENT_OD') {
+                    rows.push({ jCode: 'OD', jLib: 'OPERATIONS_DIVERSES', jTresoAux: 'J-OD', numPiece, d, cptNum, cptLib, pieceRef: ec.ref || `OD-${numPiece}`, libEcr: String(ec.libelle || cptLib), debit: isDebit ? mnt : 0, credit: isDebit ? 0 : mnt, canalPaiement: 'Apurement OD', justificatifUrl: '' });
+                    numPiece++;
+                    return;
+                }
 
                 const pieceRef = ec.ref || `PIECE-2026-${String(numPiece).padStart(4, '0')}`;
                 const libEcr = String(ec.libelle || cptLib).replace(/[\t\r\n]+/g, ' ').trim();
@@ -6360,6 +6365,8 @@
                         achatsSansFacture: Number(p.achats_sans_facture_fcfa) || 0,
                         tresorerieDetailSmt: p.tresorerie_detail_smt || null,
                         billetageDernier: p.billetage_dernier || null,
+                        etatsTiersSmt: p.etats_tiers_smt || null,
+                        assujettiTva: Boolean(p.assujetti_tva),
                         creancesClients: Number(p.creances_clients) || 0,
                         dettesFournisseurs: Number(p.dettes_fournisseurs) || 0,
                         tresorerieInitiale: Number(p.tresorerie_initiale) || 0,
@@ -7770,6 +7777,35 @@
                         </div>
                     </div>`;
                 })()}
+                ${(() => {
+                    const ti = pme.etatsTiersSmt || {};
+                    const act = ti.actif_circulant || {};
+                    const pas = ti.passif_circulant || {};
+                    const baC = ti.balance_agee_clients || {};
+                    const av60 = Array.isArray(ti.avances_anciennes_60j) ? ti.avances_anciennes_60j : [];
+                    const dt416 = Array.isArray(ti.fiches_douteuses_416) ? ti.fiches_douteuses_416 : [];
+                    return `<div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;padding:14px 16px;margin-bottom:18px;">
+                        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+                            <div style="font-size:12px;font-weight:800;color:#0f172a;">
+                                <i class="fa-solid fa-handshake" style="color:#168078;margin-right:6px;"></i>Tiers, Avances &amp; Balance Âgée (411 / 416 / 4191 / 401 / 4091 / 421)
+                                <span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#f1f5f9;color:#475569;">${pme.assujettiTva ? 'Assujetti TVA (Réel)' : 'Régime CGU (0 TVA)'}</span>
+                                ${av60.length > 0 ? `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">Risque Cut-off / Minoration CA (${av60.length} avance 4191 &gt; 60j)</span>` : ''}
+                                ${dt416.length > 0 ? `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;">${dt416.length} client(s) douteux 416 (&gt; 90j) — Revue provision 491</span>` : ''}
+                            </div>
+                        </div>
+                        <div style="font-size:11.5px;color:#475569;display:flex;flex-wrap:wrap;gap:14px;margin-bottom:6px;">
+                            <span>Clients 411 : <strong>${esc(_identiteFmtFcfa(act.creances_411_saines || 0))}</strong></span>
+                            <span>Douteux 416 : <strong>${esc(_identiteFmtFcfa(act.clients_douteux_416 || 0))}</strong></span>
+                            <span>Avances versées 4091 : <strong>${esc(_identiteFmtFcfa(act.avances_fournisseurs_4091 || 0))}</strong></span>
+                            <span>Avances salaire 421 : <strong>${esc(_identiteFmtFcfa(act.avances_personnel_421 || 0))}</strong></span>
+                            <span>Dettes 401 : <strong>${esc(_identiteFmtFcfa(pas.dettes_fournisseurs_401 || 0))}</strong></span>
+                            <span>Avances reçues 4191 : <strong>${esc(_identiteFmtFcfa(pas.avances_clients_4191 || 0))}</strong></span>
+                        </div>
+                        <div style="font-size:10.5px;color:#64748b;">
+                            Balance Âgée Clients : 0–30j (<strong>${esc(_identiteFmtFcfa(baC['0_30'] || 0))}</strong>) &bull; 31–60j (<strong>${esc(_identiteFmtFcfa(baC['31_60'] || 0))}</strong>) &bull; 61–90j (<strong>${esc(_identiteFmtFcfa(baC['61_90'] || 0))}</strong>) &bull; &gt;90j (<strong>${esc(_identiteFmtFcfa(baC['gt_90'] || 0))}</strong>)
+                        </div>
+                    </div>`;
+                })()}
                 <div style="font-size:13px;font-weight:800;color:#0f172a;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
                     <i class="fa-solid fa-images" style="color:#168078;"></i>
                     <span>Pièces Officielles Archivées (Images &amp; PDF)</span>
@@ -9156,6 +9192,10 @@
                     // Pièce probante patrimoniale (Capital/Immo/Stock de départ) : archivée en GED/Journal sans fausser la trésorerie ni doubler le Bilan
                     return;
                 }
+                if (srcUpper === 'APUREMENT_OD') {
+                    addMvt(digits, lib, isDebit ? mnt : 0, isDebit ? 0 : mnt, true);
+                    return;
+                }
 
                 nbEcrituresComptables++;
                 const stLow = String(ec.statut || ec.statutLabel || '').toLowerCase();
@@ -9278,6 +9318,7 @@
             let immoJournal = 0;
             let stockJournal = 0;
             let actif411 = 0;
+            let douteux416 = 0;
             let actifFourn401 = 0;
             let actifPers421 = 0;
             let passifFourn401 = 0;
@@ -9293,6 +9334,8 @@
                     immoJournal += (sc.debit - sc.credit);
                 } else if (sc.root.startsWith('3')) {
                     stockJournal += (sc.debit - sc.credit);
+                } else if (sc.root === '416') {
+                    douteux416 += Math.max(0, sc.debit - sc.credit);
                 } else if (sc.root === '411' || sc.root === '419') {
                     const solde = sc.debit - sc.credit;
                     if (solde >= 0) actif411 += solde;
@@ -9339,7 +9382,7 @@
             const passifCaisseDeficit = soldeComptes['571'] && (soldeComptes['571'].credit > soldeComptes['571'].debit) ? (soldeComptes['571'].credit - soldeComptes['571'].debit) : 0;
 
             const tresoTotale = actifBanque521 + actifWave514 + actifCaisse571;
-            const totalActif = immo24 + stock311 + creances411 + actifFourn401 + actifPers421 + tresoTotale;
+            const totalActif = immo24 + stock311 + creances411 + douteux416 + actifFourn401 + actifPers421 + tresoTotale;
             const solde585Transit = soldeComptes['585'] ? (soldeComptes['585'].debit - soldeComptes['585'].credit) : 0;
             const totalPassif = capital103 + exploitant104 + associe455 + resultatNet + emprunts16 + dettesFourn401 + passifClients411 + dettesFiscSoc4 + passifBanqueDeficit + passifWaveDeficit + passifCaisseDeficit;
             const ecartBilan = totalActif - totalPassif;
@@ -9397,6 +9440,7 @@
                 immo24,
                 stock311,
                 creances411,
+                douteux416,
                 actifFourn401,
                 actifPers421,
                 actifBanque521,
@@ -9496,8 +9540,8 @@
                             <td style="${tdMono}">${fmtNet((d.exploitant104 || 0) + (d.associe455 || 0))}</td>
                         </tr>
                         <tr>
-                            <td style="${tdCell}">Créances clients (Carnet &amp; journal) – 411</td>
-                            <td style="${tdMono}">${fmt(d.creances411)}</td>
+                            <td style="${tdCell}">${d.douteux416 > 0 ? 'Créances clients (411) + Douteux > 90j (416)' : 'Créances clients (Carnet &amp; journal) – 411'}</td>
+                            <td style="${tdMono}">${fmt(d.creances411 + (d.douteux416 || 0))}</td>
                             <td style="${tdCell}">Résultat net de la période (${d.resultatNet >= 0 ? 'Bénéfice' : 'Déficit'})</td>
                             <td style="${tdMono} font-weight: 900; color: #000000;">${fmtNet(d.resultatNet)}</td>
                         </tr>

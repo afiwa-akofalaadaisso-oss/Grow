@@ -148,6 +148,14 @@ from treso_antifraude import (
     controler_depense_especes_dgid,
     calculer_et_controler_billetage_caisse,
 )
+from tiers_antifraude import (
+    calculer_tva_tiers_selon_regime,
+    basculer_avance_client_4191_en_vente_701,
+    rechercher_correspondance_client_reglement_411,
+    controler_creation_creance_411_et_dette_401,
+    calculer_et_apurer_avances_salaire_421,
+    calculer_etats_tiers_et_balance_agee,
+)
 from eligibilite_syscohada import (
     SERVICE_CLIENT_TEL,
     classifier_secteur_depuis_ninea,
@@ -612,7 +620,7 @@ def get_tresorerie_stats_detail(sp, entreprise_id: str) -> dict:
             est_pro = bool(est_pro)
 
         # Les constatations à crédit (411/401), pièces patrimoniales et inventaires (311/6031) n'impactent pas la trésorerie cash
-        if src in ["CREDIT", "A_CREDIT", "CARNET", "PATRIMOINE", "INVENTAIRE"]:
+        if src in ["CREDIT", "A_CREDIT", "CARNET", "PATRIMOINE", "INVENTAIRE", "APUREMENT_OD"]:
             continue
 
         delta = montant if flux == "ENTREE" else -montant
@@ -2483,6 +2491,122 @@ def _appliquer_paiement_carnet_supabase(sp, entreprise_id: str, dette_id: str, m
         "journal_inscrit": journal_inscrit,
         "journal_tranche_inscrit": bool(tranche_inscrite),
     }
+
+
+def _enregistrer_avance_commande_registre(phone: str, type_av: str, tiers_nom: str, montant_fcfa: int, source_paiement: str = "WAVE") -> Dict[str, Any]:
+    """Archive une avance commande (4191 client / 4091 fournisseur) pour suivi cut-off & relance > 60 jours."""
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    ob = get_onboarding_state(clean_p) or {}
+    reg = list(ob.get("avances_commandes_registre") or [])
+    entry = {
+        "id": f"av_{uuid.uuid4().hex[:8]}",
+        "type": type_av,
+        "client": tiers_nom or "Tiers",
+        "montant_avance_fcfa": max(0, int(round(float(montant_fcfa or 0)))),
+        "source_paiement": source_paiement,
+        "date": datetime.now().strftime("%Y-%m-%d"),
+        "statut": "EN_ATTENTE_LIVRAISON",
+    }
+    reg.append(entry)
+    update_onboarding_state(clean_p, "avances_commandes_registre", reg[-100:])
+    return entry
+
+
+def _confirmer_livraison_et_basculer_avance_4191(
+    sp,
+    entreprise_id: str,
+    phone: str,
+    client_nom_ou_id: str,
+    montant_total_vente_fcfa: int,
+    solde_encaisse_fcfa: int = 0,
+    source_solde: str = "WAVE",
+) -> Dict[str, Any]:
+    """
+    Étape 2 T-TIERS 1 : Confirme la livraison d'une avance client 4191,
+    bascule le total en vente (701), apure l'avance 4191 à 0 F et encaisse le solde éventuel.
+    """
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    ob = get_onboarding_state(clean_p) or {}
+    reg = list(ob.get("avances_commandes_registre") or [])
+    target = None
+    low_c = str(client_nom_ou_id or "").strip().lower()
+    for it in reversed(reg):
+        if str(it.get("statut") or "") != "EN_ATTENTE_LIVRAISON" or str(it.get("type") or "") != "CLIENT_4191":
+            continue
+        if it.get("id") == client_nom_ou_id or (low_c and low_c in str(it.get("client") or "").lower()):
+            target = it
+            break
+    if not target:
+        open_l = [it for it in reg if str(it.get("statut") or "") == "EN_ATTENTE_LIVRAISON" and str(it.get("type") or "") == "CLIENT_4191"]
+        if len(open_l) == 1:
+            target = open_l[-1]
+    if not target:
+        return {"error": "Aucune avance client 4191 ouverte correspondante."}
+
+    av_mnt = int(target.get("montant_avance_fcfa") or 0)
+    assujetti_tva = bool(ob.get("assujetti_tva"))
+    res_bascule = basculer_avance_client_4191_en_vente_701(
+        avance_fcfa=av_mnt,
+        montant_total_vente_fcfa=montant_total_vente_fcfa,
+        solde_encaisse_fcfa=solde_encaisse_fcfa,
+        assujetti_tva=assujetti_tva,
+    )
+    today_iso = datetime.now().strftime("%Y-%m-%d")
+    if entreprise_id:
+        # 1. Apurer l'avance 4191 (non-cash OD) + constater l'équivalent en 701
+        save_transaction_resilient({
+            "entreprise_id": entreprise_id,
+            "date_operation": today_iso,
+            "libelle": f"Apurement avance 4191 sur livraison - {target.get('client')}",
+            "compte_syscohada": "4191",
+            "type_flux": "SORTIE",
+            "est_professionnel": True,
+            "montant_fcfa": av_mnt,
+            "source_paiement": "APUREMENT_OD",
+            "statut_validation": "VALIDE_PME",
+        })
+        save_transaction_resilient({
+            "entreprise_id": entreprise_id,
+            "date_operation": today_iso,
+            "libelle": f"Vente constatée à livraison (quote-part avance) - {target.get('client')}",
+            "compte_syscohada": res_bascule["compte_vente"],
+            "type_flux": "ENTREE",
+            "est_professionnel": True,
+            "montant_fcfa": av_mnt,
+            "source_paiement": "APUREMENT_OD",
+            "statut_validation": "VALIDE_PME",
+        })
+        if solde_encaisse_fcfa > 0:
+            save_transaction_resilient({
+                "entreprise_id": entreprise_id,
+                "date_operation": today_iso,
+                "libelle": f"Encaissement solde livraison - {target.get('client')}",
+                "compte_syscohada": res_bascule["compte_vente"],
+                "type_flux": "ENTREE",
+                "est_professionnel": True,
+                "montant_fcfa": solde_encaisse_fcfa,
+                "source_paiement": source_solde,
+                "statut_validation": "VALIDE_PME",
+            })
+        if res_bascule["reste_creance_411"] > 0:
+            save_transaction_resilient({
+                "entreprise_id": entreprise_id,
+                "date_operation": today_iso,
+                "libelle": f"Solde créance client 411 après livraison - {target.get('client')}",
+                "compte_syscohada": "411",
+                "type_flux": "ENTREE",
+                "est_professionnel": True,
+                "montant_fcfa": res_bascule["reste_creance_411"],
+                "source_paiement": "CREDIT",
+                "statut_validation": "VALIDE_PME",
+            })
+        invalidate_dashboard_cache(entreprise_id=entreprise_id)
+
+    target["statut"] = "LIVRE_SOLDE"
+    target["date_livraison"] = today_iso
+    target["montant_total_vente_fcfa"] = montant_total_vente_fcfa
+    update_onboarding_state(clean_p, "avances_commandes_registre", reg)
+    return {"status": "ok", "avance": target, "bascule": res_bascule}
 
 
 @app.get("/carnet-dettes", response_class=HTMLResponse)
@@ -5138,10 +5262,11 @@ async def api_comptable_pmes(request: Request):
 
         creances_clients = 0.0
         dettes_fournisseurs = 0.0
+        dc_rows = []
         try:
             sp_dc = get_supabase()
             if sp_dc and pme_id and not str(pme_id).startswith("loc_"):
-                dc_rows = sp_dc.table("dettes_creances").select("type, montant_restant_fcfa, statut").eq("entreprise_id", pme_id).execute().data or []
+                dc_rows = sp_dc.table("dettes_creances").select("*").eq("entreprise_id", pme_id).execute().data or []
                 for dr in dc_rows:
                     if str(dr.get("statut") or "").upper() == "SOLDE":
                         continue
@@ -5244,6 +5369,10 @@ async def api_comptable_pmes(request: Request):
             "achats_sans_facture_fcfa": int(ob_m.get("achats_sans_facture_fcfa") or 0),
             "tresorerie_detail_smt": calculer_soldes_canaux_smt(raw_txs),
             "billetage_dernier": ob_m.get("billetage_dernier") or None,
+            "etats_tiers_smt": calculer_etats_tiers_et_balance_agee(
+                dc_rows, transactions=raw_txs, avances_commandes=list(ob_m.get("avances_commandes_registre") or [])
+            ),
+            "assujetti_tva": bool(ob_m.get("assujetti_tva")),
             "creances_clients": creances_clients,
             "dettes_fournisseurs": dettes_fournisseurs,
             "tresorerie_initiale": treso_init,
@@ -6523,6 +6652,12 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
                 "achats_sans_facture_fcfa": int(ob_j.get("achats_sans_facture_fcfa") or 0),
                 "tresorerie_detail_smt": calculer_soldes_canaux_smt(raw_txs),
                 "billetage_dernier": ob_j.get("billetage_dernier") or None,
+                "etats_tiers_smt": calculer_etats_tiers_et_balance_agee(
+                    (sp.table("dettes_creances").select("*").eq("entreprise_id", ent_id).execute().data or []) if (sp and ent_id and not str(ent_id).startswith("loc_")) else [],
+                    transactions=raw_txs,
+                    avances_commandes=list(ob_j.get("avances_commandes_registre") or []),
+                ),
+                "assujetti_tva": bool(ob_j.get("assujetti_tva")),
                 "gerant_kyc_statut": str(matched_ent.get("gerant_kyc_statut") or ob_j.get("gerant_kyc_statut") or "NON_VERIFIE").upper(),
                 "fraude_statut": str(matched_ent.get("fraude_statut") or ob_j.get("fraude_statut") or "PROPRE").upper(),
                 "fraude_alertes": matched_ent.get("fraude_alertes") or ob_j.get("fraude_alertes") or [],
@@ -7857,6 +7992,17 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             invalidate_dashboard_cache(entreprise_id=ent_id)
         except Exception as e_tx:
             print(f"Info enregistrement transaction locale : {e_tx}")
+
+    if cpt_loc in ("4191", "4091"):
+        clean_p_av = re.sub(r"\D", "", str(sender_phone or ""))
+        if clean_p_av:
+            _enregistrer_avance_commande_registre(
+                clean_p_av,
+                "CLIENT_4191" if cpt_loc == "4191" else "FOURN_4091",
+                lib_base,
+                mnt_loc,
+                source_paiement=src_loc,
+            )
 
     if cpt_loc in ("104", "455"):
         if lang_user == "wo":
@@ -9685,6 +9831,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     source_paiement=src_det_p or "ESPECES",
                     save_tx_fn=save_transaction_resilient,
                     invalidate_cache_fn=invalidate_dashboard_cache,
+                    deduire_avances_auto=(typ_op_p == "SALAIRE"),
                 )
                 if not res_v.get("error"):
                     emp_r = res_v.get("employe") or {}
@@ -9917,6 +10064,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                         source_paiement=src_libre or "ESPECES",
                         save_tx_fn=save_transaction_resilient,
                         invalidate_cache_fn=invalidate_dashboard_cache,
+                        deduire_avances_auto=(typ_libre == "SALAIRE"),
                     )
                     if not res_v.get("error"):
                         emp_r = res_v.get("employe") or {}
@@ -10537,6 +10685,29 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                             f"💡 Conseil anti-arnaque : Vérifiez toujours votre solde directement dans l'application Wave "
                             f"avant de remettre la marchandise à un client qui vous présente un SMS !"
                         )
+
+                if ent_id and sms_op.get("type_flux") == "ENTREE" and sms_op.get("compte_syscohada") == "701":
+                    try:
+                        open_411_sms = sp.table("dettes_creances").select("*").eq("entreprise_id", ent_id).eq("type", "CREANCE_CLIENT").neq("statut", "SOLDE").execute().data or []
+                        match_411 = rechercher_correspondance_client_reglement_411(
+                            open_411_sms,
+                            nom_ou_libelle=f"{sms_op.get('tiers_nom') or ''} {user_text}",
+                            telephone=sms_op.get("tiers_phone") or "",
+                        )
+                        if match_411 and match_411.get("id"):
+                            res_r411 = _appliquer_paiement_carnet_supabase(
+                                sp, ent_id, match_411["id"], int(sms_op.get("montant_fcfa") or 0), sms_op.get("operateur") or "WAVE"
+                            )
+                            if not res_r411.get("error"):
+                                return (
+                                    f"💳 *Règlement client rapproché sur créance 411 !*\n\n"
+                                    f"• Client : *{res_r411['tiers_nom']}*\n"
+                                    f"• Montant encaissé ({sms_op.get('operateur')}) : *{_fmt_fcfa(res_r411['montant_verse_fcfa'])} FCFA*\n"
+                                    f"• Reste dû en 411 : *{_fmt_fcfa(res_r411['montant_restant_fcfa'])} FCFA*\n\n"
+                                    "✅ Imputé automatiquement en crédit du compte *411* (aucun double comptage du Chiffre d'Affaires 701)."
+                                )
+                    except Exception:
+                        pass
 
                 lib_complet = f"{sms_op.get('libelle')} (Réf: {ref_ext})"
                 now_str = datetime.now().strftime("%Y-%m-%d")
@@ -16766,6 +16937,22 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                         "journal_creation_inscrit": True,
                         "journal_inscrit": False,
                     }, ensure_ascii=False)
+                    chk_cr_ai = controler_creation_creance_411_et_dette_401(
+                        dette_type or "CREANCE_CLIENT",
+                        t_nom_c,
+                        montant_dette,
+                        has_preuve=False,
+                    )
+                    if chk_cr_ai.get("alertes"):
+                        meta_c = json.dumps({
+                            "motif": "Crédit enregistré par Growth",
+                            "date_debut": today_c,
+                            "paiements": [],
+                            "date_cloture": None,
+                            "journal_creation_inscrit": True,
+                            "journal_inscrit": False,
+                            "alertes_tiers": chk_cr_ai["alertes"],
+                        }, ensure_ascii=False)
                     res_dc_ai = sp.table("dettes_creances").insert({
                         "entreprise_id": entreprise_id,
                         "type": dette_type,
@@ -17750,6 +17937,8 @@ def _evaluer_relance_dette(item: dict, today_dt=None) -> Tuple[bool, str]:
         try:
             ech_dt = datetime.strptime(echeance, "%Y-%m-%d").date()
             diff_ech = (ech_dt - today_dt).days
+            if diff_ech < -90 and str(item.get("type") or "").upper() == "CREANCE_CLIENT":
+                return True, f"🚨 *CRÉANCE > 90 JOURS ({abs(diff_ech)} j) — À RECLASSER EN 416 (CLIENT DOUTEUX)*"
             if diff_ech < 0:
                 return True, f"🚨 *ÉCHÉANCE DÉPASSÉE DE {abs(diff_ech)} JOUR(S)*"
             if diff_ech == 0:

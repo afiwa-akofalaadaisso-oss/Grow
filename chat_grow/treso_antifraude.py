@@ -152,7 +152,7 @@ def calculer_soldes_canaux_smt(
 
     for tx in (transactions or []):
         src = str(tx.get("source_paiement") or "ESPECES").upper().strip()
-        if src in ("CREDIT", "A_CREDIT", "CARNET", "PATRIMOINE", "INVENTAIRE"):
+        if src in ("CREDIT", "A_CREDIT", "CARNET", "PATRIMOINE", "INVENTAIRE", "APUREMENT_OD"):
             continue
         mnt = max(0, int(round(float(tx.get("montant_fcfa") or 0))))
         if mnt <= 0:

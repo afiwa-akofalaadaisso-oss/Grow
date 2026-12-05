@@ -139,6 +139,7 @@ def enregistrer_versement_paie(
     mois: Optional[str] = None,
     save_tx_fn=None,
     invalidate_cache_fn=None,
+    deduire_avances_auto: bool = False,
 ) -> Dict[str, Any]:
     """
     Enregistre une avance (Compte 421) ou un paiement de salaire (Compte 661) dans le Livre de Paie
@@ -182,20 +183,61 @@ def enregistrer_versement_paie(
         else f"Avance sur salaire ({mois_cible}) - {emp['nom']}"
     )
 
+    apurement_421_info = None
+    mnt_sortie_treso = mnt
+    if typ == "SALAIRE" and deduire_avances_auto:
+        av_ouvertes = sum(
+            int(v.get("montant_fcfa") or 0)
+            for v in versements
+            if v.get("employe_id") == emp["id"] and v.get("mois") == mois_cible and v.get("type_op") == "AVANCE"
+        )
+        if av_ouvertes > 0:
+            from tiers_antifraude import calculer_et_apurer_avances_salaire_421
+            apurement_421_info = calculer_et_apurer_avances_salaire_421(mnt, av_ouvertes)
+            mnt_sortie_treso = apurement_421_info["net_a_payer_tresorerie"]
+            # S'assurer que le salaire_base reflète le brut si supérieur
+            if mnt > int(emp.get("salaire_base") or 0):
+                emp["salaire_base"] = mnt
+
     tx_id = None
     if ent_id and save_tx_fn:
         try:
             tx_res = save_tx_fn({
                 "entreprise_id": ent_id,
                 "date_operation": now.strftime("%Y-%m-%d"),
-                "libelle": lib_tx,
+                "libelle": lib_tx if not apurement_421_info else f"{lib_tx} (Net après déduction avance 421 de {apurement_421_info['avance_apuree_421']} F)",
                 "compte_syscohada": cpt,
                 "type_flux": "SORTIE",
                 "est_professionnel": True,
-                "montant_fcfa": mnt,
+                "montant_fcfa": mnt_sortie_treso,
                 "source_paiement": src_p,
                 "statut_validation": "VALIDE_PME",
             })
+            if apurement_421_info and apurement_421_info["avance_apuree_421"] > 0:
+                av_ap = apurement_421_info["avance_apuree_421"]
+                # Apurement comptable 421 -> 661 (non-cash OD pour solder 421 à 0 F et constater le brut 661 complet)
+                save_tx_fn({
+                    "entreprise_id": ent_id,
+                    "date_operation": now.strftime("%Y-%m-%d"),
+                    "libelle": f"Apurement avance salaire 421 ({emp['nom']})",
+                    "compte_syscohada": "421",
+                    "type_flux": "ENTREE",
+                    "est_professionnel": True,
+                    "montant_fcfa": av_ap,
+                    "source_paiement": "APUREMENT_OD",
+                    "statut_validation": "VALIDE_PME",
+                })
+                save_tx_fn({
+                    "entreprise_id": ent_id,
+                    "date_operation": now.strftime("%Y-%m-%d"),
+                    "libelle": f"Imputation brute paie sur avance 421 ({emp['nom']})",
+                    "compte_syscohada": "661",
+                    "type_flux": "SORTIE",
+                    "est_professionnel": True,
+                    "montant_fcfa": av_ap,
+                    "source_paiement": "APUREMENT_OD",
+                    "statut_validation": "VALIDE_PME",
+                })
             tx_id = (tx_res or {}).get("id")
             if invalidate_cache_fn:
                 invalidate_cache_fn(entreprise_id=ent_id)
@@ -210,7 +252,7 @@ def enregistrer_versement_paie(
         "date": now.strftime("%Y-%m-%d"),
         "heure": now.strftime("%H:%M"),
         "type_op": typ,
-        "montant_fcfa": mnt,
+        "montant_fcfa": mnt_sortie_treso,
         "source_paiement": src_p,
         "compte_syscohada": cpt,
         "tx_id": tx_id,
@@ -227,6 +269,7 @@ def enregistrer_versement_paie(
         "employe": emp_rec,
         "recap": recap,
         "journal_inscrit": bool(tx_id),
+        "apurement_421": apurement_421_info,
     }
 
 

@@ -4849,6 +4849,19 @@
                     </div>
                 </div>
                 ` : ''}
+                ${pme.etats_tiers_smt ? `
+                <div class="bg-white border border-slate-200 rounded-2xl p-4 mb-5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+                    <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2">
+                        <i class="fa-solid fa-handshake text-[#168078]"></i>
+                        <span>Encours Tiers &amp; Avances (411 / 401 / 4191 / 421)</span>
+                    </div>
+                    <div class="flex flex-wrap gap-4 text-[11px] font-bold text-slate-600">
+                        <span>À recevoir (411/416) : <strong class="text-slate-900">${esc(_pmeFmtFcfa((pme.etats_tiers_smt.actif_circulant || {}).total_clients_brut || 0))}</strong></span>
+                        <span>Dettes (401) : <strong class="text-slate-900">${esc(_pmeFmtFcfa((pme.etats_tiers_smt.passif_circulant || {}).dettes_fournisseurs_401 || 0))}</strong></span>
+                        <span>Avances reçues (4191) : <strong class="text-[#168078]">${esc(_pmeFmtFcfa((pme.etats_tiers_smt.passif_circulant || {}).avances_clients_4191 || 0))}</strong></span>
+                    </div>
+                </div>
+                ` : ''}
                 ${(pme.module_stock_actif && (Number(pme.valeur_stock_fcfa || 0) > 0 || (Array.isArray(pme.inventaires_historique) && pme.inventaires_historique.length > 0))) ? `
                 <div class="bg-white border border-slate-200 rounded-2xl p-4 mb-5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
                     <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2">
