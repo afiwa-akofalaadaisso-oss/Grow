@@ -13122,7 +13122,8 @@ def _lancer_pack_bienvenue_releves_menu(sender_phone: str, clean_phone: str, onb
         f"Commencez d'abord à reconstituer vos relevés Wave Business et Orange Money depuis la création de votre entreprise jusqu'à maintenant : "
         f"ouvrez le menu et choisissez Relevé Wave OM, ou envoyez directement vos relevés PDF ici, ou cliquez sur Je démarre à zéro si vous débutez aujourd'hui. "
         f"Après cela, vous serez totalement libre d'intégrer toutes vos opérations avec le menu comme vous voulez, "
-        f"à condition de bien suivre les règles mentionnées dans la vidéo !"
+        f"à condition de bien suivre les règles mentionnées dans la vidéo ! "
+        f"Veuillez aussi épingler le menu pour toujours dans notre discussion pour ne pas avoir à me le redemander à chaque fois !"
     )
 
     async def _dispatch_pack_complet():
@@ -13145,7 +13146,7 @@ def _lancer_pack_bienvenue_releves_menu(sender_phone: str, clean_phone: str, onb
         try:
             from chat_grow.whatsapp_features import send_whatsapp_interactive_list, build_main_operations_list
             h, b, lbl, secs, ftr = build_main_operations_list(
-                "Voici votre Menu 7 Boutons « Cliquez-Rek » ! Commencez par vos relevés (Bouton 6) puis utilisez tout le menu librement selon les règles de la vidéo :"
+                "Voici votre Menu 7 Boutons « Cliquez-Rek » ! Commencez par vos relevés (Bouton 6) puis utilisez tout le menu librement selon les règles de la vidéo.\n📌 Veuillez épingler ce menu pour toujours dans notre discussion pour ne pas avoir à me le redemander à chaque fois."
             )
             await send_whatsapp_interactive_list(clean_phone, h, b, lbl, secs, ftr)
         except Exception as _em:

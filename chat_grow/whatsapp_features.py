@@ -115,7 +115,8 @@ def build_main_operations_list(body_override: str = None) -> tuple:
     header_text = "MENU GROWTH « CLIQUEZ-REK »"
     body_text = body_override or (
         "Copilote comptable certifié SYSCOHADA SMT.\n\n"
-        "Choisissez une des 7 actions ci-dessous ou parlez-moi librement :"
+        "Choisissez une des 7 actions ci-dessous ou parlez-moi librement :\n"
+        "📌 *Astuce :* veuillez épingler ce menu pour toujours en haut de notre discussion pour ne pas avoir à me le redemander à chaque fois."
     )
     button_label = "Choisir une action"
     footer_text = "Growth • Zéro retraitement"
