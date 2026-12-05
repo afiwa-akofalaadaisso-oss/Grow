@@ -3828,6 +3828,19 @@ async def process_payment_notification(payload: dict, query_params: dict = None,
         ent_id = ent.get("id")
         ent_nom = ent.get("nom_entreprise", "Votre PME")
 
+        # Idempotence Webhook Wave / Orange Money : ignorer toute référence déjà comptabilisée
+        if ent_id and tx_id and str(tx_id).strip():
+            ref_w = str(tx_id).strip()
+            try:
+                ex_w = get_transactions_resilient(str(ent_id)) or []
+                if any(str(t.get("reference_externe") or "").strip() == ref_w for t in ex_w):
+                    return {"status": "duplicate_ignored", "tx_id": tx_id, "amount": amount}
+                dup_db = sp.table("transactions").select("id").eq("entreprise_id", ent_id).eq("reference_externe", ref_w).limit(1).execute()
+                if dup_db and getattr(dup_db, "data", None):
+                    return {"status": "duplicate_ignored", "tx_id": tx_id, "amount": amount}
+            except Exception:
+                pass
+
         type_flux = "ENTREE" if direction in ["CREDIT", "IN", "ENTREE", "RECEIVED"] else "SORTIE"
 
         classification = classifier_operation_automatiquement(
