@@ -9866,6 +9866,14 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "  Ex : *« Avance sur salaire 25 000 Moussa Wave »* ou simplement le montant (*« 25 000 »*)."
         )
 
+    if user_txt_lower in ["op_reconstitution_historique", "historique création", "historique creation"]:
+        update_onboarding_state(clean_p, "pending_menu_action", None)
+        return (
+            "🔒 *Reconstitution historique déjà terminée et verrouillée !*\n\n"
+            "Le bouton *🗂️ Historique création* est à usage unique (pour éviter tout doublon dans votre comptabilité).\n"
+            "👉 Pour envoyer votre relevé de la semaine chaque dimanche soir, cliquez uniquement sur *📄 Relevé Wave/OM Dim.* dans le menu !"
+        )
+
     if user_txt_lower in ["op_releve_dimanche", "relevé wave/om dim.", "releve wave/om dim."]:
         update_onboarding_state(clean_p, "pending_menu_action", None)
         return (
@@ -13100,7 +13108,7 @@ def _lancer_pack_bienvenue_releves_menu(sender_phone: str, clean_phone: str, onb
         msg_hist = (
             f"🎥 *Voici votre Vidéo Guide + le Vocal + le Menu 7 Boutons (« Cliquez-Rek ») !*\n\n"
             f"📊 *Étape suivante : Reconstituer vos relevés depuis la création ({label_date_creat}) jusqu'à maintenant*\n"
-            "Ouvrez le menu ci-dessous (Bouton 6 : *Relevé Wave/OM Dim.*) ou envoyez directement vos relevés PDF ici.\n"
+            "Ouvrez le menu ci-dessous et cliquez sur *🗂️ Historique création* (à faire 1 seule fois, distinct du relevé hebdomadaire du dimanche) ou envoyez directement vos relevés PDF ici.\n"
             "• *Depuis création* : génère un bilan par exercice civil OHADA (idéal dossier bancaire).\n"
             f"• *Dès 01/01/{annee_courante}* : exercice en cours uniquement.\n\n"
             "✅ *Après ça, vous serez libre d'intégrer toutes vos opérations avec le menu comme vous voulez, en suivant les règles mentionnées dans la vidéo !*"
@@ -13113,14 +13121,14 @@ def _lancer_pack_bienvenue_releves_menu(sender_phone: str, clean_phone: str, onb
             f"🎥 *Voici votre Vidéo Guide + le Vocal + le Menu 7 Boutons (« Cliquez-Rek ») !*\n\n"
             f"📊 *Étape suivante : Reconstituer vos relevés ({label_date_creat} → aujourd'hui)*\n"
             "Commencez d'abord par reconstituer vos relevés *Wave Business / Orange Money* depuis la création de votre entreprise jusqu'à maintenant : "
-            "ouvrez le menu ci-dessous (Bouton 6) ou envoyez directement vos relevés PDF ici.\n\n"
+            "ouvrez le menu ci-dessous et cliquez sur *🗂️ Historique création* (1 seule fois, distinct du relevé de la semaine du dimanche) ou envoyez directement vos relevés PDF ici.\n\n"
             "✅ *Après ça, vous serez libre d'intégrer toutes vos opérations avec le menu comme vous voulez, en suivant les règles mentionnées dans la vidéo !*"
         )
 
     texte_vocal_pack = (
         f"Félicitations ! Votre identité et votre supervision comptable sont configurées. "
         f"Commencez d'abord à reconstituer vos relevés Wave Business et Orange Money depuis la création de votre entreprise jusqu'à maintenant : "
-        f"ouvrez le menu et choisissez Relevé Wave OM, ou envoyez directement vos relevés PDF ici, ou cliquez sur Je démarre à zéro si vous débutez aujourd'hui. "
+        f"ouvrez le menu et cliquez sur Historique création (à faire une seule fois ; ensuite ce bouton sera verrouillé et seul le relevé de la semaine du dimanche restera disponible), ou envoyez directement vos relevés PDF ici, ou cliquez sur Je démarre à zéro si vous débutez aujourd'hui. "
         f"Après cela, vous serez totalement libre d'intégrer toutes vos opérations avec le menu comme vous voulez, "
         f"à condition de bien suivre les règles mentionnées dans la vidéo ! "
         f"Veuillez aussi épingler le menu pour toujours dans notre discussion pour ne pas avoir à me le redemander à chaque fois !"
@@ -13146,7 +13154,8 @@ def _lancer_pack_bienvenue_releves_menu(sender_phone: str, clean_phone: str, onb
         try:
             from chat_grow.whatsapp_features import send_whatsapp_interactive_list, build_main_operations_list
             h, b, lbl, secs, ftr = build_main_operations_list(
-                "Voici votre Menu 7 Boutons « Cliquez-Rek » ! Commencez par vos relevés (Bouton 6) puis utilisez tout le menu librement selon les règles de la vidéo.\n📌 Veuillez épingler ce menu pour toujours dans notre discussion pour ne pas avoir à me le redemander à chaque fois."
+                "Voici votre Menu Growth « Cliquez-Rek » ! Commencez 1 seule fois par *🗂️ Historique création* (vos relevés depuis la création), ensuite seul *📄 Relevé Wave/OM Dim.* servira chaque dimanche.\n📌 Veuillez épingler ce menu pour toujours dans notre discussion pour ne pas avoir à me le redemander à chaque fois.",
+                include_reconstitution=True,
             )
             await send_whatsapp_interactive_list(clean_phone, h, b, lbl, secs, ftr)
         except Exception as _em:
@@ -13204,7 +13213,7 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
         "cab_oui", "cab_non", "prop_cab_liste", "btn_etape_4", "clarif_releve_pret", "clarif_releve_skip",
         "hist_depuis_creation", "hist_annee_courante", "btn_demarre_aujourd_hui", "btn_releve_autre", "btn_releve_fini",
         "caisse_571_zero", "stock_aucun",
-        "menu", "op_releve_dimanche", "relevé wave/om dim.", "releve wave/om dim.",
+        "menu", "op_reconstitution_historique", "historique création", "historique creation", "op_releve_dimanche", "relevé wave/om dim.", "releve wave/om dim.",
         "op_vente", "op_depense", "op_depot_virement", "op_carnet", "op_perso_salaires", "op_cloture_soir",
         "phone_android", "phone_iphone", "pas encore", "j'ai un ninea",
         "passer à l'étape 4", "passer a l'etape 4", "etape 4", "étape 4", "non"
@@ -15309,17 +15318,29 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
         # 2. ACTIONS TEXTE / BOUTONS INTERACTIFS (SANS MÉDIA)
         # ---------------------------------------------------------------------
 
-        # 0.bis Menu 7 Boutons ouvert pendant la reconstitution : autoriser Bouton 6 (Relevés) & guider comme ChatGPT pour le reste
-        if u_clean in ("op_releve_dimanche", "relevé wave/om dim.", "releve wave/om dim."):
+        # 0.bis Menu ouvert pendant la reconstitution : bouton unique Historique création vs Relevé semaine dimanche
+        if u_clean in ("op_reconstitution_historique", "historique création", "historique creation"):
+            if onboarding.get("reconstitution_historique_terminee"):
+                return (
+                    "🔒 *La reconstitution historique depuis la création est déjà terminée et verrouillée.*\n"
+                    "Utilisez désormais uniquement *📄 Relevé Wave/OM Dim.* pour vos relevés hebdomadaires du dimanche soir."
+                )
             dc_rel = onboarding.get("date_creation_officielle") or "la création de votre entreprise"
             return (
-                f"📄 *Parfait ! Envoyez ici vos relevés PDF Wave Business / Orange Money* depuis *{dc_rel}* jusqu'à aujourd'hui.\n\n"
-                "Une fois tous vos relevés envoyés et validés, tout le Menu 7 Boutons sera librement utilisable selon les règles de la vidéo !"
+                f"🗂️ *Reconstitution Historique unique (depuis {dc_rel} → aujourd'hui) :*\n"
+                "Envoyez ici vos relevés PDF *Wave Business / Orange Money* (du plus ancien au plus récent).\n\n"
+                "*(Une fois validée, cette action unique sera verrouillée et seul le bouton 📄 Relevé Wave/OM Dim. servira chaque dimanche soir !)*"
+            )
+        if u_clean in ("op_releve_dimanche", "relevé wave/om dim.", "releve wave/om dim."):
+            return (
+                "📄 *Attention : le bouton « Relevé Wave/OM Dim. » sert uniquement pour le relevé de la semaine chaque dimanche soir !*\n\n"
+                "Pour vos anciens relevés depuis la création de l'entreprise, utilisez le bouton dédié *🗂️ Historique création* (ou envoyez directement vos anciens PDF ici)."
             )
         if u_clean == "menu":
             from chat_grow.whatsapp_features import send_whatsapp_interactive_list, build_main_operations_list
             h, b, lbl, secs, ftr = build_main_operations_list(
-                "Commencez d'abord par reconstituer vos relevés (Bouton 6 : Relevé Wave/OM Dim.) depuis la création jusqu'à maintenant :"
+                "Commencez d'abord 1 seule fois par *🗂️ Historique création* (vos relevés depuis la création jusqu'à maintenant) :",
+                include_reconstitution=not bool(onboarding.get("reconstitution_historique_terminee")),
             )
             asyncio.create_task(send_whatsapp_interactive_list(clean_phone, h, b, lbl, secs, ftr))
             return ""
@@ -15350,6 +15371,7 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
             )
         if any(k in u_clean for k in ["btn_demarre_aujourd_hui", "je démarre", "je demarre"]):
             update_onboarding_state(sender_phone, "mode_rattrapage_historique", "AUJOURDHUI")
+            update_onboarding_state(sender_phone, "reconstitution_historique_terminee", True)
             update_onboarding_state(sender_phone, "dernier_solde_wave_historique", int(onboarding.get("tresorerie_initiale") or 0))
             _ouvrir_etape_solde_caisse_571(
                 sender_phone,
@@ -15396,6 +15418,7 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                 return ""
             else:
                 if doit_demander_caisse_571:
+                    update_onboarding_state(sender_phone, "reconstitution_historique_terminee", True)
                     update_onboarding_state(sender_phone, "dernier_solde_wave_historique", int(onboarding.get("tresorerie_initiale") or 0))
                     _ouvrir_etape_solde_caisse_571(
                         sender_phone,
@@ -15518,6 +15541,7 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
         statut_j_ouv = str(onboarding.get("statut_juridique") or "EI").upper()
         cp_ouv = "11 / 471" if statut_j_ouv == "SOCIETE" else "104"
 
+        update_onboarding_state(sender_phone, "reconstitution_historique_terminee", True)
         update_onboarding_state(sender_phone, "caisse_571_validee", True)
         update_onboarding_state(sender_phone, "caisse_initiale_571_fcfa", mnt_caisse)
         update_onboarding_state(sender_phone, "tresorerie_initiale", solde_global_ouv)

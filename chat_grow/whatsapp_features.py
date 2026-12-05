@@ -110,8 +110,8 @@ def build_operators_choice_list() -> tuple:
     return header_text, body_text, button_label, sections, footer_text
 
 
-def build_main_operations_list(body_override: str = None) -> tuple:
-    """Construit le menu interactif WhatsApp (« Cliquez-Rek ») : 7 actions couvrant les 8 Piliers SYSCOHADA SMT (titres <= 24 car.)."""
+def build_main_operations_list(body_override: str = None, include_reconstitution: bool = False) -> tuple:
+    """Construit le menu interactif WhatsApp (« Cliquez-Rek ») : 7 actions courantes (+ bouton unique Reconstitution Historique à l'inscription uniquement), titres <= 24 car."""
     header_text = "MENU GROWTH « CLIQUEZ-REK »"
     body_text = body_override or (
         "Copilote comptable certifié SYSCOHADA SMT.\n\n"
@@ -121,46 +121,58 @@ def build_main_operations_list(body_override: str = None) -> tuple:
     button_label = "Choisir une action"
     footer_text = "Growth • Zéro retraitement"
 
+    rows_courantes = [
+        {
+            "id": "op_vente",
+            "title": "💰 Encaisser / Ventes",
+            "description": "Ventes cash du jour (brouillard) ou règlement client (411)"
+        },
+        {
+            "id": "op_depense",
+            "title": "🧾 Payer dépense / Reçu",
+            "description": "Photo facture/reçu (verrou caisse 571 + drapeau > 100k)"
+        },
+        {
+            "id": "op_depot_virement",
+            "title": "🔄 Dépôt Cash ↔ Wave/OM",
+            "description": "Transfert interne Caisse ⇄ Wave/OM neutralisé (585)"
+        },
+        {
+            "id": "op_carnet",
+            "title": "🤝 Crédit & Avances",
+            "description": "Vente à crédit (411), avance client (4191) ou dette (401)"
+        },
+        {
+            "id": "op_perso_salaires",
+            "title": "👤 Perso & Salaires",
+            "description": "Retrait dirigeant (104/455), avance (421) ou salaire (661)"
+        },
+        {
+            "id": "op_releve_dimanche",
+            "title": "📄 Relevé Wave/OM Dim.",
+            "description": "Relevé PDF de la semaine uniquement (chaque dimanche soir)"
+        },
+        {
+            "id": "op_cloture_soir",
+            "title": "📊 Situation & Clôture",
+            "description": "Soldes en direct (571/5212/5213), billetage ou clôture 31/12"
+        }
+    ]
+    if include_reconstitution:
+        rows_final = [
+            {
+                "id": "op_reconstitution_historique",
+                "title": "🗂️ Historique création",
+                "description": "1 seule fois : relevés depuis la création RCCM (verrouillé après)"
+            }
+        ] + rows_courantes
+    else:
+        rows_final = rows_courantes
+
     sections = [
         {
-            "title": "7 ACTIONS CLIQUEZ-REK",
-            "rows": [
-                {
-                    "id": "op_vente",
-                    "title": "💰 Encaisser / Ventes",
-                    "description": "Ventes cash du jour (brouillard) ou règlement client (411)"
-                },
-                {
-                    "id": "op_depense",
-                    "title": "🧾 Payer dépense / Reçu",
-                    "description": "Photo facture/reçu (verrou caisse 571 + drapeau > 100k)"
-                },
-                {
-                    "id": "op_depot_virement",
-                    "title": "🔄 Dépôt Cash ↔ Wave/OM",
-                    "description": "Transfert interne Caisse ⇄ Wave/OM neutralisé (585)"
-                },
-                {
-                    "id": "op_carnet",
-                    "title": "🤝 Crédit & Avances",
-                    "description": "Vente à crédit (411), avance client (4191) ou dette (401)"
-                },
-                {
-                    "id": "op_perso_salaires",
-                    "title": "👤 Perso & Salaires",
-                    "description": "Retrait dirigeant (104/455), avance (421) ou salaire (661)"
-                },
-                {
-                    "id": "op_releve_dimanche",
-                    "title": "📄 Relevé Wave/OM Dim.",
-                    "description": "Importer le relevé PDF hebdo Wave Business / Orange Money"
-                },
-                {
-                    "id": "op_cloture_soir",
-                    "title": "📊 Situation & Clôture",
-                    "description": "Soldes en direct (571/5212/5213), billetage ou clôture 31/12"
-                }
-            ]
+            "title": "ACTIONS CLIQUEZ-REK",
+            "rows": rows_final
         }
     ]
 
