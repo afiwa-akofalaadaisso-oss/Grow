@@ -8393,6 +8393,58 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             sent_ok = await send_whatsapp_interactive_list(clean_p, h_op, b_op, lbl_op, secs_op, ftr_op)
             return "" if sent_ok else b_op
 
+    # 0.03ter BOUTONS RAPIDES D'INTENTION MENU « CLIQUEZ-REK » (Bouton 3 Dépôt 585 & Bouton 5 Perso/Salaires)
+    pending_menu = st_flow.get("pending_menu_action")
+    if user_txt_lower in ("depot_caisse_wave", "retrait_wave_caisse") and not media_tuple:
+        sens_dv = "CAISSE_VERS_WAVE" if user_txt_lower == "depot_caisse_wave" else "WAVE_VERS_CAISSE"
+        mnt_prev = int((pending_menu or {}).get("montant_fcfa") or 0) if isinstance(pending_menu, dict) else 0
+        raw_prev = str((pending_menu or {}).get("raw_text") or "").strip() if isinstance(pending_menu, dict) else ""
+        if mnt_prev > 0:
+            update_onboarding_state(clean_p, "pending_menu_action", None)
+            prefix_dv = "depot caisse vers wave" if sens_dv == "CAISSE_VERS_WAVE" else "retrait wave vers caisse"
+            phrase_dv = f"{prefix_dv} {raw_prev or mnt_prev}".strip()
+            op_dv = parse_operation_financiere_locale(phrase_dv)
+            if op_dv:
+                return finaliser_operation_locale(sender_phone, phrase_dv, op_dv, detecter_langue_texte(phrase_dv))
+        update_onboarding_state(clean_p, "pending_menu_action", {"action": "op_depot_virement", "sens": sens_dv})
+        lbl_dv = "Caisse → Wave/OM" if sens_dv == "CAISSE_VERS_WAVE" else "Wave/OM → Caisse"
+        return (
+            f"🔄 *{lbl_dv} (Compte pivot 585)*\n\n"
+            "Indiquez simplement le montant transféré (ex : *« 50 000 »* ou *« 50 000 Orange Money »*) :"
+        )
+
+    if user_txt_lower in ("perso_retrait_dirigeant", "perso_paie_employe") and not media_tuple:
+        mnt_prev_p = int((pending_menu or {}).get("montant_fcfa") or 0) if isinstance(pending_menu, dict) else 0
+        raw_prev_p = str((pending_menu or {}).get("raw_text") or "").strip() if isinstance(pending_menu, dict) else ""
+        if user_txt_lower == "perso_retrait_dirigeant":
+            if mnt_prev_p > 0:
+                update_onboarding_state(clean_p, "pending_menu_action", None)
+                phrase_pr = f"retrait perso {raw_prev_p or mnt_prev_p}".strip()
+                op_pr = parse_operation_financiere_locale(phrase_pr)
+                if op_pr:
+                    lang_pr = detecter_langue_texte(phrase_pr)
+                    if not op_pr.get("source_mentionnee", False):
+                        update_onboarding_state(clean_p, "pending_op_operateur", {"op_loc": op_pr, "user_text": phrase_pr, "lang_user": lang_pr})
+                        h_op, b_op, lbl_op, secs_op, ftr_op = build_choix_operateur_operation_list(op_pr, lang_pr)
+                        from chat_grow.whatsapp_features import send_whatsapp_interactive_list
+                        sent_ok = await send_whatsapp_interactive_list(clean_p, h_op, b_op, lbl_op, secs_op, ftr_op)
+                        return "" if sent_ok else b_op
+                    return finaliser_operation_locale(sender_phone, phrase_pr, op_pr, lang_pr)
+            update_onboarding_state(clean_p, "pending_menu_action", {"action": "op_perso_salaires", "mode": "PERSO"})
+            return (
+                "👤 *Retrait personnel du dirigeant (104 EI / 455 Société)*\n\n"
+                "Indiquez le montant (et le mode : Espèces, Wave ou OM) — ex : *« 25 000 popote »* ou *« 50 000 Wave »* :"
+            )
+        else:
+            update_onboarding_state(clean_p, "pending_menu_action", None)
+            update_onboarding_state(clean_p, "pending_paie_step", {"step": "ADD_AVANCE", "montant_prefill": mnt_prev_p})
+            return (
+                "💼 *Avance ou Salaire d'un employé (421 / 661)*\n\n"
+                + (f"Montant noté : *{_fmt_fcfa(mnt_prev_p)} FCFA*. Indiquez le *prénom de l'employé* (et Wave/OM/Espèces) :"
+                   if mnt_prev_p > 0
+                   else "Indiquez le *montant* et le *prénom de l'employé* (ex : *« Avance 25 000 Moussa Wave »* ou *« Salaire 120 000 Fatou espèces »*) :")
+            )
+
     # Cas A : Traitement du clic de qualification sur la liste interactive (qualif_...)
     if user_text and user_text.startswith("qualif_"):
         parts = user_text.split("_")
@@ -9240,6 +9292,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
 
     # E.1 bis) ENTRÉE UNIQUE « CARNET » DU MENU : choix Crédits clients / Dettes fournisseurs
     if user_txt_lower in ["op_carnet", "carnet", "carnets", "mon carnet", "mes carnets"]:
+        update_onboarding_state(clean_p, "pending_menu_action", None)
         await send_whatsapp_interactive_buttons(
             clean_p,
             "Quel carnet voulez-vous ouvrir ?",
@@ -9737,37 +9790,45 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         await send_whatsapp_message(clean_p, msg_back, with_buttons=False)
         await asyncio.sleep(1.0)
         from chat_grow.whatsapp_features import send_whatsapp_interactive_list, build_main_operations_list
+        update_onboarding_state(clean_p, "pending_menu_action", None)
         h, b, lbl, secs, ftr = build_main_operations_list()
         await send_whatsapp_interactive_list(clean_p, h, b, lbl, secs, ftr)
         return ""
 
     if user_txt_lower in ["op_vente", "enregistrer vente", "encaisser / ventes"]:
+        update_onboarding_state(clean_p, "pending_carnet_saisie", None)
+        update_onboarding_state(clean_p, "pending_paie_step", None)
+        update_onboarding_state(clean_p, "pending_menu_action", {"action": "op_vente"})
         return (
             "💰 *Encaisser / Ventes du jour (Brouillard 571 / 701)*\n\n"
-            "Dictez une note vocale ou écrivez vos ventes en espèces ou règlements clients :\n"
-            "• Exemple ventes cash : *« Recette cash du jour 85 000 F »*\n"
-            "• Exemple règlement client : *« Moussa a payé 25 000 Wave »* (solde automatiquement sa créance 411 sans doubler le CA)."
+            "Dictez une note vocale ou écrivez même simplement le montant (ex : *« 85 000 »*, *« 85 000 cash »* ou *« Moussa 25 000 Wave »*) :"
         )
 
     if user_txt_lower in ["op_depot_virement", "depot cash", "dépôt cash"]:
+        update_onboarding_state(clean_p, "pending_carnet_saisie", None)
+        update_onboarding_state(clean_p, "pending_paie_step", None)
+        update_onboarding_state(clean_p, "pending_menu_action", {"action": "op_depot_virement"})
         return (
             "🔄 *Dépôt Cash ↔ Wave / Orange Money (Compte pivot 585)*\n\n"
-            "Indiquez simplement le montant transféré entre votre tiroir-caisse et votre compte mobile :\n"
-            "• Exemple dépôt : *« Dépôt Caisse vers Wave 50 000 F »*\n"
-            "• Exemple retrait agent : *« Retrait Wave vers Caisse 30 000 F »*\n"
+            "Indiquez le montant transféré entre votre tiroir-caisse et votre compte mobile :\n"
+            "• Vous pouvez écrire simplement le montant (ex : *« 50 000 »*) ou préciser le sens (*« Dépôt Caisse vers Wave 50 000 F »*).\n"
             "_(Impact strictement nul sur votre chiffre d'affaires 701)._"
         )
 
     if user_txt_lower in ["op_perso_salaires", "perso & salaires", "perso et salaires"]:
+        update_onboarding_state(clean_p, "pending_carnet_saisie", None)
+        update_onboarding_state(clean_p, "pending_paie_step", None)
+        update_onboarding_state(clean_p, "pending_menu_action", {"action": "op_perso_salaires"})
         return (
             "👤 *Retraits Personnels & Salaires*\n\n"
             "• *Retrait personnel du dirigeant (104 EI / 455 Société, jamais en charge) :*\n"
-            "  Ex : *« Loyer personnel maison 100 000 Wave »* ou *« 10 000 popote »*\n"
+            "  Ex : *« 10 000 popote »* ou *« Loyer personnel 100 000 Wave »*\n"
             "• *Avance ou salaire d'un employé (421 / 661) :*\n"
-            "  Ex : *« Avance sur salaire 25 000 Moussa Wave »* ou *« Payé salaires employés 180 000 Wave »*."
+            "  Ex : *« Avance sur salaire 25 000 Moussa Wave »* ou simplement le montant (*« 25 000 »*)."
         )
 
     if user_txt_lower in ["op_releve_dimanche", "relevé wave/om dim.", "releve wave/om dim."]:
+        update_onboarding_state(clean_p, "pending_menu_action", None)
         return (
             "📄 *Envoi du Relevé Hebdomadaire Wave / Orange Money (Dimanche)*\n\n"
             "Téléchargez votre relevé PDF officiel de la semaine sur Wave Business ou Orange Money et envoyez-le ici.\n"
@@ -9778,7 +9839,10 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         )
 
     if user_txt_lower in ["op_depense", "noter une dépense", "noter une depense", "noter dépense", "noter depense"]:
-        return "🛒 *Enregistrement de Dépense*\n\nDictez-moi ou écrivez votre dépense, ou photographiez une facture (ex: *« Achat 35 000 FCFA huile de palme »* ou *« Facture Senelec 18 000 FCFA »*).\nJe l'impute automatiquement en classe 6."
+        update_onboarding_state(clean_p, "pending_carnet_saisie", None)
+        update_onboarding_state(clean_p, "pending_paie_step", None)
+        update_onboarding_state(clean_p, "pending_menu_action", {"action": "op_depense"})
+        return "🛒 *Enregistrement de Dépense*\n\nDictez-moi ou écrivez votre dépense (même juste *« 15 000 »* ou *« 15 000 essence »*), ou photographiez la facture.\nJe l'impute automatiquement en classe 6."
 
     if user_txt_lower in ["op_popote", "popote maison", "popote maison (104)"]:
         return (
@@ -9819,6 +9883,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         )
 
     if user_txt_lower in ["op_cloture_soir", "cloture", "clôture", "rituel", "clôture de caisse", "cloture de caisse", "cloture de caiisse"]:
+        update_onboarding_state(clean_p, "pending_menu_action", None)
         sp_cl = get_supabase()
         ent_cl = get_or_create_entreprise(sp_cl, clean_p) if sp_cl else {}
         ent_id_cl = ent_cl.get("id")
@@ -9960,7 +10025,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 return ""
             return "Indiquez simplement le Nom et le salaire mensuel (exemple : Fatou Ndiaye 80000)."
         elif step_p == "ADD_AVANCE":
-            mnt_av = parse_montant_fcfa(user_text)
+            mnt_av = parse_montant_fcfa(user_text) or int(pending_paie_st.get("montant_prefill") or 0)
             src_det_p, _ = detecter_source_paiement_explicite(user_text)
             typ_op_p = "SALAIRE" if any(k in user_txt_lower for k in ["complet", "solde", "salaire complet", "tout", "paye salaire", "payé salaire"]) else "AVANCE"
             nom_av = re.sub(r"[\d\.,]+\s*(?:k|fcfa|cfa|f\b)?", "", user_text, flags=re.IGNORECASE)
@@ -10736,6 +10801,115 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
 
                     lang_ent = ent.get("langue_preferee") or detecter_langue_texte(user_text)
                     return formater_rapport_whatsapp(res_batch, lang=lang_ent)
+
+            # 1.bis-M) SAISIE GUIDÉE CONTEXTUELLE APRÈS CLIC SUR BOUTON MENU 1, 2, 3 OU 5 (« Cliquez-Rek »)
+            st_cur_m = get_onboarding_state(clean_p) or {}
+            pend_m = st_cur_m.get("pending_menu_action")
+            if isinstance(pend_m, dict) and pend_m.get("action") and not any(k in user_txt_lower for k in ["vous avez", "transaction id", "id:", "ref:", "montant transf"]):
+                act_m = pend_m.get("action")
+                mnt_m = parse_montant_fcfa(user_text)
+                if any(k in user_txt_lower for k in ["annuler", "annule", "quitter", "stop"]):
+                    update_onboarding_state(clean_p, "pending_menu_action", None)
+                    return "Saisie annulée."
+                if mnt_m > 0:
+                    # Laisser passer en priorité les vraies déclarations de dettes/créances (401/411) si explicites
+                    op_direct_m = parse_operation_financiere_locale(user_text)
+                    lang_m = detecter_langue_texte(user_text)
+                    eff_txt_m = None
+
+                    if act_m == "op_vente":
+                        update_onboarding_state(clean_p, "pending_menu_action", None)
+                        if op_direct_m and str(op_direct_m.get("type_flux") or "").upper() == "ENTREE":
+                            eff_txt_m, op_m_fin = user_text, op_direct_m
+                        else:
+                            eff_txt_m = f"recette vente {user_text}"
+                            op_m_fin = parse_operation_financiere_locale(eff_txt_m)
+                        if op_m_fin:
+                            if not op_m_fin.get("source_mentionnee", False) and str(op_m_fin.get("compte_syscohada") or "") != "654":
+                                update_onboarding_state(clean_p, "pending_op_operateur", {"op_loc": op_m_fin, "user_text": eff_txt_m, "lang_user": lang_m})
+                                h_op, b_op, lbl_op, secs_op, ftr_op = build_choix_operateur_operation_list(op_m_fin, lang_m)
+                                from chat_grow.whatsapp_features import send_whatsapp_interactive_list
+                                sent_ok = await send_whatsapp_interactive_list(clean_p, h_op, b_op, lbl_op, secs_op, ftr_op)
+                                return "" if sent_ok else b_op
+                            return finaliser_operation_locale(sender_phone, eff_txt_m, op_m_fin, lang_m)
+
+                    elif act_m == "op_depense":
+                        update_onboarding_state(clean_p, "pending_menu_action", None)
+                        if op_direct_m:
+                            eff_txt_m, op_m_fin = user_text, op_direct_m
+                        else:
+                            eff_txt_m = f"depense achat {user_text}"
+                            op_m_fin = parse_operation_financiere_locale(eff_txt_m)
+                        if op_m_fin:
+                            if not op_m_fin.get("source_mentionnee", False) and str(op_m_fin.get("compte_syscohada") or "") != "654":
+                                update_onboarding_state(clean_p, "pending_op_operateur", {"op_loc": op_m_fin, "user_text": eff_txt_m, "lang_user": lang_m})
+                                h_op, b_op, lbl_op, secs_op, ftr_op = build_choix_operateur_operation_list(op_m_fin, lang_m)
+                                from chat_grow.whatsapp_features import send_whatsapp_interactive_list
+                                sent_ok = await send_whatsapp_interactive_list(clean_p, h_op, b_op, lbl_op, secs_op, ftr_op)
+                                return "" if sent_ok else b_op
+                            return finaliser_operation_locale(sender_phone, eff_txt_m, op_m_fin, lang_m)
+
+                    elif act_m == "op_depot_virement":
+                        if op_direct_m and str(op_direct_m.get("compte_syscohada") or "") == "585":
+                            update_onboarding_state(clean_p, "pending_menu_action", None)
+                            return finaliser_operation_locale(sender_phone, user_text, op_direct_m, lang_m)
+                        sens_cur = pend_m.get("sens")
+                        if sens_cur in ("CAISSE_VERS_WAVE", "WAVE_VERS_CAISSE"):
+                            update_onboarding_state(clean_p, "pending_menu_action", None)
+                            pref_s = "depot caisse vers wave" if sens_cur == "CAISSE_VERS_WAVE" else "retrait wave vers caisse"
+                            eff_s = f"{pref_s} {user_text}"
+                            op_dv2 = parse_operation_financiere_locale(eff_s)
+                            if op_dv2:
+                                return finaliser_operation_locale(sender_phone, eff_s, op_dv2, lang_m)
+                        # Montant seul sans sens explicite -> demander en 2 boutons rapides
+                        update_onboarding_state(clean_p, "pending_menu_action", {"action": "op_depot_virement", "montant_fcfa": int(mnt_m), "raw_text": user_text})
+                        await send_whatsapp_interactive_buttons(
+                            clean_p,
+                            f"🔄 *Transfert interne de {_fmt_fcfa(mnt_m)} FCFA (Compte 585)*\n\nDans quel sens effectuez-vous ce mouvement ?",
+                            [
+                                {"id": "depot_caisse_wave", "title": "Caisse → Wave/OM"},
+                                {"id": "retrait_wave_caisse", "title": "Wave/OM → Caisse"},
+                            ],
+                        )
+                        return ""
+
+                    elif act_m == "op_perso_salaires":
+                        if op_direct_m and str(op_direct_m.get("compte_syscohada") or "") in ("104", "455", "421", "661"):
+                            update_onboarding_state(clean_p, "pending_menu_action", None)
+                            if not op_direct_m.get("source_mentionnee", False):
+                                update_onboarding_state(clean_p, "pending_op_operateur", {"op_loc": op_direct_m, "user_text": user_text, "lang_user": lang_m})
+                                h_op, b_op, lbl_op, secs_op, ftr_op = build_choix_operateur_operation_list(op_direct_m, lang_m)
+                                from chat_grow.whatsapp_features import send_whatsapp_interactive_list
+                                sent_ok = await send_whatsapp_interactive_list(clean_p, h_op, b_op, lbl_op, secs_op, ftr_op)
+                                return "" if sent_ok else b_op
+                            return finaliser_operation_locale(sender_phone, user_text, op_direct_m, lang_m)
+                        if pend_m.get("mode") == "PERSO":
+                            update_onboarding_state(clean_p, "pending_menu_action", None)
+                            eff_ps = f"retrait perso {user_text}"
+                            op_ps2 = parse_operation_financiere_locale(eff_ps)
+                            if op_ps2:
+                                if not op_ps2.get("source_mentionnee", False):
+                                    update_onboarding_state(clean_p, "pending_op_operateur", {"op_loc": op_ps2, "user_text": eff_ps, "lang_user": lang_m})
+                                    h_op, b_op, lbl_op, secs_op, ftr_op = build_choix_operateur_operation_list(op_ps2, lang_m)
+                                    from chat_grow.whatsapp_features import send_whatsapp_interactive_list
+                                    sent_ok = await send_whatsapp_interactive_list(clean_p, h_op, b_op, lbl_op, secs_op, ftr_op)
+                                    return "" if sent_ok else b_op
+                                return finaliser_operation_locale(sender_phone, eff_ps, op_ps2, lang_m)
+                        # Montant seul sans précision Perso vs Salarié -> 2 boutons rapides
+                        update_onboarding_state(clean_p, "pending_menu_action", {"action": "op_perso_salaires", "montant_fcfa": int(mnt_m), "raw_text": user_text})
+                        await send_whatsapp_interactive_buttons(
+                            clean_p,
+                            f"👤 *Opération de {_fmt_fcfa(mnt_m)} FCFA — Précision rapide :*",
+                            [
+                                {"id": "perso_retrait_dirigeant", "title": "Retrait perso"},
+                                {"id": "perso_paie_employe", "title": "Avance / Salaire"},
+                            ],
+                        )
+                        return ""
+                else:
+                    # Message sans montant : si media/autre question, libérer l'état pour ne pas bloquer le chat libre
+                    update_onboarding_state(clean_p, "pending_menu_action", None)
+
 
             # 0.bis) Détection Paiement Mixte (ex: Cash + Wave / Cash + OM)
             op_mixte = parse_paiement_mixte_local(user_text)
