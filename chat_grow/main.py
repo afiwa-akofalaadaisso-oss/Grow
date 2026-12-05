@@ -15573,6 +15573,163 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
     return await repondre_hors_sujet_ou_inconnu(sender_phone)
 
 
+def _integrer_releve_hebdo_numerique(
+    sp,
+    entreprise_id: str,
+    tx_list: List[Dict[str, Any]],
+    source_defaut: str = "WAVE_BUSINESS",
+    sha256_hash: str = "",
+    url_stockage: str = "",
+    is_pdf: bool = True,
+) -> Dict[str, Any]:
+    """
+    Méthode Hybride Volet 3 (Dimanche soir — Relevé PDF hebdomadaire Wave / Orange Money) :
+      - Ignore tout doublon déjà saisi dans la semaine (via reference_externe)
+      - Isole automatiquement les commissions opérateurs en 6318
+      - Flèche les dépôts agent / transferts internes en 585 (zéro inflation 701)
+      - Rapproche les encaissements clients contre les créances 411 ouvertes
+    """
+    existing_txs = get_transactions_resilient(entreprise_id) or []
+    existing_refs = {
+        str(t.get("reference_externe") or "").strip()
+        for t in existing_txs
+        if str(t.get("reference_externe") or "").strip()
+    }
+    open_411 = []
+    if sp:
+        try:
+            open_411 = (
+                sp.table("dettes_creances")
+                .select("*")
+                .eq("entreprise_id", entreprise_id)
+                .eq("type", "CREANCE_CLIENT")
+                .neq("statut", "SOLDE")
+                .execute()
+                .data
+                or []
+            )
+        except Exception:
+            open_411 = []
+
+    nb_tx = 0
+    nb_doublons = 0
+    total_in = 0
+    total_out = 0
+    total_frais_6318 = 0
+    nb_585 = 0
+    nb_411 = 0
+    lignes_rapport: List[str] = []
+
+    for item in (tx_list or []):
+        mnt = int(round(float(item.get("montant_fcfa") or 0)))
+        if mnt <= 0:
+            continue
+        typ = str(item.get("type_flux") or "ENTREE").upper()
+        lib = str(item.get("libelle") or "Opération relevé").strip()
+        src_i = str(item.get("source_paiement") or source_defaut or "WAVE_BUSINESS").upper()
+        if "ORANGE" in lib.lower() or src_i in ("OM", "ORANGE_MONEY", "ORANGE_BUSINESS"):
+            src_i = "ORANGE_BUSINESS" if "business" in src_i.lower() else "ORANGE_MONEY"
+        elif "WAVE" not in src_i:
+            src_i = "WAVE_BUSINESS"
+
+        ref = str(item.get("reference_externe") or "").strip()
+        if ref and ref in existing_refs:
+            nb_doublons += 1
+            continue
+        if not ref:
+            ref = f"REL-{uuid.uuid4().hex[:8]}"
+        existing_refs.add(ref)
+
+        frais_i = max(0, int(round(float(item.get("frais_fcfa") or 0))))
+        cpt = str(item.get("compte_syscohada") or ("701" if typ == "ENTREE" else "601")).strip()
+
+        # Dépôt chez agent / Virement interne -> 585
+        vir_chk = detecter_virement_interne_585_et_depot_agent(lib, source_hint=src_i)
+        if cpt.startswith("585") or vir_chk.get("est_virement_585"):
+            cpt = "585"
+            typ = "VIREMENT_INTERNE"
+            src_i = vir_chk.get("source_paiement") or src_i
+            nb_585 += 1
+        elif typ == "ENTREE" and open_411:
+            match_c = rechercher_correspondance_client_reglement_411(
+                open_411, nom_ou_libelle=f"{item.get('tiers') or ''} {lib}"
+            )
+            if match_c and match_c.get("id") and sp:
+                _appliquer_paiement_carnet_supabase(sp, entreprise_id, match_c["id"], mnt, src_i)
+                nb_411 += 1
+                nb_tx += 1
+                total_in += mnt
+                lignes_rapport.append(f"• +{_fmt_fcfa(mnt)} FCFA : Règlement 411 {match_c.get('tiers_nom')} (Réf: {ref})")
+                continue
+
+        tx_row = {
+            "entreprise_id": entreprise_id,
+            "date_operation": item.get("date") or datetime.now().strftime("%Y-%m-%d"),
+            "libelle": lib,
+            "compte_syscohada": cpt,
+            "type_flux": typ,
+            "montant_fcfa": mnt,
+            "source_paiement": src_i,
+            "statut_validation": "VALIDE_PME",
+            "reference_externe": ref,
+            "est_professionnel": True,
+        }
+        tx_m_saved = save_transaction_resilient(tx_row)
+        tx_m_id = (tx_m_saved or {}).get("id")
+        if sp and tx_m_id and url_stockage:
+            signe_m = "+" if typ == "ENTREE" else "-"
+            ligne_m = f"Ligne #{nb_tx + 1} : {tx_row['date_operation']} | {lib} | {signe_m}{_fmt_fcfa(mnt)} FCFA"[:220]
+            tp_m = "RELEVE_PDF" if is_pdf else "CAPTURE_RELEVE"
+            try:
+                sp.table("preuves_numeriques").insert({
+                    "transaction_id": tx_m_id,
+                    "type_preuve": f"{tp_m}||{ligne_m}",
+                    "url_fichier": url_stockage,
+                    "hash_sha256": sha256_hash,
+                }).execute()
+            except Exception:
+                pass
+
+        if frais_i > 0:
+            save_transaction_resilient({
+                "entreprise_id": entreprise_id,
+                "date_operation": tx_row["date_operation"],
+                "libelle": f"Commission opérateur {src_i} ({ref})"[:110],
+                "compte_syscohada": "6318",
+                "type_flux": "SORTIE",
+                "montant_fcfa": frais_i,
+                "source_paiement": src_i,
+                "statut_validation": "VALIDE_PME",
+                "reference_externe": f"FRAIS-{ref}",
+                "est_professionnel": True,
+            })
+            total_frais_6318 += frais_i
+            total_out += frais_i
+
+        nb_tx += 1
+        if typ == "ENTREE":
+            total_in += mnt
+            lignes_rapport.append(f"• +{_fmt_fcfa(mnt)} FCFA : {lib} (Réf: {ref})")
+        elif typ == "VIREMENT_INTERNE":
+            lignes_rapport.append(f"• ⇄ {_fmt_fcfa(mnt)} FCFA : {lib} [585] (Réf: {ref})")
+        else:
+            total_out += mnt
+            lignes_rapport.append(f"• -{_fmt_fcfa(mnt)} FCFA : {lib} (Réf: {ref})")
+
+    if entreprise_id:
+        invalidate_dashboard_cache(entreprise_id=entreprise_id)
+    return {
+        "nb_tx": nb_tx,
+        "nb_doublons_ignores": nb_doublons,
+        "total_in": total_in,
+        "total_out": total_out,
+        "total_frais_6318": total_frais_6318,
+        "nb_585": nb_585,
+        "nb_411": nb_411,
+        "lignes_rapport": lignes_rapport,
+    }
+
+
 async def download_meta_media(media_id: str) -> tuple[bytes, str]:
     """Télécharge le fichier média depuis Meta Cloud API."""
     load_dotenv(override=True)
@@ -15662,7 +15819,9 @@ Extrais les informations sous forme de JSON strict :
       "montant_fcfa": 2000,
       "tiers": "nom et numéro de téléphone si visible",
       "reference_externe": "ID de transaction si visible",
-      "compte_syscohada": "701 ou 601 ou 581"
+      "frais_fcfa": 0,
+      "source_paiement": "WAVE_BUSINESS ou ORANGE_MONEY",
+      "compte_syscohada": "701 ou 601 ou 585 ou 6318"
     }
   ],
 
@@ -16022,70 +16181,30 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
             sha_deja_calcule=sha256_hash,
         )
 
-    # Si l'image est un relevé ou un portail avec un tableau de PLUSIEURS transactions (ex: capture Wave Business)
+    # Si l'image/PDF est un relevé ou portail multi-transactions (ex: relevé hebdo Wave Business / OM du dimanche soir)
     tx_list = extracted_data.get("transactions_list") or []
-    if extracted_data.get("is_tableau_multi_transactions") and len(tx_list) >= 2 and sp and entreprise_id:
-        nb_tx = 0
-        total_in = 0
-        total_out = 0
-        lignes_rapport = []
-
-        for item in tx_list:
-            mnt = float(item.get("montant_fcfa") or 0)
-            if mnt <= 0:
-                continue
-            typ = str(item.get("type_flux") or "ENTREE").upper()
-            cpt = str(item.get("compte_syscohada") or ("701" if typ == "ENTREE" else "601"))
-            ref = item.get("reference_externe") or f"WAVE-{uuid.uuid4().hex[:8]}"
-            lib = item.get("libelle") or f"Opération Wave {ref}"
-            
-            tx_row = {
-                "entreprise_id": entreprise_id,
-                "date_operation": item.get("date") or datetime.now().strftime("%Y-%m-%d"),
-                "libelle": lib,
-                "compte_syscohada": cpt,
-                "type_flux": typ,
-                "montant_fcfa": mnt,
-                "source_paiement": "WAVE_BUSINESS",
-                "statut_validation": "VALIDE_PME",
-                "reference_externe": ref,
-                "est_professionnel": True
-            }
-            tx_m_saved = save_transaction_resilient(tx_row)
-            tx_m_id = (tx_m_saved or {}).get("id")
-            if sp and tx_m_id and url_stockage:
-                signe_m = "+" if typ == "ENTREE" else "-"
-                ligne_m = f"Ligne #{nb_tx + 1} : {tx_row['date_operation']} | {lib} | {signe_m}{_fmt_fcfa(mnt)} FCFA"[:220]
-                tp_m = "RELEVE_PDF" if is_pdf_pm else "CAPTURE_RELEVE"
-                try:
-                    sp.table("preuves_numeriques").insert({
-                        "transaction_id": tx_m_id,
-                        "type_preuve": f"{tp_m}||{ligne_m}",
-                        "url_fichier": url_stockage,
-                        "hash_sha256": sha256_hash
-                    }).execute()
-                except Exception:
-                    pass
-            nb_tx += 1
-            if typ == "ENTREE":
-                total_in += mnt
-                lignes_rapport.append(f"• +{_fmt_fcfa(mnt)} FCFA : {lib} (Réf: {ref})")
-            else:
-                total_out += mnt
-                lignes_rapport.append(f"• -{_fmt_fcfa(mnt)} FCFA : {lib} (Réf: {ref})")
-
-        invalidate_dashboard_cache(entreprise_id=entreprise_id)
+    if (extracted_data.get("is_tableau_multi_transactions") or len(tx_list) >= 2) and len(tx_list) >= 2 and sp and entreprise_id:
+        res_h = _integrer_releve_hebdo_numerique(
+            sp=sp,
+            entreprise_id=entreprise_id,
+            tx_list=tx_list,
+            source_defaut=str(extracted_data.get("source_paiement") or "WAVE_BUSINESS").upper(),
+            sha256_hash=sha256_hash,
+            url_stockage=url_stockage,
+            is_pdf=is_pdf_pm,
+        )
         solde_vis = extracted_data.get("solde_affiche_fcfa")
         solde_info = f"\n• Solde actuel du compte affiché : *{solde_vis} FCFA*" if solde_vis else ""
-
-        lignes_txt = "\n".join(lignes_rapport[:5])
+        frais_info = f"\n• Commissions opérateur isolées (6318) : *{_fmt_fcfa(res_h['total_frais_6318'])} FCFA*" if res_h["total_frais_6318"] > 0 else ""
+        dup_info = f"\n• Doublons déjà enregistrés ignorés : *{res_h['nb_doublons_ignores']}*" if res_h["nb_doublons_ignores"] > 0 else ""
+        lignes_txt = "\n".join(res_h["lignes_rapport"][:5])
         return (
-            f"📄 Relevé Wave / Portail Marchand reconnu et certifié avec succès !\n\n"
-            f"• *{nb_tx} transactions détectées et intégrées* à votre comptabilité SYSCOHADA\n"
-            f"• Total des encaissements (Ventes) : *+{_fmt_fcfa(total_in)} FCFA*\n"
-            f"• Total des transferts/dépenses : *-{_fmt_fcfa(total_out)} FCFA*{solde_info}\n"
+            "📄 Relevé Wave / Orange Money analysé et intégré avec succès !\n\n"
+            f"• *{res_h['nb_tx']} nouvelles écritures intégrées* (anti-doublon actif)\n"
+            f"• Total encaissements : *+{_fmt_fcfa(res_h['total_in'])} FCFA*\n"
+            f"• Total sorties & frais : *-{_fmt_fcfa(res_h['total_out'])} FCFA*{frais_info}{dup_info}{solde_info}\n"
             f"• Empreinte probatoire : Scellé SHA-256 ({sha256_hash[:10]}...)\n\n"
-            f"Détail des opérations enregistrées :\n{lignes_txt}\n\n"
+            f"Extrait des opérations :\n{lignes_txt}\n\n"
             "Toutes ces écritures sont désormais scellées dans votre tableau de bord officiel Growth !"
         )
 
@@ -18173,6 +18292,7 @@ async def weekly_closure_check():
                 f"1. L'argent que vos clients vous doivent :\n"
                 f"• Montant total restant : {_fmt_fcfa(creances)} FCFA\n"
                 f"Est-ce que certains clients vous ont remboursé tout ou une partie ce week-end ?\n\n"
+                "📄 *Astuce Méthode Hybride du Dimanche Soir :* envoyez ici votre *relevé PDF hebdomadaire Wave / Orange Money* pour intégration automatique (frais 6318 + anti-doublon), et tapez *« Billetage »* pour valider votre tiroir-caisse 571.\n\n"
                 f"2. L'argent que vous devez à vos fournisseurs :\n"
                 f"• Montant total restant : {_fmt_fcfa(dettes)} FCFA\n"
                 f"Avez-vous payé une facture ou versé une avance cette semaine ?\n\n"
