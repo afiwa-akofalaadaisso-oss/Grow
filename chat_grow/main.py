@@ -8685,7 +8685,27 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         return ""
 
     # D.-1) BROUILLARD DE CAISSE & PV DE BILLETAGE (571 théorique vs espèces réelles -> 658 / 758)
-    mots_billetage = ["billetage", "compter caisse", "comptage caisse", "pv caisse", "inventaire caisse", "ecart caisse", "écart caisse", "solde caisse reel", "solde caisse réel"]
+    if user_txt_lower in ["rituel mensuel", "cloture mensuelle", "clôture mensuelle", "cloture du mois", "clôture du mois"]:
+        sp_rm = get_supabase()
+        ent_rm = get_or_create_entreprise(sp_rm, clean_p) if sp_rm else {}
+        ob_rm = get_onboarding_state(clean_p) or {}
+        sec_rm = ob_rm.get("secteur_smt") or ((ob_rm.get("secteur_info") or {}).get("secteur_smt") if isinstance(ob_rm.get("secteur_info"), dict) else "COMMERCE")
+        t_rm = _calculer_treso_live_pme(sp_rm, ent_rm.get("id"), clean_p)
+        from livre_paie import charger_livre_paie
+        lp_rm = charger_livre_paie(sp_rm, clean_p)
+        rit = generer_script_rituel_mensuel(
+            nom_entreprise=ent_rm.get("nom_entreprise") or "Votre entreprise",
+            secteur_smt=sec_rm,
+            module_stock_actif=ob_rm.get("module_stock_actif"),
+            stock_override_cabinet=bool(ob_rm.get("stock_override_cabinet")),
+            a_employes=bool(lp_rm.get("employes")),
+            solde_caisse_571=t_rm.get("caisse_571", 0),
+            si_stock=_lire_stock_actuel_pme(ent_rm.get("id") or "", clean_p),
+        )
+        await send_whatsapp_interactive_buttons(clean_p, rit["message"], rit["buttons"][:3])
+        return ""
+
+    mots_billetage = ["cloture_m_billetage", "billetage", "compter caisse", "comptage caisse", "pv caisse", "inventaire caisse", "ecart caisse", "écart caisse", "solde caisse reel", "solde caisse réel"]
     if user_txt_lower in mots_billetage:
         sp_bl = get_supabase()
         ent_bl = get_or_create_entreprise(sp_bl, clean_p) if sp_bl else {}
@@ -8759,7 +8779,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 return res_b["message"]
 
     # D.0) INVENTAIRE PHYSIQUE MENSUEL GUIDÉ (311 / 6031 — INVENTAIRE INTERMITTENT SYSCOHADA)
-    mots_lancer_inv = ["inventaire", "faire inventaire", "faire mon inventaire", "inventaire physique", "inventaire de fin de mois", "cloture stock", "clôture stock", "op_inventaire"]
+    mots_lancer_inv = ["cloture_m_stock", "inventaire", "faire inventaire", "faire mon inventaire", "inventaire physique", "inventaire de fin de mois", "cloture stock", "clôture stock", "op_inventaire"]
     if user_txt_lower in mots_lancer_inv:
         sp_iv = get_supabase()
         ent_iv = get_or_create_entreprise(sp_iv, clean_p) if sp_iv else {}
@@ -18043,6 +18063,8 @@ def _evaluer_relance_dette(item: dict, today_dt=None) -> Tuple[bool, str]:
                 return True, "⚠️ *ÉCHÉANCE AUJOURD'HUI*"
             if diff_ech == 1:
                 return True, "⏳ *ÉCHÉANCE DEMAIN*"
+            if diff_ech == 2:
+                return True, "⏳ *ÉCHÉANCE DANS 2 JOURS (J-2)*"
         except Exception:
             pass
 
@@ -18163,6 +18185,125 @@ async def weekly_closure_check():
         print(f"Info weekly_closure_check : {e}")
 
 
+def generer_bilan_flash_soir_20h(
+    nom_entreprise: str,
+    txs_du_jour: List[Dict[str, Any]],
+    treso_live: Dict[str, Any],
+    dashboard_url: str = "",
+) -> str:
+    """Message exact du Bilan Flash du soir (20h00 Dakar) envoyé par Growth."""
+    encaisse_jour = 0
+    depense_jour = 0
+    for tx in (txs_du_jour or []):
+        src_t = str(tx.get("source_paiement") or "").upper()
+        cpt_t = str(tx.get("compte_syscohada") or "").strip()
+        if src_t in ("CREDIT", "A_CREDIT", "CARNET", "PATRIMOINE", "INVENTAIRE", "APUREMENT_OD") or cpt_t.startswith("585"):
+            continue
+        mnt_t = max(0, int(round(float(tx.get("montant_fcfa") or 0))))
+        if str(tx.get("type_flux") or "").upper() == "ENTREE":
+            encaisse_jour += mnt_t
+        else:
+            depense_jour += mnt_t
+
+    caisse_571 = int(treso_live.get("caisse_571") or 0)
+    wave_5212 = int(treso_live.get("wave_5212") or 0)
+    om_5213 = int(treso_live.get("orange_5213") or 0)
+    bq_5211 = int(treso_live.get("banque_5211") or 0)
+    total_tr = int(treso_live.get("total_tresorerie") or (caisse_571 + wave_5212 + om_5213 + bq_5211))
+
+    bq_line = f"\n• Banque (5211) : *{_fmt_fcfa(bq_5211)} FCFA*" if bq_5211 != 0 else ""
+    lien_line = f"\n\n📊 Tableau de bord PME : {dashboard_url}" if dashboard_url else ""
+    return (
+        f"🌙 *Bilan Flash de 20h00 — {nom_entreprise}*\n\n"
+        "Voici votre point exact de clôture du jour :\n"
+        f"• Total encaissé aujourd'hui : *+{_fmt_fcfa(encaisse_jour)} FCFA*\n"
+        f"• Total dépensé aujourd'hui : *-{_fmt_fcfa(depense_jour)} FCFA*\n\n"
+        "💼 *Soldes exacts attendus en ce moment :*\n"
+        f"• Caisse Espèces physique (571) : *{_fmt_fcfa(caisse_571)} FCFA*\n"
+        f"• Wave Business (5212) : *{_fmt_fcfa(wave_5212)} FCFA*\n"
+        f"• Orange Money (5213) : *{_fmt_fcfa(om_5213)} FCFA*{bq_line}\n"
+        f"➡️ *Trésorerie Totale Disponible : {_fmt_fcfa(total_tr)} FCFA*\n\n"
+        "🔍 Vérifiez votre tiroir-caisse : s'il y a un écart, tapez *« Billetage »* pour ajuster avant de fermer."
+        f"{lien_line}"
+    )
+
+
+def generer_script_rituel_mensuel(
+    nom_entreprise: str,
+    secteur_smt: str = "COMMERCE",
+    module_stock_actif: Optional[bool] = None,
+    stock_override_cabinet: bool = False,
+    a_employes: bool = False,
+    solde_caisse_571: int = 0,
+    si_stock: int = 0,
+) -> Dict[str, Any]:
+    """Script guidé de clôture mensuelle (1x/mois) adapté au NINEA (saute le stock si Services)."""
+    reg_s = determiner_regime_stock_ninea(
+        secteur_smt=secteur_smt,
+        module_stock_actif=module_stock_actif,
+        stock_override_cabinet=stock_override_cabinet,
+    )
+    etapes_txt = [
+        f"1️⃣ *Comptage physique de la Caisse (571)* — Solde théorique : *{_fmt_fcfa(solde_caisse_571)} FCFA*"
+    ]
+    buttons = [{"id": "cloture_m_billetage", "title": "1. Compter Caisse"}]
+
+    num_next = 2
+    if reg_s.get("actif"):
+        etapes_txt.append(
+            f"{num_next}️⃣ *Estimation du Stock restant au prix d'achat ({reg_s['compte_stock']})* — Stock précédent : *{_fmt_fcfa(si_stock)} FCFA*"
+        )
+        buttons.append({"id": "cloture_m_stock", "title": "2. Estimer Stock"})
+        num_next += 1
+    if a_employes:
+        etapes_txt.append(f"{num_next}️⃣ *Validation des salaires du mois (661 / IPRES / CSS / VRS)*")
+        buttons.append({"id": "op_salaires", "title": "Valider Salaires"})
+        num_next += 1
+
+    etapes_txt.append(
+        f"{num_next}️⃣ *Génération du Bilan & Compte de Résultat provisoires* prêts pour votre cabinet comptable et les banques."
+    )
+    if len(buttons) < 3:
+        buttons.append({"id": "op_demander_bilan", "title": "Bilan & Résultat"})
+
+    msg = (
+        f"📅 *Rituel Guidé de Clôture Mensuelle (5 min) — {nom_entreprise}*\n\n"
+        "Bouclons proprement votre mois selon les normes SYSCOHADA SMT :\n\n"
+        + "\n".join(etapes_txt)
+        + "\n\n👇 *Appuyez sur une étape ci-dessous pour démarrer (ou tapez « Billetage », « Inventaire », « Salaires » ou « Bilan ») :*"
+    )
+    return {"message": msg, "buttons": buttons, "stock_requis": bool(reg_s.get("actif"))}
+
+
+async def daily_flash_20h_check():
+    """Envoie le Bilan Flash de clôture journalière à 20h00 heure de Dakar."""
+    sp = get_supabase()
+    if not sp:
+        return
+    now_dakar = get_now_dakar()
+    today_str = now_dakar.strftime("%Y-%m-%d")
+    base_url = get_public_base_url()
+    try:
+        res = sp.table("entreprises").select("*").execute()
+        for ent in res.data or []:
+            phone = ent.get("telephone_whatsapp")
+            ent_id = ent.get("id")
+            nom = ent.get("nom_entreprise", "Entreprise")
+            lang = ent.get("langue_preferee") or "fr"
+            if not phone or not ent_id:
+                continue
+            txs = sp.table("transactions").select("*").eq("entreprise_id", ent_id).execute().data or []
+            txs_du_jour = [t for t in txs if (t.get("date_operation") or t.get("created_at") or "").startswith(today_str)]
+            if not txs_du_jour:
+                continue
+            treso_live = calculer_soldes_canaux_smt(txs)
+            dash_url = f"{base_url}/dashboard?phone={phone}"
+            msg = generer_bilan_flash_soir_20h(nom, txs_du_jour, treso_live, dashboard_url=dash_url)
+            await send_whatsapp_text_and_audio(phone, msg, langue=lang)
+    except Exception as e_20h:
+        print(f"Info daily_flash_20h_check : {e_20h}")
+
+
 async def monthly_closure_check():
     """Inventaire physique guidé de fin de mois (311/6031) & point mensuel (Chaque 28 du mois à 09h00)."""
     sp = get_supabase()
@@ -18177,33 +18318,31 @@ async def monthly_closure_check():
             ent_id = ent.get("id")
 
             clean_p = re.sub(r"\D", "", str(phone or ""))
+            ob_mc = get_onboarding_state(clean_p) or {}
+            sec_mc = ob_mc.get("secteur_smt") or ((ob_mc.get("secteur_info") or {}).get("secteur_smt") if isinstance(ob_mc.get("secteur_info"), dict) else "COMMERCE")
             si_cur = _lire_stock_actuel_pme(ent_id or "", clean_p)
-            update_onboarding_state(clean_p, "pending_inventaire_mensuel", {
-                "si_fcfa": si_cur,
-                "photo_url": "",
-                "photo_hash": "",
-                "photo_type": "PHOTO_RECU",
-            })
-            lien_abo = f"{get_public_base_url()}/abonnement?phone={clean_p}"
-            msg = (
-                "📦 *Inventaire de fin de mois — 2 minutes top chrono !*\n\n"
-                f"Bonjour {nom}, pour que votre Bilan du mois soit juste auprès de votre comptable et des banques, "
-                "vérifions ce qu’il reste réellement en boutique aujourd’hui.\n\n"
-                "👉 *Comment compter sans vous tromper ?*\n"
-                "1️⃣ Regardez vos rayons / magasin (ou ouvrez votre cahier d’inventaire).\n"
-                "2️⃣ Comptez la valeur de ce qu’il reste *au prix où vous l’avez acheté chez le fournisseur* (pas au prix où vous le revendez !).\n\n"
-                "💬 *Répondez simplement de la façon la plus simple pour vous :*\n"
-                "• Tapez le montant estimé (ex : *« il me reste environ 350 000 F »*)\n"
-                "• 🎤 Ou envoyez une *note vocale* en donnant le total estimé\n"
-                "• 📸 Ou envoyez une *photo* de votre feuille/cahier d’inventaire\n\n"
-                f"_(Stock précédent noté : *{_fmt_fcfa(si_cur)} FCFA* — Si vous faites du service ou n’avez aucun stock, appuyez sur *Zéro / Service* ci-dessous 👇)_\n\n"
-                "📌 _Rappel clôture : vérifiez aussi que vos loyers (622), salaires (661), factures (Senelec/Eau/Internet) et avances/acomptes du mois sont bien enregistrés._\n\n"
-                f"💳 Renouvellement Growth : {lien_abo}"
+            t_mc = _calculer_treso_live_pme(sp, ent_id, clean_p)
+            from livre_paie import charger_livre_paie
+            lp_mc = charger_livre_paie(sp, clean_p)
+            rit_mc = generer_script_rituel_mensuel(
+                nom_entreprise=nom,
+                secteur_smt=sec_mc,
+                module_stock_actif=ob_mc.get("module_stock_actif"),
+                stock_override_cabinet=bool(ob_mc.get("stock_override_cabinet")),
+                a_employes=bool(lp_mc.get("employes")),
+                solde_caisse_571=t_mc.get("caisse_571", 0),
+                si_stock=si_cur,
             )
-            sent_btn = await send_whatsapp_interactive_buttons(clean_p, msg, [
-                {"id": "inv_fin_garder", "title": "Garder estimation"},
-                {"id": "inv_fin_zero", "title": "Zéro / Service"},
-            ])
+            if rit_mc["stock_requis"]:
+                update_onboarding_state(clean_p, "pending_inventaire_mensuel", {
+                    "si_fcfa": si_cur,
+                    "photo_url": "",
+                    "photo_hash": "",
+                    "photo_type": "PHOTO_RECU",
+                })
+            lien_abo = f"{get_public_base_url()}/abonnement?phone={clean_p}"
+            msg = f"{rit_mc['message']}\n\n💳 Renouvellement Growth : {lien_abo}"
+            sent_btn = await send_whatsapp_interactive_buttons(clean_p, msg, rit_mc["buttons"][:3])
             if not sent_btn:
                 await send_whatsapp_text_and_audio(phone, msg, langue=lang)
             print(f"Inventaire mensuel guidé envoyé à {nom} ({phone})")
@@ -18740,7 +18879,8 @@ async def start_scheduler():
     scheduler.add_job(morning_greeting_check, "cron", hour="06", minute="00", timezone=TZ_DAKAR)
 
     # 4. Relance automatique des dettes et créances tous les 3 jours (à 10h00 heure de Dakar)
-    scheduler.add_job(check_and_send_dettes_reminders, "cron", hour="10", minute="00", timezone=TZ_DAKAR)
+    scheduler.add_job(check_and_send_dettes_reminders, "cron", hour="08", minute="30", timezone=TZ_DAKAR)
+    scheduler.add_job(daily_flash_20h_check, "cron", hour="20", minute="00", timezone=TZ_DAKAR)
 
     # 4.bis Rappel hebdomadaire NINEA pour certifier le dossier bancaire des commerçants sans document (lundis 10h15 & quotidien 10h30)
     scheduler.add_job(check_and_send_ninea_weekly_reminders, "cron", day_of_week="mon", hour="10", minute="15", timezone=TZ_DAKAR)
@@ -18764,7 +18904,7 @@ async def start_scheduler():
 
     # 5. Point hebdomadaire et mensuel
     scheduler.add_job(weekly_closure_check, "cron", day_of_week="sun", hour="18", minute="00", timezone=TZ_DAKAR)
-    scheduler.add_job(monthly_closure_check, "cron", day="28", hour="09", minute="00", timezone=TZ_DAKAR)
+    scheduler.add_job(monthly_closure_check, "cron", day="last", hour="18", minute="30", timezone=TZ_DAKAR)
     scheduler.add_job(check_and_send_dgid_reminders, "cron", hour="09", minute="15", timezone=TZ_DAKAR)
 
     scheduler.start()
