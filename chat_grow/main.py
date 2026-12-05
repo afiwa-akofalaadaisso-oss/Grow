@@ -156,6 +156,7 @@ from treso_antifraude import (
     extraire_date_creation_rccm,
     calculer_etats_multi_exercices_ohada,
     controler_depart_releve_post_rccm,
+    executer_precloture_conservatoire_jprov,
 )
 from tiers_antifraude import (
     calculer_tva_tiers_selon_regime,
@@ -5406,6 +5407,12 @@ async def api_comptable_pmes(request: Request):
                 statut_juridique=statut_j_pme,
             ),
             "controle_depart_post_rccm": ob_m.get("controle_depart_post_rccm") or None,
+            "precloture_jprov": executer_precloture_conservatoire_jprov(
+                raw_txs,
+                exercices_certifies=list(ob_m.get("exercices_certifies_onecca") or []),
+                date_creation_rccm=(ent.get("date_creation_officielle") or ob_m.get("date_creation_officielle") or extraire_date_creation_rccm("", rccm_pme).get("date_iso")),
+                statut_juridique=statut_j_pme,
+            ),
             "audit_avance": auditer_anomalies_avancees_smt(raw_txs, capital_social_fcfa=capital_init),
             "nb_factures_sans_ninea_gt50k": sum(
                 1 for t in (raw_txs or [])
@@ -5702,6 +5709,36 @@ async def api_comptable_immo_arbitrage(payload: Dict[str, Any], request: Request
     if ent_id:
         invalidate_dashboard_cache(entreprise_id=ent_id)
     return {"status": "success", "statut_conformite": "VALIDE", "item": item, "message": f"Immobilisation validée ({item['compte']}, DGID {item['taux_pct']} %)."}
+
+
+@app.post("/api/comptable/certifier-exercices")
+async def api_comptable_certifier_exercices(payload: dict, request: Request):
+    """Validation groupée ONECCA (rattrapage 2 à 4 ans) : fait basculer les exercices J-PROV de PROVISOIRE_NON_CERTIFIE_ONECCA à CERTIFIE_ONECCA."""
+    phone_c = re.sub(r"[^\d]", "", str(payload.get("telephone") or ""))
+    annees_raw = payload.get("annees") or []
+    if not phone_c or not isinstance(annees_raw, list) or not annees_raw:
+        raise HTTPException(status_code=400, detail="Paramètres invalides : telephone et annees requis.")
+    annees_val = sorted({int(y) for y in annees_raw if str(y).isdigit() and 2000 <= int(y) <= 2100})
+    if not annees_val:
+        raise HTTPException(status_code=400, detail="Aucune année fiscale valide fournie.")
+    ob_c = get_onboarding_state(phone_c) or {}
+    deja = {int(y) for y in (ob_c.get("exercices_certifies_onecca") or []) if str(y).isdigit()}
+    nouveau_set = sorted(deja.union(annees_val))
+    update_onboarding_state(phone_c, "exercices_certifies_onecca", nouveau_set)
+    cab_nom_c = request.cookies.get("growth_cabinet_nom") or ob_c.get("cabinet_nom") or "Cabinet ONECCA"
+    update_onboarding_state(phone_c, "derniere_certification_onecca", {
+        "cabinet": cab_nom_c,
+        "annees": nouveau_set,
+        "date": datetime.now().isoformat(),
+    })
+    invalidate_dashboard_cache()
+    return {
+        "status": "success",
+        "telephone": phone_c,
+        "exercices_certifies_onecca": nouveau_set,
+        "statut_legal": "CERTIFIE_ONECCA",
+        "cabinet": cab_nom_c,
+    }
 
 
 @app.post("/api/comptable/arbitrer-identite")
@@ -8277,6 +8314,8 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         "PHASE_2_CAPTURE_CA_WAVE_BUSINESS",
         "PHASE_2_KYC_CNI_GERANT",
         "PHASE_2_KYC_SELFIE_GERANT",
+        "PHASE_4_ANCIENS_RELEVES",
+        "PHASE_4_SOLDE_CAISSE_571",
         "PHASE_5_MACRODROID",
         "PHASE_3_MACRODROID",
         "ATTENTE_CAPTURE_MACRODROID",
@@ -13032,9 +13071,12 @@ def _ouvrir_etape_solde_caisse_571(sender_phone: str, clean_phone: str, prefix_m
     ))
 
 
-async def _finaliser_kyc_et_passer_cabinet(sender_phone: str, clean_phone: str, message_intro: str):
-    """Clôture l'étape 1 KYC Selfie et ouvre directement l'étape 2 : Rattrapage Historique Multi-Exercices selon date RCCM."""
-    ob_cur = get_onboarding_state(sender_phone) or {}
+def _lancer_pack_bienvenue_releves_menu(sender_phone: str, clean_phone: str, onboarding: Optional[dict] = None):
+    """
+    Après Selfie + Question Cabinet : envoie Vidéo tutoriel + Note Vocale + Menu 7 Boutons (« Cliquez-Rek »)
+    et ouvre la phase de reconstitution des relevés depuis la création de l'entreprise jusqu'à maintenant.
+    """
+    ob_cur = dict(onboarding or get_onboarding_state(sender_phone) or {})
     rccm_val = ob_cur.get("registre_commerce") or (ob_cur.get("docs_etat_recus") or {}).get("rccm") or ""
     date_creat = ob_cur.get("date_creation_officielle") or (ob_cur.get("docs_etat_recus") or {}).get("date_creation_officielle")
     if not date_creat and rccm_val:
@@ -13044,6 +13086,8 @@ async def _finaliser_kyc_et_passer_cabinet(sender_phone: str, clean_phone: str, 
 
     annee_courante = datetime.now().year
     annee_creat = int(str(date_creat)[:4]) if (date_creat and len(str(date_creat)) >= 4 and str(date_creat)[:4].isdigit()) else annee_courante
+    label_date_creat = str(date_creat or annee_creat)
+
     update_onboarding_state(sender_phone, "parcours_post_selfie_5_etapes", True)
     update_onboarding_state(sender_phone, "etape", "PHASE_4_ANCIENS_RELEVES")
 
@@ -13054,27 +13098,66 @@ async def _finaliser_kyc_et_passer_cabinet(sender_phone: str, clean_phone: str, 
             {"id": "btn_demarre_aujourd_hui", "title": "Je démarre à zéro"},
         ]
         msg_hist = (
-            f"{message_intro}\n\n"
-            f"📊 *Rattrapage Historique Multi-Exercices (RCCM : {annee_creat}) :*\n"
-            f"Votre entreprise a été créée en *{annee_creat}*. En droit comptable SYSCOHADA, chaque exercice va du 1er janvier au 31 décembre "
-            "et le résultat passé bascule en Report à nouveau (compte 12).\n\n"
-            "• *Depuis création* : envoyez vos relevés PDF Wave Business / OM depuis votre création pour générer un bilan par année (idéal dossier bancaire).\n"
-            f"• *Dès 01/01/{annee_courante}* : reconstitue uniquement l'exercice en cours.\n\n"
-            "Vous pouvez aussi m'envoyer directement vos relevés PDF ici !"
+            f"🎥 *Voici votre Vidéo Guide + le Vocal + le Menu 7 Boutons (« Cliquez-Rek ») !*\n\n"
+            f"📊 *Étape suivante : Reconstituer vos relevés depuis la création ({label_date_creat}) jusqu'à maintenant*\n"
+            "Ouvrez le menu ci-dessous (Bouton 6 : *Relevé Wave/OM Dim.*) ou envoyez directement vos relevés PDF ici.\n"
+            "• *Depuis création* : génère un bilan par exercice civil OHADA (idéal dossier bancaire).\n"
+            f"• *Dès 01/01/{annee_courante}* : exercice en cours uniquement.\n\n"
+            "✅ *Après ça, vous serez libre d'intégrer toutes vos opérations avec le menu comme vous voulez, en suivant les règles mentionnées dans la vidéo !*"
         )
     else:
         buttons_hist = [
             {"id": "btn_demarre_aujourd_hui", "title": "Je démarre à zéro"},
         ]
         msg_hist = (
-            f"{message_intro}\n\n"
-            f"📊 *Rattrapage Historique ({annee_courante}) :*\n"
-            f"Pour consolider votre bilan complet depuis le 1er janvier {annee_courante} (ou la création de votre activité), "
-            "téléchargez et envoyez vos relevés PDF *Wave Business / Orange Money* ici.\n\n"
-            "*(Si vous démarrez tout juste votre activité aujourd'hui, cliquez ci-dessous)*."
+            f"🎥 *Voici votre Vidéo Guide + le Vocal + le Menu 7 Boutons (« Cliquez-Rek ») !*\n\n"
+            f"📊 *Étape suivante : Reconstituer vos relevés ({label_date_creat} → aujourd'hui)*\n"
+            "Commencez d'abord par reconstituer vos relevés *Wave Business / Orange Money* depuis la création de votre entreprise jusqu'à maintenant : "
+            "ouvrez le menu ci-dessous (Bouton 6) ou envoyez directement vos relevés PDF ici.\n\n"
+            "✅ *Après ça, vous serez libre d'intégrer toutes vos opérations avec le menu comme vous voulez, en suivant les règles mentionnées dans la vidéo !*"
         )
 
-    asyncio.create_task(send_whatsapp_interactive_buttons(clean_phone, msg_hist, buttons_hist))
+    texte_vocal_pack = (
+        f"Félicitations ! Votre identité et votre supervision comptable sont configurées. "
+        f"Commencez d'abord à reconstituer vos relevés Wave Business et Orange Money depuis la création de votre entreprise jusqu'à maintenant : "
+        f"ouvrez le menu et choisissez Relevé Wave OM, ou envoyez directement vos relevés PDF ici, ou cliquez sur Je démarre à zéro si vous débutez aujourd'hui. "
+        f"Après cela, vous serez totalement libre d'intégrer toutes vos opérations avec le menu comme vous voulez, "
+        f"à condition de bien suivre les règles mentionnées dans la vidéo !"
+    )
+
+    async def _dispatch_pack_complet():
+        try:
+            from chat_grow.whatsapp_features import get_media_base_url
+            video_url = f"{get_media_base_url().rstrip('/')}/static/videos/growth_demo_officielle.mp4"
+            await send_whatsapp_video(
+                clean_phone,
+                video_url,
+                caption="🎥 Vidéo Guide Growth (« Cliquez-Rek ») : les règles à respecter pour utiliser librement les 7 boutons.",
+            )
+        except Exception as _ev:
+            print(f"Info envoi video bienvenue : {_ev}")
+        try:
+            audio_fn = await generer_note_vocale_audio(texte_vocal_pack, langue="fr")
+            if audio_fn:
+                await send_whatsapp_audio(clean_phone, audio_fn)
+        except Exception as _ea:
+            print(f"Info envoi vocal bienvenue : {_ea}")
+        try:
+            from chat_grow.whatsapp_features import send_whatsapp_interactive_list, build_main_operations_list
+            h, b, lbl, secs, ftr = build_main_operations_list(
+                "Voici votre Menu 7 Boutons « Cliquez-Rek » ! Commencez par vos relevés (Bouton 6) puis utilisez tout le menu librement selon les règles de la vidéo :"
+            )
+            await send_whatsapp_interactive_list(clean_phone, h, b, lbl, secs, ftr)
+        except Exception as _em:
+            print(f"Info envoi menu bienvenue : {_em}")
+        await send_whatsapp_interactive_buttons(clean_phone, msg_hist, buttons_hist)
+
+    asyncio.create_task(_dispatch_pack_complet())
+
+
+async def _finaliser_kyc_et_passer_cabinet(sender_phone: str, clean_phone: str, message_intro: str):
+    """Clôture l'étape KYC Selfie et passe normalement à la question Cabinet Comptable (puis Vidéo + Vocal + Menu + Relevés)."""
+    _envoyer_question_cabinet_post_caisse(sender_phone, clean_phone, message_intro)
 
 
 async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple, onboarding: dict = None, contact_name: str = None) -> str:
@@ -13117,7 +13200,11 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
         "docs_pas_encore", "docs_sans_attestation", "ei_docs_ok",
         "att_cap_envoyer", "att_cap_7j",
         "ninea_oui", "ninea_non", "pret_commencer", "mode_vocal", "mode_ecrit",
-        "cab_oui", "cab_non", "btn_etape_4", "clarif_releve_pret", "clarif_releve_skip",
+        "cab_oui", "cab_non", "prop_cab_liste", "btn_etape_4", "clarif_releve_pret", "clarif_releve_skip",
+        "hist_depuis_creation", "hist_annee_courante", "btn_demarre_aujourd_hui", "btn_releve_autre", "btn_releve_fini",
+        "caisse_571_zero", "stock_aucun",
+        "menu", "op_releve_dimanche", "relevé wave/om dim.", "releve wave/om dim.",
+        "op_vente", "op_depense", "op_depot_virement", "op_carnet", "op_perso_salaires", "op_cloture_soir",
         "phone_android", "phone_iphone", "pas encore", "j'ai un ninea",
         "passer à l'étape 4", "passer a l'etape 4", "etape 4", "étape 4", "non"
     ]
@@ -14805,28 +14892,9 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                     f"Configuration trésorerie et cabinet validée (Solde initial : *{_fmt_fcfa(solde_final_ob)} FCFA*)."
                 )
                 return ""
-            update_onboarding_state(sender_phone, "etape", "PHASE_4_ANCIENS_RELEVES")
+            _lancer_pack_bienvenue_releves_menu(sender_phone, clean_phone, onboarding)
+            return ""
 
-            # Envoi vidéo désactivé
-
-            msg_etape_4 = (
-                "📊 **Étape 4 : Reconstitution de votre trésorerie et de votre passé financier**\n\n"
-                "❓ *Pourquoi cette action est-elle indispensable ?*\n"
-                "Votre comptabilité ne peut pas démarrer d'une page blanche comme si votre activité venait de naître ce matin ! "
-                "Pour que votre solde réel de trésorerie, votre historique et vos premiers bilans soient exacts et incontestables auprès des banques et du fisc, Growth doit caler avec précision votre point de départ financier.\n\n"
-                "📄 **Les documents à fournir selon votre mode de fonctionnement :**\n\n"
-                "1️⃣ **Si vous utilisez Wave Business ou Orange Business (comptes pros) :**\n"
-                "• Envoyez votre **relevé de compte officiel (PDF ou export)**.\n"
-                "• Growth en extrait votre **trésorerie actuelle** (le solde disponible en temps réel) ET **les écritures du journal** pour reconstituer votre historique.\n\n"
-                "2️⃣ **Si vous utilisez vos comptes personnels (Wave / OM personnel) :**\n"
-                "• Envoyez une **capture d'écran récente affichant votre solde**.\n"
-                "• Growth en tire votre **trésorerie de départ** (solde initial) à l'instant précis du démarrage.\n\n"
-                "3️⃣ **Si vous combinez les deux (compte pro + compte perso, ou Wave + Orange Money) :**\n"
-                "• **Envoyez les 2 à la fois (ou l'un après l'autre) !** Growth additionne automatiquement vos soldes réels pour caler votre trésorerie globale consolidée et intègre toutes vos écritures.\n\n"
-                "*(Si vous démarrez à zéro ou sans historique, répondez simplement « Zéro »)*."
-            )
-            pass
-            return msg_etape_4
 
         return "Cliquez sur le bouton ci-dessous pour passer à l'Étape 4 :"
 
@@ -15240,6 +15308,30 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
         # 2. ACTIONS TEXTE / BOUTONS INTERACTIFS (SANS MÉDIA)
         # ---------------------------------------------------------------------
 
+        # 0.bis Menu 7 Boutons ouvert pendant la reconstitution : autoriser Bouton 6 (Relevés) & guider comme ChatGPT pour le reste
+        if u_clean in ("op_releve_dimanche", "relevé wave/om dim.", "releve wave/om dim."):
+            dc_rel = onboarding.get("date_creation_officielle") or "la création de votre entreprise"
+            return (
+                f"📄 *Parfait ! Envoyez ici vos relevés PDF Wave Business / Orange Money* depuis *{dc_rel}* jusqu'à aujourd'hui.\n\n"
+                "Une fois tous vos relevés envoyés et validés, tout le Menu 7 Boutons sera librement utilisable selon les règles de la vidéo !"
+            )
+        if u_clean == "menu":
+            from chat_grow.whatsapp_features import send_whatsapp_interactive_list, build_main_operations_list
+            h, b, lbl, secs, ftr = build_main_operations_list(
+                "Commencez d'abord par reconstituer vos relevés (Bouton 6 : Relevé Wave/OM Dim.) depuis la création jusqu'à maintenant :"
+            )
+            asyncio.create_task(send_whatsapp_interactive_list(clean_phone, h, b, lbl, secs, ftr))
+            return ""
+        if u_clean in ("op_vente", "op_depense", "op_depot_virement", "op_carnet", "op_perso_salaires", "op_cloture_soir"):
+            asyncio.create_task(send_whatsapp_interactive_buttons(
+                clean_phone,
+                "On y est presque ! 😊\n\n"
+                "Commencez d'abord par reconstituer vos relevés Wave Business / Orange Money depuis la création de votre entreprise jusqu'à maintenant (envoyez le PDF ici ou cliquez sur *Je démarre à zéro* ci-dessous).\n\n"
+                "Juste après, vous serez *100 % libre d'utiliser ce bouton et tout le menu* comme vous voulez, en suivant les règles de la vidéo !",
+                [{"id": "btn_demarre_aujourd_hui", "title": "Je démarre à zéro"}],
+            ))
+            return ""
+
         # 0. Boutons Multi-Exercices RCCM (Depuis création / 01/01 année courante / Je démarre aujourd'hui)
         if "hist_depuis_creation" in u_clean:
             update_onboarding_state(sender_phone, "mode_rattrapage_historique", "CREATION")
@@ -15281,7 +15373,7 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
         ]
         a_valide_fin = any(k in u_clean for k in mots_fin_valide)
         cabinet_deja_traite = (onboarding.get("rattache_cabinet") is not None) or (onboarding.get("gestion_autonome") is not None)
-        doit_demander_caisse_571 = bool(onboarding.get("parcours_post_selfie_5_etapes")) and not cabinet_deja_traite
+        doit_demander_caisse_571 = bool(onboarding.get("parcours_post_selfie_5_etapes")) and not bool(onboarding.get("caisse_571_validee"))
         if a_valide_fin:
             questions_en_attente = onboarding.get("questions_releve") or []
             if questions_en_attente:
@@ -15425,6 +15517,7 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
         statut_j_ouv = str(onboarding.get("statut_juridique") or "EI").upper()
         cp_ouv = "11 / 471" if statut_j_ouv == "SOCIETE" else "104"
 
+        update_onboarding_state(sender_phone, "caisse_571_validee", True)
         update_onboarding_state(sender_phone, "caisse_initiale_571_fcfa", mnt_caisse)
         update_onboarding_state(sender_phone, "tresorerie_initiale", solde_global_ouv)
         update_onboarding_state(sender_phone, "contrepartie_tresorerie_ouverture", cp_ouv)
@@ -15477,8 +15570,7 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
         solde = onboarding.get("tresorerie_initiale", 0)
         attente_autre = bool(onboarding.get("attente_autre_clarif", False))
 
-        cabinet_deja_traite_c = (onboarding.get("rattache_cabinet") is not None) or (onboarding.get("gestion_autonome") is not None)
-        doit_demander_caisse_c = bool(onboarding.get("parcours_post_selfie_5_etapes")) and not cabinet_deja_traite_c
+        doit_demander_caisse_c = bool(onboarding.get("parcours_post_selfie_5_etapes")) and not bool(onboarding.get("caisse_571_validee"))
         # Si plus aucune question en attente -> Caisse 571 (si nouveau parcours) ou Inventaire Stock/Smartphone
         if not questions or idx_actuel >= len(questions):
             update_onboarding_state(sender_phone, "attente_autre_clarif", False)
@@ -18520,8 +18612,7 @@ async def send_whatsapp_template_otp(to_phone: str, otp_code: str, nom_entrepris
 
 
 async def send_whatsapp_video(to_phone: str, video_url: str, caption: str = ""):
-    """Envoi de vidéos WhatsApp désactivé."""
-    return False
+    """Envoie une vidéo officielle (tutoriel Growth) via l'API WhatsApp Cloud Meta."""
     token = os.getenv("WHATSAPP_TOKEN")
     phone_id = os.getenv("PHONE_NUMBER_ID", DEFAULT_PHONE_NUMBER_ID) or DEFAULT_PHONE_NUMBER_ID
 

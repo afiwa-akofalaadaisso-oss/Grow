@@ -1051,3 +1051,160 @@ def calculer_etats_multi_exercices_ohada(
             "annexe_bancaire_conservee": len(pre_rccm_txs) > 0,
         },
     }
+
+
+FILIGRANE_PROVISOIRE_ONECCA = "ÉTAT DE GESTION PROVISOIRE — NON CERTIFIÉ PAR UN EXPERT-COMPTABLE"
+FILIGRANE_CERTIFIE_ONECCA = "ÉTATS FINANCIERS CERTIFIÉS ONECCA"
+
+
+def executer_precloture_conservatoire_jprov(
+    transactions: List[Dict[str, Any]],
+    annee_courante: Optional[int] = None,
+    exercices_certifies: Optional[List[int]] = None,
+    date_creation_rccm: Optional[str] = None,
+    statut_juridique: str = "EI",
+    dotations_681_par_annee: Optional[Dict[int, int]] = None,
+    stock_inventorie_par_annee: Optional[Dict[int, int]] = None,
+) -> Dict[str, Any]:
+    """
+    Décision #11 — Pré-clôture conservatoire en arrière-plan (J-PROV) & Rattrapage Multi-Années Cabinet (2 à 4 ans).
+    Applique strictement les 4 verrous ONECCA / OHADA :
+      1. Statut légal strict : PROVISOIRE_NON_CERTIFIE_ONECCA (filigrane obligatoire) tant que le cabinet n'a pas visé.
+      2. Journal d'inventaire séparé J-PROV : isole simulations 681, stock 6031/311 (ou STOCK_NON_INVENTORIE) et report 12.
+      3. Réserve de compétence ONECCA : 0 provision 491 et 0 impôt 89 générés automatiquement ; alertes classées sur 4 ans DGID.
+      4. Coupure chronologique automatique au 01/01 (00h01) : année écoulée figée en lecture seule, nouvelle année à 0 F de CA/charges.
+    """
+    yr_cur = int(annee_courante or datetime.now().year)
+    cert_set = {int(y) for y in (exercices_certifies or []) if str(y).isdigit()}
+    dot_map = {int(k): int(v or 0) for k, v in (dotations_681_par_annee or {}).items()}
+    stk_map = {int(k): int(v) for k, v in (stock_inventorie_par_annee or {}).items() if v is not None}
+
+    me = calculer_etats_multi_exercices_ohada(
+        transactions,
+        annee_courante=yr_cur,
+        date_creation_rccm=date_creation_rccm,
+        statut_juridique=statut_juridique,
+    )
+
+    # Alertes fiscales classées par année civile (droit de reprise DGID 4 ans)
+    alertes_fiscales_par_annee: Dict[int, List[str]] = {}
+    for tx in (transactions or []):
+        if not isinstance(tx, dict):
+            continue
+        dt_n = _normaliser_date_iso_court(tx.get("date_operation") or tx.get("created_at"))
+        yr_t = int(dt_n[:4]) if dt_n else yr_cur
+        if yr_t < yr_cur - 4:
+            continue
+        lib_u = str(tx.get("libelle") or "").upper()
+        cpt_t = str(tx.get("compte_syscohada") or "").strip()
+        st_v = str(tx.get("statut_validation") or "").upper()
+        if "SANS NINEA" in lib_u or "FACTURE_SANS_NINEA_FOURNISSEUR" in st_v:
+            alertes_fiscales_par_annee.setdefault(yr_t, []).append("Facture > 50k sans NINEA fournisseur")
+        if cpt_t.startswith("647"):
+            alertes_fiscales_par_annee.setdefault(yr_t, []).append("Amende / Pénalité 647 non déductible")
+
+    exercices_jprov: List[Dict[str, Any]] = []
+    ecritures_jprov: List[Dict[str, Any]] = []
+    nb_provisoires = 0
+    nb_certifies = 0
+
+    for ex in me.get("exercices_clos") or []:
+        yr = int(ex["annee"])
+        est_certifie = yr in cert_set
+        if est_certifie:
+            nb_certifies += 1
+        else:
+            nb_provisoires += 1
+        statut_legal = "CERTIFIE_ONECCA" if est_certifie else "PROVISOIRE_NON_CERTIFIE_ONECCA"
+        filigrane = FILIGRANE_CERTIFIE_ONECCA if est_certifie else FILIGRANE_PROVISOIRE_ONECCA
+
+        dot_681 = max(0, dot_map.get(yr, 0))
+        stock_decl = stk_map.get(yr)
+        stock_statut = "INVENTORIE" if stock_decl is not None else "STOCK_NON_INVENTORIE"
+
+        res_net_brut = int(ex.get("resultat_net") or 0)
+        res_apres_simu = res_net_brut - dot_681
+        cpt_12 = "121" if res_apres_simu >= 0 else "129"
+
+        # Écritures isolées dans le journal J-PROV (jamais dans J-WAVE / J-CAISSE / J-OM)
+        ecritures_jprov.append({
+            "journal": "J-PROV",
+            "date": f"{yr}-12-31",
+            "annee": yr,
+            "compte": cpt_12,
+            "libelle": f"Report à nouveau provisoire exercice {yr} ({'créditeur' if cpt_12 == '121' else 'débiteur'})",
+            "montant_fcfa": abs(res_apres_simu),
+            "statut_legal": statut_legal,
+        })
+        if dot_681 > 0:
+            ecritures_jprov.append({
+                "journal": "J-PROV",
+                "date": f"{yr}-12-31",
+                "annee": yr,
+                "compte": "6813",
+                "contrepartie": "284",
+                "libelle": f"Simulation dotation amortissement DGID {yr} (modifiable cabinet)",
+                "montant_fcfa": dot_681,
+                "statut_legal": statut_legal,
+            })
+        if stock_decl is not None:
+            ecritures_jprov.append({
+                "journal": "J-PROV",
+                "date": f"{yr}-12-31",
+                "annee": yr,
+                "compte": "311",
+                "contrepartie": "6031",
+                "libelle": f"Constatation Stock Final provisoire {yr}",
+                "montant_fcfa": max(0, int(stock_decl)),
+                "statut_legal": statut_legal,
+            })
+
+        exercices_jprov.append({
+            "annee": yr,
+            "periode": f"01/01/{yr} - 31/12/{yr}",
+            "date_coupure_auto": f"{yr + 1}-01-01T00:01:00",
+            "lecture_seule": True,
+            "cloture_provisoire_pme": not est_certifie,
+            "statut_legal": statut_legal,
+            "filigrane": filigrane,
+            "chiffre_affaires": int(ex.get("chiffre_affaires") or 0),
+            "charges_exploitation": int(ex.get("charges_exploitation") or 0),
+            "dotation_681_simulee": dot_681,
+            "resultat_provisoire": res_apres_simu,
+            "compte_report_12": cpt_12,
+            "statut_stock": stock_statut,
+            "provisions_491_auto": 0,
+            "impot_societes_89_auto": 0,
+            "alertes_fiscales_dgid": list(dict.fromkeys(alertes_fiscales_par_annee.get(yr) or [])),
+        })
+
+    ex_cur = me.get("exercice_en_cours") or {}
+    return {
+        "annee_courante": yr_cur,
+        "journal_inventaire": "J-PROV",
+        "droit_reprise_dgid_ans": 4,
+        "provisions_491_auto": 0,
+        "impot_societes_89_auto": 0,
+        "statut_global": (
+            "CERTIFIE_ONECCA"
+            if (exercices_jprov and nb_provisoires == 0)
+            else "PROVISOIRE_NON_CERTIFIE_ONECCA"
+        ),
+        "filigrane_global": (
+            FILIGRANE_CERTIFIE_ONECCA
+            if (exercices_jprov and nb_provisoires == 0)
+            else FILIGRANE_PROVISOIRE_ONECCA
+        ),
+        "nb_exercices_provisoires": nb_provisoires,
+        "nb_exercices_certifies": nb_certifies,
+        "exercices_clos_jprov": exercices_jprov,
+        "ecritures_j_prov": ecritures_jprov,
+        "exercice_en_cours": {
+            "annee": yr_cur,
+            "coupure_01_01_appliquee": True,
+            "chiffre_affaires": int(ex_cur.get("chiffre_affaires") or 0),
+            "charges_exploitation": int(ex_cur.get("charges_exploitation") or 0),
+            "filigrane": FILIGRANE_PROVISOIRE_ONECCA,
+        },
+        "report_a_nouveau_12_cumule": int(me.get("report_a_nouveau_12_cumule") or 0),
+    }

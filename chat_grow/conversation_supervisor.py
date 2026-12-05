@@ -106,8 +106,16 @@ def get_description_etape(etape: str, onboarding: dict) -> str:
         )
     if etape in ["PHASE_4_ANCIENS_RELEVES", "PHASE_3_RELEVE", "PHASE_3_BILAN_DEPART"]:
         return (
-            f"ÉTAPE : RECONSTITUTION DU PASSÉ & RELEVÉS DE COMPTE (Entreprise: {nom_ent}).\n"
-            "Action attendue : Envoyer un relevé de compte (PDF ou export) Wave/OM Business, ou une capture d'écran du solde personnel, ou écrire le solde disponible (ou 'Zéro')."
+            f"ÉTAPE : RECONSTITUTION DES RELEVÉS DEPUIS LA CRÉATION + VIDÉO & MENU ENVOYÉS (Entreprise: {nom_ent}).\n"
+            "Action attendue : Le client a déjà reçu la vidéo explicative, la note vocale et le Menu 7 Boutons (« Cliquez-Rek »). "
+            "Réponds toujours avec la souplesse et la clarté de ChatGPT à toute question posée (règles de la vidéo, dates RCCM, Wave/OM), "
+            "puis invite-le à commencer d'abord par reconstituer ses relevés depuis la création jusqu'à maintenant (via le menu Bouton 6 ou directement ici, ou en cliquant « Je démarre à zéro »), "
+            "en lui rappelant qu'il sera ensuite totalement libre d'utiliser le menu comme il veut selon les règles de la vidéo."
+        )
+    if etape == "PHASE_4_SOLDE_CAISSE_571":
+        return (
+            f"ÉTAPE : SOLDE ACTUEL DU TIROIR-CAISSE ESPÈCES 571 (Entreprise: {nom_ent}).\n"
+            "Action attendue : Indiquer le montant exact d'espèces actuellement dans sa caisse physique (ou dire '0')."
         )
     if etape == "PHASE_4_CLARIFICATION_TRANSACTIONS":
         return (
