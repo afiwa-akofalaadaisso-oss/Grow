@@ -117,6 +117,8 @@ from kyc_antifraude import (
     evaluer_verrou_capital_societe,
     auditer_regularite_dossier_avec_kyc,
     decouper_et_classer_pdf_etat,
+    evaluer_eligibilite_canaux_score,
+    check_smt_threshold,
 )
 from immo_antifraude import (
     determiner_fiche_compte_immo,
@@ -157,6 +159,8 @@ from treso_antifraude import (
     calculer_etats_multi_exercices_ohada,
     controler_depart_releve_post_rccm,
     executer_precloture_conservatoire_jprov,
+    parse_om_releve_pdf,
+    appliquer_filtrage_contacts_om,
 )
 from tiers_antifraude import (
     calculer_tva_tiers_selon_regime,
@@ -5406,6 +5410,8 @@ async def api_comptable_pmes(request: Request):
                 date_creation_rccm=(ent.get("date_creation_officielle") or ob_m.get("date_creation_officielle") or extraire_date_creation_rccm("", rccm_pme).get("date_iso")),
                 statut_juridique=statut_j_pme,
             ),
+            "canaux_encaissement": list(ob_m.get("canaux_encaissement") or []),
+            "controle_plafond_smt": ob_m.get("controle_plafond_smt") or None,
             "controle_depart_post_rccm": ob_m.get("controle_depart_post_rccm") or None,
             "precloture_jprov": executer_precloture_conservatoire_jprov(
                 raw_txs,
@@ -8309,6 +8315,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         "PHASE_2_CAPTURE_CA_WAVE_BUSINESS",
         "PHASE_2_KYC_CNI_GERANT",
         "PHASE_2_KYC_SELFIE_GERANT",
+        "PHASE_2_CHOIX_CANAUX_ELIGIBILITE",
         "PHASE_4_ANCIENS_RELEVES",
         "PHASE_4_SOLDE_CAISSE_571",
         "PHASE_5_MACRODROID",
@@ -8317,6 +8324,66 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         "PHASE_5_APP_ANDROID",
     ] and st_flow.get("statut") != "COMPLET" and user_txt_lower not in ["recommencer", "reset", "redemarrer", "redémarrer", "nouveau"]:
         return await process_onboarding_step(sender_phone, user_text, media_tuple, st_flow, contact_name)
+
+    # 0.02z RÉPONSE DU COMMERÇANT SUR LE FILTRAGE CONTACTS NOMMÉS ORANGE MONEY (Max it — Règle B)
+    pend_om = st_flow.get("pending_om_contacts_filtrage")
+    if isinstance(pend_om, dict) and pend_om.get("contacts") and user_text and not media_tuple:
+        if user_txt_lower not in ["menu", "annuler", "stop", "recommencer", "reset"]:
+            res_filt = appliquer_filtrage_contacts_om(pend_om.get("contacts") or [], user_text)
+            update_onboarding_state(clean_p, "pending_om_contacts_filtrage", None)
+            sp_om = get_supabase()
+            ent_om = get_or_create_entreprise(sp_om, clean_p) if sp_om else {}
+            ent_id_om = (ent_om or {}).get("id") or pend_om.get("entreprise_id")
+            for v_om in res_filt["ventes_validees"]:
+                if ent_id_om:
+                    save_transaction_resilient({
+                        "entreprise_id": ent_id_om,
+                        "date_operation": v_om.get("date") or datetime.now().strftime("%Y-%m-%d"),
+                        "libelle": v_om.get("libelle") or f"Transfert reçu Orange Money ({v_om.get('expediteur')})",
+                        "compte_syscohada": v_om.get("compte_syscohada") or "701",
+                        "type_flux": "ENTREE",
+                        "montant_fcfa": float(v_om.get("montant_brut_fcfa") or 0),
+                        "source_paiement": "ORANGE_BUSINESS",
+                        "statut_validation": "VALIDE_PME",
+                        "reference_externe": v_om.get("reference") or f"OM-FLT-{uuid.uuid4().hex[:6]}",
+                        "est_professionnel": True,
+                    })
+                    if int(v_om.get("frais_6318_fcfa") or 0) > 0:
+                        save_transaction_resilient({
+                            "entreprise_id": ent_id_om,
+                            "date_operation": v_om.get("date") or datetime.now().strftime("%Y-%m-%d"),
+                            "libelle": f"Frais Orange Money ({v_om.get('expediteur')})",
+                            "compte_syscohada": "6318",
+                            "type_flux": "SORTIE",
+                            "montant_fcfa": float(v_om["frais_6318_fcfa"]),
+                            "source_paiement": "ORANGE_BUSINESS",
+                            "statut_validation": "VALIDE_PME",
+                            "reference_externe": f"OM-FRAIS-{uuid.uuid4().hex[:6]}",
+                            "est_professionnel": True,
+                        })
+            if ent_id_om:
+                invalidate_dashboard_cache(entreprise_id=ent_id_om)
+            nb_val = len(res_filt["ventes_validees"])
+            nb_exc = len(res_filt["exclus_familiaux"])
+            ca_om_total_m = int(pend_om.get("total_ventes_auto_fcfa") or 0) + int(res_filt["total_ventes_validees_fcfa"] or 0)
+            update_onboarding_state(clean_p, "ca_mois_dernier_om_fcfa", ca_om_total_m)
+            chk_smt_om = check_smt_threshold(
+                ca_wave_mois_fcfa=int(st_flow.get("ca_mois_dernier_wave_fcfa") or 0),
+                ca_om_valide_mois_fcfa=ca_om_total_m,
+                ca_especes_mois_fcfa=int(st_flow.get("ca_mois_dernier_especes_fcfa") or 0),
+                secteur_info=st_flow.get("secteur_info") if isinstance(st_flow.get("secteur_info"), dict) else None,
+                nom_entreprise=st_flow.get("nom_entreprise"),
+            )
+            update_onboarding_state(clean_p, "controle_plafond_smt", chk_smt_om)
+            if chk_smt_om.get("depasse_plafond"):
+                update_onboarding_state(clean_p, "eligibilite_statut", "SORTIE_REGIME_REEL_NORMAL")
+                return chk_smt_om["message"]
+            return (
+                f"✅ *Filtrage Orange Money appliqué !*\n\n"
+                f"• Ventes clients validées (5213 / J-OM) : *{nb_val}* opération(s) ({_fmt_fcfa(res_filt['total_ventes_validees_fcfa'])} FCFA)\n"
+                f"• Envois personnels/familiaux totalement exclus : *{nb_exc}* opération(s) (0 FCFA de CA, 0 FCFA en 104/455)."
+                + (f"\n\n{chk_smt_om['message']}" if chk_smt_om.get("alerte_85_pct") else "")
+            )
 
     # 0.03a RÉPONSE DU COMMERÇANT SUR DOUBLON POTENTIEL ("C'est la même" vs "C'est une autre")
     pending_dup = st_flow.get("pending_doublon_op")
@@ -12828,13 +12895,16 @@ def _finaliser_docs_etat_et_passer_wave_business(
                     statut_verification=f_doc.get("statut_verification") or ("A_VERIFIER_CABINET" if est_suspect else "VALIDE"),
                     metadata_ocr={"ninea": ninea_f, "rccm": rccm_f, "alertes": alertes_ex},
                 )
-        update_onboarding_state(sender_phone, "etape", "PHASE_2_CAPTURE_CA_WAVE_BUSINESS")
+        update_onboarding_state(sender_phone, "etape", "PHASE_2_KYC_CNI_GERANT")
         bascule_note = "🔄 *Statut ajusté en Société* d'après votre RCCM/acte officiel.\n\n" if docs_acc.get("societe_deguisee") else ""
-        return (
+        intro_kyc_s = (
             f"✅ Pièces officielles validées pour *{nom_off}* "
-            f"(Secteur détecté : **{secteur_info.get('activite_detectee')}** — {secteur_info.get('nature_label') or secteur_info.get('secteur_label')}).\n\n"
-            f"{bascule_note}{generer_guide_capture_wave_business()}"
-        )
+            f"(Secteur détecté : **{secteur_info.get('activite_detectee')}** — {secteur_info.get('nature_label') or secteur_info.get('secteur_label')}).\n"
+            f"*(Attestation de dépôt différable : capital maintenu à 0 FCFA en attente, -10 % sur le score).*\n\n"
+            f"{bascule_note}"
+        ).strip()
+        _demander_kyc_cni_whatsapp(clean_phone, intro_kyc_s)
+        return ""
 
     cap_valide = cap_det if (docs_acc.get("has_attestation") or (statut_j == "EI" and cap_det > 0)) else 0
     cap_stat_ok = "A_VERIFIER_CABINET" if est_suspect else ("JUSTIFIE" if (cap_valide > 0 or statut_j == "EI") else "NON_JUSTIFIE")
@@ -12878,12 +12948,13 @@ def _finaliser_docs_etat_et_passer_wave_business(
             sha256_hash=docs_acc.get("attestation_hash") or "",
             type_preuve="DOCUMENT_PDF" if docs_acc.get("attestation_is_pdf") else "PHOTO_PATRIMOINE",
         )
-    update_onboarding_state(sender_phone, "etape", "PHASE_2_CAPTURE_CA_WAVE_BUSINESS")
-    return (
-        f"✅ Pièces officielles validées pour {nom_off} "
-        f"(Secteur détecté : {secteur_info.get('activite_detectee')} — {secteur_info.get('nature_label') or secteur_info.get('secteur_label')}).\n\n"
-        f"{generer_guide_capture_wave_business()}"
+    update_onboarding_state(sender_phone, "etape", "PHASE_2_KYC_CNI_GERANT")
+    intro_kyc_e = (
+        f"✅ Pièces officielles validées pour *{nom_off}* "
+        f"(Secteur détecté : **{secteur_info.get('activite_detectee')}** — {secteur_info.get('nature_label') or secteur_info.get('secteur_label')})."
     )
+    _demander_kyc_cni_whatsapp(clean_phone, intro_kyc_e)
+    return ""
 
 
 def _finaliser_fiche_immo_onboarding(
@@ -13160,9 +13231,35 @@ def _lancer_pack_bienvenue_releves_menu(sender_phone: str, clean_phone: str, onb
     asyncio.create_task(_dispatch_pack_complet())
 
 
+def _envoyer_choix_canaux_eligibilite(sender_phone: str, clean_phone: str, message_intro: str):
+    """Étape 3 — Demande les canaux d'encaissement avant le verdict chiffré en % et le rattachement Cabinet."""
+    update_onboarding_state(sender_phone, "etape", "PHASE_2_CHOIX_CANAUX_ELIGIBILITE")
+    from chat_grow.whatsapp_features import send_whatsapp_interactive_list
+    sections_canaux = [
+        {
+            "title": "CANAUX D'ENCAISSEMENT",
+            "rows": [
+                {"id": "canaux_wb_cash", "title": "Wave Bus. + Espèces", "description": "Wave Business et paiements en espèces (100 % couvert)"},
+                {"id": "canaux_wb_om_cash", "title": "Wave + OM Bus. + Esp.", "description": "Wave Business, Orange Money Business et Espèces (100 % couvert)"},
+                {"id": "canaux_wb_seul", "title": "Wave Business seul", "description": "Encaissements uniquement sur Wave Business (100 % couvert)"},
+                {"id": "canaux_avec_autre", "title": "Avec autre canal", "description": "En plus : virements bancaires, chèques, TPE ou Free Money"},
+                {"id": "canaux_aucun", "title": "Aucun de ces 3", "description": "Ni Wave Business, ni Orange Money Business, ni Espèces"},
+            ],
+        }
+    ]
+    asyncio.create_task(send_whatsapp_interactive_list(
+        clean_phone,
+        "MOYENS D'ENCAISSEMENT",
+        f"{message_intro}\n\n💳 *Par quels moyens encaissez-vous vos clients ?*\nSélectionnez votre situation pour calculer votre score d'éligibilité :",
+        "Choisir mes canaux",
+        sections_canaux,
+        "Growth • Score d'Éligibilité",
+    ))
+
+
 async def _finaliser_kyc_et_passer_cabinet(sender_phone: str, clean_phone: str, message_intro: str):
-    """Clôture l'étape KYC Selfie et passe normalement à la question Cabinet Comptable (puis Vidéo + Vocal + Menu + Relevés)."""
-    _envoyer_question_cabinet_post_caisse(sender_phone, clean_phone, message_intro)
+    """Clôture l'étape 2 KYC Selfie et passe à l'étape 3 : Choix des Canaux d'Encaissement (calcul du score % avant Cabinet)."""
+    _envoyer_choix_canaux_eligibilite(sender_phone, clean_phone, message_intro)
 
 
 async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple, onboarding: dict = None, contact_name: str = None) -> str:
@@ -13205,6 +13302,7 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
         "docs_pas_encore", "docs_sans_attestation", "ei_docs_ok",
         "att_cap_envoyer", "att_cap_7j",
         "ninea_oui", "ninea_non", "pret_commencer", "mode_vocal", "mode_ecrit",
+        "canaux_wb_cash", "canaux_wb_om_cash", "canaux_wb_seul", "canaux_avec_autre", "canaux_aucun",
         "cab_oui", "cab_non", "prop_cab_liste", "btn_etape_4", "clarif_releve_pret", "clarif_releve_skip",
         "hist_depuis_creation", "hist_annee_courante", "btn_demarre_aujourd_hui", "btn_releve_autre", "btn_releve_fini",
         "caisse_571_zero", "stock_aucun",
@@ -14657,6 +14755,53 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
         return ""
 
     # =========================================================================
+    # ÉTAPE 3 : CHOIX DES CANAUX D'ENCAISSEMENT -> VERDICT SCORE % -> CABINET
+    # =========================================================================
+    if etape == "PHASE_2_CHOIX_CANAUX_ELIGIBILITE":
+        u_can = (user_text or "").strip().lower()
+        canaux_sel = None
+        if u_can == "canaux_wb_cash" or ("wave" in u_can and ("espece" in u_can or "espèce" in u_can or "cash" in u_can) and "orange" not in u_can and "om" not in u_can and "autre" not in u_can):
+            canaux_sel = ["WAVE_BUSINESS", "ESPECES"]
+        elif u_can == "canaux_wb_om_cash" or ("wave" in u_can and ("orange" in u_can or "om" in u_can)):
+            canaux_sel = ["WAVE_BUSINESS", "ORANGE_MONEY_BUSINESS", "ESPECES"]
+        elif u_can == "canaux_wb_seul" or ("wave" in u_can and "seul" in u_can):
+            canaux_sel = ["WAVE_BUSINESS"]
+        elif u_can == "canaux_avec_autre" or any(k in u_can for k in ("autre", "banque", "virement", "cheque", "chèque", "tpe", "free money")):
+            canaux_sel = ["WAVE_BUSINESS", "ESPECES", "AUTRE"]
+        elif u_can == "canaux_aucun" or any(k in u_can for k in ("aucun", "rien", "ni wave")):
+            canaux_sel = []
+
+        if canaux_sel is None:
+            _envoyer_choix_canaux_eligibilite(sender_phone, clean_phone, "Merci de sélectionner vos moyens d'encaissement dans la liste ci-dessous :")
+            return ""
+
+        docs_can = onboarding.get("docs_etat_recus") if isinstance(onboarding.get("docs_etat_recus"), dict) else {}
+        statut_j_can = str(onboarding.get("statut_juridique") or "EI").upper()
+        has_att_can = bool(docs_can.get("has_attestation") or onboarding.get("attestation_capital_url") or str(onboarding.get("capital_statut") or "").upper() == "JUSTIFIE")
+        ev_can = evaluer_eligibilite_canaux_score(
+            statut_juridique=statut_j_can,
+            has_ninea=bool(onboarding.get("ninea") or docs_can.get("ninea")),
+            has_rccm=bool(onboarding.get("registre_commerce") or docs_can.get("rccm")),
+            has_attestation_capital=has_att_can,
+            secteur_info=onboarding.get("secteur_info") if isinstance(onboarding.get("secteur_info"), dict) else None,
+            canaux_selectionnes=canaux_sel,
+            nom_entreprise=onboarding.get("nom_entreprise"),
+        )
+        update_onboarding_state(sender_phone, "canaux_encaissement", canaux_sel)
+        update_onboarding_state(sender_phone, "eligibilite_score", ev_can["score_pct"])
+        update_onboarding_state(sender_phone, "eligibilite_statut", "ELIGIBLE" if ev_can["eligible"] else "NON_ELIGIBLE")
+        update_onboarding_state(sender_phone, "utilise_wave_business", "WAVE_BUSINESS" in canaux_sel)
+
+        if not ev_can["eligible"]:
+            update_onboarding_state(sender_phone, "eligibilite_motif", ev_can["code"])
+            update_onboarding_state(sender_phone, "eligibilite_message_refus", ev_can["message"])
+            update_onboarding_state(sender_phone, "etape", "PHASE_0_NON_ELIGIBLE")
+            return ev_can["message"]
+
+        _envoyer_question_cabinet_post_caisse(sender_phone, clean_phone, ev_can["message"])
+        return ""
+
+    # =========================================================================
     # ÉTAPE 3 : QUESTION CABINET COMPTABLE (AVEC SÉPARATION STRICTE DE L'ÉTAPE 4)
     # =========================================================================
     if etape == "PHASE_3_QUESTION_CABINET":
@@ -15227,6 +15372,42 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                     )
                     update_onboarding_state(sender_phone, "etats_multi_exercices", multi_ex_res)
                     update_onboarding_state(sender_phone, "dernier_solde_wave_historique", solde_total)
+
+                    # Contrôle OM Business (Max it) : Numéro brut (99% client) vs Contact nommé (question groupée)
+                    om_question_groupee_p4 = ""
+                    if source_op in ("ORANGE_MONEY", "ORANGE_BUSINESS"):
+                        sec_p4 = onboarding.get("secteur_info") if isinstance(onboarding.get("secteur_info"), dict) else {}
+                        om_parsed_p4 = parse_om_releve_pdf(
+                            txs,
+                            date_debut_attendue=dt_rccm_ref,
+                            est_prestation_services=(str(sec_p4.get("secteur_smt") or "").upper() == "SERVICES"),
+                        )
+                        update_onboarding_state(sender_phone, "ca_mois_dernier_om_fcfa", int(om_parsed_p4.get("total_ventes_auto_fcfa") or 0))
+                        if om_parsed_p4.get("contacts_nommes_a_filtrer"):
+                            update_onboarding_state(sender_phone, "pending_om_contacts_filtrage", {
+                                "contacts": om_parsed_p4["contacts_nommes_a_filtrer"],
+                                "total_ventes_auto_fcfa": int(om_parsed_p4.get("total_ventes_auto_fcfa") or 0),
+                                "entreprise_id": ent_id,
+                            })
+                            om_question_groupee_p4 = om_parsed_p4.get("question_groupee_whatsapp") or ""
+                    else:
+                        ca_entrees_p4 = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs if str(t.get("type_flux") or "").upper() == "ENTREE")
+                        update_onboarding_state(sender_phone, "ca_mois_dernier_wave_fcfa", ca_entrees_p4)
+
+                    # Contrôle différé du plafond SMT sur preuves réelles (Total Mois Dernier * 12)
+                    chk_smt_p4 = check_smt_threshold(
+                        ca_wave_mois_fcfa=int((get_onboarding_state(sender_phone) or {}).get("ca_mois_dernier_wave_fcfa") or 0),
+                        ca_om_valide_mois_fcfa=int((get_onboarding_state(sender_phone) or {}).get("ca_mois_dernier_om_fcfa") or 0),
+                        ca_especes_mois_fcfa=int((get_onboarding_state(sender_phone) or {}).get("ca_mois_dernier_especes_fcfa") or 0),
+                        secteur_info=onboarding.get("secteur_info") if isinstance(onboarding.get("secteur_info"), dict) else None,
+                        nom_entreprise=onboarding.get("nom_entreprise"),
+                    )
+                    update_onboarding_state(sender_phone, "controle_plafond_smt", chk_smt_p4)
+                    if chk_smt_p4.get("depasse_plafond"):
+                        update_onboarding_state(sender_phone, "eligibilite_statut", "SORTIE_REGIME_REEL_NORMAL")
+                        return chk_smt_p4["message"]
+                    if om_question_groupee_p4:
+                        return om_question_groupee_p4
                     tronc_pre = (multi_ex_res or {}).get("troncature_pre_rccm") or {}
                     solde_pre_rccm = int(tronc_pre.get("solde_ouverture_date_rccm_fcfa") or 0)
                     cp_pre_rccm = tronc_pre.get("contrepartie_solde_rccm") or ("455" if statut_j_p4 == "SOCIETE" else "104")

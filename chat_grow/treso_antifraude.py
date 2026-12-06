@@ -1208,3 +1208,166 @@ def executer_precloture_conservatoire_jprov(
         },
         "report_a_nouveau_12_cumule": int(me.get("report_a_nouveau_12_cumule") or 0),
     }
+
+
+_RE_NUM_BRUT_SENEGAL = re.compile(r"^(?:\+?221[\s\-\.]?)?(?:77|78|76|70|75)[\s\-\.]?\d{3}[\s\-\.]?\d{2}[\s\-\.]?\d{2}$")
+
+
+def _est_numero_brut_senegal(expediteur: Optional[str]) -> bool:
+    """Retourne True si l'expéditeur OM Max it est un numéro brut (77/78/76/70/75...) sans nom de répertoire."""
+    s = str(expediteur or "").strip()
+    if not s:
+        return False
+    # Si des lettres sont présentes (hors 'tel' / préfixe neutre), c'est un nom enregistré dans les contacts
+    if re.search(r"[A-Za-zÀ-ÿ]", s):
+        return False
+    return bool(_RE_NUM_BRUT_SENEGAL.match(s))
+
+
+def parse_om_releve_pdf(
+    transactions_brutes: List[Dict[str, Any]],
+    date_debut_attendue: Optional[str] = None,
+    date_fin_attendue: Optional[str] = None,
+    est_prestation_services: bool = False,
+) -> Dict[str, Any]:
+    """
+    Spécification Backend IA — Traitement complet d'Orange Money Business (Max it, compte 5213 / J-OM) :
+      1. Contrôle des dates du PDF vs période demandée (Date RCCM -> Aujourd'hui ou Lundi -> Dimanche).
+      2. Exclusion totale des Débits (sorties d'argent ignorées car Max it partage l'historique personnel) :
+         extrait uniquement Transfert reçu / Paiement marchand reçu.
+      3. Tri intelligent :
+         - Règle A (Numéro brut 77/78/76/70... sans nom) -> classé auto en vente client 701/706 (5213 Net + 6318 frais).
+         - Règle B (Nom enregistré dans les contacts, ex: 'Grd Frere', 'Pape Client') -> regroupé en 1 seule question WhatsApp.
+    """
+    cpt_vente = "706" if est_prestation_services else "701"
+    dt_deb_att = _normaliser_date_iso_court(date_debut_attendue)
+    dt_fin_att = _normaliser_date_iso_court(date_fin_attendue)
+
+    dates_lues: List[str] = []
+    nb_debits_ignores = 0
+    ventes_auto: List[Dict[str, Any]] = []
+    contacts_nommes: List[Dict[str, Any]] = []
+
+    for tx in (transactions_brutes or []):
+        if not isinstance(tx, dict):
+            continue
+        dt_n = _normaliser_date_iso_court(tx.get("date") or tx.get("date_operation"))
+        if dt_n:
+            dates_lues.append(dt_n)
+
+        flux = str(tx.get("type_flux") or "").upper().strip()
+        lib_raw = str(tx.get("libelle") or "").strip()
+        lib_l = lib_raw.lower()
+        mnt_raw = float(tx.get("montant_fcfa") or 0)
+        frais_i = max(0, int(round(float(tx.get("frais_fcfa") or 0))))
+
+        # Exclusion totale des débits / sorties
+        est_debit = (
+            flux == "SORTIE"
+            or mnt_raw < 0
+            or any(k in lib_l for k in ("transfert envoyé", "transfert envoye", "envoi", "paiement facture", "achat crédit", "achat credit", "retrait"))
+        )
+        if est_debit:
+            nb_debits_ignores += 1
+            continue
+
+        mnt_brut = abs(int(round(mnt_raw)))
+        if mnt_brut <= 0:
+            continue
+        mnt_net = max(0, mnt_brut - frais_i)
+
+        expediteur = str(tx.get("tiers") or tx.get("expediteur") or "").strip()
+        if not expediteur:
+            # Tenter d'extraire le numéro ou nom après "de " / "from " dans le libellé
+            m_exp = re.search(r"(?:re[çc]u\s+de|from|de)\s+([^\(\n,;]{2,45})", lib_raw, re.IGNORECASE)
+            if m_exp:
+                expediteur = m_exp.group(1).strip()
+
+        item_norm = {
+            "date": dt_n or datetime.now().strftime("%Y-%m-%d"),
+            "expediteur": expediteur or "Client OM",
+            "libelle": lib_raw or f"Transfert reçu Orange Money ({expediteur or 'Client'})",
+            "montant_brut_fcfa": mnt_brut,
+            "frais_6318_fcfa": frais_i,
+            "montant_net_5213_fcfa": mnt_net,
+            "compte_syscohada": cpt_vente,
+            "journal": "J-OM",
+            "source_paiement": "ORANGE_BUSINESS",
+            "reference": str(tx.get("reference") or "").strip(),
+        }
+
+        if _est_numero_brut_senegal(expediteur):
+            item_norm["classification"] = "CLIENT_NUMERO_BRUT_AUTO"
+            ventes_auto.append(item_norm)
+        else:
+            item_norm["classification"] = "CONTACT_REPERTOIRE_A_FILTRER"
+            contacts_nommes.append(item_norm)
+
+    dates_lues.sort()
+    date_deb_lue = dates_lues[0] if dates_lues else None
+    date_fin_lue = dates_lues[-1] if dates_lues else None
+    periode_conforme = True
+    alerte_periode = ""
+    if dt_deb_att and date_deb_lue and date_deb_lue < dt_deb_att:
+        # Les lignes pré-RCCM seront gérées par la troncature RCCM ; on le signale proprement
+        alerte_periode = f"Le relevé contient des dates antérieures à {dt_deb_att} (seront tronquées avant création)."
+    if dt_fin_att and date_fin_lue and date_fin_lue > dt_fin_att:
+        periode_conforme = False
+        alerte_periode = f"La date de fin du relevé ({date_fin_lue}) dépasse la période demandée ({dt_fin_att})."
+
+    question_groupee = ""
+    if contacts_nommes:
+        items_str = ", ".join(
+            f"[{idx}. {c['expediteur']} : {c['montant_brut_fcfa']:,} F]".replace(",", " ")
+            for idx, c in enumerate(contacts_nommes, 1)
+        )
+        question_groupee = (
+            "Sur votre relevé Orange Money, j'ai repéré ces transferts provenant de vos contacts enregistrés : "
+            f"{items_str}. Lesquels sont des envois personnels/familiaux à exclure de vos ventes ? "
+            "(Répondez par les numéros, ex : 1, ou « Aucun »)"
+        )
+
+    return {
+        "periode_conforme": periode_conforme,
+        "alerte_periode": alerte_periode,
+        "date_debut_lue": date_deb_lue,
+        "date_fin_lue": date_fin_lue,
+        "nb_debits_ignores": nb_debits_ignores,
+        "ventes_auto_numeros_bruts": ventes_auto,
+        "contacts_nommes_a_filtrer": contacts_nommes,
+        "total_ventes_auto_fcfa": sum(x["montant_brut_fcfa"] for x in ventes_auto),
+        "question_groupee_whatsapp": question_groupee,
+    }
+
+
+def appliquer_filtrage_contacts_om(
+    contacts_a_filtrer: List[Dict[str, Any]],
+    reponse_utilisateur: str,
+) -> Dict[str, Any]:
+    """
+    Applique la réponse du commerçant sur la liste des contacts nommés OM :
+      - Les numéros cités (ou 'Tous') sont totalement exclus (0 F CA, 0 F 104/455).
+      - Les autres (ou si 'Aucun') sont validés comme ventes (5213 Net + 6318 frais / 701-706 dans J-OM).
+    """
+    rep = str(reponse_utilisateur or "").strip().lower()
+    if any(k in rep for k in ("aucun", "rien", "aucune", "personne", "non", "zéro", "zero")) or rep == "0":
+        indices_exclus = set()
+    elif any(k in rep for k in ("tous", "tout", "toutes", "toute la liste")):
+        indices_exclus = set(range(1, len(contacts_a_filtrer) + 1))
+    else:
+        indices_exclus = {int(n) for n in re.findall(r"\b(\d{1,2})\b", rep) if 1 <= int(n) <= len(contacts_a_filtrer)}
+
+    ventes_validees: List[Dict[str, Any]] = []
+    exclus_familiaux: List[Dict[str, Any]] = []
+    for idx, c in enumerate(contacts_a_filtrer, 1):
+        if idx in indices_exclus:
+            exclus_familiaux.append(c)
+        else:
+            ventes_validees.append(c)
+
+    return {
+        "ventes_validees": ventes_validees,
+        "exclus_familiaux": exclus_familiaux,
+        "total_ventes_validees_fcfa": sum(int(x.get("montant_brut_fcfa") or 0) for x in ventes_validees),
+        "total_exclus_fcfa": sum(int(x.get("montant_brut_fcfa") or 0) for x in exclus_familiaux),
+    }

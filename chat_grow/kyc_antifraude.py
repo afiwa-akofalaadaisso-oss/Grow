@@ -982,3 +982,200 @@ def decouper_et_classer_pdf_etat(
         "pieces": pieces_pdf,
         "pages": pages_meta,
     }
+
+
+SERVICE_CLIENT_TEL = "78 195 40 86"
+CANAUX_COUVERTS_GROWTH = ("WAVE_BUSINESS", "ORANGE_MONEY_BUSINESS", "ESPECES")
+
+
+def evaluer_eligibilite_canaux_score(
+    statut_juridique: str,
+    has_ninea: bool,
+    has_rccm: bool,
+    has_attestation_capital: bool,
+    secteur_info: Optional[Dict[str, Any]],
+    canaux_selectionnes: Optional[List[str]],
+    nom_entreprise: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Nouvelle Étape 3 & 4 — Calcul du score d'éligibilité en % après CNI/Selfie selon les canaux d'encaissement :
+      - Sans NINEA/RCCM ou secteur exclu -> 0 % (Non éligible).
+      - Aucun des 3 canaux couverts (Wave Business, Orange Money Business, Espèces) -> 0 % (Non éligible).
+      - Uniquement parmi les 3 canaux couverts -> 100 % (ou 90 % si Société sans attestation).
+      - Avec un canal hors périmètre (AUTRE : banque, chèques, TPE, Free Money...) ->
+        score réduit proportionnellement (80 %, ou 75 % si Société sans attestation) + réserve explicite.
+    """
+    st_j = str(statut_juridique or "EI").upper()
+    sec = secteur_info or {}
+    nom = (nom_entreprise or "votre entreprise").strip()
+
+    if not has_ninea or not has_rccm:
+        return {
+            "eligible": False,
+            "score_pct": 0,
+            "code": "NON_ELIGIBLE_SANS_PAPIERS",
+            "canaux_couverts": [],
+            "a_autre_canal": False,
+            "message": (
+                f"Votre dossier n'est pas encore éligible (0 %) : NINEA et RCCM officiels requis. "
+                f"Contactez notre service client au +221 {SERVICE_CLIENT_TEL}."
+            ),
+        }
+
+    if sec and not sec.get("eligible_secteur", True):
+        return {
+            "eligible": False,
+            "score_pct": 0,
+            "code": "NON_ELIGIBLE_SECTEUR_EXCLU",
+            "canaux_couverts": [],
+            "a_autre_canal": False,
+            "message": (
+                f"Activité détectée ({sec.get('activite_detectee') or 'secteur réglementé'}) hors champ SYSCOHADA SMT (0 %). "
+                f"Contactez notre service client au +221 {SERVICE_CLIENT_TEL}."
+            ),
+        }
+
+    raw_c = [str(c or "").upper().strip() for c in (canaux_selectionnes or []) if str(c or "").strip()]
+    couverts = [c for c in CANAUX_COUVERTS_GROWTH if c in raw_c]
+    a_autre = "AUTRE" in raw_c
+
+    if not couverts:
+        return {
+            "eligible": False,
+            "score_pct": 0,
+            "code": "NON_ELIGIBLE_CANAUX",
+            "canaux_couverts": [],
+            "a_autre_canal": a_autre,
+            "message": (
+                f"Éligibilité : *0 %* — Growth prend uniquement en charge les encaissements via "
+                "*Wave Business*, *Orange Money Business* et *Espèces*.\n\n"
+                f"Pour toute assistance ou orientation vers un cabinet partenaire, contactez notre service client au *+221 {SERVICE_CLIENT_TEL}*."
+            ),
+        }
+
+    societe_sans_att = (st_j == "SOCIETE" and not has_attestation_capital)
+    if a_autre:
+        score = 75 if societe_sans_att else 80
+        reserve_autre = (
+            "\n\n⚠️ *Transparence sur votre périmètre :* Nous prenons uniquement en charge les flux "
+            "*Wave Business*, *Orange Money Business* et *Espèces* ; vos autres canaux "
+            "(virements bancaires, chèques, TPE, Free Money…) ne seront pas comptabilisés automatiquement."
+        )
+    else:
+        score = 90 if societe_sans_att else 100
+        reserve_autre = ""
+
+    note_att = (
+        "\n• *Capital Société (en attente d'attestation)* : maintenu à 0 FCFA au Bilan jusqu'à réception (-10 %)."
+        if societe_sans_att
+        else ""
+    )
+
+    msg = (
+        f"🎉 *Verdict d'éligibilité pour {nom} : {score} % éligible !*\n\n"
+        f"• *Canaux pris en charge :* {', '.join(c.replace('_', ' ').title() for c in couverts)}"
+        f"{note_att}{reserve_autre}"
+    )
+    return {
+        "eligible": True,
+        "score_pct": score,
+        "code": "ELIGIBLE_AVEC_RESERVE_CANAL" if a_autre else ("ELIGIBLE_90_SANS_ATTESTATION" if societe_sans_att else "ELIGIBLE_100"),
+        "canaux_couverts": couverts,
+        "a_autre_canal": a_autre,
+        "message": msg,
+    }
+
+
+def check_smt_threshold(
+    ca_wave_mois_fcfa: Any = 0,
+    ca_om_valide_mois_fcfa: Any = 0,
+    ca_especes_mois_fcfa: Any = 0,
+    secteur_info: Optional[Dict[str, Any]] = None,
+    nom_entreprise: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Contrôle différé du plafond SYSCOHADA SMT (lors de la reconstitution ou dès le 1er relevé PDF du dimanche) :
+      CA Annuel Estimé = (CA Wave Mois Dernier + CA OM Validé Mois Dernier + Espèces Mois Dernier) * 12
+      - > 100 % du plafond (60M Commerce / 40M Artisanat / 30M Services) :
+        SORTIE_REGIME_REEL_NORMAL + message exact de sortie aimable et chiffré.
+      - >= 85 % du plafond : ARBITRAGE_CABINET_85_PCT (A_VERIFIER_CABINET).
+      - < 85 % : CONFORME_SMT.
+    """
+    def _to_int(v: Any) -> int:
+        try:
+            return max(0, int(round(float(v or 0))))
+        except Exception:
+            return 0
+
+    ca_w = _to_int(ca_wave_mois_fcfa)
+    ca_om = _to_int(ca_om_valide_mois_fcfa)
+    ca_esp = _to_int(ca_especes_mois_fcfa)
+    total_mois = ca_w + ca_om + ca_esp
+    ca_annuel = total_mois * 12
+
+    sec = secteur_info or {}
+    plafond = int(sec.get("plafond_annuel_fcfa") or 60_000_000)
+    if plafond <= 0:
+        plafond = 60_000_000
+    plafond_millions = round(plafond / 1_000_000)
+    ratio_pct = round((ca_annuel / plafond) * 100.0, 1) if plafond > 0 else 0.0
+
+    def _f(n: int) -> str:
+        return f"{int(n):,}".replace(",", " ")
+
+    if ca_annuel > plafond:
+        msg_sortie = (
+            f"Félicitations pour le dynamisme de votre activité ! D'après vos relevés du mois dernier "
+            f"({_f(total_mois)} FCFA sur Wave Business, Orange Money et Espèces), votre chiffre d'affaires annuel estimé atteint "
+            f"{_f(ca_annuel)} FCFA, ce qui dépasse le plafond légal de {plafond_millions} millions FCFA du Système Minimal de Trésorerie "
+            f"(SYSCOHADA SMT) pour votre secteur.\n\n"
+            "Votre entreprise relève désormais du *Régime Réel Normal*, qui exige une comptabilité complète suivie directement par un expert-comptable.\n\n"
+            "Pour vous garantir une conformité totale auprès de la DGID, Growth ne peut pas poursuivre la tenue de vos comptes. "
+            "Nous avons préparé votre récapitulatif et pouvons vous mettre en relation avec l'un de nos cabinets partenaires ONECCA à Dakar "
+            f"(ou contactez notre équipe au *+221 {SERVICE_CLIENT_TEL}*)."
+        )
+        return {
+            "depasse_plafond": True,
+            "alerte_85_pct": True,
+            "statut": "SORTIE_REGIME_REEL_NORMAL",
+            "total_mois_fcfa": total_mois,
+            "ca_wave_mois_fcfa": ca_w,
+            "ca_om_mois_fcfa": ca_om,
+            "ca_especes_mois_fcfa": ca_esp,
+            "ca_annuel_estime_fcfa": ca_annuel,
+            "plafond_smt_fcfa": plafond,
+            "ratio_pct": ratio_pct,
+            "message": msg_sortie,
+        }
+
+    if ratio_pct >= 85.0:
+        return {
+            "depasse_plafond": False,
+            "alerte_85_pct": True,
+            "statut": "ARBITRAGE_CABINET_85_PCT",
+            "total_mois_fcfa": total_mois,
+            "ca_wave_mois_fcfa": ca_w,
+            "ca_om_mois_fcfa": ca_om,
+            "ca_especes_mois_fcfa": ca_esp,
+            "ca_annuel_estime_fcfa": ca_annuel,
+            "plafond_smt_fcfa": plafond,
+            "ratio_pct": ratio_pct,
+            "message": (
+                f"⚠️ Votre CA annuel projeté ({_f(ca_annuel)} FCFA) atteint {ratio_pct} % du plafond SMT "
+                f"({_f(plafond)} FCFA). Dossier signalé en arbitrage cabinet pour anticiper un éventuel passage au Régime Réel."
+            ),
+        }
+
+    return {
+        "depasse_plafond": False,
+        "alerte_85_pct": False,
+        "statut": "CONFORME_SMT",
+        "total_mois_fcfa": total_mois,
+        "ca_wave_mois_fcfa": ca_w,
+        "ca_om_mois_fcfa": ca_om,
+        "ca_especes_mois_fcfa": ca_esp,
+        "ca_annuel_estime_fcfa": ca_annuel,
+        "plafond_smt_fcfa": plafond,
+        "ratio_pct": ratio_pct,
+        "message": "",
+    }

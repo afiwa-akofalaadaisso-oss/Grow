@@ -63,6 +63,11 @@ def get_description_etape(etape: str, onboarding: dict) -> str:
             f"ÉTAPE : SELFIE EN DIRECT WHATSAPP (Entreprise : {nom_ent}).\n"
             "Action attendue : Prendre un selfie en direct avec la caméra WhatsApp."
         )
+    if etape == "PHASE_2_CHOIX_CANAUX_ELIGIBILITE":
+        return (
+            f"ÉTAPE : CHOIX DES CANAUX D'ENCAISSEMENT & SCORE D'ÉLIGIBILITÉ (Entreprise : {nom_ent}).\n"
+            "Action attendue : Sélectionner les moyens d'encaissement utilisés (Wave Business, Orange Money Business, Espèces, ou Autre)."
+        )
     if etape == "PHASE_2_DOCUMENTS_ETAT":
         st_j = (onboarding.get("statut_juridique") or "EI").upper()
         if st_j == "SOCIETE":
