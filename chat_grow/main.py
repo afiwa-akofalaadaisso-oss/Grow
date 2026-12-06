@@ -13476,29 +13476,53 @@ def _lancer_pack_bienvenue_releves_menu(sender_phone: str, clean_phone: str, onb
     asyncio.create_task(_dispatch_pack_complet())
 
 
-def _envoyer_choix_canaux_eligibilite(sender_phone: str, clean_phone: str, message_intro: str):
-    """Étape 3 — Demande les canaux d'encaissement avant le verdict chiffré en % et le rattachement Cabinet."""
+def _envoyer_choix_canaux_eligibilite(sender_phone: str, clean_phone: str, message_intro: str, selection_en_cours: list = None):
+    """Étape 3 — Choix libre multi-canaux (cases à cocher) avant le verdict chiffré en % et le rattachement Cabinet.
+    4 options atomiques que le dirigeant combine lui-même :
+    1. Wave Business  2. Orange Money Business  3. Espèces (Cash)  4. Autre canal (Free Money, Banque, Chèques, TPE…).
+    """
     update_onboarding_state(sender_phone, "etape", "PHASE_2_CHOIX_CANAUX_ELIGIBILITE")
+    sel = list(selection_en_cours or [])
+    update_onboarding_state(sender_phone, "canaux_selection_en_cours", sel)
     from chat_grow.whatsapp_features import send_whatsapp_interactive_list
-    sections_canaux = [
-        {
-            "title": "CANAUX D'ENCAISSEMENT",
-            "rows": [
-                {"id": "canaux_wb_cash", "title": "Wave Bus. + Espèces", "description": "Wave Business et paiements en espèces (100 % couvert)"},
-                {"id": "canaux_wb_om_cash", "title": "Wave + OM Bus. + Esp.", "description": "Wave Business, Orange Money Business et Espèces (100 % couvert)"},
-                {"id": "canaux_wb_seul", "title": "Wave Business seul", "description": "Encaissements uniquement sur Wave Business (100 % couvert)"},
-                {"id": "canaux_avec_autre", "title": "Avec autre canal", "description": "En plus : virements bancaires, chèques, TPE ou Free Money"},
-                {"id": "canaux_aucun", "title": "Aucun de ces 3", "description": "Ni Wave Business, ni Orange Money Business, ni Espèces"},
-            ],
-        }
+
+    def _chk(code: str) -> str:
+        return "☑️" if code in sel else "⬜"
+
+    rows_canaux = [
+        {"id": "toggle_canal_wave", "title": f"{_chk('WAVE_BUSINESS')} 1. Wave Business", "description": "Encaissements marchands Wave Business"},
+        {"id": "toggle_canal_om", "title": f"{_chk('ORANGE_MONEY_BUSINESS')} 2. Orange Money Bus.", "description": "Transferts reçus / Paiements Orange Money Business"},
+        {"id": "toggle_canal_cash", "title": f"{_chk('ESPECES')} 3. Espèces (Cash)", "description": "Paiements en liquide dans votre caisse"},
+        {"id": "toggle_canal_autre", "title": f"{_chk('AUTRE')} 4. Autre canal", "description": "Free Money, virements bancaires, chèques, TPE…"},
     ]
+    if sel:
+        rows_canaux.append({
+            "id": "valider_canaux_selection",
+            "title": "✅ Valider mes canaux",
+            "description": f"{len(sel)} canal(aux) coché(s) — calculer mon score",
+        })
+
+    lib_map = {
+        "WAVE_BUSINESS": "Wave Business",
+        "ORANGE_MONEY_BUSINESS": "Orange Money Business",
+        "ESPECES": "Espèces",
+        "AUTRE": "Autre canal",
+    }
+    resume_sel = (
+        f"\n\n✅ *Déjà cochés :* {', '.join(lib_map.get(c, c) for c in sel)}\n"
+        "Cochez un autre canal dans la liste ou cliquez sur *« ✅ Valider mes canaux »*."
+        if sel
+        else "\n\n💡 *Astuce rapide :* Vous pouvez cocher un par un dans la liste ci-dessous, *ou répondre directement par les numéros* (ex. *1, 3* pour Wave Business + Espèces, ou *1, 2, 3*)."
+    )
+
+    sections_canaux = [{"title": "COCHEZ VOS CANAUX", "rows": rows_canaux}]
     asyncio.create_task(send_whatsapp_interactive_list(
         clean_phone,
         "MOYENS D'ENCAISSEMENT",
-        f"{message_intro}\n\n💳 *Par quels moyens encaissez-vous vos clients ?*\nSélectionnez votre situation pour calculer votre score d'éligibilité :",
-        "Choisir mes canaux",
+        f"{message_intro}\n\n💳 *Par quels moyens encaissez-vous vos clients ?*\nComposez librement votre combinaison :{resume_sel}",
+        "Cocher mes canaux",
         sections_canaux,
-        "Growth • Score d'Éligibilité",
+        "Growth • Choix multi-canaux",
     ))
 
 
@@ -13547,6 +13571,7 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
         "docs_pas_encore", "docs_sans_attestation", "ei_docs_ok",
         "att_cap_envoyer", "att_cap_7j",
         "ninea_oui", "ninea_non", "pret_commencer", "mode_vocal", "mode_ecrit",
+        "toggle_canal_wave", "toggle_canal_om", "toggle_canal_cash", "toggle_canal_autre", "valider_canaux_selection",
         "canaux_wb_cash", "canaux_wb_om_cash", "canaux_wb_seul", "canaux_avec_autre", "canaux_aucun",
         "cab_oui", "cab_non", "prop_cab_liste", "btn_etape_4", "clarif_releve_pret", "clarif_releve_skip",
         "hist_depuis_creation", "hist_annee_courante", "btn_demarre_aujourd_hui", "btn_releve_autre", "btn_releve_fini",
@@ -15000,25 +15025,72 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
         return ""
 
     # =========================================================================
-    # ÉTAPE 3 : CHOIX DES CANAUX D'ENCAISSEMENT -> VERDICT SCORE % -> CABINET
+    # ÉTAPE 3 : CHOIX LIBRE MULTI-CANAUX (CASES À COCHER) -> VERDICT SCORE % -> CABINET
     # =========================================================================
     if etape == "PHASE_2_CHOIX_CANAUX_ELIGIBILITE":
         u_can = (user_text or "").strip().lower()
+        sel_courante = list(onboarding.get("canaux_selection_en_cours") or [])
+
+        # Mode cases à cocher interactives : cocher / décocher une option atomique
+        toggle_map = {
+            "toggle_canal_wave": "WAVE_BUSINESS",
+            "toggle_canal_om": "ORANGE_MONEY_BUSINESS",
+            "toggle_canal_cash": "ESPECES",
+            "toggle_canal_autre": "AUTRE",
+        }
+        if u_can in toggle_map:
+            code_c = toggle_map[u_can]
+            if code_c in sel_courante:
+                sel_courante.remove(code_c)
+            else:
+                sel_courante.append(code_c)
+            _envoyer_choix_canaux_eligibilite(
+                sender_phone,
+                clean_phone,
+                "Sélection mise à jour.",
+                selection_en_cours=sel_courante,
+            )
+            return ""
+
         canaux_sel = None
-        if u_can == "canaux_wb_cash" or ("wave" in u_can and ("espece" in u_can or "espèce" in u_can or "cash" in u_can) and "orange" not in u_can and "om" not in u_can and "autre" not in u_can):
-            canaux_sel = ["WAVE_BUSINESS", "ESPECES"]
-        elif u_can == "canaux_wb_om_cash" or ("wave" in u_can and ("orange" in u_can or "om" in u_can)):
-            canaux_sel = ["WAVE_BUSINESS", "ORANGE_MONEY_BUSINESS", "ESPECES"]
-        elif u_can == "canaux_wb_seul" or ("wave" in u_can and "seul" in u_can):
-            canaux_sel = ["WAVE_BUSINESS"]
-        elif u_can == "canaux_avec_autre" or any(k in u_can for k in ("autre", "banque", "virement", "cheque", "chèque", "tpe", "free money")):
-            canaux_sel = ["WAVE_BUSINESS", "ESPECES", "AUTRE"]
+        if u_can in ("valider_canaux_selection", "valider", "ok", "c'est bon", "confirmer", "terminer"):
+            if sel_courante:
+                canaux_sel = sel_courante
+            else:
+                _envoyer_choix_canaux_eligibilite(
+                    sender_phone,
+                    clean_phone,
+                    "Veuillez cocher au moins un moyen d'encaissement avant de valider (ou répondez par les numéros, ex. *1, 3*) :",
+                    selection_en_cours=[],
+                )
+                return ""
         elif u_can == "canaux_aucun" or any(k in u_can for k in ("aucun", "rien", "ni wave")):
             canaux_sel = []
+        else:
+            # Parsing libre d'une combinaison tapée directement (ex: "1, 3", "1 2 3", "wave et especes", "wave + om + free")
+            combo = []
+            nums = set(re.findall(r"\b([1-4])\b", u_can))
+            if "1" in nums or "wave" in u_can or "wv" in u_can or u_can in ("canaux_wb_cash", "canaux_wb_om_cash", "canaux_wb_seul", "canaux_avec_autre"):
+                combo.append("WAVE_BUSINESS")
+            if "2" in nums or "orange" in u_can or re.search(r"\bom\b", u_can) or u_can == "canaux_wb_om_cash":
+                combo.append("ORANGE_MONEY_BUSINESS")
+            if "3" in nums or "espece" in u_can or "espèce" in u_can or "cash" in u_can or "liquide" in u_can or u_can in ("canaux_wb_cash", "canaux_wb_om_cash", "canaux_avec_autre"):
+                combo.append("ESPECES")
+            if "4" in nums or any(k in u_can for k in ("autre", "free", "banque", "virement", "cheque", "chèque", "tpe")) or u_can == "canaux_avec_autre":
+                combo.append("AUTRE")
+            if combo:
+                canaux_sel = combo
 
         if canaux_sel is None:
-            _envoyer_choix_canaux_eligibilite(sender_phone, clean_phone, "Merci de sélectionner vos moyens d'encaissement dans la liste ci-dessous :")
+            _envoyer_choix_canaux_eligibilite(
+                sender_phone,
+                clean_phone,
+                "Merci de cocher vos moyens d'encaissement dans la liste (ou d'écrire les numéros, ex. *1, 3*) :",
+                selection_en_cours=sel_courante,
+            )
             return ""
+
+        update_onboarding_state(sender_phone, "canaux_selection_en_cours", [])
 
         docs_can = onboarding.get("docs_etat_recus") if isinstance(onboarding.get("docs_etat_recus"), dict) else {}
         statut_j_can = str(onboarding.get("statut_juridique") or "EI").upper()
