@@ -7110,6 +7110,233 @@ async def export_archive_legale(entreprise_id: str = None, phone: str = None):
     )
 
 
+def calculer_5_chiffres_sentax_ei(txs_all: list, ent_dict: dict = None, annee: int = None) -> dict:
+    """Calcule simultanément les 5 chiffres exacts SENTAX (CGU Sénégal) pour une Entreprise Individuelle :
+    1. Ventes  2. Achats  3. Stocks  4. Loyers  5. Véhicules.
+    """
+    yr = int(annee or datetime.now().year)
+    yr_prefix = f"{yr:04d}-"
+    ent_d = ent_dict or {}
+
+    ventes = 0
+    achats = 0
+    loyers = 0
+    vehicules = 0
+    stocks_tx = 0
+    nb_ecritures = 0
+
+    for t in (txs_all or []):
+        d_op = str(t.get("date_operation") or t.get("created_at") or "")[:10]
+        if d_op and len(d_op) >= 4 and d_op[:4].isdigit() and not d_op.startswith(yr_prefix):
+            continue
+        mnt = int(round(float(t.get("montant_fcfa") or 0)))
+        if mnt <= 0:
+            continue
+        flux = str(t.get("type_flux") or "ENTREE").upper()
+        cpt = str(t.get("compte_syscohada") or "").strip()
+        raw_lib = str(t.get("libelle") or "").lower()
+        est_pro = t.get("est_professionnel", True)
+        if isinstance(est_pro, int):
+            est_pro = bool(est_pro)
+
+        is_virement = cpt.startswith("585") or "sweep" in raw_lib or "balayage" in raw_lib or "virement interne" in raw_lib
+        is_solde_init = cpt.startswith("521") or cpt.startswith("571") or "solde initial" in raw_lib
+        is_perso = cpt.startswith("104") or cpt.startswith("108") or (est_pro is False)
+
+        if is_virement or is_solde_init or is_perso:
+            continue
+
+        nb_ecritures += 1
+        if cpt.startswith("31") or cpt.startswith("32") or cpt.startswith("33") or cpt.startswith("603"):
+            stocks_tx = mnt
+            continue
+
+        if flux == "ENTREE" or cpt.startswith("7"):
+            ventes += mnt
+        elif flux == "SORTIE":
+            if cpt.startswith("622") or "loyer" in raw_lib or "location boutique" in raw_lib or "location local" in raw_lib:
+                loyers += mnt
+            elif (
+                cpt.startswith("245")
+                or cpt.startswith("614")
+                or cpt.startswith("624")
+                or cpt.startswith("625")
+                or any(k in raw_lib for k in ("vehicule", "véhicule", "voiture", "moto", "camion", "carburant", "essence", "gasoil", "vidange"))
+            ):
+                vehicules += mnt
+            elif cpt.startswith("60") or any(k in raw_lib for k in ("achat", "marchandise", "fournisseur", "approvisionnement", "stock", "grossiste")):
+                achats += mnt
+
+    # Priorité à la valeur déclarée du stock au 31/12 si renseignée sur l'entreprise
+    stock_ent = int(round(float(
+        ent_d.get("stock_final_annuel")
+        or ent_d.get("stock_31_decembre")
+        or ent_d.get("stock_initial")
+        or 0
+    )))
+    stocks = stock_ent if stock_ent > 0 else stocks_tx
+
+    return {
+        "annee": yr,
+        "ventes": ventes,
+        "achats": achats,
+        "stocks": stocks,
+        "loyers": loyers,
+        "vehicules": vehicules,
+        "nb_ecritures": nb_ecritures,
+    }
+
+
+def formater_bloc_sentax_whatsapp(res: dict) -> str:
+    """Formate les 5 chiffres SENTAX prêts à recopier avant le 1er mars pour une EI sous CGU."""
+    yr = res.get("annee") or datetime.now().year
+    return (
+        f"DÉCLARATION CGU SENTAX ({yr} — À RECOPIER AVANT LE 1ER MARS) :\n"
+        f"1. Ventes annuelles : {_fmt_fcfa(res.get('ventes', 0))} FCFA\n"
+        f"2. Achats annuels : {_fmt_fcfa(res.get('achats', 0))} FCFA\n"
+        f"3. Stocks (au 31/12) : {_fmt_fcfa(res.get('stocks', 0))} FCFA\n"
+        f"4. Loyers professionnels : {_fmt_fcfa(res.get('loyers', 0))} FCFA\n"
+        f"5. Véhicules professionnels : {_fmt_fcfa(res.get('vehicules', 0))} FCFA\n"
+        "• Preuves archivées (Livre-journal, Registre achats, reçus + Journal, Balance & XML) prêtes en cas de contrôle DGID ou demande de crédit."
+    )
+
+
+def generer_xml_syscohada_cabinet(entreprise: dict, transactions: list, annee: int = None) -> str:
+    """Génère un export XML normalisé SYSCOHADA Révisé SMT (Journal + Balance + Synthèse) pour l'Espace Cabinet (Sage, Coala, Tompro, DGID)."""
+    import xml.etree.ElementTree as ET
+
+    yr = int(annee or datetime.now().year)
+    ent = entreprise or {}
+    root = ET.Element("LiasseFiscaleSYSCOHADA", {
+        "norme": "SYSCOHADA_REVISE_SMT",
+        "devise": "XOF",
+        "annee": str(yr),
+        "generePar": "Growth_Senegal",
+        "dateGeneration": datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
+    })
+
+    ident = ET.SubElement(root, "Identification")
+    ET.SubElement(ident, "NomEntreprise").text = str(ent.get("nom_entreprise") or ent.get("nom") or "Entreprise")
+    ET.SubElement(ident, "NINEA").text = str(ent.get("ninea") or "")
+    ET.SubElement(ident, "RCCM").text = str(ent.get("rccm") or "")
+    ET.SubElement(ident, "FormeJuridique").text = str(ent.get("forme_juridique") or "EI")
+
+    balance_map = {}
+    journal_rows = []
+    total_recettes = 0
+    total_depenses = 0
+
+    def _add_bal(cpt_num: str, cpt_lib: str, d_val: int, c_val: int):
+        b = balance_map.setdefault(cpt_num, {"lib": cpt_lib, "debit": 0, "credit": 0})
+        b["debit"] += d_val
+        b["credit"] += c_val
+
+    num_piece = 1
+    for t in (transactions or []):
+        mnt = int(round(float(t.get("montant_fcfa") or 0)))
+        if mnt <= 0:
+            continue
+        d_op = str(t.get("date_operation") or t.get("created_at") or f"{yr}-01-01")[:10]
+        flux = str(t.get("type_flux") or "ENTREE").upper()
+        cpt = str(t.get("compte_syscohada") or ("701" if flux == "ENTREE" else "601")).strip()
+        cpt_6 = (cpt + "000000")[:6] if cpt.isdigit() else "471000"
+        lib = str(t.get("libelle") or "Opération comptable")
+        src = str(t.get("source_paiement") or "WAVE_BUSINESS").upper()
+        if "ORANGE" in src or "OM" in src:
+            treso_cpt, treso_lib, j_code = "521300", "Orange Money Business", "J-OM"
+        elif "ESPEC" in src or "CAISSE" in src or "CASH" in src:
+            treso_cpt, treso_lib, j_code = "571000", "Caisse Espèces", "J-CAISSE"
+        elif "BANQ" in src:
+            treso_cpt, treso_lib, j_code = "521100", "Banque Locale", "J-BQ"
+        else:
+            treso_cpt, treso_lib, j_code = "521200", "Wave Business", "J-WAVE"
+
+        is_debit = (flux == "SORTIE")
+        d1, c1 = (mnt, 0) if is_debit else (0, mnt)
+        d2, c2 = (0, mnt) if is_debit else (mnt, 0)
+        if flux == "ENTREE":
+            total_recettes += mnt
+        else:
+            total_depenses += mnt
+
+        piece_ref = str(t.get("reference_piece") or f"GRW-{yr}-{num_piece:04d}")
+        journal_rows.append((num_piece, d_op, j_code, cpt_6, lib, d1, c1, src, piece_ref))
+        journal_rows.append((num_piece, d_op, j_code, treso_cpt, f"Règlement {lib}", d2, c2, src, piece_ref))
+        _add_bal(cpt_6, lib[:60], d1, c1)
+        _add_bal(treso_cpt, treso_lib, d2, c2)
+        num_piece += 1
+
+    synthese = ET.SubElement(root, "SyntheseSMT")
+    ET.SubElement(synthese, "TotalRecettes").text = str(total_recettes)
+    ET.SubElement(synthese, "TotalDepenses").text = str(total_depenses)
+    ET.SubElement(synthese, "ResultatNet").text = str(total_recettes - total_depenses)
+    ET.SubElement(synthese, "NombreEcritures").text = str(len(journal_rows))
+
+    bal_el = ET.SubElement(root, "BalanceGenerale")
+    for cpt_num in sorted(balance_map.keys()):
+        b = balance_map[cpt_num]
+        sd = max(0, b["debit"] - b["credit"])
+        sc = max(0, b["credit"] - b["debit"])
+        ET.SubElement(bal_el, "Compte", {
+            "numero": cpt_num,
+            "libelle": b["lib"],
+            "debit": str(b["debit"]),
+            "credit": str(b["credit"]),
+            "soldeDebiteur": str(sd),
+            "soldeCrediteur": str(sc),
+        })
+
+    j_el = ET.SubElement(root, "JournalEcritures")
+    for np_i, d_op, j_code, cpt_6, lib, d_v, c_v, src, p_ref in journal_rows:
+        ET.SubElement(j_el, "Ecriture", {
+            "numero": str(np_i),
+            "date": d_op,
+            "journal": j_code,
+            "compte": cpt_6,
+            "libelle": lib,
+            "debit": str(d_v),
+            "credit": str(c_v),
+            "canal": src,
+            "pieceRef": p_ref,
+        })
+
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding="unicode")
+
+
+@app.get("/api/agence/export-xml")
+async def api_agence_export_xml(entreprise_id: str = None, phone: str = None, annee: int = None):
+    """Exporte la liasse fiscale + Journal + Balance au format XML SYSCOHADA SMT pour l'Espace Cabinet (Sage, Coala, Tompro)."""
+    sp = get_supabase()
+    target_ent = None
+    all_ents = get_all_entreprises_resilient()
+    if entreprise_id and entreprise_id != "undefined":
+        target_ent = next((e for e in all_ents if str(e.get("id")) == str(entreprise_id)), None)
+    if not target_ent and phone:
+        clean_p = str(phone).replace("+", "").replace(" ", "").strip()
+        target_ent = next((e for e in all_ents if clean_p in str(e.get("telephone_whatsapp") or "")), None)
+    if not target_ent and all_ents:
+        target_ent = all_ents[0]
+
+    txs = []
+    if sp and target_ent and target_ent.get("id"):
+        try:
+            txs = sp.table("transactions").select("*").eq("entreprise_id", target_ent.get("id")).execute().data or []
+        except Exception:
+            txs = []
+
+    yr = int(annee or datetime.now().year)
+    xml_str = generer_xml_syscohada_cabinet(target_ent or {}, txs, annee=yr)
+    nom_safe = re.sub(r"[^a-zA-Z0-9_-]+", "_", str((target_ent or {}).get("nom_entreprise") or "Entreprise")).strip("_") or "Entreprise"
+    return Response(
+        content=xml_str.encode("utf-8"),
+        media_type="application/xml; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="LIASSE_SYSCOHADA_{nom_safe}_{yr}.xml"',
+            "Cache-Control": "no-cache",
+        },
+    )
+
+
 @app.get("/api/archive-legale/statut")
 async def api_statut_archive_legale(entreprise_id: str = None, phone: str = None):
     """Retourne les métriques de conformité d'archivage légal à 10 ans (AUDCIF Art. 24)."""
@@ -9991,6 +10218,15 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "Tapez « Bilan » pour transmettre votre demande de Bilan officiel à votre cabinet comptable."
         )
 
+    if user_txt_lower in ["op_sentax_cgu", "sentax", "5 chiffres", "5 chiffres sentax", "declaration cgu", "déclaration cgu", "cgu sentax"]:
+        update_onboarding_state(clean_p, "pending_menu_action", None)
+        sp_sx = get_supabase()
+        ent_sx = get_or_create_entreprise(sp_sx, clean_p) if sp_sx else {}
+        ent_id_sx = ent_sx.get("id")
+        txs_sx = sp_sx.table("transactions").select("*").eq("entreprise_id", ent_id_sx).execute().data or [] if (sp_sx and ent_id_sx) else []
+        res_sx = calculer_5_chiffres_sentax_ei(txs_sx, ent_sx)
+        return formater_bloc_sentax_whatsapp(res_sx)
+
     if user_txt_lower in ["op_cloture_soir", "cloture", "clôture", "rituel", "clôture de caisse", "cloture de caisse", "cloture de caiisse"]:
         update_onboarding_state(clean_p, "pending_menu_action", None)
         sp_cl = get_supabase()
@@ -10055,6 +10291,14 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             else "\n• Pièces justificatives : 100% conformes et scellées (Art. 24 SYSCOHADA)"
         )
 
+        # Calcul simultané des 5 chiffres SENTAX pour les Entreprises Individuelles sous CGU
+        forme_cl = str(ent_cl.get("forme_juridique") or "").upper()
+        est_societe_cl = any(tok in forme_cl for tok in ("SARL", "SUARL", "SAS", "SA ", "SNC", "SOCI"))
+        bloc_sentax_ei = ""
+        if not est_societe_cl:
+            res_sentax_cl = calculer_5_chiffres_sentax_ei(txs_all, ent_cl)
+            bloc_sentax_ei = "\n\n" + formater_bloc_sentax_whatsapp(res_sentax_cl)
+
         return (
             f"RITUEL DE CLÔTURE DE CAISSE ({today_fr})\n\n"
             "SYNTHÈSE DE LA JOURNÉE :\n"
@@ -10072,7 +10316,8 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "CONFORMITÉ BANQUES & DGID (CUMUL VENTES) :\n"
             f"• Recettes numériques certifiées (Wave / OM / Banque) : {_fmt_fcfa(part_numerique_cert)} FCFA\n"
             f"• Recettes déclarées en espèces : {_fmt_fcfa(part_especes_decl)} FCFA"
-            f"{alerte_attente}\n\n"
+            f"{alerte_attente}"
+            f"{bloc_sentax_ei}\n\n"
             "Pour ajuster vos espèces du tiroir ou noter une popote du soir, écrivez ou dictez simplement votre opération."
         )
 

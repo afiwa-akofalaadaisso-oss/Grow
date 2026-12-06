@@ -3488,10 +3488,10 @@
                                     <i class="fa-solid fa-file-code"></i>
                                 </div>
                                 <div>
-                                    <h3 style="font-size: 15px; font-weight: 800; color: #0f172a;">Exports Comptables
-                                        &amp; Balance</h3>
-                                    <p style="font-size: 11.5px; color: #64748b;">FEC DGID, import Sage/Odoo/Ciel &amp;
-                                        Balance 6 colonnes</p>
+                                    <h3 style="font-size: 15px; font-weight: 800; color: #0f172a;">Journal, Balance &amp;
+                                        Export XML</h3>
+                                    <p style="font-size: 11.5px; color: #64748b;">Journal (FEC/CSV), Balance 6 colonnes
+                                        &amp; Liasse XML (Sage/Coala/Tompro)</p>
                                 </div>
                             </div>
                             <ul
@@ -3521,22 +3521,30 @@
                                     <i class="fa-solid fa-file-code" style="font-size: 13px;"></i>
                                     <span>FEC Officiel (.txt DGID)</span>
                                 </button>
-                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;">
                                     <button type="button" onclick="telechargerFecExcel()"
-                                        style="padding: 9px 10px; background: #ffffff; color: #0f172a; border: 1.5px solid #cbd5e1; border-radius: 9px; font-weight: 700; font-size: 11px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.15s; box-shadow: 0 1px 2px rgba(0,0,0,0.03);"
+                                        style="padding: 9px 8px; background: #ffffff; color: #0f172a; border: 1.5px solid #cbd5e1; border-radius: 9px; font-weight: 700; font-size: 11px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; transition: all 0.15s; box-shadow: 0 1px 2px rgba(0,0,0,0.03);"
                                         onmouseover="this.style.borderColor='#0f172a'; this.style.background='#f8fafc';"
                                         onmouseout="this.style.borderColor='#cbd5e1'; this.style.background='#ffffff';"
-                                        title="Export comptable CSV avec justificatifs liés (Sage, Saari, Odoo, Ciel, Excel)">
+                                        title="Export Journal comptable CSV avec justificatifs liés (Sage, Coala, Tompro, Odoo)">
                                         <i class="fa-regular fa-file-excel" style="color: #475569; font-size: 12px;"></i>
-                                        <span>CSV Sage / Odoo</span>
+                                        <span>Journal (.csv)</span>
                                     </button>
                                     <button type="button" onclick="telechargerGrandLivre()"
-                                        style="padding: 9px 10px; background: #ffffff; color: #0f172a; border: 1.5px solid #cbd5e1; border-radius: 9px; font-weight: 700; font-size: 11px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.15s; box-shadow: 0 1px 2px rgba(0,0,0,0.03);"
+                                        style="padding: 9px 8px; background: #ffffff; color: #0f172a; border: 1.5px solid #cbd5e1; border-radius: 9px; font-weight: 700; font-size: 11px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; transition: all 0.15s; box-shadow: 0 1px 2px rgba(0,0,0,0.03);"
                                         onmouseover="this.style.borderColor='#0f172a'; this.style.background='#f8fafc';"
                                         onmouseout="this.style.borderColor='#cbd5e1'; this.style.background='#ffffff';"
                                         title="Télécharger la Balance Générale à 6 colonnes (.csv)">
                                         <i class="fa-solid fa-book" style="color: #475569; font-size: 12px;"></i>
                                         <span>Balance (.csv)</span>
+                                    </button>
+                                    <button type="button" onclick="telechargerXmlSyscohada()"
+                                        style="padding: 9px 8px; background: #ecfdf5; color: #142b27; border: 1.5px solid #168078; border-radius: 9px; font-weight: 800; font-size: 11px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; transition: all 0.15s; box-shadow: 0 1px 2px rgba(0,0,0,0.03);"
+                                        onmouseover="this.style.background='#d1fae5';"
+                                        onmouseout="this.style.background='#ecfdf5';"
+                                        title="Télécharger la Liasse Fiscale & Balance au format XML SYSCOHADA SMT (Sage, Coala, Tompro, DGID)">
+                                        <i class="fa-solid fa-code" style="color: #168078; font-size: 12px;"></i>
+                                        <span>Liasse (.xml)</span>
                                     </button>
                                 </div>
                             </div>
@@ -5869,6 +5877,75 @@
             });
 
             return rows;
+        }
+
+        function telechargerXmlSyscohada(pmeName) {
+            const pme = (typeof PME_DATABASE !== 'undefined' && PME_DATABASE[currentPmeKey]) || Object.values(PME_DATABASE || {})[0] || { nom: 'Entreprise', ecritures: [] };
+            const targetNom = pmeName || pme.nom || 'Entreprise';
+            const rows = construireLignesFecReelles(pme);
+
+            if (rows.length === 0) {
+                showToast(`Aucune écriture comptable réelle à exporter en XML pour ${targetNom}.`, false);
+                return;
+            }
+
+            const escXml = (s) => String(s ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&apos;');
+
+            const balMap = {};
+            let totalRecettes = 0;
+            let totalDepenses = 0;
+            rows.forEach(r => {
+                if (!balMap[r.cptNum]) balMap[r.cptNum] = { lib: r.cptLib, debit: 0, credit: 0 };
+                balMap[r.cptNum].debit += Number(r.debit || 0);
+                balMap[r.cptNum].credit += Number(r.credit || 0);
+                if (String(r.cptNum).startsWith('7')) totalRecettes += Number(r.credit || 0);
+                if (String(r.cptNum).startsWith('6')) totalDepenses += Number(r.debit || 0);
+            });
+
+            const annee = new Date().getFullYear();
+            let xml = `<?xml version="1.0" encoding="UTF-8"?>\n`;
+            xml += `<LiasseFiscaleSYSCOHADA norme="SYSCOHADA_REVISE_SMT" devise="XOF" annee="${annee}" generePar="Growth_Senegal">\n`;
+            xml += `  <Identification>\n`;
+            xml += `    <NomEntreprise>${escXml(targetNom)}</NomEntreprise>\n`;
+            xml += `    <NINEA>${escXml(pme.ninea || '')}</NINEA>\n`;
+            xml += `    <RCCM>${escXml(pme.rccm || '')}</RCCM>\n`;
+            xml += `    <FormeJuridique>${escXml(pme.formeJuridique || 'EI')}</FormeJuridique>\n`;
+            xml += `  </Identification>\n`;
+            xml += `  <SyntheseSMT>\n`;
+            xml += `    <TotalRecettes>${Math.round(totalRecettes)}</TotalRecettes>\n`;
+            xml += `    <TotalDepenses>${Math.round(totalDepenses)}</TotalDepenses>\n`;
+            xml += `    <ResultatNet>${Math.round(totalRecettes - totalDepenses)}</ResultatNet>\n`;
+            xml += `    <NombreEcritures>${rows.length}</NombreEcritures>\n`;
+            xml += `  </SyntheseSMT>\n`;
+            xml += `  <BalanceGenerale>\n`;
+            Object.keys(balMap).sort().forEach(cpt => {
+                const b = balMap[cpt];
+                const sd = Math.max(0, b.debit - b.credit);
+                const sc = Math.max(0, b.credit - b.debit);
+                xml += `    <Compte numero="${escXml(cpt)}" libelle="${escXml(b.lib)}" debit="${Math.round(b.debit)}" credit="${Math.round(b.credit)}" soldeDebiteur="${Math.round(sd)}" soldeCrediteur="${Math.round(sc)}" />\n`;
+            });
+            xml += `  </BalanceGenerale>\n`;
+            xml += `  <JournalEcritures>\n`;
+            rows.forEach(r => {
+                xml += `    <Ecriture numero="${escXml(r.numPiece)}" date="${escXml(r.d)}" journal="${escXml(r.jCode)}" compte="${escXml(r.cptNum)}" libelle="${escXml(r.libEcr)}" debit="${Math.round(r.debit || 0)}" credit="${Math.round(r.credit || 0)}" canal="${escXml(r.canalPaiement || '')}" pieceRef="${escXml(r.pieceRef || '')}" />\n`;
+            });
+            xml += `  </JournalEcritures>\n`;
+            xml += `</LiasseFiscaleSYSCOHADA>\n`;
+
+            const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `LIASSE_SYSCOHADA_${targetNom.replace(/[^a-zA-Z0-9]/g, '_')}_${annee}.xml`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            showToast(`Liasse XML SYSCOHADA (.xml, ${rows.length} écritures + Balance) exportée pour ${targetNom} !`);
         }
 
         function telechargerFec(pmeName) {
