@@ -13143,9 +13143,9 @@ def _finaliser_docs_etat_et_passer_wave_business(
         update_onboarding_state(sender_phone, "etape", "PHASE_2_KYC_CNI_GERANT")
         bascule_note = "🔄 *Statut ajusté en Société* d'après votre RCCM/acte officiel.\n\n" if docs_acc.get("societe_deguisee") else ""
         intro_kyc_s = (
-            f"✅ Pièces officielles validées pour *{nom_off}* "
+            f"✅ Pièces officielles enregistrées pour *{nom_off}* "
             f"(Secteur détecté : **{secteur_info.get('activite_detectee')}** — {secteur_info.get('nature_label') or secteur_info.get('secteur_label')}).\n"
-            f"*(Attestation de dépôt différable : capital maintenu à 0 FCFA en attente, -10 % sur le score).*\n\n"
+            f"*(Attestation de dépôt de capital notée en attente : vous pourrez nous l'envoyer plus tard).*\n\n"
             f"{bascule_note}"
         ).strip()
         _demander_kyc_cni_whatsapp(clean_phone, intro_kyc_s)
