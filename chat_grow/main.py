@@ -8981,7 +8981,12 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         await send_whatsapp_message(clean_p, msg_menu, with_buttons=False)
         await asyncio.sleep(1.0)
         from chat_grow.whatsapp_features import send_whatsapp_interactive_list, build_main_operations_list
-        h, b, lbl, secs, ftr = build_main_operations_list()
+        ob_m = get_onboarding_state(clean_p) or {}
+        h, b, lbl, secs, ftr = build_main_operations_list(
+            include_reconstitution_wave=not bool(ob_m.get("reconstitution_wave_done") or ob_m.get("reconstitution_historique_terminee")),
+            include_reconstitution_om=not bool(ob_m.get("reconstitution_om_done")),
+            include_immo_anterieures=not bool(ob_m.get("immo_anterieures_done")),
+        )
         await send_whatsapp_interactive_list(clean_p, h, b, lbl, secs, ftr)
         return ""
 
@@ -10119,7 +10124,12 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         await asyncio.sleep(1.0)
         from chat_grow.whatsapp_features import send_whatsapp_interactive_list, build_main_operations_list
         update_onboarding_state(clean_p, "pending_menu_action", None)
-        h, b, lbl, secs, ftr = build_main_operations_list()
+        ob_b = get_onboarding_state(clean_p) or {}
+        h, b, lbl, secs, ftr = build_main_operations_list(
+            include_reconstitution_wave=not bool(ob_b.get("reconstitution_wave_done") or ob_b.get("reconstitution_historique_terminee")),
+            include_reconstitution_om=not bool(ob_b.get("reconstitution_om_done")),
+            include_immo_anterieures=not bool(ob_b.get("immo_anterieures_done")),
+        )
         await send_whatsapp_interactive_list(clean_p, h, b, lbl, secs, ftr)
         return ""
 
@@ -10155,12 +10165,129 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "  Ex : *« Avance sur salaire 25 000 Moussa Wave »* ou simplement le montant (*« 25 000 »*)."
         )
 
-    if user_txt_lower in ["op_reconstitution_historique", "historique création", "historique creation"]:
-        update_onboarding_state(clean_p, "pending_menu_action", None)
+    # Saisie en cours des immobilisations antérieures (boucle multi-équipements + pièce justificative/reçu + "C'est bon ?")
+    ob_im_loop = get_onboarding_state(clean_p) or {}
+    if ob_im_loop.get("pending_immo_anterieures"):
+        items_im = list(ob_im_loop.get("immo_anterieures_items") or [])
+        mots_fin_im = (
+            "btn_immo_ant_termine", "c'est bon", "cest bon", "c est bon",
+            "termine", "terminé", "fini", "c'est tout", "cest tout", "non merci", "valider", "ok",
+        )
+        mots_aucun_im = ("aucun", "rien", "non", "pas de materiel", "pas de matériel", "0")
+
+        if (not items_im and user_txt_lower in mots_aucun_im) or (items_im and (user_txt_lower in mots_fin_im or user_txt_lower in ("non", "aucun", "rien"))):
+            update_onboarding_state(clean_p, "pending_immo_anterieures", False)
+            if not items_im:
+                update_onboarding_state(clean_p, "immo_anterieures_declarees", {"statut": "AUCUN", "items": []})
+                return (
+                    "✅ Parfait, c'est noté : aucun équipement antérieur à déclarer.\n"
+                    "🔒 L'action unique *🏢 Matériel antérieur* est maintenant clôturée et verrouillée.\n"
+                    "Pour tout futur achat d'équipement (≥ 100 000 FCFA), utilisez simplement *🧾 Payer dépense / Reçu*."
+                )
+            nb_avec_piece = sum(1 for it in items_im if it.get("piece_jointe"))
+            update_onboarding_state(clean_p, "immo_anterieures_declarees", {
+                "statut": "A_VALIDER_CABINET",
+                "nb_equipements": len(items_im),
+                "nb_avec_justificatif": nb_avec_piece,
+                "items": items_im,
+                "date_declaration": datetime.now().strftime("%Y-%m-%d"),
+            })
+            lignes_recap = "\n".join(
+                f"• {idx+1}. {it.get('description', 'Équipement')} "
+                f"({'📎 Justificatif joint' if it.get('piece_jointe') else '⚠️ Sans facture — à arbitrer cabinet'})"
+                for idx, it in enumerate(items_im)
+            )
+            return (
+                f"✅ *Clôture de vos Immobilisations antérieures ({len(items_im)} équipement(s) enregistré(s)) !*\n\n"
+                f"{lignes_recap}\n\n"
+                "📁 Dossier transmis au *Registre des Immobilisations (classe 24x)* de votre Cabinet.\n"
+                "🔒 L'action unique *🏢 Matériel antérieur* est désormais définitivement verrouillée. Pour tout futur achat d'équipement (≥ 100 000 FCFA), utilisez simplement *🧾 Payer dépense / Reçu*."
+            )
+
+        has_media_im = bool(media_tuple)
+        if has_media_im and items_im and not items_im[-1].get("piece_jointe") and (not user_text or len(user_text.strip()) < 6):
+            items_im[-1]["piece_jointe"] = True
+            items_im[-1]["justificatif_note"] = "Photo / Reçu / Facture reçu"
+            update_onboarding_state(clean_p, "immo_anterieures_items", items_im)
+            return (
+                f"📎 *Pièce justificative / reçu bien attaché* à l'équipement #{len(items_im)} ({items_im[-1].get('description', '')}) !\n\n"
+                "👉 Avez-vous un *autre matériel antérieur* à ajouter (dictez-le ou envoyez sa facture), ou répondez *« C'est bon »* pour clôturer définitivement ?"
+            )
+
+        desc_item = (user_text or "").strip() or ("Facture / Reçu d'équipement antérieur" if has_media_im else "Équipement professionnel")
+        items_im.append({
+            "description": desc_item[:220],
+            "piece_jointe": has_media_im,
+            "date_ajout": datetime.now().strftime("%Y-%m-%d"),
+        })
+        update_onboarding_state(clean_p, "immo_anterieures_items", items_im)
+        rappel_piece = (
+            "📎 *Pièce justificative / reçu déjà enregistré avec cet équipement.*\n"
+            if has_media_im
+            else "📸 *Si vous avez la photo du reçu ou de la facture* (pièce justificative), envoyez-la maintenant (sinon il sera marqué à arbitrer par votre cabinet).\n"
+        )
         return (
-            "🔒 *Reconstitution historique déjà terminée et verrouillée !*\n\n"
-            "Le bouton *🗂️ Historique création* est à usage unique (pour éviter tout doublon dans votre comptabilité).\n"
-            "👉 Pour envoyer votre relevé de la semaine chaque dimanche soir, cliquez uniquement sur *📄 Relevé Wave/OM Dim.* dans le menu !"
+            f"✅ *Équipement antérieur #{len(items_im)} enregistré :* « {desc_item[:180]} »\n"
+            f"{rappel_piece}\n"
+            "👉 Avez-vous un *autre matériel antérieur* à ajouter, ou *c'est bon* ? (Répondez *« C'est bon »* quand vous avez fini pour verrouiller définitivement.)"
+        )
+
+    if user_txt_lower in [
+        "op_reconstitution_wave", "historique wave",
+        "op_reconstitution_historique", "historique création", "historique creation",
+    ]:
+        update_onboarding_state(clean_p, "pending_menu_action", None)
+        ob_rw = get_onboarding_state(clean_p) or {}
+        if ob_rw.get("reconstitution_wave_done") or ob_rw.get("reconstitution_historique_terminee"):
+            return (
+                "🔒 *Reconstitution historique Wave Business déjà utilisée et verrouillée !*\n\n"
+                "Le bouton *🗂️ Historique Wave* est à usage unique (1 seule fois dès le clic).\n"
+                "👉 Pour votre relevé de la semaine chaque dimanche soir, utilisez uniquement *📄 Relevé Wave/OM Dim.* !"
+            )
+        update_onboarding_state(clean_p, "reconstitution_wave_done", True)
+        dc_w = ob_rw.get("date_creation_officielle") or "la création de votre entreprise"
+        return (
+            f"🗂️ *Reconstitution Historique Wave Business activée (1 seule fois : {dc_w} → aujourd'hui) !*\n\n"
+            "Envoyez maintenant votre relevé PDF *Wave Business* couvrant la période depuis votre création.\n"
+            "🔒 *Note :* ce bouton est désormais verrouillé et ne pourra plus être cliqué une 2e fois. Pour vos relevés hebdomadaires, utilisez *📄 Relevé Wave/OM Dim.* chaque dimanche soir."
+        )
+
+    if user_txt_lower in ["op_reconstitution_om", "historique orange m.", "historique orange money", "historique om"]:
+        update_onboarding_state(clean_p, "pending_menu_action", None)
+        ob_rom = get_onboarding_state(clean_p) or {}
+        if ob_rom.get("reconstitution_om_done"):
+            return (
+                "🔒 *Reconstitution historique Orange Money déjà utilisée et verrouillée !*\n\n"
+                "Le bouton *🟠 Historique Orange M.* est à usage unique (1 seule fois dès le clic).\n"
+                "👉 Pour votre relevé de la semaine chaque dimanche soir, utilisez uniquement *📄 Relevé Wave/OM Dim.* !"
+            )
+        update_onboarding_state(clean_p, "reconstitution_om_done", True)
+        dc_om = ob_rom.get("date_creation_officielle") or "la création de votre entreprise"
+        return (
+            f"🟠 *Reconstitution Historique Orange Money (Max it) activée (1 seule fois : {dc_om} → aujourd'hui) !*\n\n"
+            "Envoyez maintenant votre relevé PDF *Orange Money (Max it)* depuis votre création.\n"
+            "Growth ignorera automatiquement les sorties personnelles, classera les numéros bruts en ventes (5213/701) et vous posera une seule question groupée pour vos contacts nommés.\n"
+            "🔒 *Note :* ce bouton est désormais verrouillé et ne pourra plus être cliqué une 2e fois."
+        )
+
+    if user_txt_lower in ["op_immo_anterieures", "matériel antérieur", "materiel anterieur", "immobilisations anterieures", "immobilisations antérieures"]:
+        update_onboarding_state(clean_p, "pending_menu_action", None)
+        ob_im = get_onboarding_state(clean_p) or {}
+        if ob_im.get("immo_anterieures_done"):
+            return (
+                "🔒 *Déclaration des immobilisations antérieures déjà utilisée et verrouillée !*\n\n"
+                "Le bouton *🏢 Matériel antérieur* est à usage unique (1 seule fois dès le clic).\n"
+                "👉 Pour tout nouvel achat d'équipement (≥ 100 000 FCFA), utilisez simplement *🧾 Payer dépense / Reçu* !"
+            )
+        update_onboarding_state(clean_p, "immo_anterieures_done", True)
+        update_onboarding_state(clean_p, "pending_immo_anterieures", True)
+        update_onboarding_state(clean_p, "immo_anterieures_items", [])
+        return (
+            "🏢 *Déclaration unique de vos Immobilisations / Matériels antérieurs (achetés avant Growth) :*\n\n"
+            "Avez-vous déjà du gros matériel professionnel acheté avant aujourd'hui (véhicule, ordinateur, machine, frigo, mobilier ≥ 100 000 FCFA) ?\n"
+            "• Dictez-moi ou écrivez chaque équipement avec son prix approximatif et son année d'achat (ou envoyez la photo du reçu / de la facture / de votre ancien bilan), sinon répondez *« Aucun »*.\n"
+            "• Après chaque équipement, je vous demanderai la pièce justificative (photo/reçu) puis si *c'est bon* avant de clôturer.\n\n"
+            "🔒 *Note :* ce bouton est désormais verrouillé (action unique). Tout futur achat passera par *🧾 Payer dépense / Reçu*."
         )
 
     if user_txt_lower in ["op_releve_dimanche", "relevé wave/om dim.", "releve wave/om dim."]:
@@ -13464,9 +13591,12 @@ def _lancer_pack_bienvenue_releves_menu(sender_phone: str, clean_phone: str, onb
             print(f"Info envoi vocal bienvenue : {_ea}")
         try:
             from chat_grow.whatsapp_features import send_whatsapp_interactive_list, build_main_operations_list
+            ob_pack = get_onboarding_state(sender_phone) or {}
             h, b, lbl, secs, ftr = build_main_operations_list(
-                "Voici votre Menu Growth « Cliquez-Rek » ! Commencez 1 seule fois par *🗂️ Historique création* (vos relevés depuis la création), ensuite seul *📄 Relevé Wave/OM Dim.* servira chaque dimanche.\n📌 Veuillez épingler ce menu pour toujours dans notre discussion pour ne pas avoir à me le redemander à chaque fois.",
-                include_reconstitution=True,
+                "Voici votre Menu Growth « Cliquez-Rek » ! Vous disposez de *3 boutons à usage unique* (verrouillés dès le 1er clic) pour démarrer : *🗂️ Historique Wave*, *🟠 Historique Orange M.* et *🏢 Matériel antérieur*. Ensuite, seuls les *7 boutons permanents* serviront au quotidien.\n📌 Veuillez épingler ce menu pour toujours dans notre discussion pour ne pas avoir à me le redemander à chaque fois.",
+                include_reconstitution_wave=not bool(ob_pack.get("reconstitution_wave_done")),
+                include_reconstitution_om=not bool(ob_pack.get("reconstitution_om_done")),
+                include_immo_anterieures=not bool(ob_pack.get("immo_anterieures_done")),
             )
             await send_whatsapp_interactive_list(clean_phone, h, b, lbl, secs, ftr)
         except Exception as _em:
@@ -13576,7 +13706,9 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
         "cab_oui", "cab_non", "prop_cab_liste", "btn_etape_4", "clarif_releve_pret", "clarif_releve_skip",
         "hist_depuis_creation", "hist_annee_courante", "btn_demarre_aujourd_hui", "btn_releve_autre", "btn_releve_fini",
         "caisse_571_zero", "stock_aucun",
-        "menu", "op_reconstitution_historique", "historique création", "historique creation", "op_releve_dimanche", "relevé wave/om dim.", "releve wave/om dim.",
+        "menu", "op_reconstitution_historique", "op_reconstitution_wave", "op_reconstitution_om", "op_immo_anterieures",
+        "historique création", "historique creation", "historique wave", "historique orange m.", "matériel antérieur", "materiel anterieur",
+        "op_releve_dimanche", "relevé wave/om dim.", "releve wave/om dim.",
         "op_vente", "op_depense", "op_depot_virement", "op_carnet", "op_perso_salaires", "op_cloture_soir",
         "phone_android", "phone_iphone", "pas encore", "j'ai un ninea",
         "passer à l'étape 4", "passer a l'etape 4", "etape 4", "étape 4", "non"
@@ -15811,29 +15943,60 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
         # 2. ACTIONS TEXTE / BOUTONS INTERACTIFS (SANS MÉDIA)
         # ---------------------------------------------------------------------
 
-        # 0.bis Menu ouvert pendant la reconstitution : bouton unique Historique création vs Relevé semaine dimanche
-        if u_clean in ("op_reconstitution_historique", "historique création", "historique creation"):
-            if onboarding.get("reconstitution_historique_terminee"):
+        # 0.bis Menu ouvert pendant la reconstitution : 3 boutons uniques (Wave, OM, Matériel antérieur) verrouillés dès le 1er clic
+        if u_clean in ("op_reconstitution_wave", "historique wave", "op_reconstitution_historique", "historique création", "historique creation"):
+            if onboarding.get("reconstitution_wave_done") or onboarding.get("reconstitution_historique_terminee"):
                 return (
-                    "🔒 *La reconstitution historique depuis la création est déjà terminée et verrouillée.*\n"
+                    "🔒 *La reconstitution historique Wave Business a déjà été utilisée et est verrouillée.*\n"
                     "Utilisez désormais uniquement *📄 Relevé Wave/OM Dim.* pour vos relevés hebdomadaires du dimanche soir."
                 )
+            update_onboarding_state(sender_phone, "reconstitution_wave_done", True)
             dc_rel = onboarding.get("date_creation_officielle") or "la création de votre entreprise"
             return (
-                f"🗂️ *Reconstitution Historique unique (depuis {dc_rel} → aujourd'hui) :*\n"
-                "Envoyez ici vos relevés PDF *Wave Business / Orange Money* (du plus ancien au plus récent).\n\n"
-                "*(Une fois validée, cette action unique sera verrouillée et seul le bouton 📄 Relevé Wave/OM Dim. servira chaque dimanche soir !)*"
+                f"🗂️ *Reconstitution Historique Wave Business (1 seule fois : {dc_rel} → aujourd'hui) :*\n"
+                "Envoyez ici votre relevé PDF *Wave Business* depuis la création.\n\n"
+                "🔒 *(Ce bouton unique est maintenant verrouillé ; seul 📄 Relevé Wave/OM Dim. servira chaque dimanche soir !)*"
+            )
+        if u_clean in ("op_reconstitution_om", "historique orange m.", "historique orange money", "historique om"):
+            if onboarding.get("reconstitution_om_done"):
+                return (
+                    "🔒 *La reconstitution historique Orange Money a déjà été utilisée et est verrouillée.*\n"
+                    "Utilisez désormais uniquement *📄 Relevé Wave/OM Dim.* pour vos relevés hebdomadaires du dimanche soir."
+                )
+            update_onboarding_state(sender_phone, "reconstitution_om_done", True)
+            dc_rel = onboarding.get("date_creation_officielle") or "la création de votre entreprise"
+            return (
+                f"🟠 *Reconstitution Historique Orange Money Max it (1 seule fois : {dc_rel} → aujourd'hui) :*\n"
+                "Envoyez ici votre relevé PDF *Orange Money (Max it)* depuis la création (les débits personnels seront ignorés automatiquement).\n\n"
+                "🔒 *(Ce bouton unique est maintenant verrouillé !)*"
+            )
+        if u_clean in ("op_immo_anterieures", "matériel antérieur", "materiel anterieur"):
+            if onboarding.get("immo_anterieures_done"):
+                return (
+                    "🔒 *Vos immobilisations antérieures ont déjà été déclarées (action unique verrouillée).*\n"
+                    "Pour tout futur achat d'équipement (≥ 100 000 FCFA), utilisez simplement *🧾 Payer dépense / Reçu*."
+                )
+            update_onboarding_state(sender_phone, "immo_anterieures_done", True)
+            update_onboarding_state(sender_phone, "pending_immo_anterieures", True)
+            update_onboarding_state(sender_phone, "immo_anterieures_items", [])
+            return (
+                "🏢 *Matériel & Immobilisations antérieures (1 seule fois, avant Growth) :*\n"
+                "Avez-vous déjà du gros matériel professionnel acheté avant aujourd'hui (véhicule, ordinateur, machine, frigo, mobilier ≥ 100 000 FCFA) ?\n"
+                "Dictez-moi chaque équipement avec son prix approximatif et l'année d'achat (ou envoyez la photo du reçu/facture), sinon répondez *« Aucun »*. Après chaque équipement, je vous demanderai la pièce justificative et si *c'est bon*.\n\n"
+                "🔒 *(Ce bouton unique est maintenant verrouillé !)*"
             )
         if u_clean in ("op_releve_dimanche", "relevé wave/om dim.", "releve wave/om dim."):
             return (
                 "📄 *Attention : le bouton « Relevé Wave/OM Dim. » sert uniquement pour le relevé de la semaine chaque dimanche soir !*\n\n"
-                "Pour vos anciens relevés depuis la création de l'entreprise, utilisez le bouton dédié *🗂️ Historique création* (ou envoyez directement vos anciens PDF ici)."
+                "Pour vos anciens relevés depuis la création de l'entreprise, utilisez les boutons uniques *🗂️ Historique Wave* ou *🟠 Historique Orange M.*."
             )
         if u_clean == "menu":
             from chat_grow.whatsapp_features import send_whatsapp_interactive_list, build_main_operations_list
             h, b, lbl, secs, ftr = build_main_operations_list(
-                "Commencez d'abord 1 seule fois par *🗂️ Historique création* (vos relevés depuis la création jusqu'à maintenant) :",
-                include_reconstitution=not bool(onboarding.get("reconstitution_historique_terminee")),
+                "Utilisez vos boutons uniques de démarrage (*🗂️ Historique Wave*, *🟠 Historique Orange M.*, *🏢 Matériel antérieur* — verrouillés dès le 1er clic) :",
+                include_reconstitution_wave=not bool(onboarding.get("reconstitution_wave_done") or onboarding.get("reconstitution_historique_terminee")),
+                include_reconstitution_om=not bool(onboarding.get("reconstitution_om_done")),
+                include_immo_anterieures=not bool(onboarding.get("immo_anterieures_done")),
             )
             asyncio.create_task(send_whatsapp_interactive_list(clean_phone, h, b, lbl, secs, ftr))
             return ""

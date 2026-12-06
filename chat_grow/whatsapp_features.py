@@ -110,8 +110,21 @@ def build_operators_choice_list() -> tuple:
     return header_text, body_text, button_label, sections, footer_text
 
 
-def build_main_operations_list(body_override: str = None, include_reconstitution: bool = False) -> tuple:
-    """Construit le menu interactif WhatsApp (« Cliquez-Rek ») : 7 actions courantes (+ bouton unique Reconstitution Historique à l'inscription uniquement), titres <= 24 car."""
+def build_main_operations_list(
+    body_override: str = None,
+    include_reconstitution: bool = False,
+    include_reconstitution_wave: bool = None,
+    include_reconstitution_om: bool = None,
+    include_immo_anterieures: bool = None,
+) -> tuple:
+    """Construit le menu interactif WhatsApp (« Cliquez-Rek ») :
+    - 7 actions courantes permanentes ;
+    - + jusqu'à 3 boutons à usage unique (verrouillés dès le 1er clic) :
+      1. 🗂️ Historique Wave (reconstitution Wave depuis création RCCM)
+      2. 🟠 Historique Orange M. (reconstitution Max it OM depuis création)
+      3. 🏢 Matériel antérieur (immobilisations achetées avant Growth)
+    Total <= 10 lignes (limite Meta WhatsApp), tous les titres <= 24 caractères.
+    """
     header_text = "MENU GROWTH « CLIQUEZ-REK »"
     body_text = body_override or (
         "Copilote comptable certifié SYSCOHADA SMT.\n\n"
@@ -155,26 +168,44 @@ def build_main_operations_list(body_override: str = None, include_reconstitution
         {
             "id": "op_cloture_soir",
             "title": "📊 Situation & Clôture",
-            "description": "Soldes en direct (571/5212/5213), billetage ou clôture 31/12"
+            "description": "Soldes live, 5 chiffres SENTAX (EI) & stock au 31/12"
         }
     ]
-    if include_reconstitution:
-        rows_final = [
-            {
-                "id": "op_reconstitution_historique",
-                "title": "🗂️ Historique création",
-                "description": "1 seule fois : relevés depuis la création RCCM (verrouillé après)"
-            }
-        ] + rows_courantes
-    else:
-        rows_final = rows_courantes
 
-    sections = [
-        {
-            "title": "ACTIONS CLIQUEZ-REK",
-            "rows": rows_final
-        }
-    ]
+    inc_wave = include_reconstitution if include_reconstitution_wave is None else bool(include_reconstitution_wave)
+    inc_om = include_reconstitution if include_reconstitution_om is None else bool(include_reconstitution_om)
+    inc_immo = include_reconstitution if include_immo_anterieures is None else bool(include_immo_anterieures)
+
+    rows_uniques = []
+    if inc_wave:
+        rows_uniques.append({
+            "id": "op_reconstitution_wave",
+            "title": "🗂️ Historique Wave",
+            "description": "1 seule fois : relevé Wave depuis création RCCM (bloqué après)"
+        })
+    if inc_om:
+        rows_uniques.append({
+            "id": "op_reconstitution_om",
+            "title": "🟠 Historique Orange M.",
+            "description": "1 seule fois : relevé OM Max it depuis création (bloqué après)"
+        })
+    if inc_immo:
+        rows_uniques.append({
+            "id": "op_immo_anterieures",
+            "title": "🏢 Matériel antérieur",
+            "description": "1 seule fois : équipements achetés avant Growth (bloqué après)"
+        })
+
+    sections = []
+    if rows_uniques:
+        sections.append({
+            "title": "1 SEULE FOIS (BLOQUÉ)",
+            "rows": rows_uniques
+        })
+    sections.append({
+        "title": "ACTIONS CLIQUEZ-REK",
+        "rows": rows_courantes
+    })
 
     return header_text, body_text, button_label, sections, footer_text
 
