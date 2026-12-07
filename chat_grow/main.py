@@ -10061,6 +10061,25 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         if sp_chk and ent_id_chk:
             paiement_carnet = detecter_paiement_carnet(user_text, ent_id_chk, sp_chk)
             if paiement_carnet:
+                if paiement_carnet.get("needs_tiers_choice"):
+                    fiches_ch = paiement_carnet.get("fiches") or []
+                    mnt_pre = int(paiement_carnet.get("montant_paiement_fcfa") or 0)
+                    update_onboarding_state(clean_p, "pending_carnet_saisie", {
+                        "step": "SAISIE_PAIEMENT_CARNET",
+                        "fiches": fiches_ch,
+                        "montant_pre": mnt_pre,
+                        "source_pre": paiement_carnet.get("source_paiement") or "ESPECES",
+                    })
+                    noms_l = ", ".join(f"{f['tiers_nom']} ({_fmt_fcfa(f['reste'])} FCFA)" for f in fiches_ch)
+                    if mnt_pre > 0:
+                        return (
+                            f"Vous avez plusieurs fiches en cours : {noms_l}.\n"
+                            f"De qui s'agit-il pour ce remboursement de {_fmt_fcfa(mnt_pre)} FCFA ?"
+                        )
+                    return (
+                        f"Vous avez plusieurs fiches en cours : {noms_l}.\n"
+                        "De qui s'agit-il, quel montant a été remboursé et par quel moyen ?"
+                    )
                 if paiement_carnet.get("needs_montant"):
                     update_onboarding_state(clean_p, "pending_carnet_saisie", {
                         "step": "SAISIE_PAIEMENT_CARNET",
@@ -10204,16 +10223,19 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             if target_f:
                 est_tout = any(k in user_txt_lower for k in ["tout", "solde", "complet", "total", "100%"])
                 mnt_pay_cs = int(target_f.get("reste") or 0) if est_tout else parse_montant_fcfa(txt_after_idx)
+                if mnt_pay_cs <= 0 and int(pending_saisie.get("montant_pre") or 0) > 0:
+                    mnt_pay_cs = int(pending_saisie.get("montant_pre") or 0)
                 src_cs, src_cs_ok = detecter_source_paiement_explicite(user_text)
+                src_eff_cs = src_cs if src_cs_ok else (pending_saisie.get("source_pre") or "ESPECES")
                 if mnt_pay_cs > 0:
                     sp_cs = get_supabase()
                     ent_cs = get_or_create_entreprise(sp_cs, clean_p) if sp_cs else {}
                     ent_id_cs = ent_cs.get("id")
                     if sp_cs and ent_id_cs:
-                        res_cs = _appliquer_paiement_carnet_supabase(sp_cs, ent_id_cs, target_f["id"], mnt_pay_cs, src_cs if src_cs_ok else "ESPECES")
+                        res_cs = _appliquer_paiement_carnet_supabase(sp_cs, ent_id_cs, target_f["id"], mnt_pay_cs, src_eff_cs)
                         update_onboarding_state(clean_p, "pending_carnet_saisie", None)
                         if not res_cs.get("error"):
-                            mode_cs = LABEL_SOURCE_PAIEMENT.get(src_cs if src_cs_ok else "ESPECES", src_cs or "Espèces")
+                            mode_cs = LABEL_SOURCE_PAIEMENT.get(src_eff_cs, src_eff_cs)
                             lbl_s = "Fiche soldée et inscrite au Journal !" if res_cs.get("montant_restant_fcfa", 0) == 0 else "Acompte enregistré et inscrit au Journal !"
                             return (
                                 f"{lbl_s}\n\n"

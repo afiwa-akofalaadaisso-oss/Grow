@@ -857,6 +857,21 @@ def detecter_paiement_carnet(user_text: str, entreprise_id: str, sp) -> Optional
             cands = [r for r in rows if r.get("type") == "CREANCE_CLIENT"] or rows
         if len(cands) == 1:
             matched = cands[0]
+        elif len(cands) > 1:
+            return {
+                "needs_tiers_choice": True,
+                "montant_paiement_fcfa": int(round(float(montant or 0))),
+                "source_paiement": source,
+                "fiches": [
+                    {
+                        "id": r["id"],
+                        "tiers_nom": r.get("tiers_nom") or "Tiers",
+                        "reste": int(round(float(r.get("montant_restant_fcfa") or 0))),
+                        "type": r.get("type") or "CREANCE_CLIENT",
+                    }
+                    for r in cands[:6]
+                ],
+            }
 
     if not matched:
         return None
