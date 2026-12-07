@@ -20129,6 +20129,9 @@ async def send_whatsapp_audio(to_phone: str, audio_source: str):
         file_path = os.path.join(static_audio_dir, os.path.basename(audio_source))
 
     # 1. Upload binaire direct vers Meta Media API (Garantit 100% l'affichage de l'avatar Growth)
+    is_ogg_opus = bool(file_path and file_path.lower().endswith(".ogg"))
+    upload_mime = "audio/ogg; codecs=opus" if is_ogg_opus else "audio/mpeg"
+    upload_type = "audio/ogg" if is_ogg_opus else "audio/mpeg"
     media_id = None
     if file_path and os.path.exists(file_path):
         try:
@@ -20136,8 +20139,8 @@ async def send_whatsapp_audio(to_phone: str, audio_source: str):
             upload_url = f"https://graph.facebook.com/v21.0/{phone_id}/media"
             headers_up = {"Authorization": f"Bearer {token}"}
             with open(file_path, "rb") as f_up:
-                files = {"file": (os.path.basename(file_path), f_up, "audio/ogg; codecs=opus")}
-                data = {"messaging_product": "whatsapp", "type": "audio/ogg"}
+                files = {"file": (os.path.basename(file_path), f_up, upload_mime)}
+                data = {"messaging_product": "whatsapp", "type": upload_type}
                 up_res = requests.post(upload_url, headers=headers_up, files=files, data=data, timeout=25)
                 if up_res.status_code == 200:
                     media_id = up_res.json().get("id")
@@ -20147,7 +20150,7 @@ async def send_whatsapp_audio(to_phone: str, audio_source: str):
         except Exception as e_up:
             print(f"Info upload Meta Media : {e_up}")
 
-    # 2. Envoi du message WhatsApp Cloud API avec voice: True
+    # 2. Envoi du message WhatsApp Cloud API avec voice: True (uniquement pour OGG OPUS)
     url_msg = f"https://graph.facebook.com/v21.0/{phone_id}/messages"
     headers_msg = {
         "Authorization": f"Bearer {token}",
@@ -20155,28 +20158,28 @@ async def send_whatsapp_audio(to_phone: str, audio_source: str):
     }
 
     if media_id:
+        audio_obj = {"id": media_id}
+        if is_ogg_opus:
+            audio_obj["voice"] = True
         payload = {
             "messaging_product": "whatsapp",
             "recipient_type": "individual",
             "to": to_phone,
             "type": "audio",
-            "audio": {
-                "id": media_id,
-                "voice": True
-            }
+            "audio": audio_obj,
         }
     else:
-        # Fallback lien public avec voice: True
+        # Fallback lien public
         audio_url = audio_source if audio_source.startswith("http") else f"{get_public_base_url()}/static/audio/{os.path.basename(audio_source)}"
+        audio_obj = {"link": audio_url}
+        if audio_url.lower().endswith(".ogg"):
+            audio_obj["voice"] = True
         payload = {
             "messaging_product": "whatsapp",
             "recipient_type": "individual",
             "to": to_phone,
             "type": "audio",
-            "audio": {
-                "link": audio_url,
-                "voice": True
-            }
+            "audio": audio_obj,
         }
 
     def _sync_send_audio():

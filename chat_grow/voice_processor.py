@@ -867,6 +867,25 @@ def convertir_mp3_en_ogg_opus(mp3_path: str) -> str:
     avec le logo officiel Growth du profil et l'onde sonore verte.
     """
     ogg_path = mp3_path.rsplit(".", 1)[0] + ".ogg"
+    # 1. Priorité : ffmpeg système (installé dans Dockerfile Render et ultra-fiable pour OGG OPUS WhatsApp)
+    try:
+        import subprocess
+        cmd = [
+            "ffmpeg", "-y", "-loglevel", "error",
+            "-i", mp3_path,
+            "-c:a", "libopus",
+            "-ac", "1",
+            "-ar", "48000",
+            "-b:a", "32k",
+            ogg_path,
+        ]
+        res_ff = subprocess.run(cmd, capture_output=True, timeout=20)
+        if res_ff.returncode == 0 and os.path.exists(ogg_path) and os.path.getsize(ogg_path) > 500:
+            return os.path.basename(ogg_path)
+    except Exception as e_ff:
+        print(f"Info conversion OGG OPUS (ffmpeg) : {e_ff}")
+
+    # 2. Repli : PyAV (si disponible localement)
     try:
         import av
 
