@@ -10226,6 +10226,33 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 return generer_message_relance_debiteur(top.get("tiers_nom") or "Client", int(top.get("montant_restant_fcfa") or 0), nom_b, clean_p)
         return "Aucun client débiteur en attente de relance."
 
+    # Réponse date d'échéance / rappel jour J suite à création de créance ou dette
+    pend_ech_c = (get_onboarding_state(clean_p) or {}).get("pending_date_echeance_carnet")
+    if isinstance(pend_ech_c, dict) and pend_ech_c.get("dette_ids") and user_text and not media_tuple and not is_menu_req:
+        if any(k in user_txt_lower for k in ("pas de date", "sans délai", "sans delai", "aucune date", "non", "rien", "pas besoin")):
+            update_onboarding_state(clean_p, "pending_date_echeance_carnet", None)
+            return "D'accord, aucune date de rappel fixée pour l'instant."
+        from chat_grow.expert_assistant import _extraire_date_echeance_texte
+        ech_parsed = _extraire_date_echeance_texte(user_text)
+        if not ech_parsed and "fin du mois" in user_txt_lower:
+            _nd = datetime.now().date()
+            _nm = _nd.replace(day=28) + timedelta(days=4)
+            ech_parsed = (_nm - timedelta(days=_nm.day)).strftime("%Y-%m-%d")
+        if ech_parsed:
+            sp_ech = get_supabase()
+            if sp_ech:
+                for _did_e in pend_ech_c.get("dette_ids") or []:
+                    try:
+                        sp_ech.table("dettes_creances").update({"date_echeance": ech_parsed}).eq("id", _did_e).execute()
+                    except Exception:
+                        pass
+            update_onboarding_state(clean_p, "pending_date_echeance_carnet", None)
+            d_fr_e = f"{ech_parsed[8:10]}/{ech_parsed[5:7]}/{ech_parsed[0:4]}"
+            noms_e = ", ".join(pend_ech_c.get("tiers_noms") or ["ce client"])
+            return f"C'est noté ! Je vous rappellerai le {d_fr_e} au matin pour le remboursement de {noms_e}."
+        # Si l'utilisateur passe à une autre opération sans donner de date -> libérer l'état silencieusement
+        update_onboarding_state(clean_p, "pending_date_echeance_carnet", None)
+
     pending_saisie = (get_onboarding_state(clean_p) or {}).get("pending_carnet_saisie")
     if isinstance(pending_saisie, dict) and pending_saisie.get("step") and user_text and not media_tuple and not is_menu_req:
         st_cs = pending_saisie.get("step")
@@ -19522,6 +19549,8 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
         if dettes_items_ai and sp and entreprise_id:
             try:
                 saved_creations_labels = []
+                saved_no_date_ids = []
+                saved_no_date_noms = []
                 for dette_info in dettes_items_ai:
                     dette_action = str(dette_info.get("action") or "").upper()
                     dette_type = dette_info.get("type") or "CREANCE_CLIENT"
@@ -19592,7 +19621,16 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                             "type_flux": flux_c,
                         })
                         saved_creations_labels.append(f"{t_nom_c} ({_fmt_fcfa(montant_dette)} FCFA, {motif_ai})")
+                        if not date_echeance and dette_id_ai:
+                            saved_no_date_ids.append(dette_id_ai)
+                            saved_no_date_noms.append(t_nom_c)
                 if saved_creations_labels:
+                    if saved_no_date_ids:
+                        update_onboarding_state(sender_phone, "pending_date_echeance_carnet", {
+                            "dette_ids": saved_no_date_ids,
+                            "tiers_noms": saved_no_date_noms,
+                            "type": "CREANCE_CLIENT",
+                        })
                     tx_ai_chk = parsed.get("transaction") or {}
                     if isinstance(tx_ai_chk, dict) and tx_ai_chk.get("is_transaction"):
                         src_ai_c = str(tx_ai_chk.get("source_paiement") or "").upper()
@@ -19603,7 +19641,8 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                         invalidate_dashboard_cache(entreprise_id=entreprise_id)
                         from chat_grow.expert_assistant import generer_relance_justificatif_produit_ou_service
                         rel_m = generer_relance_justificatif_produit_ou_service(" ".join(saved_creations_labels), est_achat_ou_dette=False, compte="411")
-                        return "C'est bien enregistré pour toutes vos fiches : " + ", ".join(saved_creations_labels) + ".\n\n" + rel_m
+                        ask_d_m = "\n\nQuelle date de remboursement est prévue pour que je puisse vous le rappeler le jour J ?" if saved_no_date_ids else ""
+                        return "C'est bien enregistré pour toutes vos fiches : " + ", ".join(saved_creations_labels) + ".\n\n" + rel_m + ask_d_m
                 dette_info = dettes_items_ai[0]
                 dette_action = str(dette_info.get("action") or "").upper()
                 dette_type = dette_info.get("type")

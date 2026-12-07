@@ -1038,12 +1038,19 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp, sender_ph
                         "source_paiement": "CREDIT",
                         "type_flux": "ENTREE",
                     })
+                    if not date_echeance and dette_id_1:
+                        on_carnet_created(sender_phone, "pending_date_echeance_carnet", {
+                            "dette_ids": [dette_id_1],
+                            "tiers_noms": [tiers_nom],
+                            "type": "CREANCE_CLIENT",
+                        })
                 except Exception:
                     pass
-            delai_txt = f"\n• Dernier délai : {date_echeance[8:10]}/{date_echeance[5:7]}/{date_echeance[0:4]}" if date_echeance else ""
+            delai_txt = f"\n• Date prévue de remboursement : {date_echeance[8:10]}/{date_echeance[5:7]}/{date_echeance[0:4]} (rappel automatique le jour J)" if date_echeance else ""
+            ask_date_txt = "" if date_echeance else "\n\nQuelle date de remboursement est prévue pour que je puisse vous le rappeler le jour J ?"
             motif_txt = f"\n• Motif / Article : {motif}" if motif else ""
             return (
-                "Créance client enregistrée dans votre Carnet Crédits Clients (411) et inscrite au Journal.\n\n"
+                "Créance client enregistrée dans votre Carnet Crédits Clients et inscrite au Journal.\n\n"
                 "RÉSUMÉ DE LA FICHE :\n"
                 f"• Nom : {tiers_nom}\n"
                 f"• Montant total : {_fmt_fcfa(montant)} FCFA\n"
@@ -1052,6 +1059,7 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp, sender_ph
                 f"• Date de début : {datetime.now().strftime('%d/%m/%Y')}{delai_txt}{motif_txt}\n\n"
                 "La constatation est visible dans votre Journal. Chaque acompte ou règlement partiel reçu sera également inscrit immédiatement au Journal jusqu'au solde complet.\n\n"
                 + generer_relance_justificatif_produit_ou_service(motif_eff, est_achat_ou_dette=False, compte="411")
+                + ask_date_txt
             )
         except Exception as e:
             print(f"Erreur création créance locale : {e}")
@@ -1135,12 +1143,19 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp, sender_ph
                             "source_paiement": "CREDIT",
                             "type_flux": "SORTIE",
                         })
+                        if not date_echeance and dette_id_2:
+                            on_carnet_created(sender_phone, "pending_date_echeance_carnet", {
+                                "dette_ids": [dette_id_2],
+                                "tiers_noms": [tiers_f],
+                                "type": "DETTE_FOURNISSEUR",
+                            })
                     except Exception:
                         pass
-                delai_txt = f"\n• Dernier délai : {date_echeance[8:10]}/{date_echeance[5:7]}/{date_echeance[0:4]}" if date_echeance else ""
+                delai_txt = f"\n• Date prévue de règlement : {date_echeance[8:10]}/{date_echeance[5:7]}/{date_echeance[0:4]} (rappel automatique le jour J)" if date_echeance else ""
+                ask_date_txt_d = "" if date_echeance else "\n\nQuelle date d'échéance est prévue pour que je puisse vous le rappeler le jour J ?"
                 motif_txt = f"\n• Motif / Article : {motif}" if motif else ""
                 return (
-                    "Dette fournisseur enregistrée dans votre Carnet Dettes Fournisseurs (401) et inscrite au Journal.\n\n"
+                    "Dette fournisseur enregistrée dans votre Carnet Dettes Fournisseurs et inscrite au Journal.\n\n"
                     "RÉSUMÉ DE LA FICHE :\n"
                     f"• Nom : {tiers_f}\n"
                     f"• Montant total : {_fmt_fcfa(mont_d)} FCFA\n"
@@ -1149,6 +1164,7 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp, sender_ph
                     f"• Date de début : {datetime.now().strftime('%d/%m/%Y')}{delai_txt}{motif_txt}\n\n"
                     "La constatation est visible dans votre Journal. Chaque acompte ou règlement partiel versé sera également inscrit immédiatement au Journal jusqu'au solde complet.\n\n"
                     + generer_relance_justificatif_produit_ou_service(motif_eff_d, est_achat_ou_dette=True, compte="401")
+                    + ask_date_txt_d
                 )
             except Exception as e:
                 print(f"Erreur création dette locale : {e}")
