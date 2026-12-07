@@ -6889,6 +6889,140 @@ async def serve_cockpit_createur(request: Request, key: str = None):
     return HTMLResponse(content=lock_html, status_code=403)
 
 
+SUPPORT_VERIF_PATH = os.path.join(os.path.dirname(__file__), "verifications_support_growth.json")
+
+
+def _charger_tickets_support_growth() -> list:
+    try:
+        if os.path.exists(SUPPORT_VERIF_PATH):
+            with open(SUPPORT_VERIF_PATH, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if isinstance(data, list):
+                    return data
+    except Exception:
+        pass
+    return []
+
+
+def _sauver_tickets_support_growth(items: list) -> None:
+    try:
+        with open(SUPPORT_VERIF_PATH, "w", encoding="utf-8") as f:
+            json.dump(items, f, ensure_ascii=False, indent=2)
+    except Exception as _e_sv:
+        print(f"Info sauvegarde verifications_support_growth: {_e_sv}")
+
+
+def message_attente_service_client_growth(motif_court: str = "") -> str:
+    """Message standard WhatsApp quand Growth transmet un dossier au Service Client Growth."""
+    detail = f"\n• Motif : {motif_court}" if motif_court else ""
+    return (
+        "⏳ *Votre dossier est en cours de vérification par le Service Client de Growth.*"
+        f"{detail}\n\n"
+        "Veuillez patienter quelques instants ou contacter notre service client au *78 195 40 86*.\n"
+        "Dès que notre équipe aura validé ou vérifié votre dossier, vous recevrez directement la réponse ici sur WhatsApp."
+    )
+
+
+def creer_ticket_verification_service_client(
+    phone: str,
+    nom_entreprise: str,
+    type_verif: str,
+    motif: str,
+    pieces_urls: list = None,
+    details: dict = None,
+    action_apres_validation: str = None,
+) -> dict:
+    """Crée un dossier à vérifier dans le Cockpit Créateur (Service Client Growth) pour toute vérification que l'IA ne peut pas trancher seule."""
+    import uuid
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    items = _charger_tickets_support_growth()
+    ticket = {
+        "id": f"VERIF-{uuid.uuid4().hex[:8].upper()}",
+        "telephone_whatsapp": clean_p,
+        "nom_entreprise": nom_entreprise or f"PME {clean_p[-4:]}",
+        "type_verification": str(type_verif or "VERIFICATION_IA").upper(),
+        "motif": str(motif or "Vérification manuelle requise"),
+        "pieces_urls": [u for u in (pieces_urls or []) if u],
+        "details": details or {},
+        "action_apres_validation": action_apres_validation or "",
+        "statut": "EN_ATTENTE",
+        "note_admin": "",
+        "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "decided_at": "",
+    }
+    items.insert(0, ticket)
+    _sauver_tickets_support_growth(items[:200])
+    return ticket
+
+
+@app.get("/api/createur/verifications-support")
+async def api_createur_verifications_support(request: Request):
+    """Liste tous les dossiers à vérifier par le Service Client Growth dans le Cockpit Créateur."""
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès non autorisé au Cockpit Créateur.")
+    items = _charger_tickets_support_growth()
+    en_attente = sum(1 for x in items if str(x.get("statut") or "").upper() == "EN_ATTENTE")
+    return {"tickets": items, "en_attente": en_attente, "total": len(items)}
+
+
+@app.post("/api/createur/verifications-support/{ticket_id}/decider")
+async def api_createur_decider_verification(ticket_id: str, request: Request):
+    """Permet au créateur (Service Client Growth) de cliquer sur Valider ou Non valider et d'envoyer directement la décision dans WhatsApp."""
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès non autorisé au Cockpit Créateur.")
+    body = await request.json()
+    decision = str(body.get("decision") or "").strip().upper()
+    note_admin = str(body.get("note") or "").strip()
+    if decision not in ("VALIDER", "REFUSER"):
+        raise HTTPException(status_code=400, detail="Décision invalide (attendu VALIDER ou REFUSER).")
+
+    items = _charger_tickets_support_growth()
+    target = next((x for x in items if str(x.get("id")) == str(ticket_id)), None)
+    if not target:
+        raise HTTPException(status_code=404, detail="Dossier de vérification introuvable.")
+
+    target["statut"] = "VALIDE" if decision == "VALIDER" else "REFUSE"
+    target["note_admin"] = note_admin
+    target["decided_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    _sauver_tickets_support_growth(items)
+
+    phone_t = target.get("telephone_whatsapp") or ""
+    action_suiv = target.get("action_apres_validation") or ""
+    note_txt = f"\n• Message du Service Client : {note_admin}" if note_admin else ""
+
+    if decision == "VALIDER":
+        msg_wa = (
+            f"✅ *Bonne nouvelle ! Votre dossier ({target.get('nom_entreprise')}) a été validé par le Service Client de Growth !*"
+            f"{note_txt}\n\n"
+            "Vous pouvez continuer votre parcours directement ci-dessous."
+        )
+        if action_suiv == "PASSER_CHOIX_CANAUX" and phone_t:
+            update_onboarding_state(phone_t, "gerant_kyc_statut", "VALIDE")
+            update_onboarding_state(phone_t, "fraude_statut", "PROPRE")
+            save_or_update_entreprise_resilient({
+                "telephone_whatsapp": phone_t,
+                "nom_entreprise": target.get("nom_entreprise"),
+                "gerant_kyc_statut": "VALIDE",
+                "fraude_statut": "PROPRE",
+            })
+            await _finaliser_kyc_et_passer_cabinet(phone_t, phone_t, msg_wa)
+        elif phone_t:
+            await send_whatsapp_message(phone_t, msg_wa, with_buttons=False)
+    else:
+        msg_wa = (
+            f"❌ *Vérification non validée par le Service Client de Growth ({target.get('nom_entreprise')}).*"
+            f"{note_txt}\n\n"
+            "Merci de renvoyer un document / selfie conforme ou de contacter notre service client au *78 195 40 86* pour assistance."
+        )
+        if action_suiv == "PASSER_CHOIX_CANAUX" and phone_t:
+            update_onboarding_state(phone_t, "etape", "PHASE_2_KYC_SELFIE_GERANT")
+            update_onboarding_state(phone_t, "gerant_kyc_statut", "REFUSE_A_REPRENDRE")
+        if phone_t:
+            await send_whatsapp_message(phone_t, msg_wa, with_buttons=False)
+
+    return {"status": "ok", "ticket": target, "whatsapp_sent": bool(phone_t)}
+
+
 @app.get("/api/createur/stats")
 async def api_createur_stats(request: Request):
     """Statistiques globales de direction pour le Cockpit Créateur (Sécurisé)."""
@@ -8543,6 +8677,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         "PHASE_2_CAPTURE_CA_WAVE_BUSINESS",
         "PHASE_2_KYC_CNI_GERANT",
         "PHASE_2_KYC_SELFIE_GERANT",
+        "PHASE_2_ATTENTE_SERVICE_CLIENT_GROWTH",
         "PHASE_2_CHOIX_CANAUX_ELIGIBILITE",
         "PHASE_4_ANCIENS_RELEVES",
         "PHASE_4_SOLDE_CAISSE_571",
@@ -14875,19 +15010,34 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
             )
             update_onboarding_state(sender_phone, "audit_regularite_global", audit_glob)
 
+            if not face_ok:
+                creer_ticket_verification_service_client(
+                    phone=clean_phone,
+                    nom_entreprise=onboarding.get("nom_entreprise") or f"PME {clean_phone[-4:]}",
+                    type_verif="KYC_SELFIE_CNI",
+                    motif=f"Comparaison visage Selfie ↔ Pièce d'identité à arbitrer (score IA={score_res}%, alertes={', '.join(alertes_slf) or 'aucune'})",
+                    pieces_urls=[onboarding.get("gerant_cni_url") or "", url_slf],
+                    details={"score_ressemblance": score_res, "alertes": alertes_slf, "nom_cni": onboarding.get("gerant_nom_cni")},
+                    action_apres_validation="PASSER_CHOIX_CANAUX",
+                )
+                update_onboarding_state(sender_phone, "etape", "PHASE_2_ATTENTE_SERVICE_CLIENT_GROWTH")
+                return message_attente_service_client_growth("Vérification d'identité (Selfie ↔ Pièce d'identité)")
+
             intro_fin = (
                 f"✅ *Identité du gérant vérifiée et dossier contrôlé ({audit_glob.get('score_regularite')}% — Tout est réglo !)*"
                 if audit_glob.get("est_reglo")
-                else (
-                    f"✅ *Identité du gérant vérifiée (Face Match {score_res}%)* — {audit_glob.get('verdict')} ({audit_glob.get('score_regularite')}%)."
-                    if kyc_statut_final == "VALIDE"
-                    else "🛡️ *Selfie archivé !* Une vérification manuelle rapide de cohérence sera effectuée par votre cabinet comptable."
-                )
+                else f"✅ *Identité du gérant vérifiée (Face Match {score_res}%)* — {audit_glob.get('verdict')} ({audit_glob.get('score_regularite')}%)."
             )
             await _finaliser_kyc_et_passer_cabinet(sender_phone, clean_phone, intro_fin)
             return ""
 
         return "📸 Prenez directement votre **selfie en direct** avec l'appareil photo WhatsApp (obligatoire pour confirmer votre CNI)."
+
+    # =========================================================================
+    # ATTENTE ARBITRAGE SERVICE CLIENT GROWTH (COCKPIT CRÉATEUR -> VALIDER / NON VALIDER)
+    # =========================================================================
+    if etape == "PHASE_2_ATTENTE_SERVICE_CLIENT_GROWTH":
+        return message_attente_service_client_growth("Vérification en cours par notre équipe")
 
     # =========================================================================
     # ÉTAPE 1.BIS : ENREGISTREMENT DU NOM DE L'ENTREPRISE -> CAPITAL DE DÉPART

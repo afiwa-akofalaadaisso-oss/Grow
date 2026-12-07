@@ -396,6 +396,14 @@
                         id="tabBadgeLearningCount">0</span>
                 </button>
 
+                <!-- Onglet 4 : Vérifications Service Client Growth (Valider / Non valider -> WhatsApp) -->
+                <button type="button" onclick="switchCockpitTab('verifications')" id="tabBtnVerif"
+                    class="px-4 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-2 text-slate-300 hover:text-white hover:bg-[#1e293b] cursor-pointer flex-shrink-0">
+                    <span>🛡️ Service Client / À vérifier</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] bg-amber-500/20 text-amber-300 font-mono font-black"
+                        id="tabBadgeVerifCount">0</span>
+                </button>
+
 
             </div>
 
@@ -596,6 +604,35 @@
                             </tbody>
                         </table>
                     </div>
+                </div>
+            </section>
+
+            <!-- ========================================================================= -->
+            <!-- SECTION 4 : VÉRIFICATIONS SERVICE CLIENT GROWTH (VALIDER / NON VALIDER)   -->
+            <!-- ========================================================================= -->
+            <section id="cockpitSectionVerifications" class="space-y-4 hidden">
+                <div class="growth-card p-5 border border-amber-500/25">
+                    <div class="flex items-center justify-between flex-wrap gap-3">
+                        <div>
+                            <div class="text-amber-300 text-[10px] font-extrabold uppercase tracking-wider mb-1">
+                                Arbitrage Humain • Service Client Growth (78 195 40 86)
+                            </div>
+                            <h3 class="text-base sm:text-lg font-black text-white">
+                                Dossiers à Vérifier par le Service Client Growth
+                            </h3>
+                            <p class="text-xs text-slate-300 mt-1 max-w-2xl leading-relaxed">
+                                Dès que Growth ne parvient pas à valider automatiquement un dossier (Selfie ↔ CNI, pièce douteuse, cas spécial), le client est mis en attente ici. Cliquez sur <strong>Valider</strong> ou <strong>Non valider</strong> : le message officiel est envoyé immédiatement dans son WhatsApp.
+                            </p>
+                        </div>
+                        <button type="button" onclick="refreshCockpitData()"
+                            class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer">
+                            Actualiser
+                        </button>
+                    </div>
+                </div>
+
+                <div id="verificationsSupportList" class="space-y-3">
+                    <!-- Cartes de vérification injectées par JavaScript -->
                 </div>
             </section>
 
@@ -953,17 +990,20 @@
             const secUsers = document.getElementById('cockpitSectionUsers');
             const secAbo = document.getElementById('cockpitSectionAbonnements');
             const secLearning = document.getElementById('cockpitSectionLearning');
+            const secVerif = document.getElementById('cockpitSectionVerifications');
             const secAudits = document.getElementById('cockpitSectionAudits');
 
             const btnUsers = document.getElementById('tabBtnUsers');
             const btnAbo = document.getElementById('tabBtnAbonnements');
             const btnLearning = document.getElementById('tabBtnLearning');
+            const btnVerif = document.getElementById('tabBtnVerif');
             const btnAudits = document.getElementById('tabBtnAudits');
 
             // Reset all
             if (secUsers) secUsers.classList.add('hidden');
             if (secAbo) secAbo.classList.add('hidden');
             if (secLearning) secLearning.classList.add('hidden');
+            if (secVerif) secVerif.classList.add('hidden');
             if (secAudits) secAudits.classList.add('hidden');
 
             const inactiveCls = "px-4 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-2 text-slate-400 hover:text-white hover:bg-white/5 cursor-pointer flex-shrink-0";
@@ -972,6 +1012,7 @@
             if (btnUsers) btnUsers.className = inactiveCls;
             if (btnAbo) btnAbo.className = inactiveCls;
             if (btnLearning) btnLearning.className = inactiveCls;
+            if (btnVerif) btnVerif.className = inactiveCls;
             if (btnAudits) btnAudits.className = inactiveCls;
 
             if (tab === 'users' || tab === 'utilisateurs') {
@@ -980,6 +1021,9 @@
             } else if (tab === 'abonnements' || tab === 'caisse') {
                 secAbo.classList.remove('hidden');
                 btnAbo.className = activeCls;
+            } else if (tab === 'verifications') {
+                if (secVerif) secVerif.classList.remove('hidden');
+                if (btnVerif) btnVerif.className = activeCls;
             } else {
                 secLearning.classList.remove('hidden');
                 btnLearning.className = activeCls;
@@ -1227,8 +1271,92 @@
                     allLearningData = lData.backlog || [];
                     renderLearningTable(allLearningData);
                 }
+
+                // 5. File de vérifications Service Client Growth (Valider / Non valider -> WhatsApp)
+                const resVerif = await fetch('/api/createur/verifications-support');
+                if (resVerif.ok) {
+                    const vData = await resVerif.json();
+                    const bVerif = document.getElementById('tabBadgeVerifCount');
+                    if (bVerif) bVerif.textContent = vData.en_attente || 0;
+                    renderVerificationsSupport(vData.tickets || []);
+                }
             } catch (err) {
                 console.error("Erreur chargement cockpit:", err);
+            }
+        }
+
+        function renderVerificationsSupport(tickets) {
+            const container = document.getElementById('verificationsSupportList');
+            if (!container) return;
+            if (!tickets || tickets.length === 0) {
+                container.innerHTML = `<div class="growth-card p-6 text-center text-xs text-slate-400 border border-white/10">Aucun dossier en attente de vérification par le Service Client Growth.</div>`;
+                return;
+            }
+            const escH = (s) => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+            container.innerHTML = tickets.map(t => {
+                const isPending = (t.statut || 'EN_ATTENTE') === 'EN_ATTENTE';
+                const badge = t.statut === 'VALIDE'
+                    ? `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300">VALIDÉ</span>`
+                    : (t.statut === 'REFUSE'
+                        ? `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-500/20 text-rose-300">NON VALIDÉ</span>`
+                        : `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500/20 text-amber-300">EN ATTENTE</span>`);
+                const imgs = (t.pieces_urls || []).map((u, i) => `
+                    <a href="${escH(u)}" target="_blank" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#07090e] border border-white/15 text-xs text-teal-300 hover:bg-white/10">
+                        <span>📎 Pièce #${i+1} (Ouvrir)</span>
+                    </a>
+                `).join('');
+                const actionsHtml = isPending ? `
+                    <div class="mt-3 flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+                        <input type="text" id="verifNote_${escH(t.id)}" placeholder="Message / motif optionnel à envoyer sur WhatsApp..."
+                            class="flex-1 text-xs p-2.5 rounded-xl bg-[#07090e] border border-white/15 text-white outline-none">
+                        <button type="button" onclick="deciderVerificationSupport('${escH(t.id)}', 'VALIDER')"
+                            class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs cursor-pointer">
+                            ✅ Valider &amp; Envoyer WhatsApp
+                        </button>
+                        <button type="button" onclick="deciderVerificationSupport('${escH(t.id)}', 'REFUSER')"
+                            class="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-black text-xs cursor-pointer">
+                            ❌ Non valider &amp; Envoyer WhatsApp
+                        </button>
+                    </div>
+                ` : `<div class="mt-2 text-[11px] text-slate-400">Décision prise le ${escH(t.decided_at || '')}${t.note_admin ? ' — Note : ' + escH(t.note_admin) : ''}</div>`;
+                return `
+                    <div class="growth-card p-4 border ${isPending ? 'border-amber-500/35' : 'border-white/10'}">
+                        <div class="flex items-start justify-between gap-3 flex-wrap">
+                            <div>
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="text-sm font-black text-white">${escH(t.nom_entreprise)}</span>
+                                    <span class="text-[11px] font-mono text-slate-400">+${escH(t.telephone_whatsapp)}</span>
+                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-white/10 text-slate-200">${escH(t.type_verification)}</span>
+                                    ${badge}
+                                </div>
+                                <p class="text-xs text-slate-300 mt-1.5">${escH(t.motif)}</p>
+                                <div class="text-[10px] text-slate-500 mt-1">Reçu le ${escH(t.created_at)} • ID ${escH(t.id)}</div>
+                            </div>
+                        </div>
+                        ${imgs ? `<div class="mt-3 flex flex-wrap gap-2">${imgs}</div>` : ''}
+                        ${actionsHtml}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function deciderVerificationSupport(ticketId, decision) {
+            const noteEl = document.getElementById('verifNote_' + ticketId);
+            const note = noteEl ? noteEl.value.trim() : '';
+            try {
+                const res = await fetch(`/api/createur/verifications-support/${encodeURIComponent(ticketId)}/decider`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ decision, note })
+                });
+                if (res.ok) {
+                    await refreshCockpitData();
+                } else {
+                    alert("Erreur lors de l'envoi de la décision.");
+                }
+            } catch (e) {
+                console.error(e);
+                alert("Erreur réseau lors de la décision.");
             }
         }
 
