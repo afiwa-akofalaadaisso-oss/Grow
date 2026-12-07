@@ -10767,29 +10767,32 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
     # Réponse date d'échéance / rappel jour J suite à création de créance ou dette
     pend_ech_c = (get_onboarding_state(clean_p) or {}).get("pending_date_echeance_carnet")
     if isinstance(pend_ech_c, dict) and pend_ech_c.get("dette_ids") and user_text and not media_tuple and not is_menu_req:
-        if any(k in user_txt_lower for k in ("pas de date", "sans délai", "sans delai", "aucune date", "non", "rien", "pas besoin")):
+        # Ne JAMAIS avaler une nouvelle opération (ex. "Fatou Diop me doit 15 000 pour 2 robes, elle paie vendredi") comme une simple date !
+        _est_nouvelle_op_ech = bool(re.search(r"\b\d{3,}\b|\b\d+\s*(?:k|fcfa|cfa|francs?)\b", user_txt_lower)) or any(
+            k in user_txt_lower for k in ("me doit", "je dois", "vendu", "acheté", "achete", "dépense", "depense", "rembours", "crédit", "credit", "dette", "reçu", "recu")
+        )
+        if _est_nouvelle_op_ech:
+            update_onboarding_state(clean_p, "pending_date_echeance_carnet", None)
+        elif any(k in user_txt_lower for k in ("pas de date", "sans délai", "sans delai", "aucune date", "non", "rien", "pas besoin")):
             update_onboarding_state(clean_p, "pending_date_echeance_carnet", None)
             return "D'accord, aucune date de rappel fixée pour l'instant."
-        from chat_grow.expert_assistant import _extraire_date_echeance_texte
-        ech_parsed = _extraire_date_echeance_texte(user_text)
-        if not ech_parsed and "fin du mois" in user_txt_lower:
-            _nd = datetime.now().date()
-            _nm = _nd.replace(day=28) + timedelta(days=4)
-            ech_parsed = (_nm - timedelta(days=_nm.day)).strftime("%Y-%m-%d")
-        if ech_parsed:
-            sp_ech = get_supabase()
-            if sp_ech:
-                for _did_e in pend_ech_c.get("dette_ids") or []:
-                    try:
-                        sp_ech.table("dettes_creances").update({"date_echeance": ech_parsed}).eq("id", _did_e).execute()
-                    except Exception:
-                        pass
+        else:
+            from chat_grow.expert_assistant import _extraire_date_echeance_texte
+            ech_parsed = _extraire_date_echeance_texte(user_text)
+            if ech_parsed:
+                sp_ech = get_supabase()
+                if sp_ech:
+                    for _did_e in pend_ech_c.get("dette_ids") or []:
+                        try:
+                            sp_ech.table("dettes_creances").update({"date_echeance": ech_parsed}).eq("id", _did_e).execute()
+                        except Exception:
+                            pass
+                update_onboarding_state(clean_p, "pending_date_echeance_carnet", None)
+                d_fr_e = f"{ech_parsed[8:10]}/{ech_parsed[5:7]}/{ech_parsed[0:4]}"
+                noms_e = ", ".join(pend_ech_c.get("tiers_noms") or ["ce client"])
+                return f"C'est noté ! Je vous rappellerai le {d_fr_e} au matin pour le remboursement de {noms_e}."
+            # Si l'utilisateur passe à une autre opération sans donner de date -> libérer l'état silencieusement
             update_onboarding_state(clean_p, "pending_date_echeance_carnet", None)
-            d_fr_e = f"{ech_parsed[8:10]}/{ech_parsed[5:7]}/{ech_parsed[0:4]}"
-            noms_e = ", ".join(pend_ech_c.get("tiers_noms") or ["ce client"])
-            return f"C'est noté ! Je vous rappellerai le {d_fr_e} au matin pour le remboursement de {noms_e}."
-        # Si l'utilisateur passe à une autre opération sans donner de date -> libérer l'état silencieusement
-        update_onboarding_state(clean_p, "pending_date_echeance_carnet", None)
 
     pending_saisie = (get_onboarding_state(clean_p) or {}).get("pending_carnet_saisie")
     if isinstance(pending_saisie, dict) and pending_saisie.get("step") and user_text and not media_tuple and not is_menu_req:
