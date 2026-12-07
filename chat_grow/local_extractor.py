@@ -548,7 +548,21 @@ def parse_operation_financiere_locale(user_text: str) -> Optional[Dict[str, Any]
     clean = normaliser_texte(user_text)
     lower = clean.lower()
 
-    # 0. GARDE-FOU STRICT DETTES & CRÉANCES (401 / 411) :
+    # 0. GARDE-FOU STRICT : Ne JAMAIS enregistrer une question, simulation, devis ou intention future comme une opération réelle !
+    if (
+        "?" in str(user_text)
+        or re.search(
+            r"\b(?:si\s+je|si\s+on|comment\s+(?:faire|enregistrer|calculer|g[ée]rer)|pourquoi|combien|est-ce\s+que|est\s+ce\s+que|je\s+veux\s+savoir|explique[rz]?|c['’]est\s+quoi|qu['’]est-ce|devis|proforma)\b",
+            lower,
+        )
+        or re.search(
+            r"\b(?:je\s+vais\s+(?:vendre|acheter|payer|d[ée]penser|prendre)|(?:il|elle|on)\s+va\s+(?:acheter|payer|prendre|vendre)|veut\s+(?:acheter|prendre|commander)|voudrait|je\s+compte\s+(?:acheter|vendre|payer)|pr[ée]vois)\b",
+            lower,
+        )
+    ):
+        return None
+
+    # 0.bis GARDE-FOU STRICT DETTES & CRÉANCES (401 / 411) :
     # Ne JAMAIS intercepter une déclaration de dette fournisseur ou créance client comme une dépense déjà payée !
     if (
         re.search(r"\bje\s+dois\b|\bme\s+doit\b|\bdette\b|\bcr[ée]ance\b|\b[àa]\s+cr[ée]dit\b|\bsans\s+payer\b|\bpas\s+encore\s+pay[ée]\b", lower)
