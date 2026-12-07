@@ -872,7 +872,7 @@ def _extraire_motif_et_delai(user_text: str) -> Tuple[str, Optional[str]]:
     return motif, date_echeance
 
 
-def extraire_paiements_mixtes(user_text: str) -> List[dict]:
+def extraire_paiements_mixtes(user_text: str) -> list:
     """Détecte un paiement mixte sur plusieurs canaux (ex: '10 000 en espèces et 5 000 par Wave')."""
     if not user_text:
         return []
