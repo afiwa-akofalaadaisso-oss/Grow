@@ -557,26 +557,34 @@ async def analyser_kyc_identite_gemini(
             else:
                 consigne_cmp = "Image 1 = selfie pris en direct dans WhatsApp."
             prompt = (
-                "Tu es expert KYC anti-usurpation et vérification faciale bancaire.\n"
+                "Tu es expert KYC anti-usurpation et vérification faciale bancaire TRÈS STRICT.\n"
                 f"{consigne_cmp}\n"
                 f"Identité attendue : {nom_attendu or 'Dirigeant'}\n\n"
-                "Vérifie strictement :\n"
+                "Vérifie STRICTEMENT les 4 points suivants (tolérance ZÉRO sur les visages cachés) :\n"
                 "1. L'image 1 est-elle une vraie photo prise en direct d'une personne réelle (et NON la photo d'un écran, d'un portrait imprimé ou d'un avatar) ?\n"
-                "2. Un visage humain net est-il bien visible sur l'image 1 ?\n"
-                "3. Si l'image 2 (CNI) est fournie, la personne du selfie correspond-elle bien au visage figurant sur la CNI ?\n\n"
+                "2. Le visage entier (les DEUX yeux, le nez ET la bouche) est-il 100 % dégagé et clairement visible ? "
+                "Si une main, des doigts, un masque, des lunettes noires, un foulard ou un objet cache même partiellement le visage, tu DOIS mettre visage_entierement_degage=false, visage_match_cni=false et score_ressemblance=0 !\n"
+                "3. Un visage humain net est-il bien visible de face sur l'image 1 ?\n"
+                "4. Si l'image 2 (CNI/Passeport) est fournie ET que le visage est 100 % dégagé, la personne du selfie correspond-elle bien au visage figurant sur la pièce d'identité ?\n\n"
                 "Réponds UNIQUEMENT en JSON strict :\n"
                 "{\n"
                 '  "est_photo_en_direct": true ou false,\n'
                 '  "visage_detecte": true ou false,\n'
+                '  "visage_entierement_degage": true ou false,\n'
                 '  "visage_match_cni": true ou false,\n'
                 '  "score_ressemblance": 0 a 100,\n'
-                '  "indices_fraude_visuelle": true si photo d\'écran/papier/montage détectée,\n'
+                '  "indices_fraude_visuelle": true si photo d\'écran/papier/montage/visage caché détecté,\n'
                 '  "motif": "Explication courte"\n'
                 "}"
             )
 
         res = None
-        for _m in ("gemini-3.1-flash-lite", "gemini-3.5-flash"):
+        _models_kyc = (
+            ("gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-3.6-flash")
+            if mode == "SELFIE"
+            else ("gemini-3.1-flash-lite", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash")
+        )
+        for _m in _models_kyc:
             try:
                 res = client.models.generate_content(model=_m, contents=parts + [prompt])
                 if res and getattr(res, "text", None):

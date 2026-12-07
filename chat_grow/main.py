@@ -14808,10 +14808,17 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                 nom_attendu=onboarding.get("gerant_nom_cni") or onboarding.get("nom_entreprise"),
             )
 
-            if not kyc_slf.get("visage_detecte") or not kyc_slf.get("est_photo_en_direct") or kyc_slf.get("indices_fraude_visuelle"):
+            if (
+                not kyc_slf.get("visage_detecte")
+                or kyc_slf.get("visage_entierement_degage") is False
+                or not kyc_slf.get("est_photo_en_direct")
+                or kyc_slf.get("indices_fraude_visuelle")
+            ):
+                motif_s = f" ({kyc_slf.get('motif')})" if kyc_slf.get("motif") else ""
                 return (
-                    "❌ Ce selfie ne semble pas être une prise de vue directe nette (visage masqué, flou ou photo d'écran détectée).\n"
-                    "Merci de prendre une **vraie photo en direct** depuis l'appareil photo WhatsApp."
+                    f"❌ *Selfie refusé{motif_s} :* votre visage doit être **100 % dégagé et bien visible de face** "
+                    "(sans main, sans masque, sans lunettes noires, sans flou et sans photo d'écran).\n\n"
+                    "📸 Merci de reprendre un **vrai selfie en direct** depuis l'appareil photo WhatsApp pour continuer."
                 )
 
             url_slf = f"preuves/{clean_phone}/kyc_selfie_{m_id_s}.jpg"
