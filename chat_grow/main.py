@@ -16772,8 +16772,8 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
         )
         _mots_solde_ouv = ("solde", "relevé", "releve", "ouverture", "initial", "départ", "depart", "caisse", "tiroir")
         if any(k in u_clean for k in _mots_op_metier) and not any(k in u_clean for k in _mots_solde_ouv):
-            op_loc_p4 = analyser_operation_locale(user_text or "")
-            if op_loc_p4:
+            op_loc_p4 = parse_operation_financiere_locale(user_text or "")
+            if op_loc_p4 and op_loc_p4.get("montant_fcfa", 0) > 0:
                 return finaliser_operation_locale(sender_phone, user_text or "", op_loc_p4)
 
         # D. Saisie des soldes d'ouverture (571 Caisse + 5212 Wave + 5213 OM) avec contrepartie 104 (EI) vs 11 / 471 (Société)
