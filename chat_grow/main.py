@@ -13158,18 +13158,14 @@ def _envoyer_question_inventaire_immo(sender_phone: str, clean_phone: str, prefi
 
 
 def _demander_kyc_cni_whatsapp(clean_phone: str, intro_msg: str):
-    """Envoie la demande de photo CNI (recto et verso) ou Passeport du gérant dans WhatsApp."""
+    """Envoie la demande obligatoire de photo CNI (recto et verso) ou Passeport du gérant dans WhatsApp (sans bouton Plus tard)."""
     msg = (
         f"{intro_msg}\n\n"
-        "🛡️ Vérification d'identité du dirigeant :\n"
+        "🛡️ *Vérification d'identité du dirigeant (obligatoire) :*\n"
         "Pour certifier officiellement votre dossier auprès du cabinet comptable et des banques, "
-        "envoyez-moi maintenant une photo nette de votre Carte Nationale d'Identité (RECTO et VERSO) ou de votre Passeport (page photo)."
+        "envoyez-moi maintenant une photo nette de votre *Carte Nationale d'Identité (RECTO et VERSO)* ou de votre *Passeport (page photo)*."
     )
-    asyncio.create_task(send_whatsapp_interactive_buttons(
-        clean_phone,
-        msg,
-        [{"id": "kyc_skip", "title": "Plus tard"}],
-    ))
+    asyncio.create_task(send_whatsapp_message(clean_phone, msg, with_buttons=False))
 
 
 def _finaliser_docs_etat_et_passer_wave_business(
@@ -14208,7 +14204,25 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                         docs_acc["attestation_is_pdf"] = True
                         docs_acc["attestation_statut_piece"] = "A_VERIFIER_CABINET" if (val_piece.get("statut_piece") == "A_VERIFIER_CABINET" or cross.get("a_verifier_cabinet") or dbl_ids.get("est_doublon")) else "VALIDE"
             else:
-                type_piece_doc = "ATTESTATION_CAPITAL" if infos_5.get("is_attestation_capital") else ("RCCM" if (infos_5.get("rccm") and not infos_5.get("ninea")) else "NINEA")
+                txt_piece_low = str(infos_5.get("texte_brut") or "").lower()
+                est_avis_ninea_cur = ("avis d'immatriculation" in txt_piece_low or "avis d immatriculation" in txt_piece_low or "ansd" in txt_piece_low)
+                est_acte_rccm_cur = (
+                    not est_avis_ninea_cur
+                    and any(k in txt_piece_low for k in ("greffe", "tribunal", "registre du commerce", "declaration aux fins", "déclaration aux fins", "immatriculation au rccm", "formulaire p0", "formulaire m0", "rccm"))
+                )
+                if infos_5.get("is_attestation_capital"):
+                    type_piece_doc = "ATTESTATION_CAPITAL"
+                elif est_acte_rccm_cur:
+                    type_piece_doc = "RCCM"
+                elif est_avis_ninea_cur:
+                    type_piece_doc = "NINEA"
+                elif docs_acc.get("ninea_url") and not docs_acc.get("rccm_url") and infos_5.get("rccm"):
+                    type_piece_doc = "RCCM"
+                elif infos_5.get("rccm") and not infos_5.get("ninea"):
+                    type_piece_doc = "RCCM"
+                else:
+                    type_piece_doc = "NINEA"
+
                 if url_doc_pub:
                     docs_acc.setdefault("fichiers", []).append({
                         "url": url_doc_pub,
@@ -14234,11 +14248,13 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
             update_onboarding_state(sender_phone, "docs_etat_recus", docs_acc)
             update_onboarding_state(sender_phone, "ninea_valide_par_preuve", bool(docs_acc.get("has_ninea_ou_rccm")))
 
-            # Obligation stricte NINEA ET RCCM pour avancer
+            # Obligation stricte : les 2 PIÈCES PHYSIQUES (NINEA ET RCCM) doivent avoir été envoyées
+            has_piece_ninea = bool(docs_acc.get("ninea") and docs_acc.get("ninea_url"))
+            has_piece_rccm = bool(docs_acc.get("rccm") and docs_acc.get("rccm_url"))
             manq = []
-            if not docs_acc.get("ninea"):
+            if not has_piece_ninea:
                 manq.append("**NINEA**")
-            if not docs_acc.get("rccm"):
+            if not has_piece_rccm:
                 manq.append("**RCCM**")
             if manq:
                 btns_m = (
@@ -14246,9 +14262,14 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                     if statut_j == "SOCIETE"
                     else [{"id": "docs_pas_encore", "title": "Pas de NINEA/RCCM"}]
                 )
+                detail_rccm = (
+                    " (le numéro apparaît sur votre NINEA, mais la photo ou le PDF officiel du **RCCM** est obligatoire pour continuer)"
+                    if (has_piece_ninea and not has_piece_rccm and docs_acc.get("rccm"))
+                    else ""
+                )
                 await send_whatsapp_interactive_buttons(
                     clean_phone,
-                    f"📄 Pièce enregistrée ! Il me manque encore votre {' et '.join(manq)} obligatoire(s) pour valider cette étape.",
+                    f"📄 Pièce enregistrée ! Il me manque encore la photo ou le PDF de votre {' et '.join(manq)} obligatoire(s){detail_rccm}.",
                     btns_m,
                 )
                 return ""
@@ -14270,12 +14291,14 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
         if u_doc in ["docs_sans_attestation", "pas l'attestation", "ei_docs_ok", "continuer"] or (
             any(k in u_doc for k in ["pas d'attestation", "pas attestation", "sans attestation", "plus tard"])
         ):
-            if not (docs_acc.get("ninea") and docs_acc.get("rccm")):
-                manq2 = [x for cond, x in [(not docs_acc.get("ninea"), "**NINEA**"), (not docs_acc.get("rccm"), "**RCCM**")] if cond]
+            has_p_ninea2 = bool(docs_acc.get("ninea") and docs_acc.get("ninea_url"))
+            has_p_rccm2 = bool(docs_acc.get("rccm") and docs_acc.get("rccm_url"))
+            if not (has_p_ninea2 and has_p_rccm2):
+                manq2 = [x for cond, x in [(not has_p_ninea2, "**NINEA**"), (not has_p_rccm2, "**RCCM**")] if cond]
                 await send_whatsapp_interactive_buttons(
                     clean_phone,
-                    f"❌ *Impossible de continuer sans vos papiers officiels :* il manque encore votre {' et '.join(manq2)}.\n"
-                    "Envoyez ici la photo ou le PDF manquant.",
+                    f"❌ *Impossible de continuer sans toutes vos pièces officielles :* il manque encore la photo ou le PDF de votre {' et '.join(manq2)}.\n"
+                    "Envoyez ici la pièce manquante.",
                     [{"id": "docs_pas_encore", "title": "Pas de NINEA/RCCM"}],
                 )
                 return ""
@@ -14496,21 +14519,10 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
     if etape == "PHASE_2_KYC_CNI_GERANT":
         u_kyc = (user_text or "").strip().lower()
         if u_kyc in ["kyc_skip", "plus tard", "pas sous la main", "pas maintenant", "passer"]:
-            alertes_k = _fusionner_alertes_fraude(onboarding.get("fraude_alertes"), ["KYC_CNI_EN_ATTENTE"])
-            update_onboarding_state(sender_phone, "gerant_kyc_statut", "EN_ATTENTE_KYC")
-            update_onboarding_state(sender_phone, "fraude_alertes", alertes_k)
-            save_or_update_entreprise_resilient({
-                "telephone_whatsapp": clean_phone,
-                "nom_entreprise": onboarding.get("nom_entreprise"),
-                "gerant_kyc_statut": "EN_ATTENTE_KYC",
-                "fraude_alertes": alertes_k,
-            })
-            await _finaliser_kyc_et_passer_cabinet(
-                sender_phone,
-                clean_phone,
-                "👍 C'est noté, votre vérification d'identité reste en attente (requise pour certifier le dossier auprès des banques et du cabinet).",
+            return (
+                "🛡️ *La vérification d'identité (CNI recto + verso ou Passeport) est obligatoire pour continuer.*\n\n"
+                "Envoyez une photo nette de votre *Carte Nationale d'Identité (RECTO et VERSO)* ou de votre *Passeport (page photo)*."
             )
-            return ""
 
         if media_tuple:
             _, m_id_k = media_tuple[0], media_tuple[1]
@@ -14536,13 +14548,10 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                 texte_fallback=user_text or "",
             )
             if not kyc_cni.get("est_piece_identite") or kyc_cni.get("indices_montage_suspect"):
-                asyncio.create_task(send_whatsapp_interactive_buttons(
-                    clean_phone,
+                return (
                     "❌ Je ne reconnais pas une CNI (recto ou verso) ou un Passeport valide sur cette photo (image floue, capture d'écran ou document non officiel).\n"
-                    "Merci d'envoyer une photo nette de votre pièce d'identité originale.",
-                    [{"id": "kyc_skip", "title": "Plus tard"}],
-                ))
-                return ""
+                    "Merci d'envoyer une photo nette de votre pièce d'identité originale."
+                )
             if kyc_cni.get("est_expiree"):
                 return (
                     f"❌ Votre pièce d'identité semble expirée (date lue : {kyc_cni.get('date_expiration')}). "
@@ -14627,14 +14636,11 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                 update_onboarding_state(sender_phone, "gerant_kyc_statut", "EN_ATTENTE_SELFIE")
                 update_onboarding_state(sender_phone, "fraude_alertes", alertes_cni)
                 update_onboarding_state(sender_phone, "etape", "PHASE_2_KYC_SELFIE_GERANT")
-                asyncio.create_task(send_whatsapp_interactive_buttons(
-                    clean_phone,
+                return (
                     f"✅ Passeport bien enregistré{' pour ' + nom_cni_cur if nom_cni_cur else ''} !\n\n"
-                    "📸 Dernière étape de confirmation d'identité (10 secondes) :\n"
-                    "Ouvrez l'appareil photo directement dans WhatsApp et prenez un selfie en direct (visage bien éclairé de face, sans photo d'écran) pour confirmer que c'est bien vous.",
-                    [{"id": "kyc_skip", "title": "Plus tard"}],
-                ))
-                return ""
+                    "📸 Dernière étape de confirmation d'identité (obligatoire, 10 secondes) :\n"
+                    "Ouvrez l'appareil photo directement dans WhatsApp et prenez un selfie en direct (visage bien éclairé de face, sans photo d'écran) pour confirmer que c'est bien vous."
+                )
 
             # Cas Carte Nationale d'Identité -> RECTO + VERSO OBLIGATOIRES
             recto_recu = bool(onboarding.get("kyc_cni_recto_recu"))
@@ -14670,12 +14676,7 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                     else "✅ Face VERSO de votre carte d'identité bien reçue !\n\n"
                     "Envoyez maintenant la photo du RECTO (face avant avec votre photo) de votre carte d'identité pour continuer."
                 )
-                asyncio.create_task(send_whatsapp_interactive_buttons(
-                    clean_phone,
-                    msg_wait,
-                    [{"id": "kyc_skip", "title": "Plus tard"}],
-                ))
-                return ""
+                return msg_wait
 
             # Les 2 faces (RECTO + VERSO) sont reçues : vérifier cohérence Recto <-> Verso
             coh_rv = verifier_coherence_cni_recto_verso(recto_data, verso_data)
@@ -14757,14 +14758,11 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
             update_onboarding_state(sender_phone, "fraude_alertes", alertes_cni)
             update_onboarding_state(sender_phone, "etape", "PHASE_2_KYC_SELFIE_GERANT")
 
-            asyncio.create_task(send_whatsapp_interactive_buttons(
-                clean_phone,
+            return (
                 f"✅ CNI (recto + verso) bien enregistrée{' pour ' + nom_cni if nom_cni else ''} !\n\n"
-                "📸 Dernière étape de confirmation d'identité (10 secondes) :\n"
-                "Ouvrez l'appareil photo directement dans WhatsApp et prenez un selfie en direct (visage bien éclairé de face, sans photo d'écran) pour confirmer que c'est bien vous.",
-                [{"id": "kyc_skip", "title": "Plus tard"}],
-            ))
-            return ""
+                "📸 Dernière étape de confirmation d'identité (obligatoire, 10 secondes) :\n"
+                "Ouvrez l'appareil photo directement dans WhatsApp et prenez un selfie en direct (visage bien éclairé de face, sans photo d'écran) pour confirmer que c'est bien vous."
+            )
 
         _demander_kyc_cni_whatsapp(clean_phone, "Pour finaliser la sécurisation de votre dossier :")
         return ""
@@ -14775,23 +14773,10 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
     if etape == "PHASE_2_KYC_SELFIE_GERANT":
         u_slf = (user_text or "").strip().lower()
         if u_slf in ["kyc_skip", "plus tard", "pas maintenant", "passer"]:
-            alertes_s = _fusionner_alertes_fraude(onboarding.get("fraude_alertes"), ["KYC_SELFIE_MANQUANT"])
-            update_onboarding_state(sender_phone, "gerant_kyc_statut", "A_VERIFIER_CABINET")
-            update_onboarding_state(sender_phone, "fraude_statut", "A_VERIFIER_CABINET")
-            update_onboarding_state(sender_phone, "fraude_alertes", alertes_s)
-            save_or_update_entreprise_resilient({
-                "telephone_whatsapp": clean_phone,
-                "nom_entreprise": onboarding.get("nom_entreprise"),
-                "gerant_kyc_statut": "A_VERIFIER_CABINET",
-                "fraude_statut": "A_VERIFIER_CABINET",
-                "fraude_alertes": alertes_s,
-            })
-            await _finaliser_kyc_et_passer_cabinet(
-                sender_phone,
-                clean_phone,
-                "⚠️ C'est noté : le selfie en direct est en attente de vérification par votre cabinet.",
+            return (
+                "📸 *Le selfie en direct dans WhatsApp est obligatoire pour confirmer votre identité et continuer.*\n\n"
+                "Ouvrez l'appareil photo WhatsApp et prenez un selfie bien éclairé de face (sans photo d'écran)."
             )
-            return ""
 
         if media_tuple:
             _, m_id_s = media_tuple[0], media_tuple[1]
@@ -14824,13 +14809,10 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
             )
 
             if not kyc_slf.get("visage_detecte") or not kyc_slf.get("est_photo_en_direct") or kyc_slf.get("indices_fraude_visuelle"):
-                asyncio.create_task(send_whatsapp_interactive_buttons(
-                    clean_phone,
+                return (
                     "❌ Ce selfie ne semble pas être une prise de vue directe nette (visage masqué, flou ou photo d'écran détectée).\n"
-                    "Merci de prendre une **vraie photo en direct** depuis l'appareil photo WhatsApp.",
-                    [{"id": "kyc_skip", "title": "Plus tard"}],
-                ))
-                return ""
+                    "Merci de prendre une **vraie photo en direct** depuis l'appareil photo WhatsApp."
+                )
 
             url_slf = f"preuves/{clean_phone}/kyc_selfie_{m_id_s}.jpg"
             if sp:
@@ -14898,12 +14880,7 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
             await _finaliser_kyc_et_passer_cabinet(sender_phone, clean_phone, intro_fin)
             return ""
 
-        asyncio.create_task(send_whatsapp_interactive_buttons(
-            clean_phone,
-            "📸 Prenez directement votre **selfie en direct** avec l'appareil photo WhatsApp pour confirmer votre CNI.",
-            [{"id": "kyc_skip", "title": "Plus tard"}],
-        ))
-        return ""
+        return "📸 Prenez directement votre **selfie en direct** avec l'appareil photo WhatsApp (obligatoire pour confirmer votre CNI)."
 
     # =========================================================================
     # ÉTAPE 1.BIS : ENREGISTREMENT DU NOM DE L'ENTREPRISE -> CAPITAL DE DÉPART
