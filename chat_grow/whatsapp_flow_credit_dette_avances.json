@@ -19,16 +19,28 @@
             "label": "Type d'opération",
             "required": true,
             "data-source": [
-              { "id": "CREANCE_411", "title": "Vente à crédit (Client)" },
-              { "id": "DETTE_401", "title": "Achat à crédit (Fournisseur)" },
-              { "id": "AVANCE_4191", "title": "Avance reçue (Client)" },
-              { "id": "AVANCE_4091", "title": "Avance versée (Fournisseur)" }
+              {
+                "id": "CREANCE_411",
+                "title": "Vente à crédit (Client)"
+              },
+              {
+                "id": "DETTE_401",
+                "title": "Achat à crédit (Fournisseur)"
+              },
+              {
+                "id": "AVANCE_4191",
+                "title": "Avance reçue (Client)"
+              },
+              {
+                "id": "AVANCE_4091",
+                "title": "Avance versée (Fournisseur)"
+              }
             ]
           },
           {
             "type": "TextInput",
             "name": "tiers_nom",
-            "label": "Nom du client ou fournisseur",
+            "label": "Nom client/fourn.",
             "input-type": "text",
             "required": true
           },
@@ -52,23 +64,35 @@
             "label": "Mode de paiement",
             "required": true,
             "data-source": [
-              { "id": "NON_PAYE", "title": "À crédit (non payé)" },
-              { "id": "ESPECES", "title": "Espèces (Cash)" },
-              { "id": "WAVE_BUSINESS", "title": "Wave Business" },
-              { "id": "ORANGE_MONEY_BUSINESS", "title": "Orange Money Business" }
+              {
+                "id": "NON_PAYE",
+                "title": "À crédit (non payé)"
+              },
+              {
+                "id": "ESPECES",
+                "title": "Espèces (Cash)"
+              },
+              {
+                "id": "WAVE_BUSINESS",
+                "title": "Wave Business"
+              },
+              {
+                "id": "ORANGE_MONEY_BUSINESS",
+                "title": "Orange Money Business"
+              }
             ]
           },
           {
             "type": "TextInput",
             "name": "echeance",
-            "label": "Échéance / livraison (opt.)",
+            "label": "Échéance (opt.)",
             "input-type": "text",
             "required": false
           },
           {
             "type": "TextInput",
             "name": "telephone_tiers",
-            "label": "Tél. pour relance (opt.)",
+            "label": "Téléphone (opt.)",
             "input-type": "phone",
             "required": false
           },

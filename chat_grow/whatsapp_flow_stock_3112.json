@@ -2,7 +2,7 @@
   "version": "6.0",
   "screens": [
     {
-      "id": "STOCK_3112",
+      "id": "STOCK_INVENTAIRE",
       "title": "Stock au 31 décembre",
       "terminal": true,
       "success": true,
@@ -20,21 +20,21 @@
           {
             "type": "TextInput",
             "name": "valeur_stock_fcfa",
-            "label": "Valeur totale stock (FCFA)",
+            "label": "Valeur stock (FCFA)",
             "input-type": "number",
             "required": true
           },
           {
             "type": "TextInput",
             "name": "annee",
-            "label": "Année de clôture (ex: 2026)",
+            "label": "Année (ex: 2026)",
             "input-type": "number",
             "required": true
           },
           {
             "type": "TextInput",
             "name": "note",
-            "label": "Remarque éventuelle (opt.)",
+            "label": "Remarque (opt.)",
             "input-type": "text",
             "required": false
           },

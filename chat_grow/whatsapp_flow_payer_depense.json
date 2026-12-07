@@ -1,0 +1,90 @@
+{
+  "version": "6.0",
+  "screens": [
+    {
+      "id": "PAYER_DEPENSE",
+      "title": "Payer une dépense",
+      "terminal": true,
+      "success": true,
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextHeading",
+            "text": "Enregistrer une dépense pro"
+          },
+          {
+            "type": "Dropdown",
+            "name": "categorie_depense",
+            "label": "Catégorie dépense",
+            "required": true,
+            "data-source": [
+              { "id": "ACHAT_MARCHANDISE", "title": "Achat marchandises (601)" },
+              { "id": "LOYER_PRO", "title": "Loyer professionnel (622)" },
+              { "id": "VEHICULE_CARBURANT", "title": "Véhicule / Carburant (624)" },
+              { "id": "EAU_ELEC_TEL", "title": "Eau / Élec / Internet (605)" },
+              { "id": "EQUIPEMENT_IMMO", "title": "Équipement >= 100k (24x)" },
+              { "id": "AUTRE_CHARGE", "title": "Autre dépense pro (6xx)" }
+            ]
+          },
+          {
+            "type": "TextInput",
+            "name": "libelle",
+            "label": "Objet de la dépense",
+            "input-type": "text",
+            "required": true
+          },
+          {
+            "type": "TextInput",
+            "name": "montant_fcfa",
+            "label": "Montant en FCFA",
+            "input-type": "number",
+            "required": true
+          },
+          {
+            "type": "Dropdown",
+            "name": "canal",
+            "label": "Mode de paiement",
+            "required": true,
+            "data-source": [
+              { "id": "ESPECES", "title": "Espèces (Caisse 571)" },
+              { "id": "WAVE_BUSINESS", "title": "Wave Business (5212)" },
+              { "id": "ORANGE_MONEY_BUSINESS", "title": "Orange Money Bus. (5213)" },
+              { "id": "BANQUE", "title": "Banque / Virement (5211)" }
+            ]
+          },
+          {
+            "type": "TextInput",
+            "name": "fournisseur",
+            "label": "Nom du fournisseur",
+            "input-type": "text",
+            "required": true
+          },
+          {
+            "type": "TextInput",
+            "name": "ninea_fournisseur",
+            "label": "NINEA (si > 50 000)",
+            "input-type": "text",
+            "required": false
+          },
+          {
+            "type": "Footer",
+            "label": "Valider la dépense",
+            "on-click-action": {
+              "name": "complete",
+              "payload": {
+                "flow_type": "PAYER_DEPENSE",
+                "categorie_depense": "${form.categorie_depense}",
+                "libelle": "${form.libelle}",
+                "montant_fcfa": "${form.montant_fcfa}",
+                "canal": "${form.canal}",
+                "fournisseur": "${form.fournisseur}",
+                "ninea_fournisseur": "${form.ninea_fournisseur}"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -27,7 +27,7 @@
           {
             "type": "Dropdown",
             "name": "categorie",
-            "label": "Catégorie d'immobilisation",
+            "label": "Catégorie matériel",
             "required": true,
             "data-source": [
               { "id": "VEHICULE", "title": "Véhicule / Moto" },
@@ -39,14 +39,14 @@
           {
             "type": "TextInput",
             "name": "prix_fcfa",
-            "label": "Prix d'achat estimé (FCFA)",
+            "label": "Prix estimé (FCFA)",
             "input-type": "number",
             "required": true
           },
           {
             "type": "TextInput",
             "name": "annee_achat",
-            "label": "Année d'achat (ex: 2024)",
+            "label": "Année achat (2024)",
             "input-type": "number",
             "required": true
           },

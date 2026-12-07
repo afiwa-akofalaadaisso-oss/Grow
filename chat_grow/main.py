@@ -7721,13 +7721,22 @@ def traiter_retour_whatsapp_flow_metier(sender_phone: str, nfm_data: dict) -> st
         cat_mat = str(nfm_data.get("categorie") or "MACHINE").strip().upper()
         prix_mat = int(round(float(re.sub(r"[^\d.]", "", str(nfm_data.get("prix_fcfa") or "0")) or 0)))
         yr_mat = str(nfm_data.get("annee_achat") or "").strip()
+        cat_24x_map = {
+            "VEHICULE": ("245100", "Matériel de transport", "5 ans"),
+            "INFORMATIQUE": ("244200", "Matériel informatique", "3 ans"),
+            "MACHINE": ("241100", "Matériel & Outillage", "5 ans"),
+            "MOBILIER": ("244400", "Mobilier de bureau", "10 ans"),
+        }
+        cpt_24x, lbl_24x, duree_am = cat_24x_map.get(cat_mat, ("241100", "Matériel professionnel", "5 ans"))
         ob_m = get_onboarding_state(clean_p) or {}
         items_im = list(ob_m.get("immo_anterieures_items") or [])
-        desc_str = f"{nom_mat} ({cat_mat}) — {_fmt_fcfa(prix_mat)} FCFA — Acheté en {yr_mat}"
+        desc_str = f"{nom_mat} ({lbl_24x} • {cpt_24x}, amort. {duree_am}) — {_fmt_fcfa(prix_mat)} FCFA — Acheté en {yr_mat}"
         items_im.append({
             "description": desc_str,
             "nom_materiel": nom_mat,
             "categorie": cat_mat,
+            "compte_syscohada": cpt_24x,
+            "duree_amortissement": duree_am,
             "prix_fcfa": prix_mat,
             "annee_achat": yr_mat,
             "piece_jointe": False,
@@ -7737,10 +7746,70 @@ def traiter_retour_whatsapp_flow_metier(sender_phone: str, nfm_data: dict) -> st
         update_onboarding_state(clean_p, "pending_immo_anterieures", True)
         update_onboarding_state(clean_p, "immo_anterieures_items", items_im)
         return (
-            f"✅ *Équipement antérieur #{len(items_im)} enregistré :*\n"
+            f"✅ *Équipement antérieur #{len(items_im)} classé en `{cpt_24x}` (sans impact caisse du jour) :*\n"
             f"• {desc_str}\n\n"
-            "📸 *Si vous avez la photo du reçu ou de la facture* (pièce justificative), envoyez-la maintenant dans le chat (sinon il sera marqué à arbitrer par votre cabinet).\n"
+            "📸 *Si vous avez la photo du reçu, de la facture ou de votre ancien bilan*, envoyez-la maintenant dans le chat (sinon il sera marqué à arbitrer par votre cabinet).\n"
             "👉 Avez-vous un *autre matériel antérieur* à ajouter, ou répondez *« C'est bon »* pour clôturer définitivement ?"
+        )
+
+    if ftype == "PAYER_DEPENSE":
+        cat_d = str(nfm_data.get("categorie_depense") or "AUTRE_CHARGE").strip().upper()
+        lib_d = str(nfm_data.get("libelle") or "Dépense professionnelle").strip()
+        mnt_d = int(round(float(re.sub(r"[^\d.]", "", str(nfm_data.get("montant_fcfa") or "0")) or 0)))
+        canal_d = str(nfm_data.get("canal") or "ESPECES").strip().upper()
+        fourn_d = str(nfm_data.get("fournisseur") or "Fournisseur").strip()
+        ninea_f = str(nfm_data.get("ninea_fournisseur") or "").strip()
+        if mnt_d <= 0:
+            return "❌ Montant de dépense invalide (doit être supérieur à 0 FCFA)."
+
+        # Verrou anti-caisse négative (571)
+        if canal_d == "ESPECES" and sp and ent_id:
+            td_chk = get_tresorerie_stats_detail(sp, ent_id)
+            solde_571 = int(round(float(td_chk.get("especes") or 0)))
+            if mnt_d > solde_571:
+                return (
+                    f"🚫 *Dépense espèces bloquée (règle caisse 571 non négative) :*\n"
+                    f"• Montant demandé : *{_fmt_fcfa(mnt_d)} FCFA*\n"
+                    f"• Solde Caisse Espèces (571) disponible : *{_fmt_fcfa(solde_571)} FCFA*\n\n"
+                    "👉 Enregistrez d'abord vos ventes espèces du jour ou un retrait Wave/OM vers la caisse."
+                )
+
+        cat_cpt_map = {
+            "ACHAT_MARCHANDISE": ("601100", "Achats de marchandises"),
+            "LOYER_PRO": ("622200", "Loyers professionnels"),
+            "VEHICULE_CARBURANT": ("624100", "Frais véhicule / carburant"),
+            "EAU_ELEC_TEL": ("605100", "Eau, Électricité & Télécom"),
+            "EQUIPEMENT_IMMO": ("244000", "Immobilisation corporelle (≥ 100k)"),
+            "AUTRE_CHARGE": ("618000", "Autres charges externes"),
+        }
+        cpt_d, lbl_cat_d = cat_cpt_map.get(cat_d, ("618000", "Charge professionnelle"))
+        alerte_ninea = (mnt_d > 50_000 and not ninea_f)
+        statut_d = "A_VERIFIER_CABINET" if alerte_ninea else "EN_ATTENTE_PREUVE"
+        lib_full_d = f"{lib_d} — {fourn_d}" + (f" (NINEA: {ninea_f})" if ninea_f else "")
+        if ent_id:
+            save_transaction_resilient({
+                "entreprise_id": ent_id,
+                "date_operation": today_iso,
+                "libelle": lib_full_d[:240],
+                "compte_syscohada": cpt_d,
+                "type_flux": "SORTIE",
+                "montant_fcfa": float(mnt_d),
+                "source_paiement": canal_d,
+                "est_professionnel": True,
+                "statut_validation": statut_d,
+            })
+        ninea_warn = (
+            "\n⚠️ *Contrôle fiscal DGID (> 50 000 F) :* NINEA fournisseur manquant — dossier signalé à votre cabinet."
+            if alerte_ninea
+            else ""
+        )
+        return (
+            f"✅ *Dépense enregistrée ({lbl_cat_d} • `{cpt_d}`) :*\n\n"
+            f"• Objet : *{lib_d}*\n"
+            f"• Fournisseur : *{fourn_d}*{(' (NINEA ' + ninea_f + ')') if ninea_f else ''}\n"
+            f"• Montant : *{_fmt_fcfa(mnt_d)} FCFA* ({canal_d})"
+            f"{ninea_warn}\n\n"
+            "📸 *Envoyez maintenant la photo du reçu ou de la facture* dans le chat pour sceller la preuve (archivage légal 10 ans)."
         )
 
     return ""
@@ -7813,7 +7882,7 @@ async def receive_message(request: Request):
                                 nfm_data = json.loads(raw_nfm) if isinstance(raw_nfm, str) else (raw_nfm or {})
                             except Exception:
                                 nfm_data = {}
-                            if isinstance(nfm_data, dict) and nfm_data.get("flow_type") in ("CREDIT_DETTE_AVANCES", "STOCK_3112", "MATERIEL_ANTERIEUR"):
+                            if isinstance(nfm_data, dict) and nfm_data.get("flow_type") in ("CREDIT_DETTE_AVANCES", "STOCK_3112", "MATERIEL_ANTERIEUR", "PAYER_DEPENSE"):
                                 print(f"[WHATSAPP FLOW METIER] De {sender_phone} : {nfm_data.get('flow_type')}")
                                 reply_met = traiter_retour_whatsapp_flow_metier(sender_phone, nfm_data)
                                 if reply_met:
