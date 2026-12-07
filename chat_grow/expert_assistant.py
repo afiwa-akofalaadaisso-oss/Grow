@@ -9,6 +9,34 @@ from datetime import datetime
 from typing import Optional, Dict, Any, Tuple
 
 
+def generer_relance_justificatif_produit_ou_service(libelle: str = "", est_achat_ou_dette: bool = False, compte: str = "") -> str:
+    """Retourne la relance justificative adaptée automatiquement entre Produit/Marchandise et Prestation de Service."""
+    txt = f"{libelle or ''} {compte or ''}".lower()
+    mots_service = (
+        "706", "service", "prestation", "coiffure", "tresse", "couture", "tailleur",
+        "réparation", "reparation", "livraison", "conseil", "formation", "mécanique", "mecanique",
+        "design", "graphisme", "nettoyage", "ménage", "menage", "installation", "maintenance",
+        "dépannage", "depannage", "plomberie", "électricité", "electricite", "transport", "taxi",
+        "location", "consultation", "soin", "massage", "maquillage", "manucure", "pédicure",
+        "chantier", "peinture", "menuiserie", "maçon", "macon", "site web", "photo", "vidéo",
+    )
+    est_service = (str(compte or "").strip() == "706") or any(k in txt for k in mots_service)
+    if est_service:
+        return (
+            "Si vous avez un reçu, une facture, un devis signé, une capture de la confirmation du client "
+            "ou une photo du travail réalisé, envoyez-la ici pour la joindre à votre dossier."
+        )
+    if est_achat_ou_dette:
+        return (
+            "Si vous avez un reçu, une facture fournisseur ou une photo de l'article acheté, "
+            "envoyez-la ici pour la joindre à votre dossier."
+        )
+    return (
+        "Si vous avez un reçu, une facture ou une photo du produit vendu, "
+        "envoyez-la ici pour la joindre à votre dossier."
+    )
+
+
 def _fmt_fcfa(v) -> str:
     """Formate un montant FCFA avec des points comme séparateurs de milliers (ex: 650.000)."""
     try:
@@ -485,7 +513,13 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
             if q_clients_only and not q_fourn_only and not q_reste_payer and not q_paie_only:
                 if not creances_clients:
                     return "Aucun client ne vous doit d'argent actuellement."
-                lignes = ["Voici les clients qui vous doivent actuellement :\n"]
+                if len(creances_clients) >= 5:
+                    top3 = sorted(creances_clients, key=lambda x: float(x.get("montant_restant_fcfa") or 0), reverse=True)[:3]
+                    noms_top = ", ".join(str(x.get("tiers_nom") or "Tiers") for x in top3)
+                    entete_c = f"Vous avez {len(creances_clients)} clients qui vous doivent un total de {_fmt_fcfa(tot_creances)} FCFA (les plus gros : {noms_top}).\n"
+                else:
+                    entete_c = "Voici les clients qui vous doivent actuellement :\n"
+                lignes = [entete_c]
                 for c in creances_clients:
                     lignes.append(_fmt_fiche_line(c))
                 lignes.append(f"\nTotal restant à encaisser : *{_fmt_fcfa(tot_creances)} FCFA*")
@@ -503,7 +537,12 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
             if (q_fourn_only or q_reste_payer) and not q_clients_only and not q_both:
                 lignes = []
                 if dettes_fournisseurs:
-                    lignes.append("*Fournisseurs à payer (401) :*")
+                    if len(dettes_fournisseurs) >= 5:
+                        top3_f = sorted(dettes_fournisseurs, key=lambda x: float(x.get("montant_restant_fcfa") or 0), reverse=True)[:3]
+                        noms_top_f = ", ".join(str(x.get("tiers_nom") or "Fournisseur") for x in top3_f)
+                        lignes.append(f"Vous avez {len(dettes_fournisseurs)} dettes fournisseurs pour un total de {_fmt_fcfa(tot_dettes)} FCFA (les plus grosses : {noms_top_f}).")
+                    else:
+                        lignes.append("*Fournisseurs à payer :*")
                     lignes.extend(_fmt_fiche_line(d) for d in dettes_fournisseurs)
                     lignes.append(f"Total restant fournisseurs : *{_fmt_fcfa(tot_dettes)} FCFA*")
                 elif q_fourn_only and not emps_paie:
@@ -1011,8 +1050,8 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp, sender_ph
                 f"• Déjà payé : 0 FCFA\n"
                 f"• Reste : {_fmt_fcfa(montant)} FCFA\n"
                 f"• Date de début : {datetime.now().strftime('%d/%m/%Y')}{delai_txt}{motif_txt}\n\n"
-                "La constatation (411) est visible dans votre Journal. Chaque acompte ou règlement partiel reçu sera également inscrit immédiatement au Journal jusqu'au solde complet.\n\n"
-                "📸 *Pièce justificative (optionnel) :* si vous avez un bon ou reçu, envoyez la photo ou le PDF ici pour l'archiver avec cette créance."
+                "La constatation est visible dans votre Journal. Chaque acompte ou règlement partiel reçu sera également inscrit immédiatement au Journal jusqu'au solde complet.\n\n"
+                + generer_relance_justificatif_produit_ou_service(motif_eff, est_achat_ou_dette=False, compte="411")
             )
         except Exception as e:
             print(f"Erreur création créance locale : {e}")
@@ -1108,8 +1147,8 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp, sender_ph
                     f"• Déjà payé : 0 FCFA\n"
                     f"• Reste : {_fmt_fcfa(mont_d)} FCFA\n"
                     f"• Date de début : {datetime.now().strftime('%d/%m/%Y')}{delai_txt}{motif_txt}\n\n"
-                    "La constatation (401) est visible dans votre Journal. Chaque acompte ou règlement partiel versé sera également inscrit immédiatement au Journal jusqu'au solde complet.\n\n"
-                    "📸 *Pièce justificative (optionnel) :* si vous avez un bon ou facture fournisseur, envoyez la photo ou le PDF ici pour l'archiver avec cette dette."
+                    "La constatation est visible dans votre Journal. Chaque acompte ou règlement partiel versé sera également inscrit immédiatement au Journal jusqu'au solde complet.\n\n"
+                    + generer_relance_justificatif_produit_ou_service(motif_eff_d, est_achat_ou_dette=True, compte="401")
                 )
             except Exception as e:
                 print(f"Erreur création dette locale : {e}")

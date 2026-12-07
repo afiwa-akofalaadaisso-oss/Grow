@@ -7619,6 +7619,25 @@ async def deliver_whatsapp_response(to_phone: str, reply_text: str, with_feedbac
     )
 
     if repondre_par_vocal:
+        # Plafond vocal court : si >= 5 fiches/puces ou texte très long en liste -> résumé vocal ~15s + liste écrite en dessous (jamais un vocal de 5 min !)
+        nb_puces_v = reply_text.count("• ")
+        est_liste_longue = (nb_puces_v >= 5) or (len(reply_text) > 700 and reply_text.count("\n") >= 5)
+        if est_liste_longue:
+            lignes_non_vides = [ln.strip() for ln in reply_text.splitlines() if ln.strip()]
+            intro_v = lignes_non_vides[0] if lignes_non_vides else "Voici votre récapitulatif."
+            total_lns = [ln for ln in lignes_non_vides if "total" in ln.lower()]
+            resume_vocal_court = intro_v
+            if total_lns and total_lns[-1] != intro_v:
+                resume_vocal_court += " " + total_lns[-1]
+            resume_vocal_court += " Je vous envoie la liste complète par écrit juste en dessous."
+            try:
+                audio_fn = await generer_note_vocale_audio(resume_vocal_court, langue="fr")
+                if audio_fn:
+                    await send_whatsapp_audio(clean_p, audio_fn)
+            except Exception as e_vocal_c:
+                print(f"Erreur envoi résumé vocal court : {e_vocal_c}")
+            await send_whatsapp_message(clean_p, reply_text, with_buttons=False)
+            return
         try:
             # Synthèse vocale de haute qualité en français (sans limite 260 chars)
             audio_fn = await generer_note_vocale_audio(reply_text, langue="fr")
@@ -8922,9 +8941,10 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             pass
     # Inventaire intermittent SYSCOHADA : en cours de période, les achats (601) et ventes (701)
     # n'impactent PAS le compte de stock 311 (seul l'inventaire physique de clôture ajuste 311 via 6031).
-    alerte_stock_txt = ""
-    if cpt_loc == "701" and src_loc in ["ESPECES", "CASH", "CAISSE"] and mnt_loc >= 200000:
-        alerte_stock_txt = "\n\n💡 Optionnel : pour ce gros montant en espèces, si vous avez établi un reçu ou un bon de vente, vous pouvez m'en envoyer la photo pour renforcer votre dossier bancaire (ce n'est pas obligatoire)."
+    from chat_grow.expert_assistant import generer_relance_justificatif_produit_ou_service
+    est_dep_ou_achat_rel = (flux_loc == "SORTIE") or str(cpt_loc).startswith(("6", "2", "401"))
+    relance_justif_txt = "\n\n" + generer_relance_justificatif_produit_ou_service(lib_final, est_achat_ou_dette=est_dep_ou_achat_rel, compte=cpt_loc)
+    alerte_stock_txt = relance_justif_txt
 
     if lang_user == "wo":
         return (
@@ -19581,7 +19601,9 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                             tx_ai_chk["is_transaction"] = False
                     if len(saved_creations_labels) > 1:
                         invalidate_dashboard_cache(entreprise_id=entreprise_id)
-                        return "C'est bien enregistré pour toutes vos fiches : " + ", ".join(saved_creations_labels) + "."
+                        from chat_grow.expert_assistant import generer_relance_justificatif_produit_ou_service
+                        rel_m = generer_relance_justificatif_produit_ou_service(" ".join(saved_creations_labels), est_achat_ou_dette=False, compte="411")
+                        return "C'est bien enregistré pour toutes vos fiches : " + ", ".join(saved_creations_labels) + ".\n\n" + rel_m
                 dette_info = dettes_items_ai[0]
                 dette_action = str(dette_info.get("action") or "").upper()
                 dette_type = dette_info.get("type")
