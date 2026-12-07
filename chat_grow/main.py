@@ -10098,20 +10098,18 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 update_onboarding_state(clean_p, "pending_carnet_action", paiement_carnet)
                 is_f_p = paiement_carnet.get("type") == "DETTE_FOURNISSEUR"
                 nouveau_prev = max(0, paiement_carnet["montant_restant_fcfa"] - paiement_carnet["montant_paiement_fcfa"])
-                cloture_hint = "\n• Cela soldera la fiche à 0 FCFA et inscrira le solde au Journal comptable." if nouveau_prev == 0 else f"\n• Cette tranche sera immédiatement inscrite au Journal ({'401' if is_f_p else '411'}) ; nouveau reste : {_fmt_fcfa(nouveau_prev)} FCFA."
-                msg_perm = (
-                    f"J'ai retrouvé la fiche de {paiement_carnet['tiers_nom']} dans votre "
-                    f"{'Carnet Dettes Fournisseurs (401)' if is_f_p else 'Carnet Crédits Clients (411)'}.\n\n"
-                    f"• Montant détecté : {_fmt_fcfa(paiement_carnet['montant_paiement_fcfa'])} FCFA\n"
-                    f"• Reste actuel : {_fmt_fcfa(paiement_carnet['montant_restant_fcfa'])} FCFA"
-                    f"{cloture_hint}\n\n"
-                    "Voulez-vous que je mette à jour cette fiche ?"
+                cloture_hint = (
+                    " Cela soldera complètement la fiche à 0 FCFA."
+                    if nouveau_prev == 0
+                    else f" Il restera {_fmt_fcfa(nouveau_prev)} FCFA."
                 )
-                await send_whatsapp_interactive_buttons(clean_p, msg_perm, [
-                    {"id": "carnet_perm_auto", "title": "Oui, mets à jour"},
-                    {"id": "carnet_perm_cancel", "title": "Non, annuler"},
-                ])
-                return ""
+                msg_perm = (
+                    f"J'ai retrouvé la fiche de {paiement_carnet['tiers_nom']} : "
+                    f"remboursement de {_fmt_fcfa(paiement_carnet['montant_paiement_fcfa'])} FCFA "
+                    f"sur un reste actuel de {_fmt_fcfa(paiement_carnet['montant_restant_fcfa'])} FCFA.{cloture_hint} "
+                    "Voulez-vous que je mette à jour cette fiche ? Répondez simplement Oui ou Non."
+                )
+                return msg_perm
 
     # E.1 bis) ENTRÉE UNIQUE « CARNET » DU MENU : Flow Crédit/Dette/Avances (1014732227848665) + boutons consultation
     if user_txt_lower in ["op_carnet", "carnet", "carnets", "mon carnet", "mes carnets"]:
@@ -10234,6 +10232,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     if sp_cs and ent_id_cs:
                         res_cs = _appliquer_paiement_carnet_supabase(sp_cs, ent_id_cs, target_f["id"], mnt_pay_cs, src_eff_cs)
                         update_onboarding_state(clean_p, "pending_carnet_saisie", None)
+                        update_onboarding_state(clean_p, "pending_carnet_action", None)
                         if not res_cs.get("error"):
                             mode_cs = LABEL_SOURCE_PAIEMENT.get(src_eff_cs, src_eff_cs)
                             lbl_s = "Fiche soldée et inscrite au Journal !" if res_cs.get("montant_restant_fcfa", 0) == 0 else "Acompte enregistré et inscrit au Journal !"

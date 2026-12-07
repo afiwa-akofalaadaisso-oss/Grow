@@ -367,6 +367,20 @@ def normaliser_chiffres_en_lettres(texte: str) -> str:
         return ""
     t = texte
 
+    # Dates JJ/MM/AAAA -> formulation orale naturelle (ex: 07/12/2026 -> 7 décembre 2026)
+    _mois_fr_tts = {
+        1: "janvier", 2: "février", 3: "mars", 4: "avril", 5: "mai", 6: "juin",
+        7: "juillet", 8: "août", 9: "septembre", 10: "octobre", 11: "novembre", 12: "décembre",
+    }
+    def _remplacer_date_fr(m):
+        j, mo, an = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        if 1 <= mo <= 12 and 1 <= j <= 31:
+            j_txt = "premier" if j == 1 else nombre_en_lettres_fr(j)
+            return f"{j_txt} {_mois_fr_tts[mo]} {nombre_en_lettres_fr(an)}"
+        return m.group(0)
+    t = re.sub(r'\b(\d{2})/(\d{2})/(\d{4})\b', _remplacer_date_fr, t)
+    t = t.replace('|', ', ')
+
     # 1. Heures usuelles
     t = re.sub(r'\b00[h:]00\b', 'minuit', t, flags=re.IGNORECASE)
     t = re.sub(r'\b06[h:]00\b', 'six heures', t, flags=re.IGNORECASE)
