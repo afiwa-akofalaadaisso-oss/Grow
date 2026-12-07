@@ -1349,6 +1349,10 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp, sender_ph
     montant = parse_montant_fcfa(clean)
     motif, date_echeance = _extraire_motif_et_delai(user_text)
     today_str = datetime.now().strftime("%Y-%m-%d")
+    date_echeance_passee = None
+    if date_echeance and date_echeance < today_str:
+        date_echeance_passee = date_echeance
+        date_echeance = None
 
     # 1. Création de Créance Client (Un tiers me doit de l'argent)
     # Ex: 'Oui Fatou me doit 20k pour 1 sac de macaronis'
@@ -1437,7 +1441,11 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp, sender_ph
                 except Exception:
                     pass
             delai_txt = f"\n• Date prévue de remboursement : {date_echeance[8:10]}/{date_echeance[5:7]}/{date_echeance[0:4]} (rappel automatique le jour J)" if date_echeance else ""
-            ask_date_txt = "" if date_echeance else "\n\nQuelle date de remboursement est prévue pour que je puisse vous le rappeler le jour J ?"
+            if date_echeance_passee:
+                d_past_fr = f"{date_echeance_passee[8:10]}/{date_echeance_passee[5:7]}/{date_echeance_passee[0:4]}"
+                ask_date_txt = f"\n\nAttention, le {d_past_fr} est déjà passé ! Donnez-moi une date à venir pour que je puisse programmer votre rappel, ou dites Pas de date."
+            else:
+                ask_date_txt = "" if date_echeance else "\n\nQuelle date de remboursement est prévue pour que je puisse vous le rappeler le jour J ?"
             motif_txt = f"\n• Motif / Article : {motif}" if motif else ""
             cumul_txt = (
                 f"\nAvec les {_fmt_fcfa(ancien_cumul)} FCFA précédents, {tiers_nom} vous doit désormais {_fmt_fcfa(ancien_cumul + int(round(montant)))} FCFA au total."
@@ -1548,7 +1556,11 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp, sender_ph
                     except Exception:
                         pass
                 delai_txt = f"\n• Date prévue de règlement : {date_echeance[8:10]}/{date_echeance[5:7]}/{date_echeance[0:4]} (rappel automatique le jour J)" if date_echeance else ""
-                ask_date_txt_d = "" if date_echeance else "\n\nQuelle date d'échéance est prévue pour que je puisse vous le rappeler le jour J ?"
+                if date_echeance_passee:
+                    d_past_fr_d = f"{date_echeance_passee[8:10]}/{date_echeance_passee[5:7]}/{date_echeance_passee[0:4]}"
+                    ask_date_txt_d = f"\n\nAttention, le {d_past_fr_d} est déjà passé ! Donnez-moi une date à venir pour que je puisse programmer votre rappel, ou dites Pas de date."
+                else:
+                    ask_date_txt_d = "" if date_echeance else "\n\nQuelle date d'échéance est prévue pour que je puisse vous le rappeler le jour J ?"
                 motif_txt = f"\n• Motif / Article : {motif}" if motif else ""
                 return (
                     "Dette fournisseur enregistrée dans votre Carnet Dettes Fournisseurs et inscrite au Journal.\n\n"

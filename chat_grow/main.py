@@ -10781,6 +10781,13 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             from chat_grow.expert_assistant import _extraire_date_echeance_texte
             ech_parsed = _extraire_date_echeance_texte(user_text)
             if ech_parsed:
+                today_iso_e = datetime.now().strftime("%Y-%m-%d")
+                d_fr_e = f"{ech_parsed[8:10]}/{ech_parsed[5:7]}/{ech_parsed[0:4]}"
+                if ech_parsed < today_iso_e:
+                    return (
+                        f"Attention, le {d_fr_e} est déjà passé ! "
+                        "Donnez-moi une date à venir pour que je puisse programmer votre rappel, ou dites Pas de date."
+                    )
                 sp_ech = get_supabase()
                 if sp_ech:
                     for _did_e in pend_ech_c.get("dette_ids") or []:
@@ -10789,7 +10796,6 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                         except Exception:
                             pass
                 update_onboarding_state(clean_p, "pending_date_echeance_carnet", None)
-                d_fr_e = f"{ech_parsed[8:10]}/{ech_parsed[5:7]}/{ech_parsed[0:4]}"
                 noms_e = ", ".join(pend_ech_c.get("tiers_noms") or ["ce client"])
                 return f"C'est noté ! Je vous rappellerai le {d_fr_e} au matin pour le remboursement de {noms_e}."
             # Si l'utilisateur passe à une autre opération sans donner de date -> libérer l'état silencieusement
@@ -10941,6 +10947,21 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     ech_val = None
                 else:
                     ech_val = _extraire_date_echeance_texte(user_text)
+
+            today_ec_chk = datetime.now().strftime("%Y-%m-%d")
+            if ech_val and ech_val < today_ec_chk:
+                d_past_ec = f"{ech_val[8:10]}/{ech_val[5:7]}/{ech_val[0:4]}"
+                update_onboarding_state(clean_p, "pending_carnet_saisie", {
+                    "step": "SAISIE_ECHEANCE",
+                    "type": typ_ec,
+                    "tiers_nom": tiers_ec,
+                    "montant": mnt_ec,
+                    "motif": motif_ec,
+                })
+                return (
+                    f"Attention, le {d_past_ec} est déjà passé ! "
+                    "Donnez-moi une date à venir pour programmer votre rappel, ou dites Sans délai."
+                )
 
             sp_ec = get_supabase()
             ent_ec = get_or_create_entreprise(sp_ec, clean_p) if sp_ec else {}
@@ -20133,6 +20154,8 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                 saved_creations_labels = []
                 saved_no_date_ids = []
                 saved_no_date_noms = []
+                past_dates_ai_warn = []
+                today_ai_ech = datetime.now().strftime("%Y-%m-%d")
                 for dette_info in dettes_items_ai:
                     dette_action = str(dette_info.get("action") or "").upper()
                     dette_type = dette_info.get("type") or "CREANCE_CLIENT"
@@ -20140,6 +20163,9 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                     montant_dette = int(dette_info.get("montant_fcfa") or 0)
                     motif_ai = str(dette_info.get("motif") or "").strip()
                     date_echeance = dette_info.get("date_echeance")
+                    if date_echeance and str(date_echeance)[:10] < today_ai_ech:
+                        past_dates_ai_warn.append(str(date_echeance)[:10])
+                        date_echeance = None
                     if dette_action == "CREATION" and montant_dette > 0:
                         t_nom_c = tiers_nom or "Tiers"
                         is_df_c = (str(dette_type or "").upper() == "DETTE_FOURNISSEUR")
@@ -20223,7 +20249,12 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                         invalidate_dashboard_cache(entreprise_id=entreprise_id)
                         from chat_grow.expert_assistant import generer_relance_justificatif_produit_ou_service
                         rel_m = generer_relance_justificatif_produit_ou_service(" ".join(saved_creations_labels), est_achat_ou_dette=False, compte="411")
-                        ask_d_m = "\n\nQuelle date de remboursement est prévue pour que je puisse vous le rappeler le jour J ?" if saved_no_date_ids else ""
+                        if past_dates_ai_warn:
+                            d_p0 = past_dates_ai_warn[0]
+                            d_p0_fr = f"{d_p0[8:10]}/{d_p0[5:7]}/{d_p0[0:4]}"
+                            ask_d_m = f"\n\nAttention, le {d_p0_fr} est déjà passé ! Donnez-moi une date à venir pour que je puisse programmer votre rappel, ou dites Pas de date."
+                        else:
+                            ask_d_m = "\n\nQuelle date de remboursement est prévue pour que je puisse vous le rappeler le jour J ?" if saved_no_date_ids else ""
                         if len(saved_creations_labels) == 1:
                             return f"C'est bien enregistré : {saved_creations_labels[0]}.\n\n{rel_m}{ask_d_m}"
                         return "C'est bien enregistré pour toutes vos fiches : " + ", ".join(saved_creations_labels) + ".\n\n" + rel_m + ask_d_m
