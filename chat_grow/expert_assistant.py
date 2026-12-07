@@ -1402,6 +1402,13 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp, sender_ph
     if any(k in clean for k in ["rédige", "redige", "écris", "ecris", "message", "relance", "relancer"]):
         return None
 
+    # Si plusieurs créances/dettes sont dictées dans le même message (2+ "me doit"/"je dois" ou 2+ montants),
+    # laisser la main au moteur IA (dettes_liste) qui sait enregistrer TOUTES les fiches d'un seul coup !
+    _nb_ops_multi = len(re.findall(r"\bme\s+doit\b|\bje\s+dois\b|\bdoit\s+\d", clean))
+    _montants_multi = re.findall(r"\b\d{1,3}(?:[\s\.,]\d{3})+\b|\b\d{3,}\b|\b\d+\s*(?:k|mille)\b", clean)
+    if _nb_ops_multi >= 2 or len(_montants_multi) >= 2:
+        return None
+
     import json as _json
     from local_extractor import parse_montant_fcfa
     montant = parse_montant_fcfa(clean)
