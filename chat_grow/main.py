@@ -20218,11 +20218,13 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                         cpt_ai_c = str(tx_ai_chk.get("compte_syscohada") or "")
                         if cpt_ai_c in ["401", "411"] or src_ai_c in ["", "CREDIT", "A_CREDIT", "CARNET"]:
                             tx_ai_chk["is_transaction"] = False
-                    if len(saved_creations_labels) > 1:
+                    if len(saved_creations_labels) >= 1:
                         invalidate_dashboard_cache(entreprise_id=entreprise_id)
                         from chat_grow.expert_assistant import generer_relance_justificatif_produit_ou_service
                         rel_m = generer_relance_justificatif_produit_ou_service(" ".join(saved_creations_labels), est_achat_ou_dette=False, compte="411")
                         ask_d_m = "\n\nQuelle date de remboursement est prévue pour que je puisse vous le rappeler le jour J ?" if saved_no_date_ids else ""
+                        if len(saved_creations_labels) == 1:
+                            return f"C'est bien enregistré : {saved_creations_labels[0]}.\n\n{rel_m}{ask_d_m}"
                         return "C'est bien enregistré pour toutes vos fiches : " + ", ".join(saved_creations_labels) + ".\n\n" + rel_m + ask_d_m
                 dette_info = dettes_items_ai[0]
                 dette_action = str(dette_info.get("action") or "").upper()
