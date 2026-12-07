@@ -804,16 +804,26 @@ def is_greeting(text: str) -> bool:
     return False
 
 def is_paiement_keyword(text: str) -> bool:
+    """Détecte uniquement une confirmation explicite de paiement d'ABONNEMENT Growth (jamais une dépense/vente/dette métier)."""
     if not text:
         return False
-    t = text.lower().strip()
-    keywords = [
+    t = text.lower().replace("\u2019", "'").strip()
+    # Si le message contient un montant commercial, un tiers ou une dépense métier -> JAMAIS un paiement d'abonnement
+    if re.search(r"\b\d{3,}\b", t) or any(w in t for w in (
+        "fournisseur", "client", "loyer", "électricité", "electricite", "eau", "transport", "taxi",
+        "marchandise", "stock", "salaire", "employé", "employe", "crédit", "credit", "dette",
+        "avance", "acompte", "rembours", "facture", "sucre", "riz", "tissu", "boutique", "magasin",
+    )):
+        if "abonnement" not in t:
+            return False
+    exact_phrases = {
         "j'ai payé", "jai paye", "j'ai paye", "jai payé",
-        "fey naa", "feyna", "fey na", "feynaa", "payer", "paye", "payé",
-        "c'est payé", "cest paye", "paiement validé", "paiement valide",
-        "je viens de payer", "abonnement payé", "abonnement valide"
-    ]
-    return any(k in t for k in keywords)
+        "fey naa", "feyna", "fey na", "feynaa",
+        "c'est payé", "cest paye", "je viens de payer",
+        "abonnement payé", "abonnement paye", "abonnement valide", "abonnement validé",
+        "j'ai payé mon abonnement", "j'ai paye mon abonnement", "paiement abonnement",
+    }
+    return t in exact_phrases or any(k in t for k in ("abonnement pay", "payé mon abonnement", "paye mon abonnement", "paiement abonnement"))
 
 
 def obtenir_info_abonnement(phone: str) -> dict:
@@ -11529,8 +11539,8 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         onboarding = get_onboarding_state(sender_phone)
         etape = "PHASE_1_ACCUEIL"
 
-    # GESTION PAIEMENT INSTANTANÉ SUR MOT-CLÉ (« J'ai payé », « Fey naa », etc.)
-    if user_text and is_paiement_keyword(user_text) and not (is_abonne and parse_operation_financiere_locale(user_text)):
+    # GESTION PAIEMENT INSTANTANÉ D'ABONNEMENT UNIQUEMENT SI LE CLIENT EST BLOQUÉ SUR LE MUR D'ABONNEMENT (not is_abonne)
+    if user_text and (not is_abonne) and etape == "TERMINE" and is_paiement_keyword(user_text):
         res_abo = activer_ou_renouveler_abonnement(sender_phone, montant=10000.0, operateur="WAVE", reference="MOT_CLE_PAIEMENT")
         update_onboarding_state(sender_phone, "statut", "COMPLET")
         update_onboarding_state(sender_phone, "etape", "TERMINE")
