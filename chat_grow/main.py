@@ -13162,7 +13162,7 @@ def _demander_kyc_cni_whatsapp(clean_phone: str, intro_msg: str):
     msg = (
         f"{intro_msg}\n\n"
         "🛡️ *Vérification d'identité du dirigeant (obligatoire) :*\n"
-        "Pour certifier officiellement votre dossier auprès du cabinet comptable et des banques, "
+        "Pour certifier officiellement votre dossier chez l'entreprise *AUTOENGINE*, propulseur de l'agent *Growth*, "
         "envoyez-moi maintenant une photo nette de votre *Carte Nationale d'Identité (RECTO et VERSO)* ou de votre *Passeport (page photo)*."
     )
     asyncio.create_task(send_whatsapp_message(clean_phone, msg, with_buttons=False))
