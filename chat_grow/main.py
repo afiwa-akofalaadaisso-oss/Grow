@@ -19325,8 +19325,20 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
     "type": "DETTE_FOURNISSEUR" | "CREANCE_CLIENT" | null,
     "tiers_nom": "nom du tiers" | null,
     "montant_fcfa": nombre entier ou 0,
+    "motif": "article / objet (pour créance client) ou nature de l'achat (pour dette fournisseur), ou null si le client ne l'a PAS précisé (NE JAMAIS inventer)",
     "date_echeance": "YYYY-MM-DD" ou null
   },
+
+  "dettes_liste": [
+    {
+      "action": "CREATION" | "REMBOURSEMENT",
+      "type": "DETTE_FOURNISSEUR" | "CREANCE_CLIENT",
+      "tiers_nom": "nom du tiers",
+      "montant_fcfa": nombre entier,
+      "motif": "article / nature de l'achat ou null si non précisé (NE JAMAIS inventer)",
+      "date_echeance": "YYYY-MM-DD" ou null
+    }
+  ],
 
   "transaction": {
     "is_transaction": true/false,
@@ -19351,7 +19363,7 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
     "motif_amelioration": "Raison brève de l'incertitude ou axe d'amélioration pour l'équipe (ou null)"
   },
 
-  "reponse_whatsapp": "Message de confirmation sobre et clair. Si l'operation est claire, confirme l'enregistrement au journal avec son compte SYSCOHADA. Si le motif d'une sortie Wave/OM est flou, demande une precision en proposant les 4 choix sans emoji."
+  "reponse_whatsapp": "Message de confirmation sobre, court et naturel pour un vocal. NE CITE JAMAIS de numéro de compte SYSCOHADA (411, 401, 601...) ni d'exemple entre parenthèses. Si l'utilisateur cite plusieurs créances/dettes dans un même message, mets-les TOUTES dans dettes_liste et confirme-les toutes ensemble (ou demande l'article/objet manquant si non précisé). Si le motif d'une sortie Wave/OM est flou, demande une précision."
 }
 """
 
@@ -19393,7 +19405,7 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
             prompt_user_llm = f"{consigne_langue}\n\n{contexte_dialogue}Message actuel de l'utilisateur : « {user_text} »\nJSON :"
             res_gem = await asyncio.to_thread(
                 client_gem.models.generate_content,
-                model="gemini-3.1-flash-lite",
+                model="gemini-3.5-flash",
                 contents=[system_prompt, prompt_user_llm]
             )
             raw = (res_gem.text or "").strip()
@@ -19447,92 +19459,131 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
             except Exception:
                 pass
 
-        # 2. Gestion détaillée des Dettes et Créances
-        dette_info = parsed.get("dette_info") or {}
-        dette_action = dette_info.get("action")
-        dette_type = dette_info.get("type")
-        tiers_nom = dette_info.get("tiers_nom")
-        montant_dette = int(dette_info.get("montant_fcfa") or 0)
-        date_echeance = dette_info.get("date_echeance")
+        # 2. Gestion détaillée des Dettes et Créances (supporte 1 OU PLUSIEURS fiches dictées dans un seul vocal !)
+        dettes_items_ai = []
+        raw_dettes_l = parsed.get("dettes_liste")
+        if isinstance(raw_dettes_l, list) and len(raw_dettes_l) > 0:
+            dettes_items_ai = [d for d in raw_dettes_l if isinstance(d, dict) and d.get("action") and int(d.get("montant_fcfa") or 0) > 0]
+        if not dettes_items_ai:
+            dette_info_one = parsed.get("dette_info") or {}
+            if isinstance(dette_info_one, dict) and dette_info_one.get("action") and int(dette_info_one.get("montant_fcfa") or 0) > 0:
+                dettes_items_ai = [dette_info_one]
 
-        if dette_action and montant_dette > 0 and sp and entreprise_id:
+        # Contrôle strict des champs obligatoires (Nom + Montant + Article/Nature) sur toute CREATION dictée au LLM
+        creations_ai = [d for d in dettes_items_ai if str(d.get("action") or "").upper() == "CREATION"]
+        if creations_ai:
+            incomplets_ai = []
+            for d_it in creations_ai:
+                t_nm = str(d_it.get("tiers_nom") or "").strip()
+                m_it = int(d_it.get("montant_fcfa") or 0)
+                mot_it = str(d_it.get("motif") or "").strip()
+                mot_low = mot_it.lower()
+                if mot_low in ("", "null", "none", "non précisé", "non precise", "crédit enregistré par growth", "credit", "crédit", "dette", "marchandise"):
+                    mot_it = ""
+                manq_it = []
+                if not t_nm or t_nm.lower() in ("null", "none", "tiers non précisé", "client", "fournisseur"):
+                    manq_it.append("le nom")
+                if not mot_it:
+                    manq_it.append("l'article ou l'objet" if str(d_it.get("type") or "").upper() != "DETTE_FOURNISSEUR" else "la nature de l'achat")
+                if manq_it:
+                    lbl_it = f"{t_nm or 'fiche'} ({_fmt_fcfa(m_it)} FCFA)"
+                    incomplets_ai.append(f"{lbl_it} : il manque {' et '.join(manq_it)}")
+            if incomplets_ai:
+                return (
+                    "⚠️ Informations incomplètes avant enregistrement :\n"
+                    + "\n".join(f"• {x}" for x in incomplets_ai)
+                    + "\n\nPrécisez simplement ces éléments pour que je puisse tout enregistrer."
+                )
+
+        if dettes_items_ai and sp and entreprise_id:
             try:
-                if dette_action == "CREATION":
-                    t_nom_c = tiers_nom or "Tiers non précisé"
-                    is_df_c = (str(dette_type or "").upper() == "DETTE_FOURNISSEUR")
-                    cpt_c = "401" if is_df_c else "411"
-                    flux_c = "SORTIE" if is_df_c else "ENTREE"
-                    lib_c = (
-                        f"Dette fournisseur enregistrée (à crédit) - {t_nom_c}"
-                        if is_df_c
-                        else f"Créance client enregistrée (à crédit) - {t_nom_c}"
-                    )
-                    today_c = datetime.now().strftime("%Y-%m-%d")
-                    meta_c = json.dumps({
-                        "motif": "Crédit enregistré par Growth",
-                        "date_debut": today_c,
-                        "paiements": [],
-                        "date_cloture": None,
-                        "journal_creation_inscrit": True,
-                        "journal_inscrit": False,
-                    }, ensure_ascii=False)
-                    chk_cr_ai = controler_creation_creance_411_et_dette_401(
-                        dette_type or "CREANCE_CLIENT",
-                        t_nom_c,
-                        montant_dette,
-                        has_preuve=False,
-                    )
-                    if chk_cr_ai.get("alertes"):
-                        meta_c = json.dumps({
-                            "motif": "Crédit enregistré par Growth",
+                saved_creations_labels = []
+                for dette_info in dettes_items_ai:
+                    dette_action = str(dette_info.get("action") or "").upper()
+                    dette_type = dette_info.get("type") or "CREANCE_CLIENT"
+                    tiers_nom = dette_info.get("tiers_nom")
+                    montant_dette = int(dette_info.get("montant_fcfa") or 0)
+                    motif_ai = str(dette_info.get("motif") or "").strip()
+                    date_echeance = dette_info.get("date_echeance")
+                    if dette_action == "CREATION" and montant_dette > 0:
+                        t_nom_c = tiers_nom or "Tiers"
+                        is_df_c = (str(dette_type or "").upper() == "DETTE_FOURNISSEUR")
+                        cpt_c = "401" if is_df_c else "411"
+                        flux_c = "SORTIE" if is_df_c else "ENTREE"
+                        lib_c = (
+                            f"Dette fournisseur enregistrée (à crédit) - {t_nom_c} ({motif_ai})"
+                            if is_df_c
+                            else f"Créance client enregistrée (à crédit) - {t_nom_c} ({motif_ai})"
+                        )
+                        today_c = datetime.now().strftime("%Y-%m-%d")
+                        meta_dict_c = {
+                            "motif": motif_ai,
                             "date_debut": today_c,
                             "paiements": [],
                             "date_cloture": None,
                             "journal_creation_inscrit": True,
                             "journal_inscrit": False,
-                            "alertes_tiers": chk_cr_ai["alertes"],
-                        }, ensure_ascii=False)
-                    res_dc_ai = sp.table("dettes_creances").insert({
-                        "entreprise_id": entreprise_id,
-                        "type": dette_type,
-                        "tiers_nom": t_nom_c,
-                        "montant_initial_fcfa": montant_dette,
-                        "montant_restant_fcfa": montant_dette,
-                        "date_echeance": date_echeance,
-                        "frequence_relance_jours": 3,
-                        "statut": "EN_COURS",
-                        "notes": meta_c,
-                    }).execute()
-                    dette_id_ai = res_dc_ai.data[0].get("id") if (res_dc_ai and res_dc_ai.data) else None
-                    tx_carnet_ai = save_transaction_resilient({
-                        "entreprise_id": entreprise_id,
-                        "date_operation": today_c,
-                        "libelle": lib_c,
-                        "compte_syscohada": cpt_c,
-                        "type_flux": flux_c,
-                        "est_professionnel": True,
-                        "montant_fcfa": int(round(montant_dette)),
-                        "source_paiement": "CREDIT",
-                        "statut_validation": "VALIDE_PME",
-                    })
-                    tx_id_ai = (tx_carnet_ai or {}).get("id")
-                    update_onboarding_state(sender_phone, "pending_preuve_tx", {
-                        "tx_id": tx_id_ai,
-                        "dette_id": dette_id_ai,
-                        "is_carnet": True,
-                        "libelle": lib_c,
-                        "montant_fcfa": int(round(montant_dette)),
-                        "compte_syscohada": cpt_c,
-                        "source_paiement": "CREDIT",
-                        "type_flux": flux_c,
-                    })
+                        }
+                        chk_cr_ai = controler_creation_creance_411_et_dette_401(
+                            dette_type or "CREANCE_CLIENT",
+                            t_nom_c,
+                            montant_dette,
+                            has_preuve=False,
+                        )
+                        if chk_cr_ai.get("alertes"):
+                            meta_dict_c["alertes_tiers"] = chk_cr_ai["alertes"]
+                        meta_c = json.dumps(meta_dict_c, ensure_ascii=False)
+                        res_dc_ai = sp.table("dettes_creances").insert({
+                            "entreprise_id": entreprise_id,
+                            "type": dette_type,
+                            "tiers_nom": t_nom_c,
+                            "montant_initial_fcfa": montant_dette,
+                            "montant_restant_fcfa": montant_dette,
+                            "date_echeance": date_echeance,
+                            "frequence_relance_jours": 3,
+                            "statut": "EN_COURS",
+                            "notes": meta_c,
+                        }).execute()
+                        dette_id_ai = res_dc_ai.data[0].get("id") if (res_dc_ai and res_dc_ai.data) else None
+                        tx_carnet_ai = save_transaction_resilient({
+                            "entreprise_id": entreprise_id,
+                            "date_operation": today_c,
+                            "libelle": lib_c,
+                            "compte_syscohada": cpt_c,
+                            "type_flux": flux_c,
+                            "est_professionnel": True,
+                            "montant_fcfa": int(round(montant_dette)),
+                            "source_paiement": "CREDIT",
+                            "statut_validation": "VALIDE_PME",
+                        })
+                        tx_id_ai = (tx_carnet_ai or {}).get("id")
+                        update_onboarding_state(sender_phone, "pending_preuve_tx", {
+                            "tx_id": tx_id_ai,
+                            "dette_id": dette_id_ai,
+                            "is_carnet": True,
+                            "libelle": lib_c,
+                            "montant_fcfa": int(round(montant_dette)),
+                            "compte_syscohada": cpt_c,
+                            "source_paiement": "CREDIT",
+                            "type_flux": flux_c,
+                        })
+                        saved_creations_labels.append(f"{t_nom_c} ({_fmt_fcfa(montant_dette)} FCFA, {motif_ai})")
+                if saved_creations_labels:
                     tx_ai_chk = parsed.get("transaction") or {}
                     if isinstance(tx_ai_chk, dict) and tx_ai_chk.get("is_transaction"):
                         src_ai_c = str(tx_ai_chk.get("source_paiement") or "").upper()
                         cpt_ai_c = str(tx_ai_chk.get("compte_syscohada") or "")
                         if cpt_ai_c in ["401", "411"] or src_ai_c in ["", "CREDIT", "A_CREDIT", "CARNET"]:
                             tx_ai_chk["is_transaction"] = False
-                elif dette_action == "REMBOURSEMENT":
+                    if len(saved_creations_labels) > 1:
+                        invalidate_dashboard_cache(entreprise_id=entreprise_id)
+                        return "C'est bien enregistré pour toutes vos fiches : " + ", ".join(saved_creations_labels) + "."
+                dette_info = dettes_items_ai[0]
+                dette_action = str(dette_info.get("action") or "").upper()
+                dette_type = dette_info.get("type")
+                tiers_nom = dette_info.get("tiers_nom")
+                montant_dette = int(dette_info.get("montant_fcfa") or 0)
+                if dette_action == "REMBOURSEMENT":
                     res_dette = sp.table("dettes_creances").select("*").eq("entreprise_id", entreprise_id).eq("tiers_nom", tiers_nom).neq("statut", "SOLDE").limit(1).execute()
                     if res_dette.data:
                         dette_id_r = res_dette.data[0]["id"]
