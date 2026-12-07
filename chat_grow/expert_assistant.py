@@ -1172,9 +1172,16 @@ def detecter_paiement_carnet(user_text: str, entreprise_id: str, sp) -> Optional
     clean = user_text.lower().strip()
     if any(k in clean for k in ["rédige", "redige", "écris", "ecris", "relance", "relancer"]):
         return None
+    # Ne JAMAIS confondre une promesse future de paiement ("elle va me rembourser vendredi", "je vais la rembourser demain") avec un remboursement déjà effectué !
+    if re.search(r"\b(?:vais?|allons|vont)\s+(?:me\s+|le\s+|la\s+|lui\s+|les\s+|nous\s+)?(?:rembourser|payer|r[ée]gler)\b", clean) or re.search(
+        r"\b(?:doit|dois|devra)\s+(?:me\s+|le\s+|la\s+|lui\s+)?(?:rembourser|payer|r[ée]gler)\b|\b(?:remboursera|paiera|r[ée]glera)\b",
+        clean,
+    ):
+        return None
 
     mots_remb = [
-        "rembourse", "remboursé", "remboursement", "a payé sa dette", "a paye sa dette",
+        "m'a remboursé", "m'a rembourse", "ma rembourse", "ma remboursé", "m’a remboursé", "m’a rembourse",
+        "a remboursé", "a rembourse", "remboursement", "a payé sa dette", "a paye sa dette",
         "a regle sa dette", "a réglé sa dette", "m'a payé", "m'a paye", "ma paye", "ma payé",
         "m’a payé", "m’a paye", "m'a réglé", "m'a regle", "m'a versé", "m'a verse",
         "m'a donné", "m'a donne", "ma donne", "ma donné", "m’a donné", "m’a donne",

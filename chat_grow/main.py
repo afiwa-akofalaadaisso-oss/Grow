@@ -10767,9 +10767,10 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
     # Réponse date d'échéance / rappel jour J suite à création de créance ou dette
     pend_ech_c = (get_onboarding_state(clean_p) or {}).get("pending_date_echeance_carnet")
     if isinstance(pend_ech_c, dict) and pend_ech_c.get("dette_ids") and user_text and not media_tuple and not is_menu_req:
-        # Ne JAMAIS avaler une nouvelle opération (ex. "Fatou Diop me doit 15 000 pour 2 robes, elle paie vendredi") comme une simple date !
+        # Ne JAMAIS avaler une nouvelle opération avec montant (ex. "Fatou Diop me doit 15 000 pour 2 robes, elle paie vendredi")
+        # En revanche, une réponse comme "elle va me rembourser vendredi" (sans montant) EST bien la date demandée !
         _est_nouvelle_op_ech = bool(re.search(r"\b\d{3,}\b|\b\d+\s*(?:k|fcfa|cfa|francs?)\b", user_txt_lower)) or any(
-            k in user_txt_lower for k in ("me doit", "je dois", "vendu", "acheté", "achete", "dépense", "depense", "rembours", "crédit", "credit", "dette", "reçu", "recu")
+            k in user_txt_lower for k in ("me doit", "je dois", "vendu", "acheté", "achete", "dépense", "depense", "m'a rembours", "ma rembours", "reçu", "recu")
         )
         if _est_nouvelle_op_ech:
             update_onboarding_state(clean_p, "pending_date_echeance_carnet", None)
