@@ -1007,15 +1007,24 @@ def detecter_langue_texte(texte: str) -> str:
     t_clean = re.sub(r'Note vocale comprise\s*:\s*[^\n]+', '', t_clean, flags=re.IGNORECASE)
     t_lower = t_clean.lower()
 
-    # Mots et expressions caractéristiques du Wolof commercial dakarois
-    wolof_patterns = [
-        r'\bjaay\b', r'\bjaay na\b', r'\bdama jaay\b', r'\bjënd\b', r'\bjend\b',
-        r'\bjënd na\b', r'\bdama jënd\b', r'\bxaalis\b', r'\bxalis\b', r'\bdug na\b',
-        r'\bgenn na\b', r'\bfey na\b', r'\bam na\b', r'\bamna\b', r'\blebal\b',
-        r'\bñata\b', r'\bnaka nga\b', r'\bsalaam alaikum\b', r'\bjërejëf\b',
-        r'\bjerejef\b', r'\bwaaw\b', r'\bdeedet\b', r'\btiak tiak\b', r'\bkom-kom\b'
+    # Marqueurs strictement verbaux/grammaticaux du Wolof commercial
+    # (On exclut volontairement 'salaam alaikum', 'tiak tiak', 'waaw', 'jërejëf' seuls,
+    # car les commerçants sénégalais les utilisent couramment dans des phrases 100% en français !)
+    wolof_strong_patterns = [
+        r'\bjaay\s+naa?\b', r'\bdama\s+jaay\b', r'\bj[ëe]nd\s+naa?\b', r'\bdama\s+j[ëe]nd\b',
+        r'\bdug\s+na\b', r'\bgenn\s+na\b', r'\bfey\s+naa?\b', r'\bdama\s+fay\b',
+        r'\bxaalis\b', r'\bxalis\b', r'\blebal\b', r'\bñata\b', r'\bnaka\s+nga\b',
+        r'\bkom-kom\b', r'\bbala\s+ñu\b', r'\bjot\s+naa\b',
     ]
-    if any(re.search(pat, t_lower) for pat in wolof_patterns):
+    wo_hits = sum(1 for pat in wolof_strong_patterns if re.search(pat, t_lower))
+
+    # Mots structurants typiques d'une phrase en français
+    fr_markers = re.findall(
+        r"\b(?:j['’]ai|je|nous|vous|il|elle|vendu|achet[ée]|pay[ée]|re[çc]u|pour|avec|dans|chez|client|fournisseur|marchandises?|facture|esp[èe]ces|aujourd['’]hui|demain|mille|doit|dois|bonjour|bonsoir|merci|combien|mon|ma|mes|une|des|les|du|au|aux)\b",
+        t_lower,
+    )
+    # Ne basculer en Wolof QUE si la phrase contient de vrais marqueurs wolof ET n'est pas majoritairement en français
+    if wo_hits >= 2 or (wo_hits == 1 and len(fr_markers) < 2):
         return "wo"
 
     # Mots et expressions caractéristiques de l'Anglais

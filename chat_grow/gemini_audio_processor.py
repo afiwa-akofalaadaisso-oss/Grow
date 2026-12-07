@@ -61,10 +61,12 @@ PLAN COMPTABLE SYSCOHADA :
 - 401 : Fournisseurs (dettes)
 - 606 : Achats de fournitures et services
 
-CONSIGNE STRICTE : Reponds UNIQUEMENT avec un objet JSON valide (aucun texte autour, pas de balises markdown) :
+CONSIGNE STRICTE :
+- Transcris MOT POUR MOT dans la langue réellement parlée par l'utilisateur. Si l'utilisateur parle français, "transcription" DOIT être 100% en français et "langue_detectee" DOIT être "fr" (ne traduis JAMAIS du français en wolof).
+- Reponds UNIQUEMENT avec un objet JSON valide (aucun texte autour, pas de balises markdown) :
 {
-  "transcription": "texte exact de ce que l'utilisateur a dit",
-  "langue_detectee": "wo",
+  "transcription": "texte exact de ce que l'utilisateur a dit dans sa langue",
+  "langue_detectee": "fr",
   "operation": {
     "type": "VENTE",
     "montant": 20000,
