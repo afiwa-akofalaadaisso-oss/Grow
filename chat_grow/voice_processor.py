@@ -544,8 +544,12 @@ def adapter_texte_pour_oral(texte: str, langue: str = "fr") -> str:
     t = re.sub(r'https?://\S+', '', texte)
     # Supprimer les exemples entre parenthèses (ex : ..., exemple : ...) pour des vocaux courts et naturels
     t = re.sub(r'\(\s*(?:ex(?:emple)?\s*[:\.]|par\s+exemple\s*[:\.]?)[^)]*\)', '', t, flags=re.IGNORECASE)
-    # Supprimer aussi les codes comptables entre parenthèses (411), (401), (4191), (4091), (571), (24x) à l'oral
-    t = re.sub(r'\(\s*(?:compte\s+)?\d{3,4}[a-z]?\s*\)', '', t, flags=re.IGNORECASE)
+    # Supprimer TOUTES les mentions de numéros de comptes comptables / contreparties à l'oral (gardés en arrière-plan uniquement)
+    t = re.sub(r'(?im)^[^\n]*\bcompte\s+(?:pr[ée]-?affect[ée]|syscohada)\b[^\n]*$', '', t)
+    t = re.sub(r'\(\s*(?:contrepartie|compte(?:\s+syscohada)?)\s+[^)]*\)', '', t, flags=re.IGNORECASE)
+    t = re.sub(r'\(\s*(?:compte\s+)?\d{2,6}[a-z]?(?:\s*/\s*\d{2,6}[a-z]?)?\s*\)', '', t, flags=re.IGNORECASE)
+    t = re.sub(r'\b(?:au|du|en|sur\s+le|dans\s+le)?\s*compte\s+(?:syscohada\s+)?\d{2,6}[a-z]?\b', '', t, flags=re.IGNORECASE)
+    t = re.sub(r'\bcontrepartie\s+\d{2,6}(?:\s*/\s*\d{2,6})?\b', '', t, flags=re.IGNORECASE)
     t = re.sub(r'[*_#`«»"~]', '', t)
     t = re.sub(r'^[•\-]\s*', '', t, flags=re.MULTILINE)
     t = re.sub(r'\n+', '. ', t).strip()
