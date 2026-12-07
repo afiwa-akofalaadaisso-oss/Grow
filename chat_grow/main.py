@@ -13763,24 +13763,42 @@ def _lancer_pack_bienvenue_releves_menu(sender_phone: str, clean_phone: str, onb
 
 def _envoyer_choix_canaux_eligibilite(sender_phone: str, clean_phone: str, message_intro: str, selection_en_cours: list = None):
     """Étape 3 — Choix libre multi-canaux :
-    - Si WHATSAPP_FLOW_CANAUX_ID est configuré : ouvre un vrai WhatsApp Flow natif (CheckboxGroup multi-cases sur 1 seul écran).
-    - Sinon : repli automatique sur la liste cochable + saisie directe des numéros (ex. 1, 3).
+    - Utilise le WhatsApp Flow natif Growth Choix Canaux (1500395015312190, CheckboxGroup multi-cases sur 1 seul écran).
+    - Repli automatique sur la liste cochable + saisie directe des numéros (ex. 1, 3) si le Flow échoue.
     """
     update_onboarding_state(sender_phone, "etape", "PHASE_2_CHOIX_CANAUX_ELIGIBILITE")
-    flow_id_canaux = (os.getenv("WHATSAPP_FLOW_CANAUX_ID") or "").strip()
-    flow_mode_canaux = (os.getenv("WHATSAPP_FLOW_CANAUX_MODE") or "published").strip() or "published"
+    flow_id_canaux = (os.getenv("WHATSAPP_FLOW_CANAUX_ID") or "1500395015312190").strip()
+    flow_mode_canaux = (os.getenv("WHATSAPP_FLOW_CANAUX_MODE") or "draft").strip() or "draft"
     if flow_id_canaux and not selection_en_cours:
-        from chat_grow.whatsapp_features import send_whatsapp_flow_message
-        asyncio.create_task(send_whatsapp_flow_message(
-            clean_phone,
-            "MOYENS D'ENCAISSEMENT",
-            f"{message_intro}\n\n💳 *Par quels moyens encaissez-vous vos clients ?*\nCliquez sur le bouton ci-dessous pour cocher *toutes vos cases en même temps* (Wave Business, Orange Money Business, Espèces, Autre canal) :",
-            "Cocher mes canaux",
-            flow_id=flow_id_canaux,
-            screen_id="CHOIX_CANAUX",
-            footer_text="Growth • Choix multi-canaux",
-            flow_mode=flow_mode_canaux,
-        ))
+        from chat_grow.whatsapp_features import send_whatsapp_flow_message, send_whatsapp_interactive_list
+
+        async def _send_flow_or_fallback():
+            ok_fl = await send_whatsapp_flow_message(
+                clean_phone,
+                "MOYENS D'ENCAISSEMENT",
+                f"{message_intro}\n\n💳 *Par quels moyens encaissez-vous vos clients ?*\nCliquez sur le bouton ci-dessous pour cocher *toutes vos cases en même temps* :",
+                "Cocher mes canaux",
+                flow_id=flow_id_canaux,
+                screen_id="CHOIX_CANAUX",
+                footer_text="Growth • Choix multi-canaux",
+                flow_mode=flow_mode_canaux,
+            )
+            if not ok_fl:
+                await send_whatsapp_interactive_list(
+                    clean_phone,
+                    "MOYENS D'ENCAISSEMENT",
+                    f"{message_intro}\n\n💳 *Par quels moyens encaissez-vous vos clients ?*\nRépondez par les numéros (ex. *1, 3* ou *1, 2, 3*) ou sélectionnez ci-dessous :",
+                    "Cocher mes canaux",
+                    [{"title": "COCHEZ VOS CANAUX", "rows": [
+                        {"id": "toggle_canal_wave", "title": "⬜ 1. Wave Business", "description": "Encaissements marchands Wave Business"},
+                        {"id": "toggle_canal_om", "title": "⬜ 2. Orange Money Bus.", "description": "Transferts reçus / Paiements Orange Money Business"},
+                        {"id": "toggle_canal_cash", "title": "⬜ 3. Espèces (Cash)", "description": "Paiements en liquide dans votre caisse"},
+                        {"id": "toggle_canal_autre", "title": "⬜ 4. Autre canal", "description": "Free Money, virements bancaires, chèques, TPE…"},
+                    ]}],
+                    "Growth • Choix multi-canaux",
+                )
+
+        asyncio.create_task(_send_flow_or_fallback())
         return
 
     sel = list(selection_en_cours or [])
