@@ -406,6 +406,17 @@ def normaliser_chiffres_en_lettres(texte: str) -> str:
         return m.group(0)
     t = re.sub(r'\b(\d+)\s*k\b', _remplacer_k, t, flags=re.IGNORECASE)
 
+    # 2.bis Nombres formatés avec séparateur de milliers sans devise explicite (ex: 30.000, 1.500, 1 250 000)
+    def _remplacer_milliers_seuls(m):
+        raw = m.group(0).replace(' ', '').replace('.', '').replace('\u00a0', '')
+        if raw.isdigit():
+            val = int(raw)
+            if val < 1_000_000_000:
+                return nombre_en_lettres_fr(val)
+        return m.group(0)
+
+    t = re.sub(r'\b\d{1,3}(?:[.\s\u00a0]\d{3})+\b', _remplacer_milliers_seuls, t)
+
     # 3. Nombres isolés (ex: 7 jours, 30 jours, 37 jours, 2 dépenses)
     def _remplacer_nombre_seul(m):
         raw = m.group(0)
@@ -531,9 +542,15 @@ def adapter_texte_pour_oral(texte: str, langue: str = "fr") -> str:
     if not texte:
         return ""
     t = re.sub(r'https?://\S+', '', texte)
+    # Supprimer les exemples entre parenthèses (ex : ..., exemple : ...) pour des vocaux courts et naturels
+    t = re.sub(r'\(\s*(?:ex(?:emple)?\s*[:\.]|par\s+exemple\s*[:\.]?)[^)]*\)', '', t, flags=re.IGNORECASE)
+    # Supprimer aussi les codes comptables entre parenthèses (411), (401), (4191), (4091), (571), (24x) à l'oral
+    t = re.sub(r'\(\s*(?:compte\s+)?\d{3,4}[a-z]?\s*\)', '', t, flags=re.IGNORECASE)
     t = re.sub(r'[*_#`«»"~]', '', t)
     t = re.sub(r'^[•\-]\s*', '', t, flags=re.MULTILINE)
     t = re.sub(r'\n+', '. ', t).strip()
+    t = re.sub(r'\s+([,\.\!\?])', r'\1', t)
+    t = re.sub(r'\s{2,}', ' ', t).strip()
 
     # Remplacement systématique des acronymes comptables pour éviter qu'ils soient épelés lettre par lettre
     t = re.sub(r'\bSYSCOHADA\b', 'Siscohada', t, flags=re.IGNORECASE)
