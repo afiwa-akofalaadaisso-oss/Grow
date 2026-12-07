@@ -510,9 +510,41 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
             tot_dettes = sum(int(round(float(d.get("montant_restant_fcfa") or 0))) for d in dettes_fournisseurs)
             tot_paie_reste = sum(int(round(float(e.get("reste_a_payer") or 0))) for e in emps_paie)
 
+            # Respect strict de la portée demandée : "que les noms", "juste le total", "combien de clients"
+            q_noms_only = bool(re.search(
+                r"\b(?:(?:que|juste|uniquement|seulement)\s+(?:le|les)\s+noms?|(?:le|les)\s+noms?\s+(?:seulement|uniquement)|sans\s+(?:les?\s+)?montants?|donne(?:z)?[- ]moi\s+(?:le|les)\s+noms?|quels?\s+sont\s+les\s+noms?|(?:le|les)\s+noms?\s+des\s+(?:clients?|fournisseurs?))\b",
+                clean,
+            )) and not bool(re.search(r"\b(?:avec\s+(?:les?\s+)?montants?|et\s+(?:les?\s+)?montants?|d[ée]tails?)\b", clean))
+            q_total_only = bool(re.search(
+                r"\b(?:(?:que|juste|uniquement|seulement)\s+le\s+total|total\s+seulement|combien\s+au\s+total)\b",
+                clean,
+            ))
+            q_count_only = bool(re.search(
+                r"\bcombien\s+de\s+(?:clients?|fournisseurs?|personnes?|gens)\b",
+                clean,
+            )) and not q_noms_only
+
+            def _join_noms_fr(items_l: list) -> str:
+                seen_n = []
+                for it in items_l:
+                    nm = str(it.get("tiers_nom") or "").strip()
+                    if nm and nm not in seen_n:
+                        seen_n.append(nm)
+                if not seen_n:
+                    return ""
+                if len(seen_n) == 1:
+                    return seen_n[0]
+                return ", ".join(seen_n[:-1]) + " et " + seen_n[-1]
+
             if q_clients_only and not q_fourn_only and not q_reste_payer and not q_paie_only:
                 if not creances_clients:
                     return "Aucun client ne vous doit d'argent actuellement."
+                if q_noms_only:
+                    return f"Les clients qui vous doivent actuellement sont : {_join_noms_fr(creances_clients)}."
+                if q_total_only:
+                    return f"Au total, vos clients vous doivent {_fmt_fcfa(tot_creances)} FCFA."
+                if q_count_only:
+                    return f"Vous avez actuellement {len(creances_clients)} client(s) qui vous doivent de l'argent."
                 if len(creances_clients) >= 5:
                     top3 = sorted(creances_clients, key=lambda x: float(x.get("montant_restant_fcfa") or 0), reverse=True)[:3]
                     noms_top = ", ".join(str(x.get("tiers_nom") or "Tiers") for x in top3)
@@ -535,6 +567,12 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
                 return "\n".join(lignes)
 
             if (q_fourn_only or q_reste_payer) and not q_clients_only and not q_both:
+                if q_noms_only and dettes_fournisseurs:
+                    return f"Les fournisseurs à qui vous devez actuellement sont : {_join_noms_fr(dettes_fournisseurs)}."
+                if q_total_only and dettes_fournisseurs:
+                    return f"Au total, vous devez {_fmt_fcfa(tot_dettes)} FCFA à vos fournisseurs."
+                if q_count_only and dettes_fournisseurs:
+                    return f"Vous avez actuellement {len(dettes_fournisseurs)} dette(s) fournisseur(s) en cours."
                 lignes = []
                 if dettes_fournisseurs:
                     if len(dettes_fournisseurs) >= 5:
