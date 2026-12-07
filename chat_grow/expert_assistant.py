@@ -794,30 +794,289 @@ def _nettoyer_nom_tiers(raw_name: str) -> str:
     return s.title() if s else "Tiers"
 
 
+def _extraire_date_echeance_texte(user_text: str) -> Optional[str]:
+    """Extrait une date d'échéance ISO (YYYY-MM-DD) depuis un texte naturel ('vendredi', 'demain', 'dans 7 jours', 'le 15 décembre', '15/12/2026', 'fin du mois')."""
+    if not user_text:
+        return None
+    from datetime import timedelta
+    t = user_text.lower().strip()
+    now_d = datetime.now().date()
+
+    # 1. JJ/MM/AAAA ou JJ-MM
+    m_date = re.search(r"\b(\d{1,2})[/\-](\d{1,2})(?:[/\-](\d{2,4}))?\b", t)
+    if m_date:
+        dd, mm = int(m_date.group(1)), int(m_date.group(2))
+        yy = m_date.group(3)
+        yyyy = int(yy) if (yy and len(yy) == 4) else (2000 + int(yy) if yy else now_d.year)
+        if 1 <= dd <= 31 and 1 <= mm <= 12:
+            return f"{yyyy:04d}-{mm:02d}-{dd:02d}"
+
+    # 2. "le 15 décembre" / "15 decembre"
+    mois_map = {
+        "janvier": 1, "fevrier": 2, "février": 2, "mars": 3, "avril": 4, "mai": 5, "juin": 6,
+        "juillet": 7, "aout": 8, "août": 8, "septembre": 9, "octobre": 10, "novembre": 11, "decembre": 12, "décembre": 12,
+    }
+    m_mois = re.search(r"\b(\d{1,2})\s+(janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[ûu]t|septembre|octobre|novembre|d[ée]cembre)(?:\s+(20\d{2}))?\b", t)
+    if m_mois:
+        dd = int(m_mois.group(1))
+        mm = mois_map.get(m_mois.group(2), 0)
+        yyyy = int(m_mois.group(3)) if m_mois.group(3) else now_d.year
+        if 1 <= dd <= 31 and 1 <= mm <= 12:
+            return f"{yyyy:04d}-{mm:02d}-{dd:02d}"
+
+    # 3. "dans X jours" / "dans X semaines"
+    m_j = re.search(r"(?:dans|d[ée]lai\s+(?:de\s+)?)\s*(\d{1,3})\s*jours?", t)
+    if m_j:
+        return (now_d + timedelta(days=int(m_j.group(1)))).strftime("%Y-%m-%d")
+    m_sem = re.search(r"dans\s+(\d{1,2})\s*semaines?", t)
+    if m_sem:
+        return (now_d + timedelta(days=7 * int(m_sem.group(1)))).strftime("%Y-%m-%d")
+
+    # 4. "demain", "après-demain", "aujourd'hui", "fin du mois"
+    if "après-demain" in t or "apres-demain" in t or "apres demain" in t:
+        return (now_d + timedelta(days=2)).strftime("%Y-%m-%d")
+    if "demain" in t:
+        return (now_d + timedelta(days=1)).strftime("%Y-%m-%d")
+    if "aujourd'hui" in t or "aujourdhui" in t:
+        return now_d.strftime("%Y-%m-%d")
+    if "fin du mois" in t:
+        nm = now_d.replace(day=28) + timedelta(days=4)
+        return (nm - timedelta(days=nm.day)).strftime("%Y-%m-%d")
+
+    # 5. Jour de la semaine ("elle paie vendredi", "lundi prochain", "samedi")
+    jours_map = {"lundi": 0, "mardi": 1, "mercredi": 2, "jeudi": 3, "vendredi": 4, "samedi": 5, "dimanche": 6}
+    for j_nom, j_idx in jours_map.items():
+        if re.search(rf"\b{j_nom}\b", t):
+            delta = (j_idx - now_d.weekday()) % 7
+            if delta == 0:
+                delta = 7
+            return (now_d + timedelta(days=delta)).strftime("%Y-%m-%d")
+
+    return None
+
+
 def _extraire_motif_et_delai(user_text: str) -> Tuple[str, Optional[str]]:
     """Extrait l'article/motif ('pour 1 sac de macaronis') et un éventuel dernier délai (date ISO)."""
     motif = ""
-    date_echeance = None
-    m_date = re.search(r"(?:avant\s+le|d[ée]lai\s+le|[ée]ch[ée]ance\s+(?:le\s+)?|pour\s+le)\s+(\d{1,2})[/\-](\d{1,2})(?:[/\-](\d{2,4}))?", user_text, re.IGNORECASE)
-    if m_date:
-        dd = int(m_date.group(1))
-        mm = int(m_date.group(2))
-        yy = m_date.group(3)
-        yyyy = int(yy) if (yy and len(yy) == 4) else (2000 + int(yy) if yy else datetime.now().year)
-        if 1 <= dd <= 31 and 1 <= mm <= 12:
-            date_echeance = f"{yyyy:04d}-{mm:02d}-{dd:02d}"
-    else:
-        m_j = re.search(r"(?:dans|d[ée]lai\s+(?:de\s+)?)\s*(\d{1,3})\s*jours?", user_text, re.IGNORECASE)
-        if m_j:
-            from datetime import timedelta
-            date_echeance = (datetime.now() + timedelta(days=int(m_j.group(1)))).strftime("%Y-%m-%d")
+    date_echeance = _extraire_date_echeance_texte(user_text)
 
-    m_pour = re.search(r"\bpour\s+(?:un\s+|une\s+)?(.+?)(?:\s+(?:avant\s+le|d[ée]lai|[ée]ch[ée]ance)|$)", user_text, re.IGNORECASE)
+    m_pour = re.search(
+        r"\bpour\s+(?:un\s+|une\s+)?(.+?)(?:\s*(?:,|avant\s+le|d[ée]lai|[ée]ch[ée]ance|elle\s+paie|il\s+paie|qui\s+paie|vendredi|lundi|mardi|mercredi|jeudi|samedi|dimanche|demain|dans\s+\d+\s+jours?)|$)",
+        user_text,
+        re.IGNORECASE,
+    )
     if m_pour:
         cand = m_pour.group(1).strip(" .,:;")
         if len(cand) >= 2 and not re.match(r"^\d{1,2}[/\-]\d{1,2}", cand):
             motif = cand[:120]
     return motif, date_echeance
+
+
+def extraire_paiements_mixtes(user_text: str) -> List[dict]:
+    """Détecte un paiement mixte sur plusieurs canaux (ex: '10 000 en espèces et 5 000 par Wave')."""
+    if not user_text:
+        return []
+    t = user_text.lower()
+    if " et " not in t and "+" not in t and "," not in t:
+        return []
+    from local_extractor import parse_montant_fcfa
+    pattern = re.compile(
+        r"(\d[\d\s\.,kK]{0,12})\s*(?:fcfa|f\s*cfa|cfa|francs?|f)?\s*(?:en|par|via|sur|ci)?\s*"
+        r"(wave|orange\s*money|orange|om|esp[èe]ces|espece|cash|liquide|banque|virement)",
+        re.IGNORECASE,
+    )
+    results = []
+    for m in pattern.finditer(t):
+        mnt = int(round(float(parse_montant_fcfa(m.group(1)) or 0)))
+        src_raw = m.group(2).lower()
+        if "wave" in src_raw:
+            src = "WAVE"
+        elif "orange" in src_raw or src_raw == "om":
+            src = "ORANGE_MONEY"
+        elif "banque" in src_raw or "virement" in src_raw:
+            src = "BANQUE"
+        else:
+            src = "ESPECES"
+        if mnt > 0:
+            results.append({"montant": mnt, "source": src})
+    return results if len(results) >= 2 else []
+
+
+def generer_relance_2_tons(tiers_nom: str, montant_restant: int, motif: str = "", nom_entreprise: str = "notre boutique") -> str:
+    """Génère deux messages de relance courts et prêts à transférer au client : Ton Amical & Ton Formel."""
+    mnt_s = _fmt_fcfa(montant_restant)
+    art_s = f" pour {motif}" if (motif and motif.lower() not in ("crédit enregistré par growth", "crédit marchandise")) else ""
+    amical = (
+        f"Bonjour {tiers_nom}, j'espère que vous allez bien ! "
+        f"Sauf erreur de ma part, il reste {mnt_s} FCFA à régler{art_s}. "
+        f"Merci beaucoup et à très vite !"
+    )
+    formel = (
+        f"Bonjour {tiers_nom}, nous vous rappelons que votre solde de {mnt_s} FCFA{art_s} "
+        f"chez {nom_entreprise} reste en attente de règlement. "
+        f"Merci de bien vouloir régulariser dans les meilleurs délais. Cordialement."
+    )
+    return (
+        f"Voici deux messages de relance prêts à transférer à {tiers_nom} :\n\n"
+        f"1. Ton amical (client fidèle) :\n« {amical} »\n\n"
+        f"2. Ton formel (retard important) :\n« {formel} »"
+    )
+
+
+def gerer_modification_ou_annulation_creance(user_text: str, entreprise_id: str, sp) -> Optional[str]:
+    """Gère les corrections de montant, corrections d'article et annulations (avoir / retour produit) sur une créance ou dette."""
+    if not sp or not entreprise_id or not user_text:
+        return None
+    clean = user_text.lower().strip()
+    is_annul = any(k in clean for k in ("annule sa créance", "annule la créance", "annuler sa créance", "annuler la créance", "annule sa dette", "annule le crédit", "annuler le crédit", "m'a rendu", "ma rendu", "retour produit", "avoir sur"))
+    is_mod_mnt = any(k in clean for k in ("finalement", "pas ", "au lieu de", "corrige le montant", "modifier le montant", "change le montant")) and any(k in clean for k in ("doit", "créance", "creance", "crédit", "credit", "dette"))
+    is_mod_art = any(k in clean for k in ("change l'article", "change l article", "modifier l'article", "corrige l'article", "change le motif", "change l'objet"))
+    if not (is_annul or is_mod_mnt or is_mod_art):
+        return None
+
+    try:
+        rows = sp.table("dettes_creances").select("*").eq("entreprise_id", entreprise_id).neq("statut", "SOLDE").neq("statut", "ANNULE").order("created_at", desc=True).execute().data or []
+    except Exception:
+        rows = []
+    if not rows:
+        return None
+
+    matched = None
+    for r in rows:
+        tn = (r.get("tiers_nom") or "").strip().lower()
+        tokens = [w for w in re.split(r"\s+", tn) if len(w) >= 3]
+        if tn and (tn in clean or any(re.search(r"\b" + re.escape(tok) + r"\b", clean) for tok in tokens)):
+            matched = r
+            break
+    if not matched and len(rows) == 1:
+        matched = rows[0]
+    if not matched:
+        return None
+
+    import json as _json
+    tiers_nom = matched.get("tiers_nom") or "Tiers"
+    d_id = matched["id"]
+    is_df = matched.get("type") == "DETTE_FOURNISSEUR"
+    meta = parse_notes_carnet(matched.get("notes"))
+
+    # 1. Annulation / Retour produit (Avoir comptable -> zéro faux CA)
+    if is_annul:
+        rest_old = int(round(float(matched.get("montant_restant_fcfa") or 0)))
+        meta["annule_le"] = datetime.now().strftime("%Y-%m-%d")
+        meta["motif_annulation"] = user_text[:120]
+        try:
+            sp.table("dettes_creances").update({
+                "montant_restant_fcfa": 0,
+                "statut": "ANNULE",
+                "notes": _json.dumps(meta, ensure_ascii=False),
+            }).eq("id", d_id).execute()
+            if rest_old > 0:
+                sp.table("transactions").insert({
+                    "entreprise_id": entreprise_id,
+                    "date_operation": datetime.now().strftime("%Y-%m-%d"),
+                    "libelle": f"Avoir / Annulation {'dette fournisseur' if is_df else 'créance client'} (retour produit) - {tiers_nom}",
+                    "compte_syscohada": "401" if is_df else "411",
+                    "type_flux": "ENTREE" if is_df else "SORTIE",
+                    "est_professionnel": True,
+                    "montant_fcfa": rest_old,
+                    "source_paiement": "CREDIT",
+                    "statut_validation": "VALIDE_PME",
+                }).execute()
+        except Exception as e_an:
+            print(f"Erreur annulation créance : {e_an}")
+        return (
+            f"C'est fait : la {'dette' if is_df else 'créance'} de {tiers_nom} ({_fmt_fcfa(rest_old)} FCFA) "
+            "a été annulée (passée à zéro) et l'avoir a été enregistré automatiquement dans votre journal sans fausser votre chiffre d'affaires."
+        )
+
+    # 2. Modification de l'article / objet
+    if is_mod_art:
+        m_art = re.search(r"\b(?:en|par|pour)\s+(.+)$", user_text.strip(), re.IGNORECASE)
+        if m_art:
+            new_art = m_art.group(1).strip(" .,:;")[:120]
+            meta["motif"] = new_art
+            try:
+                sp.table("dettes_creances").update({"notes": _json.dumps(meta, ensure_ascii=False)}).eq("id", d_id).execute()
+            except Exception:
+                pass
+            return f"C'est corrigé : l'article sur la fiche de {tiers_nom} est maintenant « {new_art} »."
+
+    # 3. Correction du montant ("Finalement Fatou me doit 12 000, pas 15 000")
+    if is_mod_mnt:
+        from local_extractor import parse_montant_fcfa
+        txt_before_pas = re.split(r"\b(?:pas|au\s+lieu\s+de)\b", user_text, maxsplit=1, flags=re.IGNORECASE)[0]
+        new_mnt = int(round(float(parse_montant_fcfa(txt_before_pas) or 0)))
+        if new_mnt > 0:
+            old_init = int(round(float(matched.get("montant_initial_fcfa") or 0)))
+            deja_paye = max(0, old_init - int(round(float(matched.get("montant_restant_fcfa") or 0))))
+            new_rest = max(0, new_mnt - deja_paye)
+            ecart = new_mnt - old_init
+            try:
+                sp.table("dettes_creances").update({
+                    "montant_initial_fcfa": new_mnt,
+                    "montant_restant_fcfa": new_rest,
+                    "statut": "SOLDE" if new_rest == 0 else matched.get("statut", "EN_COURS"),
+                }).eq("id", d_id).execute()
+                if ecart != 0:
+                    sp.table("transactions").insert({
+                        "entreprise_id": entreprise_id,
+                        "date_operation": datetime.now().strftime("%Y-%m-%d"),
+                        "libelle": f"Régularisation montant {'dette' if is_df else 'créance'} - {tiers_nom} ({_fmt_fcfa(old_init)} → {_fmt_fcfa(new_mnt)} FCFA)",
+                        "compte_syscohada": "401" if is_df else "411",
+                        "type_flux": "ENTREE" if ((not is_df and ecart > 0) or (is_df and ecart < 0)) else "SORTIE",
+                        "est_professionnel": True,
+                        "montant_fcfa": abs(ecart),
+                        "source_paiement": "CREDIT",
+                        "statut_validation": "VALIDE_PME",
+                    }).execute()
+            except Exception as e_mm:
+                print(f"Erreur correction montant créance : {e_mm}")
+            return (
+                f"C'est corrigé : la fiche de {tiers_nom} passe de {_fmt_fcfa(old_init)} FCFA à {_fmt_fcfa(new_mnt)} FCFA "
+                f"(reste actuel : {_fmt_fcfa(new_rest)} FCFA) et votre journal a été ajusté automatiquement."
+            )
+    return None
+
+
+def generer_bilan_hebdo_creances(sp, entreprise_id: str) -> str:
+    """Résumé vocal court (~10s) du samedi soir : nouvelles créances de la semaine, remboursements encaissés, et client le plus ancien à relancer."""
+    if not sp or not entreprise_id:
+        return "Aucune créance enregistrée cette semaine."
+    from datetime import timedelta
+    depuis_7j = (datetime.now() - timedelta(days=7)).strftime("%Y-%m-%d")
+    try:
+        all_rows = sp.table("dettes_creances").select("*").eq("entreprise_id", entreprise_id).eq("type", "CREANCE_CLIENT").execute().data or []
+    except Exception:
+        all_rows = []
+    tot_nouvelles = 0
+    tot_remb = 0
+    ouvertes = []
+    for r in all_rows:
+        st = str(r.get("statut") or "").upper()
+        if st == "ANNULE":
+            continue
+        dt_c = str(r.get("created_at") or "")[:10]
+        if dt_c >= depuis_7j:
+            tot_nouvelles += int(round(float(r.get("montant_initial_fcfa") or 0)))
+        meta = parse_notes_carnet(r.get("notes"))
+        for p in (meta.get("paiements") or []):
+            if str(p.get("date") or "")[:10] >= depuis_7j:
+                tot_remb += int(round(float(p.get("montant") or 0)))
+        if st != "SOLDE" and int(round(float(r.get("montant_restant_fcfa") or 0))) > 0:
+            ouvertes.append(r)
+
+    if not ouvertes and tot_nouvelles == 0 and tot_remb == 0:
+        return "Bilan créances de la semaine : aucune nouvelle créance et aucun impayé en cours. Tout est propre !"
+
+    prio_txt = ""
+    if ouvertes:
+        ouvertes.sort(key=lambda x: str(x.get("created_at") or "9999"))
+        oldest = ouvertes[0]
+        prio_txt = f" Client le plus ancien à relancer en priorité : {oldest.get('tiers_nom')} ({_fmt_fcfa(int(round(float(oldest.get('montant_restant_fcfa') or 0))))} FCFA)."
+    return (
+        f"Point créances de la semaine : {_fmt_fcfa(tot_nouvelles)} FCFA de nouvelles créances accordées, "
+        f"{_fmt_fcfa(tot_remb)} FCFA de remboursements encaissés.{prio_txt}"
+    )
 
 
 def parse_notes_carnet(notes_raw) -> dict:
@@ -850,6 +1109,7 @@ def detecter_paiement_carnet(user_text: str, entreprise_id: str, sp) -> Optional
         "rembourse", "remboursé", "remboursement", "a payé sa dette", "a paye sa dette",
         "a regle sa dette", "a réglé sa dette", "m'a payé", "m'a paye", "ma paye", "ma payé",
         "m’a payé", "m’a paye", "m'a réglé", "m'a regle", "m'a versé", "m'a verse",
+        "m'a donné", "m'a donne", "ma donne", "ma donné", "m’a donné", "m’a donne",
         "j'ai remboursé", "j'ai rembourse", "jai rembourse", "jai remboursé",
         "j'ai payé ma dette", "j'ai paye ma dette", "j'ai réglé ma dette", "j'ai regle ma dette",
         "payé son crédit", "paye son credit", "soldé sa dette", "solde sa dette",
@@ -859,9 +1119,14 @@ def detecter_paiement_carnet(user_text: str, entreprise_id: str, sp) -> Optional
         return None
 
     from local_extractor import parse_montant_fcfa, detecter_source_paiement_explicite
-    montant = parse_montant_fcfa(clean)
-    src_det, _ = detecter_source_paiement_explicite(clean)
-    source = src_det or "ESPECES"
+    paiements_mixtes = extraire_paiements_mixtes(clean)
+    if paiements_mixtes:
+        montant = sum(p["montant"] for p in paiements_mixtes)
+        source = paiements_mixtes[0]["source"]
+    else:
+        montant = parse_montant_fcfa(clean)
+        src_det, _ = detecter_source_paiement_explicite(clean)
+        source = src_det or "ESPECES"
 
     # Chercher les fiches ouvertes en base et matcher par nom de tiers présent dans le message
     try:
@@ -870,6 +1135,7 @@ def detecter_paiement_carnet(user_text: str, entreprise_id: str, sp) -> Optional
             .select("*")
             .eq("entreprise_id", entreprise_id)
             .neq("statut", "SOLDE")
+            .neq("statut", "ANNULE")
             .order("created_at", desc=True)
             .execute()
             .data or []
@@ -882,18 +1148,51 @@ def detecter_paiement_carnet(user_text: str, entreprise_id: str, sp) -> Optional
 
     # Est-ce une dette fournisseur ou une créance client ?
     est_fournisseur_hint = any(k in clean for k in ["j'ai rembours", "jai rembours", "j'ai payé ma dette", "j'ai paye ma dette", "fournisseur", "ma dette"])
-    est_client_hint = any(k in clean for k in ["m'a pay", "ma pay", "m’a pay", "m'a rembours", "ma rembours", "m'a vers", "client", "sa dette", "son crédit", "son credit"])
+    est_client_hint = any(k in clean for k in ["m'a pay", "ma pay", "m’a pay", "m'a rembours", "ma rembours", "m'a vers", "m'a donn", "ma donn", "client", "sa dette", "son crédit", "son credit"])
 
-    matched = None
+    # Sécurité HOMONYMES : collecter TOUS les matchs exacts puis partiels (ne jamais deviner au hasard si 2 Fatou !)
+    exact_matches = []
+    token_matches = []
     for r in rows:
         tn = (r.get("tiers_nom") or "").strip().lower()
         if not tn:
             continue
-        # Match sur le nom complet ou un prénom significatif (>=3 lettres)
-        tokens = [w for w in re.split(r"\s+", tn) if len(w) >= 3 and w not in {"oui", "ets", "chez", "mon", "client"}]
-        if tn in clean or any(re.search(r"\b" + re.escape(tok) + r"\b", clean) for tok in tokens):
-            matched = r
-            break
+        if tn in clean:
+            exact_matches.append(r)
+        else:
+            tokens = [w for w in re.split(r"\s+", tn) if len(w) >= 3 and w not in {"oui", "ets", "chez", "mon", "client"}]
+            if any(re.search(r"\b" + re.escape(tok) + r"\b", clean) for tok in tokens):
+                token_matches.append(r)
+
+    matched = None
+    if len(exact_matches) == 1:
+        matched = exact_matches[0]
+    elif len(exact_matches) > 1:
+        return {
+            "needs_tiers_choice": True,
+            "is_homonyme": True,
+            "montant_paiement_fcfa": int(round(float(montant or 0))),
+            "source_paiement": source,
+            "paiements_mixtes": paiements_mixtes,
+            "fiches": [
+                {"id": r["id"], "tiers_nom": r.get("tiers_nom") or "Tiers", "reste": int(round(float(r.get("montant_restant_fcfa") or 0))), "type": r.get("type") or "CREANCE_CLIENT"}
+                for r in exact_matches[:6]
+            ],
+        }
+    elif len(token_matches) == 1:
+        matched = token_matches[0]
+    elif len(token_matches) > 1:
+        return {
+            "needs_tiers_choice": True,
+            "is_homonyme": True,
+            "montant_paiement_fcfa": int(round(float(montant or 0))),
+            "source_paiement": source,
+            "paiements_mixtes": paiements_mixtes,
+            "fiches": [
+                {"id": r["id"], "tiers_nom": r.get("tiers_nom") or "Tiers", "reste": int(round(float(r.get("montant_restant_fcfa") or 0))), "type": r.get("type") or "CREANCE_CLIENT"}
+                for r in token_matches[:6]
+            ],
+        }
 
     if not matched:
         cands = rows
@@ -906,8 +1205,10 @@ def detecter_paiement_carnet(user_text: str, entreprise_id: str, sp) -> Optional
         elif len(cands) > 1:
             return {
                 "needs_tiers_choice": True,
+                "is_homonyme": False,
                 "montant_paiement_fcfa": int(round(float(montant or 0))),
                 "source_paiement": source,
+                "paiements_mixtes": paiements_mixtes,
                 "fiches": [
                     {
                         "id": r["id"],
@@ -947,6 +1248,7 @@ def detecter_paiement_carnet(user_text: str, entreprise_id: str, sp) -> Optional
         "montant_restant_fcfa": restant,
         "montant_paiement_fcfa": min(montant, restant) if restant > 0 else montant,
         "source_paiement": source,
+        "paiements_mixtes": paiements_mixtes,
     }
 
 

@@ -317,3 +317,93 @@ def generer_bilan_pdf(pme: dict, ecritures: list = None, out_path: str = None) -
     # Construction du PDF
     doc.build(story)
     return out_path
+
+
+def generer_recu_paiement_creance_pdf(
+    nom_entreprise: str,
+    client_nom: str,
+    montant_paye_fcfa: int,
+    mode_paiement: str,
+    reste_a_payer_fcfa: int,
+    montant_initial_fcfa: int = 0,
+    motif: str = "",
+    reference: str = "",
+) -> str:
+    """
+    Génère un reçu PDF propre et prêt à transférer sur WhatsApp au client comme preuve de paiement / solde.
+    Retourne le chemin absolu du fichier PDF généré dans chat_grow/static/documents/.
+    """
+    import re
+    import uuid as _uuid
+    docs_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "documents")
+    os.makedirs(docs_dir, exist_ok=True)
+    safe_cli = re.sub(r"[^a-zA-Z0-9]+", "_", str(client_nom or "client")).strip("_")[:24] or "client"
+    out_path = os.path.join(docs_dir, f"recu_paiement_{safe_cli}_{_uuid.uuid4().hex[:6]}.pdf")
+
+    def _f(v):
+        try:
+            return f"{int(round(float(v))):,}".replace(",", " ")
+        except Exception:
+            return str(v)
+
+    doc = SimpleDocTemplate(out_path, pagesize=A4, rightMargin=2*cm, leftMargin=2*cm, topMargin=2*cm, bottomMargin=2*cm)
+    styles = getSampleStyleSheet()
+    teal = colors.HexColor("#168078")
+    dark = colors.HexColor("#0f172a")
+    muted = colors.HexColor("#64748b")
+    bg_soft = colors.HexColor("#f0fdfa")
+
+    st_title = ParagraphStyle("RecuTitle", parent=styles["Heading1"], fontSize=18, textColor=teal, spaceAfter=6)
+    st_sub = ParagraphStyle("RecuSub", parent=styles["Normal"], fontSize=10, textColor=muted, spaceAfter=14)
+    st_body = ParagraphStyle("RecuBody", parent=styles["Normal"], fontSize=11, textColor=dark, leading=16)
+    st_badge = ParagraphStyle(
+        "RecuBadge",
+        parent=styles["Normal"],
+        fontSize=12,
+        textColor=colors.HexColor("#065f46") if reste_a_payer_fcfa <= 0 else colors.HexColor("#92400e"),
+        spaceBefore=10,
+        spaceAfter=10,
+    )
+
+    date_fr = datetime.now().strftime("%d/%m/%Y à %H:%M")
+    ref_code = reference or f"REC-{datetime.now().strftime('%Y%m%d')}-{_uuid.uuid4().hex[:5].upper()}"
+    statut_lbl = "CRÉANCE ENTIÈREMENT SOLDÉE (0 FCFA)" if reste_a_payer_fcfa <= 0 else f"ACOMPTE ENREGISTRÉ — RESTE : {_f(reste_a_payer_fcfa)} FCFA"
+
+    story = [
+        Paragraph(f"REÇU DE PAIEMENT — {nom_entreprise or 'Votre Entreprise'}", st_title),
+        Paragraph(f"Référence : {ref_code} &bull; Émis le {date_fr} via Growth", st_sub),
+    ]
+
+    rows = [
+        ["Client", str(client_nom or "Client")],
+        ["Objet / Article", str(motif or "Règlement de créance")],
+        ["Montant payé", f"{_f(montant_paye_fcfa)} FCFA"],
+        ["Mode de paiement", str(mode_paiement or "Espèces")],
+        ["Reste à payer", f"{_f(max(0, reste_a_payer_fcfa))} FCFA"],
+    ]
+    if montant_initial_fcfa > 0:
+        rows.insert(2, ["Montant total initial", f"{_f(montant_initial_fcfa)} FCFA"])
+
+    tbl = Table(rows, colWidths=[6*cm, 11*cm])
+    tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (0, -1), bg_soft),
+        ("TEXTCOLOR", (0, 0), (0, -1), teal),
+        ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
+        ("FONTNAME", (1, 0), (1, -1), "Helvetica"),
+        ("FONTSIZE", (0, 0), (-1, -1), 11),
+        ("GRID", (0, 0), (-1, -1), 0.6, colors.HexColor("#cbd5e1")),
+        ("TOPPADDING", (0, 0), (-1, -1), 9),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 9),
+        ("LEFTPADDING", (0, 0), (-1, -1), 10),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+    ]))
+    story.append(tbl)
+    story.append(Spacer(1, 0.5*cm))
+    story.append(Paragraph(f"<b>Statut :</b> {statut_lbl}", st_badge))
+    story.append(Spacer(1, 0.4*cm))
+    story.append(Paragraph(
+        f"<font color='#64748b' size='9'>Merci pour votre confiance ! Ce reçu certifié fait foi de paiement auprès de {nom_entreprise or 'notre boutique'}.</font>",
+        st_body,
+    ))
+    doc.build(story)
+    return out_path

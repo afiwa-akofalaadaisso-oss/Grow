@@ -10056,39 +10056,170 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             ent_c = get_or_create_entreprise(sp_c, clean_p) if sp_c else {}
             ent_id_c = ent_c.get("id")
             if sp_c and ent_id_c:
-                res_p = _appliquer_paiement_carnet_supabase(
-                    sp_c,
-                    ent_id_c,
-                    pending_carnet["dette_id"],
-                    int(pending_carnet.get("montant_paiement_fcfa") or 0),
-                    pending_carnet.get("source_paiement") or "ESPECES",
-                )
-                if not res_p.get("error"):
-                    if res_p.get("montant_restant_fcfa", 0) == 0:
+                mixtes_c = pending_carnet.get("paiements_mixtes") or []
+                if isinstance(mixtes_c, list) and len(mixtes_c) >= 2:
+                    res_p = {}
+                    modes_l = []
+                    tot_v_m = 0
+                    for leg in mixtes_c:
+                        m_leg = int(leg.get("montant") or 0)
+                        s_leg = leg.get("source") or "ESPECES"
+                        if m_leg > 0:
+                            r_leg = _appliquer_paiement_carnet_supabase(sp_c, ent_id_c, pending_carnet["dette_id"], m_leg, s_leg)
+                            if not r_leg.get("error"):
+                                res_p = r_leg
+                                tot_v_m += int(r_leg.get("montant_verse_fcfa") or m_leg)
+                                modes_l.append(f"{_fmt_fcfa(m_leg)} FCFA ({LABEL_SOURCE_PAIEMENT.get(s_leg, s_leg)})")
+                    mode_recu_str = " + ".join(modes_l) if modes_l else "Mixte"
+                    if res_p:
+                        res_p["montant_verse_fcfa"] = tot_v_m
+                else:
+                    src_one = pending_carnet.get("source_paiement") or "ESPECES"
+                    mode_recu_str = LABEL_SOURCE_PAIEMENT.get(src_one, src_one)
+                    res_p = _appliquer_paiement_carnet_supabase(
+                        sp_c,
+                        ent_id_c,
+                        pending_carnet["dette_id"],
+                        int(pending_carnet.get("montant_paiement_fcfa") or 0),
+                        src_one,
+                    )
+                if res_p and not res_p.get("error"):
+                    est_solde_now = res_p.get("montant_restant_fcfa", 0) == 0
+                    if est_solde_now and pending_carnet.get("type") != "DETTE_FOURNISSEUR":
+                        async def _send_recu_solde_bg(
+                            _ph=clean_p,
+                            _nom_e=ent_c.get("nom_entreprise") or "Votre Entreprise",
+                            _cli=res_p["tiers_nom"],
+                            _mp=int(res_p.get("montant_verse_fcfa") or 0),
+                            _mod=mode_recu_str,
+                            _mi=int(res_p.get("montant_initial_fcfa") or 0),
+                        ):
+                            try:
+                                from chat_grow.pdf_generator import generer_recu_paiement_creance_pdf
+                                from chat_grow.whatsapp_features import send_whatsapp_document, get_media_base_url
+                                pdf_p = generer_recu_paiement_creance_pdf(
+                                    nom_entreprise=_nom_e,
+                                    client_nom=_cli,
+                                    montant_paye_fcfa=_mp,
+                                    mode_paiement=_mod,
+                                    reste_a_payer_fcfa=0,
+                                    montant_initial_fcfa=_mi,
+                                )
+                                pdf_url = f"{get_media_base_url().rstrip('/')}/static/documents/{os.path.basename(pdf_p)}"
+                                await send_whatsapp_document(
+                                    _ph,
+                                    pdf_url,
+                                    os.path.basename(pdf_p),
+                                    caption=f"Reçu de solde (0 FCFA restant) prêt à transférer à {_cli}.",
+                                )
+                            except Exception as _er_pdf:
+                                print(f"Info envoi reçu PDF solde : {_er_pdf}")
+                        asyncio.create_task(_send_recu_solde_bg())
+                    if est_solde_now:
                         return (
-                            "Paiement enregistré et fiche SOLDÉE au Journal !\n\n"
-                            f"• Nom : {res_p['tiers_nom']}\n"
-                            f"• Montant total : {_fmt_fcfa(res_p['montant_initial_fcfa'])} FCFA\n"
-                            f"• Déjà payé : {_fmt_fcfa(res_p['montant_paye_fcfa'])} FCFA\n"
-                            "• Reste : 0 FCFA"
+                            f"Paiement de {_fmt_fcfa(res_p['montant_verse_fcfa'])} FCFA enregistré ({mode_recu_str}) : la fiche de {res_p['tiers_nom']} est entièrement soldée à 0 FCFA ! "
+                            "Je vous envoie son reçu de paiement PDF juste en dessous, prêt à lui transférer sur WhatsApp."
                         )
                     return (
-                        f"Acompte partiel de {_fmt_fcfa(res_p['montant_verse_fcfa'])} FCFA enregistré et inscrit au Journal !\n\n"
-                        f"• Nom : {res_p['tiers_nom']}\n"
-                        f"• Montant total : {_fmt_fcfa(res_p['montant_initial_fcfa'])} FCFA\n"
-                        f"• Déjà payé : {_fmt_fcfa(res_p['montant_paye_fcfa'])} FCFA\n"
-                        f"• Reste : {_fmt_fcfa(res_p['montant_restant_fcfa'])} FCFA"
+                        f"Acompte partiel de {_fmt_fcfa(res_p['montant_verse_fcfa'])} FCFA enregistré ({mode_recu_str}) pour {res_p['tiers_nom']}. "
+                        f"Il reste {_fmt_fcfa(res_p['montant_restant_fcfa'])} FCFA à encaisser."
                     )
         elif is_manuel_perm:
             update_onboarding_state(clean_p, "pending_carnet_action", None)
             return f"C'est noté, la fiche de {pending_carnet.get('tiers_nom')} reste inchangée."
 
-    # E.1) DÉTECTION PAIEMENT / REMBOURSEMENT SUR DETTE OU CRÉANCE -> DEMANDE DE PERMISSION (2 BOUTONS NATIFS META)
+    # E.1) OUTILS AVANCÉS CRÉANCES/DETTES : Bilan semaine, Relance 2 tons, Reçu PDF sur demande, Modification/Annulation, Paiement (simple/mixte/homonymes)
     if user_text and not media_tuple:
         sp_chk = get_supabase()
         ent_chk = get_or_create_entreprise(sp_chk, clean_p) if sp_chk else {}
         ent_id_chk = ent_chk.get("id")
         if sp_chk and ent_id_chk:
+            from chat_grow.expert_assistant import (
+                generer_bilan_hebdo_creances,
+                generer_relance_2_tons,
+                gerer_modification_ou_annulation_creance,
+                parse_notes_carnet,
+            )
+
+            # E.1.a) Point vocal hebdomadaire sur demande ("Fais-moi le point de la semaine")
+            if any(k in user_txt_lower for k in ("point de la semaine", "bilan de la semaine", "résumé de la semaine", "resume de la semaine", "point créances", "point creances")):
+                return generer_bilan_hebdo_creances(sp_chk, ent_id_chk)
+
+            # E.1.b) Relance client 2 tons ("Relance Fatou" / "Prépare un message de rappel pour Demba")
+            if any(k in user_txt_lower for k in ("relance ", "relancer ", "message de rappel", "prépare un message", "prepare un message", "rappel pour ")):
+                try:
+                    rows_rel = sp_chk.table("dettes_creances").select("*").eq("entreprise_id", ent_id_chk).eq("type", "CREANCE_CLIENT").neq("statut", "SOLDE").neq("statut", "ANNULE").order("created_at", desc=True).execute().data or []
+                    cible_rel = None
+                    for r_rel in rows_rel:
+                        tn_r = (r_rel.get("tiers_nom") or "").strip().lower()
+                        toks_r = [w for w in re.split(r"\s+", tn_r) if len(w) >= 3]
+                        if tn_r and (tn_r in user_txt_lower or any(re.search(r"\b" + re.escape(tk) + r"\b", user_txt_lower) for tk in toks_r)):
+                            cible_rel = r_rel
+                            break
+                    if not cible_rel and len(rows_rel) == 1:
+                        cible_rel = rows_rel[0]
+                    if cible_rel:
+                        meta_r = parse_notes_carnet(cible_rel.get("notes"))
+                        msg_2t = generer_relance_2_tons(
+                            cible_rel.get("tiers_nom") or "Client",
+                            int(round(float(cible_rel.get("montant_restant_fcfa") or 0))),
+                            motif=meta_r.get("motif") or "",
+                            nom_entreprise=ent_chk.get("nom_entreprise") or "notre boutique",
+                        )
+                        await send_whatsapp_message(clean_p, msg_2t, with_buttons=False)
+                        return f"Je viens de vous préparer les deux modèles de relance, amical et formel, pour {cible_rel.get('tiers_nom')}. Vous pouvez transférer celui de votre choix."
+                except Exception as e_r2:
+                    print(f"Info relance 2 tons : {e_r2}")
+
+            # E.1.c) Export PDF Reçu de paiement sur demande ("Envoie un reçu de paiement à Demba")
+            if any(k in user_txt_lower for k in ("reçu de paiement", "recu de paiement", "envoie un reçu", "envoie un recu", "reçu pour ", "recu pour ", "reçu à ", "recu a ")):
+                try:
+                    rows_rc = sp_chk.table("dettes_creances").select("*").eq("entreprise_id", ent_id_chk).eq("type", "CREANCE_CLIENT").order("created_at", desc=True).limit(20).execute().data or []
+                    cible_rc = None
+                    for r_rc in rows_rc:
+                        tn_rc = (r_rc.get("tiers_nom") or "").strip().lower()
+                        toks_rc = [w for w in re.split(r"\s+", tn_rc) if len(w) >= 3]
+                        if tn_rc and (tn_rc in user_txt_lower or any(re.search(r"\b" + re.escape(tk) + r"\b", user_txt_lower) for tk in toks_rc)):
+                            cible_rc = r_rc
+                            break
+                    if not cible_rc and rows_rc:
+                        cible_rc = rows_rc[0]
+                    if cible_rc:
+                        meta_rc = parse_notes_carnet(cible_rc.get("notes"))
+                        p_list = meta_rc.get("paiements") or []
+                        last_p = p_list[-1] if p_list else {}
+                        tot_i = int(round(float(cible_rc.get("montant_initial_fcfa") or 0)))
+                        rest_i = int(round(float(cible_rc.get("montant_restant_fcfa") or 0)))
+                        paye_i = int(round(float(last_p.get("montant") or max(0, tot_i - rest_i))))
+                        mode_i = LABEL_SOURCE_PAIEMENT.get(str(last_p.get("mode") or "ESPECES").upper(), str(last_p.get("mode") or "Espèces"))
+                        from chat_grow.pdf_generator import generer_recu_paiement_creance_pdf
+                        from chat_grow.whatsapp_features import send_whatsapp_document, get_media_base_url
+                        pdf_p = generer_recu_paiement_creance_pdf(
+                            nom_entreprise=ent_chk.get("nom_entreprise") or "Votre Entreprise",
+                            client_nom=cible_rc.get("tiers_nom") or "Client",
+                            montant_paye_fcfa=paye_i,
+                            mode_paiement=mode_i,
+                            reste_a_payer_fcfa=rest_i,
+                            montant_initial_fcfa=tot_i,
+                            motif=meta_rc.get("motif") or "",
+                        )
+                        pdf_url = f"{get_media_base_url().rstrip('/')}/static/documents/{os.path.basename(pdf_p)}"
+                        await send_whatsapp_document(
+                            clean_p,
+                            pdf_url,
+                            os.path.basename(pdf_p),
+                            caption=f"Reçu de paiement pour {cible_rc.get('tiers_nom')} (Reste : {_fmt_fcfa(rest_i)} FCFA).",
+                        )
+                        return f"Voici le reçu de paiement PDF de {cible_rc.get('tiers_nom')}, prêt à transférer sur WhatsApp."
+                except Exception as e_rcp:
+                    print(f"Info génération reçu PDF sur demande : {e_rcp}")
+
+            # E.1.d) Modification montant / article ou Annulation (retour produit / avoir)
+            res_mod_annul = gerer_modification_ou_annulation_creance(user_text, ent_id_chk, sp_chk)
+            if res_mod_annul:
+                invalidate_dashboard_cache(entreprise_id=ent_id_chk)
+                return res_mod_annul
+
             paiement_carnet = detecter_paiement_carnet(user_text, ent_id_chk, sp_chk)
             if paiement_carnet:
                 if paiement_carnet.get("needs_tiers_choice"):
@@ -10099,7 +10230,11 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                         "fiches": fiches_ch,
                         "montant_pre": mnt_pre,
                         "source_pre": paiement_carnet.get("source_paiement") or "ESPECES",
+                        "paiements_mixtes_pre": paiement_carnet.get("paiements_mixtes") or [],
                     })
+                    if paiement_carnet.get("is_homonyme"):
+                        noms_h = " et ".join(f"{f['tiers_nom']} qui doit {_fmt_fcfa(f['reste'])} FCFA" for f in fiches_ch)
+                        return f"J'ai plusieurs fiches portant ce prénom : {noms_h}. Laquelle a payé ?"
                     noms_l = ", ".join(f"{f['tiers_nom']} ({_fmt_fcfa(f['reste'])} FCFA)" for f in fiches_ch)
                     if mnt_pre > 0:
                         return (
@@ -21474,7 +21609,25 @@ async def start_scheduler():
     # 7. Sauvegarde quotidienne chiffrée & horodatée de l'Archive Légale 10 ans (03h00 heure de Dakar)
     scheduler.add_job(sauvegarder_base_locale_quotidienne, "cron", hour="03", minute="00", timezone=TZ_DAKAR)
 
-    # 5. Point hebdomadaire et mensuel
+    # 5. Point hebdomadaire et mensuel (inclut le résumé vocal créances du samedi soir 19h00)
+    async def check_and_send_saturday_creances_summary():
+        try:
+            sp_sat = get_supabase()
+            if not sp_sat:
+                return
+            from chat_grow.expert_assistant import generer_bilan_hebdo_creances
+            ents_sat = sp_sat.table("entreprises").select("id, telephone_whatsapp").execute().data or []
+            for e_s in ents_sat:
+                ph_s = str(e_s.get("telephone_whatsapp") or "").replace("+", "").replace(" ", "").strip()
+                if not ph_s or not e_s.get("id"):
+                    continue
+                bilan_txt = generer_bilan_hebdo_creances(sp_sat, e_s["id"])
+                if bilan_txt and "aucun impayé en cours" not in bilan_txt.lower():
+                    await deliver_whatsapp_response(ph_s, bilan_txt, with_feedback_buttons=False)
+        except Exception as e_sat:
+            print(f"Info bilan créances samedi soir : {e_sat}")
+
+    scheduler.add_job(check_and_send_saturday_creances_summary, "cron", day_of_week="sat", hour="19", minute="00", timezone=TZ_DAKAR)
     scheduler.add_job(weekly_closure_check, "cron", day_of_week="sun", hour="18", minute="00", timezone=TZ_DAKAR)
     scheduler.add_job(monthly_closure_check, "cron", day="last", hour="18", minute="30", timezone=TZ_DAKAR)
     scheduler.add_job(check_and_send_dgid_reminders, "cron", hour="09", minute="15", timezone=TZ_DAKAR)
