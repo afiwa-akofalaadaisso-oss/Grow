@@ -10429,7 +10429,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     ob_fresh_rc = get_onboarding_state(clean_p) or {}
                     return await _generer_et_envoyer_recu_personnalise(ob_fresh_rc, dem_en_att)
                 # Envoyer le 6e WhatsApp Flow « Créer un reçu client » (en plus du vocal)
-                flow_recu_id = (os.getenv("WHATSAPP_FLOW_RECU_ID") or "2472436073564522").strip()
+                flow_recu_id = (os.getenv("WHATSAPP_FLOW_RECU_ID") or "1725110639276286").strip()
                 flow_recu_mode = (os.getenv("WHATSAPP_FLOW_MODE") or "draft").strip() or "draft"
                 if flow_recu_id:
                     from chat_grow.whatsapp_features import send_whatsapp_flow_message
@@ -10503,7 +10503,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             if manq_r:
                 # Si aucune info donnée ("Fais un reçu"), proposer aussi le 6e WhatsApp Flow !
                 if len(manq_r) >= 3:
-                    flow_recu_id = (os.getenv("WHATSAPP_FLOW_RECU_ID") or "2472436073564522").strip()
+                    flow_recu_id = (os.getenv("WHATSAPP_FLOW_RECU_ID") or "1725110639276286").strip()
                     flow_recu_mode = (os.getenv("WHATSAPP_FLOW_MODE") or "draft").strip() or "draft"
                     if flow_recu_id:
                         from chat_grow.whatsapp_features import send_whatsapp_flow_message
