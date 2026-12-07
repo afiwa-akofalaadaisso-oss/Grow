@@ -15,33 +15,54 @@
           },
           {
             "type": "TextBody",
-            "text": "Renseignez les infos du reçu. L'opérateur de paiement est obligatoire pour éviter les doublons avec vos relevés."
+            "text": "Remplissez uniquement les champs utiles. Seul l'opérateur de paiement est obligatoire."
           },
           {
             "type": "TextInput",
             "name": "client_nom",
             "label": "Nom du client",
             "input-type": "text",
-            "required": true
+            "required": false
           },
           {
             "type": "TextInput",
             "name": "articles",
             "label": "Articles / Service",
             "input-type": "text",
-            "required": true
+            "required": false
           },
           {
             "type": "TextInput",
-            "name": "montant_fcfa",
-            "label": "Montant payé (FCFA)",
+            "name": "date_recu",
+            "label": "Date (JJ/MM/AAAA)",
+            "input-type": "text",
+            "required": false
+          },
+          {
+            "type": "TextInput",
+            "name": "montant_total_fcfa",
+            "label": "Montant total FCFA",
             "input-type": "number",
-            "required": true
+            "required": false
+          },
+          {
+            "type": "TextInput",
+            "name": "montant_paye_fcfa",
+            "label": "Montant payé FCFA",
+            "input-type": "number",
+            "required": false
+          },
+          {
+            "type": "TextInput",
+            "name": "reste_a_payer_fcfa",
+            "label": "Reste à payer FCFA",
+            "input-type": "number",
+            "required": false
           },
           {
             "type": "RadioButtonsGroup",
             "name": "operateur",
-            "label": "Opérateur de paiement",
+            "label": "Opérateur (requis)",
             "required": true,
             "data-source": [
               { "id": "WAVE", "title": "Wave" },
@@ -54,7 +75,7 @@
             "type": "RadioButtonsGroup",
             "name": "format",
             "label": "Format du reçu",
-            "required": true,
+            "required": false,
             "data-source": [
               { "id": "IMAGE", "title": "Image PNG (direct WhatsApp)" },
               { "id": "PDF", "title": "Document PDF" }
@@ -69,7 +90,10 @@
                 "flow_type": "CREER_RECU",
                 "client_nom": "${form.client_nom}",
                 "articles": "${form.articles}",
-                "montant_fcfa": "${form.montant_fcfa}",
+                "date_recu": "${form.date_recu}",
+                "montant_total_fcfa": "${form.montant_total_fcfa}",
+                "montant_paye_fcfa": "${form.montant_paye_fcfa}",
+                "reste_a_payer_fcfa": "${form.reste_a_payer_fcfa}",
                 "operateur": "${form.operateur}",
                 "format": "${form.format}"
               }

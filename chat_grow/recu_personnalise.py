@@ -290,16 +290,25 @@ def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str,
     story.append(t_bar)
     story.append(Spacer(1, 0.3*cm))
 
-    date_fr = datetime.now().strftime("%d/%m/%Y à %H:%M")
+    date_fr = str(details.get("date_recu") or "").strip() or datetime.now().strftime("%d/%m/%Y à %H:%M")
     story.append(Paragraph(f"REÇU N° {ref_code} &nbsp;&nbsp;|&nbsp;&nbsp; Le {date_fr}", st_recu))
+
+    mnt_tot = int(round(float(details.get("montant_total_fcfa") or details.get("montant_fcfa") or 0)))
+    mnt_paye = int(round(float(details.get("montant_paye_fcfa") if details.get("montant_paye_fcfa") is not None else (details.get("montant_fcfa") or mnt_tot))))
+    reste_p = int(round(float(details.get("reste_a_payer_fcfa") if details.get("reste_a_payer_fcfa") is not None else max(0, mnt_tot - mnt_paye))))
 
     rows = [
         ["Client", str(details.get("client_nom") or "Client")],
+        ["Date", date_fr],
         ["Désignation / Articles", str(details.get("articles") or "Vente / Prestation")],
-        ["Montant payé", f"{_fmt_fcfa(details.get('montant_fcfa') or 0)} FCFA"],
-        ["Mode de paiement", str(details.get("mode_label") or "Espèces")],
-        ["Statut", "CRÉDIT / ACOMPTE" if details.get("est_credit") else "PAYÉ"],
     ]
+    if mnt_tot > 0 and mnt_tot != mnt_paye:
+        rows.append(["Montant total", f"{_fmt_fcfa(mnt_tot)} FCFA"])
+    rows.append(["Montant payé", f"{_fmt_fcfa(mnt_paye)} FCFA"])
+    if reste_p > 0 or details.get("reste_a_payer_fcfa") is not None:
+        rows.append(["Reste à payer", f"{_fmt_fcfa(max(0, reste_p))} FCFA"])
+    rows.append(["Mode de paiement", str(details.get("mode_label") or "Espèces")])
+    rows.append(["Statut", "ACOMPTE / CRÉDIT" if (reste_p > 0 or details.get("est_credit")) else "PAYÉ"])
     tbl = Table(rows, colWidths=[5.5*cm, 11.5*cm])
     tbl.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (0, -1), soft_bg),
@@ -404,25 +413,29 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
             y_m += 34
 
     # En-tête Reçu + Date
-    date_fr = datetime.now().strftime("%d/%m/%Y à %H:%M")
+    date_fr = str(details.get("date_recu") or "").strip() or datetime.now().strftime("%d/%m/%Y à %H:%M")
     draw.text((64, 285), f"REÇU DE PAIEMENT  •  {ref_code}", fill=dark_rgb, font=f_sec)
-    draw.text((64, 330), f"Émis le {date_fr}", fill=muted_rgb, font=f_sub)
+    draw.text((64, 330), f"Date : {date_fr}", fill=muted_rgb, font=f_sub)
+
+    mnt_tot = int(round(float(details.get("montant_total_fcfa") or details.get("montant_fcfa") or 0)))
+    mnt_paye = int(round(float(details.get("montant_paye_fcfa") if details.get("montant_paye_fcfa") is not None else (details.get("montant_fcfa") or mnt_tot))))
+    reste_p = int(round(float(details.get("reste_a_payer_fcfa") if details.get("reste_a_payer_fcfa") is not None else max(0, mnt_tot - mnt_paye))))
 
     # Carte Montant principal
-    draw.rounded_rectangle([(64, 395), (W - 64, 545)], radius=20, fill=bg_soft, outline=brand_rgb, width=3)
-    draw.text((96, 415), "MONTANT PAYÉ", fill=brand_rgb, font=f_sub)
-    mnt_txt = f"{_fmt_fcfa(details.get('montant_fcfa') or 0)} FCFA"
-    draw.text((96, 456), mnt_txt, fill=dark_rgb, font=f_big)
-    badge_txt = "CRÉDIT / ACOMPTE" if details.get("est_credit") else "PAYÉ"
-    draw.rounded_rectangle([(W - 320, 445), (W - 96, 505)], radius=14, fill=brand_rgb)
-    draw.text((W - 295, 460), badge_txt[:16], fill=(255, 255, 255), font=f_sub)
+    draw.rounded_rectangle([(64, 390), (W - 64, 540)], radius=20, fill=bg_soft, outline=brand_rgb, width=3)
+    draw.text((96, 410), "MONTANT PAYÉ", fill=brand_rgb, font=f_sub)
+    mnt_txt = f"{_fmt_fcfa(mnt_paye)} FCFA"
+    draw.text((96, 452), mnt_txt, fill=dark_rgb, font=f_big)
+    badge_txt = f"RESTE {_fmt_fcfa(reste_p)} F" if reste_p > 0 else ("CRÉDIT / ACOMPTE" if details.get("est_credit") else "PAYÉ")
+    draw.rounded_rectangle([(W - 350, 440), (W - 96, 500)], radius=14, fill=brand_rgb)
+    draw.text((W - 330, 456), badge_txt[:18], fill=(255, 255, 255), font=f_sub)
 
     # Tableau des lignes
     rows = [
         ("Client", str(details.get("client_nom") or "Client")[:42]),
         ("Articles / Objet", str(details.get("articles") or "Vente / Prestation")[:44]),
         ("Mode de paiement", str(details.get("mode_label") or "Espèces")),
-        ("Référence", ref_code),
+        ("Reste à payer", f"{_fmt_fcfa(max(0, reste_p))} FCFA" + (f" (sur {_fmt_fcfa(mnt_tot)} F)" if mnt_tot > 0 and mnt_tot != mnt_paye else "")),
     ]
     y_row = 595
     for lbl, val in rows:

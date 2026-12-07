@@ -7939,13 +7939,25 @@ async def receive_message(request: Request):
                                 nfm_data = {}
                             if isinstance(nfm_data, dict) and nfm_data.get("flow_type") == "CREER_RECU":
                                 print(f"[WHATSAPP FLOW CREER_RECU] De {sender_phone}")
-                                cli_f = str(nfm_data.get("client_nom") or "").strip()
-                                art_f = str(nfm_data.get("articles") or "").strip()
-                                mnt_f = int(round(float(re.sub(r"[^\d.]", "", str(nfm_data.get("montant_fcfa") or "0")) or 0)))
+                                cli_f = str(nfm_data.get("client_nom") or "").strip() or "Client"
+                                art_f = str(nfm_data.get("articles") or "").strip() or "Vente / Prestation"
+                                date_f = str(nfm_data.get("date_recu") or "").strip()
+                                def _pnum(v):
+                                    s = re.sub(r"[^\d.]", "", str(v or ""))
+                                    return int(round(float(s))) if s else None
+                                mnt_tot_f = _pnum(nfm_data.get("montant_total_fcfa"))
+                                mnt_paye_f = _pnum(nfm_data.get("montant_paye_fcfa"))
+                                reste_f = _pnum(nfm_data.get("reste_a_payer_fcfa"))
+                                if mnt_paye_f is None:
+                                    mnt_paye_f = mnt_tot_f if mnt_tot_f is not None else 0
+                                if mnt_tot_f is None:
+                                    mnt_tot_f = mnt_paye_f + (reste_f or 0)
+                                if reste_f is None:
+                                    reste_f = max(0, mnt_tot_f - mnt_paye_f)
                                 op_f = str(nfm_data.get("operateur") or "ESPECES").strip().upper()
                                 fmt_f = str(nfm_data.get("format") or "").strip().upper()
                                 mode_lbl_map = {"WAVE": "Wave", "ORANGE_MONEY": "Orange Money", "ESPECES": "Espèces", "BANQUE": "Virement / Banque"}
-                                flow_cmd_recu = f"__flow_creer_recu__:{json.dumps({'client_nom': cli_f, 'articles': art_f, 'montant_fcfa': mnt_f, 'mode_code': op_f, 'mode_label': mode_lbl_map.get(op_f, 'Espèces'), 'mode_mentionne': True, 'format_force': fmt_f or None, 'est_credit': False}, ensure_ascii=False)}"
+                                flow_cmd_recu = f"__flow_creer_recu__:{json.dumps({'client_nom': cli_f, 'articles': art_f, 'date_recu': date_f, 'montant_fcfa': mnt_paye_f, 'montant_total_fcfa': mnt_tot_f, 'montant_paye_fcfa': mnt_paye_f, 'reste_a_payer_fcfa': reste_f, 'mode_code': op_f, 'mode_label': mode_lbl_map.get(op_f, 'Espèces'), 'mode_mentionne': True, 'format_force': fmt_f or None, 'est_credit': reste_f > 0}, ensure_ascii=False)}"
                                 reply_recu_fl = await handle_incoming_message(sender_phone, flow_cmd_recu, None, contact_name=contact_name)
                                 if reply_recu_fl:
                                     await deliver_whatsapp_response(sender_phone, reply_recu_fl, with_feedback_buttons=False)
