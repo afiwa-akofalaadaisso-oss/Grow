@@ -1,0 +1,71 @@
+{
+  "version": "6.0",
+  "screens": [
+    {
+      "id": "MATERIEL_ANTERIEUR",
+      "title": "Matériel antérieur",
+      "terminal": true,
+      "success": true,
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextHeading",
+            "text": "Équipement acheté avant Growth"
+          },
+          {
+            "type": "TextBody",
+            "text": "Déclarez chaque gros matériel professionnel (>= 100 000 FCFA) acquis avant votre inscription."
+          },
+          {
+            "type": "TextInput",
+            "name": "nom_materiel",
+            "label": "Nom de l'équipement",
+            "input-type": "text",
+            "required": true
+          },
+          {
+            "type": "Dropdown",
+            "name": "categorie",
+            "label": "Catégorie d'immobilisation",
+            "required": true,
+            "data-source": [
+              { "id": "VEHICULE", "title": "Véhicule / Moto" },
+              { "id": "INFORMATIQUE", "title": "Ordinateur / Téléphone" },
+              { "id": "MACHINE", "title": "Machine / Frigo / Clim" },
+              { "id": "MOBILIER", "title": "Mobilier / Rayonnage" }
+            ]
+          },
+          {
+            "type": "TextInput",
+            "name": "prix_fcfa",
+            "label": "Prix d'achat estimé (FCFA)",
+            "input-type": "number",
+            "required": true
+          },
+          {
+            "type": "TextInput",
+            "name": "annee_achat",
+            "label": "Année d'achat (ex: 2024)",
+            "input-type": "number",
+            "required": true
+          },
+          {
+            "type": "Footer",
+            "label": "Enregistrer ce matériel",
+            "on-click-action": {
+              "name": "complete",
+              "payload": {
+                "flow_type": "MATERIEL_ANTERIEUR",
+                "nom_materiel": "${form.nom_materiel}",
+                "categorie": "${form.categorie}",
+                "prix_fcfa": "${form.prix_fcfa}",
+                "annee_achat": "${form.annee_achat}"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

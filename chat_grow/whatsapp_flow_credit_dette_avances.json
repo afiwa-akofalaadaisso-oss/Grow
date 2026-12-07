@@ -1,0 +1,96 @@
+{
+  "version": "6.0",
+  "screens": [
+    {
+      "id": "CREDIT_DETTE_AVANCES",
+      "title": "Crédit, Dette & Avances",
+      "terminal": true,
+      "success": true,
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextHeading",
+            "text": "Enregistrer une opération"
+          },
+          {
+            "type": "RadioButtonsGroup",
+            "name": "type_operation",
+            "label": "Type d'opération",
+            "required": true,
+            "data-source": [
+              { "id": "CREANCE_411", "title": "Vente à crédit (Client)" },
+              { "id": "DETTE_401", "title": "Achat à crédit (Fournisseur)" },
+              { "id": "AVANCE_4191", "title": "Avance reçue (Client)" },
+              { "id": "AVANCE_4091", "title": "Avance versée (Fournisseur)" }
+            ]
+          },
+          {
+            "type": "TextInput",
+            "name": "tiers_nom",
+            "label": "Nom du client ou fournisseur",
+            "input-type": "text",
+            "required": true
+          },
+          {
+            "type": "TextInput",
+            "name": "montant_fcfa",
+            "label": "Montant en FCFA",
+            "input-type": "number",
+            "required": true
+          },
+          {
+            "type": "TextInput",
+            "name": "objet",
+            "label": "Article ou motif",
+            "input-type": "text",
+            "required": true
+          },
+          {
+            "type": "Dropdown",
+            "name": "canal",
+            "label": "Mode de paiement",
+            "required": true,
+            "data-source": [
+              { "id": "NON_PAYE", "title": "À crédit (non payé)" },
+              { "id": "ESPECES", "title": "Espèces (Cash)" },
+              { "id": "WAVE_BUSINESS", "title": "Wave Business" },
+              { "id": "ORANGE_MONEY_BUSINESS", "title": "Orange Money Business" }
+            ]
+          },
+          {
+            "type": "TextInput",
+            "name": "echeance",
+            "label": "Échéance / livraison (opt.)",
+            "input-type": "text",
+            "required": false
+          },
+          {
+            "type": "TextInput",
+            "name": "telephone_tiers",
+            "label": "Tél. pour relance (opt.)",
+            "input-type": "phone",
+            "required": false
+          },
+          {
+            "type": "Footer",
+            "label": "Enregistrer",
+            "on-click-action": {
+              "name": "complete",
+              "payload": {
+                "flow_type": "CREDIT_DETTE_AVANCES",
+                "type_operation": "${form.type_operation}",
+                "tiers_nom": "${form.tiers_nom}",
+                "montant_fcfa": "${form.montant_fcfa}",
+                "objet": "${form.objet}",
+                "canal": "${form.canal}",
+                "echeance": "${form.echeance}",
+                "telephone_tiers": "${form.telephone_tiers}"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

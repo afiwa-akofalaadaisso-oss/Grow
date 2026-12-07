@@ -7625,6 +7625,127 @@ async def deliver_whatsapp_response(to_phone: str, reply_text: str, with_feedbac
 
 
 @app.post("/")
+def traiter_retour_whatsapp_flow_metier(sender_phone: str, nfm_data: dict) -> str:
+    """Traite les retours structurés (nfm_reply) des 3 WhatsApp Flows métier :
+    1. CREDIT_DETTE_AVANCES (411 / 401 / 4191 / 4091)
+    2. STOCK_3112 (311 / 6031)
+    3. MATERIEL_ANTERIEUR (24x + demande pièce justificative + boucle C'est bon ?)
+    """
+    clean_p = re.sub(r"\D", "", str(sender_phone or ""))
+    ftype = str((nfm_data or {}).get("flow_type") or "").strip().upper()
+    sp = get_supabase()
+    ent = get_or_create_entreprise(sp, clean_p) if sp else (get_entreprise_by_phone_resilient(clean_p) or {})
+    ent_id = (ent or {}).get("id") or ""
+    today_iso = datetime.now().strftime("%Y-%m-%d")
+
+    if ftype == "CREDIT_DETTE_AVANCES":
+        op_type = str(nfm_data.get("type_operation") or "CREANCE_411").strip().upper()
+        tiers = str(nfm_data.get("tiers_nom") or "Tiers").strip()
+        mnt = int(round(float(re.sub(r"[^\d.]", "", str(nfm_data.get("montant_fcfa") or "0")) or 0)))
+        objet = str(nfm_data.get("objet") or "Opération").strip()
+        canal_raw = str(nfm_data.get("canal") or "NON_PAYE").strip().upper()
+        echeance = str(nfm_data.get("echeance") or "").strip()
+        tel_tiers = str(nfm_data.get("telephone_tiers") or "").strip()
+        if mnt <= 0:
+            return "❌ Montant invalide (doit être supérieur à 0 FCFA)."
+
+        cpt_map = {
+            "CREANCE_411": ("411100", "ENTREE", "Créance Client (411)"),
+            "DETTE_401": ("401100", "SORTIE", "Dette Fournisseur (401)"),
+            "AVANCE_4191": ("419100", "ENTREE", "Avance Client reçue avant livraison (4191)"),
+            "AVANCE_4091": ("409100", "SORTIE", "Avance Fournisseur versée avant livraison (4091)"),
+        }
+        cpt_code, flux_dir, lbl_op = cpt_map.get(op_type, ("411100", "ENTREE", "Créance Client (411)"))
+        src_pay = "ESPECES" if canal_raw == "NON_PAYE" else canal_raw
+        lib_full = f"{lbl_op} — {tiers} : {objet}" + (f" (Échéance : {echeance})" if echeance else "")
+        if ent_id:
+            save_transaction_resilient({
+                "entreprise_id": ent_id,
+                "date_operation": today_iso,
+                "libelle": lib_full[:240],
+                "compte_syscohada": cpt_code,
+                "type_flux": flux_dir,
+                "montant_fcfa": float(mnt),
+                "source_paiement": src_pay,
+                "est_professionnel": True,
+                "statut_validation": "VALIDE",
+            })
+        demande_piece = (
+            "\n\n📸 *Si vous avez la photo de la facture ou du reçu*, envoyez-la maintenant dans le chat (sinon répondez *« Non »*)."
+            if op_type in ("DETTE_401", "AVANCE_4191", "AVANCE_4091")
+            else ""
+        )
+        ech_txt = f"\n• Échéance / Livraison : {echeance}" if echeance else ""
+        tel_txt = f"\n• Tél. relance : {tel_tiers}" if tel_tiers else ""
+        return (
+            f"✅ *{lbl_op} enregistrée avec succès !*\n\n"
+            f"• Nom : *{tiers}*\n"
+            f"• Montant : *{_fmt_fcfa(mnt)} FCFA*\n"
+            f"• Motif : {objet}\n"
+            f"• Compte SYSCOHADA : `{cpt_code}`"
+            f"{ech_txt}{tel_txt}"
+            f"{demande_piece}"
+        )
+
+    if ftype == "STOCK_3112":
+        val_stk = int(round(float(re.sub(r"[^\d.]", "", str(nfm_data.get("valeur_stock_fcfa") or "0")) or 0)))
+        yr_stk = int(re.sub(r"[^\d]", "", str(nfm_data.get("annee") or datetime.now().year)) or datetime.now().year)
+        note_stk = str(nfm_data.get("note") or "").strip()
+        update_onboarding_state(clean_p, "stock_final_annuel", val_stk)
+        update_onboarding_state(clean_p, "stock_final_annee", yr_stk)
+        if ent_id:
+            save_or_update_entreprise_resilient({
+                "telephone_whatsapp": clean_p,
+                "nom_entreprise": (ent or {}).get("nom_entreprise"),
+                "stock_initial": val_stk,
+            })
+            save_transaction_resilient({
+                "entreprise_id": ent_id,
+                "date_operation": f"{yr_stk:04d}-12-31",
+                "libelle": f"Inventaire global Stock au 31/12/{yr_stk}" + (f" — {note_stk}" if note_stk else ""),
+                "compte_syscohada": "311100",
+                "type_flux": "ENTREE",
+                "montant_fcfa": float(val_stk),
+                "source_paiement": "STOCK",
+                "est_professionnel": True,
+                "statut_validation": "VALIDE",
+            })
+        return (
+            f"✅ *Stock global au 31/12/{yr_stk} enregistré !*\n\n"
+            f"• Valeur du stock (prix d'achat) : *{_fmt_fcfa(val_stk)} FCFA*\n"
+            f"• Compte SYSCOHADA : `311` / `6031` (intégré à votre Bilan & aux 5 chiffres SENTAX)."
+        )
+
+    if ftype == "MATERIEL_ANTERIEUR":
+        nom_mat = str(nfm_data.get("nom_materiel") or "Équipement pro").strip()
+        cat_mat = str(nfm_data.get("categorie") or "MACHINE").strip().upper()
+        prix_mat = int(round(float(re.sub(r"[^\d.]", "", str(nfm_data.get("prix_fcfa") or "0")) or 0)))
+        yr_mat = str(nfm_data.get("annee_achat") or "").strip()
+        ob_m = get_onboarding_state(clean_p) or {}
+        items_im = list(ob_m.get("immo_anterieures_items") or [])
+        desc_str = f"{nom_mat} ({cat_mat}) — {_fmt_fcfa(prix_mat)} FCFA — Acheté en {yr_mat}"
+        items_im.append({
+            "description": desc_str,
+            "nom_materiel": nom_mat,
+            "categorie": cat_mat,
+            "prix_fcfa": prix_mat,
+            "annee_achat": yr_mat,
+            "piece_jointe": False,
+            "date_ajout": today_iso,
+        })
+        update_onboarding_state(clean_p, "immo_anterieures_done", True)
+        update_onboarding_state(clean_p, "pending_immo_anterieures", True)
+        update_onboarding_state(clean_p, "immo_anterieures_items", items_im)
+        return (
+            f"✅ *Équipement antérieur #{len(items_im)} enregistré :*\n"
+            f"• {desc_str}\n\n"
+            "📸 *Si vous avez la photo du reçu ou de la facture* (pièce justificative), envoyez-la maintenant dans le chat (sinon il sera marqué à arbitrer par votre cabinet).\n"
+            "👉 Avez-vous un *autre matériel antérieur* à ajouter, ou répondez *« C'est bon »* pour clôturer définitivement ?"
+        )
+
+    return ""
+
+
 @app.post("/webhook")
 async def receive_message(request: Request):
     """Réception et traitement en direct des messages WhatsApp et des webhooks de paiement (Wave, n8n)."""
@@ -7692,6 +7813,13 @@ async def receive_message(request: Request):
                                 nfm_data = json.loads(raw_nfm) if isinstance(raw_nfm, str) else (raw_nfm or {})
                             except Exception:
                                 nfm_data = {}
+                            if isinstance(nfm_data, dict) and nfm_data.get("flow_type") in ("CREDIT_DETTE_AVANCES", "STOCK_3112", "MATERIEL_ANTERIEUR"):
+                                print(f"[WHATSAPP FLOW METIER] De {sender_phone} : {nfm_data.get('flow_type')}")
+                                reply_met = traiter_retour_whatsapp_flow_metier(sender_phone, nfm_data)
+                                if reply_met:
+                                    await deliver_whatsapp_response(sender_phone, reply_met, with_feedback_buttons=True)
+                                return {"status": "ok"}
+
                             canaux_flow = nfm_data.get("canaux")
                             if isinstance(canaux_flow, list):
                                 flow_cmd = "flow_canaux:" + ",".join(str(x).strip().upper() for x in canaux_flow if x)
@@ -10374,6 +10502,20 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             )
 
         desc_item = (user_text or "").strip() or ("Facture / Reçu d'équipement antérieur" if has_media_im else "Équipement professionnel")
+        # Contrôle vocal/texte des champs obligatoires (Prix + Année d'achat) si pas de photo facture
+        if not has_media_im:
+            mnt_im_chk = int(round(float(parse_montant_fcfa(desc_item) or 0)))
+            yr_im_match = re.search(r"\b(20[0-3]\d|199\d)\b", desc_item)
+            manq_im = []
+            if mnt_im_chk <= 0:
+                manq_im.append("le **prix approximatif en FCFA**")
+            if not yr_im_match:
+                manq_im.append("l'**année d'achat** (ex : 2024)")
+            if manq_im:
+                return (
+                    f"⚠️ Pour enregistrer « {desc_item[:100]} » dans le Registre des Immobilisations, il me manque encore {' et '.join(manq_im)}.\n"
+                    "👉 Précisez simplement en une phrase (ex : *« Frigo pro 250 000 FCFA acheté en 2024 »*) ou envoyez directement la photo de la facture."
+                )
         items_im.append({
             "description": desc_item[:220],
             "piece_jointe": has_media_im,
@@ -10441,6 +10583,21 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         update_onboarding_state(clean_p, "immo_anterieures_done", True)
         update_onboarding_state(clean_p, "pending_immo_anterieures", True)
         update_onboarding_state(clean_p, "immo_anterieures_items", [])
+        flow_immo_id = (os.getenv("WHATSAPP_FLOW_IMMO_ID") or "").strip()
+        flow_immo_mode = (os.getenv("WHATSAPP_FLOW_MODE") or "draft").strip() or "draft"
+        if flow_immo_id:
+            from chat_grow.whatsapp_features import send_whatsapp_flow_message
+            asyncio.create_task(send_whatsapp_flow_message(
+                clean_p,
+                "MATÉRIEL ANTÉRIEUR",
+                "🏢 Déclarez vos gros équipements professionnels (≥ 100 000 FCFA) achetés avant Growth via ce formulaire (ou dictez-les directement en vocal).",
+                "Déclarer matériel",
+                flow_id=flow_immo_id,
+                screen_id="MATERIEL_ANTERIEUR",
+                footer_text="Growth • Action unique",
+                flow_mode=flow_immo_mode,
+            ))
+            return ""
         return (
             "🏢 *Déclaration unique de vos Immobilisations / Matériels antérieurs (achetés avant Growth) :*\n\n"
             "Avez-vous déjà du gros matériel professionnel acheté avant aujourd'hui (véhicule, ordinateur, machine, frigo, mobilier ≥ 100 000 FCFA) ?\n"

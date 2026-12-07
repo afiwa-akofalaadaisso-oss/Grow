@@ -1,0 +1,58 @@
+{
+  "version": "6.0",
+  "screens": [
+    {
+      "id": "STOCK_3112",
+      "title": "Stock au 31 décembre",
+      "terminal": true,
+      "success": true,
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextHeading",
+            "text": "Inventaire global (31/12)"
+          },
+          {
+            "type": "TextBody",
+            "text": "Indiquez la valeur totale au prix d'achat de vos marchandises restantes en stock."
+          },
+          {
+            "type": "TextInput",
+            "name": "valeur_stock_fcfa",
+            "label": "Valeur totale stock (FCFA)",
+            "input-type": "number",
+            "required": true
+          },
+          {
+            "type": "TextInput",
+            "name": "annee",
+            "label": "Année de clôture (ex: 2026)",
+            "input-type": "number",
+            "required": true
+          },
+          {
+            "type": "TextInput",
+            "name": "note",
+            "label": "Remarque éventuelle (opt.)",
+            "input-type": "text",
+            "required": false
+          },
+          {
+            "type": "Footer",
+            "label": "Valider mon stock",
+            "on-click-action": {
+              "name": "complete",
+              "payload": {
+                "flow_type": "STOCK_3112",
+                "valeur_stock_fcfa": "${form.valeur_stock_fcfa}",
+                "annee": "${form.annee}",
+                "note": "${form.note}"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
