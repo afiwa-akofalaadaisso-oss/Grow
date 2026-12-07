@@ -10499,9 +10499,11 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         ))
         _est_gen_recu = any(k in user_txt_lower for k in (
             "fais un reçu", "fais-moi un reçu", "fais moi un reçu", "fais un recu", "fais-moi un recu", "fais moi un recu",
+            "fais le reçu", "fais-moi le reçu", "fais moi le reçu", "fais le recu", "fais-moi le recu", "fais moi le recu",
             "crée un reçu", "crée-moi un reçu", "cree un recu", "cree moi un recu", "créer un reçu", "creer un recu",
-            "génère un reçu", "genere un recu", "générer un reçu", "generer un recu",
-            "prépare un reçu", "prepare un recu", "faire un reçu", "faire un recu",
+            "crée le reçu", "crée-moi le reçu", "cree le recu", "créer le reçu", "creer le recu",
+            "génère un reçu", "genere un recu", "générer un reçu", "generer un recu", "génère le reçu", "genere le recu",
+            "prépare un reçu", "prepare un recu", "faire un reçu", "faire un recu", "je veux le reçu", "je veux un reçu",
         ))
         if _est_config_recu:
             update_onboarding_state(clean_p, "pending_recu_config", {"actif": True, "step": "ATTENTE_PREFS"})

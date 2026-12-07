@@ -24,7 +24,8 @@ def generer_relance_justificatif_produit_ou_service(libelle: str = "", est_achat
     if est_service:
         return (
             "Si vous avez un reçu, une facture, un devis signé, une capture de la confirmation du client "
-            "ou une photo du travail réalisé, envoyez-la ici pour la joindre à votre dossier."
+            "ou une photo du travail réalisé, envoyez-la ici pour la joindre à votre dossier. "
+            "Si vous n'avez pas de reçu, je peux vous le créer à l'effigie de votre entreprise, c'est important pour justifier cette opération."
         )
     if est_achat_ou_dette:
         return (
@@ -33,7 +34,8 @@ def generer_relance_justificatif_produit_ou_service(libelle: str = "", est_achat
         )
     return (
         "Si vous avez un reçu, une facture ou une photo du produit vendu, "
-        "envoyez-la ici pour la joindre à votre dossier."
+        "envoyez-la ici pour la joindre à votre dossier. "
+        "Si vous n'avez pas de reçu, je peux vous le créer à l'effigie de votre entreprise, c'est important pour justifier cette opération."
     )
 
 
