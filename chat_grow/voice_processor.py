@@ -788,7 +788,7 @@ async def generer_note_vocale_audio(texte: str, langue: str = "fr") -> str:
 
     # 3.bis Priorité absolue : Voix humaine ElevenLabs (si ELEVENLABS_API_KEY + ELEVENLABS_VOICE_ID configurés)
     el_api_key = (os.getenv("ELEVENLABS_API_KEY") or "").strip()
-    el_voice_id = (os.getenv("ELEVENLABS_VOICE_ID") or "").strip()
+    el_voice_id = (os.getenv("ELEVENLABS_VOICE_ID") or "nISPjzkvf6gsDg7aXVIy").strip()
     el_model_id = (os.getenv("ELEVENLABS_MODEL_ID") or "eleven_flash_v2_5").strip() or "eleven_flash_v2_5"
     if el_api_key and el_voice_id:
         import json as _json_el
