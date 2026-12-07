@@ -7586,10 +7586,13 @@ async def deliver_whatsapp_response(to_phone: str, reply_text: str, with_feedbac
     clean_p = str(to_phone).replace("+", "").replace(" ", "").strip()
     save_chat_message(clean_p, "growth", reply_text)
     update_onboarding_state(clean_p, "dernier_message_envoye", reply_text[:300])
-    st = get_onboarding_state(clean_p)
+    st = get_onboarding_state(clean_p) or {}
     mode = (st.get("mode_communication") or "").upper()
+    etape_cur = str(st.get("etape") or "").upper()
+    # Règle officielle : dès que l'inscription est terminée (enregistrement des opérations), Growth répond TOUJOURS en vocal (voix ElevenLabs)
+    repondre_par_vocal = (mode == "VOCAL") or (etape_cur == "TERMINE" and mode != "ECRIT")
 
-    if mode == "VOCAL":
+    if repondre_par_vocal:
         try:
             # Synthèse vocale de haute qualité en français (sans limite 260 chars)
             audio_fn = await generer_note_vocale_audio(reply_text, langue="fr")
