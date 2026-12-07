@@ -7681,9 +7681,32 @@ async def receive_message(request: Request):
                         est_onb = st_chk.get("etape", "PHASE_1_ACCUEIL") != "TERMINE"
                         await deliver_whatsapp_response(sender_phone, reply_text, with_feedback_buttons=(not est_onb))
 
-                    # 1.bis BOUTON INTERACTIF OU MENU LISTE CLIQUÉ (Feedback 👍 / 👎, Menu Opérations, Action rapide)
+                    # 1.bis BOUTON INTERACTIF, MENU LISTE OU WHATSAPP FLOW (nfm_reply)
                     elif msg_type == "interactive":
                         interactive = message.get("interactive", {})
+                        inter_type = interactive.get("type", "")
+                        if inter_type == "nfm_reply":
+                            nfm = interactive.get("nfm_reply", {}) or {}
+                            raw_nfm = nfm.get("response_json") or "{}"
+                            try:
+                                nfm_data = json.loads(raw_nfm) if isinstance(raw_nfm, str) else (raw_nfm or {})
+                            except Exception:
+                                nfm_data = {}
+                            canaux_flow = nfm_data.get("canaux")
+                            if isinstance(canaux_flow, list):
+                                flow_cmd = "flow_canaux:" + ",".join(str(x).strip().upper() for x in canaux_flow if x)
+                            elif canaux_flow:
+                                flow_cmd = "flow_canaux:" + str(canaux_flow).strip().upper()
+                            else:
+                                flow_cmd = str(raw_nfm)
+                            print(f"[WHATSAPP FLOW REPLY] De {sender_phone} : {flow_cmd}")
+                            reply_flow = await handle_incoming_message(sender_phone, flow_cmd, None, contact_name=contact_name)
+                            if reply_flow:
+                                st_fl = get_onboarding_state(sender_phone) or {}
+                                est_onb_fl = st_fl.get("etape", "PHASE_1_ACCUEIL") != "TERMINE"
+                                await deliver_whatsapp_response(sender_phone, reply_flow, with_feedback_buttons=(not est_onb_fl))
+                            return {"status": "ok"}
+
                         btn_reply = interactive.get("button_reply", {})
                         list_reply = interactive.get("list_reply", {})
                         btn_id = btn_reply.get("id") or list_reply.get("id", "")
@@ -13739,11 +13762,27 @@ def _lancer_pack_bienvenue_releves_menu(sender_phone: str, clean_phone: str, onb
 
 
 def _envoyer_choix_canaux_eligibilite(sender_phone: str, clean_phone: str, message_intro: str, selection_en_cours: list = None):
-    """Étape 3 — Choix libre multi-canaux (cases à cocher) avant le verdict chiffré en % et le rattachement Cabinet.
-    4 options atomiques que le dirigeant combine lui-même :
-    1. Wave Business  2. Orange Money Business  3. Espèces (Cash)  4. Autre canal (Free Money, Banque, Chèques, TPE…).
+    """Étape 3 — Choix libre multi-canaux :
+    - Si WHATSAPP_FLOW_CANAUX_ID est configuré : ouvre un vrai WhatsApp Flow natif (CheckboxGroup multi-cases sur 1 seul écran).
+    - Sinon : repli automatique sur la liste cochable + saisie directe des numéros (ex. 1, 3).
     """
     update_onboarding_state(sender_phone, "etape", "PHASE_2_CHOIX_CANAUX_ELIGIBILITE")
+    flow_id_canaux = (os.getenv("WHATSAPP_FLOW_CANAUX_ID") or "").strip()
+    flow_mode_canaux = (os.getenv("WHATSAPP_FLOW_CANAUX_MODE") or "published").strip() or "published"
+    if flow_id_canaux and not selection_en_cours:
+        from chat_grow.whatsapp_features import send_whatsapp_flow_message
+        asyncio.create_task(send_whatsapp_flow_message(
+            clean_phone,
+            "MOYENS D'ENCAISSEMENT",
+            f"{message_intro}\n\n💳 *Par quels moyens encaissez-vous vos clients ?*\nCliquez sur le bouton ci-dessous pour cocher *toutes vos cases en même temps* (Wave Business, Orange Money Business, Espèces, Autre canal) :",
+            "Cocher mes canaux",
+            flow_id=flow_id_canaux,
+            screen_id="CHOIX_CANAUX",
+            footer_text="Growth • Choix multi-canaux",
+            flow_mode=flow_mode_canaux,
+        ))
+        return
+
     sel = list(selection_en_cours or [])
     update_onboarding_state(sender_phone, "canaux_selection_en_cours", sel)
     from chat_grow.whatsapp_features import send_whatsapp_interactive_list
@@ -15320,7 +15359,10 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
             return ""
 
         canaux_sel = None
-        if u_can in ("valider_canaux_selection", "valider", "ok", "c'est bon", "confirmer", "terminer"):
+        if u_can.startswith("flow_canaux:"):
+            raw_fc = u_can.split(":", 1)[1].strip()
+            canaux_sel = [c.strip().upper() for c in raw_fc.split(",") if c.strip()]
+        elif u_can in ("valider_canaux_selection", "valider", "ok", "c'est bon", "confirmer", "terminer"):
             if sel_courante:
                 canaux_sel = sel_courante
             else:

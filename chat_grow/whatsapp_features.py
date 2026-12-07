@@ -63,6 +63,70 @@ def get_media_base_url() -> str:
 # 1. ENVOI DE MENUS DÉROULANTS NATIFS (INTERACTIVE LIST MESSAGES)
 # ==============================================================================
 
+async def send_whatsapp_flow_message(
+    to_phone: str,
+    header_text: str,
+    body_text: str,
+    flow_cta: str,
+    flow_id: str,
+    screen_id: str = "CHOIX_CANAUX",
+    footer_text: str = "Growth • Choix multi-canaux",
+    flow_mode: str = "published",
+) -> bool:
+    """Envoie un formulaire natif WhatsApp Flow (CheckboxGroup multi-sélection sur 1 seul écran)."""
+    token, phone_id = get_whatsapp_credentials()
+    if not token or not flow_id:
+        return False
+
+    clean_phone = str(to_phone).replace("+", "").replace(" ", "").strip()
+    url = f"https://graph.facebook.com/v22.0/{phone_id}/messages"
+    payload = {
+        "messaging_product": "whatsapp",
+        "recipient_type": "individual",
+        "to": clean_phone,
+        "type": "interactive",
+        "interactive": {
+            "type": "flow",
+            "header": {"type": "text", "text": header_text[:60]},
+            "body": {"text": body_text[:1024]},
+            "footer": {"text": footer_text[:60]},
+            "action": {
+                "name": "flow",
+                "parameters": {
+                    "flow_message_version": "3",
+                    "flow_token": f"growth_canaux_{clean_phone}",
+                    "flow_id": str(flow_id).strip(),
+                    "flow_cta": flow_cta[:20],
+                    "flow_action": "navigate",
+                    "flow_action_payload": {
+                        "screen": screen_id
+                    },
+                    "mode": flow_mode,
+                }
+            }
+        }
+    }
+
+    def _send():
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            return resp.status in (200, 201)
+
+    try:
+        return await asyncio.to_thread(_send)
+    except Exception as e:
+        print(f"[WHATSAPP FLOW ERREUR] {e}")
+        return False
+
+
 def build_operators_choice_list() -> tuple:
     """Construit les sections et lignes du menu interactif déroulant de choix des comptes/opérateurs."""
     header_text = "SÉLECTION OPÉRATEURS"

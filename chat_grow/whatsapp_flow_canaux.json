@@ -1,0 +1,59 @@
+{
+  "version": "6.0",
+  "screens": [
+    {
+      "id": "CHOIX_CANAUX",
+      "title": "Moyens d'encaissement",
+      "terminal": true,
+      "success": true,
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextHeading",
+            "text": "Par quels moyens encaissez-vous vos clients ?"
+          },
+          {
+            "type": "TextBody",
+            "text": "Cochez toutes les cases qui correspondent à votre activité, puis cliquez sur Valider."
+          },
+          {
+            "type": "CheckboxGroup",
+            "name": "canaux",
+            "label": "Sélectionnez un ou plusieurs canaux",
+            "required": true,
+            "min-selected-items": 1,
+            "data-source": [
+              {
+                "id": "WAVE_BUSINESS",
+                "title": "Wave Business"
+              },
+              {
+                "id": "ORANGE_MONEY_BUSINESS",
+                "title": "Orange Money Business"
+              },
+              {
+                "id": "ESPECES",
+                "title": "Espèces (Cash)"
+              },
+              {
+                "id": "AUTRE",
+                "title": "Autre (Free Money, Banque, Chèques, TPE)"
+              }
+            ]
+          },
+          {
+            "type": "Footer",
+            "label": "Valider mes canaux",
+            "on-click-action": {
+              "name": "complete",
+              "payload": {
+                "canaux": "${form.canaux}"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
