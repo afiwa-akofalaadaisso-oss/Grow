@@ -48,9 +48,9 @@
             "required": true,
             "data-source": [
               { "id": "ESPECES", "title": "Espèces (Caisse 571)" },
-              { "id": "WAVE_BUSINESS", "title": "Wave Business (5212)" },
-              { "id": "ORANGE_MONEY_BUSINESS", "title": "Orange Money Bus. (5213)" },
-              { "id": "BANQUE", "title": "Banque / Virement (5211)" }
+              { "id": "WAVE_PERSO", "title": "Wave Perso (dirigeant)" },
+              { "id": "OM_PERSO", "title": "Orange Money Perso" },
+              { "id": "BANQUE", "title": "Banque / Virement" }
             ]
           },
           {

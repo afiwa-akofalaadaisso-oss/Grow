@@ -7803,11 +7803,18 @@ def traiter_retour_whatsapp_flow_metier(sender_phone: str, nfm_data: dict) -> st
             if alerte_ninea
             else ""
         )
+        canal_label_map = {
+            "ESPECES": "Espèces (Caisse 571)",
+            "WAVE_PERSO": "Wave Perso dirigeant (contrepartie 104/455 — Wave Business intact)",
+            "OM_PERSO": "Orange Money Perso dirigeant (contrepartie 104/455 — OM Business intact)",
+            "BANQUE": "Banque / Virement (5211)",
+        }
+        canal_lbl_d = canal_label_map.get(canal_d, canal_d)
         return (
             f"✅ *Dépense enregistrée ({lbl_cat_d} • `{cpt_d}`) :*\n\n"
             f"• Objet : *{lib_d}*\n"
             f"• Fournisseur : *{fourn_d}*{(' (NINEA ' + ninea_f + ')') if ninea_f else ''}\n"
-            f"• Montant : *{_fmt_fcfa(mnt_d)} FCFA* ({canal_d})"
+            f"• Montant : *{_fmt_fcfa(mnt_d)} FCFA* ({canal_lbl_d})"
             f"{ninea_warn}\n\n"
             "📸 *Envoyez maintenant la photo du reçu ou de la facture* dans le chat pour sceller la preuve (archivage légal 10 ans)."
         )
@@ -10005,12 +10012,26 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 ])
                 return ""
 
-    # E.1 bis) ENTRÉE UNIQUE « CARNET » DU MENU : choix Crédits clients / Dettes fournisseurs
+    # E.1 bis) ENTRÉE UNIQUE « CARNET » DU MENU : Flow Crédit/Dette/Avances (1014732227848665) + boutons consultation
     if user_txt_lower in ["op_carnet", "carnet", "carnets", "mon carnet", "mes carnets"]:
         update_onboarding_state(clean_p, "pending_menu_action", None)
+        flow_carnet_id = (os.getenv("WHATSAPP_FLOW_CARNET_ID") or "1014732227848665").strip()
+        flow_carnet_mode = (os.getenv("WHATSAPP_FLOW_MODE") or "draft").strip() or "draft"
+        if flow_carnet_id:
+            from chat_grow.whatsapp_features import send_whatsapp_flow_message
+            asyncio.create_task(send_whatsapp_flow_message(
+                clean_p,
+                "CRÉDIT, DETTE & AVANCES",
+                "🤝 Enregistrez rapidement une vente à crédit (411), dette fournisseur (401) ou avance (4191/4091) via le formulaire ci-dessous (ou dictez-le en vocal).",
+                "Saisir opération",
+                flow_id=flow_carnet_id,
+                screen_id="CREDIT_DETTE_AVANCES",
+                footer_text="Growth • Tiers & Avances",
+                flow_mode=flow_carnet_mode,
+            ))
         await send_whatsapp_interactive_buttons(
             clean_p,
-            "Quel carnet voulez-vous ouvrir ?",
+            "Ou consultez vos carnets existants :",
             [
                 {"id": "op_credit", "title": "Crédits clients"},
                 {"id": "op_dette_fournisseur", "title": "Dettes fournisseurs"},
@@ -10678,7 +10699,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         update_onboarding_state(clean_p, "immo_anterieures_done", True)
         update_onboarding_state(clean_p, "pending_immo_anterieures", True)
         update_onboarding_state(clean_p, "immo_anterieures_items", [])
-        flow_immo_id = (os.getenv("WHATSAPP_FLOW_IMMO_ID") or "").strip()
+        flow_immo_id = (os.getenv("WHATSAPP_FLOW_IMMO_ID") or "2431232127709241").strip()
         flow_immo_mode = (os.getenv("WHATSAPP_FLOW_MODE") or "draft").strip() or "draft"
         if flow_immo_id:
             from chat_grow.whatsapp_features import send_whatsapp_flow_message
@@ -10692,7 +10713,6 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 footer_text="Growth • Action unique",
                 flow_mode=flow_immo_mode,
             ))
-            return ""
         return (
             "🏢 *Déclaration unique de vos Immobilisations / Matériels antérieurs (achetés avant Growth) :*\n\n"
             "Avez-vous déjà du gros matériel professionnel acheté avant aujourd'hui (véhicule, ordinateur, machine, frigo, mobilier ≥ 100 000 FCFA) ?\n"
@@ -10712,11 +10732,43 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "• Neutraliser les dépôts caisse en *585*."
         )
 
+    if user_txt_lower in ["op_stock_3112", "stock 31 decembre", "stock 31 décembre", "stock au 31", "inventaire annuel", "cloture stock", "clôture stock"]:
+        flow_stk_id = (os.getenv("WHATSAPP_FLOW_STOCK_ID") or "1584127760403510").strip()
+        flow_stk_mode = (os.getenv("WHATSAPP_FLOW_MODE") or "draft").strip() or "draft"
+        if flow_stk_id:
+            from chat_grow.whatsapp_features import send_whatsapp_flow_message
+            asyncio.create_task(send_whatsapp_flow_message(
+                clean_p,
+                "STOCK AU 31 DÉCEMBRE",
+                "📦 Indiquez la valeur totale au prix d'achat de votre stock restant au 31 décembre (compte 311 / 6031).",
+                "Saisir mon stock",
+                flow_id=flow_stk_id,
+                screen_id="STOCK_INVENTAIRE",
+                footer_text="Growth • Inventaire SMT",
+                flow_mode=flow_stk_mode,
+            ))
+            return ""
+        return "📦 Indiquez la valeur totale au prix d'achat de votre stock restant au 31 décembre (en FCFA)."
+
     if user_txt_lower in ["op_depense", "noter une dépense", "noter une depense", "noter dépense", "noter depense"]:
         update_onboarding_state(clean_p, "pending_carnet_saisie", None)
         update_onboarding_state(clean_p, "pending_paie_step", None)
         update_onboarding_state(clean_p, "pending_menu_action", {"action": "op_depense"})
-        return "🛒 *Enregistrement de Dépense*\n\nDictez-moi ou écrivez votre dépense (même juste *« 15 000 »* ou *« 15 000 essence »*), ou photographiez la facture.\nJe l'impute automatiquement en classe 6."
+        flow_dep_id = (os.getenv("WHATSAPP_FLOW_DEPENSE_ID") or "1193040839914188").strip()
+        flow_dep_mode = (os.getenv("WHATSAPP_FLOW_MODE") or "draft").strip() or "draft"
+        if flow_dep_id:
+            from chat_grow.whatsapp_features import send_whatsapp_flow_message
+            asyncio.create_task(send_whatsapp_flow_message(
+                clean_p,
+                "PAYER UNE DÉPENSE",
+                "🧾 Remplissez ce formulaire rapide pour enregistrer votre dépense pro (ou envoyez directement la photo du reçu / une note vocale).",
+                "Saisir dépense",
+                flow_id=flow_dep_id,
+                screen_id="PAYER_DEPENSE",
+                footer_text="Growth • Dépenses & Reçus",
+                flow_mode=flow_dep_mode,
+            ))
+        return "🛒 *Enregistrement de Dépense*\n\nRemplissez le formulaire ci-dessus, dictez/écrivez votre dépense (ex. *« 15 000 essence »*), ou photographiez directement la facture."
 
     if user_txt_lower in ["op_popote", "popote maison", "popote maison (104)"]:
         return (
