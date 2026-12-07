@@ -8617,6 +8617,32 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             f"{dgid_warn_f}"
         )
 
+    # Contrôle strict des champs obligatoires sur Avances/Acomptes (4191 / 4091) dictés en vocal/texte libre
+    if cpt_loc in ("4191", "4091") and user_text:
+        u_av_low = str(user_text or "").lower()
+        has_canal_av = any(k in u_av_low for k in ("wave", "orange", " om", "om ", "espece", "espèce", "cash", "liquide", "banque", "virement", "cheque", "chèque"))
+        # Vérifier qu'un nom de client / fournisseur (autre que les mots génériques) est présent
+        mots_gen_av = {
+            "avance", "avances", "acompte", "acomptes", "recu", "reçu", "recue", "reçue", "verse", "versé", "versee", "versée",
+            "client", "fournisseur", "commande", "pour", "de", "du", "des", "un", "une", "le", "la", "les", "en", "par", "sur",
+            "fcfa", "cfa", "f", "wave", "orange", "money", "om", "especes", "espèces", "cash", "liquide", "j", "ai", "jai",
+            "paye", "payé", "donne", "donné", "livraison", "avant", "marchandise", "produit",
+        }
+        tokens_nom_av = [w for w in re.findall(r"[a-zA-ZÀ-ÿ]{2,}", u_av_low) if w not in mots_gen_av]
+        has_nom_av = len(tokens_nom_av) >= 1
+        manq_av = []
+        if not has_nom_av:
+            manq_av.append("le **nom du client**" if cpt_loc == "4191" else "le **nom du fournisseur**")
+        if not has_canal_av:
+            manq_av.append("le **mode de paiement** (Wave, Orange Money ou Espèces)")
+        if manq_av:
+            sens_lbl = "Avance reçue d'un client (4191)" if cpt_loc == "4191" else "Avance versée à un fournisseur (4091)"
+            return (
+                f"⚠️ Pour enregistrer cette *{sens_lbl}* de *{_fmt_fcfa(mnt_loc)} FCFA*, il me manque encore {' et '.join(manq_av)}.\n\n"
+                "👉 Redictez ou écrivez simplement la phrase complète "
+                + ("(ex : *« Avance reçue 50 000 Fatou commande Wave »*)." if cpt_loc == "4191" else "(ex : *« Avance versée 50 000 Diop commande espèces »*).")
+            )
+
     tx_saved_val_id = None
     if ent_id:
         try:
