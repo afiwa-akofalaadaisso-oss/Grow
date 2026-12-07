@@ -7601,9 +7601,13 @@ async def deliver_whatsapp_response(to_phone: str, reply_text: str, with_feedbac
     clean_p = str(to_phone).replace("+", "").replace(" ", "").strip()
     save_chat_message(clean_p, "growth", reply_text)
     update_onboarding_state(clean_p, "dernier_message_envoye", reply_text[:300])
+    update_onboarding_state(clean_p, "dernier_message_envoye_complet", reply_text[:3500])
     st = get_onboarding_state(clean_p) or {}
     mode = (st.get("mode_communication") or "").upper()
     etape_cur = str(st.get("etape") or "").upper()
+    force_texte_once = bool(st.get("force_texte_une_fois"))
+    if force_texte_once:
+        update_onboarding_state(clean_p, "force_texte_une_fois", False)
     # Règle officielle : dès l'entrée dans l'Étape 4 (Menu & enregistrements) et à vie (TERMINE), Growth bascule automatiquement en Note Vocale (voix ElevenLabs)
     _etapes_vocal_auto = {
         "TERMINE",
@@ -7614,9 +7618,11 @@ async def deliver_whatsapp_response(to_phone: str, reply_text: str, with_feedbac
         "PHASE_5_APP_ANDROID",
         "PHASE_5_MACRODROID",
     }
-    repondre_par_vocal = (mode == "VOCAL") or (
-        (etape_cur in _etapes_vocal_auto or bool(st.get("parcours_post_selfie_5_etapes")))
-        and mode != "ECRIT"
+    repondre_par_vocal = (not force_texte_once) and (
+        (mode == "VOCAL") or (
+            (etape_cur in _etapes_vocal_auto or bool(st.get("parcours_post_selfie_5_etapes")))
+            and mode != "ECRIT"
+        )
     )
 
     if repondre_par_vocal:
@@ -9051,6 +9057,27 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
     # 0.03 GESTION DES QUALIFICATIONS INTERACTIVES DES FLUX (SYSCOHADA & MEMOIRE TIERS)
     st_flow = get_onboarding_state(clean_p) or {}
     sp_db = get_supabase()
+
+    # 0.03-bis DEMANDE PONCTUELLE D'ENVOI EN TEXTE ("envoie en texte", "par écrit", "écris-le moi") -> 1 réponse texte puis retour automatique en vocal !
+    if user_text and not media_tuple:
+        _pat_demande_texte = (
+            r"\b(?:en\s+texte|par\s+texte|par\s+[ée]crit|en\s+[ée]crit|version\s+texte|format\s+texte|"
+            r"message\s+texte|[ée]cris[- ]moi|[ée]cris[- ]le|envoie(?:z)?(?:-moi|\s+moi)?(?:\s+[çc]a|\s+le)?\s+(?:en\s+texte|par\s+[ée]crit|en\s+[ée]crit)|"
+            r"r[ée]ponds?(?:-moi|\s+moi)?\s+(?:en\s+texte|par\s+[ée]crit))\b"
+        )
+        if re.search(_pat_demande_texte, user_txt_lower):
+            update_onboarding_state(clean_p, "force_texte_une_fois", True)
+            _mots_vide_txt = {
+                "envoie", "envoyez", "envoyer", "moi", "ca", "ça", "le", "la", "les", "en", "par",
+                "texte", "text", "ecrit", "écrit", "ecris", "écris", "reponds", "réponds", "repondre", "répondre",
+                "version", "format", "message", "stp", "svp", "sil", "s", "il", "te", "vous", "plait", "plaît",
+                "merci", "oui", "ok", "dernier", "derniere", "dernière", "reponse", "réponse", "vocal", "vocale", "note",
+                "tu", "peux", "peut", "pouvez", "met", "mets", "mettre", "celui", "celle", "ci", "la",
+            }
+            _toks_rest = [w for w in re.findall(r"[a-zA-ZÀ-ÿ0-9]+", user_txt_lower) if w not in _mots_vide_txt]
+            _last_full = (st_flow.get("dernier_message_envoye_complet") or st_flow.get("dernier_message_envoye") or "").strip()
+            if len(_toks_rest) == 0 and _last_full:
+                return _last_full
 
     # VERROU STRICT MACRODROID : Tant que les 4 captures MacroDroid ne sont pas toutes validées,
     # le client ne peut RIEN faire d'autre (ni bouton, ni menu, ni bilan, ni opération, ni vocal, ni document) — il doit finir cette étape.
