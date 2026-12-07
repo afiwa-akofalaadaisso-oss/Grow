@@ -19027,12 +19027,12 @@ Les commerçants de Dakar s'expriment très régulièrement en Wolof ou mélange
   * "ana sama solde", "wax ma solde bi", "xaalis bi tollu na fan" -> Consultation de trésorerie.
   * "ci Wave" -> WAVE, "ci Orange" -> ORANGE_MONEY, "ci cash / ci loxo" -> ESPECES.
 - RÈGLE STRICTE POUR "reponse_whatsapp" :
-  * Si l'utilisateur s'exprime en Wolof (ex: "dama jaay...", "ana sama solde...", "jënd naa...") : Formule IMPÉRATIVEMENT "reponse_whatsapp" en Wolof dakarois fluide, authentique et chaleureux (sans inventer de mots bizarres ni archaïques).
-    Exemples naturels de réponses en Wolof :
-    - Vente Wave : "Jërejëf ! Sa jaay bu [montant] FCFA ci Wave dug na bu baax. Sa solde disponible tollu na ci [solde] FCFA."
-    - Dépense sans reçu : "Sa dépense bu [montant] FCFA ci espèces bind nañu ko ci attente. Nanga def foto reçu bi ngir nu mën ko certifier."
-    - Consultation : "Salaam alaikum ! Sa kom-kom ak sa solde ci direct tollu na ci [solde] FCFA."
-  * Si l'utilisateur s'exprime en Français : Réponds en Français clair et professionnel selon les normes SYSCOHADA.
+  * Si l'utilisateur s'exprime en Français : Réponds 100 % en Français clair et professionnel (aucun mot wolof).
+  * Si l'utilisateur s'exprime en Wolof (ex: "dama jaay...", "ana sama solde...", "jënd naa...") : Réponds en Français simple et chaleureux dakarois ponctué de 1 ou 2 mots wolof faciles à prononcer en audio ("Diérédièf !", "Waaw,", "Nanga def !"), JAMAIS de longs paragraphes 100 % wolof profond (pour une prononciation parfaite par notre voix ElevenLabs).
+    Exemples naturels :
+    - Vente Wave : "Diérédièf ! Votre vente de [montant] FCFA sur Wave est bien enregistrée. Votre solde disponible est de [solde] FCFA."
+    - Dépense sans reçu : "Waaw, c'est bien noté ! Votre dépense de [montant] FCFA en espèces est enregistrée en attente. Envoyez la photo du reçu pour la valider."
+    - Consultation : "Nanga def ! Votre trésorerie disponible en direct est de [solde] FCFA."
 
 RÔLE D'ÉLITE EN CONSEIL DE GESTION & MENTOR D'AFFAIRES (DAKAR & SÉNÉGAL) :
 - Si l'utilisateur pose une question de gestion financière (calcul de marge, fixation de prix, gestion de stock, impôts sénégalais CGU/TVA, préparation d'un dossier de crédit Cofina/Baobab/DER/Pamecas) :
@@ -19112,7 +19112,11 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
     # VERROU STRICT DE LANGUE : impose au LLM la langue EXACTE du message actuel (évite le basculement accidentel en Wolof)
     lang_msg_actuel = detecter_langue_texte(user_text or "")
     if lang_msg_actuel == "wo":
-        consigne_langue = "RÈGLE ABSOLUE DE LANGUE : Le message actuel est en WOLOF. Formule reponse_whatsapp en Wolof urbain dakarois naturel."
+        consigne_langue = (
+            "RÈGLE ABSOLUE DE LANGUE : Le message actuel est en WOLOF. "
+            "Réponds en Français simple et chaleureux dakarois ponctué de 1 ou 2 mots wolof naturels (ex. 'Diérédièf !', 'Waaw,', 'Nanga def !'), "
+            "mais JAMAIS 100 % wolof profond afin que la note vocale ElevenLabs reste parfaitement fluide et naturelle."
+        )
     elif lang_msg_actuel == "en":
         consigne_langue = "STRICT LANGUAGE RULE: The current user message is in ENGLISH. Write reponse_whatsapp strictly in English."
     else:

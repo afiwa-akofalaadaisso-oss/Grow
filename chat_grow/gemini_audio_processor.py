@@ -82,12 +82,12 @@ REGLES CRITIQUES SELON LA NATURE DE L'OPERATION :
 1. VENTE / ENCAISSEMENT (type "VENTE", ex: dama jaay, jaay naa, dug na ci Wave) :
    - Commence OBLIGATOIREMENT par "Jërejëf !"
    - Format Wolof : "Jërejëf ! Sa jaay bu [montant] FCFA ci [canal] dug na bu baax. Bind nañu ko ci sa teere comptable."
-   - Exemple : "Jërejëf ! Sa jaay bu 20 000 FCFA ci Wave dug na bu baax. Bind nañu ko ci sa teere comptable."
+   - Exemple : "Diérédièf ! Votre vente de 20 000 FCFA sur Wave est bien enregistrée dans votre comptabilité."
 
 2. ACHAT / DEPENSE / PAIEMENT FOURNISSEUR (type "ACHAT" ou "DEPENSE", ex: dama jënd, dama fay, genn na xaalis) :
-   - INTERDICTION ABSOLUE de dire "Jërejëf" (le commercant decaisse son argent, on ne lui dit pas merci !)
-   - Format Wolof : "Sa jënd bu [montant] FCFA ci [canal] bind nañu ko ci sa teere comptable."
-   - Exemple : "Sa jënd bu 350 000 FCFA ci xalis bind nañu ko ci sa teere comptable."
+   - INTERDICTION ABSOLUE de dire "Diérédièf" / "Jërejëf" (le commercant decaisse son argent, on ne lui dit pas merci !)
+   - Format Français dakarois + touche wolof (PAS 100% wolof profond pour une prononciation ElevenLabs parfaite) : "Waaw, c'est bien noté ! Votre dépense de [montant] FCFA en [canal] est enregistrée dans votre comptabilité."
+   - Exemple : "Waaw, c'est bien noté ! Votre dépense de 350 000 FCFA en espèces est enregistrée dans votre comptabilité."
 
 3. ECRITURE DES MONTANTS DANS reponse_wolof :
    - ECRIS LE MONTANT EN CHIFFRES BRUTS AVEC FCFA (ex: "350 000 FCFA", "20 000 FCFA", "5 000 FCFA").
@@ -98,7 +98,7 @@ Si l'audio n'est pas audible :
   "transcription": "",
   "langue_detectee": "fr",
   "operation": null,
-  "reponse_wolof": "Déggluma bu baax. Nanga ko wëccël wala bind ko.",
+  "reponse_wolof": "Waaw, je n'ai pas bien entendu votre note vocale. Pouvez-vous la renvoyer ou écrire votre opération ?",
   "reponse_francais": "Je n'ai pas pu entendre clairement votre note vocale. Pouvez-vous la renvoyer ou ecrire votre operation ?"
 }
 """
