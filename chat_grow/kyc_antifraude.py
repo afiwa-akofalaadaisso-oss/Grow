@@ -87,14 +87,19 @@ def detecter_societe_deguisee(
     est_ei_explicite = ("ENTREPRISE INDIVIDUELLE" in forme_up) or ("PERSONNE PHYSIQUE" in forme_up)
 
     forme_detectee = None
+    # Règle OHADA absolue : un RCCM '-A-' (sans '-B-') est juridiquement une Personne Physique (EI).
+    # Les formulaires officiels RCCM/APIX impriment souvent des cases non cochées "SARL / SUARL / SAS / GIE" :
+    # ne JAMAIS les prendre pour une société déguisée lorsque le RCCM est '-A-' ou que le régime est explicitement EI !
     for f in FORMES_SOCIETES:
-        # Sur forme_juridique explicite (hors mention Entreprise Individuelle), toutes les formes s'appliquent y compris SA
-        if not est_ei_explicite and re.search(rf"\b{f}\b", forme_up):
+        # Sur forme_juridique explicite (hors mention Entreprise Individuelle et hors RCCM -A- seul)
+        if not est_ei_explicite and not (is_rccm_a and not is_rccm_b) and re.search(rf"\b{f}\b", forme_up):
             forme_detectee = f
             break
-        # Sur le texte OCR brut, éviter le faux positif du mot français/boilerplate 'SA' (ex: GRANDS TRAVAUX SA)
+        # Sur le texte OCR brut : uniquement si ce n'est PAS un RCCM -A- seul ni une EI explicite
+        if (is_rccm_a and not is_rccm_b) or (est_ei_explicite and not is_rccm_b):
+            continue
         if f == "SA":
-            if not (is_rccm_a and not is_rccm_b) and re.search(r"(?:SOCI[EÉ]T[EÉ]\s+ANONYME|(?:R[EÉ]GIME|FORME)\s+JURIDIQUE\s*[:\-]?\s*S\.?A\.?\b)", ocr_clean):
+            if re.search(r"(?:SOCI[EÉ]T[EÉ]\s+ANONYME|(?:R[EÉ]GIME|FORME)\s+JURIDIQUE\s*[:\-]?\s*S\.?A\.?\b)", ocr_clean):
                 forme_detectee = "SA"
                 break
         elif re.search(rf"\b{f}\b", ocr_clean):
