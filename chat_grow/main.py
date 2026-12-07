@@ -11714,7 +11714,7 @@ async def extraire_nom_entreprise_intelligent(texte: str) -> str:
                 "Réponds UNIQUEMENT le JSON brut sans balises markdown."
             )
             res = client_gem.models.generate_content(
-                model="gemini-2.5-flash",
+                model="gemini-3.1-flash-lite",
                 contents=prompt
             )
             raw = res.text.strip()
@@ -12757,7 +12757,7 @@ Format JSON STRICT attendu :
 
             res = None
             _last_err = None
-            for _m_name in ("gemini-3.1-flash-lite", "gemini-2.5-flash"):
+            for _m_name in ("gemini-3.1-flash-lite", "gemini-3.5-flash"):
                 try:
                     res = client.models.generate_content(model=_m_name, contents=_rel_contents)
                     if res and getattr(res, "text", None):
@@ -17303,7 +17303,7 @@ Réponds UNIQUEMENT le JSON brut sans balises markdown.
 """
         res = None
         _last_err_vis = None
-        for _m_vis in ("gemini-3.1-flash-lite", "gemini-2.5-flash"):
+        for _m_vis in ("gemini-3.1-flash-lite", "gemini-3.5-flash"):
             try:
                 res = client.models.generate_content(model=_m_vis, contents=[part, prompt])
                 if res and getattr(res, "text", None):

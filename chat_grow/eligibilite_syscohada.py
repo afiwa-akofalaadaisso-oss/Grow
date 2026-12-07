@@ -393,7 +393,7 @@ async def analyser_capture_ca_wave_business_gemini(
             "}"
         )
         res = None
-        for _m in ("gemini-3.1-flash-lite", "gemini-2.5-flash"):
+        for _m in ("gemini-3.1-flash-lite", "gemini-3.5-flash"):
             try:
                 res = client.models.generate_content(model=_m, contents=[part, prompt])
                 if res and getattr(res, "text", None):

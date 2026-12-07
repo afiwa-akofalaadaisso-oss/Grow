@@ -576,7 +576,7 @@ async def analyser_kyc_identite_gemini(
             )
 
         res = None
-        for _m in ("gemini-3.1-flash-lite", "gemini-2.5-flash"):
+        for _m in ("gemini-3.1-flash-lite", "gemini-3.5-flash"):
             try:
                 res = client.models.generate_content(model=_m, contents=parts + [prompt])
                 if res and getattr(res, "text", None):
@@ -921,7 +921,7 @@ def decouper_et_classer_pdf_etat(
                         contents.append(types.Part.from_bytes(data=vig, mime_type="image/jpeg"))
 
                 res = None
-                for m_name in ("gemini-2.5-flash", "gemini-3.1-flash-lite"):
+                for m_name in ("gemini-3.1-flash-lite", "gemini-3.5-flash"):
                     try:
                         res = client.models.generate_content(model=m_name, contents=contents)
                         if res and getattr(res, "text", None):
