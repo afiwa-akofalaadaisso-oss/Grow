@@ -16159,8 +16159,8 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
     # =========================================================================
     if etape == "PHASE_4_SOLDE_CAISSE_571":
         u_clean = (user_text or "").strip().lower()
-        mnt_caisse = 0
-        if any(k in u_clean for k in ["caisse_571_zero", "zero", "zéro", "0f", "0 fcfa", "aucun", "rien"]) or u_clean == "0":
+        est_zero_explicite = any(k in u_clean for k in ["caisse_571_zero", "zero", "zéro", "0f", "0 fcfa", "aucun", "rien", "vide"]) or u_clean == "0"
+        if est_zero_explicite:
             mnt_caisse = 0
         else:
             parsed_c = int(round(float(parse_montant_fcfa(user_text or "") or 0)))
@@ -16168,7 +16168,14 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                 digs = re.sub(r"[^\d]", "", u_clean)
                 if digs:
                     parsed_c = int(digs)
-            mnt_caisse = max(0, parsed_c)
+            if parsed_c <= 0:
+                asyncio.create_task(send_whatsapp_interactive_buttons(
+                    clean_phone,
+                    "💵 Merci d'indiquer un *montant exact en FCFA* présent dans votre caisse espèces aujourd'hui (ex : *50 000*), ou cliquez sur *0 FCFA* si votre tiroir est vide.",
+                    [{"id": "caisse_571_zero", "title": "0 FCFA en caisse"}],
+                ))
+                return ""
+            mnt_caisse = parsed_c
 
         solde_wave_prev = int(onboarding.get("dernier_solde_wave_historique") or onboarding.get("tresorerie_initiale") or 0)
         solde_global_ouv = solde_wave_prev + mnt_caisse
