@@ -10828,7 +10828,17 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             update_onboarding_state(clean_p, "pending_date_echeance_carnet", None)
         elif any(k in user_txt_lower for k in ("pas de date", "sans délai", "sans delai", "aucune date", "non", "rien", "pas besoin")):
             update_onboarding_state(clean_p, "pending_date_echeance_carnet", None)
-            return "D'accord, aucune date de rappel fixée pour l'instant."
+            pend_pr_e = (get_onboarding_state(clean_p) or {}).get("pending_preuve_tx")
+            rappel_pr_e = ""
+            if isinstance(pend_pr_e, dict) and pend_pr_e.get("is_carnet"):
+                if str(pend_ech_c.get("type") or "").upper() == "DETTE_FOURNISSEUR":
+                    rappel_pr_e = "\n\nIl me manque encore le justificatif pour cette dette : envoyez une photo du reçu ou de la facture fournisseur."
+                else:
+                    rappel_pr_e = (
+                        "\n\nIl me manque encore le justificatif pour cette opération : envoyez une photo du reçu, du devis ou de la confirmation du client, "
+                        "ou dites simplement « Crée le reçu » pour que je vous le fasse à l'effigie de votre entreprise."
+                    )
+            return "D'accord, aucune date de rappel fixée pour l'instant." + rappel_pr_e
         else:
             from chat_grow.expert_assistant import _extraire_date_echeance_texte
             ech_parsed = _extraire_date_echeance_texte(user_text)
@@ -10849,7 +10859,17 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                             pass
                 update_onboarding_state(clean_p, "pending_date_echeance_carnet", None)
                 noms_e = ", ".join(pend_ech_c.get("tiers_noms") or ["ce client"])
-                return f"C'est noté ! Je vous rappellerai le {d_fr_e} au matin pour le remboursement de {noms_e}."
+                pend_pr_e = (get_onboarding_state(clean_p) or {}).get("pending_preuve_tx")
+                rappel_pr_e = ""
+                if isinstance(pend_pr_e, dict) and pend_pr_e.get("is_carnet"):
+                    if str(pend_ech_c.get("type") or "").upper() == "DETTE_FOURNISSEUR":
+                        rappel_pr_e = "\n\nIl me manque encore le justificatif pour cette dette : envoyez une photo du reçu ou de la facture fournisseur."
+                    else:
+                        rappel_pr_e = (
+                            "\n\nIl me manque encore le justificatif pour cette opération : envoyez une photo du reçu, du devis ou de la confirmation du client, "
+                            "ou dites simplement « Crée le reçu » pour que je vous le fasse à l'effigie de votre entreprise."
+                        )
+                return f"C'est noté ! Je vous rappellerai le {d_fr_e} au matin pour le remboursement de {noms_e}." + rappel_pr_e
             # Si l'utilisateur passe à une autre opération sans donner de date -> libérer l'état silencieusement
             update_onboarding_state(clean_p, "pending_date_echeance_carnet", None)
 
@@ -19365,6 +19385,11 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
             if entreprise_id:
                 invalidate_dashboard_cache(entreprise_id=entreprise_id)
 
+            pend_ech_after = (get_onboarding_state(sender_phone) or {}).get("pending_date_echeance_carnet")
+            rappel_date_after = ""
+            if isinstance(pend_ech_after, dict) and pend_ech_after.get("dette_ids"):
+                rappel_date_after = "\n\nIl me manque encore la date prévue de remboursement pour que je puisse vous le rappeler le jour J (ou dites Pas de date)."
+
             short_hash = sha256_hash[:10]
             src_disp = "À crédit (Carnet 401/411)" if p_src_pay in ["CREDIT", "A_CREDIT", "CARNET"] else LABEL_SOURCE_PAIEMENT.get(p_src_pay, p_src_pay)
             return (
@@ -19376,6 +19401,7 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
                 f"• Compte SYSCOHADA : {p_cpt}\n"
                 f"• Preuve probatoire : Certifiée conforme (SHA-256 : {short_hash}...)\n\n"
                 "Statut : L'opération est désormais officiellement validée et archivée dans votre comptabilité."
+                + rappel_date_after
             )
 
     # Pilier 5 : Rejet immédiat Devis / Proforma avant tout traitement matériel ou facture
