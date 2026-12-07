@@ -834,10 +834,11 @@ async def generer_note_vocale_audio(texte: str, langue: str = "fr") -> str:
             payload_el = {
                 "text": texte_a_lire,
                 "model_id": el_model_id,
+                "language_code": "en" if langue == "en" else "fr",
                 "voice_settings": {
-                    "stability": 0.45,
+                    "stability": 0.55,
                     "similarity_boost": 0.80,
-                    "style": 0.15,
+                    "style": 0.10,
                     "use_speaker_boost": True,
                 },
             }
