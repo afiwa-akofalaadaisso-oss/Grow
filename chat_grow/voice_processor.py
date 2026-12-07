@@ -780,16 +780,64 @@ async def generer_note_vocale_audio(texte: str, langue: str = "fr") -> str:
     # Nettoyage final des caractères spéciaux
     texte_a_lire = re.sub(r'[\"«»_~^]', '', texte_a_lire).strip()
 
-    # 3. Voix officielle unique verrouillée pour 100% des vocaux Growth : Ava Multilingue
-    voix_officielle = os.getenv("GROW_VOICE", "en-US-AvaMultilingualNeural")
-    voix_candidates = [voix_officielle, "en-US-AvaMultilingualNeural", "fr-FR-VivienneMultilingualNeural"]
-    print(f"[VOIX UNIQUE OFFICIELLE AVA SUR TOUS LES VOCAUX] : « {texte_a_lire} »")
-
     audio_dir = os.path.join(os.path.dirname(__file__), "static", "audio")
     os.makedirs(audio_dir, exist_ok=True)
 
     filename = f"grow_voice_ava_{uuid.uuid4().hex[:8]}.mp3"
     filepath = os.path.join(audio_dir, filename)
+
+    # 3.bis Priorité absolue : Voix humaine ElevenLabs (si ELEVENLABS_API_KEY + ELEVENLABS_VOICE_ID configurés)
+    el_api_key = (os.getenv("ELEVENLABS_API_KEY") or "").strip()
+    el_voice_id = (os.getenv("ELEVENLABS_VOICE_ID") or "").strip()
+    el_model_id = (os.getenv("ELEVENLABS_MODEL_ID") or "eleven_flash_v2_5").strip() or "eleven_flash_v2_5"
+    if el_api_key and el_voice_id:
+        import json as _json_el
+        import urllib.request as _ureq_el
+
+        def _call_elevenlabs_sync() -> bool:
+            url_el = f"https://api.elevenlabs.io/v1/text-to-speech/{el_voice_id}?output_format=mp3_44100_128"
+            payload_el = {
+                "text": texte_a_lire,
+                "model_id": el_model_id,
+                "voice_settings": {
+                    "stability": 0.45,
+                    "similarity_boost": 0.80,
+                    "style": 0.15,
+                    "use_speaker_boost": True,
+                },
+            }
+            req_el = _ureq_el.Request(
+                url_el,
+                data=_json_el.dumps(payload_el).encode("utf-8"),
+                headers={
+                    "xi-api-key": el_api_key,
+                    "Content-Type": "application/json",
+                    "Accept": "audio/mpeg",
+                },
+                method="POST",
+            )
+            with _ureq_el.urlopen(req_el, timeout=25) as resp_el:
+                audio_bytes = resp_el.read()
+                if audio_bytes and len(audio_bytes) > 500:
+                    with open(filepath, "wb") as f_el:
+                        f_el.write(audio_bytes)
+                    return True
+            return False
+
+        try:
+            ok_el = await asyncio.to_thread(_call_elevenlabs_sync)
+            if ok_el and os.path.exists(filepath) and os.path.getsize(filepath) > 500:
+                integrer_logo_mp3(filepath)
+                ogg_fn = convertir_mp3_en_ogg_opus(filepath)
+                print(f"[NOTE VOCALE ELEVENLABS GÉNÉRÉE ({el_model_id})] : {ogg_fn}")
+                return ogg_fn
+        except Exception as e_el:
+            print(f"[ELEVENLABS FALLBACK -> EDGE-TTS] : {e_el}")
+
+    # 3. Repli gratuit : Voix officielle edge-tts (Ava / Vivienne)
+    voix_officielle = os.getenv("GROW_VOICE", "en-US-AvaMultilingualNeural")
+    voix_candidates = [voix_officielle, "en-US-AvaMultilingualNeural", "fr-FR-VivienneMultilingualNeural"]
+    print(f"[VOIX UNIQUE OFFICIELLE AVA SUR TOUS LES VOCAUX] : « {texte_a_lire} »")
 
     speech_rate = os.getenv("GROW_VOICE_RATE", "-2%")
 
