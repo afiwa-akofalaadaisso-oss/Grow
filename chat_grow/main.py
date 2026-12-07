@@ -14032,24 +14032,13 @@ def _lancer_pack_bienvenue_releves_menu(sender_phone: str, clean_phone: str, onb
     texte_vocal_pack = (
         "Félicitations ! Votre identité et votre supervision comptable sont configurées. "
         "Commencez d'abord par reconstituer vos relevés Wave Business et Orange Money depuis la création de votre entreprise jusqu'à maintenant : "
-        "ouvrez le menu et cliquez sur Historique Wave ou Historique Orange Money (à faire une seule fois ; ensuite ces boutons seront verrouillés et seul le relevé de la semaine du dimanche restera disponible), "
-        "ou envoyez directement vos relevés PDF ici. "
-        "Après cela, vous serez totalement libre d'intégrer toutes vos opérations avec le menu comme vous voulez, "
-        "à condition de bien suivre les règles mentionnées dans la vidéo ! "
-        "Veuillez aussi épingler le menu pour toujours dans notre discussion pour ne pas avoir à me le redemander à chaque fois !"
+        "ouvrez le menu ci-dessous et cliquez sur Historique Wave puis Historique Orange Money (à faire une seule fois), "
+        "ou envoyez directement vos relevés PDF ici, puis indiquez ce que vous avez en espèces en caisse. "
+        "Juste après cela, je vous enverrai la vidéo démo de votre utilisation au quotidien. "
+        "Pensez aussi à épingler le menu dans notre discussion pour le garder toujours sous la main !"
     )
 
     async def _dispatch_pack_complet():
-        try:
-            from chat_grow.whatsapp_features import get_media_base_url
-            video_url = f"{get_media_base_url().rstrip('/')}/static/videos/growth_demo_officielle.mp4"
-            await send_whatsapp_video(
-                clean_phone,
-                video_url,
-                caption="🎥 Vidéo Guide Growth (« Cliquez-Rek ») : les règles à respecter pour utiliser librement le menu.",
-            )
-        except Exception as _ev:
-            print(f"Info envoi video bienvenue : {_ev}")
         try:
             audio_fn = await generer_note_vocale_audio(texte_vocal_pack, langue="fr")
             if audio_fn:
@@ -16846,6 +16835,21 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
             f"💵 *Caisse Espèces (571) initialisée à {_fmt_fcfa(mnt_caisse)} FCFA* (contrepartie {cp_ouv}).\n"
             f"📊 *Trésorerie globale d'ouverture :* {_fmt_fcfa(solde_global_ouv)} FCFA."
         )
+        # Envoi de la vidéo démo du quotidien UNIQUEMENT après reconstitution des relevés + espèces en caisse
+        if not onboarding.get("video_demo_quotidien_envoyee"):
+            update_onboarding_state(sender_phone, "video_demo_quotidien_envoyee", True)
+            async def _send_demo_quotidien():
+                try:
+                    from chat_grow.whatsapp_features import get_media_base_url
+                    video_url = f"{get_media_base_url().rstrip('/')}/static/videos/growth_demo_officielle.mp4"
+                    await send_whatsapp_video(
+                        clean_phone,
+                        video_url,
+                        caption="🎥 Vidéo Démo Growth : voici comment utiliser votre menu au quotidien !",
+                    )
+                except Exception as _ev_q:
+                    print(f"Info envoi video demo quotidien : {_ev_q}")
+            asyncio.create_task(_send_demo_quotidien())
         cabinet_deja_traite = (onboarding.get("rattache_cabinet") is not None) or (onboarding.get("gestion_autonome") is not None)
         if not cabinet_deja_traite:
             _envoyer_question_cabinet_post_caisse(sender_phone, clean_phone, intro_caisse)
