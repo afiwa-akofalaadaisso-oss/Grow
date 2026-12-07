@@ -27,7 +27,7 @@
           {
             "type": "TextInput",
             "name": "articles",
-            "label": "Articles ou prestation",
+            "label": "Articles / Service",
             "input-type": "text",
             "required": true
           },
@@ -41,7 +41,7 @@
           {
             "type": "RadioButtonsGroup",
             "name": "operateur",
-            "label": "Opérateur / Moyen de paiement",
+            "label": "Opérateur de paiement",
             "required": true,
             "data-source": [
               { "id": "WAVE", "title": "Wave" },
