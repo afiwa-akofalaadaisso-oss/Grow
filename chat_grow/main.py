@@ -10061,6 +10061,21 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         if sp_chk and ent_id_chk:
             paiement_carnet = detecter_paiement_carnet(user_text, ent_id_chk, sp_chk)
             if paiement_carnet:
+                if paiement_carnet.get("needs_montant"):
+                    update_onboarding_state(clean_p, "pending_carnet_saisie", {
+                        "step": "SAISIE_PAIEMENT_CARNET",
+                        "fiches": [{
+                            "id": paiement_carnet["dette_id"],
+                            "tiers_nom": paiement_carnet["tiers_nom"],
+                            "reste": paiement_carnet["montant_restant_fcfa"],
+                        }],
+                    })
+                    is_f_nm = paiement_carnet.get("type") == "DETTE_FOURNISSEUR"
+                    qui_nm = f"votre fournisseur {paiement_carnet['tiers_nom']}" if is_f_nm else f"votre client {paiement_carnet['tiers_nom']}"
+                    return (
+                        f"J'ai bien retrouvé la fiche de {qui_nm}, avec un reste actuel de {_fmt_fcfa(paiement_carnet['montant_restant_fcfa'])} FCFA.\n"
+                        "Quel montant a été remboursé et par quel moyen (Wave, Orange Money ou Espèces) ? Vous pouvez aussi dire Tout si c'est entièrement soldé."
+                    )
                 update_onboarding_state(clean_p, "pending_carnet_action", paiement_carnet)
                 is_f_p = paiement_carnet.get("type") == "DETTE_FOURNISSEUR"
                 nouveau_prev = max(0, paiement_carnet["montant_restant_fcfa"] - paiement_carnet["montant_paiement_fcfa"])
@@ -10174,7 +10189,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         if st_cs == "SAISIE_PAIEMENT_CARNET":
             fiches_l = pending_saisie.get("fiches") or []
             target_f = None
-            m_idx = re.match(r"^\s*(\d{1,2})\b", user_text.strip())
+            m_idx = re.match(r"^\s*(\d{1,2})\b(?!\s*000\b)", user_text.strip()) if len(fiches_l) > 1 else None
             if m_idx and 1 <= int(m_idx.group(1)) <= len(fiches_l):
                 target_f = fiches_l[int(m_idx.group(1)) - 1]
                 txt_after_idx = user_text.strip()[m_idx.end():].strip()

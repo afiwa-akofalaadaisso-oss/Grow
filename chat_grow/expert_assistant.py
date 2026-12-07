@@ -867,7 +867,16 @@ def detecter_paiement_carnet(user_text: str, entreprise_id: str, sp) -> Optional
         montant = restant
 
     if montant <= 0:
-        return None
+        return {
+            "needs_montant": True,
+            "dette_id": matched["id"],
+            "type": matched.get("type") or "CREANCE_CLIENT",
+            "tiers_nom": matched.get("tiers_nom") or "Tiers",
+            "montant_initial_fcfa": int(round(float(matched.get("montant_initial_fcfa") or 0))),
+            "montant_restant_fcfa": restant,
+            "montant_paiement_fcfa": 0,
+            "source_paiement": source,
+        }
 
     return {
         "dette_id": matched["id"],
