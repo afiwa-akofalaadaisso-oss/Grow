@@ -7593,8 +7593,20 @@ async def deliver_whatsapp_response(to_phone: str, reply_text: str, with_feedbac
     st = get_onboarding_state(clean_p) or {}
     mode = (st.get("mode_communication") or "").upper()
     etape_cur = str(st.get("etape") or "").upper()
-    # Règle officielle : dès que l'inscription est terminée (enregistrement des opérations), Growth répond TOUJOURS en vocal (voix ElevenLabs)
-    repondre_par_vocal = (mode == "VOCAL") or (etape_cur == "TERMINE" and mode != "ECRIT")
+    # Règle officielle : dès l'entrée dans l'Étape 4 (Menu & enregistrements) et à vie (TERMINE), Growth bascule automatiquement en Note Vocale (voix ElevenLabs)
+    _etapes_vocal_auto = {
+        "TERMINE",
+        "PHASE_4_ANCIENS_RELEVES",
+        "PHASE_4_SOLDE_CAISSE_571",
+        "PHASE_4_CLARIFICATION_TRANSACTIONS",
+        "PHASE_5_IMMO_DATE",
+        "PHASE_5_APP_ANDROID",
+        "PHASE_5_MACRODROID",
+    }
+    repondre_par_vocal = (mode == "VOCAL") or (
+        (etape_cur in _etapes_vocal_auto or bool(st.get("parcours_post_selfie_5_etapes")))
+        and mode != "ECRIT"
+    )
 
     if repondre_par_vocal:
         try:
@@ -8643,6 +8655,55 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             except Exception:
                 return msg_dup + "\n\nRépondez simplement *« C'est la même »* ou *« C'est une autre »*."
 
+    # Contrôle strict des champs obligatoires AVANT tout enregistrement (Créances 411, Dettes 401, Avances 4191/4091)
+    if cpt_loc in ("411", "401") and user_text:
+        u_cd_low = str(user_text or "").lower()
+        mots_gen_cd = {
+            "credit", "crédit", "creance", "créance", "dette", "dettes", "vente", "vendu", "achat", "achete", "acheté",
+            "client", "fournisseur", "pour", "chez", "de", "du", "des", "un", "une", "le", "la", "les", "en", "par", "sur",
+            "fcfa", "cfa", "f", "j", "ai", "jai", "doit", "dois", "lui", "me", "mon", "ma", "mes", "avec", "sans", "dans",
+            "jours", "jour", "semaine", "mois", "avant", "echeance", "échéance", "delai", "délai", "prix", "montant", "total",
+        }
+        tokens_cd = [w for w in re.findall(r"[a-zA-ZÀ-ÿ]{2,}", u_cd_low) if w not in mots_gen_cd]
+        has_motif_cd = bool(re.search(r"\b(?:pour|article|objet|achat|marchandise|produit|service|facture)\s+[a-zA-ZÀ-ÿ]{2,}", u_cd_low)) or len(tokens_cd) >= 2
+        has_nom_cd = len(tokens_cd) >= 1
+        manq_cd = []
+        if not has_nom_cd:
+            manq_cd.append("le nom du client" if cpt_loc == "411" else "le nom du fournisseur")
+        if not has_motif_cd:
+            manq_cd.append("l'article ou l'objet" if cpt_loc == "411" else "la nature de l'achat")
+        if manq_cd:
+            lbl_cd = "vente à crédit (créance client 411)" if cpt_loc == "411" else "dette fournisseur (401)"
+            ex_cd = "Fatou Ndiaye 25 000 pour 2 robes" if cpt_loc == "411" else "Grossiste Diop 80 000 pour cartons de savon"
+            return (
+                f"⚠️ Pour enregistrer cette {lbl_cd} de {_fmt_fcfa(mnt_loc)} FCFA, il me manque encore {' et '.join(manq_cd)}.\n\n"
+                f"Redictez ou écrivez simplement le nom, le montant et l'objet complet (exemple : {ex_cd})."
+            )
+
+    if cpt_loc in ("4191", "4091") and user_text:
+        u_av_low = str(user_text or "").lower()
+        has_canal_av = any(k in u_av_low for k in ("wave", "orange", " om", "om ", "espece", "espèce", "cash", "liquide", "banque", "virement", "cheque", "chèque"))
+        mots_gen_av = {
+            "avance", "avances", "acompte", "acomptes", "recu", "reçu", "recue", "reçue", "verse", "versé", "versee", "versée",
+            "client", "fournisseur", "commande", "pour", "de", "du", "des", "un", "une", "le", "la", "les", "en", "par", "sur",
+            "fcfa", "cfa", "f", "wave", "orange", "money", "om", "especes", "espèces", "cash", "liquide", "j", "ai", "jai",
+            "paye", "payé", "donne", "donné", "livraison", "avant", "marchandise", "produit",
+        }
+        tokens_nom_av = [w for w in re.findall(r"[a-zA-ZÀ-ÿ]{2,}", u_av_low) if w not in mots_gen_av]
+        has_nom_av = len(tokens_nom_av) >= 1
+        manq_av = []
+        if not has_nom_av:
+            manq_av.append("le nom du client" if cpt_loc == "4191" else "le nom du fournisseur")
+        if not has_canal_av:
+            manq_av.append("le mode de paiement (Wave, Orange Money ou Espèces)")
+        if manq_av:
+            sens_lbl = "Avance reçue d'un client (4191)" if cpt_loc == "4191" else "Avance versée à un fournisseur (4091)"
+            return (
+                f"⚠️ Pour enregistrer cette {sens_lbl} de {_fmt_fcfa(mnt_loc)} FCFA, il me manque encore {' et '.join(manq_av)}.\n\n"
+                "Redictez ou écrivez simplement la phrase complète "
+                + ("(exemple : Avance reçue 50 000 Fatou commande Wave)." if cpt_loc == "4191" else "(exemple : Avance versée 50 000 Diop commande espèces).")
+            )
+
     if is_exige_preuve:
         tx_saved_id = None
         if ent_id:
@@ -8725,32 +8786,6 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             "(Growth vous relancera toutes les 3h tant que la preuve n'est pas envoyée)."
             f"{dgid_warn_f}"
         )
-
-    # Contrôle strict des champs obligatoires sur Avances/Acomptes (4191 / 4091) dictés en vocal/texte libre
-    if cpt_loc in ("4191", "4091") and user_text:
-        u_av_low = str(user_text or "").lower()
-        has_canal_av = any(k in u_av_low for k in ("wave", "orange", " om", "om ", "espece", "espèce", "cash", "liquide", "banque", "virement", "cheque", "chèque"))
-        # Vérifier qu'un nom de client / fournisseur (autre que les mots génériques) est présent
-        mots_gen_av = {
-            "avance", "avances", "acompte", "acomptes", "recu", "reçu", "recue", "reçue", "verse", "versé", "versee", "versée",
-            "client", "fournisseur", "commande", "pour", "de", "du", "des", "un", "une", "le", "la", "les", "en", "par", "sur",
-            "fcfa", "cfa", "f", "wave", "orange", "money", "om", "especes", "espèces", "cash", "liquide", "j", "ai", "jai",
-            "paye", "payé", "donne", "donné", "livraison", "avant", "marchandise", "produit",
-        }
-        tokens_nom_av = [w for w in re.findall(r"[a-zA-ZÀ-ÿ]{2,}", u_av_low) if w not in mots_gen_av]
-        has_nom_av = len(tokens_nom_av) >= 1
-        manq_av = []
-        if not has_nom_av:
-            manq_av.append("le **nom du client**" if cpt_loc == "4191" else "le **nom du fournisseur**")
-        if not has_canal_av:
-            manq_av.append("le **mode de paiement** (Wave, Orange Money ou Espèces)")
-        if manq_av:
-            sens_lbl = "Avance reçue d'un client (4191)" if cpt_loc == "4191" else "Avance versée à un fournisseur (4091)"
-            return (
-                f"⚠️ Pour enregistrer cette *{sens_lbl}* de *{_fmt_fcfa(mnt_loc)} FCFA*, il me manque encore {' et '.join(manq_av)}.\n\n"
-                "👉 Redictez ou écrivez simplement la phrase complète "
-                + ("(ex : *« Avance reçue 50 000 Fatou commande Wave »*)." if cpt_loc == "4191" else "(ex : *« Avance versée 50 000 Diop commande espèces »*).")
-            )
 
     tx_saved_val_id = None
     if ent_id:
@@ -10175,53 +10210,74 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             return "Indiquez simplement le numéro ou le nom + montant + mode (ex : *1 15 000 Wave*), ou tapez *Annuler*."
 
         if st_cs == "SAISIE_TIERS_MONTANT":
+            typ_cs_cur = pending_saisie.get("type") or "CREANCE_CLIENT"
             mnt_cs = parse_montant_fcfa(user_text)
-            if mnt_cs > 0:
-                from chat_grow.expert_assistant import _extraire_date_echeance_texte, _nettoyer_nom_tiers
-                motif_cs = ""
-                m_mot_cs = re.search(r'\b(?:pour|motif|article|achat)\s+([^,\n]{2,50}?)(?:\s+(?:avant|d[ée]lai|échéance|echeance)|$)', user_text, re.IGNORECASE)
-                if m_mot_cs:
-                    motif_cs = m_mot_cs.group(1).strip()
-                # Isoler le nom du tiers avant le montant
-                m_nom_cs = re.search(r'^([A-Za-zÀ-ÿ\s\-\'’\.]{2,40}?)\s+(?:de\s+|à\s+|a\s+)?\d', user_text.strip(), re.IGNORECASE)
-                tiers_cs = _nettoyer_nom_tiers(m_nom_cs.group(1)) if m_nom_cs else ""
-                if not tiers_cs:
-                    sans_num = re.sub(r'\d[\d\s\.,kK]*\s*(?:fcfa|f\s*cfa|cfa|f)?', ' ', user_text, flags=re.IGNORECASE)
-                    sans_num = re.sub(r'\b(?:pour|avant|d[ée]lai|le|du|de|chez)\b.*$', '', sans_num, flags=re.IGNORECASE)
-                    tiers_cs = _nettoyer_nom_tiers(sans_num) or "Tiers non précisé"
-                ech_auto = _extraire_date_echeance_texte(user_text)
-                if ech_auto:
-                    # Date déjà fournie dans la même phrase -> enregistrer directement !
-                    user_txt_lower = "c_ech_direct"
-                    pending_saisie = {
-                        "step": "SAISIE_ECHEANCE",
-                        "type": pending_saisie.get("type") or "CREANCE_CLIENT",
-                        "tiers_nom": tiers_cs,
-                        "montant": int(round(mnt_cs)),
-                        "motif": motif_cs,
-                        "ech_direct": ech_auto,
-                    }
-                    st_cs = "SAISIE_ECHEANCE"
-                else:
-                    update_onboarding_state(clean_p, "pending_carnet_saisie", {
-                        "step": "SAISIE_ECHEANCE",
-                        "type": pending_saisie.get("type") or "CREANCE_CLIENT",
-                        "tiers_nom": tiers_cs,
-                        "montant": int(round(mnt_cs)),
-                        "motif": motif_cs,
-                    })
-                    await send_whatsapp_interactive_buttons(
-                        clean_p,
-                        f"📅 *Quelle date d'échéance (dernier délai)* pour *{tiers_cs}* (*{_fmt_fcfa(mnt_cs)} FCFA*) ?\n_(Ou tapez directement une date comme `15/12/2026` ou `demain`)_",
-                        [
-                            {"id": "c_ech_7j", "title": "Dans 7 jours"},
-                            {"id": "c_ech_finmois", "title": "Fin du mois"},
-                            {"id": "c_ech_aucune", "title": "Sans délai"},
-                        ],
-                    )
-                    return ""
+            from chat_grow.expert_assistant import _extraire_date_echeance_texte, _nettoyer_nom_tiers
+            motif_cs = ""
+            m_mot_cs = re.search(r'\b(?:pour|motif|article|objet|achat)\s+([^,\n]{2,60}?)(?:\s+(?:avant|d[ée]lai|échéance|echeance)|$)', user_text, re.IGNORECASE)
+            if m_mot_cs:
+                motif_cs = m_mot_cs.group(1).strip()
+            # Isoler le nom du tiers avant le montant
+            m_nom_cs = re.search(r'^([A-Za-zÀ-ÿ\s\-\'’\.]{2,40}?)\s+(?:de\s+|à\s+|a\s+)?\d', user_text.strip(), re.IGNORECASE)
+            tiers_cs = _nettoyer_nom_tiers(m_nom_cs.group(1)) if m_nom_cs else ""
+            if not tiers_cs:
+                sans_num = re.sub(r'\d[\d\s\.,kK]*\s*(?:fcfa|f\s*cfa|cfa|f)?', ' ', user_text, flags=re.IGNORECASE)
+                sans_num = re.sub(r'\b(?:pour|avant|d[ée]lai|le|du|de|chez)\b.*$', '', sans_num, flags=re.IGNORECASE)
+                tiers_cs = _nettoyer_nom_tiers(sans_num) or ""
+            # Si pas de mot-clé "pour", tenter de récupérer le texte après le montant comme article/nature
+            if not motif_cs and mnt_cs > 0:
+                m_after = re.search(r'\d[\d\s\.,kK]*\s*(?:fcfa|f\s*cfa|cfa|f)?\s+(.+)$', user_text.strip(), re.IGNORECASE)
+                if m_after:
+                    cand_m = re.sub(r'\b(?:avant|d[ée]lai|échéance|echeance|dans\s+\d+\s+jours?|demain|fin\s+du\s+mois).*$', '', m_after.group(1), flags=re.IGNORECASE).strip(" ,.-")
+                    if len(cand_m) >= 2:
+                        motif_cs = cand_m
+
+            manq_cs = []
+            if not tiers_cs or tiers_cs.lower() in ("client", "fournisseur", "tiers", "tiers non précisé", "un client", "un fournisseur"):
+                manq_cs.append("le nom du client" if typ_cs_cur == "CREANCE_CLIENT" else "le nom du fournisseur")
+            if mnt_cs <= 0:
+                manq_cs.append("le montant total dû en FCFA")
+            if not motif_cs:
+                manq_cs.append("l'article ou l'objet" if typ_cs_cur == "CREANCE_CLIENT" else "la nature de l'achat")
+
+            if manq_cs:
+                ex_cs = "Fatou Ndiaye 25 000 pour 2 robes" if typ_cs_cur == "CREANCE_CLIENT" else "Grossiste Diop 80 000 pour cartons de savon"
+                return (
+                    f"⚠️ Informations incomplètes : il me manque encore {', '.join(manq_cs)}.\n\n"
+                    f"Redictez ou écrivez la phrase complète (exemple : {ex_cs}), ou dites Annuler."
+                )
+
+            ech_auto = _extraire_date_echeance_texte(user_text)
+            if ech_auto:
+                # Date déjà fournie dans la même phrase -> enregistrer directement !
+                user_txt_lower = "c_ech_direct"
+                pending_saisie = {
+                    "step": "SAISIE_ECHEANCE",
+                    "type": typ_cs_cur,
+                    "tiers_nom": tiers_cs,
+                    "montant": int(round(mnt_cs)),
+                    "motif": motif_cs,
+                    "ech_direct": ech_auto,
+                }
+                st_cs = "SAISIE_ECHEANCE"
             else:
-                return "Indiquez le nom et le montant en FCFA (ex : *Fatou Ndiaye 25 000*), ou tapez *Annuler*."
+                update_onboarding_state(clean_p, "pending_carnet_saisie", {
+                    "step": "SAISIE_ECHEANCE",
+                    "type": typ_cs_cur,
+                    "tiers_nom": tiers_cs,
+                    "montant": int(round(mnt_cs)),
+                    "motif": motif_cs,
+                })
+                await send_whatsapp_interactive_buttons(
+                    clean_p,
+                    f"📅 *Quelle date d'échéance (dernier délai)* pour *{tiers_cs}* (*{_fmt_fcfa(mnt_cs)} FCFA* — {motif_cs}) ?\n_(Ou tapez directement une date comme `15/12/2026` ou `demain`)_",
+                    [
+                        {"id": "c_ech_7j", "title": "Dans 7 jours"},
+                        {"id": "c_ech_finmois", "title": "Fin du mois"},
+                        {"id": "c_ech_aucune", "title": "Sans délai"},
+                    ],
+                )
+                return ""
 
         if st_cs == "SAISIE_ECHEANCE":
             from chat_grow.expert_assistant import _extraire_date_echeance_texte
@@ -16705,6 +16761,20 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                 "Trésorerie initiale calée à *0 FCFA*."
             )
             return ""
+
+        # C.bis Si l'utilisateur dicte déjà une opération métier (crédit 411, dette 401, avance 4191/4091, dépense, vente, stock, matériel)
+        # NE JAMAIS l'avaler comme « Solde initial WAVE » : le router vers le moteur d'opérations (avec contrôle strict des champs obligatoires) !
+        _mots_op_metier = (
+            "crédit", "credit", "créance", "creance", "dette", "avance", "acompte",
+            "fournisseur", "me doit", "je dois", "doit ", "vendu", "vente", "acheté", "achete",
+            "dépense", "depense", "facture", "loyer", "salaire", "électricité", "electricite",
+            "stock", "matériel", "materiel", "machine", "congélateur", "congelateur", "ordinateur",
+        )
+        _mots_solde_ouv = ("solde", "relevé", "releve", "ouverture", "initial", "départ", "depart", "caisse", "tiroir")
+        if any(k in u_clean for k in _mots_op_metier) and not any(k in u_clean for k in _mots_solde_ouv):
+            op_loc_p4 = analyser_operation_locale(user_text or "")
+            if op_loc_p4:
+                return finaliser_operation_locale(sender_phone, user_text or "", op_loc_p4)
 
         # D. Saisie des soldes d'ouverture (571 Caisse + 5212 Wave + 5213 OM) avec contrepartie 104 (EI) vs 11 / 471 (Société)
         soldes_map = parse_soldes_multi_operateurs(user_text or "", default_solde=0, default_op="WAVE")
