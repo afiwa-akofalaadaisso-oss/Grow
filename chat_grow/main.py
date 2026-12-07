@@ -10055,8 +10055,13 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         if step_rel == "ATTENTE_MONTANT":
             return f"Indiquez le montant versé ou reçu pour *{pending_relance.get('tiers_nom', 'ce tiers')}* (ex : 10 000 espèces), ou dites *Annuler*."
 
-    # E.0) GESTION DE LA PERMISSION UTILISATEUR POUR MISE À JOUR DU CARNET (AUTO vs MANUEL)
+    # E.0) GESTION DE LA PERMISSION UTILISATEUR POUR MISE À JOUR DU CARNET (AUTO vs MANUEL + TIMEOUT 20 MIN)
     pending_carnet = (get_onboarding_state(clean_p) or {}).get("pending_carnet_action")
+    if isinstance(pending_carnet, dict) and pending_carnet.get("dette_id"):
+        _ts_pc = float(pending_carnet.get("ts") or 0)
+        if _ts_pc > 0 and (time.time() - _ts_pc) > 1200:
+            update_onboarding_state(clean_p, "pending_carnet_action", None)
+            pending_carnet = None
     if isinstance(pending_carnet, dict) and pending_carnet.get("dette_id"):
         is_auto_perm = (
             user_txt_lower in ["carnet_perm_auto", "oui mets a jour", "oui, mets à jour", "oui mets à jour", "oui", "vas-y", "vas y", "fais le", "fais-le", "mets a jour", "mets à jour"]
@@ -10099,6 +10104,23 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     )
                 if res_p and not res_p.get("error"):
                     est_solde_now = res_p.get("montant_restant_fcfa", 0) == 0
+                    surplus_now = int(pending_carnet.get("surplus_fcfa") or 0)
+                    surplus_msg = ""
+                    if surplus_now > 0 and est_solde_now and pending_carnet.get("type") != "DETTE_FOURNISSEUR":
+                        src_surp = pending_carnet.get("source_paiement") or "ESPECES"
+                        save_transaction_resilient({
+                            "entreprise_id": ent_id_c,
+                            "date_operation": datetime.now().strftime("%Y-%m-%d"),
+                            "libelle": f"Avance client (trop-perçu sur solde) - {res_p['tiers_nom']}",
+                            "compte_syscohada": "4191",
+                            "type_flux": "ENTREE",
+                            "est_professionnel": True,
+                            "montant_fcfa": surplus_now,
+                            "source_paiement": src_surp,
+                            "statut_validation": "VALIDE_PME",
+                        })
+                        _enregistrer_avance_commande_registre(clean_p, "CLIENT_4191", res_p["tiers_nom"], surplus_now, source_paiement=src_surp)
+                        surplus_msg = f" Les {_fmt_fcfa(surplus_now)} FCFA en trop ont bien été enregistrés comme une avance client."
                     if est_solde_now and pending_carnet.get("type") != "DETTE_FOURNISSEUR":
                         async def _send_recu_solde_bg(
                             _ph=clean_p,
@@ -10131,7 +10153,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                         asyncio.create_task(_send_recu_solde_bg())
                     if est_solde_now:
                         return (
-                            f"Paiement de {_fmt_fcfa(res_p['montant_verse_fcfa'])} FCFA enregistré ({mode_recu_str}) : la fiche de {res_p['tiers_nom']} est entièrement soldée à 0 FCFA ! "
+                            f"Paiement de {_fmt_fcfa(res_p['montant_verse_fcfa'])} FCFA enregistré ({mode_recu_str}) : la fiche de {res_p['tiers_nom']} est entièrement soldée à 0 FCFA !{surplus_msg} "
                             "Je vous envoie son reçu de paiement PDF juste en dessous, prêt à lui transférer sur WhatsApp."
                         )
                     return (
@@ -10585,6 +10607,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     mnt_pre = int(paiement_carnet.get("montant_paiement_fcfa") or 0)
                     update_onboarding_state(clean_p, "pending_carnet_saisie", {
                         "step": "SAISIE_PAIEMENT_CARNET",
+                        "ts": time.time(),
                         "fiches": fiches_ch,
                         "montant_pre": mnt_pre,
                         "source_pre": paiement_carnet.get("source_paiement") or "ESPECES",
@@ -10606,6 +10629,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 if paiement_carnet.get("needs_montant"):
                     update_onboarding_state(clean_p, "pending_carnet_saisie", {
                         "step": "SAISIE_PAIEMENT_CARNET",
+                        "ts": time.time(),
                         "fiches": [{
                             "id": paiement_carnet["dette_id"],
                             "tiers_nom": paiement_carnet["tiers_nom"],
@@ -10618,8 +10642,16 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                         f"J'ai bien retrouvé la fiche de {qui_nm}, avec un reste actuel de {_fmt_fcfa(paiement_carnet['montant_restant_fcfa'])} FCFA.\n"
                         "Quel montant a été remboursé et par quel moyen (Wave, Orange Money ou Espèces) ? Vous pouvez aussi dire Tout si c'est entièrement soldé."
                     )
+                paiement_carnet["ts"] = time.time()
                 update_onboarding_state(clean_p, "pending_carnet_action", paiement_carnet)
                 is_f_p = paiement_carnet.get("type") == "DETTE_FOURNISSEUR"
+                surplus_p = int(paiement_carnet.get("surplus_fcfa") or 0)
+                if surplus_p > 0 and not is_f_p:
+                    return (
+                        f"{paiement_carnet['tiers_nom']} ne doit que {_fmt_fcfa(paiement_carnet['montant_restant_fcfa'])} FCFA. "
+                        f"Voulez-vous solder sa créance de {_fmt_fcfa(paiement_carnet['montant_restant_fcfa'])} FCFA "
+                        f"et enregistrer les {_fmt_fcfa(surplus_p)} FCFA en trop comme une avance ? Répondez simplement Oui ou Non."
+                    )
                 nouveau_prev = max(0, paiement_carnet["montant_restant_fcfa"] - paiement_carnet["montant_paiement_fcfa"])
                 cloture_hint = (
                     " Cela soldera complètement la fiche à 0 FCFA."
@@ -10747,6 +10779,16 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         update_onboarding_state(clean_p, "pending_date_echeance_carnet", None)
 
     pending_saisie = (get_onboarding_state(clean_p) or {}).get("pending_carnet_saisie")
+    if isinstance(pending_saisie, dict) and pending_saisie.get("step") and user_text and not media_tuple and not is_menu_req:
+        # Timeout 20 minutes : ne jamais valider à l'aveugle une réponse tardive (ex. "Demba" 4h plus tard)
+        _ts_ps = float(pending_saisie.get("ts") or 0)
+        if _ts_ps > 0 and (time.time() - _ts_ps) > 1200:
+            update_onboarding_state(clean_p, "pending_carnet_saisie", None)
+            for _f_exp in (pending_saisie.get("fiches") or []):
+                _tn_exp = str(_f_exp.get("tiers_nom") or "").strip()
+                if _tn_exp and (_tn_exp.lower() in user_txt_lower or user_txt_lower in _tn_exp.lower()) and len(user_txt_lower) >= 3:
+                    return f"Vous parlez de {_tn_exp} qui doit {_fmt_fcfa(_f_exp.get('reste') or 0)} FCFA. Que souhaitez-vous faire ?"
+            pending_saisie = None
     if isinstance(pending_saisie, dict) and pending_saisie.get("step") and user_text and not media_tuple and not is_menu_req:
         st_cs = pending_saisie.get("step")
         if any(k in user_txt_lower for k in ["annuler", "annule", "quitter", "stop"]):

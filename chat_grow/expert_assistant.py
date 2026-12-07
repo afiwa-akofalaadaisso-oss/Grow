@@ -455,7 +455,7 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
 
     if not is_redaction and not is_creation_action and (q_clients_only or q_fourn_only or q_paie_only or q_reste_payer or q_both):
         try:
-            dettes = sp.table("dettes_creances").select("*").eq("entreprise_id", entreprise_id).neq("statut", "SOLDE").execute().data or []
+            dettes = sp.table("dettes_creances").select("*").eq("entreprise_id", entreprise_id).neq("statut", "SOLDE").neq("statut", "ANNULE").neq("statut", "IRRECOUVRABLE").execute().data or []
             creances_clients = [d for d in dettes if d.get("type") == "CREANCE_CLIENT"]
             dettes_fournisseurs = [d for d in dettes if d.get("type") == "DETTE_FOURNISSEUR"]
 
@@ -924,18 +924,20 @@ def generer_relance_2_tons(tiers_nom: str, montant_restant: int, motif: str = ""
 
 
 def gerer_modification_ou_annulation_creance(user_text: str, entreprise_id: str, sp) -> Optional[str]:
-    """Gère les corrections de montant, corrections d'article et annulations (avoir / retour produit) sur une créance ou dette."""
+    """Gère les corrections de montant, corrections d'article, annulations (avoir), paiements par compensation/troc, et passages en perte irrécouvrable (651)."""
     if not sp or not entreprise_id or not user_text:
         return None
     clean = user_text.lower().strip()
+    is_comp = any(k in clean for k in ("compensation", "en nature", "troc", "marchandise à la place", "marchandise a la place", "service à la place", "service a la place"))
+    is_perte = any(k in clean for k in ("en perte", "irrécouvrable", "irrecouvrable", "perte sèche", "perte seche", "ne paiera jamais", "a disparu"))
     is_annul = any(k in clean for k in ("annule sa créance", "annule la créance", "annuler sa créance", "annuler la créance", "annule sa dette", "annule le crédit", "annuler le crédit", "m'a rendu", "ma rendu", "retour produit", "avoir sur"))
     is_mod_mnt = any(k in clean for k in ("finalement", "pas ", "au lieu de", "corrige le montant", "modifier le montant", "change le montant")) and any(k in clean for k in ("doit", "créance", "creance", "crédit", "credit", "dette"))
     is_mod_art = any(k in clean for k in ("change l'article", "change l article", "modifier l'article", "corrige l'article", "change le motif", "change l'objet"))
-    if not (is_annul or is_mod_mnt or is_mod_art):
+    if not (is_comp or is_perte or is_annul or is_mod_mnt or is_mod_art):
         return None
 
     try:
-        rows = sp.table("dettes_creances").select("*").eq("entreprise_id", entreprise_id).neq("statut", "SOLDE").neq("statut", "ANNULE").order("created_at", desc=True).execute().data or []
+        rows = sp.table("dettes_creances").select("*").eq("entreprise_id", entreprise_id).neq("statut", "SOLDE").neq("statut", "ANNULE").neq("statut", "IRRECOUVRABLE").order("created_at", desc=True).execute().data or []
     except Exception:
         rows = []
     if not rows:
@@ -958,6 +960,72 @@ def gerer_modification_ou_annulation_creance(user_text: str, entreprise_id: str,
     d_id = matched["id"]
     is_df = matched.get("type") == "DETTE_FOURNISSEUR"
     meta = parse_notes_carnet(matched.get("notes"))
+
+    # 0.a Paiement en nature / par compensation (Troc / Service — ZÉRO impact sur Caisse/Wave/OM !)
+    if is_comp:
+        rest_old = int(round(float(matched.get("montant_restant_fcfa") or 0)))
+        meta["date_cloture"] = datetime.now().strftime("%Y-%m-%d")
+        meta["mode_cloture"] = "COMPENSATION_NATURE"
+        meta.setdefault("paiements", []).append({
+            "date": datetime.now().strftime("%Y-%m-%d"),
+            "montant": rest_old,
+            "mode": "COMPENSATION",
+            "journal_inscrit": True,
+        })
+        try:
+            sp.table("dettes_creances").update({
+                "montant_restant_fcfa": 0,
+                "statut": "SOLDE",
+                "notes": _json.dumps(meta, ensure_ascii=False),
+            }).eq("id", d_id).execute()
+            if rest_old > 0:
+                sp.table("transactions").insert({
+                    "entreprise_id": entreprise_id,
+                    "date_operation": datetime.now().strftime("%Y-%m-%d"),
+                    "libelle": f"Solde par compensation / en nature - {tiers_nom}",
+                    "compte_syscohada": "401" if is_df else "411",
+                    "type_flux": "SORTIE" if is_df else "ENTREE",
+                    "est_professionnel": True,
+                    "montant_fcfa": rest_old,
+                    "source_paiement": "COMPENSATION",
+                    "statut_validation": "VALIDE_PME",
+                }).execute()
+        except Exception as e_cp:
+            print(f"Erreur compensation créance : {e_cp}")
+        return (
+            f"C'est enregistré : la {'dette' if is_df else 'créance'} de {tiers_nom} ({_fmt_fcfa(rest_old)} FCFA) "
+            "est soldée par compensation en nature, sans toucher ni à votre caisse espèces, ni à Wave, ni à Orange Money."
+        )
+
+    # 0.b Passage en Créance Irrécouvrable / Perte sèche (651)
+    if is_perte:
+        rest_old = int(round(float(matched.get("montant_restant_fcfa") or 0)))
+        meta["date_cloture"] = datetime.now().strftime("%Y-%m-%d")
+        meta["motif_perte"] = user_text[:120]
+        try:
+            sp.table("dettes_creances").update({
+                "montant_restant_fcfa": 0,
+                "statut": "IRRECOUVRABLE",
+                "notes": _json.dumps(meta, ensure_ascii=False),
+            }).eq("id", d_id).execute()
+            if rest_old > 0:
+                sp.table("transactions").insert({
+                    "entreprise_id": entreprise_id,
+                    "date_operation": datetime.now().strftime("%Y-%m-%d"),
+                    "libelle": f"Créance irrécouvrable (perte sèche) - {tiers_nom}",
+                    "compte_syscohada": "651",
+                    "type_flux": "SORTIE",
+                    "est_professionnel": True,
+                    "montant_fcfa": rest_old,
+                    "source_paiement": "OD_PERTE",
+                    "statut_validation": "VALIDE_PME",
+                }).execute()
+        except Exception as e_pt:
+            print(f"Erreur passage en perte créance : {e_pt}")
+        return (
+            f"C'est fait : la créance de {tiers_nom} ({_fmt_fcfa(rest_old)} FCFA) a été classée en perte irrécouvrable "
+            "et retirée de votre liste des impayés, avec l'écriture de perte enregistrée en arrière-plan."
+        )
 
     # 1. Annulation / Retour produit (Avoir comptable -> zéro faux CA)
     if is_annul:
@@ -1136,6 +1204,7 @@ def detecter_paiement_carnet(user_text: str, entreprise_id: str, sp) -> Optional
             .eq("entreprise_id", entreprise_id)
             .neq("statut", "SOLDE")
             .neq("statut", "ANNULE")
+            .neq("statut", "IRRECOUVRABLE")
             .order("created_at", desc=True)
             .execute()
             .data or []
@@ -1240,6 +1309,7 @@ def detecter_paiement_carnet(user_text: str, entreprise_id: str, sp) -> Optional
             "source_paiement": source,
         }
 
+    surplus = max(0, int(montant) - int(restant)) if (restant > 0 and montant > restant) else 0
     return {
         "dette_id": matched["id"],
         "type": matched.get("type") or "CREANCE_CLIENT",
@@ -1247,6 +1317,8 @@ def detecter_paiement_carnet(user_text: str, entreprise_id: str, sp) -> Optional
         "montant_initial_fcfa": int(round(float(matched.get("montant_initial_fcfa") or 0))),
         "montant_restant_fcfa": restant,
         "montant_paiement_fcfa": min(montant, restant) if restant > 0 else montant,
+        "montant_saisi_fcfa": int(round(float(montant))),
+        "surplus_fcfa": surplus,
         "source_paiement": source,
         "paiements_mixtes": paiements_mixtes,
     }
@@ -1296,6 +1368,15 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp, sender_ph
             "journal_inscrit": False,
         }, ensure_ascii=False)
         try:
+            # Vérifier si ce client a déjà des créances ouvertes pour annoncer le cumul !
+            ancien_cumul = 0
+            try:
+                prev_rows = sp.table("dettes_creances").select("montant_restant_fcfa, tiers_nom").eq("entreprise_id", entreprise_id).eq("type", "CREANCE_CLIENT").neq("statut", "SOLDE").neq("statut", "ANNULE").neq("statut", "IRRECOUVRABLE").execute().data or []
+                for pr in prev_rows:
+                    if (pr.get("tiers_nom") or "").strip().lower() == tiers_nom.strip().lower():
+                        ancien_cumul += int(round(float(pr.get("montant_restant_fcfa") or 0)))
+            except Exception:
+                ancien_cumul = 0
             payload = {
                 "entreprise_id": entreprise_id,
                 "type": "CREANCE_CLIENT",
@@ -1351,9 +1432,15 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp, sender_ph
             delai_txt = f"\n• Date prévue de remboursement : {date_echeance[8:10]}/{date_echeance[5:7]}/{date_echeance[0:4]} (rappel automatique le jour J)" if date_echeance else ""
             ask_date_txt = "" if date_echeance else "\n\nQuelle date de remboursement est prévue pour que je puisse vous le rappeler le jour J ?"
             motif_txt = f"\n• Motif / Article : {motif}" if motif else ""
+            cumul_txt = (
+                f"\nAvec les {_fmt_fcfa(ancien_cumul)} FCFA précédents, {tiers_nom} vous doit désormais {_fmt_fcfa(ancien_cumul + int(round(montant)))} FCFA au total."
+                if ancien_cumul > 0
+                else ""
+            )
             return (
-                "Créance client enregistrée dans votre Carnet Crédits Clients et inscrite au Journal.\n\n"
-                "RÉSUMÉ DE LA FICHE :\n"
+                "Créance client enregistrée dans votre Carnet Crédits Clients et inscrite au Journal."
+                + cumul_txt
+                + "\n\nRÉSUMÉ DE LA FICHE :\n"
                 f"• Nom : {tiers_nom}\n"
                 f"• Montant total : {_fmt_fcfa(montant)} FCFA\n"
                 f"• Déjà payé : 0 FCFA\n"

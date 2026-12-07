@@ -54,6 +54,16 @@ def parse_montant_fcfa(texte: str) -> int:
 
     clean = normaliser_texte(texte).lower()
 
+    # 0.0 Auto-correction en direct dans un vocal ("15 000... non pardon 20 000 FCFA", "plutôt 20 000", "en fait 20 000")
+    # Retire le montant barré avant le marqueur de correction pour ne garder QUE la valeur finale corrigée !
+    clean = re.sub(
+        r'\b\d[\d\s\.,]*(?:k|mille|millions?|fcfa|cfa|francs?|f)?\s*(?:\.{2,}|,)?\s*'
+        r'(?:non\s+pardon|pardon|non\s+plutot|plutot|non\s+en\s+fait|en\s+fait|je\s+veux\s+dire|enfin\s+non|excuse[- ]?moi)\b[,\s]*',
+        ' ',
+        clean,
+        flags=re.IGNORECASE,
+    )
+
     # 0. Élimination STRICTE des numéros de téléphone sénégalais (ex: 78 877 38 27, 788773827, 221788773827)
     # afin de ne JAMAIS prendre un numéro de téléphone pour un montant de 788 millions de FCFA !
     clean_sans_tel = re.sub(
