@@ -418,7 +418,14 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
     ])
     q_both = any(k in clean for k in ["mes dettes", "liste des dettes", "dettes et créances", "dettes et creances"])
 
-    if not is_redaction and (q_clients_only or q_fourn_only or q_paie_only or q_reste_payer or q_both):
+    has_montant_declaration = bool(re.search(r"\b\d[\d\s\.,]{2,}\b|\b\d+\s*(?:k|fcfa|cfa|francs?|f)\b", clean, re.IGNORECASE))
+    is_creation_action = has_montant_declaration or any(k in clean for k in [
+        "enregistre", "ajoute", "note ", "noter ", "nouvelle ", "nouveau ",
+        "un client", "une cliente", "j'ai vendu", "jai vendu", "j'ai acheté", "jai achete",
+        "rembours", "m'a pay", "ma pay", "acompte", "avance",
+    ])
+
+    if not is_redaction and not is_creation_action and (q_clients_only or q_fourn_only or q_paie_only or q_reste_payer or q_both):
         try:
             dettes = sp.table("dettes_creances").select("*").eq("entreprise_id", entreprise_id).neq("statut", "SOLDE").execute().data or []
             creances_clients = [d for d in dettes if d.get("type") == "CREANCE_CLIENT"]
