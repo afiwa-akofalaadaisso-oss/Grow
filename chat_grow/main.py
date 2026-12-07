@@ -7626,9 +7626,14 @@ async def deliver_whatsapp_response(to_phone: str, reply_text: str, with_feedbac
     )
 
     if repondre_par_vocal:
-        # Plafond vocal court : si >= 5 fiches/puces ou texte très long en liste -> résumé vocal ~15s + liste écrite en dessous (jamais un vocal de 5 min !)
+        # Plafond vocal court : UNIQUEMENT pour une vraie liste de >= 5 fiches/opérations (jamais pour un seul RÉSUMÉ DE LA FICHE !)
         nb_puces_v = reply_text.count("• ")
-        est_liste_longue = (nb_puces_v >= 5) or (len(reply_text) > 700 and reply_text.count("\n") >= 5)
+        est_fiche_unique = "résumé de la fiche" in reply_text.lower() or "resume de la fiche" in reply_text.lower()
+        est_liste_longue = (not est_fiche_unique) and (
+            (reply_text.count("• Nom :") >= 5)
+            or (nb_puces_v >= 6)
+            or (len(reply_text) > 950 and reply_text.count("\n") >= 8)
+        )
         if est_liste_longue:
             lignes_non_vides = [ln.strip() for ln in reply_text.splitlines() if ln.strip()]
             intro_v = lignes_non_vides[0] if lignes_non_vides else "Voici votre récapitulatif."

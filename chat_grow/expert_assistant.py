@@ -19,6 +19,8 @@ def generer_relance_justificatif_produit_ou_service(libelle: str = "", est_achat
         "dépannage", "depannage", "plomberie", "électricité", "electricite", "transport", "taxi",
         "location", "consultation", "soin", "massage", "maquillage", "manucure", "pédicure",
         "chantier", "peinture", "menuiserie", "maçon", "macon", "site web", "photo", "vidéo",
+        "application", "logiciel", "développement", "developpement", "mobile", "web",
+        "informatique", "digital", "marketing", "communication", "audit", "logo", "création", "creation",
     )
     est_service = (str(compte or "").strip() == "706") or any(k in txt for k in mots_service)
     if est_service:
