@@ -6666,12 +6666,7 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
 
     nom_pme = matched_ent.get("nom_entreprise")
     if not nom_pme or nom_pme.strip() in ["PME Partenaire Growth", "Votre Entreprise"]:
-        if "788773827" in str(clean_phone):
-            nom_pme = "Infini Tech"
-        elif clean_phone:
-            nom_pme = f"Entreprise {clean_phone[-4:]}"
-        else:
-            nom_pme = "Infini Tech"
+        nom_pme = f"Entreprise {clean_phone[-4:]}" if clean_phone else "Votre Entreprise"
     tel_pme = matched_ent.get("telephone_whatsapp") or clean_phone
     ninea_raw = matched_ent.get("ninea")
     if not ninea_raw or str(ninea_raw).strip() in ["009845210", "005489210", "005489210 2Y3", "Non identifié", ""]:
@@ -6704,6 +6699,12 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
     immo_reg_j = ob_j.get("immobilisations_registre") if isinstance(ob_j.get("immobilisations_registre"), list) else []
     immo_init_j = float(matched_ent.get("immobilisations_fcfa") or ob_j.get("immobilisations_fcfa") or ob_j.get("valeur_equipements_fcfa") or 0)
     tbl_amort_j = calculer_tableau_amortissement(immo_reg_j, raw_txs=raw_txs, immo_init_fallback=immo_init_j)
+
+    sp_j = get_supabase()
+    try:
+        dc_rows_j = (sp_j.table("dettes_creances").select("*").eq("entreprise_id", ent_id).execute().data or []) if (sp_j and ent_id and not str(ent_id).startswith("loc_")) else []
+    except Exception:
+        dc_rows_j = []
 
     statut_j_d = matched_ent.get("statut_juridique") or ob_j.get("statut_juridique") or "EI"
     forme_j_d = matched_ent.get("forme_juridique") or ob_j.get("forme_juridique") or ("Société" if str(statut_j_d).upper() == "SOCIETE" else "Entreprise Individuelle")
@@ -6763,7 +6764,7 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
                 "tresorerie_detail_smt": calculer_soldes_canaux_smt(raw_txs),
                 "billetage_dernier": ob_j.get("billetage_dernier") or None,
                 "etats_tiers_smt": calculer_etats_tiers_et_balance_agee(
-                    (sp.table("dettes_creances").select("*").eq("entreprise_id", ent_id).execute().data or []) if (sp and ent_id and not str(ent_id).startswith("loc_")) else [],
+                    dc_rows_j,
                     transactions=raw_txs,
                     avances_commandes=list(ob_j.get("avances_commandes_registre") or []),
                 ),
