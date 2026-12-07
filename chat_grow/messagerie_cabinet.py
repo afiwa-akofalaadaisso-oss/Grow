@@ -137,16 +137,17 @@ def lister_messages_cabinet(sp, demandes_visa: Optional[List[dict]] = None) -> L
             date_d = d.get("date_demande") or datetime.now().strftime("%d/%m/%Y à %H:%M")
             heure_part = date_d.split("à")[-1].strip() if "à" in date_d else date_d[:10]
             mid = f"visa_mail_{did}"
+            tel_clean_d = re.sub(r"\D", "", str(d.get("telephone") or ""))
             by_id[mid] = {
                 "id": mid,
                 "dossier": "inbox",
                 "expediteur": pme_n,
                 "pme_nom": pme_n,
-                "pme_phone": re.sub(r"\D", "", str(d.get("telephone") or "")),
+                "pme_phone": tel_clean_d,
                 "objet": f"Demande de {doc_l}",
                 "corps": (
                     f"Bonjour,\n\n"
-                    f"L'entreprise {pme_n} (+{re.sub(r'\\D', '', str(d.get('telephone') or ''))}) sollicite le contrôle "
+                    f"L'entreprise {pme_n} (+{tel_clean_d}) sollicite le contrôle "
                     f"et l'apposition du visa officiel sur son {doc_l}.\n\n"
                     f"• Motif : {d.get('motif') or 'Dossier bancaire et conformité SYSCOHADA'}\n"
                     f"• Date de la demande : {date_d}\n"

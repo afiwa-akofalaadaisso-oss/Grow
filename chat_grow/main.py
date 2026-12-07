@@ -8371,12 +8371,13 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
                 "• Règle SYSCOHADA : Xaalis bi dafa wàññiku ci sa caisse waaye du dencu ci charges yi entreprise bi ngir sa résultat net leer te baax ci kanam banques yi.\n\n"
                 "Statut : Validé et certifié."
             )
+        lib_cpt_perso = "Compte courant associé" if cpt_loc == "455" else "Compte de l'exploitant"
         return (
             "Prélèvement personnel de l'exploitant (Popote / Dépense personnelle) enregistré avec succès.\n\n"
             "RÉSUMÉ DE L'ENREGISTREMENT :\n"
             f"• Nature : {lib_final}\n"
             f"• Montant décaissé : {_fmt_fcfa(mnt_loc)} FCFA ({src_display})\n"
-            f"• Compte SYSCOHADA : {cpt_loc} ({'Compte courant associé' if cpt_loc == '455' else 'Compte de l\'exploitant'})\n"
+            f"• Compte SYSCOHADA : {cpt_loc} ({lib_cpt_perso})\n"
             "• Règle SYSCOHADA : Ce montant est débité de votre trésorerie mais reste rigoureusement exclu de vos charges d'exploitation pour préserver la rentabilité officielle de votre entreprise.\n\n"
             f"Statut : {'⚠️ À vérifier cabinet (455 débiteur)' if statut_val_loc_eff == 'A_VERIFIER_CABINET' else 'Validé et certifié.'}{abs_alert_msg_f}{p6_note_f}"
         )
