@@ -14029,39 +14029,14 @@ def _lancer_pack_bienvenue_releves_menu(sender_phone: str, clean_phone: str, onb
     update_onboarding_state(sender_phone, "parcours_post_selfie_5_etapes", True)
     update_onboarding_state(sender_phone, "etape", "PHASE_4_ANCIENS_RELEVES")
 
-    if annee_creat < annee_courante:
-        buttons_hist = [
-            {"id": "hist_depuis_creation", "title": f"Depuis création {annee_creat}"},
-            {"id": "hist_annee_courante", "title": f"Dès 01/01/{annee_courante}"},
-            {"id": "btn_demarre_aujourd_hui", "title": "Je démarre à zéro"},
-        ]
-        msg_hist = (
-            f"🎥 *Voici votre Vidéo Guide + le Vocal + le Menu 7 Boutons (« Cliquez-Rek ») !*\n\n"
-            f"📊 *Étape suivante : Reconstituer vos relevés depuis la création ({label_date_creat}) jusqu'à maintenant*\n"
-            "Ouvrez le menu ci-dessous et cliquez sur *🗂️ Historique création* (à faire 1 seule fois, distinct du relevé hebdomadaire du dimanche) ou envoyez directement vos relevés PDF ici.\n"
-            "• *Depuis création* : génère un bilan par exercice civil OHADA (idéal dossier bancaire).\n"
-            f"• *Dès 01/01/{annee_courante}* : exercice en cours uniquement.\n\n"
-            "✅ *Après ça, vous serez libre d'intégrer toutes vos opérations avec le menu comme vous voulez, en suivant les règles mentionnées dans la vidéo !*"
-        )
-    else:
-        buttons_hist = [
-            {"id": "btn_demarre_aujourd_hui", "title": "Je démarre à zéro"},
-        ]
-        msg_hist = (
-            f"🎥 *Voici votre Vidéo Guide + le Vocal + le Menu 7 Boutons (« Cliquez-Rek ») !*\n\n"
-            f"📊 *Étape suivante : Reconstituer vos relevés ({label_date_creat} → aujourd'hui)*\n"
-            "Commencez d'abord par reconstituer vos relevés *Wave Business / Orange Money* depuis la création de votre entreprise jusqu'à maintenant : "
-            "ouvrez le menu ci-dessous et cliquez sur *🗂️ Historique création* (1 seule fois, distinct du relevé de la semaine du dimanche) ou envoyez directement vos relevés PDF ici.\n\n"
-            "✅ *Après ça, vous serez libre d'intégrer toutes vos opérations avec le menu comme vous voulez, en suivant les règles mentionnées dans la vidéo !*"
-        )
-
     texte_vocal_pack = (
-        f"Félicitations ! Votre identité et votre supervision comptable sont configurées. "
-        f"Commencez d'abord à reconstituer vos relevés Wave Business et Orange Money depuis la création de votre entreprise jusqu'à maintenant : "
-        f"ouvrez le menu et cliquez sur Historique création (à faire une seule fois ; ensuite ce bouton sera verrouillé et seul le relevé de la semaine du dimanche restera disponible), ou envoyez directement vos relevés PDF ici, ou cliquez sur Je démarre à zéro si vous débutez aujourd'hui. "
-        f"Après cela, vous serez totalement libre d'intégrer toutes vos opérations avec le menu comme vous voulez, "
-        f"à condition de bien suivre les règles mentionnées dans la vidéo ! "
-        f"Veuillez aussi épingler le menu pour toujours dans notre discussion pour ne pas avoir à me le redemander à chaque fois !"
+        "Félicitations ! Votre identité et votre supervision comptable sont configurées. "
+        "Commencez d'abord par reconstituer vos relevés Wave Business et Orange Money depuis la création de votre entreprise jusqu'à maintenant : "
+        "ouvrez le menu et cliquez sur Historique Wave ou Historique Orange Money (à faire une seule fois ; ensuite ces boutons seront verrouillés et seul le relevé de la semaine du dimanche restera disponible), "
+        "ou envoyez directement vos relevés PDF ici. "
+        "Après cela, vous serez totalement libre d'intégrer toutes vos opérations avec le menu comme vous voulez, "
+        "à condition de bien suivre les règles mentionnées dans la vidéo ! "
+        "Veuillez aussi épingler le menu pour toujours dans notre discussion pour ne pas avoir à me le redemander à chaque fois !"
     )
 
     async def _dispatch_pack_complet():
@@ -14071,7 +14046,7 @@ def _lancer_pack_bienvenue_releves_menu(sender_phone: str, clean_phone: str, onb
             await send_whatsapp_video(
                 clean_phone,
                 video_url,
-                caption="🎥 Vidéo Guide Growth (« Cliquez-Rek ») : les règles à respecter pour utiliser librement les 7 boutons.",
+                caption="🎥 Vidéo Guide Growth (« Cliquez-Rek ») : les règles à respecter pour utiliser librement le menu.",
             )
         except Exception as _ev:
             print(f"Info envoi video bienvenue : {_ev}")
@@ -14093,7 +14068,6 @@ def _lancer_pack_bienvenue_releves_menu(sender_phone: str, clean_phone: str, onb
             await send_whatsapp_interactive_list(clean_phone, h, b, lbl, secs, ftr)
         except Exception as _em:
             print(f"Info envoi menu bienvenue : {_em}")
-        await send_whatsapp_interactive_buttons(clean_phone, msg_hist, buttons_hist)
 
     asyncio.create_task(_dispatch_pack_complet())
 
