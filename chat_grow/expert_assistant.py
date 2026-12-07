@@ -1198,10 +1198,12 @@ def detecter_paiement_carnet(user_text: str, entreprise_id: str, sp) -> Optional
     if paiements_mixtes:
         montant = sum(p["montant"] for p in paiements_mixtes)
         source = paiements_mixtes[0]["source"]
+        source_mentionnee = True
     else:
         montant = parse_montant_fcfa(clean)
-        src_det, _ = detecter_source_paiement_explicite(clean)
-        source = src_det or "ESPECES"
+        src_det, src_ok = detecter_source_paiement_explicite(clean)
+        source = src_det if src_ok else ""
+        source_mentionnee = bool(src_ok)
 
     # Chercher les fiches ouvertes en base et matcher par nom de tiers présent dans le message
     try:
@@ -1249,6 +1251,7 @@ def detecter_paiement_carnet(user_text: str, entreprise_id: str, sp) -> Optional
             "is_homonyme": True,
             "montant_paiement_fcfa": int(round(float(montant or 0))),
             "source_paiement": source,
+            "source_mentionnee": source_mentionnee,
             "paiements_mixtes": paiements_mixtes,
             "fiches": [
                 {"id": r["id"], "tiers_nom": r.get("tiers_nom") or "Tiers", "reste": int(round(float(r.get("montant_restant_fcfa") or 0))), "type": r.get("type") or "CREANCE_CLIENT"}
@@ -1263,6 +1266,7 @@ def detecter_paiement_carnet(user_text: str, entreprise_id: str, sp) -> Optional
             "is_homonyme": True,
             "montant_paiement_fcfa": int(round(float(montant or 0))),
             "source_paiement": source,
+            "source_mentionnee": source_mentionnee,
             "paiements_mixtes": paiements_mixtes,
             "fiches": [
                 {"id": r["id"], "tiers_nom": r.get("tiers_nom") or "Tiers", "reste": int(round(float(r.get("montant_restant_fcfa") or 0))), "type": r.get("type") or "CREANCE_CLIENT"}
@@ -1284,6 +1288,7 @@ def detecter_paiement_carnet(user_text: str, entreprise_id: str, sp) -> Optional
                 "is_homonyme": False,
                 "montant_paiement_fcfa": int(round(float(montant or 0))),
                 "source_paiement": source,
+                "source_mentionnee": source_mentionnee,
                 "paiements_mixtes": paiements_mixtes,
                 "fiches": [
                     {
@@ -1314,6 +1319,7 @@ def detecter_paiement_carnet(user_text: str, entreprise_id: str, sp) -> Optional
             "montant_restant_fcfa": restant,
             "montant_paiement_fcfa": 0,
             "source_paiement": source,
+            "source_mentionnee": source_mentionnee,
         }
 
     surplus = max(0, int(montant) - int(restant)) if (restant > 0 and montant > restant) else 0
@@ -1327,6 +1333,7 @@ def detecter_paiement_carnet(user_text: str, entreprise_id: str, sp) -> Optional
         "montant_saisi_fcfa": int(round(float(montant))),
         "surplus_fcfa": surplus,
         "source_paiement": source,
+        "source_mentionnee": source_mentionnee,
         "paiements_mixtes": paiements_mixtes,
     }
 

@@ -8747,9 +8747,15 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
         }
         tokens_nom_av = [w for w in re.findall(r"[a-zA-ZÀ-ÿ]{2,}", u_av_low) if w not in mots_gen_av]
         has_nom_av = len(tokens_nom_av) >= 1
+        has_objet_av = (
+            bool(re.search(r"\b(?:pour|sur|article|objet|achat|marchandise|produit|service|livraison|travaux|prestation)\s+(?:un\s+|une\s+|des\s+|le\s+|la\s+|les\s+|du\s+|de\s+la\s+|\d+\s+)?[a-zA-ZÀ-ÿ]{2,}", u_av_low))
+            or bool(re.search(r"\bcommande\s+(?:de\s+|d['’]|du\s+|des\s+|\d+\s+)?[a-zA-ZÀ-ÿ]{2,}", u_av_low))
+        )
         manq_av = []
         if not has_nom_av:
             manq_av.append("le nom du client" if cpt_loc == "4191" else "le nom du fournisseur")
+        if not has_objet_av:
+            manq_av.append("l'article ou l'objet de la commande")
         if not has_canal_av:
             manq_av.append("le mode de paiement (Wave, Orange Money ou Espèces)")
         if manq_av:
@@ -8757,7 +8763,7 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             return (
                 f"⚠️ Pour enregistrer cette {sens_lbl} de {_fmt_fcfa(mnt_loc)} FCFA, il me manque encore {' et '.join(manq_av)}.\n\n"
                 "Redictez ou écrivez simplement la phrase complète "
-                + ("(exemple : Avance reçue 50 000 Fatou commande Wave)." if cpt_loc == "4191" else "(exemple : Avance versée 50 000 Diop commande espèces).")
+                + ("(exemple : Avance reçue 50 000 de Fatou pour 2 robes par Wave)." if cpt_loc == "4191" else "(exemple : Avance versée 50 000 à Diop pour cartons de savon en espèces).")
             )
 
     if is_exige_preuve:
@@ -10623,7 +10629,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                         "ts": time.time(),
                         "fiches": fiches_ch,
                         "montant_pre": mnt_pre,
-                        "source_pre": paiement_carnet.get("source_paiement") or "ESPECES",
+                        "source_pre": paiement_carnet.get("source_paiement") if paiement_carnet.get("source_mentionnee") else "",
                         "paiements_mixtes_pre": paiement_carnet.get("paiements_mixtes") or [],
                     })
                     if paiement_carnet.get("is_homonyme"):
@@ -10656,6 +10662,18 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                         "Quel montant a été remboursé et par quel moyen (Wave, Orange Money ou Espèces) ? Vous pouvez aussi dire Tout si c'est entièrement soldé."
                     )
                 paiement_carnet["ts"] = time.time()
+                if not paiement_carnet.get("source_mentionnee") and not paiement_carnet.get("paiements_mixtes"):
+                    update_onboarding_state(clean_p, "pending_carnet_saisie", {
+                        "step": "SAISIE_MODE_PAIEMENT_CARNET",
+                        "ts": time.time(),
+                        "auto_apply": False,
+                        "paiement_carnet": paiement_carnet,
+                    })
+                    verbe_mp = "payé" if paiement_carnet.get("type") == "DETTE_FOURNISSEUR" else "encaissé"
+                    return (
+                        f"J'ai bien noté le remboursement de {_fmt_fcfa(paiement_carnet['montant_paiement_fcfa'])} FCFA pour {paiement_carnet['tiers_nom']}.\n"
+                        f"Par quel moyen avez-vous {verbe_mp} : Wave, Orange Money, Espèces ou Banque ?"
+                    )
                 update_onboarding_state(clean_p, "pending_carnet_action", paiement_carnet)
                 is_f_p = paiement_carnet.get("type") == "DETTE_FOURNISSEUR"
                 surplus_p = int(paiement_carnet.get("surplus_fcfa") or 0)
@@ -10818,6 +10836,56 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             update_onboarding_state(clean_p, "pending_carnet_saisie", None)
             return "Saisie carnet annulée."
 
+        if st_cs == "SAISIE_MODE_PAIEMENT_CARNET":
+            src_mp, src_mp_ok = detecter_source_paiement_explicite(user_text)
+            if not src_mp_ok or not src_mp:
+                return "Précisez simplement le mode de paiement : Wave, Orange Money, Espèces ou Banque (ou dites Annuler)."
+            update_onboarding_state(clean_p, "pending_carnet_saisie", None)
+            if pending_saisie.get("auto_apply"):
+                sp_mp = get_supabase()
+                ent_mp = get_or_create_entreprise(sp_mp, clean_p) if sp_mp else {}
+                ent_id_mp = ent_mp.get("id")
+                d_id_mp = pending_saisie.get("dette_id")
+                mnt_mp = int(pending_saisie.get("montant_fcfa") or 0)
+                if sp_mp and ent_id_mp and d_id_mp and mnt_mp > 0:
+                    res_mp = _appliquer_paiement_carnet_supabase(sp_mp, ent_id_mp, d_id_mp, mnt_mp, src_mp)
+                    invalidate_dashboard_cache(entreprise_id=ent_id_mp)
+                    if not res_mp.get("error"):
+                        mode_mp_lbl = LABEL_SOURCE_PAIEMENT.get(src_mp, src_mp)
+                        lbl_mp = "Fiche soldée et inscrite au Journal !" if res_mp.get("montant_restant_fcfa", 0) == 0 else "Acompte enregistré et inscrit au Journal !"
+                        return (
+                            f"{lbl_mp}\n\n"
+                            f"• Nom : {res_mp['tiers_nom']}\n"
+                            f"• Montant versé : {_fmt_fcfa(res_mp['montant_verse_fcfa'])} FCFA ({mode_mp_lbl})\n"
+                            f"• Reste : {_fmt_fcfa(res_mp['montant_restant_fcfa'])} FCFA"
+                        )
+            pc_mp = dict(pending_saisie.get("paiement_carnet") or {})
+            if pc_mp.get("dette_id"):
+                pc_mp["source_paiement"] = src_mp
+                pc_mp["source_mentionnee"] = True
+                pc_mp["ts"] = time.time()
+                update_onboarding_state(clean_p, "pending_carnet_action", pc_mp)
+                mode_mp_lbl = LABEL_SOURCE_PAIEMENT.get(src_mp, src_mp)
+                is_f_mp = pc_mp.get("type") == "DETTE_FOURNISSEUR"
+                surplus_mp = int(pc_mp.get("surplus_fcfa") or 0)
+                if surplus_mp > 0 and not is_f_mp:
+                    return (
+                        f"{pc_mp['tiers_nom']} ne doit que {_fmt_fcfa(pc_mp['montant_restant_fcfa'])} FCFA ({mode_mp_lbl}). "
+                        f"Voulez-vous solder sa créance de {_fmt_fcfa(pc_mp['montant_restant_fcfa'])} FCFA "
+                        f"et enregistrer les {_fmt_fcfa(surplus_mp)} FCFA en trop comme une avance ? Répondez simplement Oui ou Non."
+                    )
+                nouveau_mp = max(0, pc_mp["montant_restant_fcfa"] - pc_mp["montant_paiement_fcfa"])
+                clot_mp = (
+                    " Cela soldera complètement la fiche à 0 FCFA."
+                    if nouveau_mp == 0
+                    else f" Il restera {_fmt_fcfa(nouveau_mp)} FCFA."
+                )
+                return (
+                    f"C'est noté ({mode_mp_lbl}) : remboursement de {_fmt_fcfa(pc_mp['montant_paiement_fcfa'])} FCFA "
+                    f"pour {pc_mp['tiers_nom']} sur un reste actuel de {_fmt_fcfa(pc_mp['montant_restant_fcfa'])} FCFA.{clot_mp} "
+                    "Voulez-vous que je mette à jour cette fiche ? Répondez simplement Oui ou Non."
+                )
+
         if st_cs == "SAISIE_PAIEMENT_CARNET":
             fiches_l = pending_saisie.get("fiches") or []
             target_f = None
@@ -10839,7 +10907,20 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 if mnt_pay_cs <= 0 and int(pending_saisie.get("montant_pre") or 0) > 0:
                     mnt_pay_cs = int(pending_saisie.get("montant_pre") or 0)
                 src_cs, src_cs_ok = detecter_source_paiement_explicite(user_text)
-                src_eff_cs = src_cs if src_cs_ok else (pending_saisie.get("source_pre") or "ESPECES")
+                src_eff_cs = src_cs if src_cs_ok else (pending_saisie.get("source_pre") or "")
+                if mnt_pay_cs > 0 and not src_eff_cs:
+                    update_onboarding_state(clean_p, "pending_carnet_saisie", {
+                        "step": "SAISIE_MODE_PAIEMENT_CARNET",
+                        "ts": time.time(),
+                        "auto_apply": True,
+                        "dette_id": target_f["id"],
+                        "tiers_nom": target_f.get("tiers_nom") or "Tiers",
+                        "montant_fcfa": mnt_pay_cs,
+                    })
+                    return (
+                        f"J'ai bien noté {_fmt_fcfa(mnt_pay_cs)} FCFA pour {target_f.get('tiers_nom') or 'ce tiers'}.\n"
+                        "Par quel moyen ce montant a-t-il été réglé : Wave, Orange Money, Espèces ou Banque ?"
+                    )
                 if mnt_pay_cs > 0:
                     sp_cs = get_supabase()
                     ent_cs = get_or_create_entreprise(sp_cs, clean_p) if sp_cs else {}
@@ -20268,10 +20349,21 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                     if res_dette.data:
                         dette_id_r = res_dette.data[0]["id"]
                         tx_remb = parsed.get("transaction") or {}
-                        src_remb = (tx_remb.get("source_paiement") if isinstance(tx_remb, dict) else None) or ""
-                        if not src_remb:
-                            src_remb_d, _ = detecter_source_paiement_explicite(user_text)
-                            src_remb = src_remb_d or "ESPECES"
+                        src_remb_d, src_remb_ok = detecter_source_paiement_explicite(user_text)
+                        if not src_remb_ok:
+                            update_onboarding_state(sender_phone, "pending_carnet_saisie", {
+                                "step": "SAISIE_MODE_PAIEMENT_CARNET",
+                                "ts": time.time(),
+                                "auto_apply": True,
+                                "dette_id": dette_id_r,
+                                "tiers_nom": res_dette.data[0].get("tiers_nom") or tiers_nom or "Tiers",
+                                "montant_fcfa": montant_dette,
+                            })
+                            return (
+                                f"J'ai bien noté le remboursement de {_fmt_fcfa(montant_dette)} FCFA pour {res_dette.data[0].get('tiers_nom') or tiers_nom}.\n"
+                                "Par quel moyen ce montant a-t-il été réglé : Wave, Orange Money, Espèces ou Banque ?"
+                            )
+                        src_remb = src_remb_d
                         _appliquer_paiement_carnet_supabase(sp, entreprise_id, dette_id_r, montant_dette, src_remb)
                         if isinstance(tx_remb, dict) and tx_remb.get("is_transaction"):
                             cpt_ai_r = str(tx_remb.get("compte_syscohada") or "")
