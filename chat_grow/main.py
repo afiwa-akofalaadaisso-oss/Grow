@@ -20095,6 +20095,20 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                 mot_low = mot_it.lower()
                 if mot_low in ("", "null", "none", "non précisé", "non precise", "crédit enregistré par growth", "credit", "crédit", "dette", "marchandise"):
                     mot_it = ""
+                # Garde-fou anti-hallucination : le motif DOIT contenir au moins un mot réellement prononcé par l'utilisateur
+                # (empêche le LLM d'inventer le secteur de l'entreprise ex. "Développement d'un site web" si l'utilisateur n'a pas donné l'article !)
+                if mot_it:
+                    import unicodedata as _ud_ah
+                    def _norm_ah(s_ah: str) -> str:
+                        return "".join(c for c in _ud_ah.normalize("NFD", str(s_ah or "").lower()) if _ud_ah.category(c) != "Mn")
+                    hist_user_lines = [ln for ln in str(history_50 or "").splitlines() if "client" in ln.lower() or "utilisateur" in ln.lower() or "user" in ln.lower()][-2:]
+                    corpus_user_ah = _norm_ah((user_text or "") + " " + " ".join(hist_user_lines))
+                    _stop_ah = {"pour", "avec", "dans", "sans", "chez", "client", "fournisseur", "credit", "creance", "dette", "vente", "achat", "fcfa", "francs", "produit", "article", "service", "prestation"}
+                    toks_mot_ah = [w for w in re.findall(r"[a-z]{3,}", _norm_ah(mot_it)) if w not in _stop_ah]
+                    if toks_mot_ah and not any(tok[:4] in corpus_user_ah for tok in toks_mot_ah):
+                        print(f"[ANTI-HALLUCINATION MOTIF] Rejeté '{mot_it}' (absent du message utilisateur)")
+                        mot_it = ""
+                        d_it["motif"] = None
                 manq_it = []
                 if not t_nm or t_nm.lower() in ("null", "none", "tiers non précisé", "client", "fournisseur"):
                     manq_it.append("le nom")
