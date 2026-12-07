@@ -1373,7 +1373,7 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp, sender_ph
             )
         if not motif:
             return (
-                f"⚠️ Pour enregistrer cette créance client pour {tiers_nom} de {_fmt_fcfa(montant)} FCFA, il me manque encore l'article ou l'objet.\n\n"
+                f"Pour enregistrer ce crédit client de {_fmt_fcfa(montant)} FCFA sur {tiers_nom}, il me manque encore l'article ou l'objet.\n\n"
                 f"Redictez simplement la phrase complète (exemple : {tiers_nom} me doit {_fmt_fcfa(montant)} pour 2 sacs de riz)."
             )
         motif_eff = motif
@@ -1497,7 +1497,7 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp, sender_ph
         if True:
             if not motif:
                 return (
-                    f"⚠️ Pour enregistrer cette dette fournisseur envers {tiers_f} de {_fmt_fcfa(mont_d)} FCFA, il me manque encore la nature de l'achat.\n\n"
+                    f"Pour enregistrer cette dette de {_fmt_fcfa(mont_d)} FCFA envers {tiers_f}, il me manque encore la nature de l'achat.\n\n"
                     f"Redictez simplement la phrase complète (exemple : Je dois {_fmt_fcfa(mont_d)} à {tiers_f} pour cartons de marchandise)."
                 )
             motif_eff_d = motif
