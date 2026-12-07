@@ -1,0 +1,82 @@
+{
+  "version": "6.0",
+  "screens": [
+    {
+      "id": "CREER_RECU",
+      "title": "Créer un reçu client",
+      "terminal": true,
+      "success": true,
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextHeading",
+            "text": "Nouveau reçu à votre effigie"
+          },
+          {
+            "type": "TextBody",
+            "text": "Renseignez les infos du reçu. L'opérateur de paiement est obligatoire pour éviter les doublons avec vos relevés."
+          },
+          {
+            "type": "TextInput",
+            "name": "client_nom",
+            "label": "Nom du client",
+            "input-type": "text",
+            "required": true
+          },
+          {
+            "type": "TextInput",
+            "name": "articles",
+            "label": "Articles ou prestation",
+            "input-type": "text",
+            "required": true
+          },
+          {
+            "type": "TextInput",
+            "name": "montant_fcfa",
+            "label": "Montant payé (FCFA)",
+            "input-type": "number",
+            "required": true
+          },
+          {
+            "type": "RadioButtonsGroup",
+            "name": "operateur",
+            "label": "Opérateur / Moyen de paiement",
+            "required": true,
+            "data-source": [
+              { "id": "WAVE", "title": "Wave" },
+              { "id": "ORANGE_MONEY", "title": "Orange Money" },
+              { "id": "ESPECES", "title": "Espèces (Cash)" },
+              { "id": "BANQUE", "title": "Banque / Virement" }
+            ]
+          },
+          {
+            "type": "RadioButtonsGroup",
+            "name": "format",
+            "label": "Format du reçu",
+            "required": true,
+            "data-source": [
+              { "id": "IMAGE", "title": "Image PNG (direct WhatsApp)" },
+              { "id": "PDF", "title": "Document PDF" }
+            ]
+          },
+          {
+            "type": "Footer",
+            "label": "Générer le reçu",
+            "on-click-action": {
+              "name": "complete",
+              "payload": {
+                "flow_type": "CREER_RECU",
+                "client_nom": "${form.client_nom}",
+                "articles": "${form.articles}",
+                "montant_fcfa": "${form.montant_fcfa}",
+                "operateur": "${form.operateur}",
+                "format": "${form.format}"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

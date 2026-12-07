@@ -7937,6 +7937,20 @@ async def receive_message(request: Request):
                                 nfm_data = json.loads(raw_nfm) if isinstance(raw_nfm, str) else (raw_nfm or {})
                             except Exception:
                                 nfm_data = {}
+                            if isinstance(nfm_data, dict) and nfm_data.get("flow_type") == "CREER_RECU":
+                                print(f"[WHATSAPP FLOW CREER_RECU] De {sender_phone}")
+                                cli_f = str(nfm_data.get("client_nom") or "").strip()
+                                art_f = str(nfm_data.get("articles") or "").strip()
+                                mnt_f = int(round(float(re.sub(r"[^\d.]", "", str(nfm_data.get("montant_fcfa") or "0")) or 0)))
+                                op_f = str(nfm_data.get("operateur") or "ESPECES").strip().upper()
+                                fmt_f = str(nfm_data.get("format") or "").strip().upper()
+                                mode_lbl_map = {"WAVE": "Wave", "ORANGE_MONEY": "Orange Money", "ESPECES": "Espèces", "BANQUE": "Virement / Banque"}
+                                flow_cmd_recu = f"__flow_creer_recu__:{json.dumps({'client_nom': cli_f, 'articles': art_f, 'montant_fcfa': mnt_f, 'mode_code': op_f, 'mode_label': mode_lbl_map.get(op_f, 'Espèces'), 'mode_mentionne': True, 'format_force': fmt_f or None, 'est_credit': False}, ensure_ascii=False)}"
+                                reply_recu_fl = await handle_incoming_message(sender_phone, flow_cmd_recu, None, contact_name=contact_name)
+                                if reply_recu_fl:
+                                    await deliver_whatsapp_response(sender_phone, reply_recu_fl, with_feedback_buttons=False)
+                                return {"status": "ok"}
+
                             if isinstance(nfm_data, dict) and nfm_data.get("flow_type") in ("CREDIT_DETTE_AVANCES", "STOCK_3112", "MATERIEL_ANTERIEUR", "PAYER_DEPENSE"):
                                 print(f"[WHATSAPP FLOW METIER] De {sender_phone} : {nfm_data.get('flow_type')}")
                                 reply_met = traiter_retour_whatsapp_flow_metier(sender_phone, nfm_data)
@@ -10128,8 +10142,44 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             update_onboarding_state(clean_p, "pending_carnet_action", None)
             return f"C'est noté, la fiche de {pending_carnet.get('tiers_nom')} reste inchangée."
 
-    # E.0.bis) REÇUS PERSONNALISÉS À L'EFFIGIE DE L'ENTREPRISE (100 % À LA DEMANDE + OPTION COMPTABILISATION)
+    # E.0.bis) REÇUS PERSONNALISÉS À L'EFFIGIE DE L'ENTREPRISE (100 % À LA DEMANDE + OPTION COMPTABILISATION + RAPPROCHEMENT RELEVÉ)
     ob_recu_cur = get_onboarding_state(clean_p) or {}
+
+    # 0. Réponse Oui/Non sur rapprochement anti-doublon Reçu <-> Relevé PDF Wave/OM
+    pend_rap_rr = ob_recu_cur.get("pending_rapprochement_recu_releve")
+    if isinstance(pend_rap_rr, list) and len(pend_rap_rr) > 0 and user_text and not media_tuple and not is_menu_req:
+        _oui_rr = any(k in user_txt_lower for k in ("oui", "même", "meme", "pareil", "exact", "ok", "waaw", "yes", "fusionne"))
+        _non_rr = any(k in user_txt_lower for k in ("non", "différent", "different", "autre", "deux", "2 ventes", "deedet", "no"))
+        if _oui_rr or _non_rr:
+            update_onboarding_state(clean_p, "pending_rapprochement_recu_releve", None)
+            if _oui_rr and not _non_rr:
+                return (
+                    f"Parfait ! J'ai rattaché votre reçu comme pièce justificative sur l'opération déjà enregistrée ({len(pend_rap_rr)} correspondance confirmée), "
+                    "sans créer aucun doublon dans votre chiffre d'affaires."
+                )
+            # Non -> ce sont 2 ventes distinctes : enregistrer les lignes du relevé mises en attente
+            sp_rr = get_supabase()
+            ent_rr = get_or_create_entreprise(sp_rr, clean_p) if sp_rr else {}
+            ent_id_rr = ent_rr.get("id")
+            if ent_id_rr:
+                for item_rr in pend_rap_rr:
+                    tx_r = item_rr.get("tx_releve") or {}
+                    save_transaction_resilient({
+                        "id": str(uuid.uuid4()),
+                        "entreprise_id": ent_id_rr,
+                        "date_operation": tx_r.get("date") or tx_r.get("date_operation") or datetime.now().strftime("%Y-%m-%d"),
+                        "libelle": tx_r.get("libelle") or "Encaissement relevé (distinct du reçu)",
+                        "compte_syscohada": str(tx_r.get("compte_syscohada") or "701"),
+                        "type_flux": str(tx_r.get("type_flux") or "ENTREE").upper(),
+                        "montant_fcfa": float(tx_r.get("montant") or tx_r.get("montant_fcfa") or 0),
+                        "source_paiement": str(tx_r.get("source") or tx_r.get("source_paiement") or "WAVE"),
+                        "statut_validation": "VALIDE_PME",
+                        "reference_externe": tx_r.get("reference") or f"REL-DIST-{uuid.uuid4().hex[:6]}",
+                        "est_professionnel": True,
+                    })
+                invalidate_dashboard_cache(entreprise_id=ent_id_rr)
+            return f"C'est noté ! Comme il s'agit d'opérations distinctes, j'ai bien ajouté les {len(pend_rap_rr)} ligne(s) du relevé en plus de votre reçu."
+        update_onboarding_state(clean_p, "pending_rapprochement_recu_releve", None)
 
     # 1. Réponse Oui/Non pour comptabiliser un reçu personnalisé qui vient d'être généré
     pend_recu_compta = ob_recu_cur.get("pending_recu_comptabilisation")
@@ -10239,7 +10289,46 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "dans votre comptabilité avec ce reçu comme pièce justificative ? Répondez simplement Oui ou Non."
         )
 
-    # 2. Configuration / Personnalisation du modèle de reçu (exemplaire photo, logo ou description vocale)
+    # 1.bis Retour direct du 6e WhatsApp Flow « Créer un reçu client » (2472436073564522)
+    if user_text and user_text.startswith("__flow_creer_recu__:"):
+        try:
+            det_fl = json.loads(user_text[len("__flow_creer_recu__:"):])
+            return await _generer_et_envoyer_recu_personnalise(ob_recu_cur, det_fl)
+        except Exception as e_fl_r:
+            print(f"Erreur traitement Flow CREER_RECU : {e_fl_r}")
+
+    async def _envoyer_apercu_design_recu(ob_st_ap: dict) -> str:
+        from chat_grow.recu_personnalise import generer_recu_personnalise_pdf, generer_recu_personnalise_png
+        from chat_grow.whatsapp_features import send_whatsapp_document, send_whatsapp_image, get_media_base_url
+        mod_ap = dict(ob_st_ap.get("modele_recu") or {})
+        docs_ap = dict(ob_st_ap.get("docs_etat_recus") or {})
+        cfg_ap = {
+            "nom_entreprise": ob_st_ap.get("nom_entreprise") or docs_ap.get("nom_commercial") or "Votre Entreprise",
+            "ninea": ob_st_ap.get("ninea") or docs_ap.get("ninea") or "",
+            "rccm": ob_st_ap.get("registre_commerce") or docs_ap.get("rccm") or "",
+            "couleur_hex": mod_ap.get("couleur_hex") or "#168078",
+            "mention_bas": mod_ap.get("mention_bas") or "Merci pour votre confiance !",
+            "telephone_affiche": mod_ap.get("telephone_affiche") or "",
+            "adresse_affichee": mod_ap.get("adresse_affichee") or "",
+            "logo_path": mod_ap.get("logo_path") or "",
+        }
+        det_ap = {"client_nom": "Client Exemple", "articles": "Article de démonstration", "montant_fcfa": 25000, "mode_code": "WAVE", "mode_label": "Wave", "est_credit": False}
+        fmt_ap = (mod_ap.get("format") or "IMAGE").upper()
+        if fmt_ap == "PDF":
+            fp_ap, _ = generer_recu_personnalise_pdf(cfg_ap, det_ap)
+            fu_ap = f"{get_media_base_url().rstrip('/')}/static/documents/{os.path.basename(fp_ap)}"
+            await send_whatsapp_document(clean_p, fu_ap, os.path.basename(fp_ap), caption="Aperçu de votre modèle de reçu personnalisé.")
+        else:
+            fp_ap, _ = generer_recu_personnalise_png(cfg_ap, det_ap)
+            fu_ap = f"{get_media_base_url().rstrip('/')}/static/images/{os.path.basename(fp_ap)}"
+            await send_whatsapp_image(clean_p, fu_ap, caption="Aperçu de votre modèle de reçu personnalisé.")
+        return (
+            "Voici un aperçu de votre design de reçu ! "
+            "Est-ce qu'il vous plaît tel quel, ou voulez-vous modifier quelque chose (la couleur, votre logo, le format image ou PDF, ou le message en bas) ? "
+            "Dites simplement C'est bon pour le garder définitivement."
+        )
+
+    # 2. Configuration / Personnalisation du modèle de reçu (exemplaire photo, logo ou description vocale + avis sur le design)
     pend_recu_cfg = ob_recu_cur.get("pending_recu_config")
     if isinstance(pend_recu_cfg, dict) and pend_recu_cfg.get("actif") and not is_menu_req:
         from chat_grow.recu_personnalise import (
@@ -10257,7 +10346,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             m_bytes_rc, m_mime_rc = await download_meta_media(mid_rc)
             if not m_bytes_rc:
                 return "Je n'ai pas pu télécharger cette image. Renvoyez-la simplement."
-            est_logo_msg = ("logo" in user_txt_lower) or (pend_recu_cfg.get("step") == "ATTENTE_CUSTOM" and bool(mod_cur.get("exemplaire_analyse")))
+            est_logo_msg = ("logo" in user_txt_lower) or (pend_recu_cfg.get("step") in ("ATTENTE_CUSTOM", "ATTENTE_AVIS_DESIGN") and bool(mod_cur.get("exemplaire_analyse") or mod_cur.get("couleur_hex")))
             if est_logo_msg:
                 logos_dir = os.path.join(STATIC_DIR, "logos")
                 os.makedirs(logos_dir, exist_ok=True)
@@ -10272,18 +10361,11 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     with open(logo_fp, "wb") as _flg:
                         _flg.write(m_bytes_rc)
                 mod_cur["logo_path"] = logo_fp
-                mod_cur["configure"] = True
                 update_onboarding_state(clean_p, "modele_recu", mod_cur)
-                dem_en_att = pend_recu_cfg.get("demande_en_attente")
-                if isinstance(dem_en_att, dict) and dem_en_att.get("montant_fcfa", 0) > 0 and dem_en_att.get("client_nom"):
-                    update_onboarding_state(clean_p, "pending_recu_config", None)
-                    ob_fresh_rc = get_onboarding_state(clean_p) or {}
-                    return await _generer_et_envoyer_recu_personnalise(ob_fresh_rc, dem_en_att)
-                return (
-                    "Votre logo est bien enregistré sur vos reçus ! "
-                    "Voulez-vous encore changer la couleur, le format image ou PDF, ou un texte en bas ? Sinon dites simplement « C'est bon »."
-                )
-            # Sinon c'est un exemplaire de reçu envoyé pour inspiration -> Gemini Vision analyse son style
+                update_onboarding_state(clean_p, "pending_recu_config", {**pend_recu_cfg, "step": "ATTENTE_AVIS_DESIGN"})
+                ob_fresh_ap = get_onboarding_state(clean_p) or {}
+                return await _envoyer_apercu_design_recu(ob_fresh_ap)
+            # Exemplaire photo envoyé -> Gemini Vision analyse son style puis on envoie un aperçu !
             ana_ex = await analyser_exemplaire_recu_gemini(m_bytes_rc, m_mime_rc or "image/jpeg")
             mod_cur["couleur_hex"] = ana_ex.get("couleur_hex") or mod_cur.get("couleur_hex") or "#168078"
             mod_cur["couleur_nom"] = ana_ex.get("couleur_nom") or "vert"
@@ -10292,43 +10374,58 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 mod_cur["mention_bas"] = ana_ex["mention_bas"]
             mod_cur["exemplaire_analyse"] = True
             update_onboarding_state(clean_p, "modele_recu", mod_cur)
-            update_onboarding_state(clean_p, "pending_recu_config", {**pend_recu_cfg, "step": "ATTENTE_CUSTOM"})
-            return (
-                f"J'ai bien analysé votre exemplaire ({ana_ex.get('resume_style')}, couleur dominante {mod_cur['couleur_nom']}). "
-                "Comment voulez-vous le personnaliser ? Vous pouvez m'envoyer votre logo, choisir le format image ou PDF, "
-                "changer la couleur ou me dicter votre message de pied de page, ou dire « C'est bon » pour valider ainsi."
-            )
+            update_onboarding_state(clean_p, "pending_recu_config", {**pend_recu_cfg, "step": "ATTENTE_AVIS_DESIGN"})
+            ob_fresh_ap = get_onboarding_state(clean_p) or {}
+            ap_msg = await _envoyer_apercu_design_recu(ob_fresh_ap)
+            return f"J'ai analysé votre exemplaire ({ana_ex.get('resume_style')}, couleur {mod_cur['couleur_nom']}). {ap_msg}"
 
-        # Réponse vocale/texte de personnalisation
+        # Réponse vocale/texte de personnalisation ou validation du design
         if user_text:
+            _valide_design = (
+                pend_recu_cfg.get("step") == "ATTENTE_AVIS_DESIGN"
+                and any(k in user_txt_lower for k in ("c'est bon", "cest bon", "parfait", "j'aime", "jaime", "oui", "valide", "super", "nickel", "top", "ok", "garde"))
+                and not extraire_preferences_recu_texte(user_text)
+            )
+            if _valide_design:
+                mod_cur["configure"] = True
+                update_onboarding_state(clean_p, "modele_recu", mod_cur)
+                update_onboarding_state(clean_p, "pending_recu_config", None)
+                dem_en_att = pend_recu_cfg.get("demande_en_attente")
+                if isinstance(dem_en_att, dict) and dem_en_att.get("montant_fcfa", 0) > 0 and dem_en_att.get("client_nom") and dem_en_att.get("mode_mentionne"):
+                    ob_fresh_rc = get_onboarding_state(clean_p) or {}
+                    return await _generer_et_envoyer_recu_personnalise(ob_fresh_rc, dem_en_att)
+                # Envoyer le 6e WhatsApp Flow « Créer un reçu client » (en plus du vocal)
+                flow_recu_id = (os.getenv("WHATSAPP_FLOW_RECU_ID") or "2472436073564522").strip()
+                flow_recu_mode = (os.getenv("WHATSAPP_FLOW_MODE") or "draft").strip() or "draft"
+                if flow_recu_id:
+                    from chat_grow.whatsapp_features import send_whatsapp_flow_message
+                    asyncio.create_task(send_whatsapp_flow_message(
+                        clean_p,
+                        "CRÉER UN REÇU CLIENT",
+                        "🧾 Remplissez les informations du reçu ci-dessous (ou dictez-les simplement en vocal).",
+                        "Créer un reçu",
+                        flow_id=flow_recu_id,
+                        screen_id="CREER_RECU",
+                        footer_text="Growth • Reçu à votre effigie",
+                        flow_mode=flow_recu_mode,
+                    ))
+                return (
+                    "Parfait ! Votre style de reçu est mémorisé définitivement. "
+                    "Dès que vous voulez créer un reçu, remplissez le formulaire ou dictez simplement en vocal le nom du client, l'article, le montant et le mode de paiement (Wave, Orange Money ou Espèces) !"
+                )
+
             prefs = extraire_preferences_recu_texte(user_text)
             mod_cur.update(prefs)
-            mod_cur["configure"] = True
             update_onboarding_state(clean_p, "modele_recu", mod_cur)
-            update_onboarding_state(clean_p, "pending_recu_config", None)
-
-            dem_en_att = pend_recu_cfg.get("demande_en_attente")
-            if isinstance(dem_en_att, dict) and dem_en_att.get("montant_fcfa", 0) > 0 and dem_en_att.get("client_nom"):
-                ob_fresh_rc = get_onboarding_state(clean_p) or {}
-                return await _generer_et_envoyer_recu_personnalise(ob_fresh_rc, dem_en_att)
-
-            det_direct = extraire_details_recu_demande(user_text)
-            if det_direct.get("montant_fcfa", 0) > 0 and det_direct.get("client_nom"):
-                ob_fresh_rc = get_onboarding_state(clean_p) or {}
-                return await _generer_et_envoyer_recu_personnalise(ob_fresh_rc, det_direct)
-
-            fmt_lbl = "PDF" if mod_cur.get("format") == "PDF" else "Image"
-            coul_lbl = mod_cur.get("couleur_nom") or "vert"
-            return (
-                f"Votre modèle de reçu est bien enregistré en format {fmt_lbl}, couleur {coul_lbl}. "
-                "Dès que vous voulez générer un reçu, dites-moi simplement le nom du client, le montant, l'article et le mode de paiement !"
-            )
+            update_onboarding_state(clean_p, "pending_recu_config", {**pend_recu_cfg, "step": "ATTENTE_AVIS_DESIGN"})
+            ob_fresh_ap = get_onboarding_state(clean_p) or {}
+            return await _envoyer_apercu_design_recu(ob_fresh_ap)
 
     # 3. Déclencheur à la demande : personnalisation OU génération d'un reçu à l'effigie de l'entreprise
     if user_text and not media_tuple:
         _est_config_recu = any(k in user_txt_lower for k in (
             "personnalise mes reçus", "personnaliser mes reçus", "personnalise mes recus", "personnaliser mes recus",
-            "modèle de reçu", "modele de recu", "modèle reçu", "modele recu",
+            "modèle de reçu", "modele de recu", "modèle reçu", "modele recu", "changer le design", "changer mon reçu",
             "configurer mes reçus", "configure mes reçus", "configurer mes recus", "configure mes recus",
             "logo sur mes reçus", "logo sur mes recus", "modifier mon reçu", "modifier mon recu",
         ))
@@ -10367,8 +10464,26 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 manq_r.append("le montant en FCFA")
             if not det_r.get("articles"):
                 manq_r.append("l'article ou la prestation")
+            if not det_r.get("mode_mentionne"):
+                manq_r.append("l'opérateur de paiement (Wave, Orange Money ou Espèces)")
             if manq_r:
-                return f"Pour générer ce reçu, il me manque encore {', '.join(manq_r)}. Dictez simplement les infos manquantes."
+                # Si aucune info donnée ("Fais un reçu"), proposer aussi le 6e WhatsApp Flow !
+                if len(manq_r) >= 3:
+                    flow_recu_id = (os.getenv("WHATSAPP_FLOW_RECU_ID") or "2472436073564522").strip()
+                    flow_recu_mode = (os.getenv("WHATSAPP_FLOW_MODE") or "draft").strip() or "draft"
+                    if flow_recu_id:
+                        from chat_grow.whatsapp_features import send_whatsapp_flow_message
+                        asyncio.create_task(send_whatsapp_flow_message(
+                            clean_p,
+                            "CRÉER UN REÇU CLIENT",
+                            "🧾 Remplissez les informations du reçu ci-dessous (ou dictez-les en vocal).",
+                            "Créer un reçu",
+                            flow_id=flow_recu_id,
+                            screen_id="CREER_RECU",
+                            footer_text="Growth • Reçu à votre effigie",
+                            flow_mode=flow_recu_mode,
+                        ))
+                return f"Pour générer ce reçu, il me manque obligatoirement {', '.join(manq_r)}. Dictez simplement ces informations."
             return await _generer_et_envoyer_recu_personnalise(ob_recu_cur, det_r)
 
     # E.1) OUTILS AVANCÉS CRÉANCES/DETTES : Bilan semaine, Relance 2 tons, Reçu PDF sur demande, Modification/Annulation, Paiement (simple/mixte/homonymes)
@@ -12228,7 +12343,13 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                                     except Exception as e_udn:
                                         print(f"Info archive releve doc : {e_udn}")
 
-                                for idx_dn, op in enumerate(res_recon.get("operations", []), 1):
+                                from chat_grow.recu_personnalise import detecter_ressemblances_recus_vs_releve
+                                ops_doc_raw = list(res_recon.get("operations", []))
+                                existing_doc_txs = get_transactions_resilient(ent_id) if ent_id else []
+                                op_src_guess = "ORANGE_MONEY" if "orange" in t_low else "WAVE"
+                                ops_doc_clean, ressemblances_rr = detecter_ressemblances_recus_vs_releve(ops_doc_raw, op_src_guess, existing_doc_txs)
+
+                                for idx_dn, op in enumerate(ops_doc_clean, 1):
                                     tx_id_dn = str(uuid.uuid4())
                                     flx_dn = str(op.get("type_flux") or "ENTREE").upper()
                                     mnt_dn = float(op.get("montant") or 0)
@@ -12260,9 +12381,19 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                                         except Exception:
                                             pass
                                 invalidate_dashboard_cache()
+                                if ressemblances_rr:
+                                    update_onboarding_state(sender_phone, "pending_rapprochement_recu_releve", ressemblances_rr)
+                                    ex_r0 = ressemblances_rr[0]["recu_existant"]
+                                    note_rr = (
+                                        f"\n\n⚠️ Correspondance détectée avec un reçu déjà créé : "
+                                        f"{len(ressemblances_rr)} entrée(s) du relevé ressemble(nt) à votre reçu ({ex_r0['libelle']}, {_fmt_fcfa(ex_r0['montant_fcfa'])} FCFA). "
+                                        "S'agit-il de la même opération ? Répondez Oui pour éviter tout doublon et rattacher le reçu comme justificatif, ou Non si ce sont deux ventes distinctes."
+                                    )
+                                else:
+                                    note_rr = ""
 
                             lang_ent = ent.get("langue_preferee") or detecter_langue_texte(user_text or "")
-                            return formater_rapport_whatsapp(res_recon, lang=lang_ent)
+                            return formater_rapport_whatsapp(res_recon, lang=lang_ent) + (note_rr if ent_id else "")
 
         tp_media_init = "DOCUMENT_PDF" if media_type == "DOCUMENT" else "PHOTO_RECU"
         return await process_media_with_ai(sender_phone, media_id, tp_media_init, user_text)

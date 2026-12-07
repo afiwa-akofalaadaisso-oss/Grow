@@ -219,6 +219,7 @@ def extraire_details_recu_demande(user_text: str) -> Dict[str, Any]:
         "articles": articles,
         "mode_code": mode_code,
         "mode_label": mode_label,
+        "mode_mentionne": bool(src_ok),
         "format_force": fmt_force,
         "est_credit": est_credit,
     }
@@ -440,3 +441,75 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
     with open(out_path, "rb") as f_h:
         sha = hashlib.sha256(f_h.read()).hexdigest()
     return out_path, sha
+
+
+def detecter_ressemblances_recus_vs_releve(
+    txs_releve: list,
+    operateur_releve: str,
+    existing_txs: list,
+) -> Tuple[list, list]:
+    """
+    Compare les entrées d'un relevé Wave/Orange Money aux reçus personnalisés déjà enregistrés en base.
+    Si une ligne du relevé ressemble à un reçu existant (même montant + même opérateur + date à ±2 jours),
+    elle est isolée dans `ressemblances` pour demander confirmation à l'utilisateur AVANT d'éviter le doublon.
+    Retourne (txs_sans_conflit, ressemblances).
+    """
+    op_up = str(operateur_releve or "").upper().strip()
+    if not txs_releve or not existing_txs:
+        return list(txs_releve or []), []
+
+    # Filtrer les transactions existantes issues d'un reçu client (même opérateur, ENTREE)
+    recus_existants = []
+    for ex in existing_txs:
+        src_ex = str(ex.get("source_paiement") or "").upper().strip()
+        flux_ex = str(ex.get("type_flux") or "").upper().strip()
+        lib_ex = str(ex.get("libelle") or "")
+        if flux_ex == "ENTREE" and src_ex == op_up and (lib_ex.startswith("Vente (") or "reçu" in lib_ex.lower() or "recu" in lib_ex.lower()):
+            recus_existants.append(ex)
+
+    if not recus_existants:
+        return list(txs_releve), []
+
+    def _parse_iso(d_str: str):
+        try:
+            return datetime.strptime(str(d_str or "")[:10], "%Y-%m-%d").date()
+        except Exception:
+            return None
+
+    used_recu_ids = set()
+    txs_clean = []
+    ressemblances = []
+    for tx_r in txs_releve:
+        flux_r = str(tx_r.get("type_flux") or tx_r.get("type") or "").upper()
+        mnt_r = int(round(float(tx_r.get("montant_fcfa") or tx_r.get("montant") or 0)))
+        dt_r = _parse_iso(tx_r.get("date_operation") or tx_r.get("date") or "")
+        match_ex = None
+        if flux_r in ("ENTREE", "CREDIT", "IN") and mnt_r > 0:
+            for ex in recus_existants:
+                ex_id = ex.get("id") or id(ex)
+                if ex_id in used_recu_ids:
+                    continue
+                mnt_ex = int(round(float(ex.get("montant_fcfa") or 0)))
+                if mnt_ex != mnt_r:
+                    continue
+                dt_ex = _parse_iso(ex.get("date_operation") or ex.get("created_at") or "")
+                if dt_r and dt_ex and abs((dt_r - dt_ex).days) > 2:
+                    continue
+                match_ex = ex
+                used_recu_ids.add(ex_id)
+                break
+        if match_ex:
+            ressemblances.append({
+                "tx_releve": tx_r,
+                "recu_existant": {
+                    "id": match_ex.get("id"),
+                    "libelle": match_ex.get("libelle") or "Reçu client",
+                    "montant_fcfa": int(round(float(match_ex.get("montant_fcfa") or 0))),
+                    "date_operation": str(match_ex.get("date_operation") or match_ex.get("created_at") or "")[:10],
+                    "source_paiement": op_up,
+                },
+            })
+        else:
+            txs_clean.append(tx_r)
+
+    return txs_clean, ressemblances
