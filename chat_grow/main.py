@@ -21225,36 +21225,47 @@ async def morning_greeting_check():
 def _evaluer_relance_dette(item: dict, today_dt=None) -> Tuple[bool, str]:
     """
     Évalue si une fiche dettes_creances doit déclencher une relance automatique aujourd'hui :
-    - Priorité échéance : si date_echeance <= aujourd'hui (ou J-1) et pas déjà relancé aujourd'hui -> due !
-    - Sinon : tous les `frequence_relance_jours` (3 jours par défaut).
+    - Si une date_echeance est fixée : rappel STRICTEMENT le Jour J (diff == 0) — JAMAIS avant (ni J-1, ni J-2, ni 3 jours avant).
+      Si l'échéance est dépassée (diff < 0) et la fiche toujours impayée, relance de suivi tous les `frequence_relance_jours` (3 jours).
+    - Si aucune date_echeance n'est fixée : point périodique tous les `frequence_relance_jours` (3 jours par défaut).
     Retourne (est_due, badge_urgence).
     """
     if today_dt is None:
         today_dt = datetime.now().date()
+    statut_up = str(item.get("statut") or "").upper()
+    if statut_up in ("SOLDE", "ANNULE", "IRRECOUVRABLE"):
+        return False, ""
+
     today_str = today_dt.strftime("%Y-%m-%d")
     derniere_r = str(item.get("derniere_relance") or "")[:10]
     if derniere_r == today_str:
         return False, ""
 
+    freq_jours = int(item.get("frequence_relance_jours") or 3)
     echeance = str(item.get("date_echeance") or "")[:10]
     if len(echeance) == 10 and echeance[4] == "-":
         try:
             ech_dt = datetime.strptime(echeance, "%Y-%m-%d").date()
             diff_ech = (ech_dt - today_dt).days
-            if diff_ech < -90 and str(item.get("type") or "").upper() == "CREANCE_CLIENT":
-                return True, f"🚨 *CRÉANCE > 90 JOURS ({abs(diff_ech)} j) — À RECLASSER EN 416 (CLIENT DOUTEUX)*"
-            if diff_ech < 0:
-                return True, f"🚨 *ÉCHÉANCE DÉPASSÉE DE {abs(diff_ech)} JOUR(S)*"
+            if diff_ech > 0:
+                # Date d'échéance à venir : NE PAS relancer avant le Jour J !
+                return False, ""
             if diff_ech == 0:
                 return True, "⚠️ *ÉCHÉANCE AUJOURD'HUI*"
-            if diff_ech == 1:
-                return True, "⏳ *ÉCHÉANCE DEMAIN*"
-            if diff_ech == 2:
-                return True, "⏳ *ÉCHÉANCE DANS 2 JOURS (J-2)*"
+            # Échéance dépassée (diff_ech < 0) : suivi espacé de freq_jours après le rappel du Jour J
+            if len(derniere_r) == 10 and derniere_r[4] == "-":
+                try:
+                    last_dt = datetime.strptime(derniere_r, "%Y-%m-%d").date()
+                    if (today_dt - last_dt).days < freq_jours:
+                        return False, ""
+                except Exception:
+                    pass
+            if diff_ech < -90 and str(item.get("type") or "").upper() == "CREANCE_CLIENT":
+                return True, f"🚨 *CRÉANCE > 90 JOURS ({abs(diff_ech)} j) — À RECLASSER EN 416 (CLIENT DOUTEUX)*"
+            return True, f"🚨 *ÉCHÉANCE DÉPASSÉE DE {abs(diff_ech)} JOUR(S)*"
         except Exception:
             pass
 
-    freq_jours = int(item.get("frequence_relance_jours") or 3)
     ref_raw = str(item.get("derniere_relance") or item.get("created_at") or "")[:10]
     if len(ref_raw) == 10 and ref_raw[4] == "-":
         try:
@@ -21267,14 +21278,14 @@ def _evaluer_relance_dette(item: dict, today_dt=None) -> Tuple[bool, str]:
 
 
 async def check_and_send_dettes_reminders():
-    """Relance automatique des dettes et créances : alertes d'échéance (J-1 / J0 / retard) + point périodique tous les 3 jours."""
+    """Relance automatique des dettes et créances : rappel strict le Jour J (puis suivi si retard) ou tous les 3 jours si aucune date."""
     sp = get_supabase()
     if not sp:
         return
     try:
         today_dt = datetime.now().date()
         today_str = today_dt.strftime("%Y-%m-%d")
-        res = sp.table("dettes_creances").select("*, entreprises(telephone_whatsapp, nom_entreprise)").neq("statut", "SOLDE").execute()
+        res = sp.table("dettes_creances").select("*, entreprises(telephone_whatsapp, nom_entreprise)").neq("statut", "SOLDE").neq("statut", "ANNULE").neq("statut", "IRRECOUVRABLE").execute()
         for item in res.data or []:
             tiers = item.get("tiers_nom") or "Tiers"
             restant = int(round(float(item.get("montant_restant_fcfa") or 0)))
