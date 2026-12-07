@@ -29,5 +29,6 @@ COPY . .
 EXPOSE 8000
 
 # Commande de démarrage avec support dynamique du port Cloud ($PORT)
-CMD ["sh", "-c", "python -m uvicorn chat_grow.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 2"]
+# 1 worker async FastAPI/Uvicorn : garantit l'unicité des verrous médias, buffers d'albums (Recto+Verso, NINEA+RCCM, MacroDroid), déduplication WhatsApp et tâches planifiées
+CMD ["sh", "-c", "python -m uvicorn chat_grow.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1"]
 

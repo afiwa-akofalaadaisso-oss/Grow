@@ -14880,6 +14880,9 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
 
             # Société : NINEA + RCCM acquis -> vérifier attestation de dépôt de capital
             if statut_j == "SOCIETE" and not docs_acc.get("has_attestation"):
+                my_att_tok = str(onboarding.get("_media_req_token") or "")
+                if my_att_tok and _media_has_other_inflight(clean_phone, my_att_tok):
+                    return ""
                 bascule_msg = "\n🔄 Note : votre RCCM correspond à une Société — une attestation de dépôt de capital est requise (vous pouvez l'envoyer maintenant ou continuer à 90 % en attente)." if docs_acc.get("societe_deguisee") else ""
                 await send_whatsapp_interactive_buttons(
                     clean_phone,
