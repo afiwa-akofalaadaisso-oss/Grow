@@ -1282,6 +1282,14 @@ def detecter_paiement_carnet(user_text: str, entreprise_id: str, sp) -> Optional
                 token_matches.append(r)
 
     matched = None
+    if len(exact_matches) > 1:
+        # Si l'utilisateur a donné le nom complet (ex. "Fatou Ndiaye") qui contient aussi un prénom plus court ("Fatou"),
+        # privilégier le match exact le plus spécifique (le plus long) au lieu de demander une désambiguïsation inutile !
+        max_len_em = max(len((r.get("tiers_nom") or "").strip()) for r in exact_matches)
+        longest_em = [r for r in exact_matches if len((r.get("tiers_nom") or "").strip()) == max_len_em]
+        if len(longest_em) == 1:
+            exact_matches = longest_em
+
     if len(exact_matches) == 1:
         matched = exact_matches[0]
     elif len(exact_matches) > 1:

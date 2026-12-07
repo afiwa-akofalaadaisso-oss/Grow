@@ -10916,18 +10916,49 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         if st_cs == "SAISIE_PAIEMENT_CARNET":
             fiches_l = pending_saisie.get("fiches") or []
             target_f = None
+            txt_after_idx = user_text.strip()
             m_idx = re.match(r"^\s*(\d{1,2})\b(?!\s*000\b)", user_text.strip()) if len(fiches_l) > 1 else None
             if m_idx and 1 <= int(m_idx.group(1)) <= len(fiches_l):
                 target_f = fiches_l[int(m_idx.group(1)) - 1]
                 txt_after_idx = user_text.strip()[m_idx.end():].strip()
             else:
-                txt_after_idx = user_text.strip()
-                for f_item in fiches_l:
-                    if (f_item.get("tiers_nom") or "").lower() in user_txt_lower:
-                        target_f = f_item
-                        break
+                # Reconnaître aussi les choix oraux naturels ("la première", "le deuxième", "celle de 250 000")
+                if len(fiches_l) > 1:
+                    if re.search(r"\b(?:premi[èe]re|premier|1[èe]re|1er|num[ée]ro\s*1)\b", user_txt_lower):
+                        target_f = fiches_l[0]
+                    elif re.search(r"\b(?:deuxi[èe]me|second[e]?|2[èe]me|num[ée]ro\s*2)\b", user_txt_lower) and len(fiches_l) >= 2:
+                        target_f = fiches_l[1]
+                    elif re.search(r"\b(?:troisi[èe]me|3[èe]me|num[ée]ro\s*3)\b", user_txt_lower) and len(fiches_l) >= 3:
+                        target_f = fiches_l[2]
+                if not target_f:
+                    # Matcher d'abord les noms les plus longs ("Fatou Ndiaye" avant "Fatou")
+                    for f_item in sorted(fiches_l, key=lambda x: len(str(x.get("tiers_nom") or "")), reverse=True):
+                        tn_f = (f_item.get("tiers_nom") or "").strip().lower()
+                        if tn_f and tn_f in user_txt_lower:
+                            target_f = f_item
+                            break
+                if not target_f and len(fiches_l) > 1:
+                    # Matcher par montant restant ("celle de 250 000")
+                    mnt_hint_f = parse_montant_fcfa(user_text)
+                    if mnt_hint_f > 0:
+                        for f_item in fiches_l:
+                            if int(f_item.get("reste") or 0) == mnt_hint_f:
+                                target_f = f_item
+                                break
                 if not target_f and len(fiches_l) == 1:
                     target_f = fiches_l[0]
+            if not target_f:
+                # Ne jamais piéger l'utilisateur dans une boucle infinie s'il passe à une autre question ou opération
+                _est_autre_demande = (
+                    "?" in user_text
+                    or any(k in user_txt_lower for k in ("qui me doit", "clients qui me doivent", "mes dettes", "mon solde", "trésorerie", "tresorerie", "bilan", "me doit", "je dois", "en texte", "par écrit", "par ecrit", "menu", "bonjour", "salut"))
+                )
+                if _est_autre_demande:
+                    update_onboarding_state(clean_p, "pending_carnet_saisie", None)
+                    target_f = None
+                    pending_saisie = None
+                else:
+                    return "Précisez simplement le nom du client (ou dites la première / la deuxième), ou dites Annuler."
             if target_f:
                 est_tout = any(k in user_txt_lower for k in ["tout", "solde", "complet", "total", "100%"])
                 mnt_pay_cs = int(target_f.get("reste") or 0) if est_tout else parse_montant_fcfa(txt_after_idx)
@@ -10965,7 +10996,8 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                                 f"• Montant versé : {_fmt_fcfa(res_cs['montant_verse_fcfa'])} FCFA ({mode_cs})\n"
                                 f"• Reste : *{_fmt_fcfa(res_cs['montant_restant_fcfa'])} FCFA*"
                             )
-            return "Indiquez simplement le numéro ou le nom + montant + mode (ex : *1 15 000 Wave*), ou tapez *Annuler*."
+            if pending_saisie:
+                return "Précisez simplement le nom du client, le montant et le mode de paiement (Wave, Orange Money ou Espèces), ou dites Annuler."
 
         if st_cs == "SAISIE_TIERS_MONTANT":
             typ_cs_cur = pending_saisie.get("type") or "CREANCE_CLIENT"

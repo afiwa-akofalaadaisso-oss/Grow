@@ -1351,7 +1351,7 @@ init_local_sqlite()
 # =========================================================================
 
 def save_chat_message(phone: str, role: str, text: str):
-    """Enregistre un message dans l'historique longue durée (mémoire 50+ messages)."""
+    """Enregistre un message dans l'historique longue durée (SQLite local + persistance Supabase dans donnees_onboarding['chat_history'])."""
     if not phone or not text:
         return
     clean_p = str(phone).replace("+", "").replace(" ", "").strip()
@@ -1366,14 +1366,33 @@ def save_chat_message(phone: str, role: str, text: str):
         conn.commit()
         conn.close()
     except Exception as e:
-        print(f"Erreur save_chat_message : {e}")
+        print(f"Erreur save_chat_message SQLite : {e}")
+
+    # Miroir persistant dans Supabase (survit aux redéploiements Render)
+    try:
+        sp = get_supabase()
+        if sp and len(clean_p) >= 8:
+            tail_p = clean_p[-9:]
+            res_e = sp.table("entreprises").select("id, donnees_onboarding").ilike("telephone_whatsapp", f"%{tail_p}%").limit(1).execute()
+            if res_e and res_e.data:
+                row_e = res_e.data[0]
+                don = row_e.get("donnees_onboarding")
+                if not isinstance(don, dict):
+                    don = {}
+                hist = list(don.get("chat_history") or [])
+                hist.append({"role": role, "text": str(text)[:1200], "date": now_iso})
+                don["chat_history"] = hist[-50:]
+                sp.table("entreprises").update({"donnees_onboarding": don}).eq("id", row_e["id"]).execute()
+    except Exception as e_sp_h:
+        print(f"Info save_chat_message Supabase : {e_sp_h}")
 
 
 def get_chat_history(phone: str, limit: int = 50) -> list:
-    """Récupère les derniers messages échangés (par défaut jusqu'à 50 messages)."""
+    """Récupère les derniers messages échangés (SQLite local avec fallback/source Supabase persistante)."""
     if not phone:
         return []
     clean_p = str(phone).replace("+", "").replace(" ", "").strip()
+    messages = []
     try:
         conn = get_sqlite_conn()
         cur = conn.cursor()
@@ -1383,12 +1402,23 @@ def get_chat_history(phone: str, limit: int = 50) -> list:
         )
         rows = cur.fetchall()
         conn.close()
-        # Remettre dans l'ordre chronologique
         messages = [{"role": r[0], "text": r[1], "date": r[2]} for r in reversed(rows)]
-        return messages
     except Exception as e:
-        print(f"Erreur get_chat_history : {e}")
-        return []
+        print(f"Erreur get_chat_history SQLite : {e}")
+
+    if not messages:
+        try:
+            sp = get_supabase()
+            if sp and len(clean_p) >= 8:
+                tail_p = clean_p[-9:]
+                res_e = sp.table("entreprises").select("donnees_onboarding").ilike("telephone_whatsapp", f"%{tail_p}%").limit(1).execute()
+                if res_e and res_e.data:
+                    don = res_e.data[0].get("donnees_onboarding") or {}
+                    if isinstance(don, dict) and isinstance(don.get("chat_history"), list):
+                        messages = don["chat_history"][-limit:]
+        except Exception as e_sp_g:
+            print(f"Info get_chat_history Supabase : {e_sp_g}")
+    return messages
 
 
 def format_chat_history_for_llm(phone: str, limit: int = 50) -> str:
