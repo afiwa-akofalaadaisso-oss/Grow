@@ -16775,6 +16775,18 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
             op_loc_p4 = parse_operation_financiere_locale(user_text or "")
             if op_loc_p4 and op_loc_p4.get("montant_fcfa", 0) > 0:
                 return finaliser_operation_locale(sender_phone, user_text or "", op_loc_p4)
+            # Crédit / Dette dicté librement (ex: "Fatou me doit 30 000", "dette fournisseur 30 000")
+            mnt_cd_p4 = int(round(float(parse_montant_fcfa(user_text or "") or 0)))
+            if mnt_cd_p4 > 0 and any(k in u_clean for k in ("me doit", "crédit", "credit", "créance", "creance", "dette", "je dois", "fournisseur")):
+                est_dette_p4 = any(k in u_clean for k in ("dette", "je dois", "fournisseur", "acheté", "achete"))
+                op_cd_p4 = {
+                    "compte_syscohada": "401" if est_dette_p4 else "411",
+                    "montant_fcfa": mnt_cd_p4,
+                    "type_flux": "SORTIE" if est_dette_p4 else "ENTREE",
+                    "libelle": "Dette fournisseur" if est_dette_p4 else "Créance client",
+                    "source_paiement": "CREDIT",
+                }
+                return finaliser_operation_locale(sender_phone, user_text or "", op_cd_p4)
 
         # D. Saisie des soldes d'ouverture (571 Caisse + 5212 Wave + 5213 OM) avec contrepartie 104 (EI) vs 11 / 471 (Société)
         soldes_map = parse_soldes_multi_operateurs(user_text or "", default_solde=0, default_op="WAVE")

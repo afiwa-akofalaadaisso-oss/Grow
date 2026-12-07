@@ -25,12 +25,12 @@ from dotenv import load_dotenv
 
 load_dotenv(override=True)
 
-# Liste ordonnee des modeles : gemini-3.8-flash en tete
+# Liste ordonnee des modeles : gemini-3.5-flash en tete (stable et disponible en prod)
 MODELS_PRIORITAIRES = [
-    "gemini-3.8-flash",
-    "gemini-3.7-flash",
+    "gemini-3.5-flash",
+    "gemini-3.6-flash",
     "gemini-3.1-flash-lite",
-    "gemini-3.5-flash-lite"
+    "gemini-3.5-flash-lite",
 ]
 
 _SYSTEM_PROMPT = """Tu es Grow, l'assistant comptable expert du secteur informel a Dakar (Senegal).
@@ -163,16 +163,18 @@ async def analyser_audio_gemini(
         response_mime_type="application/json"
     )
 
+    import asyncio as _asyncio_ga
     for model_name in MODELS_PRIORITAIRES:
         try:
             print(f"[GEMINI AUDIO] Tentative avec le modele {model_name}...")
-            response = client.models.generate_content(
+            response = await _asyncio_ga.to_thread(
+                client.models.generate_content,
                 model=model_name,
                 contents=[
                     audio_part,
                     "Analyse cette note vocale commerciale dakaroise et retourne le JSON demande."
                 ],
-                config=config
+                config=config,
             )
 
             raw_text = response.text.strip()
