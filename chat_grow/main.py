@@ -1076,11 +1076,11 @@ def get_message_abonnement_expire(info_abo: dict, base_url: str, phone: str) -> 
     )
 
 
-def get_onboarding_state(phone: str) -> dict:
+def get_onboarding_state(phone: str, force_db: bool = False) -> dict:
     clean_p = str(phone).replace("+", "").replace(" ", "").strip()
     states = load_onboarding_states()
 
-    if clean_p not in states:
+    if force_db or clean_p not in states:
         # 1. Vérification dans Supabase si l'entreprise a déjà commencé son onboarding
         sp = get_supabase()
         loaded_from_db = False
@@ -1092,7 +1092,7 @@ def get_onboarding_state(phone: str) -> dict:
                     ent_rec = res.data[0]
             except Exception as e:
                 print(f"Info get_onboarding_state Supabase : {e}")
-        if not ent_rec:
+        if not ent_rec and clean_p not in states:
             try:
                 ent_rec = get_entreprise_by_phone_resilient(clean_p)
             except Exception:
@@ -1108,13 +1108,16 @@ def get_onboarding_state(phone: str) -> dict:
                         except Exception:
                             donnees = {}
                     est_termine = (ent.get("etape_onboarding") == "COMPLET")
-                    states[clean_p] = {
-                        "etape": "TERMINE" if est_termine else (donnees.get("etape") or "DEMANDE_NINEA"),
-                        "langue_preferee": donnees.get("langue_preferee", "fr"),
-                        "ninea": ent.get("ninea"),
-                        "nom_entreprise": ent.get("nom_entreprise"),
+                    merged_st = dict(states.get(clean_p) or {})
+                    if isinstance(donnees, dict):
+                        merged_st.update(donnees)
+                    merged_st.update({
+                        "etape": "TERMINE" if est_termine else (donnees.get("etape") or merged_st.get("etape") or "DEMANDE_NINEA"),
+                        "langue_preferee": donnees.get("langue_preferee", merged_st.get("langue_preferee", "fr")),
+                        "ninea": ent.get("ninea") or donnees.get("ninea"),
+                        "nom_entreprise": ent.get("nom_entreprise") or donnees.get("nom_entreprise"),
                         "nom_personne_physique": donnees.get("nom_personne_physique"),
-                        "capital": ent.get("capital_initial_fcfa"),
+                        "capital": ent.get("capital_initial_fcfa") if ent.get("capital_initial_fcfa") is not None else donnees.get("capital"),
                         "capital_renseigne": bool(donnees.get("capital_renseigne")),
                         "forme_juridique": donnees.get("forme_juridique"),
                         "activite_principale": ent.get("secteur_activite") or donnees.get("activite_principale"),
@@ -1153,13 +1156,14 @@ def get_onboarding_state(phone: str) -> dict:
                         "fraude_alertes": ent.get("fraude_alertes") or donnees.get("fraude_alertes") or [],
                         "abonnement_valide": True,
                         "premier_contact_effectue": True,
-                        "plan_abonnement": "Starter"
-                    }
+                        "plan_abonnement": "Starter",
+                    })
+                    states[clean_p] = merged_st
                     loaded_from_db = True
             except Exception as e:
                 print(f"Info get_onboarding_state Supabase : {e}")
 
-        if not loaded_from_db:
+        if not loaded_from_db and clean_p not in states:
             states[clean_p] = {
                 "etape": "PHASE_1_ACCUEIL",
                 "langue_preferee": None,
@@ -14183,13 +14187,85 @@ async def _finaliser_kyc_et_passer_cabinet(sender_phone: str, clean_phone: str, 
     _envoyer_choix_canaux_eligibilite(sender_phone, clean_phone, message_intro)
 
 
+def _media_inflight_dir() -> str:
+    import tempfile
+    d = os.path.join(tempfile.gettempdir(), "growth_media_locks")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def _media_inflight_register(clean_phone: str, token: str) -> None:
+    try:
+        p = os.path.join(_media_inflight_dir(), f"inflight_{clean_phone}_{token}.tmp")
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(str(time.time()))
+    except Exception:
+        pass
+
+
+def _media_inflight_unregister(clean_phone: str, token: str) -> None:
+    try:
+        p = os.path.join(_media_inflight_dir(), f"inflight_{clean_phone}_{token}.tmp")
+        if os.path.exists(p):
+            os.remove(p)
+    except Exception:
+        pass
+
+
+def _media_has_other_inflight(clean_phone: str, my_token: str) -> bool:
+    """Vérifie (multi-workers) si un autre média du même client est déjà arrivé et attend le verrou (rafale Recto+Verso / NINEA+RCCM)."""
+    try:
+        d = _media_inflight_dir()
+        prefix = f"inflight_{clean_phone}_"
+        my_name = f"{prefix}{my_token}.tmp"
+        now_ts = time.time()
+        for fn in os.listdir(d):
+            if not fn.startswith(prefix) or not fn.endswith(".tmp") or fn == my_name:
+                continue
+            full_p = os.path.join(d, fn)
+            try:
+                if (now_ts - os.path.getmtime(full_p)) <= 45.0:
+                    return True
+                os.remove(full_p)
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return False
+
+
 async def process_onboarding_step(sender_phone: str, user_text: str, media_tuple, onboarding: dict = None, contact_name: str = None) -> str:
     clean_p_lock = str(sender_phone).replace("+", "").replace(" ", "").strip()
     if media_tuple:
+        req_tok = f"{os.getpid()}_{int(time.time() * 1000000)}_{uuid.uuid4().hex[:6]}"
+        _media_inflight_register(clean_p_lock, req_tok)
         _ob_lock = _MEDIA_PHONE_LOCKS.setdefault(clean_p_lock, asyncio.Lock())
-        async with _ob_lock:
-            fresh_ob = get_onboarding_state(sender_phone)
-            return await _process_onboarding_step_impl(sender_phone, user_text, media_tuple, fresh_ob, contact_name)
+        lock_fp = None
+        try:
+            async with _ob_lock:
+                # Verrou inter-processus (Linux/Render --workers 2) pour éviter toute race condition sur les albums Recto+Verso ou NINEA+RCCM
+                try:
+                    import fcntl
+                    lock_path = os.path.join(_media_inflight_dir(), f"lock_{clean_p_lock}.lock")
+                    lock_fp = open(lock_path, "a+", encoding="utf-8")
+                    await asyncio.to_thread(fcntl.flock, lock_fp.fileno(), fcntl.LOCK_EX)
+                except Exception:
+                    lock_fp = None
+                fresh_ob = get_onboarding_state(sender_phone, force_db=True)
+                fresh_ob["_media_req_token"] = req_tok
+                return await _process_onboarding_step_impl(sender_phone, user_text, media_tuple, fresh_ob, contact_name)
+        finally:
+            if lock_fp is not None:
+                try:
+                    import fcntl
+                    fcntl.flock(lock_fp.fileno(), fcntl.LOCK_UN)
+                except Exception:
+                    pass
+                try:
+                    lock_fp.close()
+                except Exception:
+                    pass
+            _media_inflight_unregister(clean_p_lock, req_tok)
     return await _process_onboarding_step_impl(sender_phone, user_text, media_tuple, onboarding, contact_name)
 
 
@@ -14782,6 +14858,9 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
             if not has_piece_rccm:
                 manq.append("**RCCM**")
             if manq:
+                my_doc_tok = str(onboarding.get("_media_req_token") or "")
+                if my_doc_tok and _media_has_other_inflight(clean_phone, my_doc_tok):
+                    return ""
                 btns_m = (
                     [{"id": "docs_sans_attestation", "title": "Pas l'attestation"}, {"id": "docs_pas_encore", "title": "Pas de NINEA/RCCM"}]
                     if statut_j == "SOCIETE"
@@ -15073,9 +15152,15 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                 texte_fallback=user_text or "",
             )
             if not kyc_cni.get("est_piece_identite") or kyc_cni.get("indices_montage_suspect"):
+                note_face_deja = ""
+                if onboarding.get("kyc_cni_recto_recu") and not onboarding.get("kyc_cni_verso_recu"):
+                    note_face_deja = "\n\n(Votre face RECTO est déjà bien enregistrée : renvoyez uniquement la photo du VERSO.)"
+                elif onboarding.get("kyc_cni_verso_recu") and not onboarding.get("kyc_cni_recto_recu"):
+                    note_face_deja = "\n\n(Votre face VERSO est déjà bien enregistrée : renvoyez uniquement la photo du RECTO.)"
                 return (
                     "❌ Je ne reconnais pas une CNI (recto ou verso) ou un Passeport valide sur cette photo (image floue, capture d'écran ou document non officiel).\n"
                     "Merci d'envoyer une photo nette de votre pièce d'identité originale."
+                    + note_face_deja
                 )
             if kyc_cni.get("est_expiree"):
                 return (
@@ -15085,10 +15170,10 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
 
             type_piece_id = str(kyc_cni.get("type_piece_identite") or "CNI").upper()
             face_piece = str(kyc_cni.get("face_piece") or ("PASSEPORT" if type_piece_id == "PASSEPORT" else "RECTO")).upper()
-            if face_piece not in ("RECTO", "VERSO", "PASSEPORT"):
+            if face_piece not in ("RECTO", "VERSO", "RECTO_VERSO", "PASSEPORT"):
                 face_piece = "PASSEPORT" if type_piece_id == "PASSEPORT" else "RECTO"
 
-            if face_piece in ("RECTO", "PASSEPORT") and kyc_cni.get("visage_lisible") is False:
+            if face_piece in ("RECTO", "RECTO_VERSO", "PASSEPORT") and kyc_cni.get("visage_lisible") is False:
                 return "❌ La photo du visage sur votre pièce d'identité est illisible ou coupée. Merci de reprendre une photo bien éclairée."
 
             num_cni_cur = kyc_cni.get("numero_cni")
@@ -15106,7 +15191,7 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                 except Exception:
                     pass
 
-            if face_piece in ("RECTO", "PASSEPORT"):
+            if face_piece in ("RECTO", "RECTO_VERSO", "PASSEPORT"):
                 try:
                     with open(_kyc_cache_path(clean_phone), "wb") as _fc:
                         _fc.write(cni_bytes)
@@ -15167,13 +15252,28 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                     "Ouvrez l'appareil photo directement dans WhatsApp et prenez un selfie en direct (visage bien éclairé de face, sans photo d'écran) pour confirmer que c'est bien vous."
                 )
 
-            # Cas Carte Nationale d'Identité -> RECTO + VERSO OBLIGATOIRES
+            # Cas Carte Nationale d'Identité -> RECTO + VERSO OBLIGATOIRES (ou 1 seule image contenant RECTO_VERSO)
             recto_recu = bool(onboarding.get("kyc_cni_recto_recu"))
             verso_recu = bool(onboarding.get("kyc_cni_verso_recu"))
             recto_data = dict(onboarding.get("kyc_cni_recto_data") or {})
             verso_data = dict(onboarding.get("kyc_cni_verso_data") or {})
 
-            if face_piece == "RECTO":
+            if face_piece == "RECTO_VERSO":
+                recto_recu = True
+                verso_recu = True
+                rv_payload = {"nom_complet": nom_cni_cur, "numero_cni": num_cni_cur, "date_naissance": normaliser_date_naissance(kyc_cni.get("date_naissance")), "url": url_cni_cur, "sha256": sha_cni, "media_id": m_id_k}
+                recto_data = dict(rv_payload)
+                verso_data = dict(rv_payload)
+                update_onboarding_state(sender_phone, "kyc_cni_recto_recu", True)
+                update_onboarding_state(sender_phone, "kyc_cni_verso_recu", True)
+                update_onboarding_state(sender_phone, "kyc_cni_recto_data", recto_data)
+                update_onboarding_state(sender_phone, "kyc_cni_verso_data", verso_data)
+                update_onboarding_state(sender_phone, "gerant_cni_url", url_cni_cur)
+                update_onboarding_state(sender_phone, "gerant_cni_sha256", sha_cni)
+                update_onboarding_state(sender_phone, "gerant_cni_verso_url", url_cni_cur)
+                update_onboarding_state(sender_phone, "gerant_cni_verso_sha256", sha_cni)
+                update_onboarding_state(sender_phone, "kyc_cni_media_id", m_id_k)
+            elif face_piece == "RECTO":
                 recto_recu = True
                 recto_data = {"nom_complet": nom_cni_cur, "numero_cni": num_cni_cur, "date_naissance": normaliser_date_naissance(kyc_cni.get("date_naissance")), "url": url_cni_cur, "sha256": sha_cni, "media_id": m_id_k}
                 update_onboarding_state(sender_phone, "kyc_cni_recto_recu", True)
@@ -15190,10 +15290,14 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                 update_onboarding_state(sender_phone, "gerant_cni_verso_sha256", sha_cni)
 
             # Si une seule face a été envoyée pour l'instant, demander impérativement l'autre face
+            # (SAUF si une 2e photo du même client attend déjà derrière le verrou : on laisse la 2e photo envoyer l'unique réponse combinée !)
             if not (recto_recu and verso_recu):
                 statut_wait = "EN_ATTENTE_VERSO_CNI" if recto_recu else "EN_ATTENTE_RECTO_CNI"
                 update_onboarding_state(sender_phone, "gerant_kyc_statut", statut_wait)
                 update_onboarding_state(sender_phone, "fraude_alertes", alertes_cni)
+                my_req_tok = str(onboarding.get("_media_req_token") or "")
+                if my_req_tok and _media_has_other_inflight(clean_phone, my_req_tok):
+                    return ""
                 msg_wait = (
                     "✅ Face RECTO de votre carte d'identité bien reçue !\n\n"
                     "Envoyez maintenant la photo du VERSO (face arrière) de votre carte d'identité pour continuer."

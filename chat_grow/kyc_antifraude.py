@@ -534,15 +534,16 @@ async def analyser_kyc_identite_gemini(
                 "Tu es expert KYC bancaire au Sénégal / UEMOA / CEDEAO.\n"
                 "Analyse cette image et détermine s'il s'agit d'une vraie pièce d'identité (CNI recto, CNI verso ou Passeport).\n"
                 "Indique impérativement face_piece :\n"
-                "- 'RECTO' si c'est la face avant d'une CNI (avec photo du visage, nom, prénom, numéro),\n"
-                "- 'VERSO' si c'est la face arrière d'une CNI (avec bande MRZ 'I<...', QR code, code-barres, adresse ou signature autorité ; dans ce cas il n'y a pas de photo du visage, mets visage_lisible=true),\n"
+                "- 'RECTO' si c'est uniquement la face avant d'une CNI (avec photo du visage, nom, prénom, numéro),\n"
+                "- 'VERSO' si c'est uniquement la face arrière d'une CNI (avec bande MRZ 'I<...', QR code, code-barres, adresse ou signature autorité ; dans ce cas il n'y a pas de photo du visage, mets visage_lisible=true),\n"
+                "- 'RECTO_VERSO' si les DEUX faces (avant avec photo du visage ET arrière avec MRZ/code-barres) sont visibles ensemble sur la même image ou le même document,\n"
                 "- 'PASSEPORT' si c'est la page photo d'un passeport.\n"
                 f"Nom indicatif attendu (RCCM) : {nom_attendu or 'Non précisé'}\n\n"
                 "Réponds UNIQUEMENT en JSON strict :\n"
                 "{\n"
                 '  "est_piece_identite": true ou false,\n'
                 '  "type_piece_identite": "CNI" ou "PASSEPORT" ou "AUTRE",\n'
-                '  "face_piece": "RECTO" ou "VERSO" ou "PASSEPORT",\n'
+                '  "face_piece": "RECTO" ou "VERSO" ou "RECTO_VERSO" ou "PASSEPORT",\n'
                 '  "nom_complet": "Prénom(s) et Nom exacts lus sur la pièce (ou dans la MRZ), ou null",\n'
                 '  "numero_cni": "Numéro NIN / CNI / Passeport lu, ou null",\n'
                 '  "date_naissance": "JJ/MM/AAAA (date de naissance lue sur la pièce) ou null",\n'
