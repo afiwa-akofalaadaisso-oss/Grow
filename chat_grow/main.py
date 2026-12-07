@@ -8180,19 +8180,45 @@ async def extraire_5_infos_etat_silencieux(
         "vis_data": {},
     }
     vis = dict(vis_precalc) if isinstance(vis_precalc, dict) else {}
+    is_pdf_bytes = bool(media_bytes and (media_bytes[:4] == b"%PDF" or "pdf" in (mime_type or "").lower()))
+    txt_pdf = ""
+    if is_pdf_bytes:
+        try:
+            txt_pdf = extraire_texte_document(media_bytes, "document.pdf", "application/pdf") or ""
+            if txt_pdf:
+                texte_fallback = f"{texte_fallback}\n{txt_pdf}".strip()
+        except Exception:
+            txt_pdf = ""
+
     if not vis and media_bytes:
         try:
-            vis = await analyser_image_multimodale_gemini(media_bytes, mime_type or "image/jpeg", texte_fallback or "")
+            vis = await analyser_image_multimodale_gemini(media_bytes, "application/pdf" if is_pdf_bytes else (mime_type or "image/jpeg"), texte_fallback or "")
         except Exception:
             vis = {}
-        if not vis and "pdf" in (mime_type or "").lower():
+        # Si PDF scanné (photo dans PDF) non reconnu en brut -> convertir page 1 en PNG haute netteté via PyMuPDF
+        if is_pdf_bytes and (not vis or vis.get("error") or (not vis.get("ninea") and not vis.get("registre_commerce") and not vis.get("is_ninea_document"))):
             try:
-                txt_pdf = extraire_texte_document(media_bytes, "document.pdf", mime_type)
-                texte_fallback = f"{texte_fallback}\n{txt_pdf}".strip()
-            except Exception:
-                pass
+                import fitz
+                doc_p = fitz.open(stream=media_bytes, filetype="pdf")
+                if len(doc_p) > 0:
+                    pix = doc_p[0].get_pixmap(dpi=180)
+                    png_p1 = pix.tobytes("png")
+                    doc_p.close()
+                    vis_png = await analyser_image_multimodale_gemini(png_p1, "image/png", texte_fallback or "")
+                    if isinstance(vis_png, dict) and not vis_png.get("error"):
+                        vis = vis_png
+                else:
+                    doc_p.close()
+            except Exception as _e_fitz:
+                print(f"Info rendu PNG PDF page 1: {_e_fitz}")
 
-    ocr_txt = str(vis.get("texte_integral_ocr") or vis.get("description_visuelle_complete") or texte_fallback or "")
+    ocr_parts = [
+        str(vis.get("texte_integral_ocr") or ""),
+        str(vis.get("description_visuelle_complete") or ""),
+        txt_pdf,
+        str(texte_fallback or ""),
+    ]
+    ocr_txt = "\n".join(p for p in ocr_parts if p.strip()).strip()
     loc = _extraire_infos_etat_depuis_texte(ocr_txt)
 
     info["ninea"] = (str(vis.get("ninea") or "").strip() or loc.get("ninea")) or None
@@ -17811,7 +17837,7 @@ Réponds UNIQUEMENT le JSON brut sans balises markdown.
 """
         res = None
         _last_err_vis = None
-        for _m_vis in ("gemini-3.1-flash-lite", "gemini-3.5-flash"):
+        for _m_vis in ("gemini-3.1-flash-lite", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash"):
             try:
                 res = client.models.generate_content(model=_m_vis, contents=[part, prompt])
                 if res and getattr(res, "text", None):
