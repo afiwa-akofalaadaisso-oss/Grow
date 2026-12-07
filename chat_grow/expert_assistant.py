@@ -554,7 +554,7 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
                 lignes = [entete_c]
                 for c in creances_clients:
                     lignes.append(_fmt_fiche_line(c))
-                lignes.append(f"\nTotal restant à encaisser : *{_fmt_fcfa(tot_creances)} FCFA*")
+                lignes.append(f"\nCréance totale accumulée de tous les clients qui vous doivent : *{_fmt_fcfa(tot_creances)} FCFA*")
                 return "\n".join(lignes)
 
             if q_paie_only and not q_fourn_only and not q_reste_payer:
@@ -601,8 +601,9 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
 
             lignes = []
             if creances_clients:
-                lignes.append(f"*Clients qui vous doivent* (Reste : {_fmt_fcfa(tot_creances)} FCFA) :")
+                lignes.append("*Clients qui vous doivent :*")
                 lignes.extend(_fmt_fiche_line(c) for c in creances_clients)
+                lignes.append(f"Créance totale accumulée de tous les clients qui vous doivent : *{_fmt_fcfa(tot_creances)} FCFA*")
             else:
                 lignes.append("*Clients qui vous doivent :* Aucun impayé en cours.")
             lignes.append("")
