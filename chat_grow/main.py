@@ -9000,7 +9000,6 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         "PHASE_2_KYC_SELFIE_GERANT",
         "PHASE_2_ATTENTE_SERVICE_CLIENT_GROWTH",
         "PHASE_2_CHOIX_CANAUX_ELIGIBILITE",
-        "PHASE_4_ANCIENS_RELEVES",
         "PHASE_4_SOLDE_CAISSE_571",
         "PHASE_5_MACRODROID",
         "PHASE_3_MACRODROID",
@@ -11552,14 +11551,34 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             print(f"Sync cabinet PME SQLite -> Onboarding: {e_sync}")
 
     # 1. PARCOURS D'ONBOARDING ET RECONSTITUTION INITIALE (TOUTES LES ÉTAPES 1 À 5 SANS JAMAIS EN SAUTER)
-    # Que le client ait ou non un NINEA / un cabinet comptable, il suit les mêmes étapes indispensables :
-    # Nom -> NINEA -> Cabinet -> Étape 4 (Trésorerie/Relevés) -> Étape 5 (Smartphone/MacroDroid) -> Clôture & Menu Principal.
+    # Exception UX critique : en PHASE_4_ANCIENS_RELEVES (après réception du Menu Growth), si l'utilisateur dicte une vraie opération libre
+    # (vente, dépense, crédit, dette, avance, stock, matériel, etc.) au lieu d'envoyer un relevé PDF ou un solde d'ouverture nu,
+    # on la laisse passer au moteur comptable quotidien (PHASE 5) au lieu de l'avaler bêtement comme « Solde initial WAVE » !
+    _etape4_btn_ou_solde = False
+    if etape == "PHASE_4_ANCIENS_RELEVES":
+        if media_tuple:
+            _etape4_btn_ou_solde = True
+        else:
+            _u4 = (user_text or "").strip().lower()
+            _btns_p4 = {
+                "btn_releve_fini", "btn_releve_autre", "btn_demarre_aujourd_hui",
+                "hist_depuis_creation", "hist_annee_courante", "c'est tout, on valide ✅",
+                "c'est tout, on valide", "j'envoie un autre 📄", "j'envoie un autre",
+                "je démarre à zéro", "je demarre a zero", "0", "zero", "zéro", "0f", "0 fcfa",
+            }
+            _est_nombre_nu = bool(re.match(r"^\s*\d[\d\s\.,kK]{0,12}\s*(?:fcfa|f\s*cfa|cfa|f)?\s*$", _u4, re.IGNORECASE))
+            _est_phrase_solde = any(k in _u4 for k in ("solde", "relevé", "releve", "ouverture", "initial", "départ", "depart", "tiroir"))
+            if _u4 in _btns_p4 or _est_nombre_nu or _est_phrase_solde or not _u4:
+                _etape4_btn_ou_solde = True
+
     if etape != "TERMINE" and statut not in ["COMPLET"]:
-        return await process_onboarding_step(sender_phone, user_text, media_tuple, onboarding, contact_name)
+        if etape != "PHASE_4_ANCIENS_RELEVES" or _etape4_btn_ou_solde:
+            return await process_onboarding_step(sender_phone, user_text, media_tuple, onboarding, contact_name)
 
     # 2. VÉRIFICATION DU CYCLE D'ABONNEMENT POUR TOUS LES CLIENTS APRÈS ONBOARDING
+    # (En Étape 4 active avant clôture finale, l'essai gratuit s'applique déjà sans mur de paiement)
     info_abo = obtenir_info_abonnement(sender_phone)
-    if not info_abo.get("est_abonne"):
+    if etape == "TERMINE" and not info_abo.get("est_abonne"):
         if info_abo.get("est_expire"):
             # ABONNEMENT EXPIRÉ : COUPURE STRICTE DU SERVICE
             # Refuse poliment et fermement de traiter, recevoir ou stocker la moindre donnée

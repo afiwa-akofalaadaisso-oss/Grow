@@ -904,7 +904,17 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp, sender_ph
     m_creance = re.search(r'([A-Za-zÀ-ÿ\s\-\'’]{2,35})\s+me\s+doit\b', user_text, re.IGNORECASE)
     if m_creance and montant > 0:
         tiers_nom = _nettoyer_nom_tiers(m_creance.group(1))
-        motif_eff = motif or "Crédit marchandise"
+        if not tiers_nom or tiers_nom.lower() in ("client", "un client", "quelqu'un", "quelquun", "on", "il", "elle"):
+            return (
+                f"⚠️ Pour enregistrer cette créance client de {_fmt_fcfa(montant)} FCFA, il me manque le nom du client et l'article ou l'objet.\n\n"
+                "Redictez ou écrivez simplement le nom, le montant et l'article (exemple : Fatou Ndiaye me doit 25 000 pour 2 robes)."
+            )
+        if not motif:
+            return (
+                f"⚠️ Pour enregistrer cette créance client pour {tiers_nom} de {_fmt_fcfa(montant)} FCFA, il me manque encore l'article ou l'objet.\n\n"
+                f"Redictez simplement la phrase complète (exemple : {tiers_nom} me doit {_fmt_fcfa(montant)} pour 2 sacs de riz)."
+            )
+        motif_eff = motif
         meta_notes = _json.dumps({
             "motif": motif_eff,
             "date_debut": today_str,
@@ -996,7 +1006,12 @@ def gerer_dette_creance_locale(user_text: str, entreprise_id: str, sp, sender_ph
 
     if mont_d > 0 and tiers_f:
         if True:
-            motif_eff_d = motif or "Fourniture / Marchandise à crédit"
+            if not motif:
+                return (
+                    f"⚠️ Pour enregistrer cette dette fournisseur envers {tiers_f} de {_fmt_fcfa(mont_d)} FCFA, il me manque encore la nature de l'achat.\n\n"
+                    f"Redictez simplement la phrase complète (exemple : Je dois {_fmt_fcfa(mont_d)} à {tiers_f} pour cartons de marchandise)."
+                )
+            motif_eff_d = motif
             meta_notes = _json.dumps({
                 "motif": motif_eff_d,
                 "date_debut": today_str,
