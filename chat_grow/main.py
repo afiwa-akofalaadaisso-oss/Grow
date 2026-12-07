@@ -10128,6 +10128,249 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             update_onboarding_state(clean_p, "pending_carnet_action", None)
             return f"C'est noté, la fiche de {pending_carnet.get('tiers_nom')} reste inchangée."
 
+    # E.0.bis) REÇUS PERSONNALISÉS À L'EFFIGIE DE L'ENTREPRISE (100 % À LA DEMANDE + OPTION COMPTABILISATION)
+    ob_recu_cur = get_onboarding_state(clean_p) or {}
+
+    # 1. Réponse Oui/Non pour comptabiliser un reçu personnalisé qui vient d'être généré
+    pend_recu_compta = ob_recu_cur.get("pending_recu_comptabilisation")
+    if isinstance(pend_recu_compta, dict) and pend_recu_compta.get("montant_fcfa") and user_text and not media_tuple and not is_menu_req:
+        _oui_rc = any(k in user_txt_lower for k in ("oui", "ok", "d'accord", "daccord", "vas-y", "vas y", "enregistre", "valide", "waaw", "yes"))
+        _non_rc = any(k in user_txt_lower for k in ("non", "pas besoin", "annule", "ne pas", "laisse", "deedet", "no"))
+        if _oui_rc and not _non_rc:
+            update_onboarding_state(clean_p, "pending_recu_comptabilisation", None)
+            sp_rc1 = get_supabase()
+            ent_rc1 = get_or_create_entreprise(sp_rc1, clean_p) if sp_rc1 else {}
+            ent_id_rc1 = ent_rc1.get("id")
+            mnt_rc1 = int(pend_recu_compta.get("montant_fcfa") or 0)
+            cli_rc1 = pend_recu_compta.get("client_nom") or "Client"
+            art_rc1 = pend_recu_compta.get("articles") or "Vente / Prestation"
+            src_rc1 = pend_recu_compta.get("mode_code") or "ESPECES"
+            est_cred_rc1 = bool(pend_recu_compta.get("est_credit"))
+            file_rc1 = pend_recu_compta.get("file_path") or ""
+            sha_rc1 = pend_recu_compta.get("sha256") or ""
+            cpt_rc1 = "411" if est_cred_rc1 else "701"
+            lib_rc1 = f"Vente ({art_rc1}) - {cli_rc1}"
+            tx_rc1 = save_transaction_resilient({
+                "entreprise_id": ent_id_rc1,
+                "date_operation": datetime.now().strftime("%Y-%m-%d"),
+                "libelle": lib_rc1,
+                "compte_syscohada": cpt_rc1,
+                "type_flux": "ENTREE",
+                "est_professionnel": True,
+                "montant_fcfa": mnt_rc1,
+                "source_paiement": "CREDIT" if est_cred_rc1 else src_rc1,
+                "statut_validation": "VALIDE_PME",
+            }) if ent_id_rc1 else {}
+            # Upload du reçu comme pièce justificative officielle scellée SHA-256
+            if sp_rc1 and ent_id_rc1 and file_rc1 and os.path.exists(file_rc1):
+                try:
+                    ext_rc = "pdf" if file_rc1.lower().endswith(".pdf") else "png"
+                    ct_rc = "application/pdf" if ext_rc == "pdf" else "image/png"
+                    st_p_rc = f"{clean_p}/recu_justif_{os.path.basename(file_rc1)}"
+                    with open(file_rc1, "rb") as _fr:
+                        sp_rc1.storage.from_("preuves").upload(file=_fr.read(), path=st_p_rc, file_options={"content-type": ct_rc, "upsert": "true"})
+                    url_rc_pub = sp_rc1.storage.from_("preuves").get_public_url(st_p_rc)
+                    sp_rc1.table("preuves_numeriques").insert({
+                        "entreprise_id": ent_id_rc1,
+                        "transaction_id": (tx_rc1 or {}).get("id"),
+                        "url_fichier": url_rc_pub,
+                        "hash_sha256": sha_rc1,
+                    }).execute()
+                except Exception as _e_up_rc:
+                    print(f"Info archivage reçu justificatif : {_e_up_rc}")
+            if ent_id_rc1:
+                invalidate_dashboard_cache(entreprise_id=ent_id_rc1)
+            return (
+                f"Parfait ! L'opération de {_fmt_fcfa(mnt_rc1)} FCFA pour {cli_rc1} a bien été enregistrée dans votre comptabilité, "
+                "avec votre reçu personnalisé archivé comme pièce justificative."
+            )
+        if _non_rc:
+            update_onboarding_state(clean_p, "pending_recu_comptabilisation", None)
+            return "C'est noté, le reçu a bien été généré sans être ajouté à votre comptabilité."
+        # Si l'utilisateur enchaîne sur autre chose, on libère proprement l'attente
+        update_onboarding_state(clean_p, "pending_recu_comptabilisation", None)
+
+    async def _generer_et_envoyer_recu_personnalise(ob_st: dict, details_r: dict) -> str:
+        from chat_grow.recu_personnalise import generer_recu_personnalise_pdf, generer_recu_personnalise_png
+        from chat_grow.whatsapp_features import send_whatsapp_document, send_whatsapp_image, get_media_base_url
+
+        mod_cfg = dict(ob_st.get("modele_recu") or {})
+        docs_e = dict(ob_st.get("docs_etat_recus") or {})
+        cfg_full = {
+            "nom_entreprise": ob_st.get("nom_entreprise") or docs_e.get("nom_commercial") or "Votre Entreprise",
+            "ninea": ob_st.get("ninea") or docs_e.get("ninea") or "",
+            "rccm": ob_st.get("registre_commerce") or docs_e.get("rccm") or "",
+            "couleur_hex": mod_cfg.get("couleur_hex") or "#168078",
+            "mention_bas": mod_cfg.get("mention_bas") or "Merci pour votre confiance !",
+            "telephone_affiche": mod_cfg.get("telephone_affiche") or "",
+            "adresse_affichee": mod_cfg.get("adresse_affichee") or "",
+            "logo_path": mod_cfg.get("logo_path") or "",
+        }
+        fmt_eff = (details_r.get("format_force") or mod_cfg.get("format") or "IMAGE").upper()
+        if fmt_eff == "PDF":
+            fpath, fsha = generer_recu_personnalise_pdf(cfg_full, details_r)
+            furl = f"{get_media_base_url().rstrip('/')}/static/documents/{os.path.basename(fpath)}"
+            await send_whatsapp_document(
+                clean_p,
+                furl,
+                os.path.basename(fpath),
+                caption=f"Reçu personnalisé pour {details_r['client_nom']} ({_fmt_fcfa(details_r['montant_fcfa'])} FCFA).",
+            )
+        else:
+            fpath, fsha = generer_recu_personnalise_png(cfg_full, details_r)
+            furl = f"{get_media_base_url().rstrip('/')}/static/images/{os.path.basename(fpath)}"
+            await send_whatsapp_image(
+                clean_p,
+                furl,
+                caption=f"Reçu personnalisé pour {details_r['client_nom']} ({_fmt_fcfa(details_r['montant_fcfa'])} FCFA).",
+            )
+        update_onboarding_state(clean_p, "pending_recu_comptabilisation", {
+            "client_nom": details_r["client_nom"],
+            "montant_fcfa": details_r["montant_fcfa"],
+            "articles": details_r["articles"],
+            "mode_code": details_r["mode_code"],
+            "est_credit": details_r.get("est_credit", False),
+            "file_path": fpath,
+            "sha256": fsha,
+        })
+        return (
+            f"Votre reçu pour {details_r['client_nom']} est prêt et envoyé ! "
+            f"Voulez-vous que j'enregistre aussi cette opération de {_fmt_fcfa(details_r['montant_fcfa'])} FCFA "
+            "dans votre comptabilité avec ce reçu comme pièce justificative ? Répondez simplement Oui ou Non."
+        )
+
+    # 2. Configuration / Personnalisation du modèle de reçu (exemplaire photo, logo ou description vocale)
+    pend_recu_cfg = ob_recu_cur.get("pending_recu_config")
+    if isinstance(pend_recu_cfg, dict) and pend_recu_cfg.get("actif") and not is_menu_req:
+        from chat_grow.recu_personnalise import (
+            analyser_exemplaire_recu_gemini,
+            extraire_preferences_recu_texte,
+            extraire_details_recu_demande,
+        )
+        if user_text and any(k in user_txt_lower for k in ("annuler", "annule", "stop", "quitter")):
+            update_onboarding_state(clean_p, "pending_recu_config", None)
+            return "Personnalisation du modèle de reçu annulée."
+
+        mod_cur = dict(ob_recu_cur.get("modele_recu") or {})
+        if media_tuple:
+            _, mid_rc = media_tuple[0], media_tuple[1]
+            m_bytes_rc, m_mime_rc = await download_meta_media(mid_rc)
+            if not m_bytes_rc:
+                return "Je n'ai pas pu télécharger cette image. Renvoyez-la simplement."
+            est_logo_msg = ("logo" in user_txt_lower) or (pend_recu_cfg.get("step") == "ATTENTE_CUSTOM" and bool(mod_cur.get("exemplaire_analyse")))
+            if est_logo_msg:
+                logos_dir = os.path.join(STATIC_DIR, "logos")
+                os.makedirs(logos_dir, exist_ok=True)
+                logo_fp = os.path.join(logos_dir, f"logo_{clean_p}.png")
+                try:
+                    from PIL import Image
+                    import io as _io_lg
+                    im_lg = Image.open(_io_lg.BytesIO(m_bytes_rc)).convert("RGBA")
+                    im_lg.thumbnail((400, 400))
+                    im_lg.save(logo_fp, format="PNG")
+                except Exception:
+                    with open(logo_fp, "wb") as _flg:
+                        _flg.write(m_bytes_rc)
+                mod_cur["logo_path"] = logo_fp
+                mod_cur["configure"] = True
+                update_onboarding_state(clean_p, "modele_recu", mod_cur)
+                dem_en_att = pend_recu_cfg.get("demande_en_attente")
+                if isinstance(dem_en_att, dict) and dem_en_att.get("montant_fcfa", 0) > 0 and dem_en_att.get("client_nom"):
+                    update_onboarding_state(clean_p, "pending_recu_config", None)
+                    ob_fresh_rc = get_onboarding_state(clean_p) or {}
+                    return await _generer_et_envoyer_recu_personnalise(ob_fresh_rc, dem_en_att)
+                return (
+                    "Votre logo est bien enregistré sur vos reçus ! "
+                    "Voulez-vous encore changer la couleur, le format image ou PDF, ou un texte en bas ? Sinon dites simplement « C'est bon »."
+                )
+            # Sinon c'est un exemplaire de reçu envoyé pour inspiration -> Gemini Vision analyse son style
+            ana_ex = await analyser_exemplaire_recu_gemini(m_bytes_rc, m_mime_rc or "image/jpeg")
+            mod_cur["couleur_hex"] = ana_ex.get("couleur_hex") or mod_cur.get("couleur_hex") or "#168078"
+            mod_cur["couleur_nom"] = ana_ex.get("couleur_nom") or "vert"
+            mod_cur["style"] = ana_ex.get("style") or "MODERNE"
+            if ana_ex.get("mention_bas"):
+                mod_cur["mention_bas"] = ana_ex["mention_bas"]
+            mod_cur["exemplaire_analyse"] = True
+            update_onboarding_state(clean_p, "modele_recu", mod_cur)
+            update_onboarding_state(clean_p, "pending_recu_config", {**pend_recu_cfg, "step": "ATTENTE_CUSTOM"})
+            return (
+                f"J'ai bien analysé votre exemplaire ({ana_ex.get('resume_style')}, couleur dominante {mod_cur['couleur_nom']}). "
+                "Comment voulez-vous le personnaliser ? Vous pouvez m'envoyer votre logo, choisir le format image ou PDF, "
+                "changer la couleur ou me dicter votre message de pied de page, ou dire « C'est bon » pour valider ainsi."
+            )
+
+        # Réponse vocale/texte de personnalisation
+        if user_text:
+            prefs = extraire_preferences_recu_texte(user_text)
+            mod_cur.update(prefs)
+            mod_cur["configure"] = True
+            update_onboarding_state(clean_p, "modele_recu", mod_cur)
+            update_onboarding_state(clean_p, "pending_recu_config", None)
+
+            dem_en_att = pend_recu_cfg.get("demande_en_attente")
+            if isinstance(dem_en_att, dict) and dem_en_att.get("montant_fcfa", 0) > 0 and dem_en_att.get("client_nom"):
+                ob_fresh_rc = get_onboarding_state(clean_p) or {}
+                return await _generer_et_envoyer_recu_personnalise(ob_fresh_rc, dem_en_att)
+
+            det_direct = extraire_details_recu_demande(user_text)
+            if det_direct.get("montant_fcfa", 0) > 0 and det_direct.get("client_nom"):
+                ob_fresh_rc = get_onboarding_state(clean_p) or {}
+                return await _generer_et_envoyer_recu_personnalise(ob_fresh_rc, det_direct)
+
+            fmt_lbl = "PDF" if mod_cur.get("format") == "PDF" else "Image"
+            coul_lbl = mod_cur.get("couleur_nom") or "vert"
+            return (
+                f"Votre modèle de reçu est bien enregistré en format {fmt_lbl}, couleur {coul_lbl}. "
+                "Dès que vous voulez générer un reçu, dites-moi simplement le nom du client, le montant, l'article et le mode de paiement !"
+            )
+
+    # 3. Déclencheur à la demande : personnalisation OU génération d'un reçu à l'effigie de l'entreprise
+    if user_text and not media_tuple:
+        _est_config_recu = any(k in user_txt_lower for k in (
+            "personnalise mes reçus", "personnaliser mes reçus", "personnalise mes recus", "personnaliser mes recus",
+            "modèle de reçu", "modele de recu", "modèle reçu", "modele recu",
+            "configurer mes reçus", "configure mes reçus", "configurer mes recus", "configure mes recus",
+            "logo sur mes reçus", "logo sur mes recus", "modifier mon reçu", "modifier mon recu",
+        ))
+        _est_gen_recu = any(k in user_txt_lower for k in (
+            "fais un reçu", "fais-moi un reçu", "fais moi un reçu", "fais un recu", "fais-moi un recu", "fais moi un recu",
+            "crée un reçu", "crée-moi un reçu", "cree un recu", "cree moi un recu", "créer un reçu", "creer un recu",
+            "génère un reçu", "genere un recu", "générer un reçu", "generer un recu",
+            "prépare un reçu", "prepare un recu", "faire un reçu", "faire un recu",
+        ))
+        if _est_config_recu:
+            update_onboarding_state(clean_p, "pending_recu_config", {"actif": True, "step": "ATTENTE_PREFS"})
+            return (
+                "Avec plaisir ! Pour créer des reçus à l'image de votre entreprise, vous pouvez soit m'envoyer la photo d'un exemplaire de reçu qui vous plaît, "
+                "soit me dire directement en vocal : le format que vous préférez (image ou PDF), votre couleur principale, "
+                "un message en bas de reçu, et m'envoyer votre logo si vous en avez un."
+            )
+        if _est_gen_recu:
+            from chat_grow.recu_personnalise import extraire_details_recu_demande
+            det_r = extraire_details_recu_demande(user_text)
+            mod_ex = ob_recu_cur.get("modele_recu") or {}
+            if not mod_ex.get("configure"):
+                update_onboarding_state(clean_p, "pending_recu_config", {
+                    "actif": True,
+                    "step": "ATTENTE_PREFS",
+                    "demande_en_attente": det_r if (det_r.get("montant_fcfa", 0) > 0 and det_r.get("client_nom")) else None,
+                })
+                return (
+                    "Avant de générer votre premier reçu à l'effigie de votre entreprise, dites-moi comment vous le souhaitez : "
+                    "préférez-vous le format image ou PDF, quelle couleur principale, un texte en bas de reçu, "
+                    "ou envoyez-moi directement la photo d'un exemplaire ou votre logo !"
+                )
+            manq_r = []
+            if not det_r.get("client_nom"):
+                manq_r.append("le nom du client")
+            if det_r.get("montant_fcfa", 0) <= 0:
+                manq_r.append("le montant en FCFA")
+            if not det_r.get("articles"):
+                manq_r.append("l'article ou la prestation")
+            if manq_r:
+                return f"Pour générer ce reçu, il me manque encore {', '.join(manq_r)}. Dictez simplement les infos manquantes."
+            return await _generer_et_envoyer_recu_personnalise(ob_recu_cur, det_r)
+
     # E.1) OUTILS AVANCÉS CRÉANCES/DETTES : Bilan semaine, Relance 2 tons, Reçu PDF sur demande, Modification/Annulation, Paiement (simple/mixte/homonymes)
     if user_text and not media_tuple:
         sp_chk = get_supabase()
