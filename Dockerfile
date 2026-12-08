@@ -1,7 +1,7 @@
 # Growth — Image Docker Officielle SaaS Production (24h/24 - 7j/7)
 # Conforme pour Render.com, Railway.app, Fly.io, AWS ECS ou VPS Linux
 
-FROM python:3.11-slim
+FROM python:3.11-slim-bookworm
 
 # Éviter l'écriture de bytecode et forcer le flush stdout/stderr
 ENV PYTHONDONTWRITEBYTECODE=1
@@ -9,12 +9,19 @@ ENV PYTHONUNBUFFERED=1
 ENV PORT=8000
 ENV TZ=Africa/Dakar
 
-# Installation des dépendances système (ffmpeg pour les notes vocales WhatsApp OGG/OPUS)
+# Installation des dépendances système (ffmpeg audio + bibliothèques Pango/Cairo/GDK-PixBuf pour WeasyPrint HTML->PDF)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     curl \
     tzdata \
     fonts-dejavu-core \
+    libpango-1.0-0 \
+    libpangoft2-1.0-0 \
+    libpangocairo-1.0-0 \
+    libcairo2 \
+    libgdk-pixbuf2.0-0 \
+    libffi-dev \
+    shared-mime-info \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

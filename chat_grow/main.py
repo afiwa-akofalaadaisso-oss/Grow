@@ -10425,6 +10425,30 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         # Si l'utilisateur enchaîne sur autre chose, on libère proprement l'attente
         update_onboarding_state(clean_p, "pending_recu_comptabilisation", None)
 
+    def _rendre_recu_depuis_config(cfg_full: dict, details_r: dict, mod_src: dict, fmt_eff: str, use_default: bool = False) -> Tuple[str, str, str, str]:
+        """Rend PNG et/ou PDF via le moteur HTML/CSS dynamique si actif, sinon ReportLab/Pillow."""
+        from chat_grow.recu_personnalise import generer_recu_personnalise_pdf, generer_recu_personnalise_png
+        want_img = fmt_eff in ("IMAGE", "BOTH")
+        want_pdf = fmt_eff in ("PDF", "BOTH")
+        fp_img, sha_img, fp_pdf, sha_pdf = "", "", "", ""
+        html_tpl = "" if use_default else str(mod_src.get("html_template") or "").strip()
+        if html_tpl:
+            try:
+                from chat_grow.recu_html_engine import weasyprint_disponible, generer_recu_html_pdf_et_png
+                if weasyprint_disponible():
+                    p_pdf, s_pdf, p_png, s_png = generer_recu_html_pdf_et_png(html_tpl, cfg_full, details_r)
+                    return (
+                        p_png if want_img else "", s_png if want_img else "",
+                        p_pdf if want_pdf else "", s_pdf if want_pdf else "",
+                    )
+            except Exception as e_html_r:
+                print(f"[HTML ENGINE FALLBACK] {e_html_r}")
+        if want_img:
+            fp_img, sha_img = generer_recu_personnalise_png(cfg_full, details_r)
+        if want_pdf:
+            fp_pdf, sha_pdf = generer_recu_personnalise_pdf(cfg_full, details_r)
+        return fp_img, sha_img, fp_pdf, sha_pdf
+
     async def _generer_et_envoyer_recu_personnalise(ob_st: dict, details_r: dict, already_recorded: bool = False) -> str:
         from chat_grow.recu_personnalise import (
             generer_recu_personnalise_pdf,
@@ -10475,9 +10499,9 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         mnt_cap_tot = int(round(float(details_r.get("montant_total_fcfa") or details_r.get("montant_fcfa") or 0)))
         fmt_eff = (details_r.get("format_force") or mod_cfg.get("format") or "IMAGE").upper()
         fpath, fsha = "", ""
+        fpath_img, fsha_img, fpath_pdf, fsha_pdf = _rendre_recu_depuis_config(cfg_full, details_r, mod_cfg, fmt_eff, use_default=False)
         # En mode BOTH, toujours envoyer d'abord l'Image (aperçu immédiat) puis le PDF juste en dessous
-        if fmt_eff in ("IMAGE", "BOTH"):
-            fpath_img, fsha_img = generer_recu_personnalise_png(cfg_full, details_r)
+        if fpath_img:
             furl_img = f"{get_media_base_url().rstrip('/')}/static/images/{os.path.basename(fpath_img)}"
             await send_whatsapp_image(
                 clean_p,
@@ -10485,8 +10509,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 caption="",
             )
             fpath, fsha = fpath_img, fsha_img
-        if fmt_eff in ("PDF", "BOTH"):
-            fpath_pdf, fsha_pdf = generer_recu_personnalise_pdf(cfg_full, details_r)
+        if fpath_pdf:
             furl_pdf = f"{get_media_base_url().rstrip('/')}/static/documents/{os.path.basename(fpath_pdf)}"
             clean_pdf_name = build_receipt_filename(nom_ent_r, details_r["client_nom"], "pdf", details_r.get("date_recu") or "")
             await send_whatsapp_document(
@@ -10571,15 +10594,14 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         }
         fmt_ap = (format_force or mod_ap.get("format") or "IMAGE").upper()
         cap_ap = "Modèle de reçu par défaut proposé par Growth." if use_default else "Aperçu de votre modèle de reçu personnalisé."
-        if fmt_ap == "PDF":
-            fp_ap, _ = generer_recu_personnalise_pdf(cfg_ap, det_ap)
-            fu_ap = f"{get_media_base_url().rstrip('/')}/static/documents/{os.path.basename(fp_ap)}"
-            ap_fname = build_receipt_filename(cfg_ap["nom_entreprise"], "Apercu", "pdf")
-            await send_whatsapp_document(clean_p, fu_ap, ap_fname, caption=cap_ap)
-        else:
-            fp_ap, _ = generer_recu_personnalise_png(cfg_ap, det_ap)
-            fu_ap = f"{get_media_base_url().rstrip('/')}/static/images/{os.path.basename(fp_ap)}"
+        fp_ap_img, _, fp_ap_pdf, _ = _rendre_recu_depuis_config(cfg_ap, det_ap, mod_ap, fmt_ap, use_default=use_default)
+        if fp_ap_img:
+            fu_ap = f"{get_media_base_url().rstrip('/')}/static/images/{os.path.basename(fp_ap_img)}"
             await send_whatsapp_image(clean_p, fu_ap, caption=cap_ap)
+        if fp_ap_pdf:
+            fu_ap_pdf = f"{get_media_base_url().rstrip('/')}/static/documents/{os.path.basename(fp_ap_pdf)}"
+            ap_fname = build_receipt_filename(cfg_ap["nom_entreprise"], "Apercu", "pdf")
+            await send_whatsapp_document(clean_p, fu_ap_pdf, ap_fname, caption=cap_ap)
         if use_default:
             return (
                 "Voici le modèle de reçu par défaut que Growth propose pour votre entreprise ! "

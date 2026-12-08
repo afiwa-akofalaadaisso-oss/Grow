@@ -19,4 +19,5 @@ qrcode==8.2
 tzdata==2026.6
 reportlab>=4.0.0
 pymupdf>=1.24.0
+weasyprint>=62.0
 

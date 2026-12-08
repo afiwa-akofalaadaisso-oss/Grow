@@ -27,7 +27,6 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 MODELS_AGENT_PRIORITAIRES = (
     "gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite",
-    "gemini-3.5-flash",
 )
 
 
@@ -186,6 +185,8 @@ def _build_declarations() -> List[Any]:
                             "mention_bas": types.Schema(type=S, description="Phrase personnalisée en bas du reçu."),
                             "telephone_affiche": types.Schema(type=S, description="Numéro de téléphone affiché sur le reçu."),
                             "adresse_affichee": types.Schema(type=S, description="Adresse affichée sur le reçu."),
+                            "instructions_design": types.Schema(type=S, description="Instructions visuelles libres du commerçant (ex: 'mets le logo à droite en grand, et le logo en filigrane léger au fond du reçu', 'ajoute un espace signature', 'tableau avec bordures')."),
+                            "reinitialiser_design": types.Schema(type=B, description="true si l'utilisateur demande à réinitialiser le design au modèle standard."),
                             "envoyer_apercu": types.Schema(type=B, description="true par défaut pour envoyer un aperçu ; false si tu régénères juste après un vrai reçu client dans le même tour."),
                             "valider_seulement": types.Schema(type=B, description="true si l'utilisateur confirme que le design actuel lui convient ('c'est bon', 'parfait')."),
                         },
@@ -360,7 +361,8 @@ async def executer_agent_growth(
     ou None si Gemini est indisponible (déclenchant alors le repli déterministe).
     """
     api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
-    if not api_key:
+    anth_key_top = (os.getenv("ANTHROPIC_API_KEY") or "").strip()
+    if not api_key and not anth_key_top:
         return None
 
     clean_p = re.sub(r"\D", "", str(sender_phone or ""))
@@ -370,7 +372,8 @@ async def executer_agent_growth(
 
     # Résumé compact du contexte live (modele_recu + créances/dettes ouvertes + pending_preuve_tx)
     mod_recu = dict((onboarding_state or {}).get("modele_recu") or {})
-    mod_res = {k: v for k, v in mod_recu.items() if k != "logo_b64"}
+    mod_res = {k: v for k, v in mod_recu.items() if k not in ("logo_b64", "html_template")}
+    mod_res["has_custom_html"] = bool(mod_recu.get("html_template"))
     has_logo = bool(mod_recu.get("logo_b64") or (mod_recu.get("logo_path") and os.path.exists(str(mod_recu.get("logo_path")))))
     mod_res["has_logo"] = has_logo
 
@@ -447,6 +450,12 @@ async def executer_agent_growth(
                 callbacks["update_onboarding_state"](clean_p, "modele_recu", mod_c)
                 return {"status": "validated", "message": "Votre style de reçu est mémorisé définitivement."}
 
+            if args.get("reinitialiser_design"):
+                mod_c.pop("html_template", None)
+
+            exemplaire_bytes: Optional[bytes] = None
+            exemplaire_mime: str = "image/jpeg"
+
             if media_tuple and args.get("utiliser_logo_joint"):
                 m_bytes, _ = await callbacks["download_meta_media"](media_tuple[1])
                 if not m_bytes:
@@ -470,8 +479,10 @@ async def executer_agent_growth(
             elif media_tuple and args.get("analyser_exemplaire_joint"):
                 m_bytes, m_mime = await callbacks["download_meta_media"](media_tuple[1])
                 if m_bytes:
+                    exemplaire_bytes = m_bytes
+                    exemplaire_mime = m_mime or "image/jpeg"
                     from chat_grow.recu_personnalise import analyser_exemplaire_recu_gemini
-                    ana = await analyser_exemplaire_recu_gemini(m_bytes, m_mime or "image/jpeg")
+                    ana = await analyser_exemplaire_recu_gemini(m_bytes, exemplaire_mime)
                     if ana.get("couleur_hex"):
                         mod_c["couleur_hex"] = ana["couleur_hex"]
                     if ana.get("couleur_nom"):
@@ -491,14 +502,18 @@ async def executer_agent_growth(
                     return v.upper()
                 return COULEURS_MARQUE.get(v)
 
+            visual_notes: List[str] = []
             if "sans_bordure" in args and args["sans_bordure"] is not None:
                 mod_c["sans_bordure"] = bool(args["sans_bordure"])
+                visual_notes.append("sans bordure extérieure" if mod_c["sans_bordure"] else "avec bordure encadrée aux couleurs de la marque")
             hx_m = _to_hex(args.get("couleur_montants"))
             if hx_m:
                 mod_c["couleur_montant_hex"] = hx_m
+                visual_notes.append(f"couleur des montants et chiffres : {hx_m}")
             hx_h = _to_hex(args.get("couleur_entete"))
             if hx_h:
                 mod_c["couleur_hex"] = hx_h
+                visual_notes.append(f"couleur du titre / en-tête : {hx_h}")
             c_f = str(args.get("couleur_fond") or "").strip().lower()
             if c_f:
                 if "crem" in _norm_accents(c_f) or "beige" in c_f:
@@ -509,27 +524,50 @@ async def executer_agent_growth(
                     mod_c["couleur_fond_hex"] = "#FFFFFF"
                 elif re.match(r"^#[0-9a-f]{6}$", c_f):
                     mod_c["couleur_fond_hex"] = c_f.upper()
+                if mod_c.get("couleur_fond_hex"):
+                    visual_notes.append(f"couleur de fond du ticket : {mod_c['couleur_fond_hex']}")
 
             for k_bool in ("afficher_tampon", "afficher_nature", "afficher_ninea", "afficher_rccm", "afficher_qr"):
                 if k_bool in args and args[k_bool] is not None:
                     mod_c[k_bool] = bool(args[k_bool])
             if args.get("style") in ("TICKET_CAISSE", "FACTURE_MODERNE"):
                 mod_c["style"] = args["style"]
+                visual_notes.append(f"style général : {args['style']}")
             if str(args.get("taille_logo") or "").upper() in ("PETIT", "MOYEN", "GRAND"):
                 mod_c["taille_logo"] = str(args["taille_logo"]).upper()
+                sz_mm = {"PETIT": "14mm", "MOYEN": "20mm", "GRAND": "28mm"}[mod_c["taille_logo"]]
+                visual_notes.append(f"taille du logo : {mod_c['taille_logo']} (max-width/max-height {sz_mm})")
             if str(args.get("format_prefere") or "").upper() in ("IMAGE", "PDF", "BOTH"):
                 mod_c["format"] = str(args["format_prefere"]).upper()
             for k_str in ("mention_bas", "telephone_affiche", "adresse_affichee"):
                 if args.get(k_str):
                     mod_c[k_str] = str(args[k_str]).strip()
 
+            instr_design = str(args.get("instructions_design") or "").strip()
+            if instr_design or exemplaire_bytes or (mod_c.get("html_template") and visual_notes):
+                from chat_grow.recu_html_engine import modifier_template_html_ia
+                full_design_req = "; ".join([x for x in ([instr_design] + visual_notes) if x])
+                if exemplaire_bytes and not full_design_req:
+                    full_design_req = "Reproduis fidèlement le style visuel, l'alignement, les couleurs et la structure de cette photo d'exemple."
+                new_html = await modifier_template_html_ia(
+                    mod_c.get("html_template"),
+                    full_design_req or (user_text or ""),
+                    config_ent=mod_c,
+                    image_bytes=exemplaire_bytes,
+                    image_mime=exemplaire_mime,
+                )
+                if new_html:
+                    mod_c["html_template"] = new_html
+
             mod_c["configure"] = True
             callbacks["update_onboarding_state"](clean_p, "modele_recu", mod_c)
+            mod_public = {k: v for k, v in mod_c.items() if k not in ("logo_b64", "html_template")}
+            mod_public["has_custom_html"] = bool(mod_c.get("html_template"))
             if not bool(args.get("envoyer_apercu", True)):
-                return {"status": "updated_saved_no_preview", "modele": {k: v for k, v in mod_c.items() if k != "logo_b64"}}
+                return {"status": "updated_saved_no_preview", "modele": mod_public}
             ob_fresh = callbacks["get_onboarding_state"](clean_p) or {}
             msg_ap = await callbacks["send_receipt_preview"](ob_fresh, use_default=False, format_force="")
-            return {"status": "updated_and_preview_sent", "modele": {k: v for k, v in mod_c.items() if k != "logo_b64"}, "message_suggestion": msg_ap}
+            return {"status": "updated_and_preview_sent", "modele": mod_public, "message_suggestion": msg_ap}
 
         if fn_name == "generer_et_envoyer_recu_client":
             cli_nom = str(args.get("client_nom") or "").strip()
@@ -1120,7 +1158,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
 1. COMPRENDS NATURELLEMENT l'intention complète en t'appuyant sur l'historique (y compris les références implicites comme "le reçu que je t'avais demandé", "tu as fait la modification ?", "oui", ou un complément donné au message suivant).
 2. APPELLE TOUJOURS L'OUTIL PYTHON ADAPTÉ dès qu'une action est demandée :
    - Voir le reçu par défaut ou l'aperçu -> `envoyer_apercu_recu`
-   - Personnaliser le modèle (logo, couleurs des montants/écritures, sans bordure, tampon, format, mention) -> `personnaliser_modele_recu` (TOUJOURS appeler cet outil pour mémoriser durablement toute modification de couleur/style ; mets `envoyer_apercu=false` si tu appelles aussi `generer_et_envoyer_recu_client` juste après)
+   - Personnaliser le modèle (logo, position gauche/droite/centré, filigrane en fond, couleurs des montants/écritures, bordure, tampon, format, signature, toute mise en page libre) -> `personnaliser_modele_recu` (passe TOUJOURS `instructions_design` dès qu'il y a une consigne de mise en page ou style ; mets `envoyer_apercu=false` si tu appelles aussi `generer_et_envoyer_recu_client` juste après). Ne dis JAMAIS à l'utilisateur qu'un placement ou design est impossible : utilise `instructions_design` !
    - Envoyer/générer le reçu d'un client -> `generer_et_envoyer_recu_client`
    - Enregistrer 1 ou plusieurs créances/dettes -> `enregistrer_creances_ou_dettes`
    - Remboursement/acompte -> `enregistrer_remboursement_carnet`
@@ -1145,138 +1183,239 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
    - Ne mentionne JAMAIS le service client (+221 78 195 40 86) pour les reçus, logos, designs ou écritures comptables : Growth fait tout cela lui-même via ses outils.
    - ZÉRO emoji, ZÉRO numéro de compte SYSCOHADA (411, 401, 571, 701...), ZÉRO code SHA-256 dans ta réponse finale."""
 
-    try:
-        from google import genai
-        from google.genai import types
-
-        client = genai.Client(api_key=api_key)
-        tools = _build_declarations()
-        last_stage_emoji = ""
-
-        raw_turns: List[Tuple[str, str]] = []
-        if isinstance(chat_history_turns, list) and chat_history_turns:
-            for item in chat_history_turns[-20:]:
-                if not isinstance(item, dict):
-                    continue
-                r_raw = str(item.get("role") or "").strip().lower()
-                t_raw = str(item.get("text") or "").strip()
-                if not t_raw:
-                    continue
-                role_g = "user" if r_raw in ("user", "client", "commercant", "commerçant") else "model"
-                raw_turns.append((role_g, t_raw))
-        elif history_50:
-            for ln in str(history_50).splitlines()[-20:]:
-                s_ln = ln.strip()
-                if not s_ln or ":" not in s_ln:
-                    continue
-                pref, body = s_ln.split(":", 1)
-                body = body.strip()
-                if not body:
-                    continue
-                pl = pref.lower()
-                if any(k in pl for k in ("commerçant", "client", "utilisateur", "user")):
-                    raw_turns.append(("user", body))
-                elif any(k in pl for k in ("growth", "assistant", "bot", "model")):
-                    raw_turns.append(("model", body))
-
-        cur_msg_txt = (user_text or "[Photo envoyée]").strip()
-        if raw_turns and raw_turns[-1][0] == "user" and raw_turns[-1][1].strip() == cur_msg_txt:
-            raw_turns.pop()
-
-        merged_turns: List[Tuple[str, str]] = []
-        for role_g, t_raw in raw_turns:
-            if not merged_turns and role_g == "model":
+    last_stage_emoji = ""
+    raw_turns: List[Tuple[str, str]] = []
+    if isinstance(chat_history_turns, list) and chat_history_turns:
+        for item in chat_history_turns[-20:]:
+            if not isinstance(item, dict):
                 continue
-            if merged_turns and merged_turns[-1][0] == role_g:
-                merged_turns[-1] = (role_g, f"{merged_turns[-1][1]}\n{t_raw}")
-            else:
-                merged_turns.append((role_g, t_raw))
+            r_raw = str(item.get("role") or "").strip().lower()
+            t_raw = str(item.get("text") or "").strip()
+            if not t_raw:
+                continue
+            role_g = "user" if r_raw in ("user", "client", "commercant", "commerçant") else "model"
+            raw_turns.append((role_g, t_raw))
+    elif history_50:
+        for ln in str(history_50).splitlines()[-20:]:
+            s_ln = ln.strip()
+            if not s_ln or ":" not in s_ln:
+                continue
+            pref, body = s_ln.split(":", 1)
+            body = body.strip()
+            if not body:
+                continue
+            pl = pref.lower()
+            if any(k in pl for k in ("commerçant", "client", "utilisateur", "user")):
+                raw_turns.append(("user", body))
+            elif any(k in pl for k in ("growth", "assistant", "bot", "model")):
+                raw_turns.append(("model", body))
 
-        contents: List[Any] = []
-        if merged_turns and merged_turns[-1][0] == "user":
-            _, prev_t = merged_turns.pop()
-            cur_msg_txt = f"{prev_t}\n{cur_msg_txt}"
-        for role_g, t_raw in merged_turns:
-            contents.append(types.Content(role=role_g, parts=[types.Part.from_text(text=t_raw)]))
-        contents.append(types.Content(role="user", parts=[types.Part.from_text(text=cur_msg_txt)]))
+    cur_msg_txt = (user_text or "[Photo envoyée]").strip()
+    if raw_turns and raw_turns[-1][0] == "user" and raw_turns[-1][1].strip() == cur_msg_txt:
+        raw_turns.pop()
 
-        for model_name in MODELS_AGENT_PRIORITAIRES:
-            try:
-                cfg = types.GenerateContentConfig(
-                    system_instruction=sys_prompt,
-                    tools=tools,
-                    temperature=0.15,
-                    max_output_tokens=1024,
-                )
-                local_contents = list(contents)
-                t_lim_mod = 10.0 if "lite" in model_name else 14.0
-                for _step in range(4):
-                    resp = await asyncio.wait_for(
-                        asyncio.to_thread(
-                            client.models.generate_content,
-                            model=model_name,
-                            contents=local_contents,
-                            config=cfg,
-                        ),
-                        timeout=t_lim_mod,
+    merged_turns: List[Tuple[str, str]] = []
+    for role_g, t_raw in raw_turns:
+        if not merged_turns and role_g == "model":
+            continue
+        if merged_turns and merged_turns[-1][0] == role_g:
+            merged_turns[-1] = (role_g, f"{merged_turns[-1][1]}\n{t_raw}")
+        else:
+            merged_turns.append((role_g, t_raw))
+    if merged_turns and merged_turns[-1][0] == "user":
+        _, prev_t = merged_turns.pop()
+        cur_msg_txt = f"{prev_t}\n{cur_msg_txt}"
+
+    if api_key:
+        try:
+            from google import genai
+            from google.genai import types
+
+            client = genai.Client(api_key=api_key)
+            tools = _build_declarations()
+            contents: List[Any] = []
+            for role_g, t_raw in merged_turns:
+                contents.append(types.Content(role=role_g, parts=[types.Part.from_text(text=t_raw)]))
+            contents.append(types.Content(role="user", parts=[types.Part.from_text(text=cur_msg_txt)]))
+
+            for model_name in MODELS_AGENT_PRIORITAIRES:
+                try:
+                    cfg = types.GenerateContentConfig(
+                        system_instruction=sys_prompt,
+                        tools=tools,
+                        temperature=0.15,
+                        max_output_tokens=1024,
                     )
-                    cands = getattr(resp, "candidates", None) or []
-                    if not cands:
-                        break
-                    cand_content = cands[0].content
-                    fn_calls = []
-                    text_parts = []
-                    for part in (getattr(cand_content, "parts", None) or []):
-                        if getattr(part, "function_call", None):
-                            fn_calls.append(part.function_call)
-                        elif getattr(part, "text", None):
-                            text_parts.append(part.text)
+                    local_contents = list(contents)
+                    for _step in range(4):
+                        resp = await asyncio.wait_for(
+                            asyncio.to_thread(
+                                client.models.generate_content,
+                                model=model_name,
+                                contents=local_contents,
+                                config=cfg,
+                            ),
+                            timeout=15.0,
+                        )
+                        cands = getattr(resp, "candidates", None) or []
+                        if not cands:
+                            break
+                        cand_content = cands[0].content
+                        fn_calls = []
+                        text_parts = []
+                        for part in (getattr(cand_content, "parts", None) or []):
+                            if getattr(part, "function_call", None):
+                                fn_calls.append(part.function_call)
+                            elif getattr(part, "text", None):
+                                text_parts.append(part.text)
 
-                    if not fn_calls:
-                        final_txt = (last_tool_direct_msg or "\n".join(text_parts)).strip()
-                        if final_txt:
-                            # Filet de sécurité anti-renvoi service client sur reçus
-                            if re.search(r"\b(?:re[çc]us?|logo|mod[èe]le|design|personnalis)\b", (user_text or "").lower()) and "195 40 86" in final_txt:
-                                return "Je m'en occupe directement ici ! Dites-moi simplement les précisions souhaitées pour votre reçu."
-                            return final_txt
-                        break
+                        if not fn_calls:
+                            final_txt = (last_tool_direct_msg or "\n".join(text_parts)).strip()
+                            if final_txt:
+                                # Filet de sécurité anti-renvoi service client sur reçus
+                                if re.search(r"\b(?:re[çc]us?|logo|mod[èe]le|design|personnalis)\b", (user_text or "").lower()) and "195 40 86" in final_txt:
+                                    return "Je m'en occupe directement ici ! Dites-moi simplement les précisions souhaitées pour votre reçu."
+                                return final_txt
+                            break
 
-                    local_contents.append(cand_content)
-                    fn_resp_parts = []
-                    for fc in fn_calls:
-                        fc_name = str(getattr(fc, "name", "") or "")
-                        fc_args = dict(getattr(fc, "args", None) or {})
-                        print(f"[AGENT GROWTH ({model_name})] Tool -> {fc_name}({json.dumps(fc_args, ensure_ascii=False)[:180]})")
-                        em_tool = "⚙️"
-                        if em_tool != last_stage_emoji:
-                            last_stage_emoji = em_tool
-                            _cb_stage = callbacks.get("on_stage")
-                            if callable(_cb_stage):
+                        local_contents.append(cand_content)
+                        fn_resp_parts = []
+                        for fc in fn_calls:
+                            fc_name = str(getattr(fc, "name", "") or "")
+                            fc_args = dict(getattr(fc, "args", None) or {})
+                            print(f"[AGENT GROWTH ({model_name})] Tool -> {fc_name}({json.dumps(fc_args, ensure_ascii=False)[:180]})")
+                            em_tool = "⚙️"
+                            if em_tool != last_stage_emoji:
+                                last_stage_emoji = em_tool
+                                _cb_stage = callbacks.get("on_stage")
+                                if callable(_cb_stage):
+                                    try:
+                                        _res_st = _cb_stage(em_tool)
+                                        if asyncio.isfuture(_res_st) or asyncio.iscoroutine(_res_st):
+                                            await asyncio.wait_for(_res_st, timeout=1.2)
+                                    except Exception:
+                                        pass
+                            _cb_detail = callbacks.get("on_stage_detail")
+                            if callable(_cb_detail):
                                 try:
-                                    _res_st = _cb_stage(em_tool)
-                                    if asyncio.isfuture(_res_st) or asyncio.iscoroutine(_res_st):
-                                        await asyncio.wait_for(_res_st, timeout=1.2)
+                                    _cb_detail(TOOL_LABELS_LIVE.get(fc_name, "Traitement comptable en cours..."))
                                 except Exception:
                                     pass
-                        _cb_detail = callbacks.get("on_stage_detail")
-                        if callable(_cb_detail):
+                            tool_res = await _run_tool(fc_name, fc_args)
+                            fn_resp_parts.append(
+                                types.Part.from_function_response(
+                                    name=fc_name,
+                                    response={"result": tool_res},
+                                )
+                            )
+                        if last_tool_direct_msg and len(fn_calls) == 1 and fn_calls[0].name in ("activer_reponse_texte_unique",):
+                            return last_tool_direct_msg
+                        local_contents.append(types.Content(role="user", parts=fn_resp_parts))
+                except Exception as e_mod:
+                    print(f"[AGENT GROWTH] Erreur modèle {model_name} : {type(e_mod).__name__}: {e_mod}")
+                    continue
+        except Exception as e_top:
+            print(f"[AGENT GROWTH] Erreur globale Gemini : {e_top}")
+
+    # Repli automatique haute disponibilité : Claude Haiku 4.5 (~1.8s, Tool Use natif) si Gemini est saturé/timeout
+    anth_key = (os.getenv("ANTHROPIC_API_KEY") or "").strip()
+    if anth_key:
+        try:
+            import httpx
+
+            def _schema_to_json(sc: Any) -> Dict[str, Any]:
+                if sc is None:
+                    return {"type": "object", "properties": {}}
+                t_map = {"STRING": "string", "INTEGER": "integer", "NUMBER": "number", "BOOLEAN": "boolean", "ARRAY": "array", "OBJECT": "object"}
+                t_raw = str(getattr(sc, "type", "") or "").split(".")[-1].upper()
+                out_s: Dict[str, Any] = {"type": t_map.get(t_raw, "string")}
+                if getattr(sc, "description", None):
+                    out_s["description"] = sc.description
+                if out_s["type"] == "object":
+                    props = getattr(sc, "properties", None) or {}
+                    out_s["properties"] = {k: _schema_to_json(v) for k, v in props.items()}
+                    req = list(getattr(sc, "required", None) or [])
+                    if req:
+                        out_s["required"] = req
+                elif out_s["type"] == "array" and getattr(sc, "items", None) is not None:
+                    out_s["items"] = _schema_to_json(sc.items)
+                return out_s
+
+            anth_tools = []
+            for tl in _build_declarations():
+                for fd in (getattr(tl, "function_declarations", None) or []):
+                    anth_tools.append({
+                        "name": fd.name,
+                        "description": fd.description or "",
+                        "input_schema": _schema_to_json(getattr(fd, "parameters", None)),
+                    })
+
+            anth_msgs: List[Dict[str, Any]] = []
+            for role_g, t_raw in merged_turns:
+                anth_msgs.append({"role": "assistant" if role_g == "model" else "user", "content": t_raw})
+            anth_msgs.append({"role": "user", "content": cur_msg_txt})
+
+            async with httpx.AsyncClient(timeout=18.0) as hcli:
+                for _step_cl in range(4):
+                    r_cl = await hcli.post(
+                        "https://api.anthropic.com/v1/messages",
+                        headers={
+                            "x-api-key": anth_key,
+                            "anthropic-version": "2023-06-01",
+                            "content-type": "application/json",
+                        },
+                        json={
+                            "model": "claude-haiku-4-5-20251001",
+                            "max_tokens": 1024,
+                            "temperature": 0.15,
+                            "system": sys_prompt,
+                            "tools": anth_tools,
+                            "messages": anth_msgs,
+                        },
+                    )
+                    if r_cl.status_code != 200:
+                        print(f"[AGENT GROWTH (Claude Haiku)] HTTP {r_cl.status_code}: {r_cl.text[:160]}")
+                        break
+                    blocks = r_cl.json().get("content") or []
+                    tool_uses = [b for b in blocks if b.get("type") == "tool_use"]
+                    text_cl = "\n".join(b.get("text", "") for b in blocks if b.get("type") == "text").strip()
+                    if not tool_uses:
+                        final_cl = (last_tool_direct_msg or text_cl).strip()
+                        if final_cl:
+                            if re.search(r"\b(?:re[çc]us?|logo|mod[èe]le|design|personnalis)\b", (user_text or "").lower()) and "195 40 86" in final_cl:
+                                return "Je m'en occupe directement ici ! Dites-moi simplement les précisions souhaitées pour votre reçu."
+                            return final_cl
+                        break
+                    anth_msgs.append({"role": "assistant", "content": blocks})
+                    tool_results_cl = []
+                    for tu in tool_uses:
+                        tu_name = str(tu.get("name") or "")
+                        tu_args = dict(tu.get("input") or {})
+                        print(f"[AGENT GROWTH (claude-haiku-4-5)] Tool -> {tu_name}({json.dumps(tu_args, ensure_ascii=False)[:180]})")
+                        _cb_st = callbacks.get("on_stage")
+                        if callable(_cb_st) and last_stage_emoji != "⚙️":
+                            last_stage_emoji = "⚙️"
                             try:
-                                _cb_detail(TOOL_LABELS_LIVE.get(fc_name, "Traitement comptable en cours..."))
+                                _r_st = _cb_st("⚙️")
+                                if asyncio.isfuture(_r_st) or asyncio.iscoroutine(_r_st):
+                                    await asyncio.wait_for(_r_st, timeout=1.2)
                             except Exception:
                                 pass
-                        tool_res = await _run_tool(fc_name, fc_args)
-                        fn_resp_parts.append(
-                            types.Part.from_function_response(
-                                name=fc_name,
-                                response={"result": tool_res},
-                            )
-                        )
-                    if last_tool_direct_msg and len(fn_calls) == 1 and fn_calls[0].name in ("activer_reponse_texte_unique",):
+                        _cb_det = callbacks.get("on_stage_detail")
+                        if callable(_cb_det):
+                            try:
+                                _cb_det(TOOL_LABELS_LIVE.get(tu_name, "Traitement comptable en cours..."))
+                            except Exception:
+                                pass
+                        res_tu = await _run_tool(tu_name, tu_args)
+                        tool_results_cl.append({
+                            "type": "tool_result",
+                            "tool_use_id": tu.get("id"),
+                            "content": json.dumps(res_tu, ensure_ascii=False),
+                        })
+                    if last_tool_direct_msg and len(tool_uses) == 1 and tool_uses[0].get("name") == "activer_reponse_texte_unique":
                         return last_tool_direct_msg
-                    local_contents.append(types.Content(role="user", parts=fn_resp_parts))
-            except Exception as e_mod:
-                print(f"[AGENT GROWTH] Erreur modèle {model_name} : {type(e_mod).__name__}: {e_mod}")
-                continue
-    except Exception as e_top:
-        print(f"[AGENT GROWTH] Erreur globale : {e_top}")
+                    anth_msgs.append({"role": "user", "content": tool_results_cl})
+        except Exception as e_cl_top:
+            print(f"[AGENT GROWTH] Erreur repli Claude Haiku : {e_cl_top}")
     return None
