@@ -189,6 +189,8 @@ def _build_declarations() -> List[Any]:
                             "adresse_affichee": types.Schema(type=S, description="Adresse affichée sur le reçu."),
                             "instructions_design": types.Schema(type=S, description="Instructions visuelles libres du commerçant (ex: 'mets le logo à droite en grand, et le logo en filigrane léger au fond du reçu', 'ajoute un espace signature', 'tableau avec bordures')."),
                             "reinitialiser_design": types.Schema(type=B, description="true si l'utilisateur demande à réinitialiser le design au modèle standard."),
+                            "action_version": types.Schema(type=S, description="LISTER_VERSIONS (voir les anciennes versions de design), REVENIR_PRECEDENT (annuler le dernier changement de design / remettre l'ancien modèle), RESTAURER_VERSION (revenir à un numéro version_num précis)."),
+                            "version_num": types.Schema(type=I, description="Numéro de version à restaurer (1, 2, 3...) si action_version='RESTAURER_VERSION'."),
                             "envoyer_apercu": types.Schema(type=B, description="true par défaut pour envoyer un aperçu ; false si tu régénères juste après un vrai reçu client dans le même tour."),
                             "valider_seulement": types.Schema(type=B, description="true si l'utilisateur confirme que le design actuel lui convient ('c'est bon', 'parfait')."),
                         },
@@ -505,6 +507,25 @@ async def executer_agent_growth(
     except Exception:
         recent_recus_summary = []
 
+    def _get_versions_helper():
+        fn = callbacks.get("get_modele_versions")
+        if fn:
+            return fn
+        from chat_grow.whatsapp_features import _get_modele_recu_versions as _wf_gmv
+        return _wf_gmv
+
+    design_versions_summary: List[dict] = []
+    try:
+        _raw_vs = _get_versions_helper()(clean_p) or []
+        for _v in _raw_vs[:6]:
+            design_versions_summary.append({
+                "version_num": _v.get("version_num"),
+                "label": _v.get("label"),
+                "date": _v.get("date_fr"),
+            })
+    except Exception:
+        design_versions_summary = []
+
     direct_media_override: Optional[str] = None
     last_tool_direct_msg: Optional[str] = None
 
@@ -520,10 +541,54 @@ async def executer_agent_growth(
 
         if fn_name == "personnaliser_modele_recu":
             mod_c = dict(ob_cur.get("modele_recu") or {})
+            act_ver = str(args.get("action_version") or "").upper().strip()
+            if act_ver == "LISTER_VERSIONS":
+                vs_list = _get_versions_helper()(clean_p) or []
+                send_vs_fn = callbacks.get("send_versions_list")
+                if send_vs_fn and vs_list:
+                    await send_vs_fn(clean_p)
+                return {
+                    "status": "versions_listed",
+                    "count": len(vs_list),
+                    "versions": [
+                        {"version_num": v.get("version_num"), "label": v.get("label"), "date": v.get("date_fr")}
+                        for v in vs_list[:10]
+                    ],
+                }
+            if act_ver in ("REVENIR_PRECEDENT", "RESTAURER_VERSION"):
+                rest_fn = callbacks.get("restore_modele_version")
+                if not rest_fn:
+                    from chat_grow.whatsapp_features import _restaurer_version_modele_recu as _wf_rest_v
+                    rest_fn = _wf_rest_v
+                tgt_v = "PREVIOUS" if act_ver == "REVENIR_PRECEDENT" else (args.get("version_num") or "PREVIOUS")
+                res_rest = rest_fn(clean_p, tgt_v)
+                if not res_rest:
+                    return {"status": "no_previous_version", "message": "Aucune ancienne version sauvegardée pour revenir en arrière."}
+                ver_info = res_rest.get("version") or {}
+                if bool(args.get("envoyer_apercu", True)):
+                    ob_rest = callbacks["get_onboarding_state"](clean_p) or {}
+                    await callbacks["send_receipt_preview"](ob_rest, use_default=False, format_force="")
+                return {
+                    "status": "version_restored",
+                    "version_num": ver_info.get("version_num"),
+                    "label": ver_info.get("label"),
+                    "date": ver_info.get("date_fr"),
+                }
+
             if args.get("valider_seulement"):
                 mod_c["configure"] = True
                 callbacks["update_onboarding_state"](clean_p, "modele_recu", mod_c)
                 return {"status": "validated", "message": "Votre style de reçu est mémorisé définitivement."}
+
+            # Sauvegarder automatiquement une version historique avant de modifier le modèle actuel
+            save_ver_fn = callbacks.get("save_modele_version")
+            if not save_ver_fn:
+                from chat_grow.whatsapp_features import _sauvegarder_version_modele_recu as _wf_save_v
+                save_ver_fn = _wf_save_v
+            try:
+                save_ver_fn(clean_p, mod_c)
+            except Exception:
+                pass
 
             if args.get("reinitialiser_design"):
                 mod_c.pop("html_template", None)
@@ -1526,6 +1591,7 @@ Langue de la réponse : {"Français simple avec 1 mot wolof dakarois chaleureux 
 
 CONTEXTE LIVE DU DOSSIER :
 - Modèle de reçu actuel : {json.dumps(mod_res, ensure_ascii=False)}
+- Anciennes versions de design sauvegardées : {json.dumps(design_versions_summary, ensure_ascii=False)}
 - Carnet ouvert (401/411) : {json.dumps(carnet_summary, ensure_ascii=False)}
 - 8 dernières opérations (#1 = la plus récente) : {json.dumps(recent_tx_summary, ensure_ascii=False)}
 - 5 derniers reçus/devis émis : {json.dumps(recent_recus_summary, ensure_ascii=False)}
@@ -1534,10 +1600,11 @@ CONTEXTE LIVE DU DOSSIER :
 - Média photo joint avec ce message : {"OUI (" + str(media_tuple[0]) + ")" if media_tuple else "NON"}
 
 RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
-1. COMPRENDS NATURELLEMENT l'intention complète en t'appuyant sur l'historique (y compris les références implicites comme "le reçu que je t'avais demandé", "tu as fait la modification ?", "oui", ou un complément donné au message suivant).
+1. COMPRENDS NATURELLEMENT l'intention complète en t'appuyant sur l'historique (y compris les références implicites comme "le reçu que je t'avais demandé", "tu as fait la modification ?", "oui", "reviens à l'ancienne version", ou un complément donné au message suivant).
+1.bis PORTÉE STRICTE DU TOUR COURANT : Exécute UNIQUEMENT l'action demandée dans le DERNIER message de l'utilisateur (le message courant). N'exécute JAMAIS une ancienne demande indépendante restée sans réponse plus haut dans l'historique (l'historique ne sert qu'à résoudre un pronom ou le suivi immédiat du message courant).
 2. APPELLE TOUJOURS L'OUTIL PYTHON ADAPTÉ dès qu'une action est demandée :
    - Voir le reçu par défaut ou l'aperçu -> `envoyer_apercu_recu`
-   - Personnaliser le modèle (logo, position gauche/droite/centré, filigrane en fond, couleurs des montants/écritures, bordure, tampon, format, signature, toute mise en page libre) -> `personnaliser_modele_recu` (passe TOUJOURS `instructions_design` dès qu'il y a une consigne de mise en page ou style ; mets `envoyer_apercu=false` si tu appelles aussi `generer_et_envoyer_recu_client` juste après). Ne dis JAMAIS à l'utilisateur qu'un placement ou design est impossible : utilise `instructions_design` !
+   - Personnaliser le modèle, OU revenir en arrière / voir les anciennes versions de design -> `personnaliser_modele_recu` (passe `instructions_design` pour un changement visuel ; passe `action_version="REVENIR_PRECEDENT"` si le design ne convient pas et qu'il faut remettre l'ancien, `LISTER_VERSIONS` pour afficher toutes les anciennes versions, ou `RESTAURER_VERSION` + `version_num=N` pour une version précise ; mets `envoyer_apercu=false` si tu appelles aussi `generer_et_envoyer_recu_client` juste après). Ne dis JAMAIS à l'utilisateur qu'un placement ou design est impossible : utilise `instructions_design` !
    - Envoyer/générer le reçu ou le devis / facture proforma d'un client -> `generer_et_envoyer_recu_client` (passe `type_document="DEVIS"` pour un devis ou proforma, `RECU` par défaut)
    - Enregistrer 1 ou plusieurs créances/dettes -> `enregistrer_creances_ou_dettes`
    - Remboursement/acompte -> `enregistrer_remboursement_carnet`
@@ -1594,6 +1661,21 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
     cur_msg_txt = (user_text or "[Photo envoyée]").strip()
     if raw_turns and raw_turns[-1][0] == "user" and raw_turns[-1][1].strip() == cur_msg_txt:
         raw_turns.pop()
+
+    # Isoler strictement le tour courant : supprimer les anciens messages 'user' restés sans réponse en fin d'historique,
+    # sauf si le message courant est un suivi court/anaphorique du dernier message ('oui', 'en pdf', 'pourquoi', 'ajoute'...).
+    _cur_low = _norm_accents(cur_msg_txt)
+    _is_short_followup = (
+        len(_cur_low) <= 40
+        and any(_cur_low.startswith(p) or p in _cur_low for p in (
+            "oui", "non", "ok", "d'accord", "daccord", "en pdf", "en image", "en texte",
+            "pourquoi", "ajoute", "et ", "aussi", "celui", "cette", "ce recu", "son recu",
+            "corrige", "annule", "reviens", "continue", "fais-le", "fais le",
+        ))
+    )
+    if not _is_short_followup:
+        while raw_turns and raw_turns[-1][0] == "user":
+            raw_turns.pop()
 
     merged_turns: List[Tuple[str, str]] = []
     for role_g, t_raw in raw_turns:

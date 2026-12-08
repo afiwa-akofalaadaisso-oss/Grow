@@ -1128,6 +1128,218 @@ def _update_recu_emis_archive_entry(clean_p: str, item_id: str, updates: Dict[st
     return _mutate_recus_archive(clean_p, _mut, ent=ent)
 
 
+def _resume_modele_recu(mod: Dict[str, Any], custom_label: str = "") -> str:
+    """Construit un libellé court lisible pour une version de modèle de reçu."""
+    if custom_label:
+        return custom_label.strip()[:48]
+    parts = []
+    if mod.get("html_template"):
+        parts.append("Studio HTML")
+    else:
+        st_l = "Facture" if str(mod.get("style") or "").upper() == "FACTURE_MODERNE" else "Ticket"
+        parts.append(st_l)
+    bg = str(mod.get("couleur_fond_hex") or "").upper()
+    if bg in ("#111827", "#000000"):
+        parts.append("Fond sombre")
+    elif bg == "#FFFDF5":
+        parts.append("Fond crème")
+    elif bg:
+        parts.append("Fond blanc")
+    if mod.get("couleur_nom"):
+        parts.append(str(mod["couleur_nom"]).lower())
+    elif mod.get("couleur_montant_hex"):
+        parts.append(str(mod["couleur_montant_hex"]))
+    return " • ".join(parts)[:48] or "Modèle personnalisé"
+
+
+def _signature_visuelle_modele(mod: Dict[str, Any]) -> tuple:
+    """Empreinte fonctionnelle d'un modèle de reçu pour éviter les snapshots en double."""
+    return (
+        str(mod.get("html_template") or "").strip(),
+        str(mod.get("style") or ""),
+        str(mod.get("couleur_hex") or ""),
+        str(mod.get("couleur_montant_hex") or ""),
+        str(mod.get("couleur_fond_hex") or ""),
+        str(mod.get("taille_logo") or ""),
+        bool(mod.get("sans_bordure", True)),
+        bool(mod.get("afficher_tampon", False)),
+        bool(mod.get("afficher_nature", False)),
+        str(mod.get("mention_bas") or ""),
+    )
+
+
+def _get_modele_recu_versions(clean_p: str, ent: Optional[dict] = None) -> List[Dict[str, Any]]:
+    """Retourne les versions historiques du modèle de reçu, de la plus récente à la plus ancienne."""
+    return _get_onboarding_archive(clean_p, "modele_recu_versions", ent=ent, required_field="modele_recu")
+
+
+def _sauvegarder_version_modele_recu(
+    clean_p: str,
+    mod_snapshot: Dict[str, Any],
+    label: str = "",
+    ent: Optional[dict] = None,
+) -> Optional[Dict[str, Any]]:
+    """Archive une version du modèle de reçu avant modification (jusqu'à 15 versions)."""
+    if not isinstance(mod_snapshot, dict):
+        return None
+    has_content = bool(
+        mod_snapshot.get("html_template")
+        or mod_snapshot.get("configure")
+        or mod_snapshot.get("couleur_montant_hex")
+        or mod_snapshot.get("couleur_hex")
+    )
+    if not has_content:
+        return None
+
+    clean_p = re.sub(r"\D", "", str(clean_p or ""))
+    existing = _get_modele_recu_versions(clean_p, ent=ent)
+    sig_new = _signature_visuelle_modele(mod_snapshot)
+    if existing and _signature_visuelle_modele(existing[0].get("modele_recu") or {}) == sig_new:
+        return existing[0]
+
+    max_v = max([int(x.get("version_num") or 0) for x in existing] or [0])
+    v_num = max_v + 1
+    snap_clean = {k: v for k, v in mod_snapshot.items() if k != "logo_b64"}
+    entry = {
+        "id": f"v_{v_num}",
+        "version_num": v_num,
+        "label": _resume_modele_recu(mod_snapshot, custom_label=label),
+        "date_fr": datetime.now().strftime("%d/%m %H:%M"),
+        "created_at": datetime.now().isoformat(),
+        "modele_recu": snap_clean,
+    }
+    _save_onboarding_archive_entry(
+        clean_p, "modele_recu_versions", entry, ent=ent, max_items=15, required_field="modele_recu"
+    )
+    return entry
+
+
+def _restaurer_version_modele_recu(
+    clean_p: str,
+    version_target: Any = "PREVIOUS",
+    ent: Optional[dict] = None,
+) -> Optional[Dict[str, Any]]:
+    """
+    Restaure une ancienne version de modèle de reçu ('PREVIOUS', 'v_2', ou numéro 2).
+    Sauvegarde d'abord le design courant s'il n'est pas encore archivé afin de pouvoir naviguer avant/arrière.
+    """
+    from chat_grow.main import get_supabase, get_onboarding_state, update_onboarding_state
+    clean_p = re.sub(r"\D", "", str(clean_p or ""))
+    ob_cur = get_onboarding_state(clean_p, force_db=True) or {}
+    cur_mod = dict(ob_cur.get("modele_recu") or {})
+    if cur_mod:
+        _sauvegarder_version_modele_recu(clean_p, cur_mod, ent=ent)
+
+    versions = _get_modele_recu_versions(clean_p, ent=ent)
+    if not versions:
+        return None
+
+    target_entry = None
+    vt_str = str(version_target or "PREVIOUS").strip()
+    if vt_str.upper() in ("PREVIOUS", "PRECEDENT", "ARRIERE", ""):
+        cur_sig = _signature_visuelle_modele(cur_mod)
+        for v in versions:
+            if _signature_visuelle_modele(v.get("modele_recu") or {}) != cur_sig:
+                target_entry = v
+                break
+        if not target_entry and len(versions) >= 2:
+            target_entry = versions[1]
+    else:
+        num_q = re.sub(r"[^\d]", "", vt_str)
+        for v in versions:
+            if str(v.get("id") or "") == vt_str or (num_q and str(v.get("version_num") or "") == num_q):
+                target_entry = v
+                break
+
+    if not target_entry:
+        return None
+
+    restored_mod = dict(target_entry.get("modele_recu") or {})
+    # Préserver le logo actif si le snapshot ne l'embarquait pas pour rester léger
+    if cur_mod.get("logo_b64") and not restored_mod.get("logo_b64"):
+        restored_mod["logo_b64"] = cur_mod["logo_b64"]
+    if cur_mod.get("logo_path") and not restored_mod.get("logo_path"):
+        restored_mod["logo_path"] = cur_mod["logo_path"]
+    restored_mod["configure"] = True
+
+    try:
+        update_onboarding_state(clean_p, "modele_recu", restored_mod)
+    except Exception as e_loc:
+        print(f"Info restauration locale modele_recu : {e_loc}")
+    try:
+        sp = get_supabase()
+        ent_id = (ent or {}).get("id")
+        if sp and not ent_id:
+            res_e = sp.table("entreprises").select("id").eq("telephone_whatsapp", clean_p).limit(1).execute()
+            if res_e.data:
+                ent_id = res_e.data[0].get("id")
+        if sp and ent_id:
+            res_ob = sp.table("entreprises").select("donnees_onboarding").eq("id", ent_id).limit(1).execute()
+            cur_ob = (res_ob.data[0].get("donnees_onboarding") if (res_ob and res_ob.data) else {}) or {}
+            if isinstance(cur_ob, dict):
+                cur_ob["modele_recu"] = restored_mod
+                sp.table("entreprises").update({"donnees_onboarding": cur_ob}).eq("id", ent_id).execute()
+    except Exception as e_sp:
+        print(f"Info restauration Supabase modele_recu : {e_sp}")
+
+    return {"version": target_entry, "restored_modele": restored_mod}
+
+
+async def envoyer_liste_versions_modele_recu(sender_phone: str, page: int = 0) -> str:
+    """Affiche dans WhatsApp la liste interactive des anciennes versions de design du reçu."""
+    clean_p = re.sub(r"\D", "", str(sender_phone or ""))
+    versions = _get_modele_recu_versions(clean_p)
+    total = len(versions)
+    if total == 0:
+        return (
+            "Vous n'avez encore qu'un seul design actif (aucune ancienne version archivée).\n\n"
+            "Dès que vous demanderez une nouvelle retouche ou un nouveau style, la version précédente sera automatiquement "
+            "sauvegardée ici pour vous permettre de revenir en arrière à tout moment !"
+        )
+
+    page = max(0, int(page))
+    page_size = 9
+    start = page * page_size
+    if start >= total:
+        page = 0
+        start = 0
+    slice_v = versions[start:start + page_size]
+
+    rows = []
+    for v in slice_v:
+        vn = v.get("version_num") or "?"
+        rows.append({
+            "id": f"recu_version_use_{v.get('id')}",
+            "title": f"Version #{vn} ({v.get('date_fr', '')})"[:24],
+            "description": str(v.get("label") or "Modèle personnalisé")[:72],
+        })
+    if (start + page_size) < total:
+        rows.append({
+            "id": f"recu_versions_page_{page + 1}",
+            "title": "Voir la suite ➔",
+            "description": f"Afficher les versions précédentes ({total - (start + page_size)})",
+        })
+    elif page > 0:
+        rows.append({
+            "id": f"recu_versions_page_{page - 1}",
+            "title": "⬅️ Page précédente",
+            "description": "Revenir aux versions plus récentes",
+        })
+
+    await send_whatsapp_interactive_list(
+        clean_p,
+        header_text="VERSIONS DESIGN REÇU",
+        body_text=(
+            f"Retrouvez vos {total} ancienne(s) version(s) de design de reçu sauvegardées.\n"
+            "Cliquez sur une version pour la restaurer et recevoir son aperçu immédiatement :"
+        ),
+        button_label="Choisir une version",
+        sections=[{"title": "HISTORIQUE DES DESIGNS", "rows": rows}],
+        footer_text="Growth • Versions Design",
+    )
+    return ""
+
+
 def _reconstruire_recu_archive_fichiers(clean_p: str, entry: Dict[str, Any]) -> Dict[str, str]:
     """Re-génère PNG/PDF à l'identique si le fichier local n'existe plus sur disque (ex: après redéploiement)."""
     from chat_grow.main import get_onboarding_state

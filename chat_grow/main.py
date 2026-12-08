@@ -9790,6 +9790,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         "op_infographie", "op_fiscalite", "op_pret_express", "op_cloture_soir",
         "op_salaires", "op_calculateur_marge", "op_controle_caisse", "op_anti_arnaque",
         "op_scanner_recu", "op_recu_client", "op_tous_recus", "recu_action_nouveau", "recu_action_tous", "recu_liste_clients", "recu_action_design",
+        "recu_design_custom", "recu_design_versions", "recu_design_undo",
         "justif_action_tous", "justif_export_pdf",
         "op_relance", "op_archives_hd", "op_barometre", "op_stocks", "op_acomptes"
     ]
@@ -9946,6 +9947,21 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         )
 
     if user_txt_lower == "recu_action_design":
+        from chat_grow.whatsapp_features import _get_modele_recu_versions
+        vs_cur = _get_modele_recu_versions(clean_p)
+        if vs_cur:
+            await send_whatsapp_interactive_buttons(
+                clean_p,
+                "🎨 *Design & Versions de votre Reçu*\n\n"
+                f"Vous avez *{len(vs_cur)} ancienne(s) version(s)* enregistrée(s).\n"
+                "Choisissez de modifier le modèle actuel, revenir à la version juste avant, ou parcourir toutes les anciennes versions :",
+                [
+                    {"id": "recu_design_custom", "title": "✏️ Modifier design"},
+                    {"id": "recu_design_undo", "title": "↩️ Revenir avant"},
+                    {"id": "recu_design_versions", "title": "📜 Versions design"},
+                ],
+            )
+            return ""
         update_onboarding_state(clean_p, "pending_recu_config", {"actif": True, "step": "ATTENTE_PREFS"})
         return (
             "🎨 *Design & Logo de vos Reçus et Devis*\n\n"
@@ -9953,6 +9969,35 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "• Envoyez votre **logo** (avec le mot *logo*) ou la **photo d'un modèle** que vous aimez\n"
             "• Ou dictez/écrivez vos préférences (ex. : *« Logo en haut, montants en bleu, sans bordure, afficher mon téléphone »*)."
         )
+
+    if user_txt_lower == "recu_design_custom":
+        update_onboarding_state(clean_p, "pending_recu_config", {"actif": True, "step": "ATTENTE_PREFS"})
+        return (
+            "🎨 *Personnaliser votre Modèle de Reçu*\n\n"
+            "Envoyez votre **logo** (avec le mot *logo*), la **photo d'un modèle**, ou décrivez vos préférences "
+            "(ex. : *« Fond blanc chic, logo à droite en grand, montants en bleu, sans bordure »*)."
+        )
+
+    if user_txt_lower.startswith("recu_versions_page_"):
+        try:
+            page_v = int(user_txt_lower.replace("recu_versions_page_", "").strip())
+        except Exception:
+            page_v = 0
+        from chat_grow.whatsapp_features import envoyer_liste_versions_modele_recu
+        return await envoyer_liste_versions_modele_recu(clean_p, page=page_v)
+
+    if user_txt_lower == "recu_design_versions" or (
+        any(
+            k in user_txt_lower for k in (
+                "anciennes versions", "ancienne version", "versions du reçu", "versions du recu",
+                "versions de mon reçu", "versions de mon recu", "versions design",
+                "historique du design", "historique design",
+            )
+        )
+        and not any(w in user_txt_lower for w in ("reviens", "remets", "restaure", "retourne"))
+    ):
+        from chat_grow.whatsapp_features import envoyer_liste_versions_modele_recu
+        return await envoyer_liste_versions_modele_recu(clean_p, page=0)
 
     if user_txt_lower in ("recu_action_tous", "op_tous_recus"):
         await send_whatsapp_interactive_buttons(
@@ -10862,6 +10907,21 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "Dites simplement C'est bon pour le garder définitivement."
         )
 
+    # 1.bis-2 Restauration rapide d'une ancienne version de design de reçu (après définition de _envoyer_apercu_design_recu)
+    if user_txt_lower == "recu_design_undo" or user_txt_lower.startswith("recu_version_use_"):
+        from chat_grow.whatsapp_features import _restaurer_version_modele_recu
+        tgt_ver = "PREVIOUS" if user_txt_lower == "recu_design_undo" else user_text.strip()[len("recu_version_use_"):].strip()
+        res_rest = _restaurer_version_modele_recu(clean_p, tgt_ver)
+        if not res_rest:
+            return "Aucune ancienne version de design disponible pour revenir en arrière."
+        ver_e = res_rest.get("version") or {}
+        ob_rest = get_onboarding_state(clean_p, force_db=True) or {}
+        await _envoyer_apercu_design_recu(ob_rest, use_default=False, format_force="")
+        return (
+            f"C'est fait ! J'ai restauré la *Version #{ver_e.get('version_num', '?')}* "
+            f"({ver_e.get('label', 'Modèle précédent')} — {ver_e.get('date_fr', '')}) et je viens de vous envoyer l'aperçu."
+        )
+
     # 1.ter COPILOTE IA UNIFIÉ (GEMINI FUNCTION CALLING) : Reçus & Studio Design + Créances/Dettes + Opérations & Consultations
     async def _tenter_agent_growth_unifie() -> Optional[str]:
         st_ag = get_onboarding_state(clean_p, force_db=True) or {}
@@ -10970,6 +11030,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 "finaliser_operation_locale": finaliser_operation_locale,
                 "get_tresorerie_stats_detail": get_tresorerie_stats_detail,
                 "send_receipt_preview": lambda ob_s, use_default=False, format_force="": _envoyer_apercu_design_recu(ob_s, use_default=use_default, format_force=format_force),
+                "send_versions_list": lambda cp: __import__("chat_grow.whatsapp_features", fromlist=["envoyer_liste_versions_modele_recu"]).envoyer_liste_versions_modele_recu(cp, page=0),
                 "send_client_receipt": lambda ob_s, det_r, already_recorded=False: _generer_et_envoyer_recu_personnalise(ob_s, det_r, already_recorded=already_recorded),
                 "on_stage": lambda em: send_whatsapp_reaction(sender_phone, ACTIVE_USER_MSG_IDS[clean_p], em) if ACTIVE_USER_MSG_IDS.get(clean_p) else None,
                 "on_stage_detail": lambda lbl: _set_live_agent_status(clean_p, True, lbl, "📝"),
@@ -11127,6 +11188,11 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                             "ou dites C'est bon pour le valider."
                         )
                 else:
+                    try:
+                        from chat_grow.whatsapp_features import _sauvegarder_version_modele_recu
+                        _sauvegarder_version_modele_recu(clean_p, mod_cur)
+                    except Exception:
+                        pass
                     mod_cur.update(prefs)
                     update_onboarding_state(clean_p, "modele_recu", mod_cur)
                     update_onboarding_state(clean_p, "pending_recu_config", {**pend_recu_cfg, "step": "ATTENTE_AVIS_DESIGN"})
