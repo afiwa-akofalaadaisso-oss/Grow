@@ -241,10 +241,10 @@ def _build_declarations() -> List[Any]:
                                         "type": types.Schema(type=S, description="CREANCE_CLIENT ou DETTE_FOURNISSEUR"),
                                         "tiers_nom": types.Schema(type=S, description="Nom réel du client ou fournisseur"),
                                         "montant_fcfa": types.Schema(type=I, description="Montant entier en FCFA"),
-                                        "motif": types.Schema(type=S, description="Article, objet ou nature de l'achat prononcé par l'utilisateur (NE JAMAIS INVENTER)"),
+                                        "motif": types.Schema(type=S, description="Article, objet ou nature exacte prononcée par l'utilisateur. Laisse VIDE si l'utilisateur n'a pas dit pour quel objet (NE JAMAIS inventer 'prestation', 'service', 'article', 'produit' ou 'objet')."),
                                         "date_echeance": types.Schema(type=S, description="Date limite YYYY-MM-DD uniquement si précisée par l'utilisateur"),
                                     },
-                                    required=["type", "tiers_nom", "montant_fcfa", "motif"],
+                                    required=["type", "tiers_nom", "montant_fcfa"],
                                 ),
                             ),
                         },
@@ -272,15 +272,19 @@ def _build_declarations() -> List[Any]:
                 types.FunctionDeclaration(
                     name="modifier_ou_annuler_creance",
                     description=(
-                        "Met à jour la date d'échéance (rappel Jour J), corrige le montant ou l'article, enregistre une compensation en nature, "
+                        "Met à jour la date d'échéance (rappel Jour J), clôt les suivis optionnels en attente ('pas de date', 'pas de pièce / justificatif', "
+                        "'pas encore' sur un rappel), corrige le montant ou l'article, enregistre une compensation en nature, "
                         "annule (avoir) ou passe en irrécouvrable une créance/dette existante."
                     ),
                     parameters=types.Schema(
                         type=O,
                         properties={
                             "tiers_nom": types.Schema(type=S, description="Nom du client ou fournisseur (ou 'dernier' si on vient de créer sa fiche)."),
-                            "action": types.Schema(type=S, description="FIXER_ECHEANCE, PAS_DE_DATE, MODIFIER_MONTANT, MODIFIER_ARTICLE, ANNULER, IRRECOUVRABLE, COMPENSATION"),
+                            "action": types.Schema(type=S, description="FIXER_ECHEANCE, PAS_DE_DATE, PAS_DE_JUSTIFICATIF, CLOTURER_SUIVIS, MODIFIER_MONTANT, MODIFIER_ARTICLE, ANNULER, IRRECOUVRABLE, COMPENSATION"),
                             "date_echeance": types.Schema(type=S, description="Nouvelle date d'échéance YYYY-MM-DD (obligatoirement >= aujourd'hui)."),
+                            "cloturer_echeance": types.Schema(type=B, description="true si l'utilisateur indique qu'il n'y a pas de date limite."),
+                            "cloturer_justificatif": types.Schema(type=B, description="true si l'utilisateur indique qu'il n'a pas de pièce justificative / reçu / facture."),
+                            "cloturer_relance_dette": types.Schema(type=B, description="true si l'utilisateur répond négativement ('pas encore', 'rien reçu') à un rappel d'échéance en cours."),
                             "nouveau_montant_fcfa": types.Schema(type=I, description="Nouveau montant si MODIFIER_MONTANT."),
                             "nouvel_article": types.Schema(type=S, description="Nouvel article si MODIFIER_ARTICLE."),
                         },
@@ -369,11 +373,21 @@ def _build_declarations() -> List[Any]:
 
 
 def _extract_user_spoken_corpus(user_text: str, history_50: str) -> str:
+    cur = str(user_text or "").strip()
+    cur_low = _norm_accents(cur)
+    # Si le message courant déclare déjà une créance/dette avec nom + montant, valider STRICTEMENT sur ce message
+    # pour éviter qu'un ancien objet d'un autre tour ne valide un champ laissé vide ici.
+    est_nouvelle_decl = bool(
+        re.search(r"\b(?:me doit|me doivent|je dois|on me doit)\b", cur_low)
+        and re.search(r"\b\d{2,}\b", cur_low)
+    )
+    if est_nouvelle_decl:
+        return cur_low
     hist_u = [
         ln for ln in str(history_50 or "").splitlines()
         if any(k in ln.lower() for k in ("commerçant", "client", "utilisateur", "user"))
-    ][-4:]
-    return _norm_accents(f"{user_text or ''} {' '.join(hist_u)}")
+    ][-1:]
+    return _norm_accents(f"{cur} {' '.join(hist_u)}")
 
 
 async def executer_agent_growth(
@@ -455,6 +469,10 @@ async def executer_agent_growth(
     )
     pend_ech = _get_fresh_pending(
         onboarding_state, "pending_date_echeance_carnet", ttl_seconds=2400,
+        clean_phone=clean_p, upd_fn=callbacks.get("update_onboarding_state"),
+    )
+    pend_relance = _get_fresh_pending(
+        onboarding_state, "pending_relance_dette", ttl_seconds=43200,
         clean_phone=clean_p, upd_fn=callbacks.get("update_onboarding_state"),
     )
 
@@ -993,7 +1011,18 @@ async def executer_agent_growth(
             if not fiches:
                 return {"status": "error", "error": "Aucune fiche fournie."}
             corpus_u = _extract_user_spoken_corpus(user_text, history_50)
-            stop_ah = {"pour", "avec", "dans", "sans", "chez", "client", "fournisseur", "credit", "creance", "dette", "vente", "achat", "fcfa", "francs", "produit", "article", "service", "prestation"}
+            stop_ah = {
+                "pour", "avec", "dans", "sans", "chez", "client", "fournisseur", "credit", "creance",
+                "dette", "vente", "achat", "fcfa", "francs", "produit", "produits", "article", "articles",
+                "service", "services", "prestation", "prestations", "objet", "objets", "marchandise",
+                "marchandises", "divers", "autre", "autres",
+            }
+            _generic_motifs = {
+                "", "null", "none", "non précisé", "non precise", "non spécifié", "non specifie",
+                "credit", "crédit", "dette", "marchandise", "marchandises", "vente", "achat",
+                "prestation", "prestations", "service", "services", "article", "articles",
+                "produit", "produits", "objet", "objets", "divers", "autre", "autres",
+            }
 
             incomplets, past_dates = [], []
             for f in fiches:
@@ -1001,11 +1030,11 @@ async def executer_agent_growth(
                 mnt = int(f.get("montant_fcfa") or 0)
                 mot = str(f.get("motif") or "").strip()
                 mot_l = mot.lower()
-                if mot_l in ("", "null", "none", "non précisé", "non precise", "credit", "crédit", "dette", "marchandise", "vente", "achat"):
+                if mot_l in _generic_motifs:
                     mot = ""
                 if mot:
                     toks = [w for w in re.findall(r"[a-z]{3,}", _norm_accents(mot)) if w not in stop_ah]
-                    if toks and not any(tok[:4] in corpus_u for tok in toks):
+                    if (not toks) or (not any(tok[:4] in corpus_u for tok in toks)):
                         mot = ""
                 manq_f = []
                 if not t_nm or t_nm.lower() in ("client", "fournisseur", "tiers", "null", "none"):
@@ -1179,6 +1208,15 @@ async def executer_agent_growth(
                     "source_paiement": src_code,
                     "statut_validation": "VALIDE_PME",
                 })
+            if isinstance(pend_relance, dict) and (
+                str(pend_relance.get("dette_id") or "") == str(target.get("id") or "")
+                or _norm_accents(pend_relance.get("tiers_nom")) == _norm_accents(target.get("tiers_nom"))
+            ):
+                callbacks["update_onboarding_state"](clean_p, "pending_relance_dette", None)
+                try:
+                    sp.table("dettes_creances").update({"derniere_relance": today_iso}).eq("id", target["id"]).execute()
+                except Exception:
+                    pass
             callbacks["invalidate_dashboard_cache"](entreprise_id=ent_id)
             return {
                 "status": "paid",
@@ -1228,9 +1266,30 @@ async def executer_agent_growth(
             if act == "PAS_DE_DATE":
                 callbacks["update_onboarding_state"](clean_p, "pending_date_echeance_carnet", None)
                 rappel_justif = ""
-                if isinstance(pend_preuve, dict) and pend_preuve.get("is_carnet"):
+                if bool(args.get("cloturer_justificatif")):
+                    callbacks["update_onboarding_state"](clean_p, "pending_preuve_tx", None)
+                elif isinstance(pend_preuve, dict) and pend_preuve.get("is_carnet"):
                     rappel_justif = " Il me manque encore le justificatif pour cette opération (photo du reçu/devis ou dites Crée le reçu)."
-                return {"status": "cleared", "rappel_justificatif": rappel_justif}
+                return {"status": "cleared", "pas_de_justificatif": bool(args.get("cloturer_justificatif")), "rappel_justificatif": rappel_justif}
+
+            if act in ("PAS_DE_JUSTIFICATIF", "CLOTURER_SUIVIS"):
+                closed = []
+                if act == "PAS_DE_JUSTIFICATIF" or bool(args.get("cloturer_justificatif")):
+                    callbacks["update_onboarding_state"](clean_p, "pending_preuve_tx", None)
+                    closed.append("justificatif")
+                if act == "CLOTURER_SUIVIS" and bool(args.get("cloturer_echeance", True)):
+                    callbacks["update_onboarding_state"](clean_p, "pending_date_echeance_carnet", None)
+                    closed.append("date_echeance")
+                if bool(args.get("cloturer_relance_dette")) and isinstance(pend_relance, dict):
+                    did_pr = pend_relance.get("dette_id")
+                    callbacks["update_onboarding_state"](clean_p, "pending_relance_dette", None)
+                    if did_pr and sp:
+                        try:
+                            sp.table("dettes_creances").update({"derniere_relance": today_iso}).eq("id", did_pr).execute()
+                        except Exception:
+                            pass
+                    closed.append("relance_dette")
+                return {"status": "cleared", "closed": closed}
 
             from chat_grow.expert_assistant import (
                 appliquer_modification_creance_structuree,
@@ -1638,6 +1697,7 @@ CONTEXTE LIVE DU DOSSIER :
 - 5 derniers reçus/devis émis : {json.dumps(recent_recus_summary, ensure_ascii=False)}
 - Justificatif en attente : {json.dumps(pend_preuve, ensure_ascii=False)}
 - Échéance en attente : {json.dumps(pend_ech, ensure_ascii=False)}
+- Relance échéance en cours : {json.dumps(pend_relance, ensure_ascii=False)}
 - Média photo joint avec ce message : {"OUI (" + str(media_tuple[0]) + ")" if media_tuple else "NON"}
 
 RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
@@ -1647,9 +1707,9 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
    - Voir le reçu par défaut ou l'aperçu -> `envoyer_apercu_recu`
    - Personnaliser le modèle, OU revenir en arrière / voir les anciennes versions de design -> `personnaliser_modele_recu` (passe `instructions_design` pour un changement visuel ; passe `action_version="REVENIR_PRECEDENT"` si le design ne convient pas et qu'il faut remettre l'ancien, `LISTER_VERSIONS` pour afficher toutes les anciennes versions, ou `RESTAURER_VERSION` + `version_num=N` pour une version précise ; mets `envoyer_apercu=false` si tu appelles aussi `generer_et_envoyer_recu_client` juste après). Ne dis JAMAIS à l'utilisateur qu'un placement ou design est impossible : utilise `instructions_design` !
    - Envoyer/générer le reçu ou le devis / facture proforma d'un client -> `generer_et_envoyer_recu_client` (passe `type_document="DEVIS"` pour un devis ou proforma, `RECU` par défaut ; passe `renvoyer_archive=true` et `recu_numero` si l'utilisateur dit ne pas avoir reçu ou redemande un reçu déjà listé dans `5 derniers reçus/devis émis`). INTERDICTION ABSOLUE de répondre « Voici le reçu » ou « Je vais renvoyer le reçu » en texte sans avoir réellement appelé `generer_et_envoyer_recu_client` (sinon aucun fichier ni bouton Imprimer n'est envoyé sur WhatsApp) !
-   - Enregistrer 1 ou plusieurs créances/dettes -> `enregistrer_creances_ou_dettes` (si l'outil retourne `question_echeance` ou `relance_justificatif`, intègre TOUJOURS ces deux précisions en fin de réponse pour fixer la date de rappel et demander le justificatif !)
-   - Remboursement/acompte -> `enregistrer_remboursement_carnet`
-   - Fixer une échéance / modifier / annuler une créance ou dette carnet -> `modifier_ou_annuler_creance`
+   - Enregistrer 1 ou plusieurs créances/dettes -> `enregistrer_creances_ou_dettes` (NE mets JAMAIS un mot inventé comme 'prestation', 'service', 'article', 'produit' ou 'objet' dans `motif` : laisse `motif` vide si l'utilisateur ne l'a pas précisé ; si l'outil retourne `question_echeance` ou `relance_justificatif`, intègre TOUJOURS ces deux précisions en fin de réponse pour fixer la date de rappel et demander le justificatif !)
+   - Remboursement/acompte -> `enregistrer_remboursement_carnet` (y compris en réponse texte à `Relance échéance en cours`, ex. « oui par Wave » ou « il a donné 10 000 espèces »)
+   - Fixer une échéance / clôturer un suivi (« pas de date », « pas de pièce », « pas de date ni de justificatif », « pas encore » sur un rappel) / modifier ou annuler une créance/dette -> `modifier_ou_annuler_creance` (`FIXER_ECHEANCE`, `PAS_DE_DATE`, `PAS_DE_JUSTIFICATIF` ou `CLOTURER_SUIVIS` avec `cloturer_echeance`, `cloturer_justificatif`, `cloturer_relance_dette`)
    - Vente/dépense/avance/virement encaissé ou payé -> `enregistrer_operation_tresorerie`
    - Corriger ou annuler une opération déjà enregistrée lorsque l'utilisateur signale une erreur ("j'ai fait une erreur", "tu t'es trompé", "c'était X pas Y", "annule ça", "corrige la 2e", "supprime l'avance de Moussa") -> `corriger_ou_annuler_operation` en passant `tx_index` / `tx_id` ou `cible_libelle` (NE crée JAMAIS un doublon avec `enregistrer_operation_tresorerie` !). Si une erreur concerne un reçu à crédit transformé en devis, appelle `corriger_ou_annuler_operation` (`type_correction="ANNULER"`, `annuler_aussi_creance_liee=true`) puis `generer_et_envoyer_recu_client` (`type_document="DEVIS"`).
    - ERREUR VAGUE SANS PRÉCISION (réflexe ChatGPT) : si l'utilisateur dit simplement qu'il y a une erreur ("tu as fait une erreur", "il y a une faute") SANS indiquer ni quelle opération ni quoi changer, NE modifie RIEN à l'aveugle ! Affiche brièvement les 2 à 5 dernières opérations/reçus (#1, #2...) depuis CONTEXTE LIVE (montant, libellé, canal) et demande quelle ligne corriger ou annuler.

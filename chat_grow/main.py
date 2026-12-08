@@ -10439,14 +10439,15 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             update_onboarding_state(clean_p, "pending_relance_dette", None)
             pending_relance = None
 
-    if isinstance(pending_relance, dict) and pending_relance.get("dette_id") and user_text and not media_tuple and not is_menu_req:
+    # Seules les sous-étapes issues d'un clic bouton (ATTENTE_CANAL_SOLDE / ATTENTE_MONTANT) sont gérées en direct ;
+    # quand step == "QUESTION", tout message texte libre passe directement à l'Agent IA (avec contexte live).
+    if isinstance(pending_relance, dict) and pending_relance.get("dette_id") and pending_relance.get("step") in ("ATTENTE_CANAL_SOLDE", "ATTENTE_MONTANT") and user_text and not media_tuple and not is_menu_req:
         d_id_p = pending_relance["dette_id"]
-        step_rel = pending_relance.get("step") or "QUESTION"
+        step_rel = pending_relance.get("step")
         tiers_pending_low = str(pending_relance.get("tiers_nom") or "").strip().lower()
         nb_mots_rel = len(user_txt_lower.split())
         mentionne_tiers_pending = bool(tiers_pending_low and re.search(rf"\b{re.escape(tiers_pending_low)}\b", user_txt_lower))
 
-        # Ne jamais intercepter une nouvelle déclaration (créance, dette, reçu, devis, vente, question, autre client)
         est_nouvelle_intention = (
             ("?" in user_text)
             or bool(re.search(r"\b(?:me doit|me doivent|je dois|on me doit|re[çc]us?|devis|proforma|bilan|solde|tr[ée]sorerie|corrige|supprime|annule l['’]?op[ée]ration|menu)\b", user_txt_lower))
@@ -10458,7 +10459,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         else:
             est_neg_rel = nb_mots_rel <= 6 and any(
                 re.search(rf"\b{re.escape(k)}\b", user_txt_lower)
-                for k in ["annuler", "annule", "non", "pas encore", "plus tard", "rien", "pas paye", "pas payé", "pas rembourse", "pas remboursé"]
+                for k in ["annuler", "annule", "non", "pas encore", "plus tard", "rien"]
             )
             if est_neg_rel:
                 update_onboarding_state(clean_p, "pending_relance_dette", None)
@@ -10499,22 +10500,15 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 else:
                     update_onboarding_state(clean_p, "pending_relance_dette", None)
 
-            if step_rel in ("QUESTION", "ATTENTE_MONTANT"):
+            if step_rel == "ATTENTE_MONTANT":
                 mnt_rel = parse_montant_fcfa(user_text)
-                est_oui_total = (nb_mots_rel <= 6 or mentionne_tiers_pending) and any(
-                    re.search(rf"\b{re.escape(k)}\b", user_txt_lower)
-                    for k in ["oui", "tout paye", "tout payé", "tout regle", "tout réglé", "solde", "soldé", "rembourse", "remboursé", "complet"]
-                )
-                est_montant_valide = mnt_rel > 0 and (nb_mots_rel <= 6 or mentionne_tiers_pending)
-                if est_montant_valide or (step_rel == "QUESTION" and est_oui_total):
+                if mnt_rel > 0 and (nb_mots_rel <= 6 or mentionne_tiers_pending):
                     sp_r = get_supabase()
                     ent_r = get_or_create_entreprise(sp_r, clean_p) if sp_r else {}
                     ent_id_r = ent_r.get("id")
                     if sp_r and ent_id_r:
                         f_row = sp_r.table("dettes_creances").select("*").eq("id", d_id_p).eq("entreprise_id", ent_id_r).limit(1).execute().data
                         if f_row:
-                            rest_act = int(round(float(f_row[0].get("montant_restant_fcfa") or 0)))
-                            mnt_ap = mnt_rel if mnt_rel > 0 else rest_act
                             if not src_expl_rel:
                                 tiers_r = f_row[0].get("tiers_nom") or "ce tiers"
                                 update_onboarding_state(clean_p, "pending_relance_dette", {
@@ -10522,12 +10516,12 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                                     "tiers_nom": tiers_r,
                                     "type": f_row[0].get("type"),
                                     "step": "ATTENTE_CANAL_SOLDE",
-                                    "montant_custom": mnt_ap,
+                                    "montant_custom": mnt_rel,
                                     "ts": time.time(),
                                 })
                                 await send_whatsapp_interactive_buttons(
                                     clean_p,
-                                    f"Par quel canal avez-vous {'réglé' if f_row[0].get('type') == 'DETTE_FOURNISSEUR' else 'encaissé'} *{_fmt_fcfa(mnt_ap)} FCFA* ({tiers_r}) ?",
+                                    f"Par quel canal avez-vous {'réglé' if f_row[0].get('type') == 'DETTE_FOURNISSEUR' else 'encaissé'} *{_fmt_fcfa(mnt_rel)} FCFA* ({tiers_r}) ?",
                                     [
                                         {"id": f"rel_canal_esp_{d_id_p}", "title": "Espèces"},
                                         {"id": f"rel_canal_wave_{d_id_p}", "title": "Wave"},
@@ -10535,7 +10529,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                                     ],
                                 )
                                 return ""
-                            res_p = _appliquer_paiement_carnet_supabase(sp_r, ent_id_r, d_id_p, mnt_ap, src_rel or "ESPECES")
+                            res_p = _appliquer_paiement_carnet_supabase(sp_r, ent_id_r, d_id_p, mnt_rel, src_rel or "ESPECES")
                             update_onboarding_state(clean_p, "pending_relance_dette", None)
                             if not res_p.get("error"):
                                 st_txt = "Fiche soldée et inscrite au Journal !" if res_p.get("montant_restant_fcfa", 0) == 0 else "Acompte enregistré et inscrit au Journal !"
@@ -10547,7 +10541,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                                     f"• Déjà payé : {_fmt_fcfa(res_p['montant_paye_fcfa'])} FCFA\n"
                                     f"• Reste : {_fmt_fcfa(res_p['montant_restant_fcfa'])} FCFA"
                                 )
-                elif step_rel == "ATTENTE_MONTANT" and nb_mots_rel <= 5:
+                elif nb_mots_rel <= 5:
                     return f"Indiquez le montant versé ou reçu pour *{pending_relance.get('tiers_nom', 'ce tiers')}* (ex : 10 000 espèces), ou dites *Annuler*."
                 else:
                     update_onboarding_state(clean_p, "pending_relance_dette", None)
@@ -11054,8 +11048,10 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         _prefixes_det = ("op_", "carnet_", "relance_", "dup_", "__flow_", "qualif_", "c_ech_", "reclam_", "att_cap_", "btn_", "hist_", "paie_", "recu_", "justif_")
         if any(user_txt_lower.startswith(p) for p in _prefixes_det):
             return None
-        if any(st_ag.get(k) for k in (
-            "pending_relance_dette", "pending_carnet_action", "pending_carnet_saisie",
+        _pend_rel_ag = st_ag.get("pending_relance_dette")
+        _rel_bloque_ag = isinstance(_pend_rel_ag, dict) and _pend_rel_ag.get("step") in ("ATTENTE_CANAL_SOLDE", "ATTENTE_MONTANT")
+        if _rel_bloque_ag or any(st_ag.get(k) for k in (
+            "pending_carnet_action", "pending_carnet_saisie",
             "pending_menu_action", "pending_paie_step", "pending_immo_anterieures",
             "pending_inventaire_mensuel", "pending_billetage_caisse", "en_attente_nom_entreprise",
         )):
@@ -11863,6 +11859,10 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             update_onboarding_state(clean_p, "pending_date_echeance_carnet", None)
         elif any(k in user_txt_lower for k in ("pas de date", "sans délai", "sans delai", "aucune date", "non", "rien", "pas besoin")):
             update_onboarding_state(clean_p, "pending_date_echeance_carnet", None)
+            _dit_sans_piece = any(k in user_txt_lower for k in ("pas de piece", "pas de pièce", "ni de piece", "ni de pièce", "pas de justificatif", "aucun justificatif", "aucune piece", "aucune pièce", "pas de facture", "pas de recu", "pas de reçu"))
+            if _dit_sans_piece:
+                update_onboarding_state(clean_p, "pending_preuve_tx", None)
+                return "C'est noté, aucune date limite ni pièce justificative attendue. Votre opération reste bien enregistrée."
             pend_pr_e = (get_onboarding_state(clean_p) or {}).get("pending_preuve_tx")
             rappel_pr_e = ""
             if isinstance(pend_pr_e, dict) and pend_pr_e.get("is_carnet"):
@@ -21339,19 +21339,25 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                 m_it = int(d_it.get("montant_fcfa") or 0)
                 mot_it = str(d_it.get("motif") or "").strip()
                 mot_low = mot_it.lower()
-                if mot_low in ("", "null", "none", "non précisé", "non precise", "crédit enregistré par growth", "credit", "crédit", "dette", "marchandise"):
+                _generic_ah = {
+                    "", "null", "none", "non précisé", "non precise", "non spécifié", "non specifie",
+                    "crédit enregistré par growth", "credit", "crédit", "dette", "marchandise", "marchandises",
+                    "vente", "achat", "prestation", "prestations", "service", "services",
+                    "article", "articles", "produit", "produits", "objet", "objets", "divers", "autre", "autres",
+                }
+                if mot_low in _generic_ah:
                     mot_it = ""
                 # Garde-fou anti-hallucination : le motif DOIT contenir au moins un mot réellement prononcé par l'utilisateur
-                # (empêche le LLM d'inventer le secteur de l'entreprise ex. "Développement d'un site web" si l'utilisateur n'a pas donné l'article !)
                 if mot_it:
                     import unicodedata as _ud_ah
                     def _norm_ah(s_ah: str) -> str:
                         return "".join(c for c in _ud_ah.normalize("NFD", str(s_ah or "").lower()) if _ud_ah.category(c) != "Mn")
-                    hist_user_lines = [ln for ln in str(history_50 or "").splitlines() if "client" in ln.lower() or "utilisateur" in ln.lower() or "user" in ln.lower()][-2:]
+                    _est_decl_cur = bool(re.search(r"\b(?:me doit|me doivent|je dois|on me doit)\b", _norm_ah(user_text or "")) and re.search(r"\b\d{2,}\b", _norm_ah(user_text or "")))
+                    hist_user_lines = [] if _est_decl_cur else [ln for ln in str(history_50 or "").splitlines() if "client" in ln.lower() or "utilisateur" in ln.lower() or "user" in ln.lower()][-1:]
                     corpus_user_ah = _norm_ah((user_text or "") + " " + " ".join(hist_user_lines))
-                    _stop_ah = {"pour", "avec", "dans", "sans", "chez", "client", "fournisseur", "credit", "creance", "dette", "vente", "achat", "fcfa", "francs", "produit", "article", "service", "prestation"}
+                    _stop_ah = {"pour", "avec", "dans", "sans", "chez", "client", "fournisseur", "credit", "creance", "dette", "vente", "achat", "fcfa", "francs", "produit", "produits", "article", "articles", "service", "services", "prestation", "prestations", "objet", "objets", "marchandise", "marchandises", "divers", "autre", "autres"}
                     toks_mot_ah = [w for w in re.findall(r"[a-z]{3,}", _norm_ah(mot_it)) if w not in _stop_ah]
-                    if toks_mot_ah and not any(tok[:4] in corpus_user_ah for tok in toks_mot_ah):
+                    if (not toks_mot_ah) or (not any(tok[:4] in corpus_user_ah for tok in toks_mot_ah)):
                         print(f"[ANTI-HALLUCINATION MOTIF] Rejeté '{mot_it}' (absent du message utilisateur)")
                         mot_it = ""
                         d_it["motif"] = None
