@@ -10206,11 +10206,21 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         return ""
 
     pending_inv = (get_onboarding_state(clean_p) or {}).get("pending_inventaire_mensuel")
-    est_cmd_inv = user_txt_lower in ["inv_fin_garder", "inv_fin_zero", "garder estimation", "zéro / service", "zero / service"]
+    est_cmd_inv = user_txt_lower in [
+        "inv_fin_garder", "inv_fin_zero", "inv_fin_confirm_photo", "inv_fin_corriger",
+        "garder estimation", "zéro / service", "zero / service",
+    ]
+    _oui_confirm_photo = (
+        isinstance(pending_inv, dict)
+        and int(pending_inv.get("sf_propose") or 0) > 0
+        and user_txt_lower in ("oui", "ok", "valide", "valider", "c'est bon", "cest bon", "parfait", "confirmer")
+    )
     if isinstance(pending_inv, dict) or est_cmd_inv:
         if any(k in user_txt_lower for k in ["annuler", "annule", "plus tard", "menu", "aide", "bonjour"]):
             update_onboarding_state(clean_p, "pending_inventaire_mensuel", None)
-        elif media_tuple or est_cmd_inv or (user_text and (parse_montant_fcfa(user_text) > 0 or user_txt_lower in ["0", "zero", "zéro", "aucun", "rien", "vide"])):
+        elif user_txt_lower == "inv_fin_corriger":
+            return "Indiquez simplement le montant total exact de votre stock au *prix d'achat grossiste* en FCFA (ex : *350 000*), ou précisez les prix unitaires des articles détectés."
+        elif media_tuple or est_cmd_inv or _oui_confirm_photo or (user_text and (parse_montant_fcfa(user_text) > 0 or user_txt_lower in ["0", "zero", "zéro", "aucun", "rien", "vide"])):
             sp_iv = get_supabase()
             ent_iv = get_or_create_entreprise(sp_iv, clean_p) if sp_iv else {}
             ent_id_iv = ent_iv.get("id")
@@ -10237,21 +10247,38 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                         pass
                     val_cap_iv = parse_montant_fcfa(user_text or "")
                     if val_cap_iv <= 0:
-                        update_onboarding_state(clean_p, "pending_inventaire_mensuel", {
-                            "si_fcfa": si_def,
-                            "photo_url": p_url_inv,
-                            "photo_hash": p_hash_inv,
-                            "photo_type": p_type_inv,
-                        })
-                        return (
-                            f"📸 Photo de votre inventaire bien reçue et enregistrée !\n\n"
-                            "Quel est le montant total de ce stock restant au *prix d'achat grossiste* en FCFA ? (Ex : *350 000*)"
+                        return await _traiter_photo_inventaire_vision(
+                            clean_p=clean_p,
+                            si_def=si_def,
+                            media_bytes=m_bytes_i,
+                            mime_type=ct_iv,
+                            caption_text=user_text or "",
+                            photo_url=p_url_inv,
+                            photo_hash=p_hash_inv,
+                            photo_type=p_type_inv,
                         )
 
-            if user_txt_lower in ["inv_fin_garder", "garder estimation"]:
+            sf_multi_calc = 0
+            art_det_prev = (pending_inv or {}).get("articles_detectes") if isinstance(pending_inv, dict) else None
+            _nums_clean = re.findall(r"\d+", re.sub(r"(?<=\d)[\s\.](?=\d{3}\b)", "", user_text or ""))
+            _est_prix_unit = bool(
+                art_det_prev
+                and user_text
+                and not est_cmd_inv
+                and not _oui_confirm_photo
+                and (len(_nums_clean) >= 2 or any(u in user_txt_lower for u in ("unite", "unité", "chacun", "le sac", "le carton", "piece", "pièce", "l'unité", "par ")))
+            )
+            if _est_prix_unit:
+                sf_multi_calc = await _calculer_total_stock_depuis_prix_unitaires(art_det_prev, user_text)
+
+            if user_txt_lower in ["inv_fin_confirm_photo"] or _oui_confirm_photo:
+                sf_val = max(0, int((pending_inv or {}).get("sf_propose") or 0))
+            elif user_txt_lower in ["inv_fin_garder", "garder estimation"]:
                 sf_val = si_def
             elif user_txt_lower in ["inv_fin_zero", "zéro / service", "zero / service", "0", "zero", "zéro", "aucun", "rien", "vide"]:
                 sf_val = 0
+            elif sf_multi_calc > 0:
+                sf_val = sf_multi_calc
             else:
                 sf_val = max(0, int(round(parse_montant_fcfa(user_text or ""))))
 
@@ -19901,8 +19928,13 @@ Extrais les informations sous forme de JSON strict :
   
   "is_stock_marchandises": false,
   "description_stock": null,
-  "valeur_estimee_stock_fcfa": 0
+  "valeur_estimee_stock_fcfa": 0,
+  "stock_articles": [
+    {"produit": "nom de l'article visible", "quantite": 1, "unite": "pcs/sacs/cartons", "prix_unitaire_fcfa": 0, "total_fcfa": 0}
+  ],
+  "stock_prix_manquants": false
 }
+RÈGLE STOCK : si c'est un cahier d'inventaire, une liste de stock restant ou une photo d'étagères/cartons de marchandises (et non un reçu de vente/dépense), mets "is_stock_marchandises": true, "is_transaction": false, et détaille chaque article dans "stock_articles".
 Réponds UNIQUEMENT le JSON brut sans balises markdown.
 """
         res = None
@@ -19924,6 +19956,162 @@ Réponds UNIQUEMENT le JSON brut sans balises markdown.
     except Exception as e:
         print(f"Erreur analyse Gemini Vision: {e}")
     return {}
+
+
+async def analyser_photo_inventaire_stock(media_bytes: bytes, mime_type: str = "image/jpeg", caption_text: str = "") -> Dict[str, Any]:
+    """
+    Analyse dédiée par Gemini Vision pour un inventaire de stock par photo ou capture :
+    - Cahier manuscrit / tableau Excel / liste avec prix
+    - Photo de rayons / magasin / cartons (comptage visuel par article)
+    """
+    load_dotenv("chat_grow/.env", override=True)
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key or not media_bytes:
+        return {}
+    try:
+        from google import genai
+        from google.genai import types
+        client = genai.Client(api_key=api_key)
+        part = types.Part.from_bytes(data=media_bytes, mime_type=mime_type or "image/jpeg")
+        cap_note = f"\nLégende du commerçant : « {caption_text.strip()} »" if caption_text and caption_text.strip() else ""
+        prompt = f"""
+Tu es expert en comptabilité de stock SYSCOHADA et vision par ordinateur pour des boutiques au Sénégal.{cap_note}
+Analyse cette photo/capture d'inventaire (cahier manuscrit, capture écran, facture grossiste ou photo de rayons/entrepôt).
+RÈGLE D'OR : ne JAMAIS inventer de prix absents de l'image ou de la légende ! Si c'est une photo de rayons sans étiquettes de prix ni prix donnés en légende, compte les articles visibles et mets prix_unitaire_fcfa=0, total_fcfa=0, prix_manquants=true.
+
+Retourne UNIQUEMENT un JSON strict :
+{{
+  "est_inventaire_stock": true,
+  "source_type": "CAHIER_LISTE" ou "CAPTURE_ECRAN" ou "RAYON_PHYSIQUE" ou "FACTURE",
+  "articles": [
+    {{"produit": "nom exact", "quantite": 10, "unite": "cartons/sacs/pcs", "prix_unitaire_fcfa": 0, "total_fcfa": 0}}
+  ],
+  "total_detecte_fcfa": 0,
+  "prix_manquants": true,
+  "remarque": "courte précision utile (ex: articles empilés derrière non visibles)"
+}}
+"""
+        for _m_stk in ("gemini-3.1-flash-lite", "gemini-3.5-flash", "gemini-3.5-flash-lite"):
+            try:
+                res = client.models.generate_content(model=_m_stk, contents=[part, prompt])
+                txt = (getattr(res, "text", None) or "").strip()
+                m = re.search(r"\{.*\}", txt, re.DOTALL)
+                if m:
+                    return json.loads(m.group(0))
+            except Exception as _es:
+                print(f"Info vision stock ({_m_stk}) : {_es}")
+    except Exception as e_st:
+        print(f"Erreur analyser_photo_inventaire_stock : {e_st}")
+    return {}
+
+
+async def _calculer_total_stock_depuis_prix_unitaires(articles: List[Dict[str, Any]], user_text: str) -> int:
+    """Calcule la valeur totale quand le commerçant répond avec les prix unitaires des articles détectés."""
+    load_dotenv("chat_grow/.env", override=True)
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key or not articles or not user_text:
+        return 0
+    try:
+        from google import genai
+        client = genai.Client(api_key=api_key)
+        prompt = (
+            "Calcule le montant total entier en FCFA de cet inventaire en multipliant chaque quantité par le prix d'achat donné par le commerçant.\n"
+            f"Articles détectés : {json.dumps(articles, ensure_ascii=False)}\n"
+            f"Réponse du commerçant : {user_text}\n"
+            'Réponds UNIQUEMENT JSON : {"total_fcfa": 0}'
+        )
+        for _m_c in ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite"):
+            try:
+                r = client.models.generate_content(model=_m_c, contents=prompt)
+                m = re.search(r"\{.*\}", (getattr(r, "text", None) or ""), re.DOTALL)
+                if m:
+                    val = int(round(float(json.loads(m.group(0)).get("total_fcfa") or 0)))
+                    if val > 0:
+                        return val
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return 0
+
+
+async def _traiter_photo_inventaire_vision(
+    clean_p: str,
+    si_def: int,
+    media_bytes: bytes,
+    mime_type: str,
+    caption_text: str,
+    photo_url: str,
+    photo_hash: str,
+    photo_type: str,
+    ana_existant: Optional[Dict[str, Any]] = None,
+) -> str:
+    """Exploite l'extraction photo de stock (cahier chiffré ou rayons) et propose une confirmation claire avant écriture 311/6031."""
+    ana = ana_existant or await analyser_photo_inventaire_stock(media_bytes, mime_type=mime_type, caption_text=caption_text)
+    articles = [a for a in (ana.get("articles") or []) if isinstance(a, dict) and str(a.get("produit") or "").strip()]
+    total_det = int(round(float(ana.get("total_detecte_fcfa") or 0)))
+    if total_det <= 0 and articles:
+        total_det = sum(int(round(float(a.get("total_fcfa") or (float(a.get("quantite") or 0) * float(a.get("prix_unitaire_fcfa") or 0))))) for a in articles)
+    prix_manq = bool(ana.get("prix_manquants")) or total_det <= 0
+
+    lignes_fmt = []
+    for a in articles[:12]:
+        prod = str(a.get("produit") or "").strip()
+        qte = a.get("quantite")
+        unite = str(a.get("unite") or "").strip()
+        q_str = f"{int(qte) if isinstance(qte, (int, float)) and float(qte).is_integer() else qte} {unite}".strip() if qte else ""
+        pu = int(round(float(a.get("prix_unitaire_fcfa") or 0)))
+        ltot = int(round(float(a.get("total_fcfa") or (float(qte or 0) * pu))))
+        if pu > 0 and ltot > 0:
+            lignes_fmt.append(f"• {q_str + ' ' if q_str else ''}{prod} × {_fmt_fcfa(pu)} F = *{_fmt_fcfa(ltot)} FCFA*")
+        elif ltot > 0:
+            lignes_fmt.append(f"• {q_str + ' ' if q_str else ''}{prod} = *{_fmt_fcfa(ltot)} FCFA*")
+        else:
+            lignes_fmt.append(f"• {q_str + ' — ' if q_str else ''}{prod} _(prix d'achat à préciser)_")
+
+    bloc_lignes = ("\n".join(lignes_fmt) + "\n\n") if lignes_fmt else ""
+    if total_det > 0 and not prix_manq:
+        update_onboarding_state(clean_p, "pending_inventaire_mensuel", {
+            "si_fcfa": si_def,
+            "sf_propose": total_det,
+            "articles_detectes": articles[:20],
+            "photo_url": photo_url,
+            "photo_hash": photo_hash,
+            "photo_type": photo_type,
+        })
+        msg_conf = (
+            "📦 *Inventaire lu sur votre photo :*\n\n"
+            f"{bloc_lignes}"
+            f"💰 *Total détecté (prix d'achat) : {_fmt_fcfa(total_det)} FCFA*\n\n"
+            "Confirmez-vous ce montant pour mettre à jour votre stock en comptabilité ?"
+        )
+        await send_whatsapp_interactive_buttons(clean_p, msg_conf, [
+            {"id": "inv_fin_confirm_photo", "title": f"Valider {_fmt_fcfa(total_det)} F"[:20]},
+            {"id": "inv_fin_corriger", "title": "Corriger montant"},
+        ])
+        return ""
+
+    update_onboarding_state(clean_p, "pending_inventaire_mensuel", {
+        "si_fcfa": si_def,
+        "sf_propose": 0,
+        "articles_detectes": articles[:20],
+        "photo_url": photo_url,
+        "photo_hash": photo_hash,
+        "photo_type": photo_type,
+    })
+    rem = str(ana.get("remarque") or "").strip()
+    rem_txt = f"\n_{rem}_\n" if rem else "\n"
+    if bloc_lignes:
+        return (
+            "📦 *Articles visibles comptés sur votre photo :*\n\n"
+            f"{bloc_lignes.rstrip()}\n{rem_txt}\n"
+            "Pour calculer votre stock au *prix d'achat grossiste*, envoyez soit le *montant total* (ex : *250 000*), "
+            "soit le prix d'achat de chaque article (ex : *riz 18 000, huile 22 000*)."
+        )
+    return (
+        "📸 Photo de votre inventaire bien reçue et enregistrée !\n\n"
+        "Quel est le montant total de ce stock restant au *prix d'achat grossiste* en FCFA ? (Ex : *350 000*)"
+    )
 
 
 async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: str, context_text: str) -> str:
@@ -20523,18 +20711,19 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
             "La photo a été archivée dans votre coffre-fort numérique Growth pour attester vos actifs auprès des banques."
         )
 
-    # Si l'image est une photo de stock de marchandises
+    # Si l'image est une photo de stock de marchandises (cahier d'inventaire, capture ou rayons)
     if extracted_data.get("is_stock_marchandises") and sp and entreprise_id:
+        clean_ph_stk = str(sender_phone).replace("+", "").replace(" ", "").strip()
+        si_cur_stk = _lire_stock_actuel_pme(entreprise_id, clean_ph_stk)
         stk_desc = extracted_data.get("description_stock") or "Marchandises en stock"
         stk_val = int(extracted_data.get("valeur_estimee_stock_fcfa") or 0)
-        
-        if stk_val > 0:
-            synchroniser_bilan_structurel_depart(sender_phone, "STOCK", stk_val, stk_desc)
-            update_onboarding_state(sender_phone, "valeur_stock_fcfa", stk_val)
-            val_txt = f"\n• Valeur inscrite aux stocks : *{_fmt_fcfa(stk_val)} FCFA* (Compte 311/321)"
-        else:
-            val_txt = "\n\n💡 Pour sceller la valeur de ce stock au bilan, dites-moi à combien vous estimez ces marchandises (ex: « 300.000 FCFA »)."
-
+        stk_arts = extracted_data.get("stock_articles") or []
+        _ana_pre = {
+            "est_inventaire_stock": True,
+            "articles": stk_arts if stk_arts else [{"produit": stk_desc, "quantite": 1, "unite": "lot", "prix_unitaire_fcfa": stk_val, "total_fcfa": stk_val}],
+            "total_detecte_fcfa": stk_val,
+            "prix_manquants": bool(extracted_data.get("stock_prix_manquants")) or (stk_val <= 0),
+        }
         _enregistrer_preuve_patrimoine_db(
             sp=sp,
             entreprise_id=entreprise_id,
@@ -20547,10 +20736,16 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
             sha256_hash=sha256_hash,
             type_preuve="DOCUMENT_PDF" if "PDF" in str(type_preuve or "").upper() else "PHOTO_PATRIMOINE",
         )
-        return (
-            f"📦 Stock de marchandises reconnu avec succès !\n\n"
-            f"• Articles identifiés : *{stk_desc}*{val_txt}\n\n"
-            "Photo archivée dans votre tableau de bord."
+        return await _traiter_photo_inventaire_vision(
+            clean_p=clean_ph_stk,
+            si_def=si_cur_stk,
+            media_bytes=media_bytes,
+            mime_type=mime_type or "image/jpeg",
+            caption_text=context_text or "",
+            photo_url=url_stockage,
+            photo_hash=sha256_hash,
+            photo_type="DOCUMENT_PDF" if "PDF" in str(type_preuve or "").upper() else "PHOTO_PATRIMOINE",
+            ana_existant=_ana_pre if (stk_arts or stk_val > 0) else None,
         )
 
     tx_id = None
