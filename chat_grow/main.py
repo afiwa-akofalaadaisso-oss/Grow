@@ -10552,7 +10552,8 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         ent_ag = get_or_create_entreprise(sp_ag, clean_p)
         if not ent_ag or not ent_ag.get("id"):
             return None
-        hist_ag = format_chat_history_for_llm(clean_p, limit=30)
+        hist_ag = format_chat_history_for_llm(clean_p, limit=25)
+        hist_turns_ag = get_chat_history(clean_p, limit=20)
 
         from chat_grow.agent_tools import executer_agent_growth
         rep_ag = await executer_agent_growth(
@@ -10563,6 +10564,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             entreprise=ent_ag,
             onboarding_state=st_ag,
             sp=sp_ag,
+            chat_history_turns=hist_turns_ag,
             callbacks={
                 "get_onboarding_state": get_onboarding_state,
                 "update_onboarding_state": update_onboarding_state,

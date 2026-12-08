@@ -253,13 +253,15 @@ def _build_declarations() -> List[Any]:
                     name="consulter_situation_financiere",
                     description=(
                         "Consulte les vraies données en direct dans Supabase : clients débiteurs (créances), dettes fournisseurs, "
-                        "trésorerie disponible par canal (Wave, Orange Money, Espèces, Total) ou ventes du jour."
+                        "trésorerie disponible par canal (Wave, Orange Money, Espèces, Total) ou détail d'un tiers sur demande."
                     ),
                     parameters=types.Schema(
                         type=O,
                         properties={
                             "scope": types.Schema(type=S, description="CLIENTS, FOURNISSEURS, TRESORERIE, PAIE ou TOUT"),
                             "format_demande": types.Schema(type=S, description="COMPLET, NOMS_SEULEMENT, NOMBRE_SEULEMENT ou TOTAL_SEULEMENT"),
+                            "tiers_nom": types.Schema(type=S, description="Optionnel : nom exact du client ou fournisseur si la question porte sur un tiers précis."),
+                            "detail_lignes": types.Schema(type=B, description="true UNIQUEMENT si l'utilisateur demande le détail des articles/motifs ou pourquoi un client doit ce montant. false par défaut."),
                         },
                         required=["scope"],
                     ),
@@ -299,6 +301,7 @@ async def executer_agent_growth(
     onboarding_state: Dict[str, Any],
     sp: Any,
     callbacks: Dict[str, Any],
+    chat_history_turns: Optional[List[Dict[str, Any]]] = None,
 ) -> Optional[str]:
     """
     Exécute un tour conversationnel via Gemini Function Calling.
@@ -908,6 +911,22 @@ async def executer_agent_growth(
                 }
             creances_c = [r for r in open_carnet if r.get("type") == "CREANCE_CLIENT"]
             dettes_f = [r for r in open_carnet if r.get("type") == "DETTE_FOURNISSEUR"]
+            tiers_filtre = str(args.get("tiers_nom") or "").strip()
+            detail_lignes = bool(args.get("detail_lignes", False))
+
+            def _filtrer_tiers(rows_list: List[dict], q_tiers: str) -> List[dict]:
+                if not q_tiers:
+                    return rows_list
+                qn = _norm_accents(q_tiers)
+                exacts = [r for r in rows_list if _norm_accents(r.get("tiers_nom") or "") == qn]
+                if exacts:
+                    return exacts
+                return [r for r in rows_list if qn in _norm_accents(r.get("tiers_nom") or "") or _norm_accents(r.get("tiers_nom") or "") in qn]
+
+            if tiers_filtre:
+                creances_c = _filtrer_tiers(creances_c, tiers_filtre)
+                dettes_f = _filtrer_tiers(dettes_f, tiers_filtre)
+
             tot_c = sum(int(round(float(r.get("montant_restant_fcfa") or 0))) for r in creances_c)
             tot_d = sum(int(round(float(r.get("montant_restant_fcfa") or 0))) for r in dettes_f)
             target_l = dettes_f if scope == "FOURNISSEURS" else creances_c
@@ -922,6 +941,9 @@ async def executer_agent_growth(
                 return {"status": "ok", "scope": scope, "format": fmt_d, "count": len(target_l)}
             if fmt_d == "TOTAL_SEULEMENT":
                 return {"status": "ok", "scope": scope, "format": fmt_d, "total_fcfa": tot_d if scope == "FOURNISSEURS" else tot_c}
+
+            from chat_grow.expert_assistant import parse_notes_carnet
+
             def _grouper_carnet(rows_list: List[dict]) -> List[dict]:
                 grp: Dict[str, dict] = {}
                 for r in rows_list:
@@ -931,12 +953,29 @@ async def executer_agent_growth(
                             "nom": str(r.get("tiers_nom") or "").strip(),
                             "reste_total_fcfa": 0,
                         }
-                    grp[kn]["reste_total_fcfa"] += int(round(float(r.get("montant_restant_fcfa") or 0)))
+                        if detail_lignes:
+                            grp[kn]["lignes"] = []
+                    reste_l = int(round(float(r.get("montant_restant_fcfa") or 0)))
+                    grp[kn]["reste_total_fcfa"] += reste_l
+                    if detail_lignes:
+                        meta_l = parse_notes_carnet(r.get("notes")) or {}
+                        mot_l = (meta_l.get("motif") or "").strip() if isinstance(meta_l, dict) else ""
+                        dt_raw = str((meta_l.get("date_debut") if isinstance(meta_l, dict) else "") or r.get("created_at") or "")[:10]
+                        dt_fr = f"{dt_raw[8:10]}/{dt_raw[5:7]}/{dt_raw[0:4]}" if len(dt_raw) == 10 and dt_raw[4] == "-" else ""
+                        grp[kn]["lignes"].append({
+                            "article": mot_l or "Créance",
+                            "reste_fcfa": reste_l,
+                            "initial_fcfa": int(round(float(r.get("montant_initial_fcfa") or 0))),
+                            "date": dt_fr,
+                            "echeance": str(r.get("date_echeance") or "")[:10] or None,
+                        })
                 return list(grp.values())
 
             return {
                 "status": "ok",
                 "scope": scope,
+                "tiers_filtre": tiers_filtre or None,
+                "detail_lignes": detail_lignes,
                 "clients": _grouper_carnet(creances_c),
                 "creance_totale_accumulee_clients_fcfa": tot_c,
                 "fournisseurs": _grouper_carnet(dettes_f),
@@ -964,9 +1003,6 @@ CONTEXTE LIVE DU DOSSIER :
 - Justificatif en attente : {json.dumps(pend_preuve, ensure_ascii=False)}
 - Échéance en attente : {json.dumps(pend_ech, ensure_ascii=False)}
 - Média photo joint avec ce message : {"OUI (" + str(media_tuple[0]) + ")" if media_tuple else "NON"}
-
-HISTORIQUE RÉCENT DE LA CONVERSATION :
-{history_50 or "(début d'échange)"}
 
 RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
 1. COMPRENDS NATURELLEMENT l'intention complète en t'appuyant sur l'historique (y compris les références implicites comme "le reçu que je t'avais demandé", "tu as fait la modification ?", "oui", ou un complément donné au message suivant).
@@ -997,12 +1033,53 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
 
         client = genai.Client(api_key=api_key)
         tools = _build_declarations()
-        contents: List[Any] = [
-            types.Content(
-                role="user",
-                parts=[types.Part.from_text(text=f"Message actuel de l'utilisateur : {user_text or '[Photo envoyée]'}")],
-            )
-        ]
+
+        raw_turns: List[Tuple[str, str]] = []
+        if isinstance(chat_history_turns, list) and chat_history_turns:
+            for item in chat_history_turns[-20:]:
+                if not isinstance(item, dict):
+                    continue
+                r_raw = str(item.get("role") or "").strip().lower()
+                t_raw = str(item.get("text") or "").strip()
+                if not t_raw:
+                    continue
+                role_g = "user" if r_raw in ("user", "client", "commercant", "commerçant") else "model"
+                raw_turns.append((role_g, t_raw))
+        elif history_50:
+            for ln in str(history_50).splitlines()[-20:]:
+                s_ln = ln.strip()
+                if not s_ln or ":" not in s_ln:
+                    continue
+                pref, body = s_ln.split(":", 1)
+                body = body.strip()
+                if not body:
+                    continue
+                pl = pref.lower()
+                if any(k in pl for k in ("commerçant", "client", "utilisateur", "user")):
+                    raw_turns.append(("user", body))
+                elif any(k in pl for k in ("growth", "assistant", "bot", "model")):
+                    raw_turns.append(("model", body))
+
+        cur_msg_txt = (user_text or "[Photo envoyée]").strip()
+        if raw_turns and raw_turns[-1][0] == "user" and raw_turns[-1][1].strip() == cur_msg_txt:
+            raw_turns.pop()
+
+        merged_turns: List[Tuple[str, str]] = []
+        for role_g, t_raw in raw_turns:
+            if not merged_turns and role_g == "model":
+                continue
+            if merged_turns and merged_turns[-1][0] == role_g:
+                merged_turns[-1] = (role_g, f"{merged_turns[-1][1]}\n{t_raw}")
+            else:
+                merged_turns.append((role_g, t_raw))
+
+        contents: List[Any] = []
+        if merged_turns and merged_turns[-1][0] == "user":
+            _, prev_t = merged_turns.pop()
+            cur_msg_txt = f"{prev_t}\n{cur_msg_txt}"
+        for role_g, t_raw in merged_turns:
+            contents.append(types.Content(role=role_g, parts=[types.Part.from_text(text=t_raw)]))
+        contents.append(types.Content(role="user", parts=[types.Part.from_text(text=cur_msg_txt)]))
 
         for model_name in MODELS_AGENT_PRIORITAIRES:
             try:
@@ -1061,7 +1138,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                         return last_tool_direct_msg
                     local_contents.append(types.Content(role="user", parts=fn_resp_parts))
             except Exception as e_mod:
-                print(f"[AGENT GROWTH] Erreur modèle {model_name} : {e_mod}")
+                print(f"[AGENT GROWTH] Erreur modèle {model_name} : {type(e_mod).__name__}: {e_mod}")
                 continue
     except Exception as e_top:
         print(f"[AGENT GROWTH] Erreur globale : {e_top}")
