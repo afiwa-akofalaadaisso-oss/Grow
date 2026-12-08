@@ -10522,11 +10522,26 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
 
             from chat_grow.recu_personnalise import interpreter_retouche_recu_gemini
             prefs = await interpreter_retouche_recu_gemini(user_text, mod_cur)
-            mod_cur.update(prefs)
-            update_onboarding_state(clean_p, "modele_recu", mod_cur)
-            update_onboarding_state(clean_p, "pending_recu_config", {**pend_recu_cfg, "step": "ATTENTE_AVIS_DESIGN"})
-            ob_fresh_ap = get_onboarding_state(clean_p) or {}
-            return await _envoyer_apercu_design_recu(ob_fresh_ap)
+            if not prefs:
+                # L'utilisateur pose une nouvelle question, lance un reçu client ou enregistre une opération -> sortir de l'édition design
+                _est_autre_intent = (
+                    parse_montant_fcfa(user_text) > 0
+                    or any(k in user_txt_lower for k in ("menu", "bilan", "solde", "reçu de", "recu de", "reçu du", "recu du", "clients qui me doivent", "mes dettes"))
+                )
+                if _est_autre_intent:
+                    update_onboarding_state(clean_p, "pending_recu_config", None)
+                else:
+                    return (
+                        "Dites-moi exactement ce que vous voulez changer sur ce modèle "
+                        "(par exemple : montants en jaune, sans bordure, tampon payé, format PDF, grand logo, ou votre message en bas), "
+                        "ou dites C'est bon pour le valider."
+                    )
+            else:
+                mod_cur.update(prefs)
+                update_onboarding_state(clean_p, "modele_recu", mod_cur)
+                update_onboarding_state(clean_p, "pending_recu_config", {**pend_recu_cfg, "step": "ATTENTE_AVIS_DESIGN"})
+                ob_fresh_ap = get_onboarding_state(clean_p) or {}
+                return await _envoyer_apercu_design_recu(ob_fresh_ap)
 
     # 3. Déclencheur à la demande : personnalisation OU génération d'un reçu à l'effigie de l'entreprise
     if user_text and not media_tuple:
@@ -10538,7 +10553,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 "logo sur mes reçus", "logo sur mes recus", "modifier mon reçu", "modifier mon recu",
                 "reçu personnalisé", "recu personnalise", "mon reçu personnalisé", "mon recu personnalise",
             ))
-            or bool(re.search(r"\bre[çc]us?\b", user_txt_lower) and re.search(r"\b(?:personnalis|enregistr[ée]s?\s+comme|mod[èe]le|design|tous\s+les\s+chiffres|couleur\s+(?:des\s+)?(?:chiffres|montants))\b", user_txt_lower))
+            or bool(re.search(r"\bre[çc]us?\b", user_txt_lower) and re.search(r"\b(?:personnalis|enregistr[ée]s?\s+comme|mod[èe]le|design|tous\s+les\s+chiffres|couleur\s+(?:des\s+)?(?:chiffres|montants)|bordure|sans\s+bord|cadre|recadre|tampon|cachet|fond\s+(?:cr[èe]me|noir|blanc|sombre)|(?:grand|petit)\s+logo|sans\s+ninea|sans\s+rccm)\b", user_txt_lower))
         )
         _pend_pr_recu = ob_recu_cur.get("pending_preuve_tx") if isinstance(ob_recu_cur.get("pending_preuve_tx"), dict) else None
         _est_verbe_recevoir = bool(re.search(
@@ -10557,22 +10572,11 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             or bool(_pend_pr_recu and re.search(r"\b(?:fais[- ]le|cr[ée]e[- ]le|envoie[- ]le|pas\s+de\s+re[çc]u|j['’]en\s+ai\s+pas|je\s+n['’]ai\s+pas\s+de\s+re[çc]u)\b", user_txt_lower))
         )
         if _est_config_recu:
-            _coul_map_cfg = {
-                "jaune": "#CA8A04", "doré": "#B45309", "dore": "#B45309", "or": "#B45309",
-                "bleu": "#1D4ED8", "vert": "#15803D", "rouge": "#DC2626", "violet": "#7C3AED", "orange": "#EA580C", "noir": "#111827",
-            }
+            from chat_grow.recu_personnalise import interpreter_retouche_recu_gemini
             _mod_c = dict(ob_recu_cur.get("modele_recu") or {})
-            _updated_cfg = False
-            for _cn_c, _chx_c in _coul_map_cfg.items():
-                if re.search(rf"\b{_cn_c}\b", user_txt_lower):
-                    _mod_c["couleur_montant_hex"] = _chx_c
-                    _mod_c["couleur_nom"] = _cn_c
-                    _updated_cfg = True
-                    break
-            if any(k in user_txt_lower for k in ("nature du service", "nature", "produit", "service")):
-                _mod_c["afficher_nature"] = True
-                _updated_cfg = True
-            if _updated_cfg:
+            _prefs_init = await interpreter_retouche_recu_gemini(user_text, _mod_c)
+            if _prefs_init:
+                _mod_c.update(_prefs_init)
                 _mod_c["configure"] = True
                 update_onboarding_state(clean_p, "modele_recu", _mod_c)
                 update_onboarding_state(clean_p, "pending_recu_config", {"actif": True, "step": "ATTENTE_AVIS_DESIGN"})

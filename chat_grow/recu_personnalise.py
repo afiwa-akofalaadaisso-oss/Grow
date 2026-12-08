@@ -343,6 +343,8 @@ def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str,
     ink = colors.HexColor("#111827")
     amt_hex = str(config_ent.get("couleur_montant_hex") or "").strip()
     amt_col = colors.HexColor(amt_hex) if re.match(r"^#[0-9a-fA-F]{6}$", amt_hex) else ink
+    hdr_hex = str(config_ent.get("couleur_hex") or "").strip()
+    title_col = colors.HexColor(hdr_hex) if (re.match(r"^#[0-9a-fA-F]{6}$", hdr_hex) and hdr_hex.lower() != "#168078") else ink
     muted = colors.HexColor("#4b5563")
     line_col = colors.HexColor("#9ca3af")
 
@@ -354,10 +356,11 @@ def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str,
     mention_bas = str(config_ent.get("mention_bas") or "Merci pour votre confiance !").strip()
     logo_path = str(config_ent.get("logo_path") or "").strip()
 
-    st_title = ParagraphStyle("TkTitle", fontName="Courier-Bold", fontSize=14, leading=17, alignment=TA_CENTER, textColor=ink)
+    st_title = ParagraphStyle("TkTitle", fontName="Courier-Bold", fontSize=14, leading=17, alignment=TA_CENTER, textColor=title_col)
     st_sub = ParagraphStyle("TkSub", fontName="Courier", fontSize=8.5, leading=11.5, alignment=TA_CENTER, textColor=muted)
     st_l = ParagraphStyle("TkL", fontName="Courier", fontSize=9, leading=12, alignment=TA_LEFT, textColor=ink)
-    st_r = ParagraphStyle("TkR", fontName="Courier", fontSize=9, leading=12, alignment=TA_RIGHT, textColor=amt_col)
+    st_r_meta = ParagraphStyle("TkRMeta", fontName="Courier", fontSize=9, leading=12, alignment=TA_RIGHT, textColor=ink)
+    st_r = ParagraphStyle("TkR", fontName="Courier-Bold", fontSize=9, leading=12, alignment=TA_RIGHT, textColor=amt_col)
     st_tot_l = ParagraphStyle("TkTotL", fontName="Courier-Bold", fontSize=11, leading=14, alignment=TA_LEFT, textColor=ink)
     st_tot_r = ParagraphStyle("TkTotR", fontName="Courier-Bold", fontSize=12.5, leading=15, alignment=TA_RIGHT, textColor=amt_col)
     st_dash = ParagraphStyle("TkDash", fontName="Courier", fontSize=8.5, leading=10, alignment=TA_CENTER, textColor=line_col)
@@ -366,7 +369,9 @@ def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str,
     story = []
     if logo_path and os.path.exists(logo_path):
         try:
-            img_logo = RLImage(logo_path, width=2.0 * cm, height=2.0 * cm, kind="proportional")
+            taille_lg_p = str(config_ent.get("taille_logo") or "MOYEN").upper()
+            lg_cm = (2.8 if taille_lg_p == "GRAND" else (1.4 if taille_lg_p == "PETIT" else 2.0)) * cm
+            img_logo = RLImage(logo_path, width=lg_cm, height=lg_cm, kind="proportional")
             img_logo.hAlign = "CENTER"
             story.append(img_logo)
             story.append(Spacer(1, 0.2 * cm))
@@ -388,8 +393,8 @@ def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str,
 
     meta_tbl = Table(
         [
-            [Paragraph(f"Recu N° {ref_code[-9:]}", st_l), Paragraph(date_fr, st_r)],
-            [Paragraph(f"Client : {client_nom[:22]}", st_l), Paragraph(mode_lbl[:18], st_r)],
+            [Paragraph(f"Recu N° {ref_code[-9:]}", st_l), Paragraph(date_fr, st_r_meta)],
+            [Paragraph(f"Client : {client_nom[:22]}", st_l), Paragraph(mode_lbl[:18], st_r_meta)],
         ],
         colWidths=[W_INNER * 0.54, W_INNER * 0.46],
     )
@@ -452,13 +457,26 @@ def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str,
         ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
     ]))
     story.append(tot_tbl)
+    if config_ent.get("afficher_tampon"):
+        stamp_txt_p = "À CRÉDIT" if (reste_p > 0 and mnt_paye == 0) else ("ACOMPTE" if reste_p > 0 else "PAYÉ")
+        stamp_col_p = colors.HexColor("#dc2626" if reste_p > 0 else "#15803d")
+        st_stamp = ParagraphStyle("TkStamp", fontName="Courier-Bold", fontSize=10, leading=13, alignment=TA_CENTER, textColor=stamp_col_p)
+        stamp_tbl = Table([[Paragraph(stamp_txt_p, st_stamp)]], colWidths=[3.0 * cm])
+        stamp_tbl.setStyle(TableStyle([
+            ("BOX", (0, 0), (-1, -1), 1.2, stamp_col_p),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ]))
+        stamp_tbl.hAlign = "CENTER"
+        story.append(Spacer(1, 0.2 * cm))
+        story.append(stamp_tbl)
     story.append(Spacer(1, 0.25 * cm))
     story.append(Paragraph("-" * 44, st_dash))
     story.append(Spacer(1, 0.25 * cm))
 
-    if ninea:
+    if ninea and config_ent.get("afficher_ninea", True):
         story.append(Paragraph(f"NINEA : {ninea}", st_sub))
-    if rccm:
+    if rccm and config_ent.get("afficher_rccm", True):
         story.append(Paragraph(f"RCCM : {rccm}", st_sub))
     story.append(Spacer(1, 0.15 * cm))
     story.append(Paragraph(mention_bas, st_sub))
