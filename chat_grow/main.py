@@ -10404,10 +10404,10 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         except Exception as e_fl_r:
             print(f"Erreur traitement Flow CREER_RECU : {e_fl_r}")
 
-    async def _envoyer_apercu_design_recu(ob_st_ap: dict) -> str:
-        from chat_grow.recu_personnalise import generer_recu_personnalise_pdf, generer_recu_personnalise_png
+    async def _envoyer_apercu_design_recu(ob_st_ap: dict, use_default: bool = False) -> str:
+        from chat_grow.recu_personnalise import generer_recu_personnalise_pdf, generer_recu_personnalise_png, build_receipt_filename
         from chat_grow.whatsapp_features import send_whatsapp_document, send_whatsapp_image, get_media_base_url
-        mod_ap = dict(ob_st_ap.get("modele_recu") or {})
+        mod_ap = {} if use_default else dict(ob_st_ap.get("modele_recu") or {})
         docs_ap = dict(ob_st_ap.get("docs_etat_recus") or {})
         cfg_ap = {
             "nom_entreprise": ob_st_ap.get("nom_entreprise") or docs_ap.get("nom_commercial") or "Votre Entreprise",
@@ -10419,15 +10419,16 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "sans_bordure": bool(mod_ap.get("sans_bordure", True)),
             "style": mod_ap.get("style") or "TICKET_CAISSE",
             "taille_logo": mod_ap.get("taille_logo") or "MOYEN",
-            "afficher_tampon": bool(mod_ap.get("afficher_tampon", False)),
+            "afficher_tampon": bool(mod_ap.get("afficher_tampon", True if use_default else False)),
             "afficher_nature": bool(mod_ap.get("afficher_nature", False)),
             "afficher_ninea": bool(mod_ap.get("afficher_ninea", True)),
             "afficher_rccm": bool(mod_ap.get("afficher_rccm", True)),
+            "afficher_qr": bool(mod_ap.get("afficher_qr", True)),
             "mention_bas": mod_ap.get("mention_bas") or "Merci pour votre confiance !",
             "telephone_affiche": mod_ap.get("telephone_affiche") or "",
             "adresse_affichee": mod_ap.get("adresse_affichee") or "",
-            "logo_path": mod_ap.get("logo_path") or "",
-            "logo_b64": mod_ap.get("logo_b64") or "",
+            "logo_path": "" if use_default else (mod_ap.get("logo_path") or ""),
+            "logo_b64": "" if use_default else (mod_ap.get("logo_b64") or ""),
         }
         det_ap = {
             "client_nom": "Client Exemple",
@@ -10439,16 +10440,22 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "recu_numero": f"REC-{datetime.now().strftime('%Y')}-APERCU",
         }
         fmt_ap = (mod_ap.get("format") or "IMAGE").upper()
+        cap_ap = "Modèle de reçu par défaut proposé par Growth." if use_default else "Aperçu de votre modèle de reçu personnalisé."
         if fmt_ap == "PDF":
-            from chat_grow.recu_personnalise import build_receipt_filename
             fp_ap, _ = generer_recu_personnalise_pdf(cfg_ap, det_ap)
             fu_ap = f"{get_media_base_url().rstrip('/')}/static/documents/{os.path.basename(fp_ap)}"
             ap_fname = build_receipt_filename(cfg_ap["nom_entreprise"], "Apercu", "pdf")
-            await send_whatsapp_document(clean_p, fu_ap, ap_fname, caption="Aperçu de votre modèle de reçu personnalisé.")
+            await send_whatsapp_document(clean_p, fu_ap, ap_fname, caption=cap_ap)
         else:
             fp_ap, _ = generer_recu_personnalise_png(cfg_ap, det_ap)
             fu_ap = f"{get_media_base_url().rstrip('/')}/static/images/{os.path.basename(fp_ap)}"
-            await send_whatsapp_image(clean_p, fu_ap, caption="Aperçu de votre modèle de reçu personnalisé.")
+            await send_whatsapp_image(clean_p, fu_ap, caption=cap_ap)
+        if use_default:
+            return (
+                "Voici le modèle de reçu par défaut que Growth propose pour votre entreprise ! "
+                "Il inclut le numéro séquentiel, la date, le détail, le tampon PAYÉ, vos numéros officiels et le QR code de vérification. "
+                "Souhaitez-vous garder ce style ou le personnaliser (logo, couleurs, sans bordure) ?"
+            )
         return (
             "Voici un aperçu de votre design de reçu ! "
             "Est-ce qu'il vous plaît tel quel, ou voulez-vous modifier quelque chose (la couleur, votre logo, le format image ou PDF, ou le message en bas) ? "
@@ -10603,6 +10610,13 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
 
     # 3. Déclencheur à la demande : personnalisation OU génération d'un reçu à l'effigie de l'entreprise
     if user_text and not media_tuple:
+        _wants_default_recu = bool(re.search(r"\bre[çc]us?\b", user_txt_lower)) and bool(re.search(r"\b(?:par\s+d[ée]faut|de\s+base|standard|ton\s+mod[èe]le|que\s+(?:toi\s+)?tu\s+propose)\b", user_txt_lower))
+        _wants_show_apercu = bool(re.search(r"\bre[çc]us?\b", user_txt_lower)) and bool(re.search(r"\b(?:fais\s+voir|fait\s+voir|montre[rz]?|affiche[rz]?|voir\s+le|aper[çc]u|exemple\s+de)\b", user_txt_lower))
+        if _wants_default_recu:
+            return await _envoyer_apercu_design_recu(ob_recu_cur, use_default=True)
+        if _wants_show_apercu and not re.search(r"\b(?:de\s+|du\s+|pour\s+)[A-ZÀ-ÿa-z]{2,}", user_txt_lower):
+            return await _envoyer_apercu_design_recu(ob_recu_cur, use_default=False)
+
         _est_config_recu = (
             any(k in user_txt_lower for k in (
                 "personnalise mes reçus", "personnaliser mes reçus", "personnalise mes recus", "personnaliser mes recus",
@@ -21120,6 +21134,14 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                 print(f"Info consultation dettes : {e}")
 
         reponse_finale = parsed.get("reponse_whatsapp", "Message bien reçu par Growth !")
+        if re.search(r"\b(?:re[çc]us?|logo|mod[èe]le|design|personnalis|couleurs?|bordure)\b", (user_text or "").lower()) and (
+            "195 40 86" in str(reponse_finale) or "service client" in str(reponse_finale).lower()
+        ):
+            reponse_finale = (
+                "Je peux le faire directement ici pour vous ! "
+                "Dites-moi ce que vous voulez modifier sur votre reçu (logo, couleur des montants, sans bordure, tampon payé, PDF ou image) "
+                "ou dites « Fais voir le reçu par défaut » pour recevoir immédiatement l'aperçu."
+            )
         if "dgid_warn_ai" in locals() and dgid_warn_ai:
             reponse_finale = f"{reponse_finale}{dgid_warn_ai}"
         rep_low_ai = (reponse_finale or "").lower()
