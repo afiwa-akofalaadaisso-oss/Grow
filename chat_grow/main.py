@@ -11,10 +11,12 @@ if _current_dir not in sys.path:
 import json
 import base64
 import hashlib
+import hmac
 import asyncio
 import re
 import uuid
 import urllib.request
+from urllib.error import HTTPError
 from typing import Optional, List, Dict, Any, Tuple
 from datetime import datetime, timedelta, timezone
 import zoneinfo
@@ -1281,7 +1283,7 @@ def get_or_create_entreprise(sp, sender_phone: str) -> dict:
 def _extraire_date_acquisition_texte(text: str, today_dt=None) -> Optional[str]:
     """Extrait une date d'acquisition (YYYY-MM-DD) depuis un message texte/vocal (FR)."""
     if today_dt is None:
-        today_dt = datetime.now().date()
+        today_dt = datetime.now(TZ_DAKAR).date()
     t = (text or "").strip().lower()
     if not t:
         return None
@@ -8018,6 +8020,10 @@ async def receive_message(request: Request):
 
             # 0. Accusé de lecture + indicateur '...' + réaction 🤔 + statut live Web immédiats dès réception
             _clean_bg_p = re.sub(r"\D", "", str(sender_phone or ""))
+            if _clean_bg_p:
+                asyncio.create_task(
+                    asyncio.to_thread(update_onboarding_state, _clean_bg_p, "last_user_whatsapp_ts", time.time())
+                )
             _react_eligible = bool(msg_id and sender_phone and msg_type in ("text", "audio", "image", "document"))
             if msg_id:
                 asyncio.create_task(mark_whatsapp_message_as_read(msg_id, show_typing=True))
@@ -21873,11 +21879,12 @@ DEFAULT_FEEDBACK_BUTTONS = [
 ]
 
 
-async def send_whatsapp_message(to_phone: str, text: str, with_buttons: bool = True):
+async def send_whatsapp_message(to_phone: str, text: str, with_buttons: bool = True) -> bool:
     """
     Envoi d'un message sur WhatsApp via l'API Cloud de Meta (robuste via urllib).
     Par défaut, attache SYSTÉMATIQUEMENT les boutons interactifs [👍 Utile] et [👎 À corriger]
     pour permettre l'évaluation continue par le commerçant et l'Active Learning du créateur.
+    Retourne True uniquement si Meta a accepté le message (HTTP 2xx), sinon False.
     """
     if text:
         text = assainir_probatoire_whatsapp(text)
@@ -21887,14 +21894,13 @@ async def send_whatsapp_message(to_phone: str, text: str, with_buttons: bool = T
     phone_id = os.getenv("PHONE_NUMBER_ID", DEFAULT_PHONE_NUMBER_ID) or DEFAULT_PHONE_NUMBER_ID
 
     if not token or not phone_id or not to_phone or not text:
-        return
+        return False
 
     formatted_text = format_grow_message(text)
 
     # 1. Si les boutons sont demandés et que le texte tient dans la limite Meta (<= 1000 caractères)
     if with_buttons and len(formatted_text) <= 1000:
-        await send_whatsapp_interactive_buttons(to_phone, formatted_text, DEFAULT_FEEDBACK_BUTTONS)
-        return
+        return await send_whatsapp_interactive_buttons(to_phone, formatted_text, DEFAULT_FEEDBACK_BUTTONS)
 
     # 2. Envoi du texte via l'API standard texte de Meta
     url = f"https://graph.facebook.com/v21.0/{phone_id}/messages"
@@ -21918,10 +21924,20 @@ async def send_whatsapp_message(to_phone: str, text: str, with_buttons: bool = T
             )
             with urllib.request.urlopen(req, timeout=25) as resp:
                 print(f"Statut envoi Meta vers {to_phone} : {resp.status}")
+                return 200 <= getattr(resp, "status", 200) < 300
+        except HTTPError as he:
+            err_body = ""
+            try:
+                err_body = he.read().decode("utf-8", errors="ignore")
+            except Exception:
+                pass
+            print(f"Erreur HTTP Meta lors de l'envoi WhatsApp vers {to_phone} ({he.code}) : {err_body}")
+            return False
         except Exception as e:
             print(f"Erreur lors de l'envoi WhatsApp vers {to_phone} : {e}")
+            return False
 
-    await asyncio.to_thread(_sync_send)
+    return bool(await asyncio.to_thread(_sync_send))
 
 
 async def send_whatsapp_template_otp(to_phone: str, otp_code: str, nom_entreprise: str):
@@ -21998,6 +22014,156 @@ async def send_whatsapp_template_otp(to_phone: str, otp_code: str, nom_entrepris
         print(f"[OTP TEXTE FALLBACK INFO] {e_txt}")
 
     return res_template
+
+
+def _fenetre_24h_meta_ouverte(phone: str) -> Optional[bool]:
+    """
+    Indique si le commerçant a écrit à Growth dans les ~23h30 dernières heures
+    (fenêtre de service client 24h de l'API WhatsApp Cloud de Meta).
+    Retourne True si ouverte, False si expirée (>= 23h30), None si horodatage inconnu.
+    """
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    if len(clean_p) == 9 and clean_p.startswith(("70", "75", "76", "77", "78")):
+        clean_p = "221" + clean_p
+    if not clean_p:
+        return None
+    try:
+        st = get_onboarding_state(clean_p) or {}
+        ts = st.get("last_user_whatsapp_ts")
+        if ts is not None and float(ts) > 0:
+            return (time.time() - float(ts)) < (23.5 * 3600)
+    except Exception:
+        pass
+    return None
+
+
+def _normaliser_param_template_meta(txt: str, max_len: int = 900) -> str:
+    """Normalise un texte pour paramètre template Meta (sans \\n, \\t ni >4 espaces consécutifs)."""
+    s = assainir_probatoire_whatsapp(remove_all_emojis(str(txt or "")))
+    s = re.sub(r"\*", "", s)
+    s = re.sub(r"[\r\n\t]+", " | ", s)
+    s = re.sub(r"[ ]{2,}", " ", s).strip(" |")
+    return s[:max_len]
+
+
+async def send_whatsapp_template_notification(to_phone: str, expediteur: str, contenu: str) -> bool:
+    """
+    Envoie une notification officielle WhatsApp via le Template approuvé Meta (`nouvelle_notification`).
+    Permet de livrer les rappels d'échéance / DGID / NINEA / abonnement même hors fenêtre 24h Meta.
+    """
+    load_dotenv(override=True)
+    token = os.getenv("WHATSAPP_TOKEN")
+    phone_id = os.getenv("PHONE_NUMBER_ID", DEFAULT_PHONE_NUMBER_ID) or DEFAULT_PHONE_NUMBER_ID
+    tpl_name = os.getenv("WA_REMINDER_TEMPLATE_NAME", "nouvelle_notification").strip() or "nouvelle_notification"
+    tpl_lang = os.getenv("WA_REMINDER_TEMPLATE_LANG", "fr").strip() or "fr"
+    positional = os.getenv("WA_REMINDER_TEMPLATE_PARAM_MODE", "named").strip().lower() == "positional"
+
+    if not token or not phone_id or not to_phone or not contenu:
+        return False
+
+    clean_phone = re.sub(r"\D", "", str(to_phone))
+    if len(clean_phone) == 9 and clean_phone.startswith(("70", "75", "76", "77", "78")):
+        clean_phone = "221" + clean_phone
+
+    exp_clean = _normaliser_param_template_meta(expediteur or "Growth Rappels", max_len=60) or "Growth Rappels"
+    msg_clean = _normaliser_param_template_meta(contenu, max_len=900)
+    if not msg_clean:
+        return False
+
+    param_exp = {"type": "text", "text": exp_clean}
+    param_msg = {"type": "text", "text": msg_clean}
+    if not positional:
+        param_exp["parameter_name"] = "expediteur"
+        param_msg["parameter_name"] = "contenu"
+
+    payload_template = {
+        "messaging_product": "whatsapp",
+        "to": clean_phone,
+        "type": "template",
+        "template": {
+            "name": tpl_name,
+            "language": {"code": tpl_lang},
+            "components": [
+                {
+                    "type": "body",
+                    "parameters": [param_exp, param_msg],
+                }
+            ],
+        },
+    }
+    url = f"https://graph.facebook.com/v21.0/{phone_id}/messages"
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Content-Type": "application/json; charset=utf-8",
+    }
+
+    def _sync_send_tpl():
+        try:
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(payload_template, ensure_ascii=False).encode("utf-8"),
+                headers=headers,
+            )
+            with urllib.request.urlopen(req, timeout=25) as resp:
+                print(f"[TEMPLATE META RAPPEL] Envoyé '{tpl_name}' vers {clean_phone} : {resp.status}")
+                return 200 <= getattr(resp, "status", 200) < 300
+        except HTTPError as he:
+            err_body = ""
+            try:
+                err_body = he.read().decode("utf-8", errors="ignore")
+            except Exception:
+                pass
+            print(f"[TEMPLATE META ERREUR] '{tpl_name}' vers {clean_phone} ({he.code}) : {err_body}")
+            return False
+        except Exception as e_tpl:
+            print(f"[TEMPLATE META ERREUR] '{tpl_name}' vers {clean_phone} : {e_tpl}")
+            return False
+
+    return bool(await asyncio.to_thread(_sync_send_tpl))
+
+
+async def envoyer_rappel_whatsapp_resilient(
+    to_phone: str,
+    msg_text: str,
+    buttons: Optional[list] = None,
+    template_title: str = "Rappel Growth",
+    template_content_override: Optional[str] = None,
+    with_buttons: bool = True,
+) -> Tuple[bool, bool]:
+    """
+    Envoie un rappel proactif WhatsApp :
+    - Dans la fenêtre des 24h (ou inconnue) : tente boutons interactifs / message normal.
+    - Hors fenêtre 24h (ou si Meta bloque 131047) : bascule automatiquement sur le Template Meta approuvé.
+    Retourne (sent_ok, used_template).
+    """
+    clean_ph = re.sub(r"\D", "", str(to_phone or ""))
+    if len(clean_ph) == 9 and clean_ph.startswith(("70", "75", "76", "77", "78")):
+        clean_ph = "221" + clean_ph
+    if not clean_ph or not msg_text:
+        return False, False
+
+    msg_clean = assainir_probatoire_whatsapp(msg_text)
+    fenetre_ok = _fenetre_24h_meta_ouverte(clean_ph)
+
+    if fenetre_ok is not False:
+        if buttons:
+            sent_direct = await send_whatsapp_interactive_buttons(clean_ph, msg_clean, buttons)
+        else:
+            sent_direct = await send_whatsapp_message(clean_ph, msg_clean, with_buttons=with_buttons)
+        if sent_direct:
+            return True, False
+
+    tpl_body = template_content_override or msg_clean
+    sent_tpl = await send_whatsapp_template_notification(clean_ph, template_title, tpl_body)
+    if sent_tpl:
+        try:
+            save_chat_message(clean_ph, "growth", msg_clean)
+            update_onboarding_state(clean_ph, "dernier_message_envoye", msg_clean[:300])
+        except Exception:
+            pass
+        return True, True
+
+    return False, False
 
 
 async def send_whatsapp_video(to_phone: str, video_url: str, caption: str = ""):
@@ -22107,8 +22273,8 @@ async def send_whatsapp_reaction(to_phone: str, message_id: str, emoji: str):
     await asyncio.to_thread(_sync)
 
 
-async def send_whatsapp_interactive_buttons(to_phone: str, text: str, buttons: list):
-    """Envoi d'un message avec boutons interactifs cliquables + mémorisation historique."""
+async def send_whatsapp_interactive_buttons(to_phone: str, text: str, buttons: list) -> bool:
+    """Envoi d'un message avec boutons interactifs cliquables + mémorisation historique. Retourne True si Meta accepte."""
     if text:
         text = assainir_probatoire_whatsapp(text)
         text = re.sub(r"\b(\d{1,3}(?:,\d{3})+)(?=\s*(?:FCFA|F\s*CFA|CFA|F\b|francs?\b))", lambda m: m.group(1).replace(",", "."), text, flags=re.IGNORECASE)
@@ -22122,7 +22288,7 @@ async def send_whatsapp_interactive_buttons(to_phone: str, text: str, buttons: l
     phone_id = os.getenv("PHONE_NUMBER_ID", DEFAULT_PHONE_NUMBER_ID) or DEFAULT_PHONE_NUMBER_ID
 
     if not token or not phone_id or not to_phone or not text:
-        return
+        return False
 
     url = f"https://graph.facebook.com/v21.0/{phone_id}/messages"
     headers = {
@@ -22184,26 +22350,48 @@ async def send_whatsapp_interactive_buttons(to_phone: str, text: str, buttons: l
             )
             with urllib.request.urlopen(req, timeout=25) as resp:
                 print(f"Boutons interactifs envoyés vers {to_phone} : {resp.status}")
+                return 200 <= getattr(resp, "status", 200) < 300
+        except HTTPError as he:
+            err_body = ""
+            try:
+                err_body = he.read().decode("utf-8", errors="ignore")
+            except Exception:
+                pass
+            if "131047" in err_body or "re-engagement" in err_body.lower():
+                print(f"[META 24H EXPIRE] Boutons bloqués hors fenêtre 24h pour {to_phone} : {err_body}")
+                return False
+            print(f"Erreur HTTP boutons interactifs ({he.code}) : {err_body}, repli texte")
         except Exception as e:
             print(f"Erreur envoi boutons interactifs : {e}, repli texte")
-            try:
-                raw_payload = {
-                    "messaging_product": "whatsapp",
-                    "to": to_phone,
-                    "type": "text",
-                    "text": {"body": body_text}
-                }
-                req_fallback = urllib.request.Request(
-                    url,
-                    data=json.dumps(raw_payload, ensure_ascii=False).encode("utf-8"),
-                    headers=headers
-                )
-                with urllib.request.urlopen(req_fallback, timeout=25) as resp_fb:
-                    print(f"Repli texte envoyé vers {to_phone} : {resp_fb.status}")
-            except Exception as e_fb:
-                print(f"Erreur repli texte : {e_fb}")
 
-    await asyncio.to_thread(_sync_send)
+        try:
+            raw_payload = {
+                "messaging_product": "whatsapp",
+                "to": to_phone,
+                "type": "text",
+                "text": {"body": body_text}
+            }
+            req_fallback = urllib.request.Request(
+                url,
+                data=json.dumps(raw_payload, ensure_ascii=False).encode("utf-8"),
+                headers=headers
+            )
+            with urllib.request.urlopen(req_fallback, timeout=25) as resp_fb:
+                print(f"Repli texte envoyé vers {to_phone} : {resp_fb.status}")
+                return 200 <= getattr(resp_fb, "status", 200) < 300
+        except HTTPError as he_fb:
+            err_fb = ""
+            try:
+                err_fb = he_fb.read().decode("utf-8", errors="ignore")
+            except Exception:
+                pass
+            print(f"Erreur HTTP repli texte ({he_fb.code}) : {err_fb}")
+            return False
+        except Exception as e_fb:
+            print(f"Erreur repli texte : {e_fb}")
+            return False
+
+    return bool(await asyncio.to_thread(_sync_send))
 
 
 
@@ -22291,10 +22479,12 @@ async def send_whatsapp_audio(to_phone: str, audio_source: str):
             )
             with urllib.request.urlopen(req, timeout=25) as resp:
                 print(f"Statut envoi Note Vocale Meta (avec Logo Growth) vers {to_phone} : {resp.status}")
+                return 200 <= getattr(resp, "status", 200) < 300
         except Exception as e:
             print(f"Erreur lors de l'envoi Audio WhatsApp vers {to_phone} : {e}")
+            return False
 
-    await asyncio.to_thread(_sync_send_audio)
+    return bool(await asyncio.to_thread(_sync_send_audio))
 
 
 async def send_whatsapp_text_and_audio(to_phone: str, msg_text: str, langue: str = "fr"):
@@ -22453,7 +22643,7 @@ def _evaluer_relance_dette(item: dict, today_dt=None) -> Tuple[bool, str]:
     Retourne (est_due, badge_urgence).
     """
     if today_dt is None:
-        today_dt = datetime.now().date()
+        today_dt = datetime.now(TZ_DAKAR).date()
     statut_up = str(item.get("statut") or "").upper()
     if statut_up in ("SOLDE", "ANNULE", "IRRECOUVRABLE"):
         return False, ""
@@ -22499,13 +22689,14 @@ def _evaluer_relance_dette(item: dict, today_dt=None) -> Tuple[bool, str]:
     return True, ""
 
 
-async def check_and_send_dettes_reminders():
+async def check_and_send_dettes_reminders() -> Dict[str, Any]:
     """Relance automatique des dettes et créances : rappel strict le Jour J (puis suivi si retard) ou tous les 3 jours si aucune date."""
+    stats = {"due": 0, "sent": 0, "failed": 0, "via_template": 0}
     sp = get_supabase()
     if not sp:
-        return
+        return stats
     try:
-        today_dt = datetime.now().date()
+        today_dt = datetime.now(TZ_DAKAR).date()
         today_str = today_dt.strftime("%Y-%m-%d")
         res = sp.table("dettes_creances").select("*, entreprises(telephone_whatsapp, nom_entreprise)").neq("statut", "SOLDE").neq("statut", "ANNULE").neq("statut", "IRRECOUVRABLE").execute()
         for item in res.data or []:
@@ -22522,6 +22713,7 @@ async def check_and_send_dettes_reminders():
             est_due, badge_urgence = _evaluer_relance_dette(item, today_dt=today_dt)
             if not est_due:
                 continue
+            stats["due"] += 1
 
             ech_txt = f"\n• Échéance : {echeance[8:10]}/{echeance[5:7]}/{echeance[0:4]}" if len(echeance) == 10 else ""
             header_r = f"{badge_urgence}\n" if badge_urgence else ""
@@ -22535,6 +22727,12 @@ async def check_and_send_dettes_reminders():
                     f"{ech_txt}\n\n"
                     f"Avez-vous payé {tiers} (tout ou un acompte) ?"
                 )
+                tpl_titre = "Rappel Dette Fournisseur"
+                tpl_body = (
+                    f"Échéance {tiers} — Reste à payer : {_fmt_fcfa(restant)} FCFA"
+                    f"{' (' + echeance[8:10] + '/' + echeance[5:7] + '/' + echeance[0:4] + ')' if len(echeance) == 10 else ''}. "
+                    "Répondez OUI (tout réglé), un montant d'avance, ou PAS ENCORE."
+                )
             else:
                 msg = (
                     f"{header_r}Rappel — Crédit client :\n\n"
@@ -22545,27 +22743,45 @@ async def check_and_send_dettes_reminders():
                     f"{ech_txt}\n\n"
                     f"{tiers} vous a-t-il remboursé (tout ou un acompte) ?"
                 )
+                tpl_titre = "Rappel Créance Client"
+                tpl_body = (
+                    f"Échéance {tiers} — Reste dû : {_fmt_fcfa(restant)} FCFA"
+                    f"{' (' + echeance[8:10] + '/' + echeance[5:7] + '/' + echeance[0:4] + ')' if len(echeance) == 10 else ''}. "
+                    "Répondez OUI (tout réglé), un montant encaissé, ou PAS ENCORE."
+                )
 
             item_id = str(item.get("id"))
             clean_ph = re.sub(r"\D", "", str(phone))
-            update_onboarding_state(clean_ph, "pending_relance_dette", {
-                "dette_id": item_id,
-                "tiers_nom": tiers,
-                "type": dette_type,
-                "step": "QUESTION",
-            })
-            await send_whatsapp_interactive_buttons(
+            if len(clean_ph) == 9 and clean_ph.startswith(("70", "75", "76", "77", "78")):
+                clean_ph = "221" + clean_ph
+
+            sent_ok, used_tpl = await envoyer_rappel_whatsapp_resilient(
                 clean_ph,
                 msg,
-                [
+                buttons=[
                     {"id": f"relance_solde_{item_id}", "title": "Oui, tout réglé"},
                     {"id": f"relance_avance_{item_id}", "title": "Une avance / tranche"},
                     {"id": f"relance_later_{item_id}", "title": "Pas encore"},
                 ],
+                template_title=tpl_titre,
+                template_content_override=tpl_body,
             )
-            sp.table("dettes_creances").update({"derniere_relance": today_str}).eq("id", item["id"]).execute()
+            if sent_ok:
+                stats["sent"] += 1
+                if used_tpl:
+                    stats["via_template"] += 1
+                update_onboarding_state(clean_ph, "pending_relance_dette", {
+                    "dette_id": item_id,
+                    "tiers_nom": tiers,
+                    "type": dette_type,
+                    "step": "QUESTION",
+                })
+                sp.table("dettes_creances").update({"derniere_relance": today_str}).eq("id", item["id"]).execute()
+            else:
+                stats["failed"] += 1
     except Exception as e:
         print(f"Info check_and_send_dettes_reminders : {e}")
+    return stats
 
 
 async def weekly_closure_check():
@@ -22978,9 +23194,15 @@ async def check_and_send_ninea_weekly_reminders():
                     "3. Vous n'aurez plus besoin de saisir ni de transférer manuellement vos SMS et relevés chaque soir : tout remontera en direct et automatiquement !\n\n"
                     "📸 Envoyez-nous la photo dès réception ! (En attendant, nous continuons de suivre vos espèces, popote, dettes et stocks avec soin)."
                 )
-                await deliver_whatsapp_response(clean_p, msg)
-                update_onboarding_state(phone, "dernier_rappel_ninea", now.isoformat())
-                print(f"[RAPPEL HEBDO NINEA] Relance envoyée à {nom_ent} ({clean_p})")
+                sent_ok, _ = await envoyer_rappel_whatsapp_resilient(
+                    clean_p,
+                    msg,
+                    template_title="Rappel NINEA / RCCM",
+                    with_buttons=False,
+                )
+                if sent_ok:
+                    update_onboarding_state(phone, "dernier_rappel_ninea", now.isoformat())
+                    print(f"[RAPPEL HEBDO NINEA] Relance envoyée à {nom_ent} ({clean_p})")
     except Exception as e_rapp:
         print(f"Info check_and_send_ninea_weekly_reminders: {e_rapp}")
 
@@ -23010,12 +23232,18 @@ async def check_and_send_attestation_capital_reminders():
                 "ce qui fait perdre une très grande valeur à votre dossier devant un cabinet comptable ou une banque.\n\n"
                 "👉 Envoyez simplement la *photo* ou le *PDF* de votre attestation dès que vous l'avez récupérée auprès de votre Notaire / Banque / APIX !"
             )
-            await send_whatsapp_interactive_buttons(clean_p, msg, [
-                {"id": "att_cap_envoyer", "title": "Envoyer l'attestation"},
-                {"id": "att_cap_7j", "title": "Rappeler dans 7j"},
-            ])
-            update_onboarding_state(phone, "dernier_rappel_attestation", now.isoformat())
-            print(f"[RAPPEL ATTESTATION CAPITAL] Relance ({freq_j}j) envoyée à {nom_ent} ({clean_p})")
+            sent_ok, _ = await envoyer_rappel_whatsapp_resilient(
+                clean_p,
+                msg,
+                buttons=[
+                    {"id": "att_cap_envoyer", "title": "Envoyer l'attestation"},
+                    {"id": "att_cap_7j", "title": "Rappeler dans 7j"},
+                ],
+                template_title="Rappel Capital Social",
+            )
+            if sent_ok:
+                update_onboarding_state(phone, "dernier_rappel_attestation", now.isoformat())
+                print(f"[RAPPEL ATTESTATION CAPITAL] Relance ({freq_j}j) envoyée à {nom_ent} ({clean_p})")
     except Exception as e_att:
         print(f"Info check_and_send_attestation_capital_reminders: {e_att}")
 
@@ -23070,15 +23298,20 @@ async def check_and_send_abonnement_j7_reminders():
                         "💡 Vos 30 jours supplémentaires s'ajouteront à la suite de votre période actuelle, vous ne perdez aucun jour !"
                     )
 
-                await deliver_whatsapp_response(clean_p, msg_rem)
-                update_onboarding_state(phone, "dernier_rappel_j7_date_fin", date_fin_fr)
-                print(f"[RAPPEL EXPIRATION ENVOYÉ] à {clean_p} (Essai: {est_essai}, Échéance: {date_fin_fr})")
+                sent_ok, _ = await envoyer_rappel_whatsapp_resilient(
+                    clean_p,
+                    msg_rem,
+                    template_title="Rappel Abonnement Growth",
+                    with_buttons=False,
+                )
+                if sent_ok:
+                    update_onboarding_state(phone, "dernier_rappel_j7_date_fin", date_fin_fr)
+                    print(f"[RAPPEL EXPIRATION ENVOYÉ] à {clean_p} (Essai: {est_essai}, Échéance: {date_fin_fr})")
     except Exception as e_rem:
         print(f"Info check_and_send_abonnement_j7_reminders: {e_rem}")
 
 
-@app.on_event("startup")
-async def check_and_send_dgid_reminders():
+async def check_and_send_dgid_reminders() -> int:
     """
     Rappel fiscal automatique DGID Sénégal envoyé UNIQUEMENT 5 jours avant les vraies échéances légales :
     - Le 10 de chaque mois (J-5 avant le 15 : retenues BRS / VRS / salaires)
@@ -23109,19 +23342,28 @@ async def check_and_send_dgid_reminders():
             "Si vous avez des retenues à la source (BRS / VRS / salaires déclarés), la date limite de déclaration est le 15 de ce mois."
         )
     if not alerte_txt:
-        return
+        return 0
 
     sp = get_supabase()
     if not sp:
-        return
+        return 0
+    sent_count = 0
     try:
         ents = sp.table("entreprises").select("telephone_whatsapp").execute().data or []
         for e in ents:
             ph = re.sub(r"\D", "", str(e.get("telephone_whatsapp") or ""))
             if ph:
-                await deliver_whatsapp_response(ph, alerte_txt)
+                sent_ok, _ = await envoyer_rappel_whatsapp_resilient(
+                    ph,
+                    alerte_txt,
+                    template_title="Rappel Fiscal DGID",
+                    with_buttons=False,
+                )
+                if sent_ok:
+                    sent_count += 1
     except Exception as e_dg:
         print(f"Info rappel auto DGID : {e_dg}")
+    return sent_count
 
 
 
@@ -23283,73 +23525,177 @@ async def api_app_status(phone: str = ""):
         return {"phone": clean_phone, "relay_active": False, "last_ping": None}
 
 
+_CRON_RAPPELS_LOCK = asyncio.Lock()
+_SYSTEM_CRON_STATE_KEY = "__system_cron_rappels__"
+
+
+async def check_and_send_saturday_creances_summary() -> int:
+    """Envoie le point créances du samedi soir (avec repli Template Meta hors fenêtre 24h)."""
+    sent_count = 0
+    try:
+        sp_sat = get_supabase()
+        if not sp_sat:
+            return 0
+        from chat_grow.expert_assistant import generer_bilan_hebdo_creances
+        ents_sat = sp_sat.table("entreprises").select("id, telephone_whatsapp").execute().data or []
+        for e_s in ents_sat:
+            ph_s = str(e_s.get("telephone_whatsapp") or "").replace("+", "").replace(" ", "").strip()
+            if not ph_s or not e_s.get("id"):
+                continue
+            bilan_txt = generer_bilan_hebdo_creances(sp_sat, e_s["id"])
+            if bilan_txt and "aucun impayé en cours" not in bilan_txt.lower():
+                sent_ok, _ = await envoyer_rappel_whatsapp_resilient(
+                    ph_s,
+                    bilan_txt,
+                    template_title="Bilan Créances Hebdo",
+                    with_buttons=False,
+                )
+                if sent_ok:
+                    sent_count += 1
+    except Exception as e_sat:
+        print(f"Info bilan créances samedi soir : {e_sat}")
+    return sent_count
+
+
+async def executer_cycle_rappels(force: bool = False, source: str = "cron") -> Dict[str, Any]:
+    """
+    Exécute de façon idempotente tous les rappels arrivés à échéance aujourd'hui (heure Africa/Dakar).
+    Sert à la fois pour le rattrapage automatique au réveil de Render et pour l'endpoint `/api/cron/rappels`.
+    """
+    async with _CRON_RAPPELS_LOCK:
+        now_dk = datetime.now(TZ_DAKAR)
+        today_str = now_dk.strftime("%Y-%m-%d")
+        minutes_dk = now_dk.hour * 60 + now_dk.minute
+        cron_st = get_onboarding_state(_SYSTEM_CRON_STATE_KEY) or {}
+        jobs_report: Dict[str, Any] = {}
+
+        # 1. Dettes & Créances (08h30 Dakar — tolérance dès 08h25, ou forcé)
+        if force or minutes_dk >= (8 * 60 + 25):
+            jobs_report["dettes_creances"] = await check_and_send_dettes_reminders()
+        else:
+            jobs_report["dettes_creances"] = "skipped_before_08h25"
+
+        # 2. DGID (09h15 Dakar — garde 1x/jour)
+        if force or (minutes_dk >= (9 * 60 + 10) and cron_st.get("dgid_last_date") != today_str):
+            jobs_report["dgid"] = {"sent": await check_and_send_dgid_reminders()}
+            update_onboarding_state(_SYSTEM_CRON_STATE_KEY, "dgid_last_date", today_str)
+        else:
+            jobs_report["dgid"] = "skipped_already_done_or_early"
+
+        # 3. Abonnement J-7 / Essai J-2 (09h30 Dakar)
+        if force or minutes_dk >= (9 * 60 + 25):
+            await check_and_send_abonnement_j7_reminders()
+            jobs_report["abonnement_j7"] = "checked"
+        else:
+            jobs_report["abonnement_j7"] = "skipped_before_09h25"
+
+        # 4. NINEA & Attestation Capital (10h30-10h45 Dakar)
+        if force or minutes_dk >= (10 * 60 + 25):
+            await check_and_send_ninea_weekly_reminders()
+            await check_and_send_attestation_capital_reminders()
+            jobs_report["ninea_capital"] = "checked"
+        else:
+            jobs_report["ninea_capital"] = "skipped_before_10h25"
+
+        # 5. Bilan créances samedi soir (19h00 Dakar — garde 1x/jour le samedi)
+        if now_dk.weekday() == 5 and (force or (minutes_dk >= (18 * 60 + 55) and cron_st.get("sat_creances_last_date") != today_str)):
+            jobs_report["saturday_creances"] = {"sent": await check_and_send_saturday_creances_summary()}
+            update_onboarding_state(_SYSTEM_CRON_STATE_KEY, "sat_creances_last_date", today_str)
+
+        return {
+            "status": "ok",
+            "source": source,
+            "dakar_time": now_dk.isoformat(),
+            "force": force,
+            "jobs": jobs_report,
+        }
+
+
+async def executer_rattrapage_rappels_au_reveil():
+    """Rattrapage non-bloquant juste après le démarrage / réveil du serveur Render."""
+    try:
+        await asyncio.sleep(3)
+        res_r = await executer_cycle_rappels(force=False, source="startup_wakeup")
+        print(f"[RATTRAPAGE RÉVEIL] Terminé : {res_r}")
+    except Exception as e_rw:
+        print(f"[RATTRAPAGE RÉVEIL ERREUR] {e_rw}")
+
+
+@app.api_route("/api/cron/rappels", methods=["GET", "POST"])
+async def api_cron_rappels(request: Request, force: bool = False):
+    """
+    Endpoint HTTP déclenchable par un cron externe (ex: cron-job.org / UptimeRobot)
+    pour réveiller Render et exécuter immédiatement tous les rappels arrivés à échéance.
+    Sécurisable via la variable d'environnement optionnelle `CRON_SECRET`.
+    """
+    load_dotenv(override=True)
+    expected_secret = (os.getenv("CRON_SECRET") or "").strip()
+    if expected_secret:
+        auth_hdr = (request.headers.get("Authorization") or "").strip()
+        bearer = auth_hdr[7:].strip() if auth_hdr.lower().startswith("bearer ") else ""
+        provided = (
+            request.query_params.get("token")
+            or request.headers.get("X-Cron-Token")
+            or bearer
+            or ""
+        ).strip()
+        if not provided or not hmac.compare_digest(provided, expected_secret):
+            raise HTTPException(status_code=401, detail="Token cron invalide ou manquant")
+
+    return await executer_cycle_rappels(force=force, source="http_cron")
+
+
+@app.on_event("startup")
 async def start_scheduler():
     """Demarrage du planificateur de taches de fond rigoureusement cale sur le fuseau Africa/Dakar (GMT)."""
-    # 1. Vérification minute par minute pour le Grand Bilan de Minuit (00h00 par défaut ou heure personnalisée)
-    scheduler.add_job(daily_ritual_check, "cron", minute="*", timezone=TZ_DAKAR)
-    
-    # En production, les encaissements numériques Wave/OM sont comptabilisés silencieusement en temps réel
-    # pour ZÉRO saturation WhatsApp. Le récapitulatif complet consolidé est délivré à 23h00.
-    # scheduler.add_job(notifier_nouveaux_flux_wave_om, "interval", minutes=1)
-    # Point Flash classique toutes les 3 heures pendant la journée (09h00, 12h00, 15h00, 18h00, 21h00 heure de Dakar)
-    scheduler.add_job(flash_summary_3h_check, "cron", hour="09,12,15,18,21", minute="00", timezone=TZ_DAKAR)
-    scheduler.add_job(relance_preuves_manquantes_3h, "interval", hours=3)
+    if not getattr(scheduler, "running", False):
+        # 1. Vérification minute par minute pour le Grand Bilan de Minuit (00h00 par défaut ou heure personnalisée)
+        scheduler.add_job(daily_ritual_check, "cron", minute="*", timezone=TZ_DAKAR)
+        
+        # Point Flash classique toutes les 3 heures pendant la journée (09h00, 12h00, 15h00, 18h00, 21h00 heure de Dakar)
+        scheduler.add_job(flash_summary_3h_check, "cron", hour="09,12,15,18,21", minute="00", timezone=TZ_DAKAR)
+        scheduler.add_job(relance_preuves_manquantes_3h, "interval", hours=3)
 
-    # 3. Message matinal de 06h00 heure de Dakar (Bilan de la nuit et réinitialisation des comptes de départ)
-    scheduler.add_job(morning_greeting_check, "cron", hour="06", minute="00", timezone=TZ_DAKAR)
+        # 3. Message matinal de 06h00 heure de Dakar (Bilan de la nuit et réinitialisation des comptes de départ)
+        scheduler.add_job(morning_greeting_check, "cron", hour="06", minute="00", timezone=TZ_DAKAR)
 
-    # 4. Relance automatique des dettes et créances tous les 3 jours (à 10h00 heure de Dakar)
-    scheduler.add_job(check_and_send_dettes_reminders, "cron", hour="08", minute="30", timezone=TZ_DAKAR)
-    scheduler.add_job(daily_flash_20h_check, "cron", hour="20", minute="00", timezone=TZ_DAKAR)
+        # 4. Relance automatique des dettes et créances (à 08h30 heure de Dakar)
+        scheduler.add_job(check_and_send_dettes_reminders, "cron", hour="08", minute="30", timezone=TZ_DAKAR)
+        scheduler.add_job(daily_flash_20h_check, "cron", hour="20", minute="00", timezone=TZ_DAKAR)
 
-    # 4.bis Rappel hebdomadaire NINEA pour certifier le dossier bancaire des commerçants sans document (lundis 10h15 & quotidien 10h30)
-    scheduler.add_job(check_and_send_ninea_weekly_reminders, "cron", day_of_week="mon", hour="10", minute="15", timezone=TZ_DAKAR)
-    scheduler.add_job(check_and_send_ninea_weekly_reminders, "cron", hour="10", minute="30", timezone=TZ_DAKAR)
-    scheduler.add_job(check_and_send_attestation_capital_reminders, "cron", hour="10", minute="45", timezone=TZ_DAKAR)
+        # 4.bis Rappel hebdomadaire NINEA & Attestation Capital (lundis 10h15, quotidien 10h30 / 10h45)
+        scheduler.add_job(check_and_send_ninea_weekly_reminders, "cron", day_of_week="mon", hour="10", minute="15", timezone=TZ_DAKAR)
+        scheduler.add_job(check_and_send_ninea_weekly_reminders, "cron", hour="10", minute="30", timezone=TZ_DAKAR)
+        scheduler.add_job(check_and_send_attestation_capital_reminders, "cron", hour="10", minute="45", timezone=TZ_DAKAR)
 
-    # 4.ter Rappel renouvellement d'abonnement 7 jours avant expiration avec -1 000 FCFA de réduction (tous les jours à 09h30)
-    scheduler.add_job(check_and_send_abonnement_j7_reminders, "cron", hour="09", minute="30", timezone=TZ_DAKAR)
+        # 4.ter Rappel renouvellement d'abonnement 7 jours avant expiration avec réduction (tous les jours à 09h30)
+        scheduler.add_job(check_and_send_abonnement_j7_reminders, "cron", hour="09", minute="30", timezone=TZ_DAKAR)
 
-    # 6. Synchronisation continue et résiliente de la file d'attente (Supabase <-> SQLite en non-bloquant)
-    async def async_flush_sync_queue():
-        try:
-            await asyncio.to_thread(flush_sync_queue)
-        except Exception as e:
-            print(f"Info async sync queue: {e}")
+        # 6. Synchronisation continue et résiliente de la file d'attente (Supabase <-> SQLite en non-bloquant)
+        async def async_flush_sync_queue():
+            try:
+                await asyncio.to_thread(flush_sync_queue)
+            except Exception as e:
+                print(f"Info async sync queue: {e}")
 
-    scheduler.add_job(async_flush_sync_queue, "interval", seconds=30)
+        scheduler.add_job(async_flush_sync_queue, "interval", seconds=30)
 
-    # 7. Sauvegarde quotidienne chiffrée & horodatée de l'Archive Légale 10 ans (03h00 heure de Dakar)
-    scheduler.add_job(sauvegarder_base_locale_quotidienne, "cron", hour="03", minute="00", timezone=TZ_DAKAR)
+        # 7. Sauvegarde quotidienne chiffrée & horodatée de l'Archive Légale 10 ans (03h00 heure de Dakar)
+        scheduler.add_job(sauvegarder_base_locale_quotidienne, "cron", hour="03", minute="00", timezone=TZ_DAKAR)
 
-    # 5. Point hebdomadaire et mensuel (inclut le résumé vocal créances du samedi soir 19h00)
-    async def check_and_send_saturday_creances_summary():
-        try:
-            sp_sat = get_supabase()
-            if not sp_sat:
-                return
-            from chat_grow.expert_assistant import generer_bilan_hebdo_creances
-            ents_sat = sp_sat.table("entreprises").select("id, telephone_whatsapp").execute().data or []
-            for e_s in ents_sat:
-                ph_s = str(e_s.get("telephone_whatsapp") or "").replace("+", "").replace(" ", "").strip()
-                if not ph_s or not e_s.get("id"):
-                    continue
-                bilan_txt = generer_bilan_hebdo_creances(sp_sat, e_s["id"])
-                if bilan_txt and "aucun impayé en cours" not in bilan_txt.lower():
-                    await deliver_whatsapp_response(ph_s, bilan_txt, with_feedback_buttons=False)
-        except Exception as e_sat:
-            print(f"Info bilan créances samedi soir : {e_sat}")
+        # 5. Point hebdomadaire et mensuel (inclut le résumé créances du samedi soir 19h00)
+        scheduler.add_job(check_and_send_saturday_creances_summary, "cron", day_of_week="sat", hour="19", minute="00", timezone=TZ_DAKAR)
+        scheduler.add_job(weekly_closure_check, "cron", day_of_week="sun", hour="18", minute="00", timezone=TZ_DAKAR)
+        scheduler.add_job(monthly_closure_check, "cron", day="last", hour="18", minute="30", timezone=TZ_DAKAR)
+        scheduler.add_job(check_and_send_dgid_reminders, "cron", hour="09", minute="15", timezone=TZ_DAKAR)
 
-    scheduler.add_job(check_and_send_saturday_creances_summary, "cron", day_of_week="sat", hour="19", minute="00", timezone=TZ_DAKAR)
-    scheduler.add_job(weekly_closure_check, "cron", day_of_week="sun", hour="18", minute="00", timezone=TZ_DAKAR)
-    scheduler.add_job(monthly_closure_check, "cron", day="last", hour="18", minute="30", timezone=TZ_DAKAR)
-    scheduler.add_job(check_and_send_dgid_reminders, "cron", hour="09", minute="15", timezone=TZ_DAKAR)
-
-    scheduler.start()
+        scheduler.start()
     # Dépiler immédiatement toute écriture hors-ligne résiduelle
     try:
         flush_sync_queue()
     except Exception as e:
         print(f"Info startup sync: {e}")
+    # Rattrapage immédiat des rappels du jour manqués si le serveur sort de veille Render
+    asyncio.create_task(executer_rattrapage_rappels_au_reveil())
     print("Planificateur automatique Growth (APScheduler) cale sur l'heure du Senegal (Africa/Dakar) demarre avec succes !")
 
