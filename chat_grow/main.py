@@ -10577,35 +10577,52 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                         if (cli_q and (cli_q in tn_cr or tn_cr in cli_q)) or (tn_cr in user_txt_lower):
                             cands_cr.append(r_cr)
                     if cands_cr:
-                        # Si le montant ou l'article est précisé, privilégier la fiche correspondante
-                        chosen_cr = cands_cr[0]
-                        if len(cands_cr) > 1:
-                            mnt_q = int(det_r.get("montant_fcfa") or 0)
-                            for r_cr in cands_cr:
+                        # Privilégier les créances encore ouvertes (reste > 0) du même client
+                        open_cr = [r for r in cands_cr if int(round(float(r.get("montant_restant_fcfa") or 0))) > 0]
+                        pool_cr = open_cr if open_cr else cands_cr
+                        # Si le montant ou un article précis a été demandé, cibler cette fiche unique ; sinon REGROUPER toutes les créances ouvertes du même client !
+                        mnt_q = int(det_r.get("montant_fcfa") or 0)
+                        specific_cr = None
+                        if len(pool_cr) > 1:
+                            for r_cr in pool_cr:
                                 meta_cr = parse_notes_carnet(r_cr.get("notes"))
                                 mot_cr = str(meta_cr.get("motif") or "").lower()
                                 tot_cr = int(round(float(r_cr.get("montant_initial_fcfa") or 0)))
                                 if (mnt_q > 0 and tot_cr == mnt_q) or (mot_cr and any(w in user_txt_lower for w in mot_cr.split() if len(w) >= 4)):
-                                    chosen_cr = r_cr
+                                    specific_cr = r_cr
                                     break
-                        meta_ch = parse_notes_carnet(chosen_cr.get("notes"))
-                        tot_ch = int(round(float(chosen_cr.get("montant_initial_fcfa") or 0)))
-                        rest_ch = int(round(float(chosen_cr.get("montant_restant_fcfa") or 0)))
-                        paye_ch = max(0, tot_ch - rest_ch)
-                        pms_ch = meta_ch.get("paiements") or []
-                        last_mode_ch = str(pms_ch[-1].get("mode") or "CREDIT").upper() if pms_ch else "CREDIT"
-                        det_r["client_nom"] = chosen_cr.get("tiers_nom") or det_r.get("client_nom") or "Client"
-                        if not det_r.get("articles"):
-                            det_r["articles"] = (meta_ch.get("motif") or "").strip() or "Prestation / Vente"
-                        det_r["montant_fcfa"] = tot_ch
-                        det_r["montant_total_fcfa"] = tot_ch
-                        det_r["montant_paye_fcfa"] = paye_ch
-                        det_r["reste_a_payer_fcfa"] = rest_ch
+                        selected_crs = [specific_cr] if specific_cr else pool_cr
+                        lignes_grp = []
+                        tot_sum, rest_sum, paye_sum = 0, 0, 0
+                        last_mode_ch = "CREDIT"
+                        for r_s in reversed(selected_crs):  # ordre chronologique (la plus ancienne en haut)
+                            meta_s = parse_notes_carnet(r_s.get("notes"))
+                            tot_s = int(round(float(r_s.get("montant_initial_fcfa") or 0)))
+                            rest_s = int(round(float(r_s.get("montant_restant_fcfa") or 0)))
+                            paye_s = max(0, tot_s - rest_s)
+                            d_raw_s = str(meta_s.get("date_debut") or r_s.get("created_at") or "")[:10]
+                            d_fr_s = f"{d_raw_s[8:10]}/{d_raw_s[5:7]}/{d_raw_s[0:4]}" if len(d_raw_s) == 10 and d_raw_s[4] == "-" else ""
+                            mot_s = (meta_s.get("motif") or "").strip() or "Prestation / Vente"
+                            lignes_grp.append({"date": d_fr_s, "article": mot_s, "montant_fcfa": tot_s})
+                            tot_sum += tot_s
+                            rest_sum += rest_s
+                            paye_sum += paye_s
+                            pms_s = meta_s.get("paiements") or []
+                            if pms_s:
+                                last_mode_ch = str(pms_s[-1].get("mode") or "CREDIT").upper()
+                        det_r["client_nom"] = selected_crs[0].get("tiers_nom") or det_r.get("client_nom") or "Client"
+                        det_r["articles"] = ", ".join(x["article"] for x in lignes_grp)
+                        if len(lignes_grp) > 1:
+                            det_r["lignes"] = lignes_grp
+                        det_r["montant_fcfa"] = tot_sum
+                        det_r["montant_total_fcfa"] = tot_sum
+                        det_r["montant_paye_fcfa"] = paye_sum
+                        det_r["reste_a_payer_fcfa"] = rest_sum
                         if not det_r.get("mode_mentionne"):
                             det_r["mode_code"] = last_mode_ch
                             det_r["mode_label"] = "À crédit" if last_mode_ch == "CREDIT" else LABEL_SOURCE_PAIEMENT.get(last_mode_ch, last_mode_ch)
                             det_r["mode_mentionne"] = True
-                        det_r["est_credit"] = (rest_ch > 0)
+                        det_r["est_credit"] = (rest_sum > 0)
                         from_existing_creance = True
             except Exception as e_cr_r:
                 print(f"Info lookup créance reçu : {e_cr_r}")

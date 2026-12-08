@@ -306,8 +306,19 @@ def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str,
     reste_p = int(round(float(details.get("reste_a_payer_fcfa") if details.get("reste_a_payer_fcfa") is not None else max(0, mnt_tot - mnt_paye))))
 
     articles_str = str(details.get("articles") or "Vente / Prestation").strip()
+    lignes_items = details.get("lignes") if isinstance(details.get("lignes"), list) and len(details.get("lignes")) > 0 else None
+    if lignes_items:
+        item_rows_pdf = []
+        for lg_it in lignes_items:
+            d_it = str(lg_it.get("date") or "").strip()
+            a_it = str(lg_it.get("article") or "Prestation / Vente").strip()
+            m_it = int(round(float(lg_it.get("montant_fcfa") or 0)))
+            lbl_it = f"<font size='7.5' color='#4b5563'>{d_it}</font><br/>{a_it}" if d_it else a_it
+            item_rows_pdf.append([Paragraph(lbl_it, st_l), Paragraph(f"{_fmt_fcfa(m_it)} FCFA", st_r)])
+    else:
+        item_rows_pdf = [[Paragraph(articles_str, st_l), Paragraph(f"{_fmt_fcfa(mnt_tot)} FCFA", st_r)]]
     item_tbl = Table(
-        [[Paragraph(articles_str, st_l), Paragraph(f"{_fmt_fcfa(mnt_tot)} FCFA", st_r)]],
+        item_rows_pdf,
         colWidths=[W_INNER * 0.62, W_INNER * 0.38],
     )
     item_tbl.setStyle(TableStyle([
@@ -376,7 +387,9 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
     ref_code = f"REC-{datetime.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:5].upper()}"
     out_path = os.path.join(imgs_dir, f"recu_{cli_safe}_{uuid.uuid4().hex[:6]}.png")
 
-    W, H = 900, 1340
+    lignes_items = details.get("lignes") if isinstance(details.get("lignes"), list) and len(details.get("lignes")) > 0 else None
+    extra_h = max(0, (len(lignes_items) - 1) * 95) if lignes_items else 0
+    W, H = 900, 1340 + extra_h
     bg_outer = (241, 245, 249)
     paper_bg = (255, 255, 255)
     ink = (20, 24, 31)
@@ -484,27 +497,43 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
     mnt_paye = int(round(float(details.get("montant_paye_fcfa") if details.get("montant_paye_fcfa") is not None else (0 if details.get("est_credit") else (details.get("montant_fcfa") or mnt_tot)))))
     reste_p = int(round(float(details.get("reste_a_payer_fcfa") if details.get("reste_a_payer_fcfa") is not None else max(0, mnt_tot - mnt_paye))))
 
-    articles_raw = str(details.get("articles") or "Vente / Prestation").strip()
-    # Découpage propre sur 2 lignes si libellé long
-    art_lines = []
-    cur_l = ""
-    for w_a in articles_raw.split():
-        if len(cur_l) + len(w_a) + 1 <= 26:
-            cur_l = (cur_l + " " + w_a).strip()
-        else:
-            if cur_l:
-                art_lines.append(cur_l)
-            cur_l = w_a
-    if cur_l:
-        art_lines.append(cur_l)
-    if not art_lines:
-        art_lines = ["Vente / Prestation"]
+    if lignes_items:
+        for lg_it in lignes_items:
+            d_it = str(lg_it.get("date") or "").strip()
+            a_it = str(lg_it.get("article") or "Prestation / Vente").strip()
+            m_it = int(round(float(lg_it.get("montant_fcfa") or 0)))
+            if d_it:
+                draw.text((pad_x + 48, y), d_it, fill=muted, font=f_small)
+                y += 28
+            a_short = a_it[:26]
+            _draw_lr(y, a_short, f"{_fmt_fcfa(m_it)} FCFA", f_bold, f_bold, ink, ink)
+            y += 38
+            if len(a_it) > 26:
+                draw.text((pad_x + 48, y), a_it[26:54].strip(), fill=muted, font=f_sub)
+                y += 30
+            y += 10
+    else:
+        articles_raw = str(details.get("articles") or "Vente / Prestation").strip()
+        # Découpage propre sur 2 lignes si libellé long
+        art_lines = []
+        cur_l = ""
+        for w_a in articles_raw.split():
+            if len(cur_l) + len(w_a) + 1 <= 26:
+                cur_l = (cur_l + " " + w_a).strip()
+            else:
+                if cur_l:
+                    art_lines.append(cur_l)
+                cur_l = w_a
+        if cur_l:
+            art_lines.append(cur_l)
+        if not art_lines:
+            art_lines = ["Vente / Prestation"]
 
-    _draw_lr(y, art_lines[0], f"{_fmt_fcfa(mnt_tot)} FCFA", f_bold, f_bold, ink, ink)
-    y += 38
-    for extra_l in art_lines[1:3]:
-        draw.text((pad_x + 48, y), extra_l, fill=muted, font=f_sub)
-        y += 32
+        _draw_lr(y, art_lines[0], f"{_fmt_fcfa(mnt_tot)} FCFA", f_bold, f_bold, ink, ink)
+        y += 38
+        for extra_l in art_lines[1:3]:
+            draw.text((pad_x + 48, y), extra_l, fill=muted, font=f_sub)
+            y += 32
 
     y += 28
     _draw_dash(y, "=")
