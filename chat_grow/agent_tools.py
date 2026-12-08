@@ -1246,7 +1246,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                         fc_name = str(getattr(fc, "name", "") or "")
                         fc_args = dict(getattr(fc, "args", None) or {})
                         print(f"[AGENT GROWTH ({model_name})] Tool -> {fc_name}({json.dumps(fc_args, ensure_ascii=False)[:180]})")
-                        em_tool = TOOL_EMOJIS_LIVE.get(fc_name, "📝")
+                        em_tool = "⚙️"
                         if em_tool != last_stage_emoji:
                             last_stage_emoji = em_tool
                             _cb_stage = callbacks.get("on_stage")
