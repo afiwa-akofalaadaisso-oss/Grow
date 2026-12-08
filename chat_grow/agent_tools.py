@@ -315,7 +315,9 @@ def _build_declarations() -> List[Any]:
                         type=O,
                         properties={
                             "type_correction": types.Schema(type=S, description="MODIFIER ou ANNULER"),
-                            "cible_libelle": types.Schema(type=S, description="Nom du client/fournisseur ou mot-clé de l'opération (ou 'dernier' pour la plus récente)."),
+                            "tx_index": types.Schema(type=I, description="Numéro d'index (#1 = plus récente, #2 = deuxième...) issu du CONTEXTE LIVE si l'utilisateur dit 'la 2e', 'la 1ère', '#2'."),
+                            "tx_id": types.Schema(type=S, description="ID exact de l'opération issu du CONTEXTE LIVE si connu."),
+                            "cible_libelle": types.Schema(type=S, description="Nom du client/fournisseur/employé ou mot-clé de l'opération (ou 'dernier' pour la plus récente)."),
                             "ancien_montant_fcfa": types.Schema(type=I, description="Ancien montant en FCFA si mentionné pour mieux cibler l'opération."),
                             "nouveau_montant_fcfa": types.Schema(type=I, description="Nouveau montant corrigé en FCFA (si MODIFIER)."),
                             "nouveau_libelle": types.Schema(type=S, description="Nouveau libellé / description corrigée (si MODIFIER)."),
@@ -455,6 +457,53 @@ async def executer_agent_growth(
     # Détection de la langue réelle du message courant (règle stricte: français par défaut)
     from chat_grow.voice_processor import detecter_langue_texte
     lang_msg = detecter_langue_texte(user_text or "")
+
+    def _get_tx_helper():
+        fn = callbacks.get("get_transactions_resilient")
+        if fn:
+            return fn
+        from chat_grow.database import get_transactions_resilient as _db_gtx
+        return _db_gtx
+
+    def _get_recus_helper():
+        fn = callbacks.get("get_recus_archive")
+        if fn:
+            return fn
+        from chat_grow.whatsapp_features import _get_recus_emis_archive as _wf_grc
+        return _wf_grc
+
+    recent_tx_summary: List[dict] = []
+    try:
+        _raw_txs = _get_tx_helper()(str(ent_id)) if ent_id else []
+        for _idx, _t in enumerate(_raw_txs[:8], 1):
+            recent_tx_summary.append({
+                "index": _idx,
+                "id": str(_t.get("id") or ""),
+                "date": str(_t.get("date_operation") or "")[:10],
+                "libelle": str(_t.get("libelle") or "")[:60],
+                "montant_fcfa": int(round(float(_t.get("montant_fcfa") or 0))),
+                "canal": LABEL_CANAUX.get(str(_t.get("source_paiement") or "").upper(), str(_t.get("source_paiement") or "")),
+                "flux": str(_t.get("type_flux") or ""),
+                "compte": str(_t.get("compte_syscohada") or ""),
+            })
+    except Exception:
+        recent_tx_summary = []
+
+    recent_recus_summary: List[dict] = []
+    try:
+        _raw_recs = _get_recus_helper()(clean_p) or []
+        for _idx, _rc in enumerate(_raw_recs[:5], 1):
+            recent_recus_summary.append({
+                "index": _idx,
+                "recu_numero": str(_rc.get("recu_numero") or _rc.get("id") or ""),
+                "type": str(_rc.get("type_document") or "RECU"),
+                "client": str(_rc.get("client_nom") or ""),
+                "montant_fcfa": int(round(float(_rc.get("montant_total_fcfa") or _rc.get("montant_fcfa") or 0))),
+                "mode": str(_rc.get("mode_label") or ""),
+                "date": str(_rc.get("date_fr") or "")[:16],
+            })
+    except Exception:
+        recent_recus_summary = []
 
     direct_media_override: Optional[str] = None
     last_tool_direct_msg: Optional[str] = None
@@ -1083,6 +1132,8 @@ async def executer_agent_growth(
 
         if fn_name == "corriger_ou_annuler_operation":
             typ_c = str(args.get("type_correction") or "MODIFIER").upper().strip()
+            tx_idx = int(args.get("tx_index") or 0)
+            tx_id_arg = str(args.get("tx_id") or "").strip()
             cible = str(args.get("cible_libelle") or "").strip()
             anc_mnt = int(args.get("ancien_montant_fcfa") or 0)
             nouv_mnt = int(args.get("nouveau_montant_fcfa") or 0)
@@ -1092,48 +1143,72 @@ async def executer_agent_growth(
             nouv_flux = str(args.get("nouveau_type_flux") or "").upper().strip()
             avec_carnet = bool(args.get("annuler_aussi_creance_liee", False))
 
+            # Garde-fou ChatGPT : si erreur vague sans précision (aucun verbe d'annulation, aucune nouvelle valeur, aucun index/cible nommée),
+            # ne jamais modifier/supprimer à l'aveugle — retourner la liste récente pour demander précision.
+            _u_norm_c = _norm_accents(user_text or "")
+            _generic_cibles = ("", "dernier", "derniere", "last", "operation", "vente", "depense")
+            _cible_precis = bool(tx_id_arg or tx_idx > 0 or anc_mnt > 0 or (_norm_accents(cible) not in _generic_cibles))
+            _has_cancel_intent = any(k in _u_norm_c for k in ("annul", "supprim", "enlev", "retir", "effac", "doublon", "devis", "avoir", "pas un", "n'etait pas", "netait pas"))
+            _has_edit_payload = bool(nouv_mnt > 0 or nouv_lib or nouv_mode or nouv_cpt or nouv_flux)
+            if (typ_c == "MODIFIER" and not _has_edit_payload) or (typ_c == "ANNULER" and not _cible_precis and not _has_cancel_intent):
+                return {
+                    "status": "needs_clarification",
+                    "recent_operations": recent_tx_summary[:5],
+                    "recent_recus": recent_recus_summary[:5],
+                    "instruction": "Ne modifie rien : liste brièvement ces opérations récentes (#1, #2...) et demande à l'utilisateur ce qu'il faut rectifier ou annuler.",
+                }
+
             actions_effectuees: List[str] = []
 
             # 1. Correction / annulation côté Journal (transactions)
-            get_tx_fn = callbacks.get("get_transactions_resilient")
+            get_tx_fn = _get_tx_helper()
             upd_tx_fn = callbacks.get("update_transaction_resilient")
             del_tx_fn = callbacks.get("delete_transaction_resilient")
-            if not get_tx_fn or not upd_tx_fn or not del_tx_fn:
+            if not upd_tx_fn or not del_tx_fn:
                 from chat_grow.database import (
-                    get_transactions_resilient as _db_get_tx,
                     update_transaction_resilient as _db_upd_tx,
                     delete_transaction_resilient as _db_del_tx,
                 )
-                get_tx_fn = get_tx_fn or _db_get_tx
                 upd_tx_fn = upd_tx_fn or _db_upd_tx
                 del_tx_fn = del_tx_fn or _db_del_tx
 
             txs_all = get_tx_fn(str(ent_id)) if ent_id else []
             cible_q = _norm_accents(cible)
             target_tx = None
-            for tx_c in txs_all:
-                lib_tx = _norm_accents(tx_c.get("libelle") or "")
-                mnt_tx = int(round(float(tx_c.get("montant_fcfa") or 0)))
-                if cible_q and cible_q not in ("dernier", "derniere", "last", "operation", "vente", "depense"):
-                    toks_c = [w for w in re.split(r"\s+", cible_q) if len(w) >= 3]
-                    name_ok = (cible_q in lib_tx) or any(t in lib_tx for t in toks_c)
-                    if not name_ok:
+            if tx_id_arg:
+                target_tx = next((t for t in txs_all if str(t.get("id") or "") == tx_id_arg), None)
+            if not target_tx and 1 <= tx_idx <= len(txs_all):
+                target_tx = txs_all[tx_idx - 1]
+            if not target_tx:
+                for tx_c in txs_all:
+                    lib_tx = _norm_accents(tx_c.get("libelle") or "")
+                    mnt_tx = int(round(float(tx_c.get("montant_fcfa") or 0)))
+                    if cible_q and cible_q not in ("dernier", "derniere", "last", "operation", "vente", "depense"):
+                        toks_c = [w for w in re.split(r"\s+", cible_q) if len(w) >= 3]
+                        name_ok = (cible_q in lib_tx) or any(t in lib_tx for t in toks_c)
+                        if not name_ok:
+                            continue
+                    if anc_mnt > 0 and mnt_tx != anc_mnt:
                         continue
-                if anc_mnt > 0 and mnt_tx != anc_mnt:
-                    continue
-                target_tx = tx_c
-                break
+                    target_tx = tx_c
+                    break
             if not target_tx and txs_all and (not cible_q or cible_q in ("dernier", "derniere", "last", "operation", "vente", "depense")):
                 target_tx = txs_all[0]
 
+            matched_tid = ""
+            matched_old_mnt = 0
+            matched_old_lib = ""
+            matched_cpt = ""
+            matched_old_src = ""
             if target_tx:
-                tid = str(target_tx.get("id") or "")
-                old_lib = str(target_tx.get("libelle") or "Opération")
-                old_mnt = int(round(float(target_tx.get("montant_fcfa") or 0)))
-                old_src = str(target_tx.get("source_paiement") or "ESPECES")
+                matched_tid = str(target_tx.get("id") or "")
+                matched_old_lib = str(target_tx.get("libelle") or "Opération")
+                matched_old_mnt = int(round(float(target_tx.get("montant_fcfa") or 0)))
+                matched_old_src = str(target_tx.get("source_paiement") or "ESPECES").upper()
+                matched_cpt = str(target_tx.get("compte_syscohada") or "")
                 if typ_c == "ANNULER":
-                    del_tx_fn(tid)
-                    actions_effectuees.append(f"Transaction annulée : {old_lib} ({_fmt_fcfa(old_mnt)} FCFA — {LABEL_CANAUX.get(old_src, old_src)})")
+                    del_tx_fn(matched_tid)
+                    actions_effectuees.append(f"Transaction annulée : {matched_old_lib} ({_fmt_fcfa(matched_old_mnt)} FCFA — {LABEL_CANAUX.get(matched_old_src, matched_old_src)})")
                 else:
                     upd_payload: Dict[str, Any] = {}
                     if nouv_mnt > 0:
@@ -1147,14 +1222,78 @@ async def executer_agent_growth(
                     if nouv_flux in ("ENTREE", "SORTIE"):
                         upd_payload["type_flux"] = nouv_flux
                     if upd_payload:
-                        upd_tx_fn(tid, upd_payload)
+                        upd_tx_fn(matched_tid, upd_payload)
                         actions_effectuees.append(
-                            f"Transaction corrigée : {old_lib} ({_fmt_fcfa(old_mnt)} F → {_fmt_fcfa(upd_payload.get('montant_fcfa', old_mnt))} F, "
-                            f"{LABEL_CANAUX.get(upd_payload.get('source_paiement', old_src), old_src)})"
+                            f"Transaction corrigée : {matched_old_lib} ({_fmt_fcfa(matched_old_mnt)} F → {_fmt_fcfa(upd_payload.get('montant_fcfa', matched_old_mnt))} F, "
+                            f"{LABEL_CANAUX.get(upd_payload.get('source_paiement', matched_old_src), matched_old_src)})"
                         )
 
+            # 1.bis Cascade remboursement carnet (411 / 401 cash/Wave/OM) -> réajustement dettes_creances
+            _lib_norm_tx = _norm_accents(matched_old_lib)
+            _is_repay_tx = (
+                bool(target_tx)
+                and matched_cpt in ("411", "401")
+                and matched_old_src not in ("CREDIT", "A_CREDIT", "CARNET", "COMPENSATION")
+                and any(k in _lib_norm_tx for k in ("remboursement", "acompte", "reglement", "paiement"))
+                and sp and ent_id
+            )
+            if _is_repay_tx:
+                delta_carnet = matched_old_mnt if typ_c == "ANNULER" else ((matched_old_mnt - nouv_mnt) if nouv_mnt > 0 else 0)
+                if delta_carnet != 0:
+                    try:
+                        dc_rows = sp.table("dettes_creances").select("*").eq("entreprise_id", ent_id).neq("statut", "ANNULE").order("created_at", desc=True).execute().data or []
+                        tiers_q_rep = cible_q if (cible_q and cible_q not in ("dernier", "derniere", "last")) else _lib_norm_tx
+                        for dc_r in dc_rows:
+                            tn_dc = _norm_accents(dc_r.get("tiers_nom") or "")
+                            if tn_dc and (tn_dc in tiers_q_rep or tiers_q_rep in tn_dc):
+                                init_v = int(round(float(dc_r.get("montant_initial_fcfa") or 0)))
+                                rest_v = int(round(float(dc_r.get("montant_restant_fcfa") or 0)))
+                                new_rest_v = max(0, min(init_v, rest_v + delta_carnet))
+                                sp.table("dettes_creances").update({
+                                    "montant_restant_fcfa": new_rest_v,
+                                    "statut": "SOLDE" if new_rest_v == 0 else "EN_COURS",
+                                }).eq("id", dc_r["id"]).execute()
+                                actions_effectuees.append(f"Solde carnet réajusté pour {dc_r.get('tiers_nom')} : {_fmt_fcfa(new_rest_v)} FCFA restant")
+                                break
+                    except Exception as e_rep_cas:
+                        print(f"Info cascade remboursement carnet : {e_rep_cas}")
+
+            # 1.ter Cascade Livre de Paie (421 / 661)
+            if (matched_cpt in ("421", "661")) or (not target_tx and cible):
+                try:
+                    paie_fn = callbacks.get("rectifier_versement_paie")
+                    if not paie_fn:
+                        from chat_grow.livre_paie import rectifier_ou_annuler_versement_paie as _lp_rect
+                        paie_fn = _lp_rect
+                    res_paie = paie_fn(
+                        sp,
+                        clean_p,
+                        tx_id=matched_tid or None,
+                        employe_nom=cible if cible not in ("dernier", "derniere", "last") else "",
+                        type_correction=typ_c,
+                        nouveau_montant_fcfa=nouv_mnt,
+                        nouveau_mode_paiement=nouv_mode or "",
+                    )
+                    if isinstance(res_paie, dict) and res_paie.get("message"):
+                        actions_effectuees.append(res_paie["message"])
+                        # Si la paie a trouvé un tx_id que nous n'avions pas encore traité
+                        p_tid = str(res_paie.get("tx_id") or "")
+                        if p_tid and not matched_tid:
+                            if typ_c == "ANNULER":
+                                del_tx_fn(p_tid)
+                            elif nouv_mnt > 0 or nouv_mode:
+                                upd_p2 = {}
+                                if nouv_mnt > 0:
+                                    upd_p2["montant_fcfa"] = nouv_mnt
+                                if nouv_mode:
+                                    upd_p2["source_paiement"] = nouv_mode
+                                if upd_p2:
+                                    upd_tx_fn(p_tid, upd_p2)
+                except Exception as e_lp_cas:
+                    print(f"Info cascade livre de paie : {e_lp_cas}")
+
             # 2. Correction / annulation côté Carnet (dettes_creances) si demandé ou si aucune tx trouvée
-            if sp and ent_id and (avec_carnet or not target_tx):
+            if sp and ent_id and (avec_carnet or (not target_tx and not actions_effectuees)):
                 from chat_grow.expert_assistant import appliquer_modification_creance_structuree
                 act_cr = "ANNULER" if typ_c == "ANNULER" else ("MODIFIER_MONTANT" if nouv_mnt > 0 else ("MODIFIER_ARTICLE" if nouv_lib else ""))
                 if act_cr:
@@ -1170,27 +1309,52 @@ async def executer_agent_growth(
                     if res_cr:
                         actions_effectuees.append(res_cr)
 
-            # 3. Nettoyage éventuel dans l'archive des reçus/devis émis si annulation liée (ex: reçu à crédit -> devis)
-            if typ_c == "ANNULER" and (avec_carnet or not target_tx):
-                get_rec_fn = callbacks.get("get_recus_archive")
+            # 3. Cascade sur l'archive des reçus/devis émis (suppression si ANNULER, mise à jour si MODIFIER)
+            try:
+                get_rec_fn = _get_recus_helper()
                 del_rec_fn = callbacks.get("remove_recu_archive")
-                if not get_rec_fn or not del_rec_fn:
+                upd_rec_fn = callbacks.get("update_recu_archive")
+                if not del_rec_fn or not upd_rec_fn:
                     from chat_grow.whatsapp_features import (
-                        _get_recus_emis_archive as _wf_get_rec,
                         _remove_recu_emis_archive_entry as _wf_del_rec,
+                        _update_recu_emis_archive_entry as _wf_upd_rec,
                     )
-                    get_rec_fn = get_rec_fn or _wf_get_rec
                     del_rec_fn = del_rec_fn or _wf_del_rec
+                    upd_rec_fn = upd_rec_fn or _wf_upd_rec
                 rec_list = get_rec_fn(clean_p) or []
                 for rc_it in rec_list:
                     cn_rc = _norm_accents(rc_it.get("client_nom") or "")
                     mnt_rc = int(round(float(rc_it.get("montant_total_fcfa") or rc_it.get("montant_fcfa") or 0)))
-                    match_c = (not cible_q or cible_q in ("dernier", "derniere") or (cible_q in cn_rc or cn_rc in cible_q))
-                    match_m = (anc_mnt <= 0 or mnt_rc == anc_mnt)
+                    match_c = bool(
+                        (not cible_q or cible_q in ("dernier", "derniere"))
+                        or (cible_q in cn_rc or cn_rc in cible_q)
+                        or (cn_rc and cn_rc in _norm_accents(matched_old_lib))
+                    )
+                    ref_old_m = anc_mnt or matched_old_mnt
+                    match_m = (ref_old_m <= 0 or mnt_rc == ref_old_m)
                     if match_c and match_m:
-                        if del_rec_fn(clean_p, str(rc_it.get("recu_numero") or rc_it.get("id"))):
-                            actions_effectuees.append(f"Document archivé retiré : {rc_it.get('recu_numero')} ({rc_it.get('client_nom')})")
-                        break
+                        rc_num = str(rc_it.get("recu_numero") or rc_it.get("id"))
+                        if typ_c == "ANNULER" and (avec_carnet or not target_tx or cible_q):
+                            if del_rec_fn(clean_p, rc_num):
+                                actions_effectuees.append(f"Document archivé retiré : {rc_num} ({rc_it.get('client_nom')})")
+                                break
+                        elif typ_c == "MODIFIER" and (nouv_mnt > 0 or nouv_lib or nouv_mode):
+                            arc_upd: Dict[str, Any] = {}
+                            if nouv_mnt > 0:
+                                arc_upd["montant_fcfa"] = nouv_mnt
+                                arc_upd["montant_total_fcfa"] = nouv_mnt
+                                if not rc_it.get("est_credit"):
+                                    arc_upd["montant_paye_fcfa"] = nouv_mnt
+                            if nouv_lib:
+                                arc_upd["articles"] = nouv_lib
+                            if nouv_mode:
+                                arc_upd["mode_code"] = nouv_mode
+                                arc_upd["mode_label"] = LABEL_CANAUX.get(nouv_mode, nouv_mode)
+                            if upd_rec_fn(clean_p, rc_num, arc_upd):
+                                actions_effectuees.append(f"Archive document mise à jour : {rc_num}")
+                                break
+            except Exception as e_arc_cas:
+                print(f"Info cascade archive reçu : {e_arc_cas}")
 
             if not actions_effectuees:
                 return {"status": "not_found", "error": "Aucune opération ou fiche récente correspondante trouvée à corriger."}
@@ -1314,6 +1478,8 @@ Langue de la réponse : {"Français simple avec 1 mot wolof dakarois chaleureux 
 CONTEXTE LIVE DU DOSSIER :
 - Modèle de reçu actuel : {json.dumps(mod_res, ensure_ascii=False)}
 - Carnet ouvert (401/411) : {json.dumps(carnet_summary, ensure_ascii=False)}
+- 8 dernières opérations (#1 = la plus récente) : {json.dumps(recent_tx_summary, ensure_ascii=False)}
+- 5 derniers reçus/devis émis : {json.dumps(recent_recus_summary, ensure_ascii=False)}
 - Justificatif en attente : {json.dumps(pend_preuve, ensure_ascii=False)}
 - Échéance en attente : {json.dumps(pend_ech, ensure_ascii=False)}
 - Média photo joint avec ce message : {"OUI (" + str(media_tuple[0]) + ")" if media_tuple else "NON"}
@@ -1328,7 +1494,8 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
    - Remboursement/acompte -> `enregistrer_remboursement_carnet`
    - Fixer une échéance / modifier / annuler une créance ou dette carnet -> `modifier_ou_annuler_creance`
    - Vente/dépense/avance/virement encaissé ou payé -> `enregistrer_operation_tresorerie`
-   - Corriger ou annuler une opération déjà enregistrée lorsque l'utilisateur signale une erreur ("j'ai fait une erreur", "tu t'es trompé", "c'était X pas Y", "annule ça", "supprime") -> `corriger_ou_annuler_operation` (NE crée JAMAIS un doublon avec `enregistrer_operation_tresorerie` !). Si une erreur concerne un reçu à crédit transformé en devis, appelle `corriger_ou_annuler_operation` (`type_correction="ANNULER"`, `annuler_aussi_creance_liee=true`) puis `generer_et_envoyer_recu_client` (`type_document="DEVIS"`).
+   - Corriger ou annuler une opération déjà enregistrée lorsque l'utilisateur signale une erreur ("j'ai fait une erreur", "tu t'es trompé", "c'était X pas Y", "annule ça", "corrige la 2e", "supprime l'avance de Moussa") -> `corriger_ou_annuler_operation` en passant `tx_index` / `tx_id` ou `cible_libelle` (NE crée JAMAIS un doublon avec `enregistrer_operation_tresorerie` !). Si une erreur concerne un reçu à crédit transformé en devis, appelle `corriger_ou_annuler_operation` (`type_correction="ANNULER"`, `annuler_aussi_creance_liee=true`) puis `generer_et_envoyer_recu_client` (`type_document="DEVIS"`).
+   - ERREUR VAGUE SANS PRÉCISION (réflexe ChatGPT) : si l'utilisateur dit simplement qu'il y a une erreur ("tu as fait une erreur", "il y a une faute") SANS indiquer ni quelle opération ni quoi changer, NE modifie RIEN à l'aveugle ! Affiche brièvement les 2 à 5 dernières opérations/reçus (#1, #2...) depuis CONTEXTE LIVE (montant, libellé, canal) et demande quelle ligne corriger ou annuler.
    - Question sur clients débiteurs, dettes ou solde -> `consulter_situation_financiere`
    - Demande de réponse en texte ("envoie en texte", "par écrit", "en message texte", ou coquille vocale "en test" / "on voit en test" pour renvoyer le dernier message en texte) -> `activer_reponse_texte_unique` (en plus d'un autre outil s'il y a aussi une question).
 3. RÉPONSES EXPLICITES, COHÉRENTES ET SANS SURPLUS :

@@ -1063,23 +1063,17 @@ def _save_recu_emis_archive_entry(clean_p: str, ent: Optional[dict], entry: Dict
     )
 
 
-def _remove_recu_emis_archive_entry(clean_p: str, item_id: str, ent: Optional[dict] = None) -> bool:
-    """Supprime un reçu ou devis erroné de l'archive (Supabase + état local)."""
+def _mutate_recus_archive(clean_p: str, mutator_fn, ent: Optional[dict] = None):
+    """Applique une mutation atomique sur recus_emis_archive (Supabase + état local)."""
     from chat_grow.main import get_supabase, update_onboarding_state
     existing = _get_recus_emis_archive(clean_p, ent=ent)
-    target_id = str(item_id or "").strip()
-    if not target_id:
-        return False
-    updated = [
-        x for x in existing
-        if str(x.get("id") or "") != target_id and str(x.get("recu_numero") or "") != target_id
-    ]
-    if len(updated) == len(existing):
-        return False
+    updated, result = mutator_fn(list(existing))
+    if updated is None:
+        return result
     try:
         update_onboarding_state(clean_p, "recus_emis_archive", updated)
     except Exception as e_loc:
-        print(f"Info suppression locale archive reçu : {e_loc}")
+        print(f"Info mutation locale archive reçu : {e_loc}")
     try:
         sp = get_supabase()
         ent_id = (ent or {}).get("id")
@@ -1095,8 +1089,43 @@ def _remove_recu_emis_archive_entry(clean_p: str, item_id: str, ent: Optional[di
                 cur_ob["recus_emis_archive"] = updated
                 sp.table("entreprises").update({"donnees_onboarding": cur_ob}).eq("id", ent_id).execute()
     except Exception as e_sp:
-        print(f"Info suppression Supabase archive reçu : {e_sp}")
-    return True
+        print(f"Info mutation Supabase archive reçu : {e_sp}")
+    return result
+
+
+def _remove_recu_emis_archive_entry(clean_p: str, item_id: str, ent: Optional[dict] = None) -> bool:
+    """Supprime un reçu ou devis erroné de l'archive (Supabase + état local)."""
+    target_id = str(item_id or "").strip()
+    if not target_id:
+        return False
+
+    def _mut(items):
+        upd = [x for x in items if str(x.get("id") or "") != target_id and str(x.get("recu_numero") or "") != target_id]
+        if len(upd) == len(items):
+            return None, False
+        return upd, True
+
+    return bool(_mutate_recus_archive(clean_p, _mut, ent=ent))
+
+
+def _update_recu_emis_archive_entry(clean_p: str, item_id: str, updates: Dict[str, Any], ent: Optional[dict] = None) -> Optional[Dict[str, Any]]:
+    """Met à jour les champs d'un reçu/devis archivé lors d'une rectification."""
+    target_id = str(item_id or "").strip()
+    if not target_id or not isinstance(updates, dict) or not updates:
+        return None
+
+    def _mut(items):
+        changed = None
+        for x in items:
+            if str(x.get("id") or "") == target_id or str(x.get("recu_numero") or "") == target_id:
+                x.update(updates)
+                changed = dict(x)
+                break
+        if changed is None:
+            return None, None
+        return items, changed
+
+    return _mutate_recus_archive(clean_p, _mut, ent=ent)
 
 
 def _reconstruire_recu_archive_fichiers(clean_p: str, entry: Dict[str, Any]) -> Dict[str, str]:

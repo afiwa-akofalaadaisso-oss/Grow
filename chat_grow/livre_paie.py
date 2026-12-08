@@ -273,6 +273,75 @@ def enregistrer_versement_paie(
     }
 
 
+def rectifier_ou_annuler_versement_paie(
+    sp,
+    clean_phone: str,
+    *,
+    tx_id: Optional[str] = None,
+    employe_nom: Optional[str] = None,
+    type_correction: str = "ANNULER",
+    nouveau_montant_fcfa: int = 0,
+    nouveau_mode_paiement: str = "",
+) -> Optional[Dict[str, Any]]:
+    """Corrige ou annule un versement (avance 421 / salaire 661) dans le Livre de Paie en cascade avec le journal."""
+    clean_p = re.sub(r"\D", "", str(clean_phone or ""))
+    lp = charger_livre_paie(sp, clean_p)
+    employes = list(lp.get("employes") or [])
+    versements = list(lp.get("versements") or [])
+    if not versements:
+        return None
+
+    target_idx = None
+    if tx_id:
+        for i, v in enumerate(versements):
+            if str(v.get("tx_id") or "") == str(tx_id):
+                target_idx = i
+                break
+    if target_idx is None and employe_nom:
+        q = employe_nom.strip().lower()
+        for i, v in enumerate(versements):
+            en = str(v.get("employe_nom") or "").strip().lower()
+            if q and (q in en or en in q):
+                target_idx = i
+                break
+    if target_idx is None:
+        return None
+
+    v_cur = dict(versements[target_idx])
+    old_mnt = int(v_cur.get("montant_fcfa") or 0)
+    old_src = str(v_cur.get("source_paiement") or "ESPECES")
+    typ_c = str(type_correction or "ANNULER").upper().strip()
+
+    if typ_c == "ANNULER":
+        versements.pop(target_idx)
+        sauvegarder_livre_paie(sp, clean_p, employes, versements)
+        return {
+            "action": "ANNULER",
+            "tx_id": v_cur.get("tx_id"),
+            "message": f"Versement paie annulé ({v_cur.get('employe_nom')} — {_fmt_dot(old_mnt)} FCFA)",
+        }
+
+    changed = False
+    if nouveau_montant_fcfa and int(nouveau_montant_fcfa) > 0:
+        v_cur["montant_fcfa"] = int(nouveau_montant_fcfa)
+        changed = True
+    if nouveau_mode_paiement:
+        v_cur["source_paiement"] = str(nouveau_mode_paiement).upper()
+        changed = True
+    if not changed:
+        return None
+    versements[target_idx] = v_cur
+    sauvegarder_livre_paie(sp, clean_p, employes, versements)
+    return {
+        "action": "MODIFIER",
+        "tx_id": v_cur.get("tx_id"),
+        "message": (
+            f"Versement paie corrigé ({v_cur.get('employe_nom')} : "
+            f"{_fmt_dot(old_mnt)} F ({old_src}) → {_fmt_dot(v_cur['montant_fcfa'])} F ({v_cur['source_paiement']}))"
+        ),
+    }
+
+
 def _calc_cotisations_recap_senegal(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     from charges_paie_senegal import calculer_bulletin_paie_senegal
     tot_661 = tot_422 = tot_431 = tot_447 = tot_664 = 0
