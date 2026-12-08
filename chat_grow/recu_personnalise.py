@@ -273,16 +273,17 @@ def extraire_details_recu_demande(user_text: str) -> Dict[str, Any]:
     elif re.search(r"\ben\s+(?:image|photo|png)\b|\bimage\b", t_low):
         fmt_force = "IMAGE"
 
-    # Extraction du nom du client
+    # Extraction du nom du client ("pour Moussa", "de Éric", "d'Éric", "du client Eric", "client : Fatou")
     client_nom = ""
     m_cli = re.search(
-        r"(?:pour|au\s+nom\s+de|[àa]\s+l['’]ordre\s+de|client\s*[:\-]?)\s+([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ\s\-\'’]{1,35}?)(?:\s*(?:,|de\s+\d|\d|pour\s+|pay[ée]|en\s+pdf|en\s+image)|$)",
+        r"(?:(?:pour\s+le\s+client|pour\s+la\s+cliente|du\s+client|de\s+client|au\s+nom\s+de|[àa]\s+l['’]ordre\s+de|re[çc]us?\s+de|re[çc]us?\s+du|pour|client\s*[:\-]?)\s+|re[çc]us?\s+d['’]\s*)([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ\s\-\'’]{1,35}?)(?:\s*(?:,|de\s+\d|\d|pour\s+|pay[ée]|en\s+pdf|en\s+image|en\s+couleur)|$)",
         t,
         re.IGNORECASE,
     )
     if m_cli:
         cand_c = m_cli.group(1).strip(" ,.-:")
-        if cand_c.lower() not in ("un", "une", "mon", "ma", "le", "la", "moi", "un client", "une cliente"):
+        cand_c = re.sub(r"^(?:le\s+client|la\s+cliente|client|cliente)\s+", "", cand_c, flags=re.IGNORECASE).strip()
+        if cand_c.lower() not in ("un", "une", "mon", "ma", "le", "la", "moi", "un client", "une cliente", "paiement", "vente", "service", "produit"):
             client_nom = cand_c.title()
 
     # Extraction des articles / objet

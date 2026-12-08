@@ -10487,61 +10487,72 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
 
         # Réponse vocale/texte de personnalisation ou validation du design
         if user_text:
-            _valide_design = (
-                pend_recu_cfg.get("step") == "ATTENTE_AVIS_DESIGN"
-                and any(k in user_txt_lower for k in ("c'est bon", "cest bon", "parfait", "j'aime", "jaime", "oui", "valide", "super", "nickel", "top", "ok", "garde"))
-                and not extraire_preferences_recu_texte(user_text)
+            _is_recu_gen_req = bool(
+                re.search(r"\bre[çc]us?\b", user_txt_lower)
+                and re.search(r"\b(?:g[ée]n[èe]re[rz]?|envoie[rz]?|fais|faire|cr[ée]e[rz]?|pr[ée]pare[rz]?|donne[rz]?)\b", user_txt_lower)
             )
-            if _valide_design:
+            if _is_recu_gen_req:
+                # L'utilisateur demande un reçu client précis -> valider silencieusement son design actuel et exécuter la génération tout de suite !
                 mod_cur["configure"] = True
                 update_onboarding_state(clean_p, "modele_recu", mod_cur)
                 update_onboarding_state(clean_p, "pending_recu_config", None)
-                dem_en_att = pend_recu_cfg.get("demande_en_attente")
-                if isinstance(dem_en_att, dict) and dem_en_att.get("montant_fcfa", 0) > 0 and dem_en_att.get("client_nom") and dem_en_att.get("mode_mentionne"):
-                    ob_fresh_rc = get_onboarding_state(clean_p) or {}
-                    return await _generer_et_envoyer_recu_personnalise(ob_fresh_rc, dem_en_att)
-                # Envoyer le 6e WhatsApp Flow « Créer un reçu client » (en plus du vocal)
-                flow_recu_id = (os.getenv("WHATSAPP_FLOW_RECU_ID") or "1725110639276286").strip()
-                flow_recu_mode = (os.getenv("WHATSAPP_FLOW_MODE") or "draft").strip() or "draft"
-                if flow_recu_id:
-                    from chat_grow.whatsapp_features import send_whatsapp_flow_message
-                    asyncio.create_task(send_whatsapp_flow_message(
-                        clean_p,
-                        "CRÉER UN REÇU CLIENT",
-                        "🧾 Remplissez les informations du reçu ci-dessous (ou dictez-les simplement en vocal).",
-                        "Créer un reçu",
-                        flow_id=flow_recu_id,
-                        screen_id="CREER_RECU",
-                        footer_text="Growth • Reçu à votre effigie",
-                        flow_mode=flow_recu_mode,
-                    ))
-                return (
-                    "Parfait ! Votre style de reçu est mémorisé définitivement. "
-                    "Dès que vous voulez créer un reçu, remplissez le formulaire ou dictez simplement en vocal le nom du client, l'article, le montant et le mode de paiement (Wave, Orange Money ou Espèces) !"
-                )
-
-            from chat_grow.recu_personnalise import interpreter_retouche_recu_gemini
-            prefs = await interpreter_retouche_recu_gemini(user_text, mod_cur)
-            if not prefs:
-                # L'utilisateur pose une nouvelle question, lance un reçu client ou enregistre une opération -> sortir de l'édition design
-                _est_autre_intent = (
-                    parse_montant_fcfa(user_text) > 0
-                    or any(k in user_txt_lower for k in ("menu", "bilan", "solde", "reçu de", "recu de", "reçu du", "recu du", "clients qui me doivent", "mes dettes"))
-                )
-                if _est_autre_intent:
-                    update_onboarding_state(clean_p, "pending_recu_config", None)
-                else:
-                    return (
-                        "Dites-moi exactement ce que vous voulez changer sur ce modèle "
-                        "(par exemple : montants en jaune, sans bordure, tampon payé, format PDF, grand logo, ou votre message en bas), "
-                        "ou dites C'est bon pour le valider."
-                    )
+                ob_recu_cur["modele_recu"] = mod_cur
+                pend_recu_cfg = None
             else:
-                mod_cur.update(prefs)
-                update_onboarding_state(clean_p, "modele_recu", mod_cur)
-                update_onboarding_state(clean_p, "pending_recu_config", {**pend_recu_cfg, "step": "ATTENTE_AVIS_DESIGN"})
-                ob_fresh_ap = get_onboarding_state(clean_p) or {}
-                return await _envoyer_apercu_design_recu(ob_fresh_ap)
+                _valide_design = (
+                    pend_recu_cfg.get("step") == "ATTENTE_AVIS_DESIGN"
+                    and len(user_txt_lower.split()) <= 6
+                    and any(re.search(rf"\b{re.escape(k)}\b", user_txt_lower) for k in ("c'est bon", "cest bon", "parfait", "j'aime", "jaime", "oui", "valide", "super", "nickel", "top", "ok", "garde", "garder"))
+                    and not extraire_preferences_recu_texte(user_text)
+                )
+                if _valide_design:
+                    mod_cur["configure"] = True
+                    update_onboarding_state(clean_p, "modele_recu", mod_cur)
+                    update_onboarding_state(clean_p, "pending_recu_config", None)
+                    dem_en_att = pend_recu_cfg.get("demande_en_attente")
+                    if isinstance(dem_en_att, dict) and dem_en_att.get("montant_fcfa", 0) > 0 and dem_en_att.get("client_nom") and dem_en_att.get("mode_mentionne"):
+                        ob_fresh_rc = get_onboarding_state(clean_p) or {}
+                        return await _generer_et_envoyer_recu_personnalise(ob_fresh_rc, dem_en_att)
+                    flow_recu_id = (os.getenv("WHATSAPP_FLOW_RECU_ID") or "1725110639276286").strip()
+                    flow_recu_mode = (os.getenv("WHATSAPP_FLOW_MODE") or "draft").strip() or "draft"
+                    if flow_recu_id:
+                        from chat_grow.whatsapp_features import send_whatsapp_flow_message
+                        asyncio.create_task(send_whatsapp_flow_message(
+                            clean_p,
+                            "CRÉER UN REÇU CLIENT",
+                            "🧾 Remplissez les informations du reçu ci-dessous (ou dictez-les simplement en vocal).",
+                            "Créer un reçu",
+                            flow_id=flow_recu_id,
+                            screen_id="CREER_RECU",
+                            footer_text="Growth • Reçu à votre effigie",
+                            flow_mode=flow_recu_mode,
+                        ))
+                    return (
+                        "Parfait ! Votre style de reçu est mémorisé définitivement. "
+                        "Dès que vous voulez créer un reçu, remplissez le formulaire ou dictez simplement en vocal le nom du client, l'article, le montant et le mode de paiement (Wave, Orange Money ou Espèces) !"
+                    )
+
+                from chat_grow.recu_personnalise import interpreter_retouche_recu_gemini
+                prefs = await interpreter_retouche_recu_gemini(user_text, mod_cur)
+                if not prefs:
+                    _est_autre_intent = (
+                        parse_montant_fcfa(user_text) > 0
+                        or any(k in user_txt_lower for k in ("menu", "bilan", "solde", "reçu de", "recu de", "reçu du", "recu du", "clients qui me doivent", "mes dettes"))
+                    )
+                    if _est_autre_intent:
+                        update_onboarding_state(clean_p, "pending_recu_config", None)
+                    else:
+                        return (
+                            "Dites-moi exactement ce que vous voulez changer sur ce modèle "
+                            "(par exemple : montants en jaune, sans bordure, tampon payé, format PDF, grand logo, ou votre message en bas), "
+                            "ou dites C'est bon pour le valider."
+                        )
+                else:
+                    mod_cur.update(prefs)
+                    update_onboarding_state(clean_p, "modele_recu", mod_cur)
+                    update_onboarding_state(clean_p, "pending_recu_config", {**pend_recu_cfg, "step": "ATTENTE_AVIS_DESIGN"})
+                    ob_fresh_ap = get_onboarding_state(clean_p) or {}
+                    return await _envoyer_apercu_design_recu(ob_fresh_ap)
 
     # 3. Déclencheur à la demande : personnalisation OU génération d'un reçu à l'effigie de l'entreprise
     if user_text and not media_tuple:
@@ -10632,14 +10643,56 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                         .execute()
                         .data or []
                     )
+                    import unicodedata as _ud_rc
+                    def _norm_rc(s_rc: str) -> str:
+                        return "".join(c for c in _ud_rc.normalize("NFD", str(s_rc or "").lower()) if _ud_rc.category(c) != "Mn")
+                    u_norm_rc = _norm_rc(user_txt_lower)
+                    cli_q = _norm_rc((det_r.get("client_nom") or "").strip())
                     cands_cr = []
-                    cli_q = (det_r.get("client_nom") or "").strip().lower()
                     for r_cr in rows_cr_r:
-                        tn_cr = str(r_cr.get("tiers_nom") or "").strip().lower()
+                        tn_cr = _norm_rc(str(r_cr.get("tiers_nom") or "").strip())
                         if not tn_cr:
                             continue
-                        if (cli_q and (cli_q in tn_cr or tn_cr in cli_q)) or (tn_cr in user_txt_lower):
+                        if (cli_q and (cli_q in tn_cr or tn_cr in cli_q)) or bool(re.search(rf"\b{re.escape(tn_cr)}\b", u_norm_rc)):
                             cands_cr.append(r_cr)
+                    if not cands_cr:
+                        # Fallback : chercher aussi dans les ventes/avances récentes (`transactions` 701/706/4191) si non présent dans le carnet crédit
+                        rows_tx_r = (
+                            sp_rc_db.table("transactions")
+                            .select("date_operation, created_at, libelle, compte_syscohada, montant_fcfa, source_paiement")
+                            .eq("entreprise_id", eid_rc_db)
+                            .in_("compte_syscohada", ["701", "706", "4191"])
+                            .order("created_at", desc=True)
+                            .limit(30)
+                            .execute()
+                            .data or []
+                        )
+                        for r_tr in rows_tx_r:
+                            lib_tr_n = _norm_rc(str(r_tr.get("libelle") or ""))
+                            tok_hit = (cli_q and cli_q in lib_tr_n) or (
+                                not cli_q and any(len(w) >= 3 and w not in {"recu", "client", "generer", "genere", "envoie", "fais", "pour", "avec", "pdf", "image"} and w in lib_tr_n for w in u_norm_rc.split())
+                            )
+                            if tok_hit:
+                                tot_tr = int(round(float(r_tr.get("montant_fcfa") or 0)))
+                                src_tr = str(r_tr.get("source_paiement") or "ESPECES").upper()
+                                if not det_r.get("client_nom"):
+                                    m_tr_n = re.search(r"-\s*([^(]+?)(?:\s*\(|$)", str(r_tr.get("libelle") or ""))
+                                    if m_tr_n:
+                                        det_r["client_nom"] = m_tr_n.group(1).strip()
+                                if not det_r.get("articles"):
+                                    det_r["articles"] = str(r_tr.get("libelle") or "Prestation / Vente")[:60]
+                                if tot_tr > 0:
+                                    det_r["montant_fcfa"] = tot_tr
+                                    det_r["montant_total_fcfa"] = tot_tr
+                                    det_r["montant_paye_fcfa"] = tot_tr
+                                    det_r["reste_a_payer_fcfa"] = 0
+                                if not det_r.get("mode_mentionne"):
+                                    det_r["mode_code"] = src_tr
+                                    det_r["mode_label"] = LABEL_SOURCE_PAIEMENT.get(src_tr, src_tr)
+                                    det_r["mode_mentionne"] = True
+                                det_r["est_credit"] = False
+                                from_existing_creance = True
+                                break
                     if cands_cr:
                         # Privilégier les créances encore ouvertes (reste > 0) du même client
                         open_cr = [r for r in cands_cr if int(round(float(r.get("montant_restant_fcfa") or 0))) > 0]

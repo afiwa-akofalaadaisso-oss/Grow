@@ -986,11 +986,15 @@ def gerer_modification_ou_annulation_creance(user_text: str, entreprise_id: str,
     if not rows:
         return None
 
+    import unicodedata as _ud_ea
+    def _norm_ea(s_ea: str) -> str:
+        return "".join(c for c in _ud_ea.normalize("NFD", str(s_ea or "").lower()) if _ud_ea.category(c) != "Mn")
+    clean_ea = _norm_ea(clean)
     matched = None
     for r in rows:
-        tn = (r.get("tiers_nom") or "").strip().lower()
+        tn = _norm_ea((r.get("tiers_nom") or "").strip())
         tokens = [w for w in re.split(r"\s+", tn) if len(w) >= 3]
-        if tn and (tn in clean or any(re.search(r"\b" + re.escape(tok) + r"\b", clean) for tok in tokens)):
+        if tn and (tn in clean_ea or any(re.search(r"\b" + re.escape(tok) + r"\b", clean_ea) for tok in tokens)):
             matched = r
             break
     if not matched and len(rows) == 1:
@@ -1271,18 +1275,22 @@ def detecter_paiement_carnet(user_text: str, entreprise_id: str, sp) -> Optional
     est_fournisseur_hint = any(k in clean for k in ["j'ai rembours", "jai rembours", "j'ai payé ma dette", "j'ai paye ma dette", "fournisseur", "ma dette"])
     est_client_hint = any(k in clean for k in ["m'a pay", "ma pay", "m’a pay", "m'a rembours", "ma rembours", "m'a vers", "m'a donn", "ma donn", "client", "sa dette", "son crédit", "son credit"])
 
-    # Sécurité HOMONYMES : collecter TOUS les matchs exacts puis partiels (ne jamais deviner au hasard si 2 Fatou !)
+    import unicodedata as _ud_pk
+    def _norm_pk(s_pk: str) -> str:
+        return "".join(c for c in _ud_pk.normalize("NFD", str(s_pk or "").lower()) if _ud_pk.category(c) != "Mn")
+    clean_pk = _norm_pk(clean)
+    # Sécurité HOMONYMES : collecter TOUS les matchs exacts puis partiels (insensible aux accents Éric == Eric)
     exact_matches = []
     token_matches = []
     for r in rows:
-        tn = (r.get("tiers_nom") or "").strip().lower()
+        tn = _norm_pk((r.get("tiers_nom") or "").strip())
         if not tn:
             continue
-        if tn in clean:
+        if tn in clean_pk:
             exact_matches.append(r)
         else:
             tokens = [w for w in re.split(r"\s+", tn) if len(w) >= 3 and w not in {"oui", "ets", "chez", "mon", "client"}]
-            if any(re.search(r"\b" + re.escape(tok) + r"\b", clean) for tok in tokens):
+            if any(re.search(r"\b" + re.escape(tok) + r"\b", clean_pk) for tok in tokens):
                 token_matches.append(r)
 
     matched = None
