@@ -697,7 +697,7 @@ async def executer_agent_growth(
                     "journal_inscrit": False,
                 }
                 ancien_cumul = sum(
-                    r["reste"] for r in carnet_summary
+                    int(r.get("reste_total") or 0) for r in carnet_summary
                     if r.get("type") == typ and _norm_accents(r.get("tiers_nom")) == _norm_accents(t_nm)
                 )
                 payload_dc = {
