@@ -8089,6 +8089,7 @@ async def receive_message(request: Request):
                                     m_tr = re.search(r'"transcription"\s*:\s*"([^"]+)"', texte_transcrit)
                                     if m_tr:
                                         texte_transcrit = m_tr.group(1)
+                                texte_transcrit = re.sub(r'^\s*transcription\s*:\s*', '', str(texte_transcrit), flags=re.IGNORECASE).strip()
                                 print(f"[NOTE VOCALE DE {sender_phone}] Transcrite : \"{texte_transcrit}\" | Langue : {lang_vocale}")
 
                                 # Traitement comptable via handle_incoming_message
@@ -10610,6 +10611,25 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
 
     # 3. Déclencheur à la demande : personnalisation OU génération d'un reçu à l'effigie de l'entreprise
     if user_text and not media_tuple:
+        _pend_recu_s = ob_recu_cur.get("pending_recu_saisie")
+        _from_recu_followup = False
+        _det_r_prev = {}
+        if isinstance(_pend_recu_s, dict) and _pend_recu_s.get("actif") and (time.time() - float(_pend_recu_s.get("ts") or 0)) <= 900:
+            if any(k in user_txt_lower for k in ("annuler", "annule", "stop", "quitter", "laisse tomber")):
+                update_onboarding_state(clean_p, "pending_recu_saisie", None)
+                return "Création du reçu annulée."
+            _autre_cmd_r = (
+                "?" in user_text
+                or any(k in user_txt_lower for k in ("menu", "bilan", "solde", "trésorerie", "tresorerie", "qui me doit", "mes dettes", "par défaut", "par defaut", "fait voir", "fais voir", "montre", "en texte", "par écrit", "par ecrit"))
+            )
+            if _autre_cmd_r:
+                update_onboarding_state(clean_p, "pending_recu_saisie", None)
+            else:
+                _from_recu_followup = True
+                _det_r_prev = dict(_pend_recu_s.get("det_r") or {})
+        elif isinstance(_pend_recu_s, dict) and _pend_recu_s.get("actif"):
+            update_onboarding_state(clean_p, "pending_recu_saisie", None)
+
         _wants_default_recu = bool(re.search(r"\bre[çc]us?\b", user_txt_lower)) and bool(re.search(r"\b(?:par\s+d[ée]faut|de\s+base|standard|ton\s+mod[èe]le|que\s+(?:toi\s+)?tu\s+propose)\b", user_txt_lower))
         _wants_show_apercu = bool(re.search(r"\bre[çc]us?\b", user_txt_lower)) and bool(re.search(r"\b(?:fais\s+voir|fait\s+voir|montre[rz]?|affiche[rz]?|voir\s+le|aper[çc]u|exemple\s+de)\b", user_txt_lower))
         if _wants_default_recu:
@@ -10633,11 +10653,12 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             user_txt_lower,
         ))
         _est_gen_recu = (
-            (
+            _from_recu_followup
+            or (
                 (not _est_verbe_recevoir)
                 and bool(re.search(r"\bre[çc]us?\b", user_txt_lower))
                 and bool(re.search(
-                    r"\b(?:fais|faire|cr[ée]e[rz]?|g[ée]n[èe]re[rz]?|pr[ée]pare[rz]?|envoie[rz]?|envoyer|donne[rz]?|veux|voudrais|besoin|pdf|image|png|photo|effigie|pour\s+[a-zà-ÿ]|de\s+[a-zà-ÿ]|du\s+client|d['’][a-zà-ÿ]|jaune|bleu|vert|rouge|noir|violet|orange|dor[ée])\b",
+                    r"\b(?:fais|faire|fasses|cr[ée]e[rz]?|g[ée]n[èe]re[rz]?|pr[ée]pare[rz]?|envoie[rz]?|envoyer|donne[rz]?|veux|voudrais|besoin|pdf|image|png|photo|effigie|pour\s+[a-zà-ÿ]|de\s+[a-zà-ÿ]|du\s+client|d['’][a-zà-ÿ]|jaune|bleu|vert|rouge|noir|violet|orange|dor[ée])\b",
                     user_txt_lower,
                 ))
             )
@@ -10664,6 +10685,19 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         if _est_gen_recu:
             from chat_grow.recu_personnalise import extraire_details_recu_demande
             det_r = extraire_details_recu_demande(user_text)
+            if _from_recu_followup and _det_r_prev:
+                for _kr in ("client_nom", "articles", "format_force", "couleur_montant_hex"):
+                    if not det_r.get(_kr) and _det_r_prev.get(_kr):
+                        det_r[_kr] = _det_r_prev[_kr]
+                if det_r.get("montant_fcfa", 0) <= 0 and int(_det_r_prev.get("montant_fcfa") or 0) > 0:
+                    det_r["montant_fcfa"] = int(_det_r_prev["montant_fcfa"])
+                if not det_r.get("mode_mentionne") and _det_r_prev.get("mode_mentionne"):
+                    det_r["mode_code"] = _det_r_prev.get("mode_code") or "ESPECES"
+                    det_r["mode_label"] = _det_r_prev.get("mode_label") or "Espèces"
+                    det_r["mode_mentionne"] = True
+                # Si la réponse ne contient qu'un prénom/nom court (ex: "Eric" ou "Pour Fatou Diop")
+                if not det_r.get("client_nom") and len(user_text.strip().split()) <= 3 and parse_montant_fcfa(user_text) <= 0:
+                    det_r["client_nom"] = user_text.strip().title()
             _wants_pdf = bool(re.search(r"\bpdf\b", user_txt_lower))
             _wants_img = bool(re.search(r"\b(?:image|photo|png)\b", user_txt_lower))
             if _wants_pdf and _wants_img:
@@ -10832,6 +10866,11 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             if not det_r.get("mode_mentionne"):
                 manq_r.append("l'opérateur de paiement (Wave, Orange Money ou Espèces)")
             if manq_r:
+                update_onboarding_state(clean_p, "pending_recu_saisie", {
+                    "actif": True,
+                    "det_r": det_r,
+                    "ts": time.time(),
+                })
                 # Si aucune info donnée ("Fais un reçu"), proposer aussi le 6e WhatsApp Flow !
                 if len(manq_r) >= 3:
                     flow_recu_id = (os.getenv("WHATSAPP_FLOW_RECU_ID") or "1725110639276286").strip()
@@ -10849,6 +10888,8 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                             flow_mode=flow_recu_mode,
                         ))
                 return f"Pour générer ce reçu, il me manque obligatoirement {', '.join(manq_r)}. Dictez simplement ces informations."
+
+            update_onboarding_state(clean_p, "pending_recu_saisie", None)
 
             # Générer et envoyer IMMÉDIATEMENT le reçu (sans jamais reproposer d'enregistrer une créance déjà existante !)
             if from_existing_creance or from_pending_tx:

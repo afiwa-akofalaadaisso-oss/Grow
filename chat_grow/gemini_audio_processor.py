@@ -161,7 +161,7 @@ async def analyser_audio_gemini(
     config = types.GenerateContentConfig(
         system_instruction=_SYSTEM_PROMPT,
         temperature=0.1,
-        max_output_tokens=600,
+        max_output_tokens=2048,
         response_mime_type="application/json"
     )
 
@@ -208,12 +208,12 @@ async def analyser_audio_gemini(
             try:
                 raw = response.text.strip() if 'response' in dir() else ""
                 if raw:
-                    # Tenter d'extraire le champ transcription propre par regex
-                    m_tr = re.search(r'"transcription"\s*:\s*"([^"]+)"', raw)
+                    m_tr = re.search(r'"transcription"\s*:\s*"([^"\n]+)', raw)
                     clean_transcription = m_tr.group(1) if m_tr else raw
                     clean_transcription = re.sub(r'[\{\}\[\]"]', '', clean_transcription).strip()
+                    clean_transcription = re.sub(r'^\s*transcription\s*:\s*', '', clean_transcription, flags=re.IGNORECASE).strip()
                     return {
-                        "transcription": clean_transcription[:400],
+                        "transcription": clean_transcription[:1200],
                         "langue_detectee": "fr",
                         "operation": None,
                         "reponse_wolof": "",

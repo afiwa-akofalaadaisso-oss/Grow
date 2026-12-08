@@ -285,6 +285,12 @@ def extraire_details_recu_demande(user_text: str) -> Dict[str, Any]:
         cand_c = re.sub(r"^(?:le\s+client|la\s+cliente|client|cliente)\s+", "", cand_c, flags=re.IGNORECASE).strip()
         if cand_c.lower() not in ("un", "une", "mon", "ma", "le", "la", "moi", "un client", "une cliente", "paiement", "vente", "service", "produit"):
             client_nom = cand_c.title()
+    if not client_nom:
+        m_lead = re.match(r"^(?:c['’]est\s+|pour\s+)?([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ\s\-\'’]{1,35}?)(?:\s*,?\s+(?:de\s+)?\d|\s*,)", t, re.IGNORECASE)
+        if m_lead:
+            cand_l = m_lead.group(1).strip(" ,.-:")
+            if cand_l.lower() not in ("fais", "crée", "cree", "génère", "genere", "envoie", "montant", "total", "article", "reçu", "recu", "oui", "euh"):
+                client_nom = cand_l.title()
 
     # Extraction des articles / objet
     articles = ""
