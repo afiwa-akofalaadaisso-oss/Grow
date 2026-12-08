@@ -10512,12 +10512,16 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
 
     # 3. Déclencheur à la demande : personnalisation OU génération d'un reçu à l'effigie de l'entreprise
     if user_text and not media_tuple:
-        _est_config_recu = any(k in user_txt_lower for k in (
-            "personnalise mes reçus", "personnaliser mes reçus", "personnalise mes recus", "personnaliser mes recus",
-            "modèle de reçu", "modele de recu", "modèle reçu", "modele recu", "changer le design", "changer mon reçu",
-            "configurer mes reçus", "configure mes reçus", "configurer mes recus", "configure mes recus",
-            "logo sur mes reçus", "logo sur mes recus", "modifier mon reçu", "modifier mon recu",
-        ))
+        _est_config_recu = (
+            any(k in user_txt_lower for k in (
+                "personnalise mes reçus", "personnaliser mes reçus", "personnalise mes recus", "personnaliser mes recus",
+                "modèle de reçu", "modele de recu", "modèle reçu", "modele recu", "changer le design", "changer mon reçu",
+                "configurer mes reçus", "configure mes reçus", "configurer mes recus", "configure mes recus",
+                "logo sur mes reçus", "logo sur mes recus", "modifier mon reçu", "modifier mon recu",
+                "reçu personnalisé", "recu personnalise", "mon reçu personnalisé", "mon recu personnalise",
+            ))
+            or bool(re.search(r"\bre[çc]us?\b", user_txt_lower) and re.search(r"\b(?:personnalis|enregistr[ée]s?\s+comme|mod[èe]le|design|tous\s+les\s+chiffres|couleur\s+(?:des\s+)?(?:chiffres|montants))\b", user_txt_lower))
+        )
         _pend_pr_recu = ob_recu_cur.get("pending_preuve_tx") if isinstance(ob_recu_cur.get("pending_preuve_tx"), dict) else None
         _est_verbe_recevoir = bool(re.search(
             r"\b(?:j['’]ai|elle\s+a|il\s+a|on\s+a|nous\s+avons|vous\s+avez|bien|avance|acompte|paiement)\s+re[çc]u\b",
@@ -10535,6 +10539,28 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             or bool(_pend_pr_recu and re.search(r"\b(?:fais[- ]le|cr[ée]e[- ]le|envoie[- ]le|pas\s+de\s+re[çc]u|j['’]en\s+ai\s+pas|je\s+n['’]ai\s+pas\s+de\s+re[çc]u)\b", user_txt_lower))
         )
         if _est_config_recu:
+            _coul_map_cfg = {
+                "jaune": "#CA8A04", "doré": "#B45309", "dore": "#B45309", "or": "#B45309",
+                "bleu": "#1D4ED8", "vert": "#15803D", "rouge": "#DC2626", "violet": "#7C3AED", "orange": "#EA580C", "noir": "#111827",
+            }
+            _mod_c = dict(ob_recu_cur.get("modele_recu") or {})
+            _updated_cfg = False
+            for _cn_c, _chx_c in _coul_map_cfg.items():
+                if re.search(rf"\b{_cn_c}\b", user_txt_lower):
+                    _mod_c["couleur_montant_hex"] = _chx_c
+                    _mod_c["couleur_nom"] = _cn_c
+                    _updated_cfg = True
+                    break
+            if any(k in user_txt_lower for k in ("nature du service", "nature", "produit", "service")):
+                _mod_c["afficher_nature"] = True
+                _updated_cfg = True
+            if _updated_cfg:
+                _mod_c["configure"] = True
+                update_onboarding_state(clean_p, "modele_recu", _mod_c)
+                update_onboarding_state(clean_p, "pending_recu_config", {"actif": True, "step": "ATTENTE_AVIS_DESIGN"})
+                ob_fresh_c = get_onboarding_state(clean_p) or {}
+                ap_c = await _envoyer_apercu_design_recu(ob_fresh_c)
+                return f"C'est mémorisé dans votre modèle de reçu personnalisé ! {ap_c}"
             update_onboarding_state(clean_p, "pending_recu_config", {"actif": True, "step": "ATTENTE_PREFS"})
             return (
                 "Avec plaisir ! Pour créer des reçus à l'image de votre entreprise, vous pouvez soit m'envoyer la photo d'un exemplaire de reçu qui vous plaît, "

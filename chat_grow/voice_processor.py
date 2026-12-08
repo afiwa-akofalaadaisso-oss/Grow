@@ -381,6 +381,36 @@ def normaliser_chiffres_en_lettres(texte: str) -> str:
     t = re.sub(r'\b(\d{2})/(\d{2})/(\d{4})\b', _remplacer_date_fr, t)
     t = t.replace('|', ', ')
 
+    # 0.bis Numéros de téléphone sénégalais (+221 78 195 40 86, 77 123 45 67, 221788773827) -> lecture naturelle par blocs !
+    def _bloc_tel_fr(s: str) -> str:
+        if len(s) == 2 and s[0] == "0":
+            return f"zéro {nombre_en_lettres_fr(int(s[1]))}"
+        if len(s) == 3 and s[0] == "0":
+            if s[1] == "0":
+                return f"zéro zéro {nombre_en_lettres_fr(int(s[2]))}"
+            return f"zéro {nombre_en_lettres_fr(int(s[1:]))}"
+        return nombre_en_lettres_fr(int(s))
+
+    def _remplacer_tel_sn(m):
+        has_221 = bool(m.group(1))
+        digits = re.sub(r'\D', '', m.group(2))
+        if len(digits) != 9:
+            return m.group(0)
+        parts = []
+        if has_221:
+            parts.append("plus deux cent vingt et un" if "+" in m.group(1) else "deux cent vingt et un")
+        parts.append(_bloc_tel_fr(digits[0:2]))
+        parts.append(_bloc_tel_fr(digits[2:5]))
+        parts.append(_bloc_tel_fr(digits[5:7]))
+        parts.append(_bloc_tel_fr(digits[7:9]))
+        return ", ".join(parts)
+
+    t = re.sub(
+        r'(\+?\s*221[\s\-\.]?)?((?:70|75|76|77|78|33)[\s\-\.]?\d{3}[\s\-\.]?\d{2}[\s\-\.]?\d{2})\b',
+        _remplacer_tel_sn,
+        t,
+    )
+
     # 1. Heures usuelles
     t = re.sub(r'\b00[h:]00\b', 'minuit', t, flags=re.IGNORECASE)
     t = re.sub(r'\b06[h:]00\b', 'six heures', t, flags=re.IGNORECASE)
