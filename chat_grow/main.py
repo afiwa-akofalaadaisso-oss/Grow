@@ -10455,12 +10455,6 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "logo_b64": mod_cfg.get("logo_b64") or "",
         }
         mnt_cap_tot = int(round(float(details_r.get("montant_total_fcfa") or details_r.get("montant_fcfa") or 0)))
-        mnt_cap_reste = int(round(float(details_r.get("reste_a_payer_fcfa") or 0)))
-        reste_hint = f" (reste à payer : {_fmt_fcfa(mnt_cap_reste)} FCFA)" if mnt_cap_reste > 0 else ""
-        caption_transfert = (
-            f"Bonjour {details_r['client_nom']}, voici votre reçu {nom_ent_r} ({recu_num}) "
-            f"d'un montant de {_fmt_fcfa(mnt_cap_tot)} FCFA{reste_hint}. Merci pour votre confiance !"
-        )
         fmt_eff = (details_r.get("format_force") or mod_cfg.get("format") or "IMAGE").upper()
         fpath, fsha = "", ""
         # En mode BOTH, toujours envoyer d'abord l'Image (aperçu immédiat) puis le PDF juste en dessous
@@ -10470,7 +10464,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             await send_whatsapp_image(
                 clean_p,
                 furl_img,
-                caption=caption_transfert,
+                caption="",
             )
             fpath, fsha = fpath_img, fsha_img
         if fmt_eff in ("PDF", "BOTH"):
@@ -10481,7 +10475,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 clean_p,
                 furl_pdf,
                 clean_pdf_name,
-                caption=caption_transfert,
+                caption="",
             )
             fpath, fsha = fpath_pdf, fsha_pdf
         if already_recorded:
