@@ -8192,7 +8192,8 @@ async def receive_message(request: Request):
                     if _react_eligible:
                         if ACTIVE_USER_MSG_IDS.get(_clean_bg_p) == msg_id:
                             ACTIVE_USER_MSG_IDS.pop(_clean_bg_p, None)
-                        asyncio.create_task(send_whatsapp_reaction(sender_phone, msg_id, "✅"))
+                        # Supprime proprement la réaction temporaire (🤔/⚙️) une fois la réponse envoyée
+                        asyncio.create_task(send_whatsapp_reaction(sender_phone, msg_id, ""))
 
             asyncio.create_task(_traiter_message_whatsapp_bg())
 
