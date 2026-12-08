@@ -7961,18 +7961,18 @@ async def receive_message(request: Request):
             sender_phone = message.get("from")
             msg_type = message.get("type")
 
-            # 0. Accusé de lecture + indicateur '...' + réaction 👀 + statut live Web immédiats dès réception
+            # 0. Accusé de lecture + indicateur '...' + réaction 🤔 + statut live Web immédiats dès réception
             _clean_bg_p = re.sub(r"\D", "", str(sender_phone or ""))
             _react_eligible = bool(msg_id and sender_phone and msg_type in ("text", "audio", "image", "document"))
             if msg_id:
                 asyncio.create_task(mark_whatsapp_message_as_read(msg_id, show_typing=True))
                 if _react_eligible:
                     ACTIVE_USER_MSG_IDS[_clean_bg_p] = msg_id
-                    asyncio.create_task(send_whatsapp_reaction(sender_phone, msg_id, "👀"))
+                    asyncio.create_task(send_whatsapp_reaction(sender_phone, msg_id, "🤔"))
             _init_live_lbl = "Transcription de votre note vocale..." if msg_type == "audio" else (
                 "Lecture de votre document/image..." if msg_type in ("image", "document") else "Growth analyse votre demande..."
             )
-            _set_live_agent_status(sender_phone, True, _init_live_lbl, "👀")
+            _set_live_agent_status(sender_phone, True, _init_live_lbl, "🤔")
 
             # Traitement asynchrone en arriere-plan pour repondre 200 OK a Meta en < 50ms (ZERO timeout / ZERO retry double)
             async def _traiter_message_whatsapp_bg():
