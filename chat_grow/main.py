@@ -10502,14 +10502,22 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "configurer mes reçus", "configure mes reçus", "configurer mes recus", "configure mes recus",
             "logo sur mes reçus", "logo sur mes recus", "modifier mon reçu", "modifier mon recu",
         ))
-        _est_gen_recu = any(k in user_txt_lower for k in (
-            "fais un reçu", "fais-moi un reçu", "fais moi un reçu", "fais un recu", "fais-moi un recu", "fais moi un recu",
-            "fais le reçu", "fais-moi le reçu", "fais moi le reçu", "fais le recu", "fais-moi le recu", "fais moi le recu",
-            "crée un reçu", "crée-moi un reçu", "cree un recu", "cree moi un recu", "créer un reçu", "creer un recu",
-            "crée le reçu", "crée-moi le reçu", "cree le recu", "créer le reçu", "creer le recu",
-            "génère un reçu", "genere un recu", "générer un reçu", "generer un recu", "génère le reçu", "genere le recu",
-            "prépare un reçu", "prepare un recu", "faire un reçu", "faire un recu", "je veux le reçu", "je veux un reçu",
-        ))
+        _pend_pr_recu = ob_recu_cur.get("pending_preuve_tx") if isinstance(ob_recu_cur.get("pending_preuve_tx"), dict) else None
+        _est_gen_recu = (
+            any(k in user_txt_lower for k in (
+                "fais un reçu", "fais-moi un reçu", "fais moi un reçu", "fais un recu", "fais-moi un recu", "fais moi un recu",
+                "fais le reçu", "fais-moi le reçu", "fais moi le reçu", "fais le recu", "fais-moi le recu", "fais moi le recu",
+                "crée un reçu", "crée-moi un reçu", "cree un recu", "cree moi un recu", "créer un reçu", "creer un recu",
+                "crée le reçu", "crée-moi le reçu", "cree le recu", "créer le reçu", "creer le recu",
+                "génère un reçu", "genere un recu", "générer un reçu", "generer un recu", "génère le reçu", "genere le recu",
+                "prépare un reçu", "prepare un recu", "faire un reçu", "faire un recu", "je veux le reçu", "je veux un reçu",
+                "envoie un reçu", "envoie-moi un reçu", "envoie moi un reçu", "envoie un recu", "envoie-moi un recu", "envoie moi un recu",
+                "envoie le reçu", "envoie-moi le reçu", "envoie moi le reçu", "envoie le recu", "envoie-moi le recu", "envoie moi le recu",
+                "reçu en pdf", "recu en pdf", "reçu pdf", "recu pdf", "reçu en image", "recu en image",
+                "à l'effigie", "a l'effigie", "effigie de mon entreprise",
+            ))
+            or bool(_pend_pr_recu and re.search(r"\b(?:fais[- ]le|cr[ée]e[- ]le|envoie[- ]le|pas\s+de\s+re[çc]u|j['’]en\s+ai\s+pas|je\s+n['’]ai\s+pas\s+de\s+re[çc]u|re[çc]u)\b", user_txt_lower))
+        )
         if _est_config_recu:
             update_onboarding_state(clean_p, "pending_recu_config", {"actif": True, "step": "ATTENTE_PREFS"})
             return (
@@ -10520,18 +10528,30 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         if _est_gen_recu:
             from chat_grow.recu_personnalise import extraire_details_recu_demande
             det_r = extraire_details_recu_demande(user_text)
-            mod_ex = ob_recu_cur.get("modele_recu") or {}
-            if not mod_ex.get("configure"):
-                update_onboarding_state(clean_p, "pending_recu_config", {
-                    "actif": True,
-                    "step": "ATTENTE_PREFS",
-                    "demande_en_attente": det_r if (det_r.get("montant_fcfa", 0) > 0 and det_r.get("client_nom")) else None,
-                })
-                return (
-                    "Avant de générer votre premier reçu à l'effigie de votre entreprise, dites-moi comment vous le souhaitez : "
-                    "préférez-vous le format image ou PDF, quelle couleur principale, un texte en bas de reçu, "
-                    "ou envoyez-moi directement la photo d'un exemplaire ou votre logo !"
-                )
+            if "pdf" in user_txt_lower:
+                det_r["format_force"] = "PDF"
+            elif any(k in user_txt_lower for k in ("image", "photo", "png")):
+                det_r["format_force"] = "IMAGE"
+
+            # Pré-remplissage automatique depuis la dernière opération en attente de justificatif (ex. Eric — création de logo — 10 000 FCFA)
+            from_pending_tx = False
+            if _pend_pr_recu:
+                _lib_pr = str(_pend_pr_recu.get("libelle") or "")
+                _m_pr = re.search(r"-\s*([^(]+?)\s*\(([^)]+)\)\s*$", _lib_pr)
+                if not det_r.get("client_nom") and _m_pr:
+                    det_r["client_nom"] = _m_pr.group(1).strip()
+                if not det_r.get("articles"):
+                    det_r["articles"] = _m_pr.group(2).strip() if _m_pr else _lib_pr
+                if det_r.get("montant_fcfa", 0) <= 0 and int(_pend_pr_recu.get("montant_fcfa") or 0) > 0:
+                    det_r["montant_fcfa"] = int(_pend_pr_recu.get("montant_fcfa") or 0)
+                if not det_r.get("mode_mentionne"):
+                    _src_pr = str(_pend_pr_recu.get("source_paiement") or "CREDIT").upper()
+                    det_r["mode_code"] = _src_pr
+                    det_r["mode_paiement"] = "À crédit" if _src_pr == "CREDIT" else LABEL_SOURCE_PAIEMENT.get(_src_pr, _src_pr)
+                    det_r["mode_mentionne"] = True
+                    det_r["est_credit"] = (_src_pr == "CREDIT")
+                from_pending_tx = True
+
             manq_r = []
             if not det_r.get("client_nom"):
                 manq_r.append("le nom du client")
@@ -10559,6 +10579,25 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                             flow_mode=flow_recu_mode,
                         ))
                 return f"Pour générer ce reçu, il me manque obligatoirement {', '.join(manq_r)}. Dictez simplement ces informations."
+
+            # Générer et envoyer IMMÉDIATEMENT le reçu (même si le design personnalisé n'a pas encore été configuré -> utilise le design pro par défaut à l'effigie de l'entreprise)
+            if from_pending_tx:
+                res_gen = await _generer_et_envoyer_recu_personnalise(ob_recu_cur, det_r)
+                # Rattacher automatiquement le reçu généré comme preuve de l'opération déjà enregistrée !
+                update_onboarding_state(clean_p, "pending_recu_comptabilisation", None)
+                update_onboarding_state(clean_p, "pending_preuve_tx", None)
+                pend_ech_r = (get_onboarding_state(clean_p) or {}).get("pending_date_echeance_carnet")
+                rappel_d_r = (
+                    "\n\nIl me manque encore la date prévue de remboursement pour que je puisse vous le rappeler le jour J (ou dites Pas de date)."
+                    if isinstance(pend_ech_r, dict) and pend_ech_r.get("dette_ids")
+                    else ""
+                )
+                return (
+                    f"Votre reçu à l'effigie de {ob_recu_cur.get('nom_entreprise') or 'votre entreprise'} pour {det_r['client_nom']} "
+                    f"({_fmt_fcfa(det_r['montant_fcfa'])} FCFA) vient d'être généré et envoyé ! "
+                    "Je l'ai aussi rattaché directement comme pièce justificative de cette opération."
+                    + rappel_d_r
+                )
             return await _generer_et_envoyer_recu_personnalise(ob_recu_cur, det_r)
 
     # E.1) OUTILS AVANCÉS CRÉANCES/DETTES : Bilan semaine, Relance 2 tons, Reçu PDF sur demande, Modification/Annulation, Paiement (simple/mixte/homonymes)
