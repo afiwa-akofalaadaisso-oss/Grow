@@ -327,6 +327,27 @@ def _prefixed_article_nature(article: str, afficher_nature: bool = False) -> str
     return f"{prefix} : {a}"
 
 
+def _ensure_logo_path(config_ent: Dict[str, Any]) -> str:
+    """Retourne un chemin de logo existant sur disque ; le restaure depuis logo_b64 si Render a redémarré."""
+    lp = str(config_ent.get("logo_path") or "").strip()
+    if lp and os.path.exists(lp):
+        return lp
+    b64 = str(config_ent.get("logo_b64") or "").strip()
+    if b64:
+        try:
+            import base64, tempfile
+            raw = base64.b64decode(b64)
+            os.makedirs(tempfile.gettempdir(), exist_ok=True)
+            out_tmp = os.path.join(tempfile.gettempdir(), f"growth_logo_{hashlib.md5(raw).hexdigest()[:10]}.png")
+            if not os.path.exists(out_tmp):
+                with open(out_tmp, "wb") as f_lg:
+                    f_lg.write(raw)
+            return out_tmp
+        except Exception:
+            pass
+    return ""
+
+
 def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str, Any]) -> Tuple[str, str]:
     """Génère un reçu PDF style ticket de caisse épuré (par défaut) à l'effigie de l'entreprise. Retourne (file_path, sha256)."""
     from reportlab.lib import colors
@@ -355,7 +376,7 @@ def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str,
     tel_ent = str(config_ent.get("telephone_affiche") or "").strip()
     adr_ent = str(config_ent.get("adresse_affichee") or "").strip()
     mention_bas = str(config_ent.get("mention_bas") or "Merci pour votre confiance !").strip()
-    logo_path = str(config_ent.get("logo_path") or "").strip()
+    logo_path = _ensure_logo_path(config_ent)
 
     st_title = ParagraphStyle("TkTitle", fontName="Courier-Bold", fontSize=14, leading=17, alignment=TA_CENTER, textColor=title_col)
     st_sub = ParagraphStyle("TkSub", fontName="Courier", fontSize=8.5, leading=11.5, alignment=TA_CENTER, textColor=muted)
@@ -618,7 +639,7 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
         draw.rectangle([(pad_x, pad_y), (W - pad_x, pad_y + 12)], fill=hdr_rgb)
         y += 14
 
-    logo_path = str(config_ent.get("logo_path") or "").strip()
+    logo_path = _ensure_logo_path(config_ent)
     if logo_path and os.path.exists(logo_path):
         try:
             taille_lg = str(config_ent.get("taille_logo") or "MOYEN").upper()

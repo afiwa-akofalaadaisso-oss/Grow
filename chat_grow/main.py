@@ -10337,6 +10337,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "telephone_affiche": mod_cfg.get("telephone_affiche") or "",
             "adresse_affichee": mod_cfg.get("adresse_affichee") or "",
             "logo_path": mod_cfg.get("logo_path") or "",
+            "logo_b64": mod_cfg.get("logo_b64") or "",
         }
         fmt_eff = (details_r.get("format_force") or mod_cfg.get("format") or "IMAGE").upper()
         fpath, fsha = "", ""
@@ -10405,6 +10406,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "telephone_affiche": mod_ap.get("telephone_affiche") or "",
             "adresse_affichee": mod_ap.get("adresse_affichee") or "",
             "logo_path": mod_ap.get("logo_path") or "",
+            "logo_b64": mod_ap.get("logo_b64") or "",
         }
         det_ap = {"client_nom": "Client Exemple", "articles": "Article de démonstration", "montant_fcfa": 25000, "mode_code": "WAVE", "mode_label": "Wave", "est_credit": False}
         fmt_ap = (mod_ap.get("format") or "IMAGE").upper()
@@ -10424,15 +10426,13 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
 
     # 2. Configuration / Personnalisation du modèle de reçu (exemplaire photo, logo ou description vocale + avis sur le design)
     pend_recu_cfg = ob_recu_cur.get("pending_recu_config")
-    # Détection spontanée d'un exemplaire de style de reçu ou d'un logo envoyé avec légende ("Je préfère ce style", "Ce modèle", "Mon logo", etc.)
+    # Détection spontanée d'un exemplaire de style de reçu ou d'un logo envoyé avec légende ("Logo de...", "Je préfère ce style", "Ce modèle", etc.)
     if (not (isinstance(pend_recu_cfg, dict) and pend_recu_cfg.get("actif"))) and media_tuple and user_text and not is_menu_req:
-        _est_exemplaire_spontane = any(k in user_txt_lower for k in (
-            "ce style", "style de reçu", "style de recu", "style reçu", "style recu", "préfère ce style", "prefere ce style",
-            "ce modèle", "ce modele", "modèle de reçu", "modele de recu", "ce design", "design de reçu", "design de recu",
-            "comme ça pour mes reçus", "comme ca pour mes recus", "exemplaire de reçu", "exemplaire de recu",
-            "mon logo", "voici mon logo", "logo de mon entreprise", "logo pour mes reçus", "logo pour mes recus",
-            "je veux ce style", "je veux ce modèle", "je veux ce modele", "reçu comme ça", "recu comme ca",
-        ))
+        _est_exemplaire_spontane = (
+            ("logo" in user_txt_lower)
+            or (bool(re.search(r"\bre[çc]us?\b", user_txt_lower)) and any(k in user_txt_lower for k in ("style", "modèle", "modele", "design", "exemplaire", "comme ça", "comme ca", "effigie", "sur les reçus", "sur les recus", "sur mes reçus", "sur mes recus")))
+            or any(k in user_txt_lower for k in ("ce style", "préfère ce style", "prefere ce style", "ce modèle", "ce modele", "ce design", "je veux ce style"))
+        )
         if _est_exemplaire_spontane:
             pend_recu_cfg = {"actif": True, "step": "ATTENTE_PREFS"}
             update_onboarding_state(clean_p, "pending_recu_config", pend_recu_cfg)
@@ -10458,19 +10458,25 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 os.makedirs(logos_dir, exist_ok=True)
                 logo_fp = os.path.join(logos_dir, f"logo_{clean_p}.png")
                 try:
+                    import base64 as _b64_lg
                     from PIL import Image
                     import io as _io_lg
                     im_lg = Image.open(_io_lg.BytesIO(m_bytes_rc)).convert("RGBA")
-                    im_lg.thumbnail((400, 400))
+                    im_lg.thumbnail((220, 220))
                     im_lg.save(logo_fp, format="PNG")
+                    _buf_b64 = _io_lg.BytesIO()
+                    im_lg.save(_buf_b64, format="PNG", optimize=True)
+                    mod_cur["logo_b64"] = _b64_lg.b64encode(_buf_b64.getvalue()).decode("ascii")
                 except Exception:
                     with open(logo_fp, "wb") as _flg:
                         _flg.write(m_bytes_rc)
                 mod_cur["logo_path"] = logo_fp
+                mod_cur["configure"] = True
                 update_onboarding_state(clean_p, "modele_recu", mod_cur)
                 update_onboarding_state(clean_p, "pending_recu_config", {**pend_recu_cfg, "step": "ATTENTE_AVIS_DESIGN"})
                 ob_fresh_ap = get_onboarding_state(clean_p) or {}
-                return await _envoyer_apercu_design_recu(ob_fresh_ap)
+                ap_lg = await _envoyer_apercu_design_recu(ob_fresh_ap)
+                return f"Logo bien ajouté sur votre modèle de reçu ! {ap_lg}"
             # Exemplaire photo envoyé -> Gemini Vision analyse son style puis on envoie un aperçu !
             ana_ex = await analyser_exemplaire_recu_gemini(m_bytes_rc, m_mime_rc or "image/jpeg")
             mod_cur["couleur_hex"] = ana_ex.get("couleur_hex") or mod_cur.get("couleur_hex") or "#168078"
@@ -10582,18 +10588,18 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             )
             or bool(_pend_pr_recu and re.search(r"\b(?:fais[- ]le|cr[ée]e[- ]le|envoie[- ]le|pas\s+de\s+re[çc]u|j['’]en\s+ai\s+pas|je\s+n['’]ai\s+pas\s+de\s+re[çc]u)\b", user_txt_lower))
         )
-        if _est_config_recu:
+        if _est_config_recu or (isinstance(ob_recu_cur.get("modele_recu"), dict) and ob_recu_cur["modele_recu"].get("configure") and any(k in user_txt_lower for k in ("fait la modification", "fait les modifications", "montre l'aperçu", "montre l apercu", "montre le modèle", "montre le modele", "montre mon reçu", "montre mon recu"))):
             from chat_grow.recu_personnalise import interpreter_retouche_recu_gemini
             _mod_c = dict(ob_recu_cur.get("modele_recu") or {})
             _prefs_init = await interpreter_retouche_recu_gemini(user_text, _mod_c)
-            if _prefs_init:
-                _mod_c.update(_prefs_init)
+            if _prefs_init or any(k in user_txt_lower for k in ("fait la modification", "fait les modifications", "montre")):
+                _mod_c.update(_prefs_init or {})
                 _mod_c["configure"] = True
                 update_onboarding_state(clean_p, "modele_recu", _mod_c)
                 update_onboarding_state(clean_p, "pending_recu_config", {"actif": True, "step": "ATTENTE_AVIS_DESIGN"})
                 ob_fresh_c = get_onboarding_state(clean_p) or {}
                 ap_c = await _envoyer_apercu_design_recu(ob_fresh_c)
-                return f"C'est mémorisé dans votre modèle de reçu personnalisé ! {ap_c}"
+                return f"C'est bien appliqué dans votre modèle de reçu personnalisé ! {ap_c}"
             update_onboarding_state(clean_p, "pending_recu_config", {"actif": True, "step": "ATTENTE_PREFS"})
             return (
                 "Avec plaisir ! Pour créer des reçus à l'image de votre entreprise, vous pouvez soit m'envoyer la photo d'un exemplaire de reçu qui vous plaît, "
@@ -20370,8 +20376,9 @@ RÈGLE STRICTE DE FIDÉLITÉ À LA DEMANDE & SOBRIÉTÉ (NE JAMAIS ALLER AU-DEL�
 RÈGLE CONVERSATIONNELLE STYLE CHATGPT SANS RESTRICTION + TRANSPARENCE OUTILS :
 - Tu as une mémoire complète du dossier et des 50 derniers échanges : appuie-toi dessus naturellement pour personnaliser tes réponses.
 - Tu réponds librement comme ChatGPT, avec richesse, clarté et bienveillance, à TOUTE question utile de l'utilisateur (comptabilité, fiscalité Sénégal, droit OHADA, stratégie commerciale, marketing, gestion, calculs, rédaction de courriers/devis/relances, explications générales). Ne te restreins pas artificiellement et ne dis JAMAIS « hors sujet » pour une question légitime.
-- Outils réellement programmés dans Growth : écritures SYSCOHADA (701/706/601/605/612/622/624/628/641/661/24x/311/6031), dettes/créances 401/411 avec acomptes partiels et relances d'échéance, avances 4091/4191/421, inventaire intermittent, tableau d'amortissement, livre de paie, lecture OCR/PDF (reçus, relevés, NINEA, RCCM, attestation de dépôt), transmission au cabinet comptable.
-- SI l'utilisateur pose une question à laquelle tu n'arrives pas à répondre, hors de ton champ, ou demande une action technique hors de Growth (ex : effectuer un virement bancaire ou Wave réel, créer/immatriculer un NINEA auprès de l'APIX, signer légalement un bilan à la place d'un expert-comptable, envoyer des emails en masse, consulter un site web externe non connecté) :
+- Outils réellement programmés dans Growth : écritures SYSCOHADA (701/706/601/605/612/622/624/628/641/661/24x/311/6031), dettes/créances 401/411 avec acomptes partiels et relances d'échéance, avances 4091/4191/421, inventaire intermittent, tableau d'amortissement, livre de paie, lecture OCR/PDF (reçus, relevés, NINEA, RCCM, attestation de dépôt), transmission au cabinet comptable, **ET Studio de Reçus personnalisés à l'effigie de l'entreprise (ajout du logo, choix des couleurs/montants/fond, sans bordure, tampon PAYÉ/À CRÉDIT, génération et envoi immédiat en PNG HD et PDF, regroupement multi-créances d'un client)**.
+- INTERDICTION ABSOLUE de renvoyer l'utilisateur vers le service client (+221 78 195 40 86) pour personnaliser, modifier, mettre un logo, changer les couleurs ou générer un reçu client — Growth sait faire tout cela directement lui-même !
+- SI l'utilisateur pose une question à laquelle tu n'arrives pas à répondre, hors de ton champ, ou demande une action technique vraiment hors de Growth (ex : effectuer un virement bancaire ou Wave réel, créer/immatriculer un NINEA auprès de l'APIX, signer légalement un bilan à la place d'un expert-comptable, envoyer des emails en masse, consulter un site web externe non connecté) :
   NE DIS JAMAIS « Je n'ai pas été programmé pour... » ! Réponds poliment : « Pour cette demande, veuillez contacter notre service client au +221 78 195 40 86. »
 - RÈGLES STRICTES SUR LES CRÉANCES / DETTES ET LE TON :
   * NE COMMENCE JAMAIS ta réponse par « Bonjour ! » au milieu d'une conversation déjà en cours.
