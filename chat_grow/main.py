@@ -10525,6 +10525,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 "prépare un reçu", "prepare un recu", "faire un reçu", "faire un recu", "je veux le reçu", "je veux un reçu",
                 "envoie un reçu", "envoie-moi un reçu", "envoie moi un reçu", "envoie un recu", "envoie-moi un recu", "envoie moi un recu",
                 "envoie le reçu", "envoie-moi le reçu", "envoie moi le reçu", "envoie le recu", "envoie-moi le recu", "envoie moi le recu",
+                "le reçu de ", "le recu de ", "le reçu du ", "le recu du ", "reçu pour ", "recu pour ",
                 "reçu en pdf", "recu en pdf", "reçu pdf", "recu pdf", "reçu en image", "recu en image",
                 "à l'effigie", "a l'effigie", "effigie de mon entreprise",
             ))
@@ -10545,9 +10546,71 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             elif any(k in user_txt_lower for k in ("image", "photo", "png")):
                 det_r["format_force"] = "IMAGE"
 
-            # Pré-remplissage automatique depuis la dernière opération en attente de justificatif (ex. Eric — création de logo — 10 000 FCFA)
+            # Pré-remplissage automatique depuis :
+            # 1) les créances clients existantes dans Supabase (`dettes_creances`) si le client est nommé ("le reçu du client Eric")
+            # 2) sinon la dernière opération en attente de justificatif (`pending_preuve_tx`)
             from_pending_tx = False
-            if _pend_pr_recu:
+            from_existing_creance = False
+            try:
+                sp_rc_db = get_supabase()
+                ent_rc_db = get_or_create_entreprise(sp_rc_db, clean_p) if sp_rc_db else {}
+                eid_rc_db = ent_rc_db.get("id")
+                if sp_rc_db and eid_rc_db:
+                    from chat_grow.expert_assistant import parse_notes_carnet
+                    rows_cr_r = (
+                        sp_rc_db.table("dettes_creances")
+                        .select("*")
+                        .eq("entreprise_id", eid_rc_db)
+                        .eq("type", "CREANCE_CLIENT")
+                        .neq("statut", "ANNULE")
+                        .order("created_at", desc=True)
+                        .limit(20)
+                        .execute()
+                        .data or []
+                    )
+                    cands_cr = []
+                    cli_q = (det_r.get("client_nom") or "").strip().lower()
+                    for r_cr in rows_cr_r:
+                        tn_cr = str(r_cr.get("tiers_nom") or "").strip().lower()
+                        if not tn_cr:
+                            continue
+                        if (cli_q and (cli_q in tn_cr or tn_cr in cli_q)) or (tn_cr in user_txt_lower):
+                            cands_cr.append(r_cr)
+                    if cands_cr:
+                        # Si le montant ou l'article est précisé, privilégier la fiche correspondante
+                        chosen_cr = cands_cr[0]
+                        if len(cands_cr) > 1:
+                            mnt_q = int(det_r.get("montant_fcfa") or 0)
+                            for r_cr in cands_cr:
+                                meta_cr = parse_notes_carnet(r_cr.get("notes"))
+                                mot_cr = str(meta_cr.get("motif") or "").lower()
+                                tot_cr = int(round(float(r_cr.get("montant_initial_fcfa") or 0)))
+                                if (mnt_q > 0 and tot_cr == mnt_q) or (mot_cr and any(w in user_txt_lower for w in mot_cr.split() if len(w) >= 4)):
+                                    chosen_cr = r_cr
+                                    break
+                        meta_ch = parse_notes_carnet(chosen_cr.get("notes"))
+                        tot_ch = int(round(float(chosen_cr.get("montant_initial_fcfa") or 0)))
+                        rest_ch = int(round(float(chosen_cr.get("montant_restant_fcfa") or 0)))
+                        paye_ch = max(0, tot_ch - rest_ch)
+                        pms_ch = meta_ch.get("paiements") or []
+                        last_mode_ch = str(pms_ch[-1].get("mode") or "CREDIT").upper() if pms_ch else "CREDIT"
+                        det_r["client_nom"] = chosen_cr.get("tiers_nom") or det_r.get("client_nom") or "Client"
+                        if not det_r.get("articles"):
+                            det_r["articles"] = (meta_ch.get("motif") or "").strip() or "Prestation / Vente"
+                        det_r["montant_fcfa"] = tot_ch
+                        det_r["montant_total_fcfa"] = tot_ch
+                        det_r["montant_paye_fcfa"] = paye_ch
+                        det_r["reste_a_payer_fcfa"] = rest_ch
+                        if not det_r.get("mode_mentionne"):
+                            det_r["mode_code"] = last_mode_ch
+                            det_r["mode_label"] = "À crédit" if last_mode_ch == "CREDIT" else LABEL_SOURCE_PAIEMENT.get(last_mode_ch, last_mode_ch)
+                            det_r["mode_mentionne"] = True
+                        det_r["est_credit"] = (rest_ch > 0)
+                        from_existing_creance = True
+            except Exception as e_cr_r:
+                print(f"Info lookup créance reçu : {e_cr_r}")
+
+            if (not from_existing_creance) and _pend_pr_recu:
                 _lib_pr = str(_pend_pr_recu.get("libelle") or "")
                 _m_pr = re.search(r"-\s*([^(]+?)\s*\(([^)]+)\)\s*$", _lib_pr)
                 if not det_r.get("client_nom") and _m_pr:
@@ -10559,7 +10622,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 if not det_r.get("mode_mentionne"):
                     _src_pr = str(_pend_pr_recu.get("source_paiement") or "CREDIT").upper()
                     det_r["mode_code"] = _src_pr
-                    det_r["mode_paiement"] = "À crédit" if _src_pr == "CREDIT" else LABEL_SOURCE_PAIEMENT.get(_src_pr, _src_pr)
+                    det_r["mode_label"] = "À crédit" if _src_pr == "CREDIT" else LABEL_SOURCE_PAIEMENT.get(_src_pr, _src_pr)
                     det_r["mode_mentionne"] = True
                     det_r["est_credit"] = (_src_pr == "CREDIT")
                 from_pending_tx = True
@@ -10592,12 +10655,12 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                         ))
                 return f"Pour générer ce reçu, il me manque obligatoirement {', '.join(manq_r)}. Dictez simplement ces informations."
 
-            # Générer et envoyer IMMÉDIATEMENT le reçu (même si le design personnalisé n'a pas encore été configuré -> utilise le design pro par défaut à l'effigie de l'entreprise)
-            if from_pending_tx:
-                res_gen = await _generer_et_envoyer_recu_personnalise(ob_recu_cur, det_r)
-                # Rattacher automatiquement le reçu généré comme preuve de l'opération déjà enregistrée !
+            # Générer et envoyer IMMÉDIATEMENT le reçu (sans jamais reproposer d'enregistrer une créance déjà existante !)
+            if from_existing_creance or from_pending_tx:
+                await _generer_et_envoyer_recu_personnalise(ob_recu_cur, det_r)
                 update_onboarding_state(clean_p, "pending_recu_comptabilisation", None)
-                update_onboarding_state(clean_p, "pending_preuve_tx", None)
+                if from_pending_tx:
+                    update_onboarding_state(clean_p, "pending_preuve_tx", None)
                 pend_ech_r = (get_onboarding_state(clean_p) or {}).get("pending_date_echeance_carnet")
                 rappel_d_r = (
                     "\n\nIl me manque encore la date prévue de remboursement pour que je puisse vous le rappeler le jour J (ou dites Pas de date)."
@@ -10605,9 +10668,9 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     else ""
                 )
                 return (
-                    f"Votre reçu à l'effigie de {ob_recu_cur.get('nom_entreprise') or 'votre entreprise'} pour {det_r['client_nom']} "
-                    f"({_fmt_fcfa(det_r['montant_fcfa'])} FCFA) vient d'être généré et envoyé ! "
-                    "Je l'ai aussi rattaché directement comme pièce justificative de cette opération."
+                    f"Voici le reçu à l'effigie de {ob_recu_cur.get('nom_entreprise') or 'votre entreprise'} pour {det_r['client_nom']} "
+                    f"({_fmt_fcfa(det_r['montant_fcfa'])} FCFA — {det_r['articles']}) ! "
+                    "Comme cette opération est déjà enregistrée dans votre carnet, je n'ai créé aucun doublon."
                     + rappel_d_r
                 )
             return await _generer_et_envoyer_recu_personnalise(ob_recu_cur, det_r)
