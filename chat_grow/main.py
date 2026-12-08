@@ -9126,6 +9126,9 @@ def _generer_pdf_paiement_unifie(
     motif: str = "",
 ) -> str:
     """Rend le reçu de paiement/solde carnet avec le template HTML/CSS personnalisé du commerçant si WeasyPrint est actif, sinon ReportLab."""
+    out_pdf = ""
+    recu_num_arc = f"REC-{datetime.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:4].upper()}"
+    tot_m = int(montant_initial_fcfa or (montant_paye_fcfa + max(0, reste_a_payer_fcfa)))
     try:
         from chat_grow.recu_html_engine import (
             weasyprint_disponible,
@@ -9157,7 +9160,6 @@ def _generer_pdf_paiement_unifie(
                 "logo_path": mod.get("logo_path") or "",
                 "logo_b64": mod.get("logo_b64") or "",
             }
-            tot_m = int(montant_initial_fcfa or (montant_paye_fcfa + max(0, reste_a_payer_fcfa)))
             det = {
                 "client_nom": client_nom or "Client",
                 "articles": motif or "Règlement / Solde de créance",
@@ -9167,23 +9169,50 @@ def _generer_pdf_paiement_unifie(
                 "reste_a_payer_fcfa": max(0, int(reste_a_payer_fcfa or 0)),
                 "mode_label": mode_paiement or "Espèces",
                 "est_credit": int(reste_a_payer_fcfa or 0) > 0,
-                "recu_numero": f"REC-{datetime.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:4].upper()}",
+                "recu_numero": recu_num_arc,
             }
             html_tpl = str(mod.get("html_template") or "").strip() or build_base_html_from_config(cfg)
             out_pdf, _, _, _ = generer_recu_html_pdf_et_png(html_tpl, cfg, det)
-            return out_pdf
     except Exception as e_up:
         print(f"[UNIFIED PAY PDF FALLBACK] {e_up}")
-    from chat_grow.pdf_generator import generer_recu_paiement_creance_pdf
-    return generer_recu_paiement_creance_pdf(
-        nom_entreprise=nom_entreprise,
-        client_nom=client_nom,
-        montant_paye_fcfa=montant_paye_fcfa,
-        mode_paiement=mode_paiement,
-        reste_a_payer_fcfa=reste_a_payer_fcfa,
-        montant_initial_fcfa=montant_initial_fcfa,
-        motif=motif,
-    )
+    if not out_pdf:
+        from chat_grow.pdf_generator import generer_recu_paiement_creance_pdf
+        out_pdf = generer_recu_paiement_creance_pdf(
+            nom_entreprise=nom_entreprise,
+            client_nom=client_nom,
+            montant_paye_fcfa=montant_paye_fcfa,
+            mode_paiement=mode_paiement,
+            reste_a_payer_fcfa=reste_a_payer_fcfa,
+            montant_initial_fcfa=montant_initial_fcfa,
+            motif=motif,
+        )
+    try:
+        from chat_grow.whatsapp_features import _save_recu_emis_archive_entry, get_media_base_url
+        _save_recu_emis_archive_entry(clean_p, None, {
+            "id": recu_num_arc,
+            "recu_numero": recu_num_arc,
+            "type_document": "RECU",
+            "nom_entreprise": nom_entreprise or "Votre Entreprise",
+            "client_nom": client_nom or "Client",
+            "articles": motif or "Règlement / Solde de créance",
+            "montant_fcfa": tot_m,
+            "montant_total_fcfa": tot_m,
+            "montant_paye_fcfa": int(montant_paye_fcfa or 0),
+            "reste_a_payer_fcfa": max(0, int(reste_a_payer_fcfa or 0)),
+            "mode_code": str(mode_paiement or "ESPECES").upper(),
+            "mode_label": mode_paiement or "Espèces",
+            "est_credit": int(reste_a_payer_fcfa or 0) > 0,
+            "date_fr": datetime.now().strftime("%d/%m/%Y %H:%M"),
+            "date_recu": datetime.now().strftime("%d/%m/%Y %H:%M"),
+            "format_eff": "PDF",
+            "image_url": "",
+            "pdf_url": f"{get_media_base_url().rstrip('/')}/static/documents/{os.path.basename(out_pdf)}" if out_pdf else "",
+            "pdf_filename": os.path.basename(out_pdf) if out_pdf else "Recu_Solde.pdf",
+            "created_at": datetime.now().isoformat(),
+        })
+    except Exception as _e_arc_sol:
+        print(f"Info archivage reçu règlement : {_e_arc_sol}")
+    return out_pdf
 
 
 def _get_fresh_pending_state(st_dict: Optional[dict], key: str, clean_p: str = "", ttl_seconds: int = 2400) -> Optional[dict]:
@@ -9759,7 +9788,8 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         "op_vente", "op_depense", "op_depot_virement", "op_perso_salaires", "op_releve_dimanche", "op_popote", "op_carnet", "op_credit", "op_dette_fournisseur", "op_solde_direct", "op_journal_web", "op_bilan_pdf",
         "op_infographie", "op_fiscalite", "op_pret_express", "op_cloture_soir",
         "op_salaires", "op_calculateur_marge", "op_controle_caisse", "op_anti_arnaque",
-        "op_scanner_recu", "op_recu_client", "op_relance", "op_archives_hd", "op_barometre", "op_stocks", "op_acomptes"
+        "op_scanner_recu", "op_recu_client", "op_tous_recus", "recu_action_nouveau", "recu_action_tous", "recu_action_design",
+        "op_relance", "op_archives_hd", "op_barometre", "op_stocks", "op_acomptes"
     ]
     if user_txt_lower in actions_operationnelles and not nom_entreprise_enregistre:
         update_onboarding_state(clean_p, "en_attente_nom_entreprise", True)
@@ -9848,6 +9878,54 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
     ):
         from chat_grow.whatsapp_features import envoyer_carrousel_tableaux_hd
         return await envoyer_carrousel_tableaux_hd(clean_p, page=0)
+
+    # C.0.bis) ARCHIVES & CONSULTATION DE TOUS LES REÇUS & DEVIS ÉMIS (paginée Meta 9 par page)
+    if user_txt_lower.startswith("recu_archive_page_"):
+        try:
+            page_r = int(user_txt_lower.replace("recu_archive_page_", "").strip())
+        except Exception:
+            page_r = 0
+        from chat_grow.whatsapp_features import envoyer_liste_tous_recus
+        return await envoyer_liste_tous_recus(clean_p, page=page_r)
+
+    if user_txt_lower.startswith("recu_view_item_"):
+        item_rec_id = user_text.strip()[len("recu_view_item_"):].strip()
+        from chat_grow.whatsapp_features import envoyer_recu_archive_par_id
+        return await envoyer_recu_archive_par_id(clean_p, item_rec_id)
+
+    if user_txt_lower == "recu_action_nouveau":
+        return (
+            "🧾 *Nouveau Reçu Client ou Devis Proforma*\n\n"
+            "Dictez ou écrivez simplement votre demande :\n"
+            "• *Reçu :* « Reçu pour Moussa 25 000 2 robes par Wave »\n"
+            "• *Créance carnet :* « Reçu de Éric »\n"
+            "• *Devis Proforma :* « Devis pour Fatou 150 000 site web en PDF »"
+        )
+
+    if user_txt_lower == "recu_action_design":
+        update_onboarding_state(clean_p, "pending_recu_config", {"actif": True, "step": "ATTENTE_PREFS"})
+        return (
+            "🎨 *Design & Logo de vos Reçus et Devis*\n\n"
+            "Vous pouvez personnaliser votre modèle dès maintenant :\n"
+            "• Envoyez votre **logo** (avec le mot *logo*) ou la **photo d'un modèle** que vous aimez\n"
+            "• Ou dictez/écrivez vos préférences (ex. : *« Logo en haut, montants en bleu, sans bordure, afficher mon téléphone »*)."
+        )
+
+    mots_tous_recus = [
+        "recu_action_tous", "op_tous_recus", "tous mes reçus", "tous mes recus",
+        "tous les reçus", "tous les recus", "liste des reçus", "liste des recus",
+        "historique des reçus", "historique des recus", "archives reçus", "archives recus",
+        "mes reçus émis", "mes recus emis", "voir mes reçus", "voir mes recus",
+        "voir tous les reçus", "voir tous mes reçus",
+        "tous mes devis", "tous les devis", "liste des devis", "historique des devis", "mes devis émis",
+    ]
+    if any(k in user_txt_lower for k in mots_tous_recus) or (
+        re.search(r"\b(?:re[çc]us?|devis)\b", user_txt_lower)
+        and any(w in user_txt_lower for w in ["tous mes", "tous les", "liste des", "historique", "archives", "mes anciens"])
+    ):
+        filtre_t = "DEVIS" if ("devis" in user_txt_lower and not re.search(r"\bre[çc]us?\b", user_txt_lower)) else ""
+        from chat_grow.whatsapp_features import envoyer_liste_tous_recus
+        return await envoyer_liste_tous_recus(clean_p, page=0, filtre_type=filtre_t)
 
     # C) INFOGRAPHIE FINANCIÈRE HEBDOMADAIRE HD (IMAGE 1080x1080 — archivée automatiquement pour le Carrousel)
     if user_txt_lower in ["op_infographie", "infographie", "synthèse", "synthese", "graphique", "tableau de bord", "tableau de bord hd", "semaine", "mon infographie"]:
@@ -10572,10 +10650,12 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         mnt_cap_tot = int(round(float(details_r.get("montant_total_fcfa") or details_r.get("montant_fcfa") or 0)))
         fmt_eff = (details_r.get("format_force") or mod_cfg.get("format") or "IMAGE").upper()
         fpath, fsha = "", ""
+        furl_img_arc, furl_pdf_arc, pdf_name_arc = "", "", ""
         fpath_img, fsha_img, fpath_pdf, fsha_pdf = _rendre_recu_depuis_config(cfg_full, details_r, mod_cfg, fmt_eff, use_default=False)
         # En mode BOTH, toujours envoyer d'abord l'Image (aperçu immédiat) puis le PDF juste en dessous
         if fpath_img:
             furl_img = f"{get_media_base_url().rstrip('/')}/static/images/{os.path.basename(fpath_img)}"
+            furl_img_arc = furl_img
             await send_whatsapp_image(
                 clean_p,
                 furl_img,
@@ -10584,8 +10664,10 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             fpath, fsha = fpath_img, fsha_img
         if fpath_pdf:
             furl_pdf = f"{get_media_base_url().rstrip('/')}/static/documents/{os.path.basename(fpath_pdf)}"
+            furl_pdf_arc = furl_pdf
             doc_file_pref = "Devis" if is_devis_doc else "Recu"
             clean_pdf_name = build_receipt_filename(nom_ent_r, details_r["client_nom"], "pdf", details_r.get("date_recu") or "", prefix=doc_file_pref)
+            pdf_name_arc = clean_pdf_name
             await send_whatsapp_document(
                 clean_p,
                 furl_pdf,
@@ -10593,6 +10675,33 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 caption="",
             )
             fpath, fsha = fpath_pdf, fsha_pdf
+        try:
+            from chat_grow.whatsapp_features import _save_recu_emis_archive_entry
+            _dt_now_arc = details_r.get("date_recu") or datetime.now().strftime("%d/%m/%Y %H:%M")
+            _save_recu_emis_archive_entry(clean_p, None, {
+                "id": recu_num,
+                "recu_numero": recu_num,
+                "type_document": "DEVIS" if is_devis_doc else "RECU",
+                "nom_entreprise": nom_ent_r,
+                "client_nom": details_r["client_nom"],
+                "articles": details_r.get("articles") or "",
+                "montant_fcfa": mnt_cap_tot,
+                "montant_total_fcfa": mnt_cap_tot,
+                "montant_paye_fcfa": int(round(float(details_r.get("montant_paye_fcfa") or 0))),
+                "reste_a_payer_fcfa": int(round(float(details_r.get("reste_a_payer_fcfa") or 0))),
+                "mode_code": details_r.get("mode_code") or ("DEVIS" if is_devis_doc else "ESPECES"),
+                "mode_label": details_r.get("mode_label") or ("Proforma" if is_devis_doc else "Espèces"),
+                "est_credit": bool(details_r.get("est_credit", False)),
+                "date_fr": _dt_now_arc,
+                "date_recu": _dt_now_arc,
+                "format_eff": fmt_eff,
+                "image_url": furl_img_arc,
+                "pdf_url": furl_pdf_arc,
+                "pdf_filename": pdf_name_arc or f"{seq_prefix}_{recu_num}.pdf",
+                "created_at": datetime.now().isoformat(),
+            })
+        except Exception as _e_arc_rc:
+            print(f"Info archivage reçu/devis : {_e_arc_rc}")
         if is_devis_doc:
             update_onboarding_state(clean_p, "pending_recu_comptabilisation", None)
             return (
@@ -10729,7 +10838,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             return None
         if is_webhook_assistance_request(user_text):
             return None
-        _prefixes_det = ("op_", "carnet_", "relance_", "dup_", "__flow_", "qualif_", "c_ech_", "reclam_", "att_cap_", "btn_", "hist_", "paie_")
+        _prefixes_det = ("op_", "carnet_", "relance_", "dup_", "__flow_", "qualif_", "c_ech_", "reclam_", "att_cap_", "btn_", "hist_", "paie_", "recu_")
         if any(user_txt_lower.startswith(p) for p in _prefixes_det):
             return None
         if any(st_ag.get(k) for k in (
@@ -10757,6 +10866,9 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "declaration ipres", "déclaration ipres", "export ipres", "export css",
             "consulter mon solde", "mon solde", "journal web", "mon journal", "acceder journal",
             "accéder au journal", "portail",
+            "tous mes reçus", "tous mes recus", "tous les reçus", "tous les recus",
+            "liste des reçus", "liste des recus", "historique des reçus", "historique des recus",
+            "tous mes devis", "tous les devis", "liste des devis", "historique des devis",
             "transaction id", "ref:", "solde disponible wave",
         )
         _est_sms_op = bool(re.search(r"vous\s+avez\s+(?:re[çc]u|envoy[ée])\s+[\d\s\.,]+", user_txt_lower)) or user_txt_lower.count("vous avez") >= 2
@@ -12553,13 +12665,17 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         )
 
     if user_txt_lower in ["op_recu_client", "recu client", "reçu client", "devis client", "facture proforma", "proforma"]:
-        return (
-            "🧾 *Reçus Clients, Devis Proforma & Design Personnalisé*\n\n"
-            "Vous pouvez dicter ou écrire directement votre demande :\n\n"
-            "1️⃣ *Reçu client :* « Reçu pour Moussa 25 000 2 robes par Wave » (ou simplement « Reçu de Éric » pour un crédit du carnet).\n"
-            "2️⃣ *Devis / Proforma :* « Devis pour Fatou 150 000 création site web en PDF ».\n"
-            "3️⃣ *Design sur mesure :* envoyez votre logo ou dites « Logo à droite en grand, montants en noir, sans bordure »."
+        await send_whatsapp_interactive_buttons(
+            clean_p,
+            "🧾 *Reçus Clients, Devis Proforma & Archives*\n\n"
+            "Choisissez une action ci-dessous ou dictez directement votre demande (ex. : *« Devis pour Éric 150 000 en PDF »*) :",
+            [
+                {"id": "recu_action_nouveau", "title": "Nouveau reçu/devis"},
+                {"id": "recu_action_tous", "title": "📂 Tous mes reçus"},
+                {"id": "recu_action_design", "title": "🎨 Design & Logo"},
+            ],
         )
+        return ""
 
     # Flux guidé rapide Livre de Paie (si l'utilisateur vient de cliquer sur 'Ajouter employé' ou 'Nouvelle avance')
     pending_paie_st = (get_onboarding_state(clean_p) or {}).get("pending_paie_step")

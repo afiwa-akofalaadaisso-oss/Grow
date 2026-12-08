@@ -192,7 +192,7 @@ def build_main_operations_list(
     header_text = "MENU GROWTH « CLIQUEZ-REK »"
     body_text = body_override or (
         "Copilote comptable certifié SYSCOHADA SMT.\n\n"
-        "Choisissez une des 7 actions ci-dessous ou parlez-moi librement :\n"
+        "Choisissez une action ci-dessous ou parlez-moi librement :\n"
         "📌 *Astuce :* veuillez épingler ce menu pour toujours en haut de notre discussion pour ne pas avoir à me le redemander à chaque fois."
     )
     button_label = "Choisir une action"
@@ -338,7 +338,7 @@ def build_all_pme_hub_list() -> tuple:
                 {
                     "id": "op_recu_client",
                     "title": "Émettre Reçu / Devis",
-                    "description": "Reçu client, Devis Proforma & Design perso"
+                    "description": "Créer reçu/devis, tous mes reçus & design"
                 },
                 {
                     "id": "op_scanner_recu",
@@ -946,13 +946,31 @@ generer_et_envoyer_bilan_pdf = generer_et_envoyer_bilan_pme
 # 2.bis ARCHIVAGE PERMANENT DES TABLEAUX DE BORD HD & CARROUSEL META (10 CARTES + SUITE ➔)
 # ==============================================================================
 
-def _get_tableaux_hd_archive(clean_p: str, ent: Optional[dict] = None) -> List[Dict[str, Any]]:
-    """Récupère l'historique complet des Tableaux de Bord HD archivés (Supabase + état local), du plus récent au plus ancien."""
+def _get_onboarding_archive(
+    clean_p: str,
+    archive_key: str,
+    ent: Optional[dict] = None,
+    required_field: str = "",
+) -> List[Dict[str, Any]]:
+    """Récupère une liste d'archives (Supabase + état local), triée du plus récent au plus ancien."""
     from chat_grow.main import get_supabase, get_onboarding_state
     items: List[Dict[str, Any]] = []
     seen_ids = set()
 
-    # 1. Source primaire : Supabase entreprises.donnees_onboarding['tableaux_hd_archive']
+    def _collect(raw_list):
+        if not isinstance(raw_list, list):
+            return
+        for it in raw_list:
+            if not isinstance(it, dict):
+                continue
+            if required_field and not it.get(required_field):
+                continue
+            iid = str(it.get("id") or (it.get(required_field) if required_field else "") or it.get("recu_numero") or "")
+            if not iid or iid in seen_ids:
+                continue
+            seen_ids.add(iid)
+            items.append(it)
+
     try:
         sp = get_supabase()
         if sp:
@@ -967,27 +985,14 @@ def _get_tableaux_hd_archive(clean_p: str, ent: Optional[dict] = None) -> List[D
                 if res_e.data:
                     ent = res_e.data[0]
             ob = (ent or {}).get("donnees_onboarding") or {}
-            if isinstance(ob, dict) and isinstance(ob.get("tableaux_hd_archive"), list):
-                for it in ob["tableaux_hd_archive"]:
-                    if isinstance(it, dict) and it.get("image_url"):
-                        iid = str(it.get("id") or it["image_url"])
-                        if iid not in seen_ids:
-                            seen_ids.add(iid)
-                            items.append(it)
+            if isinstance(ob, dict):
+                _collect(ob.get(archive_key))
     except Exception as e_arc_sp:
-        print(f"Info lecture archive tableaux HD Supabase : {e_arc_sp}")
+        print(f"Info lecture archive {archive_key} Supabase : {e_arc_sp}")
 
-    # 2. Complément : état local onboarding_state
     try:
         st = get_onboarding_state(clean_p) or {}
-        loc_list = st.get("tableaux_hd_archive") or []
-        if isinstance(loc_list, list):
-            for it in loc_list:
-                if isinstance(it, dict) and it.get("image_url"):
-                    iid = str(it.get("id") or it["image_url"])
-                    if iid not in seen_ids:
-                        seen_ids.add(iid)
-                        items.append(it)
+        _collect(st.get(archive_key))
     except Exception:
         pass
 
@@ -995,18 +1000,25 @@ def _get_tableaux_hd_archive(clean_p: str, ent: Optional[dict] = None) -> List[D
     return items
 
 
-def _save_tableau_hd_archive_entry(clean_p: str, ent: Optional[dict], entry: Dict[str, Any]) -> None:
-    """Stocke durablement une nouvelle fiche Tableau de Bord HD dans Supabase + état local."""
-    from chat_grow.main import get_supabase, get_onboarding_state, update_onboarding_state
-    existing = _get_tableaux_hd_archive(clean_p, ent)
-    updated = [entry] + [x for x in existing if x.get("id") != entry.get("id")]
-    # Garder jusqu'à 100 tableaux archivés par entreprise
-    updated = updated[:100]
+def _save_onboarding_archive_entry(
+    clean_p: str,
+    archive_key: str,
+    entry: Dict[str, Any],
+    ent: Optional[dict] = None,
+    max_items: int = 100,
+    required_field: str = "",
+) -> None:
+    """Stocke durablement une entrée d'archive dans Supabase + état local."""
+    from chat_grow.main import get_supabase, update_onboarding_state
+    existing = _get_onboarding_archive(clean_p, archive_key, ent=ent, required_field=required_field)
+    entry_id = str(entry.get("id") or "")
+    updated = [entry] + [x for x in existing if str(x.get("id") or "") != entry_id]
+    updated = updated[:max_items]
 
     try:
-        update_onboarding_state(clean_p, "tableaux_hd_archive", updated)
+        update_onboarding_state(clean_p, archive_key, updated)
     except Exception as e_loc:
-        print(f"Info sauvegarde locale archive tableaux HD : {e_loc}")
+        print(f"Info sauvegarde locale archive {archive_key} : {e_loc}")
 
     try:
         sp = get_supabase()
@@ -1021,10 +1033,248 @@ def _save_tableau_hd_archive_entry(clean_p: str, ent: Optional[dict], entry: Dic
             cur_ob = (res_ob.data[0].get("donnees_onboarding") if (res_ob and res_ob.data) else {}) or {}
             if not isinstance(cur_ob, dict):
                 cur_ob = {}
-            cur_ob["tableaux_hd_archive"] = updated
+            cur_ob[archive_key] = updated
             sp.table("entreprises").update({"donnees_onboarding": cur_ob}).eq("id", ent_id).execute()
     except Exception as e_sp:
-        print(f"Info sauvegarde Supabase archive tableaux HD : {e_sp}")
+        print(f"Info sauvegarde Supabase archive {archive_key} : {e_sp}")
+
+
+def _get_tableaux_hd_archive(clean_p: str, ent: Optional[dict] = None) -> List[Dict[str, Any]]:
+    """Récupère l'historique complet des Tableaux de Bord HD archivés (Supabase + état local), du plus récent au plus ancien."""
+    return _get_onboarding_archive(clean_p, "tableaux_hd_archive", ent=ent, required_field="image_url")
+
+
+def _save_tableau_hd_archive_entry(clean_p: str, ent: Optional[dict], entry: Dict[str, Any]) -> None:
+    """Stocke durablement une nouvelle fiche Tableau de Bord HD dans Supabase + état local."""
+    _save_onboarding_archive_entry(
+        clean_p, "tableaux_hd_archive", entry, ent=ent, max_items=100, required_field="image_url"
+    )
+
+
+def _get_recus_emis_archive(clean_p: str, ent: Optional[dict] = None) -> List[Dict[str, Any]]:
+    """Récupère l'historique complet des reçus et devis émis (Supabase + état local), du plus récent au plus ancien."""
+    return _get_onboarding_archive(clean_p, "recus_emis_archive", ent=ent, required_field="recu_numero")
+
+
+def _save_recu_emis_archive_entry(clean_p: str, ent: Optional[dict], entry: Dict[str, Any]) -> None:
+    """Stocke durablement un reçu ou devis émis dans Supabase + état local (jusqu'à 150 pièces)."""
+    _save_onboarding_archive_entry(
+        clean_p, "recus_emis_archive", entry, ent=ent, max_items=150, required_field="recu_numero"
+    )
+
+
+def _reconstruire_recu_archive_fichiers(clean_p: str, entry: Dict[str, Any]) -> Dict[str, str]:
+    """Re-génère PNG/PDF à l'identique si le fichier local n'existe plus sur disque (ex: après redéploiement)."""
+    from chat_grow.main import get_onboarding_state
+    from chat_grow.recu_personnalise import (
+        generer_recu_personnalise_pdf,
+        generer_recu_personnalise_png,
+        build_receipt_filename,
+    )
+
+    ob = get_onboarding_state(clean_p, force_db=True) or {}
+    mod_cfg = dict(ob.get("modele_recu") or {})
+    docs_e = dict(ob.get("docs_etat_recus") or {})
+    nom_ent = str(entry.get("nom_entreprise") or ob.get("nom_entreprise") or docs_e.get("nom_commercial") or "Votre Entreprise").strip()
+    is_devis = (str(entry.get("type_document") or "").upper() == "DEVIS")
+
+    cfg_full = {
+        "nom_entreprise": nom_ent,
+        "ninea": ob.get("ninea") or docs_e.get("ninea") or "",
+        "rccm": ob.get("registre_commerce") or docs_e.get("rccm") or "",
+        "couleur_hex": mod_cfg.get("couleur_hex") or "#168078",
+        "couleur_montant_hex": entry.get("couleur_montant_hex") or mod_cfg.get("couleur_montant_hex") or "",
+        "couleur_fond_hex": mod_cfg.get("couleur_fond_hex") or "#FFFFFF",
+        "sans_bordure": bool(mod_cfg.get("sans_bordure", True)),
+        "style": mod_cfg.get("style") or "TICKET_CAISSE",
+        "taille_logo": mod_cfg.get("taille_logo") or "MOYEN",
+        "afficher_tampon": bool(mod_cfg.get("afficher_tampon", False)),
+        "afficher_nature": bool(mod_cfg.get("afficher_nature", False)),
+        "afficher_ninea": bool(mod_cfg.get("afficher_ninea", True)),
+        "afficher_rccm": bool(mod_cfg.get("afficher_rccm", True)),
+        "afficher_qr": bool(mod_cfg.get("afficher_qr", True)),
+        "mention_bas": mod_cfg.get("mention_bas") or "Merci pour votre confiance !",
+        "telephone_affiche": mod_cfg.get("telephone_affiche") or "",
+        "adresse_affichee": mod_cfg.get("adresse_affichee") or "",
+        "logo_path": mod_cfg.get("logo_path") or "",
+        "logo_b64": mod_cfg.get("logo_b64") or "",
+    }
+    det_r = {
+        "client_nom": entry.get("client_nom") or "Client",
+        "type_document": "DEVIS" if is_devis else "RECU",
+        "articles": entry.get("articles") or "Vente / Prestation",
+        "montant_fcfa": int(round(float(entry.get("montant_total_fcfa") or entry.get("montant_fcfa") or 0))),
+        "montant_total_fcfa": int(round(float(entry.get("montant_total_fcfa") or entry.get("montant_fcfa") or 0))),
+        "montant_paye_fcfa": int(round(float(entry.get("montant_paye_fcfa") or 0))),
+        "reste_a_payer_fcfa": int(round(float(entry.get("reste_a_payer_fcfa") or 0))),
+        "mode_code": entry.get("mode_code") or ("DEVIS" if is_devis else "ESPECES"),
+        "mode_label": entry.get("mode_label") or ("Proforma" if is_devis else "Espèces"),
+        "est_credit": bool(entry.get("est_credit", False)),
+        "date_recu": entry.get("date_recu") or entry.get("date_fr") or "",
+        "recu_numero": entry.get("recu_numero") or "",
+        "is_devis": is_devis,
+    }
+    fmt_eff = str(entry.get("format_eff") or "BOTH").upper()
+    if fmt_eff not in ("IMAGE", "PDF", "BOTH"):
+        fmt_eff = "BOTH"
+
+    fp_img, fp_pdf = "", ""
+    html_tpl = str(mod_cfg.get("html_template") or "").strip()
+    if html_tpl:
+        try:
+            from chat_grow.recu_html_engine import weasyprint_disponible, generer_recu_html_pdf_et_png
+            if weasyprint_disponible():
+                p_pdf, _, p_png, _ = generer_recu_html_pdf_et_png(html_tpl, cfg_full, det_r)
+                if fmt_eff in ("IMAGE", "BOTH"):
+                    fp_img = p_png
+                if fmt_eff in ("PDF", "BOTH"):
+                    fp_pdf = p_pdf
+        except Exception as e_hw:
+            print(f"[ARCHIVE RECU WEASYPRINT FALLBACK] {e_hw}")
+
+    if fmt_eff in ("IMAGE", "BOTH") and not fp_img:
+        fp_img, _ = generer_recu_personnalise_png(cfg_full, det_r)
+    if fmt_eff in ("PDF", "BOTH") and not fp_pdf:
+        fp_pdf, _ = generer_recu_personnalise_pdf(cfg_full, det_r)
+
+    base = get_media_base_url().rstrip("/")
+    doc_pref = "Devis" if is_devis else "Recu"
+    return {
+        "image_url": f"{base}/static/images/{os.path.basename(fp_img)}" if fp_img else "",
+        "pdf_url": f"{base}/static/documents/{os.path.basename(fp_pdf)}" if fp_pdf else "",
+        "pdf_filename": entry.get("pdf_filename") or build_receipt_filename(
+            nom_ent, det_r["client_nom"], "pdf", det_r["date_recu"], prefix=doc_pref
+        ),
+    }
+
+
+async def envoyer_liste_tous_recus(
+    sender_phone: str,
+    page: int = 0,
+    filtre_client: str = "",
+    filtre_type: str = "",
+) -> str:
+    """Affiche la liste interactive de tous les reçus et devis émis par l'entreprise (paginée 9 par 9)."""
+    clean_p = re.sub(r"\D", "", str(sender_phone))
+    items = _get_recus_emis_archive(clean_p)
+    if filtre_type:
+        ft_u = filtre_type.upper()
+        items = [it for it in items if str(it.get("type_document") or "RECU").upper() == ft_u]
+    if filtre_client:
+        fc_l = filtre_client.strip().lower()
+        items = [it for it in items if fc_l in str(it.get("client_nom") or "").lower()]
+
+    total = len(items)
+    if total == 0:
+        if filtre_client or filtre_type:
+            return "Aucun reçu ou devis archivé ne correspond à ce filtre."
+        return (
+            "Vous n'avez encore aucun reçu ni devis archivé.\n\n"
+            "Dictez ou écrivez simplement votre premier document (ex. : *« Reçu pour Moussa 25 000 Wave »* "
+            "ou *« Devis pour Éric 150 000 site web en PDF »*) : Growth l'archivera automatiquement ici !"
+        )
+
+    page = max(0, int(page))
+    page_size = 9
+    start = page * page_size
+    if start >= total:
+        page = 0
+        start = 0
+    slice_items = items[start:start + page_size]
+
+    rows = []
+    for it in slice_items:
+        is_dev = (str(it.get("type_document") or "RECU").upper() == "DEVIS")
+        tag = "Devis" if is_dev else "Reçu"
+        cli = str(it.get("client_nom") or "Client").strip()
+        rec_num = str(it.get("recu_numero") or it.get("id") or "")
+        mnt = _fmt_fcfa(it.get("montant_total_fcfa") or it.get("montant_fcfa") or 0)
+        dt_s = str(it.get("date_fr") or it.get("date_recu") or "")[:10]
+        rows.append({
+            "id": f"recu_view_item_{rec_num}",
+            "title": f"{tag} • {cli}"[:24],
+            "description": f"{rec_num} • {mnt} FCFA • {dt_s}"[:72],
+        })
+
+    if (start + page_size) < total:
+        rows.append({
+            "id": f"recu_archive_page_{page + 1}",
+            "title": "Voir la suite ➔",
+            "description": f"Afficher les suivants ({total - (start + page_size)} restants)",
+        })
+    elif page > 0:
+        rows.append({
+            "id": f"recu_archive_page_{page - 1}",
+            "title": "⬅️ Page précédente",
+            "description": "Revenir aux documents plus récents",
+        })
+
+    await send_whatsapp_interactive_list(
+        clean_p,
+        header_text="TOUS VOS REÇUS & DEVIS",
+        body_text=(
+            f"Retrouvez ci-dessous vos {total} document(s) émis "
+            f"(affichage {start + 1} à {start + len(slice_items)}) et cliquez sur l'un d'eux pour le recevoir à nouveau :"
+        ),
+        button_label="Choisir un document",
+        sections=[{"title": "REÇUS & DEVIS ÉMIS", "rows": rows}],
+        footer_text="Growth • Archives Reçus",
+    )
+    return ""
+
+
+async def envoyer_recu_archive_par_id(sender_phone: str, item_id: str) -> str:
+    """Renvoie sur WhatsApp l'image et/ou le PDF du reçu ou devis archivé demandé."""
+    clean_p = re.sub(r"\D", "", str(sender_phone))
+    items = _get_recus_emis_archive(clean_p)
+    target = None
+    for it in items:
+        if str(it.get("id") or "") == str(item_id) or str(it.get("recu_numero") or "") == str(item_id):
+            target = it
+            break
+    if not target:
+        return "Je n'ai pas retrouvé ce reçu ou devis dans vos archives."
+
+    static_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+    img_url = str(target.get("image_url") or "").strip()
+    pdf_url = str(target.get("pdf_url") or "").strip()
+    pdf_name = str(target.get("pdf_filename") or "Recu_Growth.pdf").strip()
+
+    def _local_asset_exists(u: str, sub: str) -> bool:
+        if not u:
+            return False
+        if "/static/" not in u:
+            return True  # URL externe (ex: Supabase Storage)
+        return os.path.exists(os.path.join(static_dir, sub, os.path.basename(u.split("?")[0])))
+
+    img_ok = _local_asset_exists(img_url, "images")
+    pdf_ok = _local_asset_exists(pdf_url, "documents")
+    if not img_ok or not pdf_ok:
+        rebuilt = _reconstruire_recu_archive_fichiers(clean_p, target)
+        if not img_ok and rebuilt.get("image_url"):
+            img_url = rebuilt["image_url"]
+        if not pdf_ok and rebuilt.get("pdf_url"):
+            pdf_url = rebuilt["pdf_url"]
+        if rebuilt.get("pdf_filename"):
+            pdf_name = rebuilt["pdf_filename"]
+
+    sent_any = False
+    if img_url:
+        await send_whatsapp_image(clean_p, img_url, caption="")
+        sent_any = True
+    if pdf_url:
+        await send_whatsapp_document(clean_p, pdf_url, pdf_name, caption="")
+        sent_any = True
+    if not sent_any:
+        return "Impossible de régénérer ce document pour le moment."
+
+    is_dev = (str(target.get("type_document") or "RECU").upper() == "DEVIS")
+    lbl_doc = "Devis Proforma" if is_dev else "Reçu"
+    mnt = _fmt_fcfa(target.get("montant_total_fcfa") or target.get("montant_fcfa") or 0)
+    return (
+        f"Voici votre {lbl_doc} *{target.get('recu_numero', item_id)}* "
+        f"pour {target.get('client_nom', 'Client')} ({mnt} FCFA), prêt à transférer !"
+    )
 
 
 async def send_whatsapp_media_carousel(
