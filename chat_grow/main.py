@@ -9115,6 +9115,77 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
 _RECEIPT_SEQ_LOCKS: Dict[str, asyncio.Lock] = {}
 
 
+def _generer_pdf_paiement_unifie(
+    clean_p: str,
+    nom_entreprise: str,
+    client_nom: str,
+    montant_paye_fcfa: int,
+    mode_paiement: str,
+    reste_a_payer_fcfa: int,
+    montant_initial_fcfa: int = 0,
+    motif: str = "",
+) -> str:
+    """Rend le reçu de paiement/solde carnet avec le template HTML/CSS personnalisé du commerçant si WeasyPrint est actif, sinon ReportLab."""
+    try:
+        from chat_grow.recu_html_engine import (
+            weasyprint_disponible,
+            build_base_html_from_config,
+            generer_recu_html_pdf_et_png,
+        )
+        if weasyprint_disponible():
+            ob = get_onboarding_state(clean_p, force_db=True) or {}
+            mod = dict(ob.get("modele_recu") or {})
+            docs_e = dict(ob.get("docs_etat_recus") or {})
+            nom_ent = ob.get("nom_entreprise") or docs_e.get("nom_commercial") or nom_entreprise or "Votre Entreprise"
+            cfg = {
+                "nom_entreprise": nom_ent,
+                "ninea": ob.get("ninea") or docs_e.get("ninea") or "",
+                "rccm": ob.get("registre_commerce") or docs_e.get("rccm") or "",
+                "couleur_hex": mod.get("couleur_hex") or "#168078",
+                "couleur_montant_hex": mod.get("couleur_montant_hex") or "#111827",
+                "couleur_fond_hex": mod.get("couleur_fond_hex") or "#FFFFFF",
+                "sans_bordure": bool(mod.get("sans_bordure", True)),
+                "taille_logo": mod.get("taille_logo") or "MOYEN",
+                "afficher_tampon": True,
+                "afficher_nature": bool(mod.get("afficher_nature", False)),
+                "afficher_ninea": bool(mod.get("afficher_ninea", True)),
+                "afficher_rccm": bool(mod.get("afficher_rccm", True)),
+                "afficher_qr": bool(mod.get("afficher_qr", True)),
+                "mention_bas": mod.get("mention_bas") or "Merci pour votre confiance !",
+                "telephone_affiche": mod.get("telephone_affiche") or "",
+                "adresse_affichee": mod.get("adresse_affichee") or "",
+                "logo_path": mod.get("logo_path") or "",
+                "logo_b64": mod.get("logo_b64") or "",
+            }
+            tot_m = int(montant_initial_fcfa or (montant_paye_fcfa + max(0, reste_a_payer_fcfa)))
+            det = {
+                "client_nom": client_nom or "Client",
+                "articles": motif or "Règlement / Solde de créance",
+                "montant_fcfa": tot_m,
+                "montant_total_fcfa": tot_m,
+                "montant_paye_fcfa": int(montant_paye_fcfa or 0),
+                "reste_a_payer_fcfa": max(0, int(reste_a_payer_fcfa or 0)),
+                "mode_label": mode_paiement or "Espèces",
+                "est_credit": int(reste_a_payer_fcfa or 0) > 0,
+                "recu_numero": f"REC-{datetime.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:4].upper()}",
+            }
+            html_tpl = str(mod.get("html_template") or "").strip() or build_base_html_from_config(cfg)
+            out_pdf, _, _, _ = generer_recu_html_pdf_et_png(html_tpl, cfg, det)
+            return out_pdf
+    except Exception as e_up:
+        print(f"[UNIFIED PAY PDF FALLBACK] {e_up}")
+    from chat_grow.pdf_generator import generer_recu_paiement_creance_pdf
+    return generer_recu_paiement_creance_pdf(
+        nom_entreprise=nom_entreprise,
+        client_nom=client_nom,
+        montant_paye_fcfa=montant_paye_fcfa,
+        mode_paiement=mode_paiement,
+        reste_a_payer_fcfa=reste_a_payer_fcfa,
+        montant_initial_fcfa=montant_initial_fcfa,
+        motif=motif,
+    )
+
+
 def _get_fresh_pending_state(st_dict: Optional[dict], key: str, clean_p: str = "", ttl_seconds: int = 2400) -> Optional[dict]:
     """Retourne un état pending_* s'il n'a pas expiré (< TTL), sinon l'expire proprement."""
     if not isinstance(st_dict, dict):
@@ -10294,9 +10365,8 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                             _mi=int(res_p.get("montant_initial_fcfa") or 0),
                         ):
                             try:
-                                from chat_grow.pdf_generator import generer_recu_paiement_creance_pdf
-                                from chat_grow.whatsapp_features import send_whatsapp_document, get_media_base_url
-                                pdf_p = generer_recu_paiement_creance_pdf(
+                                pdf_p = _generer_pdf_paiement_unifie(
+                                    clean_p=_ph,
                                     nom_entreprise=_nom_e,
                                     client_nom=_cli,
                                     montant_paye_fcfa=_mp,
@@ -10304,6 +10374,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                                     reste_a_payer_fcfa=0,
                                     montant_initial_fcfa=_mi,
                                 )
+                                from chat_grow.whatsapp_features import send_whatsapp_document, get_media_base_url
                                 pdf_url = f"{get_media_base_url().rstrip('/')}/static/documents/{os.path.basename(pdf_p)}"
                                 await send_whatsapp_document(
                                     _ph,
@@ -10461,13 +10532,15 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         mod_cfg = dict(ob_fresh_gen.get("modele_recu") or {})
         docs_e = dict(ob_fresh_gen.get("docs_etat_recus") or {})
         nom_ent_r = ob_fresh_gen.get("nom_entreprise") or docs_e.get("nom_commercial") or "Votre Entreprise"
+        is_devis_doc = (str(details_r.get("type_document") or "").upper() == "DEVIS")
+        seq_prefix = "DEV" if is_devis_doc else "REC"
         # Numérotation séquentielle unique par commerçant protégée contre la concurrence (ex: REC-2026-0001-A7)
         seq_lock = _RECEIPT_SEQ_LOCKS.setdefault(clean_p, asyncio.Lock())
         async with seq_lock:
             ob_seq_cur = get_onboarding_state(clean_p, force_db=True) or ob_st
             seq_next = int(ob_seq_cur.get("recu_seq") or 0) + 1
             update_onboarding_state(clean_p, "recu_seq", seq_next)
-        recu_num = details_r.get("recu_numero") or f"REC-{datetime.now().strftime('%Y')}-{seq_next:04d}-{uuid.uuid4().hex[:2].upper()}"
+        recu_num = details_r.get("recu_numero") or f"{seq_prefix}-{datetime.now().strftime('%Y')}-{seq_next:04d}-{uuid.uuid4().hex[:2].upper()}"
         details_r = {**details_r, "recu_numero": recu_num}
 
         _auto_tampon_acompte = bool(
@@ -10511,7 +10584,8 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             fpath, fsha = fpath_img, fsha_img
         if fpath_pdf:
             furl_pdf = f"{get_media_base_url().rstrip('/')}/static/documents/{os.path.basename(fpath_pdf)}"
-            clean_pdf_name = build_receipt_filename(nom_ent_r, details_r["client_nom"], "pdf", details_r.get("date_recu") or "")
+            doc_file_pref = "Devis" if is_devis_doc else "Recu"
+            clean_pdf_name = build_receipt_filename(nom_ent_r, details_r["client_nom"], "pdf", details_r.get("date_recu") or "", prefix=doc_file_pref)
             await send_whatsapp_document(
                 clean_p,
                 furl_pdf,
@@ -10519,6 +10593,12 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 caption="",
             )
             fpath, fsha = fpath_pdf, fsha_pdf
+        if is_devis_doc:
+            update_onboarding_state(clean_p, "pending_recu_comptabilisation", None)
+            return (
+                f"Voici le devis ({recu_num}) à l'effigie de {nom_ent_r} pour {details_r['client_nom']} "
+                f"({_fmt_fcfa(mnt_cap_tot)} FCFA — {details_r['articles']}), prêt à transférer sur WhatsApp !"
+            )
         if already_recorded:
             update_onboarding_state(clean_p, "pending_recu_comptabilisation", None)
             pend_ech_r = _get_fresh_pending_state(get_onboarding_state(clean_p), "pending_date_echeance_carnet", clean_p=clean_p, ttl_seconds=2400)
@@ -11242,9 +11322,9 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                         rest_i = int(round(float(cible_rc.get("montant_restant_fcfa") or 0)))
                         paye_i = int(round(float(last_p.get("montant") or max(0, tot_i - rest_i))))
                         mode_i = LABEL_SOURCE_PAIEMENT.get(str(last_p.get("mode") or "ESPECES").upper(), str(last_p.get("mode") or "Espèces"))
-                        from chat_grow.pdf_generator import generer_recu_paiement_creance_pdf
                         from chat_grow.whatsapp_features import send_whatsapp_document, get_media_base_url
-                        pdf_p = generer_recu_paiement_creance_pdf(
+                        pdf_p = _generer_pdf_paiement_unifie(
+                            clean_p=clean_p,
                             nom_entreprise=ent_chk.get("nom_entreprise") or "Votre Entreprise",
                             client_nom=cible_rc.get("tiers_nom") or "Client",
                             montant_paye_fcfa=paye_i,
@@ -12472,13 +12552,13 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "Dès qu'un grossiste augmente son prix de plus de 5%, Growth vous alerte pour ajuster votre prix de vente au détail et préserver votre marge bénéficiaire !"
         )
 
-    if user_txt_lower in ["op_recu_client", "recu client", "reçu client"]:
+    if user_txt_lower in ["op_recu_client", "recu client", "reçu client", "devis client", "facture proforma", "proforma"]:
         return (
-            "🧾 *Émission de Reçu Numérique Client WhatsApp*\n\n"
-            "Pour donner un reçu de vente propre et officiel à un client :\n\n"
-            "👉 Écrivez simplement : *« Reçu pour [Nom du client] [Montant] [Article] »*\n"
-            "Exemple : *« Reçu pour Aminata Sow 45 000 FCFA 3 pièces bazin »*.\n\n"
-            "Growth vous génère une facturette électronique prête à transférer au client !"
+            "🧾 *Reçus Clients, Devis Proforma & Design Personnalisé*\n\n"
+            "Vous pouvez dicter ou écrire directement votre demande :\n\n"
+            "1️⃣ *Reçu client :* « Reçu pour Moussa 25 000 2 robes par Wave » (ou simplement « Reçu de Éric » pour un crédit du carnet).\n"
+            "2️⃣ *Devis / Proforma :* « Devis pour Fatou 150 000 création site web en PDF ».\n"
+            "3️⃣ *Design sur mesure :* envoyez votre logo ou dites « Logo à droite en grand, montants en noir, sans bordure »."
         )
 
     # Flux guidé rapide Livre de Paie (si l'utilisateur vient de cliquer sur 'Ajouter employé' ou 'Nouvelle avance')

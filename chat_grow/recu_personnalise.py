@@ -341,15 +341,16 @@ def _strip_accents_ascii(txt: str) -> str:
     return re.sub(r"[^A-Za-z0-9\-]+", "_", clean).strip("_")
 
 
-def build_receipt_filename(nom_entreprise: str, client_nom: str, ext: str = "pdf", date_str: str = "") -> str:
+def build_receipt_filename(nom_entreprise: str, client_nom: str, ext: str = "pdf", date_str: str = "", prefix: str = "Recu") -> str:
     """Génère un nom de fichier pro sans accents ni espaces : Recu_AUTOENGINE_Eric_08-12-2026.pdf."""
     ent_s = _strip_accents_ascii(nom_entreprise)[:18] or "Entreprise"
     cli_s = _strip_accents_ascii(client_nom)[:18] or "Client"
+    pref_s = _strip_accents_ascii(prefix)[:12] or "Recu"
     d_clean = re.sub(r"[^0-9]", "-", str(date_str or "").split(" ")[0]).strip("-")
     if not re.match(r"^\d{2}-\d{2}-\d{4}$", d_clean):
         d_clean = datetime.now().strftime("%d-%m-%Y")
     ext_c = ext.lstrip(".").lower() or "pdf"
-    return f"Recu_{ent_s}_{cli_s}_{d_clean}.{ext_c}"
+    return f"{pref_s}_{ent_s}_{cli_s}_{d_clean}.{ext_c}"
 
 
 def _build_qr_png_bytes(payload: str, size_px: int = 128):
@@ -497,10 +498,12 @@ def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str,
     story.append(Paragraph("- " * 26, st_dash))
     story.append(Spacer(1, 0.15 * cm))
 
-    mode_lbl = str(details.get("mode_label") or details.get("mode_paiement") or "Espèces").strip()
+    is_devis = (str(details.get("type_document") or "").upper() == "DEVIS")
+    mode_lbl = str(details.get("mode_label") or details.get("mode_paiement") or ("Proforma" if is_devis else "Espèces")).strip()
+    num_lbl = f"Devis N° {ref_code}" if is_devis else f"Reçu N° {ref_code}"
     meta_tbl = Table(
         [
-            [Paragraph(f"Reçu N° {ref_code}", st_l_bold), Paragraph(date_fr, st_r_meta)],
+            [Paragraph(num_lbl, st_l_bold), Paragraph(date_fr, st_r_meta)],
             [Paragraph(f"Client : {client_nom}", st_l), Paragraph(mode_lbl, st_r_meta)],
         ],
         colWidths=[W_INNER * 0.56, W_INNER * 0.44],
@@ -554,7 +557,9 @@ def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str,
     story.append(Spacer(1, 0.15 * cm))
 
     tot_rows = [[Paragraph("TOTAL :", st_tot_l), Paragraph(f"{_fmt_fcfa(mnt_tot)} FCFA", st_tot_r)]]
-    if reste_p > 0 or details.get("est_credit"):
+    if is_devis:
+        tot_rows.append([Paragraph("Validité de l'offre :", st_l), Paragraph("15 jours", st_r_meta)])
+    elif reste_p > 0 or details.get("est_credit"):
         tot_rows.append([Paragraph("Payé :", st_l), Paragraph(f"{_fmt_fcfa(mnt_paye)} FCFA", st_r)])
         tot_rows.append([Paragraph("Reste à payer :", st_l_bold), Paragraph(f"{_fmt_fcfa(max(0, reste_p))} FCFA", st_r)])
     else:
@@ -569,8 +574,12 @@ def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str,
     ]))
     story.append(tot_tbl)
     if config_ent.get("afficher_tampon"):
-        stamp_txt_p = "À CRÉDIT" if (reste_p > 0 and mnt_paye == 0) else ("ACOMPTE" if reste_p > 0 else "PAYÉ")
-        stamp_col_p = colors.HexColor("#dc2626" if reste_p > 0 else "#15803d")
+        if is_devis:
+            stamp_txt_p = "DEVIS PROFORMA"
+            stamp_col_p = colors.HexColor("#0284c7")
+        else:
+            stamp_txt_p = "À CRÉDIT" if (reste_p > 0 and mnt_paye == 0) else ("ACOMPTE" if reste_p > 0 else "PAYÉ")
+            stamp_col_p = colors.HexColor("#dc2626" if reste_p > 0 else "#15803d")
         st_stamp = ParagraphStyle("TkStamp", fontName=font_bold, fontSize=10, leading=13, alignment=TA_CENTER, textColor=stamp_col_p)
         stamp_tbl = Table([[Paragraph(stamp_txt_p, st_stamp)]], colWidths=[3.0 * cm])
         stamp_tbl.setStyle(TableStyle([
@@ -607,7 +616,8 @@ def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str,
         except Exception:
             pass
 
-    story.append(Paragraph(f"Reçu officiel émis par {nom_ent} via Growth • Vérif. {qr_sig.upper()}", st_sub))
+    footer_pdf = f"Devis émis par {nom_ent} via Growth" if is_devis else f"Reçu officiel émis par {nom_ent} via Growth"
+    story.append(Paragraph(footer_pdf, st_sub))
 
     # Hauteur dynamique pour que même de longues descriptions ou multi-lignes tiennent sur 1 ticket continu
     extra_lines_est = max(0, total_desc_chars // 28) + (len(lignes_items) * 2 if lignes_items else 0)
@@ -815,9 +825,10 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
     _draw_dash(y, "-")
     y += 38
 
-    mode_lbl = str(details.get("mode_label") or details.get("mode_paiement") or "Espèces").strip()
+    is_devis = (str(details.get("type_document") or "").upper() == "DEVIS")
+    mode_lbl = str(details.get("mode_label") or details.get("mode_paiement") or ("Proforma" if is_devis else "Espèces")).strip()
 
-    _draw_lr(y, f"Reçu N° {ref_code}", date_fr, f_bold, f_txt, ink, muted)
+    _draw_lr(y, f"Devis N° {ref_code}" if is_devis else f"Reçu N° {ref_code}", date_fr, f_bold, f_txt, ink, muted)
     y += 40
     mode_w_px = _text_w(mode_lbl, f_bold) + 24
     cli_lines = _wrap_by_width(f"Client : {client_nom_raw}", f_txt, max(260, usable_w - mode_w_px))
@@ -871,7 +882,10 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
     _draw_lr(y, "TOTAL :", f"{_fmt_fcfa(mnt_tot)} FCFA", f_tot, f_tot, ink, amt_rgb)
     y += 60
 
-    if reste_p > 0 or details.get("est_credit"):
+    if is_devis:
+        _draw_lr(y, "Validité de l'offre :", "15 jours", f_txt, f_bold, muted, ink)
+        y += 44
+    elif reste_p > 0 or details.get("est_credit"):
         _draw_lr(y, "Payé :", f"{_fmt_fcfa(mnt_paye)} FCFA", f_txt, f_txt, muted, amt_rgb)
         y += 38
         _draw_lr(y, "Reste à payer :", f"{_fmt_fcfa(max(0, reste_p))} FCFA", f_bold, f_bold, ink, amt_rgb)
@@ -881,8 +895,12 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
         y += 44
 
     if config_ent.get("afficher_tampon"):
-        stamp_txt = "À CRÉDIT" if (reste_p > 0 and mnt_paye == 0) else ("ACOMPTE" if reste_p > 0 else "PAYÉ")
-        stamp_col = (220, 38, 38) if reste_p > 0 else (21, 128, 61)
+        if is_devis:
+            stamp_txt = "DEVIS"
+            stamp_col = (2, 132, 199)
+        else:
+            stamp_txt = "À CRÉDIT" if (reste_p > 0 and mnt_paye == 0) else ("ACOMPTE" if reste_p > 0 else "PAYÉ")
+            stamp_col = (220, 38, 38) if reste_p > 0 else (21, 128, 61)
         sw = _text_w(stamp_txt, f_bold) + 44
         sx1 = (W - sw) // 2
         draw.rounded_rectangle([(sx1, y + 6), (sx1 + sw, y + 54)], radius=8, outline=stamp_col, width=3)
@@ -917,7 +935,8 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
         except Exception:
             pass
 
-    _draw_center(y, f"Reçu officiel émis par {nom_ent_raw[:24]} via Growth • Vérif. {qr_sig.upper()}", f_small, fill=muted)
+    footer_png = f"Devis émis par {nom_ent_raw[:24]} via Growth" if is_devis else f"Reçu officiel émis par {nom_ent_raw[:24]} via Growth"
+    _draw_center(y, footer_png, f_small, fill=muted)
     y += 42
 
     final_h = min(H_TMP, y + pad_y)

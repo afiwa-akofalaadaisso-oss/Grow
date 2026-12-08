@@ -393,9 +393,11 @@ def _render_html_receipt_string(html_template: str, config_ent: Dict[str, Any], 
     adr_aff = str(config_ent.get("adresse_affichee") or "").strip()
 
     client_nom = str(details.get("client_nom") or "Client").strip()
-    mode_lbl = str(details.get("mode_label") or details.get("mode_paiement") or "Espèces").strip()
+    is_devis = (str(details.get("type_document") or "").upper() == "DEVIS")
+    mode_lbl = str(details.get("mode_label") or details.get("mode_paiement") or ("Proforma" if is_devis else "Espèces")).strip()
     date_fr = str(details.get("date_recu") or datetime.now().strftime("%d/%m/%Y %H:%M"))
-    ref_code = str(details.get("recu_numero") or f"REC-{datetime.now().strftime('%Y%m%d')}-{os.getpid()}").strip()
+    default_pref = "DEV" if is_devis else "REC"
+    ref_code = str(details.get("recu_numero") or f"{default_pref}-{datetime.now().strftime('%Y%m%d')}-{os.getpid()}").strip()
 
     mnt_tot = int(round(float(details.get("montant_total_fcfa") or details.get("montant_fcfa") or 0)))
     mnt_paye = int(round(float(details.get("montant_paye_fcfa") if details.get("montant_paye_fcfa") is not None else (0 if details.get("est_credit") else (details.get("montant_fcfa") or mnt_tot)))))
@@ -432,7 +434,9 @@ def _render_html_receipt_string(html_template: str, config_ent: Dict[str, Any], 
     lignes_html = "\n      ".join(lignes_html_parts)
 
     # Détails de règlement
-    if reste_p > 0 or details.get("est_credit"):
+    if is_devis:
+        details_paiement_html = '<div class="pay-row"><span>Validité de l\'offre :</span><strong>15 jours</strong></div>'
+    elif reste_p > 0 or details.get("est_credit"):
         details_paiement_html = (
             f'<div class="pay-row"><span>Payé :</span><span class="pay-amt">{_fmt_fcfa(mnt_paye)} FCFA</span></div>'
             f'<div class="pay-row"><strong>Reste à payer :</strong><strong class="pay-amt">{_fmt_fcfa(max(0, reste_p))} FCFA</strong></div>'
@@ -445,7 +449,9 @@ def _render_html_receipt_string(html_template: str, config_ent: Dict[str, Any], 
     # Tampon
     tampon_html = ""
     if config_ent.get("afficher_tampon"):
-        if reste_p > 0 and mnt_paye == 0:
+        if is_devis:
+            tampon_html = '<div class="stamp-wrap"><span class="stamp" style="border-color:#0284c7;color:#0284c7;">DEVIS PROFORMA</span></div>'
+        elif reste_p > 0 and mnt_paye == 0:
             tampon_html = '<div class="stamp-wrap"><span class="stamp credit">À CRÉDIT</span></div>'
         elif reste_p > 0:
             tampon_html = '<div class="stamp-wrap"><span class="stamp acompte">ACOMPTE</span></div>'
@@ -475,10 +481,16 @@ def _render_html_receipt_string(html_template: str, config_ent: Dict[str, Any], 
         except Exception:
             qr_img_tag = ""
 
-    verif_footer = f"Reçu officiel émis par {html.escape(nom_ent)} via Growth • Vérif. {qr_sig.upper()}"
+    verif_footer = (
+        f"Devis émis par {html.escape(nom_ent)} via Growth"
+        if is_devis
+        else f"Reçu officiel émis par {html.escape(nom_ent)} via Growth"
+    )
 
     # Nettoyer éventuel watermark <img> sans logo (src="") pour éviter icône brisée
     out_html = str(html_template)
+    if is_devis:
+        out_html = out_html.replace("Reçu N°", "Devis N°")
     if not logo_data_uri:
         out_html = re.sub(r"<img[^>]*\{\{LOGO_DATA_URI\}\}[^>]*>", "", out_html, flags=re.IGNORECASE)
 
@@ -527,7 +539,8 @@ def generer_recu_html_pdf_et_png(html_template: str, config_ent: Dict[str, Any],
 
     nom_ent = str(config_ent.get("nom_entreprise") or "Entreprise")
     client_nom = str(details.get("client_nom") or "Client")
-    base_pdf = build_receipt_filename(nom_ent, client_nom, "pdf", str(details.get("date_recu") or ""))
+    doc_pref = "Devis" if str(details.get("type_document") or "").upper() == "DEVIS" else "Recu"
+    base_pdf = build_receipt_filename(nom_ent, client_nom, "pdf", str(details.get("date_recu") or ""), prefix=doc_pref)
     uid4 = hashlib.md5(f"{ref_code}{os.getpid()}{datetime.now().timestamp()}".encode("utf-8")).hexdigest()[:4]
     out_pdf = str(docs_dir / f"{base_pdf[:-4]}_{uid4}.pdf")
     out_png = str(imgs_dir / f"{base_pdf[:-4]}_{uid4}.png")

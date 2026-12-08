@@ -539,7 +539,7 @@ def generer_infographie_hebdo(pme: dict, stats: dict = None, out_path: str = Non
     # 8. PIED DE PAGE SOBRE
     foot_y = H - PAD - 66
     draw.line([(inner_x0, foot_y - 16), (inner_x1, foot_y - 16)], fill=BORDER, width=2)
-    foot_txt = f"GROWTH  •  Norme SYSCOHADA SMT  •  Scellé SHA-256  •  {date_jour}"
+    foot_txt = f"GROWTH  •  Norme SYSCOHADA SMT  •  {date_jour}"
     fw = int(draw.textlength(foot_txt, font=f_foot))
     draw.text(((W - fw) // 2, foot_y + 4), foot_txt, fill=MUTED, font=f_foot)
 

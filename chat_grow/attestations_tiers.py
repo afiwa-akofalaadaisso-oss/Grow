@@ -107,7 +107,7 @@ def generer_pdf_attestation_grossiste(
 
     story = [
         Paragraph("GROWTH — FICHE DE SOLVABILITÉ &amp; PONCTUALITÉ FOURNISSEUR", st_title),
-        Paragraph(f"Document certifié destiné aux Grossistes &amp; Fournisseurs  |  Émis le {date_fr}  |  Empreinte SHA-256 : {sha_cert}...", st_sub),
+        Paragraph(f"Document certifié destiné aux Grossistes &amp; Fournisseurs  |  Émis le {date_fr}", st_sub),
         Paragraph("1. Identification Officielle de l'Entreprise Cliente", st_h2),
     ]
 
@@ -197,7 +197,7 @@ def generer_pdf_dossier_assureur(
             "libelle": t.get("libelle") or "Actif",
             "compte": cpt,
             "montant": mnt,
-            "hash": h_f[:14] + "..." if h_f else "Certifié journal",
+            "hash": "Justificatif archivé" if h_f else "Certifié journal",
             "url": url_f,
         }
         if cpt.startswith("2"):
@@ -248,7 +248,7 @@ def generer_pdf_dossier_assureur(
     # 1. Tableau Matériel (244)
     story.append(Spacer(1, 8))
     story.append(Paragraph("1. Inventaire du Matériel, Mobilier &amp; Équipements (Compte 2xx / 244)", st_h2))
-    r_mat = [["Date", "Désignation du matériel", "Compte", "Empreinte SHA-256", "Valeur (FCFA)"]]
+    r_mat = [["Date", "Désignation du matériel", "Compte", "Statut pièce", "Valeur (FCFA)"]]
     for x in mat_ops:
         r_mat.append([x["date"], x["libelle"][:42], x["compte"], x["hash"], f"{_fmt_dot(x['montant'])} F"])
     if len(r_mat) == 1:
@@ -271,7 +271,7 @@ def generer_pdf_dossier_assureur(
     # 2. Tableau Stocks (601)
     story.append(Spacer(1, 8))
     story.append(Paragraph("2. Inventaire des Stocks &amp; Marchandises Achetées (Compte 601)", st_h2))
-    r_st = [["Date", "Désignation stock / marchandise", "Compte", "Empreinte SHA-256", "Valeur (FCFA)"]]
+    r_st = [["Date", "Désignation stock / marchandise", "Compte", "Statut pièce", "Valeur (FCFA)"]]
     for x in stock_ops[:25]:
         r_st.append([x["date"], x["libelle"][:42], x["compte"], x["hash"], f"{_fmt_dot(x['montant'])} F"])
     if len(r_st) == 1:
@@ -309,7 +309,7 @@ def generer_pdf_dossier_assureur(
                 rl_img.drawWidth = iw * scale
                 rl_img.drawHeight = ih * scale
                 story.append(Paragraph(
-                    f"<b>[{_xml_esc(tag)}] {_xml_esc(item['libelle'])}</b> — {_fmt_dot(item['montant'])} FCFA ({item['date']}) | SHA-256 : {_xml_esc(item['hash'])}",
+                    f"<b>[{_xml_esc(tag)}] {_xml_esc(item['libelle'])}</b> — {_fmt_dot(item['montant'])} FCFA ({item['date']}) | {_xml_esc(item['hash'])}",
                     st_cap,
                 ))
                 story.append(rl_img)

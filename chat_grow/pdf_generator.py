@@ -140,7 +140,7 @@ def generer_bilan_pdf(pme: dict, ecritures: list = None, out_path: str = None) -
         ],
         [
             Paragraph(f"<b>Référentiel :</b> {regime}", body_style),
-            Paragraph(f"<b>Certification :</b> Scellé Numérique SHA-256", body_style)
+            Paragraph(f"<b>Certification :</b> Document comptable certifié Growth", body_style)
         ]
     ]
     t_id = Table(id_data, colWidths=[9*cm, 9*cm])
@@ -289,9 +289,8 @@ def generer_bilan_pdf(pme: dict, ecritures: list = None, out_path: str = None) -
     story.append(t_ec)
     story.append(Spacer(1, 16))
 
-    # 6. Scellé de conformité & Signature Expert
+    # 6. Conformité & Signature Expert
     nom_cab = pme.get("cabinet_nom")
-    sha_hash = hashlib.sha256(f"{nom_ent}_{date_jour}_{total_credit}".encode("utf-8")).hexdigest()[:16].upper()
     if nom_cab:
         visa_html = f"<b>VISA EXPERT-COMPTABLE</b><br/><font color='#168078' size='7.5'>{nom_cab}<br/>Dossier Certifié Régulier</font>"
     else:
@@ -299,7 +298,7 @@ def generer_bilan_pdf(pme: dict, ecritures: list = None, out_path: str = None) -
 
     legal_footer = [
         [
-            Paragraph(f"<b>SCELLÉ NUMÉRIQUE DE CONFORMITÉ :</b><br/><font color='#64748b' size='7.5'>SHA-256 : {sha_hash} &bull; Horodatage certifié conforme à la loi sénégalaise sur les transactions électroniques et aux exigences d'archivage légal de 10 ans de l'Acte Uniforme SYSCOHADA.</font>", small_muted),
+            Paragraph("<b>ATTESTATION DE CONFORMITÉ :</b><br/><font color='#64748b' size='7.5'>Document généré et horodaté par Growth conformément à la loi sénégalaise sur les transactions électroniques et aux exigences d'archivage légal de 10 ans de l'Acte Uniforme SYSCOHADA.</font>", small_muted),
             Paragraph(visa_html, ParagraphStyle('Visa', parent=small_muted, alignment=2))
         ]
     ]

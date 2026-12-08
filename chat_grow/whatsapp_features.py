@@ -260,6 +260,13 @@ def build_main_operations_list(
             "description": "1 seule fois : équipements achetés avant Growth (bloqué après)"
         })
 
+    if len(rows_uniques) + len(rows_courantes) < 10:
+        rows_courantes.append({
+            "id": "op_recu_client",
+            "title": "🧾 Reçus, Devis & Logo",
+            "description": "Créer reçu client, devis proforma ou design perso"
+        })
+
     sections = []
     if rows_uniques:
         sections.append({
@@ -330,8 +337,8 @@ def build_all_pme_hub_list() -> tuple:
                 },
                 {
                     "id": "op_recu_client",
-                    "title": "Émettre Reçu Client",
-                    "description": "Facturette WhatsApp instantanée"
+                    "title": "Émettre Reçu / Devis",
+                    "description": "Reçu client, Devis Proforma & Design perso"
                 },
                 {
                     "id": "op_scanner_recu",

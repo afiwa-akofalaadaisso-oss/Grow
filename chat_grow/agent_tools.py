@@ -68,7 +68,7 @@ LABEL_CANAUX: Dict[str, str] = {
 TOOL_LABELS_LIVE: Dict[str, str] = {
     "envoyer_apercu_recu": "Préparation de l'aperçu du reçu...",
     "personnaliser_modele_recu": "Personnalisation du modèle de reçu...",
-    "generer_et_envoyer_recu_client": "Génération du reçu client...",
+    "generer_et_envoyer_recu_client": "Génération du reçu / devis client...",
     "enregistrer_creances_ou_dettes": "Enregistrement au carnet (401/411)...",
     "enregistrer_remboursement_carnet": "Enregistrement du remboursement...",
     "modifier_ou_annuler_creance": "Mise à jour de la fiche carnet...",
@@ -195,21 +195,22 @@ def _build_declarations() -> List[Any]:
                 types.FunctionDeclaration(
                     name="generer_et_envoyer_recu_client",
                     description=(
-                        "Génère et envoie réellement le reçu PNG et/ou PDF sur WhatsApp pour un client. "
-                        "Si le client existe déjà dans les créances clients (ou ventes) et que montant/articles ne sont pas redonnés, "
-                        "l'outil recherche ses créances existantes, regroupe toutes ses créances ouvertes sur un seul ticket avec dates/montants par ligne "
-                        "et un reste à payer commun unique, sans créer aucun doublon comptable."
+                        "Génère et envoie réellement le reçu (RECU) ou devis / facture proforma (DEVIS) PNG et/ou PDF sur WhatsApp pour un client. "
+                        "Pour un RECU : si le client existe déjà dans les créances clients (ou ventes) et que montant/articles ne sont pas redonnés, "
+                        "l'outil regroupe ses créances ouvertes sur un seul ticket sans créer aucun doublon comptable. "
+                        "Pour un DEVIS : aucun mode de paiement requis et aucune écriture comptable créée."
                     ),
                     parameters=types.Schema(
                         type=O,
                         properties={
                             "client_nom": types.Schema(type=S, description="Nom du client (ex: Éric, Fatou Diop)."),
-                            "articles": types.Schema(type=S, description="Article(s) ou prestation(s) si fournis pour un nouveau reçu."),
+                            "type_document": types.Schema(type=S, description="RECU (par défaut) ou DEVIS (si devis ou facture proforma)."),
+                            "articles": types.Schema(type=S, description="Article(s) ou prestation(s) si fournis pour un nouveau reçu ou devis."),
                             "montant_total_fcfa": types.Schema(type=I, description="Montant total en FCFA (entier) si fourni."),
                             "montant_paye_fcfa": types.Schema(type=I, description="Montant déjà payé en FCFA si acompte ou différent du total."),
-                            "mode_paiement": types.Schema(type=S, description="WAVE, ORANGE_MONEY, ESPECES, BANQUE ou CREDIT si précisé par l'utilisateur (ne jamais deviner)."),
+                            "mode_paiement": types.Schema(type=S, description="WAVE, ORANGE_MONEY, ESPECES, BANQUE ou CREDIT si précisé par l'utilisateur (ne jamais deviner ; inutile pour un DEVIS)."),
                             "format_sortie": types.Schema(type=S, description="IMAGE, PDF ou BOTH (si l'utilisateur demande image et PDF)."),
-                            "date_recu": types.Schema(type=S, description="Date du reçu si précisée (ex: 07/12/2026)."),
+                            "date_recu": types.Schema(type=S, description="Date du document si précisée (ex: 07/12/2026)."),
                             "chercher_existant": types.Schema(type=B, description="true par défaut pour retrouver automatiquement la/les fiche(s) déjà enregistrée(s) du client."),
                         },
                         required=["client_nom"],
@@ -573,23 +574,30 @@ async def executer_agent_growth(
             cli_nom = str(args.get("client_nom") or "").strip()
             if not cli_nom:
                 return {"status": "missing_fields", "missing": ["le nom du client"]}
+            typ_doc = "DEVIS" if str(args.get("type_document") or "").upper() == "DEVIS" else "RECU"
             fmt_out = str(args.get("format_sortie") or "").upper().strip()
 
             mnt_arg = int(args.get("montant_total_fcfa") or 0)
             art_arg = str(args.get("articles") or "").strip()
             mode_norm = _normaliser_source_paiement(args.get("mode_paiement"))
-            cherch_ex = bool(args.get("chercher_existant", True))
+            cherch_ex = bool(args.get("chercher_existant", True)) and not (typ_doc == "DEVIS" and mnt_arg > 0 and bool(art_arg))
 
             from chat_grow.expert_assistant import parse_notes_carnet
             det_r: Dict[str, Any] = {
                 "client_nom": cli_nom,
+                "type_document": typ_doc,
                 "articles": art_arg,
                 "montant_fcfa": mnt_arg,
                 "format_force": fmt_out or None,
                 "couleur_montant_hex": "",
                 "date_recu": str(args.get("date_recu") or "").strip(),
             }
-            if mode_norm:
+            if typ_doc == "DEVIS":
+                det_r["mode_code"] = "DEVIS"
+                det_r["mode_label"] = "Proforma"
+                det_r["mode_mentionne"] = True
+                det_r["est_credit"] = False
+            elif mode_norm:
                 det_r["mode_code"] = mode_norm
                 det_r["mode_label"] = LABEL_CANAUX.get(mode_norm, mode_norm)
                 det_r["mode_mentionne"] = True
@@ -744,7 +752,7 @@ async def executer_agent_growth(
                     "instruction": "Le reçu n'a PAS encore été généré ni envoyé : ne dis surtout pas qu'il est prêt ; demande uniquement ce qui manque.",
                 }
 
-            msg_res = await callbacks["send_client_receipt"](ob_cur, det_r, already_recorded=(from_existing or from_pend))
+            msg_res = await callbacks["send_client_receipt"](ob_cur, det_r, already_recorded=(from_existing or from_pend or typ_doc == "DEVIS"))
             if from_pend:
                 callbacks["update_onboarding_state"](clean_p, "pending_preuve_tx", None)
             return {
@@ -1159,7 +1167,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
 2. APPELLE TOUJOURS L'OUTIL PYTHON ADAPTÉ dès qu'une action est demandée :
    - Voir le reçu par défaut ou l'aperçu -> `envoyer_apercu_recu`
    - Personnaliser le modèle (logo, position gauche/droite/centré, filigrane en fond, couleurs des montants/écritures, bordure, tampon, format, signature, toute mise en page libre) -> `personnaliser_modele_recu` (passe TOUJOURS `instructions_design` dès qu'il y a une consigne de mise en page ou style ; mets `envoyer_apercu=false` si tu appelles aussi `generer_et_envoyer_recu_client` juste après). Ne dis JAMAIS à l'utilisateur qu'un placement ou design est impossible : utilise `instructions_design` !
-   - Envoyer/générer le reçu d'un client -> `generer_et_envoyer_recu_client`
+   - Envoyer/générer le reçu ou le devis / facture proforma d'un client -> `generer_et_envoyer_recu_client` (passe `type_document="DEVIS"` pour un devis ou proforma, `RECU` par défaut)
    - Enregistrer 1 ou plusieurs créances/dettes -> `enregistrer_creances_ou_dettes`
    - Remboursement/acompte -> `enregistrer_remboursement_carnet`
    - Fixer une échéance / modifier / annuler -> `modifier_ou_annuler_creance`
