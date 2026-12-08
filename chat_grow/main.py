@@ -7921,12 +7921,25 @@ async def receive_message(request: Request):
             sender_phone = message.get("from")
             msg_type = message.get("type")
 
-            # 0. Accusé de lecture immédiat (double coche bleue)
+            # 0. Accusé de lecture + indicateur '...' immédiat dès réception
             if msg_id:
-                asyncio.create_task(mark_whatsapp_message_as_read(msg_id))
+                asyncio.create_task(mark_whatsapp_message_as_read(msg_id, show_typing=True))
 
             # Traitement asynchrone en arriere-plan pour repondre 200 OK a Meta en < 50ms (ZERO timeout / ZERO retry double)
             async def _traiter_message_whatsapp_bg():
+                _typing_stop = asyncio.Event()
+                _typing_keep_task = None
+                if msg_id:
+                    async def _keep_typing_until_sent():
+                        for _ in range(5):  # Maintient '...' actif sans coupure jusqu'à l'envoi du message (max ~90s)
+                            try:
+                                await asyncio.wait_for(_typing_stop.wait(), timeout=18.0)
+                                break
+                            except asyncio.TimeoutError:
+                                if _typing_stop.is_set():
+                                    break
+                                await mark_whatsapp_message_as_read(msg_id, show_typing=True)
+                    _typing_keep_task = asyncio.create_task(_keep_typing_until_sent())
                 try:
                     # 1. MESSAGE TEXTE
                     if msg_type == "text":
@@ -8122,6 +8135,10 @@ async def receive_message(request: Request):
                                 asyncio.create_task(send_whatsapp_reaction(sender_phone, msg_id, "📍"))
                 except Exception as e_bg:
                     print(f"Erreur traitement message WhatsApp en arriere-plan : {e_bg}")
+                finally:
+                    _typing_stop.set()
+                    if _typing_keep_task and not _typing_keep_task.done():
+                        _typing_keep_task.cancel()
 
             asyncio.create_task(_traiter_message_whatsapp_bg())
 
