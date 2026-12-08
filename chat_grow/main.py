@@ -10219,7 +10219,6 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
     # D) ÉCHÉANCES FISCALES & RETENUES DGID SÉNÉGAL
     if user_txt_lower in ["op_fiscalite", "impot", "impôt", "impots", "impôts", "dgid", "fiscalite", "fiscalité", "declaration", "déclaration", "calendrier fiscal"]:
         from chat_grow.whatsapp_features import calculer_alerte_fiscale_dgid
-        from chat_grow.database import get_transactions_resilient, get_entreprise_by_phone_resilient
         ent = get_entreprise_by_phone_resilient(clean_p) or {}
         txs = get_transactions_resilient(ent.get("id") or clean_p) or []
         ca = sum(t.get("montant_fcfa", 0) for t in txs if t.get("type_flux") != "DEPENSE")
@@ -13097,7 +13096,6 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         m_vrf = re.search(r"(\d[\d\s]+)", user_text)
         if m_vrf:
             montant_vrf = int(re.sub(r"\D", "", m_vrf.group(1)))
-            from chat_grow.database import get_transactions_resilient, get_entreprise_by_phone_resilient
             ent = get_entreprise_by_phone_resilient(clean_p) or {}
             txs = get_transactions_resilient(ent.get("id") or clean_p) or []
             # Chercher dans les transactions Wave des dernières 24h
