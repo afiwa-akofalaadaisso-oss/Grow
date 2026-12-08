@@ -708,17 +708,66 @@ async def executer_agent_growth(
                 if cands:
                     open_cr = [r for r in cands if int(round(float(r.get("montant_restant_fcfa") or 0))) > 0]
                     pool = open_cr if open_cr else cands
-                    specific = None
+                    chosen = list(pool)
                     if len(pool) > 1 and (mnt_arg > 0 or art_arg):
-                        art_n = _norm_accents(art_arg)
-                        for r_c in pool:
-                            meta_c = parse_notes_carnet(r_c.get("notes"))
-                            tot_c = int(round(float(r_c.get("montant_initial_fcfa") or 0)))
-                            mot_c = _norm_accents(meta_c.get("motif") or "")
-                            if (mnt_arg > 0 and tot_c == mnt_arg) or (art_n and mot_c and any(w in mot_c for w in art_n.split() if len(w) >= 3)):
-                                specific = r_c
-                                break
-                    chosen = [specific] if specific else pool
+                        _stop_w = {
+                            "creation", "article", "articles", "service", "services",
+                            "prestation", "prestations", "vente", "achat", "pour",
+                            "avec", "dans", "facture", "recu", "devis", "une", "des",
+                            "les", "fcfa", "cfa", "sur", "par",
+                        }
+                        def _sig_words(txt_s: str) -> List[str]:
+                            return [w for w in re.split(r"[^a-z0-9]+", _norm_accents(txt_s)) if len(w) >= 3 and w not in _stop_w]
+
+                        def _dedup_pool(rows_in: List[dict]) -> List[dict]:
+                            seen_k = set()
+                            out_r = []
+                            for r_i in rows_in:
+                                m_i = parse_notes_carnet(r_i.get("notes"))
+                                tot_i = int(round(float(r_i.get("montant_initial_fcfa") or 0)))
+                                words_i = tuple(_sig_words(m_i.get("motif") or "")[:3])
+                                k_i = (tot_i, words_i)
+                                if k_i not in seen_k:
+                                    seen_k.add(k_i)
+                                    out_r.append(r_i)
+                            return out_r
+
+                        art_ws = _sig_words(art_arg)
+                        matched_rows = []
+                        if art_ws:
+                            for r_c in pool:
+                                mot_c = _norm_accents(parse_notes_carnet(r_c.get("notes")).get("motif") or "")
+                                if mot_c and any(w in mot_c for w in art_ws):
+                                    matched_rows.append(r_c)
+
+                        exact_single = None
+                        # Ne cibler une fiche unique par montant que si l'utilisateur n'a pas cité plusieurs articles distincts
+                        if mnt_arg > 0 and len(_dedup_pool(matched_rows)) <= 1:
+                            exact_matches = [
+                                r_c for r_c in pool
+                                if int(round(float(r_c.get("montant_initial_fcfa") or 0))) == mnt_arg
+                            ]
+                            if len(exact_matches) == 1:
+                                exact_single = exact_matches[0]
+                            elif len(exact_matches) > 1 and art_ws:
+                                for r_c in exact_matches:
+                                    mot_c = _norm_accents(parse_notes_carnet(r_c.get("notes")).get("motif") or "")
+                                    if any(w in mot_c for w in art_ws):
+                                        exact_single = r_c
+                                        break
+                        if exact_single is not None:
+                            chosen = [exact_single]
+                        else:
+                            if matched_rows:
+                                chosen = matched_rows
+                            # Dédupliquer si une ligne identique (même montant + mêmes mots-clés) gonfle le total au-dessus du montant demandé
+                            if mnt_arg > 0:
+                                tot_chosen = sum(int(round(float(x.get("montant_initial_fcfa") or 0))) for x in chosen)
+                                if tot_chosen > mnt_arg:
+                                    deduped = _dedup_pool(chosen)
+                                    tot_dedup = sum(int(round(float(x.get("montant_initial_fcfa") or 0))) for x in deduped)
+                                    if tot_dedup == mnt_arg or abs(tot_dedup - mnt_arg) < abs(tot_chosen - mnt_arg):
+                                        chosen = deduped
                     lignes_grp, tot_s, rest_s, paye_s = [], 0, 0, 0
                     modes_codes_used: List[str] = []
                     modes_labels_used: List[str] = []
