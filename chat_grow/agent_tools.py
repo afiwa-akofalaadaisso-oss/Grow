@@ -339,16 +339,20 @@ async def executer_agent_growth(
         except Exception:
             open_carnet = []
 
-    carnet_summary = [
-        {
-            "tiers_nom": r.get("tiers_nom"),
-            "type": r.get("type"),
-            "initial": int(round(float(r.get("montant_initial_fcfa") or 0))),
-            "reste": int(round(float(r.get("montant_restant_fcfa") or 0))),
-            "echeance": str(r.get("date_echeance") or "")[:10] or None,
-        }
-        for r in open_carnet[:15]
-    ]
+    _grp_sum: Dict[Tuple[str, str], dict] = {}
+    for _r in open_carnet:
+        _k_sum = (_norm_accents(_r.get("tiers_nom") or ""), str(_r.get("type") or ""))
+        if _k_sum not in _grp_sum:
+            _grp_sum[_k_sum] = {
+                "tiers_nom": _r.get("tiers_nom"),
+                "type": _r.get("type"),
+                "reste_total": 0,
+                "nb_lignes": 0,
+                "echeance": str(_r.get("date_echeance") or "")[:10] or None,
+            }
+        _grp_sum[_k_sum]["reste_total"] += int(round(float(_r.get("montant_restant_fcfa") or 0)))
+        _grp_sum[_k_sum]["nb_lignes"] += 1
+    carnet_summary = list(_grp_sum.values())[:15]
 
     pend_preuve = (onboarding_state or {}).get("pending_preuve_tx")
     pend_ech = (onboarding_state or {}).get("pending_date_echeance_carnet")
@@ -918,18 +922,24 @@ async def executer_agent_growth(
                 return {"status": "ok", "scope": scope, "format": fmt_d, "count": len(target_l)}
             if fmt_d == "TOTAL_SEULEMENT":
                 return {"status": "ok", "scope": scope, "format": fmt_d, "total_fcfa": tot_d if scope == "FOURNISSEURS" else tot_c}
+            def _grouper_carnet(rows_list: List[dict]) -> List[dict]:
+                grp: Dict[str, dict] = {}
+                for r in rows_list:
+                    kn = _norm_accents(r.get("tiers_nom") or "")
+                    if kn not in grp:
+                        grp[kn] = {
+                            "nom": str(r.get("tiers_nom") or "").strip(),
+                            "reste_total_fcfa": 0,
+                        }
+                    grp[kn]["reste_total_fcfa"] += int(round(float(r.get("montant_restant_fcfa") or 0)))
+                return list(grp.values())
+
             return {
                 "status": "ok",
                 "scope": scope,
-                "clients": [
-                    {"nom": r.get("tiers_nom"), "reste": int(round(float(r.get("montant_restant_fcfa") or 0))), "total": int(round(float(r.get("montant_initial_fcfa") or 0)))}
-                    for r in creances_c
-                ],
+                "clients": _grouper_carnet(creances_c),
                 "creance_totale_accumulee_clients_fcfa": tot_c,
-                "fournisseurs": [
-                    {"nom": r.get("tiers_nom"), "reste": int(round(float(r.get("montant_restant_fcfa") or 0))), "total": int(round(float(r.get("montant_initial_fcfa") or 0)))}
-                    for r in dettes_f
-                ],
+                "fournisseurs": _grouper_carnet(dettes_f),
                 "dette_totale_fournisseurs_fcfa": tot_d,
             }
 
@@ -972,6 +982,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
    - Demande de réponse en texte ("envoie en texte", "par écrit") -> `activer_reponse_texte_unique` (en plus d'un autre outil s'il y a aussi une question).
 3. NE VA JAMAIS AU-DELÀ DE LA DEMANDE :
    - Si l'utilisateur demande uniquement les noms -> cite UNIQUEMENT les noms (sans montants).
+   - Donne toujours UN SEUL montant total net par client/fournisseur (ex: "Eric : 460 000 FCFA"), JAMAIS le détail arithmétique de ses lignes ("450 000 + 10 000") sauf s'il demande explicitement le détail.
    - Si l'utilisateur demande la liste complète des clients qui doivent -> termine clairement par la "Créance totale accumulée de tous les clients qui vous doivent : X FCFA".
    - Ne transforme JAMAIS une question, un devis ou une intention future ("va me rembourser vendredi", "compte acheter") en écriture.
 4. ZÉRO INVENTION & ZÉRO RENVOI AU SUPPORT POUR LES REÇUS :
