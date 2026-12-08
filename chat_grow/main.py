@@ -10314,13 +10314,24 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         update_onboarding_state(clean_p, "pending_recu_comptabilisation", None)
 
     async def _generer_et_envoyer_recu_personnalise(ob_st: dict, details_r: dict) -> str:
-        from chat_grow.recu_personnalise import generer_recu_personnalise_pdf, generer_recu_personnalise_png
+        from chat_grow.recu_personnalise import (
+            generer_recu_personnalise_pdf,
+            generer_recu_personnalise_png,
+            build_receipt_filename,
+        )
         from chat_grow.whatsapp_features import send_whatsapp_document, send_whatsapp_image, get_media_base_url
 
         mod_cfg = dict(ob_st.get("modele_recu") or {})
         docs_e = dict(ob_st.get("docs_etat_recus") or {})
+        nom_ent_r = ob_st.get("nom_entreprise") or docs_e.get("nom_commercial") or "Votre Entreprise"
+        # Numérotation séquentielle unique par commerçant (ex: REC-2026-0001)
+        seq_next = int(ob_st.get("recu_seq") or 0) + 1
+        update_onboarding_state(clean_p, "recu_seq", seq_next)
+        recu_num = details_r.get("recu_numero") or f"REC-{datetime.now().strftime('%Y')}-{seq_next:04d}"
+        details_r = {**details_r, "recu_numero": recu_num}
+
         cfg_full = {
-            "nom_entreprise": ob_st.get("nom_entreprise") or docs_e.get("nom_commercial") or "Votre Entreprise",
+            "nom_entreprise": nom_ent_r,
             "ninea": ob_st.get("ninea") or docs_e.get("ninea") or "",
             "rccm": ob_st.get("registre_commerce") or docs_e.get("rccm") or "",
             "couleur_hex": mod_cfg.get("couleur_hex") or "#168078",
@@ -10333,31 +10344,41 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "afficher_nature": bool(mod_cfg.get("afficher_nature", False)),
             "afficher_ninea": bool(mod_cfg.get("afficher_ninea", True)),
             "afficher_rccm": bool(mod_cfg.get("afficher_rccm", True)),
+            "afficher_qr": bool(mod_cfg.get("afficher_qr", True)),
             "mention_bas": mod_cfg.get("mention_bas") or "Merci pour votre confiance !",
             "telephone_affiche": mod_cfg.get("telephone_affiche") or "",
             "adresse_affichee": mod_cfg.get("adresse_affichee") or "",
             "logo_path": mod_cfg.get("logo_path") or "",
             "logo_b64": mod_cfg.get("logo_b64") or "",
         }
+        mnt_cap_tot = int(round(float(details_r.get("montant_total_fcfa") or details_r.get("montant_fcfa") or 0)))
+        mnt_cap_reste = int(round(float(details_r.get("reste_a_payer_fcfa") or 0)))
+        reste_hint = f" (reste à payer : {_fmt_fcfa(mnt_cap_reste)} FCFA)" if mnt_cap_reste > 0 else ""
+        caption_transfert = (
+            f"Bonjour {details_r['client_nom']}, voici votre reçu {nom_ent_r} ({recu_num}) "
+            f"d'un montant de {_fmt_fcfa(mnt_cap_tot)} FCFA{reste_hint}. Merci pour votre confiance !"
+        )
         fmt_eff = (details_r.get("format_force") or mod_cfg.get("format") or "IMAGE").upper()
         fpath, fsha = "", ""
+        # En mode BOTH, toujours envoyer d'abord l'Image (aperçu immédiat) puis le PDF juste en dessous
         if fmt_eff in ("IMAGE", "BOTH"):
             fpath_img, fsha_img = generer_recu_personnalise_png(cfg_full, details_r)
             furl_img = f"{get_media_base_url().rstrip('/')}/static/images/{os.path.basename(fpath_img)}"
             await send_whatsapp_image(
                 clean_p,
                 furl_img,
-                caption=f"Reçu pour {details_r['client_nom']} ({_fmt_fcfa(details_r['montant_fcfa'])} FCFA).",
+                caption=caption_transfert,
             )
             fpath, fsha = fpath_img, fsha_img
         if fmt_eff in ("PDF", "BOTH"):
             fpath_pdf, fsha_pdf = generer_recu_personnalise_pdf(cfg_full, details_r)
             furl_pdf = f"{get_media_base_url().rstrip('/')}/static/documents/{os.path.basename(fpath_pdf)}"
+            clean_pdf_name = build_receipt_filename(nom_ent_r, details_r["client_nom"], "pdf", details_r.get("date_recu") or "")
             await send_whatsapp_document(
                 clean_p,
                 furl_pdf,
-                os.path.basename(fpath_pdf),
-                caption=f"Reçu PDF pour {details_r['client_nom']} ({_fmt_fcfa(details_r['montant_fcfa'])} FCFA).",
+                clean_pdf_name,
+                caption=caption_transfert,
             )
             fpath, fsha = fpath_pdf, fsha_pdf
         update_onboarding_state(clean_p, "pending_recu_comptabilisation", {
@@ -10408,12 +10429,22 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "logo_path": mod_ap.get("logo_path") or "",
             "logo_b64": mod_ap.get("logo_b64") or "",
         }
-        det_ap = {"client_nom": "Client Exemple", "articles": "Article de démonstration", "montant_fcfa": 25000, "mode_code": "WAVE", "mode_label": "Wave", "est_credit": False}
+        det_ap = {
+            "client_nom": "Client Exemple",
+            "articles": "Article de démonstration",
+            "montant_fcfa": 25000,
+            "mode_code": "WAVE",
+            "mode_label": "Wave",
+            "est_credit": False,
+            "recu_numero": f"REC-{datetime.now().strftime('%Y')}-APERCU",
+        }
         fmt_ap = (mod_ap.get("format") or "IMAGE").upper()
         if fmt_ap == "PDF":
+            from chat_grow.recu_personnalise import build_receipt_filename
             fp_ap, _ = generer_recu_personnalise_pdf(cfg_ap, det_ap)
             fu_ap = f"{get_media_base_url().rstrip('/')}/static/documents/{os.path.basename(fp_ap)}"
-            await send_whatsapp_document(clean_p, fu_ap, os.path.basename(fp_ap), caption="Aperçu de votre modèle de reçu personnalisé.")
+            ap_fname = build_receipt_filename(cfg_ap["nom_entreprise"], "Apercu", "pdf")
+            await send_whatsapp_document(clean_p, fu_ap, ap_fname, caption="Aperçu de votre modèle de reçu personnalisé.")
         else:
             fp_ap, _ = generer_recu_personnalise_png(cfg_ap, det_ap)
             fu_ap = f"{get_media_base_url().rstrip('/')}/static/images/{os.path.basename(fp_ap)}"
@@ -10541,12 +10572,22 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 from chat_grow.recu_personnalise import interpreter_retouche_recu_gemini
                 prefs = await interpreter_retouche_recu_gemini(user_text, mod_cur)
                 if not prefs:
+                    # Sécurité boucle d'aperçu : toute nouvelle intention métier (créance, vente, dépense, consultation, question) valide silencieusement le modèle et s'exécute sans bloquer !
                     _est_autre_intent = (
                         parse_montant_fcfa(user_text) > 0
-                        or any(k in user_txt_lower for k in ("menu", "bilan", "solde", "reçu de", "recu de", "reçu du", "recu du", "clients qui me doivent", "mes dettes"))
+                        or "?" in user_text
+                        or any(k in user_txt_lower for k in (
+                            "menu", "bilan", "solde", "trésorerie", "tresorerie", "me doit", "je dois",
+                            "vendu", "acheté", "achete", "dépense", "depense", "payé", "paye", "rembours",
+                            "reçu de", "recu de", "reçu du", "recu du", "clients qui me", "qui me doit",
+                            "mes dettes", "combien", "en texte", "par écrit", "par ecrit", "avance",
+                        ))
                     )
                     if _est_autre_intent:
+                        mod_cur["configure"] = True
+                        update_onboarding_state(clean_p, "modele_recu", mod_cur)
                         update_onboarding_state(clean_p, "pending_recu_config", None)
+                        ob_recu_cur["modele_recu"] = mod_cur
                     else:
                         return (
                             "Dites-moi exactement ce que vous voulez changer sur ce modèle "

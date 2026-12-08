@@ -327,6 +327,82 @@ def _prefixed_article_nature(article: str, afficher_nature: bool = False) -> str
     return f"{prefix} : {a}"
 
 
+def _strip_accents_ascii(txt: str) -> str:
+    """Convertit un texte en ASCII sûr pour les noms de fichiers WhatsApp Meta API."""
+    import unicodedata
+    norm = unicodedata.normalize("NFD", str(txt or ""))
+    clean = "".join(c for c in norm if unicodedata.category(c) != "Mn")
+    return re.sub(r"[^A-Za-z0-9\-]+", "_", clean).strip("_")
+
+
+def build_receipt_filename(nom_entreprise: str, client_nom: str, ext: str = "pdf", date_str: str = "") -> str:
+    """Génère un nom de fichier pro sans accents ni espaces : Recu_AUTOENGINE_Eric_08-12-2026.pdf."""
+    ent_s = _strip_accents_ascii(nom_entreprise)[:18] or "Entreprise"
+    cli_s = _strip_accents_ascii(client_nom)[:18] or "Client"
+    d_clean = re.sub(r"[^0-9]", "-", str(date_str or "").split(" ")[0]).strip("-")
+    if not re.match(r"^\d{2}-\d{2}-\d{4}$", d_clean):
+        d_clean = datetime.now().strftime("%d-%m-%Y")
+    ext_c = ext.lstrip(".").lower() or "pdf"
+    return f"Recu_{ent_s}_{cli_s}_{d_clean}.{ext_c}"
+
+
+def _build_qr_png_bytes(payload: str, size_px: int = 128):
+    """Génère un mini QR code anti-fraude (PIL Image + BytesIO) via qrcode==8.2."""
+    import io
+    import qrcode
+    qr = qrcode.QRCode(
+        version=None,
+        error_correction=qrcode.constants.ERROR_CORRECT_M,
+        box_size=4,
+        border=2,
+    )
+    qr.add_data(payload)
+    qr.make(fit=True)
+    qr_im = qr.make_image(fill_color="#111827", back_color="#FFFFFF").convert("RGB")
+    qr_im = qr_im.resize((size_px, size_px))
+    buf = io.BytesIO()
+    qr_im.save(buf, format="PNG", optimize=True)
+    buf.seek(0)
+    return qr_im, buf
+
+
+_PDF_FONTS_REGISTERED = False
+
+
+def _get_pdf_font_names() -> Tuple[str, str]:
+    """Enregistre les polices TTF embarquées dans ReportLab pour garantir tous les accents français (É, À, Ç, Œ, ’)."""
+    global _PDF_FONTS_REGISTERED
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    reg_lato = os.path.join(base_dir, "static", "fonts", "Lato-Regular.ttf")
+    bold_lato = os.path.join(base_dir, "static", "fonts", "Lato-Bold.ttf")
+    if os.path.exists(reg_lato) and os.path.exists(bold_lato):
+        if not _PDF_FONTS_REGISTERED:
+            try:
+                pdfmetrics.registerFont(TTFont("GrowthSans", reg_lato))
+                pdfmetrics.registerFont(TTFont("GrowthSans-Bold", bold_lato))
+                _PDF_FONTS_REGISTERED = True
+            except Exception:
+                pass
+        if _PDF_FONTS_REGISTERED:
+            return "GrowthSans", "GrowthSans-Bold"
+
+    try:
+        import reportlab
+        rl_fonts = os.path.join(os.path.dirname(reportlab.__file__), "fonts")
+        v_reg = os.path.join(rl_fonts, "Vera.ttf")
+        v_bld = os.path.join(rl_fonts, "VeraBd.ttf")
+        if os.path.exists(v_reg) and os.path.exists(v_bld):
+            pdfmetrics.registerFont(TTFont("GrowthVera", v_reg))
+            pdfmetrics.registerFont(TTFont("GrowthVera-Bold", v_bld))
+            return "GrowthVera", "GrowthVera-Bold"
+    except Exception:
+        pass
+    return "Helvetica", "Helvetica-Bold"
+
+
 def _ensure_logo_path(config_ent: Dict[str, Any]) -> str:
     """Retourne un chemin de logo existant sur disque ; le restaure depuis logo_b64 si Render a redémarré."""
     lp = str(config_ent.get("logo_path") or "").strip()
@@ -349,7 +425,7 @@ def _ensure_logo_path(config_ent: Dict[str, Any]) -> str:
 
 
 def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str, Any]) -> Tuple[str, str]:
-    """Génère un reçu PDF style ticket de caisse épuré (par défaut) à l'effigie de l'entreprise. Retourne (file_path, sha256)."""
+    """Génère un reçu PDF style ticket épuré avec police TTF française complète, numéro séquentiel et mini QR code de vérification."""
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
     from reportlab.lib.styles import ParagraphStyle
@@ -358,10 +434,15 @@ def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str,
 
     docs_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "documents")
     os.makedirs(docs_dir, exist_ok=True)
-    cli_safe = re.sub(r"[^a-zA-Z0-9]+", "_", str(details.get("client_nom") or "client")).strip("_")[:24] or "client"
-    ref_code = f"REC-{datetime.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:5].upper()}"
-    out_path = os.path.join(docs_dir, f"recu_{cli_safe}_{uuid.uuid4().hex[:6]}.pdf")
+    nom_ent = str(config_ent.get("nom_entreprise") or "Votre Entreprise").strip()
+    client_nom = str(details.get("client_nom") or "Client").strip()
+    date_fr = str(details.get("date_recu") or "").strip() or datetime.now().strftime("%d/%m/%Y %H:%M")
 
+    ref_code = str(details.get("recu_numero") or "").strip() or f"REC-{datetime.now().strftime('%Y')}-{uuid.uuid4().hex[:4].upper()}"
+    clean_dl_name = build_receipt_filename(nom_ent, client_nom, "pdf", date_fr)
+    out_path = os.path.join(docs_dir, f"{os.path.splitext(clean_dl_name)[0]}_{uuid.uuid4().hex[:4]}.pdf")
+
+    font_reg, font_bold = _get_pdf_font_names()
     ink = colors.HexColor("#111827")
     amt_hex = str(config_ent.get("couleur_montant_hex") or "").strip()
     amt_col = colors.HexColor(amt_hex) if re.match(r"^#[0-9a-fA-F]{6}$", amt_hex) else ink
@@ -370,7 +451,6 @@ def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str,
     muted = colors.HexColor("#4b5563")
     line_col = colors.HexColor("#9ca3af")
 
-    nom_ent = str(config_ent.get("nom_entreprise") or "Votre Entreprise").strip()
     ninea = str(config_ent.get("ninea") or "").strip()
     rccm = str(config_ent.get("rccm") or "").strip()
     tel_ent = str(config_ent.get("telephone_affiche") or "").strip()
@@ -378,14 +458,16 @@ def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str,
     mention_bas = str(config_ent.get("mention_bas") or "Merci pour votre confiance !").strip()
     logo_path = _ensure_logo_path(config_ent)
 
-    st_title = ParagraphStyle("TkTitle", fontName="Courier-Bold", fontSize=14, leading=17, alignment=TA_CENTER, textColor=title_col)
-    st_sub = ParagraphStyle("TkSub", fontName="Courier", fontSize=8.5, leading=11.5, alignment=TA_CENTER, textColor=muted)
-    st_l = ParagraphStyle("TkL", fontName="Courier", fontSize=9, leading=12, alignment=TA_LEFT, textColor=ink)
-    st_r_meta = ParagraphStyle("TkRMeta", fontName="Courier", fontSize=9, leading=12, alignment=TA_RIGHT, textColor=ink)
-    st_r = ParagraphStyle("TkR", fontName="Courier-Bold", fontSize=9, leading=12, alignment=TA_RIGHT, textColor=amt_col)
-    st_tot_l = ParagraphStyle("TkTotL", fontName="Courier-Bold", fontSize=11, leading=14, alignment=TA_LEFT, textColor=ink)
-    st_tot_r = ParagraphStyle("TkTotR", fontName="Courier-Bold", fontSize=12.5, leading=15, alignment=TA_RIGHT, textColor=amt_col)
-    st_dash = ParagraphStyle("TkDash", fontName="Courier", fontSize=8.5, leading=10, alignment=TA_CENTER, textColor=line_col)
+    st_title = ParagraphStyle("TkTitle", fontName=font_bold, fontSize=14, leading=18, alignment=TA_CENTER, textColor=title_col)
+    st_sub = ParagraphStyle("TkSub", fontName=font_reg, fontSize=8.5, leading=12, alignment=TA_CENTER, textColor=muted)
+    st_bold_c = ParagraphStyle("TkSubB", fontName=font_bold, fontSize=9.5, leading=13, alignment=TA_CENTER, textColor=ink)
+    st_l = ParagraphStyle("TkL", fontName=font_reg, fontSize=9.5, leading=13, alignment=TA_LEFT, textColor=ink)
+    st_l_bold = ParagraphStyle("TkLB", fontName=font_bold, fontSize=9.5, leading=13, alignment=TA_LEFT, textColor=ink)
+    st_r_meta = ParagraphStyle("TkRMeta", fontName=font_reg, fontSize=9.5, leading=13, alignment=TA_RIGHT, textColor=ink)
+    st_r = ParagraphStyle("TkR", fontName=font_bold, fontSize=9.5, leading=13, alignment=TA_RIGHT, textColor=amt_col)
+    st_tot_l = ParagraphStyle("TkTotL", fontName=font_bold, fontSize=12, leading=15, alignment=TA_LEFT, textColor=ink)
+    st_tot_r = ParagraphStyle("TkTotR", fontName=font_bold, fontSize=13, leading=16, alignment=TA_RIGHT, textColor=amt_col)
+    st_dash = ParagraphStyle("TkDash", fontName=font_reg, fontSize=8, leading=10, alignment=TA_CENTER, textColor=line_col)
 
     W_INNER = 9.2 * cm
     story = []
@@ -404,31 +486,29 @@ def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str,
     if adr_ent:
         story.append(Paragraph(adr_ent, st_sub))
     if tel_ent:
-        story.append(Paragraph(f"Tel : {tel_ent}", st_sub))
+        story.append(Paragraph(f"Tél : {tel_ent}", st_sub))
     story.append(Spacer(1, 0.25 * cm))
-    story.append(Paragraph("-" * 44, st_dash))
+    story.append(Paragraph("- " * 26, st_dash))
     story.append(Spacer(1, 0.15 * cm))
 
-    date_fr = str(details.get("date_recu") or "").strip() or datetime.now().strftime("%d/%m/%Y %H:%M")
-    client_nom = str(details.get("client_nom") or "Client").strip()
     mode_lbl = str(details.get("mode_label") or details.get("mode_paiement") or "Espèces").strip()
-
     meta_tbl = Table(
         [
-            [Paragraph(f"Recu N° {ref_code[-9:]}", st_l), Paragraph(date_fr, st_r_meta)],
-            [Paragraph(f"Client : {client_nom[:22]}", st_l), Paragraph(mode_lbl[:18], st_r_meta)],
+            [Paragraph(f"Reçu N° {ref_code}", st_l_bold), Paragraph(date_fr, st_r_meta)],
+            [Paragraph(f"Client : {client_nom}", st_l), Paragraph(mode_lbl, st_r_meta)],
         ],
-        colWidths=[W_INNER * 0.54, W_INNER * 0.46],
+        colWidths=[W_INNER * 0.56, W_INNER * 0.44],
     )
     meta_tbl.setStyle(TableStyle([
         ("LEFTPADDING", (0, 0), (-1, -1), 0),
         ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-        ("TOPPADDING", (0, 0), (-1, -1), 1.5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 1.5),
+        ("TOPPADDING", (0, 0), (-1, -1), 2),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
     ]))
     story.append(meta_tbl)
     story.append(Spacer(1, 0.15 * cm))
-    story.append(Paragraph("-" * 44, st_dash))
+    story.append(Paragraph("- " * 26, st_dash))
     story.append(Spacer(1, 0.2 * cm))
 
     mnt_tot = int(round(float(details.get("montant_total_fcfa") or details.get("montant_fcfa") or 0)))
@@ -438,19 +518,22 @@ def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str,
     afficher_nat = bool(config_ent.get("afficher_nature"))
     articles_str = _prefixed_article_nature(str(details.get("articles") or "Vente / Prestation").strip(), afficher_nat)
     lignes_items = details.get("lignes") if isinstance(details.get("lignes"), list) and len(details.get("lignes")) > 0 else None
+    total_desc_chars = 0
     if lignes_items:
         item_rows_pdf = []
         for lg_it in lignes_items:
             d_it = str(lg_it.get("date") or "").strip()
             a_it = _prefixed_article_nature(str(lg_it.get("article") or "Prestation / Vente").strip(), afficher_nat)
+            total_desc_chars += len(a_it) + 35
             m_it = int(round(float(lg_it.get("montant_fcfa") or 0)))
             lbl_it = f"<font size='7.5' color='#4b5563'>{d_it}</font><br/>{a_it}" if d_it else a_it
-            item_rows_pdf.append([Paragraph(lbl_it, st_l), Paragraph(f"{_fmt_fcfa(m_it)} FCFA", st_r)])
+            item_rows_pdf.append([Paragraph(lbl_it, st_l_bold), Paragraph(f"{_fmt_fcfa(m_it)} FCFA", st_r)])
     else:
-        item_rows_pdf = [[Paragraph(articles_str, st_l), Paragraph(f"{_fmt_fcfa(mnt_tot)} FCFA", st_r)]]
+        total_desc_chars += len(articles_str)
+        item_rows_pdf = [[Paragraph(articles_str, st_l_bold), Paragraph(f"{_fmt_fcfa(mnt_tot)} FCFA", st_r)]]
     item_tbl = Table(
         item_rows_pdf,
-        colWidths=[W_INNER * 0.62, W_INNER * 0.38],
+        colWidths=[W_INNER * 0.64, W_INNER * 0.36],
     )
     item_tbl.setStyle(TableStyle([
         ("LEFTPADDING", (0, 0), (-1, -1), 0),
@@ -461,15 +544,15 @@ def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str,
     ]))
     story.append(item_tbl)
     story.append(Spacer(1, 0.2 * cm))
-    story.append(Paragraph("=" * 44, st_dash))
+    story.append(Paragraph("= " * 26, st_dash))
     story.append(Spacer(1, 0.15 * cm))
 
     tot_rows = [[Paragraph("TOTAL :", st_tot_l), Paragraph(f"{_fmt_fcfa(mnt_tot)} FCFA", st_tot_r)]]
     if reste_p > 0 or details.get("est_credit"):
-        tot_rows.append([Paragraph("Paye :", st_l), Paragraph(f"{_fmt_fcfa(mnt_paye)} FCFA", st_r)])
-        tot_rows.append([Paragraph("Reste a payer :", st_l), Paragraph(f"{_fmt_fcfa(max(0, reste_p))} FCFA", st_r)])
+        tot_rows.append([Paragraph("Payé :", st_l), Paragraph(f"{_fmt_fcfa(mnt_paye)} FCFA", st_r)])
+        tot_rows.append([Paragraph("Reste à payer :", st_l_bold), Paragraph(f"{_fmt_fcfa(max(0, reste_p))} FCFA", st_r)])
     else:
-        tot_rows.append([Paragraph(f"Regle ({mode_lbl}) :", st_l), Paragraph(f"{_fmt_fcfa(mnt_paye)} FCFA", st_r)])
+        tot_rows.append([Paragraph(f"Réglé ({mode_lbl}) :", st_l), Paragraph(f"{_fmt_fcfa(mnt_paye)} FCFA", st_r)])
 
     tot_tbl = Table(tot_rows, colWidths=[W_INNER * 0.50, W_INNER * 0.50])
     tot_tbl.setStyle(TableStyle([
@@ -482,7 +565,7 @@ def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str,
     if config_ent.get("afficher_tampon"):
         stamp_txt_p = "À CRÉDIT" if (reste_p > 0 and mnt_paye == 0) else ("ACOMPTE" if reste_p > 0 else "PAYÉ")
         stamp_col_p = colors.HexColor("#dc2626" if reste_p > 0 else "#15803d")
-        st_stamp = ParagraphStyle("TkStamp", fontName="Courier-Bold", fontSize=10, leading=13, alignment=TA_CENTER, textColor=stamp_col_p)
+        st_stamp = ParagraphStyle("TkStamp", fontName=font_bold, fontSize=10, leading=13, alignment=TA_CENTER, textColor=stamp_col_p)
         stamp_tbl = Table([[Paragraph(stamp_txt_p, st_stamp)]], colWidths=[3.0 * cm])
         stamp_tbl.setStyle(TableStyle([
             ("BOX", (0, 0), (-1, -1), 1.2, stamp_col_p),
@@ -493,26 +576,43 @@ def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str,
         story.append(Spacer(1, 0.2 * cm))
         story.append(stamp_tbl)
     story.append(Spacer(1, 0.25 * cm))
-    story.append(Paragraph("-" * 44, st_dash))
-    story.append(Spacer(1, 0.25 * cm))
+    story.append(Paragraph("- " * 26, st_dash))
+    story.append(Spacer(1, 0.2 * cm))
 
     if ninea and config_ent.get("afficher_ninea", True):
         story.append(Paragraph(f"NINEA : {ninea}", st_sub))
     if rccm and config_ent.get("afficher_rccm", True):
         story.append(Paragraph(f"RCCM : {rccm}", st_sub))
     story.append(Spacer(1, 0.15 * cm))
-    story.append(Paragraph(mention_bas, st_sub))
+    story.append(Paragraph(mention_bas, st_bold_c))
     story.append(Spacer(1, 0.12 * cm))
-    story.append(Paragraph(f"Emis par {nom_ent} via Growth", st_sub))
 
-    # Format ticket de caisse authentique (10.8 cm x 17.5 cm)
+    # Mini QR code de vérification anti-fraude
+    qr_sig = hashlib.sha256(f"{ref_code}|{nom_ent}|{client_nom}|{mnt_tot}|{date_fr}".encode("utf-8")).hexdigest()[:12]
+    qr_payload = f"GROWTH|{ref_code}|{nom_ent}|{client_nom}|{mnt_tot}FCFA|{date_fr}|{qr_sig}"
+    if config_ent.get("afficher_qr", True):
+        try:
+            _, qr_buf_pdf = _build_qr_png_bytes(qr_payload, size_px=120)
+            qr_img_rl = RLImage(qr_buf_pdf, width=1.8 * cm, height=1.8 * cm)
+            qr_img_rl.hAlign = "CENTER"
+            story.append(Spacer(1, 0.15 * cm))
+            story.append(qr_img_rl)
+            story.append(Spacer(1, 0.08 * cm))
+        except Exception:
+            pass
+
+    story.append(Paragraph(f"Reçu officiel émis par {nom_ent} via Growth • Vérif. {qr_sig.upper()}", st_sub))
+
+    # Hauteur dynamique pour que même de longues descriptions ou multi-lignes tiennent sur 1 ticket continu
+    extra_lines_est = max(0, total_desc_chars // 28) + (len(lignes_items) * 2 if lignes_items else 0)
+    page_h_cm = max(17.5, 15.0 + extra_lines_est * 0.55)
     doc = SimpleDocTemplate(
         out_path,
-        pagesize=(10.8 * cm, 17.5 * cm),
+        pagesize=(10.8 * cm, page_h_cm * cm),
         rightMargin=0.8 * cm,
         leftMargin=0.8 * cm,
-        topMargin=0.9 * cm,
-        bottomMargin=0.9 * cm,
+        topMargin=0.85 * cm,
+        bottomMargin=0.85 * cm,
     )
     doc.build(story)
 
@@ -522,13 +622,19 @@ def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str,
 
 
 def _wrap_text_words(text: str, max_chars: int = 26) -> list:
-    """Découpe proprement une chaîne aux limites de mots (jamais au milieu d'un mot)."""
+    """Découpe proprement une chaîne aux limites de mots (coupe aussi un mot géant éventuel pour éviter tout débordement)."""
     words = str(text or "").split()
     if not words:
         return [""]
     lines = []
     cur = ""
     for w in words:
+        while len(w) > max_chars:
+            if cur:
+                lines.append(cur)
+                cur = ""
+            lines.append(w[:max_chars])
+            w = w[max_chars:]
         if not cur:
             cur = w
         elif len(cur) + 1 + len(w) <= max_chars:
@@ -543,16 +649,20 @@ def _wrap_text_words(text: str, max_chars: int = 26) -> list:
 
 def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str, Any]) -> Tuple[str, str]:
     """
-    Génère un reçu Image PNG HD parfaitement recadré au contenu (zéro espace vide, sans bordure grise par défaut),
-    piloté par les préférences IA du commerçant (couleurs, logo, tampon PAYÉ/CRÉDIT, fond, nature Service/Produit).
+    Génère un reçu Image PNG HD (< 150 Ko) avec police TTF française complète, numérotation séquentielle,
+    QR code de vérification, retour à la ligne automatique sans débordement et recadrage exact au contenu.
     """
     from PIL import Image, ImageDraw, ImageFont
 
     imgs_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "images")
     os.makedirs(imgs_dir, exist_ok=True)
-    cli_safe = re.sub(r"[^a-zA-Z0-9]+", "_", str(details.get("client_nom") or "client")).strip("_")[:24] or "client"
-    ref_code = f"REC-{datetime.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:5].upper()}"
-    out_path = os.path.join(imgs_dir, f"recu_{cli_safe}_{uuid.uuid4().hex[:6]}.png")
+    nom_ent_raw = str(config_ent.get("nom_entreprise") or "Votre Entreprise").strip()
+    client_nom_raw = str(details.get("client_nom") or "Client").strip()
+    date_fr = str(details.get("date_recu") or "").strip() or datetime.now().strftime("%d/%m/%Y %H:%M")
+
+    ref_code = str(details.get("recu_numero") or "").strip() or f"REC-{datetime.now().strftime('%Y')}-{uuid.uuid4().hex[:4].upper()}"
+    clean_dl_name = build_receipt_filename(nom_ent_raw, client_nom_raw, "png", date_fr)
+    out_path = os.path.join(imgs_dir, f"{os.path.splitext(clean_dl_name)[0]}_{uuid.uuid4().hex[:4]}.png")
 
     sans_bordure = bool(config_ent.get("sans_bordure", True))
     fond_hex = str(config_ent.get("couleur_fond_hex") or "#FFFFFF").strip()
@@ -572,7 +682,8 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
 
     lignes_items = details.get("lignes") if isinstance(details.get("lignes"), list) and len(details.get("lignes")) > 0 else None
     W = 860
-    H_TMP = 2400
+    est_extra_h = (len(lignes_items) * 160 if lignes_items else 240) + len(str(details.get("articles") or "")) * 2
+    H_TMP = max(2800, 1400 + est_extra_h)
     pad_x = 0 if sans_bordure else 40
     pad_y = 0 if sans_bordure else 36
     inner_m = 46
@@ -584,20 +695,20 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
     if not sans_bordure:
         draw.rectangle([(pad_x, pad_y), (W - pad_x, H_TMP - pad_y)], fill=paper_bg)
 
-    def _load_mono(size: int, bold: bool = False):
+    fonts_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "fonts")
+    def _load_ttf(size: int, bold: bool = False):
         candidates = (
             [
-                "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
-                "C:/Windows/Fonts/consolab.ttf",
-                "C:/Windows/Fonts/courbd.ttf",
+                os.path.join(fonts_dir, "Lato-Bold.ttf"),
+                os.path.join(fonts_dir, "Lato-Black.ttf"),
                 "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                "C:/Windows/Fonts/arialbd.ttf",
             ]
             if bold
             else [
-                "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
-                "C:/Windows/Fonts/consola.ttf",
-                "C:/Windows/Fonts/cour.ttf",
+                os.path.join(fonts_dir, "Lato-Regular.ttf"),
                 "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                "C:/Windows/Fonts/arial.ttf",
             ]
         )
         for fp in candidates:
@@ -608,16 +719,44 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
                     pass
         return ImageFont.load_default()
 
-    f_ent = _load_mono(40, bold=True)
-    f_sub = _load_mono(22, bold=False)
-    f_txt = _load_mono(25, bold=False)
-    f_bold = _load_mono(26, bold=True)
-    f_tot = _load_mono(40, bold=True)
-    f_small = _load_mono(20, bold=False)
+    f_ent = _load_ttf(40, bold=True)
+    f_sub = _load_ttf(22, bold=False)
+    f_txt = _load_ttf(25, bold=False)
+    f_bold = _load_ttf(26, bold=True)
+    f_tot = _load_ttf(40, bold=True)
+    f_small = _load_ttf(20, bold=False)
 
     def _text_w(txt: str, font) -> int:
         bb = draw.textbbox((0, 0), txt, font=font)
         return bb[2] - bb[0]
+
+    def _wrap_by_width(txt: str, font, max_px: int) -> list:
+        words = str(txt or "").split()
+        if not words:
+            return [""]
+        lines, cur = [], ""
+        for w in words:
+            cand = f"{cur} {w}".strip() if cur else w
+            if _text_w(cand, font) <= max_px:
+                cur = cand
+            else:
+                if cur:
+                    lines.append(cur)
+                if _text_w(w, font) <= max_px:
+                    cur = w
+                else:
+                    # Découpe propre d'un mot exceptionnellement long
+                    chunk = ""
+                    for ch in w:
+                        if _text_w(chunk + ch, font) <= max_px:
+                            chunk += ch
+                        else:
+                            lines.append(chunk)
+                            chunk = ch
+                    cur = chunk
+        if cur:
+            lines.append(cur)
+        return lines
 
     def _draw_center(y_pos: int, txt: str, font, fill=ink):
         tw = _text_w(txt, font)
@@ -630,9 +769,10 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
         draw.text((x_r, y_pos), right_t, fill=fill_r, font=font_r)
 
     def _draw_dash(y_pos: int, ch: str = "-"):
-        line_s = (ch + " ") * 24
+        line_s = (ch + " ") * 28
         _draw_center(y_pos, line_s.strip(), f_sub, fill=dash_col)
 
+    usable_w = W - 2 * (pad_x + inner_m)
     y = pad_y + 38
     if use_hdr_brand:
         hdr_rgb = _hex_to_rgb(hdr_hex_p)
@@ -652,29 +792,35 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
         except Exception:
             pass
 
-    nom_ent = str(config_ent.get("nom_entreprise") or "Votre Entreprise").strip()[:28]
-    _draw_center(y, nom_ent.upper(), f_ent, fill=title_rgb)
-    y += 52
+    for ent_l in _wrap_by_width(nom_ent_raw.upper(), f_ent, usable_w):
+        _draw_center(y, ent_l, f_ent, fill=title_rgb)
+        y += 48
+    y += 4
 
     if config_ent.get("adresse_affichee"):
-        _draw_center(y, str(config_ent["adresse_affichee"])[:42], f_sub, fill=muted)
-        y += 30
+        for adr_l in _wrap_by_width(str(config_ent["adresse_affichee"]), f_sub, usable_w):
+            _draw_center(y, adr_l, f_sub, fill=muted)
+            y += 30
     if config_ent.get("telephone_affiche"):
-        _draw_center(y, f"Tel : {config_ent['telephone_affiche']}", f_sub, fill=muted)
+        _draw_center(y, f"Tél : {config_ent['telephone_affiche']}", f_sub, fill=muted)
         y += 30
 
     y += 16
     _draw_dash(y, "-")
     y += 38
 
-    date_fr = str(details.get("date_recu") or "").strip() or datetime.now().strftime("%d/%m/%Y %H:%M")
-    client_nom = str(details.get("client_nom") or "Client").strip()[:24]
-    mode_lbl = str(details.get("mode_label") or details.get("mode_paiement") or "Espèces").strip()[:18]
+    mode_lbl = str(details.get("mode_label") or details.get("mode_paiement") or "Espèces").strip()
 
-    _draw_lr(y, f"Recu N° {ref_code[-9:]}", date_fr, f_txt, f_txt, ink, muted)
+    _draw_lr(y, f"Reçu N° {ref_code}", date_fr, f_bold, f_txt, ink, muted)
     y += 40
-    _draw_lr(y, f"Client : {client_nom}", mode_lbl, f_txt, f_bold, ink, ink)
-    y += 42
+    mode_w_px = _text_w(mode_lbl, f_bold) + 24
+    cli_lines = _wrap_by_width(f"Client : {client_nom_raw}", f_txt, max(260, usable_w - mode_w_px))
+    _draw_lr(y, cli_lines[0], mode_lbl, f_txt, f_bold, ink, ink)
+    y += 38
+    for extra_cli in cli_lines[1:]:
+        draw.text((pad_x + inner_m, y), extra_cli, fill=ink, font=f_txt)
+        y += 34
+    y += 8
 
     _draw_dash(y, "-")
     y += 40
@@ -689,22 +835,26 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
             d_it = str(lg_it.get("date") or "").strip()
             a_it = _prefixed_article_nature(str(lg_it.get("article") or "Prestation / Vente").strip(), afficher_nat_p)
             m_it = int(round(float(lg_it.get("montant_fcfa") or 0)))
+            mnt_s_it = f"{_fmt_fcfa(m_it)} FCFA"
+            col_desc_px = max(280, usable_w - _text_w(mnt_s_it, f_bold) - 28)
             if d_it:
                 draw.text((pad_x + inner_m, y), d_it, fill=muted, font=f_small)
                 y += 26
-            a_lines = _wrap_text_words(a_it, 26)
-            _draw_lr(y, a_lines[0], f"{_fmt_fcfa(m_it)} FCFA", f_bold, f_bold, ink, amt_rgb)
+            a_lines = _wrap_by_width(a_it, f_bold, col_desc_px)
+            _draw_lr(y, a_lines[0], mnt_s_it, f_bold, f_bold, ink, amt_rgb)
             y += 36
-            for extra_a in a_lines[1:3]:
+            for extra_a in a_lines[1:]:
                 draw.text((pad_x + inner_m, y), extra_a, fill=muted, font=f_sub)
                 y += 30
-            y += 10
+            y += 12
     else:
         articles_raw = _prefixed_article_nature(str(details.get("articles") or "Vente / Prestation").strip(), afficher_nat_p)
-        art_lines = _wrap_text_words(articles_raw, 26)
-        _draw_lr(y, art_lines[0], f"{_fmt_fcfa(mnt_tot)} FCFA", f_bold, f_bold, ink, amt_rgb)
+        mnt_s_tot = f"{_fmt_fcfa(mnt_tot)} FCFA"
+        col_desc_px = max(280, usable_w - _text_w(mnt_s_tot, f_bold) - 28)
+        art_lines = _wrap_by_width(articles_raw, f_bold, col_desc_px)
+        _draw_lr(y, art_lines[0], mnt_s_tot, f_bold, f_bold, ink, amt_rgb)
         y += 36
-        for extra_l in art_lines[1:3]:
+        for extra_l in art_lines[1:]:
             draw.text((pad_x + inner_m, y), extra_l, fill=muted, font=f_sub)
             y += 30
 
@@ -716,12 +866,12 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
     y += 60
 
     if reste_p > 0 or details.get("est_credit"):
-        _draw_lr(y, "Paye :", f"{_fmt_fcfa(mnt_paye)} FCFA", f_txt, f_txt, muted, amt_rgb)
+        _draw_lr(y, "Payé :", f"{_fmt_fcfa(mnt_paye)} FCFA", f_txt, f_txt, muted, amt_rgb)
         y += 38
-        _draw_lr(y, "Reste a payer :", f"{_fmt_fcfa(max(0, reste_p))} FCFA", f_bold, f_bold, ink, amt_rgb)
+        _draw_lr(y, "Reste à payer :", f"{_fmt_fcfa(max(0, reste_p))} FCFA", f_bold, f_bold, ink, amt_rgb)
         y += 44
     else:
-        _draw_lr(y, f"Regle ({mode_lbl}) :", f"{_fmt_fcfa(mnt_paye)} FCFA", f_txt, f_txt, muted, amt_rgb)
+        _draw_lr(y, f"Réglé ({mode_lbl}) :", f"{_fmt_fcfa(mnt_paye)} FCFA", f_txt, f_txt, muted, amt_rgb)
         y += 44
 
     if config_ent.get("afficher_tampon"):
@@ -744,10 +894,24 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
         _draw_center(y, f"RCCM : {config_ent['rccm']}", f_sub, fill=muted)
         y += 30
     y += 14
-    mention_bas = str(config_ent.get("mention_bas") or "Merci pour votre confiance !")[:46]
-    _draw_center(y, mention_bas, f_bold, fill=ink)
-    y += 42
-    _draw_center(y, f"Recu officiel emis par {nom_ent} via Growth", f_small, fill=muted)
+    mention_bas = str(config_ent.get("mention_bas") or "Merci pour votre confiance !")
+    for mb_l in _wrap_by_width(mention_bas, f_bold, usable_w):
+        _draw_center(y, mb_l, f_bold, fill=ink)
+        y += 34
+    y += 10
+
+    # Mini QR code de vérification anti-fraude
+    qr_sig = hashlib.sha256(f"{ref_code}|{nom_ent_raw}|{client_nom_raw}|{mnt_tot}|{date_fr}".encode("utf-8")).hexdigest()[:12]
+    qr_payload = f"GROWTH|{ref_code}|{nom_ent_raw}|{client_nom_raw}|{mnt_tot}FCFA|{date_fr}|{qr_sig}"
+    if config_ent.get("afficher_qr", True):
+        try:
+            qr_im, _ = _build_qr_png_bytes(qr_payload, size_px=112)
+            img.paste(qr_im, ((W - qr_im.width) // 2, y))
+            y += qr_im.height + 12
+        except Exception:
+            pass
+
+    _draw_center(y, f"Reçu officiel émis par {nom_ent_raw[:24]} via Growth • Vérif. {qr_sig.upper()}", f_small, fill=muted)
     y += 42
 
     final_h = min(H_TMP, y + pad_y)
@@ -755,6 +919,13 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
         draw.rectangle([(pad_x, pad_y), (W - pad_x, final_h - pad_y)], outline=(218, 224, 232), width=2)
     cropped = img.crop((0, 0, W, final_h))
     cropped.save(out_path, format="PNG", optimize=True)
+    # Garantie poids léger WhatsApp (< 150 Ko sur 3G/4G Sénégal)
+    try:
+        if os.path.getsize(out_path) > 150 * 1024:
+            quant = cropped.convert("P", palette=Image.Palette.ADAPTIVE, colors=64)
+            quant.save(out_path, format="PNG", optimize=True)
+    except Exception:
+        pass
     with open(out_path, "rb") as f_h:
         sha = hashlib.sha256(f_h.read()).hexdigest()
     return out_path, sha
