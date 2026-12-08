@@ -675,7 +675,12 @@ async def executer_agent_growth(
             if not det_r.get("mode_mentionne"):
                 manq.append("le mode de paiement (Wave, Orange Money, Espèces ou À crédit)")
             if manq:
-                return {"status": "missing_fields", "client_nom": cli_nom, "missing": manq}
+                return {
+                    "status": "not_sent_missing_fields",
+                    "client_nom": cli_nom,
+                    "missing": manq,
+                    "instruction": "Le reçu n'a PAS encore été généré ni envoyé : ne dis surtout pas qu'il est prêt ; demande uniquement ce qui manque.",
+                }
 
             msg_res = await callbacks["send_client_receipt"](ob_cur, det_r, already_recorded=(from_existing or from_pend))
             if from_pend:
@@ -813,10 +818,33 @@ async def executer_agent_growth(
             t_nm = str(args.get("tiers_nom") or "").strip()
             t_q = _norm_accents(t_nm)
             typ_c = str(args.get("type_cible") or "").upper()
+            # Anti-devinette sur homonymes : si l'utilisateur n'a prononcé qu'une partie commune (ex: "Diop"),
+            # empêcher le LLM de choisir arbitrairement "Mamadou Diop" vs "Fatou Diop".
+            hist_user_txt = " ".join(
+                str(it.get("text") or "") for it in (chat_history_turns or [])[-6:]
+                if isinstance(it, dict) and str(it.get("role") or "").lower() in ("user", "client", "commercant", "commerçant")
+            )
+            spoken_remb = _norm_accents(f"{hist_user_txt} {user_text or ''}")
+            toks_tq = [w for w in re.findall(r"[a-z0-9]{2,}", t_q) if w in re.findall(r"[a-z0-9]{2,}", spoken_remb)]
+            pool_typ = [r for r in open_carnet if (not typ_c or r.get("type") == typ_c)]
+            exact_full_spoken = [
+                r for r in pool_typ
+                if _norm_accents(r.get("tiers_nom")) and re.search(r"(?:^|\b)" + re.escape(_norm_accents(r.get("tiers_nom"))) + r"(?:\b|$)", spoken_remb)
+                and _norm_accents(r.get("tiers_nom")) == t_q
+            ]
+            if toks_tq and not exact_full_spoken:
+                amb_spoken = [
+                    r for r in pool_typ
+                    if all(re.search(r"(?:^|\b)" + re.escape(w) + r"(?:\b|$)", _norm_accents(r.get("tiers_nom"))) for w in toks_tq)
+                ]
+                if len({_norm_accents(r.get("tiers_nom")) for r in amb_spoken}) > 1:
+                    return {
+                        "status": "ambiguous_homonym",
+                        "candidates": [{"tiers_nom": r["tiers_nom"], "reste": int(round(float(r.get("montant_restant_fcfa") or 0)))} for r in amb_spoken[:6]],
+                    }
             cands = [
-                r for r in open_carnet
-                if (not typ_c or r.get("type") == typ_c)
-                and (t_q in _norm_accents(r.get("tiers_nom")) or _norm_accents(r.get("tiers_nom")) in t_q)
+                r for r in pool_typ
+                if (t_q in _norm_accents(r.get("tiers_nom")) or _norm_accents(r.get("tiers_nom")) in t_q)
             ]
             # Si correspondance exacte unique la plus longue (Fatou Ndiaye vs Fatou), la privilégier
             exacts = [r for r in cands if _norm_accents(r.get("tiers_nom")) == t_q]
