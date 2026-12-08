@@ -216,6 +216,8 @@ def _build_declarations() -> List[Any]:
                             "format_sortie": types.Schema(type=S, description="IMAGE, PDF ou BOTH (si l'utilisateur demande image et PDF)."),
                             "date_recu": types.Schema(type=S, description="Date du document si précisée (ex: 07/12/2026)."),
                             "chercher_existant": types.Schema(type=B, description="true par défaut pour retrouver automatiquement la/les fiche(s) déjà enregistrée(s) du client."),
+                            "renvoyer_archive": types.Schema(type=B, description="true si l'utilisateur redemande ou dit ne pas avoir reçu un reçu/devis déjà émis récemment."),
+                            "recu_numero": types.Schema(type=S, description="Numéro exact du reçu archivé (ex: REC-2026-0008-BA) s'il s'agit d'un renvoi d'archive."),
                         },
                         required=["client_nom"],
                     ),
@@ -492,6 +494,7 @@ async def executer_agent_growth(
         recent_tx_summary = []
 
     recent_recus_summary: List[dict] = []
+    _raw_recs: List[dict] = []
     try:
         _raw_recs = _get_recus_helper()(clean_p) or []
         for _idx, _rc in enumerate(_raw_recs[:5], 1):
@@ -505,6 +508,7 @@ async def executer_agent_growth(
                 "date": str(_rc.get("date_fr") or "")[:16],
             })
     except Exception:
+        _raw_recs = []
         recent_recus_summary = []
 
     def _get_versions_helper():
@@ -528,9 +532,11 @@ async def executer_agent_growth(
 
     direct_media_override: Optional[str] = None
     last_tool_direct_msg: Optional[str] = None
+    tools_executed: List[str] = []
 
     async def _run_tool(fn_name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         nonlocal last_tool_direct_msg
+        tools_executed.append(fn_name)
 
         ob_cur = callbacks["get_onboarding_state"](clean_p) or {}
         if fn_name == "envoyer_apercu_recu":
@@ -718,6 +724,36 @@ async def executer_agent_growth(
 
             mnt_arg = int(args.get("montant_total_fcfa") or 0)
             art_arg = str(args.get("articles") or "").strip()
+            req_recu_num = str(args.get("recu_numero") or "").strip()
+            wants_resend = bool(args.get("renvoyer_archive")) or bool(req_recu_num) or (
+                not art_arg
+                and mnt_arg <= 0
+                and any(k in _norm_accents(user_text or "") for k in ("pas recu", "renvo", "redonne", "celui que", "toujours rien"))
+            )
+
+            resend_fn = callbacks.get("resend_archived_receipt")
+            if resend_fn and _raw_recs and wants_resend:
+                cli_q_arc = _norm_accents(cli_nom)
+                arc_match = None
+                for _ar in _raw_recs:
+                    ar_num = str(_ar.get("recu_numero") or _ar.get("id") or "")
+                    ar_cli = _norm_accents(_ar.get("client_nom") or "")
+                    if req_recu_num and ar_num == req_recu_num:
+                        arc_match = _ar
+                        break
+                    if not arc_match and cli_q_arc and (cli_q_arc in ar_cli or ar_cli in cli_q_arc):
+                        if str(_ar.get("type_document") or "RECU").upper() == typ_doc:
+                            arc_match = _ar
+                if arc_match:
+                    ar_id = str(arc_match.get("recu_numero") or arc_match.get("id") or "")
+                    msg_rs = await resend_fn(clean_p, ar_id)
+                    return {
+                        "status": "resent_from_archive",
+                        "recu_numero": ar_id,
+                        "client_nom": arc_match.get("client_nom") or cli_nom,
+                        "montant_fcfa": int(round(float(arc_match.get("montant_total_fcfa") or arc_match.get("montant_fcfa") or 0))),
+                        "message_suggestion": msg_rs,
+                    }
             mode_norm = _normaliser_source_paiement(args.get("mode_paiement"))
             cherch_ex = bool(args.get("chercher_existant", True)) and not (typ_doc == "DEVIS" and mnt_arg > 0 and bool(art_arg))
 
@@ -1605,7 +1641,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
 2. APPELLE TOUJOURS L'OUTIL PYTHON ADAPTÉ dès qu'une action est demandée :
    - Voir le reçu par défaut ou l'aperçu -> `envoyer_apercu_recu`
    - Personnaliser le modèle, OU revenir en arrière / voir les anciennes versions de design -> `personnaliser_modele_recu` (passe `instructions_design` pour un changement visuel ; passe `action_version="REVENIR_PRECEDENT"` si le design ne convient pas et qu'il faut remettre l'ancien, `LISTER_VERSIONS` pour afficher toutes les anciennes versions, ou `RESTAURER_VERSION` + `version_num=N` pour une version précise ; mets `envoyer_apercu=false` si tu appelles aussi `generer_et_envoyer_recu_client` juste après). Ne dis JAMAIS à l'utilisateur qu'un placement ou design est impossible : utilise `instructions_design` !
-   - Envoyer/générer le reçu ou le devis / facture proforma d'un client -> `generer_et_envoyer_recu_client` (passe `type_document="DEVIS"` pour un devis ou proforma, `RECU` par défaut)
+   - Envoyer/générer le reçu ou le devis / facture proforma d'un client -> `generer_et_envoyer_recu_client` (passe `type_document="DEVIS"` pour un devis ou proforma, `RECU` par défaut ; passe `renvoyer_archive=true` et `recu_numero` si l'utilisateur dit ne pas avoir reçu ou redemande un reçu déjà listé dans `5 derniers reçus/devis émis`). INTERDICTION ABSOLUE de répondre « Voici le reçu » ou « Je vais renvoyer le reçu » en texte sans avoir réellement appelé `generer_et_envoyer_recu_client` (sinon aucun fichier ni bouton Imprimer n'est envoyé sur WhatsApp) !
    - Enregistrer 1 ou plusieurs créances/dettes -> `enregistrer_creances_ou_dettes`
    - Remboursement/acompte -> `enregistrer_remboursement_carnet`
    - Fixer une échéance / modifier / annuler une créance ou dette carnet -> `modifier_ou_annuler_creance`
@@ -1666,10 +1702,11 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
     # sauf si le message courant est un suivi court/anaphorique du dernier message ('oui', 'en pdf', 'pourquoi', 'ajoute'...).
     _cur_low = _norm_accents(cur_msg_txt)
     _is_short_followup = (
-        len(_cur_low) <= 40
+        len(_cur_low) <= 75
         and any(_cur_low.startswith(p) or p in _cur_low for p in (
             "oui", "non", "ok", "d'accord", "daccord", "en pdf", "en image", "en texte",
             "pourquoi", "ajoute", "et ", "aussi", "celui", "cette", "ce recu", "son recu",
+            "pas recu", "n'ai pas", "renvo", "redonne",
             "corrige", "annule", "reviens", "continue", "fais-le", "fais le",
         ))
     )
@@ -1688,6 +1725,63 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
     if merged_turns and merged_turns[-1][0] == "user":
         _, prev_t = merged_turns.pop()
         cur_msg_txt = f"{prev_t}\n{cur_msg_txt}"
+
+    _RECEIPT_TOOLS_SET = {"generer_et_envoyer_recu_client", "envoyer_apercu_recu", "personnaliser_modele_recu"}
+
+    def _needs_forced_receipt_tool(candidate_txt: str) -> bool:
+        if any(t in _RECEIPT_TOOLS_SET or t in ("enregistrer_operation_tresorerie", "corriger_ou_annuler_operation") for t in tools_executed):
+            return False
+        cand_low = _norm_accents(candidate_txt or "")
+        user_low_chk = _norm_accents(cur_msg_txt or "")
+        asks_missing = any(w in cand_low for w in (
+            "quel ", "quelle ", "quels ", "combien", "quel montant", "mode de paiement",
+            "preciser", "manque", "indiquez", "donnez-moi",
+        ))
+        claim_sent = bool(re.search(
+            r"\b(?:voici|je\s+(?:vais\s+)?(?:re)?envo(?:ie|yer)|j['’]?ai\s+(?:re)?envoye|bien\s+(?:re)?envoye|verifiez\s+que\s+vous\s+(?:les\s+)?avez\s+bien\s+recus?)\b",
+            cand_low,
+        )) and bool(re.search(r"\b(?:recu|devis|proforma|apercu|modele)\b", cand_low))
+        user_asked_receipt = bool(re.search(r"\b(?:recu|devis|proforma)\b", user_low_chk)) and (
+            any(k in user_low_chk for k in ("recu de ", "recu pour ", "devis ", "envoie", "renvo", "pas recu", "redonne", "genere", "fais ", "cree "))
+            or len(user_low_chk.split()) <= 5
+        )
+        return (not asks_missing) and (claim_sent or user_asked_receipt)
+
+    async def _deterministic_receipt_rescue() -> Optional[str]:
+        if any(t in _RECEIPT_TOOLS_SET for t in tools_executed):
+            return None
+        corpus_rec = _norm_accents(f"{cur_msg_txt} {user_text}")
+        resend_fn = callbacks.get("resend_archived_receipt")
+        if resend_fn and _raw_recs:
+            for _ar in _raw_recs:
+                ar_cli = _norm_accents(_ar.get("client_nom") or "")
+                if ar_cli and (ar_cli in corpus_rec or any(w in corpus_rec for w in ar_cli.split() if len(w) >= 3)):
+                    ar_id = str(_ar.get("recu_numero") or _ar.get("id") or "")
+                    if ar_id:
+                        res_rs = await _run_tool("generer_et_envoyer_recu_client", {
+                            "client_nom": _ar.get("client_nom") or "Client",
+                            "recu_numero": ar_id,
+                            "renvoyer_archive": True,
+                        })
+                        return str(res_rs.get("message_suggestion") or "") or None
+            if any(k in corpus_rec for k in ("pas recu", "renvo", "redonne", "celui que")):
+                top_ar = _raw_recs[0]
+                ar_id = str(top_ar.get("recu_numero") or top_ar.get("id") or "")
+                if ar_id:
+                    res_rs = await _run_tool("generer_et_envoyer_recu_client", {
+                        "client_nom": top_ar.get("client_nom") or "Client",
+                        "recu_numero": ar_id,
+                        "renvoyer_archive": True,
+                    })
+                    return str(res_rs.get("message_suggestion") or "") or None
+        for row_c in open_carnet:
+            tiers_c = str(row_c.get("tiers_nom") or "").strip()
+            t_low = _norm_accents(tiers_c)
+            if t_low and (t_low in corpus_rec or any(w in corpus_rec for w in t_low.split() if len(w) >= 3)):
+                res_gn = await _run_tool("generer_et_envoyer_recu_client", {"client_nom": tiers_c})
+                if res_gn.get("status") == "sent":
+                    return str(res_gn.get("message_suggestion") or "") or None
+        return None
 
     if api_key:
         try:
@@ -1710,13 +1804,28 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                         max_output_tokens=1024,
                     )
                     local_contents = list(contents)
-                    for _step in range(4):
+                    _forced_retry_done = False
+                    for _step in range(5):
+                        step_cfg = cfg
+                        if _forced_retry_done and not any(t in _RECEIPT_TOOLS_SET for t in tools_executed):
+                            step_cfg = types.GenerateContentConfig(
+                                system_instruction=sys_prompt,
+                                tools=tools,
+                                tool_config=types.ToolConfig(
+                                    function_calling_config=types.FunctionCallingConfig(
+                                        mode="ANY",
+                                        allowed_function_names=["generer_et_envoyer_recu_client", "envoyer_apercu_recu", "personnaliser_modele_recu"],
+                                    )
+                                ),
+                                temperature=0.1,
+                                max_output_tokens=1024,
+                            )
                         resp = await asyncio.wait_for(
                             asyncio.to_thread(
                                 client.models.generate_content,
                                 model=model_name,
                                 contents=local_contents,
-                                config=cfg,
+                                config=step_cfg,
                             ),
                             timeout=15.0,
                         )
@@ -1734,6 +1843,24 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
 
                         if not fn_calls:
                             final_txt = (last_tool_direct_msg or "\n".join(text_parts)).strip()
+                            if (not _forced_retry_done) and _needs_forced_receipt_tool(final_txt):
+                                _forced_retry_done = True
+                                print(f"[AGENT GROWTH ({model_name})] Anti-hallucination reçu : outil non appelé, relance forcée !")
+                                if cand_content:
+                                    local_contents.append(cand_content)
+                                local_contents.append(types.Content(role="user", parts=[types.Part.from_text(
+                                    text=(
+                                        "ERREUR SYSTÈME : Tu viens de répondre en texte sans appeler AUCUN outil ! "
+                                        "Le client n'a reçu ni image, ni PDF, ni bouton Imprimer (Thermer) sur WhatsApp. "
+                                        "Appelle OBLIGATOIREMENT `generer_et_envoyer_recu_client` (avec `renvoyer_archive=true` si c'est un renvoi d'un reçu existant) "
+                                        "ou `envoyer_apercu_recu` MAINTENANT."
+                                    )
+                                )]))
+                                continue
+                            if _needs_forced_receipt_tool(final_txt):
+                                rescue_msg = await _deterministic_receipt_rescue()
+                                if rescue_msg:
+                                    return rescue_msg
                             if final_txt:
                                 # Filet de sécurité anti-renvoi service client sur reçus
                                 if re.search(r"\b(?:re[çc]us?|logo|mod[èe]le|design|personnalis)\b", (user_text or "").lower()) and "195 40 86" in final_txt:
@@ -1818,8 +1945,19 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                 anth_msgs.append({"role": "assistant" if role_g == "model" else "user", "content": t_raw})
             anth_msgs.append({"role": "user", "content": cur_msg_txt})
 
+            _cl_forced_retry = False
             async with httpx.AsyncClient(timeout=18.0) as hcli:
-                for _step_cl in range(4):
+                for _step_cl in range(5):
+                    cl_payload: Dict[str, Any] = {
+                        "model": "claude-haiku-4-5-20251001",
+                        "max_tokens": 1024,
+                        "temperature": 0.15,
+                        "system": sys_prompt,
+                        "tools": anth_tools,
+                        "messages": anth_msgs,
+                    }
+                    if _cl_forced_retry and not any(t in _RECEIPT_TOOLS_SET for t in tools_executed):
+                        cl_payload["tool_choice"] = {"type": "any"}
                     r_cl = await hcli.post(
                         "https://api.anthropic.com/v1/messages",
                         headers={
@@ -1827,14 +1965,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                             "anthropic-version": "2023-06-01",
                             "content-type": "application/json",
                         },
-                        json={
-                            "model": "claude-haiku-4-5-20251001",
-                            "max_tokens": 1024,
-                            "temperature": 0.15,
-                            "system": sys_prompt,
-                            "tools": anth_tools,
-                            "messages": anth_msgs,
-                        },
+                        json=cl_payload,
                     )
                     if r_cl.status_code != 200:
                         print(f"[AGENT GROWTH (Claude Haiku)] HTTP {r_cl.status_code}: {r_cl.text[:160]}")
@@ -1844,6 +1975,18 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                     text_cl = "\n".join(b.get("text", "") for b in blocks if b.get("type") == "text").strip()
                     if not tool_uses:
                         final_cl = (last_tool_direct_msg or text_cl).strip()
+                        if (not _cl_forced_retry) and _needs_forced_receipt_tool(final_cl):
+                            _cl_forced_retry = True
+                            anth_msgs.append({"role": "assistant", "content": blocks or [{"type": "text", "text": final_cl}]})
+                            anth_msgs.append({"role": "user", "content": (
+                                "ERREUR SYSTÈME : Tu viens de répondre sans appeler aucun outil d'envoi ! "
+                                "Appelle OBLIGATOIREMENT `generer_et_envoyer_recu_client` (avec `renvoyer_archive=true` si renvoi) ou `envoyer_apercu_recu` MAINTENANT."
+                            )})
+                            continue
+                        if _needs_forced_receipt_tool(final_cl):
+                            rescue_cl = await _deterministic_receipt_rescue()
+                            if rescue_cl:
+                                return rescue_cl
                         if final_cl:
                             if re.search(r"\b(?:re[çc]us?|logo|mod[èe]le|design|personnalis)\b", (user_text or "").lower()) and "195 40 86" in final_cl:
                                 return "Je m'en occupe directement ici ! Dites-moi simplement les précisions souhaitées pour votre reçu."

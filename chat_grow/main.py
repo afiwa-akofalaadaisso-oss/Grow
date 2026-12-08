@@ -11089,6 +11089,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 "send_receipt_preview": lambda ob_s, use_default=False, format_force="": _envoyer_apercu_design_recu(ob_s, use_default=use_default, format_force=format_force),
                 "send_versions_list": lambda cp: __import__("chat_grow.whatsapp_features", fromlist=["envoyer_liste_versions_modele_recu"]).envoyer_liste_versions_modele_recu(cp, page=0),
                 "send_client_receipt": lambda ob_s, det_r, already_recorded=False: _generer_et_envoyer_recu_personnalise(ob_s, det_r, already_recorded=already_recorded),
+                "resend_archived_receipt": lambda cp, rec_id: __import__("chat_grow.whatsapp_features", fromlist=["envoyer_recu_archive_par_id"]).envoyer_recu_archive_par_id(cp, rec_id),
                 "on_stage": lambda em: send_whatsapp_reaction(sender_phone, ACTIVE_USER_MSG_IDS[clean_p], em) if ACTIVE_USER_MSG_IDS.get(clean_p) else None,
                 "on_stage_detail": lambda lbl: _set_live_agent_status(clean_p, True, lbl, "📝"),
             },
