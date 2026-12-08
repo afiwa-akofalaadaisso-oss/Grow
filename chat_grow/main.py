@@ -10324,29 +10324,33 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "ninea": ob_st.get("ninea") or docs_e.get("ninea") or "",
             "rccm": ob_st.get("registre_commerce") or docs_e.get("rccm") or "",
             "couleur_hex": mod_cfg.get("couleur_hex") or "#168078",
+            "couleur_montant_hex": details_r.get("couleur_montant_hex") or mod_cfg.get("couleur_montant_hex") or "",
             "mention_bas": mod_cfg.get("mention_bas") or "Merci pour votre confiance !",
             "telephone_affiche": mod_cfg.get("telephone_affiche") or "",
             "adresse_affichee": mod_cfg.get("adresse_affichee") or "",
             "logo_path": mod_cfg.get("logo_path") or "",
         }
         fmt_eff = (details_r.get("format_force") or mod_cfg.get("format") or "IMAGE").upper()
-        if fmt_eff == "PDF":
-            fpath, fsha = generer_recu_personnalise_pdf(cfg_full, details_r)
-            furl = f"{get_media_base_url().rstrip('/')}/static/documents/{os.path.basename(fpath)}"
-            await send_whatsapp_document(
-                clean_p,
-                furl,
-                os.path.basename(fpath),
-                caption=f"Reçu personnalisé pour {details_r['client_nom']} ({_fmt_fcfa(details_r['montant_fcfa'])} FCFA).",
-            )
-        else:
-            fpath, fsha = generer_recu_personnalise_png(cfg_full, details_r)
-            furl = f"{get_media_base_url().rstrip('/')}/static/images/{os.path.basename(fpath)}"
+        fpath, fsha = "", ""
+        if fmt_eff in ("IMAGE", "BOTH"):
+            fpath_img, fsha_img = generer_recu_personnalise_png(cfg_full, details_r)
+            furl_img = f"{get_media_base_url().rstrip('/')}/static/images/{os.path.basename(fpath_img)}"
             await send_whatsapp_image(
                 clean_p,
-                furl,
-                caption=f"Reçu personnalisé pour {details_r['client_nom']} ({_fmt_fcfa(details_r['montant_fcfa'])} FCFA).",
+                furl_img,
+                caption=f"Reçu pour {details_r['client_nom']} ({_fmt_fcfa(details_r['montant_fcfa'])} FCFA).",
             )
+            fpath, fsha = fpath_img, fsha_img
+        if fmt_eff in ("PDF", "BOTH"):
+            fpath_pdf, fsha_pdf = generer_recu_personnalise_pdf(cfg_full, details_r)
+            furl_pdf = f"{get_media_base_url().rstrip('/')}/static/documents/{os.path.basename(fpath_pdf)}"
+            await send_whatsapp_document(
+                clean_p,
+                furl_pdf,
+                os.path.basename(fpath_pdf),
+                caption=f"Reçu PDF pour {details_r['client_nom']} ({_fmt_fcfa(details_r['montant_fcfa'])} FCFA).",
+            )
+            fpath, fsha = fpath_pdf, fsha_pdf
         update_onboarding_state(clean_p, "pending_recu_comptabilisation", {
             "client_nom": details_r["client_nom"],
             "montant_fcfa": details_r["montant_fcfa"],
@@ -10515,21 +10519,20 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "logo sur mes reçus", "logo sur mes recus", "modifier mon reçu", "modifier mon recu",
         ))
         _pend_pr_recu = ob_recu_cur.get("pending_preuve_tx") if isinstance(ob_recu_cur.get("pending_preuve_tx"), dict) else None
+        _est_verbe_recevoir = bool(re.search(
+            r"\b(?:j['’]ai|elle\s+a|il\s+a|on\s+a|nous\s+avons|vous\s+avez|bien|avance|acompte|paiement)\s+re[çc]u\b",
+            user_txt_lower,
+        ))
         _est_gen_recu = (
-            any(k in user_txt_lower for k in (
-                "fais un reçu", "fais-moi un reçu", "fais moi un reçu", "fais un recu", "fais-moi un recu", "fais moi un recu",
-                "fais le reçu", "fais-moi le reçu", "fais moi le reçu", "fais le recu", "fais-moi le recu", "fais moi le recu",
-                "crée un reçu", "crée-moi un reçu", "cree un recu", "cree moi un recu", "créer un reçu", "creer un recu",
-                "crée le reçu", "crée-moi le reçu", "cree le recu", "créer le reçu", "creer le recu",
-                "génère un reçu", "genere un recu", "générer un reçu", "generer un recu", "génère le reçu", "genere le recu",
-                "prépare un reçu", "prepare un recu", "faire un reçu", "faire un recu", "je veux le reçu", "je veux un reçu",
-                "envoie un reçu", "envoie-moi un reçu", "envoie moi un reçu", "envoie un recu", "envoie-moi un recu", "envoie moi un recu",
-                "envoie le reçu", "envoie-moi le reçu", "envoie moi le reçu", "envoie le recu", "envoie-moi le recu", "envoie moi le recu",
-                "le reçu de ", "le recu de ", "le reçu du ", "le recu du ", "reçu pour ", "recu pour ",
-                "reçu en pdf", "recu en pdf", "reçu pdf", "recu pdf", "reçu en image", "recu en image",
-                "à l'effigie", "a l'effigie", "effigie de mon entreprise",
-            ))
-            or bool(_pend_pr_recu and re.search(r"\b(?:fais[- ]le|cr[ée]e[- ]le|envoie[- ]le|pas\s+de\s+re[çc]u|j['’]en\s+ai\s+pas|je\s+n['’]ai\s+pas\s+de\s+re[çc]u|re[çc]u)\b", user_txt_lower))
+            (
+                (not _est_verbe_recevoir)
+                and bool(re.search(r"\bre[çc]us?\b", user_txt_lower))
+                and bool(re.search(
+                    r"\b(?:fais|faire|cr[ée]e[rz]?|g[ée]n[èe]re[rz]?|pr[ée]pare[rz]?|envoie[rz]?|envoyer|donne[rz]?|veux|voudrais|besoin|pdf|image|png|photo|effigie|pour\s+[a-zà-ÿ]|de\s+[a-zà-ÿ]|du\s+client|d['’][a-zà-ÿ]|jaune|bleu|vert|rouge|noir|violet|orange|dor[ée])\b",
+                    user_txt_lower,
+                ))
+            )
+            or bool(_pend_pr_recu and re.search(r"\b(?:fais[- ]le|cr[ée]e[- ]le|envoie[- ]le|pas\s+de\s+re[çc]u|j['’]en\s+ai\s+pas|je\s+n['’]ai\s+pas\s+de\s+re[çc]u)\b", user_txt_lower))
         )
         if _est_config_recu:
             update_onboarding_state(clean_p, "pending_recu_config", {"actif": True, "step": "ATTENTE_PREFS"})
@@ -10541,10 +10544,23 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         if _est_gen_recu:
             from chat_grow.recu_personnalise import extraire_details_recu_demande
             det_r = extraire_details_recu_demande(user_text)
-            if "pdf" in user_txt_lower:
+            _wants_pdf = bool(re.search(r"\bpdf\b", user_txt_lower))
+            _wants_img = bool(re.search(r"\b(?:image|photo|png)\b", user_txt_lower))
+            if _wants_pdf and _wants_img:
+                det_r["format_force"] = "BOTH"
+            elif _wants_pdf:
                 det_r["format_force"] = "PDF"
-            elif any(k in user_txt_lower for k in ("image", "photo", "png")):
+            elif _wants_img:
                 det_r["format_force"] = "IMAGE"
+            # Couleur demandée ponctuellement pour les montants (ex. "en couleur jaune", "en bleu")
+            _coul_map_r = {
+                "jaune": "#CA8A04", "doré": "#B45309", "dore": "#B45309", "or": "#B45309",
+                "bleu": "#1D4ED8", "vert": "#15803D", "rouge": "#DC2626", "violet": "#7C3AED", "orange": "#EA580C",
+            }
+            for _cn, _chx in _coul_map_r.items():
+                if re.search(rf"\b{_cn}\b", user_txt_lower):
+                    det_r["couleur_montant_hex"] = _chx
+                    break
 
             # Pré-remplissage automatique depuis :
             # 1) les créances clients existantes dans Supabase (`dettes_creances`) si le client est nommé ("le reçu du client Eric")

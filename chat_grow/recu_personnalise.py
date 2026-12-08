@@ -240,6 +240,8 @@ def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str,
     out_path = os.path.join(docs_dir, f"recu_{cli_safe}_{uuid.uuid4().hex[:6]}.pdf")
 
     ink = colors.HexColor("#111827")
+    amt_hex = str(config_ent.get("couleur_montant_hex") or "").strip()
+    amt_col = colors.HexColor(amt_hex) if re.match(r"^#[0-9a-fA-F]{6}$", amt_hex) else ink
     muted = colors.HexColor("#4b5563")
     line_col = colors.HexColor("#9ca3af")
 
@@ -254,9 +256,9 @@ def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str,
     st_title = ParagraphStyle("TkTitle", fontName="Courier-Bold", fontSize=14, leading=17, alignment=TA_CENTER, textColor=ink)
     st_sub = ParagraphStyle("TkSub", fontName="Courier", fontSize=8.5, leading=11.5, alignment=TA_CENTER, textColor=muted)
     st_l = ParagraphStyle("TkL", fontName="Courier", fontSize=9, leading=12, alignment=TA_LEFT, textColor=ink)
-    st_r = ParagraphStyle("TkR", fontName="Courier", fontSize=9, leading=12, alignment=TA_RIGHT, textColor=ink)
+    st_r = ParagraphStyle("TkR", fontName="Courier", fontSize=9, leading=12, alignment=TA_RIGHT, textColor=amt_col)
     st_tot_l = ParagraphStyle("TkTotL", fontName="Courier-Bold", fontSize=11, leading=14, alignment=TA_LEFT, textColor=ink)
-    st_tot_r = ParagraphStyle("TkTotR", fontName="Courier-Bold", fontSize=12.5, leading=15, alignment=TA_RIGHT, textColor=ink)
+    st_tot_r = ParagraphStyle("TkTotR", fontName="Courier-Bold", fontSize=12.5, leading=15, alignment=TA_RIGHT, textColor=amt_col)
     st_dash = ParagraphStyle("TkDash", fontName="Courier", fontSize=8.5, leading=10, alignment=TA_CENTER, textColor=line_col)
 
     W_INNER = 9.2 * cm
@@ -393,6 +395,8 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
     bg_outer = (241, 245, 249)
     paper_bg = (255, 255, 255)
     ink = (20, 24, 31)
+    amt_hex_p = str(config_ent.get("couleur_montant_hex") or "").strip()
+    amt_rgb = _hex_to_rgb(amt_hex_p) if re.match(r"^#[0-9a-fA-F]{6}$", amt_hex_p) else ink
     muted = (82, 92, 106)
     dash_col = (156, 163, 175)
     border_col = (218, 224, 232)
@@ -506,7 +510,7 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
                 draw.text((pad_x + 48, y), d_it, fill=muted, font=f_small)
                 y += 28
             a_short = a_it[:26]
-            _draw_lr(y, a_short, f"{_fmt_fcfa(m_it)} FCFA", f_bold, f_bold, ink, ink)
+            _draw_lr(y, a_short, f"{_fmt_fcfa(m_it)} FCFA", f_bold, f_bold, ink, amt_rgb)
             y += 38
             if len(a_it) > 26:
                 draw.text((pad_x + 48, y), a_it[26:54].strip(), fill=muted, font=f_sub)
@@ -529,7 +533,7 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
         if not art_lines:
             art_lines = ["Vente / Prestation"]
 
-        _draw_lr(y, art_lines[0], f"{_fmt_fcfa(mnt_tot)} FCFA", f_bold, f_bold, ink, ink)
+        _draw_lr(y, art_lines[0], f"{_fmt_fcfa(mnt_tot)} FCFA", f_bold, f_bold, ink, amt_rgb)
         y += 38
         for extra_l in art_lines[1:3]:
             draw.text((pad_x + 48, y), extra_l, fill=muted, font=f_sub)
@@ -539,16 +543,16 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
     _draw_dash(y, "=")
     y += 48
 
-    _draw_lr(y, "TOTAL :", f"{_fmt_fcfa(mnt_tot)} FCFA", f_tot, f_tot, ink, ink)
+    _draw_lr(y, "TOTAL :", f"{_fmt_fcfa(mnt_tot)} FCFA", f_tot, f_tot, ink, amt_rgb)
     y += 66
 
     if reste_p > 0 or details.get("est_credit"):
-        _draw_lr(y, "Paye :", f"{_fmt_fcfa(mnt_paye)} FCFA", f_txt, f_txt, muted, ink)
+        _draw_lr(y, "Paye :", f"{_fmt_fcfa(mnt_paye)} FCFA", f_txt, f_txt, muted, amt_rgb)
         y += 40
-        _draw_lr(y, "Reste a payer :", f"{_fmt_fcfa(max(0, reste_p))} FCFA", f_bold, f_bold, ink, ink)
+        _draw_lr(y, "Reste a payer :", f"{_fmt_fcfa(max(0, reste_p))} FCFA", f_bold, f_bold, ink, amt_rgb)
         y += 48
     else:
-        _draw_lr(y, f"Regle ({mode_lbl}) :", f"{_fmt_fcfa(mnt_paye)} FCFA", f_txt, f_txt, muted, ink)
+        _draw_lr(y, f"Regle ({mode_lbl}) :", f"{_fmt_fcfa(mnt_paye)} FCFA", f_txt, f_txt, muted, amt_rgb)
         y += 48
 
     y += 24
