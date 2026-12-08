@@ -1,0 +1,1057 @@
+# -*- coding: utf-8 -*-
+"""
+Growth — Cerveau Agent IA Unifié (Function Calling / Tool Use).
+
+Remplace les chaînes fragiles de if/else et pending_* sur le cœur conversationnel quotidien
+(Reçus & Studio Design, Créances/Dettes 401/411, Avances 4191/4091, Trésorerie, Consultations)
+par un véritable agent Gemini à outils Python déterministes, tout en conservant les
+garde-fous comptables SYSCOHADA SMT dans chaque outil.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import hashlib
+import io
+import json
+import os
+import re
+import time
+import unicodedata
+import uuid
+from datetime import datetime
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+
+MODELS_AGENT_PRIORITAIRES = (
+    "gemini-3.1-flash-lite",
+    "gemini-3.5-flash",
+)
+
+LABEL_CANAUX: Dict[str, str] = {
+    "WAVE": "Wave",
+    "WAVE_BUSINESS": "Wave Business",
+    "ORANGE_MONEY": "Orange Money",
+    "ORANGE_BUSINESS": "Orange Business",
+    "ESPECES": "Espèces",
+    "BANQUE": "Banque / Virement",
+    "CREDIT": "À crédit",
+}
+
+
+def _norm_accents(texte: str) -> str:
+    """Normalise un texte en minuscules sans accents (ex: Éric -> eric)."""
+    return "".join(
+        c for c in unicodedata.normalize("NFD", str(texte or "").lower().strip())
+        if unicodedata.category(c) != "Mn"
+    )
+
+
+def _fmt_fcfa(v: Any) -> str:
+    try:
+        return f"{int(round(float(v))):,}".replace(",", ".")
+    except Exception:
+        return str(v)
+
+
+def _normaliser_source_paiement(raw_mode: Optional[str]) -> str:
+    """Normalise tout libellé de moyen de paiement vers un code interne officiel."""
+    if not raw_mode:
+        return ""
+    m = _norm_accents(raw_mode)
+    if not m or m in ("non precise", "null", "none", "inconnu", "?"):
+        return ""
+    if "wave" in m and "business" in m:
+        return "WAVE_BUSINESS"
+    if "wave" in m:
+        return "WAVE"
+    if ("orange" in m or "max it" in m or m == "om") and "business" in m:
+        return "ORANGE_BUSINESS"
+    if "orange" in m or "max it" in m or re.search(r"\bom\b", m):
+        return "ORANGE_MONEY"
+    if any(k in m for k in ("espece", "cash", "liquide", "caisse", "main propre", "loxo")):
+        return "ESPECES"
+    if any(k in m for k in ("banque", "virement", "cheque", "carte")):
+        return "BANQUE"
+    if "credit" in m or "carnet" in m:
+        return "CREDIT"
+    return ""
+
+
+def _build_declarations() -> List[Any]:
+    """Construit les FunctionDeclarations Gemini pour tous les outils quotidiens de Growth."""
+    from google.genai import types
+
+    S = types.Type.STRING
+    I = types.Type.INTEGER
+    B = types.Type.BOOLEAN
+    A = types.Type.ARRAY
+    O = types.Type.OBJECT
+
+    return [
+        types.Tool(
+            function_declarations=[
+                types.FunctionDeclaration(
+                    name="envoyer_apercu_recu",
+                    description=(
+                        "Génère et envoie immédiatement sur WhatsApp l'image PNG (ou le PDF) d'aperçu du modèle de reçu : "
+                        "soit le modèle par défaut proposé par Growth (par_defaut=true), "
+                        "soit le modèle personnalisé actuel du commerçant (par_defaut=false)."
+                    ),
+                    parameters=types.Schema(
+                        type=O,
+                        properties={
+                            "par_defaut": types.Schema(type=B, description="true si le commerçant demande à voir le reçu par défaut / standard de Growth, false pour voir son modèle personnalisé actuel."),
+                            "format_force": types.Schema(type=S, description="IMAGE ou PDF si précisé, sinon vide."),
+                        },
+                    ),
+                ),
+                types.FunctionDeclaration(
+                    name="personnaliser_modele_recu",
+                    description=(
+                        "Modifie et mémorise le modèle de reçu personnalisé de l'entreprise (logo envoyé en photo, exemplaire de style en photo, "
+                        "sans bordure/cadre, couleur des montants ex: jaune/bleu/vert/rouge/noir, couleur d'en-tête, couleur de fond, "
+                        "taille du logo, tampon PAYÉ/À CRÉDIT, préfixe Service/Produit, NINEA/RCCM, QR code, mention bas de page, format IMAGE/PDF/BOTH) "
+                        "et envoie automatiquement un aperçu mis à jour sur WhatsApp."
+                    ),
+                    parameters=types.Schema(
+                        type=O,
+                        properties={
+                            "utiliser_logo_joint": types.Schema(type=B, description="true si une image vient d'être envoyée et correspond au logo de l'entreprise."),
+                            "analyser_exemplaire_joint": types.Schema(type=B, description="true si une image vient d'être envoyée comme exemple de style de reçu préféré."),
+                            "sans_bordure": types.Schema(type=B, description="true pour un reçu bien cadré sans bordure ni marge grise autour."),
+                            "couleur_montants": types.Schema(type=S, description="Nom ou code hex (#RRGGBB) de la couleur souhaitée pour les montants/chiffres (ex: jaune, bleu, vert, rouge, noir, #1D4ED8)."),
+                            "couleur_entete": types.Schema(type=S, description="Nom ou code hex (#RRGGBB) de la couleur souhaitée pour le titre/en-tête."),
+                            "couleur_fond": types.Schema(type=S, description="Couleur du fond du reçu (blanc, crème, sombre/noir, ou hex #RRGGBB)."),
+                            "style": types.Schema(type=S, description="TICKET_CAISSE ou FACTURE_MODERNE."),
+                            "taille_logo": types.Schema(type=S, description="PETIT, MOYEN ou GRAND."),
+                            "afficher_tampon": types.Schema(type=B, description="true pour afficher un tampon/badge PAYÉ, ACOMPTE ou À CRÉDIT."),
+                            "afficher_nature": types.Schema(type=B, description="true pour préfixer chaque ligne par Service : ou Produit :."),
+                            "afficher_ninea": types.Schema(type=B, description="Afficher ou masquer le NINEA."),
+                            "afficher_rccm": types.Schema(type=B, description="Afficher ou masquer le RCCM."),
+                            "afficher_qr": types.Schema(type=B, description="Afficher ou masquer le QR code anti-fraude."),
+                            "format_prefere": types.Schema(type=S, description="IMAGE, PDF ou BOTH."),
+                            "mention_bas": types.Schema(type=S, description="Phrase personnalisée en bas du reçu."),
+                            "telephone_affiche": types.Schema(type=S, description="Numéro de téléphone affiché sur le reçu."),
+                            "adresse_affichee": types.Schema(type=S, description="Adresse affichée sur le reçu."),
+                            "valider_seulement": types.Schema(type=B, description="true si l'utilisateur confirme que le design actuel lui convient ('c'est bon', 'parfait')."),
+                        },
+                    ),
+                ),
+                types.FunctionDeclaration(
+                    name="generer_et_envoyer_recu_client",
+                    description=(
+                        "Génère et envoie réellement le reçu PNG et/ou PDF sur WhatsApp pour un client. "
+                        "Si le client existe déjà dans les créances clients (ou ventes) et que montant/articles ne sont pas redonnés, "
+                        "l'outil recherche ses créances existantes, regroupe toutes ses créances ouvertes sur un seul ticket avec dates/montants par ligne "
+                        "et un reste à payer commun unique, sans créer aucun doublon comptable."
+                    ),
+                    parameters=types.Schema(
+                        type=O,
+                        properties={
+                            "client_nom": types.Schema(type=S, description="Nom du client (ex: Éric, Fatou Diop)."),
+                            "articles": types.Schema(type=S, description="Article(s) ou prestation(s) si fournis pour un nouveau reçu."),
+                            "montant_total_fcfa": types.Schema(type=I, description="Montant total en FCFA (entier) si fourni."),
+                            "montant_paye_fcfa": types.Schema(type=I, description="Montant déjà payé en FCFA si acompte ou différent du total."),
+                            "mode_paiement": types.Schema(type=S, description="WAVE, ORANGE_MONEY, ESPECES, BANQUE ou CREDIT si précisé par l'utilisateur (ne jamais deviner)."),
+                            "format_sortie": types.Schema(type=S, description="IMAGE, PDF ou BOTH (si l'utilisateur demande image et PDF)."),
+                            "couleur_montants": types.Schema(type=S, description="Couleur ponctuelle demandée pour les chiffres de ce reçu."),
+                            "date_recu": types.Schema(type=S, description="Date du reçu si précisée (ex: 07/12/2026)."),
+                            "chercher_existant": types.Schema(type=B, description="true par défaut pour retrouver automatiquement la/les fiche(s) déjà enregistrée(s) du client."),
+                        },
+                        required=["client_nom"],
+                    ),
+                ),
+                types.FunctionDeclaration(
+                    name="enregistrer_creances_ou_dettes",
+                    description=(
+                        "Enregistre 1 ou PLUSIEURS nouvelles créances clients (411, 'X me doit Y pour Z') ou dettes fournisseurs (401, 'je dois Y à X pour Z') "
+                        "dans le Carnet et le Journal comptable. N'appeler QUE si l'utilisateur déclare explicitement un crédit ou une dette "
+                        "et a fourni Nom + Montant + Article/Nature. Rejette automatiquement toute date d'échéance déjà passée."
+                    ),
+                    parameters=types.Schema(
+                        type=O,
+                        properties={
+                            "fiches": types.Schema(
+                                type=A,
+                                description="Liste des créances ou dettes à enregistrer.",
+                                items=types.Schema(
+                                    type=O,
+                                    properties={
+                                        "type": types.Schema(type=S, description="CREANCE_CLIENT ou DETTE_FOURNISSEUR"),
+                                        "tiers_nom": types.Schema(type=S, description="Nom réel du client ou fournisseur"),
+                                        "montant_fcfa": types.Schema(type=I, description="Montant entier en FCFA"),
+                                        "motif": types.Schema(type=S, description="Article, objet ou nature de l'achat prononcé par l'utilisateur (NE JAMAIS INVENTER)"),
+                                        "date_echeance": types.Schema(type=S, description="Date limite YYYY-MM-DD uniquement si précisée par l'utilisateur"),
+                                    },
+                                    required=["type", "tiers_nom", "montant_fcfa", "motif"],
+                                ),
+                            ),
+                        },
+                        required=["fiches"],
+                    ),
+                ),
+                types.FunctionDeclaration(
+                    name="enregistrer_remboursement_carnet",
+                    description=(
+                        "Enregistre un remboursement complet ou partiel (acompte) sur une créance client ou une dette fournisseur existante. "
+                        "Exige obligatoirement le moyen de paiement (Wave, Orange Money, Espèces ou Banque) ; ne jamais l'appeler pour une promesse future ('va me rembourser vendredi')."
+                    ),
+                    parameters=types.Schema(
+                        type=O,
+                        properties={
+                            "tiers_nom": types.Schema(type=S, description="Nom du client ou fournisseur."),
+                            "montant_fcfa": types.Schema(type=I, description="Montant versé en FCFA (0 si tout_solde=true)."),
+                            "mode_paiement": types.Schema(type=S, description="WAVE, ORANGE_MONEY, ESPECES ou BANQUE si précisé par l'utilisateur."),
+                            "tout_solde": types.Schema(type=B, description="true si l'utilisateur dit 'a tout payé' / 'soldé'."),
+                            "type_cible": types.Schema(type=S, description="CREANCE_CLIENT ou DETTE_FOURNISSEUR si connu."),
+                        },
+                        required=["tiers_nom"],
+                    ),
+                ),
+                types.FunctionDeclaration(
+                    name="modifier_ou_annuler_creance",
+                    description=(
+                        "Met à jour la date d'échéance (rappel Jour J), corrige le montant ou l'article, enregistre une compensation en nature, "
+                        "annule (avoir) ou passe en irrécouvrable une créance/dette existante."
+                    ),
+                    parameters=types.Schema(
+                        type=O,
+                        properties={
+                            "tiers_nom": types.Schema(type=S, description="Nom du client ou fournisseur (ou 'dernier' si on vient de créer sa fiche)."),
+                            "action": types.Schema(type=S, description="FIXER_ECHEANCE, PAS_DE_DATE, MODIFIER_MONTANT, MODIFIER_ARTICLE, ANNULER, IRRECOUVRABLE, COMPENSATION"),
+                            "date_echeance": types.Schema(type=S, description="Nouvelle date d'échéance YYYY-MM-DD (obligatoirement >= aujourd'hui)."),
+                            "nouveau_montant_fcfa": types.Schema(type=I, description="Nouveau montant si MODIFIER_MONTANT."),
+                            "nouvel_article": types.Schema(type=S, description="Nouvel article si MODIFIER_ARTICLE."),
+                        },
+                        required=["action"],
+                    ),
+                ),
+                types.FunctionDeclaration(
+                    name="enregistrer_operation_tresorerie",
+                    description=(
+                        "Enregistre une vente encaissée (701/706), un achat/dépense payée (601/605/622/624/661), une avance commande (4191/4091), "
+                        "un virement interne (585), une perte de stock (654) ou un prélèvement personnel (104/455). "
+                        "Ne JAMAIS appeler si le moyen de paiement n'est pas explicite ou s'il s'agit d'une question/devis/intention future."
+                    ),
+                    parameters=types.Schema(
+                        type=O,
+                        properties={
+                            "type_flux": types.Schema(type=S, description="ENTREE, SORTIE, VIREMENT_INTERNE ou PERTE_STOCK"),
+                            "compte_syscohada": types.Schema(type=S, description="701 (vente marchandises), 706 (service), 601 (achat stock), 605 (carburant/eau/élec), 622 (loyer), 624 (transport), 4191 (avance client), 4091 (avance fournisseur), 585 (virement interne), 654 (perte stock), 104 (perso)"),
+                            "libelle": types.Schema(type=S, description="Libellé clair de l'opération."),
+                            "montant_fcfa": types.Schema(type=I, description="Montant exact en FCFA."),
+                            "source_paiement": types.Schema(type=S, description="WAVE, WAVE_BUSINESS, ORANGE_MONEY, ORANGE_BUSINESS, ESPECES ou BANQUE si explicitement dit par l'utilisateur."),
+                            "tiers_nom": types.Schema(type=S, description="Nom du client ou fournisseur (requis pour avances 4191/4091)."),
+                            "article": types.Schema(type=S, description="Article/objet concerné (requis pour avances 4191/4091)."),
+                        },
+                        required=["type_flux", "compte_syscohada", "libelle", "montant_fcfa"],
+                    ),
+                ),
+                types.FunctionDeclaration(
+                    name="consulter_situation_financiere",
+                    description=(
+                        "Consulte les vraies données en direct dans Supabase : clients débiteurs (créances), dettes fournisseurs, "
+                        "trésorerie disponible par canal (Wave, Orange Money, Espèces, Total) ou ventes du jour."
+                    ),
+                    parameters=types.Schema(
+                        type=O,
+                        properties={
+                            "scope": types.Schema(type=S, description="CLIENTS, FOURNISSEURS, TRESORERIE, PAIE ou TOUT"),
+                            "format_demande": types.Schema(type=S, description="COMPLET, NOMS_SEULEMENT, NOMBRE_SEULEMENT ou TOTAL_SEULEMENT"),
+                        },
+                        required=["scope"],
+                    ),
+                ),
+                types.FunctionDeclaration(
+                    name="activer_reponse_texte_unique",
+                    description=(
+                        "Active l'envoi de cette réponse en message texte écrit (puis retour automatique en vocal au message suivant) "
+                        "lorsque l'utilisateur demande 'envoie en texte', 'par écrit', 'écris-le moi'."
+                    ),
+                    parameters=types.Schema(
+                        type=O,
+                        properties={
+                            "renvoyer_dernier_message": types.Schema(type=B, description="true si l'utilisateur demande juste le message précédent en texte sans nouvelle question."),
+                        },
+                    ),
+                ),
+            ]
+        )
+    ]
+
+
+def _extract_user_spoken_corpus(user_text: str, history_50: str) -> str:
+    hist_u = [
+        ln for ln in str(history_50 or "").splitlines()
+        if any(k in ln.lower() for k in ("commerçant", "client", "utilisateur", "user"))
+    ][-4:]
+    return _norm_accents(f"{user_text or ''} {' '.join(hist_u)}")
+
+
+async def executer_agent_growth(
+    sender_phone: str,
+    user_text: str,
+    media_tuple: Any,
+    history_50: str,
+    entreprise: Dict[str, Any],
+    onboarding_state: Dict[str, Any],
+    sp: Any,
+    callbacks: Dict[str, Any],
+) -> Optional[str]:
+    """
+    Exécute un tour conversationnel via Gemini Function Calling.
+    Retourne une réponse WhatsApp finale (str) si l'agent a abouti,
+    ou None si Gemini est indisponible (déclenchant alors le repli déterministe).
+    """
+    api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
+    if not api_key:
+        return None
+
+    clean_p = re.sub(r"\D", "", str(sender_phone or ""))
+    ent_id = (entreprise or {}).get("id")
+    today_iso = datetime.now().strftime("%Y-%m-%d")
+    today_fr = datetime.now().strftime("%d/%m/%Y")
+
+    # Résumé compact du contexte live (modele_recu + créances/dettes ouvertes + pending_preuve_tx)
+    mod_recu = dict((onboarding_state or {}).get("modele_recu") or {})
+    mod_res = {k: v for k, v in mod_recu.items() if k != "logo_b64"}
+    has_logo = bool(mod_recu.get("logo_b64") or (mod_recu.get("logo_path") and os.path.exists(str(mod_recu.get("logo_path")))))
+    mod_res["has_logo"] = has_logo
+
+    open_carnet: List[dict] = []
+    if sp and ent_id:
+        try:
+            raw_dc = (
+                sp.table("dettes_creances")
+                .select("id, type, tiers_nom, montant_initial_fcfa, montant_restant_fcfa, date_echeance, statut, notes, created_at")
+                .eq("entreprise_id", ent_id)
+                .neq("statut", "SOLDE")
+                .neq("statut", "ANNULE")
+                .neq("statut", "IRRECOUVRABLE")
+                .order("created_at", desc=True)
+                .limit(25)
+                .execute()
+                .data or []
+            )
+            open_carnet = raw_dc
+        except Exception:
+            open_carnet = []
+
+    carnet_summary = [
+        {
+            "tiers_nom": r.get("tiers_nom"),
+            "type": r.get("type"),
+            "initial": int(round(float(r.get("montant_initial_fcfa") or 0))),
+            "reste": int(round(float(r.get("montant_restant_fcfa") or 0))),
+            "echeance": str(r.get("date_echeance") or "")[:10] or None,
+        }
+        for r in open_carnet[:15]
+    ]
+
+    pend_preuve = (onboarding_state or {}).get("pending_preuve_tx")
+    pend_ech = (onboarding_state or {}).get("pending_date_echeance_carnet")
+
+    # Détection de la langue réelle du message courant (règle stricte: français par défaut)
+    from chat_grow.voice_processor import detecter_langue_texte
+    lang_msg = detecter_langue_texte(user_text or "")
+
+    direct_media_override: Optional[str] = None
+    last_tool_direct_msg: Optional[str] = None
+
+    async def _run_tool(fn_name: str, args: Dict[str, Any]) -> Dict[str, Any]:
+        nonlocal last_tool_direct_msg
+
+        ob_cur = callbacks["get_onboarding_state"](clean_p) or {}
+        if fn_name == "envoyer_apercu_recu":
+            par_def = bool(args.get("par_defaut", False))
+            fmt_f = str(args.get("format_force") or "").upper().strip()
+            msg_ap = await callbacks["send_receipt_preview"](ob_cur, use_default=par_def, format_force=fmt_f)
+            return {"status": "sent", "par_defaut": par_def, "message_suggestion": msg_ap}
+
+        if fn_name == "personnaliser_modele_recu":
+            mod_c = dict(ob_cur.get("modele_recu") or {})
+            if args.get("valider_seulement"):
+                mod_c["configure"] = True
+                callbacks["update_onboarding_state"](clean_p, "modele_recu", mod_c)
+                return {"status": "validated", "message": "Votre style de reçu est mémorisé définitivement."}
+
+            if media_tuple and args.get("utiliser_logo_joint"):
+                m_bytes, _ = await callbacks["download_meta_media"](media_tuple[1])
+                if not m_bytes:
+                    return {"status": "error", "error": "Impossible de télécharger l'image du logo. Renvoyez-la."}
+                logos_dir = os.path.join(callbacks["static_dir"], "logos")
+                os.makedirs(logos_dir, exist_ok=True)
+                logo_fp = os.path.join(logos_dir, f"logo_{clean_p}.png")
+                try:
+                    from PIL import Image
+                    im_lg = Image.open(io.BytesIO(m_bytes)).convert("RGBA")
+                    im_lg.thumbnail((220, 220))
+                    im_lg.save(logo_fp, format="PNG")
+                    buf_b64 = io.BytesIO()
+                    im_lg.save(buf_b64, format="PNG", optimize=True)
+                    mod_c["logo_b64"] = base64.b64encode(buf_b64.getvalue()).decode("ascii")
+                except Exception:
+                    with open(logo_fp, "wb") as flg:
+                        flg.write(m_bytes)
+                mod_c["logo_path"] = logo_fp
+
+            elif media_tuple and args.get("analyser_exemplaire_joint"):
+                m_bytes, m_mime = await callbacks["download_meta_media"](media_tuple[1])
+                if m_bytes:
+                    from chat_grow.recu_personnalise import analyser_exemplaire_recu_gemini
+                    ana = await analyser_exemplaire_recu_gemini(m_bytes, m_mime or "image/jpeg")
+                    if ana.get("couleur_hex"):
+                        mod_c["couleur_hex"] = ana["couleur_hex"]
+                    if ana.get("couleur_nom"):
+                        mod_c["couleur_nom"] = ana["couleur_nom"]
+                    if ana.get("style"):
+                        mod_c["style"] = ana["style"]
+                    if ana.get("mention_bas"):
+                        mod_c["mention_bas"] = ana["mention_bas"]
+                    mod_c["exemplaire_analyse"] = True
+
+            from chat_grow.recu_personnalise import COULEURS_MARQUE
+            def _to_hex(val: Optional[str]) -> Optional[str]:
+                if not val:
+                    return None
+                v = str(val).strip().lower()
+                if re.match(r"^#[0-9a-f]{6}$", v):
+                    return v.upper()
+                return COULEURS_MARQUE.get(v)
+
+            if "sans_bordure" in args and args["sans_bordure"] is not None:
+                mod_c["sans_bordure"] = bool(args["sans_bordure"])
+            hx_m = _to_hex(args.get("couleur_montants"))
+            if hx_m:
+                mod_c["couleur_montant_hex"] = hx_m
+            hx_h = _to_hex(args.get("couleur_entete"))
+            if hx_h:
+                mod_c["couleur_hex"] = hx_h
+            c_f = str(args.get("couleur_fond") or "").strip().lower()
+            if c_f:
+                if "crem" in _norm_accents(c_f) or "beige" in c_f:
+                    mod_c["couleur_fond_hex"] = "#FFFDF5"
+                elif any(k in c_f for k in ("noir", "sombre", "dark")):
+                    mod_c["couleur_fond_hex"] = "#111827"
+                elif "blanc" in c_f or "white" in c_f:
+                    mod_c["couleur_fond_hex"] = "#FFFFFF"
+                elif re.match(r"^#[0-9a-f]{6}$", c_f):
+                    mod_c["couleur_fond_hex"] = c_f.upper()
+
+            for k_bool in ("afficher_tampon", "afficher_nature", "afficher_ninea", "afficher_rccm", "afficher_qr"):
+                if k_bool in args and args[k_bool] is not None:
+                    mod_c[k_bool] = bool(args[k_bool])
+            if args.get("style") in ("TICKET_CAISSE", "FACTURE_MODERNE"):
+                mod_c["style"] = args["style"]
+            if str(args.get("taille_logo") or "").upper() in ("PETIT", "MOYEN", "GRAND"):
+                mod_c["taille_logo"] = str(args["taille_logo"]).upper()
+            if str(args.get("format_prefere") or "").upper() in ("IMAGE", "PDF", "BOTH"):
+                mod_c["format"] = str(args["format_prefere"]).upper()
+            for k_str in ("mention_bas", "telephone_affiche", "adresse_affichee"):
+                if args.get(k_str):
+                    mod_c[k_str] = str(args[k_str]).strip()
+
+            mod_c["configure"] = True
+            callbacks["update_onboarding_state"](clean_p, "modele_recu", mod_c)
+            ob_fresh = callbacks["get_onboarding_state"](clean_p) or {}
+            msg_ap = await callbacks["send_receipt_preview"](ob_fresh, use_default=False, format_force="")
+            return {"status": "updated_and_preview_sent", "modele": {k: v for k, v in mod_c.items() if k != "logo_b64"}, "message_suggestion": msg_ap}
+
+        if fn_name == "generer_et_envoyer_recu_client":
+            cli_nom = str(args.get("client_nom") or "").strip()
+            if not cli_nom:
+                return {"status": "missing_fields", "missing": ["le nom du client"]}
+            fmt_out = str(args.get("format_sortie") or "").upper().strip()
+            from chat_grow.recu_personnalise import COULEURS_MARQUE
+            coul_m = str(args.get("couleur_montants") or "").strip().lower()
+            coul_m_hex = coul_m.upper() if re.match(r"^#[0-9a-f]{6}$", coul_m) else COULEURS_MARQUE.get(coul_m, "")
+
+            mnt_arg = int(args.get("montant_total_fcfa") or 0)
+            art_arg = str(args.get("articles") or "").strip()
+            mode_norm = _normaliser_source_paiement(args.get("mode_paiement"))
+            cherch_ex = bool(args.get("chercher_existant", True))
+
+            from chat_grow.expert_assistant import parse_notes_carnet
+            det_r: Dict[str, Any] = {
+                "client_nom": cli_nom,
+                "articles": art_arg,
+                "montant_fcfa": mnt_arg,
+                "format_force": fmt_out or None,
+                "couleur_montant_hex": coul_m_hex,
+                "date_recu": str(args.get("date_recu") or "").strip(),
+            }
+            if mode_norm:
+                det_r["mode_code"] = mode_norm
+                det_r["mode_label"] = LABEL_CANAUX.get(mode_norm, mode_norm)
+                det_r["mode_mentionne"] = True
+                det_r["est_credit"] = (mode_norm == "CREDIT")
+            else:
+                det_r["mode_code"] = "ESPECES"
+                det_r["mode_label"] = "Espèces"
+                det_r["mode_mentionne"] = False
+                det_r["est_credit"] = False
+
+            from_existing = False
+            if cherch_ex and sp and ent_id:
+                cli_q = _norm_accents(cli_nom)
+                cands = [
+                    r for r in open_carnet
+                    if r.get("type") == "CREANCE_CLIENT"
+                    and (cli_q in _norm_accents(r.get("tiers_nom")) or _norm_accents(r.get("tiers_nom")) in cli_q)
+                ]
+                # Vérifier aussi les créances soldées si aucune ouverte ne correspond
+                if not cands:
+                    try:
+                        all_cr = (
+                            sp.table("dettes_creances").select("*").eq("entreprise_id", ent_id)
+                            .eq("type", "CREANCE_CLIENT").neq("statut", "ANNULE")
+                            .order("created_at", desc=True).limit(20).execute().data or []
+                        )
+                        cands = [
+                            r for r in all_cr
+                            if (cli_q in _norm_accents(r.get("tiers_nom")) or _norm_accents(r.get("tiers_nom")) in cli_q)
+                        ]
+                    except Exception:
+                        cands = []
+
+                if cands:
+                    open_cr = [r for r in cands if int(round(float(r.get("montant_restant_fcfa") or 0))) > 0]
+                    pool = open_cr if open_cr else cands
+                    specific = None
+                    if len(pool) > 1 and (mnt_arg > 0 or art_arg):
+                        art_n = _norm_accents(art_arg)
+                        for r_c in pool:
+                            meta_c = parse_notes_carnet(r_c.get("notes"))
+                            tot_c = int(round(float(r_c.get("montant_initial_fcfa") or 0)))
+                            mot_c = _norm_accents(meta_c.get("motif") or "")
+                            if (mnt_arg > 0 and tot_c == mnt_arg) or (art_n and mot_c and any(w in mot_c for w in art_n.split() if len(w) >= 3)):
+                                specific = r_c
+                                break
+                    chosen = [specific] if specific else pool
+                    lignes_grp, tot_s, rest_s, paye_s = [], 0, 0, 0
+                    last_m = "CREDIT"
+                    for r_s in reversed(chosen):
+                        meta_s = parse_notes_carnet(r_s.get("notes"))
+                        t_s = int(round(float(r_s.get("montant_initial_fcfa") or 0)))
+                        rs_s = int(round(float(r_s.get("montant_restant_fcfa") or 0)))
+                        p_s = max(0, t_s - rs_s)
+                        d_raw = str(meta_s.get("date_debut") or r_s.get("created_at") or "")[:10]
+                        d_fr_s = f"{d_raw[8:10]}/{d_raw[5:7]}/{d_raw[0:4]}" if len(d_raw) == 10 and d_raw[4] == "-" else ""
+                        mot_s = (meta_s.get("motif") or "").strip() or "Prestation / Vente"
+                        lignes_grp.append({"date": d_fr_s, "article": mot_s, "montant_fcfa": t_s})
+                        tot_s += t_s
+                        rest_s += rs_s
+                        paye_s += p_s
+                        pms_s = meta_s.get("paiements") or []
+                        if pms_s:
+                            last_m = str(pms_s[-1].get("mode") or "CREDIT").upper()
+                    det_r["client_nom"] = chosen[0].get("tiers_nom") or cli_nom
+                    det_r["articles"] = ", ".join(x["article"] for x in lignes_grp)
+                    if len(lignes_grp) > 1:
+                        det_r["lignes"] = lignes_grp
+                    det_r["montant_fcfa"] = tot_s
+                    det_r["montant_total_fcfa"] = tot_s
+                    det_r["montant_paye_fcfa"] = paye_s
+                    det_r["reste_a_payer_fcfa"] = rest_s
+                    if not det_r.get("mode_mentionne"):
+                        det_r["mode_code"] = last_m
+                        det_r["mode_label"] = LABEL_CANAUX.get(last_m, last_m)
+                        det_r["mode_mentionne"] = True
+                    det_r["est_credit"] = (rest_s > 0)
+                    from_existing = True
+                else:
+                    # Fallback : transactions 701/706/4191 mentionnant ce client
+                    try:
+                        txs_r = (
+                            sp.table("transactions").select("date_operation, libelle, montant_fcfa, source_paiement")
+                            .eq("entreprise_id", ent_id).in_("compte_syscohada", ["701", "706", "4191"])
+                            .order("created_at", desc=True).limit(30).execute().data or []
+                        )
+                        for r_tr in txs_r:
+                            if cli_q in _norm_accents(r_tr.get("libelle") or ""):
+                                tot_tr = int(round(float(r_tr.get("montant_fcfa") or 0)))
+                                src_tr = str(r_tr.get("source_paiement") or "ESPECES").upper()
+                                det_r["articles"] = art_arg or str(r_tr.get("libelle") or "Prestation / Vente")[:70]
+                                det_r["montant_fcfa"] = tot_tr
+                                det_r["montant_total_fcfa"] = tot_tr
+                                det_r["montant_paye_fcfa"] = tot_tr
+                                det_r["reste_a_payer_fcfa"] = 0
+                                det_r["mode_code"] = src_tr
+                                det_r["mode_label"] = LABEL_CANAUX.get(src_tr, src_tr)
+                                det_r["mode_mentionne"] = True
+                                det_r["est_credit"] = False
+                                from_existing = True
+                                break
+                    except Exception:
+                        pass
+
+            # Vérifier aussi pending_preuve_tx si correspond à cette opération en attente
+            from_pend = False
+            if (not from_existing) and isinstance(pend_preuve, dict):
+                lib_p = str(pend_preuve.get("libelle") or "")
+                if _norm_accents(cli_nom) in _norm_accents(lib_p):
+                    m_p = re.search(r"-\s*([^(]+?)\s*\(([^)]+)\)\s*$", lib_p)
+                    if not det_r.get("articles"):
+                        det_r["articles"] = m_p.group(2).strip() if m_p else lib_p
+                    if det_r.get("montant_fcfa", 0) <= 0:
+                        det_r["montant_fcfa"] = int(pend_preuve.get("montant_fcfa") or 0)
+                    if not det_r.get("mode_mentionne"):
+                        src_p = str(pend_preuve.get("source_paiement") or "CREDIT").upper()
+                        det_r["mode_code"] = src_p
+                        det_r["mode_label"] = LABEL_CANAUX.get(src_p, src_p)
+                        det_r["mode_mentionne"] = True
+                        det_r["est_credit"] = (src_p == "CREDIT")
+                    from_pend = True
+
+            if args.get("montant_paye_fcfa") is not None and not from_existing:
+                mp_v = int(args["montant_paye_fcfa"])
+                det_r["montant_paye_fcfa"] = mp_v
+                det_r["reste_a_payer_fcfa"] = max(0, int(det_r.get("montant_fcfa") or 0) - mp_v)
+                det_r["est_credit"] = det_r["reste_a_payer_fcfa"] > 0
+
+            manq = []
+            if det_r.get("montant_fcfa", 0) <= 0:
+                manq.append("le montant en FCFA")
+            if not det_r.get("articles"):
+                manq.append("l'article ou la prestation")
+            if not det_r.get("mode_mentionne"):
+                manq.append("le mode de paiement (Wave, Orange Money, Espèces ou À crédit)")
+            if manq:
+                return {"status": "missing_fields", "client_nom": cli_nom, "missing": manq}
+
+            msg_res = await callbacks["send_client_receipt"](ob_cur, det_r, already_recorded=(from_existing or from_pend))
+            if from_pend:
+                callbacks["update_onboarding_state"](clean_p, "pending_preuve_tx", None)
+            return {
+                "status": "sent",
+                "client_nom": det_r["client_nom"],
+                "montant_fcfa": det_r["montant_fcfa"],
+                "already_recorded": (from_existing or from_pend),
+                "message_suggestion": msg_res,
+            }
+
+        if fn_name == "enregistrer_creances_ou_dettes":
+            fiches = args.get("fiches") or []
+            if not fiches:
+                return {"status": "error", "error": "Aucune fiche fournie."}
+            corpus_u = _extract_user_spoken_corpus(user_text, history_50)
+            stop_ah = {"pour", "avec", "dans", "sans", "chez", "client", "fournisseur", "credit", "creance", "dette", "vente", "achat", "fcfa", "francs", "produit", "article", "service", "prestation"}
+
+            incomplets, past_dates = [], []
+            for f in fiches:
+                t_nm = str(f.get("tiers_nom") or "").strip()
+                mnt = int(f.get("montant_fcfa") or 0)
+                mot = str(f.get("motif") or "").strip()
+                mot_l = mot.lower()
+                if mot_l in ("", "null", "none", "non précisé", "non precise", "credit", "crédit", "dette", "marchandise", "vente", "achat"):
+                    mot = ""
+                if mot:
+                    toks = [w for w in re.findall(r"[a-z]{3,}", _norm_accents(mot)) if w not in stop_ah]
+                    if toks and not any(tok[:4] in corpus_u for tok in toks):
+                        mot = ""
+                manq_f = []
+                if not t_nm or t_nm.lower() in ("client", "fournisseur", "tiers", "null", "none"):
+                    manq_f.append("le nom")
+                if mnt <= 0:
+                    manq_f.append("le montant en FCFA")
+                if not mot:
+                    manq_f.append("l'article ou l'objet" if str(f.get("type")).upper() != "DETTE_FOURNISSEUR" else "la nature de l'achat")
+                if manq_f:
+                    incomplets.append(f"{t_nm or 'Cette fiche'} ({_fmt_fcfa(mnt)} FCFA) : il manque {' et '.join(manq_f)}")
+                ech = str(f.get("date_echeance") or "").strip()[:10]
+                if ech and re.match(r"^\d{4}-\d{2}-\d{2}$", ech) and ech < today_iso:
+                    past_dates.append(ech)
+                    f["date_echeance"] = None
+
+            if incomplets:
+                return {"status": "missing_fields", "details": incomplets}
+
+            saved, no_date_ids, no_date_noms = [], [], []
+            for f in fiches:
+                typ = "DETTE_FOURNISSEUR" if str(f.get("type") or "").upper() == "DETTE_FOURNISSEUR" else "CREANCE_CLIENT"
+                t_nm = str(f["tiers_nom"]).strip()
+                mnt = int(f["montant_fcfa"])
+                mot = str(f["motif"]).strip()
+                ech = str(f.get("date_echeance") or "").strip()[:10] or None
+                meta_d = {
+                    "motif": mot,
+                    "date_debut": today_iso,
+                    "paiements": [],
+                    "date_cloture": None,
+                    "journal_creation_inscrit": True,
+                    "journal_inscrit": False,
+                }
+                ancien_cumul = sum(
+                    r["reste"] for r in carnet_summary
+                    if r.get("type") == typ and _norm_accents(r.get("tiers_nom")) == _norm_accents(t_nm)
+                )
+                payload_dc = {
+                    "entreprise_id": ent_id,
+                    "type": typ,
+                    "tiers_nom": t_nm,
+                    "montant_initial_fcfa": mnt,
+                    "montant_restant_fcfa": mnt,
+                    "frequence_relance_jours": 3,
+                    "statut": "EN_COURS",
+                    "notes": json.dumps(meta_d, ensure_ascii=False),
+                }
+                if ech:
+                    payload_dc["date_echeance"] = ech
+                res_ins = sp.table("dettes_creances").insert(payload_dc).execute()
+                d_id = res_ins.data[0].get("id") if (res_ins and res_ins.data) else None
+                cpt = "401" if typ == "DETTE_FOURNISSEUR" else "411"
+                flux = "SORTIE" if typ == "DETTE_FOURNISSEUR" else "ENTREE"
+                lib = f"Dette fournisseur enregistrée (à crédit) - {t_nm} ({mot})" if typ == "DETTE_FOURNISSEUR" else f"Créance client enregistrée (à crédit) - {t_nm} ({mot})"
+                tx_r = callbacks["save_transaction_resilient"]({
+                    "entreprise_id": ent_id,
+                    "date_operation": today_iso,
+                    "libelle": lib,
+                    "compte_syscohada": cpt,
+                    "type_flux": flux,
+                    "est_professionnel": True,
+                    "montant_fcfa": mnt,
+                    "source_paiement": "CREDIT",
+                    "statut_validation": "VALIDE_PME",
+                })
+                if d_id and not ech:
+                    no_date_ids.append(d_id)
+                    no_date_noms.append(t_nm)
+                callbacks["update_onboarding_state"](clean_p, "pending_preuve_tx", {
+                    "tx_id": (tx_r or {}).get("id"),
+                    "dette_id": d_id,
+                    "is_carnet": True,
+                    "libelle": lib,
+                    "montant_fcfa": mnt,
+                    "compte_syscohada": cpt,
+                    "source_paiement": "CREDIT",
+                    "type_flux": flux,
+                })
+                saved.append({"tiers_nom": t_nm, "type": typ, "montant": mnt, "motif": mot, "echeance": ech, "cumul_total": ancien_cumul + mnt})
+
+            if no_date_ids:
+                callbacks["update_onboarding_state"](clean_p, "pending_date_echeance_carnet", {
+                    "dette_ids": no_date_ids,
+                    "tiers_noms": no_date_noms,
+                    "type": saved[-1]["type"],
+                })
+            callbacks["invalidate_dashboard_cache"](entreprise_id=ent_id)
+            from chat_grow.expert_assistant import generer_relance_justificatif_produit_ou_service
+            rel_txt = generer_relance_justificatif_produit_ou_service(
+                " ".join(x["motif"] for x in saved),
+                est_achat_ou_dette=(saved[0]["type"] == "DETTE_FOURNISSEUR"),
+                compte="401" if saved[0]["type"] == "DETTE_FOURNISSEUR" else "411",
+            )
+            past_warn = ""
+            if past_dates:
+                dp = past_dates[0]
+                past_warn = f" Attention, le {dp[8:10]}/{dp[5:7]}/{dp[0:4]} est déjà passé ! Donnez-moi une date à venir pour votre rappel, ou dites Pas de date."
+            elif no_date_ids:
+                past_warn = " Quelle date prévue de remboursement souhaitez-vous pour que je vous le rappelle le jour J ?"
+            return {"status": "saved", "fiches": saved, "relance_justificatif": rel_txt, "question_echeance": past_warn}
+
+        if fn_name == "enregistrer_remboursement_carnet":
+            t_nm = str(args.get("tiers_nom") or "").strip()
+            t_q = _norm_accents(t_nm)
+            typ_c = str(args.get("type_cible") or "").upper()
+            cands = [
+                r for r in open_carnet
+                if (not typ_c or r.get("type") == typ_c)
+                and (t_q in _norm_accents(r.get("tiers_nom")) or _norm_accents(r.get("tiers_nom")) in t_q)
+            ]
+            # Si correspondance exacte unique la plus longue (Fatou Ndiaye vs Fatou), la privilégier
+            exacts = [r for r in cands if _norm_accents(r.get("tiers_nom")) == t_q]
+            if len(exacts) == 1:
+                cands = exacts
+            if not cands:
+                return {"status": "not_found", "error": f"Aucune fiche ouverte trouvée pour {t_nm}."}
+            if len(cands) > 1 and len({_norm_accents(r.get("tiers_nom")) for r in cands}) > 1:
+                return {
+                    "status": "ambiguous_homonym",
+                    "candidates": [{"tiers_nom": r["tiers_nom"], "reste": int(round(float(r.get("montant_restant_fcfa") or 0)))} for r in cands[:6]],
+                }
+            target = cands[0]
+            rest_cur = int(round(float(target.get("montant_restant_fcfa") or 0)))
+            mnt_pay = rest_cur if args.get("tout_solde") else int(args.get("montant_fcfa") or 0)
+            if mnt_pay <= 0:
+                return {"status": "missing_fields", "missing": ["le montant remboursé en FCFA (ou dites Tout si soldé)"]}
+            src_code = _normaliser_source_paiement(args.get("mode_paiement"))
+            if not src_code or src_code == "CREDIT":
+                return {"status": "missing_fields", "missing": ["le mode de paiement exact (Wave, Orange Money, Espèces ou Banque)"]}
+
+            surplus = max(0, mnt_pay - rest_cur)
+            res_pay = callbacks["appliquer_paiement_carnet"](sp, ent_id, target["id"], min(mnt_pay, rest_cur), src_code)
+            if surplus > 0 and target.get("type") == "CREANCE_CLIENT":
+                callbacks["save_transaction_resilient"]({
+                    "entreprise_id": ent_id,
+                    "date_operation": today_iso,
+                    "libelle": f"Avance client (trop-perçu remboursement) - {target.get('tiers_nom')}",
+                    "compte_syscohada": "4191",
+                    "type_flux": "ENTREE",
+                    "est_professionnel": True,
+                    "montant_fcfa": surplus,
+                    "source_paiement": src_code,
+                    "statut_validation": "VALIDE_PME",
+                })
+            callbacks["invalidate_dashboard_cache"](entreprise_id=ent_id)
+            return {
+                "status": "paid",
+                "tiers_nom": res_pay.get("tiers_nom"),
+                "montant_verse": res_pay.get("montant_verse_fcfa"),
+                "surplus_avance": surplus,
+                "reste": res_pay.get("montant_restant_fcfa"),
+                "mode": LABEL_CANAUX.get(src_code, src_code),
+            }
+
+        if fn_name == "modifier_ou_annuler_creance":
+            act = str(args.get("action") or "").upper()
+            t_nm = str(args.get("tiers_nom") or "").strip()
+            if act == "FIXER_ECHEANCE":
+                ech = str(args.get("date_echeance") or "").strip()[:10]
+                if not re.match(r"^\d{4}-\d{2}-\d{2}$", ech):
+                    return {"status": "error", "error": "Format de date invalide."}
+                if ech < today_iso:
+                    d_p = f"{ech[8:10]}/{ech[5:7]}/{ech[0:4]}"
+                    return {"status": "past_date_rejected", "message": f"Attention, le {d_p} est déjà passé ! Donnez-moi une date à venir pour programmer votre rappel, ou dites Pas de date."}
+                ids_upd = []
+                noms_upd = []
+                if isinstance(pend_ech, dict) and pend_ech.get("dette_ids") and (not t_nm or t_nm.lower() == "dernier"):
+                    ids_upd = list(pend_ech["dette_ids"])
+                    noms_upd = list(pend_ech.get("tiers_noms") or [])
+                elif t_nm:
+                    tq = _norm_accents(t_nm)
+                    for r in open_carnet:
+                        if tq in _norm_accents(r.get("tiers_nom")) or _norm_accents(r.get("tiers_nom")) in tq:
+                            ids_upd.append(r["id"])
+                            noms_upd.append(r["tiers_nom"])
+                            break
+                elif open_carnet:
+                    ids_upd = [open_carnet[0]["id"]]
+                    noms_upd = [open_carnet[0]["tiers_nom"]]
+                if not ids_upd:
+                    return {"status": "not_found", "error": "Aucune fiche trouvée pour fixer cette échéance."}
+                for did in ids_upd:
+                    sp.table("dettes_creances").update({"date_echeance": ech}).eq("id", did).execute()
+                callbacks["update_onboarding_state"](clean_p, "pending_date_echeance_carnet", None)
+                d_fr_ok = f"{ech[8:10]}/{ech[5:7]}/{ech[0:4]}"
+                rappel_justif = ""
+                if isinstance(pend_preuve, dict) and pend_preuve.get("is_carnet"):
+                    rappel_justif = " Il me manque encore le justificatif pour cette opération (photo du reçu/devis ou dites Crée le reçu)."
+                return {"status": "updated", "date_echeance_fr": d_fr_ok, "tiers": noms_upd, "rappel_justificatif": rappel_justif}
+
+            if act == "PAS_DE_DATE":
+                callbacks["update_onboarding_state"](clean_p, "pending_date_echeance_carnet", None)
+                rappel_justif = ""
+                if isinstance(pend_preuve, dict) and pend_preuve.get("is_carnet"):
+                    rappel_justif = " Il me manque encore le justificatif pour cette opération (photo du reçu/devis ou dites Crée le reçu)."
+                return {"status": "cleared", "rappel_justificatif": rappel_justif}
+
+            from chat_grow.expert_assistant import gerer_modification_ou_annulation_creance
+            res_m = gerer_modification_ou_annulation_creance(user_text, ent_id, sp)
+            if res_m:
+                callbacks["invalidate_dashboard_cache"](entreprise_id=ent_id)
+                return {"status": "done", "message": res_m}
+            return {"status": "not_found", "error": "Fiche introuvable pour cette modification."}
+
+        if fn_name == "enregistrer_operation_tresorerie":
+            cpt = str(args.get("compte_syscohada") or "701").strip()
+            mnt = int(args.get("montant_fcfa") or 0)
+            if mnt <= 0:
+                return {"status": "missing_fields", "missing": ["le montant en FCFA"]}
+            src_code = _normaliser_source_paiement(args.get("source_paiement"))
+            if (not src_code or src_code == "CREDIT") and cpt != "654":
+                return {"status": "missing_fields", "missing": ["le mode de paiement exact (Wave, Orange Money, Espèces ou Banque)"]}
+            if cpt in ("4191", "4091"):
+                manq_av = []
+                if not str(args.get("tiers_nom") or "").strip():
+                    manq_av.append("le nom du client ou fournisseur")
+                if not str(args.get("article") or "").strip():
+                    manq_av.append("l'article ou l'objet de la commande")
+                if manq_av:
+                    return {"status": "missing_fields", "missing": manq_av}
+
+            flux = str(args.get("type_flux") or "SORTIE").upper()
+            lib = str(args.get("libelle") or "Opération").strip()
+            op_loc = {
+                "libelle": lib,
+                "libelle_base": lib,
+                "compte_syscohada": cpt,
+                "montant_fcfa": mnt,
+                "type_flux": flux,
+                "source_paiement": src_code or "ESPECES",
+                "source_mentionnee": True,
+                "besoin_justificatif": (src_code == "ESPECES" and flux == "SORTIE" and cpt not in ("104", "108", "585", "654")),
+            }
+            msg_fin = callbacks["finaliser_operation_locale"](clean_p, user_text, op_loc, lang_msg)
+            last_tool_direct_msg = msg_fin
+            return {"status": "recorded", "message": msg_fin}
+
+        if fn_name == "consulter_situation_financiere":
+            scope = str(args.get("scope") or "TOUT").upper()
+            fmt_d = str(args.get("format_demande") or "COMPLET").upper()
+            if scope == "TRESORERIE":
+                td = callbacks["get_tresorerie_stats_detail"](sp, ent_id) if (sp and ent_id) else {}
+                return {
+                    "status": "ok",
+                    "tresorerie": td,
+                    "message_suggestion": (
+                        f"Voici votre trésorerie disponible en direct : Wave {_fmt_fcfa(td.get('wave', 0))} FCFA, "
+                        f"Orange Money {_fmt_fcfa(td.get('orange', 0))} FCFA, Wave Business {_fmt_fcfa(td.get('wave_business', 0))} FCFA, "
+                        f"Orange Business {_fmt_fcfa(td.get('orange_business', 0))} FCFA, et Espèces {_fmt_fcfa(td.get('especes', 0))} FCFA, "
+                        f"soit un total de {_fmt_fcfa(td.get('total_tresorerie', 0))} FCFA."
+                    ),
+                }
+            creances_c = [r for r in open_carnet if r.get("type") == "CREANCE_CLIENT"]
+            dettes_f = [r for r in open_carnet if r.get("type") == "DETTE_FOURNISSEUR"]
+            tot_c = sum(int(round(float(r.get("montant_restant_fcfa") or 0))) for r in creances_c)
+            tot_d = sum(int(round(float(r.get("montant_restant_fcfa") or 0))) for r in dettes_f)
+            target_l = dettes_f if scope == "FOURNISSEURS" else creances_c
+            if fmt_d == "NOMS_SEULEMENT":
+                noms_u = []
+                for x in target_l:
+                    nm = str(x.get("tiers_nom") or "").strip()
+                    if nm and nm not in noms_u:
+                        noms_u.append(nm)
+                return {"status": "ok", "scope": scope, "format": fmt_d, "noms": noms_u}
+            if fmt_d == "NOMBRE_SEULEMENT":
+                return {"status": "ok", "scope": scope, "format": fmt_d, "count": len(target_l)}
+            if fmt_d == "TOTAL_SEULEMENT":
+                return {"status": "ok", "scope": scope, "format": fmt_d, "total_fcfa": tot_d if scope == "FOURNISSEURS" else tot_c}
+            return {
+                "status": "ok",
+                "scope": scope,
+                "clients": [
+                    {"nom": r.get("tiers_nom"), "reste": int(round(float(r.get("montant_restant_fcfa") or 0))), "total": int(round(float(r.get("montant_initial_fcfa") or 0)))}
+                    for r in creances_c
+                ],
+                "creance_totale_accumulee_clients_fcfa": tot_c,
+                "fournisseurs": [
+                    {"nom": r.get("tiers_nom"), "reste": int(round(float(r.get("montant_restant_fcfa") or 0))), "total": int(round(float(r.get("montant_initial_fcfa") or 0)))}
+                    for r in dettes_f
+                ],
+                "dette_totale_fournisseurs_fcfa": tot_d,
+            }
+
+        if fn_name == "activer_reponse_texte_unique":
+            callbacks["update_onboarding_state"](clean_p, "force_texte_une_fois", True)
+            if args.get("renvoyer_dernier_message"):
+                last_full = (ob_cur.get("dernier_message_envoye_complet") or ob_cur.get("dernier_message_envoye") or "").strip()
+                if last_full:
+                    last_tool_direct_msg = last_full
+                    return {"status": "sent_last_text", "message": last_full}
+            return {"status": "text_mode_armed_for_this_reply"}
+
+        return {"status": "unknown_tool"}
+
+    sys_prompt = f"""Tu es Growth, l'assistant comptable intelligent de {(entreprise or {}).get('nom_entreprise') or 'cette PME'} à Dakar (norme SYSCOHADA SMT).
+Date d'aujourd'hui : {today_iso} ({today_fr}).
+Langue de la réponse : {"Français simple avec 1 mot wolof dakarois chaleureux (ex: Diérédièf ! / Waaw,)" if lang_msg == "wo" else "100% Français naturel, professionnel et concis (AUCUN mot wolof)"}.
+
+CONTEXTE LIVE DU DOSSIER :
+- Modèle de reçu actuel : {json.dumps(mod_res, ensure_ascii=False)}
+- Carnet ouvert (401/411) : {json.dumps(carnet_summary, ensure_ascii=False)}
+- Justificatif en attente : {json.dumps(pend_preuve, ensure_ascii=False)}
+- Échéance en attente : {json.dumps(pend_ech, ensure_ascii=False)}
+- Média photo joint avec ce message : {"OUI (" + str(media_tuple[0]) + ")" if media_tuple else "NON"}
+
+HISTORIQUE RÉCENT DE LA CONVERSATION :
+{history_50 or "(début d'échange)"}
+
+RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
+1. COMPRENDS NATURELLEMENT l'intention complète en t'appuyant sur l'historique (y compris les références implicites comme "le reçu que je t'avais demandé", "tu as fait la modification ?", "oui", ou un complément donné au message suivant).
+2. APPELLE TOUJOURS L'OUTIL PYTHON ADAPTÉ dès qu'une action est demandée :
+   - Voir le reçu par défaut ou l'aperçu -> `envoyer_apercu_recu`
+   - Personnaliser le modèle (logo, couleurs, sans bordure, tampon, format, mention) -> `personnaliser_modele_recu`
+   - Envoyer/générer le reçu d'un client -> `generer_et_envoyer_recu_client`
+   - Enregistrer 1 ou plusieurs créances/dettes -> `enregistrer_creances_ou_dettes`
+   - Remboursement/acompte -> `enregistrer_remboursement_carnet`
+   - Fixer une échéance / modifier / annuler -> `modifier_ou_annuler_creance`
+   - Vente/dépense/avance/virement encaissé ou payé -> `enregistrer_operation_tresorerie`
+   - Question sur clients débiteurs, dettes ou solde -> `consulter_situation_financiere`
+   - Demande de réponse en texte ("envoie en texte", "par écrit") -> `activer_reponse_texte_unique` (en plus d'un autre outil s'il y a aussi une question).
+3. NE VA JAMAIS AU-DELÀ DE LA DEMANDE :
+   - Si l'utilisateur demande uniquement les noms -> cite UNIQUEMENT les noms (sans montants).
+   - Si l'utilisateur demande la liste complète des clients qui doivent -> termine clairement par la "Créance totale accumulée de tous les clients qui vous doivent : X FCFA".
+   - Ne transforme JAMAIS une question, un devis ou une intention future ("va me rembourser vendredi", "compte acheter") en écriture.
+4. ZÉRO INVENTION & ZÉRO RENVOI AU SUPPORT POUR LES REÇUS :
+   - N'invente JAMAIS un mode de paiement ni un article/objet absent des messages de l'utilisateur.
+   - Si un outil retourne `missing_fields`, pose directement une question courte et claire pour ce qui manque.
+   - Ne mentionne JAMAIS le service client (+221 78 195 40 86) pour les reçus, logos, designs ou écritures comptables : Growth fait tout cela lui-même via ses outils.
+   - ZÉRO emoji, ZÉRO numéro de compte SYSCOHADA (411, 401, 571, 701...), ZÉRO code SHA-256 dans ta réponse finale."""
+
+    try:
+        from google import genai
+        from google.genai import types
+
+        client = genai.Client(api_key=api_key)
+        tools = _build_declarations()
+        contents: List[Any] = [
+            types.Content(
+                role="user",
+                parts=[types.Part.from_text(text=f"Message actuel de l'utilisateur : {user_text or '[Photo envoyée]'}")],
+            )
+        ]
+
+        for model_name in MODELS_AGENT_PRIORITAIRES:
+            try:
+                cfg = types.GenerateContentConfig(
+                    system_instruction=sys_prompt,
+                    tools=tools,
+                    temperature=0.15,
+                    max_output_tokens=1024,
+                )
+                local_contents = list(contents)
+                for _step in range(4):
+                    resp = await asyncio.wait_for(
+                        asyncio.to_thread(
+                            client.models.generate_content,
+                            model=model_name,
+                            contents=local_contents,
+                            config=cfg,
+                        ),
+                        timeout=18.0,
+                    )
+                    cands = getattr(resp, "candidates", None) or []
+                    if not cands:
+                        break
+                    cand_content = cands[0].content
+                    fn_calls = []
+                    text_parts = []
+                    for part in (getattr(cand_content, "parts", None) or []):
+                        if getattr(part, "function_call", None):
+                            fn_calls.append(part.function_call)
+                        elif getattr(part, "text", None):
+                            text_parts.append(part.text)
+
+                    if not fn_calls:
+                        final_txt = (last_tool_direct_msg or "\n".join(text_parts)).strip()
+                        if final_txt:
+                            # Filet de sécurité anti-renvoi service client sur reçus
+                            if re.search(r"\b(?:re[çc]us?|logo|mod[èe]le|design|personnalis)\b", (user_text or "").lower()) and "195 40 86" in final_txt:
+                                return "Je m'en occupe directement ici ! Dites-moi simplement les précisions souhaitées pour votre reçu."
+                            return final_txt
+                        break
+
+                    local_contents.append(cand_content)
+                    fn_resp_parts = []
+                    for fc in fn_calls:
+                        fc_name = str(getattr(fc, "name", "") or "")
+                        fc_args = dict(getattr(fc, "args", None) or {})
+                        print(f"[AGENT GROWTH ({model_name})] Tool -> {fc_name}({json.dumps(fc_args, ensure_ascii=False)[:180]})")
+                        tool_res = await _run_tool(fc_name, fc_args)
+                        fn_resp_parts.append(
+                            types.Part.from_function_response(
+                                name=fc_name,
+                                response={"result": tool_res},
+                            )
+                        )
+                    if last_tool_direct_msg and len(fn_calls) == 1 and fn_calls[0].name in ("activer_reponse_texte_unique",):
+                        return last_tool_direct_msg
+                    local_contents.append(types.Content(role="user", parts=fn_resp_parts))
+            except Exception as e_mod:
+                print(f"[AGENT GROWTH] Erreur modèle {model_name} : {e_mod}")
+                continue
+    except Exception as e_top:
+        print(f"[AGENT GROWTH] Erreur globale : {e_top}")
+    return None

@@ -10314,7 +10314,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         # Si l'utilisateur enchaîne sur autre chose, on libère proprement l'attente
         update_onboarding_state(clean_p, "pending_recu_comptabilisation", None)
 
-    async def _generer_et_envoyer_recu_personnalise(ob_st: dict, details_r: dict) -> str:
+    async def _generer_et_envoyer_recu_personnalise(ob_st: dict, details_r: dict, already_recorded: bool = False) -> str:
         from chat_grow.recu_personnalise import (
             generer_recu_personnalise_pdf,
             generer_recu_personnalise_png,
@@ -10382,6 +10382,20 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 caption=caption_transfert,
             )
             fpath, fsha = fpath_pdf, fsha_pdf
+        if already_recorded:
+            update_onboarding_state(clean_p, "pending_recu_comptabilisation", None)
+            pend_ech_r = (get_onboarding_state(clean_p) or {}).get("pending_date_echeance_carnet")
+            rappel_d_r = (
+                "\n\nIl me manque encore la date prévue de remboursement pour que je puisse vous le rappeler le jour J (ou dites Pas de date)."
+                if isinstance(pend_ech_r, dict) and pend_ech_r.get("dette_ids")
+                else ""
+            )
+            return (
+                f"Voici le reçu à l'effigie de {nom_ent_r} pour {details_r['client_nom']} "
+                f"({_fmt_fcfa(mnt_cap_tot)} FCFA — {details_r['articles']}) ! "
+                "Comme cette opération est déjà enregistrée dans votre carnet, je n'ai créé aucun doublon."
+                + rappel_d_r
+            )
         update_onboarding_state(clean_p, "pending_recu_comptabilisation", {
             "client_nom": details_r["client_nom"],
             "montant_fcfa": details_r["montant_fcfa"],
@@ -10405,7 +10419,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         except Exception as e_fl_r:
             print(f"Erreur traitement Flow CREER_RECU : {e_fl_r}")
 
-    async def _envoyer_apercu_design_recu(ob_st_ap: dict, use_default: bool = False) -> str:
+    async def _envoyer_apercu_design_recu(ob_st_ap: dict, use_default: bool = False, format_force: str = "") -> str:
         from chat_grow.recu_personnalise import generer_recu_personnalise_pdf, generer_recu_personnalise_png, build_receipt_filename
         from chat_grow.whatsapp_features import send_whatsapp_document, send_whatsapp_image, get_media_base_url
         mod_ap = {} if use_default else dict(ob_st_ap.get("modele_recu") or {})
@@ -10440,7 +10454,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "est_credit": False,
             "recu_numero": f"REC-{datetime.now().strftime('%Y')}-APERCU",
         }
-        fmt_ap = (mod_ap.get("format") or "IMAGE").upper()
+        fmt_ap = (format_force or mod_ap.get("format") or "IMAGE").upper()
         cap_ap = "Modèle de reçu par défaut proposé par Growth." if use_default else "Aperçu de votre modèle de reçu personnalisé."
         if fmt_ap == "PDF":
             fp_ap, _ = generer_recu_personnalise_pdf(cfg_ap, det_ap)
@@ -10462,6 +10476,115 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "Est-ce qu'il vous plaît tel quel, ou voulez-vous modifier quelque chose (la couleur, votre logo, le format image ou PDF, ou le message en bas) ? "
             "Dites simplement C'est bon pour le garder définitivement."
         )
+
+    # 1.ter COPILOTE IA UNIFIÉ (GEMINI FUNCTION CALLING) : Reçus & Studio Design + Créances/Dettes + Opérations & Consultations
+    async def _tenter_agent_growth_unifie() -> Optional[str]:
+        st_ag = get_onboarding_state(clean_p) or {}
+        etape_ag = (st_ag.get("etape") or "PHASE_1_ACCUEIL").strip()
+        statut_ag = (st_ag.get("statut") or "EN_COURS").strip()
+        if not user_text and not media_tuple:
+            return None
+        _p4_btn_ou_solde = False
+        if etape_ag == "PHASE_4_ANCIENS_RELEVES":
+            if media_tuple:
+                _p4_btn_ou_solde = True
+            else:
+                _u4_ag = user_txt_lower
+                _btns_p4_ag = {
+                    "btn_releve_fini", "btn_releve_autre", "btn_demarre_aujourd_hui",
+                    "hist_depuis_creation", "hist_annee_courante", "c'est tout, on valide ✅",
+                    "c'est tout, on valide", "j'envoie un autre 📄", "j'envoie un autre",
+                    "je démarre à zéro", "je demarre a zero", "0", "zero", "zéro", "0f", "0 fcfa",
+                }
+                _est_nb4 = bool(re.match(r"^\s*\d[\d\s\.,kK]{0,12}\s*(?:fcfa|f\s*cfa|cfa|f)?\s*$", _u4_ag, re.IGNORECASE))
+                _est_solde4 = any(k in _u4_ag for k in ("solde", "relevé", "releve", "ouverture", "initial", "départ", "depart", "tiroir"))
+                if _u4_ag in _btns_p4_ag or _est_nb4 or _est_solde4 or not _u4_ag:
+                    _p4_btn_ou_solde = True
+        if etape_ag != "TERMINE" and statut_ag not in ["COMPLET"]:
+            if etape_ag != "PHASE_4_ANCIENS_RELEVES" or _p4_btn_ou_solde:
+                return None
+        info_abo_ag = obtenir_info_abonnement(sender_phone)
+        if etape_ag == "TERMINE" and not info_abo_ag.get("est_abonne"):
+            return None
+        if is_menu_req:
+            return None
+        if user_txt_lower in ("recommencer", "reset", "redemarrer", "redémarrer", "nouveau"):
+            return None
+        if is_webhook_assistance_request(user_text):
+            return None
+        _prefixes_det = ("op_", "carnet_", "relance_", "dup_", "__flow_", "qualif_", "c_ech_", "reclam_", "att_cap_", "btn_", "hist_", "paie_")
+        if any(user_txt_lower.startswith(p) for p in _prefixes_det):
+            return None
+        if any(st_ag.get(k) for k in (
+            "pending_relance_dette", "pending_carnet_action", "pending_carnet_saisie",
+            "pending_menu_action", "pending_paie_step", "pending_immo_anterieures",
+            "pending_inventaire_mensuel", "pending_billetage_caisse", "en_attente_nom_entreprise",
+        )):
+            return None
+        if media_tuple:
+            if media_tuple[0] != "PHOTO" or not user_text:
+                return None
+            _est_style_ou_logo = (
+                ("logo" in user_txt_lower)
+                or any(k in user_txt_lower for k in ("style", "modèle", "modele", "design", "exemplaire", "comme ça", "comme ca", "effigie", "couleur"))
+            )
+            if not _est_style_ou_logo:
+                return None
+        _kws_det = (
+            "attestation grossiste", "fiche grossiste", "solvabilite grossiste", "solvabilité grossiste",
+            "credit fournisseur pdf", "crédit fournisseur pdf", "dossier assureur", "attestation assurance",
+            "dossier sinistre", "inventaire assureur", "justificatif assurance", "controle fiscal",
+            "contrôle fiscal", "dossier dgid", "audit dgid", "demande audit", "lien audit",
+            "dossier impots", "dossier impôts", "etat ipres", "état ipres", "declaration css",
+            "déclaration css", "ipres css", "etat social", "état social", "dus ipres",
+            "declaration ipres", "déclaration ipres", "export ipres", "export css",
+            "consulter mon solde", "mon solde", "journal web", "mon journal", "acceder journal",
+            "accéder au journal", "portail",
+            "transaction id", "ref:", "solde disponible wave",
+        )
+        _est_sms_op = bool(re.search(r"vous\s+avez\s+(?:re[çc]u|envoy[ée])\s+[\d\s\.,]+", user_txt_lower)) or user_txt_lower.count("vous avez") >= 2
+        if user_txt_lower in ("solde", "mon solde", "journal", "portail") or _est_sms_op or any(k in user_txt_lower for k in _kws_det):
+            return None
+
+        sp_ag = get_supabase()
+        if not sp_ag:
+            return None
+        ent_ag = get_or_create_entreprise(sp_ag, clean_p)
+        if not ent_ag or not ent_ag.get("id"):
+            return None
+        hist_ag = format_chat_history_for_llm(clean_p, limit=30)
+
+        from chat_grow.agent_tools import executer_agent_growth
+        rep_ag = await executer_agent_growth(
+            sender_phone=sender_phone,
+            user_text=user_text or "",
+            media_tuple=media_tuple,
+            history_50=hist_ag,
+            entreprise=ent_ag,
+            onboarding_state=st_ag,
+            sp=sp_ag,
+            callbacks={
+                "get_onboarding_state": get_onboarding_state,
+                "update_onboarding_state": update_onboarding_state,
+                "download_meta_media": download_meta_media,
+                "static_dir": STATIC_DIR,
+                "save_transaction_resilient": save_transaction_resilient,
+                "invalidate_dashboard_cache": invalidate_dashboard_cache,
+                "appliquer_paiement_carnet": _appliquer_paiement_carnet_supabase,
+                "finaliser_operation_locale": finaliser_operation_locale,
+                "get_tresorerie_stats_detail": get_tresorerie_stats_detail,
+                "send_receipt_preview": lambda ob_s, use_default=False, format_force="": _envoyer_apercu_design_recu(ob_s, use_default=use_default, format_force=format_force),
+                "send_client_receipt": lambda ob_s, det_r, already_recorded=False: _generer_et_envoyer_recu_personnalise(ob_s, det_r, already_recorded=already_recorded),
+            },
+        )
+        if rep_ag:
+            update_onboarding_state(clean_p, "pending_recu_config", None)
+            update_onboarding_state(clean_p, "pending_recu_saisie", None)
+        return rep_ag
+
+    _rep_agent_unifie = await _tenter_agent_growth_unifie()
+    if _rep_agent_unifie:
+        return _rep_agent_unifie
 
     # 2. Configuration / Personnalisation du modèle de reçu (exemplaire photo, logo ou description vocale + avis sur le design)
     pend_recu_cfg = ob_recu_cur.get("pending_recu_config")
