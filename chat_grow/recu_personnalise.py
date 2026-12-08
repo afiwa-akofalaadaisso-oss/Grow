@@ -225,6 +225,20 @@ def extraire_details_recu_demande(user_text: str) -> Dict[str, Any]:
     }
 
 
+def _prefixed_article_nature(article: str, afficher_nature: bool = False) -> str:
+    """Préfixe 'Service : ' ou 'Produit : ' si le commerçant a activé l'affichage de la nature sur ses reçus."""
+    a = str(article or "Prestation / Vente").strip()
+    if not afficher_nature or a.lower().startswith(("service :", "produit :", "service -", "produit -")):
+        return a
+    mots_srv = (
+        "service", "prestation", "site web", "web", "application", "logiciel", "développement", "developpement",
+        "logo", "design", "graphisme", "coiffure", "tresse", "couture", "réparation", "reparation",
+        "livraison", "conseil", "formation", "installation", "maintenance", "nettoyage", "transport", "création", "creation",
+    )
+    prefix = "Service" if any(k in a.lower() for k in mots_srv) else "Produit"
+    return f"{prefix} : {a}"
+
+
 def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str, Any]) -> Tuple[str, str]:
     """Génère un reçu PDF style ticket de caisse épuré (par défaut) à l'effigie de l'entreprise. Retourne (file_path, sha256)."""
     from reportlab.lib import colors
@@ -307,13 +321,14 @@ def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str,
     mnt_paye = int(round(float(details.get("montant_paye_fcfa") if details.get("montant_paye_fcfa") is not None else (0 if details.get("est_credit") else (details.get("montant_fcfa") or mnt_tot)))))
     reste_p = int(round(float(details.get("reste_a_payer_fcfa") if details.get("reste_a_payer_fcfa") is not None else max(0, mnt_tot - mnt_paye))))
 
-    articles_str = str(details.get("articles") or "Vente / Prestation").strip()
+    afficher_nat = bool(config_ent.get("afficher_nature"))
+    articles_str = _prefixed_article_nature(str(details.get("articles") or "Vente / Prestation").strip(), afficher_nat)
     lignes_items = details.get("lignes") if isinstance(details.get("lignes"), list) and len(details.get("lignes")) > 0 else None
     if lignes_items:
         item_rows_pdf = []
         for lg_it in lignes_items:
             d_it = str(lg_it.get("date") or "").strip()
-            a_it = str(lg_it.get("article") or "Prestation / Vente").strip()
+            a_it = _prefixed_article_nature(str(lg_it.get("article") or "Prestation / Vente").strip(), afficher_nat)
             m_it = int(round(float(lg_it.get("montant_fcfa") or 0)))
             lbl_it = f"<font size='7.5' color='#4b5563'>{d_it}</font><br/>{a_it}" if d_it else a_it
             item_rows_pdf.append([Paragraph(lbl_it, st_l), Paragraph(f"{_fmt_fcfa(m_it)} FCFA", st_r)])
@@ -501,10 +516,11 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
     mnt_paye = int(round(float(details.get("montant_paye_fcfa") if details.get("montant_paye_fcfa") is not None else (0 if details.get("est_credit") else (details.get("montant_fcfa") or mnt_tot)))))
     reste_p = int(round(float(details.get("reste_a_payer_fcfa") if details.get("reste_a_payer_fcfa") is not None else max(0, mnt_tot - mnt_paye))))
 
+    afficher_nat_p = bool(config_ent.get("afficher_nature"))
     if lignes_items:
         for lg_it in lignes_items:
             d_it = str(lg_it.get("date") or "").strip()
-            a_it = str(lg_it.get("article") or "Prestation / Vente").strip()
+            a_it = _prefixed_article_nature(str(lg_it.get("article") or "Prestation / Vente").strip(), afficher_nat_p)
             m_it = int(round(float(lg_it.get("montant_fcfa") or 0)))
             if d_it:
                 draw.text((pad_x + 48, y), d_it, fill=muted, font=f_small)
@@ -517,7 +533,7 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
                 y += 30
             y += 10
     else:
-        articles_raw = str(details.get("articles") or "Vente / Prestation").strip()
+        articles_raw = _prefixed_article_nature(str(details.get("articles") or "Vente / Prestation").strip(), afficher_nat_p)
         # Découpage propre sur 2 lignes si libellé long
         art_lines = []
         cur_l = ""
