@@ -20151,6 +20151,7 @@ RÔLE D'ÉLITE EN CONSEIL DE GESTION & MENTOR D'AFFAIRES (DAKAR & SÉNÉGAL) :
 
 RÈGLE STRICTE DE FIDÉLITÉ À LA DEMANDE & SOBRIÉTÉ (NE JAMAIS ALLER AU-DELÀ) :
 - Comprends EXACTEMENT la demande de l'utilisateur et NE VA JAMAIS AU-DELÀ de ce qu'il a demandé.
+- RÈGLE ABSOLUE SUR LE MODE DE PAIEMENT (NE JAMAIS DEVINER) : tant que l'utilisateur n'a PAS explicitement précisé le mode de paiement (Wave, Orange Money, Espèces, Banque) OU dit clairement que c'est à crédit (« me doit », « je dois », « à crédit », « pas encore payé », « payera plus tard »), NE L'ENREGISTRE NULLE PART (`is_transaction: false`, `dette_info: null`, `dettes_liste: []`). Ne présume JAMAIS que c'est « à crédit » ou « que le client va rembourser », ni que c'est Wave ou Espèces : demande simplement quel est le mode de paiement.
 - N'invente JAMAIS une information que l'utilisateur n'a pas dite (article, nom, montant, date, opérateur), n'extrapole JAMAIS une opération supplémentaire et ne transforme JAMAIS une question ou une intention future en écriture comptable.
 - Réponds de façon directe, courte et précise (1 à 3 phrases), sans bavardage, sans conseils non demandés et sans questions non sollicitées sur les stocks, dettes, créances, matériel ou popote.
 - INTERDICTION ABSOLUE de répéter une question déjà posée dans la conversation ou de relancer un sujet auquel l'utilisateur vient de répondre « non », « pas maintenant », « après », « plus tard », « merci », « ok » ou « c'est bon ».
@@ -20323,9 +20324,25 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
             if isinstance(dette_info_one, dict) and dette_info_one.get("action") and int(dette_info_one.get("montant_fcfa") or 0) > 0:
                 dettes_items_ai = [dette_info_one]
 
-        # Contrôle strict des champs obligatoires (Nom + Montant + Article/Nature) sur toute CREATION dictée au LLM
+        # Contrôle strict des champs obligatoires (Nom + Montant + Article/Nature) ET preuve explicite de crédit/dette sur toute CREATION dictée au LLM
         creations_ai = [d for d in dettes_items_ai if str(d.get("action") or "").upper() == "CREATION"]
         if creations_ai:
+            _hist_u_cd = " ".join(
+                ln for ln in str(history_50 or "").splitlines()
+                if any(k in ln.lower() for k in ("commerçant", "client", "utilisateur", "user"))
+            )[-600:]
+            _corpus_cd_check = f"{user_text or ''} {_hist_u_cd}".lower()
+            _has_credit_intent = bool(re.search(
+                r"\b(?:me\s+doit|je\s+dois|doit\s+\d|dois\s+\d|[àa]\s+cr[ée]dit|cr[ée]dit|dette|cr[ée]ance|pas\s+encore\s+pay[ée]|n['’]a\s+pas\s+pay[ée]|sans\s+payer|payera|paiera|va\s+(?:me\s+)?(?:payer|rembourser)|rembourse|impay[ée]|lebal|bor)\b",
+                _corpus_cd_check,
+            ))
+            if not _has_credit_intent:
+                # L'utilisateur n'a PAS dit que c'était à crédit et n'a pas précisé le mode de paiement -> NE RIEN ENREGISTRER !
+                _mnt_c0 = int(creations_ai[0].get("montant_fcfa") or 0)
+                return (
+                    f"Avant d'enregistrer cette opération de {_fmt_fcfa(_mnt_c0)} FCFA, par quel mode de paiement a-t-elle été réglée : "
+                    "Wave, Orange Money, Espèces, Banque, ou est-ce à crédit ?"
+                )
             incomplets_ai = []
             for d_it in creations_ai:
                 t_nm = str(d_it.get("tiers_nom") or "").strip()
@@ -20521,10 +20538,32 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
         # 3. Enregistrement d'une transaction de trésorerie (Wave, OM, Espèces)
         tx_data = parsed.get("transaction") or {}
         if tx_data.get("is_transaction") and tx_data.get("montant_fcfa", 0) > 0 and sp and entreprise_id:
-            src = (tx_data.get("source_paiement") or "WAVE").upper()
             cpt = str(tx_data.get("compte_syscohada", "701"))
             mnt_tx = int(tx_data.get("montant_fcfa"))
             flux_tx = tx_data.get("type_flux", "ENTREE")
+            src_ai_det, src_ai_ok = detecter_source_paiement_explicite(user_text or "")
+            if not src_ai_ok and cpt not in ("654", "411", "401"):
+                # Règle absolue : tant que le client n'a PAS précisé lui-même le mode de paiement, ne RIEN enregistrer nulle part !
+                op_wait_ai = {
+                    "libelle": tx_data.get("libelle") or "Opération",
+                    "libelle_base": tx_data.get("libelle") or "Opération",
+                    "compte_syscohada": cpt,
+                    "montant_fcfa": mnt_tx,
+                    "type_flux": flux_tx,
+                    "source_paiement": "ESPECES",
+                    "source_mentionnee": False,
+                }
+                clean_ai_p = str(sender_phone).replace("+", "").replace(" ", "").strip()
+                update_onboarding_state(clean_ai_p, "pending_op_operateur", {
+                    "op_loc": op_wait_ai,
+                    "user_text": user_text,
+                    "lang_user": "fr",
+                })
+                return (
+                    f"Avant d'enregistrer cette opération de {_fmt_fcfa(mnt_tx)} FCFA, "
+                    "par quel mode de paiement a-t-elle été réglée : Wave, Orange Money, Espèces ou Banque ?"
+                )
+            src = (src_ai_det if src_ai_ok else (tx_data.get("source_paiement") or "ESPECES")).upper()
             est_pro = False if cpt in ["104", "108"] else tx_data.get("est_professionnel", True)
 
             # Règle terrain Compte 104/108 :
