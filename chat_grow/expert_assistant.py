@@ -104,7 +104,7 @@ KNOWLEDGE_BASE = [
         "titre": "Conformité Comptable & Experts Référents",
         "reponse": (
             "Grow est une plateforme technologique conçue pour permettre aux PME et à leurs conseils comptables d'établir leurs états financiers conformément au Droit Comptable SYSCOHADA (Système Minimal de Trésorerie SMT).\n\n"
-            "Grâce à la traçabilité de vos opérations sur WhatsApp et à l'archivage numérique de vos justificatifs (AUDCIF Art. 24) avec empreinte SHA-256, vos données sont saines, vérifiables et prêtes pour la révision par votre professionnel comptable et la constitution de dossiers de financement bancaire (BHS, CBAO, BOA, Ecobank, PAMECAS, ACEP)."
+            "Grâce à la traçabilité de vos opérations sur WhatsApp et à l'archivage numérique de vos justificatifs (AUDCIF Art. 24), vos données sont saines, vérifiables et prêtes pour la révision par votre professionnel comptable et la constitution de dossiers de financement bancaire (BHS, CBAO, BOA, Ecobank, PAMECAS, ACEP)."
         )
     },
     {

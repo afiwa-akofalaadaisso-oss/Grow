@@ -579,7 +579,7 @@ def remove_all_emojis(text: str) -> str:
 
 def format_grow_message(body_text: str) -> str:
     """Structure Growth : Pas d'emoji, pas d'astérisque (*), corps clair, fluide et sobre sans répétition de pied de page."""
-    clean_body = remove_all_emojis(body_text)
+    clean_body = assainir_probatoire_whatsapp(remove_all_emojis(body_text))
     # Suppression absolue de tout séparateur tirets ou barres
     clean_body = re.sub(r'[-=─━_]{2,}', '', clean_body)
     # Conversion des puces '* ' en '• ' et suppression totale des astérisques (*)
@@ -3126,7 +3126,7 @@ async def api_cabinet_create_audit_link(request: Request):
         msg_wa = (
             f"🔐 *DOSSIER D'AUDIT TEMPORAIRE PRÊT ({destinataire})*\n\n"
             f"Votre cabinet comptable (*{cab_nom}*) vient de générer et certifier votre accès temporaire en **lecture seule** "
-            f"(Journal SYSCOHADA SMT, Pièces Justificatives SHA-256 Art. 24, Bilan & Export FEC) :\n\n"
+            f"(Journal SYSCOHADA SMT, Pièces Justificatives Art. 24, Bilan & Export FEC) :\n\n"
             f"🔗 *Lien sécurisé :* {full_url}\n"
             f"🔑 *Code PIN (6 chiffres) :* *{lk['pin']}*\n"
             f"⏳ *Validité :* {lk['duree_label']} (jusqu'au {lk['expires_fr']}){hon_txt}\n\n"
@@ -6158,8 +6158,7 @@ async def api_pme_valider_paiement_visa(payload: Dict[str, Any]):
         f"Votre règlement de *{_fmt_fcfa(montant)} FCFA* d'honoraires pour le visa officiel auprès de *{cab_nom}* a bien été validé.\n\n"
         f"🛡️ *Authentification & Visa Légal :*\n"
         f"• Référence Visa : `{visa_ref}`\n"
-        f"• Statut : Certifié conforme SYSCOHADA\n"
-        f"• Empreinte SHA-256 : Inaltérable & Vérifiable\n\n"
+        f"• Statut : Certifié conforme SYSCOHADA\n\n"
         f"📄 Votre Bilan certifié et scellé au format PDF arrive ci-dessus en pièce jointe !\n\n"
         f"Vous pouvez le présenter directement aux banques (CBAO, BDK, PAMECAS, Baobab, ACEP) et à la DGID."
     ).replace(",", " ")
@@ -7625,6 +7624,45 @@ def assainir_mention_bilan(texte: str) -> str:
     return texte
 
 
+def assainir_probatoire_whatsapp(texte: str) -> str:
+    """Supprime toute mention d'empreinte/preuve/scellé probatoire et SHA-256 des discussions WhatsApp."""
+    if not texte or not isinstance(texte, str):
+        return texte
+    s = texte
+    s = re.sub(
+        r"(?im)^[^\n]*(?:empreinte\s+probatoire|preuve\s+probatoire|scell[ée]\s+probatoire|preuve\s+visuelle\s+scell[ée]e?)\b[^\n]*\n?",
+        "",
+        s,
+    )
+    s = re.sub(
+        r"(?im)^[•\-\s]*(?:empreinte|scell[ée])\s+SHA[\-\s]?256\b[^\n]*\n?",
+        "",
+        s,
+    )
+    s = re.sub(
+        r"\s*\(\s*(?:avec\s+)?(?:empreinte|scell[ée])?\s*SHA[\-\s]?256[^)]*\)",
+        "",
+        s,
+        flags=re.IGNORECASE,
+    )
+    s = re.sub(
+        r"\s*\b(?:avec\s+)?(?:empreinte|scell[ée]|cryptographiquement\s+sous)\s+SHA[\-\s]?256\b(?:\s*[:\-]?\s*[0-9a-f]{6,64}\.{0,3})?",
+        "",
+        s,
+        flags=re.IGNORECASE,
+    )
+    s = re.sub(
+        r"\s*\bSHA[\-\s]?256\b(?:\s*[:\-]?\s*[0-9a-f]{6,64}\.{0,3})?",
+        "",
+        s,
+        flags=re.IGNORECASE,
+    )
+    s = re.sub(r"\n{3,}", "\n\n", s)
+    s = re.sub(r"[ \t]{2,}", " ", s)
+    s = re.sub(r"[ \t]+([,\.\!\?])", r"\1", s)
+    return s.strip()
+
+
 async def deliver_whatsapp_response(to_phone: str, reply_text: str, with_feedback_buttons: bool = True):
     """
     Règle d'or de communication Growth :
@@ -7636,7 +7674,7 @@ async def deliver_whatsapp_response(to_phone: str, reply_text: str, with_feedbac
     if not to_phone or not reply_text:
         return
 
-    reply_text = assainir_mention_bilan(reply_text)
+    reply_text = assainir_probatoire_whatsapp(assainir_mention_bilan(reply_text))
     reply_text = re.sub(r'(?m)^\s*\*\s+', '• ', reply_text).replace('*', '')
 
     clean_p = str(to_phone).replace("+", "").replace(" ", "").strip()
@@ -10200,7 +10238,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                             "photo_type": p_type_inv,
                         })
                         return (
-                            f"📸 Photo de votre inventaire bien reçue et scellée (SHA-256 : {p_hash_inv[:10]}...) !\n\n"
+                            f"📸 Photo de votre inventaire bien reçue et enregistrée !\n\n"
                             "Quel est le montant total de ce stock restant au *prix d'achat grossiste* en FCFA ? (Ex : *350 000*)"
                         )
 
@@ -10244,7 +10282,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 if var_s > 0
                 else (f"-{_fmt_fcfa(abs(var_s))} FCFA (Déstockage)" if var_s < 0 else "0 FCFA (Stock stable)")
             )
-            preuve_ok_txt = f"\n• Pièce justificative : Archivée (SHA-256 : {p_hash_inv[:10]}...)" if p_url_inv else ""
+            preuve_ok_txt = "\n• Pièce justificative : Archivée au dossier" if p_url_inv else ""
             dem_txt = f"\n• Démarque / produits périmés exclus de 311 : *{_fmt_fcfa(pertes_dem)} FCFA* (constat archivé pour le cabinet)" if pertes_dem > 0 else ""
             marge_txt = (
                 f"\n• Marge commerciale calculée : *{_fmt_fcfa(calc_iv['marge_commerciale'])} FCFA* ({calc_iv['taux_marge_pct']} %)"
@@ -10273,7 +10311,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
     if user_txt_lower in ["att_cap_envoyer", "envoyer l'attestation", "envoyer attestation"]:
         return (
             "📸 Parfait ! Envoyez simplement ici la *photo* ou le *PDF* de votre attestation de dépôt de capital (ou DNSV).\n"
-            "Je la certifie immédiatement (SHA-256) et j'inscris votre capital officiel au Bilan !"
+            "Je l'archive immédiatement dans votre dossier et j'inscris votre capital officiel au Bilan !"
         )
     if user_txt_lower in ["att_cap_7j", "rappeler dans 7j", "dans 7 jours", "7 jours"]:
         update_onboarding_state(clean_p, "attestation_rappel_jours", 7)
@@ -12360,7 +12398,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "Mon Journal Web",
             url_journal,
             header_text="PORTAIL COMPTABLE PME",
-            footer_text="Growth • Scellé SHA-256"
+            footer_text="Growth • Copilote Financier PME"
         ))
         return (
             "Portail Comptable PME Growth\n\n"
@@ -12785,7 +12823,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         return (
             "📸 *Scanner OCR Intelligent de Reçus Papier & Factures Froissées*\n\n"
             "Prenez simplement une photo de votre ticket de caisse, reçu d'essence Total, ou facture grossiste froissée avec l'appareil photo WhatsApp 📷.\n\n"
-            "Notre IA Vision extrait automatiquement le montant, la TVA et le fournisseur, puis scelle la pièce sous SHA-256 (Archivage légal 10 ans) !"
+            "Notre IA Vision extrait automatiquement le montant, la TVA et le fournisseur, puis archive la pièce dans votre dossier (Archivage légal 10 ans) !"
         )
 
     if user_txt_lower in ["op_barometre", "barometre", "prix grossiste"]:
@@ -13492,7 +13530,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                             return (
                                 "Preuve reçue et validée avec succès !\n\n"
                                 f"Votre opération de {_fmt_fcfa(tx_target.get('montant_fcfa', 0))} FCFA ({tx_target.get('libelle')}) "
-                                f"est désormais officiellement certifiée et scellée dans votre tableau comptable Growth (Scellé SHA-256 : {sha256_hash[:10]}...).\n\n"
+                                f"est désormais officiellement validée et archivée dans votre tableau comptable Growth.\n\n"
                                 "Growth ne vous relancera plus pour cette écriture."
                             )
                 except Exception as e_pv:
@@ -13827,9 +13865,8 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     f"✅ {op_mixte.get('libelle')} ventilée et enregistrée avec succès !\n\n"
                     f"RÉPARTITION DU FLUX ({op_mixte.get('type_flux')}) :\n"
                     f"• Montant Total : {_fmt_fcfa(op_mixte.get('total_fcfa'))} FCFA"
-                    f"{part_w}{part_o}{part_c}\n"
-                    f"• Scellé Probatoire : SHA-256 ({sha_txt[:10]}...)\n\n"
-                    f"Statut : Écritures SYSCOHADA réparties et certifiées dans votre tableau financier."
+                    f"{part_w}{part_o}{part_c}\n\n"
+                    f"Statut : Écritures SYSCOHADA réparties et enregistrées dans votre tableau financier."
                 )
 
             # 1) Détection SMS Opérateur unique (Wave / Orange Money / Free) avec Anti-Fraude Doublon
@@ -13954,9 +13991,8 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     f"• Bénéficiaire / Émetteur : {sms_op.get('tiers_nom')}\n"
                     f"• Référence : {ref_ext}"
                     f"{frais_txt}"
-                    f"{solde_txt}\n"
-                    f"• Scellé Probatoire : SHA-256 ({sha_sms[:10]}...)\n\n"
-                    f"Statut : Écriture scellée avec succès dans votre journal financier."
+                    f"{solde_txt}\n\n"
+                    f"Statut : Écriture enregistrée avec succès dans votre journal financier."
                 )
 
             # 1.ter) PRIORITÉ ABSOLUE : Création directe de Dette Fournisseur (401) ou Créance Client (411)
@@ -15336,8 +15372,7 @@ async def _rattacher_preuve_solde_initial(
         return (
             f"Capture du solde initial {label_op} reçue et rattachée avec succès !\n\n"
             f"Votre écriture « {tx_match.get('libelle')} » ({_fmt_fcfa(mnt_tx)} FCFA) "
-            f"dispose désormais de sa pièce justificative certifiée dans votre journal comptable "
-            f"(Scellé SHA-256 : {sha256_hash[:10]}...)."
+            f"dispose désormais de sa pièce justificative validée dans votre journal comptable."
         )
 
     # 3) Aucune écriture de solde initial trouvée pour cet opérateur : on la crée proprement si le solde est lisible
@@ -15368,8 +15403,7 @@ async def _rattacher_preuve_solde_initial(
         return (
             f"Solde initial {label_op} enregistré et certifié avec sa capture !\n\n"
             f"• Libellé : Solde initial de départ - Trésorerie {label_op}\n"
-            f"• Montant : {_fmt_fcfa(solde_fcfa)} FCFA\n"
-            f"• Empreinte probatoire : Scellé SHA-256 ({sha256_hash[:10]}...)\n\n"
+            f"• Montant : {_fmt_fcfa(solde_fcfa)} FCFA\n\n"
             "L'écriture et sa capture sont désormais visibles dans votre journal comptable."
         )
 
@@ -17459,7 +17493,7 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                 update_onboarding_state(sender_phone, "capital_preuve_url", cap_preuve_url)
                 update_onboarding_state(sender_phone, "capital_preuve_hash", cap_preuve_hash)
                 update_onboarding_state(sender_phone, "capital_preuve_type", cap_preuve_type)
-                cap_preuve_txt = f"\nJustificatif d'apport scellé dans votre dossier (SHA-256 : {cap_preuve_hash[:10]}...)."
+                cap_preuve_txt = "\nJustificatif d'apport archivé dans votre dossier."
                 if cap_saisi <= 0:
                     return (
                         "Pièce justificative de votre capital de départ bien reçue et scellée !" + cap_preuve_txt + "\n\n"
@@ -18972,7 +19006,7 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                     except Exception:
                         pass
                 update_onboarding_state(sender_phone, "materiel_photo_url", mat_photo_url)
-                preuve_photo = f"\nJustificatif scellé dans votre dossier (SHA-256 : {mat_photo_hash[:10]}...)."
+                preuve_photo = "\nJustificatif archivé dans votre dossier."
                 if mat_val <= 0:
                     return (
                         "Justificatif de votre matériel bien reçu et scellé !" + preuve_photo + "\n\n"
@@ -19110,7 +19144,7 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                 update_onboarding_state(sender_phone, "stock_photo_type", stk_photo_type)
                 if stk_val <= 0:
                     return (
-                        f"Pièce justificative de votre stock bien reçue et scellée (SHA-256 : {stk_photo_hash[:10]}...) !\n\n"
+                        "Pièce justificative de votre stock bien reçue et archivée !\n\n"
                         "Quelle est la valeur totale de ce stock au *coût d'achat grossiste* en FCFA ? (Ex : *450 000*)"
                     )
 
@@ -20095,8 +20129,7 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
             return (
                 "✅ *Attestation de dépôt de capital certifiée et archivée !*\n\n"
                 f"• Raison sociale : {nom_off_pm or entreprise.get('nom_entreprise', 'Votre Société')}\n"
-                f"• Capital officiel justifié au Bilan (Compte 101) : *{_fmt_fcfa(cap_val_aff)} FCFA*\n"
-                f"• Scellé probatoire : SHA-256 ({sha256_hash[:10]}...)\n\n"
+                f"• Capital officiel justifié au Bilan (Compte 101) : *{_fmt_fcfa(cap_val_aff)} FCFA*\n\n"
                 "Votre capital est désormais officiellement validé pour votre cabinet comptable et les banques, et les relances automatiques sont arrêtées."
             )
 
@@ -20204,8 +20237,7 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
             "📄 Relevé Wave / Orange Money analysé et intégré avec succès !\n\n"
             f"• *{res_h['nb_tx']} nouvelles écritures intégrées* (anti-doublon actif)\n"
             f"• Total encaissements : *+{_fmt_fcfa(res_h['total_in'])} FCFA*\n"
-            f"• Total sorties & frais : *-{_fmt_fcfa(res_h['total_out'])} FCFA*{frais_info}{fus_info}{dup_info}{solde_info}\n"
-            f"• Empreinte probatoire : Scellé SHA-256 ({sha256_hash[:10]}...)\n\n"
+            f"• Total sorties & frais : *-{_fmt_fcfa(res_h['total_out'])} FCFA*{frais_info}{fus_info}{dup_info}{solde_info}\n\n"
             f"Extrait des opérations :\n{lignes_txt}{cont_warn}{manq_note}\n\n"
             "Toutes ces écritures sont désormais scellées dans votre tableau de bord officiel Growth !"
         )
@@ -20342,8 +20374,7 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
                 f"• Nature : {p_lib}\n"
                 f"• Montant : {_fmt_fcfa(p_mnt)} FCFA\n"
                 f"• Mode de paiement : {src_disp}\n"
-                f"• Compte SYSCOHADA : {p_cpt}\n"
-                f"• Preuve probatoire : Certifiée conforme (SHA-256 : {short_hash}...)\n\n"
+                f"• Compte SYSCOHADA : {p_cpt}\n\n"
                 "Statut : L'opération est désormais officiellement validée et archivée dans votre comptabilité."
                 + rappel_date_after
             )
@@ -20373,7 +20404,7 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
             return (
                 f"ℹ️ *{mat_desc}* ({_fmt_fcfa(mat_val)} FCFA < seuil cabinet {_fmt_fcfa(seuil_cfg_mp)} FCFA)\n\n"
                 f"{seuil_m_p['motif']}\n"
-                f"Preuve archivée (SHA-256 : {sha256_hash[:10]}...)."
+                "Preuve archivée dans votre dossier."
             )
 
         fiche_mp = determiner_fiche_compte_immo(mat_desc)
@@ -20382,7 +20413,7 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
                 f"ℹ️ *{mat_desc}* ({_fmt_fcfa(mat_val)} FCFA) — Réforme SYSCOHADA Révisé :\n"
                 f"Ce flux relève directement des charges d'exploitation (Compte *{fiche_mp['compte']}* — {fiche_mp['categorie_label']}) "
                 "et ne génère aucun amortissement en Classe 2.\n"
-                f"Preuve archivée (SHA-256 : {sha256_hash[:10]}...)."
+                "Preuve archivée dans votre dossier."
             )
         cpt_mp = fiche_mp["compte"]
         ob_mp = get_onboarding_state(sender_phone) or {}
@@ -20431,8 +20462,7 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
         )
         return (
             f"🛠️ Matériel professionnel reconnu avec succès sur votre photo !\n\n"
-            f"• Équipement identifié : *{mat_desc}*{val_txt}\n"
-            f"• Preuve visuelle scellée : SHA-256 ({sha256_hash[:10]}...)\n\n"
+            f"• Équipement identifié : *{mat_desc}*{val_txt}\n\n"
             "La photo a été archivée dans votre coffre-fort numérique Growth pour attester vos actifs auprès des banques."
         )
 
@@ -20462,8 +20492,7 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
         )
         return (
             f"📦 Stock de marchandises reconnu avec succès !\n\n"
-            f"• Articles identifiés : *{stk_desc}*{val_txt}\n"
-            f"• Preuve probatoire : Scellé SHA-256 ({sha256_hash[:10]}...)\n\n"
+            f"• Articles identifiés : *{stk_desc}*{val_txt}\n\n"
             "Photo archivée dans votre tableau de bord."
         )
 
@@ -20728,14 +20757,12 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
             f"RESUME DE L'ENREGISTREMENT :\n"
             f"• Nature : {libelle}\n"
             f"• Montant : {_fmt_fcfa(montant)} FCFA\n"
-            f"• Compte SYSCOHADA : {extracted_data.get('compte_syscohada', '601')}\n"
-            f"• Preuve probatoire : Certifiee conforme (SHA-256 : {short_hash}...)\n\n"
+            f"• Compte SYSCOHADA : {extracted_data.get('compte_syscohada', '601')}\n\n"
             f"Statut : L'operation est validee et imputee a votre journal comptable.{immo_media_note}"
         )
     else:
         return (
             "Justificatif recu et securise dans votre coffre-fort numerique.\n\n"
-            f"• Empreinte probatoire : SHA-256 ({short_hash}...)\n\n"
             "Pour finaliser l'enregistrement, precisez-moi simplement le montant et la nature de cette depense (ex: « 15.000 carburant »)."
         )
 
@@ -21853,6 +21880,7 @@ async def send_whatsapp_message(to_phone: str, text: str, with_buttons: bool = T
     pour permettre l'évaluation continue par le commerçant et l'Active Learning du créateur.
     """
     if text:
+        text = assainir_probatoire_whatsapp(text)
         text = re.sub(r"\b(\d{1,3}(?:,\d{3})+)(?=\s*(?:FCFA|F\s*CFA|CFA|F\b|francs?\b))", lambda m: m.group(1).replace(",", "."), text, flags=re.IGNORECASE)
     load_dotenv(override=True)
     token = os.getenv("WHATSAPP_TOKEN")
@@ -22082,6 +22110,7 @@ async def send_whatsapp_reaction(to_phone: str, message_id: str, emoji: str):
 async def send_whatsapp_interactive_buttons(to_phone: str, text: str, buttons: list):
     """Envoi d'un message avec boutons interactifs cliquables + mémorisation historique."""
     if text:
+        text = assainir_probatoire_whatsapp(text)
         text = re.sub(r"\b(\d{1,3}(?:,\d{3})+)(?=\s*(?:FCFA|F\s*CFA|CFA|F\b|francs?\b))", lambda m: m.group(1).replace(",", "."), text, flags=re.IGNORECASE)
         try:
             save_chat_message(to_phone, "growth", text)

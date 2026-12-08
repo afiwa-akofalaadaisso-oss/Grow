@@ -362,11 +362,50 @@ def build_innovations_menu_list() -> tuple:
     return build_all_pme_hub_list()
 
 
+def _strip_probatoire_sha(txt: str) -> str:
+    """Supprime toute mention d'empreinte/preuve/scellé probatoire et SHA-256 des messages WhatsApp."""
+    if not txt:
+        return ""
+    s = str(txt)
+    s = re.sub(
+        r"(?im)^[^\n]*(?:empreinte\s+probatoire|preuve\s+probatoire|scell[ée]\s+probatoire|preuve\s+visuelle\s+scell[ée]e?)\b[^\n]*\n?",
+        "",
+        s,
+    )
+    s = re.sub(
+        r"(?im)^[•\-\s]*(?:empreinte|scell[ée])\s+SHA[\-\s]?256\b[^\n]*\n?",
+        "",
+        s,
+    )
+    s = re.sub(
+        r"\s*\(\s*(?:avec\s+)?(?:empreinte|scell[ée])?\s*SHA[\-\s]?256[^)]*\)",
+        "",
+        s,
+        flags=re.IGNORECASE,
+    )
+    s = re.sub(
+        r"\s*\b(?:avec\s+)?(?:empreinte|scell[ée]|cryptographiquement\s+sous)\s+SHA[\-\s]?256\b(?:\s*[:\-]?\s*[0-9a-f]{6,64}\.{0,3})?",
+        "",
+        s,
+        flags=re.IGNORECASE,
+    )
+    s = re.sub(
+        r"\s*\bSHA[\-\s]?256\b(?:\s*[:\-]?\s*[0-9a-f]{6,64}\.{0,3})?",
+        "",
+        s,
+        flags=re.IGNORECASE,
+    )
+    s = re.sub(r"\n{3,}", "\n\n", s)
+    s = re.sub(r"[ \t]{2,}", " ", s)
+    s = re.sub(r"[ \t]+([,\.\!\?])", r"\1", s)
+    return s.strip()
+
+
 def _strip_asterisks(txt: str) -> str:
     """Supprime tout astérisque (*) des messages WhatsApp sortants."""
     if not txt:
         return ""
-    s = re.sub(r"(?m)^\s*\*\s+", "• ", str(txt))
+    s = re.sub(r"(?m)^\s*\*\s+", "• ", _strip_probatoire_sha(str(txt)))
     return s.replace("*", "")
 
 
@@ -606,7 +645,9 @@ async def send_whatsapp_document(
 
     doc_data = {"id": media_id, "filename": filename} if media_id else {"link": doc_url, "filename": filename}
     if caption and caption.strip():
-        doc_data["caption"] = caption.strip()[:1024]
+        clean_caption = _strip_probatoire_sha(caption.strip())
+        if clean_caption:
+            doc_data["caption"] = clean_caption[:1024]
 
     payload = {
         "messaging_product": "whatsapp",
@@ -689,7 +730,9 @@ async def send_whatsapp_image(
 
     img_data = {"id": media_id} if media_id else {"link": image_url}
     if caption and caption.strip():
-        img_data["caption"] = caption.strip()[:1024]
+        clean_caption = _strip_probatoire_sha(caption.strip())
+        if clean_caption:
+            img_data["caption"] = clean_caption[:1024]
 
     payload = {
         "messaging_product": "whatsapp",
@@ -834,7 +877,7 @@ def calculer_alerte_fiscale_dgid(chiffre_affaires: int = 0) -> str:
         f"Échéance légale : *30/04/{annee_bilan}* (dans {jours_restants_bilan} jours).\n\n"
         f"💡 *Recommandations Fiscales Growth :*\n"
         f"1. Conservez toutes vos factures fournisseurs et tickets pour justifier vos charges déductibles.\n"
-        f"2. Votre journal d'écritures est scellé cryptographiquement sous SHA-256 (Archivage légal 10 ans).\n"
+        f"2. Votre journal d'écritures et vos pièces justificatives sont archivés de façon sécurisée (Archivage légal 10 ans).\n"
         f"{f'3. Provision préconisée sur vos ventes : *{prov_fmt}* mis de côté.' if provision_cgu_estimee > 0 else '3. Enregistrez vos premières opérations pour calculer vos provisions en direct.'}\n\n"
         f"👉 _Tapez *« Bilan »* à tout moment pour recevoir votre Liasse Fiscale officielle en PDF._"
     )
