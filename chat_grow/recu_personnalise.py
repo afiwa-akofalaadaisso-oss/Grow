@@ -71,14 +71,16 @@ def extraire_preferences_recu_texte(user_text: str) -> Dict[str, Any]:
     elif re.search(r"\b(image|photo|png|visuel|capture)\b", t):
         out["format"] = "IMAGE"
 
-    # Couleur de marque (hex explicite ou nom français)
+    # Couleur de marque / montants (hex explicite ou nom français)
     m_hex = re.search(r"#([0-9a-f]{6})\b", t)
     if m_hex:
         out["couleur_hex"] = f"#{m_hex.group(1)}"
+        out["couleur_montant_hex"] = f"#{m_hex.group(1)}"
     else:
         for nom_c in sorted(COULEURS_MARQUE.keys(), key=len, reverse=True):
             if re.search(rf"\b{re.escape(nom_c)}\b", t):
                 out["couleur_hex"] = COULEURS_MARQUE[nom_c]
+                out["couleur_montant_hex"] = COULEURS_MARQUE[nom_c]
                 out["couleur_nom"] = nom_c
                 break
 
