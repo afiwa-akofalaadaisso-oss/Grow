@@ -10433,87 +10433,124 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         return "C'est noté, on refera le point au prochain rappel."
 
     pending_relance = (get_onboarding_state(clean_p) or {}).get("pending_relance_dette")
+    if isinstance(pending_relance, dict) and pending_relance.get("dette_id"):
+        _ts_pr = float(pending_relance.get("ts") or 0)
+        if _ts_pr > 0 and (time.time() - _ts_pr) > 43200:
+            update_onboarding_state(clean_p, "pending_relance_dette", None)
+            pending_relance = None
+
     if isinstance(pending_relance, dict) and pending_relance.get("dette_id") and user_text and not media_tuple and not is_menu_req:
         d_id_p = pending_relance["dette_id"]
         step_rel = pending_relance.get("step") or "QUESTION"
-        if any(k in user_txt_lower for k in ["annuler", "annule", "non", "pas encore", "plus tard", "rien", "pas paye", "pas payé", "pas rembourse", "pas remboursé"]):
-            update_onboarding_state(clean_p, "pending_relance_dette", None)
-            sp_r = get_supabase()
-            if sp_r:
-                try:
-                    sp_r.table("dettes_creances").update({"derniere_relance": datetime.now().strftime("%Y-%m-%d")}).eq("id", d_id_p).execute()
-                except Exception:
-                    pass
-            return "C'est noté, on refera le point au prochain rappel."
+        tiers_pending_low = str(pending_relance.get("tiers_nom") or "").strip().lower()
+        nb_mots_rel = len(user_txt_lower.split())
+        mentionne_tiers_pending = bool(tiers_pending_low and re.search(rf"\b{re.escape(tiers_pending_low)}\b", user_txt_lower))
 
-        src_rel, src_expl_rel = detecter_source_paiement_explicite(user_text)
-        if step_rel == "ATTENTE_CANAL_SOLDE" and src_expl_rel:
-            sp_r = get_supabase()
-            ent_r = get_or_create_entreprise(sp_r, clean_p) if sp_r else {}
-            ent_id_r = ent_r.get("id")
-            mnt_c_rc = int(pending_relance.get("montant_custom") or 0)
+        # Ne jamais intercepter une nouvelle déclaration (créance, dette, reçu, devis, vente, question, autre client)
+        est_nouvelle_intention = (
+            ("?" in user_text)
+            or bool(re.search(r"\b(?:me doit|me doivent|je dois|on me doit|re[çc]us?|devis|proforma|bilan|solde|tr[ée]sorerie|corrige|supprime|annule l['’]?op[ée]ration|menu)\b", user_txt_lower))
+            or bool(re.search(r"\bet\b.+\bme doit\b", user_txt_lower))
+            or (nb_mots_rel > 8 and not mentionne_tiers_pending)
+        )
+        if est_nouvelle_intention:
             update_onboarding_state(clean_p, "pending_relance_dette", None)
-            if sp_r and ent_id_r:
-                f_row = sp_r.table("dettes_creances").select("*").eq("id", d_id_p).eq("entreprise_id", ent_id_r).limit(1).execute().data
-                if f_row:
-                    rest_act = int(round(float(f_row[0].get("montant_restant_fcfa") or 0)))
-                    mnt_ap = mnt_c_rc if mnt_c_rc > 0 else rest_act
-                    res_p = _appliquer_paiement_carnet_supabase(sp_r, ent_id_r, d_id_p, mnt_ap, src_rel or "ESPECES")
-                    if not res_p.get("error"):
-                        st_txt = "Fiche soldée et inscrite au Journal !" if res_p.get("montant_restant_fcfa", 0) == 0 else "Acompte enregistré et inscrit au Journal !"
-                        return (
-                            f"{st_txt}\n\n"
-                            f"• Nom : {res_p['tiers_nom']}\n"
-                            f"• Mode : {LABEL_SOURCE_PAIEMENT.get(src_rel or 'ESPECES', src_rel or 'Espèces')}\n"
-                            f"• Montant total : {_fmt_fcfa(res_p['montant_initial_fcfa'])} FCFA\n"
-                            f"• Déjà payé : {_fmt_fcfa(res_p['montant_paye_fcfa'])} FCFA\n"
-                            f"• Reste : {_fmt_fcfa(res_p['montant_restant_fcfa'])} FCFA"
-                        )
+        else:
+            est_neg_rel = nb_mots_rel <= 6 and any(
+                re.search(rf"\b{re.escape(k)}\b", user_txt_lower)
+                for k in ["annuler", "annule", "non", "pas encore", "plus tard", "rien", "pas paye", "pas payé", "pas rembourse", "pas remboursé"]
+            )
+            if est_neg_rel:
+                update_onboarding_state(clean_p, "pending_relance_dette", None)
+                sp_r = get_supabase()
+                if sp_r:
+                    try:
+                        sp_r.table("dettes_creances").update({"derniere_relance": datetime.now(TZ_DAKAR).strftime("%Y-%m-%d")}).eq("id", d_id_p).execute()
+                    except Exception:
+                        pass
+                return "C'est noté, on refera le point au prochain rappel."
 
-        mnt_rel = parse_montant_fcfa(user_text)
-        est_oui_total = any(k in user_txt_lower for k in ["oui", "tout paye", "tout payé", "tout regle", "tout réglé", "solde", "soldé", "rembourse", "remboursé", "complet"])
-        if mnt_rel > 0 or (step_rel == "QUESTION" and est_oui_total):
-            sp_r = get_supabase()
-            ent_r = get_or_create_entreprise(sp_r, clean_p) if sp_r else {}
-            ent_id_r = ent_r.get("id")
-            if sp_r and ent_id_r:
-                f_row = sp_r.table("dettes_creances").select("*").eq("id", d_id_p).eq("entreprise_id", ent_id_r).limit(1).execute().data
-                if f_row:
-                    rest_act = int(round(float(f_row[0].get("montant_restant_fcfa") or 0)))
-                    mnt_ap = mnt_rel if mnt_rel > 0 else rest_act
-                    if not src_expl_rel:
-                        tiers_r = f_row[0].get("tiers_nom") or "ce tiers"
-                        update_onboarding_state(clean_p, "pending_relance_dette", {
-                            "dette_id": d_id_p,
-                            "tiers_nom": tiers_r,
-                            "type": f_row[0].get("type"),
-                            "step": "ATTENTE_CANAL_SOLDE",
-                            "montant_custom": mnt_ap,
-                        })
-                        await send_whatsapp_interactive_buttons(
-                            clean_p,
-                            f"Par quel canal avez-vous {'réglé' if f_row[0].get('type') == 'DETTE_FOURNISSEUR' else 'encaissé'} *{_fmt_fcfa(mnt_ap)} FCFA* ({tiers_r}) ?",
-                            [
-                                {"id": f"rel_canal_esp_{d_id_p}", "title": "Espèces"},
-                                {"id": f"rel_canal_wave_{d_id_p}", "title": "Wave"},
-                                {"id": f"rel_canal_om_{d_id_p}", "title": "Orange Money"},
-                            ],
-                        )
-                        return ""
-                    res_p = _appliquer_paiement_carnet_supabase(sp_r, ent_id_r, d_id_p, mnt_ap, src_rel or "ESPECES")
+            src_rel, src_expl_rel = detecter_source_paiement_explicite(user_text)
+            if step_rel == "ATTENTE_CANAL_SOLDE":
+                if src_expl_rel:
+                    sp_r = get_supabase()
+                    ent_r = get_or_create_entreprise(sp_r, clean_p) if sp_r else {}
+                    ent_id_r = ent_r.get("id")
+                    mnt_c_rc = int(pending_relance.get("montant_custom") or 0)
                     update_onboarding_state(clean_p, "pending_relance_dette", None)
-                    if not res_p.get("error"):
-                        st_txt = "Fiche soldée et inscrite au Journal !" if res_p.get("montant_restant_fcfa", 0) == 0 else "Acompte enregistré et inscrit au Journal !"
-                        return (
-                            f"{st_txt}\n\n"
-                            f"• Nom : {res_p['tiers_nom']}\n"
-                            f"• Mode : {LABEL_SOURCE_PAIEMENT.get(src_rel or 'ESPECES', src_rel or 'Espèces')}\n"
-                            f"• Montant total : {_fmt_fcfa(res_p['montant_initial_fcfa'])} FCFA\n"
-                            f"• Déjà payé : {_fmt_fcfa(res_p['montant_paye_fcfa'])} FCFA\n"
-                            f"• Reste : {_fmt_fcfa(res_p['montant_restant_fcfa'])} FCFA"
-                        )
-        if step_rel == "ATTENTE_MONTANT":
-            return f"Indiquez le montant versé ou reçu pour *{pending_relance.get('tiers_nom', 'ce tiers')}* (ex : 10 000 espèces), ou dites *Annuler*."
+                    if sp_r and ent_id_r:
+                        f_row = sp_r.table("dettes_creances").select("*").eq("id", d_id_p).eq("entreprise_id", ent_id_r).limit(1).execute().data
+                        if f_row:
+                            rest_act = int(round(float(f_row[0].get("montant_restant_fcfa") or 0)))
+                            mnt_ap = mnt_c_rc if mnt_c_rc > 0 else rest_act
+                            res_p = _appliquer_paiement_carnet_supabase(sp_r, ent_id_r, d_id_p, mnt_ap, src_rel or "ESPECES")
+                            if not res_p.get("error"):
+                                st_txt = "Fiche soldée et inscrite au Journal !" if res_p.get("montant_restant_fcfa", 0) == 0 else "Acompte enregistré et inscrit au Journal !"
+                                return (
+                                    f"{st_txt}\n\n"
+                                    f"• Nom : {res_p['tiers_nom']}\n"
+                                    f"• Mode : {LABEL_SOURCE_PAIEMENT.get(src_rel or 'ESPECES', src_rel or 'Espèces')}\n"
+                                    f"• Montant total : {_fmt_fcfa(res_p['montant_initial_fcfa'])} FCFA\n"
+                                    f"• Déjà payé : {_fmt_fcfa(res_p['montant_paye_fcfa'])} FCFA\n"
+                                    f"• Reste : {_fmt_fcfa(res_p['montant_restant_fcfa'])} FCFA"
+                                )
+                elif nb_mots_rel <= 5:
+                    return f"Précisez simplement le mode de règlement pour *{pending_relance.get('tiers_nom', 'ce tiers')}* (Espèces, Wave ou Orange Money), ou dites *Annuler*."
+                else:
+                    update_onboarding_state(clean_p, "pending_relance_dette", None)
+
+            if step_rel in ("QUESTION", "ATTENTE_MONTANT"):
+                mnt_rel = parse_montant_fcfa(user_text)
+                est_oui_total = (nb_mots_rel <= 6 or mentionne_tiers_pending) and any(
+                    re.search(rf"\b{re.escape(k)}\b", user_txt_lower)
+                    for k in ["oui", "tout paye", "tout payé", "tout regle", "tout réglé", "solde", "soldé", "rembourse", "remboursé", "complet"]
+                )
+                est_montant_valide = mnt_rel > 0 and (nb_mots_rel <= 6 or mentionne_tiers_pending)
+                if est_montant_valide or (step_rel == "QUESTION" and est_oui_total):
+                    sp_r = get_supabase()
+                    ent_r = get_or_create_entreprise(sp_r, clean_p) if sp_r else {}
+                    ent_id_r = ent_r.get("id")
+                    if sp_r and ent_id_r:
+                        f_row = sp_r.table("dettes_creances").select("*").eq("id", d_id_p).eq("entreprise_id", ent_id_r).limit(1).execute().data
+                        if f_row:
+                            rest_act = int(round(float(f_row[0].get("montant_restant_fcfa") or 0)))
+                            mnt_ap = mnt_rel if mnt_rel > 0 else rest_act
+                            if not src_expl_rel:
+                                tiers_r = f_row[0].get("tiers_nom") or "ce tiers"
+                                update_onboarding_state(clean_p, "pending_relance_dette", {
+                                    "dette_id": d_id_p,
+                                    "tiers_nom": tiers_r,
+                                    "type": f_row[0].get("type"),
+                                    "step": "ATTENTE_CANAL_SOLDE",
+                                    "montant_custom": mnt_ap,
+                                    "ts": time.time(),
+                                })
+                                await send_whatsapp_interactive_buttons(
+                                    clean_p,
+                                    f"Par quel canal avez-vous {'réglé' if f_row[0].get('type') == 'DETTE_FOURNISSEUR' else 'encaissé'} *{_fmt_fcfa(mnt_ap)} FCFA* ({tiers_r}) ?",
+                                    [
+                                        {"id": f"rel_canal_esp_{d_id_p}", "title": "Espèces"},
+                                        {"id": f"rel_canal_wave_{d_id_p}", "title": "Wave"},
+                                        {"id": f"rel_canal_om_{d_id_p}", "title": "Orange Money"},
+                                    ],
+                                )
+                                return ""
+                            res_p = _appliquer_paiement_carnet_supabase(sp_r, ent_id_r, d_id_p, mnt_ap, src_rel or "ESPECES")
+                            update_onboarding_state(clean_p, "pending_relance_dette", None)
+                            if not res_p.get("error"):
+                                st_txt = "Fiche soldée et inscrite au Journal !" if res_p.get("montant_restant_fcfa", 0) == 0 else "Acompte enregistré et inscrit au Journal !"
+                                return (
+                                    f"{st_txt}\n\n"
+                                    f"• Nom : {res_p['tiers_nom']}\n"
+                                    f"• Mode : {LABEL_SOURCE_PAIEMENT.get(src_rel or 'ESPECES', src_rel or 'Espèces')}\n"
+                                    f"• Montant total : {_fmt_fcfa(res_p['montant_initial_fcfa'])} FCFA\n"
+                                    f"• Déjà payé : {_fmt_fcfa(res_p['montant_paye_fcfa'])} FCFA\n"
+                                    f"• Reste : {_fmt_fcfa(res_p['montant_restant_fcfa'])} FCFA"
+                                )
+                elif step_rel == "ATTENTE_MONTANT" and nb_mots_rel <= 5:
+                    return f"Indiquez le montant versé ou reçu pour *{pending_relance.get('tiers_nom', 'ce tiers')}* (ex : 10 000 espèces), ou dites *Annuler*."
+                else:
+                    update_onboarding_state(clean_p, "pending_relance_dette", None)
 
     # E.0) GESTION DE LA PERMISSION UTILISATEUR POUR MISE À JOUR DU CARNET (AUTO vs MANUEL + TIMEOUT 20 MIN)
     pending_carnet = (get_onboarding_state(clean_p) or {}).get("pending_carnet_action")
@@ -22789,6 +22826,7 @@ async def check_and_send_dettes_reminders() -> Dict[str, Any]:
                     "tiers_nom": tiers,
                     "type": dette_type,
                     "step": "QUESTION",
+                    "ts": time.time(),
                 })
                 sp.table("dettes_creances").update({"derniere_relance": today_str}).eq("id", item["id"]).execute()
             else:
