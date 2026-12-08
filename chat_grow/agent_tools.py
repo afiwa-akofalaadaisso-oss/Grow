@@ -26,8 +26,34 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 MODELS_AGENT_PRIORITAIRES = (
     "gemini-3.1-flash-lite",
+    "gemini-3.5-flash-lite",
     "gemini-3.5-flash",
 )
+
+
+def _get_fresh_pending(
+    st_dict: Optional[Dict[str, Any]],
+    key: str,
+    ttl_seconds: int = 2400,
+    clean_phone: str = "",
+    upd_fn: Optional[Callable[[str, str, Any], Any]] = None,
+) -> Optional[Dict[str, Any]]:
+    """Retourne un état pending_* s'il est encore frais (< TTL), sinon l'expire proprement."""
+    if not isinstance(st_dict, dict):
+        return None
+    val = st_dict.get(key)
+    if not isinstance(val, dict) or not val:
+        return None
+    ts_raw = val.get("ts") or val.get("created_at_ts")
+    if ts_raw:
+        try:
+            if (time.time() - float(ts_raw)) > ttl_seconds:
+                if clean_phone and upd_fn:
+                    upd_fn(clean_phone, key, None)
+                return None
+        except Exception:
+            pass
+    return val
 
 LABEL_CANAUX: Dict[str, str] = {
     "WAVE": "Wave",
@@ -363,8 +389,14 @@ async def executer_agent_growth(
         _grp_sum[_k_sum]["nb_lignes"] += 1
     carnet_summary = list(_grp_sum.values())[:15]
 
-    pend_preuve = (onboarding_state or {}).get("pending_preuve_tx")
-    pend_ech = (onboarding_state or {}).get("pending_date_echeance_carnet")
+    pend_preuve = _get_fresh_pending(
+        onboarding_state, "pending_preuve_tx", ttl_seconds=2400,
+        clean_phone=clean_p, upd_fn=callbacks.get("update_onboarding_state"),
+    )
+    pend_ech = _get_fresh_pending(
+        onboarding_state, "pending_date_echeance_carnet", ttl_seconds=2400,
+        clean_phone=clean_p, upd_fn=callbacks.get("update_onboarding_state"),
+    )
 
     # Détection de la langue réelle du message courant (règle stricte: français par défaut)
     from chat_grow.voice_processor import detecter_langue_texte
@@ -544,7 +576,8 @@ async def executer_agent_growth(
                                 break
                     chosen = [specific] if specific else pool
                     lignes_grp, tot_s, rest_s, paye_s = [], 0, 0, 0
-                    last_m = "CREDIT"
+                    modes_codes_used: List[str] = []
+                    modes_labels_used: List[str] = []
                     for r_s in reversed(chosen):
                         meta_s = parse_notes_carnet(r_s.get("notes"))
                         t_s = int(round(float(r_s.get("montant_initial_fcfa") or 0)))
@@ -558,8 +591,11 @@ async def executer_agent_growth(
                         rest_s += rs_s
                         paye_s += p_s
                         pms_s = meta_s.get("paiements") or []
-                        if pms_s:
-                            last_m = str(pms_s[-1].get("mode") or "CREDIT").upper()
+                        for pm_item in pms_s:
+                            mc = _normaliser_source_paiement(pm_item.get("mode")) or str(pm_item.get("mode") or "").upper()
+                            if mc and mc != "CREDIT" and mc not in modes_codes_used:
+                                modes_codes_used.append(mc)
+                                modes_labels_used.append(LABEL_CANAUX.get(mc, mc))
                     det_r["client_nom"] = chosen[0].get("tiers_nom") or cli_nom
                     det_r["articles"] = ", ".join(x["article"] for x in lignes_grp)
                     if len(lignes_grp) > 1:
@@ -569,8 +605,15 @@ async def executer_agent_growth(
                     det_r["montant_paye_fcfa"] = paye_s
                     det_r["reste_a_payer_fcfa"] = rest_s
                     if not det_r.get("mode_mentionne"):
-                        det_r["mode_code"] = last_m
-                        det_r["mode_label"] = LABEL_CANAUX.get(last_m, last_m)
+                        if len(modes_codes_used) > 1:
+                            det_r["mode_code"] = "MIXTE"
+                            det_r["mode_label"] = f"Mixte ({', '.join(modes_labels_used[:3])})"
+                        elif len(modes_codes_used) == 1:
+                            det_r["mode_code"] = modes_codes_used[0]
+                            det_r["mode_label"] = f"{modes_labels_used[0]} (Acompte)" if rest_s > 0 else modes_labels_used[0]
+                        else:
+                            det_r["mode_code"] = "CREDIT"
+                            det_r["mode_label"] = "À crédit"
                         det_r["mode_mentionne"] = True
                     det_r["est_credit"] = (rest_s > 0)
                     from_existing = True
@@ -740,6 +783,7 @@ async def executer_agent_growth(
                     "compte_syscohada": cpt,
                     "source_paiement": "CREDIT",
                     "type_flux": flux,
+                    "ts": time.time(),
                 })
                 saved.append({"tiers_nom": t_nm, "type": typ, "montant": mnt, "motif": mot, "echeance": ech, "cumul_total": ancien_cumul + mnt})
 
@@ -748,6 +792,7 @@ async def executer_agent_growth(
                     "dette_ids": no_date_ids,
                     "tiers_noms": no_date_noms,
                     "type": saved[-1]["type"],
+                    "ts": time.time(),
                 })
             callbacks["invalidate_dashboard_cache"](entreprise_id=ent_id)
             from chat_grow.expert_assistant import generer_relance_justificatif_produit_ou_service
@@ -1039,7 +1084,8 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
    - N'affiche les montants initiaux (`initial_total_fcfa`) et déjà payés (`paye_total_fcfa`) QUE si l'utilisateur demande combien ils devaient au départ ou combien ils ont payé ; s'il n'a rien payé (`paye_total_fcfa = 0`), dis clairement "0 FCFA payé".
    - Si l'utilisateur demande la liste complète des clients qui doivent -> termine clairement par la "Créance totale accumulée de tous les clients qui vous doivent : X FCFA".
    - Ne transforme JAMAIS une question, un devis ou une intention future ("va me rembourser vendredi", "compte acheter") en écriture.
-4. ZÉRO INVENTION & ZÉRO RENVOI AU SUPPORT POUR LES REÇUS :
+4. ZÉRO INVENTION, PRIORITÉ LIVE & ZÉRO RENVOI AU SUPPORT :
+   - PRIORITÉ ABSOLUE AU CONTEXTE LIVE : en cas de contradiction entre un ancien message de l'historique et le bloc CONTEXTE LIVE DU DOSSIER ou le JSON retourné par un outil, seul le CONTEXTE LIVE et l'outil font foi (l'historique ne sert qu'à résoudre les pronoms et la continuité de la demande en cours).
    - INTERDICTION ABSOLUE D'INVENTER DES CHIFFRES : ne cite JAMAIS un montant initial, payé, restant ou une date qui ne figure pas mot pour mot dans le résultat JSON d'un outil appelé dans ce tour.
    - N'utilise JAMAIS de double astérisque (**texte**) ni de tirets markdown `*   ` : fais des phrases propres ou des puces simples (`- Eric : 460 000 FCFA`).
    - N'invente JAMAIS un mode de paiement ni un article/objet absent des messages de l'utilisateur.

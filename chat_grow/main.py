@@ -13,6 +13,7 @@ import base64
 import hashlib
 import asyncio
 import re
+import uuid
 import urllib.request
 from typing import Optional, List, Dict, Any, Tuple
 from datetime import datetime, timedelta, timezone
@@ -81,7 +82,6 @@ from historique_reconstitution import (
     formater_rapport_whatsapp
 )
 
-import uuid
 from database import (
     get_all_entreprises_resilient,
     get_transactions_resilient,
@@ -8803,6 +8803,7 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             "compte_syscohada": cpt_loc,
             "source_paiement": src_loc,
             "type_flux": flux_loc,
+            "ts": time.time(),
         })
 
         # Consignes justificatives précises pour le Compte 104 (Santé/Médicaments & Courses Supermarché)
@@ -9021,6 +9022,28 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             f"• Compte SYSCOHADA : {cpt_loc}\n\n"
             f"Statut : Validee et imputee a votre journal financier.{alerte_stock_txt}"
         )
+
+
+_RECEIPT_SEQ_LOCKS: Dict[str, asyncio.Lock] = {}
+
+
+def _get_fresh_pending_state(st_dict: Optional[dict], key: str, clean_p: str = "", ttl_seconds: int = 2400) -> Optional[dict]:
+    """Retourne un état pending_* s'il n'a pas expiré (< TTL), sinon l'expire proprement."""
+    if not isinstance(st_dict, dict):
+        return None
+    val = st_dict.get(key)
+    if not isinstance(val, dict) or not val:
+        return None
+    ts_raw = val.get("ts") or val.get("created_at_ts")
+    if ts_raw:
+        try:
+            if (time.time() - float(ts_raw)) > ttl_seconds:
+                if clean_p:
+                    update_onboarding_state(clean_p, key, None)
+                return None
+        except Exception:
+            pass
+    return val
 
 
 async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple, contact_name: str = None) -> str:
@@ -10256,7 +10279,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         update_onboarding_state(clean_p, "pending_rapprochement_recu_releve", None)
 
     # 1. Réponse Oui/Non pour comptabiliser un reçu personnalisé qui vient d'être généré
-    pend_recu_compta = ob_recu_cur.get("pending_recu_comptabilisation")
+    pend_recu_compta = _get_fresh_pending_state(ob_recu_cur, "pending_recu_comptabilisation", clean_p=clean_p, ttl_seconds=2400)
     if isinstance(pend_recu_compta, dict) and pend_recu_compta.get("montant_fcfa") and user_text and not media_tuple and not is_menu_req:
         _oui_rc = any(k in user_txt_lower for k in ("oui", "ok", "d'accord", "daccord", "vas-y", "vas y", "enregistre", "valide", "waaw", "yes"))
         _non_rc = any(k in user_txt_lower for k in ("non", "pas besoin", "annule", "ne pas", "laisse", "deedet", "no"))
@@ -10325,12 +10348,20 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         mod_cfg = dict(ob_st.get("modele_recu") or {})
         docs_e = dict(ob_st.get("docs_etat_recus") or {})
         nom_ent_r = ob_st.get("nom_entreprise") or docs_e.get("nom_commercial") or "Votre Entreprise"
-        # Numérotation séquentielle unique par commerçant (ex: REC-2026-0001)
-        seq_next = int(ob_st.get("recu_seq") or 0) + 1
-        update_onboarding_state(clean_p, "recu_seq", seq_next)
-        recu_num = details_r.get("recu_numero") or f"REC-{datetime.now().strftime('%Y')}-{seq_next:04d}"
+        # Numérotation séquentielle unique par commerçant protégée contre la concurrence (ex: REC-2026-0001-A7)
+        seq_lock = _RECEIPT_SEQ_LOCKS.setdefault(clean_p, asyncio.Lock())
+        async with seq_lock:
+            ob_seq_cur = get_onboarding_state(clean_p, force_db=True) or ob_st
+            seq_next = int(ob_seq_cur.get("recu_seq") or 0) + 1
+            update_onboarding_state(clean_p, "recu_seq", seq_next)
+        recu_num = details_r.get("recu_numero") or f"REC-{datetime.now().strftime('%Y')}-{seq_next:04d}-{uuid.uuid4().hex[:2].upper()}"
         details_r = {**details_r, "recu_numero": recu_num}
 
+        _auto_tampon_acompte = bool(
+            details_r.get("montant_paye_fcfa", 0) > 0
+            and details_r.get("reste_a_payer_fcfa", 0) > 0
+            and ("afficher_tampon" not in mod_cfg)
+        )
         cfg_full = {
             "nom_entreprise": nom_ent_r,
             "ninea": ob_st.get("ninea") or docs_e.get("ninea") or "",
@@ -10341,7 +10372,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "sans_bordure": bool(mod_cfg.get("sans_bordure", True)),
             "style": mod_cfg.get("style") or "TICKET_CAISSE",
             "taille_logo": mod_cfg.get("taille_logo") or "MOYEN",
-            "afficher_tampon": bool(mod_cfg.get("afficher_tampon", False)),
+            "afficher_tampon": bool(mod_cfg.get("afficher_tampon", _auto_tampon_acompte)),
             "afficher_nature": bool(mod_cfg.get("afficher_nature", False)),
             "afficher_ninea": bool(mod_cfg.get("afficher_ninea", True)),
             "afficher_rccm": bool(mod_cfg.get("afficher_rccm", True)),
@@ -10384,7 +10415,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             fpath, fsha = fpath_pdf, fsha_pdf
         if already_recorded:
             update_onboarding_state(clean_p, "pending_recu_comptabilisation", None)
-            pend_ech_r = (get_onboarding_state(clean_p) or {}).get("pending_date_echeance_carnet")
+            pend_ech_r = _get_fresh_pending_state(get_onboarding_state(clean_p), "pending_date_echeance_carnet", clean_p=clean_p, ttl_seconds=2400)
             rappel_d_r = (
                 "\n\nIl me manque encore la date prévue de remboursement pour que je puisse vous le rappeler le jour J (ou dites Pas de date)."
                 if isinstance(pend_ech_r, dict) and pend_ech_r.get("dette_ids")
@@ -10404,6 +10435,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "est_credit": details_r.get("est_credit", False),
             "file_path": fpath,
             "sha256": fsha,
+            "ts": time.time(),
         })
         return (
             f"Votre reçu pour {details_r['client_nom']} est prêt et envoyé ! "
@@ -10582,7 +10614,10 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         if rep_ag:
             update_onboarding_state(clean_p, "pending_recu_config", None)
             update_onboarding_state(clean_p, "pending_recu_saisie", None)
-        return rep_ag
+            return rep_ag
+        # Garde-fou anti-repli risqué : si l'agent IA était éligible mais que Gemini est momentanément indisponible/timeout,
+        # ne pas laisser d'anciens parseurs heuristiques écrire une donnée incertaine en base.
+        return "Le service d'analyse est momentanément ralenti. Renvoyez votre message dans quelques secondes ou tapez Menu pour accéder aux boutons rapides."
 
     _rep_agent_unifie = await _tenter_agent_growth_unifie()
     if _rep_agent_unifie:
@@ -10772,7 +10807,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             ))
             or bool(re.search(r"\bre[çc]us?\b", user_txt_lower) and re.search(r"\b(?:personnalis|enregistr[ée]s?\s+comme|mod[èe]le|design|tous\s+les\s+chiffres|couleur\s+(?:des\s+)?(?:chiffres|montants)|bordure|sans\s+bord|cadre|recadre|tampon|cachet|fond\s+(?:cr[èe]me|noir|blanc|sombre)|(?:grand|petit)\s+logo|sans\s+ninea|sans\s+rccm)\b", user_txt_lower))
         )
-        _pend_pr_recu = ob_recu_cur.get("pending_preuve_tx") if isinstance(ob_recu_cur.get("pending_preuve_tx"), dict) else None
+        _pend_pr_recu = _get_fresh_pending_state(ob_recu_cur, "pending_preuve_tx", clean_p=clean_p, ttl_seconds=2400)
         _est_verbe_recevoir = bool(re.search(
             r"\b(?:j['’]ai|elle\s+a|il\s+a|on\s+a|nous\s+avons|vous\s+avez|bien|avance|acompte|paiement)\s+re[çc]u\b",
             user_txt_lower,
@@ -11292,7 +11327,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         return "Aucun client débiteur en attente de relance."
 
     # Réponse date d'échéance / rappel jour J suite à création de créance ou dette
-    pend_ech_c = (get_onboarding_state(clean_p) or {}).get("pending_date_echeance_carnet")
+    pend_ech_c = _get_fresh_pending_state(get_onboarding_state(clean_p), "pending_date_echeance_carnet", clean_p=clean_p, ttl_seconds=2400)
     if isinstance(pend_ech_c, dict) and pend_ech_c.get("dette_ids") and user_text and not media_tuple and not is_menu_req:
         # Ne JAMAIS avaler une nouvelle opération avec montant (ex. "Fatou Diop me doit 15 000 pour 2 robes, elle paie vendredi")
         # En revanche, une réponse comme "elle va me rembourser vendredi" (sans montant) EST bien la date demandée !
@@ -11661,6 +11696,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     "compte_syscohada": cpt_ec,
                     "source_paiement": "CREDIT",
                     "type_flux": flux_ec,
+                    "ts": time.time(),
                 })
                 ech_aff = f"\n• Échéance (relance auto) : *{ech_val[8:10]}/{ech_val[5:7]}/{ech_val[0:4]}*" if ech_val else "\n• Relance automatique : Tous les 3 jours"
                 titre_res = "Dette fournisseur (401)" if typ_ec == "DETTE_FOURNISSEUR" else "Créance client (411)"
@@ -12950,7 +12986,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
 
             # Priorité B.1 : Rattachement intelligent à une DÉPENSE (SORTIE) en attente de preuve
             # (JAMAIS sur une vente espèces ENTREE, et JAMAIS si une fiche Carnet récente attend une pièce prioritairement)
-            pending_carnet_b1 = (get_onboarding_state(sender_phone) or {}).get("pending_preuve_tx")
+            pending_carnet_b1 = _get_fresh_pending_state(get_onboarding_state(sender_phone), "pending_preuve_tx", clean_p=clean_p, ttl_seconds=2400)
             is_pending_carnet_b1 = isinstance(pending_carnet_b1, dict) and bool(pending_carnet_b1.get("is_carnet"))
             if sp and ent_id and media_type in ["PHOTO", "DOCUMENT"] and not is_pending_carnet_b1:
                 try:
@@ -19743,7 +19779,7 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
 
     # Vérifier s'il existe une opération récemment déclarée en attente de preuve (ex: photo de fauteuil, reçu espèces, stock)
     st_media = get_onboarding_state(sender_phone) or {}
-    pending_preuve = st_media.get("pending_preuve_tx") if isinstance(st_media.get("pending_preuve_tx"), dict) else None
+    pending_preuve = _get_fresh_pending_state(st_media, "pending_preuve_tx", clean_p=str(sender_phone).replace("+", "").replace(" ", "").strip(), ttl_seconds=2400)
     pending_db_row = None
     if sp and entreprise_id:
         try:
