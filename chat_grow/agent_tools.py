@@ -533,6 +533,7 @@ async def executer_agent_growth(
     direct_media_override: Optional[str] = None
     last_tool_direct_msg: Optional[str] = None
     tools_executed: List[str] = []
+    required_followups: Dict[str, str] = {}
 
     async def _run_tool(fn_name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         nonlocal last_tool_direct_msg
@@ -1106,6 +1107,10 @@ async def executer_agent_growth(
                 past_warn = f" Attention, le {dp[8:10]}/{dp[5:7]}/{dp[0:4]} est déjà passé ! Donnez-moi une date à venir pour votre rappel, ou dites Pas de date."
             elif no_date_ids:
                 past_warn = " Quelle date prévue de remboursement souhaitez-vous pour que je vous le rappelle le jour J ?"
+            if rel_txt:
+                required_followups["relance_justificatif"] = str(rel_txt).strip()
+            if past_warn:
+                required_followups["question_echeance"] = str(past_warn).strip()
             return {"status": "saved", "fiches": saved, "relance_justificatif": rel_txt, "question_echeance": past_warn}
 
         if fn_name == "enregistrer_remboursement_carnet":
@@ -1642,7 +1647,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
    - Voir le reçu par défaut ou l'aperçu -> `envoyer_apercu_recu`
    - Personnaliser le modèle, OU revenir en arrière / voir les anciennes versions de design -> `personnaliser_modele_recu` (passe `instructions_design` pour un changement visuel ; passe `action_version="REVENIR_PRECEDENT"` si le design ne convient pas et qu'il faut remettre l'ancien, `LISTER_VERSIONS` pour afficher toutes les anciennes versions, ou `RESTAURER_VERSION` + `version_num=N` pour une version précise ; mets `envoyer_apercu=false` si tu appelles aussi `generer_et_envoyer_recu_client` juste après). Ne dis JAMAIS à l'utilisateur qu'un placement ou design est impossible : utilise `instructions_design` !
    - Envoyer/générer le reçu ou le devis / facture proforma d'un client -> `generer_et_envoyer_recu_client` (passe `type_document="DEVIS"` pour un devis ou proforma, `RECU` par défaut ; passe `renvoyer_archive=true` et `recu_numero` si l'utilisateur dit ne pas avoir reçu ou redemande un reçu déjà listé dans `5 derniers reçus/devis émis`). INTERDICTION ABSOLUE de répondre « Voici le reçu » ou « Je vais renvoyer le reçu » en texte sans avoir réellement appelé `generer_et_envoyer_recu_client` (sinon aucun fichier ni bouton Imprimer n'est envoyé sur WhatsApp) !
-   - Enregistrer 1 ou plusieurs créances/dettes -> `enregistrer_creances_ou_dettes`
+   - Enregistrer 1 ou plusieurs créances/dettes -> `enregistrer_creances_ou_dettes` (si l'outil retourne `question_echeance` ou `relance_justificatif`, intègre TOUJOURS ces deux précisions en fin de réponse pour fixer la date de rappel et demander le justificatif !)
    - Remboursement/acompte -> `enregistrer_remboursement_carnet`
    - Fixer une échéance / modifier / annuler une créance ou dette carnet -> `modifier_ou_annuler_creance`
    - Vente/dépense/avance/virement encaissé ou payé -> `enregistrer_operation_tresorerie`
@@ -1783,6 +1788,19 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                     return str(res_gn.get("message_suggestion") or "") or None
         return None
 
+    def _completer_reponse_avec_suivis(final_txt_in: str) -> str:
+        out_txt = (final_txt_in or "").strip()
+        if not out_txt or not required_followups:
+            return out_txt
+        low_chk = _norm_accents(out_txt)
+        q_ech = str(required_followups.get("question_echeance") or "").strip()
+        r_just = str(required_followups.get("relance_justificatif") or "").strip()
+        if q_ech and not any(k in low_chk for k in ("date prevue", "date de remboursement", "date d'echeance", "echeance", "pas de date", "jour j", "rappel")):
+            out_txt = f"{out_txt}\n\n{q_ech}"
+        if r_just and not any(k in low_chk for k in ("justificatif", "photo", "facture", "contrat", "bon de commande", "piece")):
+            out_txt = f"{out_txt}\n\n{r_just}"
+        return out_txt
+
     if api_key:
         try:
             from google import genai
@@ -1865,7 +1883,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                                 # Filet de sécurité anti-renvoi service client sur reçus
                                 if re.search(r"\b(?:re[çc]us?|logo|mod[èe]le|design|personnalis)\b", (user_text or "").lower()) and "195 40 86" in final_txt:
                                     return "Je m'en occupe directement ici ! Dites-moi simplement les précisions souhaitées pour votre reçu."
-                                return final_txt
+                                return _completer_reponse_avec_suivis(final_txt)
                             break
 
                         local_contents.append(cand_content)
@@ -1990,7 +2008,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                         if final_cl:
                             if re.search(r"\b(?:re[çc]us?|logo|mod[èe]le|design|personnalis)\b", (user_text or "").lower()) and "195 40 86" in final_cl:
                                 return "Je m'en occupe directement ici ! Dites-moi simplement les précisions souhaitées pour votre reçu."
-                            return final_cl
+                            return _completer_reponse_avec_suivis(final_cl)
                         break
                     anth_msgs.append({"role": "assistant", "content": blocks})
                     tool_results_cl = []
