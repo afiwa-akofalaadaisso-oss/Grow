@@ -78,6 +78,18 @@ TOOL_LABELS_LIVE: Dict[str, str] = {
     "activer_reponse_texte_unique": "Préparation de la réponse écrite...",
 }
 
+TOOL_EMOJIS_LIVE: Dict[str, str] = {
+    "envoyer_apercu_recu": "🧾",
+    "personnaliser_modele_recu": "🧾",
+    "generer_et_envoyer_recu_client": "🧾",
+    "consulter_situation_financiere": "🔍",
+    "enregistrer_creances_ou_dettes": "📝",
+    "enregistrer_remboursement_carnet": "📝",
+    "modifier_ou_annuler_creance": "📝",
+    "enregistrer_operation_tresorerie": "📝",
+    "activer_reponse_texte_unique": "✍️",
+}
+
 
 def _norm_accents(texte: str) -> str:
     """Normalise un texte en minuscules sans accents (ex: Éric -> eric)."""
@@ -174,6 +186,7 @@ def _build_declarations() -> List[Any]:
                             "mention_bas": types.Schema(type=S, description="Phrase personnalisée en bas du reçu."),
                             "telephone_affiche": types.Schema(type=S, description="Numéro de téléphone affiché sur le reçu."),
                             "adresse_affichee": types.Schema(type=S, description="Adresse affichée sur le reçu."),
+                            "envoyer_apercu": types.Schema(type=B, description="true par défaut pour envoyer un aperçu ; false si tu régénères juste après un vrai reçu client dans le même tour."),
                             "valider_seulement": types.Schema(type=B, description="true si l'utilisateur confirme que le design actuel lui convient ('c'est bon', 'parfait')."),
                         },
                     ),
@@ -195,7 +208,6 @@ def _build_declarations() -> List[Any]:
                             "montant_paye_fcfa": types.Schema(type=I, description="Montant déjà payé en FCFA si acompte ou différent du total."),
                             "mode_paiement": types.Schema(type=S, description="WAVE, ORANGE_MONEY, ESPECES, BANQUE ou CREDIT si précisé par l'utilisateur (ne jamais deviner)."),
                             "format_sortie": types.Schema(type=S, description="IMAGE, PDF ou BOTH (si l'utilisateur demande image et PDF)."),
-                            "couleur_montants": types.Schema(type=S, description="Couleur ponctuelle demandée pour les chiffres de ce reçu."),
                             "date_recu": types.Schema(type=S, description="Date du reçu si précisée (ex: 07/12/2026)."),
                             "chercher_existant": types.Schema(type=B, description="true par défaut pour retrouver automatiquement la/les fiche(s) déjà enregistrée(s) du client."),
                         },
@@ -513,6 +525,8 @@ async def executer_agent_growth(
 
             mod_c["configure"] = True
             callbacks["update_onboarding_state"](clean_p, "modele_recu", mod_c)
+            if not bool(args.get("envoyer_apercu", True)):
+                return {"status": "updated_saved_no_preview", "modele": {k: v for k, v in mod_c.items() if k != "logo_b64"}}
             ob_fresh = callbacks["get_onboarding_state"](clean_p) or {}
             msg_ap = await callbacks["send_receipt_preview"](ob_fresh, use_default=False, format_force="")
             return {"status": "updated_and_preview_sent", "modele": {k: v for k, v in mod_c.items() if k != "logo_b64"}, "message_suggestion": msg_ap}
@@ -522,9 +536,6 @@ async def executer_agent_growth(
             if not cli_nom:
                 return {"status": "missing_fields", "missing": ["le nom du client"]}
             fmt_out = str(args.get("format_sortie") or "").upper().strip()
-            from chat_grow.recu_personnalise import COULEURS_MARQUE
-            coul_m = str(args.get("couleur_montants") or "").strip().lower()
-            coul_m_hex = coul_m.upper() if re.match(r"^#[0-9a-f]{6}$", coul_m) else COULEURS_MARQUE.get(coul_m, "")
 
             mnt_arg = int(args.get("montant_total_fcfa") or 0)
             art_arg = str(args.get("articles") or "").strip()
@@ -537,7 +548,7 @@ async def executer_agent_growth(
                 "articles": art_arg,
                 "montant_fcfa": mnt_arg,
                 "format_force": fmt_out or None,
-                "couleur_montant_hex": coul_m_hex,
+                "couleur_montant_hex": "",
                 "date_recu": str(args.get("date_recu") or "").strip(),
             }
             if mode_norm:
@@ -1109,7 +1120,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
 1. COMPRENDS NATURELLEMENT l'intention complète en t'appuyant sur l'historique (y compris les références implicites comme "le reçu que je t'avais demandé", "tu as fait la modification ?", "oui", ou un complément donné au message suivant).
 2. APPELLE TOUJOURS L'OUTIL PYTHON ADAPTÉ dès qu'une action est demandée :
    - Voir le reçu par défaut ou l'aperçu -> `envoyer_apercu_recu`
-   - Personnaliser le modèle (logo, couleurs, sans bordure, tampon, format, mention) -> `personnaliser_modele_recu`
+   - Personnaliser le modèle (logo, couleurs des montants/écritures, sans bordure, tampon, format, mention) -> `personnaliser_modele_recu` (TOUJOURS appeler cet outil pour mémoriser durablement toute modification de couleur/style ; mets `envoyer_apercu=false` si tu appelles aussi `generer_et_envoyer_recu_client` juste après)
    - Envoyer/générer le reçu d'un client -> `generer_et_envoyer_recu_client`
    - Enregistrer 1 ou plusieurs créances/dettes -> `enregistrer_creances_ou_dettes`
    - Remboursement/acompte -> `enregistrer_remboursement_carnet`
@@ -1140,7 +1151,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
 
         client = genai.Client(api_key=api_key)
         tools = _build_declarations()
-        stage_gear_sent = False
+        last_stage_emoji = ""
 
         raw_turns: List[Tuple[str, str]] = []
         if isinstance(chat_history_turns, list) and chat_history_turns:
@@ -1235,12 +1246,15 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                         fc_name = str(getattr(fc, "name", "") or "")
                         fc_args = dict(getattr(fc, "args", None) or {})
                         print(f"[AGENT GROWTH ({model_name})] Tool -> {fc_name}({json.dumps(fc_args, ensure_ascii=False)[:180]})")
-                        if not stage_gear_sent:
-                            stage_gear_sent = True
+                        em_tool = TOOL_EMOJIS_LIVE.get(fc_name, "📝")
+                        if em_tool != last_stage_emoji:
+                            last_stage_emoji = em_tool
                             _cb_stage = callbacks.get("on_stage")
                             if callable(_cb_stage):
                                 try:
-                                    _cb_stage("⚙️")
+                                    _res_st = _cb_stage(em_tool)
+                                    if asyncio.isfuture(_res_st) or asyncio.iscoroutine(_res_st):
+                                        await asyncio.wait_for(_res_st, timeout=1.2)
                                 except Exception:
                                     pass
                         _cb_detail = callbacks.get("on_stage_detail")

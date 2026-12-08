@@ -10417,9 +10417,10 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         )
         from chat_grow.whatsapp_features import send_whatsapp_document, send_whatsapp_image, get_media_base_url
 
-        mod_cfg = dict(ob_st.get("modele_recu") or {})
-        docs_e = dict(ob_st.get("docs_etat_recus") or {})
-        nom_ent_r = ob_st.get("nom_entreprise") or docs_e.get("nom_commercial") or "Votre Entreprise"
+        ob_fresh_gen = get_onboarding_state(clean_p, force_db=True) or ob_st
+        mod_cfg = dict(ob_fresh_gen.get("modele_recu") or {})
+        docs_e = dict(ob_fresh_gen.get("docs_etat_recus") or {})
+        nom_ent_r = ob_fresh_gen.get("nom_entreprise") or docs_e.get("nom_commercial") or "Votre Entreprise"
         # Numérotation séquentielle unique par commerçant protégée contre la concurrence (ex: REC-2026-0001-A7)
         seq_lock = _RECEIPT_SEQ_LOCKS.setdefault(clean_p, asyncio.Lock())
         async with seq_lock:
@@ -10577,7 +10578,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
 
     # 1.ter COPILOTE IA UNIFIÉ (GEMINI FUNCTION CALLING) : Reçus & Studio Design + Créances/Dettes + Opérations & Consultations
     async def _tenter_agent_growth_unifie() -> Optional[str]:
-        st_ag = get_onboarding_state(clean_p) or {}
+        st_ag = get_onboarding_state(clean_p, force_db=True) or {}
         etape_ag = (st_ag.get("etape") or "PHASE_1_ACCUEIL").strip()
         statut_ag = (st_ag.get("statut") or "EN_COURS").strip()
         if not user_text and not media_tuple:
@@ -10675,8 +10676,8 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 "get_tresorerie_stats_detail": get_tresorerie_stats_detail,
                 "send_receipt_preview": lambda ob_s, use_default=False, format_force="": _envoyer_apercu_design_recu(ob_s, use_default=use_default, format_force=format_force),
                 "send_client_receipt": lambda ob_s, det_r, already_recorded=False: _generer_et_envoyer_recu_personnalise(ob_s, det_r, already_recorded=already_recorded),
-                "on_stage": lambda em: asyncio.create_task(send_whatsapp_reaction(sender_phone, ACTIVE_USER_MSG_IDS[clean_p], em)) if ACTIVE_USER_MSG_IDS.get(clean_p) else None,
-                "on_stage_detail": lambda lbl: _set_live_agent_status(clean_p, True, lbl, "⚙️"),
+                "on_stage": lambda em: send_whatsapp_reaction(sender_phone, ACTIVE_USER_MSG_IDS[clean_p], em) if ACTIVE_USER_MSG_IDS.get(clean_p) else None,
+                "on_stage_detail": lambda lbl: _set_live_agent_status(clean_p, True, lbl, "📝"),
             },
         )
         if rep_ag:
@@ -21710,7 +21711,7 @@ async def send_whatsapp_reaction(to_phone: str, message_id: str, emoji: str):
             with urllib.request.urlopen(req, timeout=5) as r:
                 pass
         except Exception as e:
-            pass
+            print(f"[WHATSAPP REACTION ERR] emoji={emoji!r}: {e}")
     await asyncio.to_thread(_sync)
 
 
