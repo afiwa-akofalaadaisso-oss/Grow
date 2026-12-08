@@ -888,7 +888,7 @@ async def generer_note_vocale_audio(texte: str, langue: str = "fr") -> str:
                 },
                 method="POST",
             )
-            with _ureq_el.urlopen(req_el, timeout=25) as resp_el:
+            with _ureq_el.urlopen(req_el, timeout=12) as resp_el:
                 audio_bytes = resp_el.read()
                 if audio_bytes and len(audio_bytes) > 500:
                     with open(filepath, "wb") as f_el:

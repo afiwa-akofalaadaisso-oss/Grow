@@ -7639,15 +7639,31 @@ async def deliver_whatsapp_response(to_phone: str, reply_text: str, with_feedbac
     reply_text = re.sub(r'(?m)^\s*\*\s+', '• ', reply_text).replace('*', '')
 
     clean_p = str(to_phone).replace("+", "").replace(" ", "").strip()
-    save_chat_message(clean_p, "growth", reply_text)
-    update_onboarding_state(clean_p, "dernier_message_envoye", reply_text[:300])
-    update_onboarding_state(clean_p, "dernier_message_envoye_complet", reply_text[:3500])
     st = get_onboarding_state(clean_p) or {}
     mode = (st.get("mode_communication") or "").upper()
     etape_cur = str(st.get("etape") or "").upper()
     force_texte_once = bool(st.get("force_texte_une_fois"))
+
+    def _persist_deliver_meta():
+        try:
+            save_chat_message(clean_p, "growth", reply_text)
+            update_onboarding_state(clean_p, "dernier_message_envoye", reply_text[:300])
+            update_onboarding_state(clean_p, "dernier_message_envoye_complet", reply_text[:3500])
+            if force_texte_once:
+                update_onboarding_state(clean_p, "force_texte_une_fois", False)
+        except Exception as e_pm:
+            print(f"Info persist deliver meta : {e_pm}")
+
     if force_texte_once:
-        update_onboarding_state(clean_p, "force_texte_une_fois", False)
+        # Reset immédiat en RAM locale pour éviter double déclenchement si un autre message suit très vite
+        try:
+            states_ram = load_onboarding_states()
+            if clean_p in states_ram:
+                states_ram[clean_p]["force_texte_une_fois"] = False
+                save_onboarding_states(states_ram)
+        except Exception:
+            pass
+    asyncio.create_task(asyncio.to_thread(_persist_deliver_meta))
     # Règle officielle : dès l'entrée dans l'Étape 4 (Menu & enregistrements) et à vie (TERMINE), Growth bascule automatiquement en Note Vocale (voix ElevenLabs)
     _etapes_vocal_auto = {
         "TERMINE",

@@ -25,8 +25,8 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 
 MODELS_AGENT_PRIORITAIRES = (
-    "gemini-3.1-flash-lite",
     "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
     "gemini-3.5-flash",
 )
 
@@ -1209,6 +1209,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                     max_output_tokens=1024,
                 )
                 local_contents = list(contents)
+                t_lim_mod = 10.0 if "lite" in model_name else 14.0
                 for _step in range(4):
                     resp = await asyncio.wait_for(
                         asyncio.to_thread(
@@ -1217,7 +1218,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                             contents=local_contents,
                             config=cfg,
                         ),
-                        timeout=18.0,
+                        timeout=t_lim_mod,
                     )
                     cands = getattr(resp, "candidates", None) or []
                     if not cands:
