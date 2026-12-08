@@ -10403,6 +10403,18 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
 
     # 2. Configuration / Personnalisation du modèle de reçu (exemplaire photo, logo ou description vocale + avis sur le design)
     pend_recu_cfg = ob_recu_cur.get("pending_recu_config")
+    # Détection spontanée d'un exemplaire de style de reçu ou d'un logo envoyé avec légende ("Je préfère ce style", "Ce modèle", "Mon logo", etc.)
+    if (not (isinstance(pend_recu_cfg, dict) and pend_recu_cfg.get("actif"))) and media_tuple and user_text and not is_menu_req:
+        _est_exemplaire_spontane = any(k in user_txt_lower for k in (
+            "ce style", "style de reçu", "style de recu", "style reçu", "style recu", "préfère ce style", "prefere ce style",
+            "ce modèle", "ce modele", "modèle de reçu", "modele de recu", "ce design", "design de reçu", "design de recu",
+            "comme ça pour mes reçus", "comme ca pour mes recus", "exemplaire de reçu", "exemplaire de recu",
+            "mon logo", "voici mon logo", "logo de mon entreprise", "logo pour mes reçus", "logo pour mes recus",
+            "je veux ce style", "je veux ce modèle", "je veux ce modele", "reçu comme ça", "recu comme ca",
+        ))
+        if _est_exemplaire_spontane:
+            pend_recu_cfg = {"actif": True, "step": "ATTENTE_PREFS"}
+            update_onboarding_state(clean_p, "pending_recu_config", pend_recu_cfg)
     if isinstance(pend_recu_cfg, dict) and pend_recu_cfg.get("actif") and not is_menu_req:
         from chat_grow.recu_personnalise import (
             analyser_exemplaire_recu_gemini,
