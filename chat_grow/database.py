@@ -1370,7 +1370,7 @@ def save_chat_message(phone: str, role: str, text: str):
 
     # Miroir persistant dans Supabase (survit aux redéploiements Render)
     try:
-        sp = get_supabase()
+        sp = get_supabase_client()
         if sp and len(clean_p) >= 8:
             tail_p = clean_p[-9:]
             res_e = sp.table("entreprises").select("id, donnees_onboarding").ilike("telephone_whatsapp", f"%{tail_p}%").limit(1).execute()
@@ -1406,18 +1406,19 @@ def get_chat_history(phone: str, limit: int = 50) -> list:
     except Exception as e:
         print(f"Erreur get_chat_history SQLite : {e}")
 
-    if not messages:
-        try:
-            sp = get_supabase()
-            if sp and len(clean_p) >= 8:
-                tail_p = clean_p[-9:]
-                res_e = sp.table("entreprises").select("donnees_onboarding").ilike("telephone_whatsapp", f"%{tail_p}%").limit(1).execute()
-                if res_e and res_e.data:
-                    don = res_e.data[0].get("donnees_onboarding") or {}
-                    if isinstance(don, dict) and isinstance(don.get("chat_history"), list):
-                        messages = don["chat_history"][-limit:]
-        except Exception as e_sp_g:
-            print(f"Info get_chat_history Supabase : {e_sp_g}")
+    # Toujours charger la mémoire persistante Supabase si SQLite local est vide ou plus court (ex. après redéploiement Render)
+    try:
+        sp = get_supabase_client()
+        if sp and len(clean_p) >= 8:
+            tail_p = clean_p[-9:]
+            res_e = sp.table("entreprises").select("donnees_onboarding").ilike("telephone_whatsapp", f"%{tail_p}%").limit(1).execute()
+            if res_e and res_e.data:
+                don = res_e.data[0].get("donnees_onboarding") or {}
+                sp_hist = don.get("chat_history") if isinstance(don, dict) else None
+                if isinstance(sp_hist, list) and len(sp_hist) >= len(messages):
+                    messages = sp_hist[-limit:]
+    except Exception as e_sp_g:
+        print(f"Info get_chat_history Supabase : {e_sp_g}")
     return messages
 
 
