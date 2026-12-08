@@ -107,7 +107,92 @@ def extraire_preferences_recu_texte(user_text: str) -> Dict[str, Any]:
     if m_adr:
         out["adresse_affichee"] = m_adr.group(1).strip()
 
+    # Options visuelles rapides (détection locale instantanée en complément de Gemini)
+    if any(k in t for k in ("pas de bord", "sans bord", "sans cadre", "cadre bien", "recadre", "rien autour", "sans marge", "bordure")):
+        out["sans_bordure"] = True
+    if any(k in t for k in ("avec bordure", "ajoute une bordure", "un cadre")):
+        out["sans_bordure"] = False
+    if any(k in t for k in ("tampon", "cachet", "badge payé", "badge paye", "mention payé", "mention paye")):
+        out["afficher_tampon"] = not any(k in t for k in ("sans tampon", "enlève le tampon", "enleve le tampon", "pas de tampon"))
+    if any(k in t for k in ("nature du service", "nature", "produit ou service", "service ou produit")):
+        out["afficher_nature"] = True
+    if any(k in t for k in ("sans ninea", "cache le ninea", "enlève le ninea", "enleve le ninea")):
+        out["afficher_ninea"] = False
+    if any(k in t for k in ("sans rccm", "cache le rccm", "enlève le rccm", "enleve le rccm")):
+        out["afficher_rccm"] = False
+    if any(k in t for k in ("grand logo", "agrandis le logo", "gros logo", "logo plus grand")):
+        out["taille_logo"] = "GRAND"
+    elif any(k in t for k in ("petit logo", "réduis le logo", "reduis le logo", "logo plus petit")):
+        out["taille_logo"] = "PETIT"
+    if any(k in t for k in ("fond crème", "fond creme", "beige")):
+        out["couleur_fond_hex"] = "#FFFDF5"
+    elif any(k in t for k in ("fond noir", "fond sombre", "mode sombre", "thème sombre", "theme sombre")):
+        out["couleur_fond_hex"] = "#111827"
+    elif any(k in t for k in ("fond blanc",)):
+        out["couleur_fond_hex"] = "#FFFFFF"
+    if any(k in t for k in ("facture moderne", "bandeau", "style moderne")):
+        out["style"] = "FACTURE_MODERNE"
+    elif any(k in t for k in ("ticket", "caisse", "minimal")):
+        out["style"] = "TICKET_CAISSE"
+
     return out
+
+
+async def interpreter_retouche_recu_gemini(user_text: str, current_prefs: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """
+    Traduit une demande libre de retouche de reçu en réglages visuels précis via Gemini
+    ('cadre bien sans bordure, montants en jaune, agrandis le logo, ajoute un tampon PAYÉ').
+    Retourne uniquement les clés modifiées.
+    """
+    local_prefs = extraire_preferences_recu_texte(user_text)
+    api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
+    if not api_key or not user_text:
+        return local_prefs
+    try:
+        import asyncio
+        from google import genai
+        client = genai.Client(api_key=api_key)
+        prompt = (
+            "Tu es un designer de reçus commerciaux. L'utilisateur demande une modification de son modèle de reçu.\n"
+            f"Réglages actuels : {json.dumps(current_prefs or {}, ensure_ascii=False)}\n"
+            f"Demande utilisateur : {user_text}\n\n"
+            "Retourne UNIQUEMENT un objet JSON contenant SEULEMENT les clés à modifier parmi :\n"
+            '  "sans_bordure": true/false (true si il veut un reçu bien cadré sans bordure ni marge grise autour),\n'
+            '  "style": "TICKET_CAISSE" | "FACTURE_MODERNE",\n'
+            '  "couleur_hex": "#RRGGBB" (couleur de l\'en-tête/titre si demandée),\n'
+            '  "couleur_montant_hex": "#RRGGBB" (couleur des montants/chiffres ex: jaune="#CA8A04", bleu="#1D4ED8", vert="#15803D", rouge="#DC2626", noir="#111827"),\n'
+            '  "couleur_fond_hex": "#RRGGBB" (blanc="#FFFFFF", crème="#FFFDF5", sombre="#111827"),\n'
+            '  "taille_logo": "PETIT" | "MOYEN" | "GRAND",\n'
+            '  "afficher_tampon": true/false (badge PAYÉ / À CRÉDIT),\n'
+            '  "afficher_nature": true/false (préfixe Service : / Produit :),\n'
+            '  "afficher_ninea": true/false,\n'
+            '  "afficher_rccm": true/false,\n'
+            '  "format": "IMAGE" | "PDF" | "BOTH",\n'
+            '  "mention_bas": "texte court en bas de reçu",\n'
+            '  "telephone_affiche": "numéro",\n'
+            '  "adresse_affichee": "adresse"\n'
+            "Si une clé n'est pas demandée, ne l'inclus pas. Réponds uniquement avec le JSON brut."
+        )
+        for model_name in ("gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.1-flash-lite"):
+            try:
+                res = await asyncio.to_thread(client.models.generate_content, model=model_name, contents=prompt)
+                raw = (getattr(res, "text", None) or "").strip()
+                m = re.search(r"\{.*\}", raw, re.DOTALL)
+                if m:
+                    data = json.loads(m.group(0))
+                    if isinstance(data, dict):
+                        allowed = {
+                            "sans_bordure", "style", "couleur_hex", "couleur_montant_hex", "couleur_fond_hex",
+                            "taille_logo", "afficher_tampon", "afficher_nature", "afficher_ninea", "afficher_rccm",
+                            "format", "mention_bas", "telephone_affiche", "adresse_affichee",
+                        }
+                        clean_d = {k: v for k, v in data.items() if k in allowed and v is not None}
+                        return {**clean_d, **local_prefs}
+            except Exception:
+                continue
+    except Exception as e:
+        print(f"Info interpreter_retouche_recu_gemini : {e}")
+    return local_prefs
 
 
 async def analyser_exemplaire_recu_gemini(media_bytes: bytes, mime_type: str = "image/jpeg") -> Dict[str, Any]:
@@ -396,8 +481,31 @@ def generer_recu_personnalise_pdf(config_ent: Dict[str, Any], details: Dict[str,
     return out_path, sha
 
 
+def _wrap_text_words(text: str, max_chars: int = 26) -> list:
+    """Découpe proprement une chaîne aux limites de mots (jamais au milieu d'un mot)."""
+    words = str(text or "").split()
+    if not words:
+        return [""]
+    lines = []
+    cur = ""
+    for w in words:
+        if not cur:
+            cur = w
+        elif len(cur) + 1 + len(w) <= max_chars:
+            cur += " " + w
+        else:
+            lines.append(cur)
+            cur = w
+    if cur:
+        lines.append(cur)
+    return lines
+
+
 def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str, Any]) -> Tuple[str, str]:
-    """Génère un reçu Image PNG HD style ticket de caisse papier authentique (par défaut), prêt à transférer sur WhatsApp."""
+    """
+    Génère un reçu Image PNG HD parfaitement recadré au contenu (zéro espace vide, sans bordure grise par défaut),
+    piloté par les préférences IA du commerçant (couleurs, logo, tampon PAYÉ/CRÉDIT, fond, nature Service/Produit).
+    """
     from PIL import Image, ImageDraw, ImageFont
 
     imgs_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "images")
@@ -406,25 +514,35 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
     ref_code = f"REC-{datetime.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:5].upper()}"
     out_path = os.path.join(imgs_dir, f"recu_{cli_safe}_{uuid.uuid4().hex[:6]}.png")
 
-    lignes_items = details.get("lignes") if isinstance(details.get("lignes"), list) and len(details.get("lignes")) > 0 else None
-    extra_h = max(0, (len(lignes_items) - 1) * 95) if lignes_items else 0
-    W, H = 900, 1340 + extra_h
-    bg_outer = (241, 245, 249)
-    paper_bg = (255, 255, 255)
-    ink = (20, 24, 31)
+    sans_bordure = bool(config_ent.get("sans_bordure", True))
+    fond_hex = str(config_ent.get("couleur_fond_hex") or "#FFFFFF").strip()
+    paper_bg = _hex_to_rgb(fond_hex) if re.match(r"^#[0-9a-fA-F]{6}$", fond_hex) else (255, 255, 255)
+    is_dark_bg = (paper_bg[0] * 0.299 + paper_bg[1] * 0.587 + paper_bg[2] * 0.114) < 110
+
+    ink = (248, 250, 252) if is_dark_bg else (20, 24, 31)
+    muted = (148, 163, 184) if is_dark_bg else (82, 92, 106)
+    dash_col = (71, 85, 105) if is_dark_bg else (168, 176, 188)
+
     amt_hex_p = str(config_ent.get("couleur_montant_hex") or "").strip()
     amt_rgb = _hex_to_rgb(amt_hex_p) if re.match(r"^#[0-9a-fA-F]{6}$", amt_hex_p) else ink
-    muted = (82, 92, 106)
-    dash_col = (156, 163, 175)
-    border_col = (218, 224, 232)
 
-    img = Image.new("RGB", (W, H), bg_outer)
+    hdr_hex_p = str(config_ent.get("couleur_hex") or "").strip()
+    use_hdr_brand = bool(hdr_hex_p and hdr_hex_p.lower() not in ("#168078", "#111827") and str(config_ent.get("style") or "").upper() == "FACTURE_MODERNE")
+    title_rgb = _hex_to_rgb(hdr_hex_p) if (hdr_hex_p and re.match(r"^#[0-9a-fA-F]{6}$", hdr_hex_p) and hdr_hex_p.lower() != "#168078") else ink
+
+    lignes_items = details.get("lignes") if isinstance(details.get("lignes"), list) and len(details.get("lignes")) > 0 else None
+    W = 860
+    H_TMP = 2400
+    pad_x = 0 if sans_bordure else 40
+    pad_y = 0 if sans_bordure else 36
+    inner_m = 46
+
+    bg_outer = paper_bg if sans_bordure else (241, 245, 249)
+    img = Image.new("RGB", (W, H_TMP), bg_outer)
     draw = ImageDraw.Draw(img)
 
-    # Feuille ticket blanche centrée avec bordure subtile
-    pad_x, pad_y = 54, 48
-    draw.rectangle([(pad_x + 4, pad_y + 6), (W - pad_x + 4, H - pad_y + 6)], fill=(224, 230, 238))
-    draw.rectangle([(pad_x, pad_y), (W - pad_x, H - pad_y)], fill=paper_bg, outline=border_col, width=2)
+    if not sans_bordure:
+        draw.rectangle([(pad_x, pad_y), (W - pad_x, H_TMP - pad_y)], fill=paper_bg)
 
     def _load_mono(size: int, bold: bool = False):
         candidates = (
@@ -450,11 +568,11 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
                     pass
         return ImageFont.load_default()
 
-    f_ent = _load_mono(38, bold=True)
+    f_ent = _load_mono(40, bold=True)
     f_sub = _load_mono(22, bold=False)
     f_txt = _load_mono(25, bold=False)
     f_bold = _load_mono(26, bold=True)
-    f_tot = _load_mono(38, bold=True)
+    f_tot = _load_mono(40, bold=True)
     f_small = _load_mono(20, bold=False)
 
     def _text_w(txt: str, font) -> int:
@@ -466,53 +584,60 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
         draw.text(((W - tw) // 2, y_pos), txt, fill=fill, font=font)
 
     def _draw_lr(y_pos: int, left_t: str, right_t: str, font_l=f_txt, font_r=f_txt, fill_l=ink, fill_r=ink):
-        x_l = pad_x + 48
-        x_r = W - pad_x - 48 - _text_w(right_t, font_r)
+        x_l = pad_x + inner_m
+        x_r = W - pad_x - inner_m - _text_w(right_t, font_r)
         draw.text((x_l, y_pos), left_t, fill=fill_l, font=font_l)
         draw.text((x_r, y_pos), right_t, fill=fill_r, font=font_r)
 
     def _draw_dash(y_pos: int, ch: str = "-"):
-        line_s = (ch + " ") * 25
+        line_s = (ch + " ") * 24
         _draw_center(y_pos, line_s.strip(), f_sub, fill=dash_col)
 
-    y = pad_y + 48
+    y = pad_y + 38
+    if use_hdr_brand:
+        hdr_rgb = _hex_to_rgb(hdr_hex_p)
+        draw.rectangle([(pad_x, pad_y), (W - pad_x, pad_y + 12)], fill=hdr_rgb)
+        y += 14
+
     logo_path = str(config_ent.get("logo_path") or "").strip()
     if logo_path and os.path.exists(logo_path):
         try:
+            taille_lg = str(config_ent.get("taille_logo") or "MOYEN").upper()
+            lg_px = 150 if taille_lg == "GRAND" else (78 if taille_lg == "PETIT" else 110)
             lg = Image.open(logo_path).convert("RGBA")
-            lg.thumbnail((110, 110))
+            lg.thumbnail((lg_px, lg_px))
             lx = (W - lg.width) // 2
             img.paste(lg, (lx, y), lg)
-            y += lg.height + 20
+            y += lg.height + 18
         except Exception:
             pass
 
     nom_ent = str(config_ent.get("nom_entreprise") or "Votre Entreprise").strip()[:28]
-    _draw_center(y, nom_ent.upper(), f_ent, fill=ink)
-    y += 54
+    _draw_center(y, nom_ent.upper(), f_ent, fill=title_rgb)
+    y += 52
 
     if config_ent.get("adresse_affichee"):
-        _draw_center(y, str(config_ent["adresse_affichee"])[:40], f_sub, fill=muted)
-        y += 32
+        _draw_center(y, str(config_ent["adresse_affichee"])[:42], f_sub, fill=muted)
+        y += 30
     if config_ent.get("telephone_affiche"):
         _draw_center(y, f"Tel : {config_ent['telephone_affiche']}", f_sub, fill=muted)
-        y += 32
+        y += 30
 
-    y += 18
+    y += 16
     _draw_dash(y, "-")
-    y += 42
+    y += 38
 
     date_fr = str(details.get("date_recu") or "").strip() or datetime.now().strftime("%d/%m/%Y %H:%M")
     client_nom = str(details.get("client_nom") or "Client").strip()[:24]
     mode_lbl = str(details.get("mode_label") or details.get("mode_paiement") or "Espèces").strip()[:18]
 
     _draw_lr(y, f"Recu N° {ref_code[-9:]}", date_fr, f_txt, f_txt, ink, muted)
-    y += 42
+    y += 40
     _draw_lr(y, f"Client : {client_nom}", mode_lbl, f_txt, f_bold, ink, ink)
-    y += 46
+    y += 42
 
     _draw_dash(y, "-")
-    y += 46
+    y += 40
 
     mnt_tot = int(round(float(details.get("montant_total_fcfa") or details.get("montant_fcfa") or 0)))
     mnt_paye = int(round(float(details.get("montant_paye_fcfa") if details.get("montant_paye_fcfa") is not None else (0 if details.get("est_credit") else (details.get("montant_fcfa") or mnt_tot)))))
@@ -525,72 +650,71 @@ def generer_recu_personnalise_png(config_ent: Dict[str, Any], details: Dict[str,
             a_it = _prefixed_article_nature(str(lg_it.get("article") or "Prestation / Vente").strip(), afficher_nat_p)
             m_it = int(round(float(lg_it.get("montant_fcfa") or 0)))
             if d_it:
-                draw.text((pad_x + 48, y), d_it, fill=muted, font=f_small)
-                y += 28
-            a_short = a_it[:26]
-            _draw_lr(y, a_short, f"{_fmt_fcfa(m_it)} FCFA", f_bold, f_bold, ink, amt_rgb)
-            y += 38
-            if len(a_it) > 26:
-                draw.text((pad_x + 48, y), a_it[26:54].strip(), fill=muted, font=f_sub)
+                draw.text((pad_x + inner_m, y), d_it, fill=muted, font=f_small)
+                y += 26
+            a_lines = _wrap_text_words(a_it, 26)
+            _draw_lr(y, a_lines[0], f"{_fmt_fcfa(m_it)} FCFA", f_bold, f_bold, ink, amt_rgb)
+            y += 36
+            for extra_a in a_lines[1:3]:
+                draw.text((pad_x + inner_m, y), extra_a, fill=muted, font=f_sub)
                 y += 30
             y += 10
     else:
         articles_raw = _prefixed_article_nature(str(details.get("articles") or "Vente / Prestation").strip(), afficher_nat_p)
-        # Découpage propre sur 2 lignes si libellé long
-        art_lines = []
-        cur_l = ""
-        for w_a in articles_raw.split():
-            if len(cur_l) + len(w_a) + 1 <= 26:
-                cur_l = (cur_l + " " + w_a).strip()
-            else:
-                if cur_l:
-                    art_lines.append(cur_l)
-                cur_l = w_a
-        if cur_l:
-            art_lines.append(cur_l)
-        if not art_lines:
-            art_lines = ["Vente / Prestation"]
-
+        art_lines = _wrap_text_words(articles_raw, 26)
         _draw_lr(y, art_lines[0], f"{_fmt_fcfa(mnt_tot)} FCFA", f_bold, f_bold, ink, amt_rgb)
-        y += 38
+        y += 36
         for extra_l in art_lines[1:3]:
-            draw.text((pad_x + 48, y), extra_l, fill=muted, font=f_sub)
-            y += 32
+            draw.text((pad_x + inner_m, y), extra_l, fill=muted, font=f_sub)
+            y += 30
 
-    y += 28
+    y += 22
     _draw_dash(y, "=")
-    y += 48
+    y += 42
 
     _draw_lr(y, "TOTAL :", f"{_fmt_fcfa(mnt_tot)} FCFA", f_tot, f_tot, ink, amt_rgb)
-    y += 66
+    y += 60
 
     if reste_p > 0 or details.get("est_credit"):
         _draw_lr(y, "Paye :", f"{_fmt_fcfa(mnt_paye)} FCFA", f_txt, f_txt, muted, amt_rgb)
-        y += 40
+        y += 38
         _draw_lr(y, "Reste a payer :", f"{_fmt_fcfa(max(0, reste_p))} FCFA", f_bold, f_bold, ink, amt_rgb)
-        y += 48
+        y += 44
     else:
         _draw_lr(y, f"Regle ({mode_lbl}) :", f"{_fmt_fcfa(mnt_paye)} FCFA", f_txt, f_txt, muted, amt_rgb)
-        y += 48
+        y += 44
 
-    y += 24
+    if config_ent.get("afficher_tampon"):
+        stamp_txt = "À CRÉDIT" if (reste_p > 0 and mnt_paye == 0) else ("ACOMPTE" if reste_p > 0 else "PAYÉ")
+        stamp_col = (220, 38, 38) if reste_p > 0 else (21, 128, 61)
+        sw = _text_w(stamp_txt, f_bold) + 44
+        sx1 = (W - sw) // 2
+        draw.rounded_rectangle([(sx1, y + 6), (sx1 + sw, y + 54)], radius=8, outline=stamp_col, width=3)
+        _draw_center(y + 15, stamp_txt, f_bold, fill=stamp_col)
+        y += 72
+
+    y += 14
     _draw_dash(y, "-")
-    y += 48
+    y += 38
 
-    # Bloc pied de page centré (NINEA, RCCM, Mention)
-    if config_ent.get("ninea"):
+    if config_ent.get("ninea") and config_ent.get("afficher_ninea", True):
         _draw_center(y, f"NINEA : {config_ent['ninea']}", f_sub, fill=muted)
-        y += 34
-    if config_ent.get("rccm"):
+        y += 30
+    if config_ent.get("rccm") and config_ent.get("afficher_rccm", True):
         _draw_center(y, f"RCCM : {config_ent['rccm']}", f_sub, fill=muted)
-        y += 34
-    y += 18
+        y += 30
+    y += 14
     mention_bas = str(config_ent.get("mention_bas") or "Merci pour votre confiance !")[:46]
     _draw_center(y, mention_bas, f_bold, fill=ink)
-    y += 48
+    y += 42
     _draw_center(y, f"Recu officiel emis par {nom_ent} via Growth", f_small, fill=muted)
+    y += 42
 
-    img.save(out_path, format="PNG", optimize=True)
+    final_h = min(H_TMP, y + pad_y)
+    if not sans_bordure:
+        draw.rectangle([(pad_x, pad_y), (W - pad_x, final_h - pad_y)], outline=(218, 224, 232), width=2)
+    cropped = img.crop((0, 0, W, final_h))
+    cropped.save(out_path, format="PNG", optimize=True)
     with open(out_path, "rb") as f_h:
         sha = hashlib.sha256(f_h.read()).hexdigest()
     return out_path, sha

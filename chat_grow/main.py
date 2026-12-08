@@ -10325,7 +10325,14 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "rccm": ob_st.get("registre_commerce") or docs_e.get("rccm") or "",
             "couleur_hex": mod_cfg.get("couleur_hex") or "#168078",
             "couleur_montant_hex": details_r.get("couleur_montant_hex") or mod_cfg.get("couleur_montant_hex") or "",
-            "afficher_nature": bool(mod_cfg.get("afficher_nature")),
+            "couleur_fond_hex": mod_cfg.get("couleur_fond_hex") or "#FFFFFF",
+            "sans_bordure": bool(mod_cfg.get("sans_bordure", True)),
+            "style": mod_cfg.get("style") or "TICKET_CAISSE",
+            "taille_logo": mod_cfg.get("taille_logo") or "MOYEN",
+            "afficher_tampon": bool(mod_cfg.get("afficher_tampon", False)),
+            "afficher_nature": bool(mod_cfg.get("afficher_nature", False)),
+            "afficher_ninea": bool(mod_cfg.get("afficher_ninea", True)),
+            "afficher_rccm": bool(mod_cfg.get("afficher_rccm", True)),
             "mention_bas": mod_cfg.get("mention_bas") or "Merci pour votre confiance !",
             "telephone_affiche": mod_cfg.get("telephone_affiche") or "",
             "adresse_affichee": mod_cfg.get("adresse_affichee") or "",
@@ -10386,7 +10393,14 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "rccm": ob_st_ap.get("registre_commerce") or docs_ap.get("rccm") or "",
             "couleur_hex": mod_ap.get("couleur_hex") or "#168078",
             "couleur_montant_hex": mod_ap.get("couleur_montant_hex") or "",
-            "afficher_nature": bool(mod_ap.get("afficher_nature")),
+            "couleur_fond_hex": mod_ap.get("couleur_fond_hex") or "#FFFFFF",
+            "sans_bordure": bool(mod_ap.get("sans_bordure", True)),
+            "style": mod_ap.get("style") or "TICKET_CAISSE",
+            "taille_logo": mod_ap.get("taille_logo") or "MOYEN",
+            "afficher_tampon": bool(mod_ap.get("afficher_tampon", False)),
+            "afficher_nature": bool(mod_ap.get("afficher_nature", False)),
+            "afficher_ninea": bool(mod_ap.get("afficher_ninea", True)),
+            "afficher_rccm": bool(mod_ap.get("afficher_rccm", True)),
             "mention_bas": mod_ap.get("mention_bas") or "Merci pour votre confiance !",
             "telephone_affiche": mod_ap.get("telephone_affiche") or "",
             "adresse_affichee": mod_ap.get("adresse_affichee") or "",
@@ -10506,7 +10520,8 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     "Dès que vous voulez créer un reçu, remplissez le formulaire ou dictez simplement en vocal le nom du client, l'article, le montant et le mode de paiement (Wave, Orange Money ou Espèces) !"
                 )
 
-            prefs = extraire_preferences_recu_texte(user_text)
+            from chat_grow.recu_personnalise import interpreter_retouche_recu_gemini
+            prefs = await interpreter_retouche_recu_gemini(user_text, mod_cur)
             mod_cur.update(prefs)
             update_onboarding_state(clean_p, "modele_recu", mod_cur)
             update_onboarding_state(clean_p, "pending_recu_config", {**pend_recu_cfg, "step": "ATTENTE_AVIS_DESIGN"})
