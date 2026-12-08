@@ -21580,24 +21580,39 @@ async def send_whatsapp_video(to_phone: str, video_url: str, caption: str = ""):
     return await asyncio.to_thread(_sync_send_video)
 
 
-async def mark_whatsapp_message_as_read(message_id: str):
-    """Marque le message reçu comme lu (double coche bleue instantanée)."""
+async def mark_whatsapp_message_as_read(message_id: str, show_typing: bool = True):
+    """Marque le message reçu comme lu (double coche bleue) et affiche l'indicateur '...' de saisie Meta."""
     if not message_id:
         return
     token = os.getenv("WHATSAPP_TOKEN")
     phone_id = os.getenv("PHONE_NUMBER_ID", DEFAULT_PHONE_NUMBER_ID) or DEFAULT_PHONE_NUMBER_ID
     if not token or not phone_id:
         return
-    url = f"https://graph.facebook.com/v21.0/{phone_id}/messages"
+    url = f"https://graph.facebook.com/v22.0/{phone_id}/messages"
     headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
     payload = {"messaging_product": "whatsapp", "status": "read", "message_id": message_id}
+    if show_typing:
+        payload["typing_indicator"] = {"type": "text"}
+
     def _sync():
         try:
             req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers)
             with urllib.request.urlopen(req, timeout=5) as r:
                 pass
-        except Exception as e:
-            pass
+        except Exception:
+            # Repli silencieux sans typing_indicator si rejeté par l'API Graph
+            if show_typing:
+                try:
+                    fallback_payload = {"messaging_product": "whatsapp", "status": "read", "message_id": message_id}
+                    req_fb = urllib.request.Request(
+                        f"https://graph.facebook.com/v21.0/{phone_id}/messages",
+                        data=json.dumps(fallback_payload).encode("utf-8"),
+                        headers=headers,
+                    )
+                    with urllib.request.urlopen(req_fb, timeout=5):
+                        pass
+                except Exception:
+                    pass
     await asyncio.to_thread(_sync)
 
 
