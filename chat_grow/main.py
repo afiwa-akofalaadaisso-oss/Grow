@@ -10850,6 +10850,19 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             })
         except Exception as _e_arc_rc:
             print(f"Info archivage reçu/devis : {_e_arc_rc}")
+        try:
+            from chat_grow.whatsapp_features import build_thermer_print_page_url, send_whatsapp_cta_url
+            print_page_url = build_thermer_print_page_url(clean_p, recu_num)
+            await send_whatsapp_cta_url(
+                clean_p,
+                f"Ticket 58 mm prêt pour impression directe ({recu_num}) :",
+                "Imprimer (Thermer)",
+                print_page_url,
+                header_text="IMPRESSION THERMIQUE",
+                footer_text="Growth • Thermer iOS",
+            )
+        except Exception as _e_th_cta:
+            print(f"Info envoi bouton Thermer : {_e_th_cta}")
         if is_devis_doc:
             update_onboarding_state(clean_p, "pending_recu_comptabilisation", None)
             return (
@@ -23619,6 +23632,143 @@ async def executer_rattrapage_rappels_au_reveil():
         print(f"[RATTRAPAGE RÉVEIL] Terminé : {res_r}")
     except Exception as e_rw:
         print(f"[RATTRAPAGE RÉVEIL ERREUR] {e_rw}")
+
+
+@app.get("/imprimer-ticket/{recu_num}", response_class=HTMLResponse)
+async def page_imprimer_ticket_thermer(
+    recu_num: str,
+    phone: str = "",
+    ascii: bool = False,
+    auto: bool = True,
+):
+    """
+    Page relais mobile-first vers l'application iOS Thermer (`thermer://?data=...`)
+    conforme à `tussharmate/ios-thermer-custom-schema` pour imprimer les reçus 58 mm.
+    """
+    import html as _html
+    from chat_grow.whatsapp_features import (
+        _get_recus_emis_archive,
+        build_thermer_entries_from_receipt,
+        build_thermer_url,
+    )
+
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    if len(clean_p) == 9 and clean_p.startswith(("70", "75", "76", "77", "78")):
+        clean_p = "221" + clean_p
+
+    st = get_onboarding_state(clean_p, force_db=True) if clean_p else {}
+    mod_cfg = dict((st or {}).get("modele_recu") or {})
+    docs_e = dict((st or {}).get("docs_etat_recus") or {})
+    cfg_ent = {
+        **mod_cfg,
+        "nom_entreprise": (st or {}).get("nom_entreprise") or docs_e.get("nom_commercial") or "GROWTH BOUTIQUE",
+        "ninea": (st or {}).get("ninea") or docs_e.get("ninea") or "",
+    }
+
+    target_entry: Optional[Dict[str, Any]] = None
+    if recu_num.upper() == "TEST":
+        target_entry = {
+            "id": "TEST-58MM",
+            "recu_numero": "REC-TEST-58MM",
+            "type_document": "RECU",
+            "nom_entreprise": cfg_ent["nom_entreprise"],
+            "client_nom": "Client Test",
+            "articles": "2x Tissus Bazin 15.000\n1x Livraison 2.000",
+            "montant_total_fcfa": 17000,
+            "montant_fcfa": 17000,
+            "montant_paye_fcfa": 17000,
+            "reste_a_payer_fcfa": 0,
+            "mode_label": "Wave",
+            "date_fr": datetime.now(TZ_DAKAR).strftime("%d/%m/%Y %H:%M"),
+        }
+    elif clean_p:
+        for it in _get_recus_emis_archive(clean_p):
+            if str(it.get("recu_numero") or "") == recu_num or str(it.get("id") or "") == recu_num:
+                target_entry = it
+                break
+
+    if not target_entry:
+        safe_ref = _html.escape(recu_num)
+        return HTMLResponse(
+            content=(
+                "<!doctype html><html lang='fr'><head><meta charset='utf-8'>"
+                "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+                "<title>Ticket introuvable — Growth</title></head>"
+                "<body style='font-family:-apple-system,sans-serif;padding:24px;background:#f8fafc;color:#0f172a'>"
+                f"<h2>Ticket {safe_ref} introuvable</h2>"
+                "<p>Vérifiez le lien envoyé dans WhatsApp ou regénérez le reçu.</p></body></html>"
+            ),
+            status_code=404,
+        )
+
+    entries_utf8 = build_thermer_entries_from_receipt(target_entry, cfg_ent=cfg_ent, ascii_safe=False)
+    entries_ascii = build_thermer_entries_from_receipt(target_entry, cfg_ent=cfg_ent, ascii_safe=True)
+    url_utf8 = build_thermer_url(entries_utf8)
+    url_ascii = build_thermer_url(entries_ascii)
+    active_url = url_ascii if ascii else url_utf8
+
+    preview_blocks = []
+    for k in sorted(entries_utf8.keys(), key=lambda x: int(x)):
+        item = entries_utf8[k]
+        tp = item.get("type")
+        if tp == 0:
+            txt_raw = str(item.get("content") or "")
+            if not txt_raw.strip():
+                continue
+            txt_esc = _html.escape(txt_raw).replace("&lt;br /&gt;", "<br />")
+            al = {0: "left", 1: "center", 2: "right"}.get(item.get("align", 0), "left")
+            fw = "700" if item.get("bold") else "400"
+            fs = "16px" if item.get("format") in (1, 2) else ("11px" if item.get("format") == 4 else "13px")
+            preview_blocks.append(f"<div style='text-align:{al};font-weight:{fw};font-size:{fs};margin:2px 0'>{txt_esc}</div>")
+        elif tp == 3:
+            qr_esc = _html.escape(str(item.get("value") or ""))
+            preview_blocks.append(f"<div style='text-align:center;font-size:11px;color:#475569;margin-top:8px'>[QR: {qr_esc}]</div>")
+
+    preview_html = "".join(preview_blocks)
+    safe_ref_title = _html.escape(str(target_entry.get("recu_numero") or recu_num))
+    safe_active_href = _html.escape(active_url, quote=True)
+    safe_ascii_href = _html.escape(url_ascii, quote=True)
+    active_url_js = json.dumps(active_url)
+    auto_script = (
+        f"<script>setTimeout(function(){{ window.location.href = {active_url_js}; }}, 350);</script>"
+        if auto
+        else ""
+    )
+
+    html_doc = f"""<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Imprimer {safe_ref_title} — Thermer</title>
+  <style>
+    body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #f1f5f9; color: #0f172a; margin: 0; padding: 18px; }}
+    .wrap {{ max-width: 420px; margin: 0 auto; }}
+    .card {{ background: #ffffff; border-radius: 16px; padding: 18px; box-shadow: 0 8px 24px rgba(15,23,42,.08); margin-bottom: 14px; }}
+    .ticket {{ background: #fffdf7; border: 1px dashed #cbd5e1; border-radius: 10px; padding: 14px 12px; font-family: ui-monospace, Menlo, monospace; line-height: 1.35; }}
+    .btn-primary {{ display: block; width: 100%; box-sizing: border-box; text-align: center; background: #168078; color: #fff; text-decoration: none; font-weight: 700; padding: 15px; border-radius: 12px; font-size: 16px; margin-bottom: 10px; }}
+    .btn-sec {{ display: block; width: 100%; box-sizing: border-box; text-align: center; background: #e2e8f0; color: #0f172a; text-decoration: none; font-weight: 600; padding: 12px; border-radius: 12px; font-size: 14px; }}
+    .tip {{ font-size: 12px; color: #475569; line-height: 1.45; margin-top: 10px; }}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div style="font-size:13px;color:#64748b;margin-bottom:8px;text-align:center;">Aperçu Ticket Thermique 58 mm</div>
+      <div class="ticket">{preview_html}</div>
+    </div>
+    <a class="btn-primary" href="{safe_active_href}">🖨️ Ouvrir &amp; Imprimer dans Thermer</a>
+    <a class="btn-sec" href="{safe_ascii_href}">🔤 Version sans accents (si caractères bizarres)</a>
+    <p class="tip">
+      Sur iPhone, assurez-vous que l'imprimante est connectée dans <strong>Thermer</strong> avec
+      <em>App Print Integration</em> activé. Pour imprimer les accents français, activez
+      <em>Settings → Special Characters</em> dans Thermer.
+    </p>
+  </div>
+  {auto_script}
+</body>
+</html>"""
+    return HTMLResponse(content=html_doc)
 
 
 @app.api_route("/api/cron/rappels", methods=["GET", "POST"])

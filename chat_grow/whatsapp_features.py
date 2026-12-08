@@ -15,6 +15,9 @@ Fonctionnalités avancées incluses :
 import os
 import re
 import json
+import textwrap
+import unicodedata
+import urllib.parse
 import urllib.request
 import asyncio
 from datetime import datetime, date
@@ -1591,10 +1594,155 @@ async def envoyer_recu_archive_par_id(sender_phone: str, item_id: str) -> str:
     is_dev = (str(target.get("type_document") or "RECU").upper() == "DEVIS")
     lbl_doc = "Devis Proforma" if is_dev else "Reçu"
     mnt = _fmt_fcfa(target.get("montant_total_fcfa") or target.get("montant_fcfa") or 0)
+    recu_num_arc = str(target.get("recu_numero") or item_id)
+    try:
+        print_url_arc = build_thermer_print_page_url(clean_p, recu_num_arc)
+        asyncio.create_task(send_whatsapp_cta_url(
+            clean_p,
+            f"Ticket thermique 58 mm prêt pour impression ({recu_num_arc}) :",
+            "Imprimer (Thermer)",
+            print_url_arc,
+            header_text="IMPRESSION THERMIQUE",
+            footer_text="Growth • Thermer iOS",
+        ))
+    except Exception as _e_th_arc:
+        print(f"Info bouton Thermer archive : {_e_th_arc}")
     return (
-        f"Voici votre {lbl_doc} *{target.get('recu_numero', item_id)}* "
+        f"Voici votre {lbl_doc} *{recu_num_arc}* "
         f"pour {target.get('client_nom', 'Client')} ({mnt} FCFA), prêt à transférer !"
     )
+
+
+def _strip_accents_ascii(txt: str) -> str:
+    """Convertit un texte français en ASCII propre pour les imprimantes thermiques sans table UTF-8."""
+    s = unicodedata.normalize("NFKD", str(txt or ""))
+    return "".join(ch for ch in s if not unicodedata.combining(ch)).replace("œ", "oe").replace("Œ", "OE")
+
+
+def _wrap_ticket_58mm(txt: str, width: int = 32) -> str:
+    """Découpe un texte long en lignes <= 32 caractères séparées par '<br />' (spécification Thermer)."""
+    raw_lines = [ln.strip() for ln in str(txt or "").splitlines() if ln.strip()]
+    wrapped: List[str] = []
+    for ln in raw_lines:
+        parts = textwrap.wrap(ln, width=width, break_long_words=True, break_on_hyphens=False)
+        wrapped.extend(parts or [ln])
+    return "<br />".join(wrapped) if wrapped else "-"
+
+
+def build_thermer_entries_from_receipt(
+    entry: Dict[str, Any],
+    cfg_ent: Optional[Dict[str, Any]] = None,
+    ascii_safe: bool = False,
+) -> Dict[str, Dict[str, Any]]:
+    """
+    Construit le dictionnaire [Int: PrintEntry] conforme au schéma officiel
+    `tussharmate/ios-thermer-custom-schema` pour impression Bluetooth 58 mm sur iOS.
+    """
+    cfg = cfg_ent or {}
+    entries: Dict[str, Dict[str, Any]] = {}
+    idx = 0
+
+    def _tx(s: Any) -> str:
+        val = str(s or "").strip()
+        return _strip_accents_ascii(val) if ascii_safe else val
+
+    def _add_text(content: str, bold: int = 0, align: int = 0, fmt: int = 0):
+        nonlocal idx
+        item: Dict[str, Any] = {
+            "type": 0,
+            "content": content,
+            "bold": bold,
+            "align": align,
+        }
+        if fmt != 0:
+            item["format"] = fmt
+        entries[str(idx)] = item
+        idx += 1
+
+    nom_ent = _tx(entry.get("nom_entreprise") or cfg.get("nom_entreprise") or "MON ENTREPRISE")
+    logo_url = str(cfg.get("logo_url") or entry.get("logo_url") or "").strip()
+    if logo_url.startswith("https://") and len(logo_url) <= 220:
+        entries[str(idx)] = {"type": 1, "align": 1, "path": logo_url}
+        idx += 1
+
+    _add_text(_wrap_ticket_58mm(nom_ent.upper(), 24), bold=1, align=1, fmt=1)
+
+    header_parts = []
+    tel_a = _tx(cfg.get("telephone_affiche") or "")
+    adr_a = _tx(cfg.get("adresse_affichee") or "")
+    ninea_a = _tx(cfg.get("ninea") or "")
+    if tel_a and bool(cfg.get("afficher_telephone", True)):
+        header_parts.append(f"Tel: {tel_a}")
+    if adr_a:
+        header_parts.append(adr_a)
+    if ninea_a and bool(cfg.get("afficher_ninea", True)):
+        header_parts.append(f"NINEA: {ninea_a}")
+    if header_parts:
+        _add_text(_wrap_ticket_58mm("\n".join(header_parts), 36), bold=0, align=1, fmt=4)
+
+    _add_text("-" * 32, bold=0, align=1)
+
+    is_dev = str(entry.get("type_document") or "RECU").upper() == "DEVIS"
+    titre_doc = "DEVIS PROFORMA" if is_dev else ("RECU DE PAIEMENT" if ascii_safe else "REÇU DE PAIEMENT")
+    _add_text(titre_doc, bold=1, align=1, fmt=0)
+
+    recu_num = _tx(entry.get("recu_numero") or entry.get("id") or "REC-0001")
+    date_fr = _tx(entry.get("date_fr") or entry.get("date_recu") or datetime.now().strftime("%d/%m/%Y %H:%M"))
+    client_nom = _tx(entry.get("client_nom") or "Client")
+    meta_lines = f"No: {recu_num}\nDate: {date_fr}\nClient: {client_nom}"
+    _add_text(_wrap_ticket_58mm(meta_lines, 32), bold=0, align=0)
+
+    _add_text("-" * 32, bold=0, align=1)
+
+    articles_txt = _tx(entry.get("articles") or "Prestation / Vente")
+    _add_text(_wrap_ticket_58mm(articles_txt, 32), bold=0, align=0)
+
+    _add_text("-" * 32, bold=0, align=1)
+
+    mnt_tot = int(round(float(entry.get("montant_total_fcfa") or entry.get("montant_fcfa") or 0)))
+    mnt_paye = int(round(float(entry.get("montant_paye_fcfa") or 0)))
+    reste_p = int(round(float(entry.get("reste_a_payer_fcfa") or 0)))
+    mode_lbl = _tx(entry.get("mode_label") or ("Proforma" if is_dev else "Especes"))
+
+    _add_text(f"TOTAL: {_fmt_fcfa(mnt_tot)} FCFA", bold=1, align=2, fmt=1)
+
+    if reste_p > 0 and not is_dev:
+        pay_info = (
+            f"Paye: {_fmt_fcfa(mnt_paye)} FCFA\n"
+            f"Reste a payer: {_fmt_fcfa(reste_p)} FCFA\n"
+            f"Mode: {mode_lbl}"
+        )
+    elif is_dev:
+        pay_info = "Document non comptabilise (Proforma)"
+    else:
+        pay_info = f"Regle par: {mode_lbl}" if ascii_safe else f"Réglé par : {mode_lbl}"
+    _add_text(_wrap_ticket_58mm(pay_info, 32), bold=0, align=0)
+
+    if bool(cfg.get("afficher_qr", True)):
+        qr_val = f"GROWTH|{recu_num}|{_strip_accents_ascii(nom_ent)[:20]}|{mnt_tot}FCFA"
+        entries[str(idx)] = {"type": 3, "align": 1, "value": qr_val, "size": 40}
+        idx += 1
+
+    mention = _tx(cfg.get("mention_bas") or "Merci pour votre confiance !")
+    _add_text(_wrap_ticket_58mm(mention, 36), bold=0, align=1, fmt=4)
+    _add_text(" ", bold=0, align=0)
+    _add_text(" ", bold=0, align=0)
+    return entries
+
+
+def build_thermer_url(entries: Dict[str, Dict[str, Any]]) -> str:
+    """Encode les entrées PrintEntry au format `thermer://?data=<percent_encoded_json>`."""
+    json_str = json.dumps(entries, ensure_ascii=False, separators=(",", ":"))
+    encoded = urllib.parse.quote(json_str, safe="-._~")
+    return f"thermer://?data={encoded}"
+
+
+def build_thermer_print_page_url(clean_p: str, recu_num: str) -> str:
+    """Construit l'URL HTTPS Growth vers la page relais d'impression Thermer iOS."""
+    base = get_media_base_url().rstrip("/")
+    p_q = urllib.parse.quote(str(clean_p or ""), safe="")
+    r_q = urllib.parse.quote(str(recu_num or ""), safe="")
+    return f"{base}/imprimer-ticket/{r_q}?phone={p_q}"
 
 
 async def send_whatsapp_media_carousel(
