@@ -1010,6 +1010,50 @@ def update_transaction_resilient(tx_id: str, update_fields: Dict[str, Any]) -> D
     return {"status": "success", "synced_to_supabase": synced}
 
 
+def delete_transaction_resilient(tx_id: str) -> Dict[str, Any]:
+    """Supprime une transaction erronée en local SQLite immédiatement, puis dans Supabase (avec sync_queue si hors-ligne)."""
+    if not tx_id:
+        return {"status": "error", "message": "ID manquant"}
+
+    now_str = datetime.utcnow().isoformat()
+    conn = get_sqlite_conn()
+    cur = conn.cursor()
+    cur.execute("DELETE FROM transactions WHERE id = ?", (str(tx_id),))
+    deleted_local = cur.rowcount
+    conn.commit()
+
+    sp = get_supabase_client()
+    synced = False
+    if sp:
+        def push_delete():
+            try:
+                sp.table("preuves_numeriques").delete().eq("transaction_id", str(tx_id)).execute()
+            except Exception:
+                pass
+            res = sp.table("transactions").delete().eq("id", str(tx_id)).execute()
+            return res.data is not None
+
+        res_sp = run_with_timeout(push_delete, timeout_seconds=2.5, fallback=False)
+        if res_sp:
+            synced = True
+
+    if not synced:
+        try:
+            cur.execute(
+                """
+                INSERT INTO sync_queue (action, table_name, record_id, payload, created_at)
+                VALUES ('DELETE', 'transactions', ?, '{}', ?)
+                """,
+                (str(tx_id), now_str),
+            )
+            conn.commit()
+        except Exception:
+            pass
+
+    conn.close()
+    return {"status": "success", "deleted_local": deleted_local, "synced_to_supabase": synced}
+
+
 def save_or_update_entreprise_resilient(ent_dict: Dict[str, Any]) -> Dict[str, Any]:
     """Crée ou met à jour une entreprise avec réplication locale et compatibilité schéma Supabase."""
     tel = ent_dict.get("telephone_whatsapp")

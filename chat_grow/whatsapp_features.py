@@ -1063,6 +1063,42 @@ def _save_recu_emis_archive_entry(clean_p: str, ent: Optional[dict], entry: Dict
     )
 
 
+def _remove_recu_emis_archive_entry(clean_p: str, item_id: str, ent: Optional[dict] = None) -> bool:
+    """Supprime un reçu ou devis erroné de l'archive (Supabase + état local)."""
+    from chat_grow.main import get_supabase, update_onboarding_state
+    existing = _get_recus_emis_archive(clean_p, ent=ent)
+    target_id = str(item_id or "").strip()
+    if not target_id:
+        return False
+    updated = [
+        x for x in existing
+        if str(x.get("id") or "") != target_id and str(x.get("recu_numero") or "") != target_id
+    ]
+    if len(updated) == len(existing):
+        return False
+    try:
+        update_onboarding_state(clean_p, "recus_emis_archive", updated)
+    except Exception as e_loc:
+        print(f"Info suppression locale archive reçu : {e_loc}")
+    try:
+        sp = get_supabase()
+        ent_id = (ent or {}).get("id")
+        if sp and not ent_id:
+            res_e = sp.table("entreprises").select("id,donnees_onboarding").eq("telephone_whatsapp", clean_p).limit(1).execute()
+            if res_e.data:
+                ent = res_e.data[0]
+                ent_id = ent.get("id")
+        if sp and ent_id:
+            res_ob = sp.table("entreprises").select("donnees_onboarding").eq("id", ent_id).limit(1).execute()
+            cur_ob = (res_ob.data[0].get("donnees_onboarding") if (res_ob and res_ob.data) else {}) or {}
+            if isinstance(cur_ob, dict):
+                cur_ob["recus_emis_archive"] = updated
+                sp.table("entreprises").update({"donnees_onboarding": cur_ob}).eq("id", ent_id).execute()
+    except Exception as e_sp:
+        print(f"Info suppression Supabase archive reçu : {e_sp}")
+    return True
+
+
 def _reconstruire_recu_archive_fichiers(clean_p: str, entry: Dict[str, Any]) -> Dict[str, str]:
     """Re-génère PNG/PDF à l'identique si le fichier local n'existe plus sur disque (ex: après redéploiement)."""
     from chat_grow.main import get_onboarding_state

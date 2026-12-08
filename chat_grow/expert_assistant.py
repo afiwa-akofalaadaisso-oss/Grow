@@ -966,21 +966,15 @@ def generer_relance_2_tons(tiers_nom: str, montant_restant: int, motif: str = ""
     )
 
 
-def gerer_modification_ou_annulation_creance(user_text: str, entreprise_id: str, sp) -> Optional[str]:
-    """Gère les corrections de montant, corrections d'article, annulations (avoir), paiements par compensation/troc, et passages en perte irrécouvrable (651)."""
-    if not sp or not entreprise_id or not user_text:
-        return None
-    clean = user_text.lower().strip()
-    is_comp = any(k in clean for k in ("compensation", "en nature", "troc", "marchandise à la place", "marchandise a la place", "service à la place", "service a la place"))
-    is_perte = any(k in clean for k in ("en perte", "irrécouvrable", "irrecouvrable", "perte sèche", "perte seche", "ne paiera jamais", "a disparu"))
-    is_annul = any(k in clean for k in ("annule sa créance", "annule la créance", "annuler sa créance", "annuler la créance", "annule sa dette", "annule le crédit", "annuler le crédit", "m'a rendu", "ma rendu", "retour produit", "avoir sur"))
-    is_mod_mnt = any(k in clean for k in ("finalement", "pas ", "au lieu de", "corrige le montant", "modifier le montant", "change le montant")) and any(k in clean for k in ("doit", "créance", "creance", "crédit", "credit", "dette"))
-    is_mod_art = any(k in clean for k in ("change l'article", "change l article", "modifier l'article", "corrige l'article", "change le motif", "change l'objet"))
-    if not (is_comp or is_perte or is_annul or is_mod_mnt or is_mod_art):
-        return None
-
+def _trouver_ligne_creance_ouverte(sp, entreprise_id: str, tiers_nom: str = "", texte_libre: str = "") -> Optional[dict]:
+    """Retrouve une fiche ouverte (dettes_creances) par nom de tiers ou sélectionne la dernière si 'dernier' / fiche unique."""
     try:
-        rows = sp.table("dettes_creances").select("*").eq("entreprise_id", entreprise_id).neq("statut", "SOLDE").neq("statut", "ANNULE").neq("statut", "IRRECOUVRABLE").order("created_at", desc=True).execute().data or []
+        rows = (
+            sp.table("dettes_creances").select("*")
+            .eq("entreprise_id", entreprise_id)
+            .neq("statut", "SOLDE").neq("statut", "ANNULE").neq("statut", "IRRECOUVRABLE")
+            .order("created_at", desc=True).execute().data or []
+        )
     except Exception:
         rows = []
     if not rows:
@@ -989,27 +983,46 @@ def gerer_modification_ou_annulation_creance(user_text: str, entreprise_id: str,
     import unicodedata as _ud_ea
     def _norm_ea(s_ea: str) -> str:
         return "".join(c for c in _ud_ea.normalize("NFD", str(s_ea or "").lower()) if _ud_ea.category(c) != "Mn")
-    clean_ea = _norm_ea(clean)
-    matched = None
+
+    q_tiers = _norm_ea(tiers_nom).strip()
+    if q_tiers in ("", "dernier", "derniere", "last", "celle-ci", "celui-ci"):
+        if len(rows) == 1 or q_tiers in ("dernier", "derniere", "last", "celle-ci", "celui-ci"):
+            return rows[0]
+        # Si texte_libre mentionne un nom connu, on l'utilise sinon le plus récent
+        clean_t = _norm_ea(texte_libre)
+        for r in rows:
+            tn = _norm_ea((r.get("tiers_nom") or "").strip())
+            tokens = [w for w in re.split(r"\s+", tn) if len(w) >= 3]
+            if tn and (tn in clean_t or any(re.search(r"\b" + re.escape(tok) + r"\b", clean_t) for tok in tokens)):
+                return r
+        return rows[0]
+
     for r in rows:
         tn = _norm_ea((r.get("tiers_nom") or "").strip())
         tokens = [w for w in re.split(r"\s+", tn) if len(w) >= 3]
-        if tn and (tn in clean_ea or any(re.search(r"\b" + re.escape(tok) + r"\b", clean_ea) for tok in tokens)):
-            matched = r
-            break
-    if not matched and len(rows) == 1:
-        matched = rows[0]
-    if not matched:
-        return None
+        if tn and (q_tiers in tn or tn in q_tiers or any(re.search(r"\b" + re.escape(tok) + r"\b", q_tiers) for tok in tokens)):
+            return r
+    return None
 
+
+def _executer_action_creance_row(
+    sp,
+    entreprise_id: str,
+    matched: dict,
+    action_code: str,
+    nouveau_montant_fcfa: int = 0,
+    nouvel_article: str = "",
+    motif_texte: str = "",
+) -> Optional[str]:
+    """Exécute la mise à jour comptable et base sur une fiche dettes_creances ciblée."""
     import json as _json
     tiers_nom = matched.get("tiers_nom") or "Tiers"
     d_id = matched["id"]
     is_df = matched.get("type") == "DETTE_FOURNISSEUR"
     meta = parse_notes_carnet(matched.get("notes"))
+    act = str(action_code or "").upper().strip()
 
-    # 0.a Paiement en nature / par compensation (Troc / Service — ZÉRO impact sur Caisse/Wave/OM !)
-    if is_comp:
+    if act == "COMPENSATION":
         rest_old = int(round(float(matched.get("montant_restant_fcfa") or 0)))
         meta["date_cloture"] = datetime.now().strftime("%Y-%m-%d")
         meta["mode_cloture"] = "COMPENSATION_NATURE"
@@ -1044,11 +1057,10 @@ def gerer_modification_ou_annulation_creance(user_text: str, entreprise_id: str,
             "est soldée par compensation en nature, sans toucher ni à votre caisse espèces, ni à Wave, ni à Orange Money."
         )
 
-    # 0.b Passage en Créance Irrécouvrable / Perte sèche (651)
-    if is_perte:
+    if act == "IRRECOUVRABLE":
         rest_old = int(round(float(matched.get("montant_restant_fcfa") or 0)))
         meta["date_cloture"] = datetime.now().strftime("%Y-%m-%d")
-        meta["motif_perte"] = user_text[:120]
+        meta["motif_perte"] = str(motif_texte or "")[:120]
         try:
             sp.table("dettes_creances").update({
                 "montant_restant_fcfa": 0,
@@ -1074,11 +1086,10 @@ def gerer_modification_ou_annulation_creance(user_text: str, entreprise_id: str,
             "et retirée de votre liste des impayés, avec l'écriture de perte enregistrée en arrière-plan."
         )
 
-    # 1. Annulation / Retour produit (Avoir comptable -> zéro faux CA)
-    if is_annul:
+    if act == "ANNULER":
         rest_old = int(round(float(matched.get("montant_restant_fcfa") or 0)))
         meta["annule_le"] = datetime.now().strftime("%Y-%m-%d")
-        meta["motif_annulation"] = user_text[:120]
+        meta["motif_annulation"] = str(motif_texte or "Annulation demandée")[:120]
         try:
             sp.table("dettes_creances").update({
                 "montant_restant_fcfa": 0,
@@ -1104,52 +1115,111 @@ def gerer_modification_ou_annulation_creance(user_text: str, entreprise_id: str,
             "a été annulée (passée à zéro) et l'avoir a été enregistré automatiquement dans votre journal sans fausser votre chiffre d'affaires."
         )
 
-    # 2. Modification de l'article / objet
+    if act == "MODIFIER_ARTICLE":
+        new_art = str(nouvel_article or "").strip(" .,:;")[:120]
+        if not new_art:
+            return None
+        meta["motif"] = new_art
+        try:
+            sp.table("dettes_creances").update({"notes": _json.dumps(meta, ensure_ascii=False)}).eq("id", d_id).execute()
+        except Exception:
+            pass
+        return f"C'est corrigé : l'article sur la fiche de {tiers_nom} est maintenant « {new_art} »."
+
+    if act == "MODIFIER_MONTANT":
+        new_mnt = int(round(float(nouveau_montant_fcfa or 0)))
+        if new_mnt <= 0:
+            return None
+        old_init = int(round(float(matched.get("montant_initial_fcfa") or 0)))
+        deja_paye = max(0, old_init - int(round(float(matched.get("montant_restant_fcfa") or 0))))
+        new_rest = max(0, new_mnt - deja_paye)
+        ecart = new_mnt - old_init
+        try:
+            sp.table("dettes_creances").update({
+                "montant_initial_fcfa": new_mnt,
+                "montant_restant_fcfa": new_rest,
+                "statut": "SOLDE" if new_rest == 0 else matched.get("statut", "EN_COURS"),
+            }).eq("id", d_id).execute()
+            if ecart != 0:
+                sp.table("transactions").insert({
+                    "entreprise_id": entreprise_id,
+                    "date_operation": datetime.now().strftime("%Y-%m-%d"),
+                    "libelle": f"Régularisation montant {'dette' if is_df else 'créance'} - {tiers_nom} ({_fmt_fcfa(old_init)} → {_fmt_fcfa(new_mnt)} FCFA)",
+                    "compte_syscohada": "401" if is_df else "411",
+                    "type_flux": "ENTREE" if ((not is_df and ecart > 0) or (is_df and ecart < 0)) else "SORTIE",
+                    "est_professionnel": True,
+                    "montant_fcfa": abs(ecart),
+                    "source_paiement": "CREDIT",
+                    "statut_validation": "VALIDE_PME",
+                }).execute()
+        except Exception as e_mm:
+            print(f"Erreur correction montant créance : {e_mm}")
+        return (
+            f"C'est corrigé : la fiche de {tiers_nom} passe de {_fmt_fcfa(old_init)} FCFA à {_fmt_fcfa(new_mnt)} FCFA "
+            f"(reste actuel : {_fmt_fcfa(new_rest)} FCFA) et votre journal a été ajusté automatiquement."
+        )
+
+    return None
+
+
+def appliquer_modification_creance_structuree(
+    sp,
+    entreprise_id: str,
+    action: str,
+    tiers_nom: str = "",
+    nouveau_montant_fcfa: int = 0,
+    nouvel_article: str = "",
+    motif_texte: str = "",
+) -> Optional[str]:
+    """Point d'entrée direct pour l'Agent IA (utilise les arguments JSON structurés sans dépendre de mots-clés stricts)."""
+    if not sp or not entreprise_id or not action:
+        return None
+    matched = _trouver_ligne_creance_ouverte(sp, entreprise_id, tiers_nom=tiers_nom, texte_libre=motif_texte)
+    if not matched:
+        return None
+    return _executer_action_creance_row(
+        sp,
+        entreprise_id,
+        matched,
+        action_code=action,
+        nouveau_montant_fcfa=nouveau_montant_fcfa,
+        nouvel_article=nouvel_article,
+        motif_texte=motif_texte,
+    )
+
+
+def gerer_modification_ou_annulation_creance(user_text: str, entreprise_id: str, sp) -> Optional[str]:
+    """Gère les corrections de montant, corrections d'article, annulations (avoir), paiements par compensation/troc, et passages en perte irrécouvrable (651)."""
+    if not sp or not entreprise_id or not user_text:
+        return None
+    clean = user_text.lower().strip()
+    is_comp = any(k in clean for k in ("compensation", "en nature", "troc", "marchandise à la place", "marchandise a la place", "service à la place", "service a la place"))
+    is_perte = any(k in clean for k in ("en perte", "irrécouvrable", "irrecouvrable", "perte sèche", "perte seche", "ne paiera jamais", "a disparu"))
+    is_annul = any(k in clean for k in ("annule sa créance", "annule la créance", "annuler sa créance", "annuler la créance", "annule sa dette", "annule le crédit", "annuler le crédit", "m'a rendu", "ma rendu", "retour produit", "avoir sur"))
+    is_mod_mnt = any(k in clean for k in ("finalement", "pas ", "au lieu de", "corrige le montant", "modifier le montant", "change le montant")) and any(k in clean for k in ("doit", "créance", "creance", "crédit", "credit", "dette"))
+    is_mod_art = any(k in clean for k in ("change l'article", "change l article", "modifier l'article", "corrige l'article", "change le motif", "change l'objet"))
+    if not (is_comp or is_perte or is_annul or is_mod_mnt or is_mod_art):
+        return None
+
+    matched = _trouver_ligne_creance_ouverte(sp, entreprise_id, tiers_nom="", texte_libre=clean)
+    if not matched:
+        return None
+
+    if is_comp:
+        return _executer_action_creance_row(sp, entreprise_id, matched, "COMPENSATION", motif_texte=user_text)
+    if is_perte:
+        return _executer_action_creance_row(sp, entreprise_id, matched, "IRRECOUVRABLE", motif_texte=user_text)
+    if is_annul:
+        return _executer_action_creance_row(sp, entreprise_id, matched, "ANNULER", motif_texte=user_text)
     if is_mod_art:
         m_art = re.search(r"\b(?:en|par|pour)\s+(.+)$", user_text.strip(), re.IGNORECASE)
-        if m_art:
-            new_art = m_art.group(1).strip(" .,:;")[:120]
-            meta["motif"] = new_art
-            try:
-                sp.table("dettes_creances").update({"notes": _json.dumps(meta, ensure_ascii=False)}).eq("id", d_id).execute()
-            except Exception:
-                pass
-            return f"C'est corrigé : l'article sur la fiche de {tiers_nom} est maintenant « {new_art} »."
-
-    # 3. Correction du montant ("Finalement Fatou me doit 12 000, pas 15 000")
+        new_art = m_art.group(1).strip(" .,:;")[:120] if m_art else ""
+        return _executer_action_creance_row(sp, entreprise_id, matched, "MODIFIER_ARTICLE", nouvel_article=new_art, motif_texte=user_text)
     if is_mod_mnt:
         from local_extractor import parse_montant_fcfa
         txt_before_pas = re.split(r"\b(?:pas|au\s+lieu\s+de)\b", user_text, maxsplit=1, flags=re.IGNORECASE)[0]
         new_mnt = int(round(float(parse_montant_fcfa(txt_before_pas) or 0)))
-        if new_mnt > 0:
-            old_init = int(round(float(matched.get("montant_initial_fcfa") or 0)))
-            deja_paye = max(0, old_init - int(round(float(matched.get("montant_restant_fcfa") or 0))))
-            new_rest = max(0, new_mnt - deja_paye)
-            ecart = new_mnt - old_init
-            try:
-                sp.table("dettes_creances").update({
-                    "montant_initial_fcfa": new_mnt,
-                    "montant_restant_fcfa": new_rest,
-                    "statut": "SOLDE" if new_rest == 0 else matched.get("statut", "EN_COURS"),
-                }).eq("id", d_id).execute()
-                if ecart != 0:
-                    sp.table("transactions").insert({
-                        "entreprise_id": entreprise_id,
-                        "date_operation": datetime.now().strftime("%Y-%m-%d"),
-                        "libelle": f"Régularisation montant {'dette' if is_df else 'créance'} - {tiers_nom} ({_fmt_fcfa(old_init)} → {_fmt_fcfa(new_mnt)} FCFA)",
-                        "compte_syscohada": "401" if is_df else "411",
-                        "type_flux": "ENTREE" if ((not is_df and ecart > 0) or (is_df and ecart < 0)) else "SORTIE",
-                        "est_professionnel": True,
-                        "montant_fcfa": abs(ecart),
-                        "source_paiement": "CREDIT",
-                        "statut_validation": "VALIDE_PME",
-                    }).execute()
-            except Exception as e_mm:
-                print(f"Erreur correction montant créance : {e_mm}")
-            return (
-                f"C'est corrigé : la fiche de {tiers_nom} passe de {_fmt_fcfa(old_init)} FCFA à {_fmt_fcfa(new_mnt)} FCFA "
-                f"(reste actuel : {_fmt_fcfa(new_rest)} FCFA) et votre journal a été ajusté automatiquement."
-            )
+        return _executer_action_creance_row(sp, entreprise_id, matched, "MODIFIER_MONTANT", nouveau_montant_fcfa=new_mnt, motif_texte=user_text)
     return None
 
 
