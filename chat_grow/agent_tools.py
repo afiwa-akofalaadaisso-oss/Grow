@@ -1127,6 +1127,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
 
         client = genai.Client(api_key=api_key)
         tools = _build_declarations()
+        stage_gear_sent = False
 
         raw_turns: List[Tuple[str, str]] = []
         if isinstance(chat_history_turns, list) and chat_history_turns:
@@ -1221,6 +1222,14 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                         fc_name = str(getattr(fc, "name", "") or "")
                         fc_args = dict(getattr(fc, "args", None) or {})
                         print(f"[AGENT GROWTH ({model_name})] Tool -> {fc_name}({json.dumps(fc_args, ensure_ascii=False)[:180]})")
+                        if not stage_gear_sent:
+                            stage_gear_sent = True
+                            _cb_stage = callbacks.get("on_stage")
+                            if callable(_cb_stage):
+                                try:
+                                    _cb_stage("⚙️")
+                                except Exception:
+                                    pass
                         tool_res = await _run_tool(fc_name, fc_args)
                         fn_resp_parts.append(
                             types.Part.from_function_response(
