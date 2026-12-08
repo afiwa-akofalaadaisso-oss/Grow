@@ -349,11 +349,17 @@ async def executer_agent_growth(
             _grp_sum[_k_sum] = {
                 "tiers_nom": _r.get("tiers_nom"),
                 "type": _r.get("type"),
+                "initial_total": 0,
+                "paye_total": 0,
                 "reste_total": 0,
                 "nb_lignes": 0,
                 "echeance": str(_r.get("date_echeance") or "")[:10] or None,
             }
-        _grp_sum[_k_sum]["reste_total"] += int(round(float(_r.get("montant_restant_fcfa") or 0)))
+        _init_r = int(round(float(_r.get("montant_initial_fcfa") or 0)))
+        _rest_r = int(round(float(_r.get("montant_restant_fcfa") or 0)))
+        _grp_sum[_k_sum]["initial_total"] += _init_r
+        _grp_sum[_k_sum]["reste_total"] += _rest_r
+        _grp_sum[_k_sum]["paye_total"] += max(0, _init_r - _rest_r)
         _grp_sum[_k_sum]["nb_lignes"] += 1
     carnet_summary = list(_grp_sum.values())[:15]
 
@@ -951,21 +957,30 @@ async def executer_agent_growth(
                     if kn not in grp:
                         grp[kn] = {
                             "nom": str(r.get("tiers_nom") or "").strip(),
+                            "initial_total_fcfa": 0,
+                            "paye_total_fcfa": 0,
                             "reste_total_fcfa": 0,
                         }
                         if detail_lignes:
                             grp[kn]["lignes"] = []
+                    init_l = int(round(float(r.get("montant_initial_fcfa") or 0)))
                     reste_l = int(round(float(r.get("montant_restant_fcfa") or 0)))
+                    paye_l = max(0, init_l - reste_l)
+                    grp[kn]["initial_total_fcfa"] += init_l
+                    grp[kn]["paye_total_fcfa"] += paye_l
                     grp[kn]["reste_total_fcfa"] += reste_l
                     if detail_lignes:
                         meta_l = parse_notes_carnet(r.get("notes")) or {}
                         mot_l = (meta_l.get("motif") or "").strip() if isinstance(meta_l, dict) else ""
                         dt_raw = str((meta_l.get("date_debut") if isinstance(meta_l, dict) else "") or r.get("created_at") or "")[:10]
                         dt_fr = f"{dt_raw[8:10]}/{dt_raw[5:7]}/{dt_raw[0:4]}" if len(dt_raw) == 10 and dt_raw[4] == "-" else ""
+                        pms_l = (meta_l.get("paiements") or []) if isinstance(meta_l, dict) else []
                         grp[kn]["lignes"].append({
                             "article": mot_l or "Créance",
+                            "initial_fcfa": init_l,
+                            "paye_fcfa": paye_l,
                             "reste_fcfa": reste_l,
-                            "initial_fcfa": int(round(float(r.get("montant_initial_fcfa") or 0))),
+                            "paiements": pms_l,
                             "date": dt_fr,
                             "echeance": str(r.get("date_echeance") or "")[:10] or None,
                         })
@@ -1015,13 +1030,18 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
    - Fixer une échéance / modifier / annuler -> `modifier_ou_annuler_creance`
    - Vente/dépense/avance/virement encaissé ou payé -> `enregistrer_operation_tresorerie`
    - Question sur clients débiteurs, dettes ou solde -> `consulter_situation_financiere`
-   - Demande de réponse en texte ("envoie en texte", "par écrit") -> `activer_reponse_texte_unique` (en plus d'un autre outil s'il y a aussi une question).
-3. NE VA JAMAIS AU-DELÀ DE LA DEMANDE :
+   - Demande de réponse en texte ("envoie en texte", "par écrit", "en message texte", ou coquille vocale "en test" / "on voit en test" pour renvoyer le dernier message en texte) -> `activer_reponse_texte_unique` (en plus d'un autre outil s'il y a aussi une question).
+3. RÉPONSES EXPLICITES, COHÉRENTES ET SANS SURPLUS :
+   - Sois toujours explicite, direct et structuré : dis clairement ce qui a été vérifié ou fait, avec des phrases complètes et des montants exacts en FCFA (aucune phrase vague ni remplissage inutile).
+   - Tiens compte des petites erreurs de transcription vocale (ex: "on voit ... en test" = "envoie ... en texte") pour répondre avec cohérence à la vraie intention.
    - Si l'utilisateur demande uniquement les noms -> cite UNIQUEMENT les noms (sans montants).
-   - Donne toujours UN SEUL montant total net par client/fournisseur (ex: "Eric : 460 000 FCFA"), JAMAIS le détail arithmétique de ses lignes ("450 000 + 10 000") sauf s'il demande explicitement le détail.
+   - Par défaut, donne UN SEUL montant restant net par client/fournisseur (ex: "Eric : 460 000 FCFA"), JAMAIS le détail arithmétique ("450 000 + 10 000").
+   - N'affiche les montants initiaux (`initial_total_fcfa`) et déjà payés (`paye_total_fcfa`) QUE si l'utilisateur demande combien ils devaient au départ ou combien ils ont payé ; s'il n'a rien payé (`paye_total_fcfa = 0`), dis clairement "0 FCFA payé".
    - Si l'utilisateur demande la liste complète des clients qui doivent -> termine clairement par la "Créance totale accumulée de tous les clients qui vous doivent : X FCFA".
    - Ne transforme JAMAIS une question, un devis ou une intention future ("va me rembourser vendredi", "compte acheter") en écriture.
 4. ZÉRO INVENTION & ZÉRO RENVOI AU SUPPORT POUR LES REÇUS :
+   - INTERDICTION ABSOLUE D'INVENTER DES CHIFFRES : ne cite JAMAIS un montant initial, payé, restant ou une date qui ne figure pas mot pour mot dans le résultat JSON d'un outil appelé dans ce tour.
+   - N'utilise JAMAIS de double astérisque (**texte**) ni de tirets markdown `*   ` : fais des phrases propres ou des puces simples (`- Eric : 460 000 FCFA`).
    - N'invente JAMAIS un mode de paiement ni un article/objet absent des messages de l'utilisateur.
    - Si un outil retourne `missing_fields`, pose directement une question courte et claire pour ce qui manque.
    - Ne mentionne JAMAIS le service client (+221 78 195 40 86) pour les reçus, logos, designs ou écritures comptables : Growth fait tout cela lui-même via ses outils.
