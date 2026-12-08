@@ -329,6 +329,24 @@ async def security_headers_middleware(request: Request, call_next):
 # Cache anti-doublon pour les webhooks Meta WhatsApp (retries dans les 120s)
 PROCESSED_MESSAGE_IDS: dict[str, float] = {}
 ACTIVE_USER_MSG_IDS: dict[str, str] = {}
+LIVE_AGENT_STATUS: dict[str, dict] = {}
+
+
+def _set_live_agent_status(phone_raw: str, active: bool, step: str = "", emoji: str = ""):
+    cp = re.sub(r"\D", "", str(phone_raw or ""))
+    if not cp:
+        return
+    prev = LIVE_AGENT_STATUS.get(cp) or {}
+    logs = list(prev.get("steps_log") or []) if active else []
+    if step and (not logs or logs[-1] != step):
+        logs.append(step)
+    LIVE_AGENT_STATUS[cp] = {
+        "active": bool(active),
+        "step": step,
+        "emoji": emoji or ("⚙️" if active else "✅"),
+        "steps_log": logs[-5:],
+        "updated_at": time.time(),
+    }
 
 def is_duplicate_message(msg_id: str) -> bool:
     """
@@ -3355,6 +3373,27 @@ def invalidate_dashboard_cache(phone: str = None, entreprise_id: str = None):
             keys_to_del.append(k)
     for k in keys_to_del:
         _DASHBOARD_DATA_CACHE.pop(k, None)
+
+
+@app.get("/api/pme/live-status")
+async def get_pme_live_status(phone: str = None):
+    """Retourne l'étape backend en direct de Growth pour l'interface Web (Option 3)."""
+    cp = re.sub(r"\D", "", str(phone or ""))
+    if not cp:
+        return {"active": False, "step": "", "emoji": "", "steps_log": []}
+    entry = LIVE_AGENT_STATUS.get(cp)
+    if not isinstance(entry, dict):
+        return {"active": False, "step": "", "emoji": "", "steps_log": []}
+    age = time.time() - float(entry.get("updated_at") or 0)
+    if age > 180:
+        return {"active": False, "step": "", "emoji": "", "steps_log": []}
+    return {
+        "active": bool(entry.get("active")),
+        "step": entry.get("step") or "",
+        "emoji": entry.get("emoji") or "",
+        "steps_log": list(entry.get("steps_log") or []),
+        "age_sec": round(age, 1),
+    }
 
 
 @app.get("/api/dashboard-data")
@@ -7922,7 +7961,7 @@ async def receive_message(request: Request):
             sender_phone = message.get("from")
             msg_type = message.get("type")
 
-            # 0. Accusé de lecture + indicateur '...' + réaction 👀 immédiats dès réception
+            # 0. Accusé de lecture + indicateur '...' + réaction 👀 + statut live Web immédiats dès réception
             _clean_bg_p = re.sub(r"\D", "", str(sender_phone or ""))
             _react_eligible = bool(msg_id and sender_phone and msg_type in ("text", "audio", "image", "document"))
             if msg_id:
@@ -7930,6 +7969,10 @@ async def receive_message(request: Request):
                 if _react_eligible:
                     ACTIVE_USER_MSG_IDS[_clean_bg_p] = msg_id
                     asyncio.create_task(send_whatsapp_reaction(sender_phone, msg_id, "👀"))
+            _init_live_lbl = "Transcription de votre note vocale..." if msg_type == "audio" else (
+                "Lecture de votre document/image..." if msg_type in ("image", "document") else "Growth analyse votre demande..."
+            )
+            _set_live_agent_status(sender_phone, True, _init_live_lbl, "👀")
 
             # Traitement asynchrone en arriere-plan pour repondre 200 OK a Meta en < 50ms (ZERO timeout / ZERO retry double)
             async def _traiter_message_whatsapp_bg():
@@ -8145,6 +8188,7 @@ async def receive_message(request: Request):
                     _typing_stop.set()
                     if _typing_keep_task and not _typing_keep_task.done():
                         _typing_keep_task.cancel()
+                    _set_live_agent_status(sender_phone, False, "Réponse envoyée sur WhatsApp", "✅")
                     if _react_eligible:
                         if ACTIVE_USER_MSG_IDS.get(_clean_bg_p) == msg_id:
                             ACTIVE_USER_MSG_IDS.pop(_clean_bg_p, None)
@@ -10637,6 +10681,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 "send_receipt_preview": lambda ob_s, use_default=False, format_force="": _envoyer_apercu_design_recu(ob_s, use_default=use_default, format_force=format_force),
                 "send_client_receipt": lambda ob_s, det_r, already_recorded=False: _generer_et_envoyer_recu_personnalise(ob_s, det_r, already_recorded=already_recorded),
                 "on_stage": lambda em: asyncio.create_task(send_whatsapp_reaction(sender_phone, ACTIVE_USER_MSG_IDS[clean_p], em)) if ACTIVE_USER_MSG_IDS.get(clean_p) else None,
+                "on_stage_detail": lambda lbl: _set_live_agent_status(clean_p, True, lbl, "⚙️"),
             },
         )
         if rep_ag:

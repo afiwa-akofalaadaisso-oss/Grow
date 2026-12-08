@@ -66,6 +66,19 @@ LABEL_CANAUX: Dict[str, str] = {
 }
 
 
+TOOL_LABELS_LIVE: Dict[str, str] = {
+    "envoyer_apercu_recu": "Préparation de l'aperçu du reçu...",
+    "personnaliser_modele_recu": "Personnalisation du modèle de reçu...",
+    "generer_et_envoyer_recu_client": "Génération du reçu client...",
+    "enregistrer_creances_ou_dettes": "Enregistrement au carnet (401/411)...",
+    "enregistrer_remboursement_carnet": "Enregistrement du remboursement...",
+    "modifier_ou_annuler_creance": "Mise à jour de la fiche carnet...",
+    "enregistrer_operation_tresorerie": "Comptabilisation de l'opération...",
+    "consulter_situation_financiere": "Consultation du carnet et soldes...",
+    "activer_reponse_texte_unique": "Préparation de la réponse écrite...",
+}
+
+
 def _norm_accents(texte: str) -> str:
     """Normalise un texte en minuscules sans accents (ex: Éric -> eric)."""
     return "".join(
@@ -1230,6 +1243,12 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                                     _cb_stage("⚙️")
                                 except Exception:
                                     pass
+                        _cb_detail = callbacks.get("on_stage_detail")
+                        if callable(_cb_detail):
+                            try:
+                                _cb_detail(TOOL_LABELS_LIVE.get(fc_name, "Traitement comptable en cours..."))
+                            except Exception:
+                                pass
                         tool_res = await _run_tool(fc_name, fc_args)
                         fn_resp_parts.append(
                             types.Part.from_function_response(
