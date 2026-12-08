@@ -9788,7 +9788,8 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         "op_vente", "op_depense", "op_depot_virement", "op_perso_salaires", "op_releve_dimanche", "op_popote", "op_carnet", "op_credit", "op_dette_fournisseur", "op_solde_direct", "op_journal_web", "op_bilan_pdf",
         "op_infographie", "op_fiscalite", "op_pret_express", "op_cloture_soir",
         "op_salaires", "op_calculateur_marge", "op_controle_caisse", "op_anti_arnaque",
-        "op_scanner_recu", "op_recu_client", "op_tous_recus", "recu_action_nouveau", "recu_action_tous", "recu_action_design",
+        "op_scanner_recu", "op_recu_client", "op_tous_recus", "recu_action_nouveau", "recu_action_tous", "recu_liste_clients", "recu_action_design",
+        "justif_action_tous", "justif_export_pdf",
         "op_relance", "op_archives_hd", "op_barometre", "op_stocks", "op_acomptes"
     ]
     if user_txt_lower in actions_operationnelles and not nom_entreprise_enregistre:
@@ -9879,7 +9880,48 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         from chat_grow.whatsapp_features import envoyer_carrousel_tableaux_hd
         return await envoyer_carrousel_tableaux_hd(clean_p, page=0)
 
-    # C.0.bis) ARCHIVES & CONSULTATION DE TOUS LES REÇUS & DEVIS ÉMIS (paginée Meta 9 par page)
+    # C.0.ter) PIÈCES JUSTIFICATIVES DE L'ENTREPRISE (Reçus fournisseurs, Factures & Preuves)
+    if user_txt_lower == "justif_export_pdf":
+        from chat_grow.whatsapp_features import envoyer_dossier_pieces_justificatives_pdf
+        return await envoyer_dossier_pieces_justificatives_pdf(clean_p)
+
+    if user_txt_lower.startswith("justif_page_"):
+        try:
+            page_j = int(user_txt_lower.replace("justif_page_", "").strip())
+        except Exception:
+            page_j = 0
+        from chat_grow.whatsapp_features import envoyer_liste_pieces_justificatives
+        return await envoyer_liste_pieces_justificatives(clean_p, page=page_j)
+
+    if user_txt_lower.startswith("justif_view_item_"):
+        item_j_id = user_text.strip()[len("justif_view_item_"):].strip()
+        from chat_grow.whatsapp_features import envoyer_piece_justificative_par_id
+        return await envoyer_piece_justificative_par_id(clean_p, item_j_id)
+
+    mots_justifs_entreprise = [
+        "justif_action_tous", "pieces justificatives", "pièces justificatives",
+        "piece justificative", "pièce justificative", "mes justificatifs",
+        "tous mes justificatifs", "toutes mes pieces", "toutes mes pièces",
+        "toutes les pieces", "toutes les pièces", "mes preuves", "toutes mes preuves",
+        "recus de l'entreprise", "reçus de l'entreprise", "recus pour l'entreprise", "reçus pour l'entreprise",
+        "recus de l entreprise", "reçus de l entreprise", "recus pour l entreprise", "reçus pour l entreprise",
+        "recus justificatifs", "reçus justificatifs", "factures justificatives",
+    ]
+    _demande_justif_naturelle = (
+        any(k in user_txt_lower for k in mots_justifs_entreprise)
+        or (
+            bool(re.search(r"\b(?:re[çc]us?|factures?|justificatifs?|preuves?|pi[èe]ces?)\b", user_txt_lower))
+            and any(w in user_txt_lower for w in ["justificati", "pour l'entreprise", "pour l entreprise", "de l'entreprise", "de l entreprise", "archivé", "archivees", "archivées", "dossier complet"])
+        )
+    )
+    if _demande_justif_naturelle:
+        if any(w in user_txt_lower for w in ["en pdf", "dossier pdf", "recueil pdf", "tout en 1 pdf", "tout en un pdf"]):
+            from chat_grow.whatsapp_features import envoyer_dossier_pieces_justificatives_pdf
+            return await envoyer_dossier_pieces_justificatives_pdf(clean_p)
+        from chat_grow.whatsapp_features import envoyer_liste_pieces_justificatives
+        return await envoyer_liste_pieces_justificatives(clean_p, page=0)
+
+    # C.0.bis) ARCHIVES & CONSULTATION DES REÇUS & DEVIS CLIENTS ÉMIS (paginée Meta 9 par page)
     if user_txt_lower.startswith("recu_archive_page_"):
         try:
             page_r = int(user_txt_lower.replace("recu_archive_page_", "").strip())
@@ -9911,8 +9953,25 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "• Ou dictez/écrivez vos préférences (ex. : *« Logo en haut, montants en bleu, sans bordure, afficher mon téléphone »*)."
         )
 
+    if user_txt_lower in ("recu_action_tous", "op_tous_recus"):
+        await send_whatsapp_interactive_buttons(
+            clean_p,
+            "📂 *Quel type de reçus souhaitez-vous récupérer ?*\n\n"
+            "• *📁 Justificatifs :* tous les reçus, tickets et factures archivés pour l'entreprise (pièces comptables)\n"
+            "• *🧾 Reçus & Devis :* les reçus et devis émis pour vos clients",
+            [
+                {"id": "justif_action_tous", "title": "📁 Justificatifs"},
+                {"id": "recu_liste_clients", "title": "🧾 Reçus & Devis"},
+            ],
+        )
+        return ""
+
+    if user_txt_lower == "recu_liste_clients":
+        from chat_grow.whatsapp_features import envoyer_liste_tous_recus
+        return await envoyer_liste_tous_recus(clean_p, page=0)
+
     mots_tous_recus = [
-        "recu_action_tous", "op_tous_recus", "tous mes reçus", "tous mes recus",
+        "tous mes reçus", "tous mes recus",
         "tous les reçus", "tous les recus", "liste des reçus", "liste des recus",
         "historique des reçus", "historique des recus", "archives reçus", "archives recus",
         "mes reçus émis", "mes recus emis", "voir mes reçus", "voir mes recus",
@@ -10838,7 +10897,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             return None
         if is_webhook_assistance_request(user_text):
             return None
-        _prefixes_det = ("op_", "carnet_", "relance_", "dup_", "__flow_", "qualif_", "c_ech_", "reclam_", "att_cap_", "btn_", "hist_", "paie_", "recu_")
+        _prefixes_det = ("op_", "carnet_", "relance_", "dup_", "__flow_", "qualif_", "c_ech_", "reclam_", "att_cap_", "btn_", "hist_", "paie_", "recu_", "justif_")
         if any(user_txt_lower.startswith(p) for p in _prefixes_det):
             return None
         if any(st_ag.get(k) for k in (
@@ -10869,6 +10928,9 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "tous mes reçus", "tous mes recus", "tous les reçus", "tous les recus",
             "liste des reçus", "liste des recus", "historique des reçus", "historique des recus",
             "tous mes devis", "tous les devis", "liste des devis", "historique des devis",
+            "pièce justificative", "piece justificative", "pièces justificatives", "pieces justificatives",
+            "justificatifs", "recus de l'entreprise", "reçus de l'entreprise",
+            "recus pour l'entreprise", "reçus pour l'entreprise",
             "transaction id", "ref:", "solde disponible wave",
         )
         _est_sms_op = bool(re.search(r"vous\s+avez\s+(?:re[çc]u|envoy[ée])\s+[\d\s\.,]+", user_txt_lower)) or user_txt_lower.count("vous avez") >= 2
@@ -12124,7 +12186,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 pass
         pdf_a = generer_pdf_dossier_assureur(ent_a, txs_a, prv_a)
         url_a = f"{get_media_base_url()}/static/documents/{os.path.basename(pdf_a)}"
-        await send_whatsapp_document(clean_p, url_a, filename=os.path.basename(pdf_a), caption="Dossier Assureur certifié : Inventaire Matériel (244) & Stocks (601) avec photos originales scellées SHA-256.")
+        await send_whatsapp_document(clean_p, url_a, filename=os.path.basename(pdf_a), caption="Dossier Assureur certifié : Inventaire Matériel (244) & Stocks (601) avec photos originales archivées.")
         return ""
 
     # E.10) DEMANDE DOSSIER AUDIT TEMPORAIRE (DGID / CONTRÔLE FISCAL / BANQUE) -> NOTIF CABINET (PROCÉDURE IDENTIQUE BILAN)

@@ -1487,6 +1487,277 @@ async def envoyer_tableau_hd_par_id(sender_phone: str, item_id: str) -> str:
     return "Je n'ai pas retrouvé ce Tableau de Bord HD dans vos archives."
 
 
+# ==============================================================================
+# 2.quater PIÈCES JUSTIFICATIVES DE L'ENTREPRISE (REÇUS / FACTURES / PREUVES)
+# ==============================================================================
+
+def _normaliser_url_piece(raw_url: str, sp: Any = None) -> str:
+    """Transforme un chemin relatif (/static/... ou preuves/...) en URL accessible."""
+    u = str(raw_url or "").strip()
+    if not u:
+        return ""
+    if u.startswith("http://") or u.startswith("https://"):
+        return u
+    if u.startswith("/static/"):
+        return f"{get_media_base_url().rstrip('/')}{u}"
+    if u.startswith("static/"):
+        return f"{get_media_base_url().rstrip('/')}/{u}"
+    if sp and ("/" in u):
+        try:
+            key_p = u[len("preuves/"):] if u.startswith("preuves/") else u
+            return sp.storage.from_("preuves").get_public_url(key_p)
+        except Exception:
+            pass
+    return u
+
+
+def _collecter_pieces_justificatives_entreprise(clean_p: str) -> tuple:
+    """
+    Collecte l'ensemble des pièces justificatives archivées de l'entreprise
+    (reçus fournisseurs, factures dépenses/achats, immobilisations et documents officiels).
+    Retourne (entreprise_dict, liste_pieces_triees).
+    """
+    import hashlib
+    from chat_grow.database import (
+        get_entreprise_by_phone_resilient,
+        get_transactions_resilient,
+        lister_preuves_documents_officiels_resilient,
+    )
+    from chat_grow.main import get_supabase
+
+    clean_p = re.sub(r"\D", "", str(clean_p or ""))
+    ent = get_entreprise_by_phone_resilient(clean_p) or {"nom_entreprise": "Votre Entreprise", "telephone_whatsapp": clean_p}
+    ent_id = ent.get("id")
+    sp = get_supabase()
+
+    txs = get_transactions_resilient(str(ent_id)) if ent_id else []
+    tx_by_id = {str(t.get("id")): t for t in txs if t.get("id")}
+
+    seen_urls = set()
+    pieces: List[Dict[str, Any]] = []
+
+    def _add_piece(
+        url_raw: str,
+        libelle: str,
+        date_op: str = "",
+        compte: str = "",
+        montant: Any = 0,
+        source: str = "",
+        type_flux: str = "SORTIE",
+        categorie: str = "JUSTIFICATIF_COMPTABLE",
+    ) -> None:
+        url_eff = _normaliser_url_piece(url_raw, sp=sp)
+        if not url_eff:
+            return
+        dedup_k = url_eff.split("?")[0]
+        if dedup_k in seen_urls:
+            return
+        seen_urls.add(dedup_k)
+        pid = hashlib.md5(dedup_k.encode("utf-8", errors="ignore")).hexdigest()[:12]
+        is_pdf = dedup_k.lower().endswith(".pdf")
+        pieces.append({
+            "id": pid,
+            "libelle": str(libelle or "Pièce justificative").strip(),
+            "date_op": str(date_op or "")[:10],
+            "compte_syscohada": str(compte or "-").strip(),
+            "montant_fcfa": int(round(float(montant or 0))),
+            "source_paiement": str(source or "-").strip(),
+            "type_flux": str(type_flux or "SORTIE").upper(),
+            "categorie": categorie,
+            "url_fichier": url_eff,
+            "is_pdf": is_pdf,
+        })
+
+    # 1. Transactions + preuves associées (SQLite + Supabase fusionnés)
+    for t in txs:
+        prvs = list(t.get("preuves_numeriques") or [])
+        if t.get("justificatif_url"):
+            prvs.append({"url_fichier": t.get("justificatif_url")})
+        for pr in prvs:
+            if not isinstance(pr, dict):
+                continue
+            u_pr = pr.get("url_fichier") or pr.get("url") or ""
+            if u_pr:
+                _add_piece(
+                    u_pr,
+                    libelle=t.get("libelle") or "Pièce justificative",
+                    date_op=t.get("date_operation") or t.get("created_at") or pr.get("created_at") or "",
+                    compte=t.get("compte_syscohada") or "-",
+                    montant=t.get("montant_fcfa") or 0,
+                    source=t.get("source_paiement") or "-",
+                    type_flux=t.get("type_flux") or "SORTIE",
+                )
+
+    # 2. Complément direct Supabase preuves_numeriques (au cas où une ligne n'était pas jointe)
+    if sp and ent_id:
+        try:
+            sp_prs = sp.table("preuves_numeriques").select("*").eq("entreprise_id", ent_id).order("created_at", desc=True).limit(150).execute().data or []
+            for pr in sp_prs:
+                u_pr = pr.get("url_fichier") or ""
+                tx_m = tx_by_id.get(str(pr.get("transaction_id") or "")) or {}
+                _add_piece(
+                    u_pr,
+                    libelle=tx_m.get("libelle") or pr.get("type_preuve") or pr.get("type_piece") or "Pièce justificative archivée",
+                    date_op=tx_m.get("date_operation") or pr.get("created_at") or "",
+                    compte=tx_m.get("compte_syscohada") or "-",
+                    montant=tx_m.get("montant_fcfa") or 0,
+                    source=tx_m.get("source_paiement") or "-",
+                    type_flux=tx_m.get("type_flux") or "SORTIE",
+                )
+        except Exception as e_sp_pj:
+            print(f"Info lecture preuves_numeriques entreprise : {e_sp_pj}")
+
+    # 3. Documents officiels / justificatifs archivés (SQLite preuves_documents + Supabase)
+    try:
+        docs_off = lister_preuves_documents_officiels_resilient(
+            entreprise_id=str(ent_id) if ent_id else None,
+            phone=clean_p,
+        )
+        for d in docs_off:
+            u_d = d.get("url_fichier") or ""
+            if u_d:
+                tp = str(d.get("type_piece") or "Document justificatif").replace("_", " ").title()
+                _add_piece(
+                    u_d,
+                    libelle=f"Justificatif : {tp}",
+                    date_op=d.get("created_at") or "",
+                    compte="DOC",
+                    montant=0,
+                    source="Officiel",
+                    type_flux="DOC",
+                    categorie="DOCUMENT_ENTREPRISE",
+                )
+    except Exception as e_doc_pj:
+        print(f"Info lecture documents officiels entreprise : {e_doc_pj}")
+
+    pieces.sort(key=lambda x: str(x.get("date_op") or ""), reverse=True)
+    return ent, pieces
+
+
+async def envoyer_liste_pieces_justificatives(sender_phone: str, page: int = 0) -> str:
+    """
+    Affiche la liste interactive des pièces justificatives archivées de l'entreprise
+    (avec l'option 'Tout en 1 PDF' en 1re ligne, puis jusqu'à 8 pièces + pagination).
+    """
+    clean_p = re.sub(r"\D", "", str(sender_phone or ""))
+    _, pieces = _collecter_pieces_justificatives_entreprise(clean_p)
+    total = len(pieces)
+
+    if total == 0:
+        return (
+            "📁 *Aucune pièce justificative archivée pour le moment.*\n\n"
+            "Chaque photo ou PDF de facture fournisseur, ticket ou reçu que vous envoyez dans ce chat "
+            "(pour vos dépenses, achats ou équipements) est automatiquement archivé ici pour votre comptabilité, "
+            "votre cabinet et les contrôles."
+        )
+
+    page = max(0, int(page))
+    page_size = 8
+    start = page * page_size
+    if start >= total:
+        page = 0
+        start = 0
+    slice_items = pieces[start:start + page_size]
+
+    rows = [
+        {
+            "id": "justif_export_pdf",
+            "title": "📑 Tout en 1 PDF",
+            "description": f"Télécharger le recueil complet ({total} pièce(s) justificative(s))"[:72],
+        }
+    ]
+    for offset, it in enumerate(slice_items):
+        rank = start + offset + 1
+        lib = str(it.get("libelle") or "Pièce").strip()
+        date_s = str(it.get("date_op") or "-")[:10]
+        mnt_v = int(it.get("montant_fcfa") or 0)
+        mnt_s = f"{_fmt_fcfa(mnt_v)} FCFA" if mnt_v > 0 else "Pièce jointe"
+        cpt = str(it.get("compte_syscohada") or "-")
+        rows.append({
+            "id": f"justif_view_item_{it['id']}",
+            "title": f"#{rank} {lib}"[:24],
+            "description": f"{date_s} • {mnt_s} • Cpt {cpt}"[:72],
+        })
+
+    if (start + page_size) < total:
+        rows.append({
+            "id": f"justif_page_{page + 1}",
+            "title": "Voir la suite ➔",
+            "description": f"Pièces suivantes ({total - (start + page_size)} restante(s))",
+        })
+    elif page > 0:
+        rows.append({
+            "id": f"justif_page_{page - 1}",
+            "title": "⬅️ Page précédente",
+            "description": "Revenir aux pièces plus récentes",
+        })
+
+    await send_whatsapp_interactive_list(
+        clean_p,
+        header_text="PIÈCES JUSTIFICATIVES PME",
+        body_text=(
+            f"Vous disposez de {total} pièce(s) justificative(s) archivée(s) "
+            f"(affichage {start + 1} à {start + len(slice_items)}).\n\n"
+            "Choisissez *« Tout en 1 PDF »* pour obtenir le dossier complet, ou cliquez sur une pièce précise pour l'afficher :"
+        ),
+        button_label="Ouvrir mes pièces",
+        sections=[{"title": "JUSTIFICATIFS ENTREPRISE", "rows": rows}],
+        footer_text="Growth • Archivage 10 ans",
+    )
+    return ""
+
+
+async def envoyer_dossier_pieces_justificatives_pdf(sender_phone: str) -> str:
+    """Génère et envoie le recueil PDF consolidé de toutes les pièces justificatives de l'entreprise."""
+    from chat_grow.attestations_tiers import generer_pdf_recueil_justificatifs
+
+    clean_p = re.sub(r"\D", "", str(sender_phone or ""))
+    ent, pieces = _collecter_pieces_justificatives_entreprise(clean_p)
+    if not pieces:
+        return (
+            "📁 *Aucune pièce justificative archivée pour le moment.*\n\n"
+            "Envoyez d'abord une photo ou un PDF de facture/reçu dans le chat pour constituer votre dossier."
+        )
+
+    pdf_path = generer_pdf_recueil_justificatifs(ent, pieces)
+    if not pdf_path or not os.path.exists(pdf_path):
+        return "Impossible de générer le dossier PDF de vos pièces justificatives pour le moment."
+
+    pdf_url = f"{get_media_base_url().rstrip('/')}/static/documents/{os.path.basename(pdf_path)}"
+    await send_whatsapp_document(
+        clean_p,
+        pdf_url,
+        os.path.basename(pdf_path),
+        caption="",
+    )
+    return (
+        f"Voici le recueil complet de vos *{len(pieces)} pièce(s) justificative(s)* de l'entreprise en PDF, "
+        "prêt pour votre comptabilité ou un contrôle."
+    )
+
+
+async def envoyer_piece_justificative_par_id(sender_phone: str, item_id: str) -> str:
+    """Renvoie sur WhatsApp la pièce justificative originale correspondant à item_id."""
+    clean_p = re.sub(r"\D", "", str(sender_phone or ""))
+    _, pieces = _collecter_pieces_justificatives_entreprise(clean_p)
+    target = next((it for it in pieces if str(it.get("id")) == str(item_id)), None)
+    if not target:
+        return "Je n'ai pas retrouvé cette pièce justificative dans vos archives."
+
+    url_f = str(target.get("url_fichier") or "").strip()
+    lib = str(target.get("libelle") or "Pièce justificative")
+    date_s = str(target.get("date_op") or "-")[:10]
+    mnt_v = int(target.get("montant_fcfa") or 0)
+    cap = f"{lib} • {date_s}" + (f" • {_fmt_fcfa(mnt_v)} FCFA" if mnt_v > 0 else "")
+
+    if target.get("is_pdf"):
+        fname = os.path.basename(url_f.split("?")[0]) or f"Justificatif_{item_id}.pdf"
+        await send_whatsapp_document(clean_p, url_f, fname, caption=cap)
+    else:
+        await send_whatsapp_image(clean_p, url_f, caption=cap)
+    return ""
+
+
 async def generer_et_envoyer_infographie_pme(sender_phone: str) -> bool:
     """
     Génère l'infographie HD 1080x1080, l'archive de façon permanente (Supabase Storage + historique)
