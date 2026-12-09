@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="theme-color" content="#0a0a0c">
+    <meta name="theme-color" content="#ffffff">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="Growth PME">
@@ -105,8 +105,8 @@
         html,
         body {
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-            background-color: #0a0a0c;
-            color: #ffffff;
+            background-color: #ffffff;
+            color: #110f10;
             max-width: 100%;
             overflow-x: clip;
             -webkit-tap-highlight-color: transparent;
@@ -114,20 +114,20 @@
             position: relative;
         }
 
-        /* Header Noir Profond */
+        /* Header Blanc Pur */
         header {
-            background: #0a0a0c !important;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.10) !important;
+            background: #ffffff !important;
+            border-bottom: 1px solid #e5e7eb !important;
         }
 
-        /* Table & Containers blanc pur en relief sur fond noir */
+        /* Table & Containers blanc pur */
         .table-container {
             background: #ffffff;
-            border: 1px solid rgba(255, 255, 255, 0.2);
+            border: 1px solid #e5e7eb;
             border-radius: 18px;
             overflow-x: auto;
             -webkit-overflow-scrolling: touch;
-            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+            box-shadow: 0 6px 20px rgba(17, 15, 16, 0.06);
             width: 100%;
             position: relative;
             z-index: 10;
@@ -542,18 +542,18 @@
                 <!-- Bouton Menu Mobile + Logo & Identité Growth PME -->
                 <div class="flex items-center gap-2 sm:gap-3 min-w-0">
                     <button type="button" onclick="togglePmeSidebar()"
-                        class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/10 border border-white/15 hover:bg-white/20 text-white cursor-pointer transition shrink-0"
+                        class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] cursor-pointer transition shrink-0"
                         title="Ouvrir le menu">
                         <i class="fa-solid fa-bars text-sm"></i>
                     </button>
                     <a href="javascript:void(0)" onclick="switchPmeTopView('journal')"
                         class="flex items-center gap-2 sm:gap-2.5 group min-w-0">
                         <img src="/static/grow_icon_official.png?v=10" alt="Growth"
-                            class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl object-contain shadow-xs group-hover:scale-105 transition-transform shrink-0 border border-white/15">
+                            class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl object-contain shadow-xs group-hover:scale-105 transition-transform shrink-0 border border-[#e5e7eb]">
                         <div class="flex items-center gap-2 min-w-0">
-                            <span class="text-base sm:text-lg font-black tracking-tight text-white truncate">Growth</span>
+                            <span class="text-base sm:text-lg font-black tracking-tight text-[#110f10] truncate">Growth</span>
                             <span
-                                class="hidden sm:inline-block bg-[#fcb608]/20 text-[#fde68a] text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-[#fcb608]/40 uppercase tracking-wider whitespace-nowrap">Espace
+                                class="hidden sm:inline-block bg-[#fffbeb] text-[#b07300] text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-[#fcb608]/40 uppercase tracking-wider whitespace-nowrap">Espace
                                 PME</span>
                         </div>
                     </a>
@@ -571,9 +571,9 @@
                         <span>App</span>
                     </button>
                     <button type="button" onclick="ouvrirModalChangerTelephone()"
-                        class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/10 border border-white/20 hover:bg-white/20 text-white text-[11px] font-bold transition shadow-2xs cursor-pointer"
+                        class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] text-[11px] font-bold transition shadow-2xs cursor-pointer"
                         title="Changer de numéro de téléphone">
-                        <i class="fa-solid fa-arrow-right-arrow-left text-[#fcb608] text-[11px]"></i>
+                        <i class="fa-solid fa-arrow-right-arrow-left text-[#b07300] text-[11px]"></i>
                         <span>Compte</span>
                     </button>
                 </div>
@@ -593,20 +593,20 @@
 
         <!-- MENU LATÉRAL VERTICAL (Journal, Identité & Pièces, Stock, Entreprise & Compte) -->
         <aside id="pmeSidebar"
-            class="fixed inset-y-0 left-0 z-40 w-64 bg-[#110f10] border-r border-white/10 flex flex-col justify-between p-4 transform -translate-x-full md:translate-x-0 md:sticky md:top-16 md:h-[calc(100vh-4rem)] md:z-20 shrink-0 transition-transform duration-200 ease-out overflow-y-auto">
+            class="fixed inset-y-0 left-0 z-40 w-64 bg-white border-r border-[#e5e7eb] flex flex-col justify-between p-4 transform -translate-x-full md:translate-x-0 md:sticky md:top-16 md:h-[calc(100vh-4rem)] md:z-20 shrink-0 transition-transform duration-200 ease-out overflow-y-auto">
 
             <div class="space-y-4">
                 <!-- En-tête drawer mobile -->
-                <div class="flex md:hidden items-center justify-between pb-3 border-b border-white/10">
-                    <span class="text-xs font-black uppercase tracking-wider text-white">Menu Espace PME</span>
+                <div class="flex md:hidden items-center justify-between pb-3 border-b border-[#e5e7eb]">
+                    <span class="text-xs font-black uppercase tracking-wider text-[#110f10]">Menu Espace PME</span>
                     <button type="button" onclick="closePmeSidebar()"
-                        class="w-8 h-8 rounded-full bg-white/10 border border-white/15 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer">
+                        class="w-8 h-8 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] flex items-center justify-center cursor-pointer">
                         <i class="fa-solid fa-xmark text-sm"></i>
                     </button>
                 </div>
 
                 <div>
-                    <div class="px-2 pb-2 text-[10px] font-extrabold uppercase tracking-wider text-white/55">Navigation
+                    <div class="px-2 pb-2 text-[10px] font-extrabold uppercase tracking-wider text-[#5f5b5d]">Navigation
                     </div>
                     <nav class="flex flex-col gap-2">
                         <button type="button" id="pmeNavJournal" onclick="switchPmeTopView('journal')"
@@ -617,30 +617,30 @@
                         </button>
 
                         <button type="button" id="pmeNavIdentite" onclick="switchPmeTopView('identite')"
-                            class="w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-white/10 border border-white/15 hover:bg-white/15 text-white text-xs font-bold transition shadow-2xs cursor-pointer text-left"
+                            class="w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] text-xs font-bold transition shadow-2xs cursor-pointer text-left"
                             title="Identité Gérant, Capital & Pièces">
-                            <i class="fa-solid fa-id-card text-[#fcb608] text-sm w-4 text-center"></i>
+                            <i class="fa-solid fa-id-card text-[#b07300] text-sm w-4 text-center"></i>
                             <span>Identité &amp; Pièces</span>
                         </button>
 
                         <button type="button" id="pmeNavStock" onclick="switchPmeTopView('stock')"
-                            class="w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-white/10 border border-white/15 hover:bg-white/15 text-white text-xs font-bold transition shadow-2xs cursor-pointer text-left"
+                            class="w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] text-xs font-bold transition shadow-2xs cursor-pointer text-left"
                             title="Tableau Inventaire &amp; Catalogue Produits">
-                            <i class="fa-solid fa-boxes-stacked text-[#fcb608] text-sm w-4 text-center"></i>
+                            <i class="fa-solid fa-boxes-stacked text-[#b07300] text-sm w-4 text-center"></i>
                             <span>Stock</span>
                         </button>
 
                         <button type="button" id="pmeNavCarnetDettes" onclick="switchPmeTopView('carnets')"
-                            class="w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-white/10 border border-white/15 hover:bg-white/15 text-white text-xs font-bold transition shadow-2xs cursor-pointer text-left"
+                            class="w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] text-xs font-bold transition shadow-2xs cursor-pointer text-left"
                             title="Carnets Crédits Clients (411) &amp; Dettes Fournisseurs (401)">
-                            <i class="fa-solid fa-handshake text-[#fcb608] text-sm w-4 text-center"></i>
+                            <i class="fa-solid fa-handshake text-[#b07300] text-sm w-4 text-center"></i>
                             <span>Dettes &amp; Créances</span>
                         </button>
 
                         <button type="button" id="pmeNavEtats" onclick="switchPmeTopView('etats')"
-                            class="w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-white/10 border border-white/15 hover:bg-white/15 text-white text-xs font-bold transition shadow-2xs cursor-pointer text-left"
+                            class="w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] text-xs font-bold transition shadow-2xs cursor-pointer text-left"
                             title="Trésorerie, Encours Tiers, EBE &amp; Immobilisations">
-                            <i class="fa-solid fa-chart-line text-[#fcb608] text-sm w-4 text-center"></i>
+                            <i class="fa-solid fa-chart-line text-[#b07300] text-sm w-4 text-center"></i>
                             <span>Situation &amp; États</span>
                         </button>
                     </nav>
@@ -648,10 +648,10 @@
             </div>
 
             <!-- Bloc PME Connectée & Changer de numéro (en bas du menu vertical) -->
-            <div class="pt-4 mt-4 border-t border-white/10 space-y-2.5">
+            <div class="pt-4 mt-4 border-t border-[#e5e7eb] space-y-2.5">
                 <div id="pmeIdentityBadge"
-                    class="flex items-center gap-2.5 bg-white border border-white/20 px-3 py-2.5 rounded-2xl">
-                    <div class="w-8 h-8 rounded-full bg-[#fffbeb] border border-[#e5e7eb] text-[#fcb608] flex items-center justify-center font-bold text-xs shrink-0"
+                    class="flex items-center gap-2.5 bg-[#f5f6f8] border border-[#e5e7eb] px-3 py-2.5 rounded-2xl">
+                    <div class="w-8 h-8 rounded-full bg-[#fffbeb] border border-[#fcb608]/40 text-[#b07300] flex items-center justify-center font-bold text-xs shrink-0"
                         id="pmeAvatarInitials">
                         IT
                     </div>
@@ -672,9 +672,9 @@
                 </button>
 
                 <button type="button" onclick="ouvrirModalChangerTelephone(); closePmeSidebar();"
-                    class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-full bg-white/10 border border-white/15 hover:bg-white/20 text-white text-xs font-bold transition shadow-2xs cursor-pointer"
+                    class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] text-xs font-bold transition shadow-2xs cursor-pointer"
                     title="Changer de numéro de téléphone">
-                    <i class="fa-solid fa-arrow-right-arrow-left text-[#fcb608] text-xs"></i>
+                    <i class="fa-solid fa-arrow-right-arrow-left text-[#b07300] text-xs"></i>
                     <span>Changer de numéro</span>
                 </button>
             </div>
@@ -686,7 +686,7 @@
             <!-- VUE INTÉGRÉE CARNETS (sous la barre Espace PME toujours visible) -->
             <div id="pmeEmbeddedViewWrap" class="hidden w-full max-w-full pme-embed-h overflow-hidden">
                 <iframe id="pmeEmbeddedFrame" src="" title="Module Espace PME" scrolling="yes"
-                    style="width: 100%; min-width: 100%; max-width: 100%; height: 100%; border: none; display: block; background: #0a0a0c;"></iframe>
+                    style="width: 100%; min-width: 100%; max-width: 100%; height: 100%; border: none; display: block; background: #ffffff;"></iframe>
             </div>
 
             <!-- ========================================================================= -->
@@ -696,19 +696,19 @@
                 class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-28 md:py-7 relative z-10">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
                     <div>
-                        <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#fcb608]">Dossier Officiel
+                        <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#b07300]">Dossier Officiel
                             &amp; KYC &bull; SYSCOHADA</div>
                         <h2
-                            class="text-xl sm:text-2xl font-black text-white tracking-tight flex items-center gap-2.5 flex-wrap">
+                            class="text-xl sm:text-2xl font-black text-[#110f10] tracking-tight flex items-center gap-2.5 flex-wrap">
                             <span>Identité du Gérant &amp; de l'Entreprise</span>
                             <span id="pmeIdentiteVerdictPill"></span>
                         </h2>
-                        <p class="text-xs text-white/70 mt-0.5" id="pmeIdentiteSubInfo">NINEA, RCCM, CNI, selfie,
+                        <p class="text-xs text-[#5f5b5d] mt-0.5" id="pmeIdentiteSubInfo">NINEA, RCCM, CNI, selfie,
                             capital et chiffre d'affaires annuel</p>
                     </div>
                     <button type="button" onclick="switchPmeTopView('journal')"
-                        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-[#110f10] hover:bg-[#f5f6f8] text-xs font-extrabold transition shadow-2xs cursor-pointer self-start">
-                        <i class="fa-solid fa-arrow-left text-[#fcb608]"></i>
+                        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] hover:bg-[#fffbeb] text-xs font-extrabold transition shadow-2xs cursor-pointer self-start">
+                        <i class="fa-solid fa-arrow-left text-[#b07300]"></i>
                         <span>Retour au Journal</span>
                     </button>
                 </div>
@@ -722,16 +722,16 @@
                 class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-28 md:py-7 relative z-10">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
                     <div>
-                        <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#fcb608]">Analyse
+                        <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#b07300]">Analyse
                             Financière &amp; Trésorerie &bull; SYSCOHADA</div>
-                        <h2 class="text-xl sm:text-2xl font-black text-white tracking-tight">Situation &amp; États
+                        <h2 class="text-xl sm:text-2xl font-black text-[#110f10] tracking-tight">Situation &amp; États
                             de l'Entreprise</h2>
-                        <p class="text-xs text-white/70 mt-0.5">Trésorerie par poche, encours clients/fournisseurs,
+                        <p class="text-xs text-[#5f5b5d] mt-0.5">Trésorerie par poche, encours clients/fournisseurs,
                             EBE, marge commerciale et parc immobilisé</p>
                     </div>
                     <button type="button" onclick="switchPmeTopView('journal')"
-                        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-[#110f10] hover:bg-[#f5f6f8] text-xs font-extrabold transition shadow-2xs cursor-pointer self-start">
-                        <i class="fa-solid fa-arrow-left text-[#fcb608]"></i>
+                        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] hover:bg-[#fffbeb] text-xs font-extrabold transition shadow-2xs cursor-pointer self-start">
+                        <i class="fa-solid fa-arrow-left text-[#b07300]"></i>
                         <span>Retour au Journal</span>
                     </button>
                 </div>
@@ -845,7 +845,7 @@
                 <!-- ========================================================================= -->
                 <!-- SECTION EN-TÊTE COMPACTE DU JOURNAL GÉNÉRAL DES ÉCRITURES                  -->
                 <!-- ========================================================================= -->
-                <div class="bg-white border border-white/20 rounded-2xl p-3.5 sm:p-4 mb-4 shadow-[0_10px_28px_rgba(0,0,0,0.45)]">
+                <div class="bg-white border border-[#e5e7eb] rounded-2xl p-3.5 sm:p-4 mb-4 shadow-[0_6px_20px_rgba(17,15,16,0.06)]">
 
                     <div
                         class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-[#e5e7eb]">
@@ -4956,7 +4956,7 @@
                 <span class="text-slate-300">&bull;</span>
                 <span class="text-slate-600 whitespace-nowrap">Capital : <strong class="text-slate-900">${esc(_pmeFmtFcfa(pme.capital_initial))}</strong></span>
                 <span class="text-slate-300">&bull;</span>
-                <span class="text-slate-600 whitespace-nowrap">CA Annuel : <strong class="text-[#fcb608]">${esc(caAn > 0 ? _pmeFmtFcfa(caAn) : (pme.ca || '0 FCFA'))}</strong></span>
+                <span class="text-slate-600 whitespace-nowrap">CA Annuel : <strong class="text-[#b07300]">${esc(caAn > 0 ? _pmeFmtFcfa(caAn) : (pme.ca || '0 FCFA'))}</strong></span>
                 <span class="text-slate-300">&bull;</span>
                 <button type="button" onclick="switchPmeTopView('identite')" class="text-slate-600 whitespace-nowrap hover:underline cursor-pointer">KYC : <strong class="${kycSt === 'VALIDE' ? 'text-emerald-700' : 'text-amber-700'}">${esc(kycSt)}</strong></button>
             `;
@@ -5254,10 +5254,10 @@
                 const ico = el.querySelector('i');
                 if (active) {
                     el.className = 'w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-[#fcb608] border border-[#c98f00] text-[#110f10] text-xs font-bold transition shadow-2xs cursor-pointer text-left';
-                    if (ico) ico.className = ico.className.replace('text-[#fcb608]', 'text-[#110f10]');
+                    if (ico) ico.className = ico.className.replace('text-[#b07300]', 'text-[#110f10]').replace('text-[#fcb608]', 'text-[#110f10]');
                 } else {
-                    el.className = 'w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-white/10 border border-white/15 hover:bg-white/15 text-white text-xs font-bold transition shadow-2xs cursor-pointer text-left';
-                    if (ico) ico.className = ico.className.replace('text-[#110f10]', 'text-[#fcb608]').replace('text-white', 'text-[#fcb608]');
+                    el.className = 'w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] text-xs font-bold transition shadow-2xs cursor-pointer text-left';
+                    if (ico) ico.className = ico.className.replace('text-[#110f10]', 'text-[#b07300]').replace('text-[#fcb608]', 'text-[#b07300]').replace('text-white', 'text-[#b07300]');
                 }
             };
             const styleMobTab = (id, active) => {

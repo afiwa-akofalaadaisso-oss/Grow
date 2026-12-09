@@ -1,6 +1,6 @@
-/* Charte Officielle Growth — Fond Noir (#0a0a0c) + Cartes Blanc Pur (#ffffff) + Jaune Or (#fcb608) */
+/* Charte Officielle Growth — Fond Blanc Pur (#ffffff) + Jaune Or (#fcb608) + Encre Noire (#110f10) */
 :root {
-    --growth-bg: #0a0a0c;
+    --growth-bg: #ffffff;
     --growth-surface-dark: #110f10;
     --growth-white: #ffffff;
     --growth-soft: #f5f6f8;
