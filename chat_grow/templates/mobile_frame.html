@@ -12,14 +12,30 @@
             background-color: #ffffff;
             color: #0f172a;
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            overflow-x: hidden;
+        }
+
+        /* Proportions exactes d'un smartphone (390 x 844 = ratio 9:19.5) */
+        @media (min-width: 640px) {
+            body {
+                height: 100dvh;
+                overflow: hidden;
+            }
+
+            .phone-shell {
+                width: 406px;
+                height: 860px;
+                transform-origin: top center;
+                will-change: transform;
+            }
         }
     </style>
 </head>
 
-<body class="min-h-screen bg-white flex flex-col items-center justify-center sm:py-3 sm:px-4">
+<body class="min-h-screen bg-white flex flex-col items-center sm:pt-2.5 sm:px-4">
 
     <!-- Barre discrète en haut sur PC -->
-    <div class="hidden sm:flex items-center justify-center flex-wrap gap-2 mb-3">
+    <div id="pcControlsBar" class="hidden sm:flex items-center justify-center flex-wrap gap-2 mb-2 shrink-0">
         <div class="inline-flex items-center gap-1 p-1 rounded-full bg-white border border-slate-200 shadow-2xs">
             <button type="button" onclick="loadMobilePage('dashboard')" id="btnPageDashboard"
                 class="px-3.5 py-1 rounded-full text-xs font-extrabold transition cursor-pointer">
@@ -51,17 +67,17 @@
         </div>
     </div>
 
-    <!-- Coque Smartphone épurée (bordure fine noire, écran bord-à-bord blanc pur) -->
-    <div class="relative flex items-center justify-center w-full sm:w-auto">
-        <!-- Boutons matériels discrets sur le côté (PC uniquement) -->
-        <span class="hidden sm:block absolute -left-[3px] top-28 w-[3px] h-10 rounded-l bg-[#1e293b]"></span>
-        <span class="hidden sm:block absolute -left-[3px] top-42 w-[3px] h-10 rounded-l bg-[#1e293b]"></span>
-        <span class="hidden sm:block absolute -right-[3px] top-34 w-[3px] h-14 rounded-r bg-[#1e293b]"></span>
+    <!-- Zone téléphone : vraies dimensions 390 x 844 adaptées proportionnellement à l'écran PC -->
+    <div id="phoneScaleWrap" class="w-full sm:w-auto flex justify-center items-start">
+        <div id="phoneShell"
+            class="phone-shell relative w-full h-[100dvh] sm:w-[406px] sm:h-[860px] bg-white sm:rounded-[46px] sm:border-[8px] sm:border-[#111827] sm:shadow-[0_24px_65px_rgba(15,23,42,0.18)] flex flex-col overflow-hidden">
+            <!-- Boutons matériels discrets -->
+            <span class="hidden sm:block absolute -left-[11px] top-32 w-[3px] h-10 rounded-l bg-[#1e293b]"></span>
+            <span class="hidden sm:block absolute -left-[11px] top-48 w-[3px] h-10 rounded-l bg-[#1e293b]"></span>
+            <span class="hidden sm:block absolute -right-[11px] top-36 w-[3px] h-14 rounded-r bg-[#1e293b]"></span>
 
-        <div
-            class="w-full h-[100dvh] sm:w-[398px] sm:h-[min(836px,calc(100vh-74px))] bg-white sm:rounded-[44px] sm:border-[8px] sm:border-[#111827] sm:shadow-[0_24px_65px_rgba(15,23,42,0.18)] flex flex-col overflow-hidden">
             <iframe id="phoneIframe" src="{{ iframe_url }}" class="w-full flex-1 border-0 bg-white"
-                title="Growth Smartphone"></iframe>
+                title="Growth Smartphone 390x844"></iframe>
         </div>
     </div>
 
@@ -119,6 +135,24 @@
             refreshFrame();
         }
 
+        function fitPhoneProportionally() {
+            const shell = document.getElementById('phoneShell');
+            if (!shell) return;
+            if (window.innerWidth < 640) {
+                shell.style.transform = '';
+                return;
+            }
+            const bar = document.getElementById('pcControlsBar');
+            const barH = bar ? bar.getBoundingClientRect().height + 24 : 58;
+            const availH = Math.max(360, window.innerHeight - barH);
+            const availW = Math.max(320, window.innerWidth - 32);
+            const scale = Math.min(1, availH / 868, availW / 414);
+            shell.style.transform = `scale(${scale.toFixed(4)})`;
+        }
+
+        window.addEventListener('resize', fitPhoneProportionally);
+        window.addEventListener('DOMContentLoaded', fitPhoneProportionally);
+        fitPhoneProportionally();
         syncTabButtons();
     </script>
 </body>

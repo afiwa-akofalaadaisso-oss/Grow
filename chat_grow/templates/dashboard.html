@@ -473,20 +473,20 @@
             <div class="flex items-center justify-between h-16 gap-3">
 
                 <!-- Bouton Menu Mobile + Logo & Identité Growth PME -->
-                <div class="flex items-center gap-3">
+                <div class="flex items-center gap-2 sm:gap-3 min-w-0">
                     <button type="button" onclick="togglePmeSidebar()"
-                        class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer transition"
+                        class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-xl bg-white border border-slate-200 hover:bg-[#f0fdfa] text-slate-800 cursor-pointer transition shrink-0"
                         title="Ouvrir le menu">
                         <i class="fa-solid fa-bars text-sm"></i>
                     </button>
                     <a href="javascript:void(0)" onclick="switchPmeTopView('journal')"
-                        class="flex items-center gap-2.5 group">
+                        class="flex items-center gap-2 sm:gap-2.5 group min-w-0">
                         <img src="/static/grow_icon_official.png?v=6" alt="Growth"
-                            class="w-9 h-9 rounded-xl object-contain shadow-xs group-hover:scale-105 transition-transform">
-                        <div class="flex items-center gap-2">
-                            <span class="text-base sm:text-lg font-black tracking-tight text-slate-900">Growth</span>
+                            class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl object-contain shadow-xs group-hover:scale-105 transition-transform shrink-0">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="text-base sm:text-lg font-black tracking-tight text-slate-900 truncate">Growth</span>
                             <span
-                                class="inline-block bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded-full border border-slate-200 uppercase tracking-wider whitespace-nowrap">Espace
+                                class="hidden sm:inline-block bg-white text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded-full border border-slate-200 uppercase tracking-wider whitespace-nowrap">Espace
                                 PME</span>
                         </div>
                     </a>
@@ -496,17 +496,17 @@
                 <div id="pmeDossierStrip" class="hidden md:flex items-center gap-2 min-w-0"></div>
 
                 <!-- Raccourci Compte & App rapide sur mobile -->
-                <div class="flex md:hidden items-center gap-1.5">
+                <div class="flex md:hidden items-center gap-1.5 shrink-0">
                     <button type="button" id="btnInstallPwaMobile" onclick="installerAppPme()"
-                        class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-[#14b8a6] hover:bg-[#0d9488] text-white text-xs font-extrabold transition shadow-2xs cursor-pointer"
+                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#14b8a6] hover:bg-[#0d9488] text-white text-[11px] font-extrabold transition shadow-2xs cursor-pointer"
                         title="Ajouter l'Espace PME sur l'écran d'accueil">
-                        <i class="fa-solid fa-mobile-screen-button text-xs"></i>
+                        <i class="fa-solid fa-mobile-screen-button text-[11px]"></i>
                         <span>App</span>
                     </button>
                     <button type="button" onclick="ouvrirModalChangerTelephone()"
-                        class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-[#f0fdfa] text-slate-700 text-xs font-bold transition shadow-2xs cursor-pointer"
+                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-[#f0fdfa] text-slate-700 text-[11px] font-bold transition shadow-2xs cursor-pointer"
                         title="Changer de numéro de téléphone">
-                        <i class="fa-solid fa-arrow-right-arrow-left text-slate-600 text-xs"></i>
+                        <i class="fa-solid fa-arrow-right-arrow-left text-slate-600 text-[11px]"></i>
                         <span>Compte</span>
                     </button>
                 </div>
