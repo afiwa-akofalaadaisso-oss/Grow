@@ -527,13 +527,13 @@
             width: 44px;
             height: 44px;
             border-radius: 9999px;
-            background: linear-gradient(135deg, #ffd13b 0%, #fcb608 65%, #e2a100 100%);
-            color: #110f10;
+            background: linear-gradient(135deg, #ea580c 0%, #c2410c 60%, #9a3412 100%);
+            color: #ffffff;
             display: flex;
             align-items: center;
             justify-content: center;
             font-size: 16px;
-            box-shadow: 0 8px 20px rgba(252, 182, 8, 0.42), 0 2px 6px rgba(17, 15, 16, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+            box-shadow: 0 8px 20px rgba(194, 65, 12, 0.42), 0 2px 6px rgba(17, 15, 16, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.35);
             pointer-events: none;
             z-index: 2;
             will-change: transform;
@@ -587,7 +587,7 @@
         }
 
         .growth-pill-tab.active {
-            color: #fcb608;
+            color: #ea580c;
         }
 
         .growth-pill-tab.active .mob-tab-ico {
@@ -683,12 +683,13 @@
             will-change: transform, box-shadow;
             background: radial-gradient(circle at 50% 50%,
                     #110f10 54%,
-                    #fcb608 66%,
-                    #ffd13b 72%,
-                    rgba(255, 255, 255, 0) 76%);
+                    #9a3412 64%,
+                    #c2410c 70%,
+                    #ea580c 73%,
+                    rgba(255, 255, 255, 0) 77%);
             box-shadow:
-                0 0 14px rgba(252, 182, 8, 0.32),
-                inset 0 0 18px rgba(252, 182, 8, 0.55);
+                0 0 14px rgba(194, 65, 12, 0.36),
+                inset 0 0 18px rgba(194, 65, 12, 0.58);
             animation: growthOrbBreath 1.45s cubic-bezier(0.25, 0.46, 0.45, 0.94) infinite;
         }
 
@@ -699,28 +700,28 @@
         @keyframes growthOrbBreath {
             0% {
                 transform: scale(1);
-                box-shadow: 0 0 14px rgba(252, 182, 8, 0.30), inset 0 0 18px rgba(252, 182, 8, 0.55);
+                box-shadow: 0 0 14px rgba(194, 65, 12, 0.34), inset 0 0 18px rgba(194, 65, 12, 0.58);
             }
 
             11% {
                 transform: scale(1.11);
-                box-shadow: 0 0 24px rgba(252, 182, 8, 0.55), inset 0 0 28px rgba(252, 182, 8, 0.88);
+                box-shadow: 0 0 24px rgba(194, 65, 12, 0.60), inset 0 0 28px rgba(234, 88, 12, 0.88);
             }
 
             20% {
                 transform: scale(0.985);
-                box-shadow: 0 0 16px rgba(252, 182, 8, 0.34), inset 0 0 20px rgba(252, 182, 8, 0.58);
+                box-shadow: 0 0 16px rgba(194, 65, 12, 0.38), inset 0 0 20px rgba(194, 65, 12, 0.60);
             }
 
             29% {
                 transform: scale(1.07);
-                box-shadow: 0 0 21px rgba(252, 182, 8, 0.48), inset 0 0 24px rgba(252, 182, 8, 0.78);
+                box-shadow: 0 0 21px rgba(194, 65, 12, 0.52), inset 0 0 24px rgba(234, 88, 12, 0.78);
             }
 
             42%,
             100% {
                 transform: scale(1);
-                box-shadow: 0 0 14px rgba(252, 182, 8, 0.30), inset 0 0 18px rgba(252, 182, 8, 0.55);
+                box-shadow: 0 0 14px rgba(194, 65, 12, 0.34), inset 0 0 18px rgba(194, 65, 12, 0.58);
             }
         }
 
@@ -729,12 +730,12 @@
             0%,
             100% {
                 transform: scale(0.98);
-                box-shadow: 0 0 16px rgba(252, 182, 8, 0.38), inset 0 0 20px rgba(252, 182, 8, 0.65);
+                box-shadow: 0 0 16px rgba(194, 65, 12, 0.42), inset 0 0 20px rgba(194, 65, 12, 0.65);
             }
 
             18% {
                 transform: scale(1.13);
-                box-shadow: 0 0 28px rgba(252, 182, 8, 0.62), inset 0 0 32px rgba(252, 182, 8, 0.92);
+                box-shadow: 0 0 28px rgba(234, 88, 12, 0.65), inset 0 0 32px rgba(194, 65, 12, 0.92);
             }
 
             34% {
@@ -743,7 +744,7 @@
 
             48% {
                 transform: scale(1.09);
-                box-shadow: 0 0 24px rgba(252, 182, 8, 0.56), inset 0 0 28px rgba(252, 182, 8, 0.88);
+                box-shadow: 0 0 24px rgba(194, 65, 12, 0.58), inset 0 0 28px rgba(234, 88, 12, 0.88);
             }
         }
 
@@ -755,8 +756,8 @@
 
         .growth-rec-bar {
             background: #ffffff;
-            border: 1px solid rgba(252, 182, 8, 0.55);
-            box-shadow: 0 8px 26px rgba(17, 15, 16, 0.10), 0 0 20px rgba(252, 182, 8, 0.18);
+            border: 1px solid rgba(194, 65, 12, 0.55);
+            box-shadow: 0 8px 26px rgba(17, 15, 16, 0.10), 0 0 20px rgba(194, 65, 12, 0.18);
         }
 
         .growth-rec-dot {
@@ -764,7 +765,7 @@
             min-height: 3px;
             max-height: 22px;
             border-radius: 9999px;
-            background: #e59e00;
+            background: #c2410c;
             transition: height 75ms ease, opacity 75ms ease;
             flex-shrink: 0;
         }
@@ -6713,8 +6714,8 @@
                 setTimeout(() => {
                     _chatInputFocused = Boolean(document.activeElement && document.activeElement.id === 'appChatInput');
                     _syncChatModalViewport();
-                requestAnimationFrame(_syncChatModalViewport);
-                setTimeout(_syncChatModalViewport, 180);
+                    requestAnimationFrame(_syncChatModalViewport);
+                    setTimeout(_syncChatModalViewport, 180);
                 }, 120);
             };
 
@@ -7018,7 +7019,7 @@
                     }
                     if (ico) {
                         ico.className = isActive
-                            ? 'wheel-ico w-12 h-12 rounded-[18px] bg-[#fcb608] text-[#110f10] shadow-[0_6px_22px_rgba(252,182,8,0.5)] flex items-center justify-center shrink-0 transition-all duration-100'
+                            ? 'wheel-ico w-12 h-12 rounded-[18px] bg-[#c2410c] text-white shadow-[0_6px_22px_rgba(194,65,12,0.45)] flex items-center justify-center shrink-0 transition-all duration-100'
                             : 'wheel-ico w-10 h-10 rounded-[15px] bg-[#f3f4f6] text-[#5f5b5d] flex items-center justify-center shrink-0 transition-all duration-100';
                     }
                 });
@@ -7491,7 +7492,7 @@
 
             <div class="px-4 pt-1 pb-0 flex items-center justify-start gap-2 shrink-0 bg-white">
                 <button type="button" onclick="creerNouvellePageChatApp()"
-                    class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#fcb608] hover:bg-[#e2a100] active:scale-95 text-[#110f10] text-xs font-black shadow-[0_4px_16px_rgba(252,182,8,0.4)] cursor-pointer transition">
+                    class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#c2410c] hover:bg-[#9a3412] active:scale-95 text-white text-xs font-black shadow-[0_4px_16px_rgba(194,65,12,0.38)] cursor-pointer transition">
                     <i class="fa-solid fa-pen-to-square text-xs"></i>
                     <span>Nouvelle discussion</span>
                 </button>
@@ -7561,7 +7562,7 @@
                 <div class="pointer-events-none absolute inset-x-0 top-0 bottom-16 right-0 z-10 flex justify-end">
                     <svg viewBox="0 0 130 420" preserveAspectRatio="none" class="h-full w-[120px]">
                         <path d="M 116,0 Q 38,210 116,420" fill="none" stroke="#e5e7eb" stroke-width="1.35" />
-                        <rect x="64" y="207" width="16" height="6" rx="3" fill="#fcb608" />
+                        <rect x="64" y="207" width="16" height="6" rx="3" fill="#c2410c" />
                     </svg>
                 </div>
 
@@ -7589,7 +7590,7 @@
                 <!-- Barre de saisie bas (style pilule compacte centrée style ChatGPT + bouton jaune #fcb608) -->
                 <div id="appChatComposerWrap"
                     class="pointer-events-auto w-full max-w-[356px] px-4 shrink-0 bg-transparent">
-                    <div id="appChatPrefillHint" class="hidden px-3 pb-1.5 text-[11px] font-semibold text-[#c98f00]">
+                    <div id="appChatPrefillHint" class="hidden px-3 pb-1.5 text-[11px] font-semibold text-[#c2410c]">
                     </div>
 
                     <!-- Barre d'enregistrement vocal en direct (style pointillés + [✕] + [■] + [✓] jaune) -->
@@ -7604,7 +7605,7 @@
                             class="flex-1 min-w-0 flex items-center justify-center gap-[3px] h-6 overflow-hidden px-1">
                         </div>
                         <span id="appChatRecTime"
-                            class="text-[11px] font-black text-[#c98f00] tabular-nums shrink-0 pr-0.5">0:00</span>
+                            class="text-[11px] font-black text-[#c2410c] tabular-nums shrink-0 pr-0.5">0:00</span>
 
                         <button type="button" id="btnStopAppChatRec" onclick="stopOrPreviewVocalChatApp()"
                             class="w-8 h-8 rounded-full bg-[#f1f5f9] hover:bg-[#e2e8f0] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
@@ -7613,7 +7614,7 @@
                         </button>
 
                         <button type="button" id="btnSendAppChatRec" onclick="sendVocalChatApp()"
-                            class="w-8 h-8 rounded-full bg-[#fcb608] hover:bg-[#e2a100] active:scale-95 text-[#110f10] flex items-center justify-center shadow-[0_4px_14px_rgba(252,182,8,0.45)] shrink-0 cursor-pointer transition"
+                            class="w-8 h-8 rounded-full bg-[#c2410c] hover:bg-[#9a3412] active:scale-95 text-white flex items-center justify-center shadow-[0_4px_14px_rgba(194,65,12,0.42)] shrink-0 cursor-pointer transition"
                             aria-label="Transcrire la note vocale" title="Transcrire avant envoi">
                             <i class="fa-solid fa-check text-xs font-black"></i>
                         </button>
@@ -7641,7 +7642,7 @@
                         </button>
 
                         <button type="button" id="btnSendAppChat" onclick="soumettreMessageChatApp(event)"
-                            class="w-8 h-8 rounded-full bg-[#fcb608] hover:bg-[#e2a100] active:scale-95 text-[#110f10] flex items-center justify-center shrink-0 shadow-[0_2px_10px_rgba(252,182,8,0.4)] cursor-pointer transition"
+                            class="w-8 h-8 rounded-full bg-[#c2410c] hover:bg-[#9a3412] active:scale-95 text-white flex items-center justify-center shrink-0 shadow-[0_2px_10px_rgba(194,65,12,0.38)] cursor-pointer transition"
                             aria-label="Envoyer">
                             <i class="fa-solid fa-arrow-up text-xs font-black"></i>
                         </button>
