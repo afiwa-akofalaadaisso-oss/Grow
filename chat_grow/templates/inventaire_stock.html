@@ -123,10 +123,10 @@
             </div>
             <div class="flex items-center gap-2">
                 <input id="manualPhoneInput" type="text" placeholder="Ex: 221788773827"
-                    class="px-3 py-1.5 text-xs font-bold bg-white border border-amber-300 rounded-xl focus:outline-none focus:border-[#14b8a6]"
+                    class="px-3 py-1.5 text-xs font-bold bg-white border border-amber-300 rounded-xl focus:outline-none focus:border-[#a0d9d2]"
                     onkeydown="if(event.key==='Enter'){connectManualPhone();}">
                 <button type="button" onclick="connectManualPhone()"
-                    class="px-3.5 py-1.5 rounded-xl bg-[#14b8a6] hover:bg-[#0d9488] text-white text-xs font-extrabold transition cursor-pointer">
+                    class="px-3.5 py-1.5 rounded-xl bg-[#a0d9d2] hover:bg-[#8fd0c8] border border-[#7bc8bf] text-[#0f172a] text-xs font-extrabold transition cursor-pointer">
                     Charger mon stock
                 </button>
             </div>
@@ -143,30 +143,30 @@
 
         <!-- KPIs SYNTHÈSE (bandeau horizontal fluide sur téléphone, grille 5 colonnes sur PC) -->
         <section class="flex md:grid md:grid-cols-5 gap-2.5 overflow-x-auto scrollbar-none pb-1 md:pb-0">
-            <div class="min-w-[138px] md:min-w-0 bg-[#14b8a6] border border-[#0d9488] text-white rounded-2xl p-3 shadow-xs shrink-0">
-                <div class="text-[10px] font-bold uppercase tracking-wide text-white/85">Références</div>
+            <div class="min-w-[138px] md:min-w-0 bg-[#a0d9d2] border border-[#7bc8bf] text-[#0f172a] rounded-2xl p-3 shadow-xs shrink-0">
+                <div class="text-[10px] font-bold uppercase tracking-wide text-[#0f172a]/75">Références</div>
                 <div class="text-lg font-black text-white mt-0.5" id="kpiRefs">0</div>
-                <div class="text-[10.5px] text-white/90"><span id="kpiQteTotale">0</span> unités</div>
+                <div class="text-[10.5px] text-[#0f172a]/80"><span id="kpiQteTotale">0</span> unités</div>
             </div>
-            <div class="min-w-[162px] md:min-w-0 bg-[#14b8a6] border border-[#0d9488] text-white rounded-2xl p-3 shadow-xs shrink-0">
-                <div class="text-[10px] font-bold uppercase tracking-wide text-white/85">Valeur Stock</div>
+            <div class="min-w-[162px] md:min-w-0 bg-[#a0d9d2] border border-[#7bc8bf] text-[#0f172a] rounded-2xl p-3 shadow-xs shrink-0">
+                <div class="text-[10px] font-bold uppercase tracking-wide text-[#0f172a]/75">Valeur Stock</div>
                 <div class="text-lg font-black text-white mt-0.5" id="kpiValeurAchat">0 F</div>
-                <div class="text-[10.5px] text-white/90">Coût d'achat (311)</div>
+                <div class="text-[10.5px] text-[#0f172a]/80">Coût d'achat (311)</div>
             </div>
-            <div class="min-w-[155px] md:min-w-0 bg-[#14b8a6] border border-[#0d9488] text-white rounded-2xl p-3 shadow-xs shrink-0">
-                <div class="text-[10px] font-bold uppercase tracking-wide text-white/85">CA Potentiel</div>
+            <div class="min-w-[155px] md:min-w-0 bg-[#a0d9d2] border border-[#7bc8bf] text-[#0f172a] rounded-2xl p-3 shadow-xs shrink-0">
+                <div class="text-[10px] font-bold uppercase tracking-wide text-[#0f172a]/75">CA Potentiel</div>
                 <div class="text-lg font-black text-white mt-0.5" id="kpiCaPotentiel">—</div>
-                <div class="text-[10.5px] text-white/90 truncate" id="kpiCaNote">Selon prix saisis</div>
+                <div class="text-[10.5px] text-[#0f172a]/80 truncate" id="kpiCaNote">Selon prix saisis</div>
             </div>
-            <div class="min-w-[160px] md:min-w-0 bg-[#14b8a6] border border-[#0d9488] text-white rounded-2xl p-3 shadow-xs shrink-0">
-                <div class="text-[10px] font-bold uppercase tracking-wide text-white/85">Marge Prévue</div>
+            <div class="min-w-[160px] md:min-w-0 bg-[#a0d9d2] border border-[#7bc8bf] text-[#0f172a] rounded-2xl p-3 shadow-xs shrink-0">
+                <div class="text-[10px] font-bold uppercase tracking-wide text-[#0f172a]/75">Marge Prévue</div>
                 <div class="text-lg font-black text-white mt-0.5" id="kpiMarge">—</div>
-                <div class="text-[10.5px] text-white/90 truncate" id="kpiMargePct">Prix vente optionnel</div>
+                <div class="text-[10.5px] text-[#0f172a]/80 truncate" id="kpiMargePct">Prix vente optionnel</div>
             </div>
-            <div class="min-w-[132px] md:min-w-0 bg-[#14b8a6] border border-[#0d9488] text-white rounded-2xl p-3 shadow-xs shrink-0">
-                <div class="text-[10px] font-bold uppercase tracking-wide text-white/85">Alertes Stock</div>
+            <div class="min-w-[132px] md:min-w-0 bg-[#a0d9d2] border border-[#7bc8bf] text-[#0f172a] rounded-2xl p-3 shadow-xs shrink-0">
+                <div class="text-[10px] font-bold uppercase tracking-wide text-[#0f172a]/75">Alertes Stock</div>
                 <div class="text-lg font-black text-white mt-0.5" id="kpiAlertes">0</div>
-                <div class="text-[10.5px] text-white/90" id="kpiAlertesDetail">Ruptures &amp; bas</div>
+                <div class="text-[10.5px] text-[#0f172a]/80" id="kpiAlertesDetail">Ruptures &amp; bas</div>
             </div>
         </section>
 
@@ -197,16 +197,16 @@
                             class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
                         <input id="searchInput" type="text" oninput="renderTable()"
                             placeholder="Rechercher un produit, catégorie..."
-                            class="w-full pl-8 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-[#14b8a6]">
+                            class="w-full pl-8 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-[#a0d9d2]">
                     </div>
                     <div class="hidden md:flex items-center gap-2">
                         <button type="button" id="btnSaveDraftDesktop" onclick="saveCatalogue(false)"
-                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-[#14b8a6]/50 hover:bg-[#f0fdfa] text-[#0d9488] text-xs font-extrabold transition shadow-2xs cursor-pointer">
+                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-[#a0d9d2]/50 hover:bg-[#f0fdfa] text-[#0d9488] text-xs font-extrabold transition shadow-2xs cursor-pointer">
                             <i class="fa-solid fa-floppy-disk text-[#0d9488]"></i>
                             <span>Enregistrer le tableau</span>
                         </button>
                         <button type="button" id="btnValidateBilanDesktop" onclick="saveCatalogue(true)"
-                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#14b8a6] hover:bg-[#0d9488] text-white text-xs font-extrabold transition shadow-2xs cursor-pointer">
+                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#a0d9d2] hover:bg-[#8fd0c8] border border-[#7bc8bf] text-[#0f172a] text-xs font-extrabold transition shadow-2xs cursor-pointer">
                             <i class="fa-solid fa-check-double"></i>
                             <span>Valider &amp; Mettre au Bilan</span>
                         </button>
@@ -248,7 +248,7 @@
                 <div class="flex items-center gap-2 min-w-0">
                     <span class="text-sm font-black text-slate-900 truncate">Catalogue &amp; Saisie directe</span>
                     <span id="hdrLinesBadge"
-                        class="px-2.5 py-0.5 rounded-full bg-[#f0fdfa] border border-[#99f6e4] text-[#0d9488] text-[11px] font-extrabold shrink-0">0
+                        class="px-2.5 py-0.5 rounded-full bg-[#a0d9d2] border border-[#7bc8bf] text-[#0f172a] text-[11px] font-extrabold shrink-0">0
                         lignes</span>
                 </div>
                 <button type="button" onclick="toggleMobileAllExpanded()" id="btnExpandMobileRows"
@@ -280,9 +280,9 @@
             </div>
             <div class="px-3 pb-3 md:px-4 md:py-3 bg-white border-t border-slate-100 space-y-2.5">
                 <button type="button" onclick="ajouterLigneEtOuvrir()"
-                    class="w-full py-3 rounded-2xl border border-dashed border-slate-300 bg-white hover:border-[#14b8a6] hover:bg-[#f0fdfa] flex items-center justify-center gap-2.5 text-xs font-extrabold text-[#0d9488] transition cursor-pointer">
+                    class="w-full py-3 rounded-2xl border border-dashed border-slate-300 bg-white hover:border-[#a0d9d2] hover:bg-[#f0fdfa] flex items-center justify-center gap-2.5 text-xs font-extrabold text-[#0d9488] transition cursor-pointer">
                     <span
-                        class="w-6 h-6 rounded-full bg-[#14b8a6] text-white flex items-center justify-center text-xs shrink-0">
+                        class="w-6 h-6 rounded-full bg-[#a0d9d2] border border-[#7bc8bf] text-[#0f172a] flex items-center justify-center text-xs shrink-0">
                         <i class="fa-solid fa-plus"></i>
                     </span>
                     <span>Ajouter un produit</span>
@@ -332,12 +332,12 @@
     <div id="mobileBottomActionBar"
         class="md:hidden fixed inset-x-0 bottom-0 z-30 bg-white border-t border-slate-200 px-3.5 py-2.5 grid grid-cols-2 gap-2.5 shadow-lg">
         <button type="button" id="btnSaveDraftMobile" onclick="saveCatalogue(false)"
-            class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-white border border-[#14b8a6]/50 hover:bg-[#f0fdfa] text-[#0d9488] text-xs font-extrabold transition cursor-pointer">
+            class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-white border border-[#a0d9d2]/50 hover:bg-[#f0fdfa] text-[#0d9488] text-xs font-extrabold transition cursor-pointer">
             <i class="fa-solid fa-floppy-disk text-[#0d9488]"></i>
             <span>Enregistrer</span>
         </button>
         <button type="button" id="btnValidateBilanMobile" onclick="saveCatalogue(true)"
-            class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#14b8a6] hover:bg-[#0d9488] text-white text-xs font-extrabold cursor-pointer">
+            class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#a0d9d2] hover:bg-[#8fd0c8] border border-[#7bc8bf] text-[#0f172a] text-xs font-extrabold cursor-pointer">
             <i class="fa-solid fa-check-double"></i>
             <span>Valider Bilan</span>
         </button>
@@ -729,7 +729,7 @@
                 const alertBadgeHtml = alertSt === 'RUPTURE'
                     ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[9.5px] font-extrabold mt-1">Rupture</span>`
                     : (alertSt === 'FAIBLE' ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9.5px] font-extrabold mt-1">Stock faible</span>` : '');
-                const pillColor = alertSt === 'RUPTURE' ? 'bg-rose-500 text-white' : (alertSt === 'FAIBLE' ? 'bg-amber-400 text-slate-900' : 'bg-[#f0fdfa] border border-[#99f6e4] text-[#0d9488]');
+                const pillColor = alertSt === 'RUPTURE' ? 'bg-rose-500 text-white' : (alertSt === 'FAIBLE' ? 'bg-amber-400 text-slate-900' : 'bg-[#a0d9d2] border border-[#7bc8bf] text-[#0f172a]');
 
                 html += `
                 <tr id="stockRow_${idx}" class="grid grid-cols-12 gap-2 md:gap-0 md:table-row items-start md:items-center ${rowBgCls}">

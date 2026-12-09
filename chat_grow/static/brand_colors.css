@@ -1,0 +1,10 @@
+/* Charte Officielle Growth — 2 Couleurs Uniquement : Blanc Pur (#ffffff) + Menthe Growth (#a0d9d2) */
+:root {
+    --growth-white: #ffffff;
+    --growth-mint: #a0d9d2;
+    --growth-mint-hover: #8fd0c8;
+    --growth-mint-border: #7bc8bf;
+    --growth-ink: #0f172a;
+    --growth-ink-brand: #212121;
+    --growth-accent-text: #0d9488;
+}

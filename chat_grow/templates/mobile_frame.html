@@ -56,7 +56,7 @@
                 class="w-28 text-xs font-mono font-bold bg-transparent text-slate-800 focus:outline-none"
                 onkeydown="if(event.key==='Enter'){applyPhoneSwitch();}">
             <button type="button" onclick="applyPhoneSwitch()"
-                class="px-2.5 py-1 rounded-full bg-[#14b8a6] hover:bg-[#0d9488] text-white text-[11px] font-extrabold transition cursor-pointer">
+                class="px-2.5 py-1 rounded-full bg-[#a0d9d2] hover:bg-[#8fd0c8] border border-[#7bc8bf] text-[#0f172a] text-[11px] font-extrabold transition cursor-pointer">
                 OK
             </button>
             <a id="openDirectLink" href="{{ iframe_url }}" target="_blank" rel="noopener"
@@ -106,7 +106,7 @@
                 const el = document.getElementById(id);
                 if (!el) return;
                 if (k === currentPage) {
-                    el.className = 'px-3.5 py-1 rounded-full text-xs font-extrabold bg-[#14b8a6] text-white transition cursor-pointer';
+                    el.className = 'px-3.5 py-1 rounded-full text-xs font-extrabold bg-[#a0d9d2] border border-[#7bc8bf] text-[#0f172a] transition cursor-pointer';
                 } else {
                     el.className = 'px-3.5 py-1 rounded-full text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-[#f0fdfa] transition cursor-pointer';
                 }
