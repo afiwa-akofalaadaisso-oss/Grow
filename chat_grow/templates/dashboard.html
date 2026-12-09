@@ -246,20 +246,20 @@
             }
 
             table.agency-table thead th {
-                padding: 10px 8px !important;
-                font-size: 10.5px !important;
+                padding: 8px 7px !important;
+                font-size: 10px !important;
                 letter-spacing: 0.3px;
                 white-space: nowrap !important;
             }
 
             table.agency-table td {
-                padding: 9px 8px !important;
+                padding: 7px 7px !important;
                 font-size: 11.5px !important;
                 vertical-align: middle;
             }
 
             .col-date {
-                width: 54px !important;
+                width: 46px !important;
             }
 
             .col-libelle {
@@ -274,7 +274,7 @@
 
             .col-montant-mob {
                 display: table-cell !important;
-                width: 108px !important;
+                width: 96px !important;
                 text-align: right;
             }
 
@@ -3912,34 +3912,41 @@
                     const fmtCredit = fmtMontantPt(ec.credit);
                     const mobAmtTxt = isDebit ? `- ${fmtDebit} F` : `+ ${fmtCredit} F`;
                     const mobAmtCls = isDebit ? 'text-[#9a3412]' : 'text-[#110f10]';
+                    const mobLib = String(ec.libelle || '')
+                        .replace(/^Créance client enregistrée \(à crédit\)\s*-\s*/i, 'Crédit · ')
+                        .replace(/^Dette fournisseur enregistrée \(à crédit\)\s*-\s*/i, 'Dette · ')
+                        .replace(/^Règlement solde final créance client\s*-\s*/i, 'Solde · ')
+                        .replace(/^Acompte\s*\/\s*règlement partiel créance client\s*-\s*/i, 'Acompte · ')
+                        .replace(/^Règlement intégral dette fournisseur\s*-\s*/i, 'Règl. dette · ')
+                        .replace(/^Constatation stock final physique SF\s*/i, 'Stock final ')
+                        .replace(/^Annulation stock initial SI\s*/i, 'Stock init. ');
                     const modalCall = `ouvrirPieceComptableModal('${safeRef}', '${escapeQuotes(ec.libelle)}', '${montantAffiche}', '${escapeQuotes(dateAvecHeure)}', '${escapeQuotes(rawCpt)}', '${escapeQuotes(safeTiers)}', '${safeImg}', '${safeSource}', '${safeOrigine}', '${safeLigneReleve}', '${safeRefOp}')`;
 
-                    // TABLE ROW (cliquable pour voir le reçu sur mobile + colonne Débit/Crédit desktop)
+                    // TABLE ROW (1 ligne ultra-condensée sur mobile, 2 lignes détaillées sur desktop)
                     tableHtml += `
                         <tr id="row-${ec.id}" class="cursor-pointer hover:bg-[#fff7ed]/60 active:bg-[#fff7ed] transition" onclick="${modalCall}">
-                            <td class="col-date font-bold text-[#110f10] text-[11px] leading-tight">
+                            <td class="col-date font-bold text-[#110f10] text-[11px] leading-tight whitespace-nowrap">
                                 <div>
                                     <span>${dateCourt}</span>${dateAnnee ? `<span class="text-[9.5px] text-slate-400 font-normal hidden sm:inline">/${dateAnnee}</span>` : ''}
                                 </div>
-                                ${heureExacte ? `<div class="text-[10px] font-mono font-semibold text-slate-400 mt-0.5">${heureExacte}</div>` : ''}
+                                ${heureExacte ? `<div class="hidden md:block text-[10px] font-mono font-semibold text-slate-400 mt-0.5">${heureExacte}</div>` : ''}
                             </td>
                             <td class="col-libelle">
-                                <div class="flex flex-col gap-0.5">
-                                    <span class="font-semibold text-[#110f10] leading-snug line-clamp-2">${ec.libelle}</span>
-                                    <div class="inline-flex items-center gap-1 text-[10px] text-[#5f5b5d]">
-                                        <span class="acc-badge">${cptPrefix}</span>
-                                        <span class="font-medium truncate max-w-[125px] sm:max-w-none">${safeTiers}</span>
+                                <div class="min-w-0">
+                                    <div class="md:hidden font-semibold text-[#110f10] text-[11.5px] truncate">${mobLib}</div>
+                                    <div class="hidden md:flex flex-col gap-0.5">
+                                        <span class="font-semibold text-[#110f10] leading-snug line-clamp-2">${ec.libelle}</span>
+                                        <div class="inline-flex items-center gap-1 text-[10px] text-[#5f5b5d]">
+                                            <span class="acc-badge">${cptPrefix}</span>
+                                            <span class="font-medium truncate">${safeTiers}</span>
+                                        </div>
                                     </div>
                                 </div>
                             </td>
                             <td class="col-debit text-right font-black tabular-nums ${fmtDebit !== '-' ? 'text-[#9a3412]' : 'text-[#a09c9d]'}">${fmtDebit}</td>
                             <td class="col-credit text-right font-black tabular-nums ${fmtCredit !== '-' ? 'text-[#110f10]' : 'text-[#a09c9d]'}">${fmtCredit}</td>
                             <td class="col-montant-mob text-right">
-                                <div class="font-black text-[12px] tabular-nums whitespace-nowrap ${mobAmtCls}">${mobAmtTxt}</div>
-                                <div class="text-[9.5px] font-semibold text-[#c2410c] mt-0.5 inline-flex items-center justify-end gap-1">
-                                    <i class="fa-solid fa-file-invoice text-[9px]"></i>
-                                    <span>Reçu</span>
-                                </div>
+                                <div class="font-black text-[11.5px] tabular-nums whitespace-nowrap ${mobAmtCls}">${mobAmtTxt}</div>
                             </td>
                             <td class="col-piece text-center" onclick="event.stopPropagation();">
                                 <div class="flex items-center justify-center">
