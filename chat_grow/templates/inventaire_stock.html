@@ -113,11 +113,44 @@
         }
 
         .growth-kpi-card {
-            background: #ffffff;
-            border: 1px solid #e5e7eb;
-            box-shadow: 0 6px 20px rgba(17, 15, 16, 0.06);
-            color: #110f10;
+            border-radius: 18px;
             position: relative;
+            overflow: hidden;
+            color: #ffffff;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow: 0 10px 24px rgba(17, 15, 16, 0.16);
+        }
+
+        .kpi-card-refs {
+            background: radial-gradient(120% 100% at 88% 12%, rgba(252, 182, 8, 0.30) 0%, rgba(17, 15, 16, 0) 60%), linear-gradient(145deg, #1d1b1c 0%, #110f10 100%);
+        }
+
+        .kpi-card-valeur {
+            background: radial-gradient(115% 95% at 15% 12%, rgba(252, 182, 8, 0.36) 0%, rgba(30, 23, 10, 0) 62%), linear-gradient(145deg, #2a200b 0%, #110f10 100%);
+        }
+
+        .kpi-card-ca {
+            background: radial-gradient(110% 95% at 88% 12%, #ffe57f 0%, rgba(252, 182, 8, 0) 58%), linear-gradient(135deg, #fcb608 0%, #e2a100 100%);
+            border-color: #c98f00;
+            color: #110f10;
+        }
+
+        .kpi-card-marge {
+            background: radial-gradient(120% 100% at 85% 12%, rgba(16, 185, 129, 0.32) 0%, rgba(13, 31, 25, 0) 62%), linear-gradient(145deg, #0e251e 0%, #110f10 100%);
+        }
+
+        .kpi-card-alertes {
+            background: radial-gradient(120% 100% at 88% 12%, rgba(245, 158, 11, 0.34) 0%, rgba(34, 20, 14, 0) 62%), linear-gradient(145deg, #281712 0%, #110f10 100%);
+        }
+
+        .kpi-watermark {
+            position: absolute;
+            right: -6px;
+            bottom: -6px;
+            font-size: 46px;
+            line-height: 1;
+            pointer-events: none;
+            opacity: 0.11;
         }
 
         @media (max-width: 767px) {
@@ -231,61 +264,66 @@
         <section id="kpiCarousel"
             class="md:grid md:grid-cols-5 md:gap-3.5 scrollbar-none -mx-4 md:mx-0 mb-2 md:pb-1">
             <div onclick="focusKpiCard(0)"
-                class="growth-kpi-card rounded-2xl p-3 sm:p-3.5">
-                <div class="flex items-center justify-between gap-1.5">
-                    <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-[#5f5b5d] truncate">
+                class="growth-kpi-card kpi-card-refs p-3.5 sm:p-4">
+                <i class="fa-solid fa-boxes-stacked kpi-watermark text-[#fcb608]"></i>
+                <div class="flex items-center justify-between gap-1.5 relative z-10">
+                    <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-white/75 truncate">
                         Références</div>
-                    <span class="kpi-step-badge md:hidden text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-[#f5f6f8] text-[#5f5b5d] shrink-0">1 / 5</span>
+                    <span class="kpi-step-badge md:hidden text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-white/15 text-white shrink-0">1 / 5</span>
                 </div>
-                <div class="text-lg sm:text-xl font-black text-[#b07300] mt-1 truncate" id="kpiRefs">0</div>
-                <div class="text-[10.5px] font-semibold text-[#110f10]/75 truncate"><span
+                <div class="text-lg sm:text-xl font-black text-[#fcb608] mt-1 truncate relative z-10" id="kpiRefs">0</div>
+                <div class="text-[10.5px] font-semibold text-white/80 truncate relative z-10"><span
                         id="kpiQteTotale">0</span> unités
                 </div>
             </div>
             <div onclick="focusKpiCard(1)"
-                class="growth-kpi-card rounded-2xl p-3 sm:p-3.5">
-                <div class="flex items-center justify-between gap-1.5">
-                    <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-[#5f5b5d] truncate">
+                class="growth-kpi-card kpi-card-valeur p-3.5 sm:p-4">
+                <i class="fa-solid fa-coins kpi-watermark text-[#fcb608]"></i>
+                <div class="flex items-center justify-between gap-1.5 relative z-10">
+                    <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-white/75 truncate">
                         Valeur Stock</div>
-                    <span class="kpi-step-badge md:hidden text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-[#f5f6f8] text-[#5f5b5d] shrink-0">2 / 5</span>
+                    <span class="kpi-step-badge md:hidden text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-white/15 text-white shrink-0">2 / 5</span>
                 </div>
-                <div class="text-lg sm:text-xl font-black text-[#b07300] mt-1 truncate" id="kpiValeurAchat">0 F
+                <div class="text-lg sm:text-xl font-black text-[#ffd13b] mt-1 truncate relative z-10" id="kpiValeurAchat">0 F
                 </div>
-                <div class="text-[10.5px] font-semibold text-[#110f10]/75 truncate">Coût d'achat (311)
+                <div class="text-[10.5px] font-semibold text-white/80 truncate relative z-10">Coût d'achat (311)
                 </div>
             </div>
             <div onclick="focusKpiCard(2)"
-                class="growth-kpi-card rounded-2xl p-3 sm:p-3.5">
-                <div class="flex items-center justify-between gap-1.5">
-                    <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-[#5f5b5d] truncate">CA
+                class="growth-kpi-card kpi-card-ca p-3.5 sm:p-4">
+                <i class="fa-solid fa-chart-line kpi-watermark text-[#110f10]"></i>
+                <div class="flex items-center justify-between gap-1.5 relative z-10">
+                    <div class="text-[9.5px] sm:text-[10px] font-extrabold uppercase tracking-wide text-[#110f10]/80 truncate">CA
                         Potentiel</div>
-                    <span class="kpi-step-badge md:hidden text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-[#f5f6f8] text-[#5f5b5d] shrink-0">3 / 5</span>
+                    <span class="kpi-step-badge md:hidden text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-[#110f10] text-[#fcb608] shrink-0">3 / 5</span>
                 </div>
-                <div class="text-lg sm:text-xl font-black text-[#b07300] mt-1 truncate" id="kpiCaPotentiel">—</div>
-                <div class="text-[10.5px] font-semibold text-[#110f10]/75 truncate" id="kpiCaNote">Selon
+                <div class="text-lg sm:text-xl font-black text-[#110f10] mt-1 truncate relative z-10" id="kpiCaPotentiel">—</div>
+                <div class="text-[10.5px] font-bold text-[#110f10]/80 truncate relative z-10" id="kpiCaNote">Selon
                     prix saisis</div>
             </div>
             <div onclick="focusKpiCard(3)"
-                class="growth-kpi-card rounded-2xl p-3 sm:p-3.5">
-                <div class="flex items-center justify-between gap-1.5">
-                    <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-[#5f5b5d] truncate">Marge
+                class="growth-kpi-card kpi-card-marge p-3.5 sm:p-4">
+                <i class="fa-solid fa-arrow-trend-up kpi-watermark text-emerald-400"></i>
+                <div class="flex items-center justify-between gap-1.5 relative z-10">
+                    <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-white/75 truncate">Marge
                         Prévue</div>
-                    <span class="kpi-step-badge md:hidden text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-[#f5f6f8] text-[#5f5b5d] shrink-0">4 / 5</span>
+                    <span class="kpi-step-badge md:hidden text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-white/15 text-white shrink-0">4 / 5</span>
                 </div>
-                <div class="text-lg sm:text-xl font-black text-[#b07300] mt-1 truncate" id="kpiMarge">—</div>
-                <div class="text-[10.5px] font-semibold text-[#110f10]/75 truncate" id="kpiMargePct">Prix
+                <div class="text-lg sm:text-xl font-black text-emerald-400 mt-1 truncate relative z-10" id="kpiMarge">—</div>
+                <div class="text-[10.5px] font-semibold text-white/80 truncate relative z-10" id="kpiMargePct">Prix
                     vente optionnel
                 </div>
             </div>
             <div onclick="focusKpiCard(4)"
-                class="growth-kpi-card rounded-2xl p-3 sm:p-3.5">
-                <div class="flex items-center justify-between gap-1.5">
-                    <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-[#5f5b5d] truncate">
+                class="growth-kpi-card kpi-card-alertes p-3.5 sm:p-4">
+                <i class="fa-solid fa-bell kpi-watermark text-amber-400"></i>
+                <div class="flex items-center justify-between gap-1.5 relative z-10">
+                    <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-white/75 truncate">
                         Alertes Stock</div>
-                    <span class="kpi-step-badge md:hidden text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-[#f5f6f8] text-[#5f5b5d] shrink-0">5 / 5</span>
+                    <span class="kpi-step-badge md:hidden text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-white/15 text-white shrink-0">5 / 5</span>
                 </div>
-                <div class="text-lg sm:text-xl font-black text-[#b07300] mt-1 truncate" id="kpiAlertes">0</div>
-                <div class="text-[10.5px] font-semibold text-[#110f10]/75 truncate"
+                <div class="text-lg sm:text-xl font-black text-amber-300 mt-1 truncate relative z-10" id="kpiAlertes">0</div>
+                <div class="text-[10.5px] font-semibold text-white/80 truncate relative z-10"
                     id="kpiAlertesDetail">Ruptures &amp;
                     bas</div>
             </div>
@@ -1249,16 +1287,19 @@
                 card.style.transform = `translate3d(${shiftX.toFixed(1)}px, ${liftY.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
                 card.style.zIndex = String(z);
                 card.style.opacity = opacity.toFixed(2);
-                card.style.borderColor = isCenter ? '#fcb608' : '#e5e7eb';
-                card.style.background = isCenter ? 'linear-gradient(180deg, #ffffff 0%, #fffdf5 100%)' : '#ffffff';
                 card.style.boxShadow = isCenter
-                    ? '0 14px 30px rgba(17, 15, 16, 0.14), 0 4px 12px rgba(252, 182, 8, 0.22)'
-                    : '0 6px 16px rgba(17, 15, 16, 0.08)';
+                    ? '0 16px 34px rgba(17, 15, 16, 0.24), 0 0 0 2px #fcb608'
+                    : '0 8px 20px rgba(17, 15, 16, 0.14)';
 
                 const badge = card.querySelector('.kpi-step-badge');
                 if (badge) {
-                    badge.style.background = isCenter ? '#fcb608' : '#f5f6f8';
-                    badge.style.color = isCenter ? '#110f10' : '#5f5b5d';
+                    if (card.classList.contains('kpi-card-ca')) {
+                        badge.style.background = '#110f10';
+                        badge.style.color = '#fcb608';
+                    } else {
+                        badge.style.background = isCenter ? '#fcb608' : 'rgba(255, 255, 255, 0.16)';
+                        badge.style.color = isCenter ? '#110f10' : '#ffffff';
+                    }
                 }
             });
         }
