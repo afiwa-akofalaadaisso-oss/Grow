@@ -447,52 +447,89 @@
         }
 
         .pme-embed-h {
-            height: calc(100dvh - 65px - 62px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+            height: calc(100dvh - 65px - 68px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
             width: 100%;
             max-width: 100%;
             overflow: hidden;
             -webkit-overflow-scrolling: touch;
         }
 
-        /* Barre de navigation pleine largeur collée tout en bas (Mobile & PC) */
+        /* Barre de navigation sombre avec encoche courbe animée et bulle jaune or */
         .growth-pill-nav {
-            background: linear-gradient(135deg, #e2a100 0%, #fcb608 100%);
-            border-top: 1px solid #c98f00;
-            box-shadow: 0 -6px 22px rgba(17, 15, 16, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.35);
-            border-radius: 0;
+            background: transparent;
+            overflow: visible;
+        }
+
+        .growth-notch-slider {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 0;
+            display: flex;
+            align-items: stretch;
+            will-change: transform;
+            transition: transform 0.38s cubic-bezier(0.32, 1.28, 0.62, 1);
+        }
+
+        .growth-notch-circle {
+            position: absolute;
+            top: -18px;
+            left: 0;
+            width: 48px;
+            height: 48px;
+            border-radius: 9999px;
+            background: linear-gradient(135deg, #ffd13b 0%, #fcb608 65%, #e2a100 100%);
+            color: #110f10;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            box-shadow: 0 8px 20px rgba(252, 182, 8, 0.42), 0 2px 6px rgba(17, 15, 16, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+            pointer-events: none;
+            z-index: 2;
+            will-change: transform;
+            transition: transform 0.38s cubic-bezier(0.32, 1.28, 0.62, 1);
         }
 
         .growth-pill-tab {
+            position: relative;
+            z-index: 3;
             display: flex;
             flex-direction: column;
             align-items: center;
-            justify-content: center;
-            padding: 6px 4px 5px 4px;
-            border-radius: 14px;
-            color: rgba(17, 15, 16, 0.78);
-            transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+            justify-content: flex-end;
+            height: 64px;
+            padding: 6px 2px 7px 2px;
+            color: rgba(255, 255, 255, 0.68);
+            transition: color 0.22s ease;
             cursor: pointer;
             min-width: 0;
+            background: transparent;
+        }
+
+        .growth-pill-tab .mob-tab-ico {
+            font-size: 16px;
+            margin-bottom: 5px;
+            transition: opacity 0.18s ease, transform 0.28s cubic-bezier(0.32, 1.28, 0.62, 1);
+        }
+
+        .growth-pill-tab .mob-tab-lbl {
+            font-size: 10px;
+            line-height: 1.1;
+            transition: color 0.22s ease, opacity 0.22s ease;
         }
 
         .growth-pill-tab .mob-tab-dot {
-            width: 4px;
-            height: 4px;
-            border-radius: 9999px;
-            background: #fcb608;
-            margin-top: 2px;
-            opacity: 0;
-            transition: opacity 0.18s;
+            display: none;
         }
 
         .growth-pill-tab.active {
-            background: #110f10;
-            box-shadow: 0 3px 10px rgba(17, 15, 16, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.12);
             color: #fcb608;
         }
 
-        .growth-pill-tab.active .mob-tab-dot {
-            opacity: 1;
+        .growth-pill-tab.active .mob-tab-ico {
+            opacity: 0;
+            transform: scale(0.5) translateY(-10px);
         }
 
         /* Adaptation iPhone / Safari iOS : empêcher le zoom auto sur champs <16px et améliorer le toucher */
@@ -1134,40 +1171,55 @@
     </div>
 
     <!-- ========================================================================= -->
-    <!-- BARRE DE NAVIGATION PLEINE LARGEUR COLLÉE EN BAS (5 ONGLETS)              -->
+    <!-- BARRE DE NAVIGATION À ENCOCHE COURBE ANIMÉE (MOBILE & PC)                 -->
     <!-- ========================================================================= -->
     <nav id="pmeMobileBottomPillNav" aria-label="Navigation Espace PME"
-        style="bottom: 0; padding-bottom: max(8px, env(safe-area-inset-bottom));"
-        class="fixed inset-x-0 bottom-0 z-40 growth-pill-nav px-3 pt-1.5 flex items-center justify-center">
-        <div class="w-full max-w-[640px] mx-auto grid grid-cols-5 items-center gap-1 min-w-0">
+        style="bottom: 0; padding-bottom: env(safe-area-inset-bottom);"
+        class="fixed inset-x-0 bottom-0 z-40 growth-pill-nav flex items-end justify-center">
+        <!-- Fond noir avec encoche courbe dynamique -->
+        <div style="position:absolute; inset:0; overflow:hidden; pointer-events:none; filter:drop-shadow(0 -5px 14px rgba(17,15,16,0.12));">
+            <div id="pmeNotchSlider" class="growth-notch-slider" style="transform: translate3d(-2000px, 0, 0);">
+                <div style="width:2002px; height:100%; background:#110f10; margin-right:-2px; flex-shrink:0;"></div>
+                <div style="width:116px; height:100%; flex-shrink:0; display:flex; flex-direction:column;">
+                    <svg viewBox="0 0 116 64" width="116" height="64" style="display:block; flex-shrink:0;">
+                        <path d="M0,0 L12,0 C24,0 28,38 58,38 C88,38 92,0 104,0 L116,0 L116,64 L0,64 Z" fill="#110f10"/>
+                    </svg>
+                    <div style="flex:1; background:#110f10; margin-top:-1px;"></div>
+                </div>
+                <div style="width:2002px; height:100%; background:#110f10; margin-left:-2px; flex-shrink:0;"></div>
+            </div>
+        </div>
+
+        <!-- Bulle circulaire jaune or flottante dans l'encoche -->
+        <div id="pmeActiveNotchCircle" class="growth-notch-circle" style="opacity:0;">
+            <i id="pmeActiveNotchIcon" class="fa-solid fa-book-journal-whills"></i>
+        </div>
+
+        <div id="pmeBottomTabsGrid" class="w-full max-w-[640px] mx-auto px-2 grid grid-cols-5 items-end min-w-0 relative z-10">
             <button type="button" id="pmeMobTabJournal" onclick="switchPmeTopView('journal')"
-                class="growth-pill-tab active">
-                <i class="fa-solid fa-book-journal-whills text-[13px] mob-tab-ico"></i>
-                <span class="mob-tab-lbl text-[9.5px] font-bold leading-tight mt-0.5 truncate max-w-full">Journal</span>
+                class="growth-pill-tab active" data-ico="fa-solid fa-book-journal-whills">
+                <i class="fa-solid fa-book-journal-whills mob-tab-ico"></i>
+                <span class="mob-tab-lbl font-bold truncate max-w-full">Journal</span>
                 <span class="mob-tab-dot"></span>
             </button>
-            <button type="button" id="pmeMobTabStock" onclick="switchPmeTopView('stock')" class="growth-pill-tab">
-                <i class="fa-solid fa-boxes-stacked text-[13px] mob-tab-ico"></i>
-                <span
-                    class="mob-tab-lbl text-[9.5px] font-semibold leading-tight mt-0.5 truncate max-w-full">Stock</span>
+            <button type="button" id="pmeMobTabStock" onclick="switchPmeTopView('stock')" class="growth-pill-tab" data-ico="fa-solid fa-boxes-stacked">
+                <i class="fa-solid fa-boxes-stacked mob-tab-ico"></i>
+                <span class="mob-tab-lbl font-semibold truncate max-w-full">Stock</span>
                 <span class="mob-tab-dot"></span>
             </button>
-            <button type="button" id="pmeMobTabCarnets" onclick="switchPmeTopView('carnets')" class="growth-pill-tab">
-                <i class="fa-solid fa-handshake text-[13px] mob-tab-ico"></i>
-                <span
-                    class="mob-tab-lbl text-[9.5px] font-semibold leading-tight mt-0.5 truncate max-w-full">Carnets</span>
+            <button type="button" id="pmeMobTabCarnets" onclick="switchPmeTopView('carnets')" class="growth-pill-tab" data-ico="fa-solid fa-handshake">
+                <i class="fa-solid fa-handshake mob-tab-ico"></i>
+                <span class="mob-tab-lbl font-semibold truncate max-w-full">Carnets</span>
                 <span class="mob-tab-dot"></span>
             </button>
-            <button type="button" id="pmeMobTabEtats" onclick="switchPmeTopView('etats')" class="growth-pill-tab">
-                <i class="fa-solid fa-chart-line text-[13px] mob-tab-ico"></i>
-                <span
-                    class="mob-tab-lbl text-[9.5px] font-semibold leading-tight mt-0.5 truncate max-w-full">États</span>
+            <button type="button" id="pmeMobTabEtats" onclick="switchPmeTopView('etats')" class="growth-pill-tab" data-ico="fa-solid fa-chart-line">
+                <i class="fa-solid fa-chart-line mob-tab-ico"></i>
+                <span class="mob-tab-lbl font-semibold truncate max-w-full">États</span>
                 <span class="mob-tab-dot"></span>
             </button>
-            <button type="button" id="pmeMobTabIdentite" onclick="switchPmeTopView('identite')" class="growth-pill-tab">
-                <i class="fa-solid fa-id-card text-[13px] mob-tab-ico"></i>
-                <span
-                    class="mob-tab-lbl text-[9.5px] font-semibold leading-tight mt-0.5 truncate max-w-full">Identité</span>
+            <button type="button" id="pmeMobTabIdentite" onclick="switchPmeTopView('identite')" class="growth-pill-tab" data-ico="fa-solid fa-id-card">
+                <i class="fa-solid fa-id-card mob-tab-ico"></i>
+                <span class="mob-tab-lbl font-semibold truncate max-w-full">Identité</span>
                 <span class="mob-tab-dot"></span>
             </button>
         </div>
@@ -5112,6 +5164,40 @@
             `;
         };
 
+        window.positionBottomNotch = function (view) {
+            const nav = document.getElementById('pmeMobileBottomPillNav');
+            const slider = document.getElementById('pmeNotchSlider');
+            const circle = document.getElementById('pmeActiveNotchCircle');
+            const iconEl = document.getElementById('pmeActiveNotchIcon');
+            if (!nav || !slider || !circle) return;
+
+            const tabMap = {
+                journal: 'pmeMobTabJournal',
+                stock: 'pmeMobTabStock',
+                carnets: 'pmeMobTabCarnets',
+                etats: 'pmeMobTabEtats',
+                identite: 'pmeMobTabIdentite',
+            };
+            const curView = view || window._activePmeTopView || 'journal';
+            window._activePmeTopView = curView;
+            const activeBtn = document.getElementById(tabMap[curView] || 'pmeMobTabJournal') || nav.querySelector('.growth-pill-tab.active');
+            if (!activeBtn) return;
+
+            const navRect = nav.getBoundingClientRect();
+            const btnRect = activeBtn.getBoundingClientRect();
+            if (!btnRect.width) return;
+
+            const centerX = (btnRect.left - navRect.left) + (btnRect.width / 2);
+            slider.style.transform = `translate3d(${(centerX - 2058).toFixed(2)}px, 0, 0)`;
+            circle.style.transform = `translate3d(${(centerX - 24).toFixed(2)}px, 0, 0)`;
+            circle.style.opacity = '1';
+
+            const icoCls = activeBtn.getAttribute('data-ico');
+            if (iconEl && icoCls) {
+                iconEl.className = icoCls;
+            }
+        };
+
         window.togglePmeSidebar = function () { };
         window.closePmeSidebar = function () { };
 
@@ -5142,6 +5228,7 @@
             styleMobTab('pmeMobTabCarnets', view === 'carnets');
             styleMobTab('pmeMobTabEtats', view === 'etats');
             styleMobTab('pmeMobTabIdentite', view === 'identite');
+            requestAnimationFrame(() => window.positionBottomNotch(view));
 
             if (view === 'identite') {
                 if (wrapEl) wrapEl.classList.add('hidden');
@@ -5184,6 +5271,23 @@
                 frameEl.setAttribute('data-loaded-url', targetUrl);
             }
         };
+    </script>
+
+
+    <script>
+        (function () {
+            function syncNotchLayout() {
+                if (typeof window.positionBottomNotch === 'function') {
+                    window.positionBottomNotch(window._activePmeTopView || 'journal');
+                }
+            }
+            window.addEventListener('DOMContentLoaded', () => {
+                syncNotchLayout();
+                setTimeout(syncNotchLayout, 120);
+            });
+            window.addEventListener('load', syncNotchLayout);
+            window.addEventListener('resize', syncNotchLayout);
+        })();
     </script>
 
 
