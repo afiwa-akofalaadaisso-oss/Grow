@@ -2085,6 +2085,15 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
         )
         return (not asks_missing) and (claim_sent or user_asked_receipt)
 
+    def _needs_forced_stock_q_tool(txt: str) -> bool:
+        if not pend_stock_q or any(t in ("repondre_question_stock", "gerer_catalogue_stock") for t in tools_executed):
+            return False
+        t_low = _norm_accents(txt or "")
+        return bool(
+            re.search(r"\bquestion\s+\d+\s+sur\s+\d+", t_low)
+            or any(k in t_low for k in ("bien enregistre que le prix", "valide les informations", "continuons"))
+        )
+
     async def _deterministic_receipt_rescue() -> Optional[str]:
         if any(t in _RECEIPT_TOOLS_SET for t in tools_executed):
             return None
@@ -2168,6 +2177,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                     )
                     local_contents = list(contents)
                     _forced_retry_done = False
+                    _forced_stock_q_done = False
                     for _step in range(5):
                         step_cfg = cfg
                         if _forced_retry_done and not any(t in _RECEIPT_TOOLS_SET for t in tools_executed):
@@ -2178,6 +2188,19 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                                     function_calling_config=types.FunctionCallingConfig(
                                         mode="ANY",
                                         allowed_function_names=["generer_et_envoyer_recu_client", "envoyer_apercu_recu", "personnaliser_modele_recu"],
+                                    )
+                                ),
+                                temperature=0.1,
+                                max_output_tokens=4096,
+                            )
+                        elif _forced_stock_q_done and not any(t in ("repondre_question_stock", "gerer_catalogue_stock") for t in tools_executed):
+                            step_cfg = types.GenerateContentConfig(
+                                system_instruction=sys_prompt,
+                                tools=tools,
+                                tool_config=types.ToolConfig(
+                                    function_calling_config=types.FunctionCallingConfig(
+                                        mode="ANY",
+                                        allowed_function_names=["repondre_question_stock", "gerer_catalogue_stock"],
                                     )
                                 ),
                                 temperature=0.1,
@@ -2220,6 +2243,23 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                                     )
                                 )]))
                                 continue
+                            if (not _forced_stock_q_done) and _needs_forced_stock_q_tool(final_txt):
+                                _forced_stock_q_done = True
+                                print(f"[AGENT GROWTH ({model_name})] Anti-hallucination question stock : repondre_question_stock non appelé, relance forcée !")
+                                if cand_content:
+                                    local_contents.append(cand_content)
+                                local_contents.append(types.Content(role="user", parts=[types.Part.from_text(
+                                    text=(
+                                        "ERREUR SYSTÈME : Tu as répondu ou posé une 'Question X sur Y' en texte SANS appeler `repondre_question_stock` ! "
+                                        "La file Python n'a pas avancé d'un seul cran. Appelle OBLIGATOIREMENT `repondre_question_stock` (avec `action='REPONDRE'` si l'utilisateur vient de répondre ou confirmer un prix déjà connu, ou `action='STATUT'` pour connaître la vraie question en cours) MAINTENANT."
+                                    )
+                                )]))
+                                continue
+                            if _needs_forced_stock_q_tool(final_txt):
+                                res_rescue_q = await _run_tool("repondre_question_stock", {"action": "STATUT"})
+                                q_txt_rescue = str(res_rescue_q.get("question_texte") or "").strip()
+                                if q_txt_rescue:
+                                    return q_txt_rescue
                             if _needs_forced_receipt_tool(final_txt):
                                 rescue_msg = await _deterministic_receipt_rescue()
                                 if rescue_msg:
