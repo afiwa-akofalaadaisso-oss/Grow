@@ -6941,8 +6941,8 @@
         <!-- VUE 1 : TIROIR LATÉRAL GAUCHE (3 TRAITS -> NOUVELLE DISCUSSION + HISTORIQUES) -->
         <div id="appChatHistoryView"
             class="hidden fixed inset-y-0 left-0 z-30 w-[82%] max-w-[310px] flex-col bg-white border-r border-[#e5e7eb] shadow-[12px_0_38px_rgba(17,15,16,0.16)]"
-            style="padding-top: env(safe-area-inset-top); padding-bottom: max(12px, env(safe-area-inset-bottom));">
-            <div class="px-3.5 pt-3 pb-2 space-y-2.5 shrink-0 border-b border-[#f1f5f9]">
+            style="padding-top: env(safe-area-inset-top); padding-bottom: calc(96px + env(safe-area-inset-bottom));">
+            <div class="px-3.5 pt-3 pb-2.5 space-y-2.5 shrink-0 border-b border-[#f1f5f9]">
                 <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2 min-w-0">
                         <img src="/static/grow_icon_official.png?v=10" alt="Growth" class="w-7 h-7 rounded-lg object-contain border border-[#e5e7eb]">
@@ -6960,11 +6960,6 @@
                         placeholder="Rechercher..."
                         class="w-full bg-transparent border-0 text-xs font-semibold text-[#110f10] placeholder-slate-400 focus:outline-none">
                 </div>
-                <button type="button" onclick="creerNouvellePageChatApp()"
-                    class="w-full px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[13px] font-bold text-[#110f10] flex items-center gap-2.5 cursor-pointer transition text-left">
-                    <i class="fa-solid fa-pen-to-square text-[#e59e00] text-sm w-5 text-center shrink-0"></i>
-                    <span>Nouvelle discussion</span>
-                </button>
             </div>
 
             <div class="px-4 pt-2.5 pb-1 flex items-center justify-between shrink-0">
@@ -6972,7 +6967,15 @@
                 <span id="appChatSessionsCount" class="text-[10.5px] font-semibold text-slate-400"></span>
             </div>
 
-            <div id="appChatSessionsList" class="flex-1 min-h-0 overflow-y-auto px-2 pb-28 space-y-0.5"></div>
+            <div id="appChatSessionsList" class="flex-1 min-h-0 overflow-y-auto px-2 pb-4 space-y-0.5"></div>
+
+            <div class="px-4 pt-2 pb-1 flex items-center justify-start gap-2 shrink-0 bg-white">
+                <button type="button" onclick="creerNouvellePageChatApp()"
+                    class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#fcb608] hover:bg-[#e2a100] active:scale-95 text-[#110f10] text-xs font-black shadow-[0_4px_16px_rgba(252,182,8,0.4)] cursor-pointer transition">
+                    <i class="fa-solid fa-pen-to-square text-xs"></i>
+                    <span>Nouvelle discussion</span>
+                </button>
+            </div>
         </div>
 
         <!-- VUE 2 : CONVERSATION ACTIVE + COMPOSER -->
