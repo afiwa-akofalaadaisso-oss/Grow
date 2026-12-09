@@ -13,6 +13,38 @@
         content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
     <title>Journal des Écritures PME &bull; Growth SYSCOHADA</title>
     <!-- Tailwind CSS CDN -->
+    <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <script>
+        (function () {
+            try {
+                var vp = (new URLSearchParams(window.location.search).get('view') || '').toLowerCase().trim();
+                var nonChat = ['journal', 'stock', 'carnets', 'etats', 'identite'];
+                window._activePmeTopView = nonChat.indexOf(vp) >= 0 ? vp : 'chat';
+                if (window._activePmeTopView === 'chat') {
+                    document.documentElement.classList.add('pme-boot-chat');
+                }
+            } catch (e) {
+                window._activePmeTopView = 'chat';
+                document.documentElement.classList.add('pme-boot-chat');
+            }
+        })();
+    </script>
+    <style>
+        html.pme-boot-chat header,
+        html.pme-boot-chat #pmeJournalMain,
+        html.pme-boot-chat #pmeEmbeddedViewWrap,
+        html.pme-boot-chat #pmeIdentiteWrap,
+        html.pme-boot-chat #pmeEtatsWrap {
+            display: none !important;
+        }
+        html.pme-boot-chat #appChatWhiteCurtain {
+            display: block !important;
+        }
+        html.pme-boot-chat #growthAppChatModal {
+            display: flex !important;
+        }
+    </style>
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Google Fonts: Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1391,14 +1423,14 @@
 
         <div id="pmeBottomTabsGrid"
             class="w-full max-w-[640px] mx-auto px-2 grid grid-cols-5 items-end min-w-0 relative z-10">
-            <button type="button" id="pmeMobTabChat" onclick="switchPmeTopView('chat')" class="growth-pill-tab"
+            <button type="button" id="pmeMobTabChat" onclick="switchPmeTopView('chat')" class="growth-pill-tab active"
                 data-ico="fa-solid fa-comments">
                 <i class="fa-solid fa-comments mob-tab-ico"></i>
-                <span class="mob-tab-lbl font-semibold truncate max-w-full">Chat</span>
+                <span class="mob-tab-lbl font-extrabold truncate max-w-full">Chat</span>
                 <span class="mob-tab-dot"></span>
             </button>
             <button type="button" id="pmeMobTabJournal" onclick="switchPmeTopView('journal')"
-                class="growth-pill-tab active" data-ico="fa-solid fa-book-journal-whills">
+                class="growth-pill-tab" data-ico="fa-solid fa-book-journal-whills">
                 <i class="fa-solid fa-book-journal-whills mob-tab-ico"></i>
                 <span class="mob-tab-lbl font-bold truncate max-w-full">Journal</span>
                 <span class="mob-tab-dot"></span>
@@ -3321,15 +3353,30 @@
 
         // Initialisation au chargement de la page
         document.addEventListener('DOMContentLoaded', () => {
-            // 1. Détecter si un numéro est dans l'URL ou localStorage
+            // 1. Détecter le numéro et la vue demandée (par défaut : ouverture directe sur Chat)
             const urlParams = new URLSearchParams(window.location.search);
             const phoneParam = urlParams.get('phone');
-            const storedPhone = phoneParam || localStorage.getItem('growth_pme_phone');
+            const storedPhone = phoneParam || localStorage.getItem('growth_pme_phone') || '';
+            const viewParam = (urlParams.get('view') || '').toLowerCase().trim();
+            const allowedViews = ['chat', 'journal', 'stock', 'carnets', 'etats', 'identite'];
+            const bootView = allowedViews.includes(viewParam) ? viewParam : 'chat';
 
-            if (storedPhone) {
+            window._pmeJournalLoadedOnce = false;
+            if (typeof switchPmeTopView === 'function') {
+                switchPmeTopView(bootView);
+            }
+
+            const _startJournalFetch = () => {
+                if (window._pmeJournalLoadedOnce) return;
+                window._pmeJournalLoadedOnce = true;
                 connecterParTelephone(storedPhone);
+            };
+
+            if (bootView === 'chat') {
+                // Laisser le Chat s'ouvrir instantanément sans bloquer sur le chargement du Journal
+                setTimeout(_startJournalFetch, 350);
             } else {
-                connecterParTelephone('');
+                _startJournalFetch();
             }
 
             // 2. Détection automatique du mode responsive écran
@@ -3426,6 +3473,10 @@
             document.getElementById('kpiEcrituresCount').innerHTML = `${(pme.ecritures || []).length} <span class="text-xs sm:text-sm font-bold text-slate-500">écritures</span>`;
 
             // 3. Rendu du journal + bandeau dossier/pièces
+            const chatGreetEl = document.getElementById('appChatPmeName');
+            if (chatGreetEl && pme && pme.nom && pme.nom !== 'Votre Entreprise') {
+                chatGreetEl.textContent = 'Bonjour, ' + pme.nom;
+            }
             ecrituresCurrentPage = 1;
             rendreJournal();
             if (typeof renderPmeDossierStrip === 'function') renderPmeDossierStrip();
@@ -3532,6 +3583,11 @@
 
         // Rendu complet du journal (Tableau & Cartes)
         function rendreJournal() {
+            if (window._activePmeTopView && window._activePmeTopView !== 'journal') {
+                window._journalNeedsRender = true;
+                return;
+            }
+            window._journalNeedsRender = false;
             const pme = PME_DATABASE[currentPmeKey] || PME_DATABASE['diop'];
             let allList = pme.ecritures || [];
 
@@ -5576,9 +5632,11 @@
                 carnets: 'pmeMobTabCarnets',
                 etats: 'pmeMobTabEtats',
             };
-            const curView = view || window._activePmeTopView || 'journal';
-            window._activePmeTopView = curView;
-            const activeBtn = document.getElementById(tabMap[curView] || 'pmeMobTabJournal') || nav.querySelector('.growth-pill-tab.active');
+            const curView = view || window._activePmeTopView || 'chat';
+            if (view && window._activePmeTopView !== 'identite') {
+                window._activePmeTopView = curView;
+            }
+            const activeBtn = document.getElementById(tabMap[curView] || 'pmeMobTabChat') || nav.querySelector('.growth-pill-tab.active');
             if (!activeBtn) return;
 
             const navRect = nav.getBoundingClientRect();
@@ -5601,6 +5659,10 @@
         window.closePmeSidebar = function () { };
 
         window.switchPmeTopView = function (view) {
+            const targetView = ['chat', 'journal', 'stock', 'carnets', 'etats', 'identite'].includes(view) ? view : 'chat';
+            window._activePmeTopView = targetView;
+            document.documentElement.classList.remove('pme-boot-chat');
+
             const mainEl = document.getElementById('pmeJournalMain') || document.querySelector('main');
             const wrapEl = document.getElementById('pmeEmbeddedViewWrap');
             const identiteEl = document.getElementById('pmeIdentiteWrap');
@@ -5622,9 +5684,9 @@
                 if (lbl) lbl.style.fontWeight = active ? '800' : '600';
             };
 
-            if (view === 'chat') {
+            if (targetView === 'chat') {
                 if (!window._activeNonChatView) {
-                    window._activeNonChatView = window._activePmeTopView && window._activePmeTopView !== 'chat' ? window._activePmeTopView : 'journal';
+                    window._activeNonChatView = 'journal';
                 }
                 styleMobTab('pmeMobTabChat', true);
                 styleMobTab('pmeMobTabJournal', false);
@@ -5644,31 +5706,35 @@
                 window._hideChatModalOnly();
             }
 
-            if (view !== 'identite') {
-                window._activeNonChatView = view;
+            if (targetView !== 'identite') {
+                window._activeNonChatView = targetView;
             }
 
             styleMobTab('pmeMobTabChat', false);
-            styleMobTab('pmeMobTabJournal', view === 'journal');
-            styleMobTab('pmeMobTabStock', view === 'stock');
-            styleMobTab('pmeMobTabCarnets', view === 'carnets');
-            styleMobTab('pmeMobTabEtats', view === 'etats');
+            styleMobTab('pmeMobTabJournal', targetView === 'journal');
+            styleMobTab('pmeMobTabStock', targetView === 'stock');
+            styleMobTab('pmeMobTabCarnets', targetView === 'carnets');
+            styleMobTab('pmeMobTabEtats', targetView === 'etats');
             const hdrIdentiteBtn = document.getElementById('btnOpenPmeIdentite');
             if (hdrIdentiteBtn) {
-                const isIdent = view === 'identite';
+                const isIdent = targetView === 'identite';
                 hdrIdentiteBtn.className = isIdent
                     ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#fcb608] hover:bg-[#e2a100] border border-[#c98f00] text-[#110f10] text-[11px] font-extrabold transition shadow-2xs cursor-pointer'
                     : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#fcb608]/75 text-[#fcb608] text-[11px] font-extrabold transition shadow-[0_0_12px_rgba(252,182,8,0.22)] cursor-pointer';
             }
-            requestAnimationFrame(() => window.positionBottomNotch(view === 'identite' ? 'journal' : view));
+            requestAnimationFrame(() => window.positionBottomNotch(targetView === 'identite' ? 'journal' : targetView));
 
-            if (view === 'identite') {
+            if (targetView === 'identite') {
                 document.documentElement.style.overflow = '';
                 document.body.style.overflow = '';
                 if (wrapEl) wrapEl.classList.add('hidden');
                 if (mainEl) mainEl.classList.add('hidden');
                 if (etatsEl) etatsEl.classList.add('hidden');
                 if (identiteEl) identiteEl.classList.remove('hidden');
+                if (!window._pmeJournalLoadedOnce && typeof connecterParTelephone === 'function') {
+                    window._pmeJournalLoadedOnce = true;
+                    try { connecterParTelephone(activePh); } catch (e) { }
+                }
                 if (typeof renderPmeIdentiteDashboard === 'function') renderPmeIdentiteDashboard();
                 window.scrollTo({ top: 0, behavior: 'smooth' });
                 return;
@@ -5676,12 +5742,16 @@
 
             if (identiteEl) identiteEl.classList.add('hidden');
 
-            if (view === 'etats') {
+            if (targetView === 'etats') {
                 document.documentElement.style.overflow = '';
                 document.body.style.overflow = '';
                 if (wrapEl) wrapEl.classList.add('hidden');
                 if (mainEl) mainEl.classList.add('hidden');
                 if (etatsEl) etatsEl.classList.remove('hidden');
+                if (!window._pmeJournalLoadedOnce && typeof connecterParTelephone === 'function') {
+                    window._pmeJournalLoadedOnce = true;
+                    try { connecterParTelephone(activePh); } catch (e) { }
+                }
                 if (typeof renderPmeEtatsDashboard === 'function') renderPmeEtatsDashboard();
                 window.scrollTo({ top: 0, behavior: 'smooth' });
                 return;
@@ -5689,12 +5759,18 @@
 
             if (etatsEl) etatsEl.classList.add('hidden');
 
-            if (view === 'journal') {
+            if (targetView === 'journal') {
                 document.documentElement.style.overflow = '';
                 document.body.style.overflow = '';
                 if (wrapEl) wrapEl.classList.add('hidden');
                 if (mainEl) mainEl.classList.remove('hidden');
-                if (typeof chargerDonneesDashboard === 'function') {
+                if (window._journalNeedsRender && typeof rendreJournal === 'function') {
+                    try { rendreJournal(); } catch (e) { }
+                }
+                if (!window._pmeJournalLoadedOnce && typeof connecterParTelephone === 'function') {
+                    window._pmeJournalLoadedOnce = true;
+                    try { connecterParTelephone(activePh); } catch (e) { }
+                } else if (typeof chargerDonneesDashboard === 'function') {
                     try { chargerDonneesDashboard(); } catch (e) { }
                 }
                 return;
@@ -5705,9 +5781,9 @@
             document.documentElement.style.overflow = 'hidden';
             document.body.style.overflow = 'hidden';
             window.scrollTo({ top: 0, behavior: 'auto' });
-            const baseUrl = view === 'stock' ? '/inventaire-stock' : '/carnet-dettes';
+            const baseUrl = targetView === 'stock' ? '/inventaire-stock' : '/carnet-dettes';
             const baseKey = baseUrl + '|embed=1|' + (activePh || '');
-            if (frameEl && (frameEl.getAttribute('data-loaded-url') !== baseKey || view === 'stock')) {
+            if (frameEl && frameEl.getAttribute('data-loaded-url') !== baseKey) {
                 frameEl.src = baseUrl + '?embed=1' + (activePh ? '&phone=' + encodeURIComponent(activePh) : '') + '&_ts=' + Date.now();
                 frameEl.setAttribute('data-loaded-url', baseKey);
             } else if (frameEl && frameEl.contentWindow) {
@@ -5721,7 +5797,8 @@
         (function () {
             function syncNotchLayout() {
                 if (typeof window.positionBottomNotch === 'function') {
-                    window.positionBottomNotch(window._activePmeTopView || 'journal');
+                    const v = window._activePmeTopView || 'chat';
+                    window.positionBottomNotch(v === 'identite' ? 'journal' : v);
                 }
             }
             window.addEventListener('DOMContentLoaded', () => {
@@ -5826,7 +5903,6 @@
     <script>
         (function () {
             if ('serviceWorker' in navigator) {
-                const hadController = Boolean(navigator.serviceWorker.controller);
                 navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then((reg) => {
                     try { reg.update(); } catch (e) { }
                     document.addEventListener('visibilitychange', () => {
@@ -5835,16 +5911,7 @@
                         }
                     });
                 }).catch(() => { });
-                let _swReloaded = false;
-                navigator.serviceWorker.addEventListener('controllerchange', () => {
-                    if (!hadController || _swReloaded) return;
-                    _swReloaded = true;
-                    window.location.reload();
-                });
             }
-            window.addEventListener('pageshow', (e) => {
-                if (e.persisted) window.location.reload();
-            });
             const urlPh = (new URLSearchParams(window.location.search).get('phone') || '').replace(/[^0-9]/g, '');
             const savedPh = urlPh || (function () { try { return (localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, ''); } catch (e) { return ''; } })();
             const manLink = document.getElementById('pwaManifestLink');
@@ -6539,7 +6606,7 @@
                     if (fr) {
                         fr.removeAttribute('data-loaded-url');
                     }
-                    if (window._activePmeTopView && window._activePmeTopView !== 'journal') {
+                    if (window._activePmeTopView && window._activePmeTopView !== 'chat' && window._activePmeTopView !== 'journal') {
                         switchPmeTopView(window._activePmeTopView);
                     }
                 } catch (e) { }

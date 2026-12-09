@@ -2708,8 +2708,14 @@ async def api_get_stock_catalogue(phone: str = ""):
     if not clean_p:
         return {"nom_entreprise": "Mon Entreprise", "articles": [], "historique": [], "totaux": {}}
     sp = get_supabase()
-    ent = (get_or_create_entreprise(sp, clean_p) or {}) if sp else {}
-    ob_st = get_onboarding_state(clean_p, force_db=True) or {}
+    if sp:
+        ent, ob_st = await asyncio.gather(
+            asyncio.to_thread(lambda: get_or_create_entreprise(sp, clean_p) or {}),
+            asyncio.to_thread(lambda: get_onboarding_state(clean_p, force_db=True) or {}),
+        )
+    else:
+        ent = {}
+        ob_st = await asyncio.to_thread(lambda: get_onboarding_state(clean_p, force_db=True) or {})
     articles, historique, meta = charger_catalogue_stock(ob_st)
     return JSONResponse({
         "nom_entreprise": ent.get("nom_entreprise") or ob_st.get("nom_entreprise") or "Mon Entreprise",
@@ -2751,6 +2757,7 @@ async def api_save_stock_catalogue(request: Request):
     ent_id = ent.get("id")
     if sp and ent_id:
         _sync_etats_structurels_stock_fcfa(sp, ent_id, int((res.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0))
+    invalidate_dashboard_cache(phone=clean_p, entreprise_id=ent_id)
     ob_after = get_onboarding_state(clean_p) or {}
     _, hist_after, _ = charger_catalogue_stock(ob_after)
     res["historique"] = hist_after
@@ -3487,12 +3494,14 @@ async def telecharger_carte():
 # CACHE HAUTE PERFORMANCE & RÉSILIENCE TABLEAU DE BORD (ANTI-TIMEOUT)
 # =========================================================================
 _DASHBOARD_DATA_CACHE = {}  # key: (phone, entreprise_id) -> (timestamp, data)
+_JOURNAL_DATA_CACHE = {}    # key: clean_phone -> (timestamp, payload_dict)
 _CACHE_TTL_SECONDS = 12.0
 
 def invalidate_dashboard_cache(phone: str = None, entreprise_id: str = None):
-    global _DASHBOARD_DATA_CACHE
+    global _DASHBOARD_DATA_CACHE, _JOURNAL_DATA_CACHE
     if not phone and not entreprise_id:
         _DASHBOARD_DATA_CACHE.clear()
+        _JOURNAL_DATA_CACHE.clear()
         return
     clean_p = str(phone).replace("+", "").replace(" ", "").strip() if phone else ""
     keys_to_del = []
@@ -3502,6 +3511,12 @@ def invalidate_dashboard_cache(phone: str = None, entreprise_id: str = None):
             keys_to_del.append(k)
     for k in keys_to_del:
         _DASHBOARD_DATA_CACHE.pop(k, None)
+    if clean_p:
+        for jk in list(_JOURNAL_DATA_CACHE.keys()):
+            if not jk or clean_p in jk or jk in clean_p or (clean_p[-9:] and jk.endswith(clean_p[-9:])):
+                _JOURNAL_DATA_CACHE.pop(jk, None)
+    elif entreprise_id:
+        _JOURNAL_DATA_CACHE.clear()
 
 
 @app.get("/api/pme/live-status")
@@ -6959,16 +6974,32 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
     else:
         clean_phone = digits
 
-    all_ents = get_all_entreprises_resilient()
+    cached_j = _JOURNAL_DATA_CACHE.get(clean_phone)
+    if cached_j and (time.time() - cached_j[0]) < 8.0:
+        return JSONResponse(
+            content=cached_j[1],
+            headers={
+                "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+                "Pragma": "no-cache"
+            }
+        )
+
     matched_ent = None
-    
-    # 1. Correspondance exacte ou partielle par téléphone
     if clean_phone:
-        for e in all_ents:
-            tel = re.sub(r"\D", "", str(e.get("telephone_whatsapp") or ""))
-            if clean_phone == tel or (len(clean_phone) >= 9 and clean_phone[-9:] == tel[-9:]):
-                matched_ent = e
-                break
+        try:
+            matched_ent = await asyncio.to_thread(get_entreprise_by_phone_resilient, clean_phone)
+        except Exception:
+            matched_ent = None
+
+    all_ents = []
+    if not matched_ent:
+        all_ents = await asyncio.to_thread(get_all_entreprises_resilient)
+        if clean_phone:
+            for e in all_ents:
+                tel = re.sub(r"\D", "", str(e.get("telephone_whatsapp") or ""))
+                if clean_phone == tel or (len(clean_phone) >= 9 and clean_phone[-9:] == tel[-9:]):
+                    matched_ent = e
+                    break
 
     # 2. Si pas trouvé par téléphone, vérifier dans onboarding_states.json
     if not matched_ent and clean_phone:
@@ -7015,7 +7046,23 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
             }
 
     ent_id = matched_ent.get("id")
-    raw_txs = get_transactions_resilient(ent_id) if ent_id else []
+    tel_pme_pre = matched_ent.get("telephone_whatsapp") or clean_phone
+    sp_j = get_supabase()
+
+    def _fetch_dc():
+        if not (sp_j and ent_id and not str(ent_id).startswith("loc_")):
+            return []
+        try:
+            return sp_j.table("dettes_creances").select("*").eq("entreprise_id", ent_id).execute().data or []
+        except Exception:
+            return []
+
+    raw_txs, docs_off_j, ob_pre_j, dc_rows_j = await asyncio.gather(
+        asyncio.to_thread(lambda: get_transactions_resilient(ent_id) if ent_id else []),
+        asyncio.to_thread(lambda: lister_preuves_documents_officiels_resilient(entreprise_id=str(ent_id or ""), phone=tel_pme_pre)),
+        asyncio.to_thread(lambda: dict(get_onboarding_state(tel_pme_pre) or {}) if tel_pme_pre else {}),
+        asyncio.to_thread(_fetch_dc),
+    )
 
     INTITULES_SYSCOHADA = {
         "701": "Ventes de marchandises",
@@ -7281,14 +7328,13 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
     activite_pme = matched_ent.get("secteur_activite") or matched_ent.get("activite") or "Commerce Général"
     adresse_pme = matched_ent.get("adresse") or "Dakar, Sénégal"
     don_j = matched_ent.get("donnees_onboarding") if isinstance(matched_ent.get("donnees_onboarding"), dict) else {}
-    ob_j = dict(get_onboarding_state(tel_pme) or {}) if tel_pme else {}
+    ob_j = dict(ob_pre_j or {})
     for _k_d, _v_d in don_j.items():
         if _v_d not in (None, "", []) and not ob_j.get(_k_d):
             ob_j[_k_d] = _v_d
     for _k_u in ("ninea_url", "rccm_url", "attestation_capital_url"):
         if don_j.get(_k_u):
             ob_j[_k_u] = don_j[_k_u]
-    docs_off_j = lister_preuves_documents_officiels_resilient(entreprise_id=str(ent_id or ""), phone=tel_pme)
     urls_j = _extraire_urls_pieces_identite_entreprise(matched_ent, ob_j, docs_off_j)
     docs_rec_j = ob_j.get("docs_etat_recus") if isinstance(ob_j.get("docs_etat_recus"), dict) else {}
     sec_j = ob_j.get("secteur_info") if isinstance(ob_j.get("secteur_info"), dict) else {}
@@ -7297,12 +7343,6 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
     immo_init_j = float(matched_ent.get("immobilisations_fcfa") or ob_j.get("immobilisations_fcfa") or ob_j.get("valeur_equipements_fcfa") or 0)
     tbl_amort_j = calculer_tableau_amortissement(immo_reg_j, raw_txs=raw_txs, immo_init_fallback=immo_init_j)
 
-    sp_j = get_supabase()
-    try:
-        dc_rows_j = (sp_j.table("dettes_creances").select("*").eq("entreprise_id", ent_id).execute().data or []) if (sp_j and ent_id and not str(ent_id).startswith("loc_")) else []
-    except Exception:
-        dc_rows_j = []
-
     statut_j_d = matched_ent.get("statut_juridique") or ob_j.get("statut_juridique") or "EI"
     forme_j_d = matched_ent.get("forme_juridique") or ob_j.get("forme_juridique") or ("Société" if str(statut_j_d).upper() == "SOCIETE" else "Entreprise Individuelle")
     cap_st_d = str(matched_ent.get("capital_statut") or ob_j.get("capital_statut") or "STANDARD").upper()
@@ -7310,83 +7350,85 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
     if str(statut_j_d).upper() == "SOCIETE" and cap_st_d in ("EN_ATTENTE_ATTESTATION", "A_VERIFIER_CABINET", "REJETE"):
         cap_init_d = 0
 
+    payload_j = {
+        "status": "success",
+        "pme": {
+            "id": ent_id,
+            "nom": nom_pme,
+            "telephone": tel_pme,
+            "ninea": ninea_pme,
+            "rccm": rccm_pme,
+            "registre_commerce": rccm_pme,
+            "statut_juridique": statut_j_d,
+            "forme_juridique": forme_j_d,
+            "capital_initial": cap_init_d,
+            "capital_statut": cap_st_d,
+            "capital_1013_verse_fcfa": int(ob_j.get("capital_1013_verse_fcfa") or (cap_init_d if str(statut_j_d).upper() == "SOCIETE" else 0)),
+            "capital_1011_non_appele_fcfa": int(ob_j.get("capital_1011_non_appele_fcfa") or 0),
+            "capital_109_fcfa": int(ob_j.get("capital_109_fcfa") or 0),
+            "compte_capital_ohada": "1013 / 1011 / 109" if cap_st_d == "LIBERATION_PARTIELLE" else ("101" if str(statut_j_d).upper() == "SOCIETE" else "103"),
+            "ninea_url": urls_j["ninea_url"],
+            "rccm_url": urls_j["rccm_url"],
+            "wave_business_url": urls_j["wave_business_url"],
+            "attestation_capital_url": urls_j["attestation_capital_url"],
+            "gerant_cni_url": urls_j["gerant_cni_url"],
+            "gerant_cni_verso_url": urls_j["gerant_cni_verso_url"],
+            "gerant_selfie_url": urls_j["gerant_selfie_url"],
+            "gerant_nom_cni": matched_ent.get("gerant_nom_cni") or ob_j.get("gerant_nom_cni") or docs_rec_j.get("titulaire_ou_dirigeant") or "",
+            "gerant_cni_numero": matched_ent.get("gerant_cni_numero") or ob_j.get("gerant_cni_numero") or "",
+            "gerant_date_naissance_cni": ob_j.get("gerant_date_naissance_cni") or ob_j.get("date_naissance_dirigeant") or docs_rec_j.get("date_naissance_dirigeant") or "",
+            "ca_annuel_estime_fcfa": int(ob_j.get("ca_annuel_estime_fcfa") or 0),
+            "ca_mois_dernier_wave_fcfa": int(ob_j.get("ca_mois_dernier_wave_fcfa") or 0),
+            "eligibilite_score": int(ob_j.get("eligibilite_score") or 0),
+            "eligibilite_statut": ob_j.get("eligibilite_statut") or "",
+            "plafond_smt_fcfa": int(sec_j.get("plafond_annuel_fcfa") or 0),
+            "audit_regularite": audit_j,
+            "immobilisations_initiales": immo_init_j,
+            "immobilisations_brut_total": tbl_amort_j.get("total_brut") or 0,
+            "amortissements_cumules_total": tbl_amort_j.get("total_amort_cumule") or 0,
+            "immobilisations_vnc_total": tbl_amort_j.get("total_vnc") or 0,
+            "amortissement_exercice_fcfa": tbl_amort_j.get("total_dotation_exercice") or 0,
+            "seuil_immobilisation_fcfa": _get_seuil_immo_cabinet(ob_j, matched_ent),
+            "tableau_amortissement": tbl_amort_j.get("lignes") or [],
+            "module_stock_actif": determiner_regime_stock_ninea(sec_j.get("secteur_smt") or ob_j.get("secteur_smt") or "COMMERCE", ob_j.get("module_stock_actif"), bool(ob_j.get("stock_override_cabinet"))).get("actif", True),
+            "valeur_stock_fcfa": int(ob_j.get("valeur_stock_fcfa") or 0),
+            "inventaires_historique": list(ob_j.get("inventaires_historique") or []),
+            "statut_stock": ob_j.get("statut_stock") or "VALIDE",
+            "marge_commerciale_fcfa": int(ob_j.get("marge_commerciale_fcfa") or 0),
+            "taux_marge_pct": float(ob_j.get("taux_marge_pct") or 0.0),
+            "achats_sans_facture_fcfa": int(ob_j.get("achats_sans_facture_fcfa") or 0),
+            "tresorerie_detail_smt": calculer_soldes_canaux_smt(raw_txs),
+            "billetage_dernier": ob_j.get("billetage_dernier") or None,
+            "etats_tiers_smt": calculer_etats_tiers_et_balance_agee(
+                dc_rows_j,
+                transactions=raw_txs,
+                avances_commandes=list(ob_j.get("avances_commandes_registre") or []),
+            ),
+            "assujetti_tva": bool(ob_j.get("assujetti_tva")),
+            "etats_pilier6_charges_paie": generer_etats_charges_paie_pilier6(
+                raw_txs,
+                dotations_681=int(tbl_amort_j.get("total_dotation_exercice") or 0),
+                numero_employeur_ipres=str(ob_j.get("numero_ipres_css") or ""),
+            ),
+            "gerant_kyc_statut": str(matched_ent.get("gerant_kyc_statut") or ob_j.get("gerant_kyc_statut") or "NON_VERIFIE").upper(),
+            "fraude_statut": str(matched_ent.get("fraude_statut") or ob_j.get("fraude_statut") or "PROPRE").upper(),
+            "fraude_alertes": matched_ent.get("fraude_alertes") or ob_j.get("fraude_alertes") or [],
+            "regime": regime_pme,
+            "activite": activite_pme,
+            "adresse": adresse_pme,
+            "ca_brut": total_ventes,
+            "depenses_brut": total_depenses,
+            "tresorerie_brut": tresorerie_finale,
+            "ca": f"{int(total_ventes):,} FCFA".replace(",", " "),
+            "depenses": f"{int(total_depenses):,} FCFA".replace(",", " "),
+            "tresoFinale": f"{int(tresorerie_finale):,} FCFA".replace(",", " "),
+            "ecrituresCount": len(formatted_ecritures),
+            "ecritures": formatted_ecritures
+        }
+    }
+    _JOURNAL_DATA_CACHE[clean_phone] = (time.time(), payload_j)
     return JSONResponse(
-        content={
-            "status": "success",
-            "pme": {
-                "id": ent_id,
-                "nom": nom_pme,
-                "telephone": tel_pme,
-                "ninea": ninea_pme,
-                "rccm": rccm_pme,
-                "registre_commerce": rccm_pme,
-                "statut_juridique": statut_j_d,
-                "forme_juridique": forme_j_d,
-                "capital_initial": cap_init_d,
-                "capital_statut": cap_st_d,
-                "capital_1013_verse_fcfa": int(ob_j.get("capital_1013_verse_fcfa") or (cap_init_d if str(statut_j_d).upper() == "SOCIETE" else 0)),
-                "capital_1011_non_appele_fcfa": int(ob_j.get("capital_1011_non_appele_fcfa") or 0),
-                "capital_109_fcfa": int(ob_j.get("capital_109_fcfa") or 0),
-                "compte_capital_ohada": "1013 / 1011 / 109" if cap_st_d == "LIBERATION_PARTIELLE" else ("101" if str(statut_j_d).upper() == "SOCIETE" else "103"),
-                "ninea_url": urls_j["ninea_url"],
-                "rccm_url": urls_j["rccm_url"],
-                "wave_business_url": urls_j["wave_business_url"],
-                "attestation_capital_url": urls_j["attestation_capital_url"],
-                "gerant_cni_url": urls_j["gerant_cni_url"],
-                "gerant_cni_verso_url": urls_j["gerant_cni_verso_url"],
-                "gerant_selfie_url": urls_j["gerant_selfie_url"],
-                "gerant_nom_cni": matched_ent.get("gerant_nom_cni") or ob_j.get("gerant_nom_cni") or docs_rec_j.get("titulaire_ou_dirigeant") or "",
-                "gerant_cni_numero": matched_ent.get("gerant_cni_numero") or ob_j.get("gerant_cni_numero") or "",
-                "gerant_date_naissance_cni": ob_j.get("gerant_date_naissance_cni") or ob_j.get("date_naissance_dirigeant") or docs_rec_j.get("date_naissance_dirigeant") or "",
-                "ca_annuel_estime_fcfa": int(ob_j.get("ca_annuel_estime_fcfa") or 0),
-                "ca_mois_dernier_wave_fcfa": int(ob_j.get("ca_mois_dernier_wave_fcfa") or 0),
-                "eligibilite_score": int(ob_j.get("eligibilite_score") or 0),
-                "eligibilite_statut": ob_j.get("eligibilite_statut") or "",
-                "plafond_smt_fcfa": int(sec_j.get("plafond_annuel_fcfa") or 0),
-                "audit_regularite": audit_j,
-                "immobilisations_initiales": immo_init_j,
-                "immobilisations_brut_total": tbl_amort_j.get("total_brut") or 0,
-                "amortissements_cumules_total": tbl_amort_j.get("total_amort_cumule") or 0,
-                "immobilisations_vnc_total": tbl_amort_j.get("total_vnc") or 0,
-                "amortissement_exercice_fcfa": tbl_amort_j.get("total_dotation_exercice") or 0,
-                "seuil_immobilisation_fcfa": _get_seuil_immo_cabinet(ob_j, matched_ent),
-                "tableau_amortissement": tbl_amort_j.get("lignes") or [],
-                "module_stock_actif": determiner_regime_stock_ninea(sec_j.get("secteur_smt") or ob_j.get("secteur_smt") or "COMMERCE", ob_j.get("module_stock_actif"), bool(ob_j.get("stock_override_cabinet"))).get("actif", True),
-                "valeur_stock_fcfa": int(ob_j.get("valeur_stock_fcfa") or 0),
-                "inventaires_historique": list(ob_j.get("inventaires_historique") or []),
-                "statut_stock": ob_j.get("statut_stock") or "VALIDE",
-                "marge_commerciale_fcfa": int(ob_j.get("marge_commerciale_fcfa") or 0),
-                "taux_marge_pct": float(ob_j.get("taux_marge_pct") or 0.0),
-                "achats_sans_facture_fcfa": int(ob_j.get("achats_sans_facture_fcfa") or 0),
-                "tresorerie_detail_smt": calculer_soldes_canaux_smt(raw_txs),
-                "billetage_dernier": ob_j.get("billetage_dernier") or None,
-                "etats_tiers_smt": calculer_etats_tiers_et_balance_agee(
-                    dc_rows_j,
-                    transactions=raw_txs,
-                    avances_commandes=list(ob_j.get("avances_commandes_registre") or []),
-                ),
-                "assujetti_tva": bool(ob_j.get("assujetti_tva")),
-                "etats_pilier6_charges_paie": generer_etats_charges_paie_pilier6(
-                    raw_txs,
-                    dotations_681=int(tbl_amort_j.get("total_dotation_exercice") or 0),
-                    numero_employeur_ipres=str(ob_j.get("numero_ipres_css") or ""),
-                ),
-                "gerant_kyc_statut": str(matched_ent.get("gerant_kyc_statut") or ob_j.get("gerant_kyc_statut") or "NON_VERIFIE").upper(),
-                "fraude_statut": str(matched_ent.get("fraude_statut") or ob_j.get("fraude_statut") or "PROPRE").upper(),
-                "fraude_alertes": matched_ent.get("fraude_alertes") or ob_j.get("fraude_alertes") or [],
-                "regime": regime_pme,
-                "activite": activite_pme,
-                "adresse": adresse_pme,
-                "ca_brut": total_ventes,
-                "depenses_brut": total_depenses,
-                "tresorerie_brut": tresorerie_finale,
-                "ca": f"{int(total_ventes):,} FCFA".replace(",", " "),
-                "depenses": f"{int(total_depenses):,} FCFA".replace(",", " "),
-                "tresoFinale": f"{int(tresorerie_finale):,} FCFA".replace(",", " "),
-                "ecrituresCount": len(formatted_ecritures),
-                "ecritures": formatted_ecritures
-            }
-        },
+        content=payload_j,
         headers={
             "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
             "Pragma": "no-cache"
@@ -24330,6 +24372,22 @@ async def get_pwa_service_worker():
         "self.addEventListener('fetch', (e) => {\n"
         "  if (e.request.method !== 'GET') return;\n"
         "  const req = e.request;\n"
+        "  const url = new URL(req.url);\n"
+        "  if (url.origin === self.location.origin && url.pathname.startsWith('/static/') && !url.pathname.startsWith('/static/audio/')) {\n"
+        "    e.respondWith(\n"
+        "      caches.match(req).then((cached) => {\n"
+        "        const net = fetch(req).then((resp) => {\n"
+        "          if (resp && resp.ok) {\n"
+        "            const cp = resp.clone();\n"
+        "            caches.open(CACHE_NAME).then((c) => c.put(req, cp));\n"
+        "          }\n"
+        "          return resp;\n"
+        "        }).catch(() => cached);\n"
+        "        return cached || net;\n"
+        "      })\n"
+        "    );\n"
+        "    return;\n"
+        "  }\n"
         "  if (req.mode === 'navigate' || req.destination === 'document' || (req.headers.get('accept') || '').includes('text/html')) {\n"
         "    e.respondWith(fetch(new Request(req, { cache: 'no-store' })).catch(() => caches.match(req)));\n"
         "    return;\n"

@@ -8,9 +8,11 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
     <title>Growth • Inventaire &amp; Catalogue Stock</title>
+    <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <style>
         *,
         *::before,
@@ -540,7 +542,8 @@
                         </button>
                     </div>
                     <p class="text-[10.5px] font-semibold text-[#5f5b5d] leading-snug">
-                        Achat saisi <strong class="text-[#110f10]">par unité</strong> (ou basculez sur <strong class="text-[#b07300]">Total</strong> sur la ligne)
+                        Achat saisi <strong class="text-[#110f10]">par unité</strong> (ou basculez sur <strong
+                            class="text-[#b07300]">Total</strong> sur la ligne)
                     </p>
                 </div>
                 <div class="table-scroll md:overflow-x-auto bg-transparent md:bg-white">
@@ -639,7 +642,8 @@
         class="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs hidden items-center justify-center p-4">
         <div onclick="event.stopPropagation()"
             class="bg-white border border-[#e5e7eb] rounded-3xl max-w-xs w-full p-5 shadow-2xl text-center space-y-4">
-            <div class="w-12 h-12 rounded-2xl bg-[#110f10] text-white mx-auto flex items-center justify-center shadow-sm">
+            <div
+                class="w-12 h-12 rounded-2xl bg-[#110f10] text-white mx-auto flex items-center justify-center shadow-sm">
                 <i class="fa-solid fa-trash-can text-base"></i>
             </div>
             <div class="space-y-1.5">
