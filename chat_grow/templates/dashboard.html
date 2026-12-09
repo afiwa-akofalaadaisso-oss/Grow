@@ -5237,6 +5237,8 @@
             requestAnimationFrame(() => window.positionBottomNotch(view));
 
             if (view === 'identite') {
+                document.documentElement.style.overflow = '';
+                document.body.style.overflow = '';
                 if (wrapEl) wrapEl.classList.add('hidden');
                 if (mainEl) mainEl.classList.add('hidden');
                 if (etatsEl) etatsEl.classList.add('hidden');
@@ -5249,6 +5251,8 @@
             if (identiteEl) identiteEl.classList.add('hidden');
 
             if (view === 'etats') {
+                document.documentElement.style.overflow = '';
+                document.body.style.overflow = '';
                 if (wrapEl) wrapEl.classList.add('hidden');
                 if (mainEl) mainEl.classList.add('hidden');
                 if (etatsEl) etatsEl.classList.remove('hidden');
@@ -5260,6 +5264,8 @@
             if (etatsEl) etatsEl.classList.add('hidden');
 
             if (view === 'journal') {
+                document.documentElement.style.overflow = '';
+                document.body.style.overflow = '';
                 if (wrapEl) wrapEl.classList.add('hidden');
                 if (mainEl) mainEl.classList.remove('hidden');
                 if (typeof chargerDonneesDashboard === 'function') {
@@ -5270,6 +5276,8 @@
 
             if (mainEl) mainEl.classList.add('hidden');
             if (wrapEl) wrapEl.classList.remove('hidden');
+            document.documentElement.style.overflow = 'hidden';
+            document.body.style.overflow = 'hidden';
             window.scrollTo({ top: 0, behavior: 'auto' });
             const baseUrl = view === 'stock' ? '/inventaire-stock' : '/carnet-dettes';
             const targetUrl = baseUrl + '?embed=1' + (activePh ? '&phone=' + encodeURIComponent(activePh) : '');
