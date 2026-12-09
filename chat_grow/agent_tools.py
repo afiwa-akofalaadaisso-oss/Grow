@@ -375,7 +375,7 @@ def _build_declarations() -> List[Any]:
                     description=(
                         "Ajoute 1 à 100+ produits au stock (inventaire initial ou nouvel achat/entrée), "
                         "corrige une ligne précise (prix achat, prix vente, quantité, unité, nom), "
-                        "supprime un article, ou envoie le lien du Tableau Stock Web. "
+                        "supprime un article, ou oriente vers l'application Growth (onglet Stock). "
                         "RÈGLES STRICTES : NE JAMAIS deviner un prix d'achat unitaire manquant (omets le champ ou mets null s'il manque), "
                         "et NE JAMAIS inventer un prix de vente (laisse null si le commerçant n'en a pas parlé)."
                     ),
@@ -1802,15 +1802,18 @@ async def executer_agent_growth(
             src_s = "WHATSAPP_VOCAL" if (media_tuple and media_tuple[0] == "AUDIO") else "WHATSAPP_ECRIT"
 
             if act_s == "ENVOYER_LIEN_TABLEAU":
-                required_followups["stock_table_url"] = t_url
+                required_followups["stock_app_hint"] = True
                 if callbacks.get("send_stock_cta"):
                     await callbacks["send_stock_cta"](
                         clean_p,
-                        "Voici votre Tableau Inventaire & Stock en temps réel. Ajoutez, modifiez ou supprimez des lignes librement.",
-                        "Voir Tableau Stock",
+                        "Vous pouvez suivre votre stock en temps réel sur l'application Growth (onglet Stock), ou poser directement vos questions ici dans le chat.",
+                        "Ouvrir l'application",
                         t_url,
                     )
-                return {"status": "ok", "table_url": t_url}
+                return {
+                    "status": "ok",
+                    "message": "Vous pouvez suivre votre stock en temps réel sur l'application Growth, ou poser directement vos questions ici dans le chat.",
+                }
 
             if act_s in ("CORRIGER_LIGNE", "SUPPRIMER_LIGNE"):
                 res_c = corriger_ou_supprimer_article_stock(
@@ -1829,21 +1832,14 @@ async def executer_agent_growth(
                     source=src_s,
                 )
                 if res_c.get("status") in ("OK_CORRIGE", "OK_SUPPRIME"):
-                    required_followups["stock_table_url"] = t_url
+                    required_followups["stock_app_hint"] = True
                     if callbacks.get("sync_stock_db"):
                         callbacks["sync_stock_db"](sp, ent_id, int((res_c.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0))
-                    if callbacks.get("send_stock_cta"):
-                        await callbacks["send_stock_cta"](
-                            clean_p,
-                            "Modification appliquée dans votre tableau de stock.\nVérifiez s'il reste autre chose à corriger.",
-                            "Voir Tableau Stock",
-                            t_url,
-                        )
                 return res_c
 
             items_s = args.get("items") if isinstance(args.get("items"), list) else []
             if not items_s:
-                return {"status": "PRECISION_REQUISE", "message": "Aucun article exploitable détecté.", "table_url": t_url}
+                return {"status": "PRECISION_REQUISE", "message": "Aucun article exploitable détecté."}
             op_s = str(args.get("operation_type") or "INITIAL").upper().strip()
             res_add = ajouter_ou_maj_articles_stock(
                 clean_phone=clean_p,
@@ -1855,17 +1851,9 @@ async def executer_agent_growth(
                 confirmer_unite_differente=bool(args.get("confirmer_unite_differente", False)),
             )
             if (res_add.get("enregistres") or res_add.get("mis_a_jour")):
-                required_followups["stock_table_url"] = t_url
+                required_followups["stock_app_hint"] = True
                 if callbacks.get("sync_stock_db"):
                     callbacks["sync_stock_db"](sp, ent_id, int((res_add.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0))
-                if callbacks.get("send_stock_cta"):
-                    nb_ok = len(res_add.get("enregistres") or []) + len(res_add.get("mis_a_jour") or [])
-                    await callbacks["send_stock_cta"](
-                        clean_p,
-                        f"{nb_ok} article(s) mis à jour dans votre tableau de stock.\nVérifiez les lignes et dites-moi s'il y a quelque chose à corriger.",
-                        "Voir Tableau Stock",
-                        t_url,
-                    )
             from chat_grow.stock_catalogue import preparer_file_questions_stock
             ob_fresh_q = callbacks["get_onboarding_state"](clean_p) or {}
             touched_ids = [x["id"] for x in ((res_add.get("enregistres") or []) + (res_add.get("mis_a_jour") or [])) if x.get("id")]
@@ -1903,15 +1891,7 @@ async def executer_agent_growth(
                 pas_encore_prix=bool(args.get("pas_encore_prix", False)),
             )
             if res_q.get("status") == "TERMINE":
-                t_url_q = build_inventaire_stock_url(clean_p)
-                required_followups["stock_table_url"] = t_url_q
-                if callbacks.get("send_stock_cta"):
-                    await callbacks["send_stock_cta"](
-                        clean_p,
-                        "Toutes vos précisions de vente (entier / détail) sont enregistrées dans votre tableau.",
-                        "Voir Tableau Stock",
-                        t_url_q,
-                    )
+                required_followups["stock_app_hint"] = True
             return res_q
 
         if fn_name == "activer_reponse_texte_unique":
@@ -1965,7 +1945,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
    - Saisie / mise à jour / correction du catalogue stock (y compris 50+ articles dans un seul message écrit ou vocal) -> `gerer_catalogue_stock` :
      * Extrais TOUS les articles en une seule passe (`action="AJOUTER_LIGNES"`), distingue `operation_type="INITIAL"` (stock existant en boutique) vs `operation_type="ENTREE"` (nouvel achat / réapprovisionnement) et distingue carton/sac vs unité dans `unite`.
      * RÈGLE D'OR PRIX : NE DEVINE JAMAIS un prix d'achat unitaire manquant (omets le champ pour ces articles : l'outil renverra `manquants` pour que tu redemandes précisément ce qui manque). ET N'INVENTE JAMAIS un prix de vente (`prix_vente_unitaire` reste absent sauf si le commerçant l'a explicitement dit !).
-     * Après un ajout sur WhatsApp, partage toujours le lien du Tableau Stock (`table_url`) et demande explicitement au commerçant de vérifier s'il y a quelque chose à corriger.
+     * Growth est une APPLICATION mobile (jamais un « site web ») : ne colle JAMAIS de lien URL brut dans tes réponses stock ; dis simplement au commerçant qu'il peut suivre tout en temps réel sur l'application Growth, ou poser directement ses questions ici dans le chat.
      * Si `gerer_catalogue_stock` retourne `questions_en_attente` (par ex. produit en sac, carton, paquet, bidon, kilo ou litre sans mode de vente précisé, ou prix d'achat manquant) : NE POSE PAS toutes les questions d'un coup ! Annonce EXACTEMENT le nombre de questions (`questions_en_attente.total`) et demande d'abord à l'utilisateur s'il est prêt avant de commencer.
      * Quand `Question Stock en attente` est actif dans CONTEXTE LIVE et que l'utilisateur répond (« oui / je suis prêt », ou donne sa réponse sur entier vs détail / contenance / unité / prix) -> appelle `repondre_question_stock` (`PRET`, `REPONDRE` ou `ANNULER`), puis pose STRICTEMENT UNE SEULE QUESTION à la fois (celle retournée dans `question_texte`, exactement telle quelle pour qu'elle passe en 1 note vocale claire), jamais 2 questions dans le même message !
      * Quand le commerçant corrige ou retire une ligne du stock ("corrige le riz à 13 000", "mets prix de vente 14 500", "supprime Skip"), appelle `gerer_catalogue_stock` (`CORRIGER_LIGNE` ou `SUPPRIMER_LIGNE`).
@@ -2114,9 +2094,13 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
             out_txt = f"{out_txt}\n\n{q_ech}"
         if r_just and not any(k in low_chk for k in ("justificatif", "photo", "facture", "contrat", "bon de commande", "piece")):
             out_txt = f"{out_txt}\n\n{r_just}"
-        stk_url = str(required_followups.get("stock_table_url") or "").strip()
-        if stk_url and stk_url not in out_txt:
-            out_txt = f"{out_txt}\n\nTableau Stock en direct (vérifier / corriger) : {stk_url}"
+        if required_followups.get("stock_app_hint") and not any(
+            k in low_chk for k in ("application growth", "sur l'appli", "dans l'appli", "en temps reel")
+        ):
+            out_txt = (
+                f"{out_txt}\n\n"
+                "Vous pouvez suivre en temps réel sur l'application Growth, ou poser directement vos questions ici dans le chat."
+            )
         return out_txt
 
     if api_key:
