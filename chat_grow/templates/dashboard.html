@@ -1148,29 +1148,14 @@
                         </div>
                     </div>
 
-                    <!-- Boutons d'Action Rapide : dock fixe au-dessus de l'encoche sur mobile (comme Stock), en-tête sur desktop -->
+                    <!-- Boutons d'Action Rapide : 2 boutons en dock bas mobile (comme Enregistrer / Valider Bilan), en-tête sur desktop -->
                     <div id="journalQuickActionsBar"
-                        class="fixed inset-x-0 z-30 bg-white border-t border-[#e5e7eb] px-3 py-2 flex items-center justify-between gap-1.5 shadow-[0_-4px_16px_rgba(17,15,16,0.06)] md:static md:inset-x-auto md:bg-transparent md:border-t-0 md:p-0 md:shadow-none md:justify-start md:gap-2 md:flex-wrap shrink-0">
-                        <!-- Bascule Vue Cartes / Tableau -->
-                        <div id="journalViewSwitcher"
-                            class="inline-flex bg-[#ffffff] p-1 rounded-xl border border-[#e5e7eb]">
-                            <button type="button" id="btnViewCards" onclick="setJournalDisplayMode('cards')"
-                                class="px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1 text-[#5f5b5d] hover:text-[#110f10]">
-                                <i class="fa-solid fa-grip-vertical text-xs"></i>
-                                <span class="hidden sm:inline">Vue Cartes</span>
-                            </button>
-                            <button type="button" id="btnViewTable" onclick="setJournalDisplayMode('table')"
-                                class="px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 bg-[#ffffff] text-[#110f10] shadow-2xs">
-                                <i class="fa-solid fa-table-list text-xs"></i>
-                                <span class="hidden sm:inline">Vue Tableau</span>
-                            </button>
-                        </div>
-
-                        <!-- 4ème : Sélecteur d'Intervalle de Dates (Période) -->
-                        <div class="relative inline-block text-left" id="dateFilterDropdownWrapper">
+                        class="fixed inset-x-0 z-30 bg-white border-t border-[#e5e7eb] px-3.5 py-2 grid grid-cols-2 gap-2.5 shadow-[0_-4px_16px_rgba(17,15,16,0.06)] md:static md:inset-x-auto md:bg-transparent md:border-t-0 md:p-0 md:shadow-none md:flex md:items-center md:justify-start md:gap-2 shrink-0">
+                        <!-- Sélecteur d'Intervalle de Dates (Période) -->
+                        <div class="relative w-full md:w-auto text-left" id="dateFilterDropdownWrapper">
                             <button type="button" onclick="toggleDateFilterMenu(event)" id="btnDateFilter"
-                                class="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-white hover:bg-[#fff7ed] active:bg-[#ffffff] text-[#110f10] text-xs font-bold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#e5e7eb] hover:border-[#c2410c]">
-                                <i class="fa-regular fa-calendar-days text-[#c2410c] text-xs"></i>
+                                class="w-full md:w-auto px-3 sm:px-3.5 py-2 rounded-full bg-[#f5f6f8] hover:bg-[#fff7ed] active:bg-[#ffffff] text-[#110f10] text-xs font-extrabold transition flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#e5e7eb] hover:border-[#c2410c]">
+                                <i class="fa-regular fa-calendar-days text-[#9a3412] text-xs"></i>
                                 <span id="dateFilterButtonLabel" class="truncate max-w-[130px] sm:max-w-none">Période :
                                     Toutes</span>
                                 <i class="fa-solid fa-chevron-down text-[10px] text-[#5f5b5d]"></i>
@@ -1227,19 +1212,24 @@
 
                                 <!-- Champs Début & Fin de l'intervalle (Déclenchent le sélecteur sur-mesure sans popup natif bleu) -->
                                 <div class="grid grid-cols-2 gap-2 mb-3">
-                                    <button type="button" id="btnCalDebutBox" onclick="ouvrirSelecteurDateCustom('debut')"
+                                    <button type="button" id="btnCalDebutBox"
+                                        onclick="ouvrirSelecteurDateCustom('debut')"
                                         class="text-left bg-white border border-slate-200 hover:border-[#c2410c] rounded-xl px-2.5 py-1.5 transition cursor-pointer">
-                                        <span class="block text-[9.5px] font-extrabold text-slate-400 uppercase tracking-wider mb-0.5">Début</span>
+                                        <span
+                                            class="block text-[9.5px] font-extrabold text-slate-400 uppercase tracking-wider mb-0.5">Début</span>
                                         <div class="flex items-center justify-between gap-1">
-                                            <span id="calDebutLabel" class="text-[11.5px] font-extrabold text-slate-400 truncate">jj/mm/aaaa</span>
+                                            <span id="calDebutLabel"
+                                                class="text-[11.5px] font-extrabold text-slate-400 truncate">jj/mm/aaaa</span>
                                             <i class="fa-regular fa-calendar text-[11px] text-[#c2410c] shrink-0"></i>
                                         </div>
                                     </button>
                                     <button type="button" id="btnCalFinBox" onclick="ouvrirSelecteurDateCustom('fin')"
                                         class="text-left bg-white border border-slate-200 hover:border-[#c2410c] rounded-xl px-2.5 py-1.5 transition cursor-pointer">
-                                        <span class="block text-[9.5px] font-extrabold text-slate-400 uppercase tracking-wider mb-0.5">Fin</span>
+                                        <span
+                                            class="block text-[9.5px] font-extrabold text-slate-400 uppercase tracking-wider mb-0.5">Fin</span>
                                         <div class="flex items-center justify-between gap-1">
-                                            <span id="calFinLabel" class="text-[11.5px] font-extrabold text-slate-400 truncate">jj/mm/aaaa</span>
+                                            <span id="calFinLabel"
+                                                class="text-[11.5px] font-extrabold text-slate-400 truncate">jj/mm/aaaa</span>
                                             <i class="fa-regular fa-calendar text-[11px] text-[#c2410c] shrink-0"></i>
                                         </div>
                                     </button>
@@ -1248,7 +1238,8 @@
                                 </div>
 
                                 <!-- Sélecteur Calendrier Custom Growth (déplié uniquement au clic sur Début / Fin) -->
-                                <div id="calCustomPopoverBox" class="hidden bg-white border border-[#e5e7eb] rounded-2xl p-3 mb-3 shadow-xs">
+                                <div id="calCustomPopoverBox"
+                                    class="hidden bg-white border border-[#e5e7eb] rounded-2xl p-3 mb-3 shadow-xs">
                                     <div class="flex items-center justify-between gap-1.5 mb-2.5">
                                         <div class="flex items-center gap-1 min-w-0">
                                             <select id="calMonthSelect" onchange="changerMoisAnneePicker()"
@@ -1293,9 +1284,11 @@
                                         <span class="text-[10px] font-extrabold text-[#c2410c]">Di</span>
                                     </div>
 
-                                    <div id="calGrilleJours" class="grid grid-cols-7 gap-y-1 gap-x-0.5 text-center"></div>
+                                    <div id="calGrilleJours" class="grid grid-cols-7 gap-y-1 gap-x-0.5 text-center">
+                                    </div>
 
-                                    <div class="flex items-center justify-between pt-2.5 mt-2 border-t border-slate-100">
+                                    <div
+                                        class="flex items-center justify-between pt-2.5 mt-2 border-t border-slate-100">
                                         <button type="button" onclick="effacerChampDateActif()"
                                             class="text-[11px] font-bold text-[#5f5b5d] hover:text-[#110f10] px-2 py-1 rounded-lg hover:bg-slate-100 transition cursor-pointer">
                                             Effacer
@@ -1333,9 +1326,9 @@
                         </div>
 
                         <!-- Bouton Export / Téléchargement Journal avec Popover Pro Sobre -->
-                        <div class="relative inline-block text-left" id="exportJournalDropdownWrapper">
+                        <div class="relative w-full md:w-auto text-left" id="exportJournalDropdownWrapper">
                             <button type="button" onclick="toggleExportJournalMenu(event)" id="btnExportJournal"
-                                class="px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-full bg-[#c2410c] hover:bg-[#9a3412] active:bg-[#7c2d12] text-white text-xs font-bold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#9a3412]">
+                                class="w-full md:w-auto px-3 sm:px-4 py-2 rounded-full bg-[#c2410c] hover:bg-[#9a3412] active:bg-[#7c2d12] text-white text-xs font-extrabold transition flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#9a3412]">
                                 <i class="fa-solid fa-arrow-down-to-bracket text-white text-xs"></i>
                                 <span>Exporter</span>
                                 <i class="fa-solid fa-chevron-down text-[10px] text-white/90"></i>
@@ -3630,25 +3623,13 @@
             if (typeof renderPmeIdentiteDashboard === 'function') renderPmeIdentiteDashboard();
         }
 
-        // Bascule mode d'affichage Vue Cartes / Vue Tableau
+        // Journal verrouillé en mode Tableau / Liste
         function setJournalDisplayMode(mode) {
-            currentJournalMode = mode || 'table';
-            const btnCards = document.getElementById('btnViewCards');
-            const btnTable = document.getElementById('btnViewTable');
+            currentJournalMode = 'table';
             const containerTable = document.getElementById('containerVueTableau');
             const containerCards = document.getElementById('containerVueCartes');
-
-            if (currentJournalMode === 'cards') {
-                if (containerTable) containerTable.style.display = 'none';
-                if (containerCards) containerCards.style.display = 'grid';
-                if (btnCards) btnCards.className = "px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 bg-[#c2410c] text-white shadow-2xs";
-                if (btnTable) btnTable.className = "px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1 text-[#5f5b5d] hover:text-[#110f10]";
-            } else {
-                if (containerTable) containerTable.style.display = 'block';
-                if (containerCards) containerCards.style.display = 'none';
-                if (btnTable) btnTable.className = "px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 bg-[#c2410c] text-white shadow-2xs";
-                if (btnCards) btnCards.className = "px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1 text-[#5f5b5d] hover:text-[#110f10]";
-            }
+            if (containerTable) containerTable.style.display = 'block';
+            if (containerCards) containerCards.style.display = 'none';
         }
 
         // Filtrage en direct avec gestion du bouton Effacer et du badge
@@ -5117,6 +5098,14 @@
             }
         }
 
+        function _setDateFilterBtnActive(isActive) {
+            const btnEl = document.getElementById('btnDateFilter');
+            if (!btnEl) return;
+            btnEl.className = isActive
+                ? 'w-full md:w-auto px-3 sm:px-3.5 py-2 rounded-full bg-[#fff7ed] text-[#9a3412] text-xs font-extrabold transition flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#c2410c]'
+                : 'w-full md:w-auto px-3 sm:px-3.5 py-2 rounded-full bg-[#f5f6f8] hover:bg-[#fff7ed] active:bg-[#ffffff] text-[#110f10] text-xs font-extrabold transition flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#e5e7eb] hover:border-[#c2410c]';
+        }
+
         function appliquerCalendrierFintech() {
             const inDebut = document.getElementById('calInputDebut');
             const inFin = document.getElementById('calInputFin');
@@ -5151,9 +5140,7 @@
                 if (btnLabel) btnLabel.textContent = `Dès le ${d1}`;
             }
 
-            if (btnEl) {
-                btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#fff7ed] text-[#ea580c] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#c2410c]';
-            }
+            _setDateFilterBtnActive(true);
 
             fermerDateFilterMenu();
             ecrituresCurrentPage = 1;
@@ -5172,9 +5159,7 @@
                 calRangeStart = null;
                 calRangeEnd = null;
                 if (btnLabel) btnLabel.textContent = 'Période : Toutes';
-                if (btnEl) {
-                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-white hover:bg-[#fff7ed] active:bg-slate-100 text-slate-800 text-xs font-bold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-slate-200 hover:border-slate-300';
-                }
+                _setDateFilterBtnActive(false);
             } else if (preset === 'today') {
                 filterDateDebut = new Date(now.getFullYear(), now.getMonth(), now.getDate());
                 filterDateFin = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -5183,9 +5168,7 @@
                 calCurrentYear = now.getFullYear();
                 calCurrentMonth = now.getMonth();
                 if (btnLabel) btnLabel.textContent = "Aujourd'hui";
-                if (btnEl) {
-                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#fff7ed] text-[#ea580c] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#c2410c]';
-                }
+                _setDateFilterBtnActive(true);
             } else if (preset === '7days') {
                 const d = new Date(now);
                 d.setDate(now.getDate() - 7);
@@ -5196,9 +5179,7 @@
                 calCurrentYear = now.getFullYear();
                 calCurrentMonth = now.getMonth();
                 if (btnLabel) btnLabel.textContent = '7 derniers jours';
-                if (btnEl) {
-                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#fff7ed] text-[#ea580c] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#c2410c]';
-                }
+                _setDateFilterBtnActive(true);
             } else if (preset === 'this_month') {
                 filterDateDebut = new Date(now.getFullYear(), now.getMonth(), 1);
                 filterDateFin = new Date(now.getFullYear(), now.getMonth() + 1, 0);
@@ -5208,9 +5189,7 @@
                 calCurrentMonth = now.getMonth();
                 const moisNom = now.toLocaleDateString('fr-FR', { month: 'short' });
                 if (btnLabel) btnLabel.textContent = `Ce mois (${moisNom})`;
-                if (btnEl) {
-                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#fff7ed] text-[#ea580c] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#c2410c]';
-                }
+                _setDateFilterBtnActive(true);
             } else if (preset === 'last_month') {
                 filterDateDebut = new Date(now.getFullYear(), now.getMonth() - 1, 1);
                 filterDateFin = new Date(now.getFullYear(), now.getMonth(), 0);
@@ -5219,9 +5198,7 @@
                 calCurrentYear = filterDateDebut.getFullYear();
                 calCurrentMonth = filterDateDebut.getMonth();
                 if (btnLabel) btnLabel.textContent = 'Mois dernier';
-                if (btnEl) {
-                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#fff7ed] text-[#ea580c] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#c2410c]';
-                }
+                _setDateFilterBtnActive(true);
             }
 
             document.querySelectorAll('.btn-date-preset').forEach(b => {
