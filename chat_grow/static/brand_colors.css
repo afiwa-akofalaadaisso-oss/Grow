@@ -1,15 +1,15 @@
-/* Charte Officielle Growth — Palette Crème Chaud (#f4e3d2) + Blanc (#ffffff) + Orange Terracotta (#d96d1b) + Espresso (#1d1108) */
+/* Charte Officielle Growth — Palette Lin Beige (#ece2de) + Blanc (#ffffff) + Acajou (#843618) + Cacao (#2b120b) */
 :root {
-    --growth-cream: #f4e3d2;
-    --growth-surface: #fbf6f1;
+    --growth-linen: #ece2de;
+    --growth-surface: #f8f6f5;
     --growth-white: #ffffff;
-    --growth-soft-hover: #fff5ec;
-    --growth-border: #e5cfba;
-    --growth-orange: #d96d1b;
-    --growth-orange-hover: #c25b0e;
-    --growth-orange-border: #b8530b;
-    --growth-accent-text: #d06612;
-    --growth-ink: #1d1108;
-    --growth-ink-muted: #6b5340;
-    --growth-card-gradient: linear-gradient(135deg, #d06612 0%, #ed8636 100%);
+    --growth-soft-hover: #f3eae6;
+    --growth-border: #ded0cb;
+    --growth-mahogany: #843618;
+    --growth-mahogany-hover: #6d2b12;
+    --growth-mahogany-border: #582516;
+    --growth-accent-text: #843618;
+    --growth-ink: #2b120b;
+    --growth-ink-muted: #745b55;
+    --growth-card-gradient: linear-gradient(135deg, #2b120b 0%, #582516 48%, #843618 82%, #b86043 100%);
 }
