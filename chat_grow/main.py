@@ -1680,6 +1680,26 @@ def _lire_stock_actuel_pme(entreprise_id: str, clean_p: str) -> int:
     return 0
 
 
+def _sync_etats_structurels_stock_fcfa(sp, entreprise_id: str, stock_final: int) -> None:
+    """Met à jour valeur_stock_fcfa du mois courant dans etats_structurels et invalide le cache dashboard."""
+    if not sp or not entreprise_id:
+        return
+    mois_courant = datetime.now().strftime("%Y-%m")
+    try:
+        exist = sp.table("etats_structurels").select("id").eq("entreprise_id", entreprise_id).eq("periode_mois", mois_courant).execute()
+        if exist.data and len(exist.data) > 0:
+            sp.table("etats_structurels").update({"valeur_stock_fcfa": int(stock_final)}).eq("id", exist.data[0]["id"]).execute()
+        else:
+            sp.table("etats_structurels").insert({
+                "entreprise_id": entreprise_id,
+                "periode_mois": mois_courant,
+                "valeur_stock_fcfa": int(stock_final),
+            }).execute()
+    except Exception as e_st_inv:
+        print(f"Info maj stock etats_structurels inventaire : {e_st_inv}")
+    invalidate_dashboard_cache(entreprise_id=entreprise_id)
+
+
 def enregistrer_inventaire_physique_intermittent(
     sp,
     entreprise_id: str,
@@ -1762,26 +1782,6 @@ def enregistrer_inventaire_physique_intermittent(
                         print(f"Info preuve inventaire SF : {e_pr_sf}")
             except Exception as e_sf:
                 print(f"Info constatation SF 311/6031 : {e_sf}")
-
-def _sync_etats_structurels_stock_fcfa(sp, entreprise_id: str, stock_final: int) -> None:
-    """Met à jour valeur_stock_fcfa du mois courant dans etats_structurels et invalide le cache dashboard."""
-    if not sp or not entreprise_id:
-        return
-    mois_courant = datetime.now().strftime("%Y-%m")
-    try:
-        exist = sp.table("etats_structurels").select("id").eq("entreprise_id", entreprise_id).eq("periode_mois", mois_courant).execute()
-        if exist.data and len(exist.data) > 0:
-            sp.table("etats_structurels").update({"valeur_stock_fcfa": int(stock_final)}).eq("id", exist.data[0]["id"]).execute()
-        else:
-            sp.table("etats_structurels").insert({
-                "entreprise_id": entreprise_id,
-                "periode_mois": mois_courant,
-                "valeur_stock_fcfa": int(stock_final),
-            }).execute()
-    except Exception as e_st_inv:
-        print(f"Info maj stock etats_structurels inventaire : {e_st_inv}")
-    invalidate_dashboard_cache(entreprise_id=entreprise_id)
-
 
     # Synchroniser le nouveau stock courant (valeur_stock_fcfa = SF) pour les prochains inventaires & l'espace PME
     update_onboarding_state(clean_p, "valeur_stock_fcfa", stock_final)
