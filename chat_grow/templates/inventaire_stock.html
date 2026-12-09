@@ -657,7 +657,7 @@
                 return `
                 <div class="bg-white border border-slate-200 rounded-2xl p-3 flex items-center justify-between gap-3 shadow-2xs">
                     <div class="flex items-center gap-3 min-w-0">
-                        <div class="w-9 h-9 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
+                        <div class="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center shrink-0">
                             <i class="fa-solid ${ico} text-xs"></i>
                         </div>
                         <div class="min-w-0">
@@ -780,15 +780,10 @@
                     <!-- Carte compacte mobile style blanc pur (cachée sur desktop md:hidden et quand ouverte) -->
                     <td class="col-span-12 ${isMobOpen ? 'hidden' : 'md:hidden'}">
                         <div class="flex items-center justify-between gap-2.5">
-                            <div class="flex items-center gap-2.5 min-w-0 cursor-pointer flex-1" onclick="toggleMobileRowExpand(${idx})">
-                                <div class="w-10 h-10 rounded-xl bg-[#f0fdfa] border border-[#99f6e4] text-[#0d9488] flex items-center justify-center shrink-0">
-                                    <i class="fa-solid fa-cube text-sm"></i>
-                                </div>
-                                <div class="min-w-0">
-                                    <div class="text-xs font-extrabold text-slate-900 truncate">${esc(r.produit)}</div>
-                                    <div id="mobSummary_${idx}" class="text-[11px] text-slate-500 truncate">${q ?? 0} ${esc(uCur)} en stock${pa !== null ? ' &bull; ' + fmtFcfa(pa) : ''}</div>
-                                    <div class="flex flex-wrap items-center gap-1">${alertBadgeHtml}${detailHint}</div>
-                                </div>
+                            <div class="min-w-0 cursor-pointer flex-1" onclick="toggleMobileRowExpand(${idx})">
+                                <div class="text-xs font-extrabold text-slate-900 truncate">${esc(r.produit)}</div>
+                                <div id="mobSummary_${idx}" class="text-[11px] text-slate-500 truncate">${q ?? 0} ${esc(uCur)} en stock${pa !== null ? ' &bull; ' + fmtFcfa(pa) : ''}</div>
+                                <div class="flex flex-wrap items-center gap-1">${alertBadgeHtml}${detailHint}</div>
                             </div>
                             <div class="flex items-center gap-2 shrink-0">
                                 <span class="px-2 py-0.5 rounded-full ${pillColor} text-[11px] font-black">${q ?? 0}</span>
