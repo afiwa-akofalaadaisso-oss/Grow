@@ -15,4 +15,4 @@ Ces deux couleurs sont la référence stricte de toute l'interface Growth (Espac
    - `linear-gradient(125deg, #222222 0%, #36524f 56%, #a0d9d2 100%)` avec texte blanc `#ffffff` (`.growth-kpi-card` / `--growth-card-gradient`).
 
 4. **Arrière-plan dégradé officiel de l'Espace PME** :
-   - Halos `#a0d9d2` sur fond `#ffffff` (`--growth-page-gradient`) pour tout l'Espace PME (`dashboard.html`, `inventaire_stock.html`, `carnet_dettes.html`, `mobile_frame.html`).
+   - `linear-gradient(125deg, #222222 0%, #36524f 56%, #a0d9d2 100%)` (`--growth-page-gradient`) pour tout l'Espace PME (`dashboard.html`, `inventaire_stock.html`, `carnet_dettes.html`, `mobile_frame.html`) avec cartes en blanc pur `#ffffff` par-dessus et titres directs sur fond en `#ffffff` / `#a0d9d2`.

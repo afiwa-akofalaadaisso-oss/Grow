@@ -17,11 +17,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <style>
         :root {
-            --bg-canvas:
-                radial-gradient(at 0% 0%, rgba(160, 217, 210, 0.36) 0px, transparent 52%),
-                radial-gradient(at 100% 15%, rgba(160, 217, 210, 0.25) 0px, transparent 48%),
-                radial-gradient(at 50% 100%, rgba(160, 217, 210, 0.30) 0px, transparent 58%),
-                linear-gradient(180deg, #ffffff 0%, #f3fbfa 52%, #e6f6f3 100%);
+            --bg-canvas: linear-gradient(125deg, #222222 0%, #36524f 56%, #a0d9d2 100%);
             --hero-grad: #a0d9d2;
             --accent: #222222;
             --accent-soft: #eaf7f5;
@@ -32,11 +28,7 @@
         }
 
         body.theme-fournisseurs {
-            --bg-canvas:
-                radial-gradient(at 0% 0%, rgba(160, 217, 210, 0.36) 0px, transparent 52%),
-                radial-gradient(at 100% 15%, rgba(160, 217, 210, 0.25) 0px, transparent 48%),
-                radial-gradient(at 50% 100%, rgba(160, 217, 210, 0.30) 0px, transparent 58%),
-                linear-gradient(180deg, #ffffff 0%, #f3fbfa 52%, #e6f6f3 100%);
+            --bg-canvas: linear-gradient(125deg, #222222 0%, #36524f 56%, #a0d9d2 100%);
             --hero-grad: #a0d9d2;
             --accent: #222222;
             --accent-soft: #eaf7f5;
@@ -51,7 +43,7 @@
         body {
             margin: 0;
             font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-            background-color: #ffffff;
+            background-color: #222222;
             background-image: var(--bg-canvas);
             color: var(--text-main);
             min-height: 100vh;
@@ -60,14 +52,20 @@
         }
 
         @supports (-webkit-touch-callout: none) {
-            input, select, textarea {
+
+            input,
+            select,
+            textarea {
                 font-size: 16px !important;
             }
+
             select {
                 -webkit-appearance: none;
                 appearance: none;
             }
-            button, a {
+
+            button,
+            a {
                 touch-action: manipulation;
             }
         }
