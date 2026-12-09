@@ -1166,10 +1166,15 @@
                                 <!-- En-tête minimaliste -->
                                 <div class="flex items-center justify-between pb-3 mb-3.5 border-b border-[#f1f5f9]">
                                     <div class="flex items-center gap-2">
-                                        <span class="w-7 h-7 rounded-xl bg-[#110f10] text-white flex items-center justify-center shrink-0">
+                                        <button type="button" id="btnCalBackToPresets" onclick="fermerSelecteurDateCustom()"
+                                            class="hidden w-7 h-7 rounded-full bg-[#f5f6f8] hover:bg-[#110f10] text-[#110f10] hover:text-white flex items-center justify-center transition cursor-pointer shrink-0"
+                                            title="Retour aux raccourcis">
+                                            <i class="fa-solid fa-arrow-left text-[11px]"></i>
+                                        </button>
+                                        <span id="calHeaderIconBox" class="w-7 h-7 rounded-xl bg-[#110f10] text-white flex items-center justify-center shrink-0">
                                             <i class="fa-regular fa-calendar text-xs"></i>
                                         </span>
-                                        <span class="text-[13.5px] font-black text-[#110f10] tracking-tight">Période d'opérations</span>
+                                        <span id="calHeaderTitle" class="text-[13.5px] font-black text-[#110f10] tracking-tight">Période d'opérations</span>
                                     </div>
                                     <button type="button" onclick="reinitialiserFiltreDates()"
                                         class="text-[11px] font-bold text-[#5f5b5d] hover:text-[#110f10] cursor-pointer px-2.5 py-1 rounded-full hover:bg-[#f5f6f8] transition">
@@ -1177,8 +1182,8 @@
                                     </button>
                                 </div>
 
-                                <!-- Raccourcis Rapides (tous visibles sans coupure, bouton actif noir) -->
-                                <div class="flex items-center flex-wrap gap-1.5 mb-3.5">
+                                <!-- Raccourcis Rapides (masqués quand la partie calendrier est ouverte) -->
+                                <div id="calPresetsRow" class="flex items-center flex-wrap gap-1.5 mb-3.5">
                                     <button type="button" onclick="appliquerPresetDate('all')"
                                         class="btn-date-preset px-3 py-1.5 rounded-full text-[11px] font-bold bg-[#110f10] text-white border border-[#110f10] transition cursor-pointer"
                                         data-preset="all">Toutes</button>
@@ -1196,8 +1201,8 @@
                                         data-preset="last_month">Mois dernier</button>
                                 </div>
 
-                                <!-- Rail sélecteur Début → Fin -->
-                                <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 bg-[#f8fafc] border border-[#e5e7eb] rounded-2xl p-1.5 mb-3">
+                                <!-- Rail sélecteur Début → Fin (masqué quand la partie calendrier est ouverte) -->
+                                <div id="calRangeRail" class="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 bg-[#f8fafc] border border-[#e5e7eb] rounded-2xl p-1.5 mb-3">
                                     <button type="button" id="btnCalDebutBox"
                                         onclick="ouvrirSelecteurDateCustom('debut')"
                                         class="text-left bg-white border border-transparent hover:border-[#110f10]/25 rounded-xl px-2.5 py-1.5 transition cursor-pointer">
@@ -4786,17 +4791,35 @@
         function fermerDateFilterMenu() {
             const menu = document.getElementById('dateFilterMenu');
             const backdrop = document.getElementById('dateFilterBackdrop');
-            const pop = document.getElementById('calCustomPopoverBox');
             const dock = document.getElementById('journalQuickActionsBar');
+            fermerSelecteurDateCustom();
             if (menu) menu.classList.add('hidden');
             if (backdrop) backdrop.classList.add('hidden');
-            if (pop) pop.classList.add('hidden');
             if (dock) { dock.classList.remove('z-50'); dock.classList.add('z-30'); }
-            _calTargetField = null;
-            _syncCalTriggerStyles();
         }
 
         let _calTargetField = null;
+
+        function _setCalViewMode(isCalendarOpen) {
+            const pop = document.getElementById('calCustomPopoverBox');
+            const presets = document.getElementById('calPresetsRow');
+            const rail = document.getElementById('calRangeRail');
+            const backBtn = document.getElementById('btnCalBackToPresets');
+            const iconBox = document.getElementById('calHeaderIconBox');
+            const hdrTitle = document.getElementById('calHeaderTitle');
+            if (pop) pop.classList.toggle('hidden', !isCalendarOpen);
+            if (presets) presets.classList.toggle('hidden', Boolean(isCalendarOpen));
+            if (rail) rail.classList.toggle('hidden', Boolean(isCalendarOpen));
+            if (backBtn) backBtn.classList.toggle('hidden', !isCalendarOpen);
+            if (iconBox) iconBox.classList.toggle('hidden', Boolean(isCalendarOpen));
+            if (hdrTitle) hdrTitle.textContent = isCalendarOpen ? 'Choisir les dates' : "Période d'opérations";
+        }
+
+        function fermerSelecteurDateCustom() {
+            _calTargetField = null;
+            _setCalViewMode(false);
+            _syncCalTriggerStyles();
+        }
 
         function _syncCalTriggerStyles() {
             const bDeb = document.getElementById('btnCalDebutBox');
@@ -4828,16 +4851,14 @@
             if (!pop) return;
             const sameToggle = (_calTargetField === field && !pop.classList.contains('hidden'));
             if (sameToggle) {
-                pop.classList.add('hidden');
-                _calTargetField = null;
-                _syncCalTriggerStyles();
+                fermerSelecteurDateCustom();
                 return;
             }
             _calTargetField = field;
             const refDt = (field === 'fin' ? (calRangeEnd || calRangeStart) : (calRangeStart || calRangeEnd)) || new Date();
             calCurrentYear = refDt.getFullYear();
             calCurrentMonth = refDt.getMonth();
-            pop.classList.remove('hidden');
+            _setCalViewMode(true);
             _syncCalTriggerStyles();
             renderCustomCalendar();
         }
