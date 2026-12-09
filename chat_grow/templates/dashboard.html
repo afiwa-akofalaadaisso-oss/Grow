@@ -573,6 +573,13 @@
                             <i class="fa-solid fa-boxes-stacked text-[#168078] text-sm w-4 text-center"></i>
                             <span>Stock</span>
                         </button>
+
+                        <button type="button" id="pmeNavEtats" onclick="switchPmeTopView('etats')"
+                            class="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] hover:bg-[#a0d9d2]/40 text-[#222222] text-xs font-bold transition shadow-2xs cursor-pointer text-left"
+                            title="Trésorerie, Encours Tiers, EBE &amp; Immobilisations">
+                            <i class="fa-solid fa-chart-line text-[#168078] text-sm w-4 text-center"></i>
+                            <span>Situation &amp; États</span>
+                        </button>
                     </nav>
                 </div>
             </div>
@@ -631,6 +638,25 @@
             </button>
         </div>
         <div id="pmeIdentiteBody"></div>
+    </section>
+
+    <!-- ========================================================================= -->
+    <!-- VUE SITUATION FINANCIÈRE & ÉTATS SYSCOHADA (TRÉSO, TIERS, EBE, IMMO)     -->
+    <!-- ========================================================================= -->
+    <section id="pmeEtatsWrap" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-24 md:py-7 relative z-10">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+            <div>
+                <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#168078]">Analyse Financière &amp; Trésorerie &bull; SYSCOHADA</div>
+                <h2 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">Situation &amp; États de l'Entreprise</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Trésorerie par poche, encours clients/fournisseurs, EBE, marge commerciale et parc immobilisé</p>
+            </div>
+            <button type="button" onclick="switchPmeTopView('journal')"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold transition shadow-2xs cursor-pointer self-start">
+                <i class="fa-solid fa-arrow-left text-slate-500"></i>
+                <span>Retour au Journal</span>
+            </button>
+        </div>
+        <div id="pmeEtatsBody"></div>
     </section>
 
     <!-- ========================================================================= -->
@@ -4879,63 +4905,135 @@
                     <i class="fa-solid fa-images text-[#168078]"></i>
                     <span>Pièces Officielles (${estSoc ? 'NINEA, RCCM, Attestation Capital + KYC' : 'NINEA, RCCM + KYC'})</span>
                 </div>
-                ${pme.tresorerie_detail_smt ? `
-                <div class="bg-white border border-slate-200 rounded-2xl p-4 mb-5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
-                    <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2">
-                        <i class="fa-solid fa-wallet text-[#168078]"></i>
-                        <span>Trésorerie par Poche (5212 Wave / 5213 OM / 571 Caisse / 6318 Frais)</span>
-                    </div>
-                    <div class="flex flex-wrap gap-4 text-[11px] font-bold text-slate-600">
-                        <span>Wave (5212) : <strong class="text-slate-900">${esc(_pmeFmtFcfa(pme.tresorerie_detail_smt.wave_5212 || 0))}</strong></span>
-                        <span>OM (5213) : <strong class="text-slate-900">${esc(_pmeFmtFcfa(pme.tresorerie_detail_smt.orange_5213 || 0))}</strong></span>
-                        <span>Caisse (571) : <strong class="text-slate-900">${esc(_pmeFmtFcfa(pme.tresorerie_detail_smt.caisse_571 || 0))}</strong></span>
-                        <span>Frais 6318 : <strong class="text-amber-700">${esc(_pmeFmtFcfa(pme.tresorerie_detail_smt.frais_6318_total || 0))}</strong></span>
-                    </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    ${cards.join('')}
                 </div>
-                ` : ''}
-                ${pme.etats_tiers_smt ? `
-                <div class="bg-white border border-slate-200 rounded-2xl p-4 mb-5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
-                    <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2">
-                        <i class="fa-solid fa-handshake text-[#168078]"></i>
-                        <span>Encours Tiers &amp; Avances (411 / 401 / 4191 / 421)</span>
-                    </div>
-                    <div class="flex flex-wrap gap-4 text-[11px] font-bold text-slate-600">
-                        <span>À recevoir (411/416) : <strong class="text-slate-900">${esc(_pmeFmtFcfa((pme.etats_tiers_smt.actif_circulant || {}).total_clients_brut || 0))}</strong></span>
-                        <span>Dettes (401) : <strong class="text-slate-900">${esc(_pmeFmtFcfa((pme.etats_tiers_smt.passif_circulant || {}).dettes_fournisseurs_401 || 0))}</strong></span>
-                        <span>Avances reçues (4191) : <strong class="text-[#168078]">${esc(_pmeFmtFcfa((pme.etats_tiers_smt.passif_circulant || {}).avances_clients_4191 || 0))}</strong></span>
-                    </div>
+            `;
+            if (typeof renderPmeEtatsDashboard === 'function') renderPmeEtatsDashboard();
+        };
+
+        window.renderPmeEtatsDashboard = function () {
+            const box = document.getElementById('pmeEtatsBody');
+            if (!box) return;
+            const pme = (typeof PME_DATABASE !== 'undefined' && currentPmeKey) ? PME_DATABASE[currentPmeKey] : null;
+            if (!pme) {
+                box.innerHTML = `<div class="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-500">Chargez une entreprise pour afficher sa situation financière.</div>`;
+                return;
+            }
+            const esc = _pmeEsc;
+            const t = pme.tresorerie_detail_smt || {};
+            const tiers = pme.etats_tiers_smt || {};
+            const p6 = pme.etats_pilier6_charges_paie || {};
+            const hasTreso = Boolean(pme.tresorerie_detail_smt);
+            const hasTiers = Boolean(pme.etats_tiers_smt);
+            const hasP6 = Boolean(pme.etats_pilier6_charges_paie);
+            const hasStock = Boolean(pme.module_stock_actif && (Number(pme.valeur_stock_fcfa || 0) > 0 || (Array.isArray(pme.inventaires_historique) && pme.inventaires_historique.length > 0)));
+            const hasImmo = Boolean(Array.isArray(pme.tableau_amortissement) && pme.tableau_amortissement.length > 0);
+
+            if (!hasTreso && !hasTiers && !hasP6 && !hasStock && !hasImmo) {
+                box.innerHTML = `<div class="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-500">Aucun état financier calculé pour cette entreprise pour le moment.</div>`;
+                return;
+            }
+
+            box.innerHTML = `
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-5">
+                    ${hasTreso ? `
+                    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
+                        <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2 mb-3">
+                            <span class="w-8 h-8 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] text-[#168078] flex items-center justify-center"><i class="fa-solid fa-wallet"></i></span>
+                            <span>Trésorerie par Poche (5212 Wave / 5213 OM / 571 Caisse)</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3 text-xs">
+                            <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                                <div class="text-[10.5px] font-bold text-slate-500">Wave (5212)</div>
+                                <div class="font-black text-slate-900 mt-0.5">${esc(_pmeFmtFcfa(t.wave_5212 || 0))}</div>
+                            </div>
+                            <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                                <div class="text-[10.5px] font-bold text-slate-500">Orange Money (5213)</div>
+                                <div class="font-black text-slate-900 mt-0.5">${esc(_pmeFmtFcfa(t.orange_5213 || 0))}</div>
+                            </div>
+                            <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                                <div class="text-[10.5px] font-bold text-slate-500">Caisse Espèces (571)</div>
+                                <div class="font-black ${(Number(t.caisse_571 || 0) < 0) ? 'text-rose-700' : 'text-slate-900'} mt-0.5">${esc(_pmeFmtFcfa(t.caisse_571 || 0))}</div>
+                            </div>
+                            <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                                <div class="text-[10.5px] font-bold text-slate-500">Frais Mobile Money (6318)</div>
+                                <div class="font-black text-amber-700 mt-0.5">${esc(_pmeFmtFcfa(t.frais_6318_total || 0))}</div>
+                            </div>
+                        </div>
+                    </div>` : ''}
+
+                    ${hasTiers ? `
+                    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
+                        <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2 mb-3">
+                            <span class="w-8 h-8 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] text-[#168078] flex items-center justify-center"><i class="fa-solid fa-handshake"></i></span>
+                            <span>Encours Tiers &amp; Avances (411 / 401 / 4191 / 421)</span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-3 text-xs">
+                            <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                                <div class="text-[10.5px] font-bold text-slate-500">À recevoir (411/416)</div>
+                                <div class="font-black text-slate-900 mt-0.5">${esc(_pmeFmtFcfa((tiers.actif_circulant || {}).total_clients_brut || 0))}</div>
+                            </div>
+                            <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                                <div class="text-[10.5px] font-bold text-slate-500">Dettes (401)</div>
+                                <div class="font-black text-slate-900 mt-0.5">${esc(_pmeFmtFcfa((tiers.passif_circulant || {}).dettes_fournisseurs_401 || 0))}</div>
+                            </div>
+                            <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                                <div class="text-[10.5px] font-bold text-slate-500">Avances reçues (4191)</div>
+                                <div class="font-black text-[#168078] mt-0.5">${esc(_pmeFmtFcfa((tiers.passif_circulant || {}).avances_clients_4191 || 0))}</div>
+                            </div>
+                        </div>
+                    </div>` : ''}
+
+                    ${hasP6 ? `
+                    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
+                        <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2 mb-3">
+                            <span class="w-8 h-8 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] text-[#168078] flex items-center justify-center"><i class="fa-solid fa-file-invoice-dollar"></i></span>
+                            <span>Exploitation, Paie Sénégal &amp; EBE (Pilier 6)</span>
+                        </div>
+                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                            <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                                <div class="text-[10.5px] font-bold text-slate-500">Valeur Ajoutée</div>
+                                <div class="font-black text-slate-900 mt-0.5">${esc(_pmeFmtFcfa((p6.cascade_resultat || {}).valeur_ajoutee || 0))}</div>
+                            </div>
+                            <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                                <div class="text-[10.5px] font-bold text-slate-500">EBE</div>
+                                <div class="font-black text-[#168078] mt-0.5">${esc(_pmeFmtFcfa((p6.cascade_resultat || {}).ebe || 0))}</div>
+                            </div>
+                            ${Number(p6.total_a_reintegrer_fiscal || 0) > 0 ? `
+                            <div class="bg-rose-50 rounded-xl p-3 border border-rose-100">
+                                <div class="text-[10.5px] font-bold text-rose-700">Non déductible CGI</div>
+                                <div class="font-black text-rose-800 mt-0.5">${esc(_pmeFmtFcfa(p6.total_a_reintegrer_fiscal))}</div>
+                            </div>` : ''}
+                        </div>
+                    </div>` : ''}
+
+                    ${hasStock ? `
+                    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between gap-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2">
+                                <span class="w-8 h-8 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] text-[#168078] flex items-center justify-center"><i class="fa-solid fa-boxes-stacked"></i></span>
+                                <span>Stock &amp; Marge Commerciale (311 / 6031)</span>
+                            </div>
+                            <button type="button" onclick="switchPmeTopView('stock')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] text-[#0f766e] text-[11px] font-extrabold hover:bg-[#a0d9d2]/40 transition cursor-pointer">
+                                <i class="fa-solid fa-table"></i> Tableau Stock
+                            </button>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3 text-xs">
+                            <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                                <div class="text-[10.5px] font-bold text-slate-500">Stock déclaré</div>
+                                <div class="font-black text-slate-900 mt-0.5">${esc(_pmeFmtFcfa(pme.valeur_stock_fcfa))}</div>
+                            </div>
+                            <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                                <div class="text-[10.5px] font-bold text-slate-500">Marge brute</div>
+                                <div class="font-black text-[#168078] mt-0.5">${Number(pme.marge_commerciale_fcfa || 0) !== 0 ? esc(_pmeFmtFcfa(pme.marge_commerciale_fcfa)) + ' (' + Number(pme.taux_marge_pct || 0).toFixed(1) + '%)' : '—'}</div>
+                            </div>
+                        </div>
+                    </div>` : ''}
                 </div>
-                ` : ''}
-                ${pme.etats_pilier6_charges_paie ? `
-                <div class="bg-white border border-slate-200 rounded-2xl p-4 mb-5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
-                    <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2">
-                        <i class="fa-solid fa-file-invoice-dollar text-[#168078]"></i>
-                        <span>Exploitation, Paie Sénégal &amp; EBE (Pilier 6)</span>
-                    </div>
-                    <div class="flex flex-wrap gap-4 text-[11px] font-bold text-slate-600">
-                        <span>Valeur Ajoutée : <strong class="text-slate-900">${esc(_pmeFmtFcfa(((pme.etats_pilier6_charges_paie || {}).cascade_resultat || {}).valeur_ajoutee || 0))}</strong></span>
-                        <span>EBE : <strong class="text-[#168078]">${esc(_pmeFmtFcfa(((pme.etats_pilier6_charges_paie || {}).cascade_resultat || {}).ebe || 0))}</strong></span>
-                        ${Number((pme.etats_pilier6_charges_paie || {}).total_a_reintegrer_fiscal || 0) > 0 ? `<span class="text-rose-700">Non déductible CGI : <strong>${esc(_pmeFmtFcfa(pme.etats_pilier6_charges_paie.total_a_reintegrer_fiscal))}</strong></span>` : ''}
-                    </div>
-                </div>
-                ` : ''}
-                ${(pme.module_stock_actif && (Number(pme.valeur_stock_fcfa || 0) > 0 || (Array.isArray(pme.inventaires_historique) && pme.inventaires_historique.length > 0))) ? `
-                <div class="bg-white border border-slate-200 rounded-2xl p-4 mb-5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
-                    <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2">
-                        <i class="fa-solid fa-boxes-stacked text-[#168078]"></i>
-                        <span>Stock &amp; Marge Commerciale (311 / 6031)</span>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-4 text-[11px] font-bold text-slate-600">
-                        <span>Stock déclaré : <strong class="text-slate-900">${esc(_pmeFmtFcfa(pme.valeur_stock_fcfa))}</strong></span>
-                        ${Number(pme.marge_commerciale_fcfa || 0) !== 0 ? `<span>Marge brute : <strong class="text-[#168078]">${esc(_pmeFmtFcfa(pme.marge_commerciale_fcfa))} (${Number(pme.taux_marge_pct || 0).toFixed(1)}%)</strong></span>` : ''}
-                        <button type="button" onclick="switchPmeTopView('stock')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#f0fdfa] border border-[#a0d9d2] text-[#0f766e] font-extrabold hover:bg-[#a0d9d2]/40 transition cursor-pointer">
-                            <i class="fa-solid fa-table"></i> Ouvrir le tableau Stock
-                        </button>
-                    </div>
-                </div>
-                ` : ''}
-                ${(Array.isArray(pme.tableau_amortissement) && pme.tableau_amortissement.length > 0) ? `
-                <div class="bg-white border border-slate-200 rounded-2xl p-4 mb-5 shadow-2xs">
+
+                ${hasImmo ? `
+                <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
                     <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
                         <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2">
                             <i class="fa-solid fa-cubes text-[#168078]"></i>
@@ -4955,11 +5053,7 @@
                             </div>
                         `).join('')}
                     </div>
-                </div>
-                ` : ''}
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    ${cards.join('')}
-                </div>
+                </div>` : ''}
             `;
         };
 
@@ -4989,10 +5083,12 @@
             const mainEl = document.getElementById('pmeJournalMain') || document.querySelector('main');
             const wrapEl = document.getElementById('pmeEmbeddedViewWrap');
             const identiteEl = document.getElementById('pmeIdentiteWrap');
+            const etatsEl = document.getElementById('pmeEtatsWrap');
             const frameEl = document.getElementById('pmeEmbeddedFrame');
             const btnJ = document.getElementById('pmeNavJournal');
             const btnI = document.getElementById('pmeNavIdentite');
             const btnS = document.getElementById('pmeNavStock');
+            const btnE = document.getElementById('pmeNavEtats');
             const btnC = document.getElementById('pmeNavCarnetDettes');
 
             // Résoudre le numéro de téléphone actif de la PME
@@ -5031,12 +5127,14 @@
             styleSideBtn(btnI, view === 'identite');
             styleSideBtn(btnC, view === 'carnets');
             styleSideBtn(btnS, view === 'stock');
+            styleSideBtn(btnE, view === 'etats');
             styleMobTab('pmeMobTabJournal', view === 'journal');
             styleMobTab('pmeMobTabCarnets', view === 'carnets');
 
             if (view === 'identite') {
                 if (wrapEl) wrapEl.classList.add('hidden');
                 if (mainEl) mainEl.classList.add('hidden');
+                if (etatsEl) etatsEl.classList.add('hidden');
                 if (identiteEl) identiteEl.classList.remove('hidden');
                 if (typeof renderPmeIdentiteDashboard === 'function') renderPmeIdentiteDashboard();
                 window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -5044,6 +5142,17 @@
             }
 
             if (identiteEl) identiteEl.classList.add('hidden');
+
+            if (view === 'etats') {
+                if (wrapEl) wrapEl.classList.add('hidden');
+                if (mainEl) mainEl.classList.add('hidden');
+                if (etatsEl) etatsEl.classList.remove('hidden');
+                if (typeof renderPmeEtatsDashboard === 'function') renderPmeEtatsDashboard();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+                return;
+            }
+
+            if (etatsEl) etatsEl.classList.add('hidden');
 
             if (view === 'journal') {
                 if (wrapEl) wrapEl.classList.add('hidden');
