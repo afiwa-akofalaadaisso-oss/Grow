@@ -36,6 +36,13 @@
             border-radius: 8px;
             padding: 6px 8px;
             font-size: 13px;
+        }
+        @media (max-width: 767px) {
+            .input-cell {
+                padding: 5px 5px;
+                font-size: 12px;
+            }
+        }
             color: #0f172a;
             transition: border-color 0.15s, box-shadow 0.15s;
         }
@@ -208,11 +215,15 @@
             <div id="statusBanner" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-bold"></div>
         </section>
 
-        <!-- VUE TABLEAU INFINI (SAISIE + VISUEL FINAL) -->
+        <!-- VUE TABLEAU INFINI (SAISIE + VISUEL FINAL, 100% VISIBLE SANS DEFILEMENT SUR TEL) -->
         <section id="viewTableau" class="bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-hidden">
-            <div class="table-scroll overflow-x-auto">
-                <table class="w-full text-left border-collapse min-w-[860px]">
-                    <thead>
+            <div class="md:hidden bg-slate-50 border-b border-slate-200 px-3 py-2 flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                <span>Produit &amp; Détails</span>
+                <span>Qté &bull; Unité &bull; Prix &bull; Valeur</span>
+            </div>
+            <div class="table-scroll md:overflow-x-auto">
+                <table class="w-full text-left border-collapse block md:table md:min-w-[860px]">
+                    <thead class="hidden md:table-header-group">
                         <tr
                             class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
                             <th class="py-3 px-3 w-10 text-center">#</th>
@@ -227,7 +238,7 @@
                             <th class="py-3 px-2 w-12 text-center">Suppr.</th>
                         </tr>
                     </thead>
-                    <tbody id="stockTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+                    <tbody id="stockTableBody" class="block md:table-row-group divide-y divide-slate-200 md:divide-slate-100 text-xs"></tbody>
                 </table>
             </div>
             <div
@@ -252,9 +263,9 @@
                     Ventes, Corrections)</div>
                 <span class="text-[11px] text-slate-400">500 derniers mouvements conservés</span>
             </div>
-            <div class="table-scroll overflow-x-auto">
-                <table class="w-full text-left border-collapse min-w-[700px]">
-                    <thead>
+            <div class="table-scroll md:overflow-x-auto">
+                <table class="w-full text-left border-collapse block md:table md:min-w-[700px]">
+                    <thead class="hidden md:table-header-group">
                         <tr
                             class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
                             <th class="py-2.5 px-3">Date</th>
@@ -265,7 +276,7 @@
                             <th class="py-2.5 px-3">Source / Détail</th>
                         </tr>
                     </thead>
-                    <tbody id="histTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+                    <tbody id="histTableBody" class="block md:table-row-group divide-y divide-slate-200 md:divide-slate-100 text-xs"></tbody>
                 </table>
             </div>
         </section>
@@ -423,10 +434,10 @@
                 if (pv !== null && pv > 0 && pa !== null) {
                     const diff = pv - pa;
                     margeCell.textContent = (diff >= 0 ? '+' : '') + fmtFcfa(diff);
-                    margeCell.className = 'py-2 px-2 text-right font-bold whitespace-nowrap ' + (diff >= 0 ? 'text-emerald-700' : 'text-red-600');
+                    margeCell.className = 'font-bold whitespace-nowrap ' + (diff >= 0 ? 'text-emerald-700' : 'text-red-600');
                 } else {
                     margeCell.textContent = '—';
-                    margeCell.className = 'py-2 px-2 text-right text-slate-400 whitespace-nowrap';
+                    margeCell.className = 'text-slate-400 whitespace-nowrap';
                 }
             }
         }
@@ -507,41 +518,53 @@
                 }
 
                 html += `
-                <tr class="${isInv ? 'row-invalid' : 'hover:bg-slate-50/70'}">
-                    <td class="py-2 px-2 text-center font-bold text-slate-400">${idx + 1}</td>
-                    <td class="py-2 px-1.5">
+                <tr class="grid grid-cols-12 gap-1.5 p-2.5 md:p-0 md:table-row items-start md:items-center ${isInv ? 'row-invalid' : 'hover:bg-slate-50/70'}">
+                    <td class="col-span-1 pt-2 md:pt-2 md:py-2 md:px-2 text-center font-bold text-slate-400 order-1 md:order-none md:table-cell">${idx + 1}</td>
+                    <td class="col-span-10 md:py-2 md:px-1.5 order-2 md:order-none md:table-cell">
+                        <span class="block md:hidden text-[9.5px] font-bold text-slate-400 mb-0.5">Produit *</span>
                         <input id="cellProd_${idx}" type="text" class="input-cell font-semibold" placeholder="Ex: Riz parfumé 25 kg"
                             value="${esc(r.produit)}" oninput="onCellInput(${idx}, 'produit', this.value)">
                         ${detailHint}
                     </td>
-                    <td class="py-2 px-1.5">
+                    <td class="col-span-5 md:py-2 md:px-1.5 order-8 md:order-none md:table-cell">
+                        <span class="block md:hidden text-[9.5px] font-bold text-slate-400 mb-0.5">Catégorie</span>
                         <input type="text" class="input-cell" placeholder="Ex: Alimentation"
                             value="${esc(r.categorie)}" oninput="onCellInput(${idx}, 'categorie', this.value)">
                     </td>
-                    <td class="py-2 px-1.5">
+                    <td class="col-span-3 md:py-2 md:px-1.5 order-4 md:order-none md:table-cell">
+                        <span class="block md:hidden text-[9.5px] font-bold text-slate-400 mb-0.5">Qté *</span>
                         <input type="number" step="any" min="0" class="input-cell text-right font-bold ${(isInv && q === null) ? 'invalid' : ''}" placeholder="0"
                             value="${r.quantite === '' || r.quantite === null || r.quantite === undefined ? '' : esc(r.quantite)}"
                             oninput="onCellInput(${idx}, 'quantite', this.value)">
                     </td>
-                    <td class="py-2 px-1.5">
+                    <td class="col-span-3 md:py-2 md:px-1.5 order-5 md:order-none md:table-cell">
+                        <span class="block md:hidden text-[9.5px] font-bold text-slate-400 mb-0.5">Unité</span>
                         <select class="input-cell font-medium" onchange="onCellInput(${idx}, 'unite', this.value)">
                             ${opts.map(u => `<option value="${esc(u)}" ${u === uCur ? 'selected' : ''}>${esc(u)}</option>`).join('')}
                         </select>
                     </td>
-                    <td class="py-2 px-1.5">
-                        <input type="number" step="any" min="0" class="input-cell text-right font-bold ${(isInv && pa === null) ? 'invalid' : ''}" placeholder="Obligatoire"
+                    <td class="col-span-3 md:py-2 md:px-1.5 order-6 md:order-none md:table-cell">
+                        <span class="block md:hidden text-[9.5px] font-bold text-slate-400 mb-0.5">Achat (F) *</span>
+                        <input type="number" step="any" min="0" class="input-cell text-right font-bold ${(isInv && pa === null) ? 'invalid' : ''}" placeholder="Achat"
                             value="${r.prix_achat_unitaire === '' || r.prix_achat_unitaire === null || r.prix_achat_unitaire === undefined ? '' : esc(r.prix_achat_unitaire)}"
                             oninput="onCellInput(${idx}, 'prix_achat_unitaire', this.value)">
                     </td>
-                    <td class="py-2 px-1.5">
-                        <input type="number" step="any" min="0" class="input-cell text-right" placeholder="Optionnel"
+                    <td class="col-span-3 md:py-2 md:px-1.5 order-7 md:order-none md:table-cell">
+                        <span class="block md:hidden text-[9.5px] font-bold text-slate-400 mb-0.5">Vente (F)</span>
+                        <input type="number" step="any" min="0" class="input-cell text-right" placeholder="Vente"
                             value="${r.prix_vente_unitaire === '' || r.prix_vente_unitaire === null || r.prix_vente_unitaire === undefined ? '' : esc(r.prix_vente_unitaire)}"
                             oninput="onCellInput(${idx}, 'prix_vente_unitaire', this.value)"
                             onkeydown="if(event.key==='Enter'){event.preventDefault(); if(${idx} === rowsData.length - 1){addRows(1);} const nextEl=document.getElementById('cellProd_${idx + 1}'); if(nextEl) nextEl.focus();}">
                     </td>
-                    <td id="rowVal_${idx}" class="py-2 px-2 text-right font-extrabold text-slate-800 whitespace-nowrap">${valTxt}</td>
-                    <td id="rowMarge_${idx}" class="py-2 px-2 text-right whitespace-nowrap ${margeCls}">${margeTxt}</td>
-                    <td class="py-2 px-2 text-center">
+                    <td class="col-span-4 md:py-2 md:px-2 text-right font-extrabold text-slate-800 whitespace-nowrap order-9 md:order-none md:table-cell pt-2 md:pt-2">
+                        <span class="block md:hidden text-[9.5px] font-semibold text-slate-400">Valeur</span>
+                        <span id="rowVal_${idx}">${valTxt}</span>
+                    </td>
+                    <td class="col-span-3 md:py-2 md:px-2 text-right whitespace-nowrap order-10 md:order-none md:table-cell pt-2 md:pt-2">
+                        <span class="block md:hidden text-[9.5px] font-semibold text-slate-400">Marge</span>
+                        <span id="rowMarge_${idx}" class="${margeCls}">${margeTxt}</span>
+                    </td>
+                    <td class="col-span-1 pt-5 md:pt-2 md:py-2 md:px-2 text-center order-3 md:order-none md:table-cell">
                         <button type="button" onclick="removeRow(${idx})" class="text-slate-400 hover:text-red-600 p-1 cursor-pointer" title="Supprimer cette ligne">
                             <i class="fa-solid fa-trash-can"></i>
                         </button>
@@ -570,13 +593,13 @@
                 const dTxt = (delta > 0 ? '+' : '') + delta + ' ' + esc(h.unite || 'u');
                 const cls = badgeMap[h.type_mouvement] || 'bg-slate-100 text-slate-700 border-slate-200';
                 return `
-                <tr class="hover:bg-slate-50/70">
-                    <td class="py-2.5 px-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">${esc(h.date)}</td>
-                    <td class="py-2.5 px-3"><span class="inline-block px-2 py-0.5 rounded-full border text-[10px] font-extrabold ${cls}">${esc(h.type_mouvement)}</span></td>
-                    <td class="py-2.5 px-3 font-bold text-slate-800">${esc(h.produit)}</td>
-                    <td class="py-2.5 px-3 text-right font-extrabold ${delta < 0 ? 'text-amber-700' : 'text-emerald-700'}">${dTxt}</td>
-                    <td class="py-2.5 px-3 text-right font-bold text-slate-700">${esc(h.quantite_apres)} ${esc(h.unite || 'u')}</td>
-                    <td class="py-2.5 px-3 text-slate-500">${esc(h.source || '')}${h.note ? ' — ' + esc(h.note) : ''}</td>
+                <tr class="grid grid-cols-12 gap-1.5 p-2.5 md:p-0 md:table-row hover:bg-slate-50/70">
+                    <td class="col-span-6 md:py-2.5 md:px-3 font-mono text-[11px] text-slate-500 whitespace-nowrap md:table-cell">${esc(h.date)}</td>
+                    <td class="col-span-6 md:py-2.5 md:px-3 text-right md:text-left md:table-cell"><span class="inline-block px-2 py-0.5 rounded-full border text-[10px] font-extrabold ${cls}">${esc(h.type_mouvement)}</span></td>
+                    <td class="col-span-6 md:py-2.5 md:px-3 font-bold text-slate-800 md:table-cell">${esc(h.produit)}</td>
+                    <td class="col-span-3 md:py-2.5 md:px-3 text-right font-extrabold ${delta < 0 ? 'text-amber-700' : 'text-emerald-700'} md:table-cell">${dTxt}</td>
+                    <td class="col-span-3 md:py-2.5 md:px-3 text-right font-bold text-slate-700 md:table-cell">${esc(h.quantite_apres)} ${esc(h.unite || 'u')}</td>
+                    <td class="col-span-12 md:py-2.5 md:px-3 text-slate-500 text-[11px] md:table-cell">${esc(h.source || '')}${h.note ? ' — ' + esc(h.note) : ''}</td>
                 </tr>`;
             }).join('');
         }
