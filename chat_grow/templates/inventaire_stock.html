@@ -338,7 +338,7 @@
                 </div>
                 <button type="button" onclick="toggleMobileAllExpanded()" id="btnExpandMobileRows"
                     class="md:hidden text-xs font-extrabold text-[#b07300] shrink-0 cursor-pointer">
-                    Tout déplier
+                    Tout condenser
                 </button>
             </div>
             <div class="table-scroll md:overflow-x-auto bg-transparent md:bg-white">
@@ -474,8 +474,9 @@
         let histData = [];
         let invalidRowIndices = new Set();
         let expandedMobileRows = new Set();
+        let collapsedMobileRows = new Set();
         let filterAlertesOnly = false;
-        let mobileAllExpanded = false;
+        let mobileAllExpanded = true;
 
         function genRowId() {
             return 'stk_' + Math.random().toString(16).slice(2, 10);
@@ -526,8 +527,13 @@
         }
 
         function toggleMobileRowExpand(idx) {
-            if (expandedMobileRows.has(idx)) expandedMobileRows.delete(idx);
-            else expandedMobileRows.add(idx);
+            if (mobileAllExpanded) {
+                if (collapsedMobileRows.has(idx)) collapsedMobileRows.delete(idx);
+                else collapsedMobileRows.add(idx);
+            } else {
+                if (expandedMobileRows.has(idx)) expandedMobileRows.delete(idx);
+                else expandedMobileRows.add(idx);
+            }
             renderTable();
         }
 
@@ -535,14 +541,15 @@
             mobileAllExpanded = !mobileAllExpanded;
             const btn = document.getElementById('btnExpandMobileRows');
             if (btn) btn.textContent = mobileAllExpanded ? 'Tout condenser' : 'Tout déplier';
-            if (mobileAllExpanded) rowsData.forEach((_, i) => expandedMobileRows.add(i));
-            else expandedMobileRows.clear();
+            expandedMobileRows.clear();
+            collapsedMobileRows.clear();
             renderTable();
         }
 
         function ajouterLigneEtOuvrir() {
             const newIdx = rowsData.length;
             addRows(1);
+            collapsedMobileRows.delete(newIdx);
             expandedMobileRows.add(newIdx);
             renderTable();
             const el = document.getElementById(`cellProd_${newIdx}`);
@@ -802,7 +809,7 @@
                 }
 
                 const isNewBlank = !String(r.produit || '').trim();
-                const isMobOpen = mobileAllExpanded || isInv || (idx === 0 && isNewBlank) || expandedMobileRows.has(idx);
+                const isMobOpen = isInv || (idx === 0 && isNewBlank) || (mobileAllExpanded ? !collapsedMobileRows.has(idx) : expandedMobileRows.has(idx));
                 const mobHideCls = isMobOpen ? '' : 'hidden md:table-cell';
 
                 const rowBgCls = isInv
@@ -889,7 +896,7 @@
                     </td>
                     <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-2 text-right md:text-center order-2 md:order-none md:table-cell">
                         <div class="inline-flex items-center justify-end gap-1.5">
-                            ${(!(idx === 0 && isNewBlank) && !mobileAllExpanded) ? `<button type="button" onclick="toggleMobileRowExpand(${idx})" class="md:hidden text-[#5f5b5d] hover:text-[#fcb608] px-1.5 py-0.5 rounded-md bg-[#fffbeb] cursor-pointer" title="Réduire"><i class="fa-solid fa-chevron-up text-xs"></i></button>` : ''}
+                            ${!(idx === 0 && isNewBlank) ? `<button type="button" onclick="toggleMobileRowExpand(${idx})" class="md:hidden text-[#5f5b5d] hover:text-[#b07300] px-1.5 py-0.5 rounded-md bg-[#fffbeb] cursor-pointer" title="Réduire"><i class="fa-solid fa-chevron-up text-xs"></i></button>` : ''}
                             <button type="button" onclick="removeRow(${idx})" class="text-[#5f5b5d] hover:text-red-600 px-1.5 py-0.5 cursor-pointer" title="Supprimer cette ligne">
                                 <i class="fa-solid fa-trash-can text-xs"></i>
                             </button>
