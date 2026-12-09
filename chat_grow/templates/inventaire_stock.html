@@ -177,32 +177,35 @@
             </div>
         </section>
 
-        <!-- KPIs SYNTHÈSE (bandeau horizontal fluide sur téléphone, grille 5 colonnes sur PC) -->
-        <section class="flex md:grid md:grid-cols-5 gap-2.5 overflow-x-auto scrollbar-none pb-1 md:pb-0">
-            <div class="min-w-[138px] md:min-w-0 growth-kpi-card rounded-2xl p-3 shadow-xs shrink-0">
-                <div class="text-[10px] font-bold uppercase tracking-wide text-white/80">Références</div>
-                <div class="text-lg font-black text-white mt-0.5" id="kpiRefs">0</div>
-                <div class="text-[10.5px] text-white/85"><span id="kpiQteTotale">0</span> unités</div>
+        <!-- KPIs SYNTHÈSE (grille responsive sans coupure sur tous téléphones 320px-430px et 5 cols sur PC) -->
+        <section class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2 sm:gap-2.5">
+            <div class="min-w-0 growth-kpi-card rounded-2xl p-2.5 sm:p-3 shadow-xs">
+                <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-white/80 truncate">Références</div>
+                <div class="text-base sm:text-lg font-black text-white mt-0.5 truncate" id="kpiRefs">0</div>
+                <div class="text-[10px] sm:text-[10.5px] text-white/85 truncate"><span id="kpiQteTotale">0</span> unités</div>
             </div>
-            <div class="min-w-[162px] md:min-w-0 growth-kpi-card rounded-2xl p-3 shadow-xs shrink-0">
-                <div class="text-[10px] font-bold uppercase tracking-wide text-white/80">Valeur Stock</div>
-                <div class="text-lg font-black text-white mt-0.5" id="kpiValeurAchat">0 F</div>
-                <div class="text-[10.5px] text-white/85">Coût d'achat (311)</div>
+            <div class="min-w-0 growth-kpi-card rounded-2xl p-2.5 sm:p-3 shadow-xs">
+                <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-white/80 truncate">Valeur Stock</div>
+                <div class="text-base sm:text-lg font-black text-white mt-0.5 truncate" id="kpiValeurAchat">0 F</div>
+                <div class="text-[10px] sm:text-[10.5px] text-white/85 truncate">Coût d'achat (311)</div>
             </div>
-            <div class="min-w-[155px] md:min-w-0 growth-kpi-card rounded-2xl p-3 shadow-xs shrink-0">
-                <div class="text-[10px] font-bold uppercase tracking-wide text-white/80">CA Potentiel</div>
-                <div class="text-lg font-black text-white mt-0.5" id="kpiCaPotentiel">—</div>
-                <div class="text-[10.5px] text-white/85 truncate" id="kpiCaNote">Selon prix saisis</div>
+            <div class="min-w-0 growth-kpi-card rounded-2xl p-2.5 sm:p-3 shadow-xs">
+                <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-white/80 truncate">CA Potentiel</div>
+                <div class="text-base sm:text-lg font-black text-white mt-0.5 truncate" id="kpiCaPotentiel">—</div>
+                <div class="text-[10px] sm:text-[10.5px] text-white/85 truncate" id="kpiCaNote">Selon prix saisis</div>
             </div>
-            <div class="min-w-[160px] md:min-w-0 growth-kpi-card rounded-2xl p-3 shadow-xs shrink-0">
-                <div class="text-[10px] font-bold uppercase tracking-wide text-white/80">Marge Prévue</div>
-                <div class="text-lg font-black text-white mt-0.5" id="kpiMarge">—</div>
-                <div class="text-[10.5px] text-white/85 truncate" id="kpiMargePct">Prix vente optionnel</div>
+            <div class="min-w-0 growth-kpi-card rounded-2xl p-2.5 sm:p-3 shadow-xs">
+                <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-white/80 truncate">Marge Prévue</div>
+                <div class="text-base sm:text-lg font-black text-white mt-0.5 truncate" id="kpiMarge">—</div>
+                <div class="text-[10px] sm:text-[10.5px] text-white/85 truncate" id="kpiMargePct">Prix vente optionnel</div>
             </div>
-            <div class="min-w-[132px] md:min-w-0 growth-kpi-card rounded-2xl p-3 shadow-xs shrink-0">
-                <div class="text-[10px] font-bold uppercase tracking-wide text-white/80">Alertes Stock</div>
-                <div class="text-lg font-black text-white mt-0.5" id="kpiAlertes">0</div>
-                <div class="text-[10.5px] text-white/85" id="kpiAlertesDetail">Ruptures &amp; bas</div>
+            <div class="col-span-2 sm:col-span-1 min-w-0 growth-kpi-card rounded-2xl p-2.5 sm:p-3 shadow-xs flex sm:block items-center justify-between gap-2">
+                <div>
+                    <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-white/80 truncate">Alertes Stock</div>
+                    <div class="text-[10px] sm:text-[10.5px] text-white/85 sm:hidden" id="kpiAlertesDetailMob">Ruptures &amp; bas</div>
+                </div>
+                <div class="text-base sm:text-lg font-black text-white sm:mt-0.5" id="kpiAlertes">0</div>
+                <div class="hidden sm:block text-[10.5px] text-white/85 truncate" id="kpiAlertesDetail">Ruptures &amp; bas</div>
             </div>
         </section>
 
@@ -253,16 +256,14 @@
                 <div id="quickToolsPanel" class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                     <div class="flex flex-wrap items-center gap-2">
                         <label
-                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/10 border border-white/20 hover:bg-white/20 text-white font-bold transition cursor-pointer"
-                            title="Importer un fichier Excel (.xlsx) ou CSV">
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/10 border border-white/20 hover:bg-white/20 text-white font-bold transition cursor-pointer">
                             <i class="fa-solid fa-file-excel text-[#a0d9d2]"></i>
                             <span>Importer Excel/CSV</span>
                             <input type="file" id="excelFileInput" accept=".csv,.tsv,.xlsx,.xls" class="hidden"
                                 onchange="handleExcelImport(event)">
                         </label>
                         <button type="button" onclick="downloadTemplateCsv()"
-                            class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/10 border border-white/20 hover:bg-white/20 text-white/90 font-semibold transition cursor-pointer"
-                            title="Télécharger un modèle CSV">
+                            class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/10 border border-white/20 hover:bg-white/20 text-white/90 font-semibold transition cursor-pointer">
                             <i class="fa-solid fa-download text-[#a0d9d2]"></i> Modèle
                         </button>
                     </div>
@@ -282,13 +283,13 @@
         <section id="viewTableau" class="bg-transparent space-y-2.5">
             <div class="px-1 py-1 flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
-                    <span class="text-sm font-black text-white truncate">Catalogue &amp; Saisie directe</span>
+                    <span class="text-xs sm:text-sm font-black text-white whitespace-nowrap">Catalogue</span>
                     <span id="hdrLinesBadge"
-                        class="px-2.5 py-0.5 rounded-full bg-[#a0d9d2] border border-[#7bc8bf] text-[#0f172a] text-[11px] font-extrabold shrink-0">0
+                        class="px-2 py-0.5 rounded-full bg-[#a0d9d2] border border-[#7bc8bf] text-[#0f172a] text-[10.5px] sm:text-[11px] font-extrabold whitespace-nowrap shrink-0">0
                         lignes</span>
                 </div>
                 <button type="button" onclick="toggleMobileAllExpanded()" id="btnExpandMobileRows"
-                    class="md:hidden text-xs font-extrabold text-[#a0d9d2] shrink-0 cursor-pointer">
+                    class="md:hidden text-xs font-extrabold text-[#a0d9d2] whitespace-nowrap shrink-0 cursor-pointer">
                     Tout déplier
                 </button>
             </div>
@@ -788,55 +789,55 @@
                         </div>
                     </td>
 
-                    <td class="${mobHideCls} col-span-2 pt-5 md:py-2 md:px-2 text-center font-bold text-white order-1 md:order-none md:table-cell">
+                    <td class="${mobHideCls} col-span-2 min-w-0 pt-5 md:py-2 md:px-2 text-center font-bold text-white order-1 md:order-none md:table-cell">
                         <span class="inline-flex md:hidden w-8 h-8 rounded-lg bg-white/10 border border-white/20 items-center justify-center text-xs font-black text-white">${idx + 1}</span>
                         <span class="hidden md:inline text-white/60">${idx + 1}</span>
                     </td>
-                    <td class="${mobHideCls} col-span-8 md:py-2 md:px-1.5 order-2 md:order-none md:table-cell">
+                    <td class="${mobHideCls} col-span-8 min-w-0 md:py-2 md:px-1.5 order-2 md:order-none md:table-cell">
                         <span class="block md:hidden text-[11px] font-bold text-white/85 mb-1">Produit <span class="text-[#a0d9d2]">*</span></span>
                         <input id="cellProd_${idx}" type="text" class="input-cell font-semibold" placeholder="Ex: Riz parfumé 25 kg"
                             value="${esc(r.produit)}" oninput="onCellInput(${idx}, 'produit', this.value)">
                         <div class="flex flex-wrap items-center gap-1.5"><span id="rowAlertBadge_${idx}">${alertBadgeHtml}</span>${detailHint}</div>
                     </td>
-                    <td class="${mobHideCls} col-span-6 md:py-2 md:px-1.5 order-8 md:order-none md:table-cell">
+                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-1.5 order-8 md:order-none md:table-cell">
                         <span class="block md:hidden text-[11px] font-bold text-white/85 mb-1">Catégorie</span>
                         <input type="text" class="input-cell" placeholder="Ex: Alimentation"
                             value="${esc(r.categorie)}" oninput="onCellInput(${idx}, 'categorie', this.value)">
                     </td>
-                    <td class="${mobHideCls} col-span-6 md:py-2 md:px-1.5 order-4 md:order-none md:table-cell">
+                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-1.5 order-4 md:order-none md:table-cell">
                         <span class="block md:hidden text-[11px] font-bold text-white/85 mb-1">Qté <span class="text-[#a0d9d2]">*</span></span>
                         <input id="qtyInput_${idx}" type="number" step="any" min="0" class="input-cell md:text-right font-bold ${qtyClsExtra}" placeholder="0"
                             value="${r.quantite === '' || r.quantite === null || r.quantite === undefined ? '' : esc(r.quantite)}"
                             oninput="onCellInput(${idx}, 'quantite', this.value)">
                     </td>
-                    <td class="${mobHideCls} col-span-6 md:py-2 md:px-1.5 order-5 md:order-none md:table-cell">
+                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-1.5 order-5 md:order-none md:table-cell">
                         <span class="block md:hidden text-[11px] font-bold text-white/85 mb-1">Unité</span>
                         <select class="input-cell font-medium" onchange="onCellInput(${idx}, 'unite', this.value)">
                             ${opts.map(u => `<option value="${esc(u)}" ${u === uCur ? 'selected' : ''}>${esc(u)}</option>`).join('')}
                         </select>
                     </td>
-                    <td class="${mobHideCls} col-span-6 md:py-2 md:px-1.5 order-6 md:order-none md:table-cell">
+                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-1.5 order-6 md:order-none md:table-cell">
                         <span class="block md:hidden text-[11px] font-bold text-white/85 mb-1">Achat (F) <span class="text-[#a0d9d2]">*</span></span>
                         <input type="number" step="any" min="0" class="input-cell md:text-right font-bold ${(isInv && pa === null) ? 'invalid' : ''}" placeholder="Achat"
                             value="${r.prix_achat_unitaire === '' || r.prix_achat_unitaire === null || r.prix_achat_unitaire === undefined ? '' : esc(r.prix_achat_unitaire)}"
                             oninput="onCellInput(${idx}, 'prix_achat_unitaire', this.value)">
                     </td>
-                    <td class="${mobHideCls} col-span-6 md:py-2 md:px-1.5 order-7 md:order-none md:table-cell">
+                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-1.5 order-7 md:order-none md:table-cell">
                         <span class="block md:hidden text-[11px] font-bold text-white/85 mb-1">Vente (F)</span>
                         <input type="number" step="any" min="0" class="input-cell md:text-right" placeholder="Vente"
                             value="${r.prix_vente_unitaire === '' || r.prix_vente_unitaire === null || r.prix_vente_unitaire === undefined ? '' : esc(r.prix_vente_unitaire)}"
                             oninput="onCellInput(${idx}, 'prix_vente_unitaire', this.value)"
                             onkeydown="if(event.key==='Enter'){event.preventDefault(); if(${idx} === rowsData.length - 1){addRows(1);} const nextEl=document.getElementById('cellProd_${idx + 1}'); if(nextEl) nextEl.focus();}">
                     </td>
-                    <td class="${mobHideCls} col-span-3 md:py-2 md:px-2 bg-white/10 border border-white/20 md:bg-transparent md:border-0 rounded-xl py-2 px-1.5 text-center md:text-right font-extrabold text-white whitespace-nowrap order-9 md:order-none md:table-cell">
-                        <span class="block md:hidden text-[10px] font-semibold text-white/65">Valeur</span>
+                    <td class="${mobHideCls} col-span-3 min-w-0 md:py-2 md:px-2 bg-white/10 border border-white/20 md:bg-transparent md:border-0 rounded-xl py-2 px-1 text-center md:text-right font-extrabold text-[11px] sm:text-xs text-white whitespace-nowrap overflow-hidden text-ellipsis order-9 md:order-none md:table-cell">
+                        <span class="block md:hidden text-[9.5px] font-semibold text-white/65">Valeur</span>
                         <span id="rowVal_${idx}">${valTxt}</span>
                     </td>
-                    <td class="${mobHideCls} col-span-3 md:py-2 md:px-2 bg-white/10 border border-white/20 md:bg-transparent md:border-0 rounded-xl py-2 px-1.5 text-center md:text-right whitespace-nowrap order-10 md:order-none md:table-cell">
-                        <span class="block md:hidden text-[10px] font-semibold text-white/65">Marge</span>
+                    <td class="${mobHideCls} col-span-3 min-w-0 md:py-2 md:px-2 bg-white/10 border border-white/20 md:bg-transparent md:border-0 rounded-xl py-2 px-1 text-center md:text-right text-[11px] sm:text-xs whitespace-nowrap overflow-hidden text-ellipsis order-10 md:order-none md:table-cell">
+                        <span class="block md:hidden text-[9.5px] font-semibold text-white/65">Marge</span>
                         <span id="rowMarge_${idx}" class="${margeCls}">${margeTxt}</span>
                     </td>
-                    <td class="${mobHideCls} col-span-2 pt-6 md:pt-2 md:py-2 md:px-2 text-center order-3 md:order-none md:table-cell">
+                    <td class="${mobHideCls} col-span-2 min-w-0 pt-6 md:pt-2 md:py-2 md:px-2 text-center order-3 md:order-none md:table-cell">
                         <div class="inline-flex items-center gap-1">
                             ${(!isNewBlank && !mobileAllExpanded) ? `<button type="button" onclick="toggleMobileRowExpand(${idx})" class="md:hidden text-white/75 hover:text-[#a0d9d2] p-1 cursor-pointer" title="Réduire"><i class="fa-solid fa-chevron-up text-xs"></i></button>` : ''}
                             <button type="button" onclick="removeRow(${idx})" class="text-white/60 hover:text-rose-300 p-1 cursor-pointer" title="Supprimer cette ligne">
