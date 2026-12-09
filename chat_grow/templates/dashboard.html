@@ -447,19 +447,19 @@
         }
 
         .pme-embed-h {
-            height: calc(100dvh - 65px - 76px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+            height: calc(100dvh - 65px - 62px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
             width: 100%;
             max-width: 100%;
             overflow: hidden;
             -webkit-overflow-scrolling: touch;
         }
 
-        /* Menu flottant pillule en bas (Mobile & PC) */
+        /* Barre de navigation pleine largeur collée tout en bas (Mobile & PC) */
         .growth-pill-nav {
             background: linear-gradient(135deg, #e2a100 0%, #fcb608 100%);
-            border: 1px solid rgba(17, 15, 16, 0.16);
-            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.35);
-            border-radius: 9999px;
+            border-top: 1px solid #c98f00;
+            box-shadow: 0 -6px 22px rgba(17, 15, 16, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+            border-radius: 0;
         }
 
         .growth-pill-tab {
@@ -467,8 +467,8 @@
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            padding: 5px 2px 4px 2px;
-            border-radius: 16px;
+            padding: 6px 4px 5px 4px;
+            border-radius: 14px;
             color: rgba(17, 15, 16, 0.78);
             transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
             cursor: pointer;
@@ -487,9 +487,8 @@
 
         .growth-pill-tab.active {
             background: #110f10;
-            box-shadow: 0 4px 12px rgba(17, 15, 16, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+            box-shadow: 0 3px 10px rgba(17, 15, 16, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.12);
             color: #fcb608;
-            transform: translateY(-2px);
         }
 
         .growth-pill-tab.active .mob-tab-dot {
@@ -1136,12 +1135,12 @@
     </div>
 
     <!-- ========================================================================= -->
-    <!-- MENU FLOTTANT PILLULE EN BAS (5 ONGLETS + POINT ACTIF)                    -->
+    <!-- BARRE DE NAVIGATION PLEINE LARGEUR COLLÉE EN BAS (5 ONGLETS)              -->
     <!-- ========================================================================= -->
     <nav id="pmeMobileBottomPillNav" aria-label="Navigation Espace PME"
-        style="bottom: max(10px, env(safe-area-inset-bottom));"
-        class="fixed inset-x-2.5 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-full md:max-w-[500px] z-40 growth-pill-nav px-2.5 py-1.5 flex items-center">
-        <div class="flex-1 grid grid-cols-5 items-center gap-1 min-w-0">
+        style="bottom: 0; padding-bottom: max(8px, env(safe-area-inset-bottom));"
+        class="fixed inset-x-0 bottom-0 z-40 growth-pill-nav px-3 pt-1.5 flex items-center justify-center">
+        <div class="w-full max-w-[640px] mx-auto grid grid-cols-5 items-center gap-1 min-w-0">
             <button type="button" id="pmeMobTabJournal" onclick="switchPmeTopView('journal')" class="growth-pill-tab active">
                 <i class="fa-solid fa-book-journal-whills text-[13px] mob-tab-ico"></i>
                 <span class="mob-tab-lbl text-[9.5px] font-bold leading-tight mt-0.5 truncate max-w-full">Journal</span>
