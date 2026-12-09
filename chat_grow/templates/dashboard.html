@@ -1136,17 +1136,12 @@
     </div>
 
     <!-- ========================================================================= -->
-    <!-- MENU FLOTTANT PILLULE EN BAS (LOGO + 5 ONGLETS + POINT ACTIF)             -->
+    <!-- MENU FLOTTANT PILLULE EN BAS (5 ONGLETS + POINT ACTIF)                    -->
     <!-- ========================================================================= -->
     <nav id="pmeMobileBottomPillNav" aria-label="Navigation Espace PME"
         style="bottom: max(10px, env(safe-area-inset-bottom));"
-        class="fixed inset-x-2.5 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-full md:max-w-[540px] z-40 growth-pill-nav px-2 py-1.5 flex items-center gap-1.5">
-        <button type="button" onclick="switchPmeTopView('journal')"
-            class="w-10 h-10 rounded-full bg-[#110f10] shadow-sm flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-transform border border-[#110f10]/20"
-            title="Accueil Growth PME">
-            <img src="/static/grow_emblem_gold.png?v=10" alt="Growth" class="w-5 h-5 object-contain">
-        </button>
-        <div class="flex-1 grid grid-cols-5 items-center gap-0.5 min-w-0">
+        class="fixed inset-x-2.5 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-full md:max-w-[500px] z-40 growth-pill-nav px-2.5 py-1.5 flex items-center">
+        <div class="flex-1 grid grid-cols-5 items-center gap-1 min-w-0">
             <button type="button" id="pmeMobTabJournal" onclick="switchPmeTopView('journal')" class="growth-pill-tab active">
                 <i class="fa-solid fa-book-journal-whills text-[13px] mob-tab-ico"></i>
                 <span class="mob-tab-lbl text-[9.5px] font-bold leading-tight mt-0.5 truncate max-w-full">Journal</span>
