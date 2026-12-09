@@ -113,64 +113,67 @@
         }
 
         .growth-kpi-card {
-            border-radius: 18px;
+            border-radius: 22px;
             position: relative;
             overflow: hidden;
             color: #ffffff;
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            box-shadow: 0 10px 24px rgba(17, 15, 16, 0.16);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            box-shadow: 0 12px 26px rgba(17, 15, 16, 0.18);
+            user-select: none;
+            -webkit-user-select: none;
         }
 
         .kpi-card-refs {
-            background: radial-gradient(120% 100% at 88% 12%, rgba(252, 182, 8, 0.30) 0%, rgba(17, 15, 16, 0) 60%), linear-gradient(145deg, #1d1b1c 0%, #110f10 100%);
+            background: radial-gradient(125% 95% at 85% 10%, rgba(252, 182, 8, 0.42) 0%, rgba(252, 182, 8, 0) 58%), linear-gradient(160deg, #272224 0%, #110f10 55%, #070607 100%);
         }
 
         .kpi-card-valeur {
-            background: radial-gradient(115% 95% at 15% 12%, rgba(252, 182, 8, 0.36) 0%, rgba(30, 23, 10, 0) 62%), linear-gradient(145deg, #2a200b 0%, #110f10 100%);
+            background: radial-gradient(120% 90% at 20% 10%, rgba(252, 182, 8, 0.48) 0%, rgba(252, 182, 8, 0) 60%), linear-gradient(160deg, #382909 0%, #171208 60%, #0d0a04 100%);
         }
 
         .kpi-card-ca {
-            background: radial-gradient(110% 95% at 88% 12%, #ffe57f 0%, rgba(252, 182, 8, 0) 58%), linear-gradient(135deg, #fcb608 0%, #e2a100 100%);
+            background: radial-gradient(110% 95% at 85% 10%, #fff0a8 0%, rgba(252, 182, 8, 0) 55%), linear-gradient(155deg, #fcb608 0%, #e59e00 58%, #b97900 100%);
             border-color: #c98f00;
             color: #110f10;
         }
 
         .kpi-card-marge {
-            background: radial-gradient(120% 100% at 85% 12%, rgba(16, 185, 129, 0.32) 0%, rgba(13, 31, 25, 0) 62%), linear-gradient(145deg, #0e251e 0%, #110f10 100%);
+            background: radial-gradient(125% 95% at 85% 12%, rgba(16, 185, 129, 0.44) 0%, rgba(16, 185, 129, 0) 58%), linear-gradient(160deg, #103328 0%, #0b1c17 60%, #07110e 100%);
         }
 
         .kpi-card-alertes {
-            background: radial-gradient(120% 100% at 88% 12%, rgba(245, 158, 11, 0.34) 0%, rgba(34, 20, 14, 0) 62%), linear-gradient(145deg, #281712 0%, #110f10 100%);
+            background: radial-gradient(125% 95% at 85% 12%, rgba(245, 158, 11, 0.46) 0%, rgba(245, 158, 11, 0) 58%), linear-gradient(160deg, #3a1d14 0%, #1d100d 60%, #110908 100%);
         }
 
-        .kpi-watermark {
+        .kpi-card-art {
             position: absolute;
-            right: -6px;
-            bottom: -6px;
-            font-size: 46px;
-            line-height: 1;
+            inset: 0;
+            width: 100%;
+            height: 100%;
             pointer-events: none;
-            opacity: 0.11;
         }
 
         @media (max-width: 767px) {
             #kpiCarousel {
-                display: flex;
-                overflow-x: auto;
-                scroll-snap-type: x mandatory;
-                -webkit-overflow-scrolling: touch;
-                padding: 14px calc(50% - 88px) 22px;
-                gap: 0;
+                position: relative;
+                height: 214px;
+                margin-left: -1rem;
+                margin-right: -1rem;
+                touch-action: pan-y;
+                overflow: visible;
             }
 
             #kpiCarousel .growth-kpi-card {
-                width: 176px;
-                flex: 0 0 176px;
-                min-height: 112px;
-                scroll-snap-align: center;
-                will-change: transform, opacity;
+                position: absolute;
+                left: 50%;
+                top: 50%;
+                width: clamp(142px, 41vw, 168px);
+                height: clamp(168px, 48vw, 196px);
+                margin-left: calc(clamp(142px, 41vw, 168px) / -2);
+                margin-top: calc(clamp(168px, 48vw, 196px) / -2);
+                will-change: transform, opacity, filter;
                 transform-origin: center center;
-                transition: box-shadow 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+                transition: transform 0.44s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.36s ease, box-shadow 0.36s ease, filter 0.36s ease;
                 cursor: pointer;
                 display: flex;
                 flex-direction: column;
@@ -260,72 +263,92 @@
             </div>
         </section>
 
-        <!-- KPIs SYNTHÈSE (carrousel empilé type Coverflow sur mobile, 5 colonnes sur PC) -->
+        <!-- KPIs SYNTHÈSE (carrousel empilé circulaire sur mobile, 5 colonnes sur PC) -->
         <section id="kpiCarousel"
-            class="md:grid md:grid-cols-5 md:gap-3.5 scrollbar-none -mx-4 md:mx-0 mb-2 md:pb-1">
-            <div onclick="focusKpiCard(0)"
-                class="growth-kpi-card kpi-card-refs p-3.5 sm:p-4">
-                <i class="fa-solid fa-boxes-stacked kpi-watermark text-[#fcb608]"></i>
+            class="md:grid md:grid-cols-5 md:gap-3.5 md:mx-0 mb-2 md:pb-1">
+            <div onclick="handleKpiCardTap(0)"
+                class="growth-kpi-card kpi-card-refs p-3.5 sm:p-4 md:min-h-[136px] flex flex-col justify-between">
+                <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
+                    <path d="M0,145 Q55,105 110,138 T200,118 L200,220 L0,220 Z" fill="rgba(252,182,8,0.16)"/>
+                    <path d="M0,175 Q70,142 135,168 T200,152 L200,220 L0,220 Z" fill="rgba(0,0,0,0.35)"/>
+                </svg>
                 <div class="flex items-center justify-between gap-1.5 relative z-10">
-                    <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-white/75 truncate">
-                        Références</div>
-                    <span class="kpi-step-badge md:hidden text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-white/15 text-white shrink-0">1 / 5</span>
+                    <span class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#fcb608] text-xs"><i class="fa-solid fa-boxes-stacked"></i></span>
+                    <span class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">1 / 5</span>
                 </div>
-                <div class="text-lg sm:text-xl font-black text-[#fcb608] mt-1 truncate relative z-10" id="kpiRefs">0</div>
-                <div class="text-[10.5px] font-semibold text-white/80 truncate relative z-10"><span
-                        id="kpiQteTotale">0</span> unités
+                <div class="relative z-10 mt-auto pt-4">
+                    <div class="text-xl sm:text-2xl font-black text-[#fcb608] truncate leading-tight" id="kpiRefs">0</div>
+                    <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">Références</div>
+                    <div class="text-[10px] font-semibold text-white/75 truncate"><span id="kpiQteTotale">0</span> unités</div>
                 </div>
             </div>
-            <div onclick="focusKpiCard(1)"
-                class="growth-kpi-card kpi-card-valeur p-3.5 sm:p-4">
-                <i class="fa-solid fa-coins kpi-watermark text-[#fcb608]"></i>
+
+            <div onclick="handleKpiCardTap(1)"
+                class="growth-kpi-card kpi-card-valeur p-3.5 sm:p-4 md:min-h-[136px] flex flex-col justify-between">
+                <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
+                    <path d="M0,135 Q65,92 125,130 T200,108 L200,220 L0,220 Z" fill="rgba(255,209,59,0.18)"/>
+                    <path d="M0,172 Q75,138 145,164 T200,148 L200,220 L0,220 Z" fill="rgba(0,0,0,0.36)"/>
+                </svg>
                 <div class="flex items-center justify-between gap-1.5 relative z-10">
-                    <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-white/75 truncate">
-                        Valeur Stock</div>
-                    <span class="kpi-step-badge md:hidden text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-white/15 text-white shrink-0">2 / 5</span>
+                    <span class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#ffd13b] text-xs"><i class="fa-solid fa-coins"></i></span>
+                    <span class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">2 / 5</span>
                 </div>
-                <div class="text-lg sm:text-xl font-black text-[#ffd13b] mt-1 truncate relative z-10" id="kpiValeurAchat">0 F
-                </div>
-                <div class="text-[10.5px] font-semibold text-white/80 truncate relative z-10">Coût d'achat (311)
+                <div class="relative z-10 mt-auto pt-4">
+                    <div class="text-xl sm:text-2xl font-black text-[#ffd13b] truncate leading-tight" id="kpiValeurAchat">0 F</div>
+                    <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">Valeur Stock</div>
+                    <div class="text-[10px] font-semibold text-white/75 truncate">Coût d'achat (311)</div>
                 </div>
             </div>
-            <div onclick="focusKpiCard(2)"
-                class="growth-kpi-card kpi-card-ca p-3.5 sm:p-4">
-                <i class="fa-solid fa-chart-line kpi-watermark text-[#110f10]"></i>
+
+            <div onclick="handleKpiCardTap(2)"
+                class="growth-kpi-card kpi-card-ca p-3.5 sm:p-4 md:min-h-[136px] flex flex-col justify-between">
+                <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
+                    <path d="M0,130 Q60,88 125,126 T200,100 L200,220 L0,220 Z" fill="rgba(255,255,255,0.22)"/>
+                    <path d="M0,170 Q75,140 140,165 T200,146 L200,220 L0,220 Z" fill="rgba(17,15,16,0.10)"/>
+                </svg>
                 <div class="flex items-center justify-between gap-1.5 relative z-10">
-                    <div class="text-[9.5px] sm:text-[10px] font-extrabold uppercase tracking-wide text-[#110f10]/80 truncate">CA
-                        Potentiel</div>
-                    <span class="kpi-step-badge md:hidden text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-[#110f10] text-[#fcb608] shrink-0">3 / 5</span>
+                    <span class="w-7 h-7 rounded-xl bg-[#110f10]/15 border border-[#110f10]/15 flex items-center justify-center text-[#110f10] text-xs"><i class="fa-solid fa-chart-line"></i></span>
+                    <span class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-[#110f10] text-[#fcb608] shrink-0">3 / 5</span>
                 </div>
-                <div class="text-lg sm:text-xl font-black text-[#110f10] mt-1 truncate relative z-10" id="kpiCaPotentiel">—</div>
-                <div class="text-[10.5px] font-bold text-[#110f10]/80 truncate relative z-10" id="kpiCaNote">Selon
-                    prix saisis</div>
-            </div>
-            <div onclick="focusKpiCard(3)"
-                class="growth-kpi-card kpi-card-marge p-3.5 sm:p-4">
-                <i class="fa-solid fa-arrow-trend-up kpi-watermark text-emerald-400"></i>
-                <div class="flex items-center justify-between gap-1.5 relative z-10">
-                    <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-white/75 truncate">Marge
-                        Prévue</div>
-                    <span class="kpi-step-badge md:hidden text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-white/15 text-white shrink-0">4 / 5</span>
-                </div>
-                <div class="text-lg sm:text-xl font-black text-emerald-400 mt-1 truncate relative z-10" id="kpiMarge">—</div>
-                <div class="text-[10.5px] font-semibold text-white/80 truncate relative z-10" id="kpiMargePct">Prix
-                    vente optionnel
+                <div class="relative z-10 mt-auto pt-4">
+                    <div class="text-xl sm:text-2xl font-black text-[#110f10] truncate leading-tight" id="kpiCaPotentiel">—</div>
+                    <div class="text-[11px] font-extrabold uppercase tracking-wide text-[#110f10] truncate mt-0.5">CA Potentiel</div>
+                    <div class="text-[10px] font-bold text-[#110f10]/80 truncate" id="kpiCaNote">Selon prix saisis</div>
                 </div>
             </div>
-            <div onclick="focusKpiCard(4)"
-                class="growth-kpi-card kpi-card-alertes p-3.5 sm:p-4">
-                <i class="fa-solid fa-bell kpi-watermark text-amber-400"></i>
+
+            <div onclick="handleKpiCardTap(3)"
+                class="growth-kpi-card kpi-card-marge p-3.5 sm:p-4 md:min-h-[136px] flex flex-col justify-between">
+                <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
+                    <path d="M0,138 Q65,98 130,134 T200,110 L200,220 L0,220 Z" fill="rgba(16,185,129,0.20)"/>
+                    <path d="M0,174 Q75,142 145,166 T200,150 L200,220 L0,220 Z" fill="rgba(0,0,0,0.34)"/>
+                </svg>
                 <div class="flex items-center justify-between gap-1.5 relative z-10">
-                    <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-white/75 truncate">
-                        Alertes Stock</div>
-                    <span class="kpi-step-badge md:hidden text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-white/15 text-white shrink-0">5 / 5</span>
+                    <span class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-emerald-400 text-xs"><i class="fa-solid fa-arrow-trend-up"></i></span>
+                    <span class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">4 / 5</span>
                 </div>
-                <div class="text-lg sm:text-xl font-black text-amber-300 mt-1 truncate relative z-10" id="kpiAlertes">0</div>
-                <div class="text-[10.5px] font-semibold text-white/80 truncate relative z-10"
-                    id="kpiAlertesDetail">Ruptures &amp;
-                    bas</div>
+                <div class="relative z-10 mt-auto pt-4">
+                    <div class="text-xl sm:text-2xl font-black text-emerald-400 truncate leading-tight" id="kpiMarge">—</div>
+                    <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">Marge Prévue</div>
+                    <div class="text-[10px] font-semibold text-white/75 truncate" id="kpiMargePct">Prix vente optionnel</div>
+                </div>
+            </div>
+
+            <div onclick="handleKpiCardTap(4)"
+                class="growth-kpi-card kpi-card-alertes p-3.5 sm:p-4 md:min-h-[136px] flex flex-col justify-between">
+                <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
+                    <path d="M0,136 Q65,94 128,132 T200,108 L200,220 L0,220 Z" fill="rgba(245,158,11,0.22)"/>
+                    <path d="M0,174 Q75,140 142,166 T200,148 L200,220 L0,220 Z" fill="rgba(0,0,0,0.35)"/>
+                </svg>
+                <div class="flex items-center justify-between gap-1.5 relative z-10">
+                    <span class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-amber-300 text-xs"><i class="fa-solid fa-bell"></i></span>
+                    <span class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">5 / 5</span>
+                </div>
+                <div class="relative z-10 mt-auto pt-4">
+                    <div class="text-xl sm:text-2xl font-black text-amber-300 truncate leading-tight" id="kpiAlertes">0</div>
+                    <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">Alertes Stock</div>
+                    <div class="text-[10px] font-semibold text-white/75 truncate" id="kpiAlertesDetail">Ruptures &amp; bas</div>
+                </div>
             </div>
         </section>
 
@@ -1247,49 +1270,59 @@
             URL.revokeObjectURL(url);
         }
 
-        function focusKpiCard(index, instant = false) {
-            const carousel = document.getElementById('kpiCarousel');
-            if (!carousel || window.innerWidth >= 768) return;
-            const cards = carousel.querySelectorAll('.growth-kpi-card');
-            const target = cards[index];
-            if (!target) return;
-            const left = target.offsetLeft + (target.offsetWidth / 2) - (carousel.clientWidth / 2);
-            carousel.scrollTo({ left: Math.max(0, left), behavior: instant ? 'auto' : 'smooth' });
+        let activeKpiIdx = 2;
+        let kpiDragMoved = false;
+
+        function handleKpiCardTap(index) {
+            if (kpiDragMoved) return;
+            focusKpiCard(index);
+        }
+
+        function focusKpiCard(index) {
+            activeKpiIdx = ((index % 5) + 5) % 5;
+            updateKpiCoverflow();
         }
 
         function updateKpiCoverflow() {
             const carousel = document.getElementById('kpiCarousel');
             if (!carousel) return;
-            const cards = carousel.querySelectorAll('.growth-kpi-card');
+            const cards = Array.from(carousel.querySelectorAll('.growth-kpi-card'));
             if (window.innerWidth >= 768) {
                 cards.forEach(c => {
                     c.style.transform = '';
                     c.style.zIndex = '';
                     c.style.opacity = '';
-                    c.style.borderColor = '';
-                    c.style.background = '';
+                    c.style.filter = '';
                     c.style.boxShadow = '';
                 });
                 return;
             }
-            const viewCenter = carousel.scrollLeft + (carousel.clientWidth / 2);
-            cards.forEach((card) => {
-                const cardCenter = card.offsetLeft + (card.offsetWidth / 2);
-                const dist = (cardCenter - viewCenter) / Math.max(1, card.offsetWidth);
-                const absDist = Math.abs(dist);
-                const scale = Math.max(0.76, 1.06 - absDist * 0.16);
-                const shiftX = -dist * 26;
-                const liftY = Math.min(10, absDist * 5);
-                const z = Math.max(1, Math.round(50 - absDist * 18));
-                const opacity = Math.max(0.72, 1 - absDist * 0.12);
-                const isCenter = absDist < 0.45;
+            const total = cards.length;
+            const vw = Math.max(300, carousel.clientWidth || window.innerWidth || 390);
+            const step1 = Math.min(72, Math.round(vw * 0.178));
+            const step2 = Math.min(124, Math.round(vw * 0.308));
 
-                card.style.transform = `translate3d(${shiftX.toFixed(1)}px, ${liftY.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
+            cards.forEach((card, i) => {
+                // Circular offset in [-2, -1, 0, +1, +2] so all 5 cards always fan symmetrically
+                let rel = ((i - activeKpiIdx) % total + total) % total;
+                if (rel > Math.floor(total / 2)) rel -= total;
+
+                const absRel = Math.abs(rel);
+                const isCenter = rel === 0;
+                const tx = rel === 0 ? 0 : (absRel === 1 ? rel * step1 : (rel > 0 ? step2 : -step2));
+                const ty = absRel === 0 ? -4 : (absRel === 1 ? 3 : 8);
+                const scale = absRel === 0 ? 1.04 : (absRel === 1 ? 0.87 : 0.74);
+                const z = absRel === 0 ? 50 : (absRel === 1 ? 35 : 20);
+                const op = absRel === 0 ? 1 : (absRel === 1 ? 0.96 : 0.88);
+                const bri = absRel === 0 ? 1 : (absRel === 1 ? 0.92 : 0.82);
+
+                card.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`;
                 card.style.zIndex = String(z);
-                card.style.opacity = opacity.toFixed(2);
+                card.style.opacity = String(op);
+                card.style.filter = `brightness(${bri})`;
                 card.style.boxShadow = isCenter
-                    ? '0 16px 34px rgba(17, 15, 16, 0.24), 0 0 0 2px #fcb608'
-                    : '0 8px 20px rgba(17, 15, 16, 0.14)';
+                    ? '0 22px 42px rgba(17, 15, 16, 0.28), 0 0 0 2px #fcb608'
+                    : '0 10px 22px rgba(17, 15, 16, 0.18)';
 
                 const badge = card.querySelector('.kpi-step-badge');
                 if (badge) {
@@ -1307,25 +1340,41 @@
         (function initKpiCoverflow() {
             const carousel = document.getElementById('kpiCarousel');
             if (!carousel) return;
-            let ticking = false;
-            carousel.addEventListener('scroll', () => {
-                if (!ticking) {
-                    ticking = true;
-                    requestAnimationFrame(() => {
-                        updateKpiCoverflow();
-                        ticking = false;
-                    });
-                }
-            }, { passive: true });
-            window.addEventListener('resize', updateKpiCoverflow);
-            window.addEventListener('DOMContentLoaded', () => {
-                focusKpiCard(2, true);
-                updateKpiCoverflow();
+            let startX = 0, startY = 0, tracking = false;
+
+            carousel.addEventListener('pointerdown', (e) => {
+                if (window.innerWidth >= 768) return;
+                startX = e.clientX;
+                startY = e.clientY;
+                tracking = true;
+                kpiDragMoved = false;
             });
-            setTimeout(() => {
-                focusKpiCard(2, true);
-                updateKpiCoverflow();
-            }, 80);
+
+            carousel.addEventListener('pointermove', (e) => {
+                if (!tracking) return;
+                if (Math.abs(e.clientX - startX) > 10) kpiDragMoved = true;
+            });
+
+            const finishSwipe = (endX, endY) => {
+                if (!tracking) return;
+                tracking = false;
+                const dx = endX - startX;
+                const dy = endY - startY;
+                if (Math.abs(dx) > 28 && Math.abs(dx) > Math.abs(dy)) {
+                    if (dx < 0) focusKpiCard(activeKpiIdx + 1);
+                    else focusKpiCard(activeKpiIdx - 1);
+                    setTimeout(() => { kpiDragMoved = false; }, 60);
+                } else {
+                    kpiDragMoved = false;
+                }
+            };
+
+            carousel.addEventListener('pointerup', (e) => finishSwipe(e.clientX, e.clientY));
+            carousel.addEventListener('pointercancel', () => { tracking = false; kpiDragMoved = false; });
+
+            window.addEventListener('resize', updateKpiCoverflow);
+            window.addEventListener('DOMContentLoaded', updateKpiCoverflow);
+            updateKpiCoverflow();
         })();
 
         loadCatalogue();
