@@ -6602,6 +6602,35 @@ def _append_app_chat_session_messages(
     return target
 
 
+def _strip_voice_decoration(text: str) -> str:
+    """Supprime le préfixe micro et les guillemets autour des transcriptions vocales."""
+    t = str(text or "")
+    t = re.sub(r"^\s*🎤\s*", "", t)
+    t = re.sub(r"^\s*«\s*(.*?)\s*»\s*$", r"\1", t, flags=re.DOTALL)
+    return t.strip()
+
+
+def _is_point_flash_message(text: str) -> bool:
+    """Identifie un message automatique Point Flash (destiné exclusivement à WhatsApp)."""
+    return bool(re.match(r"^\s*(?:⚡\s*)?POINT\s+FLASH\b", str(text or ""), flags=re.IGNORECASE))
+
+
+def _clean_chat_history_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    cleaned = []
+    for row in (rows or []):
+        if not isinstance(row, dict):
+            continue
+        raw_t = str(row.get("text") or row.get("message_text") or "")
+        if _is_point_flash_message(raw_t):
+            continue
+        item = dict(row)
+        for fld in ("text", "message_text"):
+            if fld in item and isinstance(item[fld], str):
+                item[fld] = _strip_voice_decoration(item[fld])
+        cleaned.append(item)
+    return cleaned
+
+
 @app.get("/api/pme/chat/sessions")
 async def api_pme_chat_sessions(phone: str = ""):
     """Retourne le menu complet des discussions (fil WhatsApp en direct + pages créées dans l'appli)."""
@@ -6613,14 +6642,15 @@ async def api_pme_chat_sessions(phone: str = ""):
         asyncio.to_thread(get_chat_history, clean_p, 60),
     )
     nom_ent = (st or {}).get("nom_entreprise") or f"Entreprise {clean_p[-4:]}"
-    last_wa = (hist or [])[-1] if hist else None
+    clean_hist = _clean_chat_history_rows(hist or [])
+    last_wa = clean_hist[-1] if clean_hist else None
     out_sessions: List[Dict[str, Any]] = [
         {
             "id": "whatsapp_main",
             "title": "Discussion WhatsApp & Live",
             "preview": (last_wa.get("text") or "")[:72] if isinstance(last_wa, dict) else "Historique synchronisé avec WhatsApp",
             "updated_at": (last_wa.get("date") or "")[:16] if isinstance(last_wa, dict) else "",
-            "count": len(hist or []),
+            "count": len(clean_hist),
             "is_main": True,
         }
     ]
@@ -6681,35 +6711,6 @@ async def api_pme_chat_session_delete(session_id: str, phone: str = ""):
     sessions = [s for s in (st.get("app_chat_sessions") or []) if isinstance(s, dict) and s.get("id") != sid]
     await asyncio.to_thread(update_onboarding_state, clean_p, "app_chat_sessions", sessions)
     return JSONResponse({"status": "success", "deleted": sid}, headers=_NO_STORE_HEADERS)
-
-
-def _strip_voice_decoration(text: str) -> str:
-    """Supprime le préfixe micro et les guillemets autour des transcriptions vocales."""
-    t = str(text or "")
-    t = re.sub(r"^\s*🎤\s*", "", t)
-    t = re.sub(r"^\s*«\s*(.*?)\s*»\s*$", r"\1", t, flags=re.DOTALL)
-    return t.strip()
-
-
-def _is_point_flash_message(text: str) -> bool:
-    """Identifie un message automatique Point Flash (destiné exclusivement à WhatsApp)."""
-    return bool(re.match(r"^\s*(?:⚡\s*)?POINT\s+FLASH\b", str(text or ""), flags=re.IGNORECASE))
-
-
-def _clean_chat_history_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    cleaned = []
-    for row in (rows or []):
-        if not isinstance(row, dict):
-            continue
-        raw_t = str(row.get("text") or row.get("message_text") or "")
-        if _is_point_flash_message(raw_t):
-            continue
-        item = dict(row)
-        for fld in ("text", "message_text"):
-            if fld in item and isinstance(item[fld], str):
-                item[fld] = _strip_voice_decoration(item[fld])
-        cleaned.append(item)
-    return cleaned
 
 
 @app.get("/api/pme/chat/history")

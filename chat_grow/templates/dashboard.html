@@ -6539,7 +6539,11 @@
                 const kbOpen = Boolean(vv && window.innerHeight && vv.height < (window.innerHeight * 0.78));
                 if (nav) nav.style.display = kbOpen ? 'none' : '';
                 mod.style.zIndex = kbOpen ? '50' : '35';
-                mod.style.paddingBottom = kbOpen ? '6px' : 'calc(88px + env(safe-area-inset-bottom))';
+                const navRect = (!kbOpen && nav) ? nav.getBoundingClientRect() : null;
+                const navH = (navRect && navRect.height > 20) ? Math.round(navRect.height) : 64;
+                mod.style.paddingBottom = kbOpen ? '6px' : `${navH + 8}px`;
+                const histV = document.getElementById('appChatHistoryView');
+                if (histV) histV.style.paddingBottom = kbOpen ? '6px' : `${navH + 12}px`;
                 const pbWrap = document.getElementById('appChatComposerWrap');
                 if (pbWrap) pbWrap.style.paddingBottom = kbOpen ? '2px' : '';
                 const area = document.getElementById('appChatScrollArea');
@@ -6992,22 +6996,24 @@
     </script>
 
     <!-- Fond blanc opaque plein écran derrière le chat (empêche tout débordement derrière le clavier iOS) -->
-    <div id="appChatWhiteCurtain" class="hidden fixed inset-0 z-[34] bg-white" style="top:-20vh;bottom:-20vh;left:0;right:0;"></div>
+    <div id="appChatWhiteCurtain" class="hidden fixed inset-0 z-[34] bg-white"
+        style="top:-20vh;bottom:-20vh;left:0;right:0;"></div>
 
     <!-- ========================================================================= -->
     <!-- MODALE PLEIN ÉCRAN CHAT GROWTH IA (FOND BLANC + ORBE JAUNE #FCB608)      -->
     <!-- ========================================================================= -->
     <div id="growthAppChatModal" class="fixed inset-0 z-[35] hidden flex-col bg-white text-[#110f10] overflow-hidden"
-        style="background-color: #ffffff; padding-top: env(safe-area-inset-top); padding-bottom: calc(88px + env(safe-area-inset-bottom));">
+        style="background-color: #ffffff; padding-top: env(safe-area-inset-top); padding-bottom: calc(72px + env(safe-area-inset-bottom));">
 
         <!-- VUE 1 : TIROIR LATÉRAL GAUCHE STYLE CHATGPT (POUSSE LA CARTE CHAT VERS LA DROITE) -->
         <div id="appChatHistoryView"
             class="hidden absolute inset-y-0 left-0 z-10 w-[76vw] max-w-[296px] flex-col bg-white"
-            style="padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: calc(92px + env(safe-area-inset-bottom));">
+            style="padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: calc(76px + env(safe-area-inset-bottom));">
             <div class="px-4 pt-2 pb-2 space-y-2.5 shrink-0">
                 <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2 min-w-0">
-                        <img src="/static/grow_icon_official.png?v=10" alt="Growth" class="w-7 h-7 rounded-lg object-contain border border-[#e5e7eb]">
+                        <img src="/static/grow_icon_official.png?v=10" alt="Growth"
+                            class="w-7 h-7 rounded-lg object-contain border border-[#e5e7eb]">
                         <span class="text-[19px] font-black tracking-tight text-[#110f10] truncate">Growth</span>
                     </div>
                     <button type="button" id="btnToggleChatHistSearch" onclick="toggleRechercheSessionsChatApp()"
@@ -7016,7 +7022,8 @@
                         <i class="fa-solid fa-magnifying-glass text-sm"></i>
                     </button>
                 </div>
-                <div id="appChatHistorySearchWrap" class="hidden items-center gap-2 rounded-full bg-[#f8fafc] border border-[#e5e7eb] px-3 py-1.5 flex">
+                <div id="appChatHistorySearchWrap"
+                    class="hidden items-center gap-2 rounded-full bg-[#f8fafc] border border-[#e5e7eb] px-3 py-1.5 flex">
                     <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs"></i>
                     <input type="text" id="appChatHistorySearch" oninput="filtrerSessionsChatApp(this.value)"
                         placeholder="Rechercher..."
@@ -7031,7 +7038,7 @@
 
             <div id="appChatSessionsList" class="flex-1 min-h-0 overflow-y-auto px-2 pb-4 space-y-0.5"></div>
 
-            <div class="px-4 pt-2 pb-1 flex items-center justify-start gap-2 shrink-0 bg-white">
+            <div class="px-4 pt-1 pb-0 flex items-center justify-start gap-2 shrink-0 bg-white">
                 <button type="button" onclick="creerNouvellePageChatApp()"
                     class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#fcb608] hover:bg-[#e2a100] active:scale-95 text-[#110f10] text-xs font-black shadow-[0_4px_16px_rgba(252,182,8,0.4)] cursor-pointer transition">
                     <i class="fa-solid fa-pen-to-square text-xs"></i>
@@ -7041,7 +7048,8 @@
         </div>
 
         <!-- VUE 2 : CONVERSATION ACTIVE + COMPOSER (GLISSE VERS LA DROITE QUAND LE MENU S'OUVRE) -->
-        <div id="appChatThreadView" class="relative z-20 flex-1 min-h-0 flex flex-col bg-white transition-all duration-300 ease-out">
+        <div id="appChatThreadView"
+            class="relative z-20 flex-1 min-h-0 flex flex-col bg-white transition-all duration-300 ease-out">
 
             <!-- Overlay transparent pour refermer le tiroir en touchant la carte poussée à droite -->
             <div id="appChatThreadPushShield" onclick="basculerVueHistoriqueChatApp()"
