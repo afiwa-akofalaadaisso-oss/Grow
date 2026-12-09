@@ -1202,85 +1202,19 @@
                                         data-preset="last_month">Mois dernier</button>
                                 </div>
 
-                                <!-- Champs Début & Fin de l'intervalle (Déclenchent le sélecteur sur-mesure sans popup natif bleu) -->
+                                <!-- Champs Début & Fin de l'intervalle -->
                                 <div class="grid grid-cols-2 gap-2 mb-3">
-                                    <button type="button" id="btnCalDebutBox" onclick="ouvrirSelecteurDateCustom('debut')"
-                                        class="text-left bg-white border border-slate-200 hover:border-[#c2410c] rounded-xl px-2.5 py-1.5 transition cursor-pointer">
-                                        <span class="block text-[9.5px] font-extrabold text-slate-400 uppercase tracking-wider mb-0.5">Début</span>
-                                        <div class="flex items-center justify-between gap-1">
-                                            <span id="calDebutLabel" class="text-[11.5px] font-extrabold text-slate-400 truncate">jj/mm/aaaa</span>
-                                            <i class="fa-regular fa-calendar text-[11px] text-[#c2410c] shrink-0"></i>
-                                        </div>
-                                    </button>
-                                    <button type="button" id="btnCalFinBox" onclick="ouvrirSelecteurDateCustom('fin')"
-                                        class="text-left bg-white border border-slate-200 hover:border-[#c2410c] rounded-xl px-2.5 py-1.5 transition cursor-pointer">
-                                        <span class="block text-[9.5px] font-extrabold text-slate-400 uppercase tracking-wider mb-0.5">Fin</span>
-                                        <div class="flex items-center justify-between gap-1">
-                                            <span id="calFinLabel" class="text-[11.5px] font-extrabold text-slate-400 truncate">jj/mm/aaaa</span>
-                                            <i class="fa-regular fa-calendar text-[11px] text-[#c2410c] shrink-0"></i>
-                                        </div>
-                                    </button>
-                                    <input type="hidden" id="calInputDebut" value="">
-                                    <input type="hidden" id="calInputFin" value="">
-                                </div>
-
-                                <!-- Sélecteur Calendrier Custom Growth (déplié uniquement au clic sur Début / Fin) -->
-                                <div id="calCustomPopoverBox" class="hidden bg-white border border-[#e5e7eb] rounded-2xl p-3 mb-3 shadow-xs">
-                                    <div class="flex items-center justify-between gap-1.5 mb-2.5">
-                                        <div class="flex items-center gap-1 min-w-0">
-                                            <select id="calMonthSelect" onchange="changerMoisAnneePicker()"
-                                                class="bg-[#f8fafc] border border-[#e5e7eb] rounded-lg px-2 py-1 text-[11.5px] font-black text-[#110f10] outline-none focus:border-[#c2410c] cursor-pointer">
-                                                <option value="0">Janvier</option>
-                                                <option value="1">Février</option>
-                                                <option value="2">Mars</option>
-                                                <option value="3">Avril</option>
-                                                <option value="4">Mai</option>
-                                                <option value="5">Juin</option>
-                                                <option value="6">Juillet</option>
-                                                <option value="7">Août</option>
-                                                <option value="8">Septembre</option>
-                                                <option value="9">Octobre</option>
-                                                <option value="10">Novembre</option>
-                                                <option value="11">Décembre</option>
-                                            </select>
-                                            <select id="calYearSelect" onchange="changerMoisAnneePicker()"
-                                                class="bg-[#f8fafc] border border-[#e5e7eb] rounded-lg px-1.5 py-1 text-[11.5px] font-black text-[#110f10] outline-none focus:border-[#c2410c] cursor-pointer"></select>
-                                        </div>
-                                        <div class="flex items-center gap-1 shrink-0">
-                                            <button type="button" onclick="naviguerMoisCalendrier(-1)"
-                                                class="w-7 h-7 rounded-lg bg-white border border-[#e5e7eb] hover:bg-[#fff7ed] hover:border-[#c2410c] text-[#110f10] flex items-center justify-center transition cursor-pointer"
-                                                title="Mois précédent">
-                                                <i class="fa-solid fa-chevron-left text-[10px]"></i>
-                                            </button>
-                                            <button type="button" onclick="naviguerMoisCalendrier(1)"
-                                                class="w-7 h-7 rounded-lg bg-white border border-[#e5e7eb] hover:bg-[#fff7ed] hover:border-[#c2410c] text-[#110f10] flex items-center justify-center transition cursor-pointer"
-                                                title="Mois suivant">
-                                                <i class="fa-solid fa-chevron-right text-[10px]"></i>
-                                            </button>
-                                        </div>
+                                    <div class="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5">
+                                        <label for="calInputDebut"
+                                            class="block text-[9.5px] font-extrabold text-slate-400 uppercase tracking-wider mb-0.5">Début</label>
+                                        <input type="date" id="calInputDebut" onchange="onIntervalInputChange()"
+                                            class="w-full bg-transparent text-[11.5px] font-extrabold text-slate-900 outline-none cursor-pointer">
                                     </div>
-
-                                    <div class="grid grid-cols-7 gap-1 text-center mb-1">
-                                        <span class="text-[10px] font-extrabold text-slate-400">Lu</span>
-                                        <span class="text-[10px] font-extrabold text-slate-400">Ma</span>
-                                        <span class="text-[10px] font-extrabold text-slate-400">Me</span>
-                                        <span class="text-[10px] font-extrabold text-slate-400">Je</span>
-                                        <span class="text-[10px] font-extrabold text-slate-400">Ve</span>
-                                        <span class="text-[10px] font-extrabold text-slate-400">Sa</span>
-                                        <span class="text-[10px] font-extrabold text-[#c2410c]">Di</span>
-                                    </div>
-
-                                    <div id="calGrilleJours" class="grid grid-cols-7 gap-y-1 gap-x-0.5 text-center"></div>
-
-                                    <div class="flex items-center justify-between pt-2.5 mt-2 border-t border-slate-100">
-                                        <button type="button" onclick="effacerChampDateActif()"
-                                            class="text-[11px] font-bold text-[#5f5b5d] hover:text-[#110f10] px-2 py-1 rounded-lg hover:bg-slate-100 transition cursor-pointer">
-                                            Effacer
-                                        </button>
-                                        <button type="button" onclick="selectionnerAujourdHuiChampActif()"
-                                            class="text-[11px] font-extrabold text-[#c2410c] hover:text-[#9a3412] px-2.5 py-1 rounded-lg bg-[#fff7ed] hover:bg-[#ffedd5] transition cursor-pointer">
-                                            Aujourd'hui
-                                        </button>
+                                    <div class="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5">
+                                        <label for="calInputFin"
+                                            class="block text-[9.5px] font-extrabold text-slate-400 uppercase tracking-wider mb-0.5">Fin</label>
+                                        <input type="date" id="calInputFin" onchange="onIntervalInputChange()"
+                                            class="w-full bg-transparent text-[11.5px] font-extrabold text-slate-900 outline-none cursor-pointer">
                                     </div>
                                 </div>
 
@@ -4794,87 +4728,8 @@
         function fermerDateFilterMenu() {
             const menu = document.getElementById('dateFilterMenu');
             const backdrop = document.getElementById('dateFilterBackdrop');
-            const pop = document.getElementById('calCustomPopoverBox');
             if (menu) menu.classList.add('hidden');
             if (backdrop) backdrop.classList.add('hidden');
-            if (pop) pop.classList.add('hidden');
-            _calTargetField = null;
-            _syncCalTriggerStyles();
-        }
-
-        let _calTargetField = null;
-
-        function _syncCalTriggerStyles() {
-            const bDeb = document.getElementById('btnCalDebutBox');
-            const bFin = document.getElementById('btnCalFinBox');
-            const lblDeb = document.getElementById('calDebutLabel');
-            const lblFin = document.getElementById('calFinLabel');
-            if (bDeb) {
-                bDeb.className = _calTargetField === 'debut'
-                    ? 'text-left bg-[#fff7ed] border border-[#c2410c] rounded-xl px-2.5 py-1.5 transition cursor-pointer shadow-2xs'
-                    : 'text-left bg-white border border-slate-200 hover:border-[#c2410c] rounded-xl px-2.5 py-1.5 transition cursor-pointer';
-            }
-            if (bFin) {
-                bFin.className = _calTargetField === 'fin'
-                    ? 'text-left bg-[#fff7ed] border border-[#c2410c] rounded-xl px-2.5 py-1.5 transition cursor-pointer shadow-2xs'
-                    : 'text-left bg-white border border-slate-200 hover:border-[#c2410c] rounded-xl px-2.5 py-1.5 transition cursor-pointer';
-            }
-            if (lblDeb) {
-                lblDeb.textContent = calRangeStart ? calRangeStart.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : 'jj/mm/aaaa';
-                lblDeb.className = calRangeStart ? 'text-[11.5px] font-extrabold text-[#110f10] truncate' : 'text-[11.5px] font-extrabold text-slate-400 truncate';
-            }
-            if (lblFin) {
-                lblFin.textContent = calRangeEnd ? calRangeEnd.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : 'jj/mm/aaaa';
-                lblFin.className = calRangeEnd ? 'text-[11.5px] font-extrabold text-[#110f10] truncate' : 'text-[11.5px] font-extrabold text-slate-400 truncate';
-            }
-        }
-
-        function ouvrirSelecteurDateCustom(field) {
-            const pop = document.getElementById('calCustomPopoverBox');
-            if (!pop) return;
-            const sameToggle = (_calTargetField === field && !pop.classList.contains('hidden'));
-            if (sameToggle) {
-                pop.classList.add('hidden');
-                _calTargetField = null;
-                _syncCalTriggerStyles();
-                return;
-            }
-            _calTargetField = field;
-            const refDt = (field === 'fin' ? (calRangeEnd || calRangeStart) : (calRangeStart || calRangeEnd)) || new Date();
-            calCurrentYear = refDt.getFullYear();
-            calCurrentMonth = refDt.getMonth();
-            pop.classList.remove('hidden');
-            _syncCalTriggerStyles();
-            renderCustomCalendar();
-        }
-
-        function changerMoisAnneePicker() {
-            const ms = document.getElementById('calMonthSelect');
-            const ys = document.getElementById('calYearSelect');
-            if (ms) calCurrentMonth = parseInt(ms.value, 10);
-            if (ys) calCurrentYear = parseInt(ys.value, 10);
-            renderCustomCalendar();
-        }
-
-        function effacerChampDateActif() {
-            if (_calTargetField === 'debut') {
-                calRangeStart = null;
-            } else if (_calTargetField === 'fin') {
-                calRangeEnd = null;
-            } else {
-                calRangeStart = null;
-                calRangeEnd = null;
-            }
-            _syncCalTriggerStyles();
-            renderCustomCalendar();
-        }
-
-        function selectionnerAujourdHuiChampActif() {
-            const now = new Date();
-            now.setHours(0, 0, 0, 0);
-            calCurrentYear = now.getFullYear();
-            calCurrentMonth = now.getMonth();
-            cliquerJourCalendrier(calCurrentYear, calCurrentMonth, now.getDate());
         }
 
         function naviguerMoisCalendrier(delta) {
@@ -4890,26 +4745,11 @@
         }
 
         function renderCustomCalendar() {
+            const titreEl = document.getElementById('calMoisAnneeTitre');
             const grilleEl = document.getElementById('calGrilleJours');
-            const monthSel = document.getElementById('calMonthSelect');
-            const yearSel = document.getElementById('calYearSelect');
-            if (monthSel) monthSel.value = String(calCurrentMonth);
-            if (yearSel) {
-                const curY = new Date().getFullYear();
-                if (yearSel.options.length === 0) {
-                    let yOpts = '';
-                    for (let y = curY - 4; y <= curY + 2; y++) {
-                        yOpts += `<option value="${y}">${y}</option>`;
-                    }
-                    yearSel.innerHTML = yOpts;
-                }
-                yearSel.value = String(calCurrentYear);
-            }
-            _syncCalTriggerStyles();
-            if (!grilleEl) {
-                actualiserResumeSelection();
-                return;
-            }
+            if (!titreEl || !grilleEl) return;
+
+            titreEl.textContent = `${NOMS_MOIS_FR[calCurrentMonth]} ${calCurrentYear}`;
 
             // Index du 1er jour du mois (0 = Dimanche, 1 = Lundi, ...)
             const firstDayIndex = new Date(calCurrentYear, calCurrentMonth, 1).getDay();
@@ -4989,21 +4829,7 @@
             const clicked = new Date(year, month, day);
             clicked.setHours(0, 0, 0, 0);
 
-            if (_calTargetField === 'debut') {
-                calRangeStart = clicked;
-                if (calRangeEnd && clicked.getTime() > calRangeEnd.getTime()) {
-                    calRangeEnd = null;
-                }
-                _calTargetField = 'fin';
-            } else if (_calTargetField === 'fin') {
-                if (calRangeStart && clicked.getTime() < calRangeStart.getTime()) {
-                    calRangeEnd = calRangeStart;
-                    calRangeStart = clicked;
-                } else {
-                    calRangeEnd = clicked;
-                    if (!calRangeStart) calRangeStart = clicked;
-                }
-            } else if (!calRangeStart || (calRangeStart && calRangeEnd)) {
+            if (!calRangeStart || (calRangeStart && calRangeEnd)) {
                 calRangeStart = clicked;
                 calRangeEnd = null;
             } else {
@@ -5020,7 +4846,6 @@
                 b.className = 'btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer';
             });
 
-            _syncCalTriggerStyles();
             renderCustomCalendar();
         }
 
@@ -5328,10 +5153,9 @@
                 let totalCredit = 0;
 
                 ecritures.forEach((ec, idx) => {
-                    const id = ec.id || (idx + 1);
-                    const ref = `PC-2026-${String(id).padStart(4, '0')}`;
-                    const debVal = ec.debit && ec.debit !== '-' ? parseInt(String(ec.debit).replace(/[^0-9]/g, '')) || 0 : 0;
-                    const credVal = ec.credit && ec.credit !== '-' ? parseInt(String(ec.credit).replace(/[^0-9]/g, '')) || 0 : 0;
+                    const ref = ec.ref || `PC-2026-${String(idx + 1).padStart(3, '0')}`;
+                    const debVal = ec.debit && ec.debit !== '-' ? parseInt(String(ec.debit).replace(/\.0{1,2}(?!\d)/, '').replace(/[^0-9]/g, '')) || 0 : 0;
+                    const credVal = ec.credit && ec.credit !== '-' ? parseInt(String(ec.credit).replace(/\.0{1,2}(?!\d)/, '').replace(/[^0-9]/g, '')) || 0 : 0;
                     totalDebit += debVal;
                     totalCredit += credVal;
 
@@ -5395,14 +5219,15 @@
                                 border-bottom: 2px solid #cbd5e1;
                                 text-align: left;
                             }
+                            tr {
+                                break-inside: avoid;
+                                page-break-inside: avoid;
+                            }
+                            thead {
+                                display: table-header-group;
+                            }
                             tr:nth-child(even) { background-color: #ffffff; }
-                            .pme-hidden-by-chat {
-            display: none !important;
-        }
-        #appChatWheelScroller::-webkit-scrollbar {
-            display: none;
-        }
-    </style>
+                        </style>
                     </head>
                     <body>
                         <!-- EN-TÊTE OFFICIEL SYSCOHADA -->
@@ -5440,26 +5265,24 @@
                             </thead>
                             <tbody>
                                 ${rowsHtml}
-                            </tbody>
-                            <tfoot>
-                                <tr style="background: #0f172a; color: #ffffff; font-weight: 900; font-size: 11px;">
+                                <tr style="background: #110f10; color: #ffffff; font-weight: 900; font-size: 11px; break-inside: avoid; page-break-inside: avoid;">
                                     <td colspan="4" style="padding: 10px; text-align: right; text-transform: uppercase; letter-spacing: 0.5px;">
                                         TOTAL DU JOURNAL (${ecritures.length} ÉCRITURES COMPTABLES) :
                                     </td>
                                     <td style="padding: 10px; text-align: right; font-family: monospace;">${totalDebit.toLocaleString('fr-FR')} F</td>
                                     <td style="padding: 10px; text-align: right; font-family: monospace;">${totalCredit.toLocaleString('fr-FR')} F</td>
-                                    <td style="padding: 10px; text-align: center; font-size: 9.5px; color: #94a3b8;">0 F ÉCART</td>
+                                    <td style="padding: 10px; text-align: center; font-size: 9.5px; color: #fb923c;">CERTIFIÉ SMT</td>
                                 </tr>
-                            </tfoot>
+                            </tbody>
                         </table>
 
                         <!-- MENTIONS LÉGALES ET CERTIFICATION -->
-                        <div style="margin-top: 14px; padding-top: 8px; border-top: 1px dashed #cbd5e1; display: flex; justify-content: space-between; align-items: center; font-size: 9.5px; color: #64748b;">
+                        <div style="margin-top: 14px; padding-top: 8px; border-top: 1px dashed #cbd5e1; display: flex; justify-content: space-between; align-items: center; font-size: 9.5px; color: #64748b; break-inside: avoid;">
                             <div>
                                 🔒 <strong>Certification Probante :</strong> Données extraites du coffre-fort numérique scellé 10 ans. Rapprochement Wave, Orange Money et Caisse 100% auditable.
                             </div>
                             <div style="font-weight: 700; color: #0f172a;">
-                                Page 1/1 &bull; Document Conforme aux Contrôles Fiscaux DGID
+                                Document Conforme aux Contrôles Fiscaux DGID
                             </div>
                         </div>
                     </body>
