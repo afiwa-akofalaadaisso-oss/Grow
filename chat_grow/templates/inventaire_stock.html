@@ -487,6 +487,24 @@
                 }
                 const uCur = String(r.unite || 'unité');
                 const opts = UNIT_OPTIONS.includes(uCur) ? UNIT_OPTIONS : [uCur, ...UNIT_OPTIONS];
+                let detailHint = '';
+                const contM = `${r.produit || ''} ${r.conditionnement_detail || ''}`.match(/(\d+(?:[.,]\d+)?)\s*(kg|kilos?|g|gr|grammes?|l|litres?|ml|cl)\b/i);
+                const cVal = numOrNull(r.contenance_par_unite) || (contM ? numOrNull(contM[1]) : null);
+                const cUnit = r.unite_detail || (contM ? contM[2].toLowerCase() : null);
+                if (q !== null && cVal && cUnit) {
+                    const totDet = parseFloat((q * cVal).toFixed(3));
+                    detailHint += `&asymp; ${totDet} ${esc(cUnit)}`;
+                } else if (q !== null && uCur === 'kg') {
+                    detailHint += `&asymp; ${Math.round(q * 1000)} g`;
+                }
+                if (r.mode_vente === 'DETAIL') {
+                    const pvdTxt = r.prix_vente_detail ? ` &bull; Détail: ${fmtFcfa(r.prix_vente_detail)}/${r.quantite_base_detail || 1} ${esc(r.unite_detail || cUnit || '')}` : '';
+                    detailHint = `<div class="text-[10px] text-[#168078] font-bold mt-1">Mode: Détail ${detailHint ? '(' + detailHint + ')' : ''}${pvdTxt}</div>`;
+                } else if (r.mode_vente === 'ENTIER') {
+                    detailHint = `<div class="text-[10px] text-slate-400 font-semibold mt-1">Mode: Contenant entier ${detailHint ? '(' + detailHint + ')' : ''}</div>`;
+                } else if (detailHint) {
+                    detailHint = `<div class="text-[10px] text-slate-400 mt-1">${detailHint}</div>`;
+                }
 
                 html += `
                 <tr class="${isInv ? 'row-invalid' : 'hover:bg-slate-50/70'}">
@@ -494,6 +512,7 @@
                     <td class="py-2 px-1.5">
                         <input id="cellProd_${idx}" type="text" class="input-cell font-semibold" placeholder="Ex: Riz parfumé 25 kg"
                             value="${esc(r.produit)}" oninput="onCellInput(${idx}, 'produit', this.value)">
+                        ${detailHint}
                     </td>
                     <td class="py-2 px-1.5">
                         <input type="text" class="input-cell" placeholder="Ex: Alimentation"
@@ -583,7 +602,13 @@
                     quantite: a.quantite ?? '',
                     unite: a.unite || 'unité',
                     prix_achat_unitaire: a.prix_achat_unitaire ?? '',
-                    prix_vente_unitaire: a.prix_vente_unitaire ?? ''
+                    prix_vente_unitaire: a.prix_vente_unitaire ?? '',
+                    mode_vente: a.mode_vente || 'NON_PRECISE',
+                    contenance_par_unite: a.contenance_par_unite ?? null,
+                    unite_detail: a.unite_detail ?? null,
+                    prix_vente_detail: a.prix_vente_detail ?? null,
+                    quantite_base_detail: a.quantite_base_detail ?? 1,
+                    conditionnement_detail: a.conditionnement_detail || ''
                 }));
                 histData = Array.isArray(data.historique) ? data.historique : [];
                 document.getElementById('histCount').textContent = histData.length;
@@ -623,7 +648,13 @@
                     quantite: q,
                     unite: String(r.unite || 'unité').trim(),
                     prix_achat_unitaire: pa,
-                    prix_vente_unitaire: (pv !== null && pv > 0) ? pv : null
+                    prix_vente_unitaire: (pv !== null && pv > 0) ? pv : null,
+                    mode_vente: r.mode_vente || 'NON_PRECISE',
+                    contenance_par_unite: r.contenance_par_unite ?? null,
+                    unite_detail: r.unite_detail ?? null,
+                    prix_vente_detail: r.prix_vente_detail ?? null,
+                    quantite_base_detail: r.quantite_base_detail ?? 1,
+                    conditionnement_detail: r.conditionnement_detail || ''
                 });
             });
 
@@ -661,7 +692,13 @@
                         quantite: a.quantite ?? '',
                         unite: a.unite || 'unité',
                         prix_achat_unitaire: a.prix_achat_unitaire ?? '',
-                        prix_vente_unitaire: a.prix_vente_unitaire ?? ''
+                        prix_vente_unitaire: a.prix_vente_unitaire ?? '',
+                        mode_vente: a.mode_vente || 'NON_PRECISE',
+                        contenance_par_unite: a.contenance_par_unite ?? null,
+                        unite_detail: a.unite_detail ?? null,
+                        prix_vente_detail: a.prix_vente_detail ?? null,
+                        quantite_base_detail: a.quantite_base_detail ?? 1,
+                        conditionnement_detail: a.conditionnement_detail || ''
                     }));
                 }
                 if (Array.isArray(res.historique)) {
@@ -716,7 +753,7 @@
                 });
                 added++;
             });
-            // Supprimer les lignes initiales vides si on a importé des données
+        /imer les lignes initiales vides si on a importé des données
             rowsData = rowsData.filter(r => String(r.produit || '').trim() !== '' || numOrNull(r.quantite) !== null);
             if (rowsData.length === 0) addRows(1);
             renderTable();

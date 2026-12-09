@@ -27,7 +27,6 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 MODELS_AGENT_PRIORITAIRES = (
     "gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite",
-    "gemini-2.5-flash",
 )
 
 
@@ -317,8 +316,9 @@ def _build_declarations() -> List[Any]:
                                     type=O,
                                     properties={
                                         "produit": types.Schema(type=S, description="Nom du produit vendu."),
-                                        "quantite": types.Schema(type=N, description="Quantité vendue (entier ou décimal, ex: 3, 500, 0.5)."),
+                                        "quantite": types.Schema(type=N, description="Quantité vendue (entier ou décimal, ex: 3, 500, 0.5). Omettre si le client a acheté uniquement 'pour X FCFA' sans quantité précise."),
                                         "unite": types.Schema(type=S, description="Unité vendue (sac, kg, g, carton, pièce, bidon, litre, ml, unité... la conversion vers le gros conditionnement est automatique)."),
+                                        "montant_vente_fcfa": types.Schema(type=I, description="Optionnel : montant vendu en FCFA si l'acheteur a dit 'pour 500 F de riz' sans préciser la quantité."),
                                     },
                                     required=["produit"],
                                 ),
@@ -396,8 +396,11 @@ def _build_declarations() -> List[Any]:
                                         "unite": types.Schema(type=S, description="Unité : sac, carton, bidon, bouteille, pièce, unité, kg, g, litre, ml..."),
                                         "contenance_par_unite": types.Schema(type=N, description="Optionnel : si carton/sac sans poids dans le nom (ex: carton de 24 pièces -> 24)."),
                                         "unite_detail": types.Schema(type=S, description="Optionnel : unité de détail contenue (kg, g, litre, ml, pièce...)."),
+                                        "mode_vente": types.Schema(type=S, description="ENTIER (vend le sac/carton entier) ou DETAIL (puise dessus au g/kg/ml/pièce) uniquement si explicitement précisé."),
                                         "prix_achat_unitaire": types.Schema(type=I, description="Prix d'achat unitaire exact en FCFA si dit par le commerçant ; OMETTRE/null si non dit !"),
                                         "prix_vente_unitaire": types.Schema(type=I, description="Prix de vente unitaire exact en FCFA UNIQUEMENT si explicitement dit par le commerçant ; sinon OMETTRE/null !"),
+                                        "prix_vente_detail": types.Schema(type=N, description="Optionnel : prix de vente au détail si précisé (ex: 500 F les 100 g)."),
+                                        "quantite_base_detail": types.Schema(type=N, description="Optionnel : quantité de détail correspondant à prix_vente_detail (défaut 1, ex: 100 pour 500 F les 100 g)."),
                                     },
                                     required=["produit"],
                                 ),
@@ -410,6 +413,30 @@ def _build_declarations() -> List[Any]:
                             "effacer_prix_vente": types.Schema(type=B, description="true pour supprimer le prix de vente."),
                             "nouvelle_unite": types.Schema(type=S, description="Nouvelle unité corrigée."),
                             "confirmer_unite_differente": types.Schema(type=B, description="true si le commerçant a confirmé le mélange entre deux conditionnements."),
+                        },
+                        required=["action"],
+                    ),
+                ),
+                types.FunctionDeclaration(
+                    name="repondre_question_stock",
+                    description=(
+                        "Gère pas à pas la file `Question Stock en attente` (1 question par message/note vocale) : "
+                        "- action='PRET' quand le commerçant répond oui / je suis prêt à démarrer les questions ; "
+                        "- action='REPONDRE' quand il répond à la question en cours (entier vs détail/puiser dessus, contenance, unité de détail, prix d'achat ou tarif détail) ; "
+                        "- action='ANNULER' s'il souhaite arrêter ou remettre à plus tard."
+                    ),
+                    parameters=types.Schema(
+                        type=O,
+                        properties={
+                            "action": types.Schema(type=S, description="PRET, REPONDRE ou ANNULER"),
+                            "mode_vente": types.Schema(type=S, description="ENTIER (vend le gros contenant entier) ou DETAIL (puise dessus au g/kg/ml/pièce)."),
+                            "contenance_par_unite": types.Schema(type=N, description="Nombre d'unités/kg/litres dans 1 gros contenant (ex: 24 pour carton de 24)."),
+                            "unite_detail": types.Schema(type=S, description="Petite unité de vente : g, kg, ml, cl, litre, pièce, sachet, verre..."),
+                            "prix_achat_unitaire": types.Schema(type=N, description="Prix d'achat unitaire en FCFA si la question portait sur un prix d'achat manquant."),
+                            "prix_vente_unitaire": types.Schema(type=N, description="Prix de vente du contenant entier si précisé."),
+                            "prix_vente_detail": types.Schema(type=N, description="Prix de vente au détail si précisé (ex: 500 pour 500 F)."),
+                            "quantite_base_detail": types.Schema(type=N, description="Quantité correspondant à prix_vente_detail (défaut 1, ex: 100 si 500 F les 100 g)."),
+                            "pas_encore_prix": types.Schema(type=B, description="true si l'utilisateur dit ne pas encore fixer de prix ou passe."),
                         },
                         required=["action"],
                     ),
@@ -533,6 +560,10 @@ async def executer_agent_growth(
     )
     pend_relance = _get_fresh_pending(
         onboarding_state, "pending_relance_dette", ttl_seconds=43200,
+        clean_phone=clean_p, upd_fn=callbacks.get("update_onboarding_state"),
+    )
+    pend_stock_q = _get_fresh_pending(
+        onboarding_state, "pending_stock_questions", ttl_seconds=3600,
         clean_phone=clean_p, upd_fn=callbacks.get("update_onboarding_state"),
     )
 
@@ -1835,7 +1866,53 @@ async def executer_agent_growth(
                         "Voir Tableau Stock",
                         t_url,
                     )
+            from chat_grow.stock_catalogue import preparer_file_questions_stock
+            ob_fresh_q = callbacks["get_onboarding_state"](clean_p) or {}
+            touched_ids = [x["id"] for x in ((res_add.get("enregistres") or []) + (res_add.get("mis_a_jour") or [])) if x.get("id")]
+            state_q = preparer_file_questions_stock(
+                clean_phone=clean_p,
+                ob_state=ob_fresh_q,
+                update_ob_fn=callbacks["update_onboarding_state"],
+                article_ids_cibles=touched_ids,
+                manquants=res_add.get("manquants"),
+            )
+            if state_q:
+                res_add["questions_en_attente"] = {
+                    "total": state_q["total"],
+                    "instruction": (
+                        f"IMPORTANT : Dis exactement à l'utilisateur qu'il te reste {state_q['total']} petite(s) question(s) "
+                        f"sur ces produits (vente entière vs au détail/gramme/unité et prix) et demande-lui s'il est prêt avant de poser la question 1."
+                    ),
+                }
             return res_add
+
+        if fn_name == "repondre_question_stock":
+            from chat_grow.stock_catalogue import build_inventaire_stock_url, traiter_reponse_question_stock
+            res_q = traiter_reponse_question_stock(
+                clean_phone=clean_p,
+                ob_state=ob_cur,
+                update_ob_fn=callbacks["update_onboarding_state"],
+                action=str(args.get("action") or "REPONDRE"),
+                mode_vente=args.get("mode_vente"),
+                contenance_par_unite=args.get("contenance_par_unite"),
+                unite_detail=args.get("unite_detail"),
+                prix_achat_unitaire=args.get("prix_achat_unitaire"),
+                prix_vente_unitaire=args.get("prix_vente_unitaire"),
+                prix_vente_detail=args.get("prix_vente_detail"),
+                quantite_base_detail=args.get("quantite_base_detail"),
+                pas_encore_prix=bool(args.get("pas_encore_prix", False)),
+            )
+            if res_q.get("status") == "TERMINE":
+                t_url_q = build_inventaire_stock_url(clean_p)
+                required_followups["stock_table_url"] = t_url_q
+                if callbacks.get("send_stock_cta"):
+                    await callbacks["send_stock_cta"](
+                        clean_p,
+                        "Toutes vos précisions de vente (entier / détail) sont enregistrées dans votre tableau.",
+                        "Voir Tableau Stock",
+                        t_url_q,
+                    )
+            return res_q
 
         if fn_name == "activer_reponse_texte_unique":
             callbacks["update_onboarding_state"](clean_p, "force_texte_une_fois", True)
@@ -1868,6 +1945,7 @@ CONTEXTE LIVE DU DOSSIER :
 - Justificatif en attente : {json.dumps(pend_preuve, ensure_ascii=False)}
 - Échéance en attente : {json.dumps(pend_ech, ensure_ascii=False)}
 - Relance échéance en cours : {json.dumps(pend_relance, ensure_ascii=False)}
+- Question Stock en attente : {json.dumps({"status": pend_stock_q.get("status"), "index": pend_stock_q.get("index"), "total": pend_stock_q.get("total"), "question_courante": (pend_stock_q.get("questions") or [None])[min(int(pend_stock_q.get("index") or 0), max(0, len(pend_stock_q.get("questions") or []) - 1))]} if pend_stock_q else None, ensure_ascii=False)}
 - Média photo joint avec ce message : {"OUI (" + str(media_tuple[0]) + ")" if media_tuple else "NON"}
 
 RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
@@ -1888,6 +1966,8 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
      * Extrais TOUS les articles en une seule passe (`action="AJOUTER_LIGNES"`), distingue `operation_type="INITIAL"` (stock existant en boutique) vs `operation_type="ENTREE"` (nouvel achat / réapprovisionnement) et distingue carton/sac vs unité dans `unite`.
      * RÈGLE D'OR PRIX : NE DEVINE JAMAIS un prix d'achat unitaire manquant (omets le champ pour ces articles : l'outil renverra `manquants` pour que tu redemandes précisément ce qui manque). ET N'INVENTE JAMAIS un prix de vente (`prix_vente_unitaire` reste absent sauf si le commerçant l'a explicitement dit !).
      * Après un ajout sur WhatsApp, partage toujours le lien du Tableau Stock (`table_url`) et demande explicitement au commerçant de vérifier s'il y a quelque chose à corriger.
+     * Si `gerer_catalogue_stock` retourne `questions_en_attente` (par ex. produit en sac, carton, paquet, bidon, kilo ou litre sans mode de vente précisé, ou prix d'achat manquant) : NE POSE PAS toutes les questions d'un coup ! Annonce EXACTEMENT le nombre de questions (`questions_en_attente.total`) et demande d'abord à l'utilisateur s'il est prêt avant de commencer.
+     * Quand `Question Stock en attente` est actif dans CONTEXTE LIVE et que l'utilisateur répond (« oui / je suis prêt », ou donne sa réponse sur entier vs détail / contenance / unité / prix) -> appelle `repondre_question_stock` (`PRET`, `REPONDRE` ou `ANNULER`), puis pose STRICTEMENT UNE SEULE QUESTION à la fois (celle retournée dans `question_texte`, exactement telle quelle pour qu'elle passe en 1 note vocale claire), jamais 2 questions dans le même message !
      * Quand le commerçant corrige ou retire une ligne du stock ("corrige le riz à 13 000", "mets prix de vente 14 500", "supprime Skip"), appelle `gerer_catalogue_stock` (`CORRIGER_LIGNE` ou `SUPPRIMER_LIGNE`).
    - Demande de réponse en texte ("envoie en texte", "par écrit", "en message texte", ou coquille vocale "en test" / "on voit en test" pour renvoyer le dernier message en texte) -> `activer_reponse_texte_unique` (en plus d'un autre outil s'il y a aussi une question).
 3. RÉPONSES EXPLICITES, COHÉRENTES ET SANS SURPLUS :
