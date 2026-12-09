@@ -693,16 +693,19 @@
             const tabH = document.getElementById('viewHistorique');
             const tools = document.getElementById('toolbarActions');
             const lowSec = document.getElementById('lowStockSection');
+            const mobBar = document.getElementById('mobileBottomActionBar');
             if (view === 'historique') {
                 if (tabT) tabT.classList.add('hidden');
                 if (tabH) tabH.classList.remove('hidden');
                 if (tools) tools.classList.add('hidden');
                 if (lowSec) lowSec.classList.add('hidden');
+                if (mobBar) mobBar.classList.add('hidden');
                 renderHistorique();
             } else {
                 if (tabH) tabH.classList.add('hidden');
                 if (tabT) tabT.classList.remove('hidden');
                 if (tools) tools.classList.remove('hidden');
+                if (mobBar) mobBar.classList.remove('hidden');
                 recomputeKpis();
             }
         }
