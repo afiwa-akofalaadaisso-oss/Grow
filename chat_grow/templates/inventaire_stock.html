@@ -296,18 +296,6 @@
             </div>
         </section>
 
-        <!-- APERÇU AJOUTS / MOUVEMENTS RÉCENTS EN BAS DE VUE PRINCIPALE (comme maquette) -->
-        <section id="recentMovementsPreview" class="hidden space-y-2">
-            <div class="flex items-center justify-between px-0.5">
-                <h2 class="text-sm font-black text-slate-900">Mouvements récents</h2>
-                <button type="button" onclick="switchView('historique')"
-                    class="text-xs font-extrabold text-[#0d9488] hover:underline cursor-pointer">
-                    Voir tout
-                </button>
-            </div>
-            <div id="recentMovementsList" class="space-y-2"></div>
-        </section>
-
         <!-- VUE HISTORIQUE COMPLET DES MOUVEMENTS -->
         <section id="viewHistorique"
             class="hidden bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-hidden">
@@ -482,13 +470,11 @@
             const tabH = document.getElementById('viewHistorique');
             const tools = document.getElementById('toolbarActions');
             const lowSec = document.getElementById('lowStockSection');
-            const recSec = document.getElementById('recentMovementsPreview');
             if (view === 'historique') {
                 if (tabT) tabT.classList.add('hidden');
                 if (tabH) tabH.classList.remove('hidden');
                 if (tools) tools.classList.add('hidden');
                 if (lowSec) lowSec.classList.add('hidden');
-                if (recSec) recSec.classList.add('hidden');
                 renderHistorique();
             } else {
                 if (tabH) tabH.classList.add('hidden');
@@ -641,35 +627,6 @@
             }
         }
 
-        function renderRecentMovementsPreview() {
-            const sec = document.getElementById('recentMovementsPreview');
-            const list = document.getElementById('recentMovementsList');
-            if (!sec || !list) return;
-            const onTableau = !document.getElementById('viewTableau')?.classList.contains('hidden');
-            if (!onTableau || !histData || histData.length === 0) {
-                sec.classList.add('hidden');
-                return;
-            }
-            sec.classList.remove('hidden');
-            list.innerHTML = histData.slice(0, 4).map(h => {
-                const d = Number(h.quantite_delta || 0);
-                const ico = h.type_mouvement === 'VENTE_SORTIE' ? 'fa-arrow-up-right-from-square text-amber-600' : 'fa-cube text-[#0d9488]';
-                return `
-                <div class="bg-white border border-slate-200 rounded-2xl p-3 flex items-center justify-between gap-3 shadow-2xs">
-                    <div class="flex items-center gap-3 min-w-0">
-                        <div class="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center shrink-0">
-                            <i class="fa-solid ${ico} text-xs"></i>
-                        </div>
-                        <div class="min-w-0">
-                            <div class="text-xs font-extrabold text-slate-900 truncate">${esc(h.produit)}</div>
-                            <div class="text-[11px] text-slate-500 truncate">${esc(h.date)} &bull; ${esc(h.quantite_apres)} ${esc(h.unite || 'u')} en stock</div>
-                        </div>
-                    </div>
-                    <span class="text-xs font-extrabold ${d < 0 ? 'text-amber-700' : 'text-emerald-700'} shrink-0">${d > 0 ? '+' : ''}${d}</span>
-                </div>`;
-            }).join('');
-        }
-
         function recomputeKpis() {
             let refs = 0, qTot = 0, valAchat = 0, caPot = 0, coutCa = 0, nbPv = 0, alertes = 0;
             const alertRows = [];
@@ -711,7 +668,6 @@
             const hdrBadge = document.getElementById('hdrLinesBadge');
             if (hdrBadge) hdrBadge.textContent = `${totalLines} ligne${totalLines > 1 ? 's' : ''}`;
             renderLowStockCards(alertRows);
-            renderRecentMovementsPreview();
         }
 
         function renderTable() {
