@@ -574,6 +574,13 @@
                             <span>Stock</span>
                         </button>
 
+                        <button type="button" id="pmeNavCarnetDettes" onclick="switchPmeTopView('carnets')"
+                            class="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] hover:bg-[#a0d9d2]/40 text-[#222222] text-xs font-bold transition shadow-2xs cursor-pointer text-left"
+                            title="Carnets Crédits Clients (411) &amp; Dettes Fournisseurs (401)">
+                            <i class="fa-solid fa-handshake text-[#168078] text-sm w-4 text-center"></i>
+                            <span>Dettes &amp; Créances</span>
+                        </button>
+
                         <button type="button" id="pmeNavEtats" onclick="switchPmeTopView('etats')"
                             class="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] hover:bg-[#a0d9d2]/40 text-[#222222] text-xs font-bold transition shadow-2xs cursor-pointer text-left"
                             title="Trésorerie, Encours Tiers, EBE &amp; Immobilisations">
@@ -4965,9 +4972,14 @@
 
                     ${hasTiers ? `
                     <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
-                        <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2 mb-3">
-                            <span class="w-8 h-8 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] text-[#168078] flex items-center justify-center"><i class="fa-solid fa-handshake"></i></span>
-                            <span>Encours Tiers &amp; Avances (411 / 401 / 4191 / 421)</span>
+                        <div class="flex items-center justify-between gap-2 mb-3">
+                            <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2">
+                                <span class="w-8 h-8 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] text-[#168078] flex items-center justify-center"><i class="fa-solid fa-handshake"></i></span>
+                                <span>Encours Tiers &amp; Avances (411 / 401 / 4191 / 421)</span>
+                            </div>
+                            <button type="button" onclick="switchPmeTopView('carnets')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] text-[#0f766e] text-[11px] font-extrabold hover:bg-[#a0d9d2]/40 transition cursor-pointer shrink-0">
+                                <i class="fa-solid fa-address-book"></i> Carnet 411/401
+                            </button>
                         </div>
                         <div class="grid grid-cols-3 gap-3 text-xs">
                             <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
