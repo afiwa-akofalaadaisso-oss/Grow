@@ -137,8 +137,9 @@
 
         html,
         body {
+            color-scheme: light;
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-            background-color: #ffffff;
+            background-color: #ffffff !important;
             color: #110f10;
             max-width: 100%;
             overflow-x: clip;
@@ -679,15 +680,13 @@
             transform-origin: center center;
             will-change: transform, box-shadow;
             background: radial-gradient(circle at 50% 50%,
-                    #110f10 50%,
-                    rgba(252, 182, 8, 0.96) 65%,
-                    #ffe066 72%,
-                    rgba(252, 182, 8, 0.25) 80%,
-                    rgba(252, 182, 8, 0) 88%);
+                    #110f10 54%,
+                    #fcb608 66%,
+                    #ffd13b 72%,
+                    rgba(255, 255, 255, 0) 76%);
             box-shadow:
-                0 0 34px rgba(252, 182, 8, 0.42),
-                0 0 70px rgba(252, 182, 8, 0.18),
-                inset 0 0 22px rgba(252, 182, 8, 0.55);
+                0 0 14px rgba(252, 182, 8, 0.32),
+                inset 0 0 18px rgba(252, 182, 8, 0.55);
             animation: growthOrbBreath 1.45s cubic-bezier(0.25, 0.46, 0.45, 0.94) infinite;
         }
 
@@ -698,48 +697,48 @@
         @keyframes growthOrbBreath {
             0% {
                 transform: scale(1);
-                box-shadow: 0 0 28px rgba(252, 182, 8, 0.45), 0 0 65px rgba(252, 182, 8, 0.16), inset 0 0 22px rgba(252, 182, 8, 0.55);
+                box-shadow: 0 0 14px rgba(252, 182, 8, 0.30), inset 0 0 18px rgba(252, 182, 8, 0.55);
             }
             11% {
                 transform: scale(1.11);
-                box-shadow: 0 0 54px rgba(252, 182, 8, 0.82), 0 0 105px rgba(255, 224, 102, 0.42), inset 0 0 34px rgba(252, 182, 8, 0.88);
+                box-shadow: 0 0 24px rgba(252, 182, 8, 0.55), inset 0 0 28px rgba(252, 182, 8, 0.88);
             }
             20% {
                 transform: scale(0.985);
-                box-shadow: 0 0 30px rgba(252, 182, 8, 0.48), 0 0 70px rgba(252, 182, 8, 0.18), inset 0 0 24px rgba(252, 182, 8, 0.58);
+                box-shadow: 0 0 16px rgba(252, 182, 8, 0.34), inset 0 0 20px rgba(252, 182, 8, 0.58);
             }
             29% {
                 transform: scale(1.07);
-                box-shadow: 0 0 46px rgba(252, 182, 8, 0.72), 0 0 92px rgba(255, 224, 102, 0.34), inset 0 0 30px rgba(252, 182, 8, 0.78);
+                box-shadow: 0 0 21px rgba(252, 182, 8, 0.48), inset 0 0 24px rgba(252, 182, 8, 0.78);
             }
             42%, 100% {
                 transform: scale(1);
-                box-shadow: 0 0 28px rgba(252, 182, 8, 0.45), 0 0 65px rgba(252, 182, 8, 0.16), inset 0 0 22px rgba(252, 182, 8, 0.55);
+                box-shadow: 0 0 14px rgba(252, 182, 8, 0.30), inset 0 0 18px rgba(252, 182, 8, 0.55);
             }
         }
 
         @keyframes growthOrbPulseFast {
             0%, 100% {
                 transform: scale(0.98);
-                box-shadow: 0 0 32px rgba(252, 182, 8, 0.55), inset 0 0 22px rgba(252, 182, 8, 0.65);
+                box-shadow: 0 0 16px rgba(252, 182, 8, 0.38), inset 0 0 20px rgba(252, 182, 8, 0.65);
             }
             18% {
                 transform: scale(1.13);
-                box-shadow: 0 0 62px rgba(255, 224, 102, 0.92), inset 0 0 38px rgba(252, 182, 8, 0.95);
+                box-shadow: 0 0 28px rgba(252, 182, 8, 0.62), inset 0 0 32px rgba(252, 182, 8, 0.92);
             }
             34% {
                 transform: scale(1.02);
             }
             48% {
                 transform: scale(1.09);
-                box-shadow: 0 0 54px rgba(252, 182, 8, 0.85), inset 0 0 32px rgba(252, 182, 8, 0.88);
+                box-shadow: 0 0 24px rgba(252, 182, 8, 0.56), inset 0 0 28px rgba(252, 182, 8, 0.88);
             }
         }
 
         .growth-chat-composer {
             background: #ffffff;
-            border: 1px solid #eceef2;
-            box-shadow: 0 2px 10px rgba(17, 15, 16, 0.04);
+            border: 1px solid #e5e7eb;
+            box-shadow: 0 1px 4px rgba(17, 15, 16, 0.03);
         }
 
         .growth-rec-bar {
@@ -6078,8 +6077,7 @@
                         const userHtml = _escChat(rawTxt).replace(/\n/g, '<br>');
                         return `
                         <div class="flex justify-end mt-3">
-                            <div class="max-w-[82%] rounded-[22px] px-4 py-2.5 text-[#110f10] text-[15px] font-normal leading-snug"
-                                style="background-color: rgba(252, 182, 8, 0.15);">
+                            <div class="max-w-[82%] rounded-[22px] px-4 py-2.5 bg-white border border-[#e5e7eb] text-[#110f10] text-[15px] font-normal leading-snug">
                                 ${userHtml}
                             </div>
                         </div>`;
@@ -7286,7 +7284,7 @@
                     </button>
                 </div>
                 <div id="appChatHistorySearchWrap"
-                    class="hidden items-center gap-2 rounded-full bg-[#f8fafc] border border-[#e5e7eb] px-3 py-1.5 flex">
+                    class="hidden items-center gap-2 rounded-full bg-white border border-[#e5e7eb] px-3 py-1.5 flex">
                     <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs"></i>
                     <input type="text" id="appChatHistorySearch" oninput="filtrerSessionsChatApp(this.value)"
                         placeholder="Rechercher..."
@@ -7321,7 +7319,7 @@
             <!-- Header 100% transparent en haut + bouton verre dépoli translucide -->
             <div class="pointer-events-none absolute top-0 inset-x-0 z-20 px-3.5 pt-2.5 flex items-start justify-between bg-transparent">
                 <button type="button" id="btnOpenAppChatHistory" onclick="basculerVueHistoriqueChatApp()"
-                    style="background-color: rgba(255, 255, 255, 0.52); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(229, 231, 235, 0.65); box-shadow: 0 2px 12px rgba(17, 15, 16, 0.08);"
+                    style="background-color: rgba(255, 255, 255, 0.92); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid #e5e7eb; box-shadow: 0 1px 6px rgba(17, 15, 16, 0.05);"
                     class="pointer-events-auto relative z-40 w-10 h-10 rounded-full text-[#110f10] flex items-center justify-center cursor-pointer transition"
                     aria-label="Menu historique et discussions" title="Discussions &amp; historique">
                     <i class="fa-solid fa-bars text-sm"></i>
@@ -7335,7 +7333,7 @@
                 <!-- Hero Éclipse Jaune (affiché quand l'historique est vide) -->
                 <div id="appChatHero" class="my-auto flex flex-col items-center text-center py-4 space-y-5">
                     <div id="appChatGreetingPill"
-                        class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#fffbeb] border border-[#fcb608]/45 text-xs font-bold text-[#110f10]">
+                        class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#e5e7eb] text-xs font-bold text-[#110f10]">
                         <span>👋</span>
                         <span id="appChatPmeName">Bonjour !</span>
                     </div>
@@ -7387,8 +7385,8 @@
             <div class="pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-2 bg-transparent flex flex-col items-center">
             <!-- Bouton revenir en bas (apparaît uniquement lorsqu'on fait défiler vers le haut) -->
             <div id="btnChatScrollBottomWrap" class="hidden justify-center mb-2 pointer-events-none w-full">
-                <button type="button" id="btnChatScrollBottom" onclick="scrollChatToBottomSmooth()"
-                    class="pointer-events-auto w-8 h-8 rounded-full bg-white/85 backdrop-blur-md border border-[#e5e7eb]/90 shadow-[0_2px_12px_rgba(17,15,16,0.12)] text-[#110f10] hover:bg-[#fffbeb] flex items-center justify-center cursor-pointer transition"
+                    <button type="button" id="btnChatScrollBottom" onclick="scrollChatToBottomSmooth()"
+                    class="pointer-events-auto w-8 h-8 rounded-full bg-white border border-[#e5e7eb] shadow-[0_1px_6px_rgba(17,15,16,0.06)] text-[#110f10] hover:bg-white flex items-center justify-center cursor-pointer transition"
                     aria-label="Revenir en bas" title="Revenir en bas">
                     <i class="fa-solid fa-arrow-down text-xs"></i>
                 </button>
@@ -7428,7 +7426,7 @@
                 <div id="appChatNormalForm"
                     class="growth-chat-composer rounded-full px-1.5 py-1 flex items-center gap-1 transition-all">
                     <button type="button" onclick="toggleAppChatChips()"
-                        class="w-8 h-8 rounded-full bg-[#f8fafc]/90 hover:bg-[#f1f5f9] border border-[#e5e7eb]/80 text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
+                        class="w-8 h-8 rounded-full bg-white hover:bg-[#f8fafc] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
                         title="Afficher tout le menu Growth">
                         <i id="icoAppChatPlus" class="fa-solid fa-plus text-xs"></i>
                     </button>
