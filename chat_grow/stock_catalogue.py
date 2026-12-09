@@ -1304,7 +1304,7 @@ def _questions_manquantes_article(art: Dict[str, Any]) -> List[Dict[str, Any]]:
                 "quantite": art.get("quantite"),
                 "unite": u,
             })
-        elif not art.get("unite_detail"):
+        if not art.get("unite_detail"):
             qs.append({
                 "type_question": "UNITE_DETAIL",
                 "produit_id": art["id"],
@@ -1312,7 +1312,7 @@ def _questions_manquantes_article(art: Dict[str, Any]) -> List[Dict[str, Any]]:
                 "quantite": art.get("quantite"),
                 "unite": u,
             })
-        elif art.get("prix_vente_detail") is None and not art.get("skip_prix_detail"):
+        if art.get("prix_vente_detail") is None and not art.get("skip_prix_detail"):
             qs.append({
                 "type_question": "PRIX_DETAIL",
                 "produit_id": art["id"],
@@ -1336,18 +1336,27 @@ def preparer_file_questions_stock(
     et enregistre l'état ATTENTE_PRET ('Combien de questions + Êtes-vous prêt ?').
     """
     articles, _, _ = charger_catalogue_stock(ob_state)
-    cible_set = set(article_ids_cibles) if article_ids_cibles else None
+    cible_set = set(article_ids_cibles) if article_ids_cibles is not None else None
     questions: List[Dict[str, Any]] = []
 
     for m in (manquants or []):
         if "prix_achat_unitaire" in (m.get("champs_manquants") or []):
+            u_m = normaliser_unite(m.get("unite") or "unité")
             questions.append({
                 "type_question": "PRIX_ACHAT",
                 "produit": m.get("produit"),
                 "quantite": m.get("quantite_detectee"),
-                "unite": m.get("unite") or "unité",
+                "unite": u_m,
                 "prix_vente_detecte": m.get("prix_vente_detecte"),
             })
+            if u_m in UNITES_FRACTIONNABLES and not m.get("prix_vente_detecte"):
+                questions.append({
+                    "type_question": "MODE_VENTE",
+                    "produit": m.get("produit"),
+                    "quantite": m.get("quantite_detectee"),
+                    "unite": u_m,
+                    "_from_manquant": True,
+                })
 
     for a in articles:
         if cible_set is not None and a["id"] not in cible_set:
@@ -1402,17 +1411,41 @@ def traiter_reponse_question_stock(
 
     if act == "ANNULER":
         update_ob_fn(clean_phone, KEY_STOCK_QUESTIONS, None)
-        return {"status": "ANNULE", "table_url": build_inventaire_stock_url(clean_phone)}
+        return {"status": "ANNULE", "questions_restantes": 0}
+
+    def _resumer_restantes(q_list: List[Dict[str, Any]], start_idx: int) -> List[str]:
+        return [
+            f"{q.get('produit')} ({q.get('type_question')})"
+            for q in q_list[start_idx:]
+        ]
+
+    if act == "STATUT":
+        if idx >= len(questions):
+            return {"status": "TERMINE", "questions_restantes": 0, "total": len(questions)}
+        return {
+            "status": "QUESTION_SUIVANTE",
+            "numero": idx + 1,
+            "total": len(questions),
+            "questions_restantes": len(questions) - idx,
+            "restantes_apres_courante": max(0, len(questions) - (idx + 1)),
+            "liste_restante": _resumer_restantes(questions, idx),
+            "question_texte": _texte_question_pour_item(questions[idx], idx + 1, len(questions)),
+            "question": questions[idx],
+        }
 
     if act == "PRET" or pq.get("status") == "ATTENTE_PRET":
         if act == "PRET" or (mode_vente is None and contenance_par_unite is None and not unite_detail and prix_achat_unitaire is None and prix_vente_detail is None and not prix_achat_portee and not pas_encore_prix):
             pq["status"] = "EN_COURS"
             pq["index"] = 0
+            pq["total"] = len(questions)
             update_ob_fn(clean_phone, KEY_STOCK_QUESTIONS, pq)
             return {
                 "status": "QUESTION_SUIVANTE",
                 "numero": 1,
                 "total": len(questions),
+                "questions_restantes": len(questions),
+                "restantes_apres_courante": max(0, len(questions) - 1),
+                "liste_restante": _resumer_restantes(questions, 0),
                 "question_texte": _texte_question_pour_item(questions[0], 1, len(questions)),
                 "question": questions[0],
             }
@@ -1505,11 +1538,21 @@ def traiter_reponse_question_stock(
         sauvegarder_catalogue_stock(clean_phone, articles, historique, meta, update_ob_fn)
         sous_questions = _questions_manquantes_article(art)
 
-    # Insérer d'éventuelles sous-questions logiques juste après la question courante (ex: DETAIL -> contenance/unité)
+    # Recalcul exact des questions restantes pour l'article modifié (évite les doublons ET supprime les sous-questions déjà répondues en avance)
     next_idx = idx + 1
-    if sous_questions:
+    if art is not None:
+        cible_pid = art.get("id")
+        cible_pnorm = _norm_texte(art.get("produit") or q_cur.get("produit") or "")
+        queue_apres = [
+            q for q in questions[next_idx:]
+            if not (
+                (cible_pid and q.get("produit_id") == cible_pid)
+                or (not q.get("produit_id") and cible_pnorm and _norm_texte(q.get("produit") or "") == cible_pnorm)
+            )
+        ]
+        questions = questions[:next_idx] + list(sous_questions) + queue_apres
+    elif sous_questions:
         for offset, sq in enumerate(sous_questions):
-            # Éviter d'ajouter un doublon exact juste après
             if not any(q.get("produit_id") == sq.get("produit_id") and q.get("type_question") == sq.get("type_question") for q in questions[next_idx:]):
                 questions.insert(next_idx + offset, sq)
 
@@ -1519,10 +1562,15 @@ def traiter_reponse_question_stock(
         pq["index"] = next_idx
         pq["total"] = len(questions)
         update_ob_fn(clean_phone, KEY_STOCK_QUESTIONS, pq)
+        restantes_incl = len(questions) - next_idx
+        restantes_apres = max(0, len(questions) - (next_idx + 1))
         return {
             "status": "QUESTION_SUIVANTE",
             "numero": next_idx + 1,
             "total": len(questions),
+            "questions_restantes": restantes_incl,
+            "restantes_apres_courante": restantes_apres,
+            "liste_restante": _resumer_restantes(questions, next_idx),
             "question_texte": _texte_question_pour_item(questions[next_idx], next_idx + 1, len(questions)),
             "question": questions[next_idx],
             "rentabilite_precedente": calculer_rentabilite_detail(art) if (art and art.get("mode_vente") == "DETAIL") else None,
@@ -1531,6 +1579,8 @@ def traiter_reponse_question_stock(
     update_ob_fn(clean_phone, KEY_STOCK_QUESTIONS, None)
     return {
         "status": "TERMINE",
+        "total": len(questions),
+        "questions_restantes": 0,
+        "restantes_apres_courante": 0,
         "rentabilite_derniere": calculer_rentabilite_detail(art) if (art and art.get("mode_vente") == "DETAIL") else None,
-        "table_url": build_inventaire_stock_url(clean_phone),
     }

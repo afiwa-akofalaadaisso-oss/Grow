@@ -423,13 +423,14 @@ def _build_declarations() -> List[Any]:
                     description=(
                         "Gère pas à pas la file `Question Stock en attente` (1 question par message/note vocale) : "
                         "- action='PRET' quand le commerçant répond oui / je suis prêt à démarrer les questions ; "
-                        "- action='REPONDRE' quand il répond à la question en cours (entier vs détail/puiser dessus, contenance, unité de détail, prix d'achat ou tarif détail) ; "
+                        "- action='REPONDRE' quand il répond à la question en cours (entier vs détail/puiser dessus, contenance, unité de détail, prix d'achat unitaire/total ou tarif détail) ; "
+                        "- action='STATUT' si le commerçant demande combien de questions il reste à poser ; "
                         "- action='ANNULER' s'il souhaite arrêter ou remettre à plus tard."
                     ),
                     parameters=types.Schema(
                         type=O,
                         properties={
-                            "action": types.Schema(type=S, description="PRET, REPONDRE ou ANNULER"),
+                            "action": types.Schema(type=S, description="PRET, REPONDRE, STATUT ou ANNULER"),
                             "mode_vente": types.Schema(type=S, description="ENTIER (vend le gros contenant entier) ou DETAIL (puise dessus au g/kg/ml/pièce)."),
                             "contenance_par_unite": types.Schema(type=N, description="Nombre d'unités/kg/litres dans 1 gros contenant (ex: 24 pour carton de 24)."),
                             "unite_detail": types.Schema(type=S, description="Petite unité de vente : g, kg, ml, cl, litre, pièce, sachet, verre..."),
@@ -1876,9 +1877,11 @@ async def executer_agent_growth(
             if state_q:
                 res_add["questions_en_attente"] = {
                     "total": state_q["total"],
+                    "questions_restantes": state_q["total"],
+                    "liste": [f"{i + 1}. {q.get('produit')} ({q.get('type_question')})" for i, q in enumerate(state_q.get("questions") or [])],
                     "instruction": (
-                        f"IMPORTANT : Dis exactement à l'utilisateur qu'il te reste {state_q['total']} petite(s) question(s) "
-                        f"sur ces produits (vente entière vs au détail/gramme/unité et prix) et demande-lui s'il est prêt avant de poser la question 1."
+                        f"IMPORTANT : Dis exactement à l'utilisateur qu'il te reste {state_q['total']} question(s) au total "
+                        f"sur ces produits et demande-lui s'il est prêt avant de poser la question 1."
                     ),
                 }
             return res_add
@@ -1939,7 +1942,7 @@ CONTEXTE LIVE DU DOSSIER :
 - Justificatif en attente : {json.dumps(pend_preuve, ensure_ascii=False)}
 - Échéance en attente : {json.dumps(pend_ech, ensure_ascii=False)}
 - Relance échéance en cours : {json.dumps(pend_relance, ensure_ascii=False)}
-- Question Stock en attente : {json.dumps({"status": pend_stock_q.get("status"), "index": pend_stock_q.get("index"), "total": pend_stock_q.get("total"), "question_courante": (pend_stock_q.get("questions") or [None])[min(int(pend_stock_q.get("index") or 0), max(0, len(pend_stock_q.get("questions") or []) - 1))]} if pend_stock_q else None, ensure_ascii=False)}
+- Question Stock en attente : {json.dumps({"status": pend_stock_q.get("status"), "numero_courant": min(int(pend_stock_q.get("index") or 0) + 1, len(pend_stock_q.get("questions") or [])), "total_questions": len(pend_stock_q.get("questions") or []), "questions_restantes": max(0, len(pend_stock_q.get("questions") or []) - int(pend_stock_q.get("index") or 0)), "restantes_apres_courante": max(0, len(pend_stock_q.get("questions") or []) - (int(pend_stock_q.get("index") or 0) + 1)), "liste_restante": [f"{q.get('produit')} ({q.get('type_question')})" for q in (pend_stock_q.get("questions") or [])[int(pend_stock_q.get("index") or 0):]], "question_courante": (pend_stock_q.get("questions") or [None])[min(int(pend_stock_q.get("index") or 0), max(0, len(pend_stock_q.get("questions") or []) - 1))]} if pend_stock_q else None, ensure_ascii=False)}
 - Média photo joint avec ce message : {"OUI (" + str(media_tuple[0]) + ")" if media_tuple else "NON"}
 
 RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
@@ -1961,7 +1964,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
      * RÈGLE D'OR PRIX : NE DEVINE JAMAIS un prix d'achat unitaire manquant (omets le champ pour ces articles : l'outil renverra `manquants` pour que tu redemandes précisément ce qui manque). Si `quantite > 1` et que le commerçant donne un montant sans préciser si c'est le prix d'1 unité/sac ou le prix total du lot, mets `prix_achat_portee="NON_PRECISE"` pour que Grow lui pose la question ! ET N'INVENTE JAMAIS un prix de vente (`prix_vente_unitaire` reste absent sauf si le commerçant l'a explicitement dit !).
      * Growth est une APPLICATION mobile (jamais un « site web ») : ne colle JAMAIS de lien URL brut dans tes réponses stock ; dis simplement au commerçant qu'il peut suivre tout en temps réel sur l'application Growth, ou poser directement ses questions ici dans le chat.
      * Si `gerer_catalogue_stock` retourne `questions_en_attente` (par ex. produit en sac, carton, paquet, bidon, kilo ou litre sans mode de vente précisé, ou prix d'achat manquant) : NE POSE PAS toutes les questions d'un coup ! Annonce EXACTEMENT le nombre de questions (`questions_en_attente.total`) et demande d'abord à l'utilisateur s'il est prêt avant de commencer.
-     * Quand `Question Stock en attente` est actif dans CONTEXTE LIVE et que l'utilisateur répond (« oui / je suis prêt », ou donne sa réponse sur entier vs détail / contenance / unité / prix) -> appelle `repondre_question_stock` (`PRET`, `REPONDRE` ou `ANNULER`), puis pose STRICTEMENT UNE SEULE QUESTION à la fois (celle retournée dans `question_texte`, exactement telle quelle pour qu'elle passe en 1 note vocale claire), jamais 2 questions dans le même message ! Adapte toujours les unités suggérées à la nature réelle du produit (jamais « litre » pour un solide/poudre comme la farine, le riz ou le sucre ; jamais « gramme » pour un liquide comme l'huile).
+     * Quand `Question Stock en attente` est actif dans CONTEXTE LIVE et que l'utilisateur répond (« oui / je suis prêt », demande « combien de questions il reste / ce qui reste », ou donne sa réponse sur entier vs détail / contenance / unité / prix) -> appelle `repondre_question_stock` (`PRET`, `REPONDRE`, `STATUT` ou `ANNULER`), puis pose STRICTEMENT UNE SEULE QUESTION à la fois (celle retournée dans `question_texte`, en utilisant EXCLUSIVEMENT les compteurs exacts `numero`, `total`, `questions_restantes` et `liste_restante` retournés par Python, jamais un chiffre calculé de tête !). Adapte toujours les unités suggérées à la nature réelle du produit (jamais « litre » pour un solide/poudre comme la farine, le riz ou le sucre ; jamais « gramme » pour un liquide comme l'huile).
      * Quand le commerçant corrige ou retire une ligne du stock ("corrige le riz à 13 000", "mets prix de vente 14 500", "supprime Skip"), appelle `gerer_catalogue_stock` (`CORRIGER_LIGNE` ou `SUPPRIMER_LIGNE`).
    - Demande de réponse en texte ("envoie en texte", "par écrit", "en message texte", ou coquille vocale "en test" / "on voit en test" pour renvoyer le dernier message en texte) -> `activer_reponse_texte_unique` (en plus d'un autre outil s'il y a aussi une question).
 3. RÉPONSES EXPLICITES, COHÉRENTES ET SANS SURPLUS :
