@@ -419,6 +419,16 @@
             recomputeKpis();
         }
 
+        function getRowAlertState(row) {
+            const nom = String(row?.produit || '').trim();
+            const q = numOrNull(row?.quantite);
+            const seuil = numOrNull(row?.seuil_alerte) ?? 3;
+            if (!nom || q === null) return 'NONE';
+            if (q <= 0) return 'RUPTURE';
+            if (q <= seuil) return 'FAIBLE';
+            return 'OK';
+        }
+
         function updateRowComputedCells(idx) {
             const row = rowsData[idx];
             if (!row) return;
@@ -427,6 +437,24 @@
             const pv = numOrNull(row.prix_vente_unitaire);
             const valCell = document.getElementById(`rowVal_${idx}`);
             const margeCell = document.getElementById(`rowMarge_${idx}`);
+            const trEl = document.getElementById(`stockRow_${idx}`);
+            const qtyEl = document.getElementById(`qtyInput_${idx}`);
+            const badgeEl = document.getElementById(`rowAlertBadge_${idx}`);
+            const alertSt = getRowAlertState(row);
+            const isInv = invalidRowIndices.has(idx);
+
+            if (trEl) {
+                const bgCls = isInv ? 'row-invalid' : (alertSt === 'RUPTURE' ? 'bg-rose-50/90 hover:bg-rose-100/70 border-l-4 border-l-rose-500' : (alertSt === 'FAIBLE' ? 'bg-amber-50/85 hover:bg-amber-100/70 border-l-4 border-l-amber-500' : 'hover:bg-slate-50/70'));
+                trEl.className = `grid grid-cols-12 gap-1.5 p-2.5 md:p-0 md:table-row items-start md:items-center ${bgCls}`;
+            }
+            if (qtyEl && !(isInv && numOrNull(row.quantite) === null)) {
+                qtyEl.className = 'input-cell text-right font-bold ' + (alertSt === 'RUPTURE' ? '!border-rose-400 !text-rose-700 !bg-rose-50/60' : (alertSt === 'FAIBLE' ? '!border-amber-400 !text-amber-800 !bg-amber-50/60' : ''));
+            }
+            if (badgeEl) {
+                badgeEl.innerHTML = alertSt === 'RUPTURE'
+                    ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[9.5px] font-extrabold mt-1">Rupture</span>`
+                    : (alertSt === 'FAIBLE' ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9.5px] font-extrabold mt-1">Stock faible</span>` : '');
+            }
             if (valCell) {
                 valCell.textContent = (pa !== null && q >= 0) ? fmtFcfa(q * pa) : '—';
             }
@@ -452,7 +480,7 @@
                 const pv = numOrNull(r.prix_vente_unitaire);
                 qTot += q;
                 valAchat += q * pa;
-                if (q <= 3) alertes++;
+                if (q <= (numOrNull(r.seuil_alerte) ?? 3)) alertes++;
                 if (pv !== null && pv > 0) {
                     nbPv++;
                     caPot += q * pv;
@@ -517,14 +545,21 @@
                     detailHint = `<div class="text-[10px] text-slate-400 mt-1">${detailHint}</div>`;
                 }
 
+                const alertSt = getRowAlertState(r);
+                const rowBgCls = isInv ? 'row-invalid' : (alertSt === 'RUPTURE' ? 'bg-rose-50/90 hover:bg-rose-100/70 border-l-4 border-l-rose-500' : (alertSt === 'FAIBLE' ? 'bg-amber-50/85 hover:bg-amber-100/70 border-l-4 border-l-amber-500' : 'hover:bg-slate-50/70'));
+                const qtyClsExtra = (isInv && q === null) ? 'invalid' : (alertSt === 'RUPTURE' ? '!border-rose-400 !text-rose-700 !bg-rose-50/60' : (alertSt === 'FAIBLE' ? '!border-amber-400 !text-amber-800 !bg-amber-50/60' : ''));
+                const alertBadgeHtml = alertSt === 'RUPTURE'
+                    ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[9.5px] font-extrabold mt-1">Rupture</span>`
+                    : (alertSt === 'FAIBLE' ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9.5px] font-extrabold mt-1">Stock faible</span>` : '');
+
                 html += `
-                <tr class="grid grid-cols-12 gap-1.5 p-2.5 md:p-0 md:table-row items-start md:items-center ${isInv ? 'row-invalid' : 'hover:bg-slate-50/70'}">
+                <tr id="stockRow_${idx}" class="grid grid-cols-12 gap-1.5 p-2.5 md:p-0 md:table-row items-start md:items-center ${rowBgCls}">
                     <td class="col-span-1 pt-2 md:pt-2 md:py-2 md:px-2 text-center font-bold text-slate-400 order-1 md:order-none md:table-cell">${idx + 1}</td>
                     <td class="col-span-10 md:py-2 md:px-1.5 order-2 md:order-none md:table-cell">
                         <span class="block md:hidden text-[9.5px] font-bold text-slate-400 mb-0.5">Produit *</span>
                         <input id="cellProd_${idx}" type="text" class="input-cell font-semibold" placeholder="Ex: Riz parfumé 25 kg"
                             value="${esc(r.produit)}" oninput="onCellInput(${idx}, 'produit', this.value)">
-                        ${detailHint}
+                        <div class="flex flex-wrap items-center gap-1.5"><span id="rowAlertBadge_${idx}">${alertBadgeHtml}</span>${detailHint}</div>
                     </td>
                     <td class="col-span-5 md:py-2 md:px-1.5 order-8 md:order-none md:table-cell">
                         <span class="block md:hidden text-[9.5px] font-bold text-slate-400 mb-0.5">Catégorie</span>
@@ -533,7 +568,7 @@
                     </td>
                     <td class="col-span-3 md:py-2 md:px-1.5 order-4 md:order-none md:table-cell">
                         <span class="block md:hidden text-[9.5px] font-bold text-slate-400 mb-0.5">Qté *</span>
-                        <input type="number" step="any" min="0" class="input-cell text-right font-bold ${(isInv && q === null) ? 'invalid' : ''}" placeholder="0"
+                        <input id="qtyInput_${idx}" type="number" step="any" min="0" class="input-cell text-right font-bold ${qtyClsExtra}" placeholder="0"
                             value="${r.quantite === '' || r.quantite === null || r.quantite === undefined ? '' : esc(r.quantite)}"
                             oninput="onCellInput(${idx}, 'quantite', this.value)">
                     </td>
@@ -631,6 +666,7 @@
                     unite_detail: a.unite_detail ?? null,
                     prix_vente_detail: a.prix_vente_detail ?? null,
                     quantite_base_detail: a.quantite_base_detail ?? 1,
+                    seuil_alerte: a.seuil_alerte ?? 3,
                     conditionnement_detail: a.conditionnement_detail || ''
                 }));
                 histData = Array.isArray(data.historique) ? data.historique : [];
@@ -677,6 +713,7 @@
                     unite_detail: r.unite_detail ?? null,
                     prix_vente_detail: r.prix_vente_detail ?? null,
                     quantite_base_detail: r.quantite_base_detail ?? 1,
+                    seuil_alerte: r.seuil_alerte ?? 3,
                     conditionnement_detail: r.conditionnement_detail || ''
                 });
             });
@@ -721,6 +758,7 @@
                         unite_detail: a.unite_detail ?? null,
                         prix_vente_detail: a.prix_vente_detail ?? null,
                         quantite_base_detail: a.quantite_base_detail ?? 1,
+                        seuil_alerte: a.seuil_alerte ?? 3,
                         conditionnement_detail: a.conditionnement_detail || ''
                     }));
                 }
