@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="fr">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -13,9 +14,21 @@
             background-color: #f8fafc;
             color: #0f172a;
         }
-        .table-scroll::-webkit-scrollbar { height: 8px; width: 8px; }
-        .table-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
-        .row-invalid { background-color: #fef2f2 !important; }
+
+        .table-scroll::-webkit-scrollbar {
+            height: 8px;
+            width: 8px;
+        }
+
+        .table-scroll::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 999px;
+        }
+
+        .row-invalid {
+            background-color: #fef2f2 !important;
+        }
+
         .input-cell {
             width: 100%;
             background: #ffffff;
@@ -26,35 +39,41 @@
             color: #0f172a;
             transition: border-color 0.15s, box-shadow 0.15s;
         }
+
         .input-cell:focus {
             outline: none;
             border-color: #168078;
             box-shadow: 0 0 0 2px rgba(22, 128, 120, 0.15);
         }
+
         .input-cell.invalid {
             border-color: #ef4444;
             background-color: #fff5f5;
         }
     </style>
 </head>
+
 <body class="min-h-screen flex flex-col">
 
     <!-- En-tête (masqué si ?embed=1) -->
     <header id="standaloneHeader" class="bg-white border-b border-slate-200 sticky top-0 z-30">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
             <div class="flex items-center gap-3">
-                <div class="w-9 h-9 rounded-xl bg-[#222222] text-[#a0d9d2] flex items-center justify-center font-black text-base shadow-2xs">
+                <div
+                    class="w-9 h-9 rounded-xl bg-[#222222] text-[#a0d9d2] flex items-center justify-center font-black text-base shadow-2xs">
                     <i class="fa-solid fa-boxes-stacked"></i>
                 </div>
                 <div>
-                    <div class="text-sm font-black text-slate-900 leading-tight" id="hdrEntreprise">Inventaire &amp; Stock</div>
+                    <div class="text-sm font-black text-slate-900 leading-tight" id="hdrEntreprise">Inventaire &amp;
+                        Stock</div>
                     <div class="text-[11px] font-semibold text-slate-500">
                         Tableau unique saisie &amp; suivi en temps réel &bull; <span id="hdrPhone">—</span>
                     </div>
                 </div>
             </div>
             <div class="flex items-center gap-2">
-                <a id="btnRetourPme" href="/" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                <a id="btnRetourPme" href="/dashboard"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
                     <i class="fa-solid fa-arrow-left text-xs"></i>
                     <span>Espace PME</span>
                 </a>
@@ -65,7 +84,8 @@
     <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 space-y-4">
 
         <!-- Barre de connexion rapide si aucun numéro détecté -->
-        <section id="phoneConnectBar" class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-3.5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+        <section id="phoneConnectBar"
+            class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-3.5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
             <div class="text-xs font-bold text-amber-900">
                 <i class="fa-brands fa-whatsapp text-emerald-600 mr-1"></i>
                 Entrez votre numéro WhatsApp PME pour charger et enregistrer votre stock directement sur le site :
@@ -137,11 +157,14 @@
             </div>
 
             <!-- Recherche + Import + Boutons Enregistrement -->
-            <div id="toolbarActions" class="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-slate-100">
+            <div id="toolbarActions"
+                class="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-slate-100">
                 <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[220px]">
                     <div class="relative flex-1 max-w-xs">
-                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-                        <input id="searchInput" type="text" oninput="renderTable()" placeholder="Filtrer un produit ou catégorie..."
+                        <i
+                            class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                        <input id="searchInput" type="text" oninput="renderTable()"
+                            placeholder="Filtrer un produit ou catégorie..."
                             class="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-[#168078]">
                     </div>
                     <button type="button" onclick="addRows(1)"
@@ -152,13 +175,17 @@
                         class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">
                         +5 lignes
                     </button>
-                    <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition cursor-pointer" title="Importer un fichier Excel (.xlsx) ou CSV">
+                    <label
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition cursor-pointer"
+                        title="Importer un fichier Excel (.xlsx) ou CSV">
                         <i class="fa-solid fa-file-excel text-emerald-600"></i>
                         <span>Importer Excel/CSV</span>
-                        <input type="file" id="excelFileInput" accept=".csv,.tsv,.xlsx,.xls" class="hidden" onchange="handleExcelImport(event)">
+                        <input type="file" id="excelFileInput" accept=".csv,.tsv,.xlsx,.xls" class="hidden"
+                            onchange="handleExcelImport(event)">
                     </label>
                     <button type="button" onclick="downloadTemplateCsv()"
-                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 text-[11px] font-semibold transition cursor-pointer" title="Télécharger un modèle CSV">
+                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 text-[11px] font-semibold transition cursor-pointer"
+                        title="Télécharger un modèle CSV">
                         <i class="fa-solid fa-download"></i> Modèle
                     </button>
                 </div>
@@ -186,7 +213,8 @@
             <div class="table-scroll overflow-x-auto">
                 <table class="w-full text-left border-collapse min-w-[860px]">
                     <thead>
-                        <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                        <tr
+                            class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
                             <th class="py-3 px-3 w-10 text-center">#</th>
                             <th class="py-3 px-2 min-w-[210px]">Produit / Article *</th>
                             <th class="py-3 px-2 w-32">Catégorie</th>
@@ -202,26 +230,33 @@
                     <tbody id="stockTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
                 </table>
             </div>
-            <div class="bg-slate-50/70 border-t border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+            <div
+                class="bg-slate-50/70 border-t border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
                 <div>
-                    <strong class="text-slate-700">Règle Growth :</strong> Le prix d'achat unitaire est obligatoire (l'IA ne devine jamais un prix manquant). Le prix de vente reste facultatif : laissez-le vide si vous ne souhaitez pas le définir maintenant.
+                    <strong class="text-slate-700">Règle Growth :</strong> Le prix d'achat unitaire est obligatoire
+                    (l'IA ne devine jamais un prix manquant). Le prix de vente reste facultatif : laissez-le vide si
+                    vous ne souhaitez pas le définir maintenant.
                 </div>
-                <button type="button" onclick="addRows(1)" class="text-[#168078] font-extrabold hover:underline cursor-pointer">
+                <button type="button" onclick="addRows(1)"
+                    class="text-[#168078] font-extrabold hover:underline cursor-pointer">
                     + Ajouter une ligne en bas
                 </button>
             </div>
         </section>
 
         <!-- VUE HISTORIQUE DES MOUVEMENTS -->
-        <section id="viewHistorique" class="hidden bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-hidden">
+        <section id="viewHistorique"
+            class="hidden bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-hidden">
             <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-                <div class="text-xs font-extrabold text-slate-900">Journal des mouvements de stock (Initial, Entrées, Ventes, Corrections)</div>
+                <div class="text-xs font-extrabold text-slate-900">Journal des mouvements de stock (Initial, Entrées,
+                    Ventes, Corrections)</div>
                 <span class="text-[11px] text-slate-400">500 derniers mouvements conservés</span>
             </div>
             <div class="table-scroll overflow-x-auto">
                 <table class="w-full text-left border-collapse min-w-[700px]">
                     <thead>
-                        <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                        <tr
+                            class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
                             <th class="py-2.5 px-3">Date</th>
                             <th class="py-2.5 px-3">Type</th>
                             <th class="py-2.5 px-3">Produit</th>
@@ -241,7 +276,7 @@
         const params = new URLSearchParams(window.location.search);
         const rawUrlPhone = (params.get('phone') || '').replace(/[^0-9]/g, '');
         if (rawUrlPhone) {
-            try { localStorage.setItem('growth_pme_phone', rawUrlPhone); } catch (e) {}
+            try { localStorage.setItem('growth_pme_phone', rawUrlPhone); } catch (e) { }
         }
         let PHONE = rawUrlPhone || (function () {
             try { return (localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, ''); } catch (e) { return ''; }
@@ -255,11 +290,11 @@
                 return;
             }
             PHONE = val;
-            try { localStorage.setItem('growth_pme_phone', PHONE); } catch (e) {}
+            try { localStorage.setItem('growth_pme_phone', PHONE); } catch (e) { }
             const bar = document.getElementById('phoneConnectBar');
             if (bar) bar.classList.add('hidden');
             const back = document.getElementById('btnRetourPme');
-            if (back) back.href = '/?phone=' + encodeURIComponent(PHONE);
+            if (back) back.href = '/dashboard?phone=' + encodeURIComponent(PHONE);
             rowsData = [];
             loadCatalogue();
         }
@@ -269,7 +304,7 @@
             if (hdr) hdr.style.display = 'none';
         } else {
             const back = document.getElementById('btnRetourPme');
-            if (back && PHONE) back.href = '/?phone=' + encodeURIComponent(PHONE);
+            if (back && PHONE) back.href = '/dashboard?phone=' + encodeURIComponent(PHONE);
         }
 
         const UNIT_OPTIONS = [
@@ -646,7 +681,7 @@
                     'success'
                 );
                 if (IS_EMBED && window.parent && typeof window.parent.chargerDonneesDashboard === 'function') {
-                    try { window.parent.chargerDonneesDashboard(); } catch (e) {}
+                    try { window.parent.chargerDonneesDashboard(); } catch (e) { }
                 }
             } catch (e) {
                 showBanner("Erreur réseau pendant l'enregistrement.", 'error');
@@ -741,4 +776,5 @@
         loadCatalogue();
     </script>
 </body>
+
 </html>
