@@ -99,8 +99,8 @@
 
         .input-cell:focus {
             outline: none;
-            border-color: #fcb608;
-            box-shadow: 0 0 0 3px rgba(252, 182, 8, 0.22);
+            border-color: rgba(17, 15, 16, 0.42);
+            box-shadow: 0 0 0 3px rgba(17, 15, 16, 0.08);
         }
 
         .input-cell.invalid {
@@ -241,9 +241,10 @@
             <!-- TITRE -->
             <section class="flex flex-col md:flex-row md:items-center justify-between gap-1">
                 <div>
-                    <h1 class="text-2xl sm:text-3xl font-black text-[#110f10] tracking-tight leading-tight">Inventaire <span
-                            class="text-[#b07300]">Stock</span></h1>
-                    <p class="text-[11px] sm:text-[11.5px] font-medium text-[#5f5b5d] truncate">Tableau unique saisie &amp; suivi en temps réel (sacs, cartons…)</p>
+                    <h1 class="text-2xl sm:text-3xl font-black text-[#110f10] tracking-tight leading-tight">Inventaire
+                        <span class="text-[#b07300]">Stock</span></h1>
+                    <p class="text-[11px] sm:text-[11.5px] font-medium text-[#5f5b5d] truncate">Tableau unique saisie
+                        &amp; suivi en temps réel (sacs, cartons…)</p>
                 </div>
             </section>
 
@@ -403,7 +404,7 @@
                                 class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5f5b5d] text-xs"></i>
                             <input id="searchInput" type="text" oninput="renderTable()"
                                 placeholder="Rechercher produit ou catégorie..."
-                                class="w-full min-w-0 pl-9 pr-4 py-1.5 sm:py-2 text-xs bg-[#f5f6f8] border border-[#e5e7eb] rounded-full text-[#110f10] placeholder-[#5f5b5d] focus:bg-white focus:outline-none focus:border-[#fcb608]">
+                                class="w-full min-w-0 pl-9 pr-4 py-1.5 sm:py-2 text-xs bg-[#f5f6f8] border border-[#e5e7eb] rounded-full text-[#110f10] placeholder-[#5f5b5d] focus:bg-white focus:outline-none focus:border-[#110f10]/40 focus:ring-2 focus:ring-[#110f10]/8">
                         </div>
                         <div class="hidden md:flex items-center gap-2">
                             <button type="button" id="btnSaveDraftDesktop" onclick="saveCatalogue(false)"
