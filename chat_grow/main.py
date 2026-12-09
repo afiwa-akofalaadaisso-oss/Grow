@@ -6563,6 +6563,119 @@ async def api_pme_valider_otp(request: Request, payload: Dict[str, Any]):
     }
 
 
+def _normalize_pme_phone_chat(raw_phone: str) -> str:
+    digits = re.sub(r"\D", "", str(raw_phone or "").strip())
+    if len(digits) == 9 and digits.startswith(("70", "75", "76", "77", "78")):
+        return "221" + digits
+    return digits
+
+
+@app.get("/api/pme/chat/history")
+async def api_pme_chat_history(phone: str = "", limit: int = 40):
+    """Retourne l'historique partagé WhatsApp / App de la PME pour le chat intégré."""
+    clean_p = _normalize_pme_phone_chat(phone)
+    if not clean_p:
+        return JSONResponse({"status": "error", "message": "Numéro WhatsApp requis."}, status_code=400, headers=_NO_STORE_HEADERS)
+    lim = max(5, min(int(limit or 40), 100))
+    st, hist = await asyncio.gather(
+        asyncio.to_thread(get_onboarding_state, clean_p),
+        asyncio.to_thread(get_chat_history, clean_p, lim),
+    )
+    nom_ent = (st or {}).get("nom_entreprise") or f"Entreprise {clean_p[-4:]}"
+    return JSONResponse({
+        "status": "success",
+        "phone": clean_p,
+        "nom_entreprise": nom_ent,
+        "messages": hist or [],
+    }, headers=_NO_STORE_HEADERS)
+
+
+@app.post("/api/pme/chat/send")
+async def api_pme_chat_send(payload: Dict[str, Any]):
+    """Envoie un message texte depuis le chat intégré de l'appli au même cerveau Growth que WhatsApp."""
+    clean_p = _normalize_pme_phone_chat(payload.get("phone") or "")
+    msg = str(payload.get("message") or "").strip()
+    with_voice = bool(payload.get("with_voice", False))
+    if not clean_p:
+        return JSONResponse({"status": "error", "message": "Connectez votre compte WhatsApp pour discuter."}, status_code=400)
+    if not msg:
+        return JSONResponse({"status": "error", "message": "Message vide."}, status_code=400)
+
+    reply_raw = await handle_incoming_message(clean_p, msg, None)
+    clean_reply = assainir_probatoire_whatsapp(assainir_mention_bilan(str(reply_raw or "")))
+    clean_reply = re.sub(r'(?m)^\s*\*\s+', '• ', clean_reply).replace('*', '').strip()
+    if clean_reply:
+        await asyncio.to_thread(save_chat_message, clean_p, "growth", clean_reply)
+
+    audio_url = None
+    if with_voice and clean_reply:
+        try:
+            tts_txt = re.sub(r"https?://\S+", "dans l'application Growth", clean_reply)
+            audio_fn = await generer_note_vocale_audio(tts_txt, langue="fr")
+            if audio_fn:
+                audio_url = f"/static/audio/{os.path.basename(audio_fn)}"
+        except Exception as e_v:
+            print(f"[APP CHAT TTS INFO] {e_v}")
+
+    return {"status": "success", "phone": clean_p, "reply": clean_reply, "audio_url": audio_url}
+
+
+@app.post("/api/pme/chat/voice")
+async def api_pme_chat_voice(
+    phone: str = Form(...),
+    audio: UploadFile = File(...),
+    with_voice: str = Form("0"),
+):
+    """Transcrit une note vocale envoyée depuis l'appli et répond via le cerveau Growth."""
+    clean_p = _normalize_pme_phone_chat(phone)
+    if not clean_p:
+        return JSONResponse({"status": "error", "message": "Compte WhatsApp requis."}, status_code=400)
+
+    media_bytes = await audio.read()
+    if not media_bytes or len(media_bytes) < 200:
+        return JSONResponse({"status": "error", "message": "Audio trop court ou vide."}, status_code=400)
+    mime = (audio.content_type or "audio/webm").split(";")[0].strip()
+
+    texte_transcrit = None
+    if est_gemini_disponible():
+        try:
+            gem_res = await analyser_audio_gemini(media_bytes, mime)
+            if gem_res:
+                texte_transcrit = extraire_transcription(gem_res)
+        except Exception as e_ga:
+            print(f"[APP CHAT GEMINI AUDIO INFO] {e_ga}")
+    if not texte_transcrit:
+        texte_transcrit = await transcrire_note_vocale(media_bytes, mime)
+
+    texte_transcrit = re.sub(r'^\s*transcription\s*:\s*', '', str(texte_transcrit or ""), flags=re.IGNORECASE).strip()
+    if not texte_transcrit:
+        return JSONResponse({"status": "error", "message": "Je n'ai pas entendu clairement votre note vocale. Réessayez plus près du micro."})
+
+    reply_raw = await handle_incoming_message(clean_p, texte_transcrit, None)
+    clean_reply = assainir_probatoire_whatsapp(assainir_mention_bilan(str(reply_raw or "")))
+    clean_reply = re.sub(r'(?m)^\s*\*\s+', '• ', clean_reply).replace('*', '').strip()
+    if clean_reply:
+        await asyncio.to_thread(save_chat_message, clean_p, "growth", clean_reply)
+
+    audio_url = None
+    if str(with_voice).lower() in ("1", "true", "oui") and clean_reply:
+        try:
+            tts_txt = re.sub(r"https?://\S+", "dans l'application Growth", clean_reply)
+            audio_fn = await generer_note_vocale_audio(tts_txt, langue="fr")
+            if audio_fn:
+                audio_url = f"/static/audio/{os.path.basename(audio_fn)}"
+        except Exception as e_v2:
+            print(f"[APP CHAT VOICE TTS INFO] {e_v2}")
+
+    return {
+        "status": "success",
+        "phone": clean_p,
+        "transcription": texte_transcrit,
+        "reply": clean_reply,
+        "audio_url": audio_url,
+    }
+
+
 @app.get("/api/pme/journal-data")
 async def api_pme_journal_data(request: Request, phone: str = ""):
     """
