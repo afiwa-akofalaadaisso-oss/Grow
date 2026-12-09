@@ -84,6 +84,12 @@
             border-color: #ef4444;
             background-color: #fff5f5;
         }
+
+        .growth-kpi-card {
+            background: linear-gradient(125deg, #222222 0%, #36524f 56%, #a0d9d2 100%);
+            border: 1px solid #36524f;
+            color: #ffffff;
+        }
     </style>
 </head>
 
@@ -143,30 +149,30 @@
 
         <!-- KPIs SYNTHÈSE (bandeau horizontal fluide sur téléphone, grille 5 colonnes sur PC) -->
         <section class="flex md:grid md:grid-cols-5 gap-2.5 overflow-x-auto scrollbar-none pb-1 md:pb-0">
-            <div class="min-w-[138px] md:min-w-0 bg-[#a0d9d2] border border-[#7bc8bf] text-[#0f172a] rounded-2xl p-3 shadow-xs shrink-0">
-                <div class="text-[10px] font-bold uppercase tracking-wide text-[#0f172a]/75">Références</div>
+            <div class="min-w-[138px] md:min-w-0 growth-kpi-card rounded-2xl p-3 shadow-xs shrink-0">
+                <div class="text-[10px] font-bold uppercase tracking-wide text-white/80">Références</div>
                 <div class="text-lg font-black text-white mt-0.5" id="kpiRefs">0</div>
-                <div class="text-[10.5px] text-[#0f172a]/80"><span id="kpiQteTotale">0</span> unités</div>
+                <div class="text-[10.5px] text-white/85"><span id="kpiQteTotale">0</span> unités</div>
             </div>
-            <div class="min-w-[162px] md:min-w-0 bg-[#a0d9d2] border border-[#7bc8bf] text-[#0f172a] rounded-2xl p-3 shadow-xs shrink-0">
-                <div class="text-[10px] font-bold uppercase tracking-wide text-[#0f172a]/75">Valeur Stock</div>
+            <div class="min-w-[162px] md:min-w-0 growth-kpi-card rounded-2xl p-3 shadow-xs shrink-0">
+                <div class="text-[10px] font-bold uppercase tracking-wide text-white/80">Valeur Stock</div>
                 <div class="text-lg font-black text-white mt-0.5" id="kpiValeurAchat">0 F</div>
-                <div class="text-[10.5px] text-[#0f172a]/80">Coût d'achat (311)</div>
+                <div class="text-[10.5px] text-white/85">Coût d'achat (311)</div>
             </div>
-            <div class="min-w-[155px] md:min-w-0 bg-[#a0d9d2] border border-[#7bc8bf] text-[#0f172a] rounded-2xl p-3 shadow-xs shrink-0">
-                <div class="text-[10px] font-bold uppercase tracking-wide text-[#0f172a]/75">CA Potentiel</div>
+            <div class="min-w-[155px] md:min-w-0 growth-kpi-card rounded-2xl p-3 shadow-xs shrink-0">
+                <div class="text-[10px] font-bold uppercase tracking-wide text-white/80">CA Potentiel</div>
                 <div class="text-lg font-black text-white mt-0.5" id="kpiCaPotentiel">—</div>
-                <div class="text-[10.5px] text-[#0f172a]/80 truncate" id="kpiCaNote">Selon prix saisis</div>
+                <div class="text-[10.5px] text-white/85 truncate" id="kpiCaNote">Selon prix saisis</div>
             </div>
-            <div class="min-w-[160px] md:min-w-0 bg-[#a0d9d2] border border-[#7bc8bf] text-[#0f172a] rounded-2xl p-3 shadow-xs shrink-0">
-                <div class="text-[10px] font-bold uppercase tracking-wide text-[#0f172a]/75">Marge Prévue</div>
+            <div class="min-w-[160px] md:min-w-0 growth-kpi-card rounded-2xl p-3 shadow-xs shrink-0">
+                <div class="text-[10px] font-bold uppercase tracking-wide text-white/80">Marge Prévue</div>
                 <div class="text-lg font-black text-white mt-0.5" id="kpiMarge">—</div>
-                <div class="text-[10.5px] text-[#0f172a]/80 truncate" id="kpiMargePct">Prix vente optionnel</div>
+                <div class="text-[10.5px] text-white/85 truncate" id="kpiMargePct">Prix vente optionnel</div>
             </div>
-            <div class="min-w-[132px] md:min-w-0 bg-[#a0d9d2] border border-[#7bc8bf] text-[#0f172a] rounded-2xl p-3 shadow-xs shrink-0">
-                <div class="text-[10px] font-bold uppercase tracking-wide text-[#0f172a]/75">Alertes Stock</div>
+            <div class="min-w-[132px] md:min-w-0 growth-kpi-card rounded-2xl p-3 shadow-xs shrink-0">
+                <div class="text-[10px] font-bold uppercase tracking-wide text-white/80">Alertes Stock</div>
                 <div class="text-lg font-black text-white mt-0.5" id="kpiAlertes">0</div>
-                <div class="text-[10.5px] text-[#0f172a]/80" id="kpiAlertesDetail">Ruptures &amp; bas</div>
+                <div class="text-[10.5px] text-white/85" id="kpiAlertesDetail">Ruptures &amp; bas</div>
             </div>
         </section>
 

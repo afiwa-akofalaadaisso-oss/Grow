@@ -10,3 +10,6 @@ Ces deux couleurs sont la référence stricte de toute l'interface Growth (Espac
    - Valeur exacte : **`#a0d9d2`** (survol : **`#8fd0c8`**, bordure : **`#7bc8bf`**).
    - À utiliser en **remplissage plein (`background-color: #a0d9d2`)** sur tous les boutons principaux, onglets actifs, cartes KPI et badges quantité (ex. `[20]`), avec **texte foncé `#0f172a` / `#212121`** pour une lisibilité nette.
    - Pour le texte coloré ou icônes posées sur fond `#ffffff` uniquement : **`#0d9488`** (jamais en fond pâle délavé `#f0fdfa` pour les badges ou boutons qui doivent ressortir).
+
+3. **Dégradé officiel des cartes KPI** :
+   - `linear-gradient(125deg, #222222 0%, #36524f 56%, #a0d9d2 100%)` avec texte blanc `#ffffff` (`.growth-kpi-card` / `--growth-card-gradient`).
