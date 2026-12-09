@@ -467,6 +467,27 @@
             background: transparent !important;
         }
 
+        /* Dock actions rapides Journal au-dessus de l'encoche mobile */
+        @media (max-width: 767px) {
+            #journalQuickActionsBar {
+                bottom: calc(74px + max(8px, env(safe-area-inset-bottom)));
+            }
+
+            #dateFilterMenu {
+                top: auto !important;
+                bottom: calc(132px + max(8px, env(safe-area-inset-bottom)));
+                max-height: 68vh;
+            }
+
+            #exportJournalMenu {
+                top: auto !important;
+                left: auto !important;
+                right: 12px !important;
+                bottom: calc(132px + max(8px, env(safe-area-inset-bottom)));
+                width: 196px !important;
+            }
+        }
+
         /* Vue Tableau activée par défaut sur mobile comme desktop (bascule Cartes/Tableau disponible) */
         @media (min-width: 769px) {
             .col-montant-mob {
@@ -998,7 +1019,7 @@
         <!-- CONTENU PRINCIPAL : JOURNAL DES ÉCRITURES DE LA PME                      -->
         <!-- ========================================================================= -->
         <main id="pmeJournalMain"
-            class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-32 md:pt-7 md:pb-32 relative z-10">
+            class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-44 md:pt-7 md:pb-28 relative z-10">
 
             <!-- ========================================================================= -->
             <!-- VOLET / MODALE DE SYNTHÈSE DES 4 BLOCS FINANCIERS (MENU 3 TRAITS)         -->
@@ -1101,7 +1122,7 @@
                 class="bg-white border border-[#e5e7eb] rounded-2xl p-4 sm:p-5 mb-6 shadow-[0_6px_20px_rgba(17,15,16,0.06)]">
 
                 <div
-                    class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-[#e5e7eb]">
+                    class="flex flex-col lg:flex-row lg:items-center justify-between gap-2 md:gap-3 md:pb-3 md:border-b md:border-[#e5e7eb]">
                     <div class="min-w-0">
                         <div class="flex items-center gap-2 flex-wrap">
                             <span
@@ -1126,8 +1147,9 @@
                         </div>
                     </div>
 
-                    <!-- Boutons d'Action Rapide sur une ligne : Bascule Vue, Période & Export -->
-                    <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap shrink-0">
+                    <!-- Boutons d'Action Rapide : dock fixe au-dessus de l'encoche sur mobile (comme Stock), en-tête sur desktop -->
+                    <div id="journalQuickActionsBar"
+                        class="fixed inset-x-0 z-30 bg-white border-t border-[#e5e7eb] px-3 py-2 flex items-center justify-between gap-1.5 shadow-[0_-4px_16px_rgba(17,15,16,0.06)] md:static md:inset-x-auto md:bg-transparent md:border-t-0 md:p-0 md:shadow-none md:justify-start md:gap-2 md:flex-wrap shrink-0">
                         <!-- Bascule Vue Cartes / Tableau -->
                         <div id="journalViewSwitcher"
                             class="inline-flex bg-[#ffffff] p-1 rounded-xl border border-[#e5e7eb]">
@@ -1312,10 +1334,10 @@
                         <!-- Bouton Export / Téléchargement Journal avec Popover Pro Sobre -->
                         <div class="relative inline-block text-left" id="exportJournalDropdownWrapper">
                             <button type="button" onclick="toggleExportJournalMenu(event)" id="btnExportJournal"
-                                class="px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-[#c2410c] hover:bg-[#9a3412] active:bg-[#7c2d12] text-white text-xs font-bold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#9a3412]">
-                                <i class="fa-solid fa-arrow-down-to-bracket text-[#110f10] text-xs"></i>
+                                class="px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-full bg-[#c2410c] hover:bg-[#9a3412] active:bg-[#7c2d12] text-white text-xs font-bold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#9a3412]">
+                                <i class="fa-solid fa-arrow-down-to-bracket text-white text-xs"></i>
                                 <span>Exporter</span>
-                                <i class="fa-solid fa-chevron-down text-[10px] text-[#110f10]/85"></i>
+                                <i class="fa-solid fa-chevron-down text-[10px] text-white/90"></i>
                             </button>
 
                             <!-- Menu Déroulant Fintech Épuré : Choix PDF ou Excel sans fioritures -->
@@ -1343,7 +1365,7 @@
                 </div>
 
                 <!-- BARRE DE RECHERCHE & FILTRES RAPIDES PAR COMPTES SYSCOHADA -->
-                <div class="pt-4 flex flex-col gap-3.5">
+                <div class="pt-3 md:pt-4 flex flex-col gap-3.5">
 
                     <!-- Rangée 1 : Champ de recherche en direct -->
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
