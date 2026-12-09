@@ -417,20 +417,20 @@
             box-shadow: 0 2px 8px rgba(252, 182, 8, 0.28);
         }
 
-        /* Custom Scrollbar */
-
-
-        ::-webkit-scrollbar-track {
-            background: #f1f5f9;
+        /* Masquer visuellement toutes les barres de défilement (le scroll reste actif) */
+        * {
+            scrollbar-width: none !important;
+            -ms-overflow-style: none !important;
         }
 
-        ::-webkit-scrollbar-thumb {
-            background: #cbd5e1;
-            border-radius: 4px;
-        }
-
-        ::-webkit-scrollbar-thumb:hover {
-            background: #94a3b8;
+        ::-webkit-scrollbar,
+        *::-webkit-scrollbar,
+        html::-webkit-scrollbar,
+        body::-webkit-scrollbar {
+            display: none !important;
+            width: 0 !important;
+            height: 0 !important;
+            background: transparent !important;
         }
 
         /* Smartphone (< 768px) : désactiver la fonction Tableur du Journal comptable, afficher uniquement la vue Cartes */
