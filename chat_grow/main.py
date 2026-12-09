@@ -23828,6 +23828,32 @@ async def get_pwa_service_worker():
     return Response(content=sw_code, media_type="application/javascript")
 
 
+@app.get("/mobile", response_class=HTMLResponse)
+@app.get("/smartphone", response_class=HTMLResponse)
+async def page_mobile_frame(request: Request, phone: str = "", page: str = "dashboard"):
+    """Affiche l'application Growth dans un écran de téléphone centré sur PC (et plein écran sur mobile)."""
+    clean_phone = re.sub(r"[^0-9]", "", str(phone or ""))
+    if len(clean_phone) == 9 and clean_phone.startswith(("7", "3")):
+        clean_phone = "221" + clean_phone
+    page_key = str(page or "dashboard").strip().lower()
+    page_map = {
+        "dashboard": "/dashboard",
+        "stock": "/inventaire-stock",
+        "inventaire": "/inventaire-stock",
+        "carnets": "/carnet-dettes",
+        "dettes": "/carnet-dettes",
+    }
+    target_path = page_map.get(page_key, "/dashboard")
+    iframe_url = f"{target_path}?phone={clean_phone}" if clean_phone else target_path
+    normalized_page = "stock" if target_path == "/inventaire-stock" else ("carnets" if target_path == "/carnet-dettes" else "dashboard")
+    return templates.TemplateResponse("mobile_frame.html", {
+        "request": request,
+        "phone": clean_phone,
+        "page": normalized_page,
+        "iframe_url": iframe_url,
+    })
+
+
 @app.get("/app", response_class=HTMLResponse)
 @app.get("/telecharger-app", response_class=HTMLResponse)
 async def page_telecharger_app(request: Request, phone: str = ""):

@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Growth &bull; Mode Smartphone</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        html, body {
+            background-color: #ffffff;
+            color: #0f172a;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+    </style>
+</head>
+
+<body class="min-h-screen bg-white flex flex-col">
+
+    <!-- Barre de contrôle PC (masquée sur vrai téléphone) -->
+    <div class="hidden sm:flex items-center justify-between gap-3 px-5 py-2.5 bg-white border-b border-slate-200 sticky top-0 z-20">
+        <div class="flex items-center gap-2.5">
+            <img src="/static/grow_icon_official.png?v=6" alt="Growth" class="w-8 h-8 rounded-xl object-contain">
+            <div>
+                <div class="text-xs font-black text-slate-900">Mode Smartphone</div>
+                <div class="text-[10.5px] font-semibold text-[#0d9488]">Aper&ccedil;u mobile interactif</div>
+            </div>
+        </div>
+
+        <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-white border border-slate-200">
+            <button type="button" onclick="loadMobilePage('dashboard')" id="btnPageDashboard"
+                class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer">
+                Espace PME
+            </button>
+            <button type="button" onclick="loadMobilePage('stock')" id="btnPageStock"
+                class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer">
+                Stock
+            </button>
+            <button type="button" onclick="loadMobilePage('carnets')" id="btnPageCarnets"
+                class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer">
+                Dettes &amp; Cr&eacute;ances
+            </button>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <input id="phoneSwitchInput" type="text" value="{{ phone }}" placeholder="221788773827"
+                class="w-36 px-3 py-1.5 text-xs font-mono font-bold bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-[#14b8a6]"
+                onkeydown="if(event.key==='Enter'){applyPhoneSwitch();}">
+            <button type="button" onclick="applyPhoneSwitch()"
+                class="px-3 py-1.5 rounded-xl bg-[#14b8a6] hover:bg-[#0d9488] text-white text-xs font-extrabold transition cursor-pointer">
+                OK
+            </button>
+            <a id="openDirectLink" href="{{ iframe_url }}" target="_blank" rel="noopener"
+                class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-[#f0fdfa] text-slate-700 text-xs font-bold transition">
+                Plein &eacute;cran
+            </a>
+        </div>
+    </div>
+
+    <!-- Zone centrale contenant l'écran de téléphone -->
+    <main class="flex-1 flex items-center justify-center sm:py-4 sm:px-4 bg-white">
+        <div
+            class="w-full h-[100dvh] sm:w-[408px] sm:h-[min(836px,calc(100vh-84px))] bg-white sm:rounded-[46px] sm:border-[10px] sm:border-[#0f172a] sm:shadow-[0_24px_60px_rgba(15,23,42,0.16)] flex flex-col overflow-hidden relative">
+
+            <!-- Barre statut & Dynamic Island simulée sur PC -->
+            <div class="hidden sm:flex items-center justify-between px-6 pt-2.5 pb-1.5 bg-white shrink-0 select-none">
+                <span class="text-[11px] font-bold text-slate-900">9:41</span>
+                <div class="w-24 h-5 rounded-full bg-[#0f172a] flex items-center justify-end pr-2">
+                    <span class="w-2 h-2 rounded-full bg-[#14b8a6]"></span>
+                </div>
+                <div class="flex items-center gap-1.5 text-[10px] text-slate-800">
+                    <i class="fa-solid fa-signal"></i>
+                    <i class="fa-solid fa-wifi"></i>
+                    <i class="fa-solid fa-battery-three-quarters"></i>
+                </div>
+            </div>
+
+            <!-- Écran applicatif réel en largeur 388px (< 768px -> vue smartphone native) -->
+            <iframe id="phoneIframe" src="{{ iframe_url }}" class="w-full flex-1 border-0 bg-white"
+                title="Growth Mobile"></iframe>
+
+            <!-- Barre home iOS simulée -->
+            <div class="hidden sm:flex justify-center py-1.5 bg-white shrink-0">
+                <div class="w-28 h-1 rounded-full bg-slate-300"></div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        let currentPage = "{{ page or 'dashboard' }}";
+        let currentPhone = "{{ phone or '' }}";
+
+        const PAGE_PATHS = {
+            dashboard: '/dashboard',
+            stock: '/inventaire-stock',
+            carnets: '/carnet-dettes',
+        };
+
+        function buildTargetUrl() {
+            const base = PAGE_PATHS[currentPage] || '/dashboard';
+            return currentPhone ? `${base}?phone=${encodeURIComponent(currentPhone)}` : base;
+        }
+
+        function syncTabButtons() {
+            const map = {
+                dashboard: 'btnPageDashboard',
+                stock: 'btnPageStock',
+                carnets: 'btnPageCarnets',
+            };
+            Object.entries(map).forEach(([k, id]) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                if (k === currentPage) {
+                    el.className = 'px-3 py-1.5 rounded-lg text-xs font-extrabold bg-[#14b8a6] text-white transition cursor-pointer';
+                } else {
+                    el.className = 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-[#f0fdfa] transition cursor-pointer';
+                }
+            });
+        }
+
+        function refreshFrame() {
+            const url = buildTargetUrl();
+            const iframe = document.getElementById('phoneIframe');
+            if (iframe) iframe.src = url;
+            const direct = document.getElementById('openDirectLink');
+            if (direct) direct.href = url;
+            const nextBrowserUrl = `/mobile?page=${encodeURIComponent(currentPage)}` + (currentPhone ? `&phone=${encodeURIComponent(currentPhone)}` : '');
+            try { window.history.replaceState(null, '', nextBrowserUrl); } catch (e) { }
+            syncTabButtons();
+        }
+
+        function loadMobilePage(pageKey) {
+            currentPage = PAGE_PATHS[pageKey] ? pageKey : 'dashboard';
+            refreshFrame();
+        }
+
+        function applyPhoneSwitch() {
+            const val = (document.getElementById('phoneSwitchInput')?.value || '').replace(/[^0-9]/g, '');
+            currentPhone = val;
+            refreshFrame();
+        }
+
+        syncTabButtons();
+    </script>
+</body>
+
+</html>
