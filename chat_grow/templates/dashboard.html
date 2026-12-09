@@ -782,12 +782,26 @@
             min-width: 0;
             resize: none;
             overflow-y: hidden;
-            max-height: 152px;
+            max-height: 260px;
             min-height: 32px;
             height: 32px;
             line-height: 1.38;
             padding: 5px 6px;
             display: block;
+        }
+
+        #appChatComposerWrap {
+            transition: max-width 0.18s ease, padding 0.18s ease;
+        }
+
+        #appChatComposerWrap.is-writing {
+            max-width: 580px !important;
+            padding-left: 10px !important;
+            padding-right: 10px !important;
+        }
+
+        #growthAppChatModal.is-composing #appChatHero {
+            display: none !important;
         }
 
         .growth-chat-composer #btnAppChatMic {
@@ -6232,9 +6246,11 @@
             window.onChatScrollAreaUpdate = function () {
                 const area = document.getElementById('appChatScrollArea');
                 const wrap = document.getElementById('btnChatScrollBottomWrap');
+                const msgEl = document.getElementById('appChatMessages');
                 if (!area || !wrap) return;
+                const hasMessages = Boolean(msgEl && !msgEl.classList.contains('hidden') && msgEl.children.length > 0);
                 const gap = area.scrollHeight - area.scrollTop - area.clientHeight;
-                const show = gap > 72 && area.scrollHeight > area.clientHeight + 40;
+                const show = hasMessages && gap > 72 && area.scrollHeight > area.clientHeight + 40;
                 wrap.classList.toggle('hidden', !show);
                 wrap.classList.toggle('flex', Boolean(show));
             };
@@ -7181,8 +7197,16 @@
             window.autoResizeChatInput = function (el) {
                 const inp = el || document.getElementById('appChatInput');
                 const comp = document.getElementById('appChatNormalForm');
+                const wrap = document.getElementById('appChatComposerWrap');
+                const modal = document.getElementById('growthAppChatModal');
                 if (!inp || !comp) return;
                 const val = inp.value || '';
+                const isWriting = val.length > 0;
+                if (modal) modal.classList.toggle('is-composing', isWriting);
+                if (wrap) wrap.classList.toggle('is-writing', isWriting);
+                const vvH = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 700;
+                const maxH = Math.max(160, Math.min(260, Math.round(vvH * 0.45)));
+                inp.style.maxHeight = maxH + 'px';
                 if (!val) {
                     comp.classList.remove('is-expanded');
                     inp.style.height = '32px';
@@ -7198,24 +7222,24 @@
                     }
                     if (comp.classList.contains('is-expanded')) {
                         inp.style.height = 'auto';
-                        const nextH = Math.min(152, Math.max(28, inp.scrollHeight));
-                        if (!hasNewline && val.length <= 20 && nextH <= 32) {
+                        const nextH = Math.min(maxH, Math.max(28, inp.scrollHeight));
+                        if (!hasNewline && val.length <= 24 && nextH <= 32) {
                             comp.classList.remove('is-expanded');
                             inp.style.height = '32px';
                             inp.style.overflowY = 'hidden';
                         } else {
                             inp.style.height = nextH + 'px';
-                            inp.style.overflowY = inp.scrollHeight > 152 ? 'auto' : 'hidden';
+                            inp.style.overflowY = inp.scrollHeight > maxH ? 'auto' : 'hidden';
                         }
                     } else {
                         inp.style.overflowY = 'hidden';
                     }
                 }
-                const wrap = document.getElementById('appChatComposerWrap');
                 const sc = document.getElementById('appChatScrollArea');
                 if (wrap && sc) {
                     sc.style.paddingBottom = Math.max(80, wrap.offsetHeight + 16) + 'px';
                 }
+                if (typeof window.onChatScrollAreaUpdate === 'function') window.onChatScrollAreaUpdate();
             };
 
             window.preparerPromptChatApp = function (prefix, exampleHint) {
