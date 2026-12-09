@@ -690,11 +690,11 @@
         }
 
         .growth-chat-composer {
-            background: rgba(255, 255, 255, 0.94);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            border: 1px solid rgba(229, 231, 235, 0.9);
-            box-shadow: 0 6px 24px rgba(17, 15, 16, 0.08);
+            background: rgba(255, 255, 255, 0.84);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(229, 231, 235, 0.85);
+            box-shadow: 0 4px 20px rgba(17, 15, 16, 0.08);
         }
 
         .growth-rec-bar {
@@ -6047,9 +6047,28 @@
                 listEl.innerHTML = html;
                 if (area) {
                     area.scrollTop = area.scrollHeight;
-                    requestAnimationFrame(() => { area.scrollTop = area.scrollHeight; });
+                    requestAnimationFrame(() => {
+                        area.scrollTop = area.scrollHeight;
+                        if (typeof onChatScrollAreaUpdate === 'function') onChatScrollAreaUpdate();
+                    });
                 }
             }
+
+            window.onChatScrollAreaUpdate = function () {
+                const area = document.getElementById('appChatScrollArea');
+                const wrap = document.getElementById('btnChatScrollBottomWrap');
+                if (!area || !wrap) return;
+                const gap = area.scrollHeight - area.scrollTop - area.clientHeight;
+                const show = gap > 72 && area.scrollHeight > area.clientHeight + 40;
+                wrap.classList.toggle('hidden', !show);
+                wrap.classList.toggle('flex', Boolean(show));
+            };
+
+            window.scrollChatToBottomSmooth = function () {
+                const area = document.getElementById('appChatScrollArea');
+                if (!area) return;
+                area.scrollTo({ top: area.scrollHeight, behavior: 'smooth' });
+            };
 
             let _currentAppChatList = [];
             let _activeAppChatSessionId = 'whatsapp_main';
@@ -6541,7 +6560,7 @@
                 mod.style.zIndex = kbOpen ? '50' : '35';
                 const navRect = (!kbOpen && nav) ? nav.getBoundingClientRect() : null;
                 const navH = (navRect && navRect.height > 20) ? Math.round(navRect.height) : 64;
-                mod.style.paddingBottom = kbOpen ? '6px' : `${navH + 8}px`;
+                mod.style.paddingBottom = kbOpen ? '6px' : `${navH + 12}px`;
                 const histV = document.getElementById('appChatHistoryView');
                 if (histV) histV.style.paddingBottom = kbOpen ? '6px' : `${navH + 12}px`;
                 const pbWrap = document.getElementById('appChatComposerWrap');
@@ -7003,7 +7022,7 @@
     <!-- MODALE PLEIN ÉCRAN CHAT GROWTH IA (FOND BLANC + ORBE JAUNE #FCB608)      -->
     <!-- ========================================================================= -->
     <div id="growthAppChatModal" class="fixed inset-0 z-[35] hidden flex-col bg-white text-[#110f10] overflow-hidden"
-        style="background-color: #ffffff; padding-top: env(safe-area-inset-top); padding-bottom: calc(72px + env(safe-area-inset-bottom));">
+        style="background-color: #ffffff; padding-top: env(safe-area-inset-top); padding-bottom: calc(76px + env(safe-area-inset-bottom));">
 
         <!-- VUE 1 : TIROIR LATÉRAL GAUCHE STYLE CHATGPT (POUSSE LA CARTE CHAT VERS LA DROITE) -->
         <div id="appChatHistoryView"
@@ -7055,19 +7074,19 @@
             <div id="appChatThreadPushShield" onclick="basculerVueHistoriqueChatApp()"
                 class="hidden absolute inset-0 z-30 bg-transparent cursor-pointer"></div>
 
-            <!-- Header flottant verre dépoli (les messages défilent en dessous comme sur ChatGPT) -->
-            <div class="pointer-events-none absolute top-0 inset-x-0 z-20 h-16 px-3.5 pt-2 flex items-start justify-between bg-gradient-to-b from-white via-white/85 to-transparent">
+            <!-- Header 100% transparent en haut (les écritures défilent sans barre blanche) -->
+            <div class="pointer-events-none absolute top-0 inset-x-0 z-20 px-3.5 pt-2.5 flex items-start justify-between bg-transparent">
                 <button type="button" id="btnOpenAppChatHistory" onclick="basculerVueHistoriqueChatApp()"
-                    class="pointer-events-auto relative z-40 w-10 h-10 rounded-full bg-white/90 backdrop-blur-md hover:bg-[#fffbeb] border border-[#e5e7eb]/80 shadow-[0_2px_10px_rgba(17,15,16,0.08)] text-[#110f10] flex items-center justify-center cursor-pointer transition"
+                    class="pointer-events-auto relative z-40 w-9 h-9 rounded-full bg-white/75 backdrop-blur-md hover:bg-[#fffbeb] border border-[#e5e7eb]/75 shadow-[0_2px_10px_rgba(17,15,16,0.08)] text-[#110f10] flex items-center justify-center cursor-pointer transition"
                     aria-label="Menu historique et discussions" title="Discussions &amp; historique">
                     <i class="fa-solid fa-bars text-sm"></i>
                 </button>
                 <div></div>
             </div>
 
-            <!-- Zone centrale : Hero Orbe Jaune OU Fil de discussion (pleine hauteur avec défilement sous le header/composer) -->
-            <div id="appChatScrollArea" onclick="fermerMenuChatSurZone()"
-                class="flex-1 min-h-0 overflow-y-auto px-4 pt-14 pb-24 flex flex-col bg-white">
+            <!-- Zone centrale : Hero Orbe Jaune OU Fil de discussion (défilement complet de haut en bas) -->
+            <div id="appChatScrollArea" onclick="fermerMenuChatSurZone()" onscroll="onChatScrollAreaUpdate()"
+                class="flex-1 min-h-0 overflow-y-auto px-4 pt-14 pb-20 flex flex-col bg-white">
                 <!-- Hero Éclipse Jaune (affiché quand l'historique est vide) -->
                 <div id="appChatHero" class="my-auto flex flex-col items-center text-center py-4 space-y-5">
                     <div id="appChatGreetingPill"
@@ -7093,11 +7112,19 @@
                 <div id="appChatMessages" class="hidden flex-col gap-5 pb-2"></div>
             </div>
 
-            <!-- Dock bas flottant avec dégradé blanc translucide -->
-            <div class="pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-5 bg-gradient-to-t from-white via-white/95 to-transparent flex flex-col">
+            <!-- Dock bas 100% transparent quand on défile (on voit le texte passer autour et dessous) -->
+            <div class="pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-2 bg-transparent flex flex-col items-center">
+            <!-- Bouton revenir en bas (apparaît uniquement lorsqu'on fait défiler vers le haut) -->
+            <div id="btnChatScrollBottomWrap" class="hidden justify-center mb-2 pointer-events-none w-full">
+                <button type="button" id="btnChatScrollBottom" onclick="scrollChatToBottomSmooth()"
+                    class="pointer-events-auto w-8 h-8 rounded-full bg-white/85 backdrop-blur-md border border-[#e5e7eb]/90 shadow-[0_2px_12px_rgba(17,15,16,0.12)] text-[#110f10] hover:bg-[#fffbeb] flex items-center justify-center cursor-pointer transition"
+                    aria-label="Revenir en bas" title="Revenir en bas">
+                    <i class="fa-solid fa-arrow-down text-xs"></i>
+                </button>
+            </div>
             <!-- Menu Growth contextuel (fond transparent ; s'ouvre uniquement au clic sur + ou en écrivant) -->
             <div id="appChatChipsBar" data-expanded="0"
-                class="pointer-events-auto hidden mx-3.5 mb-2 rounded-2xl bg-transparent p-1 max-h-56 overflow-y-auto shrink-0">
+                class="pointer-events-auto hidden w-full px-3.5 mb-2 rounded-2xl bg-transparent p-1 max-h-56 overflow-y-auto shrink-0">
                 <div class="grid grid-cols-2 gap-x-1.5 gap-y-0.5">
                     <button type="button" onclick="envoyerSuggestionChatApp('Quels sont mes stocks restants ?')"
                         class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
@@ -7205,43 +7232,43 @@
                 </div>
             </div>
 
-            <!-- Barre de saisie bas (style pilule compacte sur 1 ligne + bouton jaune #fcb608) -->
-            <div id="appChatComposerWrap" class="pointer-events-auto px-3.5 shrink-0 bg-transparent">
+            <!-- Barre de saisie bas (style pilule compacte centrée style ChatGPT + bouton jaune #fcb608) -->
+            <div id="appChatComposerWrap" class="pointer-events-auto w-full max-w-[356px] px-4 shrink-0 bg-transparent">
                 <div id="appChatPrefillHint" class="hidden px-3 pb-1.5 text-[11px] font-semibold text-[#c98f00]"></div>
 
-                <!-- Barre d'enregistrement vocal en direct (style pointillés + [✕] + [■] + [↑] jaune) -->
-                <div id="appChatRecBar" class="hidden growth-rec-bar rounded-full px-1.5 py-1.5 items-center gap-1.5">
+                <!-- Barre d'enregistrement vocal en direct (style pointillés + [✕] + [■] + [✓] jaune) -->
+                <div id="appChatRecBar" class="hidden growth-rec-bar rounded-full px-1.5 py-1 items-center gap-1.5">
                     <button type="button" id="btnCancelAppChatRec" onclick="cancelVocalChatApp()"
-                        class="w-9 h-9 rounded-full bg-[#f1f5f9] hover:bg-rose-50 border border-[#e5e7eb] text-[#110f10] hover:text-rose-600 flex items-center justify-center shrink-0 cursor-pointer transition"
+                        class="w-8 h-8 rounded-full bg-[#f1f5f9] hover:bg-rose-50 border border-[#e5e7eb] text-[#110f10] hover:text-rose-600 flex items-center justify-center shrink-0 cursor-pointer transition"
                         aria-label="Annuler la note vocale" title="Annuler">
-                        <i class="fa-solid fa-xmark text-sm"></i>
+                        <i class="fa-solid fa-xmark text-xs"></i>
                     </button>
 
                     <div id="appChatRecWave"
-                        class="flex-1 min-w-0 flex items-center justify-center gap-[3px] h-7 overflow-hidden px-1">
+                        class="flex-1 min-w-0 flex items-center justify-center gap-[3px] h-6 overflow-hidden px-1">
                     </div>
                     <span id="appChatRecTime"
                         class="text-[11px] font-black text-[#c98f00] tabular-nums shrink-0 pr-0.5">0:00</span>
 
                     <button type="button" id="btnStopAppChatRec" onclick="stopOrPreviewVocalChatApp()"
-                        class="w-9 h-9 rounded-full bg-[#f1f5f9] hover:bg-[#e2e8f0] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
-                        aria-label="Arrêter ou réécouter" title="Arrêter / Réécouter">
-                        <i id="icoStopAppChatRec" class="fa-solid fa-stop text-xs text-[#110f10]"></i>
+                        class="w-8 h-8 rounded-full bg-[#f1f5f9] hover:bg-[#e2e8f0] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
+                        aria-label="Arrêter et transcrire" title="Arrêter et transcrire">
+                        <i id="icoStopAppChatRec" class="fa-solid fa-stop text-[11px] text-[#110f10]"></i>
                     </button>
 
                     <button type="button" id="btnSendAppChatRec" onclick="sendVocalChatApp()"
-                        class="w-9 h-9 rounded-full bg-[#fcb608] hover:bg-[#e2a100] active:scale-95 text-[#110f10] flex items-center justify-center shadow-[0_4px_14px_rgba(252,182,8,0.45)] shrink-0 cursor-pointer transition"
+                        class="w-8 h-8 rounded-full bg-[#fcb608] hover:bg-[#e2a100] active:scale-95 text-[#110f10] flex items-center justify-center shadow-[0_4px_14px_rgba(252,182,8,0.45)] shrink-0 cursor-pointer transition"
                         aria-label="Transcrire la note vocale" title="Transcrire avant envoi">
-                        <i class="fa-solid fa-check text-sm font-black"></i>
+                        <i class="fa-solid fa-check text-xs font-black"></i>
                     </button>
                 </div>
 
                 <div id="appChatNormalForm"
-                    class="growth-chat-composer rounded-full px-1.5 py-1.5 flex items-center gap-1.5 transition-all">
+                    class="growth-chat-composer rounded-full px-1.5 py-1 flex items-center gap-1 transition-all">
                     <button type="button" onclick="toggleAppChatChips()"
-                        class="w-9 h-9 rounded-full bg-[#f8fafc] hover:bg-[#f1f5f9] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
+                        class="w-8 h-8 rounded-full bg-[#f8fafc]/90 hover:bg-[#f1f5f9] border border-[#e5e7eb]/80 text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
                         title="Afficher tout le menu Growth">
-                        <i id="icoAppChatPlus" class="fa-solid fa-plus text-sm"></i>
+                        <i id="icoAppChatPlus" class="fa-solid fa-plus text-xs"></i>
                     </button>
 
                     <input type="text" id="appChatInput" autocomplete="off" enterkeyhint="send"
@@ -7249,19 +7276,19 @@
                         oninput="ouvrirMenuChatSurFocus()"
                         onkeydown="if(event.key==='Enter'){event.preventDefault();soumettreMessageChatApp(event);}"
                         placeholder="Écrivez votre question..."
-                        class="flex-1 min-w-0 bg-transparent border-0 px-1.5 text-[16px] leading-snug font-medium text-[#110f10] placeholder-slate-400 focus:outline-none">
+                        class="flex-1 min-w-0 bg-transparent border-0 px-1.5 text-[16px] leading-snug font-normal text-[#110f10] placeholder-slate-400 focus:outline-none">
 
                     <button type="button" id="btnAppChatMic" onclick="toggleEnregistrementVocalChatApp()"
-                        class="w-9 h-9 rounded-full bg-transparent hover:bg-[#fffbeb] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
+                        class="w-8 h-8 rounded-full bg-transparent hover:bg-[#fffbeb] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
                         title="Dicter une note vocale">
-                        <i class="fa-solid fa-microphone text-[15px] text-[#110f10]"></i>
+                        <i class="fa-solid fa-microphone text-[14px] text-[#110f10]"></i>
                         <span id="lblAppChatMic" class="hidden">0:00</span>
                     </button>
 
                     <button type="button" id="btnSendAppChat" onclick="soumettreMessageChatApp(event)"
-                        class="w-9 h-9 rounded-full bg-[#fcb608] hover:bg-[#e2a100] active:scale-95 text-[#110f10] flex items-center justify-center shrink-0 shadow-[0_2px_12px_rgba(252,182,8,0.45)] cursor-pointer transition"
+                        class="w-8 h-8 rounded-full bg-[#fcb608] hover:bg-[#e2a100] active:scale-95 text-[#110f10] flex items-center justify-center shrink-0 shadow-[0_2px_10px_rgba(252,182,8,0.4)] cursor-pointer transition"
                         aria-label="Envoyer">
-                        <i class="fa-solid fa-arrow-up text-sm font-black"></i>
+                        <i class="fa-solid fa-arrow-up text-xs font-black"></i>
                     </button>
                 </div>
             </div>
