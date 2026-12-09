@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Growth • Inventaire &amp; Catalogue Stock</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+        }
+        .table-scroll::-webkit-scrollbar { height: 8px; width: 8px; }
+        .table-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+        .row-invalid { background-color: #fef2f2 !important; }
+        .input-cell {
+            width: 100%;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 6px 8px;
+            font-size: 13px;
+            color: #0f172a;
+            transition: border-color 0.15s, box-shadow 0.15s;
+        }
+        .input-cell:focus {
+            outline: none;
+            border-color: #168078;
+            box-shadow: 0 0 0 2px rgba(22, 128, 120, 0.15);
+        }
+        .input-cell.invalid {
+            border-color: #ef4444;
+            background-color: #fff5f5;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- En-tête (masqué si ?embed=1) -->
+    <header id="standaloneHeader" class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-[#222222] text-[#a0d9d2] flex items-center justify-center font-black text-base shadow-2xs">
+                    <i class="fa-solid fa-boxes-stacked"></i>
+                </div>
+                <div>
+                    <div class="text-sm font-black text-slate-900 leading-tight" id="hdrEntreprise">Inventaire &amp; Stock</div>
+                    <div class="text-[11px] font-semibold text-slate-500">
+                        Tableau unique saisie &amp; suivi en temps réel &bull; <span id="hdrPhone">—</span>
+                    </div>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <a id="btnRetourPme" href="/" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                    <i class="fa-solid fa-arrow-left text-xs"></i>
+                    <span>Espace PME</span>
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 space-y-4">
+
+        <!-- Barre KPI Temps Réel -->
+        <section class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+            <div class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs">
+                <div class="text-[10.5px] font-bold uppercase tracking-wide text-slate-400">Références</div>
+                <div class="text-xl font-black text-slate-900 mt-1" id="kpiRefs">0</div>
+                <div class="text-[11px] text-slate-500 mt-0.5"><span id="kpiQteTotale">0</span> unités au total</div>
+            </div>
+            <div class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs">
+                <div class="text-[10.5px] font-bold uppercase tracking-wide text-slate-400">Valeur Stock (Achat)</div>
+                <div class="text-xl font-black text-[#168078] mt-1" id="kpiValeurAchat">0 F</div>
+                <div class="text-[11px] text-slate-500 mt-0.5">Coût d'inventaire (311)</div>
+            </div>
+            <div class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs">
+                <div class="text-[10.5px] font-bold uppercase tracking-wide text-slate-400">CA Potentiel</div>
+                <div class="text-xl font-black text-slate-900 mt-1" id="kpiCaPotentiel">—</div>
+                <div class="text-[11px] text-slate-500 mt-0.5" id="kpiCaNote">Selon prix de vente saisis</div>
+            </div>
+            <div class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs">
+                <div class="text-[10.5px] font-bold uppercase tracking-wide text-slate-400">Marge Prévisionnelle</div>
+                <div class="text-xl font-black text-emerald-700 mt-1" id="kpiMarge">—</div>
+                <div class="text-[11px] text-slate-500 mt-0.5" id="kpiMargePct">Renseignez vos prix de vente</div>
+            </div>
+            <div class="col-span-2 lg:col-span-1 bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs">
+                <div class="text-[10.5px] font-bold uppercase tracking-wide text-slate-400">Alertes Stock</div>
+                <div class="text-xl font-black text-amber-600 mt-1" id="kpiAlertes">0</div>
+                <div class="text-[11px] text-slate-500 mt-0.5" id="kpiAlertesDetail">Ruptures &amp; seuils bas</div>
+            </div>
+        </section>
+
+        <!-- Barre d'outils : Onglets + Mode Opération + Import + Actions -->
+        <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <!-- Onglets Tableau vs Historique -->
+                <div class="inline-flex rounded-xl bg-slate-100 p-1">
+                    <button type="button" id="tabBtnTableau" onclick="switchView('tableau')"
+                        class="px-3.5 py-1.5 rounded-lg text-xs font-extrabold bg-[#222222] text-white transition cursor-pointer">
+                        <i class="fa-solid fa-table mr-1"></i>Tableau Produits
+                    </button>
+                    <button type="button" id="tabBtnHistorique" onclick="switchView('historique')"
+                        class="px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer">
+                        <i class="fa-solid fa-clock-rotate-left mr-1"></i>Historique (<span id="histCount">0</span>)
+                    </button>
+                </div>
+
+                <!-- Sélecteur Opération : Inventaire Initial vs Entrée de marchandises -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-[11px] font-bold text-slate-500">Type d'opération :</span>
+                    <select id="operationTypeSelect"
+                        class="text-xs font-bold bg-[#f0fdfa] border border-[#a0d9d2] text-[#0f766e] rounded-xl px-3 py-1.5 cursor-pointer focus:outline-none">
+                        <option value="INITIAL">Inventaire initial (Stock existant)</option>
+                        <option value="ENTREE">Entrée de marchandises (Nouvel achat)</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Recherche + Import + Boutons Enregistrement -->
+            <div id="toolbarActions" class="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-slate-100">
+                <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[220px]">
+                    <div class="relative flex-1 max-w-xs">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                        <input id="searchInput" type="text" oninput="renderTable()" placeholder="Filtrer un produit ou catégorie..."
+                            class="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-[#168078]">
+                    </div>
+                    <button type="button" onclick="addRows(1)"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#f0fdfa] border border-[#7bc8bf] hover:bg-[#a0d9d2]/40 text-[#0f766e] text-xs font-extrabold transition cursor-pointer">
+                        <i class="fa-solid fa-plus"></i> Ajouter une ligne
+                    </button>
+                    <button type="button" onclick="addRows(5)"
+                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">
+                        +5 lignes
+                    </button>
+                    <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition cursor-pointer" title="Importer un fichier Excel (.xlsx) ou CSV">
+                        <i class="fa-solid fa-file-excel text-emerald-600"></i>
+                        <span>Importer Excel/CSV</span>
+                        <input type="file" id="excelFileInput" accept=".csv,.tsv,.xlsx,.xls" class="hidden" onchange="handleExcelImport(event)">
+                    </label>
+                    <button type="button" onclick="downloadTemplateCsv()"
+                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 text-[11px] font-semibold transition cursor-pointer" title="Télécharger un modèle CSV">
+                        <i class="fa-solid fa-download"></i> Modèle
+                    </button>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" id="btnSaveDraft" onclick="saveCatalogue(false)"
+                        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#222222] hover:bg-slate-800 text-white text-xs font-extrabold transition shadow-2xs cursor-pointer">
+                        <i class="fa-solid fa-floppy-disk text-[#a0d9d2]"></i>
+                        <span>Enregistrer le tableau</span>
+                    </button>
+                    <button type="button" id="btnValidateBilan" onclick="saveCatalogue(true)"
+                        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#168078] hover:bg-[#0f645d] text-white text-xs font-extrabold transition shadow-2xs cursor-pointer">
+                        <i class="fa-solid fa-check-double"></i>
+                        <span>Valider &amp; Mettre au Bilan</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Message feedback -->
+            <div id="statusBanner" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-bold"></div>
+        </section>
+
+        <!-- VUE TABLEAU INFINI (SAISIE + VISUEL FINAL) -->
+        <section id="viewTableau" class="bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-hidden">
+            <div class="table-scroll overflow-x-auto">
+                <table class="w-full text-left border-collapse min-w-[860px]">
+                    <thead>
+                        <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                            <th class="py-3 px-3 w-10 text-center">#</th>
+                            <th class="py-3 px-2 min-w-[210px]">Produit / Article *</th>
+                            <th class="py-3 px-2 w-32">Catégorie</th>
+                            <th class="py-3 px-2 w-24">Quantité *</th>
+                            <th class="py-3 px-2 w-32">Unité / Cond.</th>
+                            <th class="py-3 px-2 w-32">Achat Unit. (F) *</th>
+                            <th class="py-3 px-2 w-32">Vente Unit. (F)</th>
+                            <th class="py-3 px-2 w-32 text-right">Valeur Stock</th>
+                            <th class="py-3 px-2 w-28 text-right">Marge Unit.</th>
+                            <th class="py-3 px-2 w-12 text-center">Suppr.</th>
+                        </tr>
+                    </thead>
+                    <tbody id="stockTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+                </table>
+            </div>
+            <div class="bg-slate-50/70 border-t border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                <div>
+                    <strong class="text-slate-700">Règle Growth :</strong> Le prix d'achat unitaire est obligatoire (l'IA ne devine jamais un prix manquant). Le prix de vente reste facultatif : laissez-le vide si vous ne souhaitez pas le définir maintenant.
+                </div>
+                <button type="button" onclick="addRows(1)" class="text-[#168078] font-extrabold hover:underline cursor-pointer">
+                    + Ajouter une ligne en bas
+                </button>
+            </div>
+        </section>
+
+        <!-- VUE HISTORIQUE DES MOUVEMENTS -->
+        <section id="viewHistorique" class="hidden bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-hidden">
+            <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+                <div class="text-xs font-extrabold text-slate-900">Journal des mouvements de stock (Initial, Entrées, Ventes, Corrections)</div>
+                <span class="text-[11px] text-slate-400">500 derniers mouvements conservés</span>
+            </div>
+            <div class="table-scroll overflow-x-auto">
+                <table class="w-full text-left border-collapse min-w-[700px]">
+                    <thead>
+                        <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                            <th class="py-2.5 px-3">Date</th>
+                            <th class="py-2.5 px-3">Type</th>
+                            <th class="py-2.5 px-3">Produit</th>
+                            <th class="py-2.5 px-3 text-right">Variation</th>
+                            <th class="py-2.5 px-3 text-right">Stock Après</th>
+                            <th class="py-2.5 px-3">Source / Détail</th>
+                        </tr>
+                    </thead>
+                    <tbody id="histTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+                </table>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        const params = new URLSearchParams(window.location.search);
+        const PHONE = (params.get('phone') || '').replace(/[^0-9]/g, '');
+        const IS_EMBED = params.get('embed') === '1';
+
+        if (IS_EMBED) {
+            const hdr = document.getElementById('standaloneHeader');
+            if (hdr) hdr.style.display = 'none';
+        } else {
+            const back = document.getElementById('btnRetourPme');
+            if (back && PHONE) back.href = '/?phone=' + encodeURIComponent(PHONE);
+        }
+
+        const UNIT_OPTIONS = [
+            'unité', 'sac', 'carton', 'bidon', 'bouteille', 'pièce',
+            'paquet', 'boîte', 'kg', 'litre', 'pot', 'flacon', 'lot', 'pack', 'douzaine'
+        ];
+
+        let rowsData = [];
+        let histData = [];
+        let invalidRowIndices = new Set();
+
+        function genRowId() {
+            return 'stk_' + Math.random().toString(16).slice(2, 10);
+        }
+
+        function esc(s) {
+            return String(s ?? '').replace(/[&<>"']/g, c => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[c]));
+        }
+
+        function fmtFcfa(n) {
+            if (n === null || n === undefined || Number.isNaN(Number(n))) return '—';
+            return Math.round(Number(n)).toLocaleString('fr-FR') + ' F';
+        }
+
+        function numOrNull(v) {
+            if (v === null || v === undefined || String(v).trim() === '') return null;
+            const n = Number(String(v).replace(/\s+/g, '').replace(',', '.'));
+            return Number.isFinite(n) ? n : null;
+        }
+
+        function showBanner(msg, type = 'success') {
+            const el = document.getElementById('statusBanner');
+            if (!el) return;
+            el.className = 'rounded-xl px-3.5 py-2.5 text-xs font-bold ';
+            if (type === 'error') {
+                el.className += 'bg-red-50 border border-red-200 text-red-700';
+            } else if (type === 'warn') {
+                el.className += 'bg-amber-50 border border-amber-200 text-amber-800';
+            } else {
+                el.className += 'bg-emerald-50 border border-emerald-200 text-emerald-800';
+            }
+            el.textContent = msg;
+            el.classList.remove('hidden');
+        }
+
+        function switchView(view) {
+            const tabT = document.getElementById('viewTableau');
+            const tabH = document.getElementById('viewHistorique');
+            const btnT = document.getElementById('tabBtnTableau');
+            const btnH = document.getElementById('tabBtnHistorique');
+            const tools = document.getElementById('toolbarActions');
+            if (view === 'historique') {
+                tabT.classList.add('hidden');
+                tabH.classList.remove('hidden');
+                tools.classList.add('hidden');
+                btnH.className = 'px-3.5 py-1.5 rounded-lg text-xs font-extrabold bg-[#222222] text-white transition cursor-pointer';
+                btnT.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer';
+                renderHistorique();
+            } else {
+                tabH.classList.add('hidden');
+                tabT.classList.remove('hidden');
+                tools.classList.remove('hidden');
+                btnT.className = 'px-3.5 py-1.5 rounded-lg text-xs font-extrabold bg-[#222222] text-white transition cursor-pointer';
+                btnH.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer';
+            }
+        }
+
+        function addRows(count = 1) {
+            for (let i = 0; i < count; i++) {
+                rowsData.push({
+                    id: genRowId(),
+                    produit: '',
+                    categorie: '',
+                    quantite: '',
+                    unite: 'unité',
+                    prix_achat_unitaire: '',
+                    prix_vente_unitaire: ''
+                });
+            }
+            renderTable();
+            recomputeKpis();
+        }
+
+        function removeRow(idx) {
+            rowsData.splice(idx, 1);
+            invalidRowIndices.delete(idx);
+            if (rowsData.length === 0) addRows(1);
+            else {
+                renderTable();
+                recomputeKpis();
+            }
+        }
+
+        function onCellInput(idx, field, value) {
+            if (!rowsData[idx]) return;
+            rowsData[idx][field] = value;
+            invalidRowIndices.delete(idx);
+            updateRowComputedCells(idx);
+            recomputeKpis();
+        }
+
+        function updateRowComputedCells(idx) {
+            const row = rowsData[idx];
+            if (!row) return;
+            const q = numOrNull(row.quantite) || 0;
+            const pa = numOrNull(row.prix_achat_unitaire);
+            const pv = numOrNull(row.prix_vente_unitaire);
+            const valCell = document.getElementById(`rowVal_${idx}`);
+            const margeCell = document.getElementById(`rowMarge_${idx}`);
+            if (valCell) {
+                valCell.textContent = (pa !== null && q >= 0) ? fmtFcfa(q * pa) : '—';
+            }
+            if (margeCell) {
+                if (pv !== null && pv > 0 && pa !== null) {
+                    const diff = pv - pa;
+                    margeCell.textContent = (diff >= 0 ? '+' : '') + fmtFcfa(diff);
+                    margeCell.className = 'py-2 px-2 text-right font-bold whitespace-nowrap ' + (diff >= 0 ? 'text-emerald-700' : 'text-red-600');
+                } else {
+                    margeCell.textContent = '—';
+                    margeCell.className = 'py-2 px-2 text-right text-slate-400 whitespace-nowrap';
+                }
+            }
+        }
+
+        function recomputeKpis() {
+            let refs = 0, qTot = 0, valAchat = 0, caPot = 0, coutCa = 0, nbPv = 0, alertes = 0;
+            for (const r of rowsData) {
+                if (!String(r.produit || '').trim()) continue;
+                refs++;
+                const q = Math.max(0, numOrNull(r.quantite) || 0);
+                const pa = Math.max(0, numOrNull(r.prix_achat_unitaire) || 0);
+                const pv = numOrNull(r.prix_vente_unitaire);
+                qTot += q;
+                valAchat += q * pa;
+                if (q <= 3) alertes++;
+                if (pv !== null && pv > 0) {
+                    nbPv++;
+                    caPot += q * pv;
+                    coutCa += q * pa;
+                }
+            }
+            document.getElementById('kpiRefs').textContent = refs;
+            document.getElementById('kpiQteTotale').textContent = Number.isInteger(qTot) ? qTot : qTot.toFixed(1);
+            document.getElementById('kpiValeurAchat').textContent = fmtFcfa(valAchat);
+            document.getElementById('kpiCaPotentiel').textContent = nbPv > 0 ? fmtFcfa(caPot) : '—';
+            document.getElementById('kpiCaNote').textContent = nbPv > 0 ? `${nbPv}/${refs} article(s) tarifés` : 'Aucun prix de vente saisi';
+            if (nbPv > 0) {
+                const m = caPot - coutCa;
+                const pct = caPot > 0 ? ((m / caPot) * 100).toFixed(1) : '0.0';
+                document.getElementById('kpiMarge').textContent = fmtFcfa(m);
+                document.getElementById('kpiMargePct').textContent = `${pct}% de marge sur articles tarifés`;
+            } else {
+                document.getElementById('kpiMarge').textContent = '—';
+                document.getElementById('kpiMargePct').textContent = 'Renseignez vos prix de vente';
+            }
+            document.getElementById('kpiAlertes').textContent = alertes;
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('stockTableBody');
+            const filter = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
+            let html = '';
+            rowsData.forEach((r, idx) => {
+                if (filter) {
+                    const hay = `${r.produit || ''} ${r.categorie || ''} ${r.unite || ''}`.toLowerCase();
+                    if (!hay.includes(filter)) return;
+                }
+                const isInv = invalidRowIndices.has(idx);
+                const q = numOrNull(r.quantite);
+                const pa = numOrNull(r.prix_achat_unitaire);
+                const pv = numOrNull(r.prix_vente_unitaire);
+                const valTxt = (q !== null && pa !== null) ? fmtFcfa(q * pa) : '—';
+                let margeTxt = '—', margeCls = 'text-slate-400';
+                if (pv !== null && pv > 0 && pa !== null) {
+                    const d = pv - pa;
+                    margeTxt = (d >= 0 ? '+' : '') + fmtFcfa(d);
+                    margeCls = d >= 0 ? 'text-emerald-700 font-bold' : 'text-red-600 font-bold';
+                }
+                const uCur = String(r.unite || 'unité');
+                const opts = UNIT_OPTIONS.includes(uCur) ? UNIT_OPTIONS : [uCur, ...UNIT_OPTIONS];
+
+                html += `
+                <tr class="${isInv ? 'row-invalid' : 'hover:bg-slate-50/70'}">
+                    <td class="py-2 px-2 text-center font-bold text-slate-400">${idx + 1}</td>
+                    <td class="py-2 px-1.5">
+                        <input type="text" class="input-cell font-semibold" placeholder="Ex: Riz parfumé 25 kg"
+                            value="${esc(r.produit)}" oninput="onCellInput(${idx}, 'produit', this.value)">
+                    </td>
+                    <td class="py-2 px-1.5">
+                        <input type="text" class="input-cell" placeholder="Ex: Alimentation"
+                            value="${esc(r.categorie)}" oninput="onCellInput(${idx}, 'categorie', this.value)">
+                    </td>
+                    <td class="py-2 px-1.5">
+                        <input type="number" step="any" min="0" class="input-cell text-right font-bold ${(isInv && q === null) ? 'invalid' : ''}" placeholder="0"
+                            value="${r.quantite === '' || r.quantite === null || r.quantite === undefined ? '' : esc(r.quantite)}"
+                            oninput="onCellInput(${idx}, 'quantite', this.value)">
+                    </td>
+                    <td class="py-2 px-1.5">
+                        <select class="input-cell font-medium" onchange="onCellInput(${idx}, 'unite', this.value)">
+                            ${opts.map(u => `<option value="${esc(u)}" ${u === uCur ? 'selected' : ''}>${esc(u)}</option>`).join('')}
+                        </select>
+                    </td>
+                    <td class="py-2 px-1.5">
+                        <input type="number" step="any" min="0" class="input-cell text-right font-bold ${(isInv && pa === null) ? 'invalid' : ''}" placeholder="Obligatoire"
+                            value="${r.prix_achat_unitaire === '' || r.prix_achat_unitaire === null || r.prix_achat_unitaire === undefined ? '' : esc(r.prix_achat_unitaire)}"
+                            oninput="onCellInput(${idx}, 'prix_achat_unitaire', this.value)">
+                    </td>
+                    <td class="py-2 px-1.5">
+                        <input type="number" step="any" min="0" class="input-cell text-right" placeholder="Optionnel"
+                            value="${r.prix_vente_unitaire === '' || r.prix_vente_unitaire === null || r.prix_vente_unitaire === undefined ? '' : esc(r.prix_vente_unitaire)}"
+                            oninput="onCellInput(${idx}, 'prix_vente_unitaire', this.value)">
+                    </td>
+                    <td id="rowVal_${idx}" class="py-2 px-2 text-right font-extrabold text-slate-800 whitespace-nowrap">${valTxt}</td>
+                    <td id="rowMarge_${idx}" class="py-2 px-2 text-right whitespace-nowrap ${margeCls}">${margeTxt}</td>
+                    <td class="py-2 px-2 text-center">
+                        <button type="button" onclick="removeRow(${idx})" class="text-slate-400 hover:text-red-600 p-1 cursor-pointer" title="Supprimer cette ligne">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    </td>
+                </tr>`;
+            });
+            tbody.innerHTML = html || `<tr><td colspan="10" class="py-8 text-center text-slate-400">Aucun article trouvé pour ce filtre.</td></tr>`;
+        }
+
+        function renderHistorique() {
+            const tbody = document.getElementById('histTableBody');
+            if (!histData || histData.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">Aucun mouvement de stock enregistré pour le moment.</td></tr>`;
+                return;
+            }
+            const badgeMap = {
+                INITIAL: 'bg-sky-50 text-sky-700 border-sky-200',
+                ENTREE: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                VENTE_SORTIE: 'bg-amber-50 text-amber-800 border-amber-200',
+                CORRECTION: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+                SUPPRESSION: 'bg-red-50 text-red-700 border-red-200',
+                VALIDATION_BILAN: 'bg-teal-50 text-teal-700 border-teal-200'
+            };
+            tbody.innerHTML = histData.map(h => {
+                const delta = Number(h.quantite_delta || 0);
+                const dTxt = (delta > 0 ? '+' : '') + delta + ' ' + esc(h.unite || 'u');
+                const cls = badgeMap[h.type_mouvement] || 'bg-slate-100 text-slate-700 border-slate-200';
+                return `
+                <tr class="hover:bg-slate-50/70">
+                    <td class="py-2.5 px-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">${esc(h.date)}</td>
+                    <td class="py-2.5 px-3"><span class="inline-block px-2 py-0.5 rounded-full border text-[10px] font-extrabold ${cls}">${esc(h.type_mouvement)}</span></td>
+                    <td class="py-2.5 px-3 font-bold text-slate-800">${esc(h.produit)}</td>
+                    <td class="py-2.5 px-3 text-right font-extrabold ${delta < 0 ? 'text-amber-700' : 'text-emerald-700'}">${dTxt}</td>
+                    <td class="py-2.5 px-3 text-right font-bold text-slate-700">${esc(h.quantite_apres)} ${esc(h.unite || 'u')}</td>
+                    <td class="py-2.5 px-3 text-slate-500">${esc(h.source || '')}${h.note ? ' — ' + esc(h.note) : ''}</td>
+                </tr>`;
+            }).join('');
+        }
+
+        async function loadCatalogue() {
+            if (!PHONE) {
+                addRows(3);
+                showBanner("Ajoutez ?phone=VOTRE_NUMERO dans l'URL ou passez par l'Espace PME pour sauvegarder sur votre compte.", 'warn');
+                return;
+            }
+            try {
+                const resp = await fetch('/api/stock-catalogue?phone=' + encodeURIComponent(PHONE));
+                const data = await resp.json();
+                document.getElementById('hdrEntreprise').textContent = (data.nom_entreprise || 'Mon Entreprise') + ' • Stock';
+                document.getElementById('hdrPhone').textContent = PHONE;
+                rowsData = (Array.isArray(data.articles) ? data.articles : []).map(a => ({
+                    id: a.id || genRowId(),
+                    produit: a.produit || '',
+                    categorie: a.categorie || '',
+                    quantite: a.quantite ?? '',
+                    unite: a.unite || 'unité',
+                    prix_achat_unitaire: a.prix_achat_unitaire ?? '',
+                    prix_vente_unitaire: a.prix_vente_unitaire ?? ''
+                }));
+                histData = Array.isArray(data.historique) ? data.historique : [];
+                document.getElementById('histCount').textContent = histData.length;
+                if (rowsData.length === 0) addRows(3);
+                else {
+                    renderTable();
+                    recomputeKpis();
+                }
+            } catch (e) {
+                addRows(3);
+                showBanner("Impossible de charger le catalogue pour le moment.", 'error');
+            }
+        }
+
+        async function saveCatalogue(validerBilan = false) {
+            if (!PHONE) {
+                showBanner("Numéro WhatsApp introuvable : impossible de sauvegarder.", 'error');
+                return;
+            }
+            invalidRowIndices.clear();
+            const payloadItems = [];
+            rowsData.forEach((r, idx) => {
+                const nom = String(r.produit || '').trim();
+                const q = numOrNull(r.quantite);
+                const pa = numOrNull(r.prix_achat_unitaire);
+                const pv = numOrNull(r.prix_vente_unitaire);
+                // Ignorer lignes complètement vierges
+                if (!nom && q === null && pa === null && pv === null) return;
+                if (!nom || q === null || q < 0 || pa === null || pa < 0) {
+                    invalidRowIndices.add(idx);
+                    return;
+                }
+                payloadItems.push({
+                    id: r.id || genRowId(),
+                    produit: nom,
+                    categorie: String(r.categorie || '').trim(),
+                    quantite: q,
+                    unite: String(r.unite || 'unité').trim(),
+                    prix_achat_unitaire: pa,
+                    prix_vente_unitaire: (pv !== null && pv > 0) ? pv : null
+                });
+            });
+
+            if (invalidRowIndices.size > 0) {
+                renderTable();
+                showBanner("Complétez le nom, la quantité et le prix d'achat unitaire sur les lignes surlignées en rouge (le prix de vente reste optionnel).", 'error');
+                return;
+            }
+
+            const opType = document.getElementById('operationTypeSelect')?.value || 'INITIAL';
+            const btn = document.getElementById(validerBilan ? 'btnValidateBilan' : 'btnSaveDraft');
+            if (btn) btn.disabled = true;
+
+            try {
+                const url = validerBilan ? '/api/stock-catalogue/validate' : '/api/stock-catalogue/save';
+                const resp = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        phone: PHONE,
+                        operation_type: opType,
+                        items: payloadItems
+                    })
+                });
+                const res = await resp.json();
+                if (!resp.ok || res.status === 'ERREUR_CHAMPS_MANQUANTS') {
+                    showBanner(res.message || res.error || "Erreur lors de l'enregistrement.", 'error');
+                    return;
+                }
+                if (Array.isArray(res.articles)) {
+                    rowsData = res.articles.map(a => ({
+                        id: a.id || genRowId(),
+                        produit: a.produit || '',
+                        categorie: a.categorie || '',
+                        quantite: a.quantite ?? '',
+                        unite: a.unite || 'unité',
+                        prix_achat_unitaire: a.prix_achat_unitaire ?? '',
+                        prix_vente_unitaire: a.prix_vente_unitaire ?? ''
+                    }));
+                }
+                if (Array.isArray(res.historique)) {
+                    histData = res.historique;
+                    document.getElementById('histCount').textContent = histData.length;
+                }
+                if (rowsData.length === 0) addRows(1);
+                else {
+                    renderTable();
+                    recomputeKpis();
+                }
+                const valTotal = res.totaux?.valeur_achat_totale_fcfa ?? 0;
+                showBanner(
+                    validerBilan
+                        ? `Stock validé et synchronisé au bilan (${fmtFcfa(valTotal)}) !`
+                        : `Tableau enregistré (${payloadItems.length} article(s) — ${fmtFcfa(valTotal)}).`,
+                    'success'
+                );
+                if (IS_EMBED && window.parent && typeof window.parent.chargerDonneesDashboard === 'function') {
+                    try { window.parent.chargerDonneesDashboard(); } catch (e) {}
+                }
+            } catch (e) {
+                showBanner("Erreur réseau pendant l'enregistrement.", 'error');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        function mapImportedRows(rawRows) {
+            let added = 0;
+            rawRows.forEach(obj => {
+                const keys = Object.keys(obj || {});
+                const pick = (patterns) => {
+                    const k = keys.find(key => patterns.some(p => key.toLowerCase().includes(p)));
+                    return k ? obj[k] : '';
+                };
+                const nom = String(pick(['produit', 'article', 'designation', 'nom', 'libelle']) || '').trim();
+                if (!nom) return;
+                const q = pick(['quantit', 'qte', 'stock', 'qty']);
+                const unite = String(pick(['unite', 'conditionnement', 'cond']) || 'unité').trim();
+                const pa = pick(['achat', 'cout', 'prix_achat', 'pa']);
+                const pv = pick(['vente', 'prix_vente', 'pv']);
+                const cat = String(pick(['categ']) || '').trim();
+                rowsData.push({
+                    id: genRowId(),
+                    produit: nom,
+                    categorie: cat,
+                    quantite: q === '' ? '' : (numOrNull(q) ?? ''),
+                    unite: unite || 'unité',
+                    prix_achat_unitaire: pa === '' ? '' : (numOrNull(pa) ?? ''),
+                    prix_vente_unitaire: (numOrNull(pv) && numOrNull(pv) > 0) ? numOrNull(pv) : ''
+                });
+                added++;
+            });
+            // Supprimer les lignes initiales vides si on a importé des données
+            rowsData = rowsData.filter(r => String(r.produit || '').trim() !== '' || numOrNull(r.quantite) !== null);
+            if (rowsData.length === 0) addRows(1);
+            renderTable();
+            recomputeKpis();
+            showBanner(`${added} ligne(s) importée(s) dans le tableau. Vérifiez puis cliquez sur « Enregistrer le tableau ».`, added > 0 ? 'success' : 'warn');
+        }
+
+        function handleExcelImport(ev) {
+            const file = ev.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                try {
+                    if (typeof XLSX !== 'undefined') {
+                        const wb = XLSX.read(e.target.result, { type: 'array' });
+                        const sheet = wb.Sheets[wb.SheetNames[0]];
+                        const json = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+                        mapImportedRows(json);
+                    } else {
+                        const text = new TextDecoder().decode(e.target.result);
+                        const lines = text.split(/\r?\n/).filter(l => l.trim());
+                        if (lines.length < 2) return;
+                        const sep = lines[0].includes(';') ? ';' : ',';
+                        const headers = lines[0].split(sep).map(h => h.trim());
+                        const parsed = lines.slice(1).map(l => {
+                            const cols = l.split(sep);
+                            const o = {};
+                            headers.forEach((h, i) => { o[h] = (cols[i] || '').trim(); });
+                            return o;
+                        });
+                        mapImportedRows(parsed);
+                    }
+                } catch (err) {
+                    showBanner("Impossible de lire ce fichier Excel/CSV.", 'error');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+            ev.target.value = '';
+        }
+
+        function downloadTemplateCsv() {
+            const csv = [
+                'Produit;Categorie;Quantite;Unite;Prix_Achat_Unitaire;Prix_Vente_Unitaire',
+                'Riz parfume 25 kg;Alimentation;20;sac;12500;14000',
+                'Huile 5 L;Alimentation;15;bidon;5000;',
+                'Skip liquide;Entretien;12;bouteille;1800;2200'
+            ].join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'modele_inventaire_growth.csv';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        loadCatalogue();
+    </script>
+</body>
+</html>

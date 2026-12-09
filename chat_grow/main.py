@@ -1763,23 +1763,29 @@ def enregistrer_inventaire_physique_intermittent(
             except Exception as e_sf:
                 print(f"Info constatation SF 311/6031 : {e_sf}")
 
+def _sync_etats_structurels_stock_fcfa(sp, entreprise_id: str, stock_final: int) -> None:
+    """Met à jour valeur_stock_fcfa du mois courant dans etats_structurels et invalide le cache dashboard."""
+    if not sp or not entreprise_id:
+        return
+    mois_courant = datetime.now().strftime("%Y-%m")
+    try:
+        exist = sp.table("etats_structurels").select("id").eq("entreprise_id", entreprise_id).eq("periode_mois", mois_courant).execute()
+        if exist.data and len(exist.data) > 0:
+            sp.table("etats_structurels").update({"valeur_stock_fcfa": int(stock_final)}).eq("id", exist.data[0]["id"]).execute()
+        else:
+            sp.table("etats_structurels").insert({
+                "entreprise_id": entreprise_id,
+                "periode_mois": mois_courant,
+                "valeur_stock_fcfa": int(stock_final),
+            }).execute()
+    except Exception as e_st_inv:
+        print(f"Info maj stock etats_structurels inventaire : {e_st_inv}")
+    invalidate_dashboard_cache(entreprise_id=entreprise_id)
+
+
     # Synchroniser le nouveau stock courant (valeur_stock_fcfa = SF) pour les prochains inventaires & l'espace PME
     update_onboarding_state(clean_p, "valeur_stock_fcfa", stock_final)
-    if sp and entreprise_id:
-        mois_courant = datetime.now().strftime("%Y-%m")
-        try:
-            exist = sp.table("etats_structurels").select("id").eq("entreprise_id", entreprise_id).eq("periode_mois", mois_courant).execute()
-            if exist.data and len(exist.data) > 0:
-                sp.table("etats_structurels").update({"valeur_stock_fcfa": stock_final}).eq("id", exist.data[0]["id"]).execute()
-            else:
-                sp.table("etats_structurels").insert({
-                    "entreprise_id": entreprise_id,
-                    "periode_mois": mois_courant,
-                    "valeur_stock_fcfa": stock_final,
-                }).execute()
-        except Exception as e_st_inv:
-            print(f"Info maj stock etats_structurels inventaire : {e_st_inv}")
-        invalidate_dashboard_cache(entreprise_id=entreprise_id)
+    _sync_etats_structurels_stock_fcfa(sp, entreprise_id, stock_final)
 
     return {
         "stock_initial": stock_initial,
@@ -2670,6 +2676,109 @@ def _confirmer_livraison_et_basculer_avance_4191(
     target["montant_total_vente_fcfa"] = montant_total_vente_fcfa
     update_onboarding_state(clean_p, "avances_commandes_registre", reg)
     return {"status": "ok", "avance": target, "bascule": res_bascule}
+
+
+@app.get("/inventaire-stock", response_class=HTMLResponse)
+async def serve_inventaire_stock(request: Request, phone: str = None, embed: str = None):
+    """Tableau web unique (saisie + visuel final + historique) du catalogue stock."""
+    html_path = os.path.join(TEMPLATES_DIR, "inventaire_stock.html")
+    if os.path.exists(html_path):
+        with open(html_path, "r", encoding="utf-8") as f:
+            return HTMLResponse(content=f.read())
+    return HTMLResponse(content="<h1>Tableau Inventaire en cours d'initialisation</h1>", status_code=200)
+
+
+@app.get("/api/stock-catalogue")
+async def api_get_stock_catalogue(phone: str = ""):
+    from chat_grow.stock_catalogue import calculer_totaux_catalogue, charger_catalogue_stock
+
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    if not clean_p:
+        return {"nom_entreprise": "Mon Entreprise", "articles": [], "historique": [], "totaux": {}}
+    sp = get_supabase()
+    ent = (get_or_create_entreprise(sp, clean_p) or {}) if sp else {}
+    ob_st = get_onboarding_state(clean_p, force_db=True) or {}
+    articles, historique, meta = charger_catalogue_stock(ob_st)
+    return {
+        "nom_entreprise": ent.get("nom_entreprise") or ob_st.get("nom_entreprise") or "Mon Entreprise",
+        "articles": articles,
+        "historique": historique,
+        "meta": meta,
+        "totaux": calculer_totaux_catalogue(articles),
+    }
+
+
+@app.post("/api/stock-catalogue/save")
+async def api_save_stock_catalogue(request: Request):
+    from chat_grow.stock_catalogue import (
+        ajouter_ou_maj_articles_stock,
+        charger_catalogue_stock,
+    )
+
+    body = await request.json()
+    clean_p = re.sub(r"\D", "", str(body.get("phone") or ""))
+    if not clean_p:
+        return JSONResponse({"error": "Numéro WhatsApp requis."}, status_code=400)
+    ob_st = get_onboarding_state(clean_p, force_db=True) or {}
+    items = body.get("items") if isinstance(body.get("items"), list) else []
+    op_type = str(body.get("operation_type") or "INITIAL")
+    res = ajouter_ou_maj_articles_stock(
+        clean_phone=clean_p,
+        ob_state=ob_st,
+        items=items,
+        operation_type=op_type,
+        source="TABLEAU_WEB",
+        update_ob_fn=update_onboarding_state,
+        replace_all=True,
+    )
+    if res.get("status") == "ERREUR_CHAMPS_MANQUANTS":
+        return JSONResponse(res, status_code=400)
+
+    sp = get_supabase()
+    ent = (get_or_create_entreprise(sp, clean_p) or {}) if sp else {}
+    ent_id = ent.get("id")
+    if sp and ent_id:
+        _sync_etats_structurels_stock_fcfa(sp, ent_id, int((res.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0))
+    ob_after = get_onboarding_state(clean_p) or {}
+    _, hist_after, _ = charger_catalogue_stock(ob_after)
+    res["historique"] = hist_after
+    return res
+
+
+@app.post("/api/stock-catalogue/validate")
+async def api_validate_stock_catalogue(request: Request):
+    from chat_grow.stock_catalogue import (
+        KEY_HISTORIQUE,
+        _ajouter_mouvement,
+        charger_catalogue_stock,
+    )
+
+    save_resp = await api_save_stock_catalogue(request)
+    if isinstance(save_resp, JSONResponse):
+        return save_resp
+
+    body = await request.json()
+    clean_p = re.sub(r"\D", "", str(body.get("phone") or ""))
+    totaux = save_resp.get("totaux") or {}
+    val_stock = int(totaux.get("valeur_achat_totale_fcfa") or 0)
+    sp = get_supabase()
+    ent = (get_or_create_entreprise(sp, clean_p) or {}) if sp else {}
+    ent_id = ent.get("id")
+    if ent_id or clean_p:
+        bilan_res = enregistrer_inventaire_physique_intermittent(
+            sp=sp,
+            entreprise_id=ent_id,
+            phone=clean_p,
+            stock_final_fcfa=val_stock,
+        )
+        save_resp["bilan_311_6031"] = bilan_res
+    ob_after = get_onboarding_state(clean_p) or {}
+    arts_after, hist_after, _ = charger_catalogue_stock(ob_after)
+    if arts_after:
+        _ajouter_mouvement(hist_after, "VALIDATION_BILAN", arts_after[0], float(arts_after[0].get("quantite") or 0), float(arts_after[0].get("quantite") or 0), "TABLEAU_WEB", note=f"Validation Bilan 311/6031 ({val_stock} F)")
+        update_onboarding_state(clean_p, KEY_HISTORIQUE, hist_after[:500])
+    save_resp["historique"] = hist_after
+    return save_resp
 
 
 @app.get("/carnet-dettes", response_class=HTMLResponse)
@@ -9123,7 +9232,29 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
     from chat_grow.expert_assistant import generer_relance_justificatif_produit_ou_service
     est_dep_ou_achat_rel = (flux_loc == "SORTIE") or str(cpt_loc).startswith(("6", "2", "401"))
     relance_justif_txt = "\n\n" + generer_relance_justificatif_produit_ou_service(lib_final, est_achat_ou_dette=est_dep_ou_achat_rel, compte=cpt_loc)
-    alerte_stock_txt = relance_justif_txt
+    stock_deduct_txt = ""
+    if est_vente_entree and cpt_loc.startswith("7"):
+        try:
+            from chat_grow.stock_catalogue import deduire_stock_sur_vente_texte
+            clean_p_stk = re.sub(r"\D", "", str(sender_phone or ""))
+            if clean_p_stk:
+                res_stk = deduire_stock_sur_vente_texte(
+                    clean_phone=clean_p_stk,
+                    ob_state=ob_loc_f,
+                    texte_ou_description=f"{user_text or ''} {lib_base}",
+                    update_ob_fn=update_onboarding_state,
+                    articles_vendus=op_loc.get("articles_vendus") if isinstance(op_loc, dict) else None,
+                    source="VENTE_TRESORERIE",
+                )
+                if res_stk.get("status") == "OK_DEDUIT":
+                    _sync_etats_structurels_stock_fcfa(sp, ent_id, int((res_stk.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0))
+                    mv_parts = [f"{m['produit']} (-{m['quantite_vendue']} {m['unite']}, reste {m['reste']})" for m in res_stk.get("mouvements", [])]
+                    stock_deduct_txt = "\n\n📦 Stock mis à jour : " + ", ".join(mv_parts)
+                    if res_stk.get("alertes"):
+                        stock_deduct_txt += "\n" + "\n".join(res_stk["alertes"])
+        except Exception as e_stk_v:
+            print(f"Info déduction stock vente : {e_stk_v}")
+    alerte_stock_txt = stock_deduct_txt + relance_justif_txt
 
     if lang_user == "wo":
         return (
@@ -11146,6 +11277,8 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 "appliquer_paiement_carnet": _appliquer_paiement_carnet_supabase,
                 "finaliser_operation_locale": finaliser_operation_locale,
                 "get_tresorerie_stats_detail": get_tresorerie_stats_detail,
+                "sync_stock_db": lambda sp_arg, ent_id_arg, val: _sync_etats_structurels_stock_fcfa(sp_arg, ent_id_arg, val),
+                "send_stock_cta": lambda cp, body_t, btn_t, url_t: send_whatsapp_cta_url(cp, body_t, btn_t, url_t, header_text="📦 INVENTAIRE & STOCK"),
                 "send_receipt_preview": lambda ob_s, use_default=False, format_force="": _envoyer_apercu_design_recu(ob_s, use_default=use_default, format_force=format_force),
                 "send_versions_list": lambda cp: __import__("chat_grow.whatsapp_features", fromlist=["envoyer_liste_versions_modele_recu"]).envoyer_liste_versions_modele_recu(cp, page=0),
                 "send_client_receipt": lambda ob_s, det_r, already_recorded=False: _generer_et_envoyer_recu_personnalise(ob_s, det_r, already_recorded=already_recorded),

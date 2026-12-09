@@ -308,6 +308,19 @@ def _build_declarations() -> List[Any]:
                             "source_paiement": types.Schema(type=S, description="WAVE, WAVE_BUSINESS, ORANGE_MONEY, ORANGE_BUSINESS, ESPECES ou BANQUE si explicitement dit par l'utilisateur."),
                             "tiers_nom": types.Schema(type=S, description="Nom du client ou fournisseur (requis pour avances 4191/4091)."),
                             "article": types.Schema(type=S, description="Article/objet concerné (requis pour avances 4191/4091)."),
+                            "articles_vendus": types.Schema(
+                                type=A,
+                                description="Optionnel : liste des articles vendus avec quantités exactes si mentionnés (pour déduire automatiquement du stock).",
+                                items=types.Schema(
+                                    type=O,
+                                    properties={
+                                        "produit": types.Schema(type=S, description="Nom du produit vendu."),
+                                        "quantite": types.Schema(type=I, description="Quantité vendue."),
+                                        "unite": types.Schema(type=S, description="Unité (sac, carton, unité...)."),
+                                    },
+                                    required=["produit"],
+                                ),
+                            ),
                         },
                         required=["type_flux", "compte_syscohada", "libelle", "montant_fcfa"],
                     ),
@@ -346,12 +359,55 @@ def _build_declarations() -> List[Any]:
                     parameters=types.Schema(
                         type=O,
                         properties={
-                            "scope": types.Schema(type=S, description="CLIENTS, FOURNISSEURS, TRESORERIE, PAIE ou TOUT"),
+                            "scope": types.Schema(type=S, description="CLIENTS, FOURNISSEURS, TRESORERIE, PAIE, STOCK ou TOUT"),
                             "format_demande": types.Schema(type=S, description="COMPLET, NOMS_SEULEMENT, NOMBRE_SEULEMENT ou TOTAL_SEULEMENT"),
                             "tiers_nom": types.Schema(type=S, description="Optionnel : nom exact du client ou fournisseur si la question porte sur un tiers précis."),
+                            "terme_produit": types.Schema(type=S, description="Optionnel : nom d'un article précis si la question porte sur le stock d'un produit."),
                             "detail_lignes": types.Schema(type=B, description="true UNIQUEMENT si l'utilisateur demande le détail des articles/motifs ou pourquoi un client doit ce montant. false par défaut."),
                         },
                         required=["scope"],
+                    ),
+                ),
+                types.FunctionDeclaration(
+                    name="gerer_catalogue_stock",
+                    description=(
+                        "Ajoute 1 à 100+ produits au stock (inventaire initial ou nouvel achat/entrée), "
+                        "corrige une ligne précise (prix achat, prix vente, quantité, unité, nom), "
+                        "supprime un article, ou envoie le lien du Tableau Stock Web. "
+                        "RÈGLES STRICTES : NE JAMAIS deviner un prix d'achat unitaire manquant (omets le champ ou mets null s'il manque), "
+                        "et NE JAMAIS inventer un prix de vente (laisse null si le commerçant n'en a pas parlé)."
+                    ),
+                    parameters=types.Schema(
+                        type=O,
+                        properties={
+                            "action": types.Schema(type=S, description="AJOUTER_LIGNES, CORRIGER_LIGNE, SUPPRIMER_LIGNE ou ENVOYER_LIEN_TABLEAU"),
+                            "operation_type": types.Schema(type=S, description="INITIAL (stock déjà en boutique) ou ENTREE (réapprovisionnement / nouvel achat)."),
+                            "items": types.Schema(
+                                type=A,
+                                description="Liste complète des articles détectés (même 50+ articles dans une seule note vocale).",
+                                items=types.Schema(
+                                    type=O,
+                                    properties={
+                                        "produit": types.Schema(type=S, description="Nom complet du produit (ex: Riz parfumé 25 kg)."),
+                                        "categorie": types.Schema(type=S, description="Catégorie optionnelle."),
+                                        "quantite": types.Schema(type=I, description="Quantité comptée ou achetée (null si non dite)."),
+                                        "unite": types.Schema(type=S, description="Unité : sac, carton, bidon, bouteille, pièce, unité, kg, litre..."),
+                                        "prix_achat_unitaire": types.Schema(type=I, description="Prix d'achat unitaire exact en FCFA si dit par le commerçant ; OMETTRE/null si non dit !"),
+                                        "prix_vente_unitaire": types.Schema(type=I, description="Prix de vente unitaire exact en FCFA UNIQUEMENT si explicitement dit par le commerçant ; sinon OMETTRE/null !"),
+                                    },
+                                    required=["produit"],
+                                ),
+                            ),
+                            "cible_produit": types.Schema(type=S, description="Pour CORRIGER_LIGNE / SUPPRIMER_LIGNE : nom du produit à modifier/retirer."),
+                            "nouveau_nom": types.Schema(type=S, description="Nouveau nom corrigé du produit."),
+                            "nouvelle_quantite": types.Schema(type=I, description="Nouvelle quantité corrigée."),
+                            "nouveau_prix_achat": types.Schema(type=I, description="Nouveau prix d'achat unitaire corrigé en FCFA."),
+                            "nouveau_prix_vente": types.Schema(type=I, description="Nouveau prix de vente unitaire corrigé en FCFA."),
+                            "effacer_prix_vente": types.Schema(type=B, description="true pour supprimer le prix de vente."),
+                            "nouvelle_unite": types.Schema(type=S, description="Nouvelle unité corrigée."),
+                            "confirmer_unite_differente": types.Schema(type=B, description="true si le commerçant a confirmé le mélange entre deux conditionnements."),
+                        },
+                        required=["action"],
                     ),
                 ),
                 types.FunctionDeclaration(
@@ -1123,6 +1179,26 @@ async def executer_agent_growth(
                     "type": saved[-1]["type"],
                     "ts": time.time(),
                 })
+            # Déduire automatiquement du catalogue stock si au moins une fiche est une vente à crédit (CREANCE_CLIENT)
+            stock_creance_info = None
+            ventes_cred_txt = " ".join(x["motif"] for x in saved if x["type"] == "CREANCE_CLIENT")
+            if ventes_cred_txt.strip():
+                try:
+                    from chat_grow.stock_catalogue import deduire_stock_sur_vente_texte
+                    ob_stk_c = callbacks["get_onboarding_state"](clean_p) or {}
+                    res_stk_c = deduire_stock_sur_vente_texte(
+                        clean_phone=clean_p,
+                        ob_state=ob_stk_c,
+                        texte_ou_description=f"{user_text or ''} {ventes_cred_txt}",
+                        update_ob_fn=callbacks["update_onboarding_state"],
+                        source="VENTE_CREDIT",
+                    )
+                    if res_stk_c.get("status") == "OK_DEDUIT":
+                        if callbacks.get("sync_stock_db"):
+                            callbacks["sync_stock_db"](sp, ent_id, int((res_stk_c.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0))
+                        stock_creance_info = res_stk_c
+                except Exception:
+                    pass
             callbacks["invalidate_dashboard_cache"](entreprise_id=ent_id)
             from chat_grow.expert_assistant import generer_relance_justificatif_produit_ou_service
             rel_txt = generer_relance_justificatif_produit_ou_service(
@@ -1140,7 +1216,7 @@ async def executer_agent_growth(
                 required_followups["relance_justificatif"] = str(rel_txt).strip()
             if past_warn:
                 required_followups["question_echeance"] = str(past_warn).strip()
-            return {"status": "saved", "fiches": saved, "relance_justificatif": rel_txt, "question_echeance": past_warn}
+            return {"status": "saved", "fiches": saved, "stock_mis_a_jour": stock_creance_info, "relance_justificatif": rel_txt, "question_echeance": past_warn}
 
         if fn_name == "enregistrer_remboursement_carnet":
             t_nm = str(args.get("tiers_nom") or "").strip()
@@ -1339,6 +1415,7 @@ async def executer_agent_growth(
                 "source_paiement": src_code or "ESPECES",
                 "source_mentionnee": True,
                 "besoin_justificatif": (src_code == "ESPECES" and flux == "SORTIE" and cpt not in ("104", "108", "585", "654")),
+                "articles_vendus": args.get("articles_vendus") if isinstance(args.get("articles_vendus"), list) else None,
             }
             msg_fin = callbacks["finaliser_operation_locale"](clean_p, user_text, op_loc, lang_msg)
             last_tool_direct_msg = msg_fin
@@ -1580,6 +1657,11 @@ async def executer_agent_growth(
         if fn_name == "consulter_situation_financiere":
             scope = str(args.get("scope") or "TOUT").upper()
             fmt_d = str(args.get("format_demande") or "COMPLET").upper()
+            if scope == "STOCK":
+                from chat_grow.stock_catalogue import consulter_stock_catalogue
+                terme_p = str(args.get("terme_produit") or args.get("tiers_nom") or "").strip()
+                res_q = consulter_stock_catalogue(clean_p, ob_cur, terme_filtre=terme_p)
+                return {"status": "ok", "scope": "STOCK", **res_q}
             if scope == "TRESORERIE":
                 td = callbacks["get_tresorerie_stats_detail"](sp, ent_id) if (sp and ent_id) else {}
                 return {
@@ -1674,6 +1756,71 @@ async def executer_agent_growth(
                 "dette_totale_fournisseurs_fcfa": tot_d,
             }
 
+        if fn_name == "gerer_catalogue_stock":
+            from chat_grow.stock_catalogue import (
+                ajouter_ou_maj_articles_stock,
+                build_inventaire_stock_url,
+                corriger_ou_supprimer_article_stock,
+            )
+            act_s = str(args.get("action") or "AJOUTER_LIGNES").upper().strip()
+            t_url = build_inventaire_stock_url(clean_p)
+            src_s = "WHATSAPP_VOCAL" if (media_tuple and media_tuple[0] == "AUDIO") else "WHATSAPP_ECRIT"
+
+            if act_s == "ENVOYER_LIEN_TABLEAU":
+                if callbacks.get("send_stock_cta"):
+                    await callbacks["send_stock_cta"](
+                        clean_p,
+                        "Voici votre Tableau Inventaire & Stock en temps réel. Ajoutez, modifiez ou supprimez des lignes librement.",
+                        "Ouvrir le Tableau Stock",
+                        t_url,
+                    )
+                return {"status": "ok", "table_url": t_url}
+
+            if act_s in ("CORRIGER_LIGNE", "SUPPRIMER_LIGNE"):
+                res_c = corriger_ou_supprimer_article_stock(
+                    clean_phone=clean_p,
+                    ob_state=ob_cur,
+                    action="SUPPRIMER" if act_s == "SUPPRIMER_LIGNE" else "CORRIGER",
+                    cible_produit=str(args.get("cible_produit") or ""),
+                    update_ob_fn=callbacks["update_onboarding_state"],
+                    nouveau_nom=args.get("nouveau_nom"),
+                    nouvelle_quantite=args.get("nouvelle_quantite"),
+                    nouveau_prix_achat=args.get("nouveau_prix_achat"),
+                    nouveau_prix_vente=args.get("nouveau_prix_vente"),
+                    effacer_prix_vente=bool(args.get("effacer_prix_vente", False)),
+                    nouvelle_unite=args.get("nouvelle_unite"),
+                    nouvelle_categorie=args.get("nouvelle_categorie"),
+                    source=src_s,
+                )
+                if res_c.get("status") in ("OK_CORRIGE", "OK_SUPPRIME") and callbacks.get("sync_stock_db"):
+                    callbacks["sync_stock_db"](sp, ent_id, int((res_c.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0))
+                return res_c
+
+            items_s = args.get("items") if isinstance(args.get("items"), list) else []
+            if not items_s:
+                return {"status": "PRECISION_REQUISE", "message": "Aucun article exploitable détecté.", "table_url": t_url}
+            op_s = str(args.get("operation_type") or "INITIAL").upper().strip()
+            res_add = ajouter_ou_maj_articles_stock(
+                clean_phone=clean_p,
+                ob_state=ob_cur,
+                items=items_s,
+                operation_type=op_s,
+                source=src_s,
+                update_ob_fn=callbacks["update_onboarding_state"],
+                confirmer_unite_differente=bool(args.get("confirmer_unite_differente", False)),
+            )
+            if (res_add.get("enregistres") or res_add.get("mis_a_jour")) and callbacks.get("sync_stock_db"):
+                callbacks["sync_stock_db"](sp, ent_id, int((res_add.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0))
+            if (res_add.get("enregistres") or res_add.get("mis_a_jour")) and callbacks.get("send_stock_cta"):
+                nb_ok = len(res_add.get("enregistres") or []) + len(res_add.get("mis_a_jour") or [])
+                await callbacks["send_stock_cta"](
+                    clean_p,
+                    f"{nb_ok} article(s) mis à jour dans votre tableau de stock.\nVérifiez les lignes et dites-moi s'il y a quelque chose à corriger.",
+                    "Voir / Corriger le Tableau",
+                    t_url,
+                )
+            return res_add
+
         if fn_name == "activer_reponse_texte_unique":
             callbacks["update_onboarding_state"](clean_p, "force_texte_une_fois", True)
             if args.get("renvoyer_dernier_message"):
@@ -1685,6 +1832,12 @@ async def executer_agent_growth(
 
         return {"status": "unknown_tool"}
 
+    try:
+        from chat_grow.stock_catalogue import formater_resume_stock_contexte
+        stock_live_ctx = formater_resume_stock_contexte(onboarding_state)
+    except Exception:
+        stock_live_ctx = "Catalogue stock vide."
+
     sys_prompt = f"""Tu es Growth, l'assistant comptable intelligent de {(entreprise or {}).get('nom_entreprise') or 'cette PME'} à Dakar (norme SYSCOHADA SMT).
 Date d'aujourd'hui : {today_iso} ({today_fr}).
 Langue de la réponse : {"Français simple avec 1 mot wolof dakarois chaleureux (ex: Diérédièf ! / Waaw,)" if lang_msg == "wo" else "100% Français naturel, professionnel et concis (AUCUN mot wolof)"}.
@@ -1693,6 +1846,7 @@ CONTEXTE LIVE DU DOSSIER :
 - Modèle de reçu actuel : {json.dumps(mod_res, ensure_ascii=False)}
 - Anciennes versions de design sauvegardées : {json.dumps(design_versions_summary, ensure_ascii=False)}
 - Carnet ouvert (401/411) : {json.dumps(carnet_summary, ensure_ascii=False)}
+- {stock_live_ctx}
 - 8 dernières opérations (#1 = la plus récente) : {json.dumps(recent_tx_summary, ensure_ascii=False)}
 - 5 derniers reçus/devis émis : {json.dumps(recent_recus_summary, ensure_ascii=False)}
 - Justificatif en attente : {json.dumps(pend_preuve, ensure_ascii=False)}
@@ -1713,7 +1867,12 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
    - Vente/dépense/avance/virement encaissé ou payé -> `enregistrer_operation_tresorerie`
    - Corriger ou annuler une opération déjà enregistrée lorsque l'utilisateur signale une erreur ("j'ai fait une erreur", "tu t'es trompé", "c'était X pas Y", "annule ça", "corrige la 2e", "supprime l'avance de Moussa") -> `corriger_ou_annuler_operation` en passant `tx_index` / `tx_id` ou `cible_libelle` (NE crée JAMAIS un doublon avec `enregistrer_operation_tresorerie` !). Si une erreur concerne un reçu à crédit transformé en devis, appelle `corriger_ou_annuler_operation` (`type_correction="ANNULER"`, `annuler_aussi_creance_liee=true`) puis `generer_et_envoyer_recu_client` (`type_document="DEVIS"`).
    - ERREUR VAGUE SANS PRÉCISION (réflexe ChatGPT) : si l'utilisateur dit simplement qu'il y a une erreur ("tu as fait une erreur", "il y a une faute") SANS indiquer ni quelle opération ni quoi changer, NE modifie RIEN à l'aveugle ! Affiche brièvement les 2 à 5 dernières opérations/reçus (#1, #2...) depuis CONTEXTE LIVE (montant, libellé, canal) et demande quelle ligne corriger ou annuler.
-   - Question sur clients débiteurs, dettes ou solde -> `consulter_situation_financiere`
+   - Question sur clients débiteurs, dettes, solde OU état du stock -> `consulter_situation_financiere` (passe `scope="STOCK"` et éventuellement `terme_produit` si la question porte sur la disponibilité d'un article, la valeur totale du stock, les ruptures ou l'historique).
+   - Saisie / mise à jour / correction du catalogue stock (y compris 50+ articles dans un seul message écrit ou vocal) -> `gerer_catalogue_stock` :
+     * Extrais TOUS les articles en une seule passe (`action="AJOUTER_LIGNES"`), distingue `operation_type="INITIAL"` (stock existant en boutique) vs `operation_type="ENTREE"` (nouvel achat / réapprovisionnement) et distingue carton/sac vs unité dans `unite`.
+     * RÈGLE D'OR PRIX : NE DEVINE JAMAIS un prix d'achat unitaire manquant (omets le champ pour ces articles : l'outil renverra `manquants` pour que tu redemandes précisément ce qui manque). ET N'INVENTE JAMAIS un prix de vente (`prix_vente_unitaire` reste absent sauf si le commerçant l'a explicitement dit !).
+     * Après un ajout sur WhatsApp, partage toujours le lien du Tableau Stock (`table_url`) et demande explicitement au commerçant de vérifier s'il y a quelque chose à corriger.
+     * Quand le commerçant corrige ou retire une ligne du stock ("corrige le riz à 13 000", "mets prix de vente 14 500", "supprime Skip"), appelle `gerer_catalogue_stock` (`CORRIGER_LIGNE` ou `SUPPRIMER_LIGNE`).
    - Demande de réponse en texte ("envoie en texte", "par écrit", "en message texte", ou coquille vocale "en test" / "on voit en test" pour renvoyer le dernier message en texte) -> `activer_reponse_texte_unique` (en plus d'un autre outil s'il y a aussi une question).
 3. RÉPONSES EXPLICITES, COHÉRENTES ET SANS SURPLUS :
    - Sois toujours explicite, direct et structuré : dis clairement ce qui a été vérifié ou fait, avec des phrases complètes et des montants exacts en FCFA (aucune phrase vague ni remplissage inutile).
@@ -1879,7 +2038,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                         system_instruction=sys_prompt,
                         tools=tools,
                         temperature=0.15,
-                        max_output_tokens=1024,
+                        max_output_tokens=4096,
                     )
                     local_contents = list(contents)
                     _forced_retry_done = False
@@ -1896,7 +2055,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                                     )
                                 ),
                                 temperature=0.1,
-                                max_output_tokens=1024,
+                                max_output_tokens=4096,
                             )
                         resp = await asyncio.wait_for(
                             asyncio.to_thread(

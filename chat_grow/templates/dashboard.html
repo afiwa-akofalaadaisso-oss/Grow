@@ -505,6 +505,13 @@
                         <span class="hidden sm:inline">Identité &amp; Pièces</span>
                     </button>
 
+                    <button type="button" id="pmeNavStock" onclick="switchPmeTopView('stock')"
+                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] hover:bg-[#a0d9d2]/40 text-[#222222] text-xs font-bold transition shadow-2xs cursor-pointer"
+                        title="Tableau Inventaire &amp; Catalogue Produits">
+                        <i class="fa-solid fa-boxes-stacked text-[#168078] text-xs"></i>
+                        <span class="hidden sm:inline">Stock</span>
+                    </button>
+
                     <!-- Badge PME Actuelle -->
                     <div id="pmeIdentityBadge"
                         class="hidden sm:flex items-center gap-2 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl">
@@ -4881,9 +4888,12 @@
                         <i class="fa-solid fa-boxes-stacked text-[#168078]"></i>
                         <span>Stock &amp; Marge Commerciale (311 / 6031)</span>
                     </div>
-                    <div class="flex flex-wrap gap-4 text-[11px] font-bold text-slate-600">
+                    <div class="flex flex-wrap items-center gap-4 text-[11px] font-bold text-slate-600">
                         <span>Stock déclaré : <strong class="text-slate-900">${esc(_pmeFmtFcfa(pme.valeur_stock_fcfa))}</strong></span>
                         ${Number(pme.marge_commerciale_fcfa || 0) !== 0 ? `<span>Marge brute : <strong class="text-[#168078]">${esc(_pmeFmtFcfa(pme.marge_commerciale_fcfa))} (${Number(pme.taux_marge_pct || 0).toFixed(1)}%)</strong></span>` : ''}
+                        <button type="button" onclick="switchPmeTopView('stock')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#f0fdfa] border border-[#a0d9d2] text-[#0f766e] font-extrabold hover:bg-[#a0d9d2]/40 transition cursor-pointer">
+                            <i class="fa-solid fa-table"></i> Ouvrir le tableau Stock
+                        </button>
                     </div>
                 </div>
                 ` : ''}
@@ -4923,6 +4933,7 @@
             const frameEl = document.getElementById('pmeEmbeddedFrame');
             const btnJ = document.getElementById('pmeNavJournal');
             const btnI = document.getElementById('pmeNavIdentite');
+            const btnS = document.getElementById('pmeNavStock');
             const btnC = document.getElementById('pmeNavCarnetDettes');
 
             // Résoudre le numéro de téléphone actif de la PME
@@ -4967,6 +4978,16 @@
                 }
             }
             styleTab(btnC, view === 'carnets');
+            if (btnS) {
+                const icoS = btnS.querySelector('i');
+                if (view === 'stock') {
+                    btnS.className = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#222222] border border-[#222222] text-white text-xs font-bold transition shadow-2xs cursor-pointer';
+                    if (icoS) icoS.className = 'fa-solid fa-boxes-stacked text-[#a0d9d2] text-xs';
+                } else {
+                    btnS.className = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] hover:bg-[#a0d9d2]/40 text-[#222222] text-xs font-bold transition shadow-2xs cursor-pointer';
+                    if (icoS) icoS.className = 'fa-solid fa-boxes-stacked text-[#168078] text-xs';
+                }
+            }
             styleMobTab('pmeMobTabJournal', view === 'journal');
             styleMobTab('pmeMobTabCarnets', view === 'carnets');
 
@@ -4992,9 +5013,9 @@
 
             if (mainEl) mainEl.classList.add('hidden');
             if (wrapEl) wrapEl.classList.remove('hidden');
-            const baseUrl = '/carnet-dettes';
+            const baseUrl = view === 'stock' ? '/inventaire-stock' : '/carnet-dettes';
             const targetUrl = baseUrl + '?embed=1' + (activePh ? '&phone=' + encodeURIComponent(activePh) : '');
-            if (frameEl && frameEl.getAttribute('data-loaded-url') !== targetUrl) {
+            if (frameEl && (frameEl.getAttribute('data-loaded-url') !== targetUrl || view === 'stock')) {
                 frameEl.src = targetUrl;
                 frameEl.setAttribute('data-loaded-url', targetUrl);
             }

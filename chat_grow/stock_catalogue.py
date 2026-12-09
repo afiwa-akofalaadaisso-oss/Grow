@@ -1,0 +1,898 @@
+"""
+Gestion centralisée du catalogue produits, des entrées/initialisations de stock,
+de l'historique des mouvements, de la déduction automatique sur ventes et des KPIs.
+
+Règles strictes métier :
+1. L'IA ne devine JAMAIS un prix d'achat unitaire manquant (rejet/attente de précision).
+2. L'IA n'invente JAMAIS un prix de vente : s'il n'est pas donné par le commerçant, il reste None.
+3. Séparation explicite Inventaire Initial (`INITIAL`) vs Entrée / Réapprovisionnement (`ENTREE`).
+4. Distinction claire du conditionnement (`carton`, `sac`, `bidon`, `unité`, etc.).
+5. Détection des doublons avant fusion + conservation de l'historique complet des mouvements.
+"""
+
+from __future__ import annotations
+
+import difflib
+import os
+import re
+import unicodedata
+import uuid
+from datetime import datetime
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+
+KEY_ARTICLES = "catalogue_stock_articles"
+KEY_HISTORIQUE = "catalogue_stock_historique"
+KEY_META = "catalogue_stock_meta"
+
+UNITES_CONNU = {
+    "u": "unité",
+    "unite": "unité",
+    "unites": "unité",
+    "unité": "unité",
+    "unités": "unité",
+    "pcs": "pièce",
+    "pc": "pièce",
+    "piece": "pièce",
+    "pieces": "pièce",
+    "pièce": "pièce",
+    "pièces": "pièce",
+    "sac": "sac",
+    "sacs": "sac",
+    "carton": "carton",
+    "cartons": "carton",
+    "ctn": "carton",
+    "bidon": "bidon",
+    "bidons": "bidon",
+    "bouteille": "bouteille",
+    "bouteilles": "bouteille",
+    "btl": "bouteille",
+    "paquet": "paquet",
+    "paquets": "paquet",
+    "pkt": "paquet",
+    "boite": "boîte",
+    "boites": "boîte",
+    "boîte": "boîte",
+    "boîtes": "boîte",
+    "kg": "kg",
+    "kilo": "kg",
+    "kilos": "kg",
+    "l": "litre",
+    "litre": "litre",
+    "litres": "litre",
+    "pot": "pot",
+    "pots": "pot",
+    "flacon": "flacon",
+    "flacons": "flacon",
+    "lot": "lot",
+    "lots": "lot",
+    "pack": "pack",
+    "packs": "pack",
+    "douzaine": "douzaine",
+    "douzaines": "douzaine",
+}
+
+UNITES_GROS = {"carton", "sac", "bidon", "pack", "lot", "douzaine"}
+UNITES_DETAIL = {"unité", "pièce", "bouteille", "paquet", "boîte", "pot", "flacon"}
+
+STOPWORDS_VENTE = {
+    "de", "du", "des", "la", "le", "les", "un", "une", "d", "l", "a", "au", "aux",
+    "en", "et", "pour", "par", "sur", "avec", "sans", "dans", "vente", "vendu",
+    "vendue", "vendus", "client", "wave", "orange", "money", "om", "especes",
+    "espece", "cash", "caisse", "banque", "credit", "fcfa", "cfa", "fr", "franc",
+    "francs", "f", "total", "prix", "unite", "unité",
+}
+
+
+def _now_iso() -> str:
+    return datetime.now().strftime("%Y-%m-%d %H:%M")
+
+
+def _norm_texte(val: Any) -> str:
+    raw = str(val or "").strip().lower()
+    raw = unicodedata.normalize("NFKD", raw)
+    raw = "".join(ch for ch in raw if not unicodedata.combining(ch))
+    raw = re.sub(r"[^a-z0-9]+", " ", raw)
+    return re.sub(r"\s+", " ", raw).strip()
+
+
+def normaliser_unite(unite: Any) -> str:
+    raw = str(unite or "").strip().lower()
+    if not raw:
+        return "unité"
+    norm = _norm_texte(raw)
+    if norm in UNITES_CONNU:
+        return UNITES_CONNU[norm]
+    if raw in UNITES_CONNU:
+        return UNITES_CONNU[raw]
+    return raw[:32]
+
+
+def _parse_nombre(val: Any) -> Optional[float]:
+    """Convertit une saisie numérique (ou None/vide) en float propre, sans jamais inventer."""
+    if val is None or isinstance(val, bool):
+        return None
+    if isinstance(val, (int, float)):
+        fval = float(val)
+        return None if fval != fval else round(fval, 3)
+    s = str(val).strip()
+    if not s or s.lower() in {"none", "null", "na", "n/a", "-", "?", "inconnu", "manquant"}:
+        return None
+    s = s.replace("\u00a0", "").replace(" ", "").replace("FCFA", "").replace("fcfa", "").replace("CFA", "").replace("cfa", "")
+    s = re.sub(r"[Ff]$", "", s)
+    s = s.replace(",", ".")
+    if not re.match(r"^-?\d+(\.\d+)?$", s):
+        m = re.search(r"-?\d+(?:\.\d+)?", s)
+        if not m:
+            return None
+        s = m.group(0)
+    try:
+        return round(float(s), 3)
+    except Exception:
+        return None
+
+
+def _clean_float_display(val: Optional[float]) -> Optional[float]:
+    if val is None:
+        return None
+    r = round(float(val), 2)
+    return int(r) if abs(r - round(r)) < 1e-6 else r
+
+
+def _tokens_produit(nom_norm: str) -> List[str]:
+    return [t for t in nom_norm.split() if t not in STOPWORDS_VENTE and (len(t) >= 2 or t.isdigit())]
+
+
+def build_inventaire_stock_url(clean_phone: str, base_url: str = "") -> str:
+    clean_p = re.sub(r"\D", "", str(clean_phone or ""))
+    base = (base_url or os.environ.get("APP_BASE_URL") or os.environ.get("PUBLIC_BASE_URL") or "https://grow-2epo.onrender.com").rstrip("/")
+    return f"{base}/inventaire-stock?phone={clean_p}" if clean_p else f"{base}/inventaire-stock"
+
+
+def charger_catalogue_stock(ob_state: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], Dict[str, Any]]:
+    st = ob_state if isinstance(ob_state, dict) else {}
+    raw_arts = st.get(KEY_ARTICLES)
+    raw_hist = st.get(KEY_HISTORIQUE)
+    raw_meta = st.get(KEY_META)
+    articles = [dict(a) for a in raw_arts if isinstance(a, dict)] if isinstance(raw_arts, list) else []
+    historique = [dict(h) for h in raw_hist if isinstance(h, dict)] if isinstance(raw_hist, list) else []
+    meta = dict(raw_meta) if isinstance(raw_meta, dict) else {}
+
+    for a in articles:
+        a.setdefault("id", f"stk_{uuid.uuid4().hex[:8]}")
+        a["produit"] = str(a.get("produit") or "Article").strip()
+        a["nom_normalise"] = _norm_texte(a["produit"])
+        a["categorie"] = str(a.get("categorie") or "").strip()
+        a["unite"] = normaliser_unite(a.get("unite") or "unité")
+        q = _parse_nombre(a.get("quantite"))
+        a["quantite"] = _clean_float_display(q if q is not None else 0.0)
+        pa = _parse_nombre(a.get("prix_achat_unitaire"))
+        a["prix_achat_unitaire"] = _clean_float_display(pa if pa is not None and pa >= 0 else 0.0)
+        pv = _parse_nombre(a.get("prix_vente_unitaire"))
+        # Règle stricte : prix de vente reste None s'il n'a pas été saisi explicitement (> 0)
+        a["prix_vente_unitaire"] = _clean_float_display(pv) if (pv is not None and pv > 0) else None
+        seuil = _parse_nombre(a.get("seuil_alerte"))
+        a["seuil_alerte"] = _clean_float_display(seuil if seuil is not None and seuil >= 0 else 3)
+        a.setdefault("type_dernier_ajout", "INITIAL")
+        a.setdefault("statut", "ACTIF")
+
+    return articles, historique, meta
+
+
+def calculer_totaux_catalogue(articles: List[Dict[str, Any]]) -> Dict[str, Any]:
+    actifs = [a for a in articles if a.get("statut", "ACTIF") == "ACTIF"]
+    nb_refs = len(actifs)
+    qte_totale = 0.0
+    valeur_achat_totale = 0.0
+    ca_potentiel_total = 0.0
+    cout_sur_articles_tarifes = 0.0
+    nb_avec_pv = 0
+    nb_rupture = 0
+    nb_faible = 0
+
+    for a in actifs:
+        q = max(0.0, float(a.get("quantite") or 0.0))
+        pa = max(0.0, float(a.get("prix_achat_unitaire") or 0.0))
+        pv = a.get("prix_vente_unitaire")
+        seuil = float(a.get("seuil_alerte") if a.get("seuil_alerte") is not None else 3)
+        qte_totale += q
+        valeur_achat_totale += q * pa
+        if q <= 0:
+            nb_rupture += 1
+        elif q <= seuil:
+            nb_faible += 1
+        if pv is not None and float(pv) > 0:
+            nb_avec_pv += 1
+            ca_potentiel_total += q * float(pv)
+            cout_sur_articles_tarifes += q * pa
+
+    marge_prev = ca_potentiel_total - cout_sur_articles_tarifes if nb_avec_pv > 0 else None
+    taux_marge = (round((marge_prev / ca_potentiel_total) * 100.0, 1) if (marge_prev is not None and ca_potentiel_total > 0) else None)
+
+    return {
+        "nb_references": nb_refs,
+        "quantite_totale": _clean_float_display(qte_totale),
+        "valeur_achat_totale_fcfa": int(round(valeur_achat_totale)),
+        "ca_potentiel_fcfa": int(round(ca_potentiel_total)) if nb_avec_pv > 0 else None,
+        "marge_previsionnelle_fcfa": int(round(marge_prev)) if marge_prev is not None else None,
+        "taux_marge_pct": taux_marge,
+        "nb_avec_prix_vente": nb_avec_pv,
+        "nb_sans_prix_vente": max(0, nb_refs - nb_avec_pv),
+        "nb_rupture": nb_rupture,
+        "nb_stock_faible": nb_faible,
+    }
+
+
+def _ajouter_mouvement(
+    historique: List[Dict[str, Any]],
+    type_mouvement: str,
+    article: Dict[str, Any],
+    q_avant: float,
+    q_apres: float,
+    source: str,
+    note: str = "",
+) -> None:
+    historique.insert(0, {
+        "id": f"mvt_{uuid.uuid4().hex[:8]}",
+        "date": _now_iso(),
+        "type_mouvement": type_mouvement,
+        "produit_id": article.get("id"),
+        "produit": article.get("produit"),
+        "quantite_delta": _clean_float_display(q_apres - q_avant),
+        "quantite_avant": _clean_float_display(q_avant),
+        "quantite_apres": _clean_float_display(q_apres),
+        "prix_achat_unitaire": article.get("prix_achat_unitaire"),
+        "prix_vente_unitaire": article.get("prix_vente_unitaire"),
+        "unite": article.get("unite", "unité"),
+        "source": source,
+        "note": note[:220],
+    })
+    if len(historique) > 500:
+        del historique[500:]
+
+
+def sauvegarder_catalogue_stock(
+    clean_phone: str,
+    articles: List[Dict[str, Any]],
+    historique: List[Dict[str, Any]],
+    meta: Dict[str, Any],
+    update_ob_fn: Callable[[str, str, Any], Any],
+    sync_valeur_stock: bool = True,
+) -> Dict[str, Any]:
+    totaux = calculer_totaux_catalogue(articles)
+    meta["updated_at"] = _now_iso()
+    meta["totaux"] = totaux
+    update_ob_fn(clean_phone, KEY_ARTICLES, articles)
+    update_ob_fn(clean_phone, KEY_HISTORIQUE, historique[:500])
+    update_ob_fn(clean_phone, KEY_META, meta)
+    if sync_valeur_stock:
+        update_ob_fn(clean_phone, "valeur_stock_fcfa", int(totaux["valeur_achat_totale_fcfa"]))
+        update_ob_fn(clean_phone, "module_stock_actif", True)
+    return totaux
+
+
+def _trouver_correspondance_article(
+    articles: List[Dict[str, Any]],
+    nom_recherche: str,
+    unite_recherche: Optional[str] = None,
+) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, Any]], str]:
+    """
+    Cherche un article existant pour éviter les doublons ou appliquer une correction.
+    Retourne (article_unique, candidats, raison_ambigue).
+    """
+    norm_q = _norm_texte(nom_recherche)
+    if not norm_q:
+        return None, [], ""
+    u_q = normaliser_unite(unite_recherche) if unite_recherche else None
+
+    exacts = [a for a in articles if a.get("nom_normalise") == norm_q]
+    if len(exacts) == 1:
+        art = exacts[0]
+        if u_q and art.get("unite") and u_q != art.get("unite") and (
+            (u_q in UNITES_GROS and art.get("unite") in UNITES_DETAIL)
+            or (u_q in UNITES_DETAIL and art.get("unite") in UNITES_GROS)
+        ):
+            return art, [art], "UNITE_DIFFERENTE"
+        return art, [art], ""
+    if len(exacts) > 1:
+        if u_q:
+            same_u = [a for a in exacts if a.get("unite") == u_q]
+            if len(same_u) == 1:
+                return same_u[0], same_u, ""
+        return None, exacts, "DOUBLON_EXACT"
+
+    q_toks = set(_tokens_produit(norm_q))
+    q_nums = {t for t in norm_q.split() if t.isdigit()}
+    scored: List[Tuple[float, Dict[str, Any]]] = []
+    for a in articles:
+        a_norm = a.get("nom_normalise") or _norm_texte(a.get("produit"))
+        a_nums = {t for t in a_norm.split() if t.isdigit()}
+        # Ne jamais fusionner deux calibres/variantes numériques distincts (ex: "Riz 25 kg" vs "Riz 50 kg", "Huile 1 L" vs "Huile 5 L")
+        if q_nums and a_nums and q_nums != a_nums:
+            continue
+        a_toks = set(_tokens_produit(a_norm))
+        score = 0.0
+        if q_toks and a_toks:
+            inter = q_toks & a_toks
+            union = q_toks | a_toks
+            jacc = len(inter) / max(1, len(union))
+            cov_q = len(inter) / max(1, len(q_toks))
+            score = 0.65 * cov_q + 0.35 * jacc
+        seq = difflib.SequenceMatcher(None, norm_q, a_norm).ratio()
+        final_s = max(score, seq)
+        if norm_q in a_norm or a_norm in norm_q:
+            final_s = max(final_s, 0.86)
+        if final_s >= 0.72:
+            scored.append((final_s, a))
+
+    if not scored:
+        return None, [], ""
+    scored.sort(key=lambda x: x[0], reverse=True)
+    best_s, best_a = scored[0]
+    if len(scored) > 1 and (scored[0][0] - scored[1][0]) < 0.08 and scored[1][0] >= 0.78:
+        return None, [x[1] for x in scored[:4]], "PLUSIEURS_CANDIDATS"
+    if best_s >= 0.78:
+        if u_q and best_a.get("unite") and u_q != best_a.get("unite") and (
+            (u_q in UNITES_GROS and best_a.get("unite") in UNITES_DETAIL)
+            or (u_q in UNITES_DETAIL and best_a.get("unite") in UNITES_GROS)
+        ):
+            return best_a, [best_a], "UNITE_DIFFERENTE"
+        return best_a, [best_a], ""
+    return None, [x[1] for x in scored[:3]], "CORRESPONDANCE_PARTIELLE"
+
+
+def ajouter_ou_maj_articles_stock(
+    clean_phone: str,
+    ob_state: Dict[str, Any],
+    items: List[Dict[str, Any]],
+    operation_type: str,
+    source: str,
+    update_ob_fn: Callable[[str, str, Any], Any],
+    replace_all: bool = False,
+    confirmer_unite_differente: bool = False,
+) -> Dict[str, Any]:
+    """
+    Ajoute ou met à jour une série d'articles (1 à 150+ articles dans la même passe).
+    - operation_type: "INITIAL" (stock existant en boutique) ou "ENTREE" (réapprovisionnement / nouvel achat)
+    - replace_all=True utilisé uniquement par le Tableau Web quand l'utilisateur enregistre le tableau entier édité.
+    Règles strictes :
+      * Prix d'achat manquant => article mis dans `manquants` (jamais deviné !).
+      * Prix de vente absent => reste None (jamais inventé !).
+    """
+    op_type = "ENTREE" if str(operation_type or "").upper() in {"ENTREE", "ENTREE_ACHAT", "REAPPROVISIONNEMENT"} else "INITIAL"
+    articles, historique, meta = charger_catalogue_stock(ob_state)
+
+    if replace_all:
+        existants_map = {a["id"]: a for a in articles}
+        nouveaux: List[Dict[str, Any]] = []
+        manquants: List[Dict[str, Any]] = []
+        for idx, raw in enumerate(items or []):
+            nom = str(raw.get("produit") or "").strip()
+            if not nom:
+                continue
+            q = _parse_nombre(raw.get("quantite"))
+            pa = _parse_nombre(raw.get("prix_achat_unitaire"))
+            pv = _parse_nombre(raw.get("prix_vente_unitaire"))
+            if q is None or q < 0:
+                manquants.append({"index": idx + 1, "produit": nom, "champ_manquant": "quantite"})
+                continue
+            if pa is None or pa < 0:
+                manquants.append({"index": idx + 1, "produit": nom, "champ_manquant": "prix_achat_unitaire"})
+                continue
+            rid = str(raw.get("id") or "").strip() or f"stk_{uuid.uuid4().hex[:8]}"
+            prev = existants_map.get(rid)
+            unite = normaliser_unite(raw.get("unite") or (prev.get("unite") if prev else "unité"))
+            art = {
+                "id": rid,
+                "produit": nom,
+                "nom_normalise": _norm_texte(nom),
+                "categorie": str(raw.get("categorie") or "").strip(),
+                "quantite": _clean_float_display(q),
+                "unite": unite,
+                "conditionnement_detail": str(raw.get("conditionnement_detail") or "").strip(),
+                "prix_achat_unitaire": _clean_float_display(pa),
+                "prix_vente_unitaire": _clean_float_display(pv) if (pv is not None and pv > 0) else None,
+                "seuil_alerte": _clean_float_display(_parse_nombre(raw.get("seuil_alerte")) if raw.get("seuil_alerte") is not None else (prev.get("seuil_alerte") if prev else 3)),
+                "type_dernier_ajout": op_type,
+                "statut": "ACTIF",
+                "created_at": (prev.get("created_at") if prev else _now_iso()),
+                "updated_at": _now_iso(),
+            }
+            if prev:
+                if prev.get("quantite") != art["quantite"] or prev.get("prix_achat_unitaire") != art["prix_achat_unitaire"]:
+                    _ajouter_mouvement(
+                        historique,
+                        "CORRECTION",
+                        art,
+                        float(prev.get("quantite") or 0.0),
+                        float(art["quantite"] or 0.0),
+                        source,
+                        note=f"Édition tableau ({prev.get('prix_achat_unitaire')} -> {art['prix_achat_unitaire']} F)",
+                    )
+            else:
+                _ajouter_mouvement(historique, op_type, art, 0.0, float(art["quantite"] or 0.0), source, note="Ajout via tableau web")
+            nouveaux.append(art)
+
+        if manquants:
+            return {
+                "status": "ERREUR_CHAMPS_MANQUANTS",
+                "manquants": manquants,
+                "message": "Certaines lignes ont une quantité ou un prix d'achat unitaire manquant (non deviné).",
+            }
+
+        # Journaliser d'éventuelles suppressions
+        nouveaux_ids = {a["id"] for a in nouveaux}
+        for old_id, old_art in existants_map.items():
+            if old_id not in nouveaux_ids:
+                _ajouter_mouvement(historique, "SUPPRESSION", old_art, float(old_art.get("quantite") or 0.0), 0.0, source, note="Ligne retirée dans le tableau")
+
+        meta["last_operation_type"] = op_type
+        totaux = sauvegarder_catalogue_stock(clean_phone, nouveaux, historique, meta, update_ob_fn)
+        return {"status": "OK", "articles": nouveaux, "totaux": totaux, "nb_ajoutes": len(nouveaux), "manquants": [], "ambiguites": []}
+
+    # Mode batch conversationnel / ajout incrémental (WhatsApp écrit, vocal 50+ articles, ou import)
+    enregistres: List[Dict[str, Any]] = []
+    mis_a_jour: List[Dict[str, Any]] = []
+    manquants: List[Dict[str, Any]] = []
+    ambiguites: List[Dict[str, Any]] = []
+
+    for idx, raw in enumerate(items or []):
+        nom = str(raw.get("produit") or "").strip()
+        if not nom:
+            manquants.append({"index": idx + 1, "produit": "(sans nom)", "champs_manquants": ["produit"]})
+            continue
+        q = _parse_nombre(raw.get("quantite"))
+        pa = _parse_nombre(raw.get("prix_achat_unitaire"))
+        pv = _parse_nombre(raw.get("prix_vente_unitaire"))
+        unite_raw = raw.get("unite")
+        unite = normaliser_unite(unite_raw) if unite_raw else "unité"
+
+        missing_fields = []
+        if q is None or q <= 0:
+            missing_fields.append("quantite")
+        if pa is None or pa < 0:
+            missing_fields.append("prix_achat_unitaire")
+        if missing_fields:
+            manquants.append({
+                "index": idx + 1,
+                "produit": nom,
+                "quantite_detectee": q,
+                "unite": unite,
+                "prix_achat_detecte": pa,
+                "prix_vente_detecte": pv,
+                "champs_manquants": missing_fields,
+            })
+            continue
+
+        match_art, candidats, raison = _trouver_correspondance_article(articles, nom, unite_raw)
+        if raison in {"DOUBLON_EXACT", "PLUSIEURS_CANDIDATS"} or (raison == "UNITE_DIFFERENTE" and not confirmer_unite_differente):
+            ambiguites.append({
+                "produit": nom,
+                "raison": raison,
+                "unite_nouvelle": unite,
+                "candidats": [
+                    {
+                        "id": c.get("id"),
+                        "produit": c.get("produit"),
+                        "quantite": c.get("quantite"),
+                        "unite": c.get("unite"),
+                        "prix_achat_unitaire": c.get("prix_achat_unitaire"),
+                    }
+                    for c in candidats
+                ],
+            })
+            continue
+
+        pv_clean = _clean_float_display(pv) if (pv is not None and pv > 0) else None
+        if match_art is not None:
+            q_avant = float(match_art.get("quantite") or 0.0)
+            pa_avant = float(match_art.get("prix_achat_unitaire") or 0.0)
+            if op_type == "ENTREE":
+                q_apres = q_avant + float(q)
+                # Coût unitaire moyen pondéré (SYSCOHADA CUMP) lors d'une nouvelle entrée
+                pa_final = ((q_avant * pa_avant) + (float(q) * float(pa))) / q_apres if q_apres > 0 else float(pa)
+                note_mvt = f"Réapprovisionnement +{q} {unite} à {pa} F"
+            else:
+                q_apres = float(q)
+                pa_final = float(pa)
+                note_mvt = f"Mise à jour inventaire initial ({q_avant} -> {q_apres} {unite})"
+
+            match_art["quantite"] = _clean_float_display(q_apres)
+            match_art["prix_achat_unitaire"] = _clean_float_display(pa_final)
+            if pv_clean is not None:
+                match_art["prix_vente_unitaire"] = pv_clean
+            if raw.get("categorie"):
+                match_art["categorie"] = str(raw["categorie"]).strip()
+            if unite_raw:
+                match_art["unite"] = unite
+            match_art["type_dernier_ajout"] = op_type
+            match_art["updated_at"] = _now_iso()
+            _ajouter_mouvement(historique, op_type, match_art, q_avant, float(match_art["quantite"]), source, note=note_mvt)
+            mis_a_jour.append({
+                "id": match_art["id"],
+                "produit": match_art["produit"],
+                "quantite": match_art["quantite"],
+                "unite": match_art["unite"],
+                "prix_achat_unitaire": match_art["prix_achat_unitaire"],
+                "prix_vente_unitaire": match_art["prix_vente_unitaire"],
+                "mode": op_type,
+            })
+        else:
+            art = {
+                "id": f"stk_{uuid.uuid4().hex[:8]}",
+                "produit": nom,
+                "nom_normalise": _norm_texte(nom),
+                "categorie": str(raw.get("categorie") or "").strip(),
+                "quantite": _clean_float_display(q),
+                "unite": unite,
+                "conditionnement_detail": str(raw.get("conditionnement_detail") or "").strip(),
+                "prix_achat_unitaire": _clean_float_display(pa),
+                "prix_vente_unitaire": pv_clean,
+                "seuil_alerte": _clean_float_display(_parse_nombre(raw.get("seuil_alerte")) or 3),
+                "type_dernier_ajout": op_type,
+                "statut": "ACTIF",
+                "created_at": _now_iso(),
+                "updated_at": _now_iso(),
+            }
+            articles.append(art)
+            _ajouter_mouvement(historique, op_type, art, 0.0, float(art["quantite"]), source, note=f"{op_type} via {source}")
+            enregistres.append({
+                "id": art["id"],
+                "produit": art["produit"],
+                "quantite": art["quantite"],
+                "unite": art["unite"],
+                "prix_achat_unitaire": art["prix_achat_unitaire"],
+                "prix_vente_unitaire": art["prix_vente_unitaire"],
+                "mode": op_type,
+            })
+
+    meta["last_operation_type"] = op_type
+    totaux = sauvegarder_catalogue_stock(clean_phone, articles, historique, meta, update_ob_fn)
+
+    statut = "OK"
+    if (manquants or ambiguites) and not (enregistres or mis_a_jour):
+        statut = "PRECISION_REQUISE"
+    elif manquants or ambiguites:
+        statut = "PARTIEL_PRECISION_REQUISE"
+
+    return {
+        "status": statut,
+        "operation_type": op_type,
+        "enregistres": enregistres,
+        "mis_a_jour": mis_a_jour,
+        "manquants": manquants,
+        "ambiguites": ambiguites,
+        "totaux": totaux,
+        "table_url": build_inventaire_stock_url(clean_phone),
+    }
+
+
+def corriger_ou_supprimer_article_stock(
+    clean_phone: str,
+    ob_state: Dict[str, Any],
+    action: str,
+    cible_produit: str,
+    update_ob_fn: Callable[[str, str, Any], Any],
+    nouveau_nom: Optional[str] = None,
+    nouvelle_quantite: Any = None,
+    nouveau_prix_achat: Any = None,
+    nouveau_prix_vente: Any = None,
+    effacer_prix_vente: bool = False,
+    nouvelle_unite: Optional[str] = None,
+    nouvelle_categorie: Optional[str] = None,
+    source: str = "WHATSAPP_CORRECTION",
+) -> Dict[str, Any]:
+    """
+    Retrouve un produit précis dans le catalogue et applique une correction ciblée
+    ou le supprime, puis journalise le mouvement et met à jour les totaux.
+    """
+    articles, historique, meta = charger_catalogue_stock(ob_state)
+    if not articles:
+        return {"status": "CATALOGUE_VIDE", "message": "Aucun produit enregistré dans le catalogue."}
+
+    match_art, candidats, raison = _trouver_correspondance_article(articles, cible_produit)
+    if not match_art:
+        return {
+            "status": "AMBIGU_OU_INTROUVABLE" if candidats else "INTROUVABLE",
+            "cible": cible_produit,
+            "raison": raison,
+            "candidats": [{"id": c["id"], "produit": c["produit"], "quantite": c["quantite"], "unite": c["unite"]} for c in candidats],
+            "table_url": build_inventaire_stock_url(clean_phone),
+        }
+
+    act = str(action or "CORRIGER").upper()
+    if act in {"SUPPRIMER", "DELETE", "RETIRER"}:
+        q_avant = float(match_art.get("quantite") or 0.0)
+        articles = [a for a in articles if a["id"] != match_art["id"]]
+        _ajouter_mouvement(historique, "SUPPRESSION", match_art, q_avant, 0.0, source, note="Suppression demandée")
+        totaux = sauvegarder_catalogue_stock(clean_phone, articles, historique, meta, update_ob_fn)
+        return {
+            "status": "OK_SUPPRIME",
+            "produit_supprime": match_art["produit"],
+            "totaux": totaux,
+            "table_url": build_inventaire_stock_url(clean_phone),
+        }
+
+    q_avant = float(match_art.get("quantite") or 0.0)
+    modifs: List[str] = []
+
+    if nouveau_nom and str(nouveau_nom).strip():
+        old_n = match_art["produit"]
+        match_art["produit"] = str(nouveau_nom).strip()
+        match_art["nom_normalise"] = _norm_texte(match_art["produit"])
+        modifs.append(f"nom: {old_n} -> {match_art['produit']}")
+
+    nq = _parse_nombre(nouvelle_quantite)
+    if nq is not None and nq >= 0:
+        match_art["quantite"] = _clean_float_display(nq)
+        modifs.append(f"qté: {q_avant} -> {match_art['quantite']}")
+
+    npa = _parse_nombre(nouveau_prix_achat)
+    if npa is not None and npa >= 0:
+        old_pa = match_art.get("prix_achat_unitaire")
+        match_art["prix_achat_unitaire"] = _clean_float_display(npa)
+        modifs.append(f"prix achat: {old_pa} -> {match_art['prix_achat_unitaire']} F")
+
+    if effacer_prix_vente:
+        match_art["prix_vente_unitaire"] = None
+        modifs.append("prix vente retiré")
+    else:
+        npv = _parse_nombre(nouveau_prix_vente)
+        if npv is not None and npv > 0:
+            old_pv = match_art.get("prix_vente_unitaire")
+            match_art["prix_vente_unitaire"] = _clean_float_display(npv)
+            modifs.append(f"prix vente: {old_pv or 'non défini'} -> {match_art['prix_vente_unitaire']} F")
+
+    if nouvelle_unite and str(nouvelle_unite).strip():
+        match_art["unite"] = normaliser_unite(nouvelle_unite)
+        modifs.append(f"unité: {match_art['unite']}")
+
+    if nouvelle_categorie is not None and str(nouvelle_categorie).strip():
+        match_art["categorie"] = str(nouvelle_categorie).strip()
+        modifs.append(f"catégorie: {match_art['categorie']}")
+
+    if not modifs:
+        return {
+            "status": "AUCUNE_MODIFICATION",
+            "article": match_art,
+            "message": "Aucune nouvelle valeur fournie pour corriger cette ligne.",
+        }
+
+    match_art["type_dernier_ajout"] = "CORRECTION"
+    match_art["updated_at"] = _now_iso()
+    _ajouter_mouvement(
+        historique,
+        "CORRECTION",
+        match_art,
+        q_avant,
+        float(match_art.get("quantite") or 0.0),
+        source,
+        note="; ".join(modifs),
+    )
+    totaux = sauvegarder_catalogue_stock(clean_phone, articles, historique, meta, update_ob_fn)
+    return {
+        "status": "OK_CORRIGE",
+        "article": match_art,
+        "modifications": modifs,
+        "totaux": totaux,
+        "table_url": build_inventaire_stock_url(clean_phone),
+    }
+
+
+def _extraire_quantite_avant_mention(texte_norm: str, pos_debut: int, unite_art: str, default_qte: Optional[float] = None) -> Optional[float]:
+    """
+    Cherche un nombre pertinent juste avant le nom du produit dans une phrase de vente,
+    en évitant les montants financiers ('25000 fcfa', '14 000 f').
+    """
+    fenetre = texte_norm[max(0, pos_debut - 40):pos_debut].strip()
+    if not fenetre:
+        return default_qte
+    # Ex: "2 sacs de", "3 cartons d", "5", "10 bouteilles de"
+    m = re.search(
+        r"(\d+(?:\.\d+)?)\s*(?:sac|sacs|carton|cartons|bidon|bidons|bouteille|bouteilles|paquet|paquets|boite|boites|kg|kilo|kilos|litre|litres|piece|pieces|unite|unites|lot|lots|pack|packs|pot|pots|flacon|flacons)?\s*(?:de|d|du|des)?$",
+        fenetre,
+    )
+    if not m:
+        return default_qte
+    q = _parse_nombre(m.group(1))
+    if q is None or q <= 0 or q > 10000:
+        return default_qte
+    return q
+
+
+def deduire_stock_sur_vente_texte(
+    clean_phone: str,
+    ob_state: Dict[str, Any],
+    texte_ou_description: str,
+    update_ob_fn: Callable[[str, str, Any], Any],
+    articles_vendus: Optional[List[Dict[str, Any]]] = None,
+    source: str = "VENTE_AUTO",
+) -> Dict[str, Any]:
+    """
+    Déduit automatiquement les quantités vendues du catalogue produits et met à jour valeur_stock_fcfa.
+    Priorité aux `articles_vendus` structurés si passés par l'agent Gemini ; sinon détection intelligente dans le texte.
+    Ne bloque JAMAIS une vente si le produit n'existe pas dans le catalogue.
+    """
+    articles, historique, meta = charger_catalogue_stock(ob_state)
+    if not articles:
+        return {"status": "CATALOGUE_VIDE", "mouvements": []}
+
+    mouvements_effectues: List[Dict[str, Any]] = []
+    alertes: List[str] = []
+
+    if articles_vendus:
+        for item in articles_vendus:
+            nom = str(item.get("produit") or "").strip()
+            q_vendue = _parse_nombre(item.get("quantite")) or 1.0
+            if not nom or q_vendue <= 0:
+                continue
+            art, _, _ = _trouver_correspondance_article(articles, nom, item.get("unite"))
+            if not art:
+                continue
+            q_avant = float(art.get("quantite") or 0.0)
+            q_apres = max(0.0, q_avant - float(q_vendue))
+            art["quantite"] = _clean_float_display(q_apres)
+            art["updated_at"] = _now_iso()
+            note = f"Vente (-{q_vendue} {art.get('unite', 'u')})"
+            if q_avant < q_vendue:
+                note += f" [Stock insuffisant: avait {q_avant}]"
+                alertes.append(f"⚠️ Stock épuisé pour {art['produit']} (il ne restait que {q_avant} {art.get('unite')}).")
+            elif q_apres <= float(art.get("seuil_alerte") or 3):
+                alertes.append(f"⚠️ Stock faible pour {art['produit']} : reste {art['quantite']} {art.get('unite')}.")
+            _ajouter_mouvement(historique, "VENTE_SORTIE", art, q_avant, q_apres, source, note=note)
+            mouvements_effectues.append({
+                "produit": art["produit"],
+                "quantite_vendue": _clean_float_display(q_vendue),
+                "reste": art["quantite"],
+                "unite": art.get("unite", "unité"),
+            })
+    else:
+        raw_t = str(texte_ou_description or "").strip()
+        if not raw_t:
+            return {"status": "RIEN_A_DEDUIRE", "mouvements": []}
+        # Retirer les expressions de prix avant recherche (ex: "14 000 f", "28000 fcfa")
+        sans_prix = re.sub(r"\b\d[\d\s\.]*(?:fcfa|cfa|francs|fr|f)\b", " ", raw_t, flags=re.IGNORECASE)
+        texte_norm = _norm_texte(sans_prix)
+        if not texte_norm:
+            return {"status": "RIEN_A_DEDUIRE", "mouvements": []}
+
+        # Trier les articles du plus spécifique (plus long nom) au plus court pour éviter recouvrements
+        tries = sorted(articles, key=lambda a: len(a.get("nom_normalise") or ""), reverse=True)
+        deja_matches_ids = set()
+
+        for art in tries:
+            if art["id"] in deja_matches_ids:
+                continue
+            a_norm = art.get("nom_normalise") or ""
+            toks = _tokens_produit(a_norm)
+            if not toks:
+                continue
+
+            pos_trouve = -1
+            # 1) Match exact ou quasi-exact du nom complet
+            idx_full = texte_norm.find(a_norm)
+            if idx_full >= 0:
+                pos_trouve = idx_full
+            else:
+                # 2) Tous les tokens significatifs présents (au moins 1 token non purement numérique)
+                alpha_toks = [t for t in toks if not t.isdigit()]
+                if not alpha_toks:
+                    continue
+                if all(re.search(rf"\b{re.escape(t)}\b", texte_norm) for t in toks):
+                    m0 = re.search(rf"\b{re.escape(alpha_toks[0])}\b", texte_norm)
+                    pos_trouve = m0.start() if m0 else 0
+                elif len(alpha_toks) == 1 and len(alpha_toks[0]) >= 3 and re.search(rf"\b{re.escape(alpha_toks[0])}\b", texte_norm):
+                    # Nom à mot clé unique (ex: "skip" dans "Riz" non, mais "skip" dans "Skip liquide" si seul produit)
+                    same_token_count = sum(1 for other in articles if alpha_toks[0] in _tokens_produit(other.get("nom_normalise") or ""))
+                    if same_token_count == 1:
+                        m0 = re.search(rf"\b{re.escape(alpha_toks[0])}\b", texte_norm)
+                        pos_trouve = m0.start() if m0 else 0
+
+            if pos_trouve < 0:
+                continue
+
+            q_vendue = _extraire_quantite_avant_mention(texte_norm, pos_trouve, art.get("unite", "unité"), default_qte=None)
+            if q_vendue is None:
+                # Si la quantité n'est pas explicite devant le nom, ne pas inventer une déduction hasardeuse
+                continue
+
+            deja_matches_ids.add(art["id"])
+            q_avant = float(art.get("quantite") or 0.0)
+            q_apres = max(0.0, q_avant - float(q_vendue))
+            art["quantite"] = _clean_float_display(q_apres)
+            art["updated_at"] = _now_iso()
+            note = f"Vente auto (-{q_vendue} {art.get('unite', 'u')})"
+            if q_avant < q_vendue:
+                alertes.append(f"⚠️ Stock épuisé pour {art['produit']} (avait {q_avant} {art.get('unite')}).")
+            elif q_apres <= float(art.get("seuil_alerte") or 3):
+                alertes.append(f"⚠️ Stock faible pour {art['produit']} : reste {art['quantite']} {art.get('unite')}.")
+            _ajouter_mouvement(historique, "VENTE_SORTIE", art, q_avant, q_apres, source, note=note)
+            mouvements_effectues.append({
+                "produit": art["produit"],
+                "quantite_vendue": _clean_float_display(q_vendue),
+                "reste": art["quantite"],
+                "unite": art.get("unite", "unité"),
+            })
+
+    if not mouvements_effectues:
+        return {"status": "AUCUN_ARTICLE_DETECTE", "mouvements": []}
+
+    totaux = sauvegarder_catalogue_stock(clean_phone, articles, historique, meta, update_ob_fn)
+    return {
+        "status": "OK_DEDUIT",
+        "mouvements": mouvements_effectues,
+        "alertes": alertes,
+        "totaux": totaux,
+    }
+
+
+def consulter_stock_catalogue(
+    clean_phone: str,
+    ob_state: Dict[str, Any],
+    terme_filtre: str = "",
+    include_historique: bool = True,
+) -> Dict[str, Any]:
+    """Répond aux questions sur les stocks : disponibilité produit, valeur globale, alertes, historique."""
+    articles, historique, _ = charger_catalogue_stock(ob_state)
+    totaux = calculer_totaux_catalogue(articles)
+    filtre_norm = _norm_texte(terme_filtre)
+
+    if filtre_norm:
+        matches = [
+            a for a in articles
+            if filtre_norm in (a.get("nom_normalise") or "")
+            or all(t in (a.get("nom_normalise") or "") for t in _tokens_produit(filtre_norm))
+        ]
+        if not matches:
+            art_u, cands, _ = _trouver_correspondance_article(articles, terme_filtre)
+            matches = [art_u] if art_u else cands
+    else:
+        matches = articles
+
+    ruptures = [a for a in articles if float(a.get("quantite") or 0.0) <= 0]
+    faibles = [
+        a for a in articles
+        if 0 < float(a.get("quantite") or 0.0) <= float(a.get("seuil_alerte") if a.get("seuil_alerte") is not None else 3)
+    ]
+
+    return {
+        "totaux": totaux,
+        "articles_correspondants": [
+            {
+                "id": a["id"],
+                "produit": a["produit"],
+                "categorie": a.get("categorie") or "",
+                "quantite": a["quantite"],
+                "unite": a.get("unite", "unité"),
+                "prix_achat_unitaire": a["prix_achat_unitaire"],
+                "prix_vente_unitaire": a.get("prix_vente_unitaire"),
+                "valeur_achat_ligne": int(round(float(a["quantite"] or 0) * float(a["prix_achat_unitaire"] or 0))),
+            }
+            for a in matches[:80]
+        ],
+        "alertes_rupture": [a["produit"] for a in ruptures[:15]],
+        "alertes_stock_faible": [f"{a['produit']} ({a['quantite']} {a.get('unite', 'u')})" for a in faibles[:15]],
+        "historique_recent": historique[:20] if include_historique else [],
+        "table_url": build_inventaire_stock_url(clean_phone),
+    }
+
+
+def formater_resume_stock_contexte(ob_state: Dict[str, Any], limite: int = 12) -> str:
+    """Produit un résumé compact à injecter dans le contexte du LLM."""
+    articles, _, _ = charger_catalogue_stock(ob_state)
+    if not articles:
+        return "Aucun article enregistré dans le catalogue stock."
+    totaux = calculer_totaux_catalogue(articles)
+    lignes = [
+        f"{a['produit']}: {a['quantite']} {a.get('unite', 'u')} @ achat {a['prix_achat_unitaire']} F"
+        + (f" / vente {a['prix_vente_unitaire']} F" if a.get("prix_vente_unitaire") else "")
+        for a in articles[:limite]
+    ]
+    if len(articles) > limite:
+        lignes.append(f"... (+{len(articles) - limite} autres articles)")
+    return (
+        f"CATALOGUE STOCK : {totaux['nb_references']} ref(s), valeur achat totale = {totaux['valeur_achat_totale_fcfa']:,} FCFA"
+        + (f", CA potentiel = {totaux['ca_potentiel_fcfa']:,} FCFA" if totaux.get("ca_potentiel_fcfa") else "")
+        + f", ruptures={totaux['nb_rupture']}, faibles={totaux['nb_stock_faible']}.\n"
+        + " | ".join(lignes)
+    )
