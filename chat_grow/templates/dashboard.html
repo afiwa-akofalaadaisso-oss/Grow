@@ -644,6 +644,8 @@
             height: 148px;
             border-radius: 9999px;
             position: relative;
+            transform-origin: center center;
+            will-change: transform, box-shadow;
             background: radial-gradient(circle at 50% 50%,
                     #110f10 50%,
                     rgba(252, 182, 8, 0.96) 65%,
@@ -654,38 +656,51 @@
                 0 0 34px rgba(252, 182, 8, 0.42),
                 0 0 70px rgba(252, 182, 8, 0.18),
                 inset 0 0 22px rgba(252, 182, 8, 0.55);
-            animation: growthOrbBreath 3.6s ease-in-out infinite;
+            animation: growthOrbBreath 1.45s cubic-bezier(0.25, 0.46, 0.45, 0.94) infinite;
         }
 
         .growth-eclipse-orb.thinking {
-            animation: growthOrbPulseFast 1.15s ease-in-out infinite;
+            animation: growthOrbPulseFast 0.85s cubic-bezier(0.25, 0.46, 0.45, 0.94) infinite;
         }
 
         @keyframes growthOrbBreath {
-
-            0%,
-            100% {
+            0% {
                 transform: scale(1);
-                box-shadow: 0 0 34px rgba(252, 182, 8, 0.52), 0 0 80px rgba(252, 182, 8, 0.20), inset 0 0 24px rgba(252, 182, 8, 0.60);
+                box-shadow: 0 0 28px rgba(252, 182, 8, 0.45), 0 0 65px rgba(252, 182, 8, 0.16), inset 0 0 22px rgba(252, 182, 8, 0.55);
             }
-
-            50% {
-                transform: scale(1.035);
-                box-shadow: 0 0 46px rgba(252, 182, 8, 0.72), 0 0 100px rgba(255, 224, 102, 0.32), inset 0 0 32px rgba(252, 182, 8, 0.82);
+            11% {
+                transform: scale(1.11);
+                box-shadow: 0 0 54px rgba(252, 182, 8, 0.82), 0 0 105px rgba(255, 224, 102, 0.42), inset 0 0 34px rgba(252, 182, 8, 0.88);
+            }
+            20% {
+                transform: scale(0.985);
+                box-shadow: 0 0 30px rgba(252, 182, 8, 0.48), 0 0 70px rgba(252, 182, 8, 0.18), inset 0 0 24px rgba(252, 182, 8, 0.58);
+            }
+            29% {
+                transform: scale(1.07);
+                box-shadow: 0 0 46px rgba(252, 182, 8, 0.72), 0 0 92px rgba(255, 224, 102, 0.34), inset 0 0 30px rgba(252, 182, 8, 0.78);
+            }
+            42%, 100% {
+                transform: scale(1);
+                box-shadow: 0 0 28px rgba(252, 182, 8, 0.45), 0 0 65px rgba(252, 182, 8, 0.16), inset 0 0 22px rgba(252, 182, 8, 0.55);
             }
         }
 
         @keyframes growthOrbPulseFast {
-
-            0%,
-            100% {
-                transform: scale(0.97);
+            0%, 100% {
+                transform: scale(0.98);
                 box-shadow: 0 0 32px rgba(252, 182, 8, 0.55), inset 0 0 22px rgba(252, 182, 8, 0.65);
             }
-
-            50% {
-                transform: scale(1.07);
-                box-shadow: 0 0 58px rgba(255, 224, 102, 0.92), inset 0 0 36px rgba(252, 182, 8, 0.95);
+            18% {
+                transform: scale(1.13);
+                box-shadow: 0 0 62px rgba(255, 224, 102, 0.92), inset 0 0 38px rgba(252, 182, 8, 0.95);
+            }
+            34% {
+                transform: scale(1.02);
+            }
+            48% {
+                transform: scale(1.09);
+                box-shadow: 0 0 54px rgba(252, 182, 8, 0.85), inset 0 0 32px rgba(252, 182, 8, 0.88);
             }
         }
 
