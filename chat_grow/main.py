@@ -2330,6 +2330,18 @@ async def api_autoengine_update_lead_statut(request: Request):
     return {"status": "ok", "message": "Statut actualisé."}
 
 
+_NO_STORE_HEADERS = {
+    "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+    "Pragma": "no-cache",
+    "Expires": "0",
+}
+_PWA_BUILD_VERSION = (
+    os.getenv("RENDER_GIT_COMMIT")
+    or os.getenv("SOURCE_VERSION")
+    or str(int(time.time()))
+)[:12]
+
+
 @app.get("/dashboard", response_class=HTMLResponse)
 @app.get("/client", response_class=HTMLResponse)
 @app.get("/journal", response_class=HTMLResponse)
@@ -2339,8 +2351,8 @@ async def serve_dashboard(request: Request, phone: str = None, id: str = None):
     html_path = os.path.join(TEMPLATES_DIR, "dashboard.html")
     if os.path.exists(html_path):
         with open(html_path, "r", encoding="utf-8") as f:
-            return HTMLResponse(content=f.read())
-    return HTMLResponse(content="<h1>Tableau de bord en cours d'initialisation</h1>", status_code=200)
+            return HTMLResponse(content=f.read(), headers=_NO_STORE_HEADERS)
+    return HTMLResponse(content="<h1>Tableau de bord en cours d'initialisation</h1>", status_code=200, headers=_NO_STORE_HEADERS)
 
 
 # ==============================================================================
@@ -2684,8 +2696,8 @@ async def serve_inventaire_stock(request: Request, phone: str = None, embed: str
     html_path = os.path.join(TEMPLATES_DIR, "inventaire_stock.html")
     if os.path.exists(html_path):
         with open(html_path, "r", encoding="utf-8") as f:
-            return HTMLResponse(content=f.read())
-    return HTMLResponse(content="<h1>Tableau Inventaire en cours d'initialisation</h1>", status_code=200)
+            return HTMLResponse(content=f.read(), headers=_NO_STORE_HEADERS)
+    return HTMLResponse(content="<h1>Tableau Inventaire en cours d'initialisation</h1>", status_code=200, headers=_NO_STORE_HEADERS)
 
 
 @app.get("/api/stock-catalogue")
@@ -2787,8 +2799,8 @@ async def serve_carnet_dettes(request: Request, phone: str = None, tab: str = "c
     html_path = os.path.join(TEMPLATES_DIR, "carnet_dettes.html")
     if os.path.exists(html_path):
         with open(html_path, "r", encoding="utf-8") as f:
-            return HTMLResponse(content=f.read())
-    return HTMLResponse(content="<h1>Carnet en cours d'initialisation</h1>", status_code=200)
+            return HTMLResponse(content=f.read(), headers=_NO_STORE_HEADERS)
+    return HTMLResponse(content="<h1>Carnet en cours d'initialisation</h1>", status_code=200, headers=_NO_STORE_HEADERS)
 
 
 @app.get("/api/carnet-dettes")
@@ -6366,18 +6378,23 @@ _PME_OTP_STORAGE = load_pme_otp_storage()
 
 
 @app.post("/api/pme/demander-otp")
-async def api_pme_demander_otp(payload: Dict[str, Any]):
+async def api_pme_demander_otp(request: Request, payload: Dict[str, Any]):
     """
-    Vérification stricte de l'existence du numéro PME en base de données :
-    - Si le numéro n'est PAS en base : REFUS STRICT (on n'ouvre pas)
-    - Si le numéro existe : Envoi réel d'un code OTP confidentiel par WhatsApp/SMS
+    Vérification de l'existence du numéro PME puis envoi réel d'un code OTP à 6 chiffres sur WhatsApp :
+    - Protection rate-limit anti-abus
+    - Recherche dans les entreprises enregistrées (Supabase/SQLite) + onboarding_states
+    - Envoi réel via WhatsApp (template officiel approuvé + fallback texte)
     """
     import random
+    client_ip = request.client.host if request.client else "unknown"
+    if not verifier_rate_limit(f"pme_otp_req:{client_ip}", max_requests=12, window_seconds=120):
+        return {"status": "error", "message": "Trop de demandes de code. Patientez 2 minutes avant de réessayer."}
+
     raw_phone = str(payload.get("telephone") or "").strip()
     digits = re.sub(r"\D", "", raw_phone)
 
-    if not digits:
-        return {"status": "error", "message": "Numéro de téléphone requis."}
+    if not digits or len(digits) < 8:
+        return {"status": "error", "message": "Numéro de téléphone WhatsApp invalide."}
 
     # Format normalisé Sénégal : 9 chiffres (70, 75, 76, 77, 78) -> 221...
     if len(digits) == 9 and digits.startswith(("70", "75", "76", "77", "78")):
@@ -6387,16 +6404,26 @@ async def api_pme_demander_otp(payload: Dict[str, Any]):
     else:
         clean_phone = digits
 
-    # 1. Vérification stricte en Base de Données
+    # 1. Recherche dans la base des entreprises + onboarding_states
     all_ents = get_all_entreprises_resilient()
     matched_ent = None
     for e in all_ents:
         tel = re.sub(r"\D", "", str(e.get("telephone_whatsapp") or ""))
-        if clean_phone == tel or (len(clean_phone) >= 9 and clean_phone[-9:] == tel[-9:]):
+        if clean_phone == tel or (len(clean_phone) >= 9 and len(tel) >= 9 and clean_phone[-9:] == tel[-9:]):
             matched_ent = e
             break
 
-    # RÈGLE DE SÉCURITÉ STRICTE : Si le numéro n'est PAS dans la base de données, REFUS TOTAL
+    if not matched_ent:
+        ob_match = get_onboarding_state(clean_phone, force_db=True)
+        if not ob_match and len(clean_phone) >= 9:
+            ob_match = get_onboarding_state("221" + clean_phone[-9:], force_db=True) or get_onboarding_state(clean_phone[-9:], force_db=True)
+        if ob_match:
+            matched_ent = {
+                "id": f"ent_{clean_phone[-9:]}",
+                "nom_entreprise": ob_match.get("nom_entreprise") or ob_match.get("nom_commercial") or "Votre PME",
+                "telephone_whatsapp": clean_phone,
+            }
+
     if not matched_ent:
         return {
             "status": "error",
@@ -6414,22 +6441,36 @@ async def api_pme_demander_otp(payload: Dict[str, Any]):
         "expires_at": expires_at,
         "nom_entreprise": nom_ent,
         "entreprise_id": matched_ent.get("id"),
-        "phone": clean_phone
+        "phone": clean_phone,
+        "attempts": 0,
     }
-    # Indexation persistante sous les formats complet et 9 chiffres pour éviter tout décalage d'indicatif
     storage = load_pme_otp_storage()
     storage[clean_phone] = otp_record
     if len(clean_phone) >= 9:
         storage[clean_phone[-9:]] = otp_record
     save_pme_otp_storage(storage)
 
-    # 3. Notification WhatsApp Réelle via l'API Cloud Meta (Template officiel approuvé + Fallback texte)
+    # 3. Envoi réel du code sur WhatsApp
+    sent_ok = False
     try:
-        await send_whatsapp_template_otp(clean_phone, otp_code, nom_ent)
+        sent_ok = bool(await send_whatsapp_template_otp(clean_phone, otp_code, nom_ent))
     except Exception as e_sms:
         print(f"[OTP WHATSAPP INFO] {e_sms}")
+        sent_ok = False
 
-    print(f"[AUTH SÉCURITÉ PME] Code OTP généré pour {clean_phone} ({nom_ent}) et envoyé sur WhatsApp via Template Officiel.")
+    if not sent_ok:
+        storage = load_pme_otp_storage()
+        storage.pop(clean_phone, None)
+        if len(clean_phone) >= 9:
+            storage.pop(clean_phone[-9:], None)
+        save_pme_otp_storage(storage)
+        return {
+            "status": "error",
+            "code": "WHATSAPP_ENVOI_ECHOUE",
+            "message": f"Impossible d'envoyer le code sur WhatsApp au +{clean_phone} pour le moment. Vérifiez le numéro ou réessayez."
+        }
+
+    print(f"[AUTH SÉCURITÉ PME] Code OTP généré pour {clean_phone} ({nom_ent}) et envoyé sur WhatsApp.")
 
     # SÉCURITÉ STRICTE : Ne JAMAIS renvoyer le code dans la réponse JSON au navigateur !
     return {
@@ -6441,10 +6482,14 @@ async def api_pme_demander_otp(payload: Dict[str, Any]):
 
 
 @app.post("/api/pme/valider-otp")
-async def api_pme_valider_otp(payload: Dict[str, Any]):
+async def api_pme_valider_otp(request: Request, payload: Dict[str, Any]):
     """Validation rigoureuse du code OTP reçu sur WhatsApp par la PME."""
+    client_ip = request.client.host if request.client else "unknown"
+    if not verifier_rate_limit(f"pme_otp_ver:{client_ip}", max_requests=25, window_seconds=120):
+        return {"status": "error", "message": "Trop de tentatives. Patientez 2 minutes."}
+
     raw_phone = str(payload.get("telephone") or "").strip()
-    code_saisi = str(payload.get("code") or "").strip().replace(" ", "")
+    code_saisi = re.sub(r"\D", "", str(payload.get("code") or "").strip())
     digits = re.sub(r"\D", "", raw_phone)
 
     if len(digits) == 9 and digits.startswith(("70", "75", "76", "77", "78")):
@@ -6472,12 +6517,28 @@ async def api_pme_valider_otp(payload: Dict[str, Any]):
             "message": "Le code de sécurité a expiré. Cliquez sur 'Renvoyer le code'."
         }
 
-    # SÉCURITÉ STRICTE : Si le code est faussé / incorrect, la PME n'entre PAS !
+    # SÉCURITÉ STRICTE : Limite de 5 tentatives erronées avant invalidation
     if code_saisi != entry.get("code"):
+        attempts = int(entry.get("attempts") or 0) + 1
+        if attempts >= 5:
+            storage.pop(clean_phone, None)
+            if len(clean_phone) >= 9:
+                storage.pop(clean_phone[-9:], None)
+            save_pme_otp_storage(storage)
+            return {
+                "status": "error",
+                "code": "TROP_TENTATIVES",
+                "message": "Trop d'essais incorrects. Veuillez redemander un nouveau code sur WhatsApp."
+            }
+        entry["attempts"] = attempts
+        storage[clean_phone] = entry
+        if len(clean_phone) >= 9:
+            storage[clean_phone[-9:]] = entry
+        save_pme_otp_storage(storage)
         return {
             "status": "error",
             "code": "CODE_INVALIDE",
-            "message": "Code de vérification incorrect. Accès strictement refusé. Veuillez vérifier le message reçu sur votre WhatsApp."
+            "message": "Code de vérification incorrect. Veuillez vérifier le message reçu sur votre WhatsApp."
         }
 
     # Code validé avec succès !
@@ -22401,14 +22462,16 @@ async def send_whatsapp_template_otp(to_phone: str, otp_code: str, nom_entrepris
 
     res_template = await asyncio.to_thread(_sync_send_template)
 
-    # 2. Envoi simultané du message texte complet en fallback (si fenêtre 24h déjà ouverte)
-    sms_text = f"🔒 *GROWTH — Accès Sécurisé Journal*\n\nVotre code de vérification pour accéder au journal de *{nom_entreprise}* est :\n👉 *{otp_code}*\n\n_Ce code expire dans 10 minutes. Ne le communiquez à personne._"
-    try:
-        await send_whatsapp_message(clean_phone, sms_text, with_buttons=False)
-    except Exception as e_txt:
-        print(f"[OTP TEXTE FALLBACK INFO] {e_txt}")
+    # 2. Envoi du message texte complet en fallback uniquement si le template n'est pas passé
+    res_txt = False
+    if not res_template:
+        sms_text = f"🔒 *GROWTH — Accès Sécurisé Journal*\n\nVotre code de vérification pour accéder à l'Espace PME de *{nom_entreprise}* est :\n👉 *{otp_code}*\n\n_Ce code expire dans 10 minutes. Ne le communiquez à personne._"
+        try:
+            res_txt = bool(await send_whatsapp_message(clean_phone, sms_text, with_buttons=False))
+        except Exception as e_txt:
+            print(f"[OTP TEXTE FALLBACK INFO] {e_txt}")
 
-    return res_template
+    return bool(res_template or res_txt)
 
 
 def _fenetre_24h_meta_ouverte(phone: str) -> Optional[bool]:
@@ -23810,22 +23873,33 @@ async def get_pwa_manifest(phone: str = ""):
                 "purpose": "any"
             }
         ]
-    })
+    }, headers=_NO_STORE_HEADERS)
 
 
 @app.get("/sw.js")
 async def get_pwa_service_worker():
-    """Service Worker léger pour rendre l'Espace PME installable en app sur Android et iPhone sans App Store."""
+    """Service Worker network-first avec version dynamique pour propager instantanément les mises à jour sur iPhone & Android."""
     sw_code = (
-        "const CACHE_NAME = 'growth-pme-v1';\n"
+        f"const CACHE_NAME = 'growth-pme-{_PWA_BUILD_VERSION}';\n"
         "self.addEventListener('install', (e) => { self.skipWaiting(); });\n"
-        "self.addEventListener('activate', (e) => { e.waitUntil(self.clients.claim()); });\n"
+        "self.addEventListener('activate', (e) => {\n"
+        "  e.waitUntil((async () => {\n"
+        "    const keys = await caches.keys();\n"
+        "    await Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)));\n"
+        "    await self.clients.claim();\n"
+        "  })());\n"
+        "});\n"
         "self.addEventListener('fetch', (e) => {\n"
         "  if (e.request.method !== 'GET') return;\n"
-        "  e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));\n"
+        "  const req = e.request;\n"
+        "  if (req.mode === 'navigate' || req.destination === 'document' || (req.headers.get('accept') || '').includes('text/html')) {\n"
+        "    e.respondWith(fetch(new Request(req, { cache: 'no-store' })).catch(() => caches.match(req)));\n"
+        "    return;\n"
+        "  }\n"
+        "  e.respondWith(fetch(req, { cache: 'no-cache' }).catch(() => caches.match(req)));\n"
         "});\n"
     )
-    return Response(content=sw_code, media_type="application/javascript")
+    return Response(content=sw_code, media_type="application/javascript", headers=_NO_STORE_HEADERS)
 
 
 @app.get("/mobile", response_class=HTMLResponse)
@@ -23846,12 +23920,15 @@ async def page_mobile_frame(request: Request, phone: str = "", page: str = "dash
     target_path = page_map.get(page_key, "/dashboard")
     iframe_url = f"{target_path}?phone={clean_phone}" if clean_phone else target_path
     normalized_page = "stock" if target_path == "/inventaire-stock" else ("carnets" if target_path == "/carnet-dettes" else "dashboard")
-    return templates.TemplateResponse("mobile_frame.html", {
+    resp = templates.TemplateResponse("mobile_frame.html", {
         "request": request,
         "phone": clean_phone,
         "page": normalized_page,
         "iframe_url": iframe_url,
     })
+    for hk, hv in _NO_STORE_HEADERS.items():
+        resp.headers[hk] = hv
+    return resp
 
 
 @app.get("/app", response_class=HTMLResponse)
