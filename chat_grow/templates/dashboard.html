@@ -5925,7 +5925,11 @@
 
                 let html = msgs.map((m, idx) => {
                     const isUser = String(m.role || '').toLowerCase() === 'user';
-                    const txtHtml = _escChat(m.text || m.message_text || '').replace(/\n/g, '<br>');
+                    let rawTxt = String(m.text || m.message_text || '');
+                    if (isUser) {
+                        rawTxt = rawTxt.replace(/^\s*🎤\s*/u, '').replace(/^\s*«\s*([\s\S]*?)\s*»\s*$/, '$1').trim();
+                    }
+                    const txtHtml = _escChat(rawTxt).replace(/\n/g, '<br>');
                     if (isUser) {
                         return `
                         <div class="flex justify-end">

@@ -6683,6 +6683,27 @@ async def api_pme_chat_session_delete(session_id: str, phone: str = ""):
     return JSONResponse({"status": "success", "deleted": sid}, headers=_NO_STORE_HEADERS)
 
 
+def _strip_voice_decoration(text: str) -> str:
+    """Supprime le préfixe micro et les guillemets autour des transcriptions vocales."""
+    t = str(text or "")
+    t = re.sub(r"^\s*🎤\s*", "", t)
+    t = re.sub(r"^\s*«\s*(.*?)\s*»\s*$", r"\1", t, flags=re.DOTALL)
+    return t.strip()
+
+
+def _clean_chat_history_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    cleaned = []
+    for row in (rows or []):
+        if not isinstance(row, dict):
+            continue
+        item = dict(row)
+        for fld in ("text", "message_text"):
+            if fld in item and isinstance(item[fld], str):
+                item[fld] = _strip_voice_decoration(item[fld])
+        cleaned.append(item)
+    return cleaned
+
+
 @app.get("/api/pme/chat/history")
 async def api_pme_chat_history(phone: str = "", limit: int = 40, session_id: str = ""):
     """Retourne l'historique partagé WhatsApp / App OU les messages d'une page de chat précise."""
@@ -6705,7 +6726,7 @@ async def api_pme_chat_history(phone: str = "", limit: int = 40, session_id: str
             "session_id": sid,
             "session_title": (sess or {}).get("title") or "Nouvelle discussion",
             "nom_entreprise": nom_ent,
-            "messages": list((sess or {}).get("messages") or [])[-lim:],
+            "messages": _clean_chat_history_rows(list((sess or {}).get("messages") or [])[-lim:]),
         }, headers=_NO_STORE_HEADERS)
 
     return JSONResponse({
@@ -6714,7 +6735,7 @@ async def api_pme_chat_history(phone: str = "", limit: int = 40, session_id: str
         "session_id": "whatsapp_main",
         "session_title": "Discussion WhatsApp & Live",
         "nom_entreprise": nom_ent,
-        "messages": hist or [],
+        "messages": _clean_chat_history_rows(hist or []),
     }, headers=_NO_STORE_HEADERS)
 
 
@@ -6834,7 +6855,7 @@ async def api_pme_chat_voice(
 
     sess_saved = None
     if sid != "whatsapp_main":
-        sess_saved = await asyncio.to_thread(_append_app_chat_session_messages, clean_p, sid, f"🎤 « {texte_transcrit} »", clean_reply, audio_url)
+        sess_saved = await asyncio.to_thread(_append_app_chat_session_messages, clean_p, sid, _strip_voice_decoration(texte_transcrit), clean_reply, audio_url)
 
     return {
         "status": "success",
