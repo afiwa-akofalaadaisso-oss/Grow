@@ -156,14 +156,14 @@
             border-bottom: 1px solid #e5e7eb !important;
         }
 
-        /* Table & Containers blanc pur */
+        /* Tableau intégré directement dans l'arrière-plan blanc (zéro carte/bordure autour) */
         .table-container {
-            background: #ffffff;
-            border: 1px solid #e5e7eb;
-            border-radius: 18px;
+            background: transparent;
+            border: none;
+            border-radius: 0;
             overflow-x: auto;
             -webkit-overflow-scrolling: touch;
-            box-shadow: 0 6px 20px rgba(17, 15, 16, 0.06);
+            box-shadow: none;
             width: 100%;
             position: relative;
             z-index: 10;
@@ -237,7 +237,7 @@
         @media (max-width: 768px) {
             .table-container {
                 overflow-x: hidden !important;
-                border-radius: 14px;
+                border-radius: 0;
             }
 
             table.agency-table {
@@ -246,14 +246,14 @@
             }
 
             table.agency-table thead th {
-                padding: 8px 7px !important;
+                padding: 8px 4px !important;
                 font-size: 10px !important;
                 letter-spacing: 0.3px;
                 white-space: nowrap !important;
             }
 
             table.agency-table td {
-                padding: 7px 7px !important;
+                padding: 7px 4px !important;
                 font-size: 11.5px !important;
                 vertical-align: middle;
             }
