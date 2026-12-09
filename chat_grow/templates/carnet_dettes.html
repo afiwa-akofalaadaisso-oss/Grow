@@ -17,7 +17,11 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <style>
         :root {
-            --bg-canvas: #ffffff;
+            --bg-canvas:
+                radial-gradient(at 0% 0%, rgba(160, 217, 210, 0.36) 0px, transparent 52%),
+                radial-gradient(at 100% 15%, rgba(160, 217, 210, 0.25) 0px, transparent 48%),
+                radial-gradient(at 50% 100%, rgba(160, 217, 210, 0.30) 0px, transparent 58%),
+                linear-gradient(180deg, #ffffff 0%, #f3fbfa 52%, #e6f6f3 100%);
             --hero-grad: #a0d9d2;
             --accent: #222222;
             --accent-soft: #eaf7f5;
@@ -28,7 +32,11 @@
         }
 
         body.theme-fournisseurs {
-            --bg-canvas: #ffffff;
+            --bg-canvas:
+                radial-gradient(at 0% 0%, rgba(160, 217, 210, 0.36) 0px, transparent 52%),
+                radial-gradient(at 100% 15%, rgba(160, 217, 210, 0.25) 0px, transparent 48%),
+                radial-gradient(at 50% 100%, rgba(160, 217, 210, 0.30) 0px, transparent 58%),
+                linear-gradient(180deg, #ffffff 0%, #f3fbfa 52%, #e6f6f3 100%);
             --hero-grad: #a0d9d2;
             --accent: #222222;
             --accent-soft: #eaf7f5;
@@ -43,7 +51,12 @@
         body {
             margin: 0;
             font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-            padding-bottom: env(safe-area-inset-bottom);
+            background-color: #ffffff;
+            background-image: var(--bg-canvas);
+            color: var(--text-main);
+            min-height: 100vh;
+            padding-bottom: max(48px, env(safe-area-inset-bottom));
+            transition: background 0.3s ease;
         }
 
         @supports (-webkit-touch-callout: none) {
@@ -57,12 +70,6 @@
             button, a {
                 touch-action: manipulation;
             }
-            background: var(--bg-canvas);
-            background-attachment: fixed;
-            color: var(--text-main);
-            min-height: 100vh;
-            padding-bottom: 48px;
-            transition: background 0.3s ease;
         }
 
         .shell {
