@@ -581,6 +581,54 @@
                 padding-top: env(safe-area-inset-top);
             }
         }
+
+        /* Barre de recherche Growth à bulle goutte dorée */
+        .growth-search-shell {
+            position: relative;
+            width: 100%;
+            height: 44px;
+            display: flex;
+            align-items: flex-end;
+        }
+        .growth-search-track {
+            width: 100%;
+            height: 36px;
+            border-radius: 999px;
+            background: #f5f6f8;
+            border: 1px solid #e5e7eb;
+            padding: 0 74px 0 18px;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #110f10;
+            transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+        }
+        .growth-search-track::placeholder {
+            color: #5f5b5d;
+        }
+        .growth-search-track:focus {
+            outline: none;
+            background: #ffffff;
+            border-color: rgba(17, 15, 16, 0.36);
+            box-shadow: 0 4px 14px rgba(17, 15, 16, 0.06);
+        }
+        .growth-search-orb {
+            position: absolute;
+            right: -1px;
+            bottom: 0;
+            width: 52px;
+            height: 44px;
+            border: none;
+            padding: 0;
+            background: transparent;
+            cursor: pointer;
+            display: block;
+            z-index: 2;
+            filter: drop-shadow(0 3px 8px rgba(201, 143, 0, 0.25));
+            transition: transform 0.15s ease;
+        }
+        .growth-search-orb:active {
+            transform: scale(0.95);
+        }
     </style>
 </head>
 
@@ -1039,18 +1087,30 @@
 
                     <!-- Rangée 1 : Champ de recherche en direct -->
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <div class="relative w-full max-w-xl">
-                            <span
-                                class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#5f5b5d]">
-                                <i class="fa-solid fa-magnifying-glass text-xs"></i>
-                            </span>
+                        <div class="growth-search-shell max-w-xl">
                             <input type="text" id="journalSearchInput" oninput="filtrerEcritures()"
                                 placeholder="Rechercher par libellé, compte SYSCOHADA, montant, client, fournisseur..."
-                                class="w-full pl-9 pr-9 py-2 bg-white border border-[#e5e7eb] rounded-xl text-xs font-semibold text-[#110f10] placeholder-[#5f5b5d] shadow-2xs focus:bg-white focus:outline-none focus:border-[#110f10]/40 focus:ring-3 focus:ring-[#110f10]/8 transition">
+                                class="growth-search-track">
                             <button type="button" id="btnClearJournalSearch" onclick="effacerRechercheJournal()"
-                                class="hidden absolute inset-y-0 right-0 pr-3 flex items-center text-[#5f5b5d] hover:text-[#110f10] cursor-pointer"
+                                class="hidden absolute right-14 bottom-[9px] text-[#5f5b5d] hover:text-[#110f10] cursor-pointer z-[2]"
                                 title="Effacer la recherche">
                                 <i class="fa-solid fa-circle-xmark text-sm"></i>
+                            </button>
+                            <button type="button" onclick="document.getElementById('journalSearchInput').focus()"
+                                class="growth-search-orb" aria-label="Rechercher dans le journal">
+                                <svg viewBox="0 0 60 52" width="52" height="44" style="display:block; width:100%; height:100%; overflow:visible;">
+                                    <defs>
+                                        <linearGradient id="dashSearchOrbGrad" x1="15%" y1="5%" x2="85%" y2="95%">
+                                            <stop offset="0%" stop-color="#ffd24c"/>
+                                            <stop offset="55%" stop-color="#fcb608"/>
+                                            <stop offset="100%" stop-color="#e59e00"/>
+                                        </linearGradient>
+                                    </defs>
+                                    <path d="M2,51.8 C11,51.8 16,46.8 16.6,39.5 C17.3,33.5 12,29.5 12,22.8 C12,10 22,1.5 36,1.5 C50,1.5 59,12.5 59,26.8 C59,41 50,51.8 36,51.8 L2,51.8 Z"
+                                          fill="url(#dashSearchOrbGrad)"/>
+                                    <circle cx="34.5" cy="25.5" r="7.2" fill="none" stroke="#110f10" stroke-width="2.5"/>
+                                    <path d="M40 31 L45.2 36.2" stroke="#110f10" stroke-width="2.7" stroke-linecap="round"/>
+                                </svg>
                             </button>
                         </div>
 
