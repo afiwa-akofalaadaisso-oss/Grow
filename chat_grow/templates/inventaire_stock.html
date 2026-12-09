@@ -285,23 +285,6 @@
             </div>
         </section>
 
-        <!-- SYNTHÈSE COMPACTE EN BAS (Style maquette blanc pur : LIGNES ACTIVES | VALEUR STOCK (F) | MARGE ESTIMÉE) -->
-        <section id="bottomSummaryStrip"
-            class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs grid grid-cols-3 divide-x divide-slate-200 text-center">
-            <div class="px-1.5">
-                <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Lignes actives</div>
-                <div id="summaryActiveLines" class="text-sm sm:text-base font-black text-slate-900 mt-1">0</div>
-            </div>
-            <div class="px-1.5">
-                <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Valeur stock (F)</div>
-                <div id="summaryStockVal" class="text-sm sm:text-base font-black text-slate-900 mt-1">0 F</div>
-            </div>
-            <div class="px-1.5">
-                <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Marge estimée</div>
-                <div id="summaryEstMargin" class="text-sm sm:text-base font-black text-[#0d9488] mt-1">0 F</div>
-            </div>
-        </section>
-
         <!-- APERÇU AJOUTS / MOUVEMENTS RÉCENTS EN BAS DE VUE PRINCIPALE (comme maquette) -->
         <section id="recentMovementsPreview" class="hidden space-y-2">
             <div class="flex items-center justify-between px-0.5">
@@ -489,20 +472,17 @@
             const tools = document.getElementById('toolbarActions');
             const lowSec = document.getElementById('lowStockSection');
             const recSec = document.getElementById('recentMovementsPreview');
-            const sumSec = document.getElementById('bottomSummaryStrip');
             if (view === 'historique') {
                 if (tabT) tabT.classList.add('hidden');
                 if (tabH) tabH.classList.remove('hidden');
                 if (tools) tools.classList.add('hidden');
                 if (lowSec) lowSec.classList.add('hidden');
                 if (recSec) recSec.classList.add('hidden');
-                if (sumSec) sumSec.classList.add('hidden');
                 renderHistorique();
             } else {
                 if (tabH) tabH.classList.add('hidden');
                 if (tabT) tabT.classList.remove('hidden');
                 if (tools) tools.classList.remove('hidden');
-                if (sumSec) sumSec.classList.remove('hidden');
                 recomputeKpis();
             }
         }
@@ -719,12 +699,6 @@
             const totalLines = rowsData.length;
             const hdrBadge = document.getElementById('hdrLinesBadge');
             if (hdrBadge) hdrBadge.textContent = `${totalLines} ligne${totalLines > 1 ? 's' : ''}`;
-            const sumLines = document.getElementById('summaryActiveLines');
-            if (sumLines) sumLines.textContent = refs || totalLines;
-            const sumVal = document.getElementById('summaryStockVal');
-            if (sumVal) sumVal.textContent = fmtFcfa(valAchat);
-            const sumMargin = document.getElementById('summaryEstMargin');
-            if (sumMargin) sumMargin.textContent = nbPv > 0 ? fmtFcfa(caPot - coutCa) : '0 F';
             renderLowStockCards(alertRows);
             renderRecentMovementsPreview();
         }
