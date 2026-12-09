@@ -17,7 +17,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <style>
         :root {
-            --bg-canvas: none;
+            --bg-canvas: #ffffff;
             --hero-grad: #a0d9d2;
             --accent: #222222;
             --accent-soft: #eaf7f5;
@@ -28,7 +28,7 @@
         }
 
         body.theme-fournisseurs {
-            --bg-canvas: none;
+            --bg-canvas: #ffffff;
             --hero-grad: #a0d9d2;
             --accent: #222222;
             --accent-soft: #eaf7f5;
@@ -46,8 +46,8 @@
             max-width: 100%;
             overflow-x: hidden;
             font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-            background-color: #000000;
-            background-image: var(--bg-canvas);
+            background: var(--bg-canvas);
+            background-attachment: fixed;
             color: var(--text-main);
             min-height: 100vh;
             padding-bottom: max(48px, env(safe-area-inset-bottom));
@@ -55,20 +55,14 @@
         }
 
         @supports (-webkit-touch-callout: none) {
-
-            input,
-            select,
-            textarea {
+            input, select, textarea {
                 font-size: 16px !important;
             }
-
             select {
                 -webkit-appearance: none;
                 appearance: none;
             }
-
-            button,
-            a {
+            button, a {
                 touch-action: manipulation;
             }
         }

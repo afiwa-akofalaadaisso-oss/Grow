@@ -7,6 +7,5 @@
     --growth-ink: #0f172a;
     --growth-ink-brand: #212121;
     --growth-accent-text: #0d9488;
-    --growth-card-gradient: linear-gradient(135deg, #a0d9d2 0%, #cbece7 55%, #ffffff 100%);
-    --growth-page-gradient: #000000;
+    --growth-card-gradient: linear-gradient(125deg, #222222 0%, #36524f 56%, #a0d9d2 100%);
 }
