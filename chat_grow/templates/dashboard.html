@@ -447,7 +447,7 @@
         }
 
         .pme-embed-h {
-            height: calc(100dvh - 65px - 68px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+            height: calc(100dvh - 65px - 92px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
             width: 100%;
             max-width: 100%;
             overflow: hidden;
@@ -636,7 +636,7 @@
     <div class="flex-1 min-w-0 flex flex-col w-full">
 
         <!-- VUE INTÉGRÉE CARNETS / STOCK (sous la barre Espace PME toujours visible) -->
-        <div id="pmeEmbeddedViewWrap" class="hidden w-full max-w-full pme-embed-h overflow-hidden">
+        <div id="pmeEmbeddedViewWrap" class="hidden w-full max-w-full pme-embed-h overflow-hidden relative z-10">
             <iframe id="pmeEmbeddedFrame" src="" title="Module Espace PME" scrolling="yes"
                 style="width: 100%; min-width: 100%; max-width: 100%; height: 100%; border: none; display: block; background: #ffffff;"></iframe>
         </div>

@@ -549,6 +549,13 @@
         if (IS_EMBED) {
             const hdr = document.getElementById('standaloneHeader');
             if (hdr) hdr.style.display = 'none';
+            const bar = document.getElementById('mobileBottomActionBar');
+            if (bar) {
+                bar.style.borderTop = 'none';
+                bar.style.boxShadow = 'none';
+                bar.style.background = 'rgba(255, 255, 255, 0.96)';
+                bar.style.paddingBottom = '8px';
+            }
         } else {
             const back = document.getElementById('btnRetourPme');
             if (back && PHONE) back.href = '/dashboard?phone=' + encodeURIComponent(PHONE);
