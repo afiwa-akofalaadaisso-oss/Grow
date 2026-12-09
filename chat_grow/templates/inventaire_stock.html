@@ -216,6 +216,7 @@
             display: flex;
             align-items: flex-end;
         }
+
         .growth-search-track {
             width: 100%;
             height: 36px;
@@ -228,15 +229,18 @@
             color: #110f10;
             transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
         }
+
         .growth-search-track::placeholder {
             color: #5f5b5d;
         }
+
         .growth-search-track:focus {
             outline: none;
             background: #ffffff;
             border-color: rgba(17, 15, 16, 0.36);
             box-shadow: 0 4px 14px rgba(17, 15, 16, 0.06);
         }
+
         .growth-search-orb {
             position: absolute;
             right: -1px;
@@ -252,6 +256,7 @@
             filter: drop-shadow(0 3px 8px rgba(201, 143, 0, 0.25));
             transition: transform 0.15s ease;
         }
+
         .growth-search-orb:active {
             transform: scale(0.95);
         }
@@ -452,22 +457,25 @@
                     <div class="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
                         <div class="growth-search-shell flex-1 min-w-0">
                             <input id="searchInput" type="text" oninput="renderTable()"
-                                placeholder="Rechercher produit ou catégorie..."
-                                class="growth-search-track">
+                                placeholder="Rechercher produit ou catégorie..." class="growth-search-track">
                             <button type="button" onclick="document.getElementById('searchInput').focus()"
                                 class="growth-search-orb" aria-label="Rechercher">
-                                <svg viewBox="0 0 60 52" width="52" height="44" style="display:block; width:100%; height:100%; overflow:visible;">
+                                <svg viewBox="0 0 60 52" width="52" height="44"
+                                    style="display:block; width:100%; height:100%; overflow:visible;">
                                     <defs>
                                         <linearGradient id="stockSearchOrbGrad" x1="15%" y1="5%" x2="85%" y2="95%">
-                                            <stop offset="0%" stop-color="#ffd24c"/>
-                                            <stop offset="55%" stop-color="#fcb608"/>
-                                            <stop offset="100%" stop-color="#e59e00"/>
+                                            <stop offset="0%" stop-color="#ffd24c" />
+                                            <stop offset="55%" stop-color="#fcb608" />
+                                            <stop offset="100%" stop-color="#e59e00" />
                                         </linearGradient>
                                     </defs>
-                                    <path d="M2,51.8 C11,51.8 16,46.8 16.6,39.5 C17.3,33.5 12,29.5 12,22.8 C12,10 22,1.5 36,1.5 C50,1.5 59,12.5 59,26.8 C59,41 50,51.8 36,51.8 L2,51.8 Z"
-                                          fill="url(#stockSearchOrbGrad)"/>
-                                    <circle cx="34.5" cy="25.5" r="7.2" fill="none" stroke="#110f10" stroke-width="2.5"/>
-                                    <path d="M40 31 L45.2 36.2" stroke="#110f10" stroke-width="2.7" stroke-linecap="round"/>
+                                    <path
+                                        d="M2,51.8 C11,51.8 16,46.8 16.6,39.5 C17.3,33.5 12,29.5 12,22.8 C12,10 22,1.5 36,1.5 C50,1.5 59,12.5 59,26.8 C59,41 50,51.8 36,51.8 L2,51.8 Z"
+                                        fill="url(#stockSearchOrbGrad)" />
+                                    <circle cx="34.5" cy="25.5" r="7.2" fill="none" stroke="#110f10"
+                                        stroke-width="2.5" />
+                                    <path d="M40 31 L45.2 36.2" stroke="#110f10" stroke-width="2.7"
+                                        stroke-linecap="round" />
                                 </svg>
                             </button>
                         </div>
@@ -620,6 +628,33 @@
             <i class="fa-solid fa-check-double"></i>
             <span>Valider Bilan</span>
         </button>
+    </div>
+
+    <!-- MODALE CONFIRMATION SUPPRESSION LIGNE CATALOGUE -->
+    <div id="confirmDeleteModal" onclick="if(event.target===this) closeDeleteConfirmModal()"
+        class="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs hidden items-center justify-center p-4">
+        <div onclick="event.stopPropagation()"
+            class="bg-white border border-[#e5e7eb] rounded-3xl max-w-xs w-full p-5 shadow-2xl text-center space-y-4">
+            <div class="w-12 h-12 rounded-2xl bg-[#110f10] text-white mx-auto flex items-center justify-center shadow-sm">
+                <i class="fa-solid fa-trash-can text-base"></i>
+            </div>
+            <div class="space-y-1.5">
+                <h3 class="text-base font-black text-[#110f10]">Confirmer la suppression</h3>
+                <p id="confirmDeleteMsg" class="text-xs text-[#5f5b5d] font-medium leading-relaxed">
+                    Êtes-vous sûr de vouloir supprimer cet article ?
+                </p>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5 pt-1">
+                <button type="button" onclick="closeDeleteConfirmModal()"
+                    class="py-2.5 px-3 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] text-xs font-extrabold transition cursor-pointer">
+                    Annuler
+                </button>
+                <button type="button" id="btnConfirmDeleteRow" onclick="confirmRemoveRow()"
+                    class="py-2.5 px-3 rounded-full bg-[#110f10] hover:bg-[#262224] text-white text-xs font-extrabold transition cursor-pointer shadow-xs">
+                    Oui, supprimer
+                </button>
+            </div>
+        </div>
     </div>
 
     <script>
@@ -785,10 +820,42 @@
             recomputeKpis();
         }
 
+        let _pendingDeleteIdx = null;
+
         function removeRow(idx) {
+            if (!rowsData[idx]) return;
+            _pendingDeleteIdx = idx;
+            const prodNom = String(rowsData[idx].produit || '').trim();
+            const msgEl = document.getElementById('confirmDeleteMsg');
+            if (msgEl) {
+                msgEl.textContent = prodNom
+                    ? `Êtes-vous sûr de vouloir supprimer « ${prodNom} » ?`
+                    : 'Êtes-vous sûr de vouloir supprimer cette ligne du catalogue ?';
+            }
+            const modal = document.getElementById('confirmDeleteModal');
+            if (modal) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }
+        }
+
+        function closeDeleteConfirmModal() {
+            _pendingDeleteIdx = null;
+            const modal = document.getElementById('confirmDeleteModal');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        }
+
+        function confirmRemoveRow() {
+            const idx = _pendingDeleteIdx;
+            closeDeleteConfirmModal();
+            if (idx === null || idx === undefined || !rowsData[idx]) return;
             rowsData.splice(idx, 1);
             invalidRowIndices.delete(idx);
             expandedMobileRows.delete(idx);
+            collapsedMobileRows.delete(idx);
             if (rowsData.length === 0) addRows(1);
             else {
                 renderTable();
