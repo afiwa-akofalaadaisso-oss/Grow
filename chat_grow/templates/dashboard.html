@@ -6812,6 +6812,56 @@
             let _wheelLastActiveIdx = null;
             let _wheelLastTickMs = 0;
             let _wheelAudioCtx = null;
+            let _wheelWavDataUri = null;
+            let _wheelAudioPool = [];
+            let _wheelPoolIdx = 0;
+            let _wheelPoolUnlocked = false;
+
+            function _getWheelTickWavUri() {
+                if (_wheelWavDataUri) return _wheelWavDataUri;
+                try {
+                    const sr = 22050;
+                    const durSec = 0.032;
+                    const n = Math.floor(sr * durSec);
+                    const buf = new ArrayBuffer(44 + n * 2);
+                    const dv = new DataView(buf);
+                    const wStr = (off, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(off + i, s.charCodeAt(i)); };
+                    wStr(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); wStr(8, 'WAVE');
+                    wStr(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true);
+                    dv.setUint16(22, 1, true); dv.setUint32(24, sr, true); dv.setUint32(28, sr * 2, true);
+                    dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); wStr(36, 'data'); dv.setUint32(40, n * 2, true);
+                    let phase = 0;
+                    for (let i = 0; i < n; i++) {
+                        const t = i / sr;
+                        const freq = 1050 * Math.exp(-t * 58) + 210;
+                        phase += (2 * Math.PI * freq) / sr;
+                        const env = Math.exp(-t * 145) * (t < 0.002 ? t / 0.002 : 1);
+                        const click = Math.sin(phase) + 0.45 * Math.sin(phase * 2.3);
+                        const sample = Math.max(-1, Math.min(1, click * env * 0.72));
+                        dv.setInt16(44 + i * 2, Math.round(sample * 32767), true);
+                    }
+                    const bytes = new Uint8Array(buf);
+                    let bin = '';
+                    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+                    _wheelWavDataUri = 'data:audio/wav;base64,' + btoa(bin);
+                } catch (e) { _wheelWavDataUri = ''; }
+                return _wheelWavDataUri;
+            }
+
+            function _ensureWheelAudioPool() {
+                if (_wheelAudioPool.length > 0) return _wheelAudioPool;
+                const uri = _getWheelTickWavUri();
+                if (!uri) return _wheelAudioPool;
+                for (let i = 0; i < 5; i++) {
+                    const a = new Audio(uri);
+                    a.preload = 'auto';
+                    a.setAttribute('playsinline', '');
+                    a.setAttribute('webkit-playsinline', '');
+                    a.volume = 0.85;
+                    _wheelAudioPool.push(a);
+                }
+                return _wheelAudioPool;
+            }
 
             function _getWheelAudioCtx() {
                 if (!_wheelAudioCtx) {
@@ -6821,15 +6871,35 @@
                 return _wheelAudioCtx;
             }
 
-            function _unlockWheelAudio() {
+            function _unlockWheelAudio(playSubtle = false) {
+                try {
+                    const pool = _ensureWheelAudioPool();
+                    if (!_wheelPoolUnlocked && pool.length) {
+                        _wheelPoolUnlocked = true;
+                        pool.forEach((a, idx) => {
+                            try {
+                                a.volume = (playSubtle && idx === 0) ? 0.25 : 0.01;
+                                a.currentTime = 0;
+                                const p = a.play();
+                                if (p && typeof p.then === 'function') {
+                                    p.then(() => {
+                                        if (!(playSubtle && idx === 0)) {
+                                            try { a.pause(); a.currentTime = 0; } catch (_) { }
+                                        }
+                                        a.volume = 0.85;
+                                    }).catch(() => { _wheelPoolUnlocked = false; a.volume = 0.85; });
+                                }
+                            } catch (_) { }
+                        });
+                    }
+                } catch (e) { }
                 try {
                     const ctx = _getWheelAudioCtx();
                     if (!ctx) return;
-                    if (ctx.state === 'suspended') {
+                    if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
                         ctx.resume().catch(() => { });
                     }
-                    // Jouer un micro-buffer silencieux pour débloquer l'audio sous iOS Safari
-                    const buf = ctx.createBuffer(1, 1, 22050);
+                    const buf = ctx.createBuffer(1, 256, 22050);
                     const src = ctx.createBufferSource();
                     src.buffer = buf;
                     src.connect(ctx.destination);
@@ -6839,39 +6909,56 @@
 
             window._playWheelTickSound = function () {
                 const nowMs = performance.now();
-                if (nowMs - _wheelLastTickMs < 28) return;
+                if (nowMs - _wheelLastTickMs < 24) return;
                 _wheelLastTickMs = nowMs;
                 try {
-                    if (navigator.vibrate) navigator.vibrate(5);
+                    if (navigator.vibrate) navigator.vibrate(6);
                 } catch (e) { }
+                let playedHtml = false;
                 try {
-                    const ctx = _getWheelAudioCtx();
-                    if (!ctx) return;
-                    if (ctx.state === 'suspended') {
-                        ctx.resume().catch(() => { });
+                    const pool = _ensureWheelAudioPool();
+                    if (pool.length) {
+                        const a = pool[_wheelPoolIdx % pool.length];
+                        _wheelPoolIdx = (_wheelPoolIdx + 1) % pool.length;
+                        a.volume = 0.85;
+                        a.currentTime = 0;
+                        const pr = a.play();
+                        if (pr && typeof pr.catch === 'function') pr.catch(() => { });
+                        playedHtml = true;
                     }
-                    const t0 = ctx.currentTime;
-                    const osc = ctx.createOscillator();
-                    const gain = ctx.createGain();
-                    osc.type = 'triangle';
-                    osc.frequency.setValueAtTime(1150, t0);
-                    osc.frequency.exponentialRampToValueAtTime(380, t0 + 0.016);
-                    gain.gain.setValueAtTime(0.0001, t0);
-                    gain.gain.linearRampToValueAtTime(0.14, t0 + 0.002);
-                    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.018);
-                    osc.connect(gain);
-                    gain.connect(ctx.destination);
-                    osc.start(t0);
-                    osc.stop(t0 + 0.02);
                 } catch (e) { }
+                if (!playedHtml) {
+                    try {
+                        const ctx = _getWheelAudioCtx();
+                        if (!ctx) return;
+                        if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
+                            ctx.resume().catch(() => { });
+                        }
+                        const t0 = ctx.currentTime;
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(1100, t0);
+                        osc.frequency.exponentialRampToValueAtTime(320, t0 + 0.022);
+                        gain.gain.setValueAtTime(0.0001, t0);
+                        gain.gain.linearRampToValueAtTime(0.45, t0 + 0.002);
+                        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.026);
+                        osc.connect(gain);
+                        gain.connect(ctx.destination);
+                        osc.start(t0);
+                        osc.stop(t0 + 0.028);
+                    } catch (e) { }
+                }
             };
 
             function _ensureGrowthWheelRendered() {
                 const scroller = document.getElementById('appChatWheelScroller');
                 if (scroller && !scroller.dataset.audioBound) {
                     scroller.dataset.audioBound = '1';
-                    scroller.addEventListener('touchstart', _unlockWheelAudio, { passive: true });
-                    scroller.addEventListener('pointerdown', _unlockWheelAudio, { passive: true });
+                    scroller.addEventListener('touchstart', () => _unlockWheelAudio(false), { passive: true });
+                    scroller.addEventListener('touchend', () => _unlockWheelAudio(false), { passive: true });
+                    scroller.addEventListener('pointerdown', () => _unlockWheelAudio(false), { passive: true });
+                    scroller.addEventListener('touchmove', () => window._updateGrowthWheelArc(true), { passive: true });
                 }
                 const list = document.getElementById('appChatWheelList');
                 if (!list || list.children.length > 0) return;
@@ -6938,6 +7025,7 @@
             };
 
             window.onGrowthWheelScroll = function () {
+                window._updateGrowthWheelArc(true);
                 if (_wheelRafId) cancelAnimationFrame(_wheelRafId);
                 _wheelRafId = requestAnimationFrame(() => {
                     _wheelRafId = null;
@@ -6963,7 +7051,7 @@
                 const downWrap = document.getElementById('btnChatScrollBottomWrap');
                 const plusIco = document.getElementById('icoAppChatPlus');
                 if (!bar) return;
-                if (show) _unlockWheelAudio();
+                if (show) _unlockWheelAudio(true);
                 bar.classList.toggle('hidden', !show);
                 bar.classList.toggle('flex', Boolean(show));
                 bar.setAttribute('data-expanded', show ? '1' : '0');
