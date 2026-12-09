@@ -1,11 +1,15 @@
-/* Charte Officielle Growth — 2 Couleurs Uniquement : Blanc Pur (#ffffff) + Menthe Growth (#a0d9d2) */
+/* Charte Officielle Growth — Palette Crème Chaud (#f4e3d2) + Blanc (#ffffff) + Orange Terracotta (#d96d1b) + Espresso (#1d1108) */
 :root {
+    --growth-cream: #f4e3d2;
+    --growth-surface: #fbf6f1;
     --growth-white: #ffffff;
-    --growth-mint: #a0d9d2;
-    --growth-mint-hover: #8fd0c8;
-    --growth-mint-border: #7bc8bf;
-    --growth-ink: #0f172a;
-    --growth-ink-brand: #212121;
-    --growth-accent-text: #0d9488;
-    --growth-card-gradient: linear-gradient(125deg, #222222 0%, #36524f 56%, #a0d9d2 100%);
+    --growth-soft-hover: #fff5ec;
+    --growth-border: #e5cfba;
+    --growth-orange: #d96d1b;
+    --growth-orange-hover: #c25b0e;
+    --growth-orange-border: #b8530b;
+    --growth-accent-text: #d06612;
+    --growth-ink: #1d1108;
+    --growth-ink-muted: #6b5340;
+    --growth-card-gradient: linear-gradient(135deg, #d06612 0%, #ed8636 100%);
 }

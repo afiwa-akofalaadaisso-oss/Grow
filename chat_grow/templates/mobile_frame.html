@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#ffffff">
+    <meta name="theme-color" content="#f4e3d2">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <title>Growth &bull; &Eacute;cran T&eacute;l&eacute;phone</title>
@@ -25,8 +25,8 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
         html, body {
-            background-color: #ffffff;
-            color: #0f172a;
+            background-color: #f4e3d2;
+            color: #1d1108;
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
             overflow-x: hidden;
         }
@@ -48,11 +48,11 @@
     </style>
 </head>
 
-<body class="min-h-screen bg-white flex flex-col items-center sm:pt-2.5 sm:px-4">
+<body class="min-h-screen bg-[#f4e3d2] flex flex-col items-center sm:pt-2.5 sm:px-4">
 
     <!-- Barre discrète en haut sur PC -->
     <div id="pcControlsBar" class="hidden sm:flex items-center justify-center flex-wrap gap-2 mb-2 shrink-0">
-        <div class="inline-flex items-center gap-1 p-1 rounded-full bg-white border border-slate-200 shadow-2xs">
+        <div class="inline-flex items-center gap-1 p-1 rounded-full bg-[#fbf6f1] border border-[#e5cfba] shadow-2xs">
             <button type="button" onclick="loadMobilePage('dashboard')" id="btnPageDashboard"
                 class="px-3.5 py-1 rounded-full text-xs font-extrabold transition cursor-pointer">
                 Espace PME
@@ -68,7 +68,7 @@
         </div>
 
         <select id="devicePresetSelect" onchange="fitPhoneProportionally()"
-            class="px-3 py-1.5 rounded-full bg-white border border-slate-200 text-xs font-bold text-slate-700 shadow-2xs cursor-pointer focus:outline-none focus:border-[#a0d9d2]"
+            class="px-3 py-1.5 rounded-full bg-[#fbf6f1] border border-[#e5cfba] text-xs font-bold text-[#1d1108] shadow-2xs cursor-pointer focus:outline-none focus:border-[#d96d1b]"
             title="Taille d'&eacute;cran">
             <option value="390x844">iPhone 15 (390&times;844)</option>
             <option value="375x667">iPhone SE (375&times;667)</option>
@@ -76,16 +76,16 @@
             <option value="360x800">Android (360&times;800)</option>
         </select>
 
-        <div class="inline-flex items-center gap-1.5 p-1 pl-3 rounded-full bg-white border border-slate-200 shadow-2xs">
+        <div class="inline-flex items-center gap-1.5 p-1 pl-3 rounded-full bg-[#fbf6f1] border border-[#e5cfba] shadow-2xs">
             <input id="phoneSwitchInput" type="text" value="{{ phone }}" placeholder="221788773827"
-                class="w-28 text-xs font-mono font-bold bg-transparent text-slate-800 focus:outline-none"
+                class="w-28 text-xs font-mono font-bold bg-transparent text-[#1d1108] focus:outline-none"
                 onkeydown="if(event.key==='Enter'){applyPhoneSwitch();}">
             <button type="button" onclick="applyPhoneSwitch()"
-                class="px-2.5 py-1 rounded-full bg-[#a0d9d2] hover:bg-[#8fd0c8] border border-[#7bc8bf] text-[#0f172a] text-[11px] font-extrabold transition cursor-pointer">
+                class="px-2.5 py-1 rounded-full bg-[#d96d1b] hover:bg-[#c25b0e] border border-[#b8530b] text-white text-[11px] font-extrabold transition cursor-pointer">
                 OK
             </button>
             <a id="openDirectLink" href="{{ iframe_url }}" target="_blank" rel="noopener"
-                class="w-7 h-7 rounded-full hover:bg-[#f0fdfa] text-slate-600 flex items-center justify-center transition"
+                class="w-7 h-7 rounded-full hover:bg-[#fff5ec] text-[#6b5340] flex items-center justify-center transition"
                 title="Ouvrir en plein &eacute;cran">
                 <i class="fa-solid fa-arrow-up-right-from-square text-[11px]"></i>
             </a>
@@ -95,8 +95,8 @@
     <!-- Zone téléphone : dimensions réelles sélectionnées + mise à l'échelle proportionnelle sur PC -->
     <div id="phoneScaleWrap" class="w-full sm:w-auto flex justify-center items-start">
         <div id="phoneShell"
-            class="phone-shell relative w-full h-[100dvh] bg-white sm:rounded-[46px] sm:border-[8px] sm:border-[#111827] sm:shadow-[0_24px_65px_rgba(15,23,42,0.18)] flex flex-col overflow-hidden">
-            <iframe id="phoneIframe" src="{{ iframe_url }}" class="w-full flex-1 border-0 bg-white"
+            class="phone-shell relative w-full h-[100dvh] bg-[#f4e3d2] sm:rounded-[46px] sm:border-[8px] sm:border-[#1d1108] sm:shadow-[0_24px_65px_rgba(29,17,8,0.22)] flex flex-col overflow-hidden">
+            <iframe id="phoneIframe" src="{{ iframe_url }}" class="w-full flex-1 border-0 bg-[#f4e3d2]"
                 title="Growth Smartphone"></iframe>
         </div>
     </div>
@@ -126,9 +126,9 @@
                 const el = document.getElementById(id);
                 if (!el) return;
                 if (k === currentPage) {
-                    el.className = 'px-3.5 py-1 rounded-full text-xs font-extrabold bg-[#a0d9d2] border border-[#7bc8bf] text-[#0f172a] transition cursor-pointer';
+                    el.className = 'px-3.5 py-1 rounded-full text-xs font-extrabold bg-[#d96d1b] border border-[#b8530b] text-white transition cursor-pointer';
                 } else {
-                    el.className = 'px-3.5 py-1 rounded-full text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-[#f0fdfa] transition cursor-pointer';
+                    el.className = 'px-3.5 py-1 rounded-full text-xs font-bold text-[#6b5340] hover:text-[#1d1108] hover:bg-[#fff5ec] transition cursor-pointer';
                 }
             });
         }
