@@ -7819,38 +7819,32 @@
                         </button>
                     </div>
 
-                    <div id="appChatNormalForm"
-                        class="growth-chat-composer rounded-full px-1.5 py-1 flex items-center gap-1 transition-all">
-                        <button type="button" onclick="toggleAppChatChips()" class="growth-chat-composer">
-                            <button type="button" id="btnAppChatPlus" onclick="toggleAppChatChips()"
-                                class="w-8 h-8 rounded-full bg-white hover:bg-[#f8fafc] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
-                                title="Afficher tout le menu Growth">
-                                <i id="icoAppChatPlus" class="fa-solid fa-plus text-xs"></i>
-                            </button>
+                    <div id="appChatNormalForm" class="growth-chat-composer">
+                        <button type="button" id="btnAppChatPlus" onclick="toggleAppChatChips()"
+                            class="w-8 h-8 rounded-full bg-white hover:bg-[#f8fafc] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
+                            title="Afficher tout le menu Growth">
+                            <i id="icoAppChatPlus" class="fa-solid fa-plus text-xs"></i>
+                        </button>
 
-                            <input type="text" id="appChatInput" autocomplete="off" enterkeyhint="send" <textarea
-                                id="appChatInput" rows="1" autocomplete="off" enterkeyhint="send"
-                                onfocus="onChatInputFocus()" onblur="onChatInputBlur()" onclick="onChatInputFocus()"
-                                onkeydown="if(event.key==='Enter'){event.preventDefault();soumettreMessageChatApp(event);}"
-                                oninput="autoResizeChatInput(this)"
-                                onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();soumettreMessageChatApp(event);}"
-                                placeholder="Écrivez votre question..."
-                                class="flex-1 min-w-0 bg-transparent border-0 px-1.5 text-[16px] leading-snug font-normal text-[#110f10] placeholder-slate-400 focus:outline-none">
-                            class="bg-transparent border-0 text-[16px] font-normal text-[#110f10] placeholder-slate-400
-                            focus:outline-none"></textarea>
+                        <textarea id="appChatInput" rows="1" autocomplete="off" enterkeyhint="send"
+                            onfocus="onChatInputFocus()" onblur="onChatInputBlur()" onclick="onChatInputFocus()"
+                            oninput="autoResizeChatInput(this)"
+                            onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();soumettreMessageChatApp(event);}"
+                            placeholder="Écrivez votre question..."
+                            class="bg-transparent border-0 text-[16px] font-normal text-[#110f10] placeholder-slate-400 focus:outline-none"></textarea>
 
-                            <button type="button" id="btnAppChatMic" onclick="toggleEnregistrementVocalChatApp()"
-                                class="w-8 h-8 rounded-full bg-transparent hover:bg-[#fff7ed] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
-                                title="Dicter une note vocale">
-                                <i class="fa-solid fa-microphone text-[14px] text-[#110f10]"></i>
-                                <span id="lblAppChatMic" class="hidden">0:00</span>
-                            </button>
+                        <button type="button" id="btnAppChatMic" onclick="toggleEnregistrementVocalChatApp()"
+                            class="w-8 h-8 rounded-full bg-transparent hover:bg-[#fff7ed] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
+                            title="Dicter une note vocale">
+                            <i class="fa-solid fa-microphone text-[14px] text-[#110f10]"></i>
+                            <span id="lblAppChatMic" class="hidden">0:00</span>
+                        </button>
 
-                            <button type="button" id="btnSendAppChat" onclick="soumettreMessageChatApp(event)"
-                                class="w-8 h-8 rounded-full bg-[#c2410c] hover:bg-[#9a3412] active:scale-95 text-white flex items-center justify-center shrink-0 shadow-[0_2px_10px_rgba(194,65,12,0.38)] cursor-pointer transition"
-                                aria-label="Envoyer">
-                                <i class="fa-solid fa-arrow-up text-xs font-black"></i>
-                            </button>
+                        <button type="button" id="btnSendAppChat" onclick="soumettreMessageChatApp(event)"
+                            class="w-8 h-8 rounded-full bg-[#c2410c] hover:bg-[#9a3412] active:scale-95 text-white flex items-center justify-center shrink-0 shadow-[0_2px_10px_rgba(194,65,12,0.38)] cursor-pointer transition"
+                            aria-label="Envoyer">
+                            <i class="fa-solid fa-arrow-up text-xs font-black"></i>
+                        </button>
                     </div>
                 </div>
             </div>
