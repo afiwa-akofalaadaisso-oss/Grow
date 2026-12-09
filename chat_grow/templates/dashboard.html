@@ -725,6 +725,9 @@
             transition: height 75ms ease, opacity 75ms ease;
             flex-shrink: 0;
         }
+        .pme-hidden-by-chat {
+            display: none !important;
+        }
     </style>
 </head>
 
@@ -4263,7 +4266,10 @@
                         .items-start { align-items: flex-start; }
                         .space-y-0\\.5 > * + * { margin-top: 2px; }
                         .space-y-2 > * + * { margin-top: 6px; }
-                    </style>
+                        .pme-hidden-by-chat {
+            display: none !important;
+        }
+    </style>
                 </head>
                 <body>
                     <div class="wrap">
@@ -5045,7 +5051,10 @@
                                 text-align: left;
                             }
                             tr:nth-child(even) { background-color: #ffffff; }
-                        </style>
+                            .pme-hidden-by-chat {
+            display: none !important;
+        }
+    </style>
                     </head>
                     <body>
                         <!-- EN-TÊTE OFFICIEL SYSCOHADA -->
@@ -6532,6 +6541,8 @@
             let _chatPrevBodyBg = '';
             let _chatPrevHtmlBg = '';
 
+            let _chatInputFocused = false;
+
             function _setChatBgInert(isOpen) {
                 const bgSelectors = ['header', '#pmeJournalMain', '#pmeEmbeddedViewWrap', '#pmeIdentiteWrap', '#pmeEtatsWrap'];
                 bgSelectors.forEach(sel => {
@@ -6539,6 +6550,7 @@
                     if (!el) return;
                     try {
                         el.inert = Boolean(isOpen);
+                        el.classList.toggle('pme-hidden-by-chat', Boolean(isOpen));
                     } catch (e) { }
                 });
                 const curtain = document.getElementById('appChatWhiteCurtain');
@@ -6553,28 +6565,56 @@
                     return;
                 }
                 const vv = window.visualViewport;
+                const winH = window.innerHeight || document.documentElement.clientHeight || 844;
+                if (!window._chatBaseViewportH || (!_chatInputFocused && winH > window._chatBaseViewportH)) {
+                    window._chatBaseViewportH = Math.max(window._chatBaseViewportH || 0, winH, vv ? vv.height : 0);
+                }
+                const baseH = window._chatBaseViewportH || winH;
+                const kbByHeight = Boolean(vv && vv.height < (baseH * 0.85));
+                const kbByOffset = Boolean(vv && vv.offsetTop > 12);
+                const kbOpen = Boolean(_chatInputFocused || kbByHeight || kbByOffset);
+
+                if (nav) nav.style.display = kbOpen ? 'none' : '';
+                mod.style.zIndex = kbOpen ? '50' : '35';
+
                 if (vv) {
+                    if (kbOpen && window.scrollY > 0) {
+                        try { window.scrollTo(0, 0); } catch (eS) { }
+                    }
                     mod.style.top = `${Math.max(0, Math.round(vv.offsetTop))}px`;
-                    mod.style.height = `${Math.max(260, Math.round(vv.height))}px`;
+                    mod.style.height = `${Math.max(240, Math.round(vv.height))}px`;
                     mod.style.bottom = 'auto';
                 } else {
                     mod.style.top = '0px';
                     mod.style.height = '100dvh';
                     mod.style.bottom = '0px';
                 }
-                const kbOpen = Boolean(vv && window.innerHeight && vv.height < (window.innerHeight * 0.78));
-                if (nav) nav.style.display = kbOpen ? 'none' : '';
-                mod.style.zIndex = kbOpen ? '50' : '35';
+
                 const navRect = (!kbOpen && nav) ? nav.getBoundingClientRect() : null;
                 const navH = (navRect && navRect.height > 20) ? Math.round(navRect.height) : 64;
-                mod.style.paddingBottom = kbOpen ? '6px' : `${navH + 12}px`;
+                mod.style.paddingBottom = kbOpen ? '8px' : `${navH + 12}px`;
                 const histV = document.getElementById('appChatHistoryView');
-                if (histV) histV.style.paddingBottom = kbOpen ? '6px' : `${navH + 12}px`;
+                if (histV) histV.style.paddingBottom = kbOpen ? '8px' : `${navH + 12}px`;
                 const pbWrap = document.getElementById('appChatComposerWrap');
                 if (pbWrap) pbWrap.style.paddingBottom = kbOpen ? '2px' : '';
                 const area = document.getElementById('appChatScrollArea');
                 if (area && kbOpen) area.scrollTop = area.scrollHeight;
             }
+
+            window.onChatInputFocus = function () {
+                _chatInputFocused = true;
+                _syncChatModalViewport();
+                if (typeof ouvrirMenuChatSurFocus === 'function') ouvrirMenuChatSurFocus();
+                setTimeout(_syncChatModalViewport, 60);
+                setTimeout(_syncChatModalViewport, 250);
+            };
+
+            window.onChatInputBlur = function () {
+                setTimeout(() => {
+                    _chatInputFocused = Boolean(document.activeElement && document.activeElement.id === 'appChatInput');
+                    _syncChatModalViewport();
+                }, 120);
+            };
 
             if (window.visualViewport) {
                 window.visualViewport.addEventListener('resize', _syncChatModalViewport);
@@ -7289,8 +7329,8 @@
                     </button>
 
                     <input type="text" id="appChatInput" autocomplete="off" enterkeyhint="send"
-                        onfocus="ouvrirMenuChatSurFocus()" onclick="ouvrirMenuChatSurFocus()"
-                        oninput="ouvrirMenuChatSurFocus()"
+                        onfocus="onChatInputFocus()" onblur="onChatInputBlur()"
+                        onclick="onChatInputFocus()" oninput="ouvrirMenuChatSurFocus()"
                         onkeydown="if(event.key==='Enter'){event.preventDefault();soumettreMessageChatApp(event);}"
                         placeholder="Écrivez votre question..."
                         class="flex-1 min-w-0 bg-transparent border-0 px-1.5 text-[16px] leading-snug font-normal text-[#110f10] placeholder-slate-400 focus:outline-none">
