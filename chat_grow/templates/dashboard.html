@@ -454,13 +454,7 @@
             -webkit-overflow-scrolling: touch;
         }
 
-        @media (min-width: 768px) {
-            .pme-embed-h {
-                height: calc(100dvh - 65px);
-            }
-        }
-
-        /* Menu flottant pillule en bas sur smartphone */
+        /* Menu flottant pillule en bas (Mobile & PC) */
         .growth-pill-nav {
             background: linear-gradient(135deg, #e2a100 0%, #fcb608 100%);
             border: 1px solid rgba(17, 15, 16, 0.16);
@@ -539,13 +533,8 @@
         <div class="w-full px-4 sm:px-6">
             <div class="flex items-center justify-between h-16 gap-3">
 
-                <!-- Bouton Menu Mobile + Logo & Identité Growth PME -->
+                <!-- Logo & Identité Growth PME -->
                 <div class="flex items-center gap-2 sm:gap-3 min-w-0">
-                    <button type="button" onclick="togglePmeSidebar()"
-                        class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] cursor-pointer transition shrink-0"
-                        title="Ouvrir le menu">
-                        <i class="fa-solid fa-bars text-sm"></i>
-                    </button>
                     <a href="javascript:void(0)" onclick="switchPmeTopView('journal')"
                         class="flex items-center gap-2 sm:gap-2.5 group min-w-0">
                         <img src="/static/grow_icon_official.png?v=10" alt="Growth"
@@ -559,11 +548,25 @@
                     </a>
                 </div>
 
-                <!-- Résumé Dossier PME compact dans la barre du haut (Desktop) -->
-                <div id="pmeDossierStrip" class="hidden md:flex items-center gap-2 min-w-0"></div>
+                <!-- Résumé Dossier PME compact dans la barre du haut (Grands écrans) -->
+                <div id="pmeDossierStrip" class="hidden xl:flex items-center gap-2 min-w-0"></div>
 
-                <!-- Raccourci Compte & App rapide sur mobile -->
-                <div class="flex md:hidden items-center gap-1.5 shrink-0">
+                <!-- Identité PME + Raccourci App & Compte -->
+                <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    <div id="pmeIdentityBadge"
+                        class="hidden sm:flex items-center gap-2 bg-[#f5f6f8] border border-[#e5e7eb] px-2.5 py-1 rounded-full max-w-[210px]">
+                        <div class="w-6 h-6 rounded-full bg-[#fffbeb] border border-[#fcb608]/40 text-[#b07300] flex items-center justify-center font-bold text-[10px] shrink-0"
+                            id="pmeAvatarInitials">
+                            IT
+                        </div>
+                        <div class="text-left min-w-0 leading-tight">
+                            <div class="text-[11px] font-bold text-[#110f10] truncate" id="pmeHeaderNom">Votre
+                                Entreprise</div>
+                            <div class="text-[9.5px] font-mono font-medium text-[#5f5b5d] truncate">
+                                <span id="pmeHeaderTel">Votre compte WhatsApp</span>
+                            </div>
+                        </div>
+                    </div>
                     <button type="button" id="btnInstallPwaMobile" onclick="installerAppPme()"
                         class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#fcb608] hover:bg-[#e2a100] border border-[#c98f00] text-[#110f10] text-[11px] font-extrabold transition shadow-2xs cursor-pointer"
                         title="Ajouter l'Espace PME sur l'écran d'accueil">
@@ -583,117 +586,21 @@
     </header>
 
     <!-- ========================================================================= -->
-    <!-- CONTENEUR PRINCIPAL AVEC MENU LATÉRAL VERTICAL À GAUCHE                    -->
+    <!-- CONTENEUR PRINCIPAL PLEINE LARGEUR (SANS MENU VERTICAL)                   -->
     <!-- ========================================================================= -->
-    <div class="flex flex-1 min-h-0 relative w-full">
+    <div class="flex-1 min-w-0 flex flex-col w-full">
 
-        <!-- Fond semi-transparent menu mobile -->
-        <div id="pmeSidebarBackdrop" onclick="closePmeSidebar()"
-            class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-30 hidden md:hidden"></div>
+        <!-- VUE INTÉGRÉE CARNETS / STOCK (sous la barre Espace PME toujours visible) -->
+        <div id="pmeEmbeddedViewWrap" class="hidden w-full max-w-full pme-embed-h overflow-hidden">
+            <iframe id="pmeEmbeddedFrame" src="" title="Module Espace PME" scrolling="yes"
+                style="width: 100%; min-width: 100%; max-width: 100%; height: 100%; border: none; display: block; background: #ffffff;"></iframe>
+        </div>
 
-        <!-- MENU LATÉRAL VERTICAL (Journal, Identité & Pièces, Stock, Entreprise & Compte) -->
-        <aside id="pmeSidebar"
-            class="fixed inset-y-0 left-0 z-40 w-64 bg-white border-r border-[#e5e7eb] flex flex-col justify-between p-4 transform -translate-x-full md:translate-x-0 md:sticky md:top-16 md:h-[calc(100vh-4rem)] md:z-20 shrink-0 transition-transform duration-200 ease-out overflow-y-auto">
-
-            <div class="space-y-4">
-                <!-- En-tête drawer mobile -->
-                <div class="flex md:hidden items-center justify-between pb-3 border-b border-[#e5e7eb]">
-                    <span class="text-xs font-black uppercase tracking-wider text-[#110f10]">Menu Espace PME</span>
-                    <button type="button" onclick="closePmeSidebar()"
-                        class="w-8 h-8 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] flex items-center justify-center cursor-pointer">
-                        <i class="fa-solid fa-xmark text-sm"></i>
-                    </button>
-                </div>
-
-                <div>
-                    <div class="px-2 pb-2 text-[10px] font-extrabold uppercase tracking-wider text-[#5f5b5d]">Navigation
-                    </div>
-                    <nav class="flex flex-col gap-2">
-                        <button type="button" id="pmeNavJournal" onclick="switchPmeTopView('journal')"
-                            class="w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-[#fcb608] border border-[#c98f00] text-[#110f10] text-xs font-bold transition shadow-2xs cursor-pointer text-left"
-                            title="Journal Comptable PME">
-                            <i class="fa-solid fa-book-journal-whills text-[#110f10] text-sm w-4 text-center"></i>
-                            <span>Journal</span>
-                        </button>
-
-                        <button type="button" id="pmeNavIdentite" onclick="switchPmeTopView('identite')"
-                            class="w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] text-xs font-bold transition shadow-2xs cursor-pointer text-left"
-                            title="Identité Gérant, Capital & Pièces">
-                            <i class="fa-solid fa-id-card text-[#b07300] text-sm w-4 text-center"></i>
-                            <span>Identité &amp; Pièces</span>
-                        </button>
-
-                        <button type="button" id="pmeNavStock" onclick="switchPmeTopView('stock')"
-                            class="w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] text-xs font-bold transition shadow-2xs cursor-pointer text-left"
-                            title="Tableau Inventaire &amp; Catalogue Produits">
-                            <i class="fa-solid fa-boxes-stacked text-[#b07300] text-sm w-4 text-center"></i>
-                            <span>Stock</span>
-                        </button>
-
-                        <button type="button" id="pmeNavCarnetDettes" onclick="switchPmeTopView('carnets')"
-                            class="w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] text-xs font-bold transition shadow-2xs cursor-pointer text-left"
-                            title="Carnets Crédits Clients (411) &amp; Dettes Fournisseurs (401)">
-                            <i class="fa-solid fa-handshake text-[#b07300] text-sm w-4 text-center"></i>
-                            <span>Dettes &amp; Créances</span>
-                        </button>
-
-                        <button type="button" id="pmeNavEtats" onclick="switchPmeTopView('etats')"
-                            class="w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] text-xs font-bold transition shadow-2xs cursor-pointer text-left"
-                            title="Trésorerie, Encours Tiers, EBE &amp; Immobilisations">
-                            <i class="fa-solid fa-chart-line text-[#b07300] text-sm w-4 text-center"></i>
-                            <span>Situation &amp; États</span>
-                        </button>
-                    </nav>
-                </div>
-            </div>
-
-            <!-- Bloc PME Connectée & Changer de numéro (en bas du menu vertical) -->
-            <div class="pt-4 mt-4 border-t border-[#e5e7eb] space-y-2.5">
-                <div id="pmeIdentityBadge"
-                    class="flex items-center gap-2.5 bg-[#f5f6f8] border border-[#e5e7eb] px-3 py-2.5 rounded-2xl">
-                    <div class="w-8 h-8 rounded-full bg-[#fffbeb] border border-[#fcb608]/40 text-[#b07300] flex items-center justify-center font-bold text-xs shrink-0"
-                        id="pmeAvatarInitials">
-                        IT
-                    </div>
-                    <div class="text-left min-w-0">
-                        <div class="text-xs font-bold text-[#110f10] leading-tight truncate" id="pmeHeaderNom">Votre
-                            Entreprise</div>
-                        <div class="text-[10.5px] font-mono font-medium text-[#5f5b5d] truncate mt-0.5">
-                            <span id="pmeHeaderTel">Votre compte WhatsApp</span>
-                        </div>
-                    </div>
-                </div>
-
-                <button type="button" id="btnInstallPwaSidebar" onclick="installerAppPme(); closePmeSidebar();"
-                    class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-full bg-[#fcb608] hover:bg-[#e2a100] border border-[#c98f00] text-[#110f10] text-xs font-extrabold transition shadow-2xs cursor-pointer"
-                    title="Installer l'Espace PME sur l'écran d'accueil">
-                    <i class="fa-solid fa-mobile-screen-button text-xs"></i>
-                    <span>Mettre sur l'écran (App)</span>
-                </button>
-
-                <button type="button" onclick="ouvrirModalChangerTelephone(); closePmeSidebar();"
-                    class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] text-xs font-bold transition shadow-2xs cursor-pointer"
-                    title="Changer de numéro de téléphone">
-                    <i class="fa-solid fa-arrow-right-arrow-left text-[#b07300] text-xs"></i>
-                    <span>Changer de numéro</span>
-                </button>
-            </div>
-        </aside>
-
-        <!-- ZONE DE CONTENU À DROITE DU MENU VERTICAL -->
-        <div class="flex-1 min-w-0 flex flex-col">
-
-            <!-- VUE INTÉGRÉE CARNETS (sous la barre Espace PME toujours visible) -->
-            <div id="pmeEmbeddedViewWrap" class="hidden w-full max-w-full pme-embed-h overflow-hidden">
-                <iframe id="pmeEmbeddedFrame" src="" title="Module Espace PME" scrolling="yes"
-                    style="width: 100%; min-width: 100%; max-width: 100%; height: 100%; border: none; display: block; background: #ffffff;"></iframe>
-            </div>
-
-            <!-- ========================================================================= -->
-            <!-- VUE IDENTITÉ GÉRANT, ENTREPRISE, CAPITAL & PIÈCES (IMAGES / PDF)         -->
-            <!-- ========================================================================= -->
-            <section id="pmeIdentiteWrap"
-                class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-28 md:py-7 relative z-10">
+        <!-- ========================================================================= -->
+        <!-- VUE IDENTITÉ GÉRANT, ENTREPRISE, CAPITAL & PIÈCES (IMAGES / PDF)         -->
+        <!-- ========================================================================= -->
+        <section id="pmeIdentiteWrap"
+            class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-28 md:pt-7 md:pb-28 relative z-10">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
                     <div>
                         <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#b07300]">Dossier Officiel
@@ -719,7 +626,7 @@
             <!-- VUE SITUATION FINANCIÈRE & ÉTATS SYSCOHADA (TRÉSO, TIERS, EBE, IMMO)     -->
             <!-- ========================================================================= -->
             <section id="pmeEtatsWrap"
-                class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-28 md:py-7 relative z-10">
+                class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-28 md:pt-7 md:pb-28 relative z-10">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
                     <div>
                         <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#b07300]">Analyse
@@ -742,7 +649,7 @@
             <!-- CONTENU PRINCIPAL : JOURNAL DES ÉCRITURES DE LA PME                      -->
             <!-- ========================================================================= -->
             <main id="pmeJournalMain"
-                class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-28 md:py-5 relative z-10">
+                class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-28 md:pt-5 md:pb-28 relative z-10">
 
                 <!-- ========================================================================= -->
                 <!-- VOLET / MODALE DE SYNTHÈSE DES 4 BLOCS FINANCIERS (MENU 3 TRAITS)         -->
@@ -1226,15 +1133,14 @@
                 </div>
 
             </main>
-        </div>
     </div>
 
     <!-- ========================================================================= -->
-    <!-- MENU FLOTTANT PILLULE EN BAS SUR MOBILE (LOGO + 5 ONGLETS + POINT ACTIF)  -->
+    <!-- MENU FLOTTANT PILLULE EN BAS (LOGO + 5 ONGLETS + POINT ACTIF)             -->
     <!-- ========================================================================= -->
     <nav id="pmeMobileBottomPillNav" aria-label="Navigation Espace PME"
         style="bottom: max(10px, env(safe-area-inset-bottom));"
-        class="md:hidden fixed inset-x-2.5 z-40 growth-pill-nav px-2 py-1.5 flex items-center gap-1.5">
+        class="fixed inset-x-2.5 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-full md:max-w-[540px] z-40 growth-pill-nav px-2 py-1.5 flex items-center gap-1.5">
         <button type="button" onclick="switchPmeTopView('journal')"
             class="w-10 h-10 rounded-full bg-[#110f10] shadow-sm flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-transform border border-[#110f10]/20"
             title="Accueil Growth PME">
@@ -5208,39 +5114,15 @@
             `;
         };
 
-        window.togglePmeSidebar = function () {
-            const sb = document.getElementById('pmeSidebar');
-            const bd = document.getElementById('pmeSidebarBackdrop');
-            if (!sb) return;
-            const isClosed = sb.classList.contains('-translate-x-full');
-            if (isClosed) {
-                sb.classList.remove('-translate-x-full');
-                if (bd) bd.classList.remove('hidden');
-            } else {
-                sb.classList.add('-translate-x-full');
-                if (bd) bd.classList.add('hidden');
-            }
-        };
-
-        window.closePmeSidebar = function () {
-            const sb = document.getElementById('pmeSidebar');
-            const bd = document.getElementById('pmeSidebarBackdrop');
-            if (sb) sb.classList.add('-translate-x-full');
-            if (bd) bd.classList.add('hidden');
-        };
+        window.togglePmeSidebar = function () { };
+        window.closePmeSidebar = function () { };
 
         window.switchPmeTopView = function (view) {
-            if (typeof closePmeSidebar === 'function') closePmeSidebar();
             const mainEl = document.getElementById('pmeJournalMain') || document.querySelector('main');
             const wrapEl = document.getElementById('pmeEmbeddedViewWrap');
             const identiteEl = document.getElementById('pmeIdentiteWrap');
             const etatsEl = document.getElementById('pmeEtatsWrap');
             const frameEl = document.getElementById('pmeEmbeddedFrame');
-            const btnJ = document.getElementById('pmeNavJournal');
-            const btnI = document.getElementById('pmeNavIdentite');
-            const btnS = document.getElementById('pmeNavStock');
-            const btnE = document.getElementById('pmeNavEtats');
-            const btnC = document.getElementById('pmeNavCarnetDettes');
 
             // Résoudre le numéro de téléphone actif de la PME
             const urlPh = (new URLSearchParams(window.location.search).get('phone') || '').replace(/[^0-9]/g, '');
@@ -5249,17 +5131,6 @@
             try { lsPh = (localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, ''); } catch (e) { }
             const activePh = hdrPh || urlPh || lsPh || '';
 
-            const styleSideBtn = (el, active) => {
-                if (!el) return;
-                const ico = el.querySelector('i');
-                if (active) {
-                    el.className = 'w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-[#fcb608] border border-[#c98f00] text-[#110f10] text-xs font-bold transition shadow-2xs cursor-pointer text-left';
-                    if (ico) ico.className = ico.className.replace('text-[#b07300]', 'text-[#110f10]').replace('text-[#fcb608]', 'text-[#110f10]');
-                } else {
-                    el.className = 'w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] text-xs font-bold transition shadow-2xs cursor-pointer text-left';
-                    if (ico) ico.className = ico.className.replace('text-[#110f10]', 'text-[#b07300]').replace('text-[#fcb608]', 'text-[#b07300]').replace('text-white', 'text-[#b07300]');
-                }
-            };
             const styleMobTab = (id, active) => {
                 const el = document.getElementById(id);
                 if (!el) return;
@@ -5268,11 +5139,6 @@
                 if (lbl) lbl.style.fontWeight = active ? '800' : '600';
             };
 
-            styleSideBtn(btnJ, view === 'journal');
-            styleSideBtn(btnI, view === 'identite');
-            styleSideBtn(btnC, view === 'carnets');
-            styleSideBtn(btnS, view === 'stock');
-            styleSideBtn(btnE, view === 'etats');
             styleMobTab('pmeMobTabJournal', view === 'journal');
             styleMobTab('pmeMobTabStock', view === 'stock');
             styleMobTab('pmeMobTabCarnets', view === 'carnets');
