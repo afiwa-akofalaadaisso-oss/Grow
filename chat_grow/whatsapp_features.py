@@ -576,7 +576,7 @@ async def send_whatsapp_cta_url(
                     "messaging_product": "whatsapp",
                     "to": clean_phone,
                     "type": "text",
-                    "text": {"body": fallback_text}
+                    "text": {"body": fallback_text, "preview_url": True}
                 }
                 req_fallback = urllib.request.Request(
                     url,

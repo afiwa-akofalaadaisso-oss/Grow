@@ -27,6 +27,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 MODELS_AGENT_PRIORITAIRES = (
     "gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite",
+    "gemini-2.5-flash",
 )
 
 
@@ -1767,11 +1768,12 @@ async def executer_agent_growth(
             src_s = "WHATSAPP_VOCAL" if (media_tuple and media_tuple[0] == "AUDIO") else "WHATSAPP_ECRIT"
 
             if act_s == "ENVOYER_LIEN_TABLEAU":
+                required_followups["stock_table_url"] = t_url
                 if callbacks.get("send_stock_cta"):
                     await callbacks["send_stock_cta"](
                         clean_p,
                         "Voici votre Tableau Inventaire & Stock en temps réel. Ajoutez, modifiez ou supprimez des lignes librement.",
-                        "Ouvrir le Tableau Stock",
+                        "Voir Tableau Stock",
                         t_url,
                     )
                 return {"status": "ok", "table_url": t_url}
@@ -1792,8 +1794,17 @@ async def executer_agent_growth(
                     nouvelle_categorie=args.get("nouvelle_categorie"),
                     source=src_s,
                 )
-                if res_c.get("status") in ("OK_CORRIGE", "OK_SUPPRIME") and callbacks.get("sync_stock_db"):
-                    callbacks["sync_stock_db"](sp, ent_id, int((res_c.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0))
+                if res_c.get("status") in ("OK_CORRIGE", "OK_SUPPRIME"):
+                    required_followups["stock_table_url"] = t_url
+                    if callbacks.get("sync_stock_db"):
+                        callbacks["sync_stock_db"](sp, ent_id, int((res_c.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0))
+                    if callbacks.get("send_stock_cta"):
+                        await callbacks["send_stock_cta"](
+                            clean_p,
+                            "Modification appliquée dans votre tableau de stock.\nVérifiez s'il reste autre chose à corriger.",
+                            "Voir Tableau Stock",
+                            t_url,
+                        )
                 return res_c
 
             items_s = args.get("items") if isinstance(args.get("items"), list) else []
@@ -1809,16 +1820,18 @@ async def executer_agent_growth(
                 update_ob_fn=callbacks["update_onboarding_state"],
                 confirmer_unite_differente=bool(args.get("confirmer_unite_differente", False)),
             )
-            if (res_add.get("enregistres") or res_add.get("mis_a_jour")) and callbacks.get("sync_stock_db"):
-                callbacks["sync_stock_db"](sp, ent_id, int((res_add.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0))
-            if (res_add.get("enregistres") or res_add.get("mis_a_jour")) and callbacks.get("send_stock_cta"):
-                nb_ok = len(res_add.get("enregistres") or []) + len(res_add.get("mis_a_jour") or [])
-                await callbacks["send_stock_cta"](
-                    clean_p,
-                    f"{nb_ok} article(s) mis à jour dans votre tableau de stock.\nVérifiez les lignes et dites-moi s'il y a quelque chose à corriger.",
-                    "Voir / Corriger le Tableau",
-                    t_url,
-                )
+            if (res_add.get("enregistres") or res_add.get("mis_a_jour")):
+                required_followups["stock_table_url"] = t_url
+                if callbacks.get("sync_stock_db"):
+                    callbacks["sync_stock_db"](sp, ent_id, int((res_add.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0))
+                if callbacks.get("send_stock_cta"):
+                    nb_ok = len(res_add.get("enregistres") or []) + len(res_add.get("mis_a_jour") or [])
+                    await callbacks["send_stock_cta"](
+                        clean_p,
+                        f"{nb_ok} article(s) mis à jour dans votre tableau de stock.\nVérifiez les lignes et dites-moi s'il y a quelque chose à corriger.",
+                        "Voir Tableau Stock",
+                        t_url,
+                    )
             return res_add
 
         if fn_name == "activer_reponse_texte_unique":
@@ -2018,6 +2031,9 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
             out_txt = f"{out_txt}\n\n{q_ech}"
         if r_just and not any(k in low_chk for k in ("justificatif", "photo", "facture", "contrat", "bon de commande", "piece")):
             out_txt = f"{out_txt}\n\n{r_just}"
+        stk_url = str(required_followups.get("stock_table_url") or "").strip()
+        if stk_url and stk_url not in out_txt:
+            out_txt = f"{out_txt}\n\nTableau Stock en direct (vérifier / corriger) : {stk_url}"
         return out_txt
 
     if api_key:

@@ -7856,12 +7856,18 @@ async def deliver_whatsapp_response(to_phone: str, reply_text: str, with_feedbac
                 print(f"Erreur envoi résumé vocal court : {e_vocal_c}")
             await send_whatsapp_message(clean_p, reply_text, with_buttons=False)
             return
+        _has_url_reply = bool(re.search(r"https?://\S+", reply_text or ""))
         try:
-            # Synthèse vocale de haute qualité en français (sans limite 260 chars)
-            audio_fn = await generer_note_vocale_audio(reply_text, langue="fr")
+            # Ne jamais dicter une URL brute en vocal ; parler naturellement puis envoyer le texte cliquable en dessous
+            tts_text = re.sub(r"https?://\S+", "le lien envoyé juste en dessous", reply_text) if _has_url_reply else reply_text
+            audio_fn = await generer_note_vocale_audio(tts_text, langue="fr")
             if audio_fn:
                 await send_whatsapp_audio(clean_p, audio_fn)
-                print(f"[GROWTH VOCAL À VIE] Note vocale envoyée à {clean_p} (Zéro texte envoyé au client)")
+                if _has_url_reply:
+                    await send_whatsapp_message(clean_p, reply_text, with_buttons=False)
+                    print(f"[GROWTH VOCAL + LIEN] Note vocale + message texte avec lien envoyés à {clean_p}")
+                else:
+                    print(f"[GROWTH VOCAL À VIE] Note vocale envoyée à {clean_p} (Zéro texte envoyé au client)")
                 return
         except Exception as e_vocal:
             print(f"Erreur envoi note vocale à vie : {e_vocal}")
