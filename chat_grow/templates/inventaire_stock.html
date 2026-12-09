@@ -121,26 +121,12 @@
             </div>
         </section>
 
-        <!-- TITRE & 2 BOUTONS PRINCIPAUX STYLE MAQUETTE (+ Ajouter | Entrée rapide) -->
-        <section class="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div class="flex items-center justify-between">
-                <div>
-                    <h1 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">Inventaire</h1>
-                    <p class="text-[11.5px] font-medium text-slate-500">Tableau unique saisie &amp; suivi en temps réel
-                        (sacs, cartons, grammes…)</p>
-                </div>
-            </div>
-            <div class="grid grid-cols-2 md:flex items-center gap-2.5">
-                <button type="button" onclick="ajouterLigneEtOuvrir()"
-                    class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-[#14b8a6] hover:bg-[#0d9488] text-white text-xs sm:text-sm font-extrabold shadow-xs transition cursor-pointer">
-                    <i class="fa-solid fa-plus text-xs"></i>
-                    <span>Ajouter</span>
-                </button>
-                <button type="button" onclick="activerEntreeRapide()"
-                    class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-white border border-[#14b8a6]/45 hover:bg-[#f0fdfa] text-[#0d9488] text-xs sm:text-sm font-extrabold shadow-2xs transition cursor-pointer">
-                    <i class="fa-solid fa-bolt text-xs"></i>
-                    <span>Entrée rapide</span>
-                </button>
+        <!-- TITRE -->
+        <section class="flex flex-col md:flex-row md:items-center justify-between gap-2">
+            <div>
+                <h1 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">Inventaire</h1>
+                <p class="text-[11.5px] font-medium text-slate-500">Tableau unique saisie &amp; suivi en temps réel
+                    (sacs, cartons, grammes…)</p>
             </div>
         </section>
 
@@ -188,33 +174,12 @@
             <div id="lowStockCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
         </section>
 
-        <!-- BARRE D'OUTILS COMPLÈTE : Recherche, Onglets, Mode Initial/Entrée, Import Excel, Enregistrer/Valider -->
-        <section class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2.5">
-                <!-- Onglets Tableau vs Historique -->
-                <div class="inline-flex rounded-xl bg-white border border-slate-200 p-1">
-                    <button type="button" id="tabBtnTableau" onclick="switchView('tableau')"
-                        class="px-3 py-1.5 rounded-lg text-xs font-extrabold bg-[#14b8a6] text-white transition cursor-pointer">
-                        <i class="fa-solid fa-boxes-stacked mr-1"></i>Produits
-                    </button>
-                    <button type="button" id="tabBtnHistorique" onclick="switchView('historique')"
-                        class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer">
-                        <i class="fa-solid fa-clock-rotate-left mr-1"></i>Historique (<span id="histCount">0</span>)
-                    </button>
-                </div>
+        <!-- BARRE D'OUTILS ÉPURÉE : Recherche + Import Excel + Enregistrer/Valider -->
+        <section class="bg-white border border-slate-200 rounded-2xl p-3 shadow-2xs space-y-2.5">
+            <input type="hidden" id="operationTypeSelect" value="INITIAL">
 
-                <!-- Sélecteur Opération : Inventaire Initial vs Entrée de marchandises -->
-                <div class="flex items-center gap-2">
-                    <select id="operationTypeSelect"
-                        class="text-xs font-bold bg-[#f0fdfa] border border-[#99f6e4] text-[#0d9488] rounded-xl px-2.5 py-1.5 cursor-pointer focus:outline-none">
-                        <option value="INITIAL">Inventaire initial</option>
-                        <option value="ENTREE">Entrée de marchandises</option>
-                    </select>
-                </div>
-            </div>
-
-            <!-- Recherche + Actions secondaires -->
-            <div id="toolbarActions" class="space-y-2.5 pt-2 border-t border-slate-100">
+            <!-- Recherche + Actions -->
+            <div id="toolbarActions" class="space-y-2">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="relative flex-1 min-w-[180px]">
                         <i
@@ -237,28 +202,27 @@
                     </div>
                 </div>
 
-                <!-- Panneau Outils Rapides (+ Ajouter une ligne, +5 lignes, Excel/CSV, Modèle) -->
-                <div id="quickToolsPanel" class="flex flex-wrap items-center gap-2">
-                    <button type="button" onclick="addRows(1)"
-                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#f0fdfa] border border-[#99f6e4] hover:bg-[#ccfbf1] text-[#0d9488] text-xs font-extrabold transition cursor-pointer">
-                        <i class="fa-solid fa-plus"></i> Ajouter une ligne
-                    </button>
-                    <button type="button" onclick="addRows(5)"
-                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition cursor-pointer">
-                        +5 lignes
-                    </button>
-                    <label
-                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-[#f0fdfa] text-slate-700 text-xs font-bold transition cursor-pointer"
-                        title="Importer un fichier Excel (.xlsx) ou CSV">
-                        <i class="fa-solid fa-file-excel text-[#0d9488]"></i>
-                        <span>Importer Excel/CSV</span>
-                        <input type="file" id="excelFileInput" accept=".csv,.tsv,.xlsx,.xls" class="hidden"
-                            onchange="handleExcelImport(event)">
-                    </label>
-                    <button type="button" onclick="downloadTemplateCsv()"
-                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 text-[11px] font-semibold transition cursor-pointer"
-                        title="Télécharger un modèle CSV">
-                        <i class="fa-solid fa-download"></i> Modèle
+                <!-- Import Excel/CSV & Modèle discrets -->
+                <div id="quickToolsPanel" class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <label
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-[#f0fdfa] text-slate-700 font-bold transition cursor-pointer"
+                            title="Importer un fichier Excel (.xlsx) ou CSV">
+                            <i class="fa-solid fa-file-excel text-[#0d9488]"></i>
+                            <span>Importer Excel/CSV</span>
+                            <input type="file" id="excelFileInput" accept=".csv,.tsv,.xlsx,.xls" class="hidden"
+                                onchange="handleExcelImport(event)">
+                        </label>
+                        <button type="button" onclick="downloadTemplateCsv()"
+                            class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 hover:bg-[#f0fdfa] text-slate-600 font-semibold transition cursor-pointer"
+                            title="Télécharger un modèle CSV">
+                            <i class="fa-solid fa-download"></i> Modèle
+                        </button>
+                    </div>
+                    <button type="button" onclick="switchView('historique')"
+                        class="inline-flex items-center gap-1 text-slate-500 hover:text-[#0d9488] font-bold transition cursor-pointer">
+                        <i class="fa-solid fa-clock-rotate-left"></i>
+                        <span>Historique (<span id="histCount">0</span>)</span>
                     </button>
                 </div>
             </div>
@@ -350,9 +314,13 @@
         <!-- VUE HISTORIQUE COMPLET DES MOUVEMENTS -->
         <section id="viewHistorique"
             class="hidden bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-hidden">
-            <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+            <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
                 <div class="text-xs font-extrabold text-slate-900">Journal des mouvements de stock</div>
-                <span class="text-[11px] text-slate-400">500 derniers mouvements</span>
+                <button type="button" onclick="switchView('tableau')"
+                    class="inline-flex items-center gap-1 text-xs font-extrabold text-[#0d9488] hover:underline cursor-pointer">
+                    <i class="fa-solid fa-arrow-left text-[11px]"></i>
+                    <span>Retour au catalogue</span>
+                </button>
             </div>
             <div class="table-scroll md:overflow-x-auto">
                 <table class="w-full text-left border-collapse block md:table md:min-w-[700px]">
@@ -529,23 +497,23 @@
             const recSec = document.getElementById('recentMovementsPreview');
             const sumSec = document.getElementById('bottomSummaryStrip');
             if (view === 'historique') {
-                tabT.classList.add('hidden');
-                tabH.classList.remove('hidden');
-                tools.classList.add('hidden');
+                if (tabT) tabT.classList.add('hidden');
+                if (tabH) tabH.classList.remove('hidden');
+                if (tools) tools.classList.add('hidden');
                 if (lowSec) lowSec.classList.add('hidden');
                 if (recSec) recSec.classList.add('hidden');
                 if (sumSec) sumSec.classList.add('hidden');
-                btnH.className = 'px-3 py-1.5 rounded-lg text-xs font-extrabold bg-[#14b8a6] text-white transition cursor-pointer';
-                btnT.className = 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer';
+                if (btnH) btnH.className = 'px-3 py-1.5 rounded-lg text-xs font-extrabold bg-[#14b8a6] text-white transition cursor-pointer';
+                if (btnT) btnT.className = 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer';
                 renderHistorique();
             } else {
-                tabH.classList.add('hidden');
-                tabT.classList.remove('hidden');
-                tools.classList.remove('hidden');
+                if (tabH) tabH.classList.add('hidden');
+                if (tabT) tabT.classList.remove('hidden');
+                if (tools) tools.classList.remove('hidden');
                 if (sumSec) sumSec.classList.remove('hidden');
                 recomputeKpis();
-                btnT.className = 'px-3 py-1.5 rounded-lg text-xs font-extrabold bg-[#14b8a6] text-white transition cursor-pointer';
-                btnH.className = 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer';
+                if (btnT) btnT.className = 'px-3 py-1.5 rounded-lg text-xs font-extrabold bg-[#14b8a6] text-white transition cursor-pointer';
+                if (btnH) btnH.className = 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer';
             }
         }
 
