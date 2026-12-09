@@ -690,9 +690,11 @@
         }
 
         .growth-chat-composer {
-            background: #ffffff;
-            border: 1px solid #e5e7eb;
-            box-shadow: 0 8px 26px rgba(17, 15, 16, 0.08), 0 2px 12px rgba(252, 182, 8, 0.14);
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(229, 231, 235, 0.9);
+            box-shadow: 0 6px 24px rgba(17, 15, 16, 0.08);
         }
 
         .growth-rec-bar {
@@ -5923,21 +5925,68 @@
                 listEl.classList.remove('hidden');
                 listEl.classList.add('flex');
 
-                let html = msgs.map((m, idx) => {
+            function _formatInlineRichChat(line) {
+                let s = _escChat(line);
+                s = s.replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold text-[#110f10]">$1</strong>');
+                s = s.replace(/^([A-ZÀ-Ÿ0-9][^:\n]{1,36}\s*:)\s+(.+)$/, '<strong class="font-semibold text-[#110f10]">$1</strong> $2');
+                return s;
+            }
+
+            function _formatChatReplyHtml(rawTxt) {
+                const lines = String(rawTxt || '').replace(/\r\n/g, '\n').split('\n');
+                let out = [];
+                let listItems = [];
+                let paraLines = [];
+
+                const flushList = () => {
+                    if (listItems.length) {
+                        out.push(`<ul class="list-disc pl-5 space-y-1.5 my-2.5">${listItems.join('')}</ul>`);
+                        listItems = [];
+                    }
+                };
+                const flushPara = () => {
+                    if (paraLines.length) {
+                        out.push(`<p class="mb-3 last:mb-0">${paraLines.join('<br>')}</p>`);
+                        paraLines = [];
+                    }
+                };
+
+                for (const rawLine of lines) {
+                    const trimmed = rawLine.trim();
+                    if (!trimmed) {
+                        flushList();
+                        flushPara();
+                        continue;
+                    }
+                    const bulletMatch = trimmed.match(/^(?:•|-|\*)\s+(.+)$/);
+                    if (bulletMatch) {
+                        flushPara();
+                        listItems.push(`<li>${_formatInlineRichChat(bulletMatch[1])}</li>`);
+                    } else {
+                        flushList();
+                        paraLines.push(_formatInlineRichChat(trimmed));
+                    }
+                }
+                flushList();
+                flushPara();
+                return out.join('') || _escChat(rawTxt);
+            }
+
+            let html = msgs.map((m, idx) => {
                     const isUser = String(m.role || '').toLowerCase() === 'user';
                     let rawTxt = String(m.text || m.message_text || '');
                     if (isUser) {
                         rawTxt = rawTxt.replace(/^\s*🎤\s*/u, '').replace(/^\s*«\s*([\s\S]*?)\s*»\s*$/, '$1').trim();
-                    }
-                    const txtHtml = _escChat(rawTxt).replace(/\n/g, '<br>');
-                    if (isUser) {
+                        const userHtml = _escChat(rawTxt).replace(/\n/g, '<br>');
                         return `
                         <div class="flex justify-end">
-                            <div class="max-w-[82%] rounded-2xl rounded-br-sm px-3.5 py-2.5 bg-[#fcb608]/15 border border-[#fcb608]/35 text-[#110f10] text-xs font-semibold leading-relaxed">
-                                ${txtHtml}
+                            <div class="max-w-[82%] rounded-[22px] px-4 py-2.5 text-[#110f10] text-[15px] font-normal leading-snug"
+                                style="background-color: rgba(252, 182, 8, 0.15);">
+                                ${userHtml}
                             </div>
                         </div>`;
                     }
+                    const txtHtml = _formatChatReplyHtml(rawTxt);
                     const fbState = String(m._fb || '');
                     const upCls = fbState === 'UP' ? 'text-[#e59e00]' : 'text-slate-400 hover:text-[#110f10]';
                     const upIco = fbState === 'UP' ? 'fa-solid fa-thumbs-up' : 'fa-regular fa-thumbs-up';
@@ -5946,10 +5995,10 @@
                     return `
                     <div class="w-full">
                         <div class="w-full min-w-0">
-                            <div class="text-[#110f10] text-[13.5px] font-medium leading-relaxed">
+                            <div class="text-[#110f10] text-[15px] font-normal leading-[1.6]">
                                 ${txtHtml}
                             </div>
-                            <div class="flex items-center gap-3.5 mt-1.5 text-slate-400">
+                            <div class="flex items-center gap-4 mt-2 text-slate-400">
                                 <button type="button" onclick="copierReponseChatApp(${idx}, this)"
                                     class="p-1 -ml-1 text-slate-400 hover:text-[#110f10] cursor-pointer transition" title="Copier">
                                     <i class="fa-regular fa-copy text-[13px]"></i>
@@ -5996,7 +6045,10 @@
                 }
 
                 listEl.innerHTML = html;
-                if (area) area.scrollTop = area.scrollHeight;
+                if (area) {
+                    area.scrollTop = area.scrollHeight;
+                    requestAnimationFrame(() => { area.scrollTop = area.scrollHeight; });
+                }
             }
 
             let _currentAppChatList = [];
@@ -6995,19 +7047,19 @@
             <div id="appChatThreadPushShield" onclick="basculerVueHistoriqueChatApp()"
                 class="hidden absolute inset-0 z-30 bg-transparent cursor-pointer"></div>
 
-            <!-- Header minimaliste (uniquement les 3 traits à gauche sur la carte du chat) -->
-            <div class="px-3.5 pt-2 pb-1 flex items-center justify-between gap-2 shrink-0 bg-transparent">
+            <!-- Header flottant verre dépoli (les messages défilent en dessous comme sur ChatGPT) -->
+            <div class="pointer-events-none absolute top-0 inset-x-0 z-20 h-16 px-3.5 pt-2 flex items-start justify-between bg-gradient-to-b from-white via-white/85 to-transparent">
                 <button type="button" id="btnOpenAppChatHistory" onclick="basculerVueHistoriqueChatApp()"
-                    class="relative z-40 w-9 h-9 rounded-full bg-[#f8fafc] hover:bg-[#fffbeb] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center cursor-pointer transition"
+                    class="pointer-events-auto relative z-40 w-10 h-10 rounded-full bg-white/90 backdrop-blur-md hover:bg-[#fffbeb] border border-[#e5e7eb]/80 shadow-[0_2px_10px_rgba(17,15,16,0.08)] text-[#110f10] flex items-center justify-center cursor-pointer transition"
                     aria-label="Menu historique et discussions" title="Discussions &amp; historique">
                     <i class="fa-solid fa-bars text-sm"></i>
                 </button>
                 <div></div>
             </div>
 
-            <!-- Zone centrale : Hero Orbe Jaune OU Fil de discussion -->
+            <!-- Zone centrale : Hero Orbe Jaune OU Fil de discussion (pleine hauteur avec défilement sous le header/composer) -->
             <div id="appChatScrollArea" onclick="fermerMenuChatSurZone()"
-                class="flex-1 min-h-0 overflow-y-auto px-4 py-4 flex flex-col bg-white">
+                class="flex-1 min-h-0 overflow-y-auto px-4 pt-14 pb-24 flex flex-col bg-white">
                 <!-- Hero Éclipse Jaune (affiché quand l'historique est vide) -->
                 <div id="appChatHero" class="my-auto flex flex-col items-center text-center py-4 space-y-5">
                     <div id="appChatGreetingPill"
@@ -7030,12 +7082,14 @@
                 </div>
 
                 <!-- Messages échangés -->
-                <div id="appChatMessages" class="hidden flex-col gap-3 pb-2"></div>
+                <div id="appChatMessages" class="hidden flex-col gap-5 pb-2"></div>
             </div>
 
+            <!-- Dock bas flottant avec dégradé blanc translucide -->
+            <div class="pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-5 bg-gradient-to-t from-white via-white/95 to-transparent flex flex-col">
             <!-- Menu Growth contextuel (fond transparent ; s'ouvre uniquement au clic sur + ou en écrivant) -->
             <div id="appChatChipsBar" data-expanded="0"
-                class="hidden mx-3.5 mb-2 rounded-2xl bg-transparent p-1 max-h-56 overflow-y-auto shrink-0">
+                class="pointer-events-auto hidden mx-3.5 mb-2 rounded-2xl bg-transparent p-1 max-h-56 overflow-y-auto shrink-0">
                 <div class="grid grid-cols-2 gap-x-1.5 gap-y-0.5">
                     <button type="button" onclick="envoyerSuggestionChatApp('Quels sont mes stocks restants ?')"
                         class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
@@ -7144,7 +7198,7 @@
             </div>
 
             <!-- Barre de saisie bas (style pilule compacte sur 1 ligne + bouton jaune #fcb608) -->
-            <div id="appChatComposerWrap" class="px-3.5 shrink-0 bg-white">
+            <div id="appChatComposerWrap" class="pointer-events-auto px-3.5 shrink-0 bg-transparent">
                 <div id="appChatPrefillHint" class="hidden px-3 pb-1.5 text-[11px] font-semibold text-[#c98f00]"></div>
 
                 <!-- Barre d'enregistrement vocal en direct (style pointillés + [✕] + [■] + [↑] jaune) -->
@@ -7202,6 +7256,7 @@
                         <i class="fa-solid fa-arrow-up text-sm font-black"></i>
                     </button>
                 </div>
+            </div>
             </div>
         </div>
     </div>
