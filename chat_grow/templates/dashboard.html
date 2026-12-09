@@ -246,38 +246,36 @@
             }
 
             table.agency-table thead th {
-                padding: 10px 4px !important;
-                font-size: 10px !important;
-                letter-spacing: 0;
-                white-space: normal !important;
+                padding: 10px 8px !important;
+                font-size: 10.5px !important;
+                letter-spacing: 0.3px;
+                white-space: nowrap !important;
             }
 
             table.agency-table td {
-                padding: 10px 4px !important;
-                font-size: 11px !important;
+                padding: 9px 8px !important;
+                font-size: 11.5px !important;
                 vertical-align: middle;
             }
 
             .col-date {
-                width: 13% !important;
+                width: 54px !important;
             }
 
             .col-libelle {
-                width: 45% !important;
+                width: auto !important;
             }
 
-            .col-debit {
-                width: 18% !important;
-                font-size: 11px !important;
-            }
-
-            .col-credit {
-                width: 18% !important;
-                font-size: 11px !important;
-            }
-
+            .col-debit,
+            .col-credit,
             .col-piece {
-                width: 6% !important;
+                display: none !important;
+            }
+
+            .col-montant-mob {
+                display: table-cell !important;
+                width: 108px !important;
+                text-align: right;
             }
 
             .badge-archive-10ans,
@@ -469,17 +467,22 @@
             background: transparent !important;
         }
 
-        /* Smartphone (< 768px) : désactiver la fonction Tableur du Journal comptable, afficher uniquement la vue Cartes */
-        @media (max-width: 767px) {
-
-            #journalViewSwitcher,
-            #containerVueTableau {
+        /* Vue Tableau activée par défaut sur mobile comme desktop (bascule Cartes/Tableau disponible) */
+        @media (min-width: 769px) {
+            .col-montant-mob {
                 display: none !important;
             }
+        }
 
-            #containerVueCartes {
-                display: grid !important;
-            }
+        table.agency-table tfoot tr.journal-total-row {
+            background-color: #fff7ed;
+            border-top: 1.5px solid #fed7aa;
+        }
+
+        table.agency-table tfoot tr.journal-total-row td {
+            padding: 10px 8px;
+            font-weight: 900;
+            color: #110f10;
         }
 
         .pme-embed-h {
@@ -1125,9 +1128,9 @@
 
                     <!-- Boutons d'Action Rapide sur une ligne : Bascule Vue, Période & Export -->
                     <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap shrink-0">
-                        <!-- Bascule Vue Cartes / Tableau (masquée sur smartphone : seule la vue Cartes s'affiche) -->
+                        <!-- Bascule Vue Cartes / Tableau -->
                         <div id="journalViewSwitcher"
-                            class="hidden md:inline-flex bg-[#ffffff] p-1 rounded-xl border border-[#e5e7eb]">
+                            class="inline-flex bg-[#ffffff] p-1 rounded-xl border border-[#e5e7eb]">
                             <button type="button" id="btnViewCards" onclick="setJournalDisplayMode('cards')"
                                 class="px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1 text-[#5f5b5d] hover:text-[#110f10]">
                                 <i class="fa-solid fa-grip-vertical text-xs"></i>
@@ -1406,10 +1409,11 @@
                 <table class="agency-table" id="journalTable">
                     <thead>
                         <tr>
-                            <th class="col-date">Date & Heure</th>
+                            <th class="col-date">Date</th>
                             <th class="col-libelle">Opération</th>
                             <th class="col-debit" style="text-align: right;">Débit</th>
                             <th class="col-credit" style="text-align: right;">Crédit</th>
+                            <th class="col-montant-mob" style="text-align: right;">Montant (F)</th>
                             <th class="col-piece" style="text-align: center;">
                                 <span class="hidden sm:inline">Pièce</span>
                             </th>
@@ -1418,6 +1422,9 @@
                     <tbody id="table-body">
                         <!-- Rempli dynamiquement par JS -->
                     </tbody>
+                    <tfoot id="table-foot">
+                        <!-- Ligne Total récapitulative remplie dynamiquement par JS -->
+                    </tfoot>
                 </table>
             </div>
 
@@ -3471,12 +3478,8 @@
                 _startJournalFetch();
             }
 
-            // 2. Détection automatique du mode responsive écran
-            if (window.innerWidth < 768) {
-                setJournalDisplayMode('cards');
-            } else {
-                setJournalDisplayMode('table');
-            }
+            // 2. Vue Tableau par défaut sur mobile & desktop (résumé structuré + total)
+            setJournalDisplayMode('table');
         });
 
         // Connexion via numéro de téléphone avec synchronisation dynamique réelle
@@ -3575,27 +3578,24 @@
             if (typeof renderPmeIdentiteDashboard === 'function') renderPmeIdentiteDashboard();
         }
 
-        // Bascule mode d'affichage Vue Cartes / Vue Tableau (mode Tableur désactivé sur smartphone < 768px)
+        // Bascule mode d'affichage Vue Cartes / Vue Tableau
         function setJournalDisplayMode(mode) {
-            if (window.innerWidth < 768) {
-                mode = 'cards';
-            }
-            currentJournalMode = mode;
+            currentJournalMode = mode || 'table';
             const btnCards = document.getElementById('btnViewCards');
             const btnTable = document.getElementById('btnViewTable');
             const containerTable = document.getElementById('containerVueTableau');
             const containerCards = document.getElementById('containerVueCartes');
 
-            if (mode === 'cards') {
-                containerTable.style.display = 'none';
-                containerCards.style.display = 'grid';
-                btnCards.className = "px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 bg-white text-slate-900 shadow-2xs";
-                btnTable.className = "px-2.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900";
+            if (currentJournalMode === 'cards') {
+                if (containerTable) containerTable.style.display = 'none';
+                if (containerCards) containerCards.style.display = 'grid';
+                if (btnCards) btnCards.className = "px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 bg-[#c2410c] text-white shadow-2xs";
+                if (btnTable) btnTable.className = "px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1 text-[#5f5b5d] hover:text-[#110f10]";
             } else {
-                containerTable.style.display = 'block';
-                containerCards.style.display = 'none';
-                btnTable.className = "px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 bg-white text-slate-900 shadow-2xs";
-                btnCards.className = "px-2.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900";
+                if (containerTable) containerTable.style.display = 'block';
+                if (containerCards) containerCards.style.display = 'none';
+                if (btnTable) btnTable.className = "px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 bg-[#c2410c] text-white shadow-2xs";
+                if (btnCards) btnCards.className = "px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1 text-[#5f5b5d] hover:text-[#110f10]";
             }
         }
 
@@ -3746,6 +3746,8 @@
 
             if (total === 0) {
                 document.getElementById('table-body').innerHTML = '';
+                const tfEmpty = document.getElementById('table-foot');
+                if (tfEmpty) tfEmpty.innerHTML = '';
                 document.getElementById('containerVueCartes').innerHTML = '';
                 if (emptyEl) emptyEl.classList.remove('hidden');
                 document.getElementById('paginationInfo').textContent = '0 opération trouvée';
@@ -3800,15 +3802,22 @@
                 }
             }
 
-            // 1. Rendu VUE TABLEAU (Desktop)
+            // 1. Rendu VUE TABLEAU (Desktop + Mobile compact avec Total)
             let tableHtml = '';
-            // 2. Rendu VUE CARTES (Mobile)
+            let footHtml = '';
+            // 2. Rendu VUE CARTES
             let cardsHtml = '';
+
+            const parseMontantNum = (v) => {
+                if (v === null || v === undefined || v === '' || v === '-' || v === 0 || v === '0' || v === '0.0') return 0;
+                return parseInt(String(v).replace(/\.0{1,2}(?!\d)/, '').replace(/[^0-9]/g, ''), 10) || 0;
+            };
+            const fmtMontantPtGlobal = (n) => n > 0 ? String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '0';
 
             if (displayList.length === 0) {
                 tableHtml = `
                     <tr>
-                        <td colspan="5" class="py-14 px-4 text-center">
+                        <td colspan="6" class="py-14 px-4 text-center">
                             <div class="w-12 h-12 rounded-2xl bg-[#fff7ed] text-[#c2410c] flex items-center justify-center mx-auto mb-3 text-xl border border-emerald-100">
                                 <i class="fa-solid fa-receipt"></i>
                             </div>
@@ -3874,31 +3883,41 @@
                     };
                     const fmtDebit = fmtMontantPt(ec.debit);
                     const fmtCredit = fmtMontantPt(ec.credit);
+                    const mobAmtTxt = isDebit ? `- ${fmtDebit} F` : `+ ${fmtCredit} F`;
+                    const mobAmtCls = isDebit ? 'text-[#9a3412]' : 'text-[#110f10]';
+                    const modalCall = `ouvrirPieceComptableModal('${safeRef}', '${escapeQuotes(ec.libelle)}', '${montantAffiche}', '${escapeQuotes(dateAvecHeure)}', '${escapeQuotes(rawCpt)}', '${escapeQuotes(safeTiers)}', '${safeImg}', '${safeSource}', '${safeOrigine}', '${safeLigneReleve}', '${safeRefOp}')`;
 
-                    // TABLE ROW
+                    // TABLE ROW (cliquable pour voir le reçu sur mobile + colonne Débit/Crédit desktop)
                     tableHtml += `
-                        <tr id="row-${ec.id}">
-                            <td class="col-date font-bold text-slate-800 text-[11px] leading-tight">
+                        <tr id="row-${ec.id}" class="cursor-pointer hover:bg-[#fff7ed]/60 active:bg-[#fff7ed] transition" onclick="${modalCall}">
+                            <td class="col-date font-bold text-[#110f10] text-[11px] leading-tight">
                                 <div>
                                     <span>${dateCourt}</span>${dateAnnee ? `<span class="text-[9.5px] text-slate-400 font-normal hidden sm:inline">/${dateAnnee}</span>` : ''}
                                 </div>
-                                ${heureExacte ? `<div class="text-[10px] font-mono font-semibold text-slate-400 mt-0.5 flex items-center gap-1"><i class="fa-regular fa-clock text-[9px] hidden sm:inline"></i><span>${heureExacte}</span></div>` : ''}
+                                ${heureExacte ? `<div class="text-[10px] font-mono font-semibold text-slate-400 mt-0.5">${heureExacte}</div>` : ''}
                             </td>
                             <td class="col-libelle">
                                 <div class="flex flex-col gap-0.5">
-                                    <span class="font-bold text-slate-900 leading-snug line-clamp-2">${ec.libelle}</span>
-                                    <div class="inline-flex items-center gap-1">
+                                    <span class="font-semibold text-[#110f10] leading-snug line-clamp-2">${ec.libelle}</span>
+                                    <div class="inline-flex items-center gap-1 text-[10px] text-[#5f5b5d]">
                                         <span class="acc-badge">${cptPrefix}</span>
-                                        <span class="text-[10px] sm:text-xs font-semibold text-slate-600 truncate max-w-[100px] sm:max-w-none">${rawCpt}</span>
+                                        <span class="font-medium truncate max-w-[125px] sm:max-w-none">${safeTiers}</span>
                                     </div>
                                 </div>
                             </td>
-                            <td class="col-debit text-right font-black ${fmtDebit !== '-' ? 'text-[#9a3412]' : 'text-[#a09c9d]'}">${fmtDebit}</td>
-                            <td class="col-credit text-right font-black ${fmtCredit !== '-' ? 'text-[#9a3412]' : 'text-[#a09c9d]'}">${fmtCredit}</td>
-                            <td class="col-piece text-center">
+                            <td class="col-debit text-right font-black tabular-nums ${fmtDebit !== '-' ? 'text-[#9a3412]' : 'text-[#a09c9d]'}">${fmtDebit}</td>
+                            <td class="col-credit text-right font-black tabular-nums ${fmtCredit !== '-' ? 'text-[#110f10]' : 'text-[#a09c9d]'}">${fmtCredit}</td>
+                            <td class="col-montant-mob text-right">
+                                <div class="font-black text-[12px] tabular-nums whitespace-nowrap ${mobAmtCls}">${mobAmtTxt}</div>
+                                <div class="text-[9.5px] font-semibold text-[#c2410c] mt-0.5 inline-flex items-center justify-end gap-1">
+                                    <i class="fa-solid fa-file-invoice text-[9px]"></i>
+                                    <span>Reçu</span>
+                                </div>
+                            </td>
+                            <td class="col-piece text-center" onclick="event.stopPropagation();">
                                 <div class="flex items-center justify-center">
                                     <button type="button" class="btn-table-piece" title="Voir la pièce justificative"
-                                        onclick="ouvrirPieceComptableModal('${safeRef}', '${escapeQuotes(ec.libelle)}', '${montantAffiche}', '${escapeQuotes(dateAvecHeure)}', '${escapeQuotes(rawCpt)}', '${escapeQuotes(safeTiers)}', '${safeImg}', '${safeSource}', '${safeOrigine}', '${safeLigneReleve}', '${safeRefOp}')">
+                                        onclick="${modalCall}">
                                         <i class="fa-solid fa-file-invoice text-[#110f10]"></i>
                                     </button>
                                 </div>
@@ -3935,9 +3954,37 @@
                         </div>
                     `;
                 });
+
+                // Calcul du Total global des écritures filtrées pour la ligne récapitulative (style tableau financier)
+                let totDeb = 0;
+                let totCred = 0;
+                allList.forEach(item => {
+                    totDeb += parseMontantNum(item.debit);
+                    totCred += parseMontantNum(item.credit);
+                });
+                let mobFootHtml = '';
+                if (totCred > 0 && totDeb === 0) {
+                    mobFootHtml = `<span class="text-[#110f10]">+ ${fmtMontantPtGlobal(totCred)} F</span>`;
+                } else if (totDeb > 0 && totCred === 0) {
+                    mobFootHtml = `<span class="text-[#9a3412]">- ${fmtMontantPtGlobal(totDeb)} F</span>`;
+                } else {
+                    mobFootHtml = `<div class="leading-tight"><div class="text-[#110f10]">+ ${fmtMontantPtGlobal(totCred)} F</div><div class="text-[#9a3412] text-[10px]">- ${fmtMontantPtGlobal(totDeb)} F</div></div>`;
+                }
+                footHtml = `
+                    <tr class="journal-total-row">
+                        <td class="col-date text-[11px] font-black uppercase tracking-wide">Total</td>
+                        <td class="col-libelle text-[11px] font-bold text-[#5f5b5d]">${allList.length} opération${allList.length > 1 ? 's' : ''}</td>
+                        <td class="col-debit text-right font-black tabular-nums text-[#9a3412]">${fmtMontantPtGlobal(totDeb)} F</td>
+                        <td class="col-credit text-right font-black tabular-nums text-[#110f10]">${fmtMontantPtGlobal(totCred)} F</td>
+                        <td class="col-montant-mob text-right font-black text-[12px] tabular-nums whitespace-nowrap">${mobFootHtml}</td>
+                        <td class="col-piece"></td>
+                    </tr>
+                `;
             }
 
             document.getElementById('table-body').innerHTML = tableHtml;
+            const tfEl = document.getElementById('table-foot');
+            if (tfEl) tfEl.innerHTML = footHtml;
             document.getElementById('containerVueCartes').innerHTML = cardsHtml;
         }
 
@@ -5909,17 +5956,7 @@
     </script>
 
 
-    <script>
-        (function () {
-            function enforceMobileCardsOnly() {
-                if (window.innerWidth < 768 && typeof setJournalDisplayMode === 'function') {
-                    setJournalDisplayMode('cards');
-                }
-            }
-            window.addEventListener('DOMContentLoaded', enforceMobileCardsOnly);
-            window.addEventListener('resize', enforceMobileCardsOnly);
-        })();
-    </script>
+    <!-- Mode Tableau actif par défaut sur mobile comme desktop -->
 
 
     <!-- Pastille live de progression backend Growth (Option 3) -->
