@@ -5936,7 +5936,51 @@
 
             window.toggleAppChatChips = function () {
                 const bar = document.getElementById('appChatChipsBar');
-                if (bar) bar.classList.toggle('hidden');
+                const plusIco = document.getElementById('icoAppChatPlus');
+                if (!bar) return;
+                const isExpanded = bar.getAttribute('data-expanded') === '1';
+                if (isExpanded) {
+                    bar.setAttribute('data-expanded', '0');
+                    bar.classList.remove('flex-wrap', 'max-h-44', 'overflow-y-auto');
+                    bar.classList.add('flex-nowrap', 'overflow-x-auto');
+                    if (plusIco) plusIco.className = 'fa-solid fa-plus text-xs';
+                } else {
+                    bar.setAttribute('data-expanded', '1');
+                    bar.classList.remove('flex-nowrap', 'overflow-x-auto');
+                    bar.classList.add('flex-wrap', 'max-h-44', 'overflow-y-auto');
+                    if (plusIco) plusIco.className = 'fa-solid fa-chevron-down text-xs';
+                }
+            };
+
+            window.preparerPromptChatApp = function (prefix, exampleHint) {
+                const inp = document.getElementById('appChatInput');
+                const comp = document.querySelector('.growth-chat-composer');
+                const hintEl = document.getElementById('appChatPrefillHint');
+                const bar = document.getElementById('appChatChipsBar');
+                if (bar && bar.getAttribute('data-expanded') === '1') {
+                    toggleAppChatChips();
+                }
+                if (inp) {
+                    inp.value = prefix || '';
+                    inp.focus();
+                    try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) { }
+                }
+                if (hintEl) {
+                    if (exampleHint) {
+                        hintEl.textContent = exampleHint;
+                        hintEl.classList.remove('hidden');
+                    } else {
+                        hintEl.classList.add('hidden');
+                    }
+                }
+                if (comp) {
+                    comp.style.borderColor = '#fcb608';
+                    comp.style.boxShadow = '0 0 22px rgba(252, 182, 8, 0.35)';
+                    setTimeout(() => {
+                        comp.style.borderColor = '';
+                        comp.style.boxShadow = '';
+                    }, 900);
+                }
             };
 
             window.toggleAppChatVoiceMode = function () {
@@ -5955,6 +5999,12 @@
 
             window.envoyerSuggestionChatApp = function (txt) {
                 const inp = document.getElementById('appChatInput');
+                const hintEl = document.getElementById('appChatPrefillHint');
+                const bar = document.getElementById('appChatChipsBar');
+                if (bar && bar.getAttribute('data-expanded') === '1') {
+                    toggleAppChatChips();
+                }
+                if (hintEl) hintEl.classList.add('hidden');
                 if (inp) inp.value = txt;
                 soumettreMessageChatApp(new Event('submit'));
             };
@@ -5972,6 +6022,8 @@
                 if (!msg) return;
 
                 _chatSending = true;
+                const hintEl = document.getElementById('appChatPrefillHint');
+                if (hintEl) hintEl.classList.add('hidden');
                 if (inp) inp.value = '';
                 _currentAppChatList.push({ role: 'user', text: msg });
                 _renderAppChatMessages(_currentAppChatList, true);
@@ -6138,29 +6190,82 @@
             <div id="appChatMessages" class="hidden flex-col gap-3 pb-2"></div>
         </div>
 
-        <!-- Raccourcis rapides horizontaux (jaune & noir comme la maquette) -->
-        <div id="appChatChipsBar" class="px-4 pb-2.5 flex items-center gap-2 overflow-x-auto scrollbar-none shrink-0">
+        <!-- Menu complet Growth en raccourcis rapides (jaune & noir, défilement horizontal + grille via +) -->
+        <div id="appChatChipsBar" data-expanded="0" class="px-4 pb-2.5 flex flex-nowrap items-center gap-2 overflow-x-auto scrollbar-none shrink-0">
+            <button type="button" onclick="envoyerSuggestionChatApp('Quels sont mes stocks restants ?')"
+                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                <i class="fa-solid fa-boxes-stacked text-[#fcb608] text-[11px]"></i><span>Stock &amp; Inventaire</span>
+            </button>
             <button type="button" onclick="envoyerSuggestionChatApp('Quelles sont mes ventes du jour ?')"
                 class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-coins text-[#fcb608] text-[11px]"></i><span>Ventes du jour</span>
             </button>
-            <button type="button" onclick="envoyerSuggestionChatApp('Quel est l\'état de mon stock ?')"
+            <button type="button" onclick="preparerPromptChatApp('J\'ai encaissé une vente de ', 'Ex : J\'ai vendu 2 sacs de riz à 28 000 FCFA par Wave')"
                 class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
-                <i class="fa-solid fa-boxes-stacked text-[#fcb608] text-[11px]"></i><span>État du stock</span>
+                <i class="fa-solid fa-sack-dollar text-[#fcb608] text-[11px]"></i><span>Encaisser / Ventes</span>
             </button>
-            <button type="button" onclick="envoyerSuggestionChatApp('Qui me doit de l\'argent ?')"
+            <button type="button" onclick="preparerPromptChatApp('J\'ai payé une dépense de ', 'Ex : J\'ai payé 15 000 FCFA électricité en espèces')"
                 class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
-                <i class="fa-solid fa-handshake text-[#fcb608] text-[11px]"></i><span>Qui me doit ?</span>
+                <i class="fa-solid fa-receipt text-[#fcb608] text-[11px]"></i><span>Payer dépense / Reçu</span>
             </button>
-            <button type="button" onclick="envoyerSuggestionChatApp('Quel est mon solde de trésorerie ?')"
+            <button type="button" onclick="preparerPromptChatApp('Transfert entre caisse et Wave/OM de ', 'Ex : Dépôt 50 000 FCFA de la caisse vers Wave')"
+                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                <i class="fa-solid fa-right-left text-[#fcb608] text-[11px]"></i><span>Dépôt Cash ↔ Wave/OM</span>
+            </button>
+            <button type="button" onclick="envoyerSuggestionChatApp('Qui me doit de l\'argent et quelles sont mes dettes fournisseurs ?')"
+                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                <i class="fa-solid fa-handshake text-[#fcb608] text-[11px]"></i><span>Crédit &amp; Avances</span>
+            </button>
+            <button type="button" onclick="preparerPromptChatApp('Retrait perso ou salaire : ', 'Ex : Avance sur salaire 25 000 Moussa Wave')"
+                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                <i class="fa-solid fa-user-tie text-[#fcb608] text-[11px]"></i><span>Perso &amp; Salaires</span>
+            </button>
+            <button type="button" onclick="envoyerSuggestionChatApp('op_cloture_soir')"
+                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                <i class="fa-solid fa-chart-column text-[#fcb608] text-[11px]"></i><span>Situation &amp; Clôture</span>
+            </button>
+            <button type="button" onclick="envoyerSuggestionChatApp('op_solde_direct')"
                 class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-wallet text-[#fcb608] text-[11px]"></i><span>Mon solde</span>
+            </button>
+            <button type="button" onclick="preparerPromptChatApp('Crée un reçu ou devis pour ', 'Ex : Fais un reçu pour Moussa 45 000 FCFA riz par Wave')"
+                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                <i class="fa-solid fa-file-invoice text-[#fcb608] text-[11px]"></i><span>Reçus, Devis &amp; Logo</span>
+            </button>
+            <button type="button" onclick="envoyerSuggestionChatApp('Analyse la marge et la rentabilité de mes articles en stock.')"
+                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                <i class="fa-solid fa-calculator text-[#fcb608] text-[11px]"></i><span>Calculateur Marge</span>
+            </button>
+            <button type="button" onclick="envoyerSuggestionChatApp('Fais le contrôle de mon tiroir-caisse du jour.')"
+                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                <i class="fa-solid fa-cash-register text-[#fcb608] text-[11px]"></i><span>Contrôle Caisse</span>
+            </button>
+            <button type="button" onclick="preparerPromptChatApp('Vérifie ce transfert / SMS Wave : ', 'Collez le message reçu ou décrivez la transaction suspecte')"
+                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                <i class="fa-solid fa-shield-halved text-[#fcb608] text-[11px]"></i><span>Anti-Arnaque Wave</span>
+            </button>
+            <button type="button" onclick="envoyerSuggestionChatApp('Calcule ma capacité d\'emprunt bancaire actuelle.')"
+                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                <i class="fa-solid fa-landmark text-[#fcb608] text-[11px]"></i><span>Capacité d&#39;Emprunt</span>
+            </button>
+            <button type="button" onclick="envoyerSuggestionChatApp('op_fiscalite')"
+                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                <i class="fa-solid fa-scale-balanced text-[#fcb608] text-[11px]"></i><span>Fiscalité DGID</span>
+            </button>
+            <button type="button" onclick="envoyerSuggestionChatApp('Quel est l\'état actuel de mon Bilan SYSCOHADA SMT et mes états financiers ?')"
+                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                <i class="fa-solid fa-file-contract text-[#fcb608] text-[11px]"></i><span>Bilan SYSCOHADA</span>
+            </button>
+            <button type="button" onclick="envoyerSuggestionChatApp('op_releve_dimanche')"
+                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                <i class="fa-solid fa-file-pdf text-[#fcb608] text-[11px]"></i><span>Relevé Wave/OM Dim.</span>
             </button>
         </div>
 
         <!-- Barre de saisie bas (exact style du téléphone central avec bouton jaune #fcb608) -->
         <div class="px-4 shrink-0">
-            <form onsubmit="soumettreMessageChatApp(event)" class="growth-chat-composer rounded-[26px] p-3 space-y-2.5">
+            <form onsubmit="soumettreMessageChatApp(event)" class="growth-chat-composer rounded-[26px] p-3 space-y-2 transition-all">
+                <div id="appChatPrefillHint" class="hidden px-2 text-[11px] font-semibold text-[#fcb608]"></div>
                 <div class="flex items-center gap-2.5 px-1.5">
                     <i class="fa-solid fa-magnifying-glass text-[#fcb608]/80 text-xs shrink-0"></i>
                     <input type="text" id="appChatInput" autocomplete="off"
@@ -6172,8 +6277,8 @@
                     <div class="flex items-center gap-2">
                         <button type="button" onclick="toggleAppChatChips()"
                             class="w-9 h-9 rounded-full bg-[#242022] hover:bg-[#302b2d] border border-white/10 text-white/85 flex items-center justify-center cursor-pointer transition"
-                            title="Raccourcis rapides">
-                            <i class="fa-solid fa-plus text-xs"></i>
+                            title="Afficher tout le menu Growth">
+                            <i id="icoAppChatPlus" class="fa-solid fa-plus text-xs"></i>
                         </button>
                         <button type="button" id="btnAppChatMic" onclick="toggleEnregistrementVocalChatApp()"
                             class="h-9 px-3 rounded-full bg-[#242022] hover:bg-[#302b2d] border border-white/10 text-white/85 flex items-center gap-1.5 text-xs font-bold cursor-pointer transition"
