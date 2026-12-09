@@ -9,7 +9,7 @@
     <meta name="apple-mobile-web-app-title" content="Growth PME">
     <link id="pwaManifestLink" rel="manifest" href="/manifest.json">
     <link rel="apple-touch-icon" href="/static/grow_icon_squircle_hd.png">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Journal des Écritures PME &bull; Growth SYSCOHADA</title>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -443,12 +443,24 @@
         }
 
         .pme-embed-h {
-            height: calc(100dvh - 65px);
+            height: calc(100dvh - 65px - env(safe-area-inset-top));
+            -webkit-overflow-scrolling: touch;
         }
 
-        @media (max-width: 767px) {
-            .pme-embed-h {
-                height: calc(100dvh - 120px);
+        /* Adaptation iPhone / Safari iOS : empêcher le zoom auto sur champs <16px et améliorer le toucher */
+        @supports (-webkit-touch-callout: none) {
+            input, select, textarea {
+                font-size: 16px !important;
+            }
+            select {
+                -webkit-appearance: none;
+                appearance: none;
+            }
+            button, a, label {
+                touch-action: manipulation;
+            }
+            header.sticky {
+                padding-top: env(safe-area-inset-top);
             }
         }
     </style>
@@ -617,9 +629,9 @@
         <div class="flex-1 min-w-0 flex flex-col">
 
             <!-- VUE INTÉGRÉE CARNETS (sous la barre Espace PME toujours visible) -->
-            <div id="pmeEmbeddedViewWrap" class="hidden w-full pme-embed-h">
+            <div id="pmeEmbeddedViewWrap" class="hidden w-full pme-embed-h overflow-hidden">
                 <iframe id="pmeEmbeddedFrame" src="" title="Module Espace PME"
-                    style="width: 100%; height: 100%; border: none; display: block; background: transparent;"></iframe>
+                    style="width: 100%; height: 100%; border: none; display: block; background: #ffffff;"></iframe>
             </div>
 
             <!-- ========================================================================= -->

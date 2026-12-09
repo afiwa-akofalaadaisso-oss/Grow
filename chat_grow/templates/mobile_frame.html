@@ -3,8 +3,24 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#ffffff">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <title>Growth &bull; &Eacute;cran T&eacute;l&eacute;phone</title>
+    <script>
+        /* Sur vrai smartphone (iPhone ou Android), ouvrir directement la vue native plein écran (zéro double iframe iOS) */
+        (function () {
+            var q = window.location.search || '';
+            if (q.indexOf('preview=1') !== -1) return;
+            var isMobileUA = /iPhone|iPad|iPod|Android|webOS|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || '');
+            var isNarrow = window.innerWidth > 0 && window.innerWidth < 768;
+            if (isMobileUA || isNarrow) {
+                var target = "{{ iframe_url }}";
+                if (target) window.location.replace(target);
+            }
+        })();
+    </script>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
@@ -15,7 +31,6 @@
             overflow-x: hidden;
         }
 
-        /* Proportions exactes d'un smartphone (390 x 844 = ratio 9:19.5) */
         @media (min-width: 640px) {
             body {
                 height: 100dvh;
@@ -27,6 +42,7 @@
                 height: 860px;
                 transform-origin: top center;
                 will-change: transform;
+                transition: width 0.2s ease, height 0.2s ease;
             }
         }
     </style>
@@ -51,6 +67,15 @@
             </button>
         </div>
 
+        <select id="devicePresetSelect" onchange="fitPhoneProportionally()"
+            class="px-3 py-1.5 rounded-full bg-white border border-slate-200 text-xs font-bold text-slate-700 shadow-2xs cursor-pointer focus:outline-none focus:border-[#a0d9d2]"
+            title="Taille d'&eacute;cran">
+            <option value="390x844">iPhone 15 (390&times;844)</option>
+            <option value="375x667">iPhone SE (375&times;667)</option>
+            <option value="430x932">iPhone Pro Max (430&times;932)</option>
+            <option value="360x800">Android (360&times;800)</option>
+        </select>
+
         <div class="inline-flex items-center gap-1.5 p-1 pl-3 rounded-full bg-white border border-slate-200 shadow-2xs">
             <input id="phoneSwitchInput" type="text" value="{{ phone }}" placeholder="221788773827"
                 class="w-28 text-xs font-mono font-bold bg-transparent text-slate-800 focus:outline-none"
@@ -67,17 +92,12 @@
         </div>
     </div>
 
-    <!-- Zone téléphone : vraies dimensions 390 x 844 adaptées proportionnellement à l'écran PC -->
+    <!-- Zone téléphone : dimensions réelles sélectionnées + mise à l'échelle proportionnelle sur PC -->
     <div id="phoneScaleWrap" class="w-full sm:w-auto flex justify-center items-start">
         <div id="phoneShell"
-            class="phone-shell relative w-full h-[100dvh] sm:w-[406px] sm:h-[860px] bg-white sm:rounded-[46px] sm:border-[8px] sm:border-[#111827] sm:shadow-[0_24px_65px_rgba(15,23,42,0.18)] flex flex-col overflow-hidden">
-            <!-- Boutons matériels discrets -->
-            <span class="hidden sm:block absolute -left-[11px] top-32 w-[3px] h-10 rounded-l bg-[#1e293b]"></span>
-            <span class="hidden sm:block absolute -left-[11px] top-48 w-[3px] h-10 rounded-l bg-[#1e293b]"></span>
-            <span class="hidden sm:block absolute -right-[11px] top-36 w-[3px] h-14 rounded-r bg-[#1e293b]"></span>
-
+            class="phone-shell relative w-full h-[100dvh] bg-white sm:rounded-[46px] sm:border-[8px] sm:border-[#111827] sm:shadow-[0_24px_65px_rgba(15,23,42,0.18)] flex flex-col overflow-hidden">
             <iframe id="phoneIframe" src="{{ iframe_url }}" class="w-full flex-1 border-0 bg-white"
-                title="Growth Smartphone 390x844"></iframe>
+                title="Growth Smartphone"></iframe>
         </div>
     </div>
 
@@ -139,14 +159,24 @@
             const shell = document.getElementById('phoneShell');
             if (!shell) return;
             if (window.innerWidth < 640) {
+                shell.style.width = '';
+                shell.style.height = '';
                 shell.style.transform = '';
                 return;
             }
+            const preset = (document.getElementById('devicePresetSelect')?.value || '390x844').split('x');
+            const wInner = parseInt(preset[0], 10) || 390;
+            const hInner = parseInt(preset[1], 10) || 844;
+            const wOuter = wInner + 16;
+            const hOuter = hInner + 16;
+            shell.style.width = wOuter + 'px';
+            shell.style.height = hOuter + 'px';
+
             const bar = document.getElementById('pcControlsBar');
             const barH = bar ? bar.getBoundingClientRect().height + 24 : 58;
             const availH = Math.max(360, window.innerHeight - barH);
             const availW = Math.max(320, window.innerWidth - 32);
-            const scale = Math.min(1, availH / 868, availW / 414);
+            const scale = Math.min(1, availH / (hOuter + 8), availW / (wOuter + 8));
             shell.style.transform = `scale(${scale.toFixed(4)})`;
         }
 

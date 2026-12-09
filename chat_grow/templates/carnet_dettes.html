@@ -9,7 +9,7 @@
     <meta name="apple-mobile-web-app-title" content="Growth PME">
     <link rel="manifest" href="/manifest.json">
     <link rel="apple-touch-icon" href="/static/grow_icon_squircle_hd.png">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Growth — Carnets Crédits Clients &amp; Dettes Fournisseurs</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
@@ -43,6 +43,20 @@
         body {
             margin: 0;
             font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+
+        @supports (-webkit-touch-callout: none) {
+            input, select, textarea {
+                font-size: 16px !important;
+            }
+            select {
+                -webkit-appearance: none;
+                appearance: none;
+            }
+            button, a {
+                touch-action: manipulation;
+            }
             background: var(--bg-canvas);
             background-attachment: fixed;
             color: var(--text-main);
