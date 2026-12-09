@@ -6015,20 +6015,28 @@
                 return '';
             }
 
-            window.copierReponseChatApp = async function (idx, btnEl) {
-                const m = _currentAppChatList[idx];
-                const txt = String((m && (m.text || m.message_text)) || '');
-                if (!txt) return;
+            async function _copierTexteBrut(txt) {
+                if (!txt) return false;
                 try {
                     await navigator.clipboard.writeText(txt);
+                    return true;
                 } catch (e) {
                     const ta = document.createElement('textarea');
                     ta.value = txt;
                     document.body.appendChild(ta);
                     ta.select();
-                    try { document.execCommand('copy'); } catch (e2) { }
+                    let ok = false;
+                    try { ok = document.execCommand('copy'); } catch (e2) { }
                     document.body.removeChild(ta);
+                    return ok;
                 }
+            }
+
+            window.copierReponseChatApp = async function (idx, btnEl) {
+                const m = _currentAppChatList[idx];
+                const txt = String((m && (m.text || m.message_text)) || '');
+                if (!txt) return;
+                await _copierTexteBrut(txt);
                 if (btnEl) {
                     btnEl.innerHTML = '<i class="fa-solid fa-check text-[13px] text-[#e59e00]"></i>';
                     setTimeout(() => { btnEl.innerHTML = '<i class="fa-regular fa-copy text-[13px]"></i>'; }, 1400);
@@ -6039,13 +6047,24 @@
                 const m = _currentAppChatList[idx];
                 const txt = String((m && (m.text || m.message_text)) || '');
                 if (!txt) return;
+                const shareIco = '<i class="fa-solid fa-arrow-up-from-bracket text-[13px]"></i>';
                 if (navigator.share) {
                     try {
-                        await navigator.share({ title: 'Growth IA', text: txt });
+                        await navigator.share({ text: txt });
+                        if (btnEl) btnEl.innerHTML = shareIco;
                         return;
-                    } catch (e) { }
+                    } catch (e) {
+                        if (e && e.name === 'AbortError') {
+                            if (btnEl) btnEl.innerHTML = shareIco;
+                            return;
+                        }
+                    }
                 }
-                copierReponseChatApp(idx, btnEl);
+                await _copierTexteBrut(txt);
+                if (btnEl) {
+                    btnEl.innerHTML = '<i class="fa-solid fa-check text-[13px] text-[#e59e00]"></i>';
+                    setTimeout(() => { btnEl.innerHTML = shareIco; }, 1400);
+                }
             };
 
             window.noterReponseChatApp = async function (idx, rating) {
