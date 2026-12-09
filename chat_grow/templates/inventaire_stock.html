@@ -305,12 +305,12 @@
         <!-- VUE HISTORIQUE COMPLET DES MOUVEMENTS -->
         <section id="viewHistorique"
             class="hidden bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-hidden">
-            <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
-                <div class="text-xs font-extrabold text-slate-900">Journal des mouvements de stock</div>
+            <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2 bg-white">
+                <div class="text-xs font-extrabold text-slate-900">Journal des mouvements</div>
                 <button type="button" onclick="switchView('tableau')"
-                    class="inline-flex items-center gap-1 text-xs font-extrabold text-[#0d9488] hover:underline cursor-pointer">
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#a0d9d2] hover:bg-[#8fd0c8] border border-[#7bc8bf] text-[#0f172a] text-xs font-extrabold whitespace-nowrap shrink-0 transition cursor-pointer">
                     <i class="fa-solid fa-arrow-left text-[11px]"></i>
-                    <span>Retour au catalogue</span>
+                    <span>Catalogue</span>
                 </button>
             </div>
             <div class="table-scroll md:overflow-x-auto">
@@ -824,24 +824,24 @@
                 return;
             }
             const badgeMap = {
-                INITIAL: 'bg-sky-50 text-sky-700 border-sky-200',
-                ENTREE: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-                VENTE_SORTIE: 'bg-amber-50 text-amber-800 border-amber-200',
-                CORRECTION: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-                SUPPRESSION: 'bg-red-50 text-red-700 border-red-200',
-                VALIDATION_BILAN: 'bg-teal-50 text-teal-700 border-teal-200'
+                INITIAL: 'bg-[#a0d9d2] text-[#0f172a] border-[#7bc8bf]',
+                ENTREE: 'bg-[#a0d9d2] text-[#0f172a] border-[#7bc8bf]',
+                VENTE_SORTIE: 'bg-white text-[#222222] border-slate-300',
+                CORRECTION: 'bg-white text-[#222222] border-slate-300',
+                SUPPRESSION: 'bg-white text-[#222222] border-slate-300',
+                VALIDATION_BILAN: 'bg-[#a0d9d2] text-[#0f172a] border-[#7bc8bf]'
             };
             tbody.innerHTML = histData.map(h => {
                 const delta = Number(h.quantite_delta || 0);
                 const dTxt = (delta > 0 ? '+' : '') + delta + ' ' + esc(h.unite || 'u');
-                const cls = badgeMap[h.type_mouvement] || 'bg-slate-100 text-slate-700 border-slate-200';
+                const cls = badgeMap[h.type_mouvement] || 'bg-white text-[#222222] border-slate-300';
                 return `
-                <tr class="grid grid-cols-12 gap-1.5 p-2.5 md:p-0 md:table-row hover:bg-slate-50/70">
+                <tr class="grid grid-cols-12 gap-1.5 p-3 md:p-0 md:table-row bg-white hover:bg-[#a0d9d2]/10">
                     <td class="col-span-6 md:py-2.5 md:px-3 font-mono text-[11px] text-slate-500 whitespace-nowrap md:table-cell">${esc(h.date)}</td>
                     <td class="col-span-6 md:py-2.5 md:px-3 text-right md:text-left md:table-cell"><span class="inline-block px-2 py-0.5 rounded-full border text-[10px] font-extrabold ${cls}">${esc(h.type_mouvement)}</span></td>
-                    <td class="col-span-6 md:py-2.5 md:px-3 font-bold text-slate-800 md:table-cell">${esc(h.produit)}</td>
-                    <td class="col-span-3 md:py-2.5 md:px-3 text-right font-extrabold ${delta < 0 ? 'text-amber-700' : 'text-emerald-700'} md:table-cell">${dTxt}</td>
-                    <td class="col-span-3 md:py-2.5 md:px-3 text-right font-bold text-slate-700 md:table-cell">${esc(h.quantite_apres)} ${esc(h.unite || 'u')}</td>
+                    <td class="col-span-6 md:py-2.5 md:px-3 font-bold text-[#0f172a] md:table-cell">${esc(h.produit)}</td>
+                    <td class="col-span-3 md:py-2.5 md:px-3 text-right font-extrabold ${delta < 0 ? 'text-[#222222]' : 'text-[#0f172a]'} md:table-cell">${dTxt}</td>
+                    <td class="col-span-3 md:py-2.5 md:px-3 text-right font-bold text-[#0f172a] md:table-cell">${esc(h.quantite_apres)} ${esc(h.unite || 'u')}</td>
                     <td class="col-span-12 md:py-2.5 md:px-3 text-slate-500 text-[11px] md:table-cell">${esc(h.source || '')}${h.note ? ' — ' + esc(h.note) : ''}</td>
                 </tr>`;
             }).join('');
