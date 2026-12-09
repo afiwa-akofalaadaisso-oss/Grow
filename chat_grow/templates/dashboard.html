@@ -451,7 +451,7 @@
             top: calc(65px + env(safe-area-inset-top));
             left: 0;
             right: 0;
-            bottom: calc(86px + env(safe-area-inset-bottom));
+            bottom: calc(86px + max(10px, env(safe-area-inset-bottom)));
             width: 100%;
             max-width: 100%;
             height: auto !important;
@@ -1180,7 +1180,7 @@
     <!-- BARRE DE NAVIGATION À ENCOCHE COURBE ANIMÉE (MOBILE & PC)                 -->
     <!-- ========================================================================= -->
     <nav id="pmeMobileBottomPillNav" aria-label="Navigation Espace PME"
-        style="bottom: 0; padding-bottom: env(safe-area-inset-bottom);"
+        style="bottom: 0; padding-bottom: max(10px, env(safe-area-inset-bottom));"
         class="fixed inset-x-0 bottom-0 z-40 growth-pill-nav flex items-end justify-center">
         <!-- Fond noir avec encoche courbe dynamique -->
         <div style="position:absolute; inset:0; overflow:hidden; pointer-events:none; filter:drop-shadow(0 -5px 14px rgba(17,15,16,0.12));">
