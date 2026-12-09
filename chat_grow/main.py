@@ -10275,10 +10275,16 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         "recus justificatifs", "reçus justificatifs", "factures justificatives",
     ]
     _demande_justif_naturelle = (
-        any(k in user_txt_lower for k in mots_justifs_entreprise)
+        user_txt_lower in mots_justifs_entreprise
         or (
-            bool(re.search(r"\b(?:re[çc]us?|factures?|justificatifs?|preuves?|pi[èe]ces?)\b", user_txt_lower))
-            and any(w in user_txt_lower for w in ["justificati", "pour l'entreprise", "pour l entreprise", "de l'entreprise", "de l entreprise", "archivé", "archivees", "archivées", "dossier complet"])
+            not any(ex_k in user_txt_lower for ex_k in ("manquant", "manquante", "manque", "sans recu", "sans reçu", "en attente"))
+            and (
+                any(k in user_txt_lower for k in mots_justifs_entreprise)
+                or (
+                    bool(re.search(r"\b(?:re[çc]us?|factures?|justificatifs?|preuves?|pi[èe]ces?)\b", user_txt_lower))
+                    and any(w in user_txt_lower for w in ["justificati", "pour l'entreprise", "pour l entreprise", "de l'entreprise", "de l entreprise", "archivé", "archivees", "archivées", "dossier complet"])
+                )
+            )
         )
     )
     if _demande_justif_naturelle:
@@ -11421,18 +11427,17 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "dossier impots", "dossier impôts", "etat ipres", "état ipres", "declaration css",
             "déclaration css", "ipres css", "etat social", "état social", "dus ipres",
             "declaration ipres", "déclaration ipres", "export ipres", "export css",
-            "consulter mon solde", "mon solde", "journal web", "mon journal", "acceder journal",
-            "accéder au journal", "portail",
+            "journal web", "mon journal web", "acceder journal", "accéder au journal",
+            "transaction id", "ref:", "solde disponible wave",
+        )
+        _exact_short_det = {
+            "solde", "mon solde", "consulter mon solde", "journal", "mon journal", "portail",
             "tous mes reçus", "tous mes recus", "tous les reçus", "tous les recus",
             "liste des reçus", "liste des recus", "historique des reçus", "historique des recus",
             "tous mes devis", "tous les devis", "liste des devis", "historique des devis",
-            "pièce justificative", "piece justificative", "pièces justificatives", "pieces justificatives",
-            "justificatifs", "recus de l'entreprise", "reçus de l'entreprise",
-            "recus pour l'entreprise", "reçus pour l'entreprise",
-            "transaction id", "ref:", "solde disponible wave",
-        )
+        }
         _est_sms_op = bool(re.search(r"vous\s+avez\s+(?:re[çc]u|envoy[ée])\s+[\d\s\.,]+", user_txt_lower)) or user_txt_lower.count("vous avez") >= 2
-        if user_txt_lower in ("solde", "mon solde", "journal", "portail") or _est_sms_op or any(k in user_txt_lower for k in _kws_det):
+        if user_txt_lower in _exact_short_det or _est_sms_op or any(k in user_txt_lower for k in _kws_det):
             return None
 
         sp_ag = get_supabase()

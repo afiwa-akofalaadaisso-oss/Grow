@@ -1,0 +1,683 @@
+"""
+Grow — Module d'Auto-Apprentissage & Exploration Dynamique des Données PME
+1. Outil générique en lecture seule (`explorer_donnees_pme`) strictement isolé par entreprise.
+2. Mémoire persistante des règles métier apprises par commerçant (`gerer_regles_metier`).
+3. Boucle d'apprentissage continu par exemples & corrections (`enregistrer_exemple_appris` / `rechercher_exemples_pertinents`).
+"""
+
+import json
+import re
+import uuid
+import unicodedata
+from datetime import datetime
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+
+_STOPWORDS_FR = {
+    "les", "des", "une", "est", "sont", "que", "qui", "quoi", "quel", "quelle",
+    "quels", "quelles", "dans", "pour", "avec", "sans", "sur", "sous", "par",
+    "mon", "ma", "mes", "ton", "ta", "tes", "son", "sa", "ses", "nos", "vos",
+    "moi", "toi", "lui", "nous", "vous", "eux", "ete", "avoir", "faire", "fait",
+    "fais", "dit", "dis", "peux", "peut", "veut", "veux", "combien", "comment",
+    "pourquoi", "quand", "alors", "donc", "mais", "pas", "plus", "tout", "tous",
+    "toute", "toutes", "cette", "cet", "ces", "cela", "ici", "etre", "suis",
+    "bonjour", "salut", "merci", "stp", "svp", "growth", "grow",
+}
+
+
+def _norm_texte(val: Any) -> str:
+    s = unicodedata.normalize("NFD", str(val or "").lower())
+    s = "".join(c for c in s if unicodedata.category(c) != "Mn")
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _tokenize(val: Any) -> List[str]:
+    norm = _norm_texte(val)
+    toks = re.findall(r"[a-z0-9]{2,}", norm)
+    return [t for t in toks if t not in _STOPWORDS_FR and len(t) >= 3]
+
+
+def _ensure_learned_table():
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS learned_examples (
+            id TEXT PRIMARY KEY,
+            phone TEXT,
+            scope TEXT DEFAULT 'MERCHANT',
+            type_exemple TEXT NOT NULL,
+            question TEXT NOT NULL,
+            resolution TEXT NOT NULL,
+            tokens_json TEXT DEFAULT '[]',
+            hits INTEGER DEFAULT 1,
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.commit()
+    conn.close()
+
+
+# =========================================================================
+# 1. OUTIL GÉNÉRIQUE EN LECTURE SEULE (`explorer_donnees_pme`)
+# =========================================================================
+
+def _extract_date_yyyy_mm_dd(raw: Any) -> str:
+    s = str(raw or "").strip()
+    if len(s) >= 10 and s[4] == "-" and s[7] == "-":
+        return s[:10]
+    m_fr = re.match(r"^(\d{1,2})/(\d{1,2})/(\d{4})", s)
+    if m_fr:
+        d, m, y = m_fr.groups()
+        return f"{y}-{int(m):02d}-{int(d):02d}"
+    return ""
+
+
+def _match_recherche(texte_cible: str, recherche_tokens: List[str], recherche_raw: str) -> bool:
+    if not recherche_raw:
+        return True
+    norm_c = _norm_texte(texte_cible)
+    if recherche_raw in norm_c:
+        return True
+    if recherche_tokens:
+        return all(t in norm_c for t in recherche_tokens)
+    return False
+
+
+def explorer_donnees_pme(
+    clean_phone: str,
+    ent_id: Optional[str],
+    sp: Any,
+    ob_state: Dict[str, Any],
+    get_transactions_fn: Optional[Callable[[str], List[dict]]] = None,
+    get_tresorerie_fn: Optional[Callable[[Any, Optional[str]], Dict[str, Any]]] = None,
+    source: str = "TRANSACTIONS",
+    recherche: str = "",
+    date_debut: str = "",
+    date_fin: str = "",
+    type_flux: str = "",
+    compte_syscohada: str = "",
+    source_paiement: str = "",
+    statut: str = "",
+    group_by: str = "",
+    sort_by: str = "date_desc",
+    limit: int = 25,
+) -> Dict[str, Any]:
+    """
+    Explore de façon sécurisée (lecture seule, strictement bornée à la PME connectée)
+    n'importe quelle donnée structurée pour répondre à des questions inédites.
+    """
+    src = str(source or "TRANSACTIONS").upper().strip()
+    rech_norm = _norm_texte(recherche)
+    rech_tokens = _tokenize(recherche)
+    d_deb = _extract_date_yyyy_mm_dd(date_debut)
+    d_fin = _extract_date_yyyy_mm_dd(date_fin)
+    lim = max(1, min(int(limit or 25), 60))
+
+    if src == "TRANSACTIONS":
+        rows = []
+        if get_transactions_fn and (ent_id or clean_phone):
+            try:
+                rows = get_transactions_fn(ent_id or clean_phone) or []
+            except Exception:
+                rows = []
+        elif sp and ent_id:
+            try:
+                rows = (
+                    sp.table("transactions")
+                    .select("*")
+                    .eq("entreprise_id", ent_id)
+                    .order("date_operation", desc=True)
+                    .limit(500)
+                    .execute()
+                    .data
+                    or []
+                )
+            except Exception:
+                rows = []
+
+        flux_f = _norm_texte(type_flux).upper()
+        cpt_f = str(compte_syscohada or "").strip()
+        canal_f = _norm_texte(source_paiement).upper()
+        statut_f = _norm_texte(statut).upper()
+
+        filtered: List[Dict[str, Any]] = []
+        for r in rows:
+            dt = _extract_date_yyyy_mm_dd(r.get("date_operation") or r.get("created_at"))
+            if d_deb and dt and dt < d_deb:
+                continue
+            if d_fin and dt and dt > d_fin:
+                continue
+            r_flux = str(r.get("type_flux") or "").upper()
+            if flux_f:
+                if flux_f == "VENTE" and not (r_flux == "ENTREE" and str(r.get("compte_syscohada") or "").startswith("7")):
+                    continue
+                elif flux_f == "DEPENSE" and r_flux not in ("SORTIE", "DEPENSE"):
+                    continue
+                elif flux_f not in ("VENTE", "DEPENSE") and r_flux != flux_f:
+                    continue
+            r_cpt = str(r.get("compte_syscohada") or "").strip()
+            if cpt_f and not r_cpt.startswith(cpt_f):
+                continue
+            r_canal = _norm_texte(r.get("source_paiement") or "").upper()
+            if canal_f and canal_f not in r_canal:
+                continue
+            r_statut = _norm_texte(r.get("statut_validation") or "").upper()
+            if statut_f:
+                if statut_f == "MANQUANT" and r_statut != "EN_ATTENTE_JUSTIFICATIF":
+                    continue
+                elif statut_f != "MANQUANT" and statut_f not in r_statut:
+                    continue
+            haystack = f"{r.get('libelle') or ''} {r_cpt} {r.get('source_paiement') or ''}"
+            if not _match_recherche(haystack, rech_tokens, rech_norm):
+                continue
+            filtered.append({
+                "date": dt,
+                "libelle": str(r.get("libelle") or "")[:120],
+                "montant_fcfa": int(round(float(r.get("montant_fcfa") or 0))),
+                "type_flux": r_flux,
+                "compte_syscohada": r_cpt,
+                "source_paiement": str(r.get("source_paiement") or ""),
+                "statut_validation": str(r.get("statut_validation") or ""),
+            })
+
+        tot_in = sum(x["montant_fcfa"] for x in filtered if x["type_flux"] == "ENTREE")
+        tot_out = sum(x["montant_fcfa"] for x in filtered if x["type_flux"] in ("SORTIE", "DEPENSE"))
+
+        gb = str(group_by or "").lower().strip()
+        groupes: List[Dict[str, Any]] = []
+        if gb:
+            buckets: Dict[str, Dict[str, Any]] = {}
+            for x in filtered:
+                if gb == "jour":
+                    k = x["date"] or "Inconnue"
+                elif gb == "mois":
+                    k = (x["date"] or "")[:7] or "Inconnu"
+                elif gb == "compte":
+                    k = x["compte_syscohada"] or "Autre"
+                elif gb == "canal":
+                    k = x["source_paiement"] or "Autre"
+                elif gb == "flux":
+                    k = x["type_flux"] or "Autre"
+                else:
+                    k = x["date"] or "Inconnue"
+                if k not in buckets:
+                    buckets[k] = {"cle": k, "count": 0, "entrees_fcfa": 0, "sorties_fcfa": 0, "total_fcfa": 0}
+                b = buckets[k]
+                b["count"] += 1
+                if x["type_flux"] == "ENTREE":
+                    b["entrees_fcfa"] += x["montant_fcfa"]
+                else:
+                    b["sorties_fcfa"] += x["montant_fcfa"]
+                b["total_fcfa"] += x["montant_fcfa"]
+            groupes = sorted(buckets.values(), key=lambda g: g["total_fcfa"], reverse=True)[:35]
+
+        sb = str(sort_by or "date_desc").lower().strip()
+        if sb == "date_asc":
+            filtered.sort(key=lambda x: x["date"])
+        elif sb == "montant_desc":
+            filtered.sort(key=lambda x: x["montant_fcfa"], reverse=True)
+        elif sb == "montant_asc":
+            filtered.sort(key=lambda x: x["montant_fcfa"])
+        else:
+            filtered.sort(key=lambda x: x["date"], reverse=True)
+
+        return {
+            "status": "ok",
+            "source": "TRANSACTIONS",
+            "count": len(filtered),
+            "total_entrees_fcfa": tot_in,
+            "total_sorties_fcfa": tot_out,
+            "solde_filtre_fcfa": tot_in - tot_out,
+            "groupes": groupes,
+            "lignes": filtered[:lim],
+        }
+
+    if src == "STOCK":
+        from chat_grow.stock_catalogue import (
+            calculer_rentabilite_detail,
+            calculer_totaux_catalogue,
+            charger_catalogue_stock,
+            _formater_equivalent_stock,
+        )
+        articles, historique, _ = charger_catalogue_stock(ob_state)
+        totaux = calculer_totaux_catalogue(articles)
+        st_f = _norm_texte(statut).upper()
+
+        arts_match = []
+        for a in articles:
+            hay = f"{a.get('produit') or ''} {a.get('categorie') or ''} {a.get('unite') or ''}"
+            if not _match_recherche(hay, rech_tokens, rech_norm):
+                continue
+            q = float(a.get("quantite") or 0)
+            seuil = float(a.get("seuil_alerte") if a.get("seuil_alerte") is not None else 3)
+            if st_f == "RUPTURE" and q > 0:
+                continue
+            if st_f == "FAIBLE" and not (0 < q <= seuil):
+                continue
+            pa = int(a.get("prix_achat_unitaire") or 0)
+            pv = a.get("prix_vente_unitaire")
+            pv_i = int(pv) if pv is not None else None
+            marge_u = (pv_i - pa) if (pv_i is not None and pa > 0) else None
+            arts_match.append({
+                "produit": a.get("produit"),
+                "categorie": a.get("categorie") or "",
+                "quantite": a.get("quantite"),
+                "unite": a.get("unite") or "unité",
+                "mode_vente": a.get("mode_vente") or "NON_PRECISE",
+                "equivalent_detail": _formater_equivalent_stock(a),
+                "prix_achat_unitaire": pa,
+                "prix_vente_unitaire": pv_i,
+                "marge_unitaire_fcfa": marge_u,
+                "valeur_achat_ligne_fcfa": int(round(q * pa)),
+                "ca_potentiel_ligne_fcfa": int(round(q * pv_i)) if pv_i is not None else None,
+                "rentabilite_detail": calculer_rentabilite_detail(a) if a.get("mode_vente") == "DETAIL" else None,
+            })
+
+        sb = str(sort_by or "").lower().strip()
+        if sb == "montant_desc":
+            arts_match.sort(key=lambda x: x.get("marge_unitaire_fcfa") or x.get("valeur_achat_ligne_fcfa") or 0, reverse=True)
+        elif sb == "montant_asc":
+            arts_match.sort(key=lambda x: float(x.get("quantite") or 0))
+
+        hist_match = []
+        for h in (historique or []):
+            dt_h = _extract_date_yyyy_mm_dd(h.get("date") or h.get("ts"))
+            if d_deb and dt_h and dt_h < d_deb:
+                continue
+            if d_fin and dt_h and dt_h > d_fin:
+                continue
+            hay_h = f"{h.get('produit') or ''} {h.get('type') or ''} {h.get('detail') or ''}"
+            if not _match_recherche(hay_h, rech_tokens, rech_norm):
+                continue
+            hist_match.append(h)
+
+        return {
+            "status": "ok",
+            "source": "STOCK",
+            "totaux_catalogue": totaux,
+            "count_articles": len(arts_match),
+            "articles": arts_match[:lim],
+            "count_mouvements": len(hist_match),
+            "mouvements_recents": hist_match[:lim],
+        }
+
+    if src == "CARNET":
+        rows_c = []
+        if sp and ent_id:
+            try:
+                rows_c = (
+                    sp.table("dettes_creances")
+                    .select("*")
+                    .eq("entreprise_id", ent_id)
+                    .order("created_at", desc=True)
+                    .limit(200)
+                    .execute()
+                    .data
+                    or []
+                )
+            except Exception:
+                rows_c = []
+        from chat_grow.expert_assistant import parse_notes_carnet
+        st_f = _norm_texte(statut).upper() or "EN_COURS"
+        flux_f = _norm_texte(type_flux).upper()
+        matched_c = []
+        for r in rows_c:
+            r_stat = str(r.get("statut") or "EN_COURS").upper()
+            if st_f != "TOUS" and r_stat != st_f:
+                continue
+            r_typ = str(r.get("type") or "").upper()
+            if flux_f and flux_f not in r_typ:
+                continue
+            meta = parse_notes_carnet(r.get("notes")) or {}
+            motif = (meta.get("motif") or "") if isinstance(meta, dict) else ""
+            hay = f"{r.get('tiers_nom') or ''} {motif}"
+            if not _match_recherche(hay, rech_tokens, rech_norm):
+                continue
+            init_m = int(round(float(r.get("montant_initial_fcfa") or 0)))
+            rest_m = int(round(float(r.get("montant_restant_fcfa") or 0)))
+            matched_c.append({
+                "tiers_nom": r.get("tiers_nom"),
+                "type": r_typ,
+                "statut": r_stat,
+                "motif": motif,
+                "initial_fcfa": init_m,
+                "paye_fcfa": max(0, init_m - rest_m),
+                "restant_fcfa": rest_m,
+                "echeance": r.get("date_echeance"),
+                "date_creation": str(r.get("created_at") or "")[:10],
+            })
+        return {
+            "status": "ok",
+            "source": "CARNET",
+            "count": len(matched_c),
+            "total_initial_fcfa": sum(x["initial_fcfa"] for x in matched_c),
+            "total_restant_fcfa": sum(x["restant_fcfa"] for x in matched_c),
+            "fiches": matched_c[:lim],
+        }
+
+    if src == "RECUS":
+        arc = list(ob_state.get("recus_emis_archive") or [])
+        typ_f = _norm_texte(type_flux).upper()
+        matched_r = []
+        for r in arc:
+            if not isinstance(r, dict):
+                continue
+            if typ_f and str(r.get("type_document") or "RECU").upper() != typ_f:
+                continue
+            dt_r = _extract_date_yyyy_mm_dd(r.get("date_fr") or r.get("date_recu"))
+            if d_deb and dt_r and dt_r < d_deb:
+                continue
+            if d_fin and dt_r and dt_r > d_fin:
+                continue
+            hay = f"{r.get('recu_numero') or ''} {r.get('client_nom') or ''} {r.get('articles') or ''} {r.get('mode_label') or ''}"
+            if not _match_recherche(hay, rech_tokens, rech_norm):
+                continue
+            matched_r.append({
+                "recu_numero": r.get("recu_numero"),
+                "type_document": r.get("type_document") or "RECU",
+                "client_nom": r.get("client_nom"),
+                "articles": r.get("articles"),
+                "montant_total_fcfa": int(r.get("montant_total_fcfa") or r.get("montant_fcfa") or 0),
+                "reste_a_payer_fcfa": int(r.get("reste_a_payer_fcfa") or 0),
+                "mode_label": r.get("mode_label"),
+                "date": r.get("date_fr") or r.get("date_recu") or "",
+            })
+        return {
+            "status": "ok",
+            "source": "RECUS",
+            "count": len(matched_r),
+            "total_montant_fcfa": sum(x["montant_total_fcfa"] for x in matched_r),
+            "documents": matched_r[:lim],
+        }
+
+    if src == "ETATS":
+        td = get_tresorerie_fn(sp, ent_id) if (get_tresorerie_fn and sp and ent_id) else {}
+        etats_st = {}
+        if sp and ent_id:
+            try:
+                res_e = sp.table("etats_structurels").select("*").eq("entreprise_id", ent_id).limit(1).execute()
+                if res_e and res_e.data:
+                    etats_st = res_e.data[0]
+            except Exception:
+                etats_st = {}
+        from chat_grow.stock_catalogue import calculer_totaux_catalogue, charger_catalogue_stock
+        arts_s, _, _ = charger_catalogue_stock(ob_state)
+        tot_s = calculer_totaux_catalogue(arts_s)
+        return {
+            "status": "ok",
+            "source": "ETATS",
+            "tresorerie": td,
+            "etats_structurels": etats_st,
+            "stock_totaux": tot_s,
+            "immobilisations_count": len(ob_state.get("immobilisations") or []),
+            "immobilisations": (ob_state.get("immobilisations") or [])[:15],
+        }
+
+    return {"status": "error", "message": f"Source inconnue : {src}"}
+
+
+# =========================================================================
+# 2. RÈGLES MÉTIER APPRISES PAR COMMERÇANT (`memoriser_regle_metier`)
+# =========================================================================
+
+def gerer_regles_metier(
+    clean_phone: str,
+    ob_state: Dict[str, Any],
+    update_ob_fn: Callable[[str, str, Any], Any],
+    action: str = "AJOUTER",
+    regle: str = "",
+    categorie: str = "GENERAL",
+    regle_id: str = "",
+    question_originale: str = "",
+    sp: Any = None,
+) -> Dict[str, Any]:
+    """Ajoute, liste ou supprime une règle métier ou une correction apprise par Growth."""
+    act = str(action or "AJOUTER").upper().strip()
+    regles = list(ob_state.get("regles_metier_apprises") or [])
+    if not isinstance(regles, list):
+        regles = []
+
+    if act == "LISTER":
+        return {"status": "ok", "count": len(regles), "regles": regles}
+
+    if act == "SUPPRIMER":
+        rid = str(regle_id or "").strip()
+        r_norm = _norm_texte(regle)
+        avant = len(regles)
+        nouvelles = [
+            it for it in regles
+            if not (
+                (rid and str(it.get("id")) == rid)
+                or (r_norm and r_norm in _norm_texte(it.get("regle")))
+            )
+        ]
+        update_ob_fn(clean_phone, "regles_metier_apprises", nouvelles)
+        return {"status": "deleted" if len(nouvelles) < avant else "not_found", "count": len(nouvelles), "regles": nouvelles}
+
+    txt_r = str(regle or "").strip()
+    if not txt_r:
+        return {"status": "missing_fields", "missing": ["le contenu de la règle à mémoriser"]}
+
+    cat = str(categorie or "GENERAL").upper().strip()
+    norm_new = _norm_texte(txt_r)
+
+    # Remplacer une règle quasi identique plutôt que dupliquer
+    updated = False
+    for it in regles:
+        if _norm_texte(it.get("regle")) == norm_new:
+            it["categorie"] = cat
+            it["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+            updated = True
+            rid_saved = it.get("id")
+            break
+    if not updated:
+        rid_saved = f"reg_{uuid.uuid4().hex[:8]}"
+        regles.append({
+            "id": rid_saved,
+            "categorie": cat,
+            "regle": txt_r[:320],
+            "created_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        })
+        regles = regles[-40:]
+
+    update_ob_fn(clean_phone, "regles_metier_apprises", regles)
+
+    # Enregistrer aussi comme exemple appris si correction ou nouvelle habitude question/règle
+    if act == "CORRIGER_APPRENDRE" or question_originale:
+        enregistrer_exemple_appris(
+            clean_phone=clean_phone,
+            ob_state={**ob_state, "regles_metier_apprises": regles},
+            update_ob_fn=update_ob_fn,
+            type_exemple="CORRECTION" if act == "CORRIGER_APPRENDRE" else "REGLE",
+            question=question_originale or txt_r,
+            resolution=txt_r,
+            scope="MERCHANT",
+            sp=sp,
+        )
+
+    return {
+        "status": "saved",
+        "id": rid_saved,
+        "categorie": cat,
+        "regle": txt_r,
+        "total_regles": len(regles),
+    }
+
+
+def formater_regles_apprises_contexte(ob_state: Dict[str, Any]) -> str:
+    regles = ob_state.get("regles_metier_apprises") or []
+    if not isinstance(regles, list) or not regles:
+        return "Aucune règle spécifique enregistrée pour le moment."
+    lignes = [
+        f"- [{r.get('categorie', 'GENERAL')}] {r.get('regle')}"
+        for r in regles[-20:]
+        if isinstance(r, dict) and r.get("regle")
+    ]
+    return "\n".join(lignes) if lignes else "Aucune règle spécifique enregistrée pour le moment."
+
+
+# =========================================================================
+# 3. MÉMOIRE D'APPRENTISSAGE PAR EXEMPLES & CORRECTIONS (FEW-SHOT DYNAMIQUE)
+# =========================================================================
+
+def enregistrer_exemple_appris(
+    clean_phone: str,
+    ob_state: Dict[str, Any],
+    update_ob_fn: Optional[Callable[[str, str, Any], Any]],
+    type_exemple: str,
+    question: str,
+    resolution: str,
+    scope: str = "MERCHANT",
+    sp: Any = None,
+) -> Optional[str]:
+    q_clean = str(question or "").strip()[:320]
+    res_clean = str(resolution or "").strip()[:420]
+    if len(q_clean) < 4 or len(res_clean) < 4:
+        return None
+
+    toks = _tokenize(f"{q_clean} {res_clean}")
+    ex_id = f"ex_{uuid.uuid4().hex[:10]}"
+    now_s = datetime.now().strftime("%Y-%m-%d %H:%M")
+    entry = {
+        "id": ex_id,
+        "type_exemple": str(type_exemple or "CORRECTION").upper(),
+        "question": q_clean,
+        "resolution": res_clean,
+        "scope": scope,
+        "tokens": toks[:18],
+        "created_at": now_s,
+    }
+
+    # 1) Persistance garantie par PME dans donnees_onboarding (SQLite + Supabase)
+    if update_ob_fn and clean_phone:
+        try:
+            ex_list = list((ob_state or {}).get("exemples_appris") or [])
+            q_norm = _norm_texte(q_clean)
+            ex_list = [e for e in ex_list if _norm_texte(e.get("question")) != q_norm]
+            ex_list.append(entry)
+            ex_list = ex_list[-30:]
+            update_ob_fn(clean_phone, "exemples_appris", ex_list)
+        except Exception:
+            pass
+
+    # 2) Persistance locale globale SQLite (cross-questions anonymisées sans données chiffrées sensibles)
+    try:
+        _ensure_learned_table()
+        from chat_grow.database import get_sqlite_conn
+        conn = get_sqlite_conn()
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO learned_examples
+            (id, phone, scope, type_exemple, question, resolution, tokens_json, hits, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+            """,
+            (
+                ex_id,
+                clean_phone or "",
+                scope,
+                entry["type_exemple"],
+                q_clean,
+                res_clean,
+                json.dumps(entry["tokens"], ensure_ascii=False),
+                now_s,
+            ),
+        )
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+
+    # 3) Synchronisation optionnelle vers Supabase si la table growth_learned_examples existe
+    if sp is not None:
+        try:
+            sp.table("growth_learned_examples").insert({
+                "id": ex_id,
+                "phone": clean_phone or "",
+                "scope": scope,
+                "type_exemple": entry["type_exemple"],
+                "question": q_clean,
+                "resolution": res_clean,
+                "created_at": now_s,
+            }).execute()
+        except Exception:
+            pass
+
+    return ex_id
+
+
+def rechercher_exemples_pertinents(
+    clean_phone: str,
+    ob_state: Dict[str, Any],
+    query_text: str,
+    limit: int = 3,
+) -> List[Dict[str, Any]]:
+    """Retourne les top-N corrections ou questions résolues les plus proches du message courant."""
+    q_toks = set(_tokenize(query_text))
+    if not q_toks:
+        return []
+
+    candidates: Dict[str, Dict[str, Any]] = {}
+
+    # A) Exemples propres au commerçant (priorité haute)
+    for ex in ((ob_state or {}).get("exemples_appris") or []):
+        if not isinstance(ex, dict) or not ex.get("question"):
+            continue
+        eid = str(ex.get("id") or ex.get("question"))
+        candidates[eid] = {**ex, "_same_merchant": True}
+
+    # B) Exemples globaux / locaux SQLite (uniquement patterns globaux ou du même commerçant)
+    try:
+        _ensure_learned_table()
+        from chat_grow.database import get_sqlite_conn
+        conn = get_sqlite_conn()
+        rows = conn.execute(
+            "SELECT id, phone, scope, type_exemple, question, resolution, tokens_json, created_at "
+            "FROM learned_examples WHERE phone = ? OR scope = 'GLOBAL' ORDER BY created_at DESC LIMIT 80",
+            (clean_phone or "",),
+        ).fetchall()
+        conn.close()
+        for r in rows:
+            eid = str(r[0])
+            if eid in candidates:
+                continue
+            try:
+                toks = json.loads(r[6] or "[]")
+            except Exception:
+                toks = []
+            candidates[eid] = {
+                "id": eid,
+                "scope": r[2],
+                "type_exemple": r[3],
+                "question": r[4],
+                "resolution": r[5],
+                "tokens": toks,
+                "created_at": r[7],
+                "_same_merchant": (str(r[1] or "") == str(clean_phone or "")),
+            }
+    except Exception:
+        pass
+
+    scored: List[Tuple[float, Dict[str, Any]]] = []
+    for item in candidates.values():
+        c_toks = set(item.get("tokens") or _tokenize(f"{item.get('question', '')} {item.get('resolution', '')}"))
+        overlap = len(q_toks & c_toks)
+        if overlap == 0:
+            continue
+        score = float(overlap) / float(max(1, len(q_toks)))
+        if item.get("_same_merchant"):
+            score += 0.55
+        if str(item.get("type_exemple") or "") == "CORRECTION":
+            score += 0.35
+        scored.append((score, item))
+
+    scored.sort(key=lambda x: x[0], reverse=True)
+    return [
+        {
+            "type": x[1].get("type_exemple"),
+            "question": x[1].get("question"),
+            "resolution": x[1].get("resolution"),
+        }
+        for x in scored[: max(1, int(limit or 3))]
+    ]

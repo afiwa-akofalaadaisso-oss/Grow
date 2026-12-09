@@ -87,6 +87,8 @@ TOOL_LABELS_LIVE: Dict[str, str] = {
     "enregistrer_operation_tresorerie": "Comptabilisation de l'opération...",
     "corriger_ou_annuler_operation": "Correction de l'opération en cours...",
     "consulter_situation_financiere": "Consultation du carnet et soldes...",
+    "explorer_donnees_pme": "Recherche dans les données de l'entreprise...",
+    "memoriser_regle_metier": "Mémorisation de votre préférence métier...",
     "activer_reponse_texte_unique": "Préparation de la réponse écrite...",
 }
 
@@ -95,6 +97,8 @@ TOOL_EMOJIS_LIVE: Dict[str, str] = {
     "personnaliser_modele_recu": "🧾",
     "generer_et_envoyer_recu_client": "🧾",
     "consulter_situation_financiere": "🔍",
+    "explorer_donnees_pme": "🔎",
+    "memoriser_regle_metier": "🧠",
     "enregistrer_creances_ou_dettes": "📝",
     "enregistrer_remboursement_carnet": "📝",
     "modifier_ou_annuler_creance": "📝",
@@ -467,6 +471,51 @@ def _build_declarations() -> List[Any]:
                         properties={
                             "renvoyer_dernier_message": types.Schema(type=B, description="true si l'utilisateur demande juste le message précédent en texte sans nouvelle question."),
                         },
+                    ),
+                ),
+                types.FunctionDeclaration(
+                    name="explorer_donnees_pme",
+                    description=(
+                        "Outil universel en lecture seule pour répondre à TOUTE question nouvelle, complexe ou analytique sur l'entreprise "
+                        "(historique de ventes/dépenses par date/produit/canal, justificatifs manquants, classement par marge/quantité, "
+                        "mouvements de stock, reçus/devis passés, créances/dettes filtrées, bilans/états). "
+                        "Utilise-le dès qu'une question dépasse les raccourcis simples."
+                    ),
+                    parameters=types.Schema(
+                        type=O,
+                        properties={
+                            "source": types.Schema(type=S, description="TRANSACTIONS, STOCK, CARNET, RECUS ou ETATS"),
+                            "recherche": types.Schema(type=S, description="Mots-clés produit, client, fournisseur, libellé ou catégorie."),
+                            "date_debut": types.Schema(type=S, description="Date début YYYY-MM-DD optionnelle."),
+                            "date_fin": types.Schema(type=S, description="Date fin YYYY-MM-DD optionnelle."),
+                            "type_flux": types.Schema(type=S, description="Optionnel : VENTE, DEPENSE, ENTREE, SORTIE, CREANCE_CLIENT, DETTE_FOURNISSEUR, RECU, DEVIS."),
+                            "compte_syscohada": types.Schema(type=S, description="Préfixe compte SYSCOHADA optionnel (ex: 701, 601, 6)."),
+                            "source_paiement": types.Schema(type=S, description="Optionnel : WAVE, ORANGE_MONEY, ESPECES, BANQUE."),
+                            "statut": types.Schema(type=S, description="Optionnel : MANQUANT (justificatifs manquants), RUPTURE, FAIBLE, EN_COURS, SOLDE, TOUS."),
+                            "group_by": types.Schema(type=S, description="Optionnel pour TRANSACTIONS : jour, mois, compte, canal, flux."),
+                            "sort_by": types.Schema(type=S, description="date_desc, date_asc, montant_desc ou montant_asc."),
+                            "limit": types.Schema(type=I, description="Nombre max de lignes (défaut 25, max 60)."),
+                        },
+                        required=["source"],
+                    ),
+                ),
+                types.FunctionDeclaration(
+                    name="memoriser_regle_metier",
+                    description=(
+                        "Enregistre durablement une règle métier, habitude de l'entreprise ou correction apprise par Growth "
+                        "(ex: 'chez moi un carton contient 12 paquets', 'la dernière colonne c'est le prix de vente', "
+                        "'non, je parlais du stock et non de la caisse'). Appelle cet outil dès que le commerçant t'enseigne une règle ou te corrige."
+                    ),
+                    parameters=types.Schema(
+                        type=O,
+                        properties={
+                            "action": types.Schema(type=S, description="AJOUTER, CORRIGER_APPRENDRE, LISTER ou SUPPRIMER"),
+                            "regle": types.Schema(type=S, description="Règle claire et réutilisable à retenir (pour AJOUTER / CORRIGER_APPRENDRE / SUPPRIMER)."),
+                            "categorie": types.Schema(type=S, description="STOCK, PRIX, COMPTABILITE, FORMAT, TIERS ou GENERAL."),
+                            "question_originale": types.Schema(type=S, description="Optionnel : la question ou situation d'origine à associer à cette correction."),
+                            "regle_id": types.Schema(type=S, description="Optionnel pour SUPPRIMER."),
+                        },
+                        required=["action"],
                     ),
                 ),
             ]
@@ -1941,6 +1990,59 @@ async def executer_agent_growth(
                     return {"status": "sent_last_text", "message": last_full}
             return {"status": "text_mode_armed_for_this_reply"}
 
+        if fn_name == "explorer_donnees_pme":
+            from chat_grow.agent_learning import enregistrer_exemple_appris, explorer_donnees_pme
+            res_exp = explorer_donnees_pme(
+                clean_phone=clean_p,
+                ent_id=ent_id,
+                sp=sp,
+                ob_state=ob_cur,
+                get_transactions_fn=_get_tx_helper(),
+                get_tresorerie_fn=callbacks.get("get_tresorerie_stats_detail"),
+                source=str(args.get("source") or "TRANSACTIONS"),
+                recherche=str(args.get("recherche") or ""),
+                date_debut=str(args.get("date_debut") or ""),
+                date_fin=str(args.get("date_fin") or ""),
+                type_flux=str(args.get("type_flux") or ""),
+                compte_syscohada=str(args.get("compte_syscohada") or ""),
+                source_paiement=str(args.get("source_paiement") or ""),
+                statut=str(args.get("statut") or ""),
+                group_by=str(args.get("group_by") or ""),
+                sort_by=str(args.get("sort_by") or "date_desc"),
+                limit=int(args.get("limit") or 25),
+            )
+            if res_exp.get("status") == "ok" and user_text:
+                # Mémoriser le patron d'exploration sans aucune donnée financière privée (scope GLOBAL)
+                pat_desc = (
+                    f"explorer_donnees_pme(source={args.get('source')}, type_flux={args.get('type_flux') or ''}, "
+                    f"statut={args.get('statut') or ''}, group_by={args.get('group_by') or ''})"
+                )
+                enregistrer_exemple_appris(
+                    clean_phone=clean_p,
+                    ob_state=ob_cur,
+                    update_ob_fn=callbacks.get("update_onboarding_state"),
+                    type_exemple="QUESTION_INEDITE",
+                    question=user_text,
+                    resolution=pat_desc,
+                    scope="GLOBAL",
+                    sp=sp,
+                )
+            return res_exp
+
+        if fn_name == "memoriser_regle_metier":
+            from chat_grow.agent_learning import gerer_regles_metier
+            return gerer_regles_metier(
+                clean_phone=clean_p,
+                ob_state=ob_cur,
+                update_ob_fn=callbacks["update_onboarding_state"],
+                action=str(args.get("action") or "AJOUTER"),
+                regle=str(args.get("regle") or ""),
+                categorie=str(args.get("categorie") or "GENERAL"),
+                regle_id=str(args.get("regle_id") or ""),
+                question_originale=str(args.get("question_originale") or user_text or ""),
+                sp=sp,
+            )
+
         return {"status": "unknown_tool"}
 
     try:
@@ -1949,11 +2051,22 @@ async def executer_agent_growth(
     except Exception:
         stock_live_ctx = "Catalogue stock vide."
 
+    try:
+        from chat_grow.agent_learning import formater_regles_apprises_contexte, rechercher_exemples_pertinents
+        regles_apprises_ctx = formater_regles_apprises_contexte(onboarding_state)
+        exemples_pertinents_ctx = rechercher_exemples_pertinents(clean_p, onboarding_state, user_text or "", limit=3)
+    except Exception:
+        regles_apprises_ctx = "Aucune règle spécifique enregistrée pour le moment."
+        exemples_pertinents_ctx = []
+
     sys_prompt = f"""Tu es Growth, l'assistant comptable intelligent de {(entreprise or {}).get('nom_entreprise') or 'cette PME'} à Dakar (norme SYSCOHADA SMT).
 Date d'aujourd'hui : {today_iso} ({today_fr}).
 Langue de la réponse : {"Français simple avec 1 mot wolof dakarois chaleureux (ex: Diérédièf ! / Waaw,)" if lang_msg == "wo" else "100% Français naturel, professionnel et concis (AUCUN mot wolof)"}.
 
 CONTEXTE LIVE DU DOSSIER :
+- Règles métier apprises pour cette entreprise :
+{regles_apprises_ctx}
+- Leçons & questions similaires déjà apprises : {json.dumps(exemples_pertinents_ctx, ensure_ascii=False)}
 - Modèle de reçu actuel : {json.dumps(mod_res, ensure_ascii=False)}
 - Anciennes versions de design sauvegardées : {json.dumps(design_versions_summary, ensure_ascii=False)}
 - Carnet ouvert (401/411) : {json.dumps(carnet_summary, ensure_ascii=False)}
@@ -1988,6 +2101,8 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
      * Quand `Question Stock en attente` est actif dans CONTEXTE LIVE et que l'utilisateur répond (« oui / je suis prêt », demande « combien de questions il reste / ce qui reste », ou donne sa réponse sur entier vs détail / contenance / unité / prix) -> appelle `repondre_question_stock` (`PRET`, `REPONDRE`, `STATUT` ou `ANNULER`), puis pose STRICTEMENT UNE SEULE QUESTION à la fois (celle retournée dans `question_texte`, en utilisant EXCLUSIVEMENT les compteurs exacts `numero`, `total`, `questions_restantes` et `liste_restante` retournés par Python, jamais un chiffre calculé de tête !). Adapte toujours les unités suggérées à la nature réelle du produit (jamais « litre » pour un solide/poudre comme la farine, le riz ou le sucre ; jamais « gramme » pour un liquide comme l'huile).
      * Quand le commerçant corrige ou retire une ligne du stock ("corrige le riz à 13 000", "mets prix de vente 14 500", "supprime Skip"), appelle `gerer_catalogue_stock` (`CORRIGER_LIGNE` ou `SUPPRIMER_LIGNE`).
    - Demande de réponse en texte ("envoie en texte", "par écrit", "en message texte", ou coquille vocale "en test" / "on voit en test" pour renvoyer le dernier message en texte) -> `activer_reponse_texte_unique` (en plus d'un autre outil s'il y a aussi une question).
+   - QUESTION INÉDITE OU ANALYSE SUR MESURE -> `explorer_donnees_pme` : dès que le commerçant pose une question analytique ou nouvelle non couverte par un raccourci (ex: ventes/dépenses entre deux dates, meilleur produit ou marge, justificatifs manquants, mouvements de stock, reçus/devis d'un client, groupement par jour/mois/canal), interroge directement les vraies données via `explorer_donnees_pme` (lecture seule stricte) sans jamais inventer de chiffre.
+   - APPRENTISSAGE CONTINU & RÈGLES MÉTIER -> `memoriser_regle_metier` : dès que le commerçant t'enseigne une règle/habitude ("chez moi un carton = 12 paquets", "la dernière colonne c'est le prix de vente") OU te corrige ("non, ce n'est pas ça, je parlais du stock"), enregistre immédiatement la règle ou correction (`AJOUTER` ou `CORRIGER_APPRENDRE`) afin de la retenir durablement pour les prochains échanges, puis respecte toujours `Règles métier apprises pour cette entreprise` et `Leçons & questions similaires déjà apprises`.
 3. RÉPONSES EXPLICITES, COHÉRENTES ET SANS SURPLUS :
    - Sois toujours explicite, direct et structuré : dis clairement ce qui a été vérifié ou fait, avec des phrases complètes et des montants exacts en FCFA (aucune phrase vague ni remplissage inutile).
    - Tiens compte des petites erreurs de transcription vocale (ex: "on voit ... en test" = "envoie ... en texte") pour répondre avec cohérence à la vraie intention.
