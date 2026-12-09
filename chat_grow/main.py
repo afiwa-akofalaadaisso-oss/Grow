@@ -11401,7 +11401,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         if _rel_bloque_ag or any(st_ag.get(k) for k in (
             "pending_carnet_action", "pending_carnet_saisie",
             "pending_menu_action", "pending_paie_step", "pending_immo_anterieures",
-            "pending_inventaire_mensuel", "pending_billetage_caisse", "en_attente_nom_entreprise",
+            "pending_billetage_caisse", "en_attente_nom_entreprise",
         )):
             return None
         if media_tuple:
