@@ -639,7 +639,7 @@
             border-radius: 9999px;
             position: relative;
             background: radial-gradient(circle at 50% 50%,
-                #0d0b0c 53%,
+                #000000 53%,
                 rgba(252, 182, 8, 0.92) 66%,
                 #ffe066 71%,
                 rgba(252, 182, 8, 0.25) 78%,
@@ -662,9 +662,9 @@
             50% { transform: scale(1.07); box-shadow: 0 0 58px rgba(255,224,102,0.92), inset 0 0 36px rgba(252,182,8,0.95); }
         }
         .growth-chat-composer {
-            background: linear-gradient(180deg, rgba(26, 23, 24, 0.96) 0%, rgba(18, 16, 17, 0.98) 100%);
+            background: #0a0a0a;
             border: 1px solid rgba(252, 182, 8, 0.28);
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), 0 2px 18px rgba(252, 182, 8, 0.14);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.85), 0 2px 18px rgba(252, 182, 8, 0.12);
         }
     </style>
 </head>
@@ -5844,7 +5844,7 @@
                     }
                     return `
                     <div class="flex items-start gap-2.5">
-                        <div class="w-7 h-7 rounded-full shrink-0 mt-0.5 bg-[#0d0b0c] border-2 border-[#fcb608] shadow-[0_0_10px_rgba(252,182,8,0.45)] flex items-center justify-center text-[10px] font-black text-[#fcb608]">G</div>
+                        <div class="w-7 h-7 rounded-full shrink-0 mt-0.5 bg-black border-2 border-[#fcb608] shadow-[0_0_10px_rgba(252,182,8,0.45)] flex items-center justify-center text-[10px] font-black text-[#fcb608]">G</div>
                         <div class="flex-1 min-w-0 pt-0.5 text-white/95 text-[13px] font-medium leading-relaxed">
                             ${txtHtml}
                             ${audioHtml}
@@ -5855,7 +5855,7 @@
                 if (showTyping) {
                     html += `
                     <div class="flex items-center gap-2.5">
-                        <div class="w-7 h-7 rounded-full shrink-0 bg-[#0d0b0c] border-2 border-[#fcb608] shadow-[0_0_12px_rgba(252,182,8,0.65)] animate-pulse flex items-center justify-center text-[10px] font-black text-[#fcb608]">G</div>
+                        <div class="w-7 h-7 rounded-full shrink-0 bg-black border-2 border-[#fcb608] shadow-[0_0_12px_rgba(252,182,8,0.65)] animate-pulse flex items-center justify-center text-[10px] font-black text-[#fcb608]">G</div>
                         <div class="py-2 flex items-center gap-1.5">
                             <span class="w-1.5 h-1.5 rounded-full bg-[#fcb608] animate-bounce"></span>
                             <span class="w-1.5 h-1.5 rounded-full bg-[#fcb608] animate-bounce" style="animation-delay:0.15s"></span>
@@ -6137,13 +6137,13 @@
     <!-- MODALE PLEIN ÉCRAN CHAT GROWTH IA (NOIR + ORBE JAUNE #FCB608)            -->
     <!-- ========================================================================= -->
     <div id="growthAppChatModal"
-        class="fixed inset-0 z-50 hidden flex-col bg-[#0d0b0c] text-white"
-        style="background-image: radial-gradient(75% 42% at 50% 24%, rgba(252, 182, 8, 0.16) 0%, rgba(13, 11, 12, 0) 75%); padding-top: env(safe-area-inset-top); padding-bottom: max(12px, env(safe-area-inset-bottom));">
+        class="fixed inset-0 z-50 hidden flex-col bg-[#000000] text-white"
+        style="background-color: #000000; padding-top: env(safe-area-inset-top); padding-bottom: max(12px, env(safe-area-inset-bottom));">
 
         <!-- Header -->
-        <div class="px-4 py-3 flex items-center justify-between gap-2 shrink-0 border-b border-white/10">
+        <div class="px-4 py-3 flex items-center justify-between gap-2 shrink-0 border-b border-white/10 bg-[#000000]">
             <button type="button" onclick="fermerChatGrowthApp()"
-                class="w-9 h-9 rounded-full bg-[#1a1718] hover:bg-[#262224] border border-white/10 text-white flex items-center justify-center cursor-pointer transition"
+                class="w-9 h-9 rounded-full bg-[#111111] hover:bg-[#1c1c1c] border border-white/10 text-white flex items-center justify-center cursor-pointer transition"
                 aria-label="Fermer le chat">
                 <i class="fa-solid fa-arrow-left text-sm"></i>
             </button>
@@ -6169,7 +6169,7 @@
             <!-- Hero Éclipse Jaune (affiché quand l'historique est vide) -->
             <div id="appChatHero" class="my-auto flex flex-col items-center text-center py-4 space-y-5">
                 <div id="appChatGreetingPill"
-                    class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#1a1718] border border-[#fcb608]/30 text-xs font-bold text-white/90">
+                    class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#0d0d0d] border border-[#fcb608]/30 text-xs font-bold text-white/90">
                     <span>👋</span>
                     <span id="appChatPmeName">Bonjour !</span>
                 </div>
@@ -6193,71 +6193,71 @@
         <!-- Menu complet Growth en raccourcis rapides (jaune & noir, défilement horizontal + grille via +) -->
         <div id="appChatChipsBar" data-expanded="0" class="px-4 pb-2.5 flex flex-nowrap items-center gap-2 overflow-x-auto scrollbar-none shrink-0">
             <button type="button" onclick="envoyerSuggestionChatApp('Quels sont mes stocks restants ?')"
-                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-boxes-stacked text-[#fcb608] text-[11px]"></i><span>Stock &amp; Inventaire</span>
             </button>
             <button type="button" onclick="envoyerSuggestionChatApp('Quelles sont mes ventes du jour ?')"
-                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-coins text-[#fcb608] text-[11px]"></i><span>Ventes du jour</span>
             </button>
             <button type="button" onclick="preparerPromptChatApp('J\'ai encaissé une vente de ', 'Ex : J\'ai vendu 2 sacs de riz à 28 000 FCFA par Wave')"
-                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-sack-dollar text-[#fcb608] text-[11px]"></i><span>Encaisser / Ventes</span>
             </button>
             <button type="button" onclick="preparerPromptChatApp('J\'ai payé une dépense de ', 'Ex : J\'ai payé 15 000 FCFA électricité en espèces')"
-                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-receipt text-[#fcb608] text-[11px]"></i><span>Payer dépense / Reçu</span>
             </button>
             <button type="button" onclick="preparerPromptChatApp('Transfert entre caisse et Wave/OM de ', 'Ex : Dépôt 50 000 FCFA de la caisse vers Wave')"
-                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-right-left text-[#fcb608] text-[11px]"></i><span>Dépôt Cash ↔ Wave/OM</span>
             </button>
             <button type="button" onclick="envoyerSuggestionChatApp('Qui me doit de l\'argent et quelles sont mes dettes fournisseurs ?')"
-                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-handshake text-[#fcb608] text-[11px]"></i><span>Crédit &amp; Avances</span>
             </button>
             <button type="button" onclick="preparerPromptChatApp('Retrait perso ou salaire : ', 'Ex : Avance sur salaire 25 000 Moussa Wave')"
-                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-user-tie text-[#fcb608] text-[11px]"></i><span>Perso &amp; Salaires</span>
             </button>
             <button type="button" onclick="envoyerSuggestionChatApp('op_cloture_soir')"
-                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-chart-column text-[#fcb608] text-[11px]"></i><span>Situation &amp; Clôture</span>
             </button>
             <button type="button" onclick="envoyerSuggestionChatApp('op_solde_direct')"
-                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-wallet text-[#fcb608] text-[11px]"></i><span>Mon solde</span>
             </button>
             <button type="button" onclick="preparerPromptChatApp('Crée un reçu ou devis pour ', 'Ex : Fais un reçu pour Moussa 45 000 FCFA riz par Wave')"
-                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-file-invoice text-[#fcb608] text-[11px]"></i><span>Reçus, Devis &amp; Logo</span>
             </button>
             <button type="button" onclick="envoyerSuggestionChatApp('Analyse la marge et la rentabilité de mes articles en stock.')"
-                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-calculator text-[#fcb608] text-[11px]"></i><span>Calculateur Marge</span>
             </button>
             <button type="button" onclick="envoyerSuggestionChatApp('Fais le contrôle de mon tiroir-caisse du jour.')"
-                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-cash-register text-[#fcb608] text-[11px]"></i><span>Contrôle Caisse</span>
             </button>
             <button type="button" onclick="preparerPromptChatApp('Vérifie ce transfert / SMS Wave : ', 'Collez le message reçu ou décrivez la transaction suspecte')"
-                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-shield-halved text-[#fcb608] text-[11px]"></i><span>Anti-Arnaque Wave</span>
             </button>
             <button type="button" onclick="envoyerSuggestionChatApp('Calcule ma capacité d\'emprunt bancaire actuelle.')"
-                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-landmark text-[#fcb608] text-[11px]"></i><span>Capacité d&#39;Emprunt</span>
             </button>
             <button type="button" onclick="envoyerSuggestionChatApp('op_fiscalite')"
-                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-scale-balanced text-[#fcb608] text-[11px]"></i><span>Fiscalité DGID</span>
             </button>
             <button type="button" onclick="envoyerSuggestionChatApp('Quel est l\'état actuel de mon Bilan SYSCOHADA SMT et mes états financiers ?')"
-                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-file-contract text-[#fcb608] text-[11px]"></i><span>Bilan SYSCOHADA</span>
             </button>
             <button type="button" onclick="envoyerSuggestionChatApp('op_releve_dimanche')"
-                class="px-3 py-1.5 rounded-full bg-[#181516] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
+                class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-file-pdf text-[#fcb608] text-[11px]"></i><span>Relevé Wave/OM Dim.</span>
             </button>
         </div>
@@ -6276,12 +6276,12 @@
                 <div class="flex items-center justify-between gap-2 pt-0.5">
                     <div class="flex items-center gap-2">
                         <button type="button" onclick="toggleAppChatChips()"
-                            class="w-9 h-9 rounded-full bg-[#242022] hover:bg-[#302b2d] border border-white/10 text-white/85 flex items-center justify-center cursor-pointer transition"
+                            class="w-9 h-9 rounded-full bg-[#141414] hover:bg-[#1f1f1f] border border-white/10 text-white/85 flex items-center justify-center cursor-pointer transition"
                             title="Afficher tout le menu Growth">
                             <i id="icoAppChatPlus" class="fa-solid fa-plus text-xs"></i>
                         </button>
                         <button type="button" id="btnAppChatMic" onclick="toggleEnregistrementVocalChatApp()"
-                            class="h-9 px-3 rounded-full bg-[#242022] hover:bg-[#302b2d] border border-white/10 text-white/85 flex items-center gap-1.5 text-xs font-bold cursor-pointer transition"
+                            class="h-9 px-3 rounded-full bg-[#141414] hover:bg-[#1f1f1f] border border-white/10 text-white/85 flex items-center gap-1.5 text-xs font-bold cursor-pointer transition"
                             title="Envoyer une note vocale">
                             <i class="fa-solid fa-microphone text-xs text-[#fcb608]"></i>
                             <span id="lblAppChatMic" class="hidden text-[11px] font-extrabold text-rose-400">0:00</span>
