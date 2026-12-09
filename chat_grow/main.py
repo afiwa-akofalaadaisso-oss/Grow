@@ -11325,11 +11325,16 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         sp_ag = get_supabase()
         if not sp_ag:
             return None
-        ent_ag = get_or_create_entreprise(sp_ag, clean_p)
+        ent_ag, hist_turns_ag = await asyncio.gather(
+            asyncio.to_thread(get_or_create_entreprise, sp_ag, clean_p),
+            asyncio.to_thread(get_chat_history, clean_p, 18),
+        )
         if not ent_ag or not ent_ag.get("id"):
             return None
-        hist_ag = format_chat_history_for_llm(clean_p, limit=25)
-        hist_turns_ag = get_chat_history(clean_p, limit=20)
+        hist_ag = "\n".join(
+            f"{'Commerçant' if (m.get('role') == 'user') else 'Growth'} : « {m.get('text') or ''} »"
+            for m in (hist_turns_ag or [])
+        )
 
         from chat_grow.agent_tools import executer_agent_growth
         rep_ag = await executer_agent_growth(
@@ -22341,10 +22346,30 @@ DEFAULT_FEEDBACK_BUTTONS = [
     {"id": "feedback_dislike", "title": "À corriger"}
 ]
 
+_META_HTTP_SESSION = None
+
+
+def _get_meta_http_session():
+    global _META_HTTP_SESSION
+    if _META_HTTP_SESSION is None:
+        import requests as _req_meta
+        _META_HTTP_SESSION = _req_meta.Session()
+    return _META_HTTP_SESSION
+
+
+def _get_wa_creds():
+    token = os.getenv("WHATSAPP_TOKEN")
+    phone_id = os.getenv("PHONE_NUMBER_ID", DEFAULT_PHONE_NUMBER_ID) or DEFAULT_PHONE_NUMBER_ID
+    if not token:
+        load_dotenv(os.path.join(BASE_DIR, ".env"), override=False)
+        token = os.getenv("WHATSAPP_TOKEN")
+        phone_id = os.getenv("PHONE_NUMBER_ID", DEFAULT_PHONE_NUMBER_ID) or DEFAULT_PHONE_NUMBER_ID
+    return token, phone_id
+
 
 async def send_whatsapp_message(to_phone: str, text: str, with_buttons: bool = True) -> bool:
     """
-    Envoi d'un message sur WhatsApp via l'API Cloud de Meta (robuste via urllib).
+    Envoi d'un message sur WhatsApp via l'API Cloud de Meta (session HTTP persistante).
     Par défaut, attache SYSTÉMATIQUEMENT les boutons interactifs [👍 Utile] et [👎 À corriger]
     pour permettre l'évaluation continue par le commerçant et l'Active Learning du créateur.
     Retourne True uniquement si Meta a accepté le message (HTTP 2xx), sinon False.
@@ -22352,9 +22377,7 @@ async def send_whatsapp_message(to_phone: str, text: str, with_buttons: bool = T
     if text:
         text = assainir_probatoire_whatsapp(text)
         text = re.sub(r"\b(\d{1,3}(?:,\d{3})+)(?=\s*(?:FCFA|F\s*CFA|CFA|F\b|francs?\b))", lambda m: m.group(1).replace(",", "."), text, flags=re.IGNORECASE)
-    load_dotenv(override=True)
-    token = os.getenv("WHATSAPP_TOKEN")
-    phone_id = os.getenv("PHONE_NUMBER_ID", DEFAULT_PHONE_NUMBER_ID) or DEFAULT_PHONE_NUMBER_ID
+    token, phone_id = _get_wa_creds()
 
     if not token or not phone_id or not to_phone or not text:
         return False
@@ -22380,21 +22403,12 @@ async def send_whatsapp_message(to_phone: str, text: str, with_buttons: bool = T
 
     def _sync_send():
         try:
-            req = urllib.request.Request(
-                url,
-                data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-                headers=headers
-            )
-            with urllib.request.urlopen(req, timeout=25) as resp:
-                print(f"Statut envoi Meta vers {to_phone} : {resp.status}")
-                return 200 <= getattr(resp, "status", 200) < 300
-        except HTTPError as he:
-            err_body = ""
-            try:
-                err_body = he.read().decode("utf-8", errors="ignore")
-            except Exception:
-                pass
-            print(f"Erreur HTTP Meta lors de l'envoi WhatsApp vers {to_phone} ({he.code}) : {err_body}")
+            sess = _get_meta_http_session()
+            resp = sess.post(url, json=payload, headers=headers, timeout=20)
+            if 200 <= resp.status_code < 300:
+                print(f"Statut envoi Meta vers {to_phone} : {resp.status_code}")
+                return True
+            print(f"Erreur HTTP Meta lors de l'envoi WhatsApp vers {to_phone} ({resp.status_code}) : {resp.text}")
             return False
         except Exception as e:
             print(f"Erreur lors de l'envoi WhatsApp vers {to_phone} : {e}")
@@ -22748,9 +22762,7 @@ async def send_whatsapp_interactive_buttons(to_phone: str, text: str, buttons: l
             update_onboarding_state(to_phone, "dernier_message_envoye", text)
         except Exception:
             pass
-    load_dotenv(override=True)
-    token = os.getenv("WHATSAPP_TOKEN")
-    phone_id = os.getenv("PHONE_NUMBER_ID", DEFAULT_PHONE_NUMBER_ID) or DEFAULT_PHONE_NUMBER_ID
+    token, phone_id = _get_wa_creds()
 
     if not token or not phone_id or not to_phone or not text:
         return False
@@ -22807,25 +22819,17 @@ async def send_whatsapp_interactive_buttons(to_phone: str, text: str, buttons: l
     }
 
     def _sync_send():
+        sess = _get_meta_http_session()
         try:
-            req = urllib.request.Request(
-                url,
-                data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-                headers=headers
-            )
-            with urllib.request.urlopen(req, timeout=25) as resp:
-                print(f"Boutons interactifs envoyés vers {to_phone} : {resp.status}")
-                return 200 <= getattr(resp, "status", 200) < 300
-        except HTTPError as he:
-            err_body = ""
-            try:
-                err_body = he.read().decode("utf-8", errors="ignore")
-            except Exception:
-                pass
+            resp = sess.post(url, json=payload, headers=headers, timeout=20)
+            if 200 <= resp.status_code < 300:
+                print(f"Boutons interactifs envoyés vers {to_phone} : {resp.status_code}")
+                return True
+            err_body = resp.text or ""
             if "131047" in err_body or "re-engagement" in err_body.lower():
                 print(f"[META 24H EXPIRE] Boutons bloqués hors fenêtre 24h pour {to_phone} : {err_body}")
                 return False
-            print(f"Erreur HTTP boutons interactifs ({he.code}) : {err_body}, repli texte")
+            print(f"Erreur HTTP boutons interactifs ({resp.status_code}) : {err_body}, repli texte")
         except Exception as e:
             print(f"Erreur envoi boutons interactifs : {e}, repli texte")
 
@@ -22836,21 +22840,11 @@ async def send_whatsapp_interactive_buttons(to_phone: str, text: str, buttons: l
                 "type": "text",
                 "text": {"body": body_text}
             }
-            req_fallback = urllib.request.Request(
-                url,
-                data=json.dumps(raw_payload, ensure_ascii=False).encode("utf-8"),
-                headers=headers
-            )
-            with urllib.request.urlopen(req_fallback, timeout=25) as resp_fb:
-                print(f"Repli texte envoyé vers {to_phone} : {resp_fb.status}")
-                return 200 <= getattr(resp_fb, "status", 200) < 300
-        except HTTPError as he_fb:
-            err_fb = ""
-            try:
-                err_fb = he_fb.read().decode("utf-8", errors="ignore")
-            except Exception:
-                pass
-            print(f"Erreur HTTP repli texte ({he_fb.code}) : {err_fb}")
+            resp_fb = sess.post(url, json=raw_payload, headers=headers, timeout=20)
+            if 200 <= resp_fb.status_code < 300:
+                print(f"Repli texte envoyé vers {to_phone} : {resp_fb.status_code}")
+                return True
+            print(f"Erreur HTTP repli texte ({resp_fb.status_code}) : {resp_fb.text}")
             return False
         except Exception as e_fb:
             print(f"Erreur repli texte : {e_fb}")
@@ -22863,15 +22857,12 @@ async def send_whatsapp_interactive_buttons(to_phone: str, text: str, buttons: l
 async def send_whatsapp_audio(to_phone: str, audio_source: str):
     """
     Envoi d'une vraie Note Vocale WhatsApp (PTT) avec le logo officiel Growth du profil.
-    Uploade directement le fichier OGG OPUS via Meta Media API pour garantir l'affichage
-    de la photo de profil Growth et de l'onde sonore verte (au lieu du casque jaune).
+    Uploade et envoie en non-bloquant (asyncio.to_thread + session HTTP persistante).
     """
-    load_dotenv(override=True)
-    token = os.getenv("WHATSAPP_TOKEN")
-    phone_id = os.getenv("PHONE_NUMBER_ID", DEFAULT_PHONE_NUMBER_ID) or DEFAULT_PHONE_NUMBER_ID
+    token, phone_id = _get_wa_creds()
 
     if not token or not phone_id or not audio_source:
-        return
+        return False
 
     # Résolution du fichier local si audio_source est un nom de fichier ou un chemin
     static_audio_dir = os.path.join(STATIC_DIR, "audio")
@@ -22881,39 +22872,40 @@ async def send_whatsapp_audio(to_phone: str, audio_source: str):
     elif os.path.exists(os.path.join(static_audio_dir, os.path.basename(audio_source))):
         file_path = os.path.join(static_audio_dir, os.path.basename(audio_source))
 
-    # 1. Upload binaire direct vers Meta Media API (Garantit 100% l'affichage de l'avatar Growth)
     is_ogg_opus = bool(file_path and file_path.lower().endswith(".ogg"))
     upload_mime = "audio/ogg; codecs=opus" if is_ogg_opus else "audio/mpeg"
     upload_type = "audio/ogg" if is_ogg_opus else "audio/mpeg"
-    media_id = None
-    if file_path and os.path.exists(file_path):
-        try:
-            import requests
-            upload_url = f"https://graph.facebook.com/v21.0/{phone_id}/media"
-            headers_up = {"Authorization": f"Bearer {token}"}
-            with open(file_path, "rb") as f_up:
-                files = {"file": (os.path.basename(file_path), f_up, upload_mime)}
-                data = {"messaging_product": "whatsapp", "type": upload_type}
-                up_res = requests.post(upload_url, headers=headers_up, files=files, data=data, timeout=25)
+
+    def _sync_upload_and_send_audio():
+        sess = _get_meta_http_session()
+        media_id = None
+        if file_path and os.path.exists(file_path):
+            try:
+                upload_url = f"https://graph.facebook.com/v21.0/{phone_id}/media"
+                with open(file_path, "rb") as f_up:
+                    files = {"file": (os.path.basename(file_path), f_up, upload_mime)}
+                    data = {"messaging_product": "whatsapp", "type": upload_type}
+                    up_res = sess.post(upload_url, headers={"Authorization": f"Bearer {token}"}, files=files, data=data, timeout=20)
                 if up_res.status_code == 200:
                     media_id = up_res.json().get("id")
                     print(f"[META MEDIA UPLOAD RÉUSSI] ID : {media_id} pour {os.path.basename(file_path)}")
                 else:
                     print(f"Info retour Meta Media upload ({up_res.status_code}) : {up_res.text}")
-        except Exception as e_up:
-            print(f"Info upload Meta Media : {e_up}")
+            except Exception as e_up:
+                print(f"Info upload Meta Media : {e_up}")
 
-    # 2. Envoi du message WhatsApp Cloud API avec voice: True (uniquement pour OGG OPUS)
-    url_msg = f"https://graph.facebook.com/v21.0/{phone_id}/messages"
-    headers_msg = {
-        "Authorization": f"Bearer {token}",
-        "Content-Type": "application/json; charset=utf-8"
-    }
+        url_msg = f"https://graph.facebook.com/v21.0/{phone_id}/messages"
+        headers_msg = {"Authorization": f"Bearer {token}", "Content-Type": "application/json; charset=utf-8"}
+        if media_id:
+            audio_obj = {"id": media_id}
+            if is_ogg_opus:
+                audio_obj["voice"] = True
+        else:
+            audio_url = audio_source if audio_source.startswith("http") else f"{get_public_base_url()}/static/audio/{os.path.basename(audio_source)}"
+            audio_obj = {"link": audio_url}
+            if audio_url.lower().endswith(".ogg"):
+                audio_obj["voice"] = True
 
-    if media_id:
-        audio_obj = {"id": media_id}
-        if is_ogg_opus:
-            audio_obj["voice"] = True
         payload = {
             "messaging_product": "whatsapp",
             "recipient_type": "individual",
@@ -22921,35 +22913,18 @@ async def send_whatsapp_audio(to_phone: str, audio_source: str):
             "type": "audio",
             "audio": audio_obj,
         }
-    else:
-        # Fallback lien public
-        audio_url = audio_source if audio_source.startswith("http") else f"{get_public_base_url()}/static/audio/{os.path.basename(audio_source)}"
-        audio_obj = {"link": audio_url}
-        if audio_url.lower().endswith(".ogg"):
-            audio_obj["voice"] = True
-        payload = {
-            "messaging_product": "whatsapp",
-            "recipient_type": "individual",
-            "to": to_phone,
-            "type": "audio",
-            "audio": audio_obj,
-        }
-
-    def _sync_send_audio():
         try:
-            req = urllib.request.Request(
-                url_msg,
-                data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-                headers=headers_msg
-            )
-            with urllib.request.urlopen(req, timeout=25) as resp:
-                print(f"Statut envoi Note Vocale Meta (avec Logo Growth) vers {to_phone} : {resp.status}")
-                return 200 <= getattr(resp, "status", 200) < 300
+            resp = sess.post(url_msg, json=payload, headers=headers_msg, timeout=20)
+            if 200 <= resp.status_code < 300:
+                print(f"Statut envoi Note Vocale Meta (avec Logo Growth) vers {to_phone} : {resp.status_code}")
+                return True
+            print(f"Erreur HTTP Audio WhatsApp vers {to_phone} ({resp.status_code}) : {resp.text}")
+            return False
         except Exception as e:
             print(f"Erreur lors de l'envoi Audio WhatsApp vers {to_phone} : {e}")
             return False
 
-    return bool(await asyncio.to_thread(_sync_send_audio))
+    return bool(await asyncio.to_thread(_sync_upload_and_send_audio))
 
 
 async def _envoyer_alerte_stock_vocale_immediate(to_phone: str, alertes: list, langue: str = "fr") -> bool:

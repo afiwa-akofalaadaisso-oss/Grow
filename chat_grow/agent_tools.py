@@ -29,6 +29,18 @@ MODELS_AGENT_PRIORITAIRES = (
     "gemini-3.1-flash-lite",
 )
 
+_CACHED_AGENT_CLIENTS: Dict[str, Any] = {}
+_CACHED_TOOL_DECLARATIONS: Any = None
+
+
+def _get_cached_genai_client(api_key: str):
+    if api_key in _CACHED_AGENT_CLIENTS:
+        return _CACHED_AGENT_CLIENTS[api_key]
+    from google import genai
+    cli = genai.Client(api_key=api_key)
+    _CACHED_AGENT_CLIENTS[api_key] = cli
+    return cli
+
 
 def _get_fresh_pending(
     st_dict: Optional[Dict[str, Any]],
@@ -513,10 +525,25 @@ async def executer_agent_growth(
     has_logo = bool(mod_recu.get("logo_b64") or (mod_recu.get("logo_path") and os.path.exists(str(mod_recu.get("logo_path")))))
     mod_res["has_logo"] = has_logo
 
-    open_carnet: List[dict] = []
-    if sp and ent_id:
+    def _get_tx_helper():
+        fn = callbacks.get("get_transactions_resilient")
+        if fn:
+            return fn
+        from chat_grow.database import get_transactions_resilient as _db_gtx
+        return _db_gtx
+
+    def _get_recus_helper():
+        fn = callbacks.get("get_recus_archive")
+        if fn:
+            return fn
+        from chat_grow.whatsapp_features import _get_recus_emis_archive as _wf_grc
+        return _wf_grc
+
+    def _fetch_carnet_sync():
+        if not (sp and ent_id):
+            return []
         try:
-            raw_dc = (
+            return (
                 sp.table("dettes_creances")
                 .select("id, type, tiers_nom, montant_initial_fcfa, montant_restant_fcfa, date_echeance, statut, notes, created_at")
                 .eq("entreprise_id", ent_id)
@@ -528,9 +555,27 @@ async def executer_agent_growth(
                 .execute()
                 .data or []
             )
-            open_carnet = raw_dc
         except Exception:
-            open_carnet = []
+            return []
+
+    def _fetch_tx_sync():
+        try:
+            return (_get_tx_helper()(str(ent_id)) if ent_id else []) or []
+        except Exception:
+            return []
+
+    def _fetch_recus_sync():
+        try:
+            return (_get_recus_helper()(clean_p) or [])
+        except Exception:
+            return []
+
+    # Paralléliser les 3 lectures DB/disque au lieu de les enchaîner séquentiellement
+    open_carnet, _raw_txs, _raw_recs = await asyncio.gather(
+        asyncio.to_thread(_fetch_carnet_sync),
+        asyncio.to_thread(_fetch_tx_sync),
+        asyncio.to_thread(_fetch_recus_sync),
+    )
 
     _grp_sum: Dict[Tuple[str, str], dict] = {}
     for _r in open_carnet:
@@ -574,54 +619,30 @@ async def executer_agent_growth(
     from chat_grow.voice_processor import detecter_langue_texte
     lang_msg = detecter_langue_texte(user_text or "")
 
-    def _get_tx_helper():
-        fn = callbacks.get("get_transactions_resilient")
-        if fn:
-            return fn
-        from chat_grow.database import get_transactions_resilient as _db_gtx
-        return _db_gtx
-
-    def _get_recus_helper():
-        fn = callbacks.get("get_recus_archive")
-        if fn:
-            return fn
-        from chat_grow.whatsapp_features import _get_recus_emis_archive as _wf_grc
-        return _wf_grc
-
     recent_tx_summary: List[dict] = []
-    try:
-        _raw_txs = _get_tx_helper()(str(ent_id)) if ent_id else []
-        for _idx, _t in enumerate(_raw_txs[:8], 1):
-            recent_tx_summary.append({
-                "index": _idx,
-                "id": str(_t.get("id") or ""),
-                "date": str(_t.get("date_operation") or "")[:10],
-                "libelle": str(_t.get("libelle") or "")[:60],
-                "montant_fcfa": int(round(float(_t.get("montant_fcfa") or 0))),
-                "canal": LABEL_CANAUX.get(str(_t.get("source_paiement") or "").upper(), str(_t.get("source_paiement") or "")),
-                "flux": str(_t.get("type_flux") or ""),
-                "compte": str(_t.get("compte_syscohada") or ""),
-            })
-    except Exception:
-        recent_tx_summary = []
+    for _idx, _t in enumerate(_raw_txs[:8], 1):
+        recent_tx_summary.append({
+            "index": _idx,
+            "id": str(_t.get("id") or ""),
+            "date": str(_t.get("date_operation") or "")[:10],
+            "libelle": str(_t.get("libelle") or "")[:60],
+            "montant_fcfa": int(round(float(_t.get("montant_fcfa") or 0))),
+            "canal": LABEL_CANAUX.get(str(_t.get("source_paiement") or "").upper(), str(_t.get("source_paiement") or "")),
+            "flux": str(_t.get("type_flux") or ""),
+            "compte": str(_t.get("compte_syscohada") or ""),
+        })
 
     recent_recus_summary: List[dict] = []
-    _raw_recs: List[dict] = []
-    try:
-        _raw_recs = _get_recus_helper()(clean_p) or []
-        for _idx, _rc in enumerate(_raw_recs[:5], 1):
-            recent_recus_summary.append({
-                "index": _idx,
-                "recu_numero": str(_rc.get("recu_numero") or _rc.get("id") or ""),
-                "type": str(_rc.get("type_document") or "RECU"),
-                "client": str(_rc.get("client_nom") or ""),
-                "montant_fcfa": int(round(float(_rc.get("montant_total_fcfa") or _rc.get("montant_fcfa") or 0))),
-                "mode": str(_rc.get("mode_label") or ""),
-                "date": str(_rc.get("date_fr") or "")[:16],
-            })
-    except Exception:
-        _raw_recs = []
-        recent_recus_summary = []
+    for _idx, _rc in enumerate(_raw_recs[:5], 1):
+        recent_recus_summary.append({
+            "index": _idx,
+            "recu_numero": str(_rc.get("recu_numero") or _rc.get("id") or ""),
+            "type": str(_rc.get("type_document") or "RECU"),
+            "client": str(_rc.get("client_nom") or ""),
+            "montant_fcfa": int(round(float(_rc.get("montant_total_fcfa") or _rc.get("montant_fcfa") or 0))),
+            "mode": str(_rc.get("mode_label") or ""),
+            "date": str(_rc.get("date_fr") or "")[:16],
+        })
 
     def _get_versions_helper():
         fn = callbacks.get("get_modele_versions")
@@ -2125,11 +2146,13 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
 
     if api_key:
         try:
-            from google import genai
+            global _CACHED_TOOL_DECLARATIONS
             from google.genai import types
 
-            client = genai.Client(api_key=api_key)
-            tools = _build_declarations()
+            client = _get_cached_genai_client(api_key)
+            if _CACHED_TOOL_DECLARATIONS is None:
+                _CACHED_TOOL_DECLARATIONS = _build_declarations()
+            tools = _CACHED_TOOL_DECLARATIONS
             contents: List[Any] = []
             for role_g, t_raw in merged_turns:
                 contents.append(types.Content(role=role_g, parts=[types.Part.from_text(text=t_raw)]))
@@ -2222,7 +2245,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                                     try:
                                         _res_st = _cb_stage(em_tool)
                                         if asyncio.isfuture(_res_st) or asyncio.iscoroutine(_res_st):
-                                            await asyncio.wait_for(_res_st, timeout=1.2)
+                                            asyncio.create_task(_res_st)
                                     except Exception:
                                         pass
                             _cb_detail = callbacks.get("on_stage_detail")

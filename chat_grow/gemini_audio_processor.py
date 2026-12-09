@@ -117,14 +117,22 @@ def est_gemini_disponible() -> bool:
         return False
 
 
+_CACHED_AUDIO_CLIENTS = {}
+
+
 def get_gemini_client():
-    """Initialise le client google.genai officiel avec la cle API."""
+    """Initialise ou réutilise le client google.genai officiel mis en cache par clé API."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         return None
+    cached = _CACHED_AUDIO_CLIENTS.get(api_key)
+    if cached is not None:
+        return cached
     try:
         from google import genai
-        return genai.Client(api_key=api_key)
+        cli = genai.Client(api_key=api_key)
+        _CACHED_AUDIO_CLIENTS[api_key] = cli
+        return cli
     except Exception as e:
         print(f"[GEMINI] Erreur client : {e}")
         return None

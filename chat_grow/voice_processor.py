@@ -822,50 +822,55 @@ async def generer_note_vocale_audio(texte: str, langue: str = "fr") -> str:
     filename = f"grow_voice_ava_{uuid.uuid4().hex[:8]}.mp3"
     filepath = os.path.join(audio_dir, filename)
 
-    # 3.bis Priorité absolue : Voix humaine ElevenLabs (si ELEVENLABS_API_KEY + ELEVENLABS_VOICE_ID configurés)
+    # 3.bis Priorité absolue : Voix humaine ElevenLabs (session HTTP persistante + format léger -> conversion OGG en thread)
     el_api_key = (os.getenv("ELEVENLABS_API_KEY") or "").strip()
     el_voice_id = (os.getenv("ELEVENLABS_VOICE_ID") or "2mKBTbY0l488i1XZBHuM").strip()
     el_model_id = (os.getenv("ELEVENLABS_MODEL_ID") or "eleven_flash_v2_5").strip() or "eleven_flash_v2_5"
     if el_api_key and el_voice_id:
-        import json as _json_el
-        import urllib.request as _ureq_el
-
         def _call_elevenlabs_sync() -> bool:
-            url_el = f"https://api.elevenlabs.io/v1/text-to-speech/{el_voice_id}?output_format=mp3_44100_128"
-            payload_el = {
-                "text": texte_a_lire,
-                "model_id": el_model_id,
-                "language_code": "en" if langue == "en" else "fr",
-                "voice_settings": {
-                    "stability": 0.55,
-                    "similarity_boost": 0.80,
-                    "style": 0.10,
-                    "use_speaker_boost": True,
-                },
-            }
-            req_el = _ureq_el.Request(
-                url_el,
-                data=_json_el.dumps(payload_el).encode("utf-8"),
-                headers={
-                    "xi-api-key": el_api_key,
-                    "Content-Type": "application/json",
-                    "Accept": "audio/mpeg",
-                },
-                method="POST",
-            )
-            with _ureq_el.urlopen(req_el, timeout=12) as resp_el:
-                audio_bytes = resp_el.read()
-                if audio_bytes and len(audio_bytes) > 500:
+            global _EL_HTTP_SESSION
+            try:
+                import requests as _req_el
+                sess = globals().get("_EL_HTTP_SESSION")
+                if sess is None:
+                    sess = _req_el.Session()
+                    globals()["_EL_HTTP_SESSION"] = sess
+                url_el = f"https://api.elevenlabs.io/v1/text-to-speech/{el_voice_id}?output_format=mp3_22050_32"
+                payload_el = {
+                    "text": texte_a_lire,
+                    "model_id": el_model_id,
+                    "language_code": "en" if langue == "en" else "fr",
+                    "voice_settings": {
+                        "stability": 0.55,
+                        "similarity_boost": 0.80,
+                        "style": 0.10,
+                        "use_speaker_boost": True,
+                    },
+                }
+                resp_el = sess.post(
+                    url_el,
+                    json=payload_el,
+                    headers={
+                        "xi-api-key": el_api_key,
+                        "Content-Type": "application/json",
+                        "Accept": "audio/mpeg",
+                    },
+                    timeout=12,
+                )
+                if resp_el.status_code == 200 and resp_el.content and len(resp_el.content) > 500:
                     with open(filepath, "wb") as f_el:
-                        f_el.write(audio_bytes)
+                        f_el.write(resp_el.content)
                     return True
+            except Exception as _e_el_http:
+                raise _e_el_http
             return False
 
         try:
             ok_el = await asyncio.to_thread(_call_elevenlabs_sync)
             if ok_el and os.path.exists(filepath) and os.path.getsize(filepath) > 500:
-                integrer_logo_mp3(filepath)
-                ogg_fn = convertir_mp3_en_ogg_opus(filepath)
+                ogg_fn = await asyncio.to_thread(convertir_mp3_en_ogg_opus, filepath)
+                if ogg_fn.lower().endswith(".mp3"):
+                    await asyncio.to_thread(integrer_logo_mp3, filepath)
                 print(f"[NOTE VOCALE ELEVENLABS GÉNÉRÉE ({el_model_id})] : {ogg_fn}")
                 return ogg_fn
         except Exception as e_el:
@@ -883,8 +888,9 @@ async def generer_note_vocale_audio(texte: str, langue: str = "fr") -> str:
             communicate = edge_tts.Communicate(texte_a_lire, v, rate=speech_rate)
             await communicate.save(filepath)
             if os.path.exists(filepath) and os.path.getsize(filepath) > 500:
-                integrer_logo_mp3(filepath)
-                ogg_fn = convertir_mp3_en_ogg_opus(filepath)
+                ogg_fn = await asyncio.to_thread(convertir_mp3_en_ogg_opus, filepath)
+                if ogg_fn.lower().endswith(".mp3"):
+                    await asyncio.to_thread(integrer_logo_mp3, filepath)
                 print(f"[NOTE VOCALE OFFICIELLE GÉNÉRÉE (VOIX AVA)] : {ogg_fn}")
                 return ogg_fn
         except Exception as e_v:
