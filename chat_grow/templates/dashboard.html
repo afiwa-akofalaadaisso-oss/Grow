@@ -6822,7 +6822,7 @@
                 if (_wheelWavDataUri) return _wheelWavDataUri;
                 try {
                     const sr = 22050;
-                    const durSec = 0.032;
+                    const durSec = 0.018;
                     const n = Math.floor(sr * durSec);
                     const buf = new ArrayBuffer(44 + n * 2);
                     const dv = new DataView(buf);
@@ -6834,11 +6834,10 @@
                     let phase = 0;
                     for (let i = 0; i < n; i++) {
                         const t = i / sr;
-                        const freq = 1050 * Math.exp(-t * 58) + 210;
+                        const freq = 760 * Math.exp(-t * 75) + 190;
                         phase += (2 * Math.PI * freq) / sr;
-                        const env = Math.exp(-t * 145) * (t < 0.002 ? t / 0.002 : 1);
-                        const click = Math.sin(phase) + 0.45 * Math.sin(phase * 2.3);
-                        const sample = Math.max(-1, Math.min(1, click * env * 0.72));
+                        const env = Math.exp(-t * 210) * (t < 0.002 ? t / 0.002 : 1);
+                        const sample = Math.max(-1, Math.min(1, Math.sin(phase) * env * 0.11));
                         dv.setInt16(44 + i * 2, Math.round(sample * 32767), true);
                     }
                     const bytes = new Uint8Array(buf);
@@ -6853,12 +6852,12 @@
                 if (_wheelAudioPool.length > 0) return _wheelAudioPool;
                 const uri = _getWheelTickWavUri();
                 if (!uri) return _wheelAudioPool;
-                for (let i = 0; i < 5; i++) {
+                for (let i = 0; i < 3; i++) {
                     const a = new Audio(uri);
                     a.preload = 'auto';
                     a.setAttribute('playsinline', '');
                     a.setAttribute('webkit-playsinline', '');
-                    a.volume = 0.85;
+                    a.volume = 0.28;
                     _wheelAudioPool.push(a);
                 }
                 return _wheelAudioPool;
@@ -6877,21 +6876,15 @@
                     const pool = _ensureWheelAudioPool();
                     if (!_wheelPoolUnlocked && pool.length) {
                         _wheelPoolUnlocked = true;
-                        pool.forEach((a, idx) => {
-                            try {
-                                a.volume = (playSubtle && idx === 0) ? 0.25 : 0.01;
-                                a.currentTime = 0;
-                                const p = a.play();
-                                if (p && typeof p.then === 'function') {
-                                    p.then(() => {
-                                        if (!(playSubtle && idx === 0)) {
-                                            try { a.pause(); a.currentTime = 0; } catch (_) { }
-                                        }
-                                        a.volume = 0.85;
-                                    }).catch(() => { _wheelPoolUnlocked = false; a.volume = 0.85; });
-                                }
-                            } catch (_) { }
-                        });
+                        const a0 = pool[0];
+                        try {
+                            a0.volume = playSubtle ? 0.18 : 0.01;
+                            a0.currentTime = 0;
+                            const p = a0.play();
+                            if (p && typeof p.then === 'function') {
+                                p.then(() => { a0.volume = 0.28; }).catch(() => { _wheelPoolUnlocked = false; a0.volume = 0.28; });
+                            }
+                        } catch (_) { }
                     }
                 } catch (e) { }
                 try {
@@ -6910,18 +6903,17 @@
 
             window._playWheelTickSound = function () {
                 const nowMs = performance.now();
-                if (nowMs - _wheelLastTickMs < 24) return;
+                if (nowMs - _wheelLastTickMs < 36) return;
                 _wheelLastTickMs = nowMs;
                 try {
-                    if (navigator.vibrate) navigator.vibrate(6);
+                    if (navigator.vibrate) navigator.vibrate(4);
                 } catch (e) { }
                 let playedHtml = false;
                 try {
                     const pool = _ensureWheelAudioPool();
                     if (pool.length) {
-                        const a = pool[_wheelPoolIdx % pool.length];
-                        _wheelPoolIdx = (_wheelPoolIdx + 1) % pool.length;
-                        a.volume = 0.85;
+                        const a = pool[0];
+                        a.volume = 0.28;
                         a.currentTime = 0;
                         const pr = a.play();
                         if (pr && typeof pr.catch === 'function') pr.catch(() => { });
@@ -6938,16 +6930,16 @@
                         const t0 = ctx.currentTime;
                         const osc = ctx.createOscillator();
                         const gain = ctx.createGain();
-                        osc.type = 'triangle';
-                        osc.frequency.setValueAtTime(1100, t0);
-                        osc.frequency.exponentialRampToValueAtTime(320, t0 + 0.022);
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(760, t0);
+                        osc.frequency.exponentialRampToValueAtTime(190, t0 + 0.016);
                         gain.gain.setValueAtTime(0.0001, t0);
-                        gain.gain.linearRampToValueAtTime(0.45, t0 + 0.002);
-                        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.026);
+                        gain.gain.linearRampToValueAtTime(0.08, t0 + 0.002);
+                        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.018);
                         osc.connect(gain);
                         gain.connect(ctx.destination);
                         osc.start(t0);
-                        osc.stop(t0 + 0.028);
+                        osc.stop(t0 + 0.02);
                     } catch (e) { }
                 }
             };
