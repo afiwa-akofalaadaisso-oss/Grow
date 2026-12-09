@@ -397,7 +397,8 @@ def _build_declarations() -> List[Any]:
                                         "contenance_par_unite": types.Schema(type=N, description="Optionnel : si carton/sac sans poids dans le nom (ex: carton de 24 pièces -> 24)."),
                                         "unite_detail": types.Schema(type=S, description="Optionnel : unité de détail contenue (kg, g, litre, ml, pièce...)."),
                                         "mode_vente": types.Schema(type=S, description="ENTIER (vend le sac/carton entier) ou DETAIL (puise dessus au g/kg/ml/pièce) uniquement si explicitement précisé."),
-                                        "prix_achat_unitaire": types.Schema(type=I, description="Prix d'achat unitaire exact en FCFA si dit par le commerçant ; OMETTRE/null si non dit !"),
+                                        "prix_achat_unitaire": types.Schema(type=I, description="Prix d'achat exact en FCFA saisi (unitaire ou total selon `prix_achat_portee`) ; OMETTRE/null si non dit !"),
+                                        "prix_achat_portee": types.Schema(type=S, description="UNITAIRE si le commerçant précise que c'est le prix d'1 unité/sac/carton, TOTAL si c'est pour tout le lot, ou NON_PRECISE s'il donne un prix avec quantité > 1 sans préciser si c'est unitaire ou total."),
                                         "prix_vente_unitaire": types.Schema(type=I, description="Prix de vente unitaire exact en FCFA UNIQUEMENT si explicitement dit par le commerçant ; sinon OMETTRE/null !"),
                                         "prix_vente_detail": types.Schema(type=N, description="Optionnel : prix de vente au détail si précisé (ex: 500 F les 100 g)."),
                                         "quantite_base_detail": types.Schema(type=N, description="Optionnel : quantité de détail correspondant à prix_vente_detail (défaut 1, ex: 100 pour 500 F les 100 g)."),
@@ -432,7 +433,8 @@ def _build_declarations() -> List[Any]:
                             "mode_vente": types.Schema(type=S, description="ENTIER (vend le gros contenant entier) ou DETAIL (puise dessus au g/kg/ml/pièce)."),
                             "contenance_par_unite": types.Schema(type=N, description="Nombre d'unités/kg/litres dans 1 gros contenant (ex: 24 pour carton de 24)."),
                             "unite_detail": types.Schema(type=S, description="Petite unité de vente : g, kg, ml, cl, litre, pièce, sachet, verre..."),
-                            "prix_achat_unitaire": types.Schema(type=N, description="Prix d'achat unitaire en FCFA si la question portait sur un prix d'achat manquant."),
+                            "prix_achat_unitaire": types.Schema(type=N, description="Prix d'achat en FCFA si la question portait sur un prix d'achat manquant."),
+                            "prix_achat_portee": types.Schema(type=S, description="UNITAIRE si le commerçant répond que c'est pour 1 seule unité/sac/carton, ou TOTAL si c'est le prix total de tout le lot."),
                             "prix_vente_unitaire": types.Schema(type=N, description="Prix de vente du contenant entier si précisé."),
                             "prix_vente_detail": types.Schema(type=N, description="Prix de vente au détail si précisé (ex: 500 pour 500 F)."),
                             "quantite_base_detail": types.Schema(type=N, description="Quantité correspondant à prix_vente_detail (défaut 1, ex: 100 si 500 F les 100 g)."),
@@ -1888,8 +1890,13 @@ async def executer_agent_growth(
                 prix_vente_unitaire=args.get("prix_vente_unitaire"),
                 prix_vente_detail=args.get("prix_vente_detail"),
                 quantite_base_detail=args.get("quantite_base_detail"),
+                prix_achat_portee=args.get("prix_achat_portee"),
                 pas_encore_prix=bool(args.get("pas_encore_prix", False)),
             )
+            if args.get("prix_achat_portee") and callbacks.get("sync_stock_db"):
+                from chat_grow.stock_catalogue import calculer_totaux_catalogue, charger_catalogue_stock
+                _arts_sync, _, _ = charger_catalogue_stock(callbacks["get_onboarding_state"](clean_p) or {})
+                callbacks["sync_stock_db"](sp, ent_id, int(calculer_totaux_catalogue(_arts_sync).get("valeur_achat_totale_fcfa") or 0))
             if res_q.get("status") == "TERMINE":
                 required_followups["stock_app_hint"] = True
             return res_q
@@ -1944,7 +1951,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
    - Question sur clients débiteurs, dettes, solde OU état du stock -> `consulter_situation_financiere` (passe `scope="STOCK"` et éventuellement `terme_produit` si la question porte sur la disponibilité d'un article, la valeur totale du stock, les ruptures ou l'historique).
    - Saisie / mise à jour / correction du catalogue stock (y compris 50+ articles dans un seul message écrit ou vocal) -> `gerer_catalogue_stock` :
      * Extrais TOUS les articles en une seule passe (`action="AJOUTER_LIGNES"`), distingue `operation_type="INITIAL"` (stock existant en boutique) vs `operation_type="ENTREE"` (nouvel achat / réapprovisionnement) et distingue carton/sac vs unité dans `unite`.
-     * RÈGLE D'OR PRIX : NE DEVINE JAMAIS un prix d'achat unitaire manquant (omets le champ pour ces articles : l'outil renverra `manquants` pour que tu redemandes précisément ce qui manque). ET N'INVENTE JAMAIS un prix de vente (`prix_vente_unitaire` reste absent sauf si le commerçant l'a explicitement dit !).
+     * RÈGLE D'OR PRIX : NE DEVINE JAMAIS un prix d'achat unitaire manquant (omets le champ pour ces articles : l'outil renverra `manquants` pour que tu redemandes précisément ce qui manque). Si `quantite > 1` et que le commerçant donne un montant sans préciser si c'est le prix d'1 unité/sac ou le prix total du lot, mets `prix_achat_portee="NON_PRECISE"` pour que Grow lui pose la question ! ET N'INVENTE JAMAIS un prix de vente (`prix_vente_unitaire` reste absent sauf si le commerçant l'a explicitement dit !).
      * Growth est une APPLICATION mobile (jamais un « site web ») : ne colle JAMAIS de lien URL brut dans tes réponses stock ; dis simplement au commerçant qu'il peut suivre tout en temps réel sur l'application Growth, ou poser directement ses questions ici dans le chat.
      * Si `gerer_catalogue_stock` retourne `questions_en_attente` (par ex. produit en sac, carton, paquet, bidon, kilo ou litre sans mode de vente précisé, ou prix d'achat manquant) : NE POSE PAS toutes les questions d'un coup ! Annonce EXACTEMENT le nombre de questions (`questions_en_attente.total`) et demande d'abord à l'utilisateur s'il est prêt avant de commencer.
      * Quand `Question Stock en attente` est actif dans CONTEXTE LIVE et que l'utilisateur répond (« oui / je suis prêt », ou donne sa réponse sur entier vs détail / contenance / unité / prix) -> appelle `repondre_question_stock` (`PRET`, `REPONDRE` ou `ANNULER`), puis pose STRICTEMENT UNE SEULE QUESTION à la fois (celle retournée dans `question_texte`, exactement telle quelle pour qu'elle passe en 1 note vocale claire), jamais 2 questions dans le même message ! Adapte toujours les unités suggérées à la nature réelle du produit (jamais « litre » pour un solide/poudre comme la farine, le riz ou le sucre ; jamais « gramme » pour un liquide comme l'huile).

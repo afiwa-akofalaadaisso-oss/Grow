@@ -658,21 +658,33 @@ def ajouter_ou_maj_articles_stock(
             continue
 
         pv_clean = _clean_float_display(pv) if (pv is not None and pv > 0) else None
+        portee_raw = str(raw.get("prix_achat_portee") or ("UNITAIRE" if replace_all else "NON_PRECISE")).upper().strip()
+        if portee_raw not in {"UNITAIRE", "TOTAL", "NON_PRECISE"}:
+            portee_raw = "NON_PRECISE"
+        pa_unit_calc = float(pa) / float(q) if (portee_raw == "TOTAL" and float(q) > 0) else float(pa)
+        pa_ambigue = bool((not replace_all) and float(q) > 1.0 and float(pa) > 0 and portee_raw == "NON_PRECISE")
+
         if match_art is not None:
             q_avant = float(match_art.get("quantite") or 0.0)
             pa_avant = float(match_art.get("prix_achat_unitaire") or 0.0)
             if op_type == "ENTREE":
                 q_apres = q_avant + float(q)
                 # Coût unitaire moyen pondéré (SYSCOHADA CUMP) lors d'une nouvelle entrée
-                pa_final = ((q_avant * pa_avant) + (float(q) * float(pa))) / q_apres if q_apres > 0 else float(pa)
-                note_mvt = f"Réapprovisionnement +{q} {unite} à {pa} F"
+                pa_final = ((q_avant * pa_avant) + (float(q) * pa_unit_calc)) / q_apres if q_apres > 0 else pa_unit_calc
+                note_mvt = f"Réapprovisionnement +{q} {unite} à {_clean_float_display(pa_unit_calc)} F"
             else:
                 q_apres = float(q)
-                pa_final = float(pa)
+                pa_final = pa_unit_calc
                 note_mvt = f"Mise à jour inventaire initial ({q_avant} -> {q_apres} {unite})"
 
             match_art["quantite"] = _clean_float_display(q_apres)
             match_art["prix_achat_unitaire"] = _clean_float_display(pa_final)
+            match_art["prix_achat_portee"] = portee_raw if (float(q) > 1.0 or portee_raw != "NON_PRECISE") else "UNITAIRE"
+            match_art["prix_achat_ambigue"] = pa_ambigue
+            if pa_ambigue:
+                match_art["prix_achat_saisi_brut"] = _clean_float_display(pa)
+            else:
+                match_art.pop("prix_achat_saisi_brut", None)
             if pv_clean is not None:
                 match_art["prix_vente_unitaire"] = pv_clean
             if raw.get("categorie"):
@@ -723,7 +735,10 @@ def ajouter_ou_maj_articles_stock(
                 "mode_vente": mv_init,
                 "prix_vente_detail": _clean_float_display(_parse_nombre(raw.get("prix_vente_detail"))) if _parse_nombre(raw.get("prix_vente_detail")) else None,
                 "quantite_base_detail": _clean_float_display(_parse_nombre(raw.get("quantite_base_detail")) or 1.0),
-                "prix_achat_unitaire": _clean_float_display(pa),
+                "prix_achat_unitaire": _clean_float_display(pa_unit_calc),
+                "prix_achat_portee": portee_raw if (float(q) > 1.0 or portee_raw != "NON_PRECISE") else "UNITAIRE",
+                "prix_achat_ambigue": pa_ambigue,
+                "prix_achat_saisi_brut": _clean_float_display(pa) if pa_ambigue else None,
                 "prix_vente_unitaire": pv_clean,
                 "seuil_alerte": _clean_float_display(_parse_nombre(raw.get("seuil_alerte")) or 3),
                 "type_dernier_ajout": op_type,
@@ -1193,7 +1208,15 @@ def _texte_question_pour_item(q_item: Dict[str, Any], num: int, total: int) -> s
     ex = _deviner_nature_et_exemples_produit(nom, u)
 
     if typ == "PRIX_ACHAT":
-        return f"Question {num} sur {total} : Pour {nom} ({qte} {u}), quel est le prix d'achat unitaire ?"
+        return f"Question {num} sur {total} : Pour {nom} ({qte} {u}), quel est le prix d'achat d'un(e) seul(e) {u} (ou précisez si vous donnez le prix total du lot) ?"
+    if typ == "PORTEE_PRIX_ACHAT":
+        pa_s = _parse_nombre(q_item.get("prix_achat_saisi"))
+        pa_fmt = f"{int(round(pa_s)):,}".replace(",", " ") if pa_s is not None else ""
+        qte_fmt = _clean_float_display(qte) if qte else ""
+        return (
+            f"Question {num} sur {total} : Pour {nom} ({qte_fmt} {u}), les {pa_fmt} francs, "
+            f"c'est le prix d'achat d'un seul {u}, ou le prix total pour les {qte_fmt} {u} ?"
+        )
     if typ == "MODE_VENTE":
         return (
             f"Question {num} sur {total} : Pour {nom} ({qte} {u}), "
@@ -1225,6 +1248,16 @@ def _texte_question_pour_item(q_item: Dict[str, Any], num: int, total: int) -> s
 def _questions_manquantes_article(art: Dict[str, Any]) -> List[Dict[str, Any]]:
     qs: List[Dict[str, Any]] = []
     u = normaliser_unite(art.get("unite") or "unité")
+    q_val = _parse_nombre(art.get("quantite")) or 0.0
+    if art.get("prix_achat_ambigue") and q_val > 1.0:
+        qs.append({
+            "type_question": "PORTEE_PRIX_ACHAT",
+            "produit_id": art["id"],
+            "produit": art["produit"],
+            "quantite": art.get("quantite"),
+            "unite": u,
+            "prix_achat_saisi": art.get("prix_achat_saisi_brut") or art.get("prix_achat_unitaire"),
+        })
     mv = art.get("mode_vente") or "NON_PRECISE"
     if mv == "NON_PRECISE" and u in UNITES_FRACTIONNABLES:
         qs.append({
@@ -1324,6 +1357,7 @@ def traiter_reponse_question_stock(
     prix_vente_unitaire: Any = None,
     prix_vente_detail: Any = None,
     quantite_base_detail: Any = None,
+    prix_achat_portee: Optional[str] = None,
     pas_encore_prix: bool = False,
 ) -> Dict[str, Any]:
     """
@@ -1346,7 +1380,7 @@ def traiter_reponse_question_stock(
         return {"status": "ANNULE", "table_url": build_inventaire_stock_url(clean_phone)}
 
     if act == "PRET" or pq.get("status") == "ATTENTE_PRET":
-        if act == "PRET" or (mode_vente is None and contenance_par_unite is None and not unite_detail and prix_achat_unitaire is None and prix_vente_detail is None and not pas_encore_prix):
+        if act == "PRET" or (mode_vente is None and contenance_par_unite is None and not unite_detail and prix_achat_unitaire is None and prix_vente_detail is None and not prix_achat_portee and not pas_encore_prix):
             pq["status"] = "EN_COURS"
             pq["index"] = 0
             update_ob_fn(clean_phone, KEY_STOCK_QUESTIONS, pq)
@@ -1370,13 +1404,35 @@ def traiter_reponse_question_stock(
         art, _, _ = _trouver_correspondance_article(articles, q_cur["produit"])
 
     sous_questions: List[Dict[str, Any]] = []
-    if typ == "PRIX_ACHAT":
+    if typ == "PORTEE_PRIX_ACHAT" and art is not None:
+        p_choice = str(prix_achat_portee or "").upper().strip()
+        if p_choice not in {"UNITAIRE", "TOTAL"}:
+            return {
+                "status": "PRECISION_REQUISE",
+                "question_texte": f"Précisez si ce prix correspond à 1 {art.get('unite') or 'unité'} (unitaire) ou au prix total de tout le lot.",
+            }
+        brut = _parse_nombre(q_cur.get("prix_achat_saisi") or art.get("prix_achat_saisi_brut") or art.get("prix_achat_unitaire")) or 0.0
+        q_art = float(art.get("quantite") or 1.0)
+        if p_choice == "TOTAL" and q_art > 0:
+            pa_corr = _clean_float_display(brut / q_art)
+            art["prix_achat_unitaire"] = pa_corr
+            _ajouter_mouvement(historique, "CORRECTION", art, q_art, q_art, "WHATSAPP_QUESTION", note=f"Prix d'achat total {int(round(brut))} F -> {pa_corr} F / {art.get('unite') or 'u'}")
+        art["prix_achat_portee"] = p_choice
+        art["prix_achat_ambigue"] = False
+        art.pop("prix_achat_saisi_brut", None)
+        art["updated_at"] = _now_iso()
+        sauvegarder_catalogue_stock(clean_phone, articles, historique, meta, update_ob_fn)
+        sous_questions = _questions_manquantes_article(art)
+    elif typ == "PRIX_ACHAT":
         pa_new = _parse_nombre(prix_achat_unitaire)
         if pa_new is None or pa_new < 0:
             return {
                 "status": "PRECISION_REQUISE",
                 "question_texte": f"Il me faut le prix d'achat exact en FCFA pour {q_cur.get('produit')}.",
             }
+        p_choice = str(prix_achat_portee or "UNITAIRE").upper().strip()
+        if p_choice not in {"UNITAIRE", "TOTAL", "NON_PRECISE"}:
+            p_choice = "UNITAIRE"
         res_p = ajouter_ou_maj_articles_stock(
             clean_phone, ob_state,
             [{
@@ -1384,6 +1440,7 @@ def traiter_reponse_question_stock(
                 "quantite": q_cur.get("quantite") or 1,
                 "unite": q_cur.get("unite") or "unité",
                 "prix_achat_unitaire": pa_new,
+                "prix_achat_portee": p_choice,
                 "prix_vente_unitaire": q_cur.get("prix_vente_detecte"),
                 "mode_vente": mode_vente or "NON_PRECISE",
             }],

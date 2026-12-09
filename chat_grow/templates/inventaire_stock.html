@@ -526,18 +526,22 @@
             <!-- VUE TABLEAU INFINI : CARTES BLANC PUR (MOBILE) + TABLEAU BLANC PUR (PC) -->
             <section id="viewTableau"
                 class="w-[95%] max-w-[366px] sm:w-[96%] sm:max-w-[560px] md:w-full md:max-w-full mx-auto bg-transparent md:bg-white md:border md:border-[#e5e7eb] md:rounded-2xl md:shadow-[0_6px_20px_rgba(17,15,16,0.06)] overflow-hidden space-y-2.5 md:space-y-0">
-                <div
-                    class="px-1 md:px-4 md:py-3 md:border-b md:border-[#e5e7eb] flex items-center justify-between gap-2 bg-transparent md:bg-white">
-                    <div class="flex items-center gap-2 min-w-0">
-                        <span class="text-sm font-black text-[#110f10] whitespace-nowrap">Catalogue</span>
-                        <span id="hdrLinesBadge"
-                            class="px-2.5 py-0.5 rounded-full bg-[#fcb608] border border-[#c98f00] text-[#110f10] text-[11px] font-extrabold shrink-0">0
-                            lignes</span>
+                <div class="px-1 md:px-4 md:py-3 md:border-b md:border-[#e5e7eb] space-y-1 bg-transparent md:bg-white">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="text-sm font-black text-[#110f10] whitespace-nowrap">Catalogue</span>
+                            <span id="hdrLinesBadge"
+                                class="px-2.5 py-0.5 rounded-full bg-[#fcb608] border border-[#c98f00] text-[#110f10] text-[11px] font-extrabold shrink-0">0
+                                lignes</span>
+                        </div>
+                        <button type="button" onclick="toggleMobileAllExpanded()" id="btnExpandMobileRows"
+                            class="md:hidden text-xs font-extrabold text-[#b07300] shrink-0 cursor-pointer">
+                            Tout condenser
+                        </button>
                     </div>
-                    <button type="button" onclick="toggleMobileAllExpanded()" id="btnExpandMobileRows"
-                        class="md:hidden text-xs font-extrabold text-[#b07300] shrink-0 cursor-pointer">
-                        Tout condenser
-                    </button>
+                    <p class="text-[10.5px] font-semibold text-[#5f5b5d] leading-snug">
+                        Achat saisi <strong class="text-[#110f10]">par unité</strong> (ou basculez sur <strong class="text-[#b07300]">Total</strong> sur la ligne)
+                    </p>
                 </div>
                 <div class="table-scroll md:overflow-x-auto bg-transparent md:bg-white">
                     <table class="w-full text-left border-collapse block md:table md:min-w-[860px]">
@@ -549,7 +553,7 @@
                                 <th class="py-3 px-2 w-32">Catégorie</th>
                                 <th class="py-3 px-2 w-24">Quantité *</th>
                                 <th class="py-3 px-2 w-32">Unité / Cond.</th>
-                                <th class="py-3 px-2 w-32">Achat Unit. (F) *</th>
+                                <th class="py-3 px-2 w-36">Achat (Unit. / Lot) *</th>
                                 <th class="py-3 px-2 w-32">Vente Unit. (F)</th>
                                 <th class="py-3 px-2 w-32 text-right">Valeur Stock</th>
                                 <th class="py-3 px-2 w-28 text-right">Marge Unit.</th>
@@ -863,9 +867,44 @@
             }
         }
 
+        function onAchatInput(idx, rawVal) {
+            const row = rowsData[idx];
+            if (!row) return;
+            const n = numOrNull(rawVal);
+            if (row._achatMode === 'TOTAL') {
+                const q = numOrNull(row.quantite);
+                if (n !== null && q && q > 0) {
+                    row.prix_achat_unitaire = parseFloat((n / q).toFixed(2));
+                } else {
+                    row.prix_achat_unitaire = n === null ? '' : n;
+                }
+            } else {
+                row.prix_achat_unitaire = rawVal;
+            }
+            invalidRowIndices.delete(idx);
+            updateRowComputedCells(idx);
+            recomputeKpis();
+        }
+
+        function toggleAchatMode(idx) {
+            const row = rowsData[idx];
+            if (!row) return;
+            row._achatMode = row._achatMode === 'TOTAL' ? 'UNITAIRE' : 'TOTAL';
+            renderTable();
+            setTimeout(() => document.getElementById(`achatInput_${idx}`)?.focus(), 40);
+        }
+
         function onCellInput(idx, field, value) {
             if (!rowsData[idx]) return;
             rowsData[idx][field] = value;
+            if (field === 'quantite' && rowsData[idx]._achatMode === 'TOTAL') {
+                const totEl = document.getElementById(`achatInput_${idx}`);
+                const totN = totEl ? numOrNull(totEl.value) : null;
+                const qN = numOrNull(value);
+                if (totN !== null && qN && qN > 0) {
+                    rowsData[idx].prix_achat_unitaire = parseFloat((totN / qN).toFixed(2));
+                }
+            }
             invalidRowIndices.delete(idx);
             updateRowComputedCells(idx);
             recomputeKpis();
@@ -918,6 +957,22 @@
                 const qTxt = (numOrNull(row.quantite) ?? 0) + ' ' + esc(row.unite || 'u') + ' en stock';
                 const paTxt = (pa !== null) ? ' &bull; ' + fmtFcfa(pa) : '';
                 mobSummaryEl.innerHTML = qTxt + paTxt;
+            }
+            const uLblEl = document.getElementById(`achatUnitLbl_${idx}`);
+            if (uLblEl && row._achatMode !== 'TOTAL') {
+                uLblEl.textContent = row.unite || 'unité';
+            }
+            const achatHintEl = document.getElementById(`achatHint_${idx}`);
+            if (achatHintEl) {
+                if (pa !== null && q > 0) {
+                    achatHintEl.textContent = row._achatMode === 'TOTAL'
+                        ? `= ${fmtFcfa(pa)} / ${row.unite || 'u'}`
+                        : (q > 1 ? `Total lot : ${fmtFcfa(q * pa)}` : `Prix pour 1 ${row.unite || 'u'}`);
+                } else {
+                    achatHintEl.textContent = row._achatMode === 'TOTAL'
+                        ? 'Divisé automatiquement par la quantité'
+                        : `Prix pour 1 ${row.unite || 'u'}`;
+                }
             }
             if (valCell) {
                 valCell.textContent = (pa !== null && q >= 0) ? fmtFcfa(q * pa) : '—';
@@ -1130,13 +1185,22 @@
                         </select>
                     </td>
                     <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-1.5 order-6 md:order-none md:table-cell">
-                        <span class="block md:hidden text-[11px] font-bold text-[#5f5b5d] mb-1">Achat (F) <span class="text-[#fcb608]">*</span></span>
-                        <input type="number" step="any" min="0" class="input-cell md:text-right font-bold ${(isInv && pa === null) ? 'invalid' : ''}" placeholder="Achat"
-                            value="${r.prix_achat_unitaire === '' || r.prix_achat_unitaire === null || r.prix_achat_unitaire === undefined ? '' : esc(r.prix_achat_unitaire)}"
-                            oninput="onCellInput(${idx}, 'prix_achat_unitaire', this.value)">
+                        <div class="min-h-[22px] flex items-center justify-between gap-1 mb-1">
+                            <span class="text-[11px] font-bold text-[#5f5b5d] truncate">${r._achatMode === 'TOTAL' ? 'Achat total' : `Achat / <span id="achatUnitLbl_${idx}">${esc(uCur)}</span>`} <span class="text-[#fcb608]">*</span></span>
+                            <button type="button" onclick="toggleAchatMode(${idx})"
+                                class="px-1.5 py-0.5 rounded-full text-[9.5px] font-extrabold border transition cursor-pointer shrink-0 ${r._achatMode === 'TOTAL' ? 'bg-[#fcb608] border-[#c98f00] text-[#110f10]' : 'bg-[#f5f6f8] border-[#e5e7eb] text-[#5f5b5d] hover:text-[#110f10]'}"
+                                title="Basculer entre prix d'1 unité et coût total du lot">
+                                ${r._achatMode === 'TOTAL' ? 'Total lot' : 'Unit.'}
+                            </button>
+                        </div>
+                        <input id="achatInput_${idx}" type="number" step="any" min="0" class="input-cell md:text-right font-bold ${(isInv && pa === null) ? 'invalid' : ''}"
+                            placeholder="${r._achatMode === 'TOTAL' ? 'Coût total' : 'Prix / ' + esc(uCur)}"
+                            value="${pa === null ? '' : esc(r._achatMode === 'TOTAL' && q ? parseFloat((pa * q).toFixed(2)) : pa)}"
+                            oninput="onAchatInput(${idx}, this.value)">
+                        <div id="achatHint_${idx}" class="text-[9.5px] font-semibold text-[#5f5b5d] mt-0.5 truncate">${pa !== null && q > 0 ? (r._achatMode === 'TOTAL' ? `= ${fmtFcfa(pa)} / ${esc(uCur)}` : (q > 1 ? `Total lot : ${fmtFcfa(q * pa)}` : `Prix pour 1 ${esc(uCur)}`)) : (r._achatMode === 'TOTAL' ? 'Divisé automatiquement par la qté' : `Prix pour 1 ${esc(uCur)}`)}</div>
                     </td>
                     <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-1.5 order-7 md:order-none md:table-cell">
-                        <span class="block md:hidden text-[11px] font-bold text-[#5f5b5d] mb-1">Vente (F)</span>
+                        <span class="min-h-[22px] flex items-center md:hidden text-[11px] font-bold text-[#5f5b5d] mb-1">Vente (F)</span>
                         <input type="number" step="any" min="0" class="input-cell md:text-right" placeholder="Vente"
                             value="${r.prix_vente_unitaire === '' || r.prix_vente_unitaire === null || r.prix_vente_unitaire === undefined ? '' : esc(r.prix_vente_unitaire)}"
                             oninput="onCellInput(${idx}, 'prix_vente_unitaire', this.value)"
