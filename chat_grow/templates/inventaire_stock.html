@@ -145,7 +145,7 @@
         @media (max-width: 767px) {
             #kpiCarousel {
                 position: relative;
-                height: 214px;
+                height: 196px;
                 margin-left: -1rem;
                 margin-right: -1rem;
                 touch-action: pan-y;
@@ -156,10 +156,10 @@
                 position: absolute;
                 left: 50%;
                 top: 50%;
-                width: clamp(142px, 41vw, 168px);
-                height: clamp(168px, 48vw, 196px);
-                margin-left: calc(clamp(142px, 41vw, 168px) / -2);
-                margin-top: calc(clamp(168px, 48vw, 196px) / -2);
+                width: clamp(138px, 39vw, 162px);
+                height: clamp(158px, 44vw, 182px);
+                margin-left: calc(clamp(138px, 39vw, 162px) / -2);
+                margin-top: calc(clamp(158px, 44vw, 182px) / -2);
                 will-change: transform, opacity, filter;
                 transform-origin: center center;
                 transition: transform 0.44s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.36s ease, box-shadow 0.36s ease, filter 0.36s ease;
@@ -222,7 +222,7 @@
     </header>
 
     <main
-        class="flex-1 max-w-7xl w-full min-w-0 overflow-x-hidden mx-auto px-4 sm:px-6 pt-5 sm:pt-6 space-y-6 sm:space-y-7">
+        class="flex-1 max-w-7xl w-full min-w-0 overflow-x-hidden mx-auto px-4 sm:px-6 pt-3 sm:pt-5 space-y-4 sm:space-y-6">
 
         <!-- Barre de connexion rapide si aucun numéro détecté -->
         <section id="phoneConnectBar"
@@ -253,38 +253,50 @@
         </section>
 
         <!-- KPIs SYNTHÈSE (carrousel empilé circulaire sur mobile, 5 colonnes sur PC) -->
-        <section id="kpiCarousel"
-            class="md:grid md:grid-cols-5 md:gap-3.5 md:mx-0 mb-2 md:pb-1">
+        <section id="kpiCarousel" class="md:grid md:grid-cols-5 md:gap-3.5 md:mx-0 mb-2 md:pb-1">
             <div onclick="handleKpiCardTap(0)"
                 class="growth-kpi-card kpi-card-refs p-3.5 sm:p-4 md:min-h-[136px] flex flex-col justify-between">
                 <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
-                    <path d="M0,145 Q55,105 110,138 T200,118 L200,220 L0,220 Z" fill="rgba(252,182,8,0.16)"/>
-                    <path d="M0,175 Q70,142 135,168 T200,152 L200,220 L0,220 Z" fill="rgba(0,0,0,0.35)"/>
+                    <path d="M0,145 Q55,105 110,138 T200,118 L200,220 L0,220 Z" fill="rgba(252,182,8,0.16)" />
+                    <path d="M0,175 Q70,142 135,168 T200,152 L200,220 L0,220 Z" fill="rgba(0,0,0,0.35)" />
                 </svg>
                 <div class="flex items-center justify-between gap-1.5 relative z-10">
-                    <span class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#fcb608] text-xs"><i class="fa-solid fa-boxes-stacked"></i></span>
-                    <span class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">1 / 5</span>
+                    <span
+                        class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#fcb608] text-xs"><i
+                            class="fa-solid fa-boxes-stacked"></i></span>
+                    <span
+                        class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">1
+                        / 5</span>
                 </div>
                 <div class="relative z-10 mt-auto pt-4">
-                    <div class="text-xl sm:text-2xl font-black text-[#fcb608] truncate leading-tight" id="kpiRefs">0</div>
-                    <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">Références</div>
-                    <div class="text-[10px] font-semibold text-white/75 truncate"><span id="kpiQteTotale">0</span> unités</div>
+                    <div class="text-xl sm:text-2xl font-black text-[#fcb608] truncate leading-tight" id="kpiRefs">0
+                    </div>
+                    <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">
+                        Références</div>
+                    <div class="text-[10px] font-semibold text-white/75 truncate"><span id="kpiQteTotale">0</span>
+                        unités</div>
                 </div>
             </div>
 
             <div onclick="handleKpiCardTap(1)"
                 class="growth-kpi-card kpi-card-valeur p-3.5 sm:p-4 md:min-h-[136px] flex flex-col justify-between">
                 <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
-                    <path d="M0,135 Q65,92 125,130 T200,108 L200,220 L0,220 Z" fill="rgba(255,209,59,0.18)"/>
-                    <path d="M0,172 Q75,138 145,164 T200,148 L200,220 L0,220 Z" fill="rgba(0,0,0,0.36)"/>
+                    <path d="M0,135 Q65,92 125,130 T200,108 L200,220 L0,220 Z" fill="rgba(255,209,59,0.18)" />
+                    <path d="M0,172 Q75,138 145,164 T200,148 L200,220 L0,220 Z" fill="rgba(0,0,0,0.36)" />
                 </svg>
                 <div class="flex items-center justify-between gap-1.5 relative z-10">
-                    <span class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#ffd13b] text-xs"><i class="fa-solid fa-coins"></i></span>
-                    <span class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">2 / 5</span>
+                    <span
+                        class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#ffd13b] text-xs"><i
+                            class="fa-solid fa-coins"></i></span>
+                    <span
+                        class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">2
+                        / 5</span>
                 </div>
                 <div class="relative z-10 mt-auto pt-4">
-                    <div class="text-xl sm:text-2xl font-black text-[#ffd13b] truncate leading-tight" id="kpiValeurAchat">0 F</div>
-                    <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">Valeur Stock</div>
+                    <div class="text-xl sm:text-2xl font-black text-[#ffd13b] truncate leading-tight"
+                        id="kpiValeurAchat">0 F</div>
+                    <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">Valeur
+                        Stock</div>
                     <div class="text-[10px] font-semibold text-white/75 truncate">Coût d'achat (311)</div>
                 </div>
             </div>
@@ -292,16 +304,22 @@
             <div onclick="handleKpiCardTap(2)"
                 class="growth-kpi-card kpi-card-ca p-3.5 sm:p-4 md:min-h-[136px] flex flex-col justify-between">
                 <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
-                    <path d="M0,130 Q60,88 125,126 T200,100 L200,220 L0,220 Z" fill="rgba(255,255,255,0.22)"/>
-                    <path d="M0,170 Q75,140 140,165 T200,146 L200,220 L0,220 Z" fill="rgba(17,15,16,0.10)"/>
+                    <path d="M0,130 Q60,88 125,126 T200,100 L200,220 L0,220 Z" fill="rgba(255,255,255,0.22)" />
+                    <path d="M0,170 Q75,140 140,165 T200,146 L200,220 L0,220 Z" fill="rgba(17,15,16,0.10)" />
                 </svg>
                 <div class="flex items-center justify-between gap-1.5 relative z-10">
-                    <span class="w-7 h-7 rounded-xl bg-[#110f10]/15 border border-[#110f10]/15 flex items-center justify-center text-[#110f10] text-xs"><i class="fa-solid fa-chart-line"></i></span>
-                    <span class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-[#110f10] text-[#fcb608] shrink-0">3 / 5</span>
+                    <span
+                        class="w-7 h-7 rounded-xl bg-[#110f10]/15 border border-[#110f10]/15 flex items-center justify-center text-[#110f10] text-xs"><i
+                            class="fa-solid fa-chart-line"></i></span>
+                    <span
+                        class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-[#110f10] text-[#fcb608] shrink-0">3
+                        / 5</span>
                 </div>
                 <div class="relative z-10 mt-auto pt-4">
-                    <div class="text-xl sm:text-2xl font-black text-[#110f10] truncate leading-tight" id="kpiCaPotentiel">—</div>
-                    <div class="text-[11px] font-extrabold uppercase tracking-wide text-[#110f10] truncate mt-0.5">CA Potentiel</div>
+                    <div class="text-xl sm:text-2xl font-black text-[#110f10] truncate leading-tight"
+                        id="kpiCaPotentiel">—</div>
+                    <div class="text-[11px] font-extrabold uppercase tracking-wide text-[#110f10] truncate mt-0.5">CA
+                        Potentiel</div>
                     <div class="text-[10px] font-bold text-[#110f10]/80 truncate" id="kpiCaNote">Selon prix saisis</div>
                 </div>
             </div>
@@ -309,34 +327,48 @@
             <div onclick="handleKpiCardTap(3)"
                 class="growth-kpi-card kpi-card-marge p-3.5 sm:p-4 md:min-h-[136px] flex flex-col justify-between">
                 <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
-                    <path d="M0,138 Q65,98 130,134 T200,110 L200,220 L0,220 Z" fill="rgba(16,185,129,0.20)"/>
-                    <path d="M0,174 Q75,142 145,166 T200,150 L200,220 L0,220 Z" fill="rgba(0,0,0,0.34)"/>
+                    <path d="M0,138 Q65,98 130,134 T200,110 L200,220 L0,220 Z" fill="rgba(16,185,129,0.20)" />
+                    <path d="M0,174 Q75,142 145,166 T200,150 L200,220 L0,220 Z" fill="rgba(0,0,0,0.34)" />
                 </svg>
                 <div class="flex items-center justify-between gap-1.5 relative z-10">
-                    <span class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-emerald-400 text-xs"><i class="fa-solid fa-arrow-trend-up"></i></span>
-                    <span class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">4 / 5</span>
+                    <span
+                        class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-emerald-400 text-xs"><i
+                            class="fa-solid fa-arrow-trend-up"></i></span>
+                    <span
+                        class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">4
+                        / 5</span>
                 </div>
                 <div class="relative z-10 mt-auto pt-4">
-                    <div class="text-xl sm:text-2xl font-black text-emerald-400 truncate leading-tight" id="kpiMarge">—</div>
-                    <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">Marge Prévue</div>
-                    <div class="text-[10px] font-semibold text-white/75 truncate" id="kpiMargePct">Prix vente optionnel</div>
+                    <div class="text-xl sm:text-2xl font-black text-emerald-400 truncate leading-tight" id="kpiMarge">—
+                    </div>
+                    <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">Marge
+                        Prévue</div>
+                    <div class="text-[10px] font-semibold text-white/75 truncate" id="kpiMargePct">Prix vente optionnel
+                    </div>
                 </div>
             </div>
 
             <div onclick="handleKpiCardTap(4)"
                 class="growth-kpi-card kpi-card-alertes p-3.5 sm:p-4 md:min-h-[136px] flex flex-col justify-between">
                 <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
-                    <path d="M0,136 Q65,94 128,132 T200,108 L200,220 L0,220 Z" fill="rgba(245,158,11,0.22)"/>
-                    <path d="M0,174 Q75,140 142,166 T200,148 L200,220 L0,220 Z" fill="rgba(0,0,0,0.35)"/>
+                    <path d="M0,136 Q65,94 128,132 T200,108 L200,220 L0,220 Z" fill="rgba(245,158,11,0.22)" />
+                    <path d="M0,174 Q75,140 142,166 T200,148 L200,220 L0,220 Z" fill="rgba(0,0,0,0.35)" />
                 </svg>
                 <div class="flex items-center justify-between gap-1.5 relative z-10">
-                    <span class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-amber-300 text-xs"><i class="fa-solid fa-bell"></i></span>
-                    <span class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">5 / 5</span>
+                    <span
+                        class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-amber-300 text-xs"><i
+                            class="fa-solid fa-bell"></i></span>
+                    <span
+                        class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">5
+                        / 5</span>
                 </div>
                 <div class="relative z-10 mt-auto pt-4">
-                    <div class="text-xl sm:text-2xl font-black text-amber-300 truncate leading-tight" id="kpiAlertes">0</div>
-                    <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">Alertes Stock</div>
-                    <div class="text-[10px] font-semibold text-white/75 truncate" id="kpiAlertesDetail">Ruptures &amp; bas</div>
+                    <div class="text-xl sm:text-2xl font-black text-amber-300 truncate leading-tight" id="kpiAlertes">0
+                    </div>
+                    <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">Alertes
+                        Stock</div>
+                    <div class="text-[10px] font-semibold text-white/75 truncate" id="kpiAlertesDetail">Ruptures &amp;
+                        bas</div>
                 </div>
             </div>
         </section>
@@ -357,18 +389,18 @@
         </section>
 
         <!-- BARRE D'OUTILS ÉPURÉE DIRECTEMENT SUR FOND BLANC -->
-        <section class="bg-transparent border-0 p-0 shadow-none space-y-4 mt-7 sm:mt-8">
+        <section class="bg-transparent border-0 p-0 shadow-none space-y-3 mt-4 sm:mt-6">
             <input type="hidden" id="operationTypeSelect" value="INITIAL">
 
             <!-- Recherche + Actions -->
-            <div id="toolbarActions" class="space-y-3.5">
+            <div id="toolbarActions" class="space-y-2.5">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div class="relative flex-1 min-w-0 w-full">
                         <i
                             class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-[#5f5b5d] text-xs"></i>
                         <input id="searchInput" type="text" oninput="renderTable()"
                             placeholder="Rechercher produit ou catégorie..."
-                            class="w-full min-w-0 pl-10 pr-4 py-2.5 text-xs bg-[#f5f6f8] border border-[#e5e7eb] rounded-full text-[#110f10] placeholder-[#5f5b5d] focus:bg-white focus:outline-none focus:border-[#fcb608]">
+                            class="w-full min-w-0 pl-10 pr-4 py-2 text-xs bg-[#f5f6f8] border border-[#e5e7eb] rounded-full text-[#110f10] placeholder-[#5f5b5d] focus:bg-white focus:outline-none focus:border-[#fcb608]">
                     </div>
                     <div class="hidden md:flex items-center gap-2">
                         <button type="button" id="btnSaveDraftDesktop" onclick="saveCatalogue(false)"

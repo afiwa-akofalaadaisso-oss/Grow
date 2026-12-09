@@ -447,11 +447,16 @@
         }
 
         .pme-embed-h {
-            height: calc(100dvh - 65px - 92px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+            position: fixed;
+            top: calc(65px + env(safe-area-inset-top));
+            left: 0;
+            right: 0;
+            bottom: calc(96px + env(safe-area-inset-bottom));
             width: 100%;
             max-width: 100%;
             overflow: hidden;
             -webkit-overflow-scrolling: touch;
+            z-index: 10;
         }
 
         /* Barre de navigation sombre avec encoche courbe animée et bulle jaune or */
@@ -5264,11 +5269,14 @@
 
             if (mainEl) mainEl.classList.add('hidden');
             if (wrapEl) wrapEl.classList.remove('hidden');
+            window.scrollTo({ top: 0, behavior: 'auto' });
             const baseUrl = view === 'stock' ? '/inventaire-stock' : '/carnet-dettes';
             const targetUrl = baseUrl + '?embed=1' + (activePh ? '&phone=' + encodeURIComponent(activePh) : '');
             if (frameEl && (frameEl.getAttribute('data-loaded-url') !== targetUrl || view === 'stock')) {
                 frameEl.src = targetUrl;
                 frameEl.setAttribute('data-loaded-url', targetUrl);
+            } else if (frameEl && frameEl.contentWindow) {
+                try { frameEl.contentWindow.scrollTo(0, 0); } catch (e) { }
             }
         };
     </script>
