@@ -114,18 +114,22 @@
 
         /* Header */
         header {
-            background: #ffffff !important;
-            border-bottom: 1px solid #e2e8f0 !important;
+            background: rgba(34, 34, 34, 0.82) !important;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.14) !important;
         }
 
-        /* Table & Containers avec fond épuré haute lisibilité */
+        /* Table & Containers en verre dépoli intégrés au dégradé */
         .table-container {
-            background: #ffffff;
-            border: 1px solid #e2e8f0;
+            background: rgba(255, 255, 255, 0.10);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.20);
             border-radius: 16px;
             overflow-x: auto;
             -webkit-overflow-scrolling: touch;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
             width: 100%;
             position: relative;
             z-index: 10;
@@ -138,7 +142,7 @@
         }
 
         table.agency-table thead th {
-            background-color: #222222 !important;
+            background-color: rgba(15, 23, 42, 0.45) !important;
             color: #ffffff !important;
             font-size: 11px;
             font-weight: 800;
@@ -147,16 +151,16 @@
             padding: 13px 16px;
             text-align: left;
             white-space: nowrap;
-            border-bottom: 2px solid #333333 !important;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.15) !important;
         }
 
         table.agency-table tbody tr {
-            border-bottom: 1px solid #f1f5f9;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.12);
             transition: background-color 0.15s ease;
         }
 
         table.agency-table tbody tr:hover {
-            background-color: #ffffff;
+            background-color: rgba(255, 255, 255, 0.12);
         }
 
         table.agency-table tbody tr:last-child {
@@ -166,7 +170,7 @@
         table.agency-table td {
             padding: 12px 16px;
             vertical-align: middle;
-            color: #1e293b;
+            color: #ffffff;
         }
 
         /* Largeurs relatives des colonnes */
@@ -287,23 +291,23 @@
             justify-content: center;
             width: 28px;
             height: 28px;
-            background: #ffffff;
-            border: 1px solid #cbd5e1;
+            background: rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.22);
             border-radius: 8px;
             font-size: 11px;
-            color: #0f172a;
+            color: #ffffff;
             cursor: pointer;
             transition: all 0.15s;
         }
 
         .btn-table-piece:hover {
-            background: #99f6e4;
-            color: #142b27;
-            border-color: #2dd4bf;
+            background: #a0d9d2;
+            color: #0f172a;
+            border-color: #7bc8bf;
         }
 
         .btn-table-piece:hover i {
-            color: #142b27 !important;
+            color: #0f172a !important;
         }
 
         /* Bouton pièce dans la carte mobile (Rectangle aéré avec texte) */
@@ -313,12 +317,12 @@
             justify-content: center;
             gap: 6px;
             padding: 6px 12px;
-            background: #ffffff;
-            border: 1px solid #cbd5e1;
+            background: rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.22);
             border-radius: 8px;
             font-size: 11.5px;
             font-weight: 700;
-            color: #0f172a;
+            color: #ffffff;
             cursor: pointer;
             transition: all 0.15s;
             white-space: nowrap;
@@ -327,13 +331,13 @@
         }
 
         .btn-card-receipt:hover {
-            background: #99f6e4;
-            color: #142b27;
-            border-color: #2dd4bf;
+            background: #a0d9d2;
+            color: #0f172a;
+            border-color: #7bc8bf;
         }
 
         .btn-card-receipt:hover i {
-            color: #142b27 !important;
+            color: #0f172a !important;
         }
 
         .badge-archive-10ans {
@@ -362,29 +366,32 @@
         }
 
         .badge-validee {
-            background: #f1f5f9;
-            color: #0f172a;
-            border: 1px solid #e2e8f0;
+            background: rgba(160, 217, 210, 0.22);
+            color: #a0d9d2;
+            border: 1px solid rgba(160, 217, 210, 0.45);
         }
 
         .badge-numerique {
-            background: #ffffff;
-            color: #222222;
+            background: rgba(255, 255, 255, 0.12);
+            color: #ffffff;
         }
 
-        /* Cartes mobiles pour smartphone */
+        /* Cartes mobiles intégrées au dégradé */
         .mobile-entry-card {
-            background: #ffffff;
-            border: 1px solid #e2e8f0;
+            background: rgba(255, 255, 255, 0.10);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.20);
             border-radius: 14px;
             padding: 14px 16px;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+            color: #ffffff;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
             transition: transform 0.15s, border-color 0.15s;
         }
 
         .mobile-entry-card:active {
             transform: scale(0.99);
-            border-color: #cbd5e1;
+            border-color: rgba(160, 217, 210, 0.55);
         }
 
         /* Filtres et pilules rapides */
@@ -393,23 +400,23 @@
             border-radius: 20px;
             font-size: 11.5px;
             font-weight: 700;
-            background: #ffffff;
-            border: 1px solid #cbd5e1;
-            color: #475569;
+            background: rgba(255, 255, 255, 0.10);
+            border: 1px solid rgba(255, 255, 255, 0.20);
+            color: rgba(255, 255, 255, 0.88);
             cursor: pointer;
             transition: all 0.15s;
             white-space: nowrap;
         }
 
         .filter-pill:hover {
-            background: #f1f5f9;
-            color: #0f172a;
+            background: rgba(255, 255, 255, 0.20);
+            color: #ffffff;
         }
 
         .filter-pill.active {
-            background: #99f6e4;
-            color: #142b27;
-            border-color: #2dd4bf;
+            background: #a0d9d2;
+            color: #0f172a;
+            border-color: #7bc8bf;
             font-weight: 800;
             box-shadow: 0 2px 8px rgba(160, 217, 210, 0.45);
         }
@@ -488,7 +495,7 @@
                 <!-- Bouton Menu Mobile + Logo & Identité Growth PME -->
                 <div class="flex items-center gap-2 sm:gap-3 min-w-0">
                     <button type="button" onclick="togglePmeSidebar()"
-                        class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-xl bg-white border border-slate-200 hover:bg-[#f0fdfa] text-slate-800 cursor-pointer transition shrink-0"
+                        class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-xl bg-white/10 border border-white/20 hover:bg-white/20 text-white cursor-pointer transition shrink-0"
                         title="Ouvrir le menu">
                         <i class="fa-solid fa-bars text-sm"></i>
                     </button>
@@ -497,9 +504,9 @@
                         <img src="/static/grow_icon_official.png?v=6" alt="Growth"
                             class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl object-contain shadow-xs group-hover:scale-105 transition-transform shrink-0">
                         <div class="flex items-center gap-2 min-w-0">
-                            <span class="text-base sm:text-lg font-black tracking-tight text-slate-900 truncate">Growth</span>
+                            <span class="text-base sm:text-lg font-black tracking-tight text-white truncate">Growth</span>
                             <span
-                                class="hidden sm:inline-block bg-white text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded-full border border-slate-200 uppercase tracking-wider whitespace-nowrap">Espace
+                                class="hidden sm:inline-block bg-white/10 text-[#a0d9d2] text-[10px] font-bold px-2 py-0.5 rounded-full border border-white/20 uppercase tracking-wider whitespace-nowrap">Espace
                                 PME</span>
                         </div>
                     </a>
@@ -517,9 +524,9 @@
                         <span>App</span>
                     </button>
                     <button type="button" onclick="ouvrirModalChangerTelephone()"
-                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-[#f0fdfa] text-slate-700 text-[11px] font-bold transition shadow-2xs cursor-pointer"
+                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/10 border border-white/20 hover:bg-white/20 text-white text-[11px] font-bold transition shadow-2xs cursor-pointer"
                         title="Changer de numéro de téléphone">
-                        <i class="fa-solid fa-arrow-right-arrow-left text-slate-600 text-[11px]"></i>
+                        <i class="fa-solid fa-arrow-right-arrow-left text-[#a0d9d2] text-[11px]"></i>
                         <span>Compte</span>
                     </button>
                 </div>
@@ -539,20 +546,20 @@
 
         <!-- MENU LATÉRAL VERTICAL (Journal, Identité & Pièces, Stock, Entreprise & Compte) -->
         <aside id="pmeSidebar"
-            class="fixed inset-y-0 left-0 z-40 w-64 bg-white border-r border-slate-200 flex flex-col justify-between p-4 transform -translate-x-full md:translate-x-0 md:sticky md:top-16 md:h-[calc(100vh-4rem)] md:z-20 shrink-0 transition-transform duration-200 ease-out overflow-y-auto">
+            class="fixed inset-y-0 left-0 z-40 w-64 bg-[#222222]/95 backdrop-blur-md border-r border-white/15 flex flex-col justify-between p-4 transform -translate-x-full md:translate-x-0 md:sticky md:top-16 md:h-[calc(100vh-4rem)] md:z-20 shrink-0 transition-transform duration-200 ease-out overflow-y-auto text-white">
 
             <div class="space-y-4">
                 <!-- En-tête drawer mobile -->
-                <div class="flex md:hidden items-center justify-between pb-3 border-b border-slate-100">
-                    <span class="text-xs font-black uppercase tracking-wider text-slate-700">Menu Espace PME</span>
+                <div class="flex md:hidden items-center justify-between pb-3 border-b border-white/15">
+                    <span class="text-xs font-black uppercase tracking-wider text-white/80">Menu Espace PME</span>
                     <button type="button" onclick="closePmeSidebar()"
-                        class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center cursor-pointer">
+                        class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer">
                         <i class="fa-solid fa-xmark text-sm"></i>
                     </button>
                 </div>
 
                 <div>
-                    <div class="px-2 pb-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Navigation
+                    <div class="px-2 pb-2 text-[10px] font-extrabold uppercase tracking-wider text-white/50">Navigation
                     </div>
                     <nav class="flex flex-col gap-2">
                         <button type="button" id="pmeNavJournal" onclick="switchPmeTopView('journal')"
@@ -563,30 +570,30 @@
                         </button>
 
                         <button type="button" id="pmeNavIdentite" onclick="switchPmeTopView('identite')"
-                            class="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] hover:bg-[#a0d9d2]/40 text-[#222222] text-xs font-bold transition shadow-2xs cursor-pointer text-left"
+                            class="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-white/10 border border-white/15 hover:bg-white/15 text-white text-xs font-bold transition shadow-2xs cursor-pointer text-left"
                             title="Identité Gérant, Capital & Pièces">
-                            <i class="fa-solid fa-id-card text-[#0d9488] text-sm w-4 text-center"></i>
+                            <i class="fa-solid fa-id-card text-[#a0d9d2] text-sm w-4 text-center"></i>
                             <span>Identité &amp; Pièces</span>
                         </button>
 
                         <button type="button" id="pmeNavStock" onclick="switchPmeTopView('stock')"
-                            class="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] hover:bg-[#a0d9d2]/40 text-[#222222] text-xs font-bold transition shadow-2xs cursor-pointer text-left"
+                            class="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-white/10 border border-white/15 hover:bg-white/15 text-white text-xs font-bold transition shadow-2xs cursor-pointer text-left"
                             title="Tableau Inventaire &amp; Catalogue Produits">
-                            <i class="fa-solid fa-boxes-stacked text-[#0d9488] text-sm w-4 text-center"></i>
+                            <i class="fa-solid fa-boxes-stacked text-[#a0d9d2] text-sm w-4 text-center"></i>
                             <span>Stock</span>
                         </button>
 
                         <button type="button" id="pmeNavCarnetDettes" onclick="switchPmeTopView('carnets')"
-                            class="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] hover:bg-[#a0d9d2]/40 text-[#222222] text-xs font-bold transition shadow-2xs cursor-pointer text-left"
+                            class="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-white/10 border border-white/15 hover:bg-white/15 text-white text-xs font-bold transition shadow-2xs cursor-pointer text-left"
                             title="Carnets Crédits Clients (411) &amp; Dettes Fournisseurs (401)">
-                            <i class="fa-solid fa-handshake text-[#0d9488] text-sm w-4 text-center"></i>
+                            <i class="fa-solid fa-handshake text-[#a0d9d2] text-sm w-4 text-center"></i>
                             <span>Dettes &amp; Créances</span>
                         </button>
 
                         <button type="button" id="pmeNavEtats" onclick="switchPmeTopView('etats')"
-                            class="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] hover:bg-[#a0d9d2]/40 text-[#222222] text-xs font-bold transition shadow-2xs cursor-pointer text-left"
+                            class="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-white/10 border border-white/15 hover:bg-white/15 text-white text-xs font-bold transition shadow-2xs cursor-pointer text-left"
                             title="Trésorerie, Encours Tiers, EBE &amp; Immobilisations">
-                            <i class="fa-solid fa-chart-line text-[#0d9488] text-sm w-4 text-center"></i>
+                            <i class="fa-solid fa-chart-line text-[#a0d9d2] text-sm w-4 text-center"></i>
                             <span>Situation &amp; États</span>
                         </button>
                     </nav>
@@ -594,17 +601,17 @@
             </div>
 
             <!-- Bloc PME Connectée & Changer de numéro (en bas du menu vertical) -->
-            <div class="pt-4 mt-4 border-t border-slate-100 space-y-2.5">
+            <div class="pt-4 mt-4 border-t border-white/15 space-y-2.5">
                 <div id="pmeIdentityBadge"
-                    class="flex items-center gap-2.5 bg-white border border-slate-200 px-3 py-2.5 rounded-xl">
-                    <div class="w-8 h-8 rounded-lg bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-xs shrink-0"
+                    class="flex items-center gap-2.5 bg-white/10 border border-white/15 px-3 py-2.5 rounded-xl">
+                    <div class="w-8 h-8 rounded-lg bg-[#a0d9d2] text-[#0f172a] flex items-center justify-center font-bold text-xs shrink-0"
                         id="pmeAvatarInitials">
                         IT
                     </div>
                     <div class="text-left min-w-0">
-                        <div class="text-xs font-bold text-slate-900 leading-tight truncate" id="pmeHeaderNom">Votre
+                        <div class="text-xs font-bold text-white leading-tight truncate" id="pmeHeaderNom">Votre
                             Entreprise</div>
-                        <div class="text-[10.5px] font-mono font-medium text-slate-500 truncate mt-0.5">
+                        <div class="text-[10.5px] font-mono font-medium text-white/70 truncate mt-0.5">
                             <span id="pmeHeaderTel">Votre compte WhatsApp</span>
                         </div>
                     </div>
@@ -618,9 +625,9 @@
                 </button>
 
                 <button type="button" onclick="ouvrirModalChangerTelephone(); closePmeSidebar();"
-                    class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-[#f0fdfa] text-slate-700 text-xs font-bold transition shadow-2xs cursor-pointer"
+                    class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-white/10 border border-white/20 hover:bg-white/20 text-white text-xs font-bold transition shadow-2xs cursor-pointer"
                     title="Changer de numéro de téléphone">
-                    <i class="fa-solid fa-arrow-right-arrow-left text-slate-600 text-xs"></i>
+                    <i class="fa-solid fa-arrow-right-arrow-left text-[#a0d9d2] text-xs"></i>
                     <span>Changer de numéro</span>
                 </button>
             </div>
@@ -791,29 +798,29 @@
                 <!-- ========================================================================= -->
                 <!-- SECTION EN-TÊTE COMPACTE DU JOURNAL GÉNÉRAL DES ÉCRITURES                  -->
                 <!-- ========================================================================= -->
-                <div class="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 mb-4 shadow-xs">
+                <div class="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-3.5 sm:p-4 mb-4 shadow-xs text-white">
 
                     <div
-                        class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                        class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-white/15">
                         <div class="min-w-0">
                             <div class="flex items-center gap-2 flex-wrap">
                                 <span
-                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 text-slate-800 border border-slate-200 text-[11px] font-bold tracking-tight">
-                                    <i class="fa-regular fa-building text-[10px] text-slate-500"></i>
+                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/10 text-white border border-white/20 text-[11px] font-bold tracking-tight">
+                                    <i class="fa-regular fa-building text-[10px] text-[#a0d9d2]"></i>
                                     <span id="pmeSectionNom">Infini Tech</span>
                                 </span>
-                                <h1 class="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
+                                <h1 class="text-lg sm:text-xl font-black text-white tracking-tight">
                                     Journal Général des Écritures
                                 </h1>
                                 <!-- Bouton Menu 3 traits pour afficher les 4 blocs de synthèse financière -->
                                 <button type="button" onclick="toggleSyntheseDrawer()" id="btnOpenSynthese"
-                                    class="inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#a0d9d2] hover:bg-[#8fd0c8] text-[#0f172a] font-bold text-xs border border-[#2dd4bf] shadow-2xs transition cursor-pointer"
+                                    class="inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#a0d9d2] hover:bg-[#8fd0c8] text-[#0f172a] font-bold text-xs border border-[#7bc8bf] shadow-2xs transition cursor-pointer"
                                     title="Voir la synthèse financière et les 4 blocs">
                                     <i class="fa-solid fa-bars-staggered text-xs"></i>
                                     <span class="text-[11px] font-extrabold">Synthèse</span>
                                 </button>
                                 <span
-                                    class="hidden xl:inline-block text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">
+                                    class="hidden xl:inline-block text-[10.5px] font-bold text-white/60 uppercase tracking-wider">
                                     Norme SYSCOHADA Révisé
                                 </span>
                             </div>
@@ -823,14 +830,14 @@
                         <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap shrink-0">
                             <!-- Bascule Vue Cartes / Tableau (masquée sur smartphone : seule la vue Cartes s'affiche) -->
                             <div id="journalViewSwitcher"
-                                class="hidden md:inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
+                                class="hidden md:inline-flex bg-black/25 p-1 rounded-xl border border-white/15">
                                 <button type="button" id="btnViewCards" onclick="setJournalDisplayMode('cards')"
-                                    class="px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1 text-slate-600 hover:text-slate-900">
+                                    class="px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1 text-white/75 hover:text-white">
                                     <i class="fa-solid fa-grip-vertical text-xs"></i>
                                     <span class="hidden sm:inline">Vue Cartes</span>
                                 </button>
                                 <button type="button" id="btnViewTable" onclick="setJournalDisplayMode('table')"
-                                    class="px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 bg-white text-slate-900 shadow-2xs">
+                                    class="px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 bg-[#a0d9d2] text-[#0f172a] shadow-2xs">
                                     <i class="fa-solid fa-table-list text-xs"></i>
                                     <span class="hidden sm:inline">Vue Tableau</span>
                                 </button>
@@ -839,12 +846,12 @@
                             <!-- 4ème : Sélecteur d'Intervalle de Dates (Période) -->
                             <div class="relative inline-block text-left" id="dateFilterDropdownWrapper">
                                 <button type="button" onclick="toggleDateFilterMenu(event)" id="btnDateFilter"
-                                    class="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-white hover:bg-[#f0fdfa] active:bg-slate-100 text-slate-800 text-xs font-bold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-slate-200 hover:border-slate-300">
-                                    <i class="fa-regular fa-calendar-days text-[#0d9488] text-xs"></i>
+                                    class="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-white/20">
+                                    <i class="fa-regular fa-calendar-days text-[#a0d9d2] text-xs"></i>
                                     <span id="dateFilterButtonLabel"
                                         class="truncate max-w-[130px] sm:max-w-none">Période :
                                         Toutes</span>
-                                    <i class="fa-solid fa-chevron-down text-[10px] text-slate-400"></i>
+                                    <i class="fa-solid fa-chevron-down text-[10px] text-white/70"></i>
                                 </button>
 
                                 <!-- Backdrop transparent/flouté sur mobile -->
@@ -1016,12 +1023,12 @@
                         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                             <div class="relative w-full max-w-xl">
                                 <span
-                                    class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
+                                    class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-white/60">
                                     <i class="fa-solid fa-magnifying-glass text-xs"></i>
                                 </span>
                                 <input type="text" id="journalSearchInput" oninput="filtrerEcritures()"
                                     placeholder="Rechercher par libellé, compte SYSCOHADA, montant, client, fournisseur..."
-                                    class="w-full pl-9 pr-9 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 placeholder-slate-400 shadow-2xs focus:bg-white focus:outline-none focus:border-[#2dd4bf] focus:ring-3 focus:ring-[#99f6e4]/30 transition">
+                                    class="w-full pl-9 pr-9 py-2 bg-black/25 border border-white/20 rounded-xl text-xs font-semibold text-white placeholder-white/60 shadow-2xs focus:outline-none focus:border-[#a0d9d2] transition">
                                 <button type="button" id="btnClearJournalSearch" onclick="effacerRechercheJournal()"
                                     class="hidden absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-700 cursor-pointer"
                                     title="Effacer la recherche">
@@ -1116,40 +1123,40 @@
 
                 <!-- ÉTAT VIDE EN CAS DE RECHERCHE SANS RÉSULTAT -->
                 <div id="emptyResultsState"
-                    class="hidden text-center py-12 bg-white rounded-2xl border border-slate-200">
+                    class="hidden text-center py-12 bg-white/10 backdrop-blur-md rounded-2xl border border-white/20 text-white">
                     <div
-                        class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3 text-lg">
+                        class="w-12 h-12 rounded-full bg-white/10 text-[#a0d9d2] flex items-center justify-center mx-auto mb-3 text-lg">
                         <i class="fa-solid fa-folder-open"></i>
                     </div>
-                    <div class="text-sm font-bold text-slate-700">Aucune écriture ne correspond à vos critères</div>
-                    <p class="text-xs text-slate-500 mt-1">Essayez un autre mot-clé ou réinitialisez les filtres.</p>
+                    <div class="text-sm font-bold text-white">Aucune écriture ne correspond à vos critères</div>
+                    <p class="text-xs text-white/75 mt-1">Essayez un autre mot-clé ou réinitialisez les filtres.</p>
                     <button type="button" onclick="reinitialiserFiltres()"
-                        class="mt-3 px-3.5 py-2 rounded-xl bg-[#a0d9d2] hover:bg-[#8fd0c8] text-[#0f172a] text-xs font-bold border border-[#2dd4bf] transition shadow-xs">
+                        class="mt-3 px-3.5 py-2 rounded-xl bg-[#a0d9d2] hover:bg-[#8fd0c8] text-[#0f172a] text-xs font-bold border border-[#7bc8bf] transition shadow-xs">
                         Réinitialiser les filtres
                     </button>
                 </div>
 
                 <!-- BARRE DE PAGINATION & TOTAUX EN BAS DE TABLEAU -->
                 <div
-                    class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
-                    <div class="text-xs text-slate-600 font-medium flex items-center flex-wrap gap-2.5">
-                        <span id="paginationInfo" class="font-bold text-slate-800">Affichage de 1 à 25 sur 34
+                    class="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs text-white">
+                    <div class="text-xs text-white/80 font-medium flex items-center flex-wrap gap-2.5">
+                        <span id="paginationInfo" class="font-bold text-white">Affichage de 1 à 25 sur 34
                             opérations</span>
-                        <span class="inline-block w-1 h-1 rounded-full bg-slate-300"></span>
+                        <span class="inline-block w-1 h-1 rounded-full bg-white/30"></span>
                         <div
-                            class="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-2.5 py-1 shadow-2xs">
+                            class="flex items-center gap-2 bg-black/25 border border-white/20 rounded-xl px-2.5 py-1 shadow-2xs">
                             <label for="inputLignesParPage"
-                                class="text-slate-600 font-bold text-[11px] whitespace-nowrap flex items-center gap-1">
-                                <i class="fa-solid fa-pen-to-square text-[10px] text-slate-400"></i>
+                                class="text-white/85 font-bold text-[11px] whitespace-nowrap flex items-center gap-1">
+                                <i class="fa-solid fa-pen-to-square text-[10px] text-[#a0d9d2]"></i>
                                 <span>Lignes / page :</span>
                             </label>
                             <div class="flex items-center gap-1.5">
                                 <input type="number" id="inputLignesParPage" min="1" max="1000" value="25"
                                     oninput="changerLignesParPageManuel(this.value)"
-                                    class="w-14 px-2 py-0.5 bg-white border border-slate-300 rounded-lg text-xs font-black text-slate-900 text-center focus:outline-none focus:border-[#2dd4bf] focus:ring-2 focus:ring-[#99f6e4]/40 transition shadow-2xs"
+                                    class="w-14 px-2 py-0.5 bg-white/10 border border-white/25 rounded-lg text-xs font-black text-white text-center focus:outline-none focus:border-[#a0d9d2] transition shadow-2xs"
                                     title="Tapez directement le nombre de lignes au clavier (ex: 15, 30, 50...)">
                                 <button type="button" id="btnAfficherToutLignes" onclick="changerLignesParPage('all')"
-                                    class="px-2 py-0.5 rounded-lg text-xs font-bold transition cursor-pointer border border-slate-200 bg-white text-slate-600 hover:text-slate-900 shadow-2xs"
+                                    class="px-2 py-0.5 rounded-lg text-xs font-bold transition cursor-pointer border border-white/25 bg-white/10 text-white hover:bg-white/20 shadow-2xs"
                                     title="Afficher toutes les opérations d'un coup">
                                     Tout
                                 </button>
@@ -1160,12 +1167,12 @@
                     <!-- Contrôles de Pagination -->
                     <div class="flex items-center gap-1.5 self-center sm:self-auto" id="paginationControls">
                         <button type="button" onclick="changerPageEcritures(-1)"
-                            class="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-[#f0fdfa] text-slate-700 text-xs flex items-center justify-center transition cursor-pointer">
+                            class="w-8 h-8 rounded-lg border border-white/20 bg-white/10 hover:bg-white/20 text-white text-xs flex items-center justify-center transition cursor-pointer">
                             <i class="fa-solid fa-chevron-left"></i>
                         </button>
                         <div class="flex items-center gap-1" id="pagNumbers"></div>
                         <button type="button" onclick="changerPageEcritures(1)"
-                            class="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-[#f0fdfa] text-slate-700 text-xs flex items-center justify-center transition cursor-pointer">
+                            class="w-8 h-8 rounded-lg border border-white/20 bg-white/10 hover:bg-white/20 text-white text-xs flex items-center justify-center transition cursor-pointer">
                             <i class="fa-solid fa-chevron-right"></i>
                         </button>
                     </div>
@@ -3437,28 +3444,28 @@
                     // TABLE ROW
                     tableHtml += `
                         <tr id="row-${ec.id}">
-                            <td class="col-date font-bold text-slate-800 text-[11px] leading-tight">
+                            <td class="col-date font-bold text-white text-[11px] leading-tight">
                                 <div>
-                                    <span>${dateCourt}</span>${dateAnnee ? `<span class="text-[9.5px] text-slate-400 font-normal hidden sm:inline">/${dateAnnee}</span>` : ''}
+                                    <span>${dateCourt}</span>${dateAnnee ? `<span class="text-[9.5px] text-white/60 font-normal hidden sm:inline">/${dateAnnee}</span>` : ''}
                                 </div>
-                                ${heureExacte ? `<div class="text-[10px] font-mono font-semibold text-slate-400 mt-0.5 flex items-center gap-1"><i class="fa-regular fa-clock text-[9px] hidden sm:inline"></i><span>${heureExacte}</span></div>` : ''}
+                                ${heureExacte ? `<div class="text-[10px] font-mono font-semibold text-white/60 mt-0.5 flex items-center gap-1"><i class="fa-regular fa-clock text-[9px] hidden sm:inline"></i><span>${heureExacte}</span></div>` : ''}
                             </td>
                             <td class="col-libelle">
                                 <div class="flex flex-col gap-0.5">
-                                    <span class="font-bold text-slate-900 leading-snug line-clamp-2">${ec.libelle}</span>
+                                    <span class="font-bold text-white leading-snug line-clamp-2">${ec.libelle}</span>
                                     <div class="inline-flex items-center gap-1">
                                         <span class="acc-badge">${cptPrefix}</span>
-                                        <span class="text-[10px] sm:text-xs font-semibold text-slate-600 truncate max-w-[100px] sm:max-w-none">${rawCpt}</span>
+                                        <span class="text-[10px] sm:text-xs font-semibold text-white/75 truncate max-w-[100px] sm:max-w-none">${rawCpt}</span>
                                     </div>
                                 </div>
                             </td>
-                            <td class="col-debit text-right font-black ${fmtDebit !== '-' ? 'text-[#0d9488]' : 'text-slate-300'}">${fmtDebit}</td>
-                            <td class="col-credit text-right font-black ${fmtCredit !== '-' ? 'text-[#0d9488]' : 'text-slate-300'}">${fmtCredit}</td>
+                            <td class="col-debit text-right font-black ${fmtDebit !== '-' ? 'text-[#a0d9d2]' : 'text-white/30'}">${fmtDebit}</td>
+                            <td class="col-credit text-right font-black ${fmtCredit !== '-' ? 'text-[#a0d9d2]' : 'text-white/30'}">${fmtCredit}</td>
                             <td class="col-piece text-center">
                                 <div class="flex items-center justify-center">
                                     <button type="button" class="btn-table-piece" title="Voir la pièce justificative"
                                         onclick="ouvrirPieceComptableModal('${safeRef}', '${escapeQuotes(ec.libelle)}', '${montantAffiche}', '${escapeQuotes(dateAvecHeure)}', '${escapeQuotes(rawCpt)}', '${escapeQuotes(safeTiers)}', '${safeImg}', '${safeSource}', '${safeOrigine}', '${safeLigneReleve}', '${safeRefOp}')">
-                                        <i class="fa-solid fa-file-invoice text-slate-800"></i>
+                                        <i class="fa-solid fa-file-invoice text-white"></i>
                                     </button>
                                 </div>
                             </td>
@@ -3470,24 +3477,24 @@
                         <div class="mobile-entry-card flex flex-col justify-between gap-3">
                             <div class="flex items-start justify-between gap-2">
                                 <div>
-                                    <span class="text-[11px] font-bold text-slate-500">${ec.date}${heureExacte ? ` <span class="font-mono font-semibold text-slate-400">· ${heureExacte}</span>` : ''}</span>
-                                    <h4 class="text-sm font-bold text-slate-900 leading-snug mt-0.5">${ec.libelle}</h4>
+                                    <span class="text-[11px] font-bold text-white/70">${ec.date}${heureExacte ? ` <span class="font-mono font-semibold text-white/55">· ${heureExacte}</span>` : ''}</span>
+                                    <h4 class="text-sm font-bold text-white leading-snug mt-0.5">${ec.libelle}</h4>
                                     <div class="inline-flex items-center gap-1.5 mt-1.5">
                                         <span class="acc-badge">${cptPrefix}</span>
-                                        <span class="text-[11px] font-medium text-slate-600">${rawCpt.split('-')[1] || rawCpt}</span>
+                                        <span class="text-[11px] font-medium text-white/80">${rawCpt.split('-')[1] || rawCpt}</span>
                                     </div>
                                 </div>
                                 <div class="text-right shrink-0">
-                                    <div class="text-base font-black text-[#0d9488]">${sign} ${montantAffiche}</div>
+                                    <div class="text-base font-black text-[#a0d9d2]">${sign} ${montantAffiche}</div>
                                     <span class="badge-status badge-validee text-[10px] mt-1">✓ Validée</span>
                                 </div>
                             </div>
 
-                            <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
-                                <span class="text-slate-500 font-medium truncate max-w-[160px]">${safeTiers}</span>
+                            <div class="pt-2.5 border-t border-white/15 flex items-center justify-between text-xs">
+                                <span class="text-white/70 font-medium truncate max-w-[160px]">${safeTiers}</span>
                                 <button type="button" class="btn-card-receipt"
                                     onclick="ouvrirPieceComptableModal('${safeRef}', '${escapeQuotes(ec.libelle)}', '${montantAffiche}', '${escapeQuotes(dateAvecHeure)}', '${escapeQuotes(rawCpt)}', '${escapeQuotes(safeTiers)}', '${safeImg}', '${safeSource}', '${safeOrigine}', '${safeLigneReleve}', '${safeRefOp}')">
-                                    <i class="fa-solid fa-file-invoice text-[#222222]"></i>
+                                    <i class="fa-solid fa-file-invoice text-[#a0d9d2]"></i>
                                     <span>Voir le Reçu</span>
                                 </button>
                             </div>
@@ -5160,10 +5167,10 @@
                 const ico = el.querySelector('i');
                 if (active) {
                     el.className = 'w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#a0d9d2] border border-[#7bc8bf] text-[#0f172a] text-xs font-bold transition shadow-2xs cursor-pointer text-left';
-                    if (ico) ico.className = ico.className.replace('text-[#0d9488]', 'text-[#0f172a]');
+                    if (ico) ico.className = ico.className.replace('text-[#a0d9d2]', 'text-[#0f172a]');
                 } else {
-                    el.className = 'w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] hover:bg-[#a0d9d2]/40 text-[#0f172a] text-xs font-bold transition shadow-2xs cursor-pointer text-left';
-                    if (ico) ico.className = ico.className.replace('text-[#0f172a]', 'text-[#0d9488]');
+                    el.className = 'w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-white/10 border border-white/15 hover:bg-white/15 text-white text-xs font-bold transition shadow-2xs cursor-pointer text-left';
+                    if (ico) ico.className = ico.className.replace('text-[#0f172a]', 'text-[#a0d9d2]');
                 }
             };
             const styleMobTab = (id, active) => {

@@ -57,18 +57,27 @@
         }
 
         .row-invalid {
-            background-color: #fef2f2 !important;
+            background-color: rgba(239, 68, 68, 0.22) !important;
         }
 
         .input-cell {
             width: 100%;
-            background: #ffffff;
-            border: 1px solid #e2e8f0;
+            background: rgba(15, 23, 42, 0.34);
+            border: 1px solid rgba(255, 255, 255, 0.22);
             border-radius: 12px;
             padding: 8px 10px;
             font-size: 13px;
-            color: #0f172a;
+            color: #ffffff;
             transition: border-color 0.15s, box-shadow 0.15s;
+        }
+
+        .input-cell::placeholder {
+            color: rgba(255, 255, 255, 0.55);
+        }
+
+        select.input-cell option {
+            background-color: #222222;
+            color: #ffffff;
         }
 
         @media (max-width: 767px) {
@@ -80,13 +89,13 @@
 
         .input-cell:focus {
             outline: none;
-            border-color: #14b8a6;
-            box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.14);
+            border-color: #a0d9d2;
+            box-shadow: 0 0 0 3px rgba(160, 217, 210, 0.22);
         }
 
         .input-cell.invalid {
-            border-color: #ef4444;
-            background-color: #fff5f5;
+            border-color: #f87171;
+            background-color: rgba(239, 68, 68, 0.22);
         }
 
         .growth-kpi-card {
@@ -104,7 +113,8 @@
             select.input-cell, select {
                 -webkit-appearance: none;
                 appearance: none;
-                background-color: #ffffff;
+                background-color: rgba(15, 23, 42, 0.34);
+                color: #ffffff;
             }
             button, a, label {
                 touch-action: manipulation;
@@ -116,22 +126,22 @@
 <body class="min-h-screen flex flex-col pb-28 md:pb-8">
 
     <!-- En-tête minimal (masqué si ?embed=1) -->
-    <header id="standaloneHeader" class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <header id="standaloneHeader" class="bg-[#222222]/80 backdrop-blur-md border-b border-white/15 sticky top-0 z-30">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
             <div class="flex items-center gap-2.5 min-w-0">
                 <a id="btnRetourPme" href="/dashboard"
-                    class="w-9 h-9 rounded-full bg-white border border-slate-200 hover:bg-[#f0fdfa] text-slate-700 flex items-center justify-center transition shrink-0"
+                    class="w-9 h-9 rounded-full bg-white/10 border border-white/20 hover:bg-white/20 text-white flex items-center justify-center transition shrink-0"
                     title="Retour à l'Espace PME">
                     <i class="fa-solid fa-chevron-left text-xs"></i>
                 </a>
                 <div class="min-w-0">
-                    <div class="text-sm font-black text-slate-900 truncate leading-tight" id="hdrEntreprise">Mon
+                    <div class="text-sm font-black text-white truncate leading-tight" id="hdrEntreprise">Mon
                         Entreprise &bull; Stock</div>
-                    <div class="text-[11px] font-semibold text-slate-500 truncate" id="hdrPhone">—</div>
+                    <div class="text-[11px] font-semibold text-white/70 truncate" id="hdrPhone">—</div>
                 </div>
             </div>
             <button type="button" onclick="toggleQuickToolsDrawer()"
-                class="w-9 h-9 rounded-full bg-white border border-slate-200 hover:bg-[#f0fdfa] text-slate-700 flex items-center justify-center cursor-pointer transition shrink-0"
+                class="w-9 h-9 rounded-full bg-white/10 border border-white/20 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer transition shrink-0"
                 title="Import Excel &amp; Options">
                 <i class="fa-solid fa-ellipsis text-sm"></i>
             </button>
@@ -211,8 +221,8 @@
             <div id="lowStockCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
         </section>
 
-        <!-- BARRE D'OUTILS ÉPURÉE : Recherche + Import Excel + Enregistrer/Valider -->
-        <section class="bg-white border border-slate-200 rounded-2xl p-3 shadow-2xs space-y-2.5">
+        <!-- BARRE D'OUTILS ÉPURÉE TRANSPARENTE SUR DÉGRADÉ : Recherche + Import Excel + Enregistrer/Valider -->
+        <section class="bg-white/10 border border-white/20 backdrop-blur-md rounded-2xl p-3 space-y-2.5">
             <input type="hidden" id="operationTypeSelect" value="INITIAL">
 
             <!-- Recherche + Actions -->
@@ -220,19 +230,19 @@
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="relative flex-1 min-w-[180px]">
                         <i
-                            class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                            class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-white/60 text-xs"></i>
                         <input id="searchInput" type="text" oninput="renderTable()"
                             placeholder="Rechercher un produit, catégorie..."
-                            class="w-full pl-8 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-[#a0d9d2]">
+                            class="w-full pl-8 pr-3 py-2 text-xs bg-black/25 border border-white/20 rounded-xl text-white placeholder-white/60 focus:outline-none focus:border-[#a0d9d2]">
                     </div>
                     <div class="hidden md:flex items-center gap-2">
                         <button type="button" id="btnSaveDraftDesktop" onclick="saveCatalogue(false)"
-                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-[#a0d9d2]/50 hover:bg-[#f0fdfa] text-[#0d9488] text-xs font-extrabold transition shadow-2xs cursor-pointer">
-                            <i class="fa-solid fa-floppy-disk text-[#0d9488]"></i>
+                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/10 border border-[#a0d9d2]/50 hover:bg-white/20 text-white text-xs font-extrabold transition cursor-pointer">
+                            <i class="fa-solid fa-floppy-disk text-[#a0d9d2]"></i>
                             <span>Enregistrer le tableau</span>
                         </button>
                         <button type="button" id="btnValidateBilanDesktop" onclick="saveCatalogue(true)"
-                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#a0d9d2] hover:bg-[#8fd0c8] border border-[#7bc8bf] text-[#0f172a] text-xs font-extrabold transition shadow-2xs cursor-pointer">
+                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#a0d9d2] hover:bg-[#8fd0c8] border border-[#7bc8bf] text-[#0f172a] text-xs font-extrabold transition cursor-pointer">
                             <i class="fa-solid fa-check-double"></i>
                             <span>Valider &amp; Mettre au Bilan</span>
                         </button>
@@ -243,21 +253,21 @@
                 <div id="quickToolsPanel" class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                     <div class="flex flex-wrap items-center gap-2">
                         <label
-                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-[#f0fdfa] text-slate-700 font-bold transition cursor-pointer"
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/10 border border-white/20 hover:bg-white/20 text-white font-bold transition cursor-pointer"
                             title="Importer un fichier Excel (.xlsx) ou CSV">
-                            <i class="fa-solid fa-file-excel text-[#0d9488]"></i>
+                            <i class="fa-solid fa-file-excel text-[#a0d9d2]"></i>
                             <span>Importer Excel/CSV</span>
                             <input type="file" id="excelFileInput" accept=".csv,.tsv,.xlsx,.xls" class="hidden"
                                 onchange="handleExcelImport(event)">
                         </label>
                         <button type="button" onclick="downloadTemplateCsv()"
-                            class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 hover:bg-[#f0fdfa] text-slate-600 font-semibold transition cursor-pointer"
+                            class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/10 border border-white/20 hover:bg-white/20 text-white/90 font-semibold transition cursor-pointer"
                             title="Télécharger un modèle CSV">
-                            <i class="fa-solid fa-download"></i> Modèle
+                            <i class="fa-solid fa-download text-[#a0d9d2]"></i> Modèle
                         </button>
                     </div>
                     <button type="button" onclick="switchView('historique')"
-                        class="inline-flex items-center gap-1 text-slate-500 hover:text-[#0d9488] font-bold transition cursor-pointer">
+                        class="inline-flex items-center gap-1 text-[#a0d9d2] hover:text-white font-bold transition cursor-pointer">
                         <i class="fa-solid fa-clock-rotate-left"></i>
                         <span>Historique (<span id="histCount">0</span>)</span>
                     </button>
@@ -268,25 +278,25 @@
             <div id="statusBanner" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-bold"></div>
         </section>
 
-        <!-- VUE TABLEAU INFINI (CARTE BLANC PUR PAR PRODUIT SUR MOBILE + TABLEAU COMPLET SUR PC) -->
-        <section id="viewTableau" class="bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-hidden">
-            <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 bg-white">
+        <!-- VUE TABLEAU INFINI : SANS GRAND BLOC BLANC, CARTES DIRECTEMENT SUR LE DÉGRADÉ -->
+        <section id="viewTableau" class="bg-transparent space-y-2.5">
+            <div class="px-1 py-1 flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
-                    <span class="text-sm font-black text-slate-900 truncate">Catalogue &amp; Saisie directe</span>
+                    <span class="text-sm font-black text-white truncate">Catalogue &amp; Saisie directe</span>
                     <span id="hdrLinesBadge"
                         class="px-2.5 py-0.5 rounded-full bg-[#a0d9d2] border border-[#7bc8bf] text-[#0f172a] text-[11px] font-extrabold shrink-0">0
                         lignes</span>
                 </div>
                 <button type="button" onclick="toggleMobileAllExpanded()" id="btnExpandMobileRows"
-                    class="md:hidden text-xs font-extrabold text-[#0d9488] shrink-0 cursor-pointer">
+                    class="md:hidden text-xs font-extrabold text-[#a0d9d2] shrink-0 cursor-pointer">
                     Tout déplier
                 </button>
             </div>
-            <div class="table-scroll md:overflow-x-auto bg-white">
+            <div class="table-scroll md:overflow-x-auto md:bg-white/10 md:border md:border-white/20 md:backdrop-blur-md md:rounded-2xl">
                 <table class="w-full text-left border-collapse block md:table md:min-w-[860px]">
                     <thead class="hidden md:table-header-group">
                         <tr
-                            class="bg-white border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                            class="bg-black/25 border-b border-white/15 text-[11px] font-extrabold uppercase tracking-wider text-white/80">
                             <th class="py-3 px-3 w-10 text-center">#</th>
                             <th class="py-3 px-2 min-w-[210px]">Produit / Article *</th>
                             <th class="py-3 px-2 w-32">Catégorie</th>
@@ -300,22 +310,22 @@
                         </tr>
                     </thead>
                     <tbody id="stockTableBody"
-                        class="flex flex-col gap-3 p-3 md:p-0 md:table-row-group md:divide-y md:divide-slate-100 text-xs">
+                        class="flex flex-col gap-2.5 p-0 md:table-row-group md:divide-y md:divide-white/10 text-xs text-white">
                     </tbody>
                 </table>
             </div>
-            <div class="px-3 pb-3 md:px-4 md:py-3 bg-white border-t border-slate-100 space-y-2.5">
+            <div class="pt-1 space-y-2.5">
                 <button type="button" onclick="ajouterLigneEtOuvrir()"
-                    class="w-full py-3 rounded-2xl border border-dashed border-slate-300 bg-white hover:border-[#a0d9d2] hover:bg-[#f0fdfa] flex items-center justify-center gap-2.5 text-xs font-extrabold text-[#0d9488] transition cursor-pointer">
+                    class="w-full py-3 rounded-2xl border border-dashed border-[#a0d9d2]/60 bg-white/10 hover:bg-white/15 backdrop-blur-sm flex items-center justify-center gap-2.5 text-xs font-extrabold text-white transition cursor-pointer">
                     <span
                         class="w-6 h-6 rounded-full bg-[#a0d9d2] border border-[#7bc8bf] text-[#0f172a] flex items-center justify-center text-xs shrink-0">
                         <i class="fa-solid fa-plus"></i>
                     </span>
                     <span>Ajouter un produit</span>
                 </button>
-                <div class="hidden md:flex items-center justify-between text-[11px] text-slate-500">
+                <div class="hidden md:flex items-center justify-between text-[11px] text-white/75">
                     <div>
-                        <strong class="text-slate-700">Règle Growth :</strong> Prix d'achat obligatoire (jamais deviné).
+                        <strong class="text-white">Règle Growth :</strong> Prix d'achat obligatoire (jamais deviné).
                         Prix de vente facultatif.
                     </div>
                 </div>
@@ -324,9 +334,9 @@
 
         <!-- VUE HISTORIQUE COMPLET DES MOUVEMENTS -->
         <section id="viewHistorique"
-            class="hidden bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-hidden">
-            <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2 bg-white">
-                <div class="text-xs font-extrabold text-slate-900 whitespace-nowrap truncate">Journal des mouvements</div>
+            class="hidden bg-white/10 border border-white/20 backdrop-blur-md rounded-2xl overflow-hidden text-white">
+            <div class="px-4 py-3 border-b border-white/15 flex items-center justify-between gap-2">
+                <div class="text-xs font-extrabold text-white whitespace-nowrap truncate">Journal des mouvements</div>
                 <button type="button" onclick="switchView('tableau')"
                     class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#a0d9d2] hover:bg-[#8fd0c8] border border-[#7bc8bf] text-[#0f172a] text-xs font-extrabold whitespace-nowrap shrink-0 transition cursor-pointer">
                     <i class="fa-solid fa-arrow-left text-[11px]"></i>
@@ -337,7 +347,7 @@
                 <table class="w-full text-left border-collapse block md:table md:min-w-[700px]">
                     <thead class="hidden md:table-header-group">
                         <tr
-                            class="bg-white border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                            class="bg-black/25 border-b border-white/15 text-[11px] font-extrabold uppercase tracking-wider text-white/80">
                             <th class="py-2.5 px-3">Date</th>
                             <th class="py-2.5 px-3">Type</th>
                             <th class="py-2.5 px-3">Produit</th>
@@ -347,7 +357,7 @@
                         </tr>
                     </thead>
                     <tbody id="histTableBody"
-                        class="block md:table-row-group divide-y divide-slate-200 md:divide-slate-100 text-xs"></tbody>
+                        class="block md:table-row-group divide-y divide-white/15 text-xs"></tbody>
                 </table>
             </div>
         </section>
@@ -357,10 +367,10 @@
     <!-- BARRE D'ACTION FLOTTANTE EN BAS SUR MOBILE (Enregistrer & Valider Bilan à portée de pouce + Safe Area iPhone) -->
     <div id="mobileBottomActionBar"
         style="padding-bottom: max(10px, env(safe-area-inset-bottom));"
-        class="md:hidden fixed inset-x-0 bottom-0 z-30 bg-white border-t border-slate-200 px-3.5 pt-2.5 grid grid-cols-2 gap-2.5 shadow-lg">
+        class="md:hidden fixed inset-x-0 bottom-0 z-30 bg-[#222222]/85 backdrop-blur-md border-t border-white/15 px-3.5 pt-2.5 grid grid-cols-2 gap-2.5 shadow-lg">
         <button type="button" id="btnSaveDraftMobile" onclick="saveCatalogue(false)"
-            class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-white border border-[#a0d9d2]/50 hover:bg-[#f0fdfa] text-[#0d9488] text-xs font-extrabold transition cursor-pointer">
-            <i class="fa-solid fa-floppy-disk text-[#0d9488]"></i>
+            class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-white/10 border border-[#a0d9d2]/50 hover:bg-white/20 text-white text-xs font-extrabold transition cursor-pointer">
+            <i class="fa-solid fa-floppy-disk text-[#a0d9d2]"></i>
             <span>Enregistrer</span>
         </button>
         <button type="button" id="btnValidateBilanMobile" onclick="saveCatalogue(true)"
@@ -576,21 +586,21 @@
 
             if (trEl) {
                 const bgCls = isInv
-                    ? 'row-invalid border border-rose-300 rounded-2xl p-3.5 md:rounded-none md:border-0 md:p-0'
+                    ? 'row-invalid border border-rose-400/60 rounded-2xl p-3.5 md:rounded-none md:border-0 md:p-0'
                     : (alertSt === 'RUPTURE'
-                        ? 'bg-rose-50/90 hover:bg-rose-100/70 border border-rose-200 border-l-4 border-l-rose-500 rounded-2xl p-3.5 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
+                        ? 'bg-rose-500/20 hover:bg-rose-500/25 border border-rose-400/50 border-l-4 border-l-rose-400 rounded-2xl p-3.5 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
                         : (alertSt === 'FAIBLE'
-                            ? 'bg-amber-50/85 hover:bg-amber-100/70 border border-amber-200 border-l-4 border-l-amber-500 rounded-2xl p-3.5 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
-                            : 'bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs md:shadow-none md:rounded-none md:border-0 md:p-0 md:hover:bg-[#f0fdfa]/50'));
-                trEl.className = `grid grid-cols-12 gap-2 md:gap-0 md:table-row items-start md:items-center ${bgCls}`;
+                            ? 'bg-amber-500/20 hover:bg-amber-500/25 border border-amber-400/50 border-l-4 border-l-amber-400 rounded-2xl p-3.5 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
+                            : 'bg-white/10 hover:bg-white/15 border border-white/20 backdrop-blur-md rounded-2xl p-3.5 shadow-xs md:shadow-none md:rounded-none md:border-0 md:bg-transparent md:p-0 md:hover:bg-white/10'));
+                trEl.className = `grid grid-cols-12 gap-2 md:gap-0 md:table-row items-start md:items-center text-white ${bgCls}`;
             }
             if (qtyEl && !(isInv && numOrNull(row.quantite) === null)) {
-                qtyEl.className = 'input-cell text-right font-bold ' + (alertSt === 'RUPTURE' ? '!border-rose-400 !text-rose-700 !bg-rose-50/60' : (alertSt === 'FAIBLE' ? '!border-amber-400 !text-amber-800 !bg-amber-50/60' : ''));
+                qtyEl.className = 'input-cell text-right font-bold ' + (alertSt === 'RUPTURE' ? '!border-rose-400 !text-rose-200 !bg-rose-500/20' : (alertSt === 'FAIBLE' ? '!border-amber-400 !text-amber-200 !bg-amber-500/20' : ''));
             }
             if (badgeEl) {
                 badgeEl.innerHTML = alertSt === 'RUPTURE'
-                    ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[9.5px] font-extrabold mt-1">Rupture</span>`
-                    : (alertSt === 'FAIBLE' ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9.5px] font-extrabold mt-1">Stock faible</span>` : '');
+                    ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-rose-500/30 border border-rose-400/50 text-rose-100 text-[9.5px] font-extrabold mt-1">Rupture</span>`
+                    : (alertSt === 'FAIBLE' ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-amber-400/30 border border-amber-300/50 text-amber-100 text-[9.5px] font-extrabold mt-1">Stock faible</span>` : '');
             }
             if (mobSummaryEl) {
                 const qTxt = (numOrNull(row.quantite) ?? 0) + ' ' + esc(row.unite || 'u') + ' en stock';
@@ -604,10 +614,10 @@
                 if (pv !== null && pv > 0 && pa !== null) {
                     const diff = pv - pa;
                     margeCell.textContent = (diff >= 0 ? '+' : '') + fmtFcfa(diff);
-                    margeCell.className = 'font-bold whitespace-nowrap ' + (diff >= 0 ? 'text-emerald-700' : 'text-red-600');
+                    margeCell.className = 'font-bold whitespace-nowrap ' + (diff >= 0 ? 'text-[#a0d9d2]' : 'text-rose-300');
                 } else {
                     margeCell.textContent = '—';
-                    margeCell.className = 'text-slate-400 whitespace-nowrap';
+                    margeCell.className = 'text-white/50 whitespace-nowrap';
                 }
             }
         }
@@ -627,17 +637,17 @@
                 const isRup = state === 'RUPTURE';
                 const q = numOrNull(row.quantite) ?? 0;
                 const pillCls = isRup ? 'bg-rose-500 text-white' : 'bg-amber-400 text-slate-900';
-                const cardCls = isRup ? 'bg-rose-50/70 border-rose-200' : 'bg-amber-50/70 border-amber-200';
+                const cardCls = isRup ? 'bg-rose-500/20 border-rose-400/50 text-white' : 'bg-amber-500/20 border-amber-400/50 text-white';
                 return `
                 <button type="button" onclick="focusProductRow(${idx})"
-                    class="text-left w-full flex items-center justify-between gap-3 p-3 rounded-2xl border ${cardCls} shadow-2xs hover:shadow-xs transition cursor-pointer">
+                    class="text-left w-full flex items-center justify-between gap-3 p-3 rounded-2xl border backdrop-blur-md ${cardCls} shadow-xs hover:brightness-110 transition cursor-pointer">
                     <div class="flex items-center gap-3 min-w-0">
-                        <div class="w-10 h-10 rounded-xl bg-white border border-slate-200/80 flex items-center justify-center shrink-0 ${isRup ? 'text-rose-600' : 'text-amber-600'}">
+                        <div class="w-10 h-10 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center shrink-0 ${isRup ? 'text-rose-300' : 'text-amber-300'}">
                             <i class="fa-solid ${isRup ? 'fa-triangle-exclamation' : 'fa-box-open'} text-sm"></i>
                         </div>
                         <div class="min-w-0">
-                            <div class="text-xs font-extrabold text-slate-900 truncate">${esc(row.produit)}</div>
-                            <div class="text-[11px] font-semibold text-slate-500">${q} ${esc(row.unite || 'unité')} en stock</div>
+                            <div class="text-xs font-extrabold text-white truncate">${esc(row.produit)}</div>
+                            <div class="text-[11px] font-semibold text-white/75">${q} ${esc(row.unite || 'unité')} en stock</div>
                         </div>
                     </div>
                     <span class="w-7 h-7 rounded-full ${pillCls} text-xs font-black flex items-center justify-center shrink-0">${Number.isInteger(q) ? q : parseFloat(q.toFixed(2))}</span>
@@ -715,11 +725,11 @@
                 const pa = numOrNull(r.prix_achat_unitaire);
                 const pv = numOrNull(r.prix_vente_unitaire);
                 const valTxt = (q !== null && pa !== null) ? fmtFcfa(q * pa) : '—';
-                let margeTxt = '—', margeCls = 'text-slate-400';
+                let margeTxt = '—', margeCls = 'text-white/50';
                 if (pv !== null && pv > 0 && pa !== null) {
                     const d = pv - pa;
                     margeTxt = (d >= 0 ? '+' : '') + fmtFcfa(d);
-                    margeCls = d >= 0 ? 'text-emerald-700 font-bold' : 'text-red-600 font-bold';
+                    margeCls = d >= 0 ? 'text-[#a0d9d2] font-bold' : 'text-rose-300 font-bold';
                 }
                 const uCur = String(r.unite || 'unité');
                 const opts = UNIT_OPTIONS.includes(uCur) ? UNIT_OPTIONS : [uCur, ...UNIT_OPTIONS];
@@ -735,11 +745,11 @@
                 }
                 if (r.mode_vente === 'DETAIL') {
                     const pvdTxt = r.prix_vente_detail ? ` &bull; Détail: ${fmtFcfa(r.prix_vente_detail)}/${r.quantite_base_detail || 1} ${esc(r.unite_detail || cUnit || '')}` : '';
-                    detailHint = `<div class="text-[10px] text-[#0d9488] font-bold mt-1">Mode: Détail ${detailHint ? '(' + detailHint + ')' : ''}${pvdTxt}</div>`;
+                    detailHint = `<div class="text-[10px] text-[#a0d9d2] font-bold mt-1">Mode: Détail ${detailHint ? '(' + detailHint + ')' : ''}${pvdTxt}</div>`;
                 } else if (r.mode_vente === 'ENTIER') {
-                    detailHint = `<div class="text-[10px] text-slate-400 font-semibold mt-1">Mode: Contenant entier ${detailHint ? '(' + detailHint + ')' : ''}</div>`;
+                    detailHint = `<div class="text-[10px] text-white/70 font-semibold mt-1">Mode: Contenant entier ${detailHint ? '(' + detailHint + ')' : ''}</div>`;
                 } else if (detailHint) {
-                    detailHint = `<div class="text-[10px] text-slate-400 mt-1">${detailHint}</div>`;
+                    detailHint = `<div class="text-[10px] text-white/70 mt-1">${detailHint}</div>`;
                 }
 
                 const isNewBlank = !String(r.produit || '').trim();
@@ -747,124 +757,124 @@
                 const mobHideCls = isMobOpen ? '' : 'hidden md:table-cell';
 
                 const rowBgCls = isInv
-                    ? 'row-invalid border border-rose-300 rounded-2xl p-3.5 md:rounded-none md:border-0 md:p-0'
+                    ? 'row-invalid border border-rose-400/60 rounded-2xl p-3.5 md:rounded-none md:border-0 md:p-0'
                     : (alertSt === 'RUPTURE'
-                        ? 'bg-rose-50/90 hover:bg-rose-100/70 border border-rose-200 border-l-4 border-l-rose-500 rounded-2xl p-3.5 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
+                        ? 'bg-rose-500/20 hover:bg-rose-500/25 border border-rose-400/50 border-l-4 border-l-rose-400 rounded-2xl p-3.5 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
                         : (alertSt === 'FAIBLE'
-                            ? 'bg-amber-50/85 hover:bg-amber-100/70 border border-amber-200 border-l-4 border-l-amber-500 rounded-2xl p-3.5 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
-                            : 'bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs md:shadow-none md:rounded-none md:border-0 md:p-0 md:hover:bg-[#f0fdfa]/50'));
-                const qtyClsExtra = (isInv && q === null) ? 'invalid' : (alertSt === 'RUPTURE' ? '!border-rose-400 !text-rose-700 !bg-rose-50/60' : (alertSt === 'FAIBLE' ? '!border-amber-400 !text-amber-800 !bg-amber-50/60' : ''));
+                            ? 'bg-amber-500/20 hover:bg-amber-500/25 border border-amber-400/50 border-l-4 border-l-amber-400 rounded-2xl p-3.5 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
+                            : 'bg-white/10 hover:bg-white/15 border border-white/20 backdrop-blur-md rounded-2xl p-3.5 shadow-xs md:shadow-none md:rounded-none md:border-0 md:bg-transparent md:p-0 md:hover:bg-white/10'));
+                const qtyClsExtra = (isInv && q === null) ? 'invalid' : (alertSt === 'RUPTURE' ? '!border-rose-400 !text-rose-200 !bg-rose-500/20' : (alertSt === 'FAIBLE' ? '!border-amber-400 !text-amber-200 !bg-amber-500/20' : ''));
                 const alertBadgeHtml = alertSt === 'RUPTURE'
-                    ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[9.5px] font-extrabold mt-1">Rupture</span>`
-                    : (alertSt === 'FAIBLE' ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9.5px] font-extrabold mt-1">Stock faible</span>` : '');
+                    ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-rose-500/30 border border-rose-400/50 text-rose-100 text-[9.5px] font-extrabold mt-1">Rupture</span>`
+                    : (alertSt === 'FAIBLE' ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-amber-400/30 border border-amber-300/50 text-amber-100 text-[9.5px] font-extrabold mt-1">Stock faible</span>` : '');
                 const pillColor = alertSt === 'RUPTURE' ? 'bg-rose-500 text-white' : (alertSt === 'FAIBLE' ? 'bg-amber-400 text-slate-900' : 'bg-[#a0d9d2] border border-[#7bc8bf] text-[#0f172a]');
 
                 html += `
-                <tr id="stockRow_${idx}" class="grid grid-cols-12 gap-2 md:gap-0 md:table-row items-start md:items-center ${rowBgCls}">
-                    <!-- Carte compacte mobile style blanc pur (cachée sur desktop md:hidden et quand ouverte) -->
+                <tr id="stockRow_${idx}" class="grid grid-cols-12 gap-2 md:gap-0 md:table-row items-start md:items-center text-white ${rowBgCls}">
+                    <!-- Carte compacte mobile transparente sur dégradé (cachée sur desktop md:hidden et quand ouverte) -->
                     <td class="col-span-12 ${isMobOpen ? 'hidden' : 'md:hidden'}">
                         <div class="flex items-center justify-between gap-2.5">
                             <div class="min-w-0 cursor-pointer flex-1" onclick="toggleMobileRowExpand(${idx})">
-                                <div class="text-xs font-extrabold text-slate-900 truncate">${esc(r.produit)}</div>
-                                <div id="mobSummary_${idx}" class="text-[11px] text-slate-500 truncate">${q ?? 0} ${esc(uCur)} en stock${pa !== null ? ' &bull; ' + fmtFcfa(pa) : ''}</div>
+                                <div class="text-xs font-extrabold text-white truncate">${esc(r.produit)}</div>
+                                <div id="mobSummary_${idx}" class="text-[11px] text-white/75 truncate">${q ?? 0} ${esc(uCur)} en stock${pa !== null ? ' &bull; ' + fmtFcfa(pa) : ''}</div>
                                 <div class="flex flex-wrap items-center gap-1">${alertBadgeHtml}${detailHint}</div>
                             </div>
                             <div class="flex items-center gap-2 shrink-0">
                                 <span class="px-2 py-0.5 rounded-full ${pillColor} text-[11px] font-black">${q ?? 0}</span>
-                                <button type="button" onclick="toggleMobileRowExpand(${idx})" class="w-7 h-7 rounded-lg hover:bg-[#f0fdfa] text-slate-500 flex items-center justify-center cursor-pointer" title="Modifier cette ligne">
+                                <button type="button" onclick="toggleMobileRowExpand(${idx})" class="w-7 h-7 rounded-lg hover:bg-white/15 text-white/75 flex items-center justify-center cursor-pointer" title="Modifier cette ligne">
                                     <i class="fa-solid fa-ellipsis-vertical text-xs"></i>
                                 </button>
                             </div>
                         </div>
                     </td>
 
-                    <td class="${mobHideCls} col-span-2 pt-5 md:py-2 md:px-2 text-center font-bold text-slate-800 order-1 md:order-none md:table-cell">
-                        <span class="inline-flex md:hidden w-8 h-8 rounded-lg bg-white border border-slate-200 items-center justify-center text-xs font-black text-slate-800">${idx + 1}</span>
-                        <span class="hidden md:inline text-slate-400">${idx + 1}</span>
+                    <td class="${mobHideCls} col-span-2 pt-5 md:py-2 md:px-2 text-center font-bold text-white order-1 md:order-none md:table-cell">
+                        <span class="inline-flex md:hidden w-8 h-8 rounded-lg bg-white/10 border border-white/20 items-center justify-center text-xs font-black text-white">${idx + 1}</span>
+                        <span class="hidden md:inline text-white/60">${idx + 1}</span>
                     </td>
                     <td class="${mobHideCls} col-span-8 md:py-2 md:px-1.5 order-2 md:order-none md:table-cell">
-                        <span class="block md:hidden text-[11px] font-bold text-slate-700 mb-1">Produit <span class="text-[#0d9488]">*</span></span>
+                        <span class="block md:hidden text-[11px] font-bold text-white/85 mb-1">Produit <span class="text-[#a0d9d2]">*</span></span>
                         <input id="cellProd_${idx}" type="text" class="input-cell font-semibold" placeholder="Ex: Riz parfumé 25 kg"
                             value="${esc(r.produit)}" oninput="onCellInput(${idx}, 'produit', this.value)">
                         <div class="flex flex-wrap items-center gap-1.5"><span id="rowAlertBadge_${idx}">${alertBadgeHtml}</span>${detailHint}</div>
                     </td>
                     <td class="${mobHideCls} col-span-6 md:py-2 md:px-1.5 order-8 md:order-none md:table-cell">
-                        <span class="block md:hidden text-[11px] font-bold text-slate-700 mb-1">Catégorie</span>
+                        <span class="block md:hidden text-[11px] font-bold text-white/85 mb-1">Catégorie</span>
                         <input type="text" class="input-cell" placeholder="Ex: Alimentation"
                             value="${esc(r.categorie)}" oninput="onCellInput(${idx}, 'categorie', this.value)">
                     </td>
                     <td class="${mobHideCls} col-span-6 md:py-2 md:px-1.5 order-4 md:order-none md:table-cell">
-                        <span class="block md:hidden text-[11px] font-bold text-slate-700 mb-1">Qté <span class="text-[#0d9488]">*</span></span>
+                        <span class="block md:hidden text-[11px] font-bold text-white/85 mb-1">Qté <span class="text-[#a0d9d2]">*</span></span>
                         <input id="qtyInput_${idx}" type="number" step="any" min="0" class="input-cell md:text-right font-bold ${qtyClsExtra}" placeholder="0"
                             value="${r.quantite === '' || r.quantite === null || r.quantite === undefined ? '' : esc(r.quantite)}"
                             oninput="onCellInput(${idx}, 'quantite', this.value)">
                     </td>
                     <td class="${mobHideCls} col-span-6 md:py-2 md:px-1.5 order-5 md:order-none md:table-cell">
-                        <span class="block md:hidden text-[11px] font-bold text-slate-700 mb-1">Unité</span>
+                        <span class="block md:hidden text-[11px] font-bold text-white/85 mb-1">Unité</span>
                         <select class="input-cell font-medium" onchange="onCellInput(${idx}, 'unite', this.value)">
                             ${opts.map(u => `<option value="${esc(u)}" ${u === uCur ? 'selected' : ''}>${esc(u)}</option>`).join('')}
                         </select>
                     </td>
                     <td class="${mobHideCls} col-span-6 md:py-2 md:px-1.5 order-6 md:order-none md:table-cell">
-                        <span class="block md:hidden text-[11px] font-bold text-slate-700 mb-1">Achat (F) <span class="text-[#0d9488]">*</span></span>
+                        <span class="block md:hidden text-[11px] font-bold text-white/85 mb-1">Achat (F) <span class="text-[#a0d9d2]">*</span></span>
                         <input type="number" step="any" min="0" class="input-cell md:text-right font-bold ${(isInv && pa === null) ? 'invalid' : ''}" placeholder="Achat"
                             value="${r.prix_achat_unitaire === '' || r.prix_achat_unitaire === null || r.prix_achat_unitaire === undefined ? '' : esc(r.prix_achat_unitaire)}"
                             oninput="onCellInput(${idx}, 'prix_achat_unitaire', this.value)">
                     </td>
                     <td class="${mobHideCls} col-span-6 md:py-2 md:px-1.5 order-7 md:order-none md:table-cell">
-                        <span class="block md:hidden text-[11px] font-bold text-slate-700 mb-1">Vente (F)</span>
+                        <span class="block md:hidden text-[11px] font-bold text-white/85 mb-1">Vente (F)</span>
                         <input type="number" step="any" min="0" class="input-cell md:text-right" placeholder="Vente"
                             value="${r.prix_vente_unitaire === '' || r.prix_vente_unitaire === null || r.prix_vente_unitaire === undefined ? '' : esc(r.prix_vente_unitaire)}"
                             oninput="onCellInput(${idx}, 'prix_vente_unitaire', this.value)"
                             onkeydown="if(event.key==='Enter'){event.preventDefault(); if(${idx} === rowsData.length - 1){addRows(1);} const nextEl=document.getElementById('cellProd_${idx + 1}'); if(nextEl) nextEl.focus();}">
                     </td>
-                    <td class="${mobHideCls} col-span-3 md:py-2 md:px-2 bg-white border border-slate-200 md:border-0 rounded-xl py-2 px-1.5 text-center md:text-right font-extrabold text-slate-800 whitespace-nowrap order-9 md:order-none md:table-cell">
-                        <span class="block md:hidden text-[10px] font-semibold text-slate-400">Valeur</span>
+                    <td class="${mobHideCls} col-span-3 md:py-2 md:px-2 bg-white/10 border border-white/20 md:bg-transparent md:border-0 rounded-xl py-2 px-1.5 text-center md:text-right font-extrabold text-white whitespace-nowrap order-9 md:order-none md:table-cell">
+                        <span class="block md:hidden text-[10px] font-semibold text-white/65">Valeur</span>
                         <span id="rowVal_${idx}">${valTxt}</span>
                     </td>
-                    <td class="${mobHideCls} col-span-3 md:py-2 md:px-2 bg-white border border-slate-200 md:border-0 rounded-xl py-2 px-1.5 text-center md:text-right whitespace-nowrap order-10 md:order-none md:table-cell">
-                        <span class="block md:hidden text-[10px] font-semibold text-slate-400">Marge</span>
+                    <td class="${mobHideCls} col-span-3 md:py-2 md:px-2 bg-white/10 border border-white/20 md:bg-transparent md:border-0 rounded-xl py-2 px-1.5 text-center md:text-right whitespace-nowrap order-10 md:order-none md:table-cell">
+                        <span class="block md:hidden text-[10px] font-semibold text-white/65">Marge</span>
                         <span id="rowMarge_${idx}" class="${margeCls}">${margeTxt}</span>
                     </td>
                     <td class="${mobHideCls} col-span-2 pt-6 md:pt-2 md:py-2 md:px-2 text-center order-3 md:order-none md:table-cell">
                         <div class="inline-flex items-center gap-1">
-                            ${(!isNewBlank && !mobileAllExpanded) ? `<button type="button" onclick="toggleMobileRowExpand(${idx})" class="md:hidden text-slate-500 hover:text-[#0d9488] p-1 cursor-pointer" title="Réduire"><i class="fa-solid fa-chevron-up text-xs"></i></button>` : ''}
-                            <button type="button" onclick="removeRow(${idx})" class="text-slate-400 hover:text-red-600 p-1 cursor-pointer" title="Supprimer cette ligne">
+                            ${(!isNewBlank && !mobileAllExpanded) ? `<button type="button" onclick="toggleMobileRowExpand(${idx})" class="md:hidden text-white/75 hover:text-[#a0d9d2] p-1 cursor-pointer" title="Réduire"><i class="fa-solid fa-chevron-up text-xs"></i></button>` : ''}
+                            <button type="button" onclick="removeRow(${idx})" class="text-white/60 hover:text-rose-300 p-1 cursor-pointer" title="Supprimer cette ligne">
                                 <i class="fa-solid fa-trash-can"></i>
                             </button>
                         </div>
                     </td>
                 </tr>`;
             });
-            tbody.innerHTML = html || `<tr><td colspan="10" class="py-8 text-center text-slate-400">Aucun article trouvé pour ce filtre.</td></tr>`;
+            tbody.innerHTML = html || `<tr><td colspan="10" class="py-8 text-center text-white/60">Aucun article trouvé pour ce filtre.</td></tr>`;
         }
 
         function renderHistorique() {
             const tbody = document.getElementById('histTableBody');
             if (!histData || histData.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">Aucun mouvement de stock enregistré pour le moment.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-white/60">Aucun mouvement de stock enregistré pour le moment.</td></tr>`;
                 return;
             }
             const badgeMap = {
                 INITIAL: 'bg-[#a0d9d2] text-[#0f172a] border-[#7bc8bf]',
                 ENTREE: 'bg-[#a0d9d2] text-[#0f172a] border-[#7bc8bf]',
-                VENTE_SORTIE: 'bg-white text-[#222222] border-slate-300',
-                CORRECTION: 'bg-white text-[#222222] border-slate-300',
-                SUPPRESSION: 'bg-white text-[#222222] border-slate-300',
+                VENTE_SORTIE: 'bg-white/15 text-white border-white/30',
+                CORRECTION: 'bg-white/15 text-white border-white/30',
+                SUPPRESSION: 'bg-white/15 text-white border-white/30',
                 VALIDATION_BILAN: 'bg-[#a0d9d2] text-[#0f172a] border-[#7bc8bf]'
             };
             tbody.innerHTML = histData.map(h => {
                 const delta = Number(h.quantite_delta || 0);
                 const dTxt = (delta > 0 ? '+' : '') + delta + ' ' + esc(h.unite || 'u');
-                const cls = badgeMap[h.type_mouvement] || 'bg-white text-[#222222] border-slate-300';
+                const cls = badgeMap[h.type_mouvement] || 'bg-white/15 text-white border-white/30';
                 return `
-                <tr class="grid grid-cols-12 gap-1.5 p-3 md:p-0 md:table-row bg-white hover:bg-[#a0d9d2]/10">
-                    <td class="col-span-6 md:py-2.5 md:px-3 font-mono text-[11px] text-slate-500 whitespace-nowrap md:table-cell">${esc(h.date)}</td>
+                <tr class="grid grid-cols-12 gap-1.5 p-3 md:p-0 md:table-row bg-transparent hover:bg-white/10">
+                    <td class="col-span-6 md:py-2.5 md:px-3 font-mono text-[11px] text-white/65 whitespace-nowrap md:table-cell">${esc(h.date)}</td>
                     <td class="col-span-6 md:py-2.5 md:px-3 text-right md:text-left md:table-cell"><span class="inline-block px-2 py-0.5 rounded-full border text-[10px] font-extrabold ${cls}">${esc(h.type_mouvement)}</span></td>
-                    <td class="col-span-6 md:py-2.5 md:px-3 font-bold text-[#0f172a] md:table-cell">${esc(h.produit)}</td>
-                    <td class="col-span-3 md:py-2.5 md:px-3 text-right font-extrabold ${delta < 0 ? 'text-[#222222]' : 'text-[#0f172a]'} md:table-cell">${dTxt}</td>
-                    <td class="col-span-3 md:py-2.5 md:px-3 text-right font-bold text-[#0f172a] md:table-cell">${esc(h.quantite_apres)} ${esc(h.unite || 'u')}</td>
-                    <td class="col-span-12 md:py-2.5 md:px-3 text-slate-500 text-[11px] md:table-cell">${esc(h.source || '')}${h.note ? ' — ' + esc(h.note) : ''}</td>
+                    <td class="col-span-6 md:py-2.5 md:px-3 font-bold text-white md:table-cell">${esc(h.produit)}</td>
+                    <td class="col-span-3 md:py-2.5 md:px-3 text-right font-extrabold ${delta < 0 ? 'text-white/90' : 'text-[#a0d9d2]'} md:table-cell">${dTxt}</td>
+                    <td class="col-span-3 md:py-2.5 md:px-3 text-right font-bold text-white md:table-cell">${esc(h.quantite_apres)} ${esc(h.unite || 'u')}</td>
+                    <td class="col-span-12 md:py-2.5 md:px-3 text-white/65 text-[11px] md:table-cell">${esc(h.source || '')}${h.note ? ' — ' + esc(h.note) : ''}</td>
                 </tr>`;
             }).join('');
         }
