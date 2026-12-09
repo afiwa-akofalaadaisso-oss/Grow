@@ -1159,85 +1159,74 @@
                             <div id="dateFilterBackdrop" onclick="fermerDateFilterMenu()"
                                 class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-2xs z-40 sm:hidden"></div>
 
-                            <!-- Menu Déroulant Fintech Période / Dates : Centré et Responsive Mobile -->
+                            <!-- Menu Déroulant Fintech Période / Dates : Design Épuré Pro -->
                             <div id="dateFilterMenu" onclick="event.stopPropagation()"
-                                class="hidden fixed inset-x-2 top-14 md:top-auto md:inset-auto md:right-0 md:absolute md:mt-1.5 w-auto md:w-[356px] max-w-[360px] max-h-[85vh] overflow-y-auto mx-auto md:mx-0 rounded-3xl bg-white border border-slate-200 shadow-2xl p-3.5 sm:p-4 z-50 text-slate-800 animate-in fade-in zoom-in-95 duration-150">
+                                class="hidden fixed inset-x-3 top-14 md:top-auto md:inset-auto md:right-0 md:absolute md:mt-1.5 w-auto md:w-[368px] max-w-[380px] max-h-[85vh] overflow-y-auto mx-auto md:mx-0 rounded-[24px] bg-white border border-[#e5e7eb] shadow-[0_20px_50px_rgba(17,15,16,0.16)] p-4 sm:p-5 z-50 text-[#110f10]">
 
-                                <!-- En-tête : Titre & Réinitialiser -->
-                                <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-100">
+                                <!-- En-tête minimaliste -->
+                                <div class="flex items-center justify-between pb-3 mb-3.5 border-b border-[#f1f5f9]">
                                     <div class="flex items-center gap-2">
-                                        <div
-                                            class="w-7 h-7 rounded-lg bg-[#c2410c] text-white flex items-center justify-center font-bold text-xs shadow-2xs">
-                                            <i class="fa-regular fa-calendar-days text-xs"></i>
-                                        </div>
-                                        <div>
-                                            <span class="text-xs font-black text-slate-900 leading-tight block">Filtrer
-                                                par
-                                                dates</span>
-                                            <span class="text-[10px] font-semibold text-slate-400">Période
-                                                d'opérations</span>
-                                        </div>
+                                        <span class="w-7 h-7 rounded-xl bg-[#110f10] text-white flex items-center justify-center shrink-0">
+                                            <i class="fa-regular fa-calendar text-xs"></i>
+                                        </span>
+                                        <span class="text-[13.5px] font-black text-[#110f10] tracking-tight">Période d'opérations</span>
                                     </div>
                                     <button type="button" onclick="reinitialiserFiltreDates()"
-                                        class="text-[11px] font-extrabold text-[#c2410c] hover:text-[#c2410c] hover:underline cursor-pointer px-2 py-1 rounded-lg hover:bg-[#fff7ed] transition">
+                                        class="text-[11px] font-bold text-[#5f5b5d] hover:text-[#110f10] cursor-pointer px-2.5 py-1 rounded-full hover:bg-[#f5f6f8] transition">
                                         Réinitialiser
                                     </button>
                                 </div>
 
-                                <!-- Raccourcis Rapides (Pills modernes) -->
-                                <div class="flex items-center gap-1.5 overflow-x-auto pb-1 mb-3 scrollbar-none"
-                                    style="-webkit-overflow-scrolling: touch;">
+                                <!-- Raccourcis Rapides (tous visibles sans coupure, bouton actif noir) -->
+                                <div class="flex items-center flex-wrap gap-1.5 mb-3.5">
                                     <button type="button" onclick="appliquerPresetDate('all')"
-                                        class="btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#c2410c] text-white border border-[#c2410c] transition cursor-pointer"
+                                        class="btn-date-preset px-3 py-1.5 rounded-full text-[11px] font-bold bg-[#110f10] text-white border border-[#110f10] transition cursor-pointer"
                                         data-preset="all">Toutes</button>
                                     <button type="button" onclick="appliquerPresetDate('today')"
-                                        class="btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer"
+                                        class="btn-date-preset px-3 py-1.5 rounded-full text-[11px] font-semibold bg-[#f5f6f8] text-[#110f10] border border-transparent hover:bg-[#e5e7eb]/70 transition cursor-pointer"
                                         data-preset="today">Aujourd'hui</button>
                                     <button type="button" onclick="appliquerPresetDate('7days')"
-                                        class="btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer"
+                                        class="btn-date-preset px-3 py-1.5 rounded-full text-[11px] font-semibold bg-[#f5f6f8] text-[#110f10] border border-transparent hover:bg-[#e5e7eb]/70 transition cursor-pointer"
                                         data-preset="7days">7 derniers jours</button>
                                     <button type="button" onclick="appliquerPresetDate('this_month')"
-                                        class="btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer"
+                                        class="btn-date-preset px-3 py-1.5 rounded-full text-[11px] font-semibold bg-[#f5f6f8] text-[#110f10] border border-transparent hover:bg-[#e5e7eb]/70 transition cursor-pointer"
                                         data-preset="this_month">Ce mois</button>
                                     <button type="button" onclick="appliquerPresetDate('last_month')"
-                                        class="btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer"
+                                        class="btn-date-preset px-3 py-1.5 rounded-full text-[11px] font-semibold bg-[#f5f6f8] text-[#110f10] border border-transparent hover:bg-[#e5e7eb]/70 transition cursor-pointer"
                                         data-preset="last_month">Mois dernier</button>
                                 </div>
 
-                                <!-- Champs Début & Fin de l'intervalle (Déclenchent le sélecteur sur-mesure sans popup natif bleu) -->
-                                <div class="grid grid-cols-2 gap-2 mb-3">
+                                <!-- Rail sélecteur Début → Fin -->
+                                <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 bg-[#f8fafc] border border-[#e5e7eb] rounded-2xl p-1.5 mb-3">
                                     <button type="button" id="btnCalDebutBox"
                                         onclick="ouvrirSelecteurDateCustom('debut')"
-                                        class="text-left bg-white border border-slate-200 hover:border-[#c2410c] rounded-xl px-2.5 py-1.5 transition cursor-pointer">
-                                        <span
-                                            class="block text-[9.5px] font-extrabold text-slate-400 uppercase tracking-wider mb-0.5">Début</span>
+                                        class="text-left bg-white border border-transparent hover:border-[#110f10]/25 rounded-xl px-2.5 py-1.5 transition cursor-pointer">
+                                        <span class="block text-[9px] font-extrabold text-[#5f5b5d] uppercase tracking-wider mb-0.5">Début</span>
                                         <div class="flex items-center justify-between gap-1">
-                                            <span id="calDebutLabel"
-                                                class="text-[11.5px] font-extrabold text-slate-400 truncate">jj/mm/aaaa</span>
-                                            <i class="fa-regular fa-calendar text-[11px] text-[#c2410c] shrink-0"></i>
+                                            <span id="calDebutLabel" class="text-[11.5px] font-bold text-slate-400 truncate">Choisir</span>
+                                            <i class="fa-regular fa-calendar text-[11px] text-[#5f5b5d] shrink-0"></i>
                                         </div>
                                     </button>
+                                    <span class="text-slate-300 text-[11px] px-0.5 select-none">→</span>
                                     <button type="button" id="btnCalFinBox" onclick="ouvrirSelecteurDateCustom('fin')"
-                                        class="text-left bg-white border border-slate-200 hover:border-[#c2410c] rounded-xl px-2.5 py-1.5 transition cursor-pointer">
-                                        <span
-                                            class="block text-[9.5px] font-extrabold text-slate-400 uppercase tracking-wider mb-0.5">Fin</span>
+                                        class="text-left bg-white border border-transparent hover:border-[#110f10]/25 rounded-xl px-2.5 py-1.5 transition cursor-pointer">
+                                        <span class="block text-[9px] font-extrabold text-[#5f5b5d] uppercase tracking-wider mb-0.5">Fin</span>
                                         <div class="flex items-center justify-between gap-1">
-                                            <span id="calFinLabel"
-                                                class="text-[11.5px] font-extrabold text-slate-400 truncate">jj/mm/aaaa</span>
-                                            <i class="fa-regular fa-calendar text-[11px] text-[#c2410c] shrink-0"></i>
+                                            <span id="calFinLabel" class="text-[11.5px] font-bold text-slate-400 truncate">Choisir</span>
+                                            <i class="fa-regular fa-calendar text-[11px] text-[#5f5b5d] shrink-0"></i>
                                         </div>
                                     </button>
                                     <input type="hidden" id="calInputDebut" value="">
                                     <input type="hidden" id="calInputFin" value="">
                                 </div>
 
-                                <!-- Sélecteur Calendrier Custom Growth (déplié uniquement au clic sur Début / Fin) -->
+                                <!-- Sélecteur Calendrier Custom (déplié au clic sur Début / Fin) -->
                                 <div id="calCustomPopoverBox"
-                                    class="hidden bg-white border border-[#e5e7eb] rounded-2xl p-2.5 mb-2.5 shadow-xs">
+                                    class="hidden bg-white border border-[#e5e7eb] rounded-2xl p-3 mb-3">
                                     <div class="flex items-center justify-between gap-1.5 mb-2.5">
                                         <div class="flex items-center gap-1 min-w-0">
                                             <select id="calMonthSelect" onchange="changerMoisAnneePicker()"
-                                                class="bg-[#f8fafc] border border-[#e5e7eb] rounded-lg px-2 py-1 text-[11.5px] font-black text-[#110f10] outline-none focus:border-[#c2410c] cursor-pointer">
+                                                class="bg-[#f5f6f8] border border-transparent rounded-lg px-2 py-1 text-[11.5px] font-extrabold text-[#110f10] outline-none focus:border-[#110f10] cursor-pointer">
                                                 <option value="0">Janvier</option>
                                                 <option value="1">Février</option>
                                                 <option value="2">Mars</option>
@@ -1252,16 +1241,16 @@
                                                 <option value="11">Décembre</option>
                                             </select>
                                             <select id="calYearSelect" onchange="changerMoisAnneePicker()"
-                                                class="bg-[#f8fafc] border border-[#e5e7eb] rounded-lg px-1.5 py-1 text-[11.5px] font-black text-[#110f10] outline-none focus:border-[#c2410c] cursor-pointer"></select>
+                                                class="bg-[#f5f6f8] border border-transparent rounded-lg px-1.5 py-1 text-[11.5px] font-extrabold text-[#110f10] outline-none focus:border-[#110f10] cursor-pointer"></select>
                                         </div>
                                         <div class="flex items-center gap-1 shrink-0">
                                             <button type="button" onclick="naviguerMoisCalendrier(-1)"
-                                                class="w-7 h-7 rounded-lg bg-white border border-[#e5e7eb] hover:bg-[#fff7ed] hover:border-[#c2410c] text-[#110f10] flex items-center justify-center transition cursor-pointer"
+                                                class="w-7 h-7 rounded-full bg-[#f5f6f8] hover:bg-[#110f10] text-[#110f10] hover:text-white flex items-center justify-center transition cursor-pointer"
                                                 title="Mois précédent">
                                                 <i class="fa-solid fa-chevron-left text-[10px]"></i>
                                             </button>
                                             <button type="button" onclick="naviguerMoisCalendrier(1)"
-                                                class="w-7 h-7 rounded-lg bg-white border border-[#e5e7eb] hover:bg-[#fff7ed] hover:border-[#c2410c] text-[#110f10] flex items-center justify-center transition cursor-pointer"
+                                                class="w-7 h-7 rounded-full bg-[#f5f6f8] hover:bg-[#110f10] text-[#110f10] hover:text-white flex items-center justify-center transition cursor-pointer"
                                                 title="Mois suivant">
                                                 <i class="fa-solid fa-chevron-right text-[10px]"></i>
                                             </button>
@@ -1269,49 +1258,46 @@
                                     </div>
 
                                     <div class="grid grid-cols-7 gap-1 text-center mb-1">
-                                        <span class="text-[10px] font-extrabold text-slate-400">Lu</span>
-                                        <span class="text-[10px] font-extrabold text-slate-400">Ma</span>
-                                        <span class="text-[10px] font-extrabold text-slate-400">Me</span>
-                                        <span class="text-[10px] font-extrabold text-slate-400">Je</span>
-                                        <span class="text-[10px] font-extrabold text-slate-400">Ve</span>
-                                        <span class="text-[10px] font-extrabold text-slate-400">Sa</span>
-                                        <span class="text-[10px] font-extrabold text-[#c2410c]">Di</span>
+                                        <span class="text-[10px] font-bold text-slate-400">Lu</span>
+                                        <span class="text-[10px] font-bold text-slate-400">Ma</span>
+                                        <span class="text-[10px] font-bold text-slate-400">Me</span>
+                                        <span class="text-[10px] font-bold text-slate-400">Je</span>
+                                        <span class="text-[10px] font-bold text-slate-400">Ve</span>
+                                        <span class="text-[10px] font-bold text-slate-400">Sa</span>
+                                        <span class="text-[10px] font-bold text-[#c2410c]">Di</span>
                                     </div>
 
-                                    <div id="calGrilleJours" class="grid grid-cols-7 gap-y-1 gap-x-0.5 text-center">
+                                    <div id="calGrilleJours" class="grid grid-cols-7 gap-y-0.5 gap-x-0.5 text-center">
                                     </div>
 
                                     <div
-                                        class="flex items-center justify-between pt-2.5 mt-2 border-t border-slate-100">
+                                        class="flex items-center justify-between pt-2 mt-2 border-t border-[#f1f5f9]">
                                         <button type="button" onclick="effacerChampDateActif()"
-                                            class="text-[11px] font-bold text-[#5f5b5d] hover:text-[#110f10] px-2 py-1 rounded-lg hover:bg-slate-100 transition cursor-pointer">
+                                            class="text-[11px] font-bold text-[#5f5b5d] hover:text-[#110f10] px-2.5 py-1 rounded-full hover:bg-[#f5f6f8] transition cursor-pointer">
                                             Effacer
                                         </button>
                                         <button type="button" onclick="selectionnerAujourdHuiChampActif()"
-                                            class="text-[11px] font-extrabold text-[#c2410c] hover:text-[#9a3412] px-2.5 py-1 rounded-lg bg-[#fff7ed] hover:bg-[#ffedd5] transition cursor-pointer">
+                                            class="text-[11px] font-extrabold text-[#110f10] px-3 py-1 rounded-full bg-[#f5f6f8] hover:bg-[#110f10] hover:text-white transition cursor-pointer">
                                             Aujourd'hui
                                         </button>
                                     </div>
                                 </div>
 
-                                <!-- Récapitulatif sélection & Boutons d'Action -->
-                                <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
-                                    <div class="text-left min-w-0 flex-1">
-                                        <span
-                                            class="text-[10px] font-bold text-slate-400 block uppercase tracking-wider">Intervalle
-                                            :</span>
+                                <!-- Pied de carte Pro : Résumé + 2 boutons équilibrés -->
+                                <div class="pt-3 border-t border-[#f1f5f9] flex flex-col gap-2.5">
+                                    <div class="flex items-center justify-between gap-2 text-[11px]">
+                                        <span class="font-semibold text-[#5f5b5d]">Plage sélectionnée</span>
                                         <span id="calResumeSelection"
-                                            class="text-xs font-black text-slate-900 truncate block">Toutes les
-                                            dates</span>
+                                            class="font-extrabold text-[#110f10] truncate">Toutes les dates</span>
                                     </div>
-                                    <div class="flex items-center gap-1.5 shrink-0">
-                                        <button type="button" onclick="appliquerCalendrierFintech()"
-                                            class="px-3.5 py-1.5 rounded-xl bg-[#c2410c] hover:bg-[#9a3412] active:bg-[#7c2d12] text-white font-black text-xs border border-[#9a3412] transition shadow-xs cursor-pointer">
-                                            Appliquer
-                                        </button>
+                                    <div class="grid grid-cols-2 gap-2">
                                         <button type="button" onclick="fermerDateFilterMenu()"
-                                            class="px-2.5 py-1.5 rounded-xl bg-[#f5f6f8] hover:bg-[#ffffff] text-[#5f5b5d] font-bold text-xs transition cursor-pointer">
+                                            class="w-full py-2.5 rounded-full bg-[#f5f6f8] hover:bg-[#e5e7eb] text-[#110f10] font-bold text-xs transition cursor-pointer">
                                             Fermer
+                                        </button>
+                                        <button type="button" onclick="appliquerCalendrierFintech()"
+                                            class="w-full py-2.5 rounded-full bg-[#110f10] hover:bg-[#262224] active:scale-[0.98] text-white font-extrabold text-xs transition shadow-xs cursor-pointer">
+                                            Appliquer
                                         </button>
                                     </div>
                                 </div>
@@ -4819,21 +4805,21 @@
             const lblFin = document.getElementById('calFinLabel');
             if (bDeb) {
                 bDeb.className = _calTargetField === 'debut'
-                    ? 'text-left bg-[#fff7ed] border border-[#c2410c] rounded-xl px-2.5 py-1.5 transition cursor-pointer shadow-2xs'
-                    : 'text-left bg-white border border-slate-200 hover:border-[#c2410c] rounded-xl px-2.5 py-1.5 transition cursor-pointer';
+                    ? 'text-left bg-white border border-[#110f10] ring-1 ring-[#110f10]/10 rounded-xl px-2.5 py-1.5 transition cursor-pointer shadow-2xs'
+                    : 'text-left bg-white border border-transparent hover:border-[#110f10]/25 rounded-xl px-2.5 py-1.5 transition cursor-pointer';
             }
             if (bFin) {
                 bFin.className = _calTargetField === 'fin'
-                    ? 'text-left bg-[#fff7ed] border border-[#c2410c] rounded-xl px-2.5 py-1.5 transition cursor-pointer shadow-2xs'
-                    : 'text-left bg-white border border-slate-200 hover:border-[#c2410c] rounded-xl px-2.5 py-1.5 transition cursor-pointer';
+                    ? 'text-left bg-white border border-[#110f10] ring-1 ring-[#110f10]/10 rounded-xl px-2.5 py-1.5 transition cursor-pointer shadow-2xs'
+                    : 'text-left bg-white border border-transparent hover:border-[#110f10]/25 rounded-xl px-2.5 py-1.5 transition cursor-pointer';
             }
             if (lblDeb) {
-                lblDeb.textContent = calRangeStart ? calRangeStart.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : 'jj/mm/aaaa';
-                lblDeb.className = calRangeStart ? 'text-[11.5px] font-extrabold text-[#110f10] truncate' : 'text-[11.5px] font-extrabold text-slate-400 truncate';
+                lblDeb.textContent = calRangeStart ? calRangeStart.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : 'Choisir';
+                lblDeb.className = calRangeStart ? 'text-[11.5px] font-extrabold text-[#110f10] truncate' : 'text-[11.5px] font-bold text-slate-400 truncate';
             }
             if (lblFin) {
-                lblFin.textContent = calRangeEnd ? calRangeEnd.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : 'jj/mm/aaaa';
-                lblFin.className = calRangeEnd ? 'text-[11.5px] font-extrabold text-[#110f10] truncate' : 'text-[11.5px] font-extrabold text-slate-400 truncate';
+                lblFin.textContent = calRangeEnd ? calRangeEnd.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : 'Choisir';
+                lblFin.className = calRangeEnd ? 'text-[11.5px] font-extrabold text-[#110f10] truncate' : 'text-[11.5px] font-bold text-slate-400 truncate';
             }
         }
 
@@ -4963,19 +4949,19 @@
 
                 const isToday = isTodayYearMonth && (day === todayDate);
 
-                let cellClass = "h-8 flex items-center justify-center text-xs cursor-pointer transition select-none ";
+                let cellClass = "h-7 flex items-center justify-center text-[11.5px] cursor-pointer transition select-none ";
                 if (isStart && isEnd) {
-                    cellClass += "bg-[#c2410c] border border-[#9a3412] text-white font-black rounded-lg shadow-xs";
+                    cellClass += "bg-[#110f10] text-white font-black rounded-lg shadow-2xs";
                 } else if (isStart) {
-                    cellClass += "bg-[#c2410c] border border-[#9a3412] text-white font-black rounded-l-lg shadow-xs";
+                    cellClass += "bg-[#110f10] text-white font-black rounded-l-lg shadow-2xs";
                 } else if (isEnd) {
-                    cellClass += "bg-[#c2410c] border border-[#9a3412] text-white font-black rounded-r-lg shadow-xs";
+                    cellClass += "bg-[#110f10] text-white font-black rounded-r-lg shadow-2xs";
                 } else if (isInRange) {
-                    cellClass += "bg-[#fff7ed] text-[#9a3412] font-bold rounded-none";
+                    cellClass += "bg-[#f1f5f9] text-[#110f10] font-bold rounded-none";
                 } else {
-                    cellClass += "hover:bg-slate-200 text-slate-700 font-semibold rounded-lg";
+                    cellClass += "hover:bg-[#f5f6f8] text-[#110f10] font-semibold rounded-lg";
                     if (isToday) {
-                        cellClass += " ring-1.5 ring-[#c2410c] font-black text-[#c2410c]";
+                        cellClass += " ring-1 ring-[#c2410c] font-black text-[#c2410c]";
                     }
                 }
 
@@ -5025,7 +5011,7 @@
 
             // Réinitialiser les boutons de presets
             document.querySelectorAll('.btn-date-preset').forEach(b => {
-                b.className = 'btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer';
+                b.className = 'btn-date-preset px-3 py-1.5 rounded-full text-[11px] font-semibold bg-[#f5f6f8] text-[#110f10] border border-transparent hover:bg-[#e5e7eb]/70 transition cursor-pointer';
             });
 
             _syncCalTriggerStyles();
@@ -5207,9 +5193,9 @@
 
             document.querySelectorAll('.btn-date-preset').forEach(b => {
                 if (b.getAttribute('data-preset') === preset) {
-                    b.className = 'btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#c2410c] text-white border border-[#c2410c] transition cursor-pointer';
+                    b.className = 'btn-date-preset px-3 py-1.5 rounded-full text-[11px] font-bold bg-[#110f10] text-white border border-[#110f10] transition cursor-pointer';
                 } else {
-                    b.className = 'btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer';
+                    b.className = 'btn-date-preset px-3 py-1.5 rounded-full text-[11px] font-semibold bg-[#f5f6f8] text-[#110f10] border border-transparent hover:bg-[#e5e7eb]/70 transition cursor-pointer';
                 }
             });
 
