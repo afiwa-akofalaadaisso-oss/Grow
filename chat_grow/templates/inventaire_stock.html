@@ -14,8 +14,8 @@
     <style>
         body {
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background-color: #0c0e0e;
-            background-image: linear-gradient(135deg, #0c0e0e 0%, #161a19 64%, #263d3a 100%);
+            background-color: #000000;
+            background-image: none;
             color: #ffffff;
         }
 
@@ -232,7 +232,7 @@
         </section>
 
         <!-- BARRE D'OUTILS ÉPURÉE TRANSPARENTE SUR DÉGRADÉ : Recherche + Import Excel + Enregistrer/Valider -->
-        <section class="bg-black/30 border border-white/15 backdrop-blur-md rounded-2xl p-3 space-y-2.5">
+        <section class="bg-[#111212] border border-white/15 rounded-2xl p-3 space-y-2.5">
             <input type="hidden" id="operationTypeSelect" value="INITIAL">
 
             <!-- Recherche + Actions -->
@@ -598,7 +598,7 @@
                         ? 'bg-rose-500/20 hover:bg-rose-500/25 border border-rose-400/50 border-l-4 border-l-rose-400 rounded-2xl p-3.5 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
                         : (alertSt === 'FAIBLE'
                             ? 'bg-amber-500/20 hover:bg-amber-500/25 border border-amber-400/50 border-l-4 border-l-amber-400 rounded-2xl p-3.5 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
-                            : 'bg-black/30 hover:bg-black/40 border border-white/15 backdrop-blur-md rounded-2xl p-3.5 shadow-xs md:shadow-none md:rounded-none md:border-0 md:bg-transparent md:p-0 md:hover:bg-white/10'));
+                            : 'bg-[#111212] hover:bg-[#171919] border border-white/15 rounded-2xl p-3.5 shadow-xs md:shadow-none md:rounded-none md:border-0 md:bg-transparent md:p-0 md:hover:bg-white/10'));
                 trEl.className = `grid grid-cols-12 gap-2 md:gap-0 md:table-row items-start md:items-center text-white ${bgCls}`;
             }
             if (qtyEl && !(isInv && numOrNull(row.quantite) === null)) {
@@ -769,7 +769,7 @@
                         ? 'bg-rose-500/20 hover:bg-rose-500/25 border border-rose-400/50 border-l-4 border-l-rose-400 rounded-2xl p-3.5 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
                         : (alertSt === 'FAIBLE'
                             ? 'bg-amber-500/20 hover:bg-amber-500/25 border border-amber-400/50 border-l-4 border-l-amber-400 rounded-2xl p-3.5 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
-                            : 'bg-black/30 hover:bg-black/40 border border-white/15 backdrop-blur-md rounded-2xl p-3.5 shadow-xs md:shadow-none md:rounded-none md:border-0 md:bg-transparent md:p-0 md:hover:bg-white/10'));
+                            : 'bg-[#111212] hover:bg-[#171919] border border-white/15 rounded-2xl p-3.5 shadow-xs md:shadow-none md:rounded-none md:border-0 md:bg-transparent md:p-0 md:hover:bg-white/10'));
                 const qtyClsExtra = (isInv && q === null) ? 'invalid' : (alertSt === 'RUPTURE' ? '!border-rose-400 !text-rose-200 !bg-rose-500/20' : (alertSt === 'FAIBLE' ? '!border-amber-400 !text-amber-200 !bg-amber-500/20' : ''));
                 const alertBadgeHtml = alertSt === 'RUPTURE'
                     ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-rose-500/30 border border-rose-400/50 text-rose-100 text-[9.5px] font-extrabold mt-1">Rupture</span>`

@@ -14,5 +14,5 @@ Ces deux couleurs sont la référence stricte de toute l'interface Growth (Espac
 3. **Dégradé officiel des cartes KPI** :
    - `linear-gradient(135deg, #0f1111 0%, #1a1f1e 62%, #2c4643 100%)` avec texte blanc `#ffffff` (`.growth-kpi-card` / `--growth-card-gradient`).
 
-4. **Arrière-plan dégradé officiel foncé noir de l'Espace PME** :
-   - `linear-gradient(135deg, #0c0e0e 0%, #161a19 64%, #263d3a 100%)` (`--growth-page-gradient`) pour tout l'Espace PME (`dashboard.html`, `inventaire_stock.html`, `carnet_dettes.html`, `mobile_frame.html`) avec cartes verre noir (`bg-black/30`) et accents `#a0d9d2` / `#ffffff`.
+4. **Arrière-plan officiel de l'Espace PME** :
+   - Noir pur **`#000000`** (`--growth-page-gradient: #000000`) pour tout l'Espace PME (`dashboard.html`, `inventaire_stock.html`, `carnet_dettes.html`, `mobile_frame.html`) avec cartes verre sombre et accents `#a0d9d2` / `#ffffff`.
