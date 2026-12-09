@@ -6192,39 +6192,53 @@
                     if (!q) return true;
                     return (String(s.title || '').toLowerCase().includes(q) || String(s.preview || '').toLowerCase().includes(q));
                 });
-                if (cntEl) cntEl.textContent = `${(_allAppChatSessions || []).length} fil(s)`;
+                if (cntEl) cntEl.textContent = `${(_allAppChatSessions || []).length} discussion(s)`;
                 if (!rows.length) {
-                    box.innerHTML = `<div class="text-center text-xs text-slate-400 py-10">Aucune conversation trouvée.</div>`;
+                    box.innerHTML = `<div class="text-center text-xs text-slate-400 py-8">Aucune conversation trouvée.</div>`;
                     return;
                 }
-                box.innerHTML = rows.map(s => {
+                const mainRows = rows.filter(r => r.is_main);
+                const recentRows = rows.filter(r => !r.is_main);
+                const renderRow = (s) => {
                     const isActive = s.id === _activeAppChatSessionId;
-                    const borderCls = isActive ? 'border-[#fcb608] bg-[#fffbeb]' : 'border-[#e5e7eb] bg-[#f8fafc] hover:border-[#fcb608]';
+                    const rowBg = isActive ? 'bg-[#fffbeb] border border-[#fcb608]/55' : 'hover:bg-[#f8fafc] border border-transparent';
+                    const icoHtml = s.is_main
+                        ? `<img src="/static/grow_icon_official.png?v=10" alt="Growth" class="w-5 h-5 rounded-full shrink-0 object-cover bg-black border border-[#fcb608]">`
+                        : `<i class="fa-regular fa-comment text-slate-500 text-xs w-5 text-center shrink-0"></i>`;
                     const badge = s.is_main
-                        ? `<span class="px-1.5 py-0.5 rounded-full bg-[#fef3c7] text-[#b07300] text-[9px] font-black uppercase tracking-wide shrink-0">WhatsApp Live</span>`
-                        : `<span class="px-1.5 py-0.5 rounded-full bg-slate-200/80 text-slate-700 text-[9px] font-bold shrink-0">${s.count || 0} msg</span>`;
+                        ? `<span class="px-1.5 py-0.5 rounded-full bg-[#fef3c7] text-[#b07300] text-[9px] font-black uppercase shrink-0">Live</span>`
+                        : '';
                     const delBtn = s.is_main ? '' : `
                         <button type="button" onclick="event.stopPropagation(); supprimerSessionChatApp('${_escChat(s.id)}')"
-                            class="w-7 h-7 rounded-full bg-white hover:bg-rose-50 border border-[#e5e7eb] text-slate-500 hover:text-rose-600 flex items-center justify-center shrink-0 cursor-pointer transition"
+                            class="w-6 h-6 rounded-full hover:bg-rose-50 text-slate-400 hover:text-rose-500 flex items-center justify-center shrink-0 cursor-pointer transition"
                             title="Supprimer cette discussion">
                             <i class="fa-solid fa-trash text-[10px]"></i>
                         </button>`;
                     return `
                     <div onclick="selectionnerSessionChatApp('${_escChat(s.id)}')"
-                        class="rounded-2xl border ${borderCls} p-3 flex items-center gap-3 cursor-pointer transition">
-                        <img src="/static/grow_icon_official.png?v=10" alt="Growth"
-                            class="w-10 h-10 rounded-full shrink-0 object-cover bg-black border-2 border-[#fcb608] shadow-xs">
+                        class="rounded-xl ${rowBg} px-2.5 py-2 flex items-center gap-2.5 cursor-pointer transition">
+                        ${icoHtml}
                         <div class="flex-1 min-w-0">
-                            <div class="flex items-center justify-between gap-2">
-                                <div class="text-xs font-black text-[#110f10] truncate">${_escChat(s.title || 'Discussion')}</div>
-                                <div class="text-[10px] font-semibold text-slate-400 shrink-0">${_escChat(s.updated_at || '')}</div>
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-[13px] ${isActive ? 'font-extrabold text-[#110f10]' : 'font-semibold text-[#110f10]'} truncate">${_escChat(s.title || 'Discussion')}</span>
+                                ${badge}
                             </div>
-                            <div class="text-[11px] text-slate-600 truncate mt-0.5">${_escChat(s.preview || '')}</div>
-                            <div class="flex items-center gap-1.5 mt-1">${badge}</div>
+                            <div class="text-[11px] text-slate-400 truncate">${_escChat(s.preview || '')}</div>
                         </div>
                         ${delBtn}
                     </div>`;
-                }).join('');
+                };
+
+                let out = '';
+                if (mainRows.length) {
+                    out += `<div class="px-2.5 pt-1 pb-1 text-[11px] font-bold text-slate-400">WhatsApp &amp; Live</div>`;
+                    out += mainRows.map(renderRow).join('');
+                }
+                if (recentRows.length) {
+                    out += `<div class="px-2.5 pt-3 pb-1 text-[11px] font-bold text-slate-400">Récents</div>`;
+                    out += recentRows.map(renderRow).join('');
+                }
+                box.innerHTML = out;
             }
 
             async function _chargerListeSessionsChatApp() {
@@ -6247,25 +6261,23 @@
             }
 
             function _showChatHistoryPane(show) {
-                const thView = document.getElementById('appChatThreadView');
                 const hView = document.getElementById('appChatHistoryView');
+                const backdrop = document.getElementById('appChatSidebarBackdrop');
                 const btnHist = document.getElementById('btnOpenAppChatHistory');
-                if (thView) {
-                    thView.classList.toggle('hidden', Boolean(show));
-                    thView.classList.toggle('flex', !show);
-                }
                 if (hView) {
                     hView.classList.toggle('hidden', !show);
                     hView.classList.toggle('flex', Boolean(show));
+                }
+                if (backdrop) {
+                    backdrop.classList.toggle('hidden', !show);
                 }
                 if (btnHist) {
                     btnHist.classList.toggle('bg-[#fcb608]', Boolean(show));
                     btnHist.classList.toggle('text-[#110f10]', Boolean(show));
                     btnHist.classList.toggle('bg-[#f8fafc]', !show);
-                    btnHist.classList.toggle('text-[#b07300]', !show);
+                    btnHist.classList.toggle('text-[#110f10]', !show);
                 }
                 if (show) {
-                    _setActiveChatHeader('Historique des discussions', false);
                     _chargerListeSessionsChatApp();
                 } else {
                     _chargerHistoriqueChatApp();
@@ -6286,7 +6298,6 @@
                 _activeAppChatSessionId = sid || 'whatsapp_main';
                 try { localStorage.setItem(_getActiveSessionStorageKey(), _activeAppChatSessionId); } catch (e) { }
                 _showChatHistoryPane(false);
-                setTimeout(() => document.getElementById('appChatInput')?.focus(), 100);
             };
 
             window.creerNouvellePageChatApp = async function () {
@@ -6815,47 +6826,67 @@
                     <i class="fa-solid fa-arrow-left text-sm"></i>
                 </button>
                 <button type="button" id="btnOpenAppChatHistory" onclick="basculerVueHistoriqueChatApp()"
-                    class="w-9 h-9 rounded-full bg-[#f8fafc] hover:bg-[#fffbeb] border border-[#fcb608]/45 text-[#b07300] flex items-center justify-center cursor-pointer transition"
-                    aria-label="Historique des discussions" title="Historique des discussions">
-                    <i class="fa-solid fa-clock-rotate-left text-xs"></i>
+                    class="w-9 h-9 rounded-full bg-[#f8fafc] hover:bg-[#fffbeb] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center cursor-pointer transition"
+                    aria-label="Menu historique et discussions" title="Discussions &amp; historique">
+                    <i class="fa-solid fa-bars text-sm"></i>
                 </button>
             </div>
 
             <div class="flex items-center gap-1.5 shrink-0">
                 <button type="button" id="btnNewAppChatPage" onclick="creerNouvellePageChatApp()"
                     class="w-9 h-9 rounded-full bg-[#f8fafc] hover:bg-[#fffbeb] border border-[#fcb608]/45 text-[#b07300] flex items-center justify-center cursor-pointer transition"
-                    aria-label="Nouvelle page" title="Nouvelle discussion">
+                    aria-label="Nouvelle discussion" title="Nouvelle discussion">
                     <i class="fa-solid fa-pen-to-square text-xs"></i>
                 </button>
             </div>
         </div>
 
-        <!-- VUE 1 : HISTORIQUE DES DISCUSSIONS (STYLE CHAT LIST BLANC & JAUNE) -->
-        <div id="appChatHistoryView" class="hidden flex-1 min-h-0 flex-col relative bg-white">
-            <div class="px-4 pt-3 pb-2 space-y-2.5 shrink-0">
+        <!-- BACKDROP FERMETURE TIROIR LATÉRAL (clic sur le bord droit visible pour fermer) -->
+        <div id="appChatSidebarBackdrop" onclick="basculerVueHistoriqueChatApp()"
+            class="hidden fixed inset-0 z-20 bg-black/20 backdrop-blur-[1px]"></div>
+
+        <!-- VUE 1 : TIROIR LATÉRAL GAUCHE (3 TRAITS -> NOUVELLE DISCUSSION + HISTORIQUES) -->
+        <div id="appChatHistoryView"
+            class="hidden fixed inset-y-0 left-0 z-30 w-[82%] max-w-[310px] flex-col bg-white border-r border-[#e5e7eb] shadow-[12px_0_38px_rgba(17,15,16,0.16)]"
+            style="padding-top: env(safe-area-inset-top); padding-bottom: max(12px, env(safe-area-inset-bottom));">
+            <div class="px-3.5 pt-3 pb-2 space-y-2.5 shrink-0 border-b border-[#f1f5f9]">
                 <div class="flex items-center justify-between gap-2">
-                    <span id="appChatSessionsCount" class="text-[11px] font-bold text-[#b07300] uppercase tracking-wider">Conversations</span>
-                    <button type="button" onclick="creerNouvellePageChatApp()"
-                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#fcb608] hover:bg-[#e2a100] text-[#110f10] text-[11px] font-black cursor-pointer transition">
-                        <i class="fa-solid fa-plus text-[10px]"></i>
-                        <span>Nouvelle page</span>
+                    <div class="flex items-center gap-2 min-w-0">
+                        <img src="/static/grow_icon_official.png?v=10" alt="Growth" class="w-7 h-7 rounded-lg object-contain border border-[#e5e7eb]">
+                        <span class="text-sm font-black text-[#110f10] truncate">Growth</span>
+                    </div>
+                    <button type="button" id="btnCloseDrawerBars" onclick="basculerVueHistoriqueChatApp()"
+                        class="w-9 h-9 rounded-full bg-[#f8fafc] hover:bg-[#f1f5f9] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
+                        aria-label="Fermer le menu" title="Fermer le menu">
+                        <i class="fa-solid fa-bars text-sm"></i>
                     </button>
                 </div>
-                <div class="flex items-center gap-2 rounded-2xl bg-[#f8fafc] border border-[#e5e7eb] px-3 py-2">
-                    <i class="fa-solid fa-magnifying-glass text-[#c98f00] text-xs"></i>
+                <div class="flex items-center gap-2 rounded-full bg-[#f8fafc] border border-[#e5e7eb] px-3 py-1.5">
+                    <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs"></i>
                     <input type="text" id="appChatHistorySearch" oninput="filtrerSessionsChatApp(this.value)"
-                        placeholder="Rechercher dans vos discussions..."
+                        placeholder="Rechercher..."
                         class="w-full bg-transparent border-0 text-xs font-semibold text-[#110f10] placeholder-slate-400 focus:outline-none">
                 </div>
+                <button type="button" onclick="creerNouvellePageChatApp()"
+                    class="w-full px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[13px] font-bold text-[#110f10] flex items-center gap-2.5 cursor-pointer transition text-left">
+                    <i class="fa-solid fa-pen-to-square text-[#e59e00] text-sm w-5 text-center shrink-0"></i>
+                    <span>Nouvelle discussion</span>
+                </button>
             </div>
 
-            <div id="appChatSessionsList" class="flex-1 min-h-0 overflow-y-auto px-4 pb-20 space-y-2.5"></div>
+            <div class="px-4 pt-2 pb-1 flex items-center justify-between shrink-0">
+                <span id="appChatSessionsCount" class="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Historique</span>
+            </div>
 
-            <button type="button" onclick="creerNouvellePageChatApp()"
-                class="absolute right-5 bottom-5 w-12 h-12 rounded-full bg-[#fcb608] hover:bg-[#e2a100] active:scale-95 text-[#110f10] flex items-center justify-center shadow-[0_6px_22px_rgba(252,182,8,0.45)] cursor-pointer transition"
-                aria-label="Nouvelle discussion" title="Nouvelle discussion">
-                <i class="fa-solid fa-plus text-lg font-black"></i>
-            </button>
+            <div id="appChatSessionsList" class="flex-1 min-h-0 overflow-y-auto px-2 pb-20 space-y-0.5"></div>
+
+            <div class="px-4 pt-2 pb-1 flex items-center justify-between gap-2 shrink-0 bg-white border-t border-[#f1f5f9]">
+                <button type="button" onclick="creerNouvellePageChatApp()"
+                    class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#fcb608] hover:bg-[#e2a100] active:scale-95 text-[#110f10] text-xs font-black shadow-[0_4px_16px_rgba(252,182,8,0.4)] cursor-pointer transition">
+                    <i class="fa-solid fa-pen-to-square text-xs"></i>
+                    <span>Nouvelle discussion</span>
+                </button>
+            </div>
         </div>
 
         <!-- VUE 2 : CONVERSATION ACTIVE + COMPOSER -->
