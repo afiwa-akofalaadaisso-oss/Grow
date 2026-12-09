@@ -454,7 +454,7 @@
     </style>
 </head>
 
-<body class="min-h-full flex flex-col relative overflow-x-hidden">
+<body class="min-h-full flex flex-col relative [overflow-x:clip]">
 
     <!-- ========================================================================= -->
     <!-- FOND CRÉATIF VECTORIEL : DESSINS FINTECH, COURBES DE FLUX & GRILLE GÉOMÉTRIQUE -->
@@ -491,6 +491,9 @@
                         </div>
                     </a>
                 </div>
+
+                <!-- Résumé Dossier PME compact dans la barre du haut (Desktop) -->
+                <div id="pmeDossierStrip" class="hidden md:flex items-center gap-2 min-w-0"></div>
 
                 <!-- Raccourci Compte rapide sur mobile -->
                 <div class="flex md:hidden items-center gap-2">
@@ -634,8 +637,7 @@
     <!-- CONTENU PRINCIPAL : JOURNAL DES ÉCRITURES DE LA PME                      -->
     <!-- ========================================================================= -->
     <main id="pmeJournalMain"
-        class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-24 md:py-7 relative z-10">
-        <div id="pmeDossierStrip" class="hidden mb-4"></div>
+        class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-24 md:py-5 relative z-10">
 
         <!-- ========================================================================= -->
         <!-- VOLET / MODALE DE SYNTHÈSE DES 4 BLOCS FINANCIERS (MENU 3 TRAITS)         -->
@@ -729,42 +731,36 @@
         </div>
 
         <!-- ========================================================================= -->
-        <!-- SECTION EN-TÊTE DU JOURNAL GÉNÉRAL DES ÉCRITURES                          -->
+        <!-- SECTION EN-TÊTE COMPACTE DU JOURNAL GÉNÉRAL DES ÉCRITURES                  -->
         <!-- ========================================================================= -->
-        <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 mb-6 shadow-xs">
+        <div class="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 mb-4 shadow-xs">
 
-            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-100">
-                <div>
-                    <div class="flex items-center gap-2 mb-1.5 flex-wrap">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
                         <span
-                            class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-800 border border-slate-200 text-xs font-bold tracking-tight">
-                            <i class="fa-regular fa-building text-[11px] text-slate-500"></i>
+                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 text-slate-800 border border-slate-200 text-[11px] font-bold tracking-tight">
+                            <i class="fa-regular fa-building text-[10px] text-slate-500"></i>
                             <span id="pmeSectionNom">Infini Tech</span>
                         </span>
-                        <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                            Norme SYSCOHADA Révisé
-                        </span>
-                    </div>
-                    <div class="flex items-center gap-2.5 flex-wrap">
-                        <h1 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+                        <h1 class="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
                             Journal Général des Écritures
                         </h1>
                         <!-- Bouton Menu 3 traits pour afficher les 4 blocs de synthèse financière -->
                         <button type="button" onclick="toggleSyntheseDrawer()" id="btnOpenSynthese"
-                            class="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#a0d9d2] hover:bg-[#8fd0c8] text-[#142b27] font-bold text-xs border border-[#7bc8bf] shadow-2xs transition cursor-pointer"
+                            class="inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#a0d9d2] hover:bg-[#8fd0c8] text-[#142b27] font-bold text-xs border border-[#7bc8bf] shadow-2xs transition cursor-pointer"
                             title="Voir la synthèse financière et les 4 blocs">
                             <i class="fa-solid fa-bars-staggered text-xs"></i>
-                            <span class="text-[11.5px] font-extrabold">Synthèse</span>
+                            <span class="text-[11px] font-extrabold">Synthèse</span>
                         </button>
+                        <span class="hidden xl:inline-block text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">
+                            Norme SYSCOHADA Révisé
+                        </span>
                     </div>
-                    <p class="text-xs sm:text-sm text-slate-500 mt-1">
-                        Toutes vos opérations (ventes, achats, dépenses, stocks, immobilisations, créances, dettes et
-                        trésorerie) enregistrées automatiquement via vos messages et notes vocales WhatsApp.
-                    </p>
                 </div>
 
-                <!-- Boutons d'Action Rapide : Bascule Vue (Mobile/Tableau), Période & Export -->
-                <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                <!-- Boutons d'Action Rapide sur une ligne : Bascule Vue, Période & Export -->
+                <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap shrink-0">
                     <!-- Bascule Vue Cartes / Tableau (masquée sur smartphone : seule la vue Cartes s'affiche) -->
                     <div id="journalViewSwitcher"
                         class="hidden md:inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
@@ -949,18 +945,18 @@
             </div>
 
             <!-- BARRE DE RECHERCHE & FILTRES RAPIDES PAR COMPTES SYSCOHADA -->
-            <div class="pt-4 flex flex-col gap-3">
+            <div class="pt-3 flex flex-col gap-2.5">
 
-                <!-- Rangée 1 : Champ de recherche en direct bien large, lisible et ergonomique -->
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <!-- Rangée 1 : Champ de recherche en direct -->
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div class="relative w-full max-w-xl">
                         <span
-                            class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
-                            <i class="fa-solid fa-magnifying-glass text-sm"></i>
+                            class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
+                            <i class="fa-solid fa-magnifying-glass text-xs"></i>
                         </span>
                         <input type="text" id="journalSearchInput" oninput="filtrerEcritures()"
                             placeholder="Rechercher par libellé, compte SYSCOHADA, montant, client, fournisseur..."
-                            class="w-full pl-10 pr-9 py-2.5 bg-white border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-900 placeholder-slate-400 shadow-2xs focus:bg-white focus:outline-none focus:border-[#7bc8bf] focus:ring-3 focus:ring-[#a0d9d2]/30 transition">
+                            class="w-full pl-9 pr-9 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 placeholder-slate-400 shadow-2xs focus:bg-white focus:outline-none focus:border-[#7bc8bf] focus:ring-3 focus:ring-[#a0d9d2]/30 transition">
                         <button type="button" id="btnClearJournalSearch" onclick="effacerRechercheJournal()"
                             class="hidden absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-700 cursor-pointer"
                             title="Effacer la recherche">
@@ -970,14 +966,14 @@
 
                     <!-- Badge d'état de la recherche -->
                     <div id="searchMatchBadge"
-                        class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-100 border border-slate-200 text-xs text-slate-600 font-semibold">
+                        class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 border border-slate-200 text-[11px] text-slate-600 font-semibold shrink-0">
                         <span class="inline-block w-2 h-2 rounded-full bg-[#168078]"></span>
                         <span id="searchMatchCount">Filtrage actif</span>
                     </div>
                 </div>
 
-                <!-- Rangée 2 : Filtres Rapides Exhaustifs par Catégories Métier & SYSCOHADA (Défilables horizontalement) -->
-                <div class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 scrollbar-none w-full"
+                <!-- Rangée 2 : Filtres Rapides (scroll mobile + wrap lisible desktop sans coupure) -->
+                <div class="flex items-center md:flex-wrap gap-1.5 overflow-x-auto md:overflow-visible pb-1 md:pb-0 scrollbar-none w-full"
                     id="filterPillsContainer" style="-webkit-overflow-scrolling: touch;">
                     <button type="button" class="filter-pill active" onclick="filtrerParCompte('', this)">Tous</button>
                     <button type="button" class="filter-pill" onclick="filtrerParCompte('701', this)">Ventes
@@ -4777,22 +4773,20 @@
             const kycSt = String(pme.gerant_kyc_statut || 'NON_VERIFIE').toUpperCase();
 
             box.classList.remove('hidden');
+            box.className = 'hidden md:flex items-center gap-3 text-[11px] bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 overflow-x-auto scrollbar-none';
             box.innerHTML = `
-                <div class="bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-3">
-                    <div class="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs">
-                        <span class="font-extrabold text-slate-900 inline-flex items-center gap-1.5">
-                            <i class="fa-solid fa-shield-check text-[#168078]"></i>
-                            ${esc(pme.forme_juridique || (estSoc ? 'Société' : 'Entreprise Individuelle'))}
-                        </span>
-                        <span class="text-slate-600">Pièces État : <strong class="${nbRecues >= totalReq ? 'text-emerald-700' : 'text-amber-700'}">${nbRecues}/${totalReq}</strong></span>
-                        <span class="text-slate-600">Capital : <strong class="text-slate-900">${esc(_pmeFmtFcfa(pme.capital_initial))}</strong></span>
-                        <span class="text-slate-600">CA Annuel : <strong class="text-[#168078]">${esc(caAn > 0 ? _pmeFmtFcfa(caAn) : (pme.ca || '0 FCFA'))}</strong></span>
-                        <span class="text-slate-600">KYC : <strong class="${kycSt === 'VALIDE' ? 'text-emerald-700' : 'text-amber-700'}">${esc(kycSt)}</strong></span>
-                    </div>
-                    <button type="button" onclick="switchPmeTopView('identite')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#f0fdfa] border border-[#a0d9d2] hover:bg-[#a0d9d2]/40 text-[#0f766e] text-xs font-extrabold cursor-pointer transition">
-                        <i class="fa-solid fa-id-card"></i> Voir Identité &amp; Pièces
-                    </button>
-                </div>
+                <span class="font-extrabold text-slate-900 inline-flex items-center gap-1.5 whitespace-nowrap">
+                    <i class="fa-solid fa-shield-check text-[#168078]"></i>
+                    ${esc(pme.forme_juridique || (estSoc ? 'Société' : 'Entreprise Individuelle'))}
+                </span>
+                <span class="text-slate-300">&bull;</span>
+                <span class="text-slate-600 whitespace-nowrap">Pièces : <strong class="${nbRecues >= totalReq ? 'text-emerald-700' : 'text-amber-700'}">${nbRecues}/${totalReq}</strong></span>
+                <span class="text-slate-300">&bull;</span>
+                <span class="text-slate-600 whitespace-nowrap">Capital : <strong class="text-slate-900">${esc(_pmeFmtFcfa(pme.capital_initial))}</strong></span>
+                <span class="text-slate-300">&bull;</span>
+                <span class="text-slate-600 whitespace-nowrap">CA Annuel : <strong class="text-[#168078]">${esc(caAn > 0 ? _pmeFmtFcfa(caAn) : (pme.ca || '0 FCFA'))}</strong></span>
+                <span class="text-slate-300">&bull;</span>
+                <button type="button" onclick="switchPmeTopView('identite')" class="text-slate-600 whitespace-nowrap hover:underline cursor-pointer">KYC : <strong class="${kycSt === 'VALIDE' ? 'text-emerald-700' : 'text-amber-700'}">${esc(kycSt)}</strong></button>
             `;
         };
 
