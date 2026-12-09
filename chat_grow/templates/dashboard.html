@@ -6390,9 +6390,8 @@
                     const rowBg = isActive ? 'bg-[#f3f4f6]' : 'hover:bg-[#f8fafc]';
                     return `
                     <div onclick="selectionnerSessionChatApp('${_escChat(s.id)}')"
-                        class="rounded-xl ${rowBg} px-3 py-2 cursor-pointer transition">
-                        <div class="text-[13.5px] ${isActive ? 'font-bold text-[#110f10]' : 'font-medium text-[#110f10]'} truncate">${_escChat(s.title || 'Discussion')}</div>
-                        ${s.preview ? `<div class="text-[11px] text-slate-400 truncate mt-0.5">${_escChat(s.preview)}</div>` : ''}
+                        class="rounded-xl ${rowBg} px-3 py-2.5 cursor-pointer transition">
+                        <div class="text-[14px] ${isActive ? 'font-bold text-[#110f10]' : 'font-medium text-[#110f10]'} truncate">${_escChat(s.title || 'Discussion')}</div>
                     </div>`;
                 };
 

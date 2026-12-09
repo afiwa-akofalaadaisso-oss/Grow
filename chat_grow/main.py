@@ -6648,7 +6648,7 @@ async def api_pme_chat_sessions(phone: str = ""):
         {
             "id": "whatsapp_main",
             "title": "Discussion WhatsApp & Live",
-            "preview": (last_wa.get("text") or "")[:72] if isinstance(last_wa, dict) else "Historique synchronisé avec WhatsApp",
+            "preview": "",
             "updated_at": (last_wa.get("date") or "")[:16] if isinstance(last_wa, dict) else "",
             "count": len(clean_hist),
             "is_main": True,
@@ -6657,12 +6657,20 @@ async def api_pme_chat_sessions(phone: str = ""):
     for s in ((st or {}).get("app_chat_sessions") or []):
         if not isinstance(s, dict) or not s.get("id"):
             continue
-        s_msgs = list(s.get("messages") or [])
-        last_m = s_msgs[-1] if s_msgs else None
+        s_msgs = _clean_chat_history_rows(list(s.get("messages") or []))
+        if not s_msgs:
+            continue
+        first_user = next((m.get("text") for m in s_msgs if isinstance(m, dict) and str(m.get("role") or "").lower() == "user" and m.get("text")), None)
+        raw_title = str(s.get("title") or "").strip()
+        if (not raw_title or raw_title == "Nouvelle discussion") and first_user:
+            clean_q = re.sub(r"\s+", " ", str(first_user)).strip()
+            raw_title = (clean_q[:42] + "…") if len(clean_q) > 42 else clean_q
+        else:
+            raw_title = _strip_voice_decoration(raw_title)
         out_sessions.append({
             "id": s["id"],
-            "title": s.get("title") or "Nouvelle discussion",
-            "preview": (last_m.get("text") or "")[:72] if isinstance(last_m, dict) else "Page vierge — prête pour votre question",
+            "title": raw_title or "Discussion",
+            "preview": "",
             "updated_at": (s.get("updated_at") or s.get("created_at") or "")[:16],
             "count": len(s_msgs),
             "is_main": False,
