@@ -497,16 +497,24 @@
 
         /* Adaptation iPhone / Safari iOS : empêcher le zoom auto sur champs <16px et améliorer le toucher */
         @supports (-webkit-touch-callout: none) {
-            input, select, textarea {
+
+            input,
+            select,
+            textarea {
                 font-size: 16px !important;
             }
+
             select {
                 -webkit-appearance: none;
                 appearance: none;
             }
-            button, a, label {
+
+            button,
+            a,
+            label {
                 touch-action: manipulation;
             }
+
             header.sticky {
                 padding-top: env(safe-area-inset-top);
             }
@@ -539,7 +547,8 @@
                         <img src="/static/grow_icon_official.png?v=10" alt="Growth"
                             class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl object-contain shadow-xs group-hover:scale-105 transition-transform shrink-0 border border-[#e5e7eb]">
                         <div class="flex items-center gap-2 min-w-0">
-                            <span class="text-base sm:text-lg font-black tracking-tight text-[#110f10] truncate">Growth</span>
+                            <span
+                                class="text-base sm:text-lg font-black tracking-tight text-[#110f10] truncate">Growth</span>
                             <span
                                 class="hidden sm:inline-block bg-[#fffbeb] text-[#b07300] text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-[#fcb608]/40 uppercase tracking-wider whitespace-nowrap">Espace
                                 PME</span>
@@ -600,538 +609,528 @@
         <!-- ========================================================================= -->
         <section id="pmeIdentiteWrap"
             class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-28 md:pt-7 md:pb-28 relative z-10">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-                    <div>
-                        <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#b07300]">Dossier Officiel
-                            &amp; KYC &bull; SYSCOHADA</div>
-                        <h2
-                            class="text-xl sm:text-2xl font-black text-[#110f10] tracking-tight flex items-center gap-2.5 flex-wrap">
-                            <span>Identité du Gérant &amp; de l'Entreprise</span>
-                            <span id="pmeIdentiteVerdictPill"></span>
-                        </h2>
-                        <p class="text-xs text-[#5f5b5d] mt-0.5" id="pmeIdentiteSubInfo">NINEA, RCCM, CNI, selfie,
-                            capital et chiffre d'affaires annuel</p>
-                    </div>
-                    <button type="button" onclick="switchPmeTopView('journal')"
-                        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] hover:bg-[#fffbeb] text-xs font-extrabold transition shadow-2xs cursor-pointer self-start">
-                        <i class="fa-solid fa-arrow-left text-[#b07300]"></i>
-                        <span>Retour au Journal</span>
-                    </button>
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+                <div>
+                    <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#b07300]">Dossier Officiel
+                        &amp; KYC &bull; SYSCOHADA</div>
+                    <h2
+                        class="text-xl sm:text-2xl font-black text-[#110f10] tracking-tight flex items-center gap-2.5 flex-wrap">
+                        <span>Identité du Gérant &amp; de l'Entreprise</span>
+                        <span id="pmeIdentiteVerdictPill"></span>
+                    </h2>
+                    <p class="text-xs text-[#5f5b5d] mt-0.5" id="pmeIdentiteSubInfo">NINEA, RCCM, CNI, selfie,
+                        capital et chiffre d'affaires annuel</p>
                 </div>
-                <div id="pmeIdentiteBody"></div>
-            </section>
+                <button type="button" onclick="switchPmeTopView('journal')"
+                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] hover:bg-[#fffbeb] text-xs font-extrabold transition shadow-2xs cursor-pointer self-start">
+                    <i class="fa-solid fa-arrow-left text-[#b07300]"></i>
+                    <span>Retour au Journal</span>
+                </button>
+            </div>
+            <div id="pmeIdentiteBody"></div>
+        </section>
 
-            <!-- ========================================================================= -->
-            <!-- VUE SITUATION FINANCIÈRE & ÉTATS SYSCOHADA (TRÉSO, TIERS, EBE, IMMO)     -->
-            <!-- ========================================================================= -->
-            <section id="pmeEtatsWrap"
-                class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-28 md:pt-7 md:pb-28 relative z-10">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-                    <div>
-                        <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#b07300]">Analyse
-                            Financière &amp; Trésorerie &bull; SYSCOHADA</div>
-                        <h2 class="text-xl sm:text-2xl font-black text-[#110f10] tracking-tight">Situation &amp; États
-                            de l'Entreprise</h2>
-                        <p class="text-xs text-[#5f5b5d] mt-0.5">Trésorerie par poche, encours clients/fournisseurs,
-                            EBE, marge commerciale et parc immobilisé</p>
-                    </div>
-                    <button type="button" onclick="switchPmeTopView('journal')"
-                        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] hover:bg-[#fffbeb] text-xs font-extrabold transition shadow-2xs cursor-pointer self-start">
-                        <i class="fa-solid fa-arrow-left text-[#b07300]"></i>
-                        <span>Retour au Journal</span>
-                    </button>
+        <!-- ========================================================================= -->
+        <!-- VUE SITUATION FINANCIÈRE & ÉTATS SYSCOHADA (TRÉSO, TIERS, EBE, IMMO)     -->
+        <!-- ========================================================================= -->
+        <section id="pmeEtatsWrap"
+            class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-28 md:pt-7 md:pb-28 relative z-10">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+                <div>
+                    <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#b07300]">Analyse
+                        Financière &amp; Trésorerie &bull; SYSCOHADA</div>
+                    <h2 class="text-xl sm:text-2xl font-black text-[#110f10] tracking-tight">Situation &amp; États
+                        de l'Entreprise</h2>
+                    <p class="text-xs text-[#5f5b5d] mt-0.5">Trésorerie par poche, encours clients/fournisseurs,
+                        EBE, marge commerciale et parc immobilisé</p>
                 </div>
-                <div id="pmeEtatsBody"></div>
-            </section>
+                <button type="button" onclick="switchPmeTopView('journal')"
+                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] hover:bg-[#fffbeb] text-xs font-extrabold transition shadow-2xs cursor-pointer self-start">
+                    <i class="fa-solid fa-arrow-left text-[#b07300]"></i>
+                    <span>Retour au Journal</span>
+                </button>
+            </div>
+            <div id="pmeEtatsBody"></div>
+        </section>
+
+        <!-- ========================================================================= -->
+        <!-- CONTENU PRINCIPAL : JOURNAL DES ÉCRITURES DE LA PME                      -->
+        <!-- ========================================================================= -->
+        <main id="pmeJournalMain"
+            class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-32 md:pt-7 md:pb-32 relative z-10">
 
             <!-- ========================================================================= -->
-            <!-- CONTENU PRINCIPAL : JOURNAL DES ÉCRITURES DE LA PME                      -->
+            <!-- VOLET / MODALE DE SYNTHÈSE DES 4 BLOCS FINANCIERS (MENU 3 TRAITS)         -->
             <!-- ========================================================================= -->
-            <main id="pmeJournalMain"
-                class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-28 md:pt-5 md:pb-28 relative z-10">
+            <div id="syntheseDrawer" onclick="if(event.target === this) toggleSyntheseDrawer()"
+                class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-start sm:items-center justify-center p-4 transition-all duration-200"
+                style="display: none;">
+                <div
+                    class="bg-white rounded-3xl max-w-2xl w-full p-5 sm:p-7 border border-slate-200 shadow-2xl relative animate-in fade-in zoom-in-95 duration-150">
 
-                <!-- ========================================================================= -->
-                <!-- VOLET / MODALE DE SYNTHÈSE DES 4 BLOCS FINANCIERS (MENU 3 TRAITS)         -->
-                <!-- ========================================================================= -->
-                <div id="syntheseDrawer" onclick="if(event.target === this) toggleSyntheseDrawer()"
-                    class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-start sm:items-center justify-center p-4 transition-all duration-200"
-                    style="display: none;">
-                    <div
-                        class="bg-white rounded-3xl max-w-2xl w-full p-5 sm:p-7 border border-slate-200 shadow-2xl relative animate-in fade-in zoom-in-95 duration-150">
-
-                        <!-- En-tête de la Synthèse Financière -->
-                        <div class="flex items-center justify-between pb-4 mb-4 border-b border-[#e5e7eb]">
-                            <div class="flex items-center gap-2.5">
-                                <div
-                                    class="w-8 h-8 rounded-xl bg-[#fcb608] text-[#110f10] flex items-center justify-center font-bold text-sm">
-                                    <i class="fa-solid fa-chart-pie"></i>
-                                </div>
-                                <div>
-                                    <h3 class="text-base font-black text-[#110f10] leading-tight">Synthèse Financière &
-                                        Trésorerie</h3>
-                                    <p class="text-xs text-[#5f5b5d] font-medium">Indicateurs clés consolidés SYSCOHADA
-                                    </p>
-                                </div>
+                    <!-- En-tête de la Synthèse Financière -->
+                    <div class="flex items-center justify-between pb-4 mb-4 border-b border-[#e5e7eb]">
+                        <div class="flex items-center gap-2.5">
+                            <div
+                                class="w-8 h-8 rounded-xl bg-[#fcb608] text-[#110f10] flex items-center justify-center font-bold text-sm">
+                                <i class="fa-solid fa-chart-pie"></i>
                             </div>
-                            <button type="button" onclick="toggleSyntheseDrawer()"
-                                class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition cursor-pointer">
-                                <i class="fa-solid fa-xmark text-sm"></i>
+                            <div>
+                                <h3 class="text-base font-black text-[#110f10] leading-tight">Synthèse Financière &
+                                    Trésorerie</h3>
+                                <p class="text-xs text-[#5f5b5d] font-medium">Indicateurs clés consolidés SYSCOHADA
+                                </p>
+                            </div>
+                        </div>
+                        <button type="button" onclick="toggleSyntheseDrawer()"
+                            class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition cursor-pointer">
+                            <i class="fa-solid fa-xmark text-sm"></i>
+                        </button>
+                    </div>
+
+                    <!-- Les 4 Cartes de Synthèse Financière -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <!-- Carte 1 : Trésorerie Actuelle -->
+                        <div class="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs">
+                            <div class="mb-1">
+                                <span class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Trésorerie
+                                    Actuelle</span>
+                            </div>
+                            <div class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight" id="kpiTresoVal">
+                                1 850 000 <span class="text-xs sm:text-sm font-bold text-slate-500">FCFA</span>
+                            </div>
+                            <div class="text-xs font-semibold text-emerald-700 mt-1 flex items-center gap-1.5">
+                                <i class="fa-solid fa-circle-check text-[11px]"></i> Wave Business + Orange Business
+                                + Wave
+                                Perso + Max it + Espèces
+                            </div>
+                        </div>
+
+                        <!-- Carte 2 : Total Ventes (Crédit 701) -->
+                        <div class="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs">
+                            <div class="mb-1">
+                                <span class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Total
+                                    Recettes</span>
+                            </div>
+                            <div class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight" id="kpiCreditVal">
+                                14 850 000 <span class="text-xs sm:text-sm font-bold text-slate-500">FCFA</span>
+                            </div>
+                            <div class="text-xs font-medium text-slate-500 mt-1">
+                                Ventes de marchandises (701)
+                            </div>
+                        </div>
+
+                        <!-- Carte 3 : Total Achats & Charges (Débit 601) -->
+                        <div class="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs">
+                            <div class="mb-1">
+                                <span class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Total
+                                    Dépenses</span>
+                            </div>
+                            <div class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight" id="kpiDebitVal">
+                                13 200 000 <span class="text-xs sm:text-sm font-bold text-slate-500">FCFA</span>
+                            </div>
+                            <div class="text-xs font-medium text-slate-500 mt-1">
+                                Stocks &amp; charges justifiés (601)
+                            </div>
+                        </div>
+
+                        <!-- Carte 4 : Scellé Probatoire & Équilibre SYSCOHADA -->
+                        <div class="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs">
+                            <div class="mb-1">
+                                <span
+                                    class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Traçabilité
+                                    Fiscale</span>
+                            </div>
+                            <div class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight"
+                                id="kpiEcrituresCount">
+                                100 <span class="text-xs sm:text-sm font-bold text-slate-500">écritures</span>
+                            </div>
+                            <div class="text-xs font-medium text-slate-500 mt-1">
+                                Écart Balance : <strong class="text-slate-800 font-semibold">0 FCFA</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========================================================================= -->
+            <!-- SECTION EN-TÊTE COMPACTE DU JOURNAL GÉNÉRAL DES ÉCRITURES                  -->
+            <!-- ========================================================================= -->
+            <div
+                class="bg-white border border-[#e5e7eb] rounded-2xl p-4 sm:p-5 mb-6 shadow-[0_6px_20px_rgba(17,15,16,0.06)]">
+
+                <div
+                    class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-[#e5e7eb]">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span
+                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#fffbeb] text-[#110f10] border border-[#e5e7eb] text-[11px] font-bold tracking-tight">
+                                <i class="fa-regular fa-building text-[10px] text-[#fcb608]"></i>
+                                <span id="pmeSectionNom">Infini Tech</span>
+                            </span>
+                            <h1 class="text-lg sm:text-xl font-black text-[#110f10] tracking-tight">
+                                Journal Général des Écritures
+                            </h1>
+                            <!-- Bouton Menu 3 traits pour afficher les 4 blocs de synthèse financière -->
+                            <button type="button" onclick="toggleSyntheseDrawer()" id="btnOpenSynthese"
+                                class="inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full bg-[#fcb608] hover:bg-[#e2a100] text-[#110f10] font-bold text-xs border border-[#c98f00] shadow-2xs transition cursor-pointer"
+                                title="Voir la synthèse financière et les 4 blocs">
+                                <i class="fa-solid fa-bars-staggered text-xs"></i>
+                                <span class="text-[11px] font-extrabold">Synthèse</span>
+                            </button>
+                            <span
+                                class="hidden xl:inline-block text-[10.5px] font-bold text-[#5f5b5d] uppercase tracking-wider">
+                                Norme SYSCOHADA Révisé
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Boutons d'Action Rapide sur une ligne : Bascule Vue, Période & Export -->
+                    <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap shrink-0">
+                        <!-- Bascule Vue Cartes / Tableau (masquée sur smartphone : seule la vue Cartes s'affiche) -->
+                        <div id="journalViewSwitcher"
+                            class="hidden md:inline-flex bg-[#ffffff] p-1 rounded-xl border border-[#e5e7eb]">
+                            <button type="button" id="btnViewCards" onclick="setJournalDisplayMode('cards')"
+                                class="px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1 text-[#5f5b5d] hover:text-[#110f10]">
+                                <i class="fa-solid fa-grip-vertical text-xs"></i>
+                                <span class="hidden sm:inline">Vue Cartes</span>
+                            </button>
+                            <button type="button" id="btnViewTable" onclick="setJournalDisplayMode('table')"
+                                class="px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 bg-[#ffffff] text-[#110f10] shadow-2xs">
+                                <i class="fa-solid fa-table-list text-xs"></i>
+                                <span class="hidden sm:inline">Vue Tableau</span>
                             </button>
                         </div>
 
-                        <!-- Les 4 Cartes de Synthèse Financière -->
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                            <!-- Carte 1 : Trésorerie Actuelle -->
-                            <div class="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs">
-                                <div class="mb-1">
-                                    <span
-                                        class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Trésorerie
-                                        Actuelle</span>
-                                </div>
-                                <div class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight"
-                                    id="kpiTresoVal">
-                                    1 850 000 <span class="text-xs sm:text-sm font-bold text-slate-500">FCFA</span>
-                                </div>
-                                <div class="text-xs font-semibold text-emerald-700 mt-1 flex items-center gap-1.5">
-                                    <i class="fa-solid fa-circle-check text-[11px]"></i> Wave Business + Orange Business
-                                    + Wave
-                                    Perso + Max it + Espèces
-                                </div>
-                            </div>
+                        <!-- 4ème : Sélecteur d'Intervalle de Dates (Période) -->
+                        <div class="relative inline-block text-left" id="dateFilterDropdownWrapper">
+                            <button type="button" onclick="toggleDateFilterMenu(event)" id="btnDateFilter"
+                                class="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-white hover:bg-[#fffbeb] active:bg-[#ffffff] text-[#110f10] text-xs font-bold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#e5e7eb] hover:border-[#fcb608]">
+                                <i class="fa-regular fa-calendar-days text-[#fcb608] text-xs"></i>
+                                <span id="dateFilterButtonLabel" class="truncate max-w-[130px] sm:max-w-none">Période :
+                                    Toutes</span>
+                                <i class="fa-solid fa-chevron-down text-[10px] text-[#5f5b5d]"></i>
+                            </button>
 
-                            <!-- Carte 2 : Total Ventes (Crédit 701) -->
-                            <div class="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs">
-                                <div class="mb-1">
-                                    <span class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Total
-                                        Recettes</span>
-                                </div>
-                                <div class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight"
-                                    id="kpiCreditVal">
-                                    14 850 000 <span class="text-xs sm:text-sm font-bold text-slate-500">FCFA</span>
-                                </div>
-                                <div class="text-xs font-medium text-slate-500 mt-1">
-                                    Ventes de marchandises (701)
-                                </div>
-                            </div>
+                            <!-- Backdrop transparent/flouté sur mobile -->
+                            <div id="dateFilterBackdrop" onclick="fermerDateFilterMenu()"
+                                class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-2xs z-40 sm:hidden"></div>
 
-                            <!-- Carte 3 : Total Achats & Charges (Débit 601) -->
-                            <div class="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs">
-                                <div class="mb-1">
-                                    <span class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Total
-                                        Dépenses</span>
-                                </div>
-                                <div class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight"
-                                    id="kpiDebitVal">
-                                    13 200 000 <span class="text-xs sm:text-sm font-bold text-slate-500">FCFA</span>
-                                </div>
-                                <div class="text-xs font-medium text-slate-500 mt-1">
-                                    Stocks &amp; charges justifiés (601)
-                                </div>
-                            </div>
+                            <!-- Menu Déroulant Fintech Période / Dates : Centré et Responsive Mobile -->
+                            <div id="dateFilterMenu"
+                                class="hidden fixed inset-x-2 top-14 md:top-auto md:inset-auto md:right-0 md:absolute md:mt-1.5 w-auto md:w-[356px] max-w-[360px] max-h-[85vh] overflow-y-auto mx-auto md:mx-0 rounded-3xl bg-white border border-slate-200 shadow-2xl p-4 z-50 text-slate-800 animate-in fade-in zoom-in-95 duration-150">
 
-                            <!-- Carte 4 : Scellé Probatoire & Équilibre SYSCOHADA -->
-                            <div class="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs">
-                                <div class="mb-1">
-                                    <span
-                                        class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Traçabilité
-                                        Fiscale</span>
-                                </div>
-                                <div class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight"
-                                    id="kpiEcrituresCount">
-                                    100 <span class="text-xs sm:text-sm font-bold text-slate-500">écritures</span>
-                                </div>
-                                <div class="text-xs font-medium text-slate-500 mt-1">
-                                    Écart Balance : <strong class="text-slate-800 font-semibold">0 FCFA</strong>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- ========================================================================= -->
-                <!-- SECTION EN-TÊTE COMPACTE DU JOURNAL GÉNÉRAL DES ÉCRITURES                  -->
-                <!-- ========================================================================= -->
-                <div class="bg-white border border-[#e5e7eb] rounded-2xl p-3.5 sm:p-4 mb-4 shadow-[0_6px_20px_rgba(17,15,16,0.06)]">
-
-                    <div
-                        class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-[#e5e7eb]">
-                        <div class="min-w-0">
-                            <div class="flex items-center gap-2 flex-wrap">
-                                <span
-                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#fffbeb] text-[#110f10] border border-[#e5e7eb] text-[11px] font-bold tracking-tight">
-                                    <i class="fa-regular fa-building text-[10px] text-[#fcb608]"></i>
-                                    <span id="pmeSectionNom">Infini Tech</span>
-                                </span>
-                                <h1 class="text-lg sm:text-xl font-black text-[#110f10] tracking-tight">
-                                    Journal Général des Écritures
-                                </h1>
-                                <!-- Bouton Menu 3 traits pour afficher les 4 blocs de synthèse financière -->
-                                <button type="button" onclick="toggleSyntheseDrawer()" id="btnOpenSynthese"
-                                    class="inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full bg-[#fcb608] hover:bg-[#e2a100] text-[#110f10] font-bold text-xs border border-[#c98f00] shadow-2xs transition cursor-pointer"
-                                    title="Voir la synthèse financière et les 4 blocs">
-                                    <i class="fa-solid fa-bars-staggered text-xs"></i>
-                                    <span class="text-[11px] font-extrabold">Synthèse</span>
-                                </button>
-                                <span
-                                    class="hidden xl:inline-block text-[10.5px] font-bold text-[#5f5b5d] uppercase tracking-wider">
-                                    Norme SYSCOHADA Révisé
-                                </span>
-                            </div>
-                        </div>
-
-                        <!-- Boutons d'Action Rapide sur une ligne : Bascule Vue, Période & Export -->
-                        <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap shrink-0">
-                            <!-- Bascule Vue Cartes / Tableau (masquée sur smartphone : seule la vue Cartes s'affiche) -->
-                            <div id="journalViewSwitcher"
-                                class="hidden md:inline-flex bg-[#ffffff] p-1 rounded-xl border border-[#e5e7eb]">
-                                <button type="button" id="btnViewCards" onclick="setJournalDisplayMode('cards')"
-                                    class="px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1 text-[#5f5b5d] hover:text-[#110f10]">
-                                    <i class="fa-solid fa-grip-vertical text-xs"></i>
-                                    <span class="hidden sm:inline">Vue Cartes</span>
-                                </button>
-                                <button type="button" id="btnViewTable" onclick="setJournalDisplayMode('table')"
-                                    class="px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 bg-[#ffffff] text-[#110f10] shadow-2xs">
-                                    <i class="fa-solid fa-table-list text-xs"></i>
-                                    <span class="hidden sm:inline">Vue Tableau</span>
-                                </button>
-                            </div>
-
-                            <!-- 4ème : Sélecteur d'Intervalle de Dates (Période) -->
-                            <div class="relative inline-block text-left" id="dateFilterDropdownWrapper">
-                                <button type="button" onclick="toggleDateFilterMenu(event)" id="btnDateFilter"
-                                    class="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-white hover:bg-[#fffbeb] active:bg-[#ffffff] text-[#110f10] text-xs font-bold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#e5e7eb] hover:border-[#fcb608]">
-                                    <i class="fa-regular fa-calendar-days text-[#fcb608] text-xs"></i>
-                                    <span id="dateFilterButtonLabel"
-                                        class="truncate max-w-[130px] sm:max-w-none">Période :
-                                        Toutes</span>
-                                    <i class="fa-solid fa-chevron-down text-[10px] text-[#5f5b5d]"></i>
-                                </button>
-
-                                <!-- Backdrop transparent/flouté sur mobile -->
-                                <div id="dateFilterBackdrop" onclick="fermerDateFilterMenu()"
-                                    class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-2xs z-40 sm:hidden"></div>
-
-                                <!-- Menu Déroulant Fintech Période / Dates : Centré et Responsive Mobile -->
-                                <div id="dateFilterMenu"
-                                    class="hidden fixed inset-x-2 top-14 md:top-auto md:inset-auto md:right-0 md:absolute md:mt-1.5 w-auto md:w-[356px] max-w-[360px] max-h-[85vh] overflow-y-auto mx-auto md:mx-0 rounded-3xl bg-white border border-slate-200 shadow-2xl p-4 z-50 text-slate-800 animate-in fade-in zoom-in-95 duration-150">
-
-                                    <!-- En-tête : Titre & Réinitialiser -->
-                                    <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-100">
-                                        <div class="flex items-center gap-2">
-                                            <div
-                                                class="w-7 h-7 rounded-lg bg-[#fcb608] text-[#110f10] flex items-center justify-center font-bold text-xs shadow-2xs">
-                                                <i class="fa-regular fa-calendar-days text-xs"></i>
-                                            </div>
-                                            <div>
-                                                <span
-                                                    class="text-xs font-black text-slate-900 leading-tight block">Filtrer
-                                                    par
-                                                    dates</span>
-                                                <span class="text-[10px] font-semibold text-slate-400">Période
-                                                    d'opérations</span>
-                                            </div>
+                                <!-- En-tête : Titre & Réinitialiser -->
+                                <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-100">
+                                    <div class="flex items-center gap-2">
+                                        <div
+                                            class="w-7 h-7 rounded-lg bg-[#fcb608] text-[#110f10] flex items-center justify-center font-bold text-xs shadow-2xs">
+                                            <i class="fa-regular fa-calendar-days text-xs"></i>
                                         </div>
-                                        <button type="button" onclick="reinitialiserFiltreDates()"
-                                            class="text-[11px] font-extrabold text-[#fcb608] hover:text-[#fcb608] hover:underline cursor-pointer px-2 py-1 rounded-lg hover:bg-[#fffbeb] transition">
-                                            Réinitialiser
+                                        <div>
+                                            <span class="text-xs font-black text-slate-900 leading-tight block">Filtrer
+                                                par
+                                                dates</span>
+                                            <span class="text-[10px] font-semibold text-slate-400">Période
+                                                d'opérations</span>
+                                        </div>
+                                    </div>
+                                    <button type="button" onclick="reinitialiserFiltreDates()"
+                                        class="text-[11px] font-extrabold text-[#fcb608] hover:text-[#fcb608] hover:underline cursor-pointer px-2 py-1 rounded-lg hover:bg-[#fffbeb] transition">
+                                        Réinitialiser
+                                    </button>
+                                </div>
+
+                                <!-- Raccourcis Rapides (Pills modernes) -->
+                                <div class="flex items-center gap-1.5 overflow-x-auto pb-1 mb-3 scrollbar-none"
+                                    style="-webkit-overflow-scrolling: touch;">
+                                    <button type="button" onclick="appliquerPresetDate('all')"
+                                        class="btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#fcb608] text-[#110f10] border border-[#fcb608] transition cursor-pointer"
+                                        data-preset="all">Toutes</button>
+                                    <button type="button" onclick="appliquerPresetDate('today')"
+                                        class="btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer"
+                                        data-preset="today">Aujourd'hui</button>
+                                    <button type="button" onclick="appliquerPresetDate('7days')"
+                                        class="btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer"
+                                        data-preset="7days">7 derniers jours</button>
+                                    <button type="button" onclick="appliquerPresetDate('this_month')"
+                                        class="btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer"
+                                        data-preset="this_month">Ce mois</button>
+                                    <button type="button" onclick="appliquerPresetDate('last_month')"
+                                        class="btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer"
+                                        data-preset="last_month">Mois dernier</button>
+                                </div>
+
+                                <!-- Calendrier Visuel Fintech Haute Fidélité (100% sur mesure, aucun datepicker natif) -->
+                                <div class="bg-white border border-slate-200/80 rounded-2xl p-3 mb-3">
+                                    <!-- Navigation Mois / Année -->
+                                    <div class="flex items-center justify-between mb-2.5">
+                                        <button type="button" onclick="naviguerMoisCalendrier(-1)"
+                                            class="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 flex items-center justify-center transition cursor-pointer text-xs"
+                                            title="Mois précédent">
+                                            <i class="fa-solid fa-chevron-left text-[10px]"></i>
+                                        </button>
+                                        <div class="text-xs font-black text-slate-900 tracking-tight"
+                                            id="calMoisAnneeTitre">
+                                            Novembre 2026
+                                        </div>
+                                        <button type="button" onclick="naviguerMoisCalendrier(1)"
+                                            class="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 flex items-center justify-center transition cursor-pointer text-xs"
+                                            title="Mois suivant">
+                                            <i class="fa-solid fa-chevron-right text-[10px]"></i>
                                         </button>
                                     </div>
 
-                                    <!-- Raccourcis Rapides (Pills modernes) -->
-                                    <div class="flex items-center gap-1.5 overflow-x-auto pb-1 mb-3 scrollbar-none"
-                                        style="-webkit-overflow-scrolling: touch;">
-                                        <button type="button" onclick="appliquerPresetDate('all')"
-                                            class="btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#fcb608] text-[#110f10] border border-[#fcb608] transition cursor-pointer"
-                                            data-preset="all">Toutes</button>
-                                        <button type="button" onclick="appliquerPresetDate('today')"
-                                            class="btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer"
-                                            data-preset="today">Aujourd'hui</button>
-                                        <button type="button" onclick="appliquerPresetDate('7days')"
-                                            class="btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer"
-                                            data-preset="7days">7 derniers jours</button>
-                                        <button type="button" onclick="appliquerPresetDate('this_month')"
-                                            class="btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer"
-                                            data-preset="this_month">Ce mois</button>
-                                        <button type="button" onclick="appliquerPresetDate('last_month')"
-                                            class="btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer"
-                                            data-preset="last_month">Mois dernier</button>
+                                    <!-- Jours de la semaine -->
+                                    <div class="grid grid-cols-7 gap-1 text-center mb-1">
+                                        <span class="text-[10px] font-extrabold text-slate-400">Lu</span>
+                                        <span class="text-[10px] font-extrabold text-slate-400">Ma</span>
+                                        <span class="text-[10px] font-extrabold text-slate-400">Me</span>
+                                        <span class="text-[10px] font-extrabold text-slate-400">Je</span>
+                                        <span class="text-[10px] font-extrabold text-slate-400">Ve</span>
+                                        <span class="text-[10px] font-extrabold text-slate-400">Sa</span>
+                                        <span class="text-[10px] font-extrabold text-slate-400 text-rose-400">Di</span>
                                     </div>
 
-                                    <!-- Calendrier Visuel Fintech Haute Fidélité (100% sur mesure, aucun datepicker natif) -->
-                                    <div class="bg-white border border-slate-200/80 rounded-2xl p-3 mb-3">
-                                        <!-- Navigation Mois / Année -->
-                                        <div class="flex items-center justify-between mb-2.5">
-                                            <button type="button" onclick="naviguerMoisCalendrier(-1)"
-                                                class="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 flex items-center justify-center transition cursor-pointer text-xs"
-                                                title="Mois précédent">
-                                                <i class="fa-solid fa-chevron-left text-[10px]"></i>
-                                            </button>
-                                            <div class="text-xs font-black text-slate-900 tracking-tight"
-                                                id="calMoisAnneeTitre">
-                                                Novembre 2026
-                                            </div>
-                                            <button type="button" onclick="naviguerMoisCalendrier(1)"
-                                                class="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 flex items-center justify-center transition cursor-pointer text-xs"
-                                                title="Mois suivant">
-                                                <i class="fa-solid fa-chevron-right text-[10px]"></i>
-                                            </button>
-                                        </div>
-
-                                        <!-- Jours de la semaine -->
-                                        <div class="grid grid-cols-7 gap-1 text-center mb-1">
-                                            <span class="text-[10px] font-extrabold text-slate-400">Lu</span>
-                                            <span class="text-[10px] font-extrabold text-slate-400">Ma</span>
-                                            <span class="text-[10px] font-extrabold text-slate-400">Me</span>
-                                            <span class="text-[10px] font-extrabold text-slate-400">Je</span>
-                                            <span class="text-[10px] font-extrabold text-slate-400">Ve</span>
-                                            <span class="text-[10px] font-extrabold text-slate-400">Sa</span>
-                                            <span
-                                                class="text-[10px] font-extrabold text-slate-400 text-rose-400">Di</span>
-                                        </div>
-
-                                        <!-- Grille des 35/42 jours (Générée par JS) -->
-                                        <div id="calGrilleJours" class="grid grid-cols-7 gap-y-1 gap-x-0.5 text-center">
-                                            <!-- Rempli dynamiquement -->
-                                        </div>
+                                    <!-- Grille des 35/42 jours (Générée par JS) -->
+                                    <div id="calGrilleJours" class="grid grid-cols-7 gap-y-1 gap-x-0.5 text-center">
+                                        <!-- Rempli dynamiquement -->
                                     </div>
-
-                                    <!-- Champs Début & Fin de l'intervalle -->
-                                    <div class="grid grid-cols-2 gap-2 mb-3">
-                                        <div class="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5">
-                                            <label for="calInputDebut"
-                                                class="block text-[9.5px] font-extrabold text-slate-400 uppercase tracking-wider mb-0.5">Début</label>
-                                            <input type="date" id="calInputDebut" onchange="onIntervalInputChange()"
-                                                class="w-full bg-transparent text-[11.5px] font-extrabold text-slate-900 outline-none cursor-pointer">
-                                        </div>
-                                        <div class="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5">
-                                            <label for="calInputFin"
-                                                class="block text-[9.5px] font-extrabold text-slate-400 uppercase tracking-wider mb-0.5">Fin</label>
-                                            <input type="date" id="calInputFin" onchange="onIntervalInputChange()"
-                                                class="w-full bg-transparent text-[11.5px] font-extrabold text-slate-900 outline-none cursor-pointer">
-                                        </div>
-                                    </div>
-
-                                    <!-- Récapitulatif sélection & Boutons d'Action -->
-                                    <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
-                                        <div class="text-left min-w-0 flex-1">
-                                            <span
-                                                class="text-[10px] font-bold text-slate-400 block uppercase tracking-wider">Intervalle
-                                                :</span>
-                                            <span id="calResumeSelection"
-                                                class="text-xs font-black text-slate-900 truncate block">Toutes les
-                                                dates</span>
-                                        </div>
-                                        <div class="flex items-center gap-1.5 shrink-0">
-                                            <button type="button" onclick="appliquerCalendrierFintech()"
-                                                class="px-3.5 py-1.5 rounded-xl bg-[#fcb608] hover:bg-[#e2a100] active:bg-[#c98f00] text-[#110f10] font-black text-xs border border-[#c98f00] transition shadow-xs cursor-pointer">
-                                                Appliquer
-                                            </button>
-                                            <button type="button" onclick="fermerDateFilterMenu()"
-                                                class="px-2.5 py-1.5 rounded-xl bg-[#f5f6f8] hover:bg-[#ffffff] text-[#5f5b5d] font-bold text-xs transition cursor-pointer">
-                                                Fermer
-                                            </button>
-                                        </div>
-                                    </div>
-
                                 </div>
-                            </div>
 
-                            <!-- Bouton Export / Téléchargement Journal avec Popover Pro Sobre -->
-                            <div class="relative inline-block text-left" id="exportJournalDropdownWrapper">
-                                <button type="button" onclick="toggleExportJournalMenu(event)" id="btnExportJournal"
-                                    class="px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-[#fcb608] hover:bg-[#e2a100] active:bg-[#c98f00] text-[#110f10] text-xs font-bold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#c98f00]">
-                                    <i class="fa-solid fa-arrow-down-to-bracket text-[#110f10] text-xs"></i>
-                                    <span>Exporter</span>
-                                    <i class="fa-solid fa-chevron-down text-[10px] text-[#110f10]/85"></i>
+                                <!-- Champs Début & Fin de l'intervalle -->
+                                <div class="grid grid-cols-2 gap-2 mb-3">
+                                    <div class="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5">
+                                        <label for="calInputDebut"
+                                            class="block text-[9.5px] font-extrabold text-slate-400 uppercase tracking-wider mb-0.5">Début</label>
+                                        <input type="date" id="calInputDebut" onchange="onIntervalInputChange()"
+                                            class="w-full bg-transparent text-[11.5px] font-extrabold text-slate-900 outline-none cursor-pointer">
+                                    </div>
+                                    <div class="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5">
+                                        <label for="calInputFin"
+                                            class="block text-[9.5px] font-extrabold text-slate-400 uppercase tracking-wider mb-0.5">Fin</label>
+                                        <input type="date" id="calInputFin" onchange="onIntervalInputChange()"
+                                            class="w-full bg-transparent text-[11.5px] font-extrabold text-slate-900 outline-none cursor-pointer">
+                                    </div>
+                                </div>
+
+                                <!-- Récapitulatif sélection & Boutons d'Action -->
+                                <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+                                    <div class="text-left min-w-0 flex-1">
+                                        <span
+                                            class="text-[10px] font-bold text-slate-400 block uppercase tracking-wider">Intervalle
+                                            :</span>
+                                        <span id="calResumeSelection"
+                                            class="text-xs font-black text-slate-900 truncate block">Toutes les
+                                            dates</span>
+                                    </div>
+                                    <div class="flex items-center gap-1.5 shrink-0">
+                                        <button type="button" onclick="appliquerCalendrierFintech()"
+                                            class="px-3.5 py-1.5 rounded-xl bg-[#fcb608] hover:bg-[#e2a100] active:bg-[#c98f00] text-[#110f10] font-black text-xs border border-[#c98f00] transition shadow-xs cursor-pointer">
+                                            Appliquer
+                                        </button>
+                                        <button type="button" onclick="fermerDateFilterMenu()"
+                                            class="px-2.5 py-1.5 rounded-xl bg-[#f5f6f8] hover:bg-[#ffffff] text-[#5f5b5d] font-bold text-xs transition cursor-pointer">
+                                            Fermer
+                                        </button>
+                                    </div>
+                                </div>
+
+                            </div>
+                        </div>
+
+                        <!-- Bouton Export / Téléchargement Journal avec Popover Pro Sobre -->
+                        <div class="relative inline-block text-left" id="exportJournalDropdownWrapper">
+                            <button type="button" onclick="toggleExportJournalMenu(event)" id="btnExportJournal"
+                                class="px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-[#fcb608] hover:bg-[#e2a100] active:bg-[#c98f00] text-[#110f10] text-xs font-bold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#c98f00]">
+                                <i class="fa-solid fa-arrow-down-to-bracket text-[#110f10] text-xs"></i>
+                                <span>Exporter</span>
+                                <i class="fa-solid fa-chevron-down text-[10px] text-[#110f10]/85"></i>
+                            </button>
+
+                            <!-- Menu Déroulant Fintech Épuré : Choix PDF ou Excel sans fioritures -->
+                            <div id="exportJournalMenu"
+                                class="hidden fixed inset-x-4 top-28 sm:top-auto sm:inset-auto sm:right-0 sm:absolute sm:mt-1.5 w-auto sm:w-48 max-w-xs mx-auto sm:mx-0 rounded-2xl bg-white border border-[#e5e7eb] shadow-2xl py-1.5 z-50 text-[#110f10] animate-in fade-in zoom-in-95 duration-100">
+
+                                <!-- Option 1 : PDF Officiel A4 -->
+                                <button type="button" onclick="exporterJournalComptable('pdf')"
+                                    class="w-full text-left px-3.5 py-2.5 hover:bg-[#fffbeb] flex items-center gap-2.5 transition cursor-pointer text-xs font-semibold text-[#110f10]">
+                                    <i class="fa-regular fa-file-pdf text-[#fcb608] text-sm w-4 text-center"></i>
+                                    <span>Document PDF</span>
                                 </button>
 
-                                <!-- Menu Déroulant Fintech Épuré : Choix PDF ou Excel sans fioritures -->
-                                <div id="exportJournalMenu"
-                                    class="hidden fixed inset-x-4 top-28 sm:top-auto sm:inset-auto sm:right-0 sm:absolute sm:mt-1.5 w-auto sm:w-48 max-w-xs mx-auto sm:mx-0 rounded-2xl bg-white border border-[#e5e7eb] shadow-2xl py-1.5 z-50 text-[#110f10] animate-in fade-in zoom-in-95 duration-100">
+                                <div class="h-px bg-[#e5e7eb]/60 my-0.5"></div>
 
-                                    <!-- Option 1 : PDF Officiel A4 -->
-                                    <button type="button" onclick="exporterJournalComptable('pdf')"
-                                        class="w-full text-left px-3.5 py-2.5 hover:bg-[#fffbeb] flex items-center gap-2.5 transition cursor-pointer text-xs font-semibold text-[#110f10]">
-                                        <i class="fa-regular fa-file-pdf text-[#fcb608] text-sm w-4 text-center"></i>
-                                        <span>Document PDF</span>
-                                    </button>
-
-                                    <div class="h-px bg-[#e5e7eb]/60 my-0.5"></div>
-
-                                    <!-- Option 2 : Excel / CSV -->
-                                    <button type="button" onclick="exporterJournalComptable('excel')"
-                                        class="w-full text-left px-3.5 py-2.5 hover:bg-[#fffbeb] flex items-center gap-2.5 transition cursor-pointer text-xs font-semibold text-[#110f10]">
-                                        <i class="fa-regular fa-file-excel text-[#fcb608] text-sm w-4 text-center"></i>
-                                        <span>Feuille Excel (.csv)</span>
-                                    </button>
-                                </div>
+                                <!-- Option 2 : Excel / CSV -->
+                                <button type="button" onclick="exporterJournalComptable('excel')"
+                                    class="w-full text-left px-3.5 py-2.5 hover:bg-[#fffbeb] flex items-center gap-2.5 transition cursor-pointer text-xs font-semibold text-[#110f10]">
+                                    <i class="fa-regular fa-file-excel text-[#fcb608] text-sm w-4 text-center"></i>
+                                    <span>Feuille Excel (.csv)</span>
+                                </button>
                             </div>
                         </div>
                     </div>
+                </div>
 
-                    <!-- BARRE DE RECHERCHE & FILTRES RAPIDES PAR COMPTES SYSCOHADA -->
-                    <div class="pt-3 flex flex-col gap-2.5">
+                <!-- BARRE DE RECHERCHE & FILTRES RAPIDES PAR COMPTES SYSCOHADA -->
+                <div class="pt-4 flex flex-col gap-3.5">
 
-                        <!-- Rangée 1 : Champ de recherche en direct -->
-                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                            <div class="relative w-full max-w-xl">
-                                <span
-                                    class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#5f5b5d]">
-                                    <i class="fa-solid fa-magnifying-glass text-xs"></i>
-                                </span>
-                                <input type="text" id="journalSearchInput" oninput="filtrerEcritures()"
-                                    placeholder="Rechercher par libellé, compte SYSCOHADA, montant, client, fournisseur..."
-                                    class="w-full pl-9 pr-9 py-2 bg-white border border-[#e5e7eb] rounded-xl text-xs font-semibold text-[#110f10] placeholder-[#5f5b5d] shadow-2xs focus:bg-white focus:outline-none focus:border-[#fcb608] focus:ring-3 focus:ring-[#fcb608]/15 transition">
-                                <button type="button" id="btnClearJournalSearch" onclick="effacerRechercheJournal()"
-                                    class="hidden absolute inset-y-0 right-0 pr-3 flex items-center text-[#5f5b5d] hover:text-[#110f10] cursor-pointer"
-                                    title="Effacer la recherche">
-                                    <i class="fa-solid fa-circle-xmark text-sm"></i>
-                                </button>
-                            </div>
-
-                            <!-- Badge d'état de la recherche -->
-                            <div id="searchMatchBadge"
-                                class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#fffbeb] border border-[#e5e7eb] text-[11px] text-[#5f5b5d] font-semibold shrink-0">
-                                <span class="inline-block w-2 h-2 rounded-full bg-[#fcb608]"></span>
-                                <span id="searchMatchCount">Filtrage actif</span>
-                            </div>
+                    <!-- Rangée 1 : Champ de recherche en direct -->
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div class="relative w-full max-w-xl">
+                            <span
+                                class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#5f5b5d]">
+                                <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                            </span>
+                            <input type="text" id="journalSearchInput" oninput="filtrerEcritures()"
+                                placeholder="Rechercher par libellé, compte SYSCOHADA, montant, client, fournisseur..."
+                                class="w-full pl-9 pr-9 py-2 bg-white border border-[#e5e7eb] rounded-xl text-xs font-semibold text-[#110f10] placeholder-[#5f5b5d] shadow-2xs focus:bg-white focus:outline-none focus:border-[#fcb608] focus:ring-3 focus:ring-[#fcb608]/15 transition">
+                            <button type="button" id="btnClearJournalSearch" onclick="effacerRechercheJournal()"
+                                class="hidden absolute inset-y-0 right-0 pr-3 flex items-center text-[#5f5b5d] hover:text-[#110f10] cursor-pointer"
+                                title="Effacer la recherche">
+                                <i class="fa-solid fa-circle-xmark text-sm"></i>
+                            </button>
                         </div>
 
-                        <!-- Rangée 2 : Filtres Rapides (scroll mobile + wrap lisible desktop sans coupure) -->
-                        <div class="flex items-center md:flex-wrap gap-1.5 overflow-x-auto md:overflow-visible pb-1 md:pb-0 scrollbar-none w-full"
-                            id="filterPillsContainer" style="-webkit-overflow-scrolling: touch;">
-                            <button type="button" class="filter-pill active"
-                                onclick="filtrerParCompte('', this)">Tous</button>
-                            <button type="button" class="filter-pill" onclick="filtrerParCompte('701', this)">Ventes
-                                (701)</button>
-                            <button type="button" class="filter-pill" onclick="filtrerParCompte('601', this)">Achats
-                                (601)</button>
-                            <button type="button" class="filter-pill"
-                                onclick="filtrerParCompte('wave', this)">Wave</button>
-                            <button type="button" class="filter-pill" onclick="filtrerParCompte('orange', this)">Orange
-                                Money</button>
-                            <button type="button" class="filter-pill" onclick="filtrerParCompte('571', this)">Espèces /
-                                Caisse
-                                (571)</button>
-                            <button type="button" class="filter-pill" onclick="filtrerParCompte('521', this)">Banque
-                                (521)</button>
-                            <button type="button" class="filter-pill" onclick="filtrerParCompte('624', this)">Transport
-                                &
-                                Courses (624)</button>
-                            <button type="button" class="filter-pill" onclick="filtrerParCompte('605', this)">Énergie &
-                                Factures
-                                (605)</button>
-                            <button type="button" class="filter-pill" onclick="filtrerParCompte('622', this)">Loyer &
-                                Charges
-                                (622)</button>
-                            <button type="button" class="filter-pill" onclick="filtrerParCompte('661', this)">Salaires &
-                                Paie
-                                (661)</button>
-                            <button type="button" class="filter-pill"
-                                onclick="filtrerParCompte('632', this)">Commissions
-                                (632)</button>
-                            <button type="button" class="filter-pill" onclick="filtrerParCompte('411', this)">Crédits
-                                Clients
-                                (411)</button>
-                            <button type="button" class="filter-pill"
-                                onclick="filtrerParCompte('401', this)">Fournisseurs &
-                                Dettes (401)</button>
-                            <button type="button" class="filter-pill" onclick="filtrerParCompte('241', this)">Matériel &
-                                Immo
-                                (241)</button>
+                        <!-- Badge d'état de la recherche -->
+                        <div id="searchMatchBadge"
+                            class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#fffbeb] border border-[#e5e7eb] text-[11px] text-[#5f5b5d] font-semibold shrink-0">
+                            <span class="inline-block w-2 h-2 rounded-full bg-[#fcb608]"></span>
+                            <span id="searchMatchCount">Filtrage actif</span>
                         </div>
+                    </div>
 
+                    <!-- Rangée 2 : Filtres Rapides (scroll mobile + wrap lisible desktop sans coupure) -->
+                    <div class="flex items-center md:flex-wrap gap-1.5 overflow-x-auto md:overflow-visible pb-1 md:pb-0 scrollbar-none w-full"
+                        id="filterPillsContainer" style="-webkit-overflow-scrolling: touch;">
+                        <button type="button" class="filter-pill active"
+                            onclick="filtrerParCompte('', this)">Tous</button>
+                        <button type="button" class="filter-pill" onclick="filtrerParCompte('701', this)">Ventes
+                            (701)</button>
+                        <button type="button" class="filter-pill" onclick="filtrerParCompte('601', this)">Achats
+                            (601)</button>
+                        <button type="button" class="filter-pill" onclick="filtrerParCompte('wave', this)">Wave</button>
+                        <button type="button" class="filter-pill" onclick="filtrerParCompte('orange', this)">Orange
+                            Money</button>
+                        <button type="button" class="filter-pill" onclick="filtrerParCompte('571', this)">Espèces /
+                            Caisse
+                            (571)</button>
+                        <button type="button" class="filter-pill" onclick="filtrerParCompte('521', this)">Banque
+                            (521)</button>
+                        <button type="button" class="filter-pill" onclick="filtrerParCompte('624', this)">Transport
+                            &
+                            Courses (624)</button>
+                        <button type="button" class="filter-pill" onclick="filtrerParCompte('605', this)">Énergie &
+                            Factures
+                            (605)</button>
+                        <button type="button" class="filter-pill" onclick="filtrerParCompte('622', this)">Loyer &
+                            Charges
+                            (622)</button>
+                        <button type="button" class="filter-pill" onclick="filtrerParCompte('661', this)">Salaires &
+                            Paie
+                            (661)</button>
+                        <button type="button" class="filter-pill" onclick="filtrerParCompte('632', this)">Commissions
+                            (632)</button>
+                        <button type="button" class="filter-pill" onclick="filtrerParCompte('411', this)">Crédits
+                            Clients
+                            (411)</button>
+                        <button type="button" class="filter-pill" onclick="filtrerParCompte('401', this)">Fournisseurs &
+                            Dettes (401)</button>
+                        <button type="button" class="filter-pill" onclick="filtrerParCompte('241', this)">Matériel &
+                            Immo
+                            (241)</button>
                     </div>
 
                 </div>
 
-                <!-- ========================================================================= -->
-                <!-- VUE TABLEAU DES ÉCRITURES (IDENTIQUE AU PORTAIL COMPTABLE)                -->
-                <!-- ========================================================================= -->
-                <div id="containerVueTableau" class="table-container mb-6">
-                    <table class="agency-table" id="journalTable">
-                        <thead>
-                            <tr>
-                                <th class="col-date">Date & Heure</th>
-                                <th class="col-libelle">Opération</th>
-                                <th class="col-debit" style="text-align: right;">Débit</th>
-                                <th class="col-credit" style="text-align: right;">Crédit</th>
-                                <th class="col-piece" style="text-align: center;">
-                                    <span class="hidden sm:inline">Pièce</span>
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody id="table-body">
-                            <!-- Rempli dynamiquement par JS -->
-                        </tbody>
-                    </table>
-                </div>
+            </div>
 
-                <!-- ========================================================================= -->
-                <!-- VUE CARTES MOBILES (ULTRA TOUCH-FRIENDLY SUR SMARTPHONE)                  -->
-                <!-- ========================================================================= -->
-                <div id="containerVueCartes" class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-6" style="display: none;">
-                    <!-- Rempli dynamiquement par JS -->
-                </div>
+            <!-- ========================================================================= -->
+            <!-- VUE TABLEAU DES ÉCRITURES (IDENTIQUE AU PORTAIL COMPTABLE)                -->
+            <!-- ========================================================================= -->
+            <div id="containerVueTableau" class="table-container mb-6">
+                <table class="agency-table" id="journalTable">
+                    <thead>
+                        <tr>
+                            <th class="col-date">Date & Heure</th>
+                            <th class="col-libelle">Opération</th>
+                            <th class="col-debit" style="text-align: right;">Débit</th>
+                            <th class="col-credit" style="text-align: right;">Crédit</th>
+                            <th class="col-piece" style="text-align: center;">
+                                <span class="hidden sm:inline">Pièce</span>
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody id="table-body">
+                        <!-- Rempli dynamiquement par JS -->
+                    </tbody>
+                </table>
+            </div>
 
-                <!-- ÉTAT VIDE EN CAS DE RECHERCHE SANS RÉSULTAT -->
-                <div id="emptyResultsState"
-                    class="hidden text-center py-12 bg-white rounded-2xl border border-slate-200">
+            <!-- ========================================================================= -->
+            <!-- VUE CARTES MOBILES (ULTRA TOUCH-FRIENDLY SUR SMARTPHONE)                  -->
+            <!-- ========================================================================= -->
+            <div id="containerVueCartes" class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6" style="display: none;">
+                <!-- Rempli dynamiquement par JS -->
+            </div>
+
+            <!-- ÉTAT VIDE EN CAS DE RECHERCHE SANS RÉSULTAT -->
+            <div id="emptyResultsState" class="hidden text-center py-12 bg-white rounded-2xl border border-slate-200">
+                <div
+                    class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3 text-lg">
+                    <i class="fa-solid fa-folder-open"></i>
+                </div>
+                <div class="text-sm font-bold text-slate-700">Aucune écriture ne correspond à vos critères</div>
+                <p class="text-xs text-slate-500 mt-1">Essayez un autre mot-clé ou réinitialisez les filtres.</p>
+                <button type="button" onclick="reinitialiserFiltres()"
+                    class="mt-3 px-3.5 py-2 rounded-full bg-[#fcb608] hover:bg-[#e2a100] text-[#110f10] text-xs font-bold border border-[#c98f00] transition shadow-xs">
+                    Réinitialiser les filtres
+                </button>
+            </div>
+
+            <!-- BARRE DE PAGINATION & TOTAUX EN BAS DE TABLEAU -->
+            <div
+                class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+                <div class="text-xs text-slate-600 font-medium flex items-center flex-wrap gap-2.5">
+                    <span id="paginationInfo" class="font-bold text-slate-800">Affichage de 1 à 25 sur 34
+                        opérations</span>
+                    <span class="inline-block w-1 h-1 rounded-full bg-slate-300"></span>
                     <div
-                        class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3 text-lg">
-                        <i class="fa-solid fa-folder-open"></i>
+                        class="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-2.5 py-1 shadow-2xs">
+                        <label for="inputLignesParPage"
+                            class="text-slate-600 font-bold text-[11px] whitespace-nowrap flex items-center gap-1">
+                            <i class="fa-solid fa-pen-to-square text-[10px] text-slate-400"></i>
+                            <span>Lignes / page :</span>
+                        </label>
+                        <div class="flex items-center gap-1.5">
+                            <input type="number" id="inputLignesParPage" min="1" max="1000" value="25"
+                                oninput="changerLignesParPageManuel(this.value)"
+                                class="w-14 px-2 py-0.5 bg-white border border-slate-300 rounded-lg text-xs font-black text-slate-900 text-center focus:outline-none focus:border-[#fcb608] focus:ring-2 focus:ring-[#99f6e4]/40 transition shadow-2xs"
+                                title="Tapez directement le nombre de lignes au clavier (ex: 15, 30, 50...)">
+                            <button type="button" id="btnAfficherToutLignes" onclick="changerLignesParPage('all')"
+                                class="px-2 py-0.5 rounded-lg text-xs font-bold transition cursor-pointer border border-slate-200 bg-white text-slate-600 hover:text-slate-900 shadow-2xs"
+                                title="Afficher toutes les opérations d'un coup">
+                                Tout
+                            </button>
+                        </div>
                     </div>
-                    <div class="text-sm font-bold text-slate-700">Aucune écriture ne correspond à vos critères</div>
-                    <p class="text-xs text-slate-500 mt-1">Essayez un autre mot-clé ou réinitialisez les filtres.</p>
-                    <button type="button" onclick="reinitialiserFiltres()"
-                        class="mt-3 px-3.5 py-2 rounded-full bg-[#fcb608] hover:bg-[#e2a100] text-[#110f10] text-xs font-bold border border-[#c98f00] transition shadow-xs">
-                        Réinitialiser les filtres
+                </div>
+
+                <!-- Contrôles de Pagination -->
+                <div class="flex items-center gap-1.5 self-center sm:self-auto" id="paginationControls">
+                    <button type="button" onclick="changerPageEcritures(-1)"
+                        class="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-[#fffbeb] text-slate-700 text-xs flex items-center justify-center transition cursor-pointer">
+                        <i class="fa-solid fa-chevron-left"></i>
+                    </button>
+                    <div class="flex items-center gap-1" id="pagNumbers"></div>
+                    <button type="button" onclick="changerPageEcritures(1)"
+                        class="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-[#fffbeb] text-slate-700 text-xs flex items-center justify-center transition cursor-pointer">
+                        <i class="fa-solid fa-chevron-right"></i>
                     </button>
                 </div>
+            </div>
 
-                <!-- BARRE DE PAGINATION & TOTAUX EN BAS DE TABLEAU -->
-                <div
-                    class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
-                    <div class="text-xs text-slate-600 font-medium flex items-center flex-wrap gap-2.5">
-                        <span id="paginationInfo" class="font-bold text-slate-800">Affichage de 1 à 25 sur 34
-                            opérations</span>
-                        <span class="inline-block w-1 h-1 rounded-full bg-slate-300"></span>
-                        <div
-                            class="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-2.5 py-1 shadow-2xs">
-                            <label for="inputLignesParPage"
-                                class="text-slate-600 font-bold text-[11px] whitespace-nowrap flex items-center gap-1">
-                                <i class="fa-solid fa-pen-to-square text-[10px] text-slate-400"></i>
-                                <span>Lignes / page :</span>
-                            </label>
-                            <div class="flex items-center gap-1.5">
-                                <input type="number" id="inputLignesParPage" min="1" max="1000" value="25"
-                                    oninput="changerLignesParPageManuel(this.value)"
-                                    class="w-14 px-2 py-0.5 bg-white border border-slate-300 rounded-lg text-xs font-black text-slate-900 text-center focus:outline-none focus:border-[#fcb608] focus:ring-2 focus:ring-[#99f6e4]/40 transition shadow-2xs"
-                                    title="Tapez directement le nombre de lignes au clavier (ex: 15, 30, 50...)">
-                                <button type="button" id="btnAfficherToutLignes" onclick="changerLignesParPage('all')"
-                                    class="px-2 py-0.5 rounded-lg text-xs font-bold transition cursor-pointer border border-slate-200 bg-white text-slate-600 hover:text-slate-900 shadow-2xs"
-                                    title="Afficher toutes les opérations d'un coup">
-                                    Tout
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Contrôles de Pagination -->
-                    <div class="flex items-center gap-1.5 self-center sm:self-auto" id="paginationControls">
-                        <button type="button" onclick="changerPageEcritures(-1)"
-                            class="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-[#fffbeb] text-slate-700 text-xs flex items-center justify-center transition cursor-pointer">
-                            <i class="fa-solid fa-chevron-left"></i>
-                        </button>
-                        <div class="flex items-center gap-1" id="pagNumbers"></div>
-                        <button type="button" onclick="changerPageEcritures(1)"
-                            class="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-[#fffbeb] text-slate-700 text-xs flex items-center justify-center transition cursor-pointer">
-                            <i class="fa-solid fa-chevron-right"></i>
-                        </button>
-                    </div>
-                </div>
-
-            </main>
+        </main>
     </div>
 
     <!-- ========================================================================= -->
@@ -1141,29 +1140,34 @@
         style="bottom: 0; padding-bottom: max(8px, env(safe-area-inset-bottom));"
         class="fixed inset-x-0 bottom-0 z-40 growth-pill-nav px-3 pt-1.5 flex items-center justify-center">
         <div class="w-full max-w-[640px] mx-auto grid grid-cols-5 items-center gap-1 min-w-0">
-            <button type="button" id="pmeMobTabJournal" onclick="switchPmeTopView('journal')" class="growth-pill-tab active">
+            <button type="button" id="pmeMobTabJournal" onclick="switchPmeTopView('journal')"
+                class="growth-pill-tab active">
                 <i class="fa-solid fa-book-journal-whills text-[13px] mob-tab-ico"></i>
                 <span class="mob-tab-lbl text-[9.5px] font-bold leading-tight mt-0.5 truncate max-w-full">Journal</span>
                 <span class="mob-tab-dot"></span>
             </button>
             <button type="button" id="pmeMobTabStock" onclick="switchPmeTopView('stock')" class="growth-pill-tab">
                 <i class="fa-solid fa-boxes-stacked text-[13px] mob-tab-ico"></i>
-                <span class="mob-tab-lbl text-[9.5px] font-semibold leading-tight mt-0.5 truncate max-w-full">Stock</span>
+                <span
+                    class="mob-tab-lbl text-[9.5px] font-semibold leading-tight mt-0.5 truncate max-w-full">Stock</span>
                 <span class="mob-tab-dot"></span>
             </button>
             <button type="button" id="pmeMobTabCarnets" onclick="switchPmeTopView('carnets')" class="growth-pill-tab">
                 <i class="fa-solid fa-handshake text-[13px] mob-tab-ico"></i>
-                <span class="mob-tab-lbl text-[9.5px] font-semibold leading-tight mt-0.5 truncate max-w-full">Carnets</span>
+                <span
+                    class="mob-tab-lbl text-[9.5px] font-semibold leading-tight mt-0.5 truncate max-w-full">Carnets</span>
                 <span class="mob-tab-dot"></span>
             </button>
             <button type="button" id="pmeMobTabEtats" onclick="switchPmeTopView('etats')" class="growth-pill-tab">
                 <i class="fa-solid fa-chart-line text-[13px] mob-tab-ico"></i>
-                <span class="mob-tab-lbl text-[9.5px] font-semibold leading-tight mt-0.5 truncate max-w-full">États</span>
+                <span
+                    class="mob-tab-lbl text-[9.5px] font-semibold leading-tight mt-0.5 truncate max-w-full">États</span>
                 <span class="mob-tab-dot"></span>
             </button>
             <button type="button" id="pmeMobTabIdentite" onclick="switchPmeTopView('identite')" class="growth-pill-tab">
                 <i class="fa-solid fa-id-card text-[13px] mob-tab-ico"></i>
-                <span class="mob-tab-lbl text-[9.5px] font-semibold leading-tight mt-0.5 truncate max-w-full">Identité</span>
+                <span
+                    class="mob-tab-lbl text-[9.5px] font-semibold leading-tight mt-0.5 truncate max-w-full">Identité</span>
                 <span class="mob-tab-dot"></span>
             </button>
         </div>

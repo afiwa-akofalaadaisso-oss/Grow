@@ -171,7 +171,7 @@
     </header>
 
     <main
-        class="flex-1 max-w-7xl w-full min-w-0 overflow-x-hidden mx-auto px-3.5 sm:px-6 pt-3.5 sm:pt-4 space-y-3.5 sm:space-y-4">
+        class="flex-1 max-w-7xl w-full min-w-0 overflow-x-hidden mx-auto px-4 sm:px-6 pt-5 sm:pt-6 space-y-6 sm:space-y-7">
 
         <!-- Barre de connexion rapide si aucun numéro détecté -->
         <section id="phoneConnectBar"
@@ -201,9 +201,9 @@
             </div>
         </section>
 
-        <!-- KPIs SYNTHÈSE (cartes blanc pur sur fond noir, défilement horizontal mobile, 5 colonnes PC) -->
+        <!-- KPIs SYNTHÈSE (cartes blanc pur sur fond blanc, défilement horizontal mobile, 5 colonnes PC) -->
         <section
-            class="flex md:grid md:grid-cols-5 gap-2 sm:gap-2.5 overflow-x-auto scrollbar-none snap-x snap-mandatory -mx-3.5 px-3.5 scroll-px-3.5 md:mx-0 md:px-0 pb-1 md:pb-0"
+            class="flex md:grid md:grid-cols-5 gap-3 sm:gap-3.5 overflow-x-auto scrollbar-none snap-x snap-mandatory -mx-4 px-4 scroll-px-4 md:mx-0 md:px-0 pb-1.5 md:pb-0"
             style="-webkit-overflow-scrolling: touch;">
             <div
                 class="w-[41vw] min-w-[132px] max-w-[162px] md:w-auto md:min-w-0 md:max-w-none growth-kpi-card rounded-2xl p-2.5 sm:p-3 shrink-0 snap-start">
@@ -268,18 +268,18 @@
         </section>
 
         <!-- BARRE D'OUTILS ÉPURÉE DIRECTEMENT SUR FOND BLANC -->
-        <section class="bg-transparent border-0 p-0 shadow-none space-y-2">
+        <section class="bg-transparent border-0 p-0 shadow-none space-y-4">
             <input type="hidden" id="operationTypeSelect" value="INITIAL">
 
             <!-- Recherche + Actions -->
-            <div id="toolbarActions" class="space-y-2">
-                <div class="flex flex-wrap items-center justify-between gap-2">
+            <div id="toolbarActions" class="space-y-3.5">
+                <div class="flex flex-wrap items-center justify-between gap-3">
                     <div class="relative flex-1 min-w-0 w-full">
                         <i
-                            class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5f5b5d] text-xs"></i>
+                            class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-[#5f5b5d] text-xs"></i>
                         <input id="searchInput" type="text" oninput="renderTable()"
                             placeholder="Rechercher produit ou catégorie..."
-                            class="w-full min-w-0 pl-9 pr-3 py-2 text-xs bg-[#f5f6f8] border border-[#e5e7eb] rounded-full text-[#110f10] placeholder-[#5f5b5d] focus:bg-white focus:outline-none focus:border-[#fcb608]">
+                            class="w-full min-w-0 pl-10 pr-4 py-2.5 text-xs bg-[#f5f6f8] border border-[#e5e7eb] rounded-full text-[#110f10] placeholder-[#5f5b5d] focus:bg-white focus:outline-none focus:border-[#fcb608]">
                     </div>
                     <div class="hidden md:flex items-center gap-2">
                         <button type="button" id="btnSaveDraftDesktop" onclick="saveCatalogue(false)"
@@ -296,10 +296,10 @@
                 </div>
 
                 <!-- Import Excel/CSV & Modèle discrets -->
-                <div id="quickToolsPanel" class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                    <div class="flex flex-wrap items-center gap-2">
+                <div id="quickToolsPanel" class="flex flex-wrap items-center justify-between gap-2.5 text-[11px]">
+                    <div class="flex flex-wrap items-center gap-2.5">
                         <label
-                            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] font-bold transition cursor-pointer"
+                            class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] font-bold transition cursor-pointer"
                             title="Importer un fichier Excel (.xlsx) ou CSV">
                             <i class="fa-solid fa-file-excel text-[#b07300]"></i>
                             <span>Importer Excel/CSV</span>
@@ -307,7 +307,7 @@
                                 onchange="handleExcelImport(event)">
                         </label>
                         <button type="button" onclick="downloadTemplateCsv()"
-                            class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#5f5b5d] font-semibold transition cursor-pointer"
+                            class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#5f5b5d] font-semibold transition cursor-pointer"
                             title="Télécharger un modèle CSV">
                             <i class="fa-solid fa-download text-[#b07300]"></i> Modèle
                         </button>
@@ -326,7 +326,7 @@
 
         <!-- VUE TABLEAU INFINI : CARTES BLANC PUR (MOBILE) + TABLEAU BLANC PUR (PC) -->
         <section id="viewTableau"
-            class="bg-transparent md:bg-white md:border md:border-[#e5e7eb] md:rounded-2xl md:shadow-[0_6px_20px_rgba(17,15,16,0.06)] overflow-hidden space-y-2.5 md:space-y-0">
+            class="bg-transparent md:bg-white md:border md:border-[#e5e7eb] md:rounded-2xl md:shadow-[0_6px_20px_rgba(17,15,16,0.06)] overflow-hidden space-y-4 md:space-y-0">
             <div
                 class="px-1 md:px-4 md:py-3 md:border-b md:border-[#e5e7eb] flex items-center justify-between gap-2 bg-transparent md:bg-white">
                 <div class="flex items-center gap-2 min-w-0">
@@ -359,11 +359,11 @@
                         </tr>
                     </thead>
                     <tbody id="stockTableBody"
-                        class="flex flex-col gap-3 p-0 md:table-row-group md:divide-y md:divide-[#e5e7eb]/60 text-xs">
+                        class="flex flex-col gap-4 p-0 md:table-row-group md:divide-y md:divide-[#e5e7eb]/60 text-xs">
                     </tbody>
                 </table>
             </div>
-            <div class="pt-1 md:px-4 md:py-3 bg-transparent md:bg-white md:border-t md:border-[#e5e7eb] space-y-2.5">
+            <div class="pt-3 md:px-4 md:py-4 bg-transparent md:bg-white md:border-t md:border-[#e5e7eb] space-y-3">
                 <button type="button" onclick="ajouterLigneEtOuvrir()"
                     class="w-full py-3 rounded-full border border-dashed border-[#c98f00]/55 bg-[#f5f6f8] md:bg-white hover:bg-[#fffbeb] flex items-center justify-center gap-2.5 text-xs font-extrabold text-[#110f10] md:text-[#b07300] transition cursor-pointer">
                     <span
