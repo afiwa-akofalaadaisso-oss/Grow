@@ -24443,13 +24443,13 @@ async def get_pwa_manifest(phone: str = ""):
         "orientation": "portrait",
         "icons": [
             {
-                "src": "/static/grow_icon_squircle_hd.png",
+                "src": "/static/grow_icon_squircle_hd.png?v=11",
                 "sizes": "512x512",
                 "type": "image/png",
                 "purpose": "any maskable"
             },
             {
-                "src": "/static/grow_icon_squircle.png",
+                "src": "/static/grow_icon_squircle.png?v=11",
                 "sizes": "192x192",
                 "type": "image/png",
                 "purpose": "any"
