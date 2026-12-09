@@ -1133,30 +1133,91 @@ def formater_resume_stock_contexte(ob_state: Dict[str, Any], limite: int = 12) -
     )
 
 
+def _deviner_nature_et_exemples_produit(nom: str, unite: str) -> Dict[str, str]:
+    """
+    Adapte les exemples d'unités au type réel du produit :
+    - Produits solides / poudre / grains (farine, riz, sucre...) -> gramme / kilo (JAMAIS litre).
+    - Produits liquides (huile, lait liquide, jus, bidon, bouteille...) -> litre / millilitre.
+    - Produits conditionnés en pièces (carton de savon, paquet de stylos...) -> pièce / unité.
+    """
+    nom_n = _norm_texte(nom)
+    u_n = normaliser_unite(unite or "unité")
+
+    mots_poids = (
+        "farine", "riz", "sucre", "mil", "mais", "sorgho", "ble", "niebe", "haricot",
+        "arachide", "couscous", "semoule", "manioc", "gari", "attieke", "cafe", "the",
+        "sel", "poivre", "piment", "oignon", "pomme de terre", "poudre", "ciment",
+        "charbon", "engrais", "macaroni", "spaghetti", "pates", "beurre", "cereale",
+        "lait en poudre", "gloria en poudre", "vitalait poudre",
+    )
+    mots_liquides = (
+        "huile", "eau", "lait", "jus", "boisson", "sirop", "essence", "gasoil", "gazoil",
+        "carburant", "miel", "vinaigre", "javel", "shampoing", "parfum", "peinture",
+        "solvant", "yaourt", "bissap", "bouye", "gingembre", "ditakh", "vin", "biere",
+        "vinaigrette", "mayonnaise liquide",
+    )
+
+    est_poids_explicite = any(k in nom_n for k in mots_poids) or bool(re.search(r"\b\d+(?:[.,]\d+)?\s*(?:kg|g|gr|kilo)\b", nom_n))
+    est_liquide_explicite = any(k in nom_n for k in mots_liquides) or bool(re.search(r"\b\d+(?:[.,]\d+)?\s*(?:l|litre|ml|cl)\b", nom_n))
+
+    if u_n in {"bidon", "bouteille", "flacon", "fut", "litre", "ml", "cl"} or (est_liquide_explicite and not est_poids_explicite):
+        return {
+            "nature": "LIQUIDE",
+            "mode_ex": "au litre, demi-litre ou millilitre",
+            "contenance_ex": "de litres ou millilitres",
+            "unite_det_ex": "en litres, en demi-litres, au quart ou en millilitres",
+            "prix_ex": "500 francs le quart de litre",
+        }
+    if u_n in {"sac", "kg", "g", "seau"} or est_poids_explicite:
+        return {
+            "nature": "POIDS_VRAC",
+            "mode_ex": "au gramme ou au kilo",
+            "contenance_ex": "de kilos ou grammes",
+            "unite_det_ex": "en grammes, en kilos ou au pot",
+            "prix_ex": "500 francs les 250 grammes",
+        }
+    return {
+        "nature": "PIECES",
+        "mode_ex": "à la pièce ou à l'unité",
+        "contenance_ex": "de pièces ou unités",
+        "unite_det_ex": "à la pièce, au sachet ou à la boîte",
+        "prix_ex": "100 francs la pièce",
+    }
+
+
 def _texte_question_pour_item(q_item: Dict[str, Any], num: int, total: int) -> str:
     typ = q_item.get("type_question")
     nom = q_item.get("produit") or "ce produit"
     u = q_item.get("unite") or "unité"
     qte = q_item.get("quantite") or ""
+    ex = _deviner_nature_et_exemples_produit(nom, u)
+
     if typ == "PRIX_ACHAT":
         return f"Question {num} sur {total} : Pour {nom} ({qte} {u}), quel est le prix d'achat unitaire ?"
     if typ == "MODE_VENTE":
         return (
             f"Question {num} sur {total} : Pour {nom} ({qte} {u}), "
-            f"est-ce que vous vendez le {u} en entier, ou vous puisez dessus au détail (au gramme, kilo, litre ou pièce) ?"
+            f"est-ce que vous vendez le {u} en entier, ou vous puisez dessus au détail ({ex['mode_ex']}) ?"
         )
     if typ == "CONTENANCE":
         return (
-            f"Question {num} sur {total} : Pour {nom}, combien de pièces, kilos ou litres contient un {u} ?"
+            f"Question {num} sur {total} : Pour {nom}, combien {ex['contenance_ex']} contient un {u} ?"
         )
     if typ == "UNITE_DETAIL":
         return (
-            f"Question {num} sur {total} : Quand vous puisez sur {nom}, dans quelle petite unité vendez-vous (par exemple en grammes, en kilos, en millilitres ou à la pièce) ?"
+            f"Question {num} sur {total} : Quand vous puisez sur {nom}, dans quelle petite unité vendez-vous (par exemple {ex['unite_det_ex']}) ?"
         )
     if typ == "PRIX_DETAIL":
         u_det = q_item.get("unite_detail") or "petite unité"
+        u_det_n = normaliser_unite(u_det)
+        if u_det_n in {"litre", "ml", "cl"}:
+            ex_p = "500 francs le quart de litre"
+        elif u_det_n in {"g", "kg"}:
+            ex_p = "500 francs les 250 grammes"
+        else:
+            ex_p = ex["prix_ex"]
         return (
-            f"Question {num} sur {total} : À quel prix vendez-vous {nom} en {u_det} (ex. 500 francs les 100 grammes ou le prix pour 1 {u_det}) ? Vous pouvez aussi dire pas encore."
+            f"Question {num} sur {total} : À quel prix vendez-vous {nom} en {u_det} (ex. {ex_p} ou le prix pour 1 {u_det}) ? Vous pouvez aussi dire pas encore."
         )
     return f"Question {num} sur {total} : Précisez pour {nom}."
 
