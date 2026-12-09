@@ -9,7 +9,7 @@
     <meta name="apple-mobile-web-app-title" content="Growth PME">
     <link id="pwaManifestLink" rel="manifest" href="/manifest.json">
     <link rel="apple-touch-icon" href="/static/grow_icon_squircle_hd.png?v=10">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
     <title>Journal des Écritures PME &bull; Growth SYSCOHADA</title>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -559,18 +559,16 @@
             transform: scale(0.5) translateY(-10px);
         }
 
-        /* Adaptation iPhone / Safari iOS : empêcher le zoom auto sur champs <16px et améliorer le toucher */
+        /* Adaptation iPhone / Safari iOS : supprimer le style natif gris/bombé et garder la typo nette */
         @supports (-webkit-touch-callout: none) {
 
-            input,
+            input:not([type="checkbox"]):not([type="radio"]),
             select,
             textarea {
-                font-size: 16px !important;
-            }
-
-            select {
                 -webkit-appearance: none;
                 appearance: none;
+                background-clip: padding-box;
+                box-shadow: none;
             }
 
             button,

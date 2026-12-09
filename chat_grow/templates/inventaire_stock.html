@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#ffffff">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
     <title>Growth • Inventaire &amp; Catalogue Stock</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -79,8 +79,11 @@
 
         @media (max-width: 767px) {
             .input-cell {
-                padding: 5px 8px;
+                padding: 7px 10px;
                 font-size: 13px;
+                -webkit-appearance: none;
+                appearance: none;
+                background-color: #ffffff;
             }
 
             #stockTableBody,
@@ -149,7 +152,7 @@
         @media (max-width: 767px) {
             #kpiCarousel {
                 position: relative;
-                height: 162px;
+                height: 184px;
                 margin-left: -1rem;
                 margin-right: -1rem;
                 touch-action: pan-y;
@@ -160,10 +163,10 @@
                 position: absolute;
                 left: 50%;
                 top: 50%;
-                width: clamp(126px, 35vw, 150px);
-                height: clamp(140px, 39vw, 162px);
-                margin-left: calc(clamp(126px, 35vw, 150px) / -2);
-                margin-top: calc(clamp(140px, 39vw, 162px) / -2);
+                width: clamp(134px, 38vw, 158px);
+                height: clamp(154px, 43vw, 178px);
+                margin-left: calc(clamp(134px, 38vw, 158px) / -2);
+                margin-top: calc(clamp(154px, 43vw, 178px) / -2);
                 will-change: transform, opacity, filter;
                 transform-origin: center center;
                 transition: transform 0.44s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.36s ease, box-shadow 0.36s ease, filter 0.36s ease;
@@ -174,21 +177,27 @@
             }
         }
 
-        /* Adaptation iPhone / Safari iOS : éviter le zoom automatique sur saisie <16px et le style gris natif select */
+        /* Adaptation iPhone / Safari iOS : supprimer le style natif gris/bombé des champs */
         @supports (-webkit-touch-callout: none) {
 
             .input-cell,
-            input,
+            input:not([type="checkbox"]):not([type="radio"]),
             select,
             textarea {
-                font-size: 16px !important;
-            }
-
-            select.input-cell,
-            select {
                 -webkit-appearance: none;
                 appearance: none;
+                background-clip: padding-box;
+                box-shadow: none;
+            }
+
+            .input-cell,
+            select.input-cell,
+            select {
                 background-color: #ffffff;
+            }
+
+            #searchInput {
+                background-color: #f5f6f8;
             }
 
             button,
@@ -227,14 +236,14 @@
 
     <div id="stockScrollArea" class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pb-6 md:pb-10"
         style="-webkit-overflow-scrolling: touch; overscroll-behavior: contain;">
-        <main class="max-w-7xl w-full min-w-0 mx-auto px-3.5 sm:px-6 pt-2 sm:pt-4 space-y-2.5 sm:space-y-5">
+        <main class="max-w-7xl w-full min-w-0 mx-auto px-3.5 sm:px-6 pt-2.5 sm:pt-4 space-y-3 sm:space-y-5">
 
             <!-- TITRE -->
             <section class="flex flex-col md:flex-row md:items-center justify-between gap-1">
                 <div>
-                    <h1 class="text-xl sm:text-3xl font-black text-[#110f10] tracking-tight leading-tight">Inventaire <span
+                    <h1 class="text-2xl sm:text-3xl font-black text-[#110f10] tracking-tight leading-tight">Inventaire <span
                             class="text-[#b07300]">Stock</span></h1>
-                    <p class="text-[10.5px] sm:text-[11.5px] font-medium text-[#5f5b5d] truncate">Saisie &amp; suivi en temps réel (sacs, cartons, grammes…)</p>
+                    <p class="text-[11px] sm:text-[11.5px] font-medium text-[#5f5b5d] truncate">Tableau unique saisie &amp; suivi en temps réel (sacs, cartons…)</p>
                 </div>
             </section>
 
@@ -383,7 +392,7 @@
             </section>
 
             <!-- BARRE D'OUTILS ÉPURÉE DIRECTEMENT SUR FOND BLANC -->
-            <section class="bg-transparent border-0 p-0 shadow-none space-y-2 sm:space-y-3 mt-2 sm:mt-5">
+            <section class="bg-transparent border-0 p-0 shadow-none space-y-2.5 sm:space-y-3 mt-3.5 sm:mt-5">
                 <input type="hidden" id="operationTypeSelect" value="INITIAL">
 
                 <!-- Recherche + Actions -->
