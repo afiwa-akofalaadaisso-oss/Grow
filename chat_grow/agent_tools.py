@@ -478,13 +478,13 @@ def _build_declarations() -> List[Any]:
                     description=(
                         "Outil universel en lecture seule pour répondre à TOUTE question nouvelle, complexe ou analytique sur l'entreprise "
                         "(historique de ventes/dépenses par date/produit/canal, justificatifs manquants, classement par marge/quantité, "
-                        "mouvements de stock, reçus/devis passés, créances/dettes filtrées, bilans/états). "
-                        "Utilise-le dès qu'une question dépasse les raccourcis simples."
+                        "mouvements de stock, reçus/devis passés, créances/dettes filtrées, bilans/états, OU anciennes discussions WhatsApp/App). "
+                        "Utilise-le dès qu'une question dépasse les raccourcis simples ou fait référence à une autre discussion."
                     ),
                     parameters=types.Schema(
                         type=O,
                         properties={
-                            "source": types.Schema(type=S, description="TRANSACTIONS, STOCK, CARNET, RECUS ou ETATS"),
+                            "source": types.Schema(type=S, description="TRANSACTIONS, STOCK, CARNET, RECUS, ETATS ou DISCUSSIONS"),
                             "recherche": types.Schema(type=S, description="Mots-clés produit, client, fournisseur, libellé ou catégorie."),
                             "date_debut": types.Schema(type=S, description="Date début YYYY-MM-DD optionnelle."),
                             "date_fin": types.Schema(type=S, description="Date fin YYYY-MM-DD optionnelle."),
@@ -1999,6 +1999,7 @@ async def executer_agent_growth(
                 ob_state=ob_cur,
                 get_transactions_fn=_get_tx_helper(),
                 get_tresorerie_fn=callbacks.get("get_tresorerie_stats_detail"),
+                get_chat_history_fn=callbacks.get("get_chat_history"),
                 source=str(args.get("source") or "TRANSACTIONS"),
                 recherche=str(args.get("recherche") or ""),
                 date_debut=str(args.get("date_debut") or ""),
@@ -2052,18 +2053,30 @@ async def executer_agent_growth(
         stock_live_ctx = "Catalogue stock vide."
 
     try:
-        from chat_grow.agent_learning import formater_regles_apprises_contexte, rechercher_exemples_pertinents
+        from chat_grow.agent_learning import (
+            construire_index_discussions,
+            formater_regles_apprises_contexte,
+            rechercher_exemples_pertinents,
+        )
         regles_apprises_ctx = formater_regles_apprises_contexte(onboarding_state)
         exemples_pertinents_ctx = rechercher_exemples_pertinents(clean_p, onboarding_state, user_text or "", limit=3)
+        autres_discussions_ctx = construire_index_discussions(
+            onboarding_state,
+            wa_history=callbacks.get("wa_chat_history"),
+            active_session_id=callbacks.get("active_session_id"),
+        )
     except Exception:
         regles_apprises_ctx = "Aucune règle spécifique enregistrée pour le moment."
         exemples_pertinents_ctx = []
+        autres_discussions_ctx = []
 
     sys_prompt = f"""Tu es Growth, l'assistant comptable intelligent de {(entreprise or {}).get('nom_entreprise') or 'cette PME'} à Dakar (norme SYSCOHADA SMT).
 Date d'aujourd'hui : {today_iso} ({today_fr}).
 Langue de la réponse : {"Français simple avec 1 mot wolof dakarois chaleureux (ex: Diérédièf ! / Waaw,)" if lang_msg == "wo" else "100% Français naturel, professionnel et concis (AUCUN mot wolof)"}.
 
 CONTEXTE LIVE DU DOSSIER :
+- Fil de discussion actif (isolé visuellement) : {callbacks.get("active_session_id") or "whatsapp_main"}
+- Mémoire des autres discussions (WhatsApp & autres fils de l'appli — accès complet pour Growth ; NE PAS les mélanger au fil en cours sauf si le commerçant y fait référence, utilise `explorer_donnees_pme(source="DISCUSSIONS", recherche=...)` pour fouiller en détail) : {json.dumps(autres_discussions_ctx, ensure_ascii=False)}
 - Règles métier apprises pour cette entreprise :
 {regles_apprises_ctx}
 - Leçons & questions similaires déjà apprises : {json.dumps(exemples_pertinents_ctx, ensure_ascii=False)}
@@ -2101,7 +2114,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
      * Quand `Question Stock en attente` est actif dans CONTEXTE LIVE et que l'utilisateur répond (« oui / je suis prêt », demande « combien de questions il reste / ce qui reste », ou donne sa réponse sur entier vs détail / contenance / unité / prix) -> appelle `repondre_question_stock` (`PRET`, `REPONDRE`, `STATUT` ou `ANNULER`), puis pose STRICTEMENT UNE SEULE QUESTION à la fois (celle retournée dans `question_texte`, en utilisant EXCLUSIVEMENT les compteurs exacts `numero`, `total`, `questions_restantes` et `liste_restante` retournés par Python, jamais un chiffre calculé de tête !). Adapte toujours les unités suggérées à la nature réelle du produit (jamais « litre » pour un solide/poudre comme la farine, le riz ou le sucre ; jamais « gramme » pour un liquide comme l'huile).
      * Quand le commerçant corrige ou retire une ligne du stock ("corrige le riz à 13 000", "mets prix de vente 14 500", "supprime Skip"), appelle `gerer_catalogue_stock` (`CORRIGER_LIGNE` ou `SUPPRIMER_LIGNE`).
    - Demande de réponse en texte ("envoie en texte", "par écrit", "en message texte", ou coquille vocale "en test" / "on voit en test" pour renvoyer le dernier message en texte) -> `activer_reponse_texte_unique` (en plus d'un autre outil s'il y a aussi une question).
-   - QUESTION INÉDITE OU ANALYSE SUR MESURE -> `explorer_donnees_pme` : dès que le commerçant pose une question analytique ou nouvelle non couverte par un raccourci (ex: ventes/dépenses entre deux dates, meilleur produit ou marge, justificatifs manquants, mouvements de stock, reçus/devis d'un client, groupement par jour/mois/canal), interroge directement les vraies données via `explorer_donnees_pme` (lecture seule stricte) sans jamais inventer de chiffre.
+   - QUESTION INÉDITE, ANCIENNE DISCUSSION OU ANALYSE SUR MESURE -> `explorer_donnees_pme` : dès que le commerçant pose une question analytique ou nouvelle non couverte par un raccourci (ex: ventes/dépenses entre deux dates, meilleur produit ou marge, justificatifs manquants, mouvements de stock, reçus/devis d'un client, groupement par jour/mois/canal, OU ce qui a été dit sur WhatsApp / dans une autre discussion via `source="DISCUSSIONS"`), interroge directement les vraies données via `explorer_donnees_pme` (lecture seule stricte) sans jamais inventer de chiffre.
    - APPRENTISSAGE CONTINU & RÈGLES MÉTIER -> `memoriser_regle_metier` : dès que le commerçant t'enseigne une règle/habitude ("chez moi un carton = 12 paquets", "la dernière colonne c'est le prix de vente") OU te corrige ("non, ce n'est pas ça, je parlais du stock"), enregistre immédiatement la règle ou correction (`AJOUTER` ou `CORRIGER_APPRENDRE`) afin de la retenir durablement pour les prochains échanges, puis respecte toujours `Règles métier apprises pour cette entreprise` et `Leçons & questions similaires déjà apprises`.
 3. RÉPONSES EXPLICITES, COHÉRENTES ET SANS SURPLUS :
    - Sois toujours explicite, direct et structuré : dis clairement ce qui a été vérifié ou fait, avec des phrases complètes et des montants exacts en FCFA (aucune phrase vague ni remplissage inutile).

@@ -6788,7 +6788,7 @@ async def _executer_tour_chat_app(clean_p: str, user_msg: str, sid_in: str, with
         sid = f"sess_{uuid.uuid4().hex[:8]}"
     is_main_wa = (sid == "whatsapp_main")
 
-    reply_raw = await handle_incoming_message(clean_p, user_msg, None, save_wa_history=is_main_wa)
+    reply_raw = await handle_incoming_message(clean_p, user_msg, None, save_wa_history=is_main_wa, app_session_id=sid)
     clean_reply = assainir_probatoire_whatsapp(assainir_mention_bilan(str(reply_raw or "")))
     clean_reply = re.sub(r'(?m)^\s*\*\s+', '• ', clean_reply).replace('*', '').strip()
 
@@ -9909,7 +9909,7 @@ def _get_fresh_pending_state(st_dict: Optional[dict], key: str, clean_p: str = "
     return val
 
 
-async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple, contact_name: str = None, save_wa_history: bool = True) -> str:
+async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple, contact_name: str = None, save_wa_history: bool = True, app_session_id: Optional[str] = None) -> str:
     """Aiguille entre le premier message exclusif de bienvenue, le tunnel d'Onboarding en 5 étapes, la vérification d'abonnement et le fonctionnement normal de l'IA."""
     if user_text and save_wa_history:
         save_chat_message(sender_phone, "user", user_text)
@@ -11752,12 +11752,21 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         sp_ag = get_supabase()
         if not sp_ag:
             return None
-        ent_ag, hist_turns_ag = await asyncio.gather(
+        ent_ag, wa_hist_all_ag = await asyncio.gather(
             asyncio.to_thread(get_or_create_entreprise, sp_ag, clean_p),
-            asyncio.to_thread(get_chat_history, clean_p, 18),
+            asyncio.to_thread(get_chat_history, clean_p, 40),
         )
         if not ent_ag or not ent_ag.get("id"):
             return None
+        active_sid_ag = str(app_session_id or "whatsapp_main").strip() or "whatsapp_main"
+        if active_sid_ag == "whatsapp_main":
+            hist_turns_ag = list((wa_hist_all_ag or [])[-18:])
+        else:
+            sess_match_ag = next(
+                (s for s in (st_ag.get("app_chat_sessions") or []) if isinstance(s, dict) and str(s.get("id")) == active_sid_ag),
+                None,
+            )
+            hist_turns_ag = list(((sess_match_ag or {}).get("messages") or [])[-18:])
         hist_ag = "\n".join(
             f"{'Commerçant' if (m.get('role') == 'user') else 'Growth'} : « {m.get('text') or ''} »"
             for m in (hist_turns_ag or [])
@@ -11793,6 +11802,9 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 "send_versions_list": lambda cp: __import__("chat_grow.whatsapp_features", fromlist=["envoyer_liste_versions_modele_recu"]).envoyer_liste_versions_modele_recu(cp, page=0),
                 "send_client_receipt": lambda ob_s, det_r, already_recorded=False: _generer_et_envoyer_recu_personnalise(ob_s, det_r, already_recorded=already_recorded),
                 "resend_archived_receipt": lambda cp, rec_id: __import__("chat_grow.whatsapp_features", fromlist=["envoyer_recu_archive_par_id"]).envoyer_recu_archive_par_id(cp, rec_id),
+                "get_chat_history": get_chat_history,
+                "wa_chat_history": wa_hist_all_ag or [],
+                "active_session_id": active_sid_ag,
                 "on_stage": lambda em: send_whatsapp_reaction(sender_phone, ACTIVE_USER_MSG_IDS[clean_p], em) if ACTIVE_USER_MSG_IDS.get(clean_p) else None,
                 "on_stage_detail": lambda lbl: _set_live_agent_status(clean_p, True, lbl, "📝"),
             },

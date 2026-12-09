@@ -92,6 +92,7 @@ def explorer_donnees_pme(
     ob_state: Dict[str, Any],
     get_transactions_fn: Optional[Callable[[str], List[dict]]] = None,
     get_tresorerie_fn: Optional[Callable[[Any, Optional[str]], Dict[str, Any]]] = None,
+    get_chat_history_fn: Optional[Callable[[str, int], List[Dict[str, Any]]]] = None,
     source: str = "TRANSACTIONS",
     recherche: str = "",
     date_debut: str = "",
@@ -415,7 +416,136 @@ def explorer_donnees_pme(
             "immobilisations": (ob_state.get("immobilisations") or [])[:15],
         }
 
+    if src == "DISCUSSIONS":
+        all_msgs: List[Dict[str, Any]] = []
+        fils_resume: List[Dict[str, Any]] = []
+
+        def _is_flash_msg(t: str) -> bool:
+            return bool(re.match(r"^\s*(?:⚡\s*)?POINT\s+FLASH\b", str(t or ""), flags=re.IGNORECASE))
+
+        wa_rows = []
+        if get_chat_history_fn and clean_phone:
+            try:
+                wa_rows = get_chat_history_fn(clean_phone, 80) or []
+            except Exception:
+                wa_rows = []
+        wa_clean = [m for m in wa_rows if isinstance(m, dict) and m.get("text") and not _is_flash_msg(m.get("text"))]
+        if wa_clean:
+            fils_resume.append({"session_id": "whatsapp_main", "titre": "Discussion WhatsApp & Live", "messages_count": len(wa_clean)})
+        for m in wa_clean:
+            all_msgs.append({
+                "session_id": "whatsapp_main",
+                "fil": "Discussion WhatsApp & Live",
+                "role": str(m.get("role") or "user"),
+                "date": str(m.get("date") or "")[:16],
+                "date_jour": _extract_date_yyyy_mm_dd(m.get("date")),
+                "texte": str(m.get("text") or "")[:360],
+            })
+
+        for sess in ((ob_state or {}).get("app_chat_sessions") or []):
+            if not isinstance(sess, dict) or not sess.get("id"):
+                continue
+            sid_s = str(sess.get("id"))
+            title_s = str(sess.get("title") or "Discussion App").strip()
+            s_msgs = [m for m in (sess.get("messages") or []) if isinstance(m, dict) and m.get("text") and not _is_flash_msg(m.get("text"))]
+            if not s_msgs:
+                continue
+            fils_resume.append({"session_id": sid_s, "titre": title_s, "messages_count": len(s_msgs), "updated_at": str(sess.get("updated_at") or "")[:16]})
+            for m in s_msgs:
+                all_msgs.append({
+                    "session_id": sid_s,
+                    "fil": title_s,
+                    "role": str(m.get("role") or "user"),
+                    "date": str(m.get("date") or sess.get("updated_at") or "")[:16],
+                    "date_jour": _extract_date_yyyy_mm_dd(m.get("date") or sess.get("updated_at")),
+                    "texte": str(m.get("text") or "")[:360],
+                })
+
+        matched_d: List[Dict[str, Any]] = []
+        role_f = _norm_texte(type_flux).lower()
+        for it in all_msgs:
+            dt_j = it["date_jour"]
+            if d_deb and dt_j and dt_j < d_deb:
+                continue
+            if d_fin and dt_j and dt_j > d_fin:
+                continue
+            if role_f and role_f not in it["role"].lower():
+                continue
+            hay = f"{it['fil']} {it['texte']}"
+            if not _match_recherche(hay, rech_tokens, rech_norm):
+                continue
+            matched_d.append({
+                "fil": it["fil"],
+                "session_id": it["session_id"],
+                "role": it["role"],
+                "date": it["date"],
+                "texte": it["texte"],
+            })
+
+        sb = str(sort_by or "date_desc").lower().strip()
+        if sb == "date_asc":
+            matched_d.sort(key=lambda x: x["date"])
+        else:
+            matched_d.sort(key=lambda x: x["date"], reverse=True)
+
+        return {
+            "status": "ok",
+            "source": "DISCUSSIONS",
+            "fils_disponibles": fils_resume[:20],
+            "count": len(matched_d),
+            "messages": matched_d[:lim],
+        }
+
     return {"status": "error", "message": f"Source inconnue : {src}"}
+
+
+def construire_index_discussions(
+    ob_state: Dict[str, Any],
+    wa_history: Optional[List[Dict[str, Any]]] = None,
+    active_session_id: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """Construit un index compact des autres discussions (sans mélanger avec le fil actif)."""
+    def _is_flash(t: str) -> bool:
+        return bool(re.match(r"^\s*(?:⚡\s*)?POINT\s+FLASH\b", str(t or ""), flags=re.IGNORECASE))
+
+    active_sid = str(active_session_id or "whatsapp_main").strip() or "whatsapp_main"
+    index_out: List[Dict[str, Any]] = []
+
+    if active_sid != "whatsapp_main" and isinstance(wa_history, list):
+        wa_clean = [m for m in wa_history if isinstance(m, dict) and m.get("text") and not _is_flash(m.get("text"))]
+        if wa_clean:
+            index_out.append({
+                "session_id": "whatsapp_main",
+                "fil": "Discussion WhatsApp & Live",
+                "nb_messages": len(wa_clean),
+                "derniers_echanges": [
+                    f"{'Commerçant' if str(m.get('role') or '').lower() == 'user' else 'Growth'}: {str(m.get('text') or '')[:140]}"
+                    for m in wa_clean[-4:]
+                ],
+            })
+
+    for sess in ((ob_state or {}).get("app_chat_sessions") or []):
+        if not isinstance(sess, dict) or not sess.get("id"):
+            continue
+        sid_s = str(sess.get("id"))
+        if sid_s == active_sid:
+            continue
+        s_msgs = [m for m in (sess.get("messages") or []) if isinstance(m, dict) and m.get("text") and not _is_flash(m.get("text"))]
+        if not s_msgs:
+            continue
+        index_out.append({
+            "session_id": sid_s,
+            "fil": str(sess.get("title") or "Discussion App")[:60],
+            "nb_messages": len(s_msgs),
+            "derniers_echanges": [
+                f"{'Commerçant' if str(m.get('role') or '').lower() == 'user' else 'Growth'}: {str(m.get('text') or '')[:140]}"
+                for m in s_msgs[-3:]
+            ],
+        })
+        if len(index_out) >= 8:
+            break
+
+    return index_out
 
 
 # =========================================================================
