@@ -57,9 +57,19 @@ UNITES_CONNU = {
     "kg": "kg",
     "kilo": "kg",
     "kilos": "kg",
+    "g": "g",
+    "gr": "g",
+    "gramme": "g",
+    "grammes": "g",
     "l": "litre",
     "litre": "litre",
     "litres": "litre",
+    "ml": "ml",
+    "millilitre": "ml",
+    "millilitres": "ml",
+    "cl": "cl",
+    "centilitre": "cl",
+    "centilitres": "cl",
     "pot": "pot",
     "pots": "pot",
     "flacon": "flacon",
@@ -70,10 +80,14 @@ UNITES_CONNU = {
     "packs": "pack",
     "douzaine": "douzaine",
     "douzaines": "douzaine",
+    "morceau": "pièce",
+    "morceaux": "pièce",
+    "verre": "verre",
+    "verres": "verre",
 }
 
 UNITES_GROS = {"carton", "sac", "bidon", "pack", "lot", "douzaine"}
-UNITES_DETAIL = {"unité", "pièce", "bouteille", "paquet", "boîte", "pot", "flacon"}
+UNITES_DETAIL = {"unité", "pièce", "bouteille", "paquet", "boîte", "pot", "flacon", "g", "kg", "ml", "cl", "litre", "verre"}
 
 STOPWORDS_VENTE = {
     "de", "du", "des", "la", "le", "les", "un", "une", "d", "l", "a", "au", "aux",
@@ -135,8 +149,101 @@ def _parse_nombre(val: Any) -> Optional[float]:
 def _clean_float_display(val: Optional[float]) -> Optional[float]:
     if val is None:
         return None
-    r = round(float(val), 2)
+    r = round(float(val), 4)
     return int(r) if abs(r - round(r)) < 1e-6 else r
+
+
+def _convertir_meme_famille(q: float, u_src: str, u_dst: str) -> Optional[float]:
+    """Convertit entre unités compatibles SI ou pièces (kg<->g, litre<->cl<->ml, unité<->pièce)."""
+    us = normaliser_unite(u_src)
+    ud = normaliser_unite(u_dst)
+    if us == ud:
+        return float(q)
+    if {us, ud} <= {"unité", "pièce"}:
+        return float(q)
+    poids_en_g = {"g": 1.0, "kg": 1000.0}
+    if us in poids_en_g and ud in poids_en_g:
+        return (float(q) * poids_en_g[us]) / poids_en_g[ud]
+    vol_en_ml = {"ml": 1.0, "cl": 10.0, "litre": 1000.0}
+    if us in vol_en_ml and ud in vol_en_ml:
+        return (float(q) * vol_en_ml[us]) / vol_en_ml[ud]
+    return None
+
+
+def _inferer_contenance(art: Dict[str, Any]) -> Tuple[Optional[float], Optional[str]]:
+    """
+    Détermine la contenance d'un gros conditionnement (ex: 'Riz parfumé 25 kg' en sac -> (25.0, 'kg'),
+    'Bidon d'huile 5 L' -> (5.0, 'litre'), ou champs explicites contenance_par_unite + unite_detail).
+    """
+    c_exp = _parse_nombre(art.get("contenance_par_unite"))
+    u_exp = art.get("unite_detail")
+    if c_exp and c_exp > 0 and u_exp:
+        return float(c_exp), normaliser_unite(u_exp)
+
+    u_stock = normaliser_unite(art.get("unite") or "unité")
+    if u_stock == "douzaine":
+        return 12.0, "pièce"
+    if u_stock not in UNITES_GROS and u_stock not in {"paquet", "boîte", "bouteille"}:
+        return None, None
+
+    src_txt = f"{art.get('produit') or ''} {art.get('conditionnement_detail') or ''}"
+    m = re.search(
+        r"(\d+(?:[.,]\d+)?)\s*(kg|kilos?|g|gr|grammes?|l|litres?|ml|cl|pcs|pc|pi[eè]ces?|unit[eé]s?|bouteilles?)\b",
+        src_txt,
+        flags=re.IGNORECASE,
+    )
+    if not m:
+        return None, None
+    val_num = _parse_nombre(m.group(1))
+    u_det = normaliser_unite(m.group(2))
+    if val_num and val_num > 0:
+        return float(val_num), u_det
+    return None, None
+
+
+def _convertir_quantite_vers_unite_stock(
+    art: Dict[str, Any],
+    q_vente: float,
+    unite_vente: Optional[str],
+) -> Tuple[float, str, bool]:
+    """
+    Convertit une quantité vendue au détail (ex: 500 g, 2 kg, 250 ml, 3 pièces)
+    dans l'unité de stockage du catalogue (ex: sac de 25 kg -> 0.02 sac).
+    Retourne (delta_stock, libelle_equivalence, conversion_ok).
+    """
+    u_stock = normaliser_unite(art.get("unite") or "unité")
+    if not unite_vente:
+        return float(q_vente), f"{_clean_float_display(q_vente)} {u_stock}", True
+
+    u_v = normaliser_unite(unite_vente)
+    direct = _convertir_meme_famille(q_vente, u_v, u_stock)
+    if direct is not None:
+        if u_v == u_stock:
+            return direct, f"{_clean_float_display(q_vente)} {u_v}", True
+        return direct, f"{_clean_float_display(q_vente)} {u_v} (= {_clean_float_display(direct)} {u_stock})", True
+
+    cont_val, cont_unit = _inferer_contenance(art)
+    if cont_val and cont_unit:
+        in_detail = _convertir_meme_famille(q_vente, u_v, cont_unit)
+        if in_detail is not None:
+            delta_stk = in_detail / cont_val
+            return delta_stk, f"{_clean_float_display(q_vente)} {u_v} (= {_clean_float_display(delta_stk)} {u_stock})", True
+
+    return float(q_vente), f"{_clean_float_display(q_vente)} {u_v}", False
+
+
+def _formater_equivalent_stock(art: Dict[str, Any]) -> Optional[str]:
+    q = float(art.get("quantite") or 0.0)
+    u_stock = normaliser_unite(art.get("unite") or "unité")
+    cont_val, cont_unit = _inferer_contenance(art)
+    if cont_val and cont_unit:
+        tot_det = _clean_float_display(q * cont_val)
+        return f"{tot_det} {cont_unit}"
+    if u_stock == "kg":
+        return f"{_clean_float_display(q * 1000)} g"
+    if u_stock == "litre":
+        return f"{_clean_float_display(q * 1000)} ml"
+    return None
 
 
 def _tokens_produit(nom_norm: str) -> List[str]:
@@ -390,6 +497,8 @@ def ajouter_ou_maj_articles_stock(
                 "quantite": _clean_float_display(q),
                 "unite": unite,
                 "conditionnement_detail": str(raw.get("conditionnement_detail") or "").strip(),
+                "contenance_par_unite": _clean_float_display(_parse_nombre(raw.get("contenance_par_unite"))) if raw.get("contenance_par_unite") is not None else (prev.get("contenance_par_unite") if prev else None),
+                "unite_detail": normaliser_unite(raw.get("unite_detail")) if raw.get("unite_detail") else (prev.get("unite_detail") if prev else None),
                 "prix_achat_unitaire": _clean_float_display(pa),
                 "prix_vente_unitaire": _clean_float_display(pv) if (pv is not None and pv > 0) else None,
                 "seuil_alerte": _clean_float_display(_parse_nombre(raw.get("seuil_alerte")) if raw.get("seuil_alerte") is not None else (prev.get("seuil_alerte") if prev else 3)),
@@ -526,6 +635,8 @@ def ajouter_ou_maj_articles_stock(
                 "quantite": _clean_float_display(q),
                 "unite": unite,
                 "conditionnement_detail": str(raw.get("conditionnement_detail") or "").strip(),
+                "contenance_par_unite": _clean_float_display(_parse_nombre(raw.get("contenance_par_unite"))) if raw.get("contenance_par_unite") is not None else None,
+                "unite_detail": normaliser_unite(raw.get("unite_detail")) if raw.get("unite_detail") else None,
                 "prix_achat_unitaire": _clean_float_display(pa),
                 "prix_vente_unitaire": pv_clean,
                 "seuil_alerte": _clean_float_display(_parse_nombre(raw.get("seuil_alerte")) or 3),
@@ -679,25 +790,25 @@ def corriger_ou_supprimer_article_stock(
     }
 
 
-def _extraire_quantite_avant_mention(texte_norm: str, pos_debut: int, unite_art: str, default_qte: Optional[float] = None) -> Optional[float]:
+def _extraire_quantite_avant_mention(texte_norm: str, pos_debut: int, unite_art: str, default_qte: Optional[float] = None) -> Tuple[Optional[float], Optional[str]]:
     """
-    Cherche un nombre pertinent juste avant le nom du produit dans une phrase de vente,
-    en évitant les montants financiers ('25000 fcfa', '14 000 f').
+    Cherche un nombre + son unité éventuelle (g, kg, ml, litre, sac, carton, pièce...)
+    juste avant le nom du produit, en évitant les montants financiers ('25000 fcfa', '14 000 f').
     """
-    fenetre = texte_norm[max(0, pos_debut - 40):pos_debut].strip()
+    fenetre = texte_norm[max(0, pos_debut - 45):pos_debut].strip()
     if not fenetre:
-        return default_qte
-    # Ex: "2 sacs de", "3 cartons d", "5", "10 bouteilles de"
+        return default_qte, None
     m = re.search(
-        r"(\d+(?:\.\d+)?)\s*(?:sac|sacs|carton|cartons|bidon|bidons|bouteille|bouteilles|paquet|paquets|boite|boites|kg|kilo|kilos|litre|litres|piece|pieces|unite|unites|lot|lots|pack|packs|pot|pots|flacon|flacons)?\s*(?:de|d|du|des)?$",
+        r"(\d+(?:\.\d+)?)\s*(sac|sacs|carton|cartons|bidon|bidons|bouteille|bouteilles|paquet|paquets|boite|boites|kg|kilo|kilos|g|gr|gramme|grammes|ml|millilitre|millilitres|cl|litre|litres|l|piece|pieces|morceau|morceaux|unite|unites|lot|lots|pack|packs|pot|pots|flacon|flacons|douzaine|douzaines)?\s*(?:de|d|du|des)?$",
         fenetre,
     )
     if not m:
-        return default_qte
+        return default_qte, None
     q = _parse_nombre(m.group(1))
-    if q is None or q <= 0 or q > 10000:
-        return default_qte
-    return q
+    if q is None or q <= 0 or q > 100000:
+        return default_qte, None
+    u_raw = m.group(2)
+    return q, (normaliser_unite(u_raw) if u_raw else None)
 
 
 def deduire_stock_sur_vente_texte(
@@ -710,6 +821,7 @@ def deduire_stock_sur_vente_texte(
 ) -> Dict[str, Any]:
     """
     Déduit automatiquement les quantités vendues du catalogue produits et met à jour valeur_stock_fcfa.
+    Gère les ventes fractionnaires (ex: vendre 500 g ou 2 kg sur un sac de 25 kg, 250 ml sur un bidon 5 L).
     Priorité aux `articles_vendus` structurés si passés par l'agent Gemini ; sinon détection intelligente dans le texte.
     Ne bloque JAMAIS une vente si le produit n'existe pas dans le catalogue.
     """
@@ -723,40 +835,45 @@ def deduire_stock_sur_vente_texte(
     if articles_vendus:
         for item in articles_vendus:
             nom = str(item.get("produit") or "").strip()
-            q_vendue = _parse_nombre(item.get("quantite")) or 1.0
-            if not nom or q_vendue <= 0:
+            q_brut = _parse_nombre(item.get("quantite")) or 1.0
+            if not nom or q_brut <= 0:
                 continue
-            art, _, _ = _trouver_correspondance_article(articles, nom, item.get("unite"))
-            if not art:
-                continue
+            art, _, raison = _trouver_correspondance_article(articles, nom, item.get("unite"))
+            if not art or raison not in ("", "UNITE_DIFFERENTE"):
+                if not art:
+                    continue
+            delta_stk, eq_lbl, conv_ok = _convertir_quantite_vers_unite_stock(art, q_brut, item.get("unite"))
             q_avant = float(art.get("quantite") or 0.0)
-            q_apres = max(0.0, q_avant - float(q_vendue))
+            q_apres = max(0.0, q_avant - float(delta_stk))
             art["quantite"] = _clean_float_display(q_apres)
             art["updated_at"] = _now_iso()
-            note = f"Vente (-{q_vendue} {art.get('unite', 'u')})"
-            if q_avant < q_vendue:
+            note = f"Vente (-{eq_lbl})"
+            if not conv_ok and item.get("unite"):
+                alertes.append(f"⚠️ Unité '{item.get('unite')}' vendue pour {art['produit']} sans équivalence paramétrée par {art.get('unite')}.")
+            if q_avant < delta_stk:
                 note += f" [Stock insuffisant: avait {q_avant}]"
                 alertes.append(f"⚠️ Stock épuisé pour {art['produit']} (il ne restait que {q_avant} {art.get('unite')}).")
             elif q_apres <= float(art.get("seuil_alerte") or 3):
                 alertes.append(f"⚠️ Stock faible pour {art['produit']} : reste {art['quantite']} {art.get('unite')}.")
             _ajouter_mouvement(historique, "VENTE_SORTIE", art, q_avant, q_apres, source, note=note)
+            eq_reste = _formater_equivalent_stock(art)
             mouvements_effectues.append({
                 "produit": art["produit"],
-                "quantite_vendue": _clean_float_display(q_vendue),
+                "quantite_vendue": _clean_float_display(delta_stk),
+                "equivalence_vente": eq_lbl,
                 "reste": art["quantite"],
+                "reste_equivalent": eq_reste,
                 "unite": art.get("unite", "unité"),
             })
     else:
         raw_t = str(texte_ou_description or "").strip()
         if not raw_t:
             return {"status": "RIEN_A_DEDUIRE", "mouvements": []}
-        # Retirer les expressions de prix avant recherche (ex: "14 000 f", "28000 fcfa")
         sans_prix = re.sub(r"\b\d[\d\s\.]*(?:fcfa|cfa|francs|fr|f)\b", " ", raw_t, flags=re.IGNORECASE)
         texte_norm = _norm_texte(sans_prix)
         if not texte_norm:
             return {"status": "RIEN_A_DEDUIRE", "mouvements": []}
 
-        # Trier les articles du plus spécifique (plus long nom) au plus court pour éviter recouvrements
         tries = sorted(articles, key=lambda a: len(a.get("nom_normalise") or ""), reverse=True)
         deja_matches_ids = set()
 
@@ -769,20 +886,25 @@ def deduire_stock_sur_vente_texte(
                 continue
 
             pos_trouve = -1
-            # 1) Match exact ou quasi-exact du nom complet
             idx_full = texte_norm.find(a_norm)
             if idx_full >= 0:
                 pos_trouve = idx_full
             else:
-                # 2) Tous les tokens significatifs présents (au moins 1 token non purement numérique)
-                alpha_toks = [t for t in toks if not t.isdigit()]
+                alpha_toks = [t for t in toks if not t.isdigit() and t not in {"kg", "g", "gr", "litre", "l", "ml", "cl"}]
                 if not alpha_toks:
                     continue
                 if all(re.search(rf"\b{re.escape(t)}\b", texte_norm) for t in toks):
                     m0 = re.search(rf"\b{re.escape(alpha_toks[0])}\b", texte_norm)
                     pos_trouve = m0.start() if m0 else 0
+                elif all(re.search(rf"\b{re.escape(t)}\b", texte_norm) for t in alpha_toks):
+                    same_alpha_count = sum(
+                        1 for other in articles
+                        if all(at in _tokens_produit(other.get("nom_normalise") or "") for at in alpha_toks)
+                    )
+                    if same_alpha_count == 1:
+                        m0 = re.search(rf"\b{re.escape(alpha_toks[0])}\b", texte_norm)
+                        pos_trouve = m0.start() if m0 else 0
                 elif len(alpha_toks) == 1 and len(alpha_toks[0]) >= 3 and re.search(rf"\b{re.escape(alpha_toks[0])}\b", texte_norm):
-                    # Nom à mot clé unique (ex: "skip" dans "Riz" non, mais "skip" dans "Skip liquide" si seul produit)
                     same_token_count = sum(1 for other in articles if alpha_toks[0] in _tokens_produit(other.get("nom_normalise") or ""))
                     if same_token_count == 1:
                         m0 = re.search(rf"\b{re.escape(alpha_toks[0])}\b", texte_norm)
@@ -791,26 +913,31 @@ def deduire_stock_sur_vente_texte(
             if pos_trouve < 0:
                 continue
 
-            q_vendue = _extraire_quantite_avant_mention(texte_norm, pos_trouve, art.get("unite", "unité"), default_qte=None)
-            if q_vendue is None:
-                # Si la quantité n'est pas explicite devant le nom, ne pas inventer une déduction hasardeuse
+            q_brut, u_mentionnee = _extraire_quantite_avant_mention(texte_norm, pos_trouve, art.get("unite", "unité"), default_qte=None)
+            if q_brut is None:
                 continue
 
             deja_matches_ids.add(art["id"])
+            delta_stk, eq_lbl, conv_ok = _convertir_quantite_vers_unite_stock(art, q_brut, u_mentionnee)
             q_avant = float(art.get("quantite") or 0.0)
-            q_apres = max(0.0, q_avant - float(q_vendue))
+            q_apres = max(0.0, q_avant - float(delta_stk))
             art["quantite"] = _clean_float_display(q_apres)
             art["updated_at"] = _now_iso()
-            note = f"Vente auto (-{q_vendue} {art.get('unite', 'u')})"
-            if q_avant < q_vendue:
+            note = f"Vente auto (-{eq_lbl})"
+            if not conv_ok and u_mentionnee:
+                alertes.append(f"⚠️ Unité '{u_mentionnee}' vendue pour {art['produit']} sans équivalence définie.")
+            if q_avant < delta_stk:
                 alertes.append(f"⚠️ Stock épuisé pour {art['produit']} (avait {q_avant} {art.get('unite')}).")
             elif q_apres <= float(art.get("seuil_alerte") or 3):
                 alertes.append(f"⚠️ Stock faible pour {art['produit']} : reste {art['quantite']} {art.get('unite')}.")
             _ajouter_mouvement(historique, "VENTE_SORTIE", art, q_avant, q_apres, source, note=note)
+            eq_reste = _formater_equivalent_stock(art)
             mouvements_effectues.append({
                 "produit": art["produit"],
-                "quantite_vendue": _clean_float_display(q_vendue),
+                "quantite_vendue": _clean_float_display(delta_stk),
+                "equivalence_vente": eq_lbl,
                 "reste": art["quantite"],
+                "reste_equivalent": eq_reste,
                 "unite": art.get("unite", "unité"),
             })
 
@@ -864,6 +991,7 @@ def consulter_stock_catalogue(
                 "categorie": a.get("categorie") or "",
                 "quantite": a["quantite"],
                 "unite": a.get("unite", "unité"),
+                "equivalent_detail": _formater_equivalent_stock(a),
                 "prix_achat_unitaire": a["prix_achat_unitaire"],
                 "prix_vente_unitaire": a.get("prix_vente_unitaire"),
                 "valeur_achat_ligne": int(round(float(a["quantite"] or 0) * float(a["prix_achat_unitaire"] or 0))),
@@ -884,7 +1012,9 @@ def formater_resume_stock_contexte(ob_state: Dict[str, Any], limite: int = 12) -
         return "Aucun article enregistré dans le catalogue stock."
     totaux = calculer_totaux_catalogue(articles)
     lignes = [
-        f"{a['produit']}: {a['quantite']} {a.get('unite', 'u')} @ achat {a['prix_achat_unitaire']} F"
+        f"{a['produit']}: {a['quantite']} {a.get('unite', 'u')}"
+        + (f" ({_formater_equivalent_stock(a)})" if _formater_equivalent_stock(a) else "")
+        + f" @ achat {a['prix_achat_unitaire']} F"
         + (f" / vente {a['prix_vente_unitaire']} F" if a.get("prix_vente_unitaire") else "")
         for a in articles[:limite]
     ]

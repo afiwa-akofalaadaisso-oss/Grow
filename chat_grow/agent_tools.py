@@ -138,6 +138,7 @@ def _build_declarations() -> List[Any]:
 
     S = types.Type.STRING
     I = types.Type.INTEGER
+    N = types.Type.NUMBER
     B = types.Type.BOOLEAN
     A = types.Type.ARRAY
     O = types.Type.OBJECT
@@ -316,8 +317,8 @@ def _build_declarations() -> List[Any]:
                                     type=O,
                                     properties={
                                         "produit": types.Schema(type=S, description="Nom du produit vendu."),
-                                        "quantite": types.Schema(type=I, description="Quantité vendue."),
-                                        "unite": types.Schema(type=S, description="Unité (sac, carton, unité...)."),
+                                        "quantite": types.Schema(type=N, description="Quantité vendue (entier ou décimal, ex: 3, 500, 0.5)."),
+                                        "unite": types.Schema(type=S, description="Unité vendue (sac, kg, g, carton, pièce, bidon, litre, ml, unité... la conversion vers le gros conditionnement est automatique)."),
                                     },
                                     required=["produit"],
                                 ),
@@ -391,8 +392,10 @@ def _build_declarations() -> List[Any]:
                                     properties={
                                         "produit": types.Schema(type=S, description="Nom complet du produit (ex: Riz parfumé 25 kg)."),
                                         "categorie": types.Schema(type=S, description="Catégorie optionnelle."),
-                                        "quantite": types.Schema(type=I, description="Quantité comptée ou achetée (null si non dite)."),
-                                        "unite": types.Schema(type=S, description="Unité : sac, carton, bidon, bouteille, pièce, unité, kg, litre..."),
+                                        "quantite": types.Schema(type=N, description="Quantité comptée ou achetée (null si non dite)."),
+                                        "unite": types.Schema(type=S, description="Unité : sac, carton, bidon, bouteille, pièce, unité, kg, g, litre, ml..."),
+                                        "contenance_par_unite": types.Schema(type=N, description="Optionnel : si carton/sac sans poids dans le nom (ex: carton de 24 pièces -> 24)."),
+                                        "unite_detail": types.Schema(type=S, description="Optionnel : unité de détail contenue (kg, g, litre, ml, pièce...)."),
                                         "prix_achat_unitaire": types.Schema(type=I, description="Prix d'achat unitaire exact en FCFA si dit par le commerçant ; OMETTRE/null si non dit !"),
                                         "prix_vente_unitaire": types.Schema(type=I, description="Prix de vente unitaire exact en FCFA UNIQUEMENT si explicitement dit par le commerçant ; sinon OMETTRE/null !"),
                                     },
@@ -1877,7 +1880,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
    - Enregistrer 1 ou plusieurs créances/dettes -> `enregistrer_creances_ou_dettes` (NE mets JAMAIS un mot inventé comme 'prestation', 'service', 'article', 'produit' ou 'objet' dans `motif` : laisse `motif` vide si l'utilisateur ne l'a pas précisé ; si l'outil retourne `question_echeance` ou `relance_justificatif`, intègre TOUJOURS ces deux précisions en fin de réponse pour fixer la date de rappel et demander le justificatif !)
    - Remboursement/acompte -> `enregistrer_remboursement_carnet` (y compris en réponse texte à `Relance échéance en cours`, ex. « oui par Wave » ou « il a donné 10 000 espèces »)
    - Fixer une échéance / clôturer un suivi (« pas de date », « pas de pièce », « pas de date ni de justificatif », « pas encore » sur un rappel) / modifier ou annuler une créance/dette -> `modifier_ou_annuler_creance` (`FIXER_ECHEANCE`, `PAS_DE_DATE`, `PAS_DE_JUSTIFICATIF` ou `CLOTURER_SUIVIS` avec `cloturer_echeance`, `cloturer_justificatif`, `cloturer_relance_dette`)
-   - Vente/dépense/avance/virement encaissé ou payé -> `enregistrer_operation_tresorerie`
+   - Vente/dépense/avance/virement encaissé ou payé -> `enregistrer_operation_tresorerie` (si des articles sont vendus même au détail en grammes/kg/ml/pièce ex. « 500 g de riz parfumé 25 kg » ou « 2 kg de sucre », passe toujours `articles_vendus` avec `quantite` et `unite` exacts : Python convertit automatiquement les grammes/kilos en fraction de sac/bidon !)
    - Corriger ou annuler une opération déjà enregistrée lorsque l'utilisateur signale une erreur ("j'ai fait une erreur", "tu t'es trompé", "c'était X pas Y", "annule ça", "corrige la 2e", "supprime l'avance de Moussa") -> `corriger_ou_annuler_operation` en passant `tx_index` / `tx_id` ou `cible_libelle` (NE crée JAMAIS un doublon avec `enregistrer_operation_tresorerie` !). Si une erreur concerne un reçu à crédit transformé en devis, appelle `corriger_ou_annuler_operation` (`type_correction="ANNULER"`, `annuler_aussi_creance_liee=true`) puis `generer_et_envoyer_recu_client` (`type_document="DEVIS"`).
    - ERREUR VAGUE SANS PRÉCISION (réflexe ChatGPT) : si l'utilisateur dit simplement qu'il y a une erreur ("tu as fait une erreur", "il y a une faute") SANS indiquer ni quelle opération ni quoi changer, NE modifie RIEN à l'aveugle ! Affiche brièvement les 2 à 5 dernières opérations/reçus (#1, #2...) depuis CONTEXTE LIVE (montant, libellé, canal) et demande quelle ligne corriger ou annuler.
    - Question sur clients débiteurs, dettes, solde OU état du stock -> `consulter_situation_financiere` (passe `scope="STOCK"` et éventuellement `terme_produit` si la question porte sur la disponibilité d'un article, la valeur totale du stock, les ruptures ou l'historique).

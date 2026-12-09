@@ -309,7 +309,7 @@
 
         const UNIT_OPTIONS = [
             'unité', 'sac', 'carton', 'bidon', 'bouteille', 'pièce',
-            'paquet', 'boîte', 'kg', 'litre', 'pot', 'flacon', 'lot', 'pack', 'douzaine'
+            'paquet', 'boîte', 'kg', 'g', 'litre', 'ml', 'cl', 'pot', 'flacon', 'lot', 'pack', 'douzaine'
         ];
 
         let rowsData = [];
@@ -449,7 +449,7 @@
                 }
             }
             document.getElementById('kpiRefs').textContent = refs;
-            document.getElementById('kpiQteTotale').textContent = Number.isInteger(qTot) ? qTot : qTot.toFixed(1);
+            document.getElementById('kpiQteTotale').textContent = Number.isInteger(qTot) ? qTot : parseFloat(qTot.toFixed(4));
             document.getElementById('kpiValeurAchat').textContent = fmtFcfa(valAchat);
             document.getElementById('kpiCaPotentiel').textContent = nbPv > 0 ? fmtFcfa(caPot) : '—';
             document.getElementById('kpiCaNote').textContent = nbPv > 0 ? `${nbPv}/${refs} article(s) tarifés` : 'Aucun prix de vente saisi';

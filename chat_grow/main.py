@@ -9254,7 +9254,11 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
                 )
                 if res_stk.get("status") == "OK_DEDUIT":
                     _sync_etats_structurels_stock_fcfa(sp, ent_id, int((res_stk.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0))
-                    mv_parts = [f"{m['produit']} (-{m['quantite_vendue']} {m['unite']}, reste {m['reste']})" for m in res_stk.get("mouvements", [])]
+                    mv_parts = [
+                        f"{m['produit']} (-{m.get('equivalence_vente') or str(m['quantite_vendue']) + ' ' + str(m['unite'])}, reste {m['reste']} {m['unite']}"
+                        + (f" ≈ {m['reste_equivalent']}" if m.get("reste_equivalent") else "") + ")"
+                        for m in res_stk.get("mouvements", [])
+                    ]
                     stock_deduct_txt = "\n\n📦 Stock mis à jour : " + ", ".join(mv_parts)
                     if res_stk.get("alertes"):
                         stock_deduct_txt += "\n" + "\n".join(res_stk["alertes"])
