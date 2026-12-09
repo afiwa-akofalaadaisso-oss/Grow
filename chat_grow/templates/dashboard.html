@@ -5977,7 +5977,7 @@
                         rawTxt = rawTxt.replace(/^\s*🎤\s*/u, '').replace(/^\s*«\s*([\s\S]*?)\s*»\s*$/, '$1').trim();
                         const userHtml = _escChat(rawTxt).replace(/\n/g, '<br>');
                         return `
-                        <div class="flex justify-end">
+                        <div class="flex justify-end mt-3">
                             <div class="max-w-[82%] rounded-[22px] px-4 py-2.5 text-[#110f10] text-[15px] font-normal leading-snug"
                                 style="background-color: rgba(252, 182, 8, 0.15);">
                                 ${userHtml}
@@ -7113,7 +7113,7 @@
                 </div>
 
                 <!-- Messages échangés -->
-                <div id="appChatMessages" class="hidden flex-col gap-5 pb-2"></div>
+                <div id="appChatMessages" class="hidden flex-col gap-6 pb-2"></div>
             </div>
 
             <!-- Dock bas 100% transparent quand on défile (on voit le texte passer autour et dessous) -->
