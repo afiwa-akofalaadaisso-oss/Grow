@@ -6297,16 +6297,12 @@
                 }
                 const renderRow = (s) => {
                     const isActive = s.id === _activeAppChatSessionId;
-                    const rowBg = isActive ? 'bg-[#f8fafc] border border-[#e5e7eb]' : 'hover:bg-[#f8fafc] border border-transparent';
-                    const icoHtml = `<i class="fa-regular fa-comment ${isActive ? 'text-[#e59e00]' : 'text-slate-500'} text-xs w-5 text-center shrink-0"></i>`;
+                    const rowBg = isActive ? 'bg-[#f3f4f6]' : 'hover:bg-[#f8fafc]';
                     return `
                     <div onclick="selectionnerSessionChatApp('${_escChat(s.id)}')"
-                        class="rounded-xl ${rowBg} px-2.5 py-2 flex items-center gap-2.5 cursor-pointer transition">
-                        ${icoHtml}
-                        <div class="flex-1 min-w-0">
-                            <div class="text-[13px] ${isActive ? 'font-bold text-[#110f10]' : 'font-semibold text-[#110f10]'} truncate">${_escChat(s.title || 'Discussion')}</div>
-                            <div class="text-[11px] text-slate-400 truncate">${_escChat(s.preview || '')}</div>
-                        </div>
+                        class="rounded-xl ${rowBg} px-3 py-2 cursor-pointer transition">
+                        <div class="text-[13.5px] ${isActive ? 'font-bold text-[#110f10]' : 'font-medium text-[#110f10]'} truncate">${_escChat(s.title || 'Discussion')}</div>
+                        ${s.preview ? `<div class="text-[11px] text-slate-400 truncate mt-0.5">${_escChat(s.preview)}</div>` : ''}
                     </div>`;
                 };
 
@@ -6335,32 +6331,60 @@
 
             function _showChatHistoryPane(show) {
                 const hView = document.getElementById('appChatHistoryView');
-                const backdrop = document.getElementById('appChatSidebarBackdrop');
+                const tView = document.getElementById('appChatThreadView');
+                const shield = document.getElementById('appChatThreadPushShield');
                 const btnHist = document.getElementById('btnOpenAppChatHistory');
+                window._chatDrawerOpen = Boolean(show);
                 if (hView) {
                     hView.classList.toggle('hidden', !show);
                     hView.classList.toggle('flex', Boolean(show));
                 }
-                if (backdrop) {
-                    backdrop.classList.toggle('hidden', !show);
+                if (tView) {
+                    if (show) {
+                        tView.style.transform = 'translate3d(min(76vw, 296px), 0, 0)';
+                        tView.style.borderTopLeftRadius = '26px';
+                        tView.style.borderBottomLeftRadius = '26px';
+                        tView.style.boxShadow = '-12px 0 34px rgba(17,15,16,0.12)';
+                        tView.style.borderLeft = '1px solid #e5e7eb';
+                        tView.style.overflow = 'hidden';
+                    } else {
+                        tView.style.transform = 'translate3d(0, 0, 0)';
+                        tView.style.borderTopLeftRadius = '0px';
+                        tView.style.borderBottomLeftRadius = '0px';
+                        tView.style.boxShadow = 'none';
+                        tView.style.borderLeft = 'none';
+                        tView.style.overflow = '';
+                    }
                 }
+                if (shield) shield.classList.toggle('hidden', !show);
                 if (btnHist) {
-                    btnHist.classList.toggle('bg-[#fcb608]', Boolean(show));
-                    btnHist.classList.toggle('text-[#110f10]', Boolean(show));
-                    btnHist.classList.toggle('bg-[#f8fafc]', !show);
-                    btnHist.classList.toggle('text-[#110f10]', !show);
+                    btnHist.classList.toggle('bg-white', true);
                 }
                 if (show) {
                     _chargerListeSessionsChatApp();
                 } else {
+                    const sw = document.getElementById('appChatHistorySearchWrap');
+                    if (sw) sw.classList.add('hidden');
                     _chargerHistoriqueChatApp();
                 }
             }
 
+            window.toggleRechercheSessionsChatApp = function () {
+                const sw = document.getElementById('appChatHistorySearchWrap');
+                const inp = document.getElementById('appChatHistorySearch');
+                if (!sw) return;
+                const willOpen = sw.classList.contains('hidden');
+                sw.classList.toggle('hidden', !willOpen);
+                if (willOpen && inp) {
+                    setTimeout(() => inp.focus(), 40);
+                } else if (inp) {
+                    inp.value = '';
+                    _renderSessionsListHtml('');
+                }
+            };
+
             window.basculerVueHistoriqueChatApp = function () {
-                const hView = document.getElementById('appChatHistoryView');
-                const isShowingHist = hView && !hView.classList.contains('hidden');
-                _showChatHistoryPane(!isShowingHist);
+                _showChatHistoryPane(!window._chatDrawerOpen);
             };
 
             window.filtrerSessionsChatApp = function (val) {
@@ -6921,40 +6945,26 @@
     <!-- ========================================================================= -->
     <!-- MODALE PLEIN ÉCRAN CHAT GROWTH IA (FOND BLANC + ORBE JAUNE #FCB608)      -->
     <!-- ========================================================================= -->
-    <div id="growthAppChatModal" class="fixed inset-0 z-[35] hidden flex-col bg-white text-[#110f10]"
+    <div id="growthAppChatModal" class="fixed inset-0 z-[35] hidden flex-col bg-white text-[#110f10] overflow-hidden"
         style="background-color: #ffffff; padding-top: env(safe-area-inset-top); padding-bottom: calc(88px + env(safe-area-inset-bottom));">
 
-        <!-- Header minimaliste (uniquement les 3 traits à gauche) -->
-        <div class="px-3.5 pt-2 pb-1 flex items-center justify-between gap-2 shrink-0 bg-transparent">
-            <button type="button" id="btnOpenAppChatHistory" onclick="basculerVueHistoriqueChatApp()"
-                class="w-9 h-9 rounded-full bg-[#f8fafc] hover:bg-[#fffbeb] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center cursor-pointer transition"
-                aria-label="Menu historique et discussions" title="Discussions &amp; historique">
-                <i class="fa-solid fa-bars text-sm"></i>
-            </button>
-            <div></div>
-        </div>
-
-        <!-- BACKDROP FERMETURE TIROIR LATÉRAL (clic sur le bord droit visible pour fermer) -->
-        <div id="appChatSidebarBackdrop" onclick="basculerVueHistoriqueChatApp()"
-            class="hidden fixed inset-0 z-20 bg-black/20 backdrop-blur-[1px]"></div>
-
-        <!-- VUE 1 : TIROIR LATÉRAL GAUCHE (3 TRAITS -> NOUVELLE DISCUSSION + HISTORIQUES) -->
+        <!-- VUE 1 : TIROIR LATÉRAL GAUCHE STYLE CHATGPT (POUSSE LA CARTE CHAT VERS LA DROITE) -->
         <div id="appChatHistoryView"
-            class="hidden fixed inset-y-0 left-0 z-30 w-[82%] max-w-[310px] flex-col bg-white border-r border-[#e5e7eb] shadow-[12px_0_38px_rgba(17,15,16,0.16)]"
-            style="padding-top: env(safe-area-inset-top); padding-bottom: calc(96px + env(safe-area-inset-bottom));">
-            <div class="px-3.5 pt-3 pb-2.5 space-y-2.5 shrink-0 border-b border-[#f1f5f9]">
+            class="hidden absolute inset-y-0 left-0 z-10 w-[76vw] max-w-[296px] flex-col bg-white"
+            style="padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: calc(92px + env(safe-area-inset-bottom));">
+            <div class="px-4 pt-2 pb-2 space-y-2.5 shrink-0">
                 <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2 min-w-0">
                         <img src="/static/grow_icon_official.png?v=10" alt="Growth" class="w-7 h-7 rounded-lg object-contain border border-[#e5e7eb]">
-                        <span class="text-sm font-black text-[#110f10] truncate">Growth</span>
+                        <span class="text-[19px] font-black tracking-tight text-[#110f10] truncate">Growth</span>
                     </div>
-                    <button type="button" id="btnCloseDrawerBars" onclick="basculerVueHistoriqueChatApp()"
-                        class="w-9 h-9 rounded-full bg-[#f8fafc] hover:bg-[#f1f5f9] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
-                        aria-label="Fermer le menu" title="Fermer le menu">
-                        <i class="fa-solid fa-bars text-sm"></i>
+                    <button type="button" id="btnToggleChatHistSearch" onclick="toggleRechercheSessionsChatApp()"
+                        class="w-10 h-10 rounded-full bg-white hover:bg-[#f8fafc] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shrink-0 shadow-xs cursor-pointer transition"
+                        aria-label="Rechercher dans l'historique" title="Rechercher">
+                        <i class="fa-solid fa-magnifying-glass text-sm"></i>
                     </button>
                 </div>
-                <div class="flex items-center gap-2 rounded-full bg-[#f8fafc] border border-[#e5e7eb] px-3 py-1.5">
+                <div id="appChatHistorySearchWrap" class="hidden items-center gap-2 rounded-full bg-[#f8fafc] border border-[#e5e7eb] px-3 py-1.5 flex">
                     <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs"></i>
                     <input type="text" id="appChatHistorySearch" oninput="filtrerSessionsChatApp(this.value)"
                         placeholder="Rechercher..."
@@ -6962,7 +6972,7 @@
                 </div>
             </div>
 
-            <div class="px-4 pt-2.5 pb-1 flex items-center justify-between shrink-0">
+            <div class="px-4 pt-2 pb-1 flex items-center justify-between shrink-0">
                 <span class="text-[11px] font-bold text-slate-400">Récents</span>
                 <span id="appChatSessionsCount" class="text-[10.5px] font-semibold text-slate-400"></span>
             </div>
@@ -6978,8 +6988,22 @@
             </div>
         </div>
 
-        <!-- VUE 2 : CONVERSATION ACTIVE + COMPOSER -->
-        <div id="appChatThreadView" class="flex-1 min-h-0 flex flex-col bg-white">
+        <!-- VUE 2 : CONVERSATION ACTIVE + COMPOSER (GLISSE VERS LA DROITE QUAND LE MENU S'OUVRE) -->
+        <div id="appChatThreadView" class="relative z-20 flex-1 min-h-0 flex flex-col bg-white transition-all duration-300 ease-out">
+
+            <!-- Overlay transparent pour refermer le tiroir en touchant la carte poussée à droite -->
+            <div id="appChatThreadPushShield" onclick="basculerVueHistoriqueChatApp()"
+                class="hidden absolute inset-0 z-30 bg-transparent cursor-pointer"></div>
+
+            <!-- Header minimaliste (uniquement les 3 traits à gauche sur la carte du chat) -->
+            <div class="px-3.5 pt-2 pb-1 flex items-center justify-between gap-2 shrink-0 bg-transparent">
+                <button type="button" id="btnOpenAppChatHistory" onclick="basculerVueHistoriqueChatApp()"
+                    class="relative z-40 w-9 h-9 rounded-full bg-[#f8fafc] hover:bg-[#fffbeb] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center cursor-pointer transition"
+                    aria-label="Menu historique et discussions" title="Discussions &amp; historique">
+                    <i class="fa-solid fa-bars text-sm"></i>
+                </button>
+                <div></div>
+            </div>
 
             <!-- Zone centrale : Hero Orbe Jaune OU Fil de discussion -->
             <div id="appChatScrollArea" onclick="fermerMenuChatSurZone()"
