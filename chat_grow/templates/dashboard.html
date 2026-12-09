@@ -8,7 +8,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="Growth PME">
     <link id="pwaManifestLink" rel="manifest" href="/manifest.json">
-    <link rel="apple-touch-icon" href="/static/grow_icon_squircle_hd.png">
+    <link rel="apple-touch-icon" href="/static/grow_icon_squircle_hd.png?v=8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Journal des Écritures PME &bull; Growth SYSCOHADA</title>
     <!-- Tailwind CSS CDN -->
@@ -20,7 +20,7 @@
         rel="stylesheet">
     <!-- FontAwesome Pro Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="icon" type="image/png" href="/static/grow_icon_squircle.png?v=3">
+    <link rel="icon" type="image/png" href="/static/grow_icon_squircle.png?v=8">
 
     <style>
         /* Élimination totale et invisible de toutes les barres de défilement (Windows, Mac, Chrome, Edge, Firefox) */
@@ -446,11 +446,59 @@
         }
 
         .pme-embed-h {
-            height: calc(100dvh - 65px - env(safe-area-inset-top));
+            height: calc(100dvh - 65px - 76px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
             width: 100%;
             max-width: 100%;
             overflow: hidden;
             -webkit-overflow-scrolling: touch;
+        }
+
+        @media (min-width: 768px) {
+            .pme-embed-h {
+                height: calc(100dvh - 65px);
+            }
+        }
+
+        /* Menu flottant pillule en bas sur smartphone (design maquette officielle) */
+        .growth-pill-nav {
+            background: linear-gradient(135deg, #582516 0%, #843618 100%);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            box-shadow: 0 12px 28px rgba(43, 18, 11, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+            border-radius: 9999px;
+        }
+
+        .growth-pill-tab {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 5px 2px 4px 2px;
+            border-radius: 16px;
+            color: rgba(255, 255, 255, 0.78);
+            transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+            cursor: pointer;
+            min-width: 0;
+        }
+
+        .growth-pill-tab .mob-tab-dot {
+            width: 4px;
+            height: 4px;
+            border-radius: 9999px;
+            background: #ffffff;
+            margin-top: 2px;
+            opacity: 0;
+            transition: opacity 0.18s;
+        }
+
+        .growth-pill-tab.active {
+            background: linear-gradient(180deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.14) 100%);
+            box-shadow: 0 4px 12px rgba(43, 18, 11, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+            color: #ffffff;
+            transform: translateY(-2px);
+        }
+
+        .growth-pill-tab.active .mob-tab-dot {
+            opacity: 1;
         }
 
         /* Adaptation iPhone / Safari iOS : empêcher le zoom auto sur champs <16px et améliorer le toucher */
@@ -499,7 +547,7 @@
                     </button>
                     <a href="javascript:void(0)" onclick="switchPmeTopView('journal')"
                         class="flex items-center gap-2 sm:gap-2.5 group min-w-0">
-                        <img src="/static/grow_icon_official.png?v=6" alt="Growth"
+                        <img src="/static/grow_icon_official.png?v=8" alt="Growth"
                             class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl object-contain shadow-xs group-hover:scale-105 transition-transform shrink-0">
                         <div class="flex items-center gap-2 min-w-0">
                             <span class="text-base sm:text-lg font-black tracking-tight text-[#2b120b] truncate">Growth</span>
@@ -644,7 +692,7 @@
             <!-- VUE IDENTITÉ GÉRANT, ENTREPRISE, CAPITAL & PIÈCES (IMAGES / PDF)         -->
             <!-- ========================================================================= -->
             <section id="pmeIdentiteWrap"
-                class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-24 md:py-7 relative z-10">
+                class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-28 md:py-7 relative z-10">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
                     <div>
                         <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#843618]">Dossier Officiel
@@ -670,7 +718,7 @@
             <!-- VUE SITUATION FINANCIÈRE & ÉTATS SYSCOHADA (TRÉSO, TIERS, EBE, IMMO)     -->
             <!-- ========================================================================= -->
             <section id="pmeEtatsWrap"
-                class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-24 md:py-7 relative z-10">
+                class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-28 md:py-7 relative z-10">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
                     <div>
                         <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#843618]">Analyse
@@ -693,7 +741,7 @@
             <!-- CONTENU PRINCIPAL : JOURNAL DES ÉCRITURES DE LA PME                      -->
             <!-- ========================================================================= -->
             <main id="pmeJournalMain"
-                class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-24 md:py-5 relative z-10">
+                class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-28 md:py-5 relative z-10">
 
                 <!-- ========================================================================= -->
                 <!-- VOLET / MODALE DE SYNTHÈSE DES 4 BLOCS FINANCIERS (MENU 3 TRAITS)         -->
@@ -1181,6 +1229,46 @@
     </div>
 
     <!-- ========================================================================= -->
+    <!-- MENU FLOTTANT PILLULE EN BAS SUR MOBILE (LOGO + 5 ONGLETS + POINT ACTIF)  -->
+    <!-- ========================================================================= -->
+    <nav id="pmeMobileBottomPillNav" aria-label="Navigation Espace PME"
+        style="bottom: max(10px, env(safe-area-inset-bottom));"
+        class="md:hidden fixed inset-x-2.5 z-40 growth-pill-nav px-2 py-1.5 flex items-center gap-1.5">
+        <button type="button" onclick="switchPmeTopView('journal')"
+            class="w-10 h-10 rounded-full bg-white shadow-sm flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-transform"
+            title="Accueil Growth PME">
+            <img src="/static/grow_emblem_mahogany.png?v=8" alt="Growth" class="w-5 h-5 object-contain">
+        </button>
+        <div class="flex-1 grid grid-cols-5 items-center gap-0.5 min-w-0">
+            <button type="button" id="pmeMobTabJournal" onclick="switchPmeTopView('journal')" class="growth-pill-tab active">
+                <i class="fa-solid fa-book-journal-whills text-[13px] mob-tab-ico"></i>
+                <span class="mob-tab-lbl text-[9.5px] font-bold leading-tight mt-0.5 truncate max-w-full">Journal</span>
+                <span class="mob-tab-dot"></span>
+            </button>
+            <button type="button" id="pmeMobTabStock" onclick="switchPmeTopView('stock')" class="growth-pill-tab">
+                <i class="fa-solid fa-boxes-stacked text-[13px] mob-tab-ico"></i>
+                <span class="mob-tab-lbl text-[9.5px] font-semibold leading-tight mt-0.5 truncate max-w-full">Stock</span>
+                <span class="mob-tab-dot"></span>
+            </button>
+            <button type="button" id="pmeMobTabCarnets" onclick="switchPmeTopView('carnets')" class="growth-pill-tab">
+                <i class="fa-solid fa-handshake text-[13px] mob-tab-ico"></i>
+                <span class="mob-tab-lbl text-[9.5px] font-semibold leading-tight mt-0.5 truncate max-w-full">Carnets</span>
+                <span class="mob-tab-dot"></span>
+            </button>
+            <button type="button" id="pmeMobTabEtats" onclick="switchPmeTopView('etats')" class="growth-pill-tab">
+                <i class="fa-solid fa-chart-line text-[13px] mob-tab-ico"></i>
+                <span class="mob-tab-lbl text-[9.5px] font-semibold leading-tight mt-0.5 truncate max-w-full">États</span>
+                <span class="mob-tab-dot"></span>
+            </button>
+            <button type="button" id="pmeMobTabIdentite" onclick="switchPmeTopView('identite')" class="growth-pill-tab">
+                <i class="fa-solid fa-id-card text-[13px] mob-tab-ico"></i>
+                <span class="mob-tab-lbl text-[9.5px] font-semibold leading-tight mt-0.5 truncate max-w-full">Identité</span>
+                <span class="mob-tab-dot"></span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- ========================================================================= -->
     <!-- MODALE CONNEXION RAPIDE PAR NUMÉRO DE TÉLÉPHONE                           -->
     <!-- ========================================================================= -->
     <div id="modalTelephoneLogin"
@@ -1198,12 +1286,12 @@
             <!-- En-tête -->
             <div class="text-center mb-6">
                 <div
-                    class="w-14 h-14 rounded-2xl bg-[#222222] p-2.5 mx-auto mb-3.5 shadow-md flex items-center justify-center">
-                    <img src="/static/grow_icon_official.png?v=7" alt="Growth" class="w-full h-full object-contain">
+                    class="w-14 h-14 rounded-2xl bg-[#843618] p-2.5 mx-auto mb-3.5 shadow-md flex items-center justify-center">
+                    <img src="/static/grow_icon_official.png?v=8" alt="Growth" class="w-full h-full object-contain">
                 </div>
-                <h3 class="text-xl font-extrabold text-slate-900 tracking-tight">Espace PME &bull; Journal Comptable
+                <h3 class="text-xl font-extrabold text-[#2b120b] tracking-tight">Espace PME &bull; Journal Comptable
                 </h3>
-                <p class="text-xs text-slate-500 font-medium mt-1">
+                <p class="text-xs text-[#745b55] font-medium mt-1">
                     Saisissez votre numéro de téléphone WhatsApp pour afficher votre journal d'écritures en direct.
                 </p>
             </div>
@@ -5174,15 +5262,9 @@
             const styleMobTab = (id, active) => {
                 const el = document.getElementById(id);
                 if (!el) return;
-                const pill = el.querySelector('.mob-tab-pill');
+                el.classList.toggle('active', Boolean(active));
                 const lbl = el.querySelector('.mob-tab-lbl');
-                if (active) {
-                    if (pill) { pill.style.background = '#843618'; pill.style.color = '#ffffff'; }
-                    if (lbl) { lbl.style.color = '#843618'; lbl.style.fontWeight = '800'; }
-                } else {
-                    if (pill) { pill.style.background = 'transparent'; pill.style.color = '#745b55'; }
-                    if (lbl) { lbl.style.color = '#745b55'; lbl.style.fontWeight = '600'; }
-                }
+                if (lbl) lbl.style.fontWeight = active ? '800' : '600';
             };
 
             styleSideBtn(btnJ, view === 'journal');
@@ -5191,7 +5273,10 @@
             styleSideBtn(btnS, view === 'stock');
             styleSideBtn(btnE, view === 'etats');
             styleMobTab('pmeMobTabJournal', view === 'journal');
+            styleMobTab('pmeMobTabStock', view === 'stock');
             styleMobTab('pmeMobTabCarnets', view === 'carnets');
+            styleMobTab('pmeMobTabEtats', view === 'etats');
+            styleMobTab('pmeMobTabIdentite', view === 'identite');
 
             if (view === 'identite') {
                 if (wrapEl) wrapEl.classList.add('hidden');
@@ -5305,7 +5390,7 @@
         <div class="bg-white rounded-3xl max-w-md w-full p-5 sm:p-6 border border-slate-200 shadow-2xl space-y-4">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div class="flex items-center gap-2.5">
-                    <img src="/static/grow_icon_squircle_hd.png" alt="Growth PME"
+                    <img src="/static/grow_icon_squircle_hd.png?v=8" alt="Growth PME"
                         class="w-10 h-10 rounded-2xl shadow-2xs">
                     <div>
                         <div class="text-sm font-black text-slate-900">Installer Growth PME</div>
