@@ -1,14 +1,13 @@
-/* Charte Officielle Growth — Palette Blanc Pur (#ffffff) + Noir Profond (#110f10) + Rouge Vif (#db1118) */
+/* Charte Officielle Growth — Fond Noir (#0a0a0c) + Cartes Blanc Pur (#ffffff) + Rouge Vif (#eb1f16) */
 :root {
+    --growth-bg: #0a0a0c;
+    --growth-surface-dark: #110f10;
     --growth-white: #ffffff;
-    --growth-surface: #f5f6f8;
-    --growth-soft-hover: #fef2f2;
+    --growth-soft: #f5f6f8;
     --growth-border: #e5e7eb;
-    --growth-black: #110f10;
+    --growth-ink: #110f10;
     --growth-muted: #5f5b5d;
-    --growth-red: #db1118;
-    --growth-red-hover: #b80d14;
-    --growth-red-border: #9c181c;
-    --growth-accent-text: #db1118;
-    --growth-card-gradient: linear-gradient(135deg, #110f10 0%, #5f1316 58%, #db1118 100%);
+    --growth-red: #eb1f16;
+    --growth-red-hover: #c91810;
+    --growth-red-border: #b91010;
 }
