@@ -117,6 +117,32 @@
             border: 1px solid #e5e7eb;
             box-shadow: 0 6px 20px rgba(17, 15, 16, 0.06);
             color: #110f10;
+            position: relative;
+        }
+
+        @media (max-width: 767px) {
+            #kpiCarousel {
+                display: flex;
+                overflow-x: auto;
+                scroll-snap-type: x mandatory;
+                -webkit-overflow-scrolling: touch;
+                padding: 14px calc(50% - 88px) 22px;
+                gap: 0;
+            }
+
+            #kpiCarousel .growth-kpi-card {
+                width: 176px;
+                flex: 0 0 176px;
+                min-height: 112px;
+                scroll-snap-align: center;
+                will-change: transform, opacity;
+                transform-origin: center center;
+                transition: box-shadow 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+                cursor: pointer;
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+            }
         }
 
         /* Adaptation iPhone / Safari iOS : éviter le zoom automatique sur saisie <16px et le style gris natif select */
@@ -201,52 +227,65 @@
             </div>
         </section>
 
-        <!-- KPIs SYNTHÈSE (cartes blanc pur sur fond blanc, défilement horizontal mobile, 5 colonnes PC) -->
-        <section
-            class="flex md:grid md:grid-cols-5 gap-3 sm:gap-3.5 overflow-x-auto scrollbar-none snap-x snap-mandatory -mx-4 px-4 scroll-px-4 md:mx-0 md:px-0 pt-1 pb-3 mb-2 md:pb-1"
-            style="-webkit-overflow-scrolling: touch;">
-            <div
-                class="w-[41vw] min-w-[132px] max-w-[162px] md:w-auto md:min-w-0 md:max-w-none growth-kpi-card rounded-2xl p-2.5 sm:p-3 shrink-0 snap-start">
-                <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-[#5f5b5d] truncate">
-                    Références</div>
-                <div class="text-base sm:text-lg font-black text-[#b07300] mt-0.5 truncate" id="kpiRefs">0</div>
-                <div class="text-[10px] sm:text-[10.5px] font-semibold text-[#110f10]/75 truncate"><span
+        <!-- KPIs SYNTHÈSE (carrousel empilé type Coverflow sur mobile, 5 colonnes sur PC) -->
+        <section id="kpiCarousel"
+            class="md:grid md:grid-cols-5 md:gap-3.5 scrollbar-none -mx-4 md:mx-0 mb-2 md:pb-1">
+            <div onclick="focusKpiCard(0)"
+                class="growth-kpi-card rounded-2xl p-3 sm:p-3.5">
+                <div class="flex items-center justify-between gap-1.5">
+                    <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-[#5f5b5d] truncate">
+                        Références</div>
+                    <span class="kpi-step-badge md:hidden text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-[#f5f6f8] text-[#5f5b5d] shrink-0">1 / 5</span>
+                </div>
+                <div class="text-lg sm:text-xl font-black text-[#b07300] mt-1 truncate" id="kpiRefs">0</div>
+                <div class="text-[10.5px] font-semibold text-[#110f10]/75 truncate"><span
                         id="kpiQteTotale">0</span> unités
                 </div>
             </div>
-            <div
-                class="w-[44vw] min-w-[144px] max-w-[172px] md:w-auto md:min-w-0 md:max-w-none growth-kpi-card rounded-2xl p-2.5 sm:p-3 shrink-0 snap-start">
-                <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-[#5f5b5d] truncate">
-                    Valeur
-                    Stock</div>
-                <div class="text-base sm:text-lg font-black text-[#b07300] mt-0.5 truncate" id="kpiValeurAchat">0 F
+            <div onclick="focusKpiCard(1)"
+                class="growth-kpi-card rounded-2xl p-3 sm:p-3.5">
+                <div class="flex items-center justify-between gap-1.5">
+                    <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-[#5f5b5d] truncate">
+                        Valeur Stock</div>
+                    <span class="kpi-step-badge md:hidden text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-[#f5f6f8] text-[#5f5b5d] shrink-0">2 / 5</span>
                 </div>
-                <div class="text-[10px] sm:text-[10.5px] font-semibold text-[#110f10]/75 truncate">Coût d'achat (311)
+                <div class="text-lg sm:text-xl font-black text-[#b07300] mt-1 truncate" id="kpiValeurAchat">0 F
+                </div>
+                <div class="text-[10.5px] font-semibold text-[#110f10]/75 truncate">Coût d'achat (311)
                 </div>
             </div>
-            <div
-                class="w-[42vw] min-w-[138px] max-w-[168px] md:w-auto md:min-w-0 md:max-w-none growth-kpi-card rounded-2xl p-2.5 sm:p-3 shrink-0 snap-start">
-                <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-[#5f5b5d] truncate">CA
-                    Potentiel</div>
-                <div class="text-base sm:text-lg font-black text-[#b07300] mt-0.5 truncate" id="kpiCaPotentiel">—</div>
-                <div class="text-[10px] sm:text-[10.5px] font-semibold text-[#110f10]/75 truncate" id="kpiCaNote">Selon
+            <div onclick="focusKpiCard(2)"
+                class="growth-kpi-card rounded-2xl p-3 sm:p-3.5">
+                <div class="flex items-center justify-between gap-1.5">
+                    <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-[#5f5b5d] truncate">CA
+                        Potentiel</div>
+                    <span class="kpi-step-badge md:hidden text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-[#f5f6f8] text-[#5f5b5d] shrink-0">3 / 5</span>
+                </div>
+                <div class="text-lg sm:text-xl font-black text-[#b07300] mt-1 truncate" id="kpiCaPotentiel">—</div>
+                <div class="text-[10.5px] font-semibold text-[#110f10]/75 truncate" id="kpiCaNote">Selon
                     prix saisis</div>
             </div>
-            <div
-                class="w-[42vw] min-w-[138px] max-w-[168px] md:w-auto md:min-w-0 md:max-w-none growth-kpi-card rounded-2xl p-2.5 sm:p-3 shrink-0 snap-start">
-                <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-[#5f5b5d] truncate">Marge
-                    Prévue</div>
-                <div class="text-base sm:text-lg font-black text-[#b07300] mt-0.5 truncate" id="kpiMarge">—</div>
-                <div class="text-[10px] sm:text-[10.5px] font-semibold text-[#110f10]/75 truncate" id="kpiMargePct">Prix
+            <div onclick="focusKpiCard(3)"
+                class="growth-kpi-card rounded-2xl p-3 sm:p-3.5">
+                <div class="flex items-center justify-between gap-1.5">
+                    <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-[#5f5b5d] truncate">Marge
+                        Prévue</div>
+                    <span class="kpi-step-badge md:hidden text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-[#f5f6f8] text-[#5f5b5d] shrink-0">4 / 5</span>
+                </div>
+                <div class="text-lg sm:text-xl font-black text-[#b07300] mt-1 truncate" id="kpiMarge">—</div>
+                <div class="text-[10.5px] font-semibold text-[#110f10]/75 truncate" id="kpiMargePct">Prix
                     vente optionnel
                 </div>
             </div>
-            <div
-                class="w-[40vw] min-w-[128px] max-w-[158px] md:w-auto md:min-w-0 md:max-w-none growth-kpi-card rounded-2xl p-2.5 sm:p-3 shrink-0 snap-start">
-                <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-[#5f5b5d] truncate">
-                    Alertes Stock</div>
-                <div class="text-base sm:text-lg font-black text-[#b07300] mt-0.5 truncate" id="kpiAlertes">0</div>
-                <div class="text-[10px] sm:text-[10.5px] font-semibold text-[#110f10]/75 truncate"
+            <div onclick="focusKpiCard(4)"
+                class="growth-kpi-card rounded-2xl p-3 sm:p-3.5">
+                <div class="flex items-center justify-between gap-1.5">
+                    <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-[#5f5b5d] truncate">
+                        Alertes Stock</div>
+                    <span class="kpi-step-badge md:hidden text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-[#f5f6f8] text-[#5f5b5d] shrink-0">5 / 5</span>
+                </div>
+                <div class="text-lg sm:text-xl font-black text-[#b07300] mt-1 truncate" id="kpiAlertes">0</div>
+                <div class="text-[10.5px] font-semibold text-[#110f10]/75 truncate"
                     id="kpiAlertesDetail">Ruptures &amp;
                     bas</div>
             </div>
@@ -1169,6 +1208,84 @@
             a.click();
             URL.revokeObjectURL(url);
         }
+
+        function focusKpiCard(index, instant = false) {
+            const carousel = document.getElementById('kpiCarousel');
+            if (!carousel || window.innerWidth >= 768) return;
+            const cards = carousel.querySelectorAll('.growth-kpi-card');
+            const target = cards[index];
+            if (!target) return;
+            const left = target.offsetLeft + (target.offsetWidth / 2) - (carousel.clientWidth / 2);
+            carousel.scrollTo({ left: Math.max(0, left), behavior: instant ? 'auto' : 'smooth' });
+        }
+
+        function updateKpiCoverflow() {
+            const carousel = document.getElementById('kpiCarousel');
+            if (!carousel) return;
+            const cards = carousel.querySelectorAll('.growth-kpi-card');
+            if (window.innerWidth >= 768) {
+                cards.forEach(c => {
+                    c.style.transform = '';
+                    c.style.zIndex = '';
+                    c.style.opacity = '';
+                    c.style.borderColor = '';
+                    c.style.background = '';
+                    c.style.boxShadow = '';
+                });
+                return;
+            }
+            const viewCenter = carousel.scrollLeft + (carousel.clientWidth / 2);
+            cards.forEach((card) => {
+                const cardCenter = card.offsetLeft + (card.offsetWidth / 2);
+                const dist = (cardCenter - viewCenter) / Math.max(1, card.offsetWidth);
+                const absDist = Math.abs(dist);
+                const scale = Math.max(0.76, 1.06 - absDist * 0.16);
+                const shiftX = -dist * 26;
+                const liftY = Math.min(10, absDist * 5);
+                const z = Math.max(1, Math.round(50 - absDist * 18));
+                const opacity = Math.max(0.72, 1 - absDist * 0.12);
+                const isCenter = absDist < 0.45;
+
+                card.style.transform = `translate3d(${shiftX.toFixed(1)}px, ${liftY.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
+                card.style.zIndex = String(z);
+                card.style.opacity = opacity.toFixed(2);
+                card.style.borderColor = isCenter ? '#fcb608' : '#e5e7eb';
+                card.style.background = isCenter ? 'linear-gradient(180deg, #ffffff 0%, #fffdf5 100%)' : '#ffffff';
+                card.style.boxShadow = isCenter
+                    ? '0 14px 30px rgba(17, 15, 16, 0.14), 0 4px 12px rgba(252, 182, 8, 0.22)'
+                    : '0 6px 16px rgba(17, 15, 16, 0.08)';
+
+                const badge = card.querySelector('.kpi-step-badge');
+                if (badge) {
+                    badge.style.background = isCenter ? '#fcb608' : '#f5f6f8';
+                    badge.style.color = isCenter ? '#110f10' : '#5f5b5d';
+                }
+            });
+        }
+
+        (function initKpiCoverflow() {
+            const carousel = document.getElementById('kpiCarousel');
+            if (!carousel) return;
+            let ticking = false;
+            carousel.addEventListener('scroll', () => {
+                if (!ticking) {
+                    ticking = true;
+                    requestAnimationFrame(() => {
+                        updateKpiCoverflow();
+                        ticking = false;
+                    });
+                }
+            }, { passive: true });
+            window.addEventListener('resize', updateKpiCoverflow);
+            window.addEventListener('DOMContentLoaded', () => {
+                focusKpiCard(2, true);
+                updateKpiCoverflow();
+            });
+            setTimeout(() => {
+                focusKpiCard(2, true);
+                updateKpiCoverflow();
+            }, 80);
+        })();
 
         loadCatalogue();
     </script>
