@@ -5843,9 +5843,9 @@
                         </div>`;
                     }
                     return `
-                    <div class="flex items-start gap-2">
+                    <div class="flex items-start gap-2.5">
                         <div class="w-7 h-7 rounded-full shrink-0 mt-0.5 bg-[#0d0b0c] border-2 border-[#fcb608] shadow-[0_0_10px_rgba(252,182,8,0.45)] flex items-center justify-center text-[10px] font-black text-[#fcb608]">G</div>
-                        <div class="max-w-[82%] rounded-2xl rounded-tl-sm px-3.5 py-2.5 bg-[#1b1819] border border-[#fcb608]/25 text-white/95 text-xs font-medium leading-relaxed">
+                        <div class="flex-1 min-w-0 pt-0.5 text-white/95 text-[13px] font-medium leading-relaxed">
                             ${txtHtml}
                             ${audioHtml}
                         </div>
@@ -5854,9 +5854,9 @@
 
                 if (showTyping) {
                     html += `
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-2.5">
                         <div class="w-7 h-7 rounded-full shrink-0 bg-[#0d0b0c] border-2 border-[#fcb608] shadow-[0_0_12px_rgba(252,182,8,0.65)] animate-pulse flex items-center justify-center text-[10px] font-black text-[#fcb608]">G</div>
-                        <div class="rounded-2xl px-3.5 py-2.5 bg-[#1b1819] border border-[#fcb608]/30 flex items-center gap-1.5">
+                        <div class="py-2 flex items-center gap-1.5">
                             <span class="w-1.5 h-1.5 rounded-full bg-[#fcb608] animate-bounce"></span>
                             <span class="w-1.5 h-1.5 rounded-full bg-[#fcb608] animate-bounce" style="animation-delay:0.15s"></span>
                             <span class="w-1.5 h-1.5 rounded-full bg-[#fcb608] animate-bounce" style="animation-delay:0.3s"></span>
