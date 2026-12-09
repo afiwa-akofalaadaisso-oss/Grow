@@ -6432,9 +6432,6 @@
                     }
                 }
                 if (shield) shield.classList.toggle('hidden', !show);
-                if (btnHist) {
-                    btnHist.classList.toggle('bg-white', true);
-                }
                 if (show) {
                     _chargerListeSessionsChatApp();
                 } else {
@@ -7078,10 +7075,11 @@
             <div id="appChatThreadPushShield" onclick="basculerVueHistoriqueChatApp()"
                 class="hidden absolute inset-0 z-30 bg-transparent cursor-pointer"></div>
 
-            <!-- Header 100% transparent en haut (les écritures défilent sans barre blanche) -->
+            <!-- Header 100% transparent en haut + bouton verre dépoli translucide -->
             <div class="pointer-events-none absolute top-0 inset-x-0 z-20 px-3.5 pt-2.5 flex items-start justify-between bg-transparent">
                 <button type="button" id="btnOpenAppChatHistory" onclick="basculerVueHistoriqueChatApp()"
-                    class="pointer-events-auto relative z-40 w-9 h-9 rounded-full bg-white hover:bg-[#fffbeb] border border-[#eceef2] shadow-[0_2px_8px_rgba(17,15,16,0.05)] text-[#110f10] flex items-center justify-center cursor-pointer transition"
+                    style="background-color: rgba(255, 255, 255, 0.52); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(229, 231, 235, 0.65); box-shadow: 0 2px 12px rgba(17, 15, 16, 0.08);"
+                    class="pointer-events-auto relative z-40 w-10 h-10 rounded-full text-[#110f10] flex items-center justify-center cursor-pointer transition"
                     aria-label="Menu historique et discussions" title="Discussions &amp; historique">
                     <i class="fa-solid fa-bars text-sm"></i>
                 </button>
