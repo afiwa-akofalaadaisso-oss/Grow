@@ -1,4 +1,4 @@
-/* Charte Officielle Growth — Fond Noir (#0a0a0c) + Cartes Blanc Pur (#ffffff) + Rouge Vif (#eb1f16) */
+/* Charte Officielle Growth — Fond Noir (#0a0a0c) + Cartes Blanc Pur (#ffffff) + Jaune Or (#fcb608) */
 :root {
     --growth-bg: #0a0a0c;
     --growth-surface-dark: #110f10;
@@ -7,7 +7,8 @@
     --growth-border: #e5e7eb;
     --growth-ink: #110f10;
     --growth-muted: #5f5b5d;
-    --growth-red: #eb1f16;
-    --growth-red-hover: #c91810;
-    --growth-red-border: #b91010;
+    --growth-gold: #fcb608;
+    --growth-gold-hover: #e2a100;
+    --growth-gold-border: #c98f00;
+    --growth-gold-text-light: #b07300;
 }

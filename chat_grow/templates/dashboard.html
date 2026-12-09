@@ -8,7 +8,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="Growth PME">
     <link id="pwaManifestLink" rel="manifest" href="/manifest.json">
-    <link rel="apple-touch-icon" href="/static/grow_icon_squircle_hd.png?v=9">
+    <link rel="apple-touch-icon" href="/static/grow_icon_squircle_hd.png?v=10">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Journal des Écritures PME &bull; Growth SYSCOHADA</title>
     <!-- Tailwind CSS CDN -->
@@ -20,7 +20,7 @@
         rel="stylesheet">
     <!-- FontAwesome Pro Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="icon" type="image/png" href="/static/grow_icon_squircle.png?v=9">
+    <link rel="icon" type="image/png" href="/static/grow_icon_squircle.png?v=10">
 
     <style>
         /* Élimination totale et invisible de toutes les barres de défilement (Windows, Mac, Chrome, Edge, Firefox) */
@@ -275,8 +275,8 @@
             font-family: monospace;
             font-weight: 800;
             font-size: 10px;
-            background: #fef2f2;
-            color: #eb1f16;
+            background: #fffbeb;
+            color: #fcb608;
             border: 1px solid #e5e7eb;
             padding: 1px 5px;
             border-radius: 4px;
@@ -299,13 +299,13 @@
         }
 
         .btn-table-piece:hover {
-            background: #eb1f16;
-            color: #ffffff;
-            border-color: #b91010;
+            background: #fcb608;
+            color: #110f10;
+            border-color: #c98f00;
         }
 
         .btn-table-piece:hover i {
-            color: #ffffff !important;
+            color: #110f10 !important;
         }
 
         /* Bouton pièce dans la carte mobile (Rectangle aéré avec texte) */
@@ -329,13 +329,13 @@
         }
 
         .btn-card-receipt:hover {
-            background: #eb1f16;
-            color: #ffffff;
-            border-color: #b91010;
+            background: #fcb608;
+            color: #110f10;
+            border-color: #c98f00;
         }
 
         .btn-card-receipt:hover i {
-            color: #ffffff !important;
+            color: #110f10 !important;
         }
 
         .badge-archive-10ans {
@@ -387,7 +387,7 @@
 
         .mobile-entry-card:active {
             transform: scale(0.99);
-            border-color: #eb1f16;
+            border-color: #fcb608;
         }
 
         /* Filtres et pilules rapides */
@@ -405,16 +405,16 @@
         }
 
         .filter-pill:hover {
-            background: #fef2f2;
+            background: #fffbeb;
             color: #110f10;
         }
 
         .filter-pill.active {
-            background: #eb1f16;
-            color: #ffffff;
-            border-color: #b91010;
+            background: #fcb608;
+            color: #110f10;
+            border-color: #c98f00;
             font-weight: 800;
-            box-shadow: 0 2px 8px rgba(219, 17, 24, 0.28);
+            box-shadow: 0 2px 8px rgba(252, 182, 8, 0.28);
         }
 
         /* Custom Scrollbar */
@@ -462,9 +462,9 @@
 
         /* Menu flottant pillule en bas sur smartphone */
         .growth-pill-nav {
-            background: linear-gradient(135deg, #b91010 0%, #eb1f16 100%);
-            border: 1px solid rgba(255, 255, 255, 0.22);
-            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+            background: linear-gradient(135deg, #e2a100 0%, #fcb608 100%);
+            border: 1px solid rgba(17, 15, 16, 0.16);
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.35);
             border-radius: 9999px;
         }
 
@@ -475,7 +475,7 @@
             justify-content: center;
             padding: 5px 2px 4px 2px;
             border-radius: 16px;
-            color: rgba(255, 255, 255, 0.78);
+            color: rgba(17, 15, 16, 0.78);
             transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
             cursor: pointer;
             min-width: 0;
@@ -485,16 +485,16 @@
             width: 4px;
             height: 4px;
             border-radius: 9999px;
-            background: #ffffff;
+            background: #fcb608;
             margin-top: 2px;
             opacity: 0;
             transition: opacity 0.18s;
         }
 
         .growth-pill-tab.active {
-            background: linear-gradient(180deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.14) 100%);
-            box-shadow: 0 4px 12px rgba(17, 15, 16, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.38);
-            color: #ffffff;
+            background: #110f10;
+            box-shadow: 0 4px 12px rgba(17, 15, 16, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+            color: #fcb608;
             transform: translateY(-2px);
         }
 
@@ -548,12 +548,12 @@
                     </button>
                     <a href="javascript:void(0)" onclick="switchPmeTopView('journal')"
                         class="flex items-center gap-2 sm:gap-2.5 group min-w-0">
-                        <img src="/static/grow_icon_official.png?v=9" alt="Growth"
+                        <img src="/static/grow_icon_official.png?v=10" alt="Growth"
                             class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl object-contain shadow-xs group-hover:scale-105 transition-transform shrink-0 border border-white/15">
                         <div class="flex items-center gap-2 min-w-0">
                             <span class="text-base sm:text-lg font-black tracking-tight text-white truncate">Growth</span>
                             <span
-                                class="hidden sm:inline-block bg-[#eb1f16]/20 text-[#fca5a5] text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-[#eb1f16]/40 uppercase tracking-wider whitespace-nowrap">Espace
+                                class="hidden sm:inline-block bg-[#fcb608]/20 text-[#fde68a] text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-[#fcb608]/40 uppercase tracking-wider whitespace-nowrap">Espace
                                 PME</span>
                         </div>
                     </a>
@@ -565,7 +565,7 @@
                 <!-- Raccourci Compte & App rapide sur mobile -->
                 <div class="flex md:hidden items-center gap-1.5 shrink-0">
                     <button type="button" id="btnInstallPwaMobile" onclick="installerAppPme()"
-                        class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#eb1f16] hover:bg-[#c91810] border border-[#b91010] text-white text-[11px] font-extrabold transition shadow-2xs cursor-pointer"
+                        class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#fcb608] hover:bg-[#e2a100] border border-[#c98f00] text-[#110f10] text-[11px] font-extrabold transition shadow-2xs cursor-pointer"
                         title="Ajouter l'Espace PME sur l'écran d'accueil">
                         <i class="fa-solid fa-mobile-screen-button text-[11px]"></i>
                         <span>App</span>
@@ -573,7 +573,7 @@
                     <button type="button" onclick="ouvrirModalChangerTelephone()"
                         class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/10 border border-white/20 hover:bg-white/20 text-white text-[11px] font-bold transition shadow-2xs cursor-pointer"
                         title="Changer de numéro de téléphone">
-                        <i class="fa-solid fa-arrow-right-arrow-left text-[#eb1f16] text-[11px]"></i>
+                        <i class="fa-solid fa-arrow-right-arrow-left text-[#fcb608] text-[11px]"></i>
                         <span>Compte</span>
                     </button>
                 </div>
@@ -610,37 +610,37 @@
                     </div>
                     <nav class="flex flex-col gap-2">
                         <button type="button" id="pmeNavJournal" onclick="switchPmeTopView('journal')"
-                            class="w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-[#eb1f16] border border-[#b91010] text-white text-xs font-bold transition shadow-2xs cursor-pointer text-left"
+                            class="w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-[#fcb608] border border-[#c98f00] text-[#110f10] text-xs font-bold transition shadow-2xs cursor-pointer text-left"
                             title="Journal Comptable PME">
-                            <i class="fa-solid fa-book-journal-whills text-white text-sm w-4 text-center"></i>
+                            <i class="fa-solid fa-book-journal-whills text-[#110f10] text-sm w-4 text-center"></i>
                             <span>Journal</span>
                         </button>
 
                         <button type="button" id="pmeNavIdentite" onclick="switchPmeTopView('identite')"
                             class="w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-white/10 border border-white/15 hover:bg-white/15 text-white text-xs font-bold transition shadow-2xs cursor-pointer text-left"
                             title="Identité Gérant, Capital & Pièces">
-                            <i class="fa-solid fa-id-card text-[#eb1f16] text-sm w-4 text-center"></i>
+                            <i class="fa-solid fa-id-card text-[#fcb608] text-sm w-4 text-center"></i>
                             <span>Identité &amp; Pièces</span>
                         </button>
 
                         <button type="button" id="pmeNavStock" onclick="switchPmeTopView('stock')"
                             class="w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-white/10 border border-white/15 hover:bg-white/15 text-white text-xs font-bold transition shadow-2xs cursor-pointer text-left"
                             title="Tableau Inventaire &amp; Catalogue Produits">
-                            <i class="fa-solid fa-boxes-stacked text-[#eb1f16] text-sm w-4 text-center"></i>
+                            <i class="fa-solid fa-boxes-stacked text-[#fcb608] text-sm w-4 text-center"></i>
                             <span>Stock</span>
                         </button>
 
                         <button type="button" id="pmeNavCarnetDettes" onclick="switchPmeTopView('carnets')"
                             class="w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-white/10 border border-white/15 hover:bg-white/15 text-white text-xs font-bold transition shadow-2xs cursor-pointer text-left"
                             title="Carnets Crédits Clients (411) &amp; Dettes Fournisseurs (401)">
-                            <i class="fa-solid fa-handshake text-[#eb1f16] text-sm w-4 text-center"></i>
+                            <i class="fa-solid fa-handshake text-[#fcb608] text-sm w-4 text-center"></i>
                             <span>Dettes &amp; Créances</span>
                         </button>
 
                         <button type="button" id="pmeNavEtats" onclick="switchPmeTopView('etats')"
                             class="w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-white/10 border border-white/15 hover:bg-white/15 text-white text-xs font-bold transition shadow-2xs cursor-pointer text-left"
                             title="Trésorerie, Encours Tiers, EBE &amp; Immobilisations">
-                            <i class="fa-solid fa-chart-line text-[#eb1f16] text-sm w-4 text-center"></i>
+                            <i class="fa-solid fa-chart-line text-[#fcb608] text-sm w-4 text-center"></i>
                             <span>Situation &amp; États</span>
                         </button>
                     </nav>
@@ -651,7 +651,7 @@
             <div class="pt-4 mt-4 border-t border-white/10 space-y-2.5">
                 <div id="pmeIdentityBadge"
                     class="flex items-center gap-2.5 bg-white border border-white/20 px-3 py-2.5 rounded-2xl">
-                    <div class="w-8 h-8 rounded-full bg-[#fef2f2] border border-[#e5e7eb] text-[#eb1f16] flex items-center justify-center font-bold text-xs shrink-0"
+                    <div class="w-8 h-8 rounded-full bg-[#fffbeb] border border-[#e5e7eb] text-[#fcb608] flex items-center justify-center font-bold text-xs shrink-0"
                         id="pmeAvatarInitials">
                         IT
                     </div>
@@ -665,7 +665,7 @@
                 </div>
 
                 <button type="button" id="btnInstallPwaSidebar" onclick="installerAppPme(); closePmeSidebar();"
-                    class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-full bg-[#eb1f16] hover:bg-[#c91810] border border-[#b91010] text-white text-xs font-extrabold transition shadow-2xs cursor-pointer"
+                    class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-full bg-[#fcb608] hover:bg-[#e2a100] border border-[#c98f00] text-[#110f10] text-xs font-extrabold transition shadow-2xs cursor-pointer"
                     title="Installer l'Espace PME sur l'écran d'accueil">
                     <i class="fa-solid fa-mobile-screen-button text-xs"></i>
                     <span>Mettre sur l'écran (App)</span>
@@ -674,7 +674,7 @@
                 <button type="button" onclick="ouvrirModalChangerTelephone(); closePmeSidebar();"
                     class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-full bg-white/10 border border-white/15 hover:bg-white/20 text-white text-xs font-bold transition shadow-2xs cursor-pointer"
                     title="Changer de numéro de téléphone">
-                    <i class="fa-solid fa-arrow-right-arrow-left text-[#eb1f16] text-xs"></i>
+                    <i class="fa-solid fa-arrow-right-arrow-left text-[#fcb608] text-xs"></i>
                     <span>Changer de numéro</span>
                 </button>
             </div>
@@ -696,7 +696,7 @@
                 class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-28 md:py-7 relative z-10">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
                     <div>
-                        <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#eb1f16]">Dossier Officiel
+                        <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#fcb608]">Dossier Officiel
                             &amp; KYC &bull; SYSCOHADA</div>
                         <h2
                             class="text-xl sm:text-2xl font-black text-white tracking-tight flex items-center gap-2.5 flex-wrap">
@@ -708,7 +708,7 @@
                     </div>
                     <button type="button" onclick="switchPmeTopView('journal')"
                         class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-[#110f10] hover:bg-[#f5f6f8] text-xs font-extrabold transition shadow-2xs cursor-pointer self-start">
-                        <i class="fa-solid fa-arrow-left text-[#eb1f16]"></i>
+                        <i class="fa-solid fa-arrow-left text-[#fcb608]"></i>
                         <span>Retour au Journal</span>
                     </button>
                 </div>
@@ -722,7 +722,7 @@
                 class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-28 md:py-7 relative z-10">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
                     <div>
-                        <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#eb1f16]">Analyse
+                        <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#fcb608]">Analyse
                             Financière &amp; Trésorerie &bull; SYSCOHADA</div>
                         <h2 class="text-xl sm:text-2xl font-black text-white tracking-tight">Situation &amp; États
                             de l'Entreprise</h2>
@@ -731,7 +731,7 @@
                     </div>
                     <button type="button" onclick="switchPmeTopView('journal')"
                         class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-[#110f10] hover:bg-[#f5f6f8] text-xs font-extrabold transition shadow-2xs cursor-pointer self-start">
-                        <i class="fa-solid fa-arrow-left text-[#eb1f16]"></i>
+                        <i class="fa-solid fa-arrow-left text-[#fcb608]"></i>
                         <span>Retour au Journal</span>
                     </button>
                 </div>
@@ -757,7 +757,7 @@
                         <div class="flex items-center justify-between pb-4 mb-4 border-b border-[#e5e7eb]">
                             <div class="flex items-center gap-2.5">
                                 <div
-                                    class="w-8 h-8 rounded-xl bg-[#eb1f16] text-white flex items-center justify-center font-bold text-sm">
+                                    class="w-8 h-8 rounded-xl bg-[#fcb608] text-[#110f10] flex items-center justify-center font-bold text-sm">
                                     <i class="fa-solid fa-chart-pie"></i>
                                 </div>
                                 <div>
@@ -852,8 +852,8 @@
                         <div class="min-w-0">
                             <div class="flex items-center gap-2 flex-wrap">
                                 <span
-                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#fef2f2] text-[#110f10] border border-[#e5e7eb] text-[11px] font-bold tracking-tight">
-                                    <i class="fa-regular fa-building text-[10px] text-[#eb1f16]"></i>
+                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#fffbeb] text-[#110f10] border border-[#e5e7eb] text-[11px] font-bold tracking-tight">
+                                    <i class="fa-regular fa-building text-[10px] text-[#fcb608]"></i>
                                     <span id="pmeSectionNom">Infini Tech</span>
                                 </span>
                                 <h1 class="text-lg sm:text-xl font-black text-[#110f10] tracking-tight">
@@ -861,7 +861,7 @@
                                 </h1>
                                 <!-- Bouton Menu 3 traits pour afficher les 4 blocs de synthèse financière -->
                                 <button type="button" onclick="toggleSyntheseDrawer()" id="btnOpenSynthese"
-                                    class="inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full bg-[#eb1f16] hover:bg-[#c91810] text-white font-bold text-xs border border-[#b91010] shadow-2xs transition cursor-pointer"
+                                    class="inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full bg-[#fcb608] hover:bg-[#e2a100] text-[#110f10] font-bold text-xs border border-[#c98f00] shadow-2xs transition cursor-pointer"
                                     title="Voir la synthèse financière et les 4 blocs">
                                     <i class="fa-solid fa-bars-staggered text-xs"></i>
                                     <span class="text-[11px] font-extrabold">Synthèse</span>
@@ -893,8 +893,8 @@
                             <!-- 4ème : Sélecteur d'Intervalle de Dates (Période) -->
                             <div class="relative inline-block text-left" id="dateFilterDropdownWrapper">
                                 <button type="button" onclick="toggleDateFilterMenu(event)" id="btnDateFilter"
-                                    class="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-white hover:bg-[#fef2f2] active:bg-[#ffffff] text-[#110f10] text-xs font-bold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#e5e7eb] hover:border-[#eb1f16]">
-                                    <i class="fa-regular fa-calendar-days text-[#eb1f16] text-xs"></i>
+                                    class="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-white hover:bg-[#fffbeb] active:bg-[#ffffff] text-[#110f10] text-xs font-bold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#e5e7eb] hover:border-[#fcb608]">
+                                    <i class="fa-regular fa-calendar-days text-[#fcb608] text-xs"></i>
                                     <span id="dateFilterButtonLabel"
                                         class="truncate max-w-[130px] sm:max-w-none">Période :
                                         Toutes</span>
@@ -913,7 +913,7 @@
                                     <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-100">
                                         <div class="flex items-center gap-2">
                                             <div
-                                                class="w-7 h-7 rounded-lg bg-[#eb1f16] text-white flex items-center justify-center font-bold text-xs shadow-2xs">
+                                                class="w-7 h-7 rounded-lg bg-[#fcb608] text-[#110f10] flex items-center justify-center font-bold text-xs shadow-2xs">
                                                 <i class="fa-regular fa-calendar-days text-xs"></i>
                                             </div>
                                             <div>
@@ -926,7 +926,7 @@
                                             </div>
                                         </div>
                                         <button type="button" onclick="reinitialiserFiltreDates()"
-                                            class="text-[11px] font-extrabold text-[#eb1f16] hover:text-[#eb1f16] hover:underline cursor-pointer px-2 py-1 rounded-lg hover:bg-[#fef2f2] transition">
+                                            class="text-[11px] font-extrabold text-[#fcb608] hover:text-[#fcb608] hover:underline cursor-pointer px-2 py-1 rounded-lg hover:bg-[#fffbeb] transition">
                                             Réinitialiser
                                         </button>
                                     </div>
@@ -935,7 +935,7 @@
                                     <div class="flex items-center gap-1.5 overflow-x-auto pb-1 mb-3 scrollbar-none"
                                         style="-webkit-overflow-scrolling: touch;">
                                         <button type="button" onclick="appliquerPresetDate('all')"
-                                            class="btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#eb1f16] text-white border border-[#eb1f16] transition cursor-pointer"
+                                            class="btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#fcb608] text-[#110f10] border border-[#fcb608] transition cursor-pointer"
                                             data-preset="all">Toutes</button>
                                         <button type="button" onclick="appliquerPresetDate('today')"
                                             class="btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer"
@@ -1017,7 +1017,7 @@
                                         </div>
                                         <div class="flex items-center gap-1.5 shrink-0">
                                             <button type="button" onclick="appliquerCalendrierFintech()"
-                                                class="px-3.5 py-1.5 rounded-xl bg-[#eb1f16] hover:bg-[#c91810] active:bg-[#b91010] text-white font-black text-xs border border-[#b91010] transition shadow-xs cursor-pointer">
+                                                class="px-3.5 py-1.5 rounded-xl bg-[#fcb608] hover:bg-[#e2a100] active:bg-[#c98f00] text-[#110f10] font-black text-xs border border-[#c98f00] transition shadow-xs cursor-pointer">
                                                 Appliquer
                                             </button>
                                             <button type="button" onclick="fermerDateFilterMenu()"
@@ -1033,10 +1033,10 @@
                             <!-- Bouton Export / Téléchargement Journal avec Popover Pro Sobre -->
                             <div class="relative inline-block text-left" id="exportJournalDropdownWrapper">
                                 <button type="button" onclick="toggleExportJournalMenu(event)" id="btnExportJournal"
-                                    class="px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-[#eb1f16] hover:bg-[#c91810] active:bg-[#b91010] text-white text-xs font-bold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#b91010]">
-                                    <i class="fa-solid fa-arrow-down-to-bracket text-white text-xs"></i>
+                                    class="px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-[#fcb608] hover:bg-[#e2a100] active:bg-[#c98f00] text-[#110f10] text-xs font-bold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#c98f00]">
+                                    <i class="fa-solid fa-arrow-down-to-bracket text-[#110f10] text-xs"></i>
                                     <span>Exporter</span>
-                                    <i class="fa-solid fa-chevron-down text-[10px] text-white/85"></i>
+                                    <i class="fa-solid fa-chevron-down text-[10px] text-[#110f10]/85"></i>
                                 </button>
 
                                 <!-- Menu Déroulant Fintech Épuré : Choix PDF ou Excel sans fioritures -->
@@ -1045,8 +1045,8 @@
 
                                     <!-- Option 1 : PDF Officiel A4 -->
                                     <button type="button" onclick="exporterJournalComptable('pdf')"
-                                        class="w-full text-left px-3.5 py-2.5 hover:bg-[#fef2f2] flex items-center gap-2.5 transition cursor-pointer text-xs font-semibold text-[#110f10]">
-                                        <i class="fa-regular fa-file-pdf text-[#eb1f16] text-sm w-4 text-center"></i>
+                                        class="w-full text-left px-3.5 py-2.5 hover:bg-[#fffbeb] flex items-center gap-2.5 transition cursor-pointer text-xs font-semibold text-[#110f10]">
+                                        <i class="fa-regular fa-file-pdf text-[#fcb608] text-sm w-4 text-center"></i>
                                         <span>Document PDF</span>
                                     </button>
 
@@ -1054,8 +1054,8 @@
 
                                     <!-- Option 2 : Excel / CSV -->
                                     <button type="button" onclick="exporterJournalComptable('excel')"
-                                        class="w-full text-left px-3.5 py-2.5 hover:bg-[#fef2f2] flex items-center gap-2.5 transition cursor-pointer text-xs font-semibold text-[#110f10]">
-                                        <i class="fa-regular fa-file-excel text-[#eb1f16] text-sm w-4 text-center"></i>
+                                        class="w-full text-left px-3.5 py-2.5 hover:bg-[#fffbeb] flex items-center gap-2.5 transition cursor-pointer text-xs font-semibold text-[#110f10]">
+                                        <i class="fa-regular fa-file-excel text-[#fcb608] text-sm w-4 text-center"></i>
                                         <span>Feuille Excel (.csv)</span>
                                     </button>
                                 </div>
@@ -1075,7 +1075,7 @@
                                 </span>
                                 <input type="text" id="journalSearchInput" oninput="filtrerEcritures()"
                                     placeholder="Rechercher par libellé, compte SYSCOHADA, montant, client, fournisseur..."
-                                    class="w-full pl-9 pr-9 py-2 bg-white border border-[#e5e7eb] rounded-xl text-xs font-semibold text-[#110f10] placeholder-[#5f5b5d] shadow-2xs focus:bg-white focus:outline-none focus:border-[#eb1f16] focus:ring-3 focus:ring-[#eb1f16]/15 transition">
+                                    class="w-full pl-9 pr-9 py-2 bg-white border border-[#e5e7eb] rounded-xl text-xs font-semibold text-[#110f10] placeholder-[#5f5b5d] shadow-2xs focus:bg-white focus:outline-none focus:border-[#fcb608] focus:ring-3 focus:ring-[#fcb608]/15 transition">
                                 <button type="button" id="btnClearJournalSearch" onclick="effacerRechercheJournal()"
                                     class="hidden absolute inset-y-0 right-0 pr-3 flex items-center text-[#5f5b5d] hover:text-[#110f10] cursor-pointer"
                                     title="Effacer la recherche">
@@ -1085,8 +1085,8 @@
 
                             <!-- Badge d'état de la recherche -->
                             <div id="searchMatchBadge"
-                                class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#fef2f2] border border-[#e5e7eb] text-[11px] text-[#5f5b5d] font-semibold shrink-0">
-                                <span class="inline-block w-2 h-2 rounded-full bg-[#eb1f16]"></span>
+                                class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#fffbeb] border border-[#e5e7eb] text-[11px] text-[#5f5b5d] font-semibold shrink-0">
+                                <span class="inline-block w-2 h-2 rounded-full bg-[#fcb608]"></span>
                                 <span id="searchMatchCount">Filtrage actif</span>
                             </div>
                         </div>
@@ -1178,7 +1178,7 @@
                     <div class="text-sm font-bold text-slate-700">Aucune écriture ne correspond à vos critères</div>
                     <p class="text-xs text-slate-500 mt-1">Essayez un autre mot-clé ou réinitialisez les filtres.</p>
                     <button type="button" onclick="reinitialiserFiltres()"
-                        class="mt-3 px-3.5 py-2 rounded-xl bg-[#eb1f16] hover:bg-[#c91810] text-white text-xs font-bold border border-[#eb1f16] transition shadow-xs">
+                        class="mt-3 px-3.5 py-2 rounded-full bg-[#fcb608] hover:bg-[#e2a100] text-[#110f10] text-xs font-bold border border-[#c98f00] transition shadow-xs">
                         Réinitialiser les filtres
                     </button>
                 </div>
@@ -1200,7 +1200,7 @@
                             <div class="flex items-center gap-1.5">
                                 <input type="number" id="inputLignesParPage" min="1" max="1000" value="25"
                                     oninput="changerLignesParPageManuel(this.value)"
-                                    class="w-14 px-2 py-0.5 bg-white border border-slate-300 rounded-lg text-xs font-black text-slate-900 text-center focus:outline-none focus:border-[#eb1f16] focus:ring-2 focus:ring-[#99f6e4]/40 transition shadow-2xs"
+                                    class="w-14 px-2 py-0.5 bg-white border border-slate-300 rounded-lg text-xs font-black text-slate-900 text-center focus:outline-none focus:border-[#fcb608] focus:ring-2 focus:ring-[#99f6e4]/40 transition shadow-2xs"
                                     title="Tapez directement le nombre de lignes au clavier (ex: 15, 30, 50...)">
                                 <button type="button" id="btnAfficherToutLignes" onclick="changerLignesParPage('all')"
                                     class="px-2 py-0.5 rounded-lg text-xs font-bold transition cursor-pointer border border-slate-200 bg-white text-slate-600 hover:text-slate-900 shadow-2xs"
@@ -1214,12 +1214,12 @@
                     <!-- Contrôles de Pagination -->
                     <div class="flex items-center gap-1.5 self-center sm:self-auto" id="paginationControls">
                         <button type="button" onclick="changerPageEcritures(-1)"
-                            class="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-[#fef2f2] text-slate-700 text-xs flex items-center justify-center transition cursor-pointer">
+                            class="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-[#fffbeb] text-slate-700 text-xs flex items-center justify-center transition cursor-pointer">
                             <i class="fa-solid fa-chevron-left"></i>
                         </button>
                         <div class="flex items-center gap-1" id="pagNumbers"></div>
                         <button type="button" onclick="changerPageEcritures(1)"
-                            class="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-[#fef2f2] text-slate-700 text-xs flex items-center justify-center transition cursor-pointer">
+                            class="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-[#fffbeb] text-slate-700 text-xs flex items-center justify-center transition cursor-pointer">
                             <i class="fa-solid fa-chevron-right"></i>
                         </button>
                     </div>
@@ -1236,9 +1236,9 @@
         style="bottom: max(10px, env(safe-area-inset-bottom));"
         class="md:hidden fixed inset-x-2.5 z-40 growth-pill-nav px-2 py-1.5 flex items-center gap-1.5">
         <button type="button" onclick="switchPmeTopView('journal')"
-            class="w-10 h-10 rounded-full bg-white shadow-sm flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-transform"
+            class="w-10 h-10 rounded-full bg-[#110f10] shadow-sm flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-transform border border-[#110f10]/20"
             title="Accueil Growth PME">
-            <img src="/static/grow_emblem_red.png?v=9" alt="Growth" class="w-5 h-5 object-contain">
+            <img src="/static/grow_emblem_gold.png?v=10" alt="Growth" class="w-5 h-5 object-contain">
         </button>
         <div class="flex-1 grid grid-cols-5 items-center gap-0.5 min-w-0">
             <button type="button" id="pmeMobTabJournal" onclick="switchPmeTopView('journal')" class="growth-pill-tab active">
@@ -1287,8 +1287,8 @@
             <!-- En-tête -->
             <div class="text-center mb-6">
                 <div
-                    class="w-14 h-14 rounded-2xl bg-[#eb1f16] p-2.5 mx-auto mb-3.5 shadow-md flex items-center justify-center">
-                    <img src="/static/grow_icon_official.png?v=9" alt="Growth" class="w-full h-full object-contain">
+                    class="w-14 h-14 rounded-2xl bg-[#fcb608] p-2.5 mx-auto mb-3.5 shadow-md flex items-center justify-center">
+                    <img src="/static/grow_icon_official.png?v=10" alt="Growth" class="w-full h-full object-contain">
                 </div>
                 <h3 class="text-xl font-extrabold text-[#110f10] tracking-tight">Espace PME &bull; Journal Comptable
                 </h3>
@@ -1314,7 +1314,7 @@
                 </div>
 
                 <button type="submit"
-                    class="w-full py-3.5 rounded-xl bg-[#eb1f16] hover:bg-[#c91810] active:bg-[#b91010] text-white text-sm font-bold border border-[#eb1f16] transition shadow-xs flex items-center justify-center gap-2 cursor-pointer">
+                    class="w-full py-3.5 rounded-xl bg-[#fcb608] hover:bg-[#e2a100] active:bg-[#c98f00] text-[#110f10] text-sm font-bold border border-[#fcb608] transition shadow-xs flex items-center justify-center gap-2 cursor-pointer">
                     <span>Accéder à mon Journal</span>
                     <i class="fa-solid fa-arrow-right text-xs text-[#0f172a]"></i>
                 </button>
@@ -1355,7 +1355,7 @@
                     <div>
                         <div
                             class="text-[10px] font-extrabold uppercase tracking-wider text-[#222222] flex items-center gap-1.5">
-                            <span class="w-1.5 h-1.5 rounded-full bg-[#fef2f2]0 animate-pulse"></span>
+                            <span class="w-1.5 h-1.5 rounded-full bg-[#fffbeb]0 animate-pulse"></span>
                             <span>Scellé Probatoire Légal &bull; 10 Ans SYSCOHADA</span>
                         </div>
                         <div class="text-xs font-mono font-bold text-slate-800" id="pcModalRef">PC-2026-01-05-001</div>
@@ -1379,7 +1379,7 @@
                         <span>Pièce Justificative Archivée</span>
                     </span>
                     <span
-                        class="text-[10px] font-extrabold text-emerald-700 bg-[#fef2f2] border border-emerald-200 px-2 py-0.5 rounded-md">
+                        class="text-[10px] font-extrabold text-emerald-700 bg-[#fffbeb] border border-emerald-200 px-2 py-0.5 rounded-md">
                         Certifié Conforme DGID
                     </span>
                 </div>
@@ -1393,7 +1393,7 @@
                             <span id="pcPhotoTitle">Photo justificative originale</span>
                         </span>
                         <a id="pcPhotoOpenLink" href="#" target="_blank" rel="noopener noreferrer"
-                            class="text-[10.5px] font-bold text-[#eb1f16] hover:underline flex items-center gap-1">
+                            class="text-[10.5px] font-bold text-[#fcb608] hover:underline flex items-center gap-1">
                             <span>Ouvrir en grand</span>
                             <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
                         </a>
@@ -1415,7 +1415,7 @@
                             <span id="pcPdfTitle">Document PDF justificatif archivé</span>
                         </span>
                         <a id="pcPdfOpenLink" href="#" target="_blank" rel="noopener noreferrer"
-                            class="px-2.5 py-1 rounded-lg bg-[#eb1f16] border border-[#b91010] text-white text-[10.5px] font-bold hover:bg-[#c91810] transition flex items-center gap-1 shrink-0">
+                            class="px-2.5 py-1 rounded-lg bg-[#fcb608] border border-[#c98f00] text-[#110f10] text-[10.5px] font-bold hover:bg-[#e2a100] transition flex items-center gap-1 shrink-0">
                             <span>Ouvrir le PDF</span>
                             <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
                         </a>
@@ -1428,7 +1428,7 @@
 
                 <!-- 2.bis Ligne exacte extraite du relevé PDF / Bilan de départ -->
                 <div id="pcLigneReleveBox"
-                    class="hidden bg-[#fef2f2]/80 border border-emerald-200 rounded-xl px-3.5 py-2.5 space-y-1">
+                    class="hidden bg-[#fffbeb]/80 border border-emerald-200 rounded-xl px-3.5 py-2.5 space-y-1">
                     <div
                         class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
                         <i class="fa-solid fa-highlighter text-emerald-600"></i>
@@ -1442,7 +1442,7 @@
                 <div id="pcOrigineBox"
                     class="hidden bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-xs flex items-start gap-3">
                     <div id="pcOrigineIcon"
-                        class="w-9 h-9 rounded-xl bg-[#fef2f2] text-[#eb1f16] flex items-center justify-center shrink-0 text-sm">
+                        class="w-9 h-9 rounded-xl bg-[#fffbeb] text-[#fcb608] flex items-center justify-center shrink-0 text-sm">
                         <i class="fa-solid fa-bolt"></i>
                     </div>
                     <div class="min-w-0">
@@ -1489,10 +1489,10 @@
                         <div>
                             <div class="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Total Net Réglé :
                             </div>
-                            <div class="text-lg font-black text-[#eb1f16]" id="pcTicketTotal">0 FCFA</div>
+                            <div class="text-lg font-black text-[#fcb608]" id="pcTicketTotal">0 FCFA</div>
                         </div>
                         <div
-                            class="px-2.5 py-1 rounded-lg border border-[#e5e7eb] bg-[#fef2f2] text-[#eb1f16] font-bold text-[10px] uppercase tracking-wider shadow-xs">
+                            class="px-2.5 py-1 rounded-lg border border-[#e5e7eb] bg-[#fffbeb] text-[#b07300] font-bold text-[10px] uppercase tracking-wider shadow-xs">
                             ✓ PAYÉ / AUDITÉ
                         </div>
                     </div>
@@ -1511,19 +1511,19 @@
                 class="no-print p-4 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
                 <div class="flex items-center gap-2">
                     <button type="button" onclick="imprimerTicketSeul()"
-                        class="no-print flex px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-[#fef2f2] text-slate-700 text-xs font-bold transition items-center gap-1.5 cursor-pointer">
+                        class="no-print flex px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-[#fffbeb] text-slate-700 text-xs font-bold transition items-center gap-1.5 cursor-pointer">
                         <i class="fa-solid fa-print text-slate-500"></i>
                         <span>Imprimer</span>
                     </button>
                     <label id="pcPrintWithPhotoWrap" onclick="event.stopPropagation()"
                         class="hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-[11px] font-bold text-slate-700 cursor-pointer select-none transition">
                         <input type="checkbox" id="pcPrintWithPhoto" checked
-                            class="w-3.5 h-3.5 accent-[#eb1f16] rounded cursor-pointer">
+                            class="w-3.5 h-3.5 accent-[#fcb608] rounded cursor-pointer">
                         <span>Avec photo</span>
                     </label>
                 </div>
                 <button type="button" onclick="fermerPieceComptableModal()"
-                    class="no-print flex-1 sm:flex-none px-6 py-2.5 rounded-xl bg-[#eb1f16] hover:bg-[#c91810] border border-[#b91010] text-white text-xs font-extrabold transition shadow-md cursor-pointer text-center">
+                    class="no-print flex-1 sm:flex-none px-6 py-2.5 rounded-xl bg-[#fcb608] hover:bg-[#e2a100] border border-[#c98f00] text-[#110f10] text-xs font-extrabold transition shadow-md cursor-pointer text-center">
                     Fermer la pièce
                 </button>
             </div>
@@ -3447,7 +3447,7 @@
                     }
                     for (let p = startPage; p <= endPage; p++) {
                         const isActive = p === ecrituresCurrentPage;
-                        numsHtml += `<button type="button" onclick="allerPageEcritures(${p})" class="w-7 h-7 rounded-lg text-xs font-bold ${isActive ? 'bg-[#eb1f16] text-white font-black border border-[#eb1f16] shadow-xs' : 'bg-white border border-slate-200 text-slate-700 hover:bg-[#fef2f2]'} transition cursor-pointer">${p}</button>`;
+                        numsHtml += `<button type="button" onclick="allerPageEcritures(${p})" class="w-7 h-7 rounded-lg text-xs font-bold ${isActive ? 'bg-[#fcb608] text-[#110f10] font-black border border-[#fcb608] shadow-xs' : 'bg-white border border-slate-200 text-slate-700 hover:bg-[#fffbeb]'} transition cursor-pointer">${p}</button>`;
                     }
                     numsContainer.innerHTML = numsHtml;
                 }
@@ -3462,7 +3462,7 @@
                 tableHtml = `
                     <tr>
                         <td colspan="5" class="py-14 px-4 text-center">
-                            <div class="w-12 h-12 rounded-2xl bg-[#fef2f2] text-[#eb1f16] flex items-center justify-center mx-auto mb-3 text-xl border border-emerald-100">
+                            <div class="w-12 h-12 rounded-2xl bg-[#fffbeb] text-[#fcb608] flex items-center justify-center mx-auto mb-3 text-xl border border-emerald-100">
                                 <i class="fa-solid fa-receipt"></i>
                             </div>
                             <div class="text-sm font-extrabold text-slate-800">Votre journal est vierge et prêt</div>
@@ -3480,7 +3480,7 @@
                 `;
                 cardsHtml = `
                     <div class="col-span-full py-12 px-4 text-center bg-white border border-slate-200 rounded-2xl shadow-xs">
-                        <div class="w-12 h-12 rounded-2xl bg-[#fef2f2] text-[#eb1f16] flex items-center justify-center mx-auto mb-3 text-xl border border-emerald-100">
+                        <div class="w-12 h-12 rounded-2xl bg-[#fffbeb] text-[#fcb608] flex items-center justify-center mx-auto mb-3 text-xl border border-emerald-100">
                             <i class="fa-solid fa-receipt"></i>
                         </div>
                         <div class="text-sm font-extrabold text-slate-800">Votre journal est vierge et prêt</div>
@@ -3546,8 +3546,8 @@
                                     </div>
                                 </div>
                             </td>
-                            <td class="col-debit text-right font-black ${fmtDebit !== '-' ? 'text-[#eb1f16]' : 'text-[#a09c9d]'}">${fmtDebit}</td>
-                            <td class="col-credit text-right font-black ${fmtCredit !== '-' ? 'text-[#eb1f16]' : 'text-[#a09c9d]'}">${fmtCredit}</td>
+                            <td class="col-debit text-right font-black ${fmtDebit !== '-' ? 'text-[#b07300]' : 'text-[#a09c9d]'}">${fmtDebit}</td>
+                            <td class="col-credit text-right font-black ${fmtCredit !== '-' ? 'text-[#b07300]' : 'text-[#a09c9d]'}">${fmtCredit}</td>
                             <td class="col-piece text-center">
                                 <div class="flex items-center justify-center">
                                     <button type="button" class="btn-table-piece" title="Voir la pièce justificative"
@@ -3572,7 +3572,7 @@
                                     </div>
                                 </div>
                                 <div class="text-right shrink-0">
-                                    <div class="text-base font-black text-[#eb1f16]">${sign} ${montantAffiche}</div>
+                                    <div class="text-base font-black text-[#b07300]">${sign} ${montantAffiche}</div>
                                     <span class="badge-status badge-validee text-[10px] mt-1">✓ Validée</span>
                                 </div>
                             </div>
@@ -3581,7 +3581,7 @@
                                 <span class="text-[#5f5b5d] font-medium truncate max-w-[160px]">${safeTiers}</span>
                                 <button type="button" class="btn-card-receipt"
                                     onclick="ouvrirPieceComptableModal('${safeRef}', '${escapeQuotes(ec.libelle)}', '${montantAffiche}', '${escapeQuotes(dateAvecHeure)}', '${escapeQuotes(rawCpt)}', '${escapeQuotes(safeTiers)}', '${safeImg}', '${safeSource}', '${safeOrigine}', '${safeLigneReleve}', '${safeRefOp}')">
-                                    <i class="fa-solid fa-file-invoice text-[#eb1f16]"></i>
+                                    <i class="fa-solid fa-file-invoice text-[#fcb608]"></i>
                                     <span>Voir le Reçu</span>
                                 </button>
                             </div>
@@ -3649,7 +3649,7 @@
             }
             if (btnAllBottom) {
                 if (isAll) {
-                    btnAllBottom.className = 'px-2 py-0.5 rounded-lg text-xs font-black transition cursor-pointer border border-[#eb1f16] bg-[#eb1f16] text-white shadow-2xs';
+                    btnAllBottom.className = 'px-2 py-0.5 rounded-lg text-xs font-black transition cursor-pointer border border-[#fcb608] bg-[#fcb608] text-[#110f10] shadow-2xs';
                 } else {
                     btnAllBottom.className = 'px-2 py-0.5 rounded-lg text-xs font-bold transition cursor-pointer border border-slate-200 bg-white text-slate-600 hover:text-slate-900 shadow-2xs';
                 }
@@ -3660,7 +3660,7 @@
                 const val = btn.getAttribute('data-val');
                 const isMatch = (isAll && val === 'all') || (!isAll && String(val) === String(num));
                 if (isMatch) {
-                    btn.className = 'btn-lignes-pill px-2 py-1 rounded-lg text-xs font-bold bg-[#eb1f16] text-white border border-[#eb1f16] shadow-2xs transition cursor-pointer';
+                    btn.className = 'btn-lignes-pill px-2 py-1 rounded-lg text-xs font-bold bg-[#fcb608] text-[#110f10] border border-[#fcb608] shadow-2xs transition cursor-pointer';
                 } else {
                     btn.className = 'btn-lignes-pill px-2 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer';
                 }
@@ -3831,7 +3831,7 @@
             // Si aucun fichier photo/PDF joint : afficher clairement l'origine (Flux automatique par opérateur OU Vente espèces déclarée)
             if (!hasValidUrl && origineBox && origineTitle && origineSub && origineIcon) {
                 if (origCode === 'DECLARATION_ESPECES' || (modePaiementTexte.includes('Espèces') && (compte || '').startsWith('7'))) {
-                    origineIcon.className = 'w-9 h-9 rounded-xl bg-[#fef2f2] text-emerald-700 flex items-center justify-center shrink-0 text-sm';
+                    origineIcon.className = 'w-9 h-9 rounded-xl bg-[#fffbeb] text-emerald-700 flex items-center justify-center shrink-0 text-sm';
                     origineIcon.innerHTML = '<i class="fa-solid fa-money-bill-wave"></i>';
                     origineTitle.textContent = 'Vente en espèces déclarée (Cahier de caisse SMT)';
                     origineSub.textContent = 'Encaissement validé sur déclaration du commerçant — aucune photo obligatoire pour les ventes en espèces.';
@@ -3859,12 +3859,12 @@
                     origineTitle.textContent = 'Transfert interne (Compte 585) — Motif déclaré';
                     origineSub.textContent = ligneReleve ? `Motif exact : « ${ligneReleve} » (trésorerie globale inchangée).` : 'Mouvement interne entre comptes sans impact sur la trésorerie totale.';
                 } else if (origCode === 'RELEVE_PDF' || origCode === 'CAPTURE_RELEVE' || ligneReleve) {
-                    origineIcon.className = 'w-9 h-9 rounded-xl bg-[#fef2f2] text-[#eb1f16] flex items-center justify-center shrink-0 text-sm';
+                    origineIcon.className = 'w-9 h-9 rounded-xl bg-[#fffbeb] text-[#fcb608] flex items-center justify-center shrink-0 text-sm';
                     origineIcon.innerHTML = '<i class="fa-solid fa-file-lines"></i>';
                     origineTitle.textContent = `Extrait du Relevé PDF — ${modePaiementTexte} (Bilan de départ)`;
                     origineSub.textContent = "Ligne exacte issue du relevé PDF transmis pour l'établissement du bilan de départ.";
                 } else if (String(source || '').toUpperCase().includes('CREDIT')) {
-                    origineIcon.className = 'w-9 h-9 rounded-xl bg-[#fef2f2] text-[#eb1f16] flex items-center justify-center shrink-0 text-sm';
+                    origineIcon.className = 'w-9 h-9 rounded-xl bg-[#fffbeb] text-[#fcb608] flex items-center justify-center shrink-0 text-sm';
                     origineIcon.innerHTML = '<i class="fa-solid fa-book-bookmark"></i>';
                     origineTitle.textContent = 'Opération constatée à crédit (Carnet 411 / 401)';
                     origineSub.textContent = 'Créance client ou dette fournisseur inscrite au Journal dès sa création ; la trésorerie cash sera mise à jour au règlement total.';
@@ -3874,7 +3874,7 @@
                     origineTitle.textContent = 'Opération en espèces enregistrée (Cahier de caisse SMT)';
                     origineSub.textContent = 'Mouvement de caisse enregistré et horodaté dans le Journal comptable SYSCOHADA.';
                 } else {
-                    origineIcon.className = 'w-9 h-9 rounded-xl bg-[#fef2f2] text-[#eb1f16] flex items-center justify-center shrink-0 text-sm';
+                    origineIcon.className = 'w-9 h-9 rounded-xl bg-[#fffbeb] text-[#fcb608] flex items-center justify-center shrink-0 text-sm';
                     origineIcon.innerHTML = '<i class="fa-solid fa-bolt"></i>';
                     origineTitle.textContent = `Flux automatique capté par ${modePaiementTexte}`;
                     origineSub.textContent = 'Opération transmise automatiquement — preuve numérique opérateur certifiée.';
@@ -4285,17 +4285,17 @@
 
                 let cellClass = "h-8 flex items-center justify-center text-xs cursor-pointer transition select-none ";
                 if (isStart && isEnd) {
-                    cellClass += "bg-[#eb1f16] border border-[#b91010] text-white font-black rounded-lg shadow-xs";
+                    cellClass += "bg-[#fcb608] border border-[#c98f00] text-[#110f10] font-black rounded-lg shadow-xs";
                 } else if (isStart) {
-                    cellClass += "bg-[#eb1f16] border border-[#b91010] text-white font-black rounded-l-lg shadow-xs";
+                    cellClass += "bg-[#fcb608] border border-[#c98f00] text-[#110f10] font-black rounded-l-lg shadow-xs";
                 } else if (isEnd) {
-                    cellClass += "bg-[#eb1f16] border border-[#b91010] text-white font-black rounded-r-lg shadow-xs";
+                    cellClass += "bg-[#fcb608] border border-[#c98f00] text-[#110f10] font-black rounded-r-lg shadow-xs";
                 } else if (isInRange) {
-                    cellClass += "bg-[#fef2f2] text-[#eb1f16] font-bold rounded-none";
+                    cellClass += "bg-[#fffbeb] text-[#b07300] font-bold rounded-none";
                 } else {
                     cellClass += "hover:bg-slate-200 text-slate-700 font-semibold rounded-lg";
                     if (isToday) {
-                        cellClass += " ring-1.5 ring-[#eb1f16] font-black text-[#eb1f16]";
+                        cellClass += " ring-1.5 ring-[#fcb608] font-black text-[#fcb608]";
                     }
                 }
 
@@ -4394,7 +4394,7 @@
             } else if (calRangeStart && !calRangeEnd) {
                 const d1 = calRangeStart.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
                 resumeEl.textContent = `Dès le ${d1} (cliquer fin)`;
-                resumeEl.className = 'text-xs font-black text-[#eb1f16] truncate block';
+                resumeEl.className = 'text-xs font-black text-[#fcb608] truncate block';
             } else if (calRangeStart && calRangeEnd) {
                 const d1 = calRangeStart.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' });
                 const d2 = calRangeEnd.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -4442,7 +4442,7 @@
             }
 
             if (btnEl) {
-                btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#fef2f2] text-[#eb1f16] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#eb1f16]';
+                btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#fffbeb] text-[#fcb608] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#fcb608]';
             }
 
             fermerDateFilterMenu();
@@ -4463,7 +4463,7 @@
                 calRangeEnd = null;
                 if (btnLabel) btnLabel.textContent = 'Période : Toutes';
                 if (btnEl) {
-                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-white hover:bg-[#fef2f2] active:bg-slate-100 text-slate-800 text-xs font-bold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-slate-200 hover:border-slate-300';
+                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-white hover:bg-[#fffbeb] active:bg-slate-100 text-slate-800 text-xs font-bold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-slate-200 hover:border-slate-300';
                 }
             } else if (preset === 'today') {
                 filterDateDebut = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -4474,7 +4474,7 @@
                 calCurrentMonth = now.getMonth();
                 if (btnLabel) btnLabel.textContent = "Aujourd'hui";
                 if (btnEl) {
-                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#fef2f2] text-[#eb1f16] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#eb1f16]';
+                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#fffbeb] text-[#fcb608] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#fcb608]';
                 }
             } else if (preset === '7days') {
                 const d = new Date(now);
@@ -4487,7 +4487,7 @@
                 calCurrentMonth = now.getMonth();
                 if (btnLabel) btnLabel.textContent = '7 derniers jours';
                 if (btnEl) {
-                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#fef2f2] text-[#eb1f16] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#eb1f16]';
+                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#fffbeb] text-[#fcb608] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#fcb608]';
                 }
             } else if (preset === 'this_month') {
                 filterDateDebut = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -4499,7 +4499,7 @@
                 const moisNom = now.toLocaleDateString('fr-FR', { month: 'short' });
                 if (btnLabel) btnLabel.textContent = `Ce mois (${moisNom})`;
                 if (btnEl) {
-                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#fef2f2] text-[#eb1f16] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#eb1f16]';
+                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#fffbeb] text-[#fcb608] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#fcb608]';
                 }
             } else if (preset === 'last_month') {
                 filterDateDebut = new Date(now.getFullYear(), now.getMonth() - 1, 1);
@@ -4510,13 +4510,13 @@
                 calCurrentMonth = filterDateDebut.getMonth();
                 if (btnLabel) btnLabel.textContent = 'Mois dernier';
                 if (btnEl) {
-                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#fef2f2] text-[#eb1f16] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#eb1f16]';
+                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#fffbeb] text-[#fcb608] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#fcb608]';
                 }
             }
 
             document.querySelectorAll('.btn-date-preset').forEach(b => {
                 if (b.getAttribute('data-preset') === preset) {
-                    b.className = 'btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#eb1f16] text-white border border-[#eb1f16] transition cursor-pointer';
+                    b.className = 'btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#fcb608] text-[#110f10] border border-[#fcb608] transition cursor-pointer';
                 } else {
                     b.className = 'btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer';
                 }
@@ -4666,7 +4666,7 @@
                                 ${credVal > 0 ? credVal.toLocaleString('fr-FR') + ' F' : '-'}
                             </td>
                             <td style="padding: 6px 8px; text-align: center;">
-                                <span style="background: #fef2f2; color: #eb1f16; padding: 2px 6px; border-radius: 4px; font-size: 9px; font-weight: 700;">✓ Scellé 10 ans</span>
+                                <span style="background: #fffbeb; color: #fcb608; padding: 2px 6px; border-radius: 4px; font-size: 9px; font-weight: 700;">✓ Scellé 10 ans</span>
                             </td>
                         </tr>
                     `;
@@ -4715,7 +4715,7 @@
                         <!-- EN-TÊTE OFFICIEL SYSCOHADA -->
                         <div style="border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-start;">
                             <div>
-                                <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; color: #eb1f16;">
+                                <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; color: #fcb608;">
                                     République du Sénégal &bull; Ministère des Finances et du Budget
                                 </div>
                                 <h1 style="font-size: 18px; font-weight: 900; margin: 3px 0 2px; color: #0f172a;">
@@ -4901,18 +4901,18 @@
                 <div class="bg-white border border-slate-200 rounded-2xl p-3.5 flex flex-col gap-2.5 shadow-2xs">
                     <div class="flex items-center justify-between gap-2">
                         <div class="flex items-center gap-2 min-w-0">
-                            <span class="w-8 h-8 rounded-lg bg-[#fef2f2] border border-[#e5e7eb] inline-flex items-center justify-center text-[#eb1f16] shrink-0"><i class="${esc(iconCls)}"></i></span>
+                            <span class="w-8 h-8 rounded-lg bg-[#fffbeb] border border-[#e5e7eb] inline-flex items-center justify-center text-[#fcb608] shrink-0"><i class="${esc(iconCls)}"></i></span>
                             <div class="min-w-0">
                                 <div class="text-xs font-extrabold text-slate-900 truncate">${esc(titre)}</div>
                                 <div class="text-[11px] text-slate-500 truncate">${esc(sousTitre)}</div>
                             </div>
                         </div>
-                        <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 ${isPdf ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-[#fef2f2] text-emerald-700 border border-emerald-200'}">${isPdf ? 'PDF' : 'IMAGE'}</span>
+                        <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 ${isPdf ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-[#fffbeb] text-emerald-700 border border-emerald-200'}">${isPdf ? 'PDF' : 'IMAGE'}</span>
                     </div>
                     ${preview}
                     <div class="flex items-center justify-between pt-0.5">
                         <span class="text-[11px] font-bold text-emerald-700"><i class="fa-solid fa-circle-check"></i> Archivé</span>
-                        <a href="${esc(cleanUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-[#e5e7eb] text-slate-800 hover:text-[#eb1f16] text-[11px] font-bold transition">
+                        <a href="${esc(cleanUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-[#e5e7eb] text-slate-800 hover:text-[#b07300] text-[11px] font-bold transition">
                             <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i> Ouvrir ${isPdf ? 'le PDF' : "l'image"}
                         </a>
                     </div>
@@ -4948,7 +4948,7 @@
             box.className = 'hidden md:flex items-center gap-3 text-[11px] bg-white border border-slate-200 rounded-xl px-3 py-1.5 overflow-x-auto scrollbar-none';
             box.innerHTML = `
                 <span class="font-extrabold text-slate-900 inline-flex items-center gap-1.5 whitespace-nowrap">
-                    <i class="fa-solid fa-shield-check text-[#eb1f16]"></i>
+                    <i class="fa-solid fa-shield-check text-[#fcb608]"></i>
                     ${esc(pme.forme_juridique || (estSoc ? 'Société' : 'Entreprise Individuelle'))}
                 </span>
                 <span class="text-slate-300">&bull;</span>
@@ -4956,7 +4956,7 @@
                 <span class="text-slate-300">&bull;</span>
                 <span class="text-slate-600 whitespace-nowrap">Capital : <strong class="text-slate-900">${esc(_pmeFmtFcfa(pme.capital_initial))}</strong></span>
                 <span class="text-slate-300">&bull;</span>
-                <span class="text-slate-600 whitespace-nowrap">CA Annuel : <strong class="text-[#eb1f16]">${esc(caAn > 0 ? _pmeFmtFcfa(caAn) : (pme.ca || '0 FCFA'))}</strong></span>
+                <span class="text-slate-600 whitespace-nowrap">CA Annuel : <strong class="text-[#fcb608]">${esc(caAn > 0 ? _pmeFmtFcfa(caAn) : (pme.ca || '0 FCFA'))}</strong></span>
                 <span class="text-slate-300">&bull;</span>
                 <button type="button" onclick="switchPmeTopView('identite')" class="text-slate-600 whitespace-nowrap hover:underline cursor-pointer">KYC : <strong class="${kycSt === 'VALIDE' ? 'text-emerald-700' : 'text-amber-700'}">${esc(kycSt)}</strong></button>
             `;
@@ -4988,7 +4988,7 @@
             const aud = pme.audit_regularite;
             if (pill) {
                 pill.innerHTML = aud
-                    ? `<span class="text-xs font-extrabold px-2.5 py-0.5 rounded-full ${aud.est_reglo ? 'bg-[#fef2f2] text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}">${esc(aud.verdict)} (${aud.score_regularite}%)</span>`
+                    ? `<span class="text-xs font-extrabold px-2.5 py-0.5 rounded-full ${aud.est_reglo ? 'bg-[#fffbeb] text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}">${esc(aud.verdict)} (${aud.score_regularite}%)</span>`
                     : '';
             }
 
@@ -5033,22 +5033,22 @@
                     <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
                         <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">Capital de Départ</div>
                         <div class="text-lg font-black text-slate-900 mt-1">${esc(_pmeFmtFcfa(pme.capital_initial))}</div>
-                        <span class="inline-block mt-2 text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full ${capSt === 'JUSTIFIE' ? 'bg-[#fef2f2] text-emerald-700' : 'bg-amber-50 text-amber-700'}">${esc(capSt)}</span>
+                        <span class="inline-block mt-2 text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full ${capSt === 'JUSTIFIE' ? 'bg-[#fffbeb] text-emerald-700' : 'bg-amber-50 text-amber-700'}">${esc(capSt)}</span>
                     </div>
                     <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
                         <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">Chiffre d'Affaires Annuel</div>
-                        <div class="text-lg font-black text-[#eb1f16] mt-1">${esc(caAnStr)}</div>
+                        <div class="text-lg font-black text-[#fcb608] mt-1">${esc(caAnStr)}</div>
                         <div class="text-[11px] text-slate-500 mt-1.5">${esc(caSub)}</div>
                     </div>
                     <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
                         <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">Identité du Gérant</div>
                         <div class="text-sm font-black text-slate-900 mt-1 truncate">${esc(pme.gerant_nom_cni || 'Non renseigné')}</div>
                         <div class="text-[11px] text-slate-600 mt-1">${pme.gerant_cni_numero ? 'Pièce : <strong>' + esc(pme.gerant_cni_numero) + '</strong>' : ''}${pme.gerant_date_naissance_cni ? ' &bull; Né(e) : <strong>' + esc(pme.gerant_date_naissance_cni) + '</strong>' : ''}</div>
-                        <span class="inline-block mt-1.5 text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full ${kycSt === 'VALIDE' ? 'bg-[#fef2f2] text-emerald-700' : 'bg-amber-50 text-amber-700'}">KYC : ${esc(kycSt)}</span>
+                        <span class="inline-block mt-1.5 text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full ${kycSt === 'VALIDE' ? 'bg-[#fffbeb] text-emerald-700' : 'bg-amber-50 text-amber-700'}">KYC : ${esc(kycSt)}</span>
                     </div>
                 </div>
                 <div class="text-xs font-extrabold text-slate-900 mb-3 flex items-center gap-2">
-                    <i class="fa-solid fa-images text-[#eb1f16]"></i>
+                    <i class="fa-solid fa-images text-[#fcb608]"></i>
                     <span>Pièces Officielles (${estSoc ? 'NINEA, RCCM, Attestation Capital + KYC' : 'NINEA, RCCM + KYC'})</span>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -5086,7 +5086,7 @@
                     ${hasTreso ? `
                     <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
                         <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2 mb-3">
-                            <span class="w-8 h-8 rounded-xl bg-[#eb1f16] border border-[#b91010] text-white flex items-center justify-center"><i class="fa-solid fa-wallet"></i></span>
+                            <span class="w-8 h-8 rounded-xl bg-[#fcb608] border border-[#c98f00] text-[#110f10] flex items-center justify-center"><i class="fa-solid fa-wallet"></i></span>
                             <span>Trésorerie par Poche (5212 Wave / 5213 OM / 571 Caisse)</span>
                         </div>
                         <div class="grid grid-cols-2 gap-3 text-xs">
@@ -5113,10 +5113,10 @@
                     <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
                         <div class="flex items-center justify-between gap-2 mb-3">
                             <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2">
-                                <span class="w-8 h-8 rounded-xl bg-[#eb1f16] border border-[#b91010] text-white flex items-center justify-center"><i class="fa-solid fa-handshake"></i></span>
+                                <span class="w-8 h-8 rounded-xl bg-[#fcb608] border border-[#c98f00] text-[#110f10] flex items-center justify-center"><i class="fa-solid fa-handshake"></i></span>
                                 <span>Encours Tiers &amp; Avances (411 / 401 / 4191 / 421)</span>
                             </div>
-                            <button type="button" onclick="switchPmeTopView('carnets')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fef2f2] border border-[#e5e7eb] text-[#eb1f16] text-[11px] font-extrabold hover:bg-[#fee2e2] transition cursor-pointer shrink-0">
+                            <button type="button" onclick="switchPmeTopView('carnets')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fffbeb] border border-[#e5e7eb] text-[#fcb608] text-[11px] font-extrabold hover:bg-[#fef3c7] transition cursor-pointer shrink-0">
                                 <i class="fa-solid fa-address-book"></i> Carnet 411/401
                             </button>
                         </div>
@@ -5131,7 +5131,7 @@
                             </div>
                             <div class="bg-white rounded-xl p-3 border border-slate-100">
                                 <div class="text-[10.5px] font-bold text-slate-500">Avances reçues (4191)</div>
-                                <div class="font-black text-[#eb1f16] mt-0.5">${esc(_pmeFmtFcfa((tiers.passif_circulant || {}).avances_clients_4191 || 0))}</div>
+                                <div class="font-black text-[#fcb608] mt-0.5">${esc(_pmeFmtFcfa((tiers.passif_circulant || {}).avances_clients_4191 || 0))}</div>
                             </div>
                         </div>
                     </div>` : ''}
@@ -5139,7 +5139,7 @@
                     ${hasP6 ? `
                     <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
                         <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2 mb-3">
-                            <span class="w-8 h-8 rounded-xl bg-[#eb1f16] border border-[#b91010] text-white flex items-center justify-center"><i class="fa-solid fa-file-invoice-dollar"></i></span>
+                            <span class="w-8 h-8 rounded-xl bg-[#fcb608] border border-[#c98f00] text-[#110f10] flex items-center justify-center"><i class="fa-solid fa-file-invoice-dollar"></i></span>
                             <span>Exploitation, Paie Sénégal &amp; EBE (Pilier 6)</span>
                         </div>
                         <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
@@ -5149,7 +5149,7 @@
                             </div>
                             <div class="bg-white rounded-xl p-3 border border-slate-100">
                                 <div class="text-[10.5px] font-bold text-slate-500">EBE</div>
-                                <div class="font-black text-[#eb1f16] mt-0.5">${esc(_pmeFmtFcfa((p6.cascade_resultat || {}).ebe || 0))}</div>
+                                <div class="font-black text-[#fcb608] mt-0.5">${esc(_pmeFmtFcfa((p6.cascade_resultat || {}).ebe || 0))}</div>
                             </div>
                             ${Number(p6.total_a_reintegrer_fiscal || 0) > 0 ? `
                             <div class="bg-rose-50 rounded-xl p-3 border border-rose-100">
@@ -5163,10 +5163,10 @@
                     <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between gap-3">
                         <div class="flex items-center justify-between gap-2">
                             <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2">
-                                <span class="w-8 h-8 rounded-xl bg-[#eb1f16] border border-[#b91010] text-white flex items-center justify-center"><i class="fa-solid fa-boxes-stacked"></i></span>
+                                <span class="w-8 h-8 rounded-xl bg-[#fcb608] border border-[#c98f00] text-[#110f10] flex items-center justify-center"><i class="fa-solid fa-boxes-stacked"></i></span>
                                 <span>Stock &amp; Marge Commerciale (311 / 6031)</span>
                             </div>
-                            <button type="button" onclick="switchPmeTopView('stock')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fef2f2] border border-[#e5e7eb] text-[#eb1f16] text-[11px] font-extrabold hover:bg-[#fee2e2] transition cursor-pointer">
+                            <button type="button" onclick="switchPmeTopView('stock')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fffbeb] border border-[#e5e7eb] text-[#fcb608] text-[11px] font-extrabold hover:bg-[#fef3c7] transition cursor-pointer">
                                 <i class="fa-solid fa-table"></i> Tableau Stock
                             </button>
                         </div>
@@ -5177,7 +5177,7 @@
                             </div>
                             <div class="bg-white rounded-xl p-3 border border-slate-100">
                                 <div class="text-[10.5px] font-bold text-slate-500">Marge brute</div>
-                                <div class="font-black text-[#eb1f16] mt-0.5">${Number(pme.marge_commerciale_fcfa || 0) !== 0 ? esc(_pmeFmtFcfa(pme.marge_commerciale_fcfa)) + ' (' + Number(pme.taux_marge_pct || 0).toFixed(1) + '%)' : '—'}</div>
+                                <div class="font-black text-[#fcb608] mt-0.5">${Number(pme.marge_commerciale_fcfa || 0) !== 0 ? esc(_pmeFmtFcfa(pme.marge_commerciale_fcfa)) + ' (' + Number(pme.taux_marge_pct || 0).toFixed(1) + '%)' : '—'}</div>
                             </div>
                         </div>
                     </div>` : ''}
@@ -5187,20 +5187,20 @@
                 <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
                     <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
                         <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2">
-                            <i class="fa-solid fa-cubes text-[#eb1f16]"></i>
+                            <i class="fa-solid fa-cubes text-[#fcb608]"></i>
                             <span>Parc Immobilisé &amp; Amortissements (${pme.tableau_amortissement.length} bien(s))</span>
                         </div>
                         <div class="flex flex-wrap gap-3 text-[11px] font-bold text-slate-600">
                             <span>Brut : <strong class="text-slate-900">${esc(_pmeFmtFcfa(pme.immobilisations_brut_total))}</strong></span>
                             <span>Dotation Ex. : <strong class="text-amber-700">${esc(_pmeFmtFcfa(pme.amortissement_exercice_fcfa))}</strong></span>
-                            <span>VNC Nette : <strong class="text-[#eb1f16]">${esc(_pmeFmtFcfa(pme.immobilisations_vnc_total))}</strong></span>
+                            <span>VNC Nette : <strong class="text-[#fcb608]">${esc(_pmeFmtFcfa(pme.immobilisations_vnc_total))}</strong></span>
                         </div>
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                         ${pme.tableau_amortissement.map(it => `
                             <div class="border border-slate-200 rounded-xl p-2.5 bg-white text-[11px]">
                                 <div class="font-extrabold text-slate-900 truncate">${esc(it.designation)} (${esc(it.compte)})</div>
-                                <div class="text-slate-500 mt-0.5">Brut : ${esc(_pmeFmtFcfa(it.valeur_brute))} &bull; VNC : <strong class="text-[#eb1f16]">${esc(_pmeFmtFcfa(it.vnc))}</strong></div>
+                                <div class="text-slate-500 mt-0.5">Brut : ${esc(_pmeFmtFcfa(it.valeur_brute))} &bull; VNC : <strong class="text-[#fcb608]">${esc(_pmeFmtFcfa(it.vnc))}</strong></div>
                             </div>
                         `).join('')}
                     </div>
@@ -5253,11 +5253,11 @@
                 if (!el) return;
                 const ico = el.querySelector('i');
                 if (active) {
-                    el.className = 'w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-[#eb1f16] border border-[#b91010] text-white text-xs font-bold transition shadow-2xs cursor-pointer text-left';
-                    if (ico) ico.className = ico.className.replace('text-[#eb1f16]', 'text-white').replace('text-[#eb1f16]', 'text-white');
+                    el.className = 'w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-[#fcb608] border border-[#c98f00] text-[#110f10] text-xs font-bold transition shadow-2xs cursor-pointer text-left';
+                    if (ico) ico.className = ico.className.replace('text-[#fcb608]', 'text-[#110f10]');
                 } else {
                     el.className = 'w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-white/10 border border-white/15 hover:bg-white/15 text-white text-xs font-bold transition shadow-2xs cursor-pointer text-left';
-                    if (ico) ico.className = ico.className.replace('text-white', 'text-[#eb1f16]');
+                    if (ico) ico.className = ico.className.replace('text-[#110f10]', 'text-[#fcb608]').replace('text-white', 'text-[#fcb608]');
                 }
             };
             const styleMobTab = (id, active) => {
@@ -5391,7 +5391,7 @@
         <div class="bg-white rounded-3xl max-w-md w-full p-5 sm:p-6 border border-slate-200 shadow-2xl space-y-4">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div class="flex items-center gap-2.5">
-                    <img src="/static/grow_icon_squircle_hd.png?v=9" alt="Growth PME"
+                    <img src="/static/grow_icon_squircle_hd.png?v=10" alt="Growth PME"
                         class="w-10 h-10 rounded-2xl shadow-2xs">
                     <div>
                         <div class="text-sm font-black text-slate-900">Installer Growth PME</div>
@@ -5406,7 +5406,7 @@
             </div>
             <div id="pwaGuideBody" class="space-y-3 text-xs text-slate-700 leading-relaxed"></div>
             <button type="button" onclick="document.getElementById('modalInstallerPwa').style.display='none'"
-                class="w-full py-2.5 rounded-xl bg-[#eb1f16] hover:bg-[#c91810] border border-[#b91010] text-white text-xs font-extrabold cursor-pointer">
+                class="w-full py-2.5 rounded-xl bg-[#fcb608] hover:bg-[#e2a100] border border-[#c98f00] text-[#110f10] text-xs font-extrabold cursor-pointer">
                 Compris
             </button>
         </div>
@@ -5454,16 +5454,16 @@
                 if (guide) {
                     if (isIos) {
                         guide.innerHTML = `
-                            <div class="bg-[#fef2f2] border border-[#e5e7eb] rounded-2xl p-3 space-y-2">
-                                <div class="font-extrabold text-[#eb1f16]">Sur iPhone (Safari) :</div>
-                                <div>1. Appuyez sur le bouton <strong>Partager</strong> <i class="fa-solid fa-arrow-up-from-bracket text-[#eb1f16]"></i> en bas de l'écran.</div>
+                            <div class="bg-[#fffbeb] border border-[#e5e7eb] rounded-2xl p-3 space-y-2">
+                                <div class="font-extrabold text-[#fcb608]">Sur iPhone (Safari) :</div>
+                                <div>1. Appuyez sur le bouton <strong>Partager</strong> <i class="fa-solid fa-arrow-up-from-bracket text-[#fcb608]"></i> en bas de l'écran.</div>
                                 <div>2. Faites défiler et touchez <strong>« Sur l'écran d'accueil »</strong>.</div>
                                 <div>3. Touchez <strong>Ajouter</strong> : votre icône <strong>Growth PME</strong> s'ouvrira comme une vraie application !</div>
                             </div>`;
                     } else {
                         guide.innerHTML = `
-                            <div class="bg-[#fef2f2] border border-[#e5e7eb] rounded-2xl p-3 space-y-2">
-                                <div class="font-extrabold text-[#eb1f16]">Sur Android (Chrome) :</div>
+                            <div class="bg-[#fffbeb] border border-[#e5e7eb] rounded-2xl p-3 space-y-2">
+                                <div class="font-extrabold text-[#fcb608]">Sur Android (Chrome) :</div>
                                 <div>1. Appuyez sur le menu <strong>&#8942;</strong> en haut à droite de Chrome.</div>
                                 <div>2. Touchez <strong>« Ajouter à l'écran d'accueil »</strong> ou <strong>« Installer l'application »</strong>.</div>
                                 <div>3. Votre Espace PME s'ouvre directement en plein écran depuis votre téléphone !</div>
