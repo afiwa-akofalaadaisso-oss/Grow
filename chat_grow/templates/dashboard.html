@@ -6778,8 +6778,70 @@
             ];
 
             let _wheelRafId = null;
+            let _wheelLastActiveIdx = null;
+            let _wheelLastTickMs = 0;
+            let _wheelAudioCtx = null;
+
+            function _getWheelAudioCtx() {
+                if (!_wheelAudioCtx) {
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    if (AC) _wheelAudioCtx = new AC();
+                }
+                return _wheelAudioCtx;
+            }
+
+            function _unlockWheelAudio() {
+                try {
+                    const ctx = _getWheelAudioCtx();
+                    if (!ctx) return;
+                    if (ctx.state === 'suspended') {
+                        ctx.resume().catch(() => { });
+                    }
+                    // Jouer un micro-buffer silencieux pour débloquer l'audio sous iOS Safari
+                    const buf = ctx.createBuffer(1, 1, 22050);
+                    const src = ctx.createBufferSource();
+                    src.buffer = buf;
+                    src.connect(ctx.destination);
+                    if (src.start) src.start(0);
+                } catch (e) { }
+            }
+
+            window._playWheelTickSound = function () {
+                const nowMs = performance.now();
+                if (nowMs - _wheelLastTickMs < 28) return;
+                _wheelLastTickMs = nowMs;
+                try {
+                    if (navigator.vibrate) navigator.vibrate(5);
+                } catch (e) { }
+                try {
+                    const ctx = _getWheelAudioCtx();
+                    if (!ctx) return;
+                    if (ctx.state === 'suspended') {
+                        ctx.resume().catch(() => { });
+                    }
+                    const t0 = ctx.currentTime;
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(1150, t0);
+                    osc.frequency.exponentialRampToValueAtTime(380, t0 + 0.016);
+                    gain.gain.setValueAtTime(0.0001, t0);
+                    gain.gain.linearRampToValueAtTime(0.14, t0 + 0.002);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.018);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(t0);
+                    osc.stop(t0 + 0.02);
+                } catch (e) { }
+            };
 
             function _ensureGrowthWheelRendered() {
+                const scroller = document.getElementById('appChatWheelScroller');
+                if (scroller && !scroller.dataset.audioBound) {
+                    scroller.dataset.audioBound = '1';
+                    scroller.addEventListener('touchstart', _unlockWheelAudio, { passive: true });
+                    scroller.addEventListener('pointerdown', _unlockWheelAudio, { passive: true });
+                }
                 const list = document.getElementById('appChatWheelList');
                 if (!list || list.children.length > 0) return;
                 list.innerHTML = _GROWTH_WHEEL_ITEMS.map((it, idx) => `
@@ -6793,7 +6855,7 @@
                 `).join('');
             }
 
-            window._updateGrowthWheelArc = function () {
+            window._updateGrowthWheelArc = function (withSound = true) {
                 const scroller = document.getElementById('appChatWheelScroller');
                 const items = document.querySelectorAll('#appChatWheelList .growth-wheel-item');
                 if (!scroller || !items.length) return;
@@ -6822,6 +6884,11 @@
                     btn.style.opacity = op;
                 });
 
+                if (withSound && _wheelLastActiveIdx !== null && bestIdx !== _wheelLastActiveIdx) {
+                    window._playWheelTickSound();
+                }
+                _wheelLastActiveIdx = bestIdx;
+
                 items.forEach((btn, idx) => {
                     const isActive = (idx === bestIdx);
                     const lbl = btn.querySelector('.wheel-lbl');
@@ -6843,13 +6910,15 @@
                 if (_wheelRafId) cancelAnimationFrame(_wheelRafId);
                 _wheelRafId = requestAnimationFrame(() => {
                     _wheelRafId = null;
-                    window._updateGrowthWheelArc();
+                    window._updateGrowthWheelArc(true);
                 });
             };
 
             window.executerWheelActionChatApp = function (idx) {
                 const it = _GROWTH_WHEEL_ITEMS[idx];
                 if (!it) return;
+                _unlockWheelAudio();
+                window._playWheelTickSound();
                 if (it.type === 'prep') {
                     preparerPromptChatApp(it.val, it.hint || '');
                 } else {
@@ -6863,6 +6932,7 @@
                 const downWrap = document.getElementById('btnChatScrollBottomWrap');
                 const plusIco = document.getElementById('icoAppChatPlus');
                 if (!bar) return;
+                if (show) _unlockWheelAudio();
                 bar.classList.toggle('hidden', !show);
                 bar.classList.toggle('flex', Boolean(show));
                 bar.setAttribute('data-expanded', show ? '1' : '0');
@@ -6875,11 +6945,12 @@
                     plusIco.className = show ? 'fa-solid fa-xmark text-sm' : 'fa-solid fa-plus text-sm';
                 }
                 if (show) {
+                    _wheelLastActiveIdx = null;
                     _ensureGrowthWheelRendered();
                     const scroller = document.getElementById('appChatWheelScroller');
                     requestAnimationFrame(() => {
                         if (scroller) scroller.scrollTop = 0;
-                        window._updateGrowthWheelArc();
+                        window._updateGrowthWheelArc(false);
                     });
                 } else if (typeof onChatScrollAreaUpdate === 'function') {
                     onChatScrollAreaUpdate();
