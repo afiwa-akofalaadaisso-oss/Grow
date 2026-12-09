@@ -2754,6 +2754,11 @@ async def api_save_stock_catalogue(request: Request):
     ob_after = get_onboarding_state(clean_p) or {}
     _, hist_after, _ = charger_catalogue_stock(ob_after)
     res["historique"] = hist_after
+    if res.get("alertes"):
+        try:
+            asyncio.create_task(_envoyer_alerte_stock_vocale_immediate(clean_p, res["alertes"]))
+        except Exception as e_al_task:
+            print(f"[ALERTE STOCK SAVE TASK INFO] {e_al_task}")
     return res
 
 
@@ -9323,6 +9328,7 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
                     stock_deduct_txt = "\n\n📦 Stock mis à jour : " + ", ".join(mv_parts)
                     if res_stk.get("alertes"):
                         stock_deduct_txt += "\n" + "\n".join(res_stk["alertes"])
+                        _programmer_alerte_stock_vocale_si_hors_vocal(clean_p_stk, res_stk["alertes"])
         except Exception as e_stk_v:
             print(f"Info déduction stock vente : {e_stk_v}")
     alerte_stock_txt = stock_deduct_txt + relance_justif_txt
@@ -11349,6 +11355,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 "finaliser_operation_locale": finaliser_operation_locale,
                 "get_tresorerie_stats_detail": get_tresorerie_stats_detail,
                 "sync_stock_db": lambda sp_arg, ent_id_arg, val: _sync_etats_structurels_stock_fcfa(sp_arg, ent_id_arg, val),
+                "send_stock_alert_voice": lambda cp, als: _programmer_alerte_stock_vocale_si_hors_vocal(cp, als),
                 "send_stock_cta": lambda cp, body_t, btn_t, url_t: send_whatsapp_cta_url(cp, body_t, btn_t, url_t, header_text="📦 INVENTAIRE & STOCK"),
                 "send_receipt_preview": lambda ob_s, use_default=False, format_force="": _envoyer_apercu_design_recu(ob_s, use_default=use_default, format_force=format_force),
                 "send_versions_list": lambda cp: __import__("chat_grow.whatsapp_features", fromlist=["envoyer_liste_versions_modele_recu"]).envoyer_liste_versions_modele_recu(cp, page=0),
@@ -22943,6 +22950,75 @@ async def send_whatsapp_audio(to_phone: str, audio_source: str):
             return False
 
     return bool(await asyncio.to_thread(_sync_send_audio))
+
+
+async def _envoyer_alerte_stock_vocale_immediate(to_phone: str, alertes: list, langue: str = "fr") -> bool:
+    """Envoie immédiatement sur WhatsApp une note vocale d'alerte stock (rupture ou stock faible)."""
+    clean_p = re.sub(r"\D", "", str(to_phone or ""))
+    if len(clean_p) == 9 and clean_p.startswith(("70", "75", "76", "77", "78")):
+        clean_p = "221" + clean_p
+    if not clean_p or not alertes:
+        return False
+
+    lignes = [str(a).replace("⚠️", "").strip() for a in alertes if str(a).strip()]
+    if not lignes:
+        return False
+    txt_alertes = " ".join(lignes[:4])
+    msg_vocal = (
+        f"Alerte stock importante ! {txt_alertes} "
+        "Pensez à réapprovisionner rapidement. Vous pouvez consulter tout votre stock en temps réel sur l'application Growth."
+    )
+    try:
+        save_chat_message(clean_p, "growth", "⚠️ Alerte Stock : " + " ".join(lignes[:4]))
+    except Exception:
+        pass
+
+    sent_audio = False
+    try:
+        audio_fn = await generer_note_vocale_audio(msg_vocal, langue=langue or "fr")
+        if audio_fn:
+            sent_audio = bool(await send_whatsapp_audio(clean_p, audio_fn))
+    except Exception as e_al_v:
+        print(f"[ALERTE STOCK VOCALE INFO] {e_al_v}")
+
+    if not sent_audio:
+        try:
+            await send_whatsapp_template_notification(clean_p, "Alerte Stock Growth", txt_alertes)
+        except Exception:
+            pass
+    return sent_audio
+
+
+def _programmer_alerte_stock_vocale_si_hors_vocal(clean_p_stk: str, alertes: list):
+    """
+    Déclenche immédiatement une note vocale d'alerte stock si le commerçant n'est pas
+    déjà en train de recevoir la réponse vocale courante (ex: mode ECRIT, tableau App, webhook).
+    """
+    if not clean_p_stk or not alertes:
+        return
+    try:
+        st = get_onboarding_state(clean_p_stk) or {}
+        mode = (st.get("mode_communication") or "").upper()
+        etape_cur = str(st.get("etape") or "").upper()
+        _etapes_vocal_auto = {
+            "TERMINE",
+            "PHASE_4_ANCIENS_RELEVES",
+            "PHASE_4_SOLDE_CAISSE_571",
+            "PHASE_4_CLARIFICATION_TRANSACTIONS",
+            "PHASE_5_IMMO_DATE",
+            "PHASE_5_APP_ANDROID",
+            "PHASE_5_MACRODROID",
+        }
+        est_en_vocal_auto = (mode == "VOCAL") or (
+            (etape_cur in _etapes_vocal_auto or bool(st.get("parcours_post_selfie_5_etapes")))
+            and mode != "ECRIT"
+        )
+        # En mode ECRIT (ou hors réponse vocale auto), pousser une note vocale dédiée immédiate
+        if not est_en_vocal_auto:
+            loop = asyncio.get_running_loop()
+            loop.create_task(_envoyer_alerte_stock_vocale_immediate(clean_p_stk, alertes))
+    except Exception as e_sch:
+        print(f"[ALERTE STOCK SCHEDULE INFO] {e_sch}")
 
 
 async def send_whatsapp_text_and_audio(to_phone: str, msg_text: str, langue: str = "fr"):

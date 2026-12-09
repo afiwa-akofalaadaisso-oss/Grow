@@ -1233,6 +1233,10 @@ async def executer_agent_growth(
                     if res_stk_c.get("status") == "OK_DEDUIT":
                         if callbacks.get("sync_stock_db"):
                             callbacks["sync_stock_db"](sp, ent_id, int((res_stk_c.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0))
+                        if res_stk_c.get("alertes"):
+                            required_followups["alertes_stock"] = "\n".join(res_stk_c["alertes"])
+                            if callbacks.get("send_stock_alert_voice"):
+                                callbacks["send_stock_alert_voice"](clean_p, res_stk_c["alertes"])
                         stock_creance_info = res_stk_c
                 except Exception:
                     pass
@@ -1455,6 +1459,9 @@ async def executer_agent_growth(
                 "articles_vendus": args.get("articles_vendus") if isinstance(args.get("articles_vendus"), list) else None,
             }
             msg_fin = callbacks["finaliser_operation_locale"](clean_p, user_text, op_loc, lang_msg)
+            _al_lines = [ln.strip() for ln in str(msg_fin or "").splitlines() if "⚠️ Stock" in ln]
+            if _al_lines:
+                required_followups["alertes_stock"] = "\n".join(_al_lines)
             last_tool_direct_msg = msg_fin
             return {"status": "recorded", "message": msg_fin}
 
@@ -2097,6 +2104,9 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
         low_chk = _norm_accents(out_txt)
         q_ech = str(required_followups.get("question_echeance") or "").strip()
         r_just = str(required_followups.get("relance_justificatif") or "").strip()
+        al_stk = str(required_followups.get("alertes_stock") or "").strip()
+        if al_stk and not any(k in low_chk for k in ("stock faible", "stock epuise", "alerte stock")):
+            out_txt = f"{out_txt}\n\n{al_stk}"
         if q_ech and not any(k in low_chk for k in ("date prevue", "date de remboursement", "date d'echeance", "echeance", "pas de date", "jour j", "rappel")):
             out_txt = f"{out_txt}\n\n{q_ech}"
         if r_just and not any(k in low_chk for k in ("justificatif", "photo", "facture", "contrat", "bon de commande", "piece")):

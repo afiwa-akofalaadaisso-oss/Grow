@@ -594,6 +594,18 @@ def ajouter_ou_maj_articles_stock(
                 "message": "Certaines lignes ont une quantité ou un prix d'achat unitaire manquant (non deviné).",
             }
 
+        # Détection des alertes nouvellement déclenchées (rupture <= 0 ou seuil faible <= seuil_alerte)
+        alertes_trans: List[str] = []
+        for art in nouveaux:
+            prev = existants_map.get(art["id"])
+            q_new = float(art.get("quantite") or 0.0)
+            seuil = float(art.get("seuil_alerte") if art.get("seuil_alerte") is not None else 3)
+            q_old = float(prev.get("quantite") or 0.0) if prev else None
+            if q_new <= 0 and (q_old is None or q_old > 0):
+                alertes_trans.append(f"⚠️ Stock épuisé pour {art['produit']} (quantité à 0 {art.get('unite') or 'unité'}).")
+            elif 0 < q_new <= seuil and (q_old is None or q_old > seuil or q_new < q_old):
+                alertes_trans.append(f"⚠️ Stock faible pour {art['produit']} : reste {art['quantite']} {art.get('unite') or 'unité'}.")
+
         # Journaliser d'éventuelles suppressions
         nouveaux_ids = {a["id"] for a in nouveaux}
         for old_id, old_art in existants_map.items():
@@ -602,7 +614,7 @@ def ajouter_ou_maj_articles_stock(
 
         meta["last_operation_type"] = op_type
         totaux = sauvegarder_catalogue_stock(clean_phone, nouveaux, historique, meta, update_ob_fn)
-        return {"status": "OK", "articles": nouveaux, "totaux": totaux, "nb_ajoutes": len(nouveaux), "manquants": [], "ambiguites": []}
+        return {"status": "OK", "articles": nouveaux, "totaux": totaux, "nb_ajoutes": len(nouveaux), "manquants": [], "ambiguites": [], "alertes": alertes_trans}
 
     # Mode batch conversationnel / ajout incrémental (WhatsApp écrit, vocal 50+ articles, ou import)
     enregistres: List[Dict[str, Any]] = []
@@ -761,6 +773,18 @@ def ajouter_ou_maj_articles_stock(
     meta["last_operation_type"] = op_type
     totaux = sauvegarder_catalogue_stock(clean_phone, articles, historique, meta, update_ob_fn)
 
+    alertes_batch: List[str] = []
+    for item_done in (enregistres + mis_a_jour):
+        a_ref = next((x for x in articles if x.get("id") == item_done.get("id")), None)
+        if not a_ref:
+            continue
+        q_cur = float(a_ref.get("quantite") or 0.0)
+        seuil_cur = float(a_ref.get("seuil_alerte") if a_ref.get("seuil_alerte") is not None else 3)
+        if q_cur <= 0:
+            alertes_batch.append(f"⚠️ Stock épuisé pour {a_ref['produit']} (0 {a_ref.get('unite') or 'unité'}).")
+        elif q_cur <= seuil_cur:
+            alertes_batch.append(f"⚠️ Stock faible pour {a_ref['produit']} : reste {a_ref['quantite']} {a_ref.get('unite') or 'unité'}.")
+
     statut = "OK"
     if (manquants or ambiguites) and not (enregistres or mis_a_jour):
         statut = "PRECISION_REQUISE"
@@ -772,6 +796,7 @@ def ajouter_ou_maj_articles_stock(
         "operation_type": op_type,
         "enregistres": enregistres,
         "mis_a_jour": mis_a_jour,
+        "alertes": alertes_batch,
         "manquants": manquants,
         "ambiguites": ambiguites,
         "totaux": totaux,
