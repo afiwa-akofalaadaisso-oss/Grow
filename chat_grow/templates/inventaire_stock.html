@@ -64,6 +64,23 @@
 
     <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 space-y-4">
 
+        <!-- Barre de connexion rapide si aucun numéro détecté -->
+        <section id="phoneConnectBar" class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-3.5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+            <div class="text-xs font-bold text-amber-900">
+                <i class="fa-brands fa-whatsapp text-emerald-600 mr-1"></i>
+                Entrez votre numéro WhatsApp PME pour charger et enregistrer votre stock directement sur le site :
+            </div>
+            <div class="flex items-center gap-2">
+                <input id="manualPhoneInput" type="text" placeholder="Ex: 221788773827"
+                    class="px-3 py-1.5 text-xs font-bold bg-white border border-amber-300 rounded-xl focus:outline-none focus:border-[#168078]"
+                    onkeydown="if(event.key==='Enter'){connectManualPhone();}">
+                <button type="button" onclick="connectManualPhone()"
+                    class="px-3.5 py-1.5 rounded-xl bg-[#168078] hover:bg-[#0f645d] text-white text-xs font-extrabold transition cursor-pointer">
+                    Charger mon stock
+                </button>
+            </div>
+        </section>
+
         <!-- Barre KPI Temps Réel -->
         <section class="grid grid-cols-2 lg:grid-cols-5 gap-3">
             <div class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs">
@@ -222,8 +239,30 @@
 
     <script>
         const params = new URLSearchParams(window.location.search);
-        const PHONE = (params.get('phone') || '').replace(/[^0-9]/g, '');
+        const rawUrlPhone = (params.get('phone') || '').replace(/[^0-9]/g, '');
+        if (rawUrlPhone) {
+            try { localStorage.setItem('growth_pme_phone', rawUrlPhone); } catch (e) {}
+        }
+        let PHONE = rawUrlPhone || (function () {
+            try { return (localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, ''); } catch (e) { return ''; }
+        })();
         const IS_EMBED = params.get('embed') === '1';
+
+        function connectManualPhone() {
+            const val = (document.getElementById('manualPhoneInput')?.value || '').replace(/[^0-9]/g, '');
+            if (val.length < 7) {
+                showBanner("Saisissez un numéro WhatsApp valide avec l'indicatif (ex : 221788773827).", 'error');
+                return;
+            }
+            PHONE = val;
+            try { localStorage.setItem('growth_pme_phone', PHONE); } catch (e) {}
+            const bar = document.getElementById('phoneConnectBar');
+            if (bar) bar.classList.add('hidden');
+            const back = document.getElementById('btnRetourPme');
+            if (back) back.href = '/?phone=' + encodeURIComponent(PHONE);
+            rowsData = [];
+            loadCatalogue();
+        }
 
         if (IS_EMBED) {
             const hdr = document.getElementById('standaloneHeader');
@@ -418,7 +457,7 @@
                 <tr class="${isInv ? 'row-invalid' : 'hover:bg-slate-50/70'}">
                     <td class="py-2 px-2 text-center font-bold text-slate-400">${idx + 1}</td>
                     <td class="py-2 px-1.5">
-                        <input type="text" class="input-cell font-semibold" placeholder="Ex: Riz parfumé 25 kg"
+                        <input id="cellProd_${idx}" type="text" class="input-cell font-semibold" placeholder="Ex: Riz parfumé 25 kg"
                             value="${esc(r.produit)}" oninput="onCellInput(${idx}, 'produit', this.value)">
                     </td>
                     <td class="py-2 px-1.5">
@@ -443,7 +482,8 @@
                     <td class="py-2 px-1.5">
                         <input type="number" step="any" min="0" class="input-cell text-right" placeholder="Optionnel"
                             value="${r.prix_vente_unitaire === '' || r.prix_vente_unitaire === null || r.prix_vente_unitaire === undefined ? '' : esc(r.prix_vente_unitaire)}"
-                            oninput="onCellInput(${idx}, 'prix_vente_unitaire', this.value)">
+                            oninput="onCellInput(${idx}, 'prix_vente_unitaire', this.value)"
+                            onkeydown="if(event.key==='Enter'){event.preventDefault(); if(${idx} === rowsData.length - 1){addRows(1);} const nextEl=document.getElementById('cellProd_${idx + 1}'); if(nextEl) nextEl.focus();}">
                     </td>
                     <td id="rowVal_${idx}" class="py-2 px-2 text-right font-extrabold text-slate-800 whitespace-nowrap">${valTxt}</td>
                     <td id="rowMarge_${idx}" class="py-2 px-2 text-right whitespace-nowrap ${margeCls}">${margeTxt}</td>
@@ -488,11 +528,14 @@
         }
 
         async function loadCatalogue() {
+            const connBar = document.getElementById('phoneConnectBar');
             if (!PHONE) {
-                addRows(3);
-                showBanner("Ajoutez ?phone=VOTRE_NUMERO dans l'URL ou passez par l'Espace PME pour sauvegarder sur votre compte.", 'warn');
+                if (connBar) connBar.classList.remove('hidden');
+                if (rowsData.length === 0) addRows(3);
+                showBanner("Connectez votre numéro WhatsApp ci-dessus ou passez par l'Espace PME pour charger et enregistrer vos produits.", 'warn');
                 return;
             }
+            if (connBar) connBar.classList.add('hidden');
             try {
                 const resp = await fetch('/api/stock-catalogue?phone=' + encodeURIComponent(PHONE));
                 const data = await resp.json();

@@ -4939,7 +4939,9 @@
             // Résoudre le numéro de téléphone actif de la PME
             const urlPh = (new URLSearchParams(window.location.search).get('phone') || '').replace(/[^0-9]/g, '');
             const hdrPh = (document.getElementById('pmeHeaderTel')?.textContent || '').replace(/[^0-9]/g, '');
-            const activePh = hdrPh || urlPh || '';
+            let lsPh = '';
+            try { lsPh = (localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, ''); } catch (e) {}
+            const activePh = hdrPh || urlPh || lsPh || '';
 
             const styleTab = (el, active) => {
                 if (!el) return;
