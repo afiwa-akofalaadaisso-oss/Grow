@@ -448,16 +448,23 @@
 
         .pme-embed-h {
             position: fixed !important;
-            top: calc(65px + env(safe-area-inset-top));
+            top: calc(53px + env(safe-area-inset-top));
             left: 0;
             right: 0;
-            bottom: calc(86px + max(10px, env(safe-area-inset-bottom)));
+            bottom: calc(74px + max(8px, env(safe-area-inset-bottom)));
             width: 100%;
             max-width: 100%;
             height: auto !important;
             overflow: hidden;
             -webkit-overflow-scrolling: touch;
             z-index: 10;
+        }
+
+        @media (min-width: 640px) {
+            .pme-embed-h {
+                top: calc(65px + env(safe-area-inset-top));
+                bottom: calc(84px + max(10px, env(safe-area-inset-bottom)));
+            }
         }
 
         /* Barre de navigation sombre avec encoche courbe animée et bulle jaune or */
@@ -479,17 +486,17 @@
 
         .growth-notch-circle {
             position: absolute;
-            top: -18px;
+            top: -15px;
             left: 0;
-            width: 48px;
-            height: 48px;
+            width: 44px;
+            height: 44px;
             border-radius: 9999px;
             background: linear-gradient(135deg, #ffd13b 0%, #fcb608 65%, #e2a100 100%);
             color: #110f10;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 18px;
+            font-size: 16px;
             box-shadow: 0 8px 20px rgba(252, 182, 8, 0.42), 0 2px 6px rgba(17, 15, 16, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.45);
             pointer-events: none;
             z-index: 2;
@@ -504,13 +511,27 @@
             flex-direction: column;
             align-items: center;
             justify-content: flex-end;
-            height: 64px;
-            padding: 6px 2px 7px 2px;
+            height: 56px;
+            padding: 4px 2px 5px 2px;
             color: rgba(255, 255, 255, 0.68);
             transition: color 0.22s ease;
             cursor: pointer;
             min-width: 0;
             background: transparent;
+        }
+
+        @media (min-width: 640px) {
+            .growth-notch-circle {
+                top: -18px;
+                width: 48px;
+                height: 48px;
+                font-size: 18px;
+            }
+
+            .growth-pill-tab {
+                height: 64px;
+                padding: 6px 2px 7px 2px;
+            }
         }
 
         .growth-pill-tab .mob-tab-ico {
@@ -581,7 +602,7 @@
     <!-- ========================================================================= -->
     <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
         <div class="w-full px-4 sm:px-6">
-            <div class="flex items-center justify-between h-16 gap-3">
+            <div class="flex items-center justify-between h-[52px] sm:h-16 gap-3">
 
                 <!-- Logo & Identité Growth PME -->
                 <div class="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -1180,7 +1201,7 @@
     <!-- BARRE DE NAVIGATION À ENCOCHE COURBE ANIMÉE (MOBILE & PC)                 -->
     <!-- ========================================================================= -->
     <nav id="pmeMobileBottomPillNav" aria-label="Navigation Espace PME"
-        style="bottom: 0; padding-bottom: max(10px, env(safe-area-inset-bottom));"
+        style="bottom: 0; padding-bottom: max(8px, env(safe-area-inset-bottom));"
         class="fixed inset-x-0 bottom-0 z-40 growth-pill-nav flex items-end justify-center">
         <!-- Fond noir avec encoche courbe dynamique -->
         <div style="position:absolute; inset:0; overflow:hidden; pointer-events:none; filter:drop-shadow(0 -5px 14px rgba(17,15,16,0.12));">
@@ -5194,8 +5215,9 @@
             if (!btnRect.width) return;
 
             const centerX = (btnRect.left - navRect.left) + (btnRect.width / 2);
+            const circleHalf = (circle.offsetWidth || 44) / 2;
             slider.style.transform = `translate3d(${(centerX - 2058).toFixed(2)}px, 0, 0)`;
-            circle.style.transform = `translate3d(${(centerX - 24).toFixed(2)}px, 0, 0)`;
+            circle.style.transform = `translate3d(${(centerX - circleHalf).toFixed(2)}px, 0, 0)`;
             circle.style.opacity = '1';
 
             const icoCls = activeBtn.getAttribute('data-ico');

@@ -79,8 +79,8 @@
 
         @media (max-width: 767px) {
             .input-cell {
-                padding: 7px 10px;
-                font-size: 13.5px;
+                padding: 5px 8px;
+                font-size: 13px;
             }
 
             #stockTableBody,
@@ -149,7 +149,7 @@
         @media (max-width: 767px) {
             #kpiCarousel {
                 position: relative;
-                height: 196px;
+                height: 162px;
                 margin-left: -1rem;
                 margin-right: -1rem;
                 touch-action: pan-y;
@@ -160,10 +160,10 @@
                 position: absolute;
                 left: 50%;
                 top: 50%;
-                width: clamp(138px, 39vw, 162px);
-                height: clamp(158px, 44vw, 182px);
-                margin-left: calc(clamp(138px, 39vw, 162px) / -2);
-                margin-top: calc(clamp(158px, 44vw, 182px) / -2);
+                width: clamp(126px, 35vw, 150px);
+                height: clamp(140px, 39vw, 162px);
+                margin-left: calc(clamp(126px, 35vw, 150px) / -2);
+                margin-top: calc(clamp(140px, 39vw, 162px) / -2);
                 will-change: transform, opacity, filter;
                 transform-origin: center center;
                 transition: transform 0.44s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.36s ease, box-shadow 0.36s ease, filter 0.36s ease;
@@ -227,313 +227,321 @@
 
     <div id="stockScrollArea" class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pb-6 md:pb-10"
         style="-webkit-overflow-scrolling: touch; overscroll-behavior: contain;">
-    <main
-        class="max-w-7xl w-full min-w-0 mx-auto px-4 sm:px-6 pt-3 sm:pt-5 space-y-4 sm:space-y-6">
+        <main class="max-w-7xl w-full min-w-0 mx-auto px-3.5 sm:px-6 pt-2 sm:pt-4 space-y-2.5 sm:space-y-5">
 
-        <!-- TITRE -->
-        <section class="flex flex-col md:flex-row md:items-center justify-between gap-2">
-            <div>
-                <h1 class="text-2xl sm:text-3xl font-black text-[#110f10] tracking-tight">Inventaire <span
-                        class="text-[#b07300]">Stock</span></h1>
-                <p class="text-[11.5px] font-medium text-[#5f5b5d]">Tableau unique saisie &amp; suivi en temps réel
-                    (sacs, cartons, grammes…)</p>
-            </div>
-        </section>
-
-        <!-- KPIs SYNTHÈSE (carrousel empilé circulaire sur mobile, 5 colonnes sur PC) -->
-        <section id="kpiCarousel" class="md:grid md:grid-cols-5 md:gap-3.5 md:mx-0 mb-2 md:pb-1">
-            <div onclick="handleKpiCardTap(0)"
-                class="growth-kpi-card kpi-card-refs p-3.5 sm:p-4 md:min-h-[136px] flex flex-col justify-between">
-                <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
-                    <path d="M0,145 Q55,105 110,138 T200,118 L200,220 L0,220 Z" fill="rgba(252,182,8,0.16)" />
-                    <path d="M0,175 Q70,142 135,168 T200,152 L200,220 L0,220 Z" fill="rgba(0,0,0,0.35)" />
-                </svg>
-                <div class="flex items-center justify-between gap-1.5 relative z-10">
-                    <span
-                        class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#fcb608] text-xs"><i
-                            class="fa-solid fa-boxes-stacked"></i></span>
-                    <span
-                        class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">1
-                        / 5</span>
+            <!-- TITRE -->
+            <section class="flex flex-col md:flex-row md:items-center justify-between gap-1">
+                <div>
+                    <h1 class="text-xl sm:text-3xl font-black text-[#110f10] tracking-tight leading-tight">Inventaire <span
+                            class="text-[#b07300]">Stock</span></h1>
+                    <p class="text-[10.5px] sm:text-[11.5px] font-medium text-[#5f5b5d] truncate">Saisie &amp; suivi en temps réel (sacs, cartons, grammes…)</p>
                 </div>
-                <div class="relative z-10 mt-auto pt-4">
-                    <div class="text-xl sm:text-2xl font-black text-[#fcb608] truncate leading-tight" id="kpiRefs">0
+            </section>
+
+            <!-- KPIs SYNTHÈSE (carrousel empilé circulaire sur mobile, 5 colonnes sur PC) -->
+            <section id="kpiCarousel" class="md:grid md:grid-cols-5 md:gap-3.5 md:mx-0 mb-2 md:pb-1">
+                <div onclick="handleKpiCardTap(0)"
+                    class="growth-kpi-card kpi-card-refs p-2.5 sm:p-4 md:min-h-[136px] flex flex-col justify-between">
+                    <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
+                        <path d="M0,145 Q55,105 110,138 T200,118 L200,220 L0,220 Z" fill="rgba(252,182,8,0.16)" />
+                        <path d="M0,175 Q70,142 135,168 T200,152 L200,220 L0,220 Z" fill="rgba(0,0,0,0.35)" />
+                    </svg>
+                    <div class="flex items-center justify-between gap-1.5 relative z-10">
+                        <span
+                            class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#fcb608] text-xs"><i
+                                class="fa-solid fa-boxes-stacked"></i></span>
+                        <span
+                            class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">1
+                            / 5</span>
                     </div>
-                    <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">
-                        Références</div>
-                    <div class="text-[10px] font-semibold text-white/75 truncate"><span id="kpiQteTotale">0</span>
-                        unités</div>
-                </div>
-            </div>
-
-            <div onclick="handleKpiCardTap(1)"
-                class="growth-kpi-card kpi-card-valeur p-3.5 sm:p-4 md:min-h-[136px] flex flex-col justify-between">
-                <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
-                    <path d="M0,135 Q65,92 125,130 T200,108 L200,220 L0,220 Z" fill="rgba(255,209,59,0.18)" />
-                    <path d="M0,172 Q75,138 145,164 T200,148 L200,220 L0,220 Z" fill="rgba(0,0,0,0.36)" />
-                </svg>
-                <div class="flex items-center justify-between gap-1.5 relative z-10">
-                    <span
-                        class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#ffd13b] text-xs"><i
-                            class="fa-solid fa-coins"></i></span>
-                    <span
-                        class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">2
-                        / 5</span>
-                </div>
-                <div class="relative z-10 mt-auto pt-4">
-                    <div class="text-xl sm:text-2xl font-black text-[#ffd13b] truncate leading-tight"
-                        id="kpiValeurAchat">0 F</div>
-                    <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">Valeur
-                        Stock</div>
-                    <div class="text-[10px] font-semibold text-white/75 truncate">Coût d'achat (311)</div>
-                </div>
-            </div>
-
-            <div onclick="handleKpiCardTap(2)"
-                class="growth-kpi-card kpi-card-ca p-3.5 sm:p-4 md:min-h-[136px] flex flex-col justify-between">
-                <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
-                    <path d="M0,130 Q60,88 125,126 T200,100 L200,220 L0,220 Z" fill="rgba(255,255,255,0.22)" />
-                    <path d="M0,170 Q75,140 140,165 T200,146 L200,220 L0,220 Z" fill="rgba(17,15,16,0.10)" />
-                </svg>
-                <div class="flex items-center justify-between gap-1.5 relative z-10">
-                    <span
-                        class="w-7 h-7 rounded-xl bg-[#110f10]/15 border border-[#110f10]/15 flex items-center justify-center text-[#110f10] text-xs"><i
-                            class="fa-solid fa-chart-line"></i></span>
-                    <span
-                        class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-[#110f10] text-[#fcb608] shrink-0">3
-                        / 5</span>
-                </div>
-                <div class="relative z-10 mt-auto pt-4">
-                    <div class="text-xl sm:text-2xl font-black text-[#110f10] truncate leading-tight"
-                        id="kpiCaPotentiel">—</div>
-                    <div class="text-[11px] font-extrabold uppercase tracking-wide text-[#110f10] truncate mt-0.5">CA
-                        Potentiel</div>
-                    <div class="text-[10px] font-bold text-[#110f10]/80 truncate" id="kpiCaNote">Selon prix saisis</div>
-                </div>
-            </div>
-
-            <div onclick="handleKpiCardTap(3)"
-                class="growth-kpi-card kpi-card-marge p-3.5 sm:p-4 md:min-h-[136px] flex flex-col justify-between">
-                <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
-                    <path d="M0,138 Q65,98 130,134 T200,110 L200,220 L0,220 Z" fill="rgba(16,185,129,0.20)" />
-                    <path d="M0,174 Q75,142 145,166 T200,150 L200,220 L0,220 Z" fill="rgba(0,0,0,0.34)" />
-                </svg>
-                <div class="flex items-center justify-between gap-1.5 relative z-10">
-                    <span
-                        class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-emerald-400 text-xs"><i
-                            class="fa-solid fa-arrow-trend-up"></i></span>
-                    <span
-                        class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">4
-                        / 5</span>
-                </div>
-                <div class="relative z-10 mt-auto pt-4">
-                    <div class="text-xl sm:text-2xl font-black text-emerald-400 truncate leading-tight" id="kpiMarge">—
-                    </div>
-                    <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">Marge
-                        Prévue</div>
-                    <div class="text-[10px] font-semibold text-white/75 truncate" id="kpiMargePct">Prix vente optionnel
-                    </div>
-                </div>
-            </div>
-
-            <div onclick="handleKpiCardTap(4)"
-                class="growth-kpi-card kpi-card-alertes p-3.5 sm:p-4 md:min-h-[136px] flex flex-col justify-between">
-                <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
-                    <path d="M0,136 Q65,94 128,132 T200,108 L200,220 L0,220 Z" fill="rgba(245,158,11,0.22)" />
-                    <path d="M0,174 Q75,140 142,166 T200,148 L200,220 L0,220 Z" fill="rgba(0,0,0,0.35)" />
-                </svg>
-                <div class="flex items-center justify-between gap-1.5 relative z-10">
-                    <span
-                        class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-amber-300 text-xs"><i
-                            class="fa-solid fa-bell"></i></span>
-                    <span
-                        class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">5
-                        / 5</span>
-                </div>
-                <div class="relative z-10 mt-auto pt-4">
-                    <div class="text-xl sm:text-2xl font-black text-amber-300 truncate leading-tight" id="kpiAlertes">0
-                    </div>
-                    <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">Alertes
-                        Stock</div>
-                    <div class="text-[10px] font-semibold text-white/75 truncate" id="kpiAlertesDetail">Ruptures &amp;
-                        bas</div>
-                </div>
-            </div>
-        </section>
-
-        <!-- SECTION ALERTE STOCK FAIBLE & RUPTURES -->
-        <section id="lowStockSection" class="hidden space-y-2.5">
-            <div class="flex items-center justify-between px-0.5">
-                <h2 class="text-sm font-black text-[#110f10] flex items-center gap-2">
-                    <span class="w-2 h-2 rounded-full bg-[#fcb608]"></span>
-                    <span>Stock faible &amp; Ruptures</span>
-                </h2>
-                <button type="button" onclick="toggleAlertesOnlyFilter()" id="btnFilterAlertesOnly"
-                    class="text-xs font-extrabold text-[#b07300] hover:underline cursor-pointer">
-                    Voir tout
-                </button>
-            </div>
-            <div id="lowStockCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
-        </section>
-
-        <!-- BARRE D'OUTILS ÉPURÉE DIRECTEMENT SUR FOND BLANC -->
-        <section class="bg-transparent border-0 p-0 shadow-none space-y-3 mt-4 sm:mt-6">
-            <input type="hidden" id="operationTypeSelect" value="INITIAL">
-
-            <!-- Recherche + Actions -->
-            <div id="toolbarActions" class="space-y-2.5">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div class="relative flex-1 min-w-0 w-full">
-                        <i
-                            class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-[#5f5b5d] text-xs"></i>
-                        <input id="searchInput" type="text" oninput="renderTable()"
-                            placeholder="Rechercher produit ou catégorie..."
-                            class="w-full min-w-0 pl-10 pr-4 py-2 text-xs bg-[#f5f6f8] border border-[#e5e7eb] rounded-full text-[#110f10] placeholder-[#5f5b5d] focus:bg-white focus:outline-none focus:border-[#fcb608]">
-                    </div>
-                    <div class="hidden md:flex items-center gap-2">
-                        <button type="button" id="btnSaveDraftDesktop" onclick="saveCatalogue(false)"
-                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] text-xs font-extrabold transition shadow-2xs cursor-pointer">
-                            <i class="fa-solid fa-floppy-disk text-[#b07300]"></i>
-                            <span>Enregistrer le tableau</span>
-                        </button>
-                        <button type="button" id="btnValidateBilanDesktop" onclick="saveCatalogue(true)"
-                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#fcb608] hover:bg-[#e2a100] border border-[#c98f00] text-[#110f10] text-xs font-extrabold transition shadow-2xs cursor-pointer">
-                            <i class="fa-solid fa-check-double"></i>
-                            <span>Valider &amp; Mettre au Bilan</span>
-                        </button>
+                    <div class="relative z-10 mt-auto pt-2 sm:pt-4">
+                        <div class="text-lg sm:text-2xl font-black text-[#fcb608] truncate leading-tight" id="kpiRefs">0
+                        </div>
+                        <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">
+                            Références</div>
+                        <div class="text-[10px] font-semibold text-white/75 truncate"><span id="kpiQteTotale">0</span>
+                            unités</div>
                     </div>
                 </div>
 
-                <!-- Import Excel/CSV, Modèle & Historique en pilules alignées -->
-                <div id="quickToolsPanel" class="flex items-center justify-between gap-1.5 sm:gap-2.5 text-[11px] overflow-x-auto scrollbar-none">
-                    <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-                        <label
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] font-bold whitespace-nowrap transition cursor-pointer"
-                            title="Importer un fichier Excel (.xlsx) ou CSV">
-                            <i class="fa-solid fa-file-excel text-[#b07300]"></i>
-                            <span>Importer Excel/CSV</span>
-                            <input type="file" id="excelFileInput" accept=".csv,.tsv,.xlsx,.xls" class="hidden"
-                                onchange="handleExcelImport(event)">
-                        </label>
-                        <button type="button" onclick="downloadTemplateCsv()"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] font-semibold whitespace-nowrap transition cursor-pointer"
-                            title="Télécharger un modèle CSV">
-                            <i class="fa-solid fa-download text-[#b07300]"></i> Modèle
-                        </button>
+                <div onclick="handleKpiCardTap(1)"
+                    class="growth-kpi-card kpi-card-valeur p-2.5 sm:p-4 md:min-h-[136px] flex flex-col justify-between">
+                    <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
+                        <path d="M0,135 Q65,92 125,130 T200,108 L200,220 L0,220 Z" fill="rgba(255,209,59,0.18)" />
+                        <path d="M0,172 Q75,138 145,164 T200,148 L200,220 L0,220 Z" fill="rgba(0,0,0,0.36)" />
+                    </svg>
+                    <div class="flex items-center justify-between gap-1.5 relative z-10">
+                        <span
+                            class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#ffd13b] text-xs"><i
+                                class="fa-solid fa-coins"></i></span>
+                        <span
+                            class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">2
+                            / 5</span>
                     </div>
-                    <button type="button" onclick="switchView('historique')"
-                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] font-bold whitespace-nowrap shrink-0 transition cursor-pointer">
-                        <i class="fa-solid fa-clock-rotate-left text-[#b07300]"></i>
-                        <span>Historique (<span id="histCount">0</span>)</span>
+                    <div class="relative z-10 mt-auto pt-2 sm:pt-4">
+                        <div class="text-lg sm:text-2xl font-black text-[#ffd13b] truncate leading-tight"
+                            id="kpiValeurAchat">0 F</div>
+                        <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">
+                            Valeur
+                            Stock</div>
+                        <div class="text-[10px] font-semibold text-white/75 truncate">Coût d'achat (311)</div>
+                    </div>
+                </div>
+
+                <div onclick="handleKpiCardTap(2)"
+                    class="growth-kpi-card kpi-card-ca p-2.5 sm:p-4 md:min-h-[136px] flex flex-col justify-between">
+                    <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
+                        <path d="M0,130 Q60,88 125,126 T200,100 L200,220 L0,220 Z" fill="rgba(255,255,255,0.22)" />
+                        <path d="M0,170 Q75,140 140,165 T200,146 L200,220 L0,220 Z" fill="rgba(17,15,16,0.10)" />
+                    </svg>
+                    <div class="flex items-center justify-between gap-1.5 relative z-10">
+                        <span
+                            class="w-7 h-7 rounded-xl bg-[#110f10]/15 border border-[#110f10]/15 flex items-center justify-center text-[#110f10] text-xs"><i
+                                class="fa-solid fa-chart-line"></i></span>
+                        <span
+                            class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-[#110f10] text-[#fcb608] shrink-0">3
+                            / 5</span>
+                    </div>
+                    <div class="relative z-10 mt-auto pt-2 sm:pt-4">
+                        <div class="text-lg sm:text-2xl font-black text-[#110f10] truncate leading-tight"
+                            id="kpiCaPotentiel">—</div>
+                        <div class="text-[11px] font-extrabold uppercase tracking-wide text-[#110f10] truncate mt-0.5">
+                            CA
+                            Potentiel</div>
+                        <div class="text-[10px] font-bold text-[#110f10]/80 truncate" id="kpiCaNote">Selon prix saisis
+                        </div>
+                    </div>
+                </div>
+
+                <div onclick="handleKpiCardTap(3)"
+                    class="growth-kpi-card kpi-card-marge p-2.5 sm:p-4 md:min-h-[136px] flex flex-col justify-between">
+                    <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
+                        <path d="M0,138 Q65,98 130,134 T200,110 L200,220 L0,220 Z" fill="rgba(16,185,129,0.20)" />
+                        <path d="M0,174 Q75,142 145,166 T200,150 L200,220 L0,220 Z" fill="rgba(0,0,0,0.34)" />
+                    </svg>
+                    <div class="flex items-center justify-between gap-1.5 relative z-10">
+                        <span
+                            class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-emerald-400 text-xs"><i
+                                class="fa-solid fa-arrow-trend-up"></i></span>
+                        <span
+                            class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">4
+                            / 5</span>
+                    </div>
+                    <div class="relative z-10 mt-auto pt-2 sm:pt-4">
+                        <div class="text-lg sm:text-2xl font-black text-emerald-400 truncate leading-tight"
+                            id="kpiMarge">—
+                        </div>
+                        <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">Marge
+                            Prévue</div>
+                        <div class="text-[10px] font-semibold text-white/75 truncate" id="kpiMargePct">Prix vente
+                            optionnel
+                        </div>
+                    </div>
+                </div>
+
+                <div onclick="handleKpiCardTap(4)"
+                    class="growth-kpi-card kpi-card-alertes p-2.5 sm:p-4 md:min-h-[136px] flex flex-col justify-between">
+                    <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
+                        <path d="M0,136 Q65,94 128,132 T200,108 L200,220 L0,220 Z" fill="rgba(245,158,11,0.22)" />
+                        <path d="M0,174 Q75,140 142,166 T200,148 L200,220 L0,220 Z" fill="rgba(0,0,0,0.35)" />
+                    </svg>
+                    <div class="flex items-center justify-between gap-1.5 relative z-10">
+                        <span
+                            class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-amber-300 text-xs"><i
+                                class="fa-solid fa-bell"></i></span>
+                        <span
+                            class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">5
+                            / 5</span>
+                    </div>
+                    <div class="relative z-10 mt-auto pt-2 sm:pt-4">
+                        <div class="text-lg sm:text-2xl font-black text-amber-300 truncate leading-tight"
+                            id="kpiAlertes">0
+                        </div>
+                        <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">
+                            Alertes
+                            Stock</div>
+                        <div class="text-[10px] font-semibold text-white/75 truncate" id="kpiAlertesDetail">Ruptures
+                            &amp;
+                            bas</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SECTION ALERTE STOCK FAIBLE & RUPTURES -->
+            <section id="lowStockSection" class="hidden space-y-2.5">
+                <div class="flex items-center justify-between px-0.5">
+                    <h2 class="text-sm font-black text-[#110f10] flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-[#fcb608]"></span>
+                        <span>Stock faible &amp; Ruptures</span>
+                    </h2>
+                    <button type="button" onclick="toggleAlertesOnlyFilter()" id="btnFilterAlertesOnly"
+                        class="text-xs font-extrabold text-[#b07300] hover:underline cursor-pointer">
+                        Voir tout
                     </button>
                 </div>
-            </div>
+                <div id="lowStockCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+            </section>
 
-            <!-- Message feedback -->
-            <div id="statusBanner" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-bold"></div>
-        </section>
+            <!-- BARRE D'OUTILS ÉPURÉE DIRECTEMENT SUR FOND BLANC -->
+            <section class="bg-transparent border-0 p-0 shadow-none space-y-2 sm:space-y-3 mt-2 sm:mt-5">
+                <input type="hidden" id="operationTypeSelect" value="INITIAL">
 
-        <!-- VUE TABLEAU INFINI : CARTES BLANC PUR (MOBILE) + TABLEAU BLANC PUR (PC) -->
-        <section id="viewTableau"
-            class="bg-transparent md:bg-white md:border md:border-[#e5e7eb] md:rounded-2xl md:shadow-[0_6px_20px_rgba(17,15,16,0.06)] overflow-hidden space-y-4 md:space-y-0">
-            <div
-                class="px-1 md:px-4 md:py-3 md:border-b md:border-[#e5e7eb] flex items-center justify-between gap-2 bg-transparent md:bg-white">
-                <div class="flex items-center gap-2 min-w-0">
-                    <span class="text-sm font-black text-[#110f10] whitespace-nowrap">Catalogue</span>
-                    <span id="hdrLinesBadge"
-                        class="px-2.5 py-0.5 rounded-full bg-[#fcb608] border border-[#c98f00] text-[#110f10] text-[11px] font-extrabold shrink-0">0
-                        lignes</span>
-                </div>
-                <button type="button" onclick="toggleMobileAllExpanded()" id="btnExpandMobileRows"
-                    class="md:hidden text-xs font-extrabold text-[#b07300] shrink-0 cursor-pointer">
-                    Tout condenser
-                </button>
-            </div>
-            <div class="table-scroll md:overflow-x-auto bg-transparent md:bg-white">
-                <table class="w-full text-left border-collapse block md:table md:min-w-[860px]">
-                    <thead class="hidden md:table-header-group">
-                        <tr
-                            class="bg-[#110f10] border-b border-[#262224] text-[11px] font-extrabold uppercase tracking-wider text-white">
-                            <th class="py-3 px-3 w-10 text-center">#</th>
-                            <th class="py-3 px-2 min-w-[210px]">Produit / Article *</th>
-                            <th class="py-3 px-2 w-32">Catégorie</th>
-                            <th class="py-3 px-2 w-24">Quantité *</th>
-                            <th class="py-3 px-2 w-32">Unité / Cond.</th>
-                            <th class="py-3 px-2 w-32">Achat Unit. (F) *</th>
-                            <th class="py-3 px-2 w-32">Vente Unit. (F)</th>
-                            <th class="py-3 px-2 w-32 text-right">Valeur Stock</th>
-                            <th class="py-3 px-2 w-28 text-right">Marge Unit.</th>
-                            <th class="py-3 px-2 w-12 text-center">Suppr.</th>
-                        </tr>
-                    </thead>
-                    <tbody id="stockTableBody"
-                        class="flex flex-col gap-4 p-0 md:table-row-group md:divide-y md:divide-[#e5e7eb]/60 text-xs">
-                    </tbody>
-                </table>
-            </div>
-            <div class="pt-3 md:px-4 md:py-4 bg-transparent md:bg-white md:border-t md:border-[#e5e7eb] space-y-3">
-                <button type="button" onclick="ajouterLigneEtOuvrir()"
-                    class="w-full py-3 rounded-full border border-dashed border-[#c98f00]/55 bg-[#f5f6f8] md:bg-white hover:bg-[#fffbeb] flex items-center justify-center gap-2.5 text-xs font-extrabold text-[#110f10] md:text-[#b07300] transition cursor-pointer">
-                    <span
-                        class="w-6 h-6 rounded-full bg-[#fcb608] border border-[#c98f00] text-[#110f10] flex items-center justify-center text-xs shrink-0">
-                        <i class="fa-solid fa-plus"></i>
-                    </span>
-                    <span>Ajouter un produit</span>
-                </button>
-                <div class="hidden md:flex items-center justify-between text-[11px] text-[#5f5b5d]">
-                    <div>
-                        <strong class="text-[#110f10]">Règle Growth :</strong> Prix d'achat obligatoire (jamais deviné).
-                        Prix de vente facultatif.
+                <!-- Recherche + Actions -->
+                <div id="toolbarActions" class="space-y-2 sm:space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+                        <div class="relative flex-1 min-w-0 w-full">
+                            <i
+                                class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5f5b5d] text-xs"></i>
+                            <input id="searchInput" type="text" oninput="renderTable()"
+                                placeholder="Rechercher produit ou catégorie..."
+                                class="w-full min-w-0 pl-9 pr-4 py-1.5 sm:py-2 text-xs bg-[#f5f6f8] border border-[#e5e7eb] rounded-full text-[#110f10] placeholder-[#5f5b5d] focus:bg-white focus:outline-none focus:border-[#fcb608]">
+                        </div>
+                        <div class="hidden md:flex items-center gap-2">
+                            <button type="button" id="btnSaveDraftDesktop" onclick="saveCatalogue(false)"
+                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] text-xs font-extrabold transition shadow-2xs cursor-pointer">
+                                <i class="fa-solid fa-floppy-disk text-[#b07300]"></i>
+                                <span>Enregistrer le tableau</span>
+                            </button>
+                            <button type="button" id="btnValidateBilanDesktop" onclick="saveCatalogue(true)"
+                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#fcb608] hover:bg-[#e2a100] border border-[#c98f00] text-[#110f10] text-xs font-extrabold transition shadow-2xs cursor-pointer">
+                                <i class="fa-solid fa-check-double"></i>
+                                <span>Valider &amp; Mettre au Bilan</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Import Excel/CSV, Modèle & Historique en pilules alignées -->
+                    <div id="quickToolsPanel"
+                        class="flex items-center justify-between gap-1.5 sm:gap-2.5 text-[11px] overflow-x-auto scrollbar-none">
+                        <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+                            <label
+                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] font-bold whitespace-nowrap transition cursor-pointer"
+                                title="Importer un fichier Excel (.xlsx) ou CSV">
+                                <i class="fa-solid fa-file-excel text-[#b07300]"></i>
+                                <span>Importer Excel/CSV</span>
+                                <input type="file" id="excelFileInput" accept=".csv,.tsv,.xlsx,.xls" class="hidden"
+                                    onchange="handleExcelImport(event)">
+                            </label>
+                            <button type="button" onclick="downloadTemplateCsv()"
+                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] font-semibold whitespace-nowrap transition cursor-pointer"
+                                title="Télécharger un modèle CSV">
+                                <i class="fa-solid fa-download text-[#b07300]"></i> Modèle
+                            </button>
+                        </div>
+                        <button type="button" onclick="switchView('historique')"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] font-bold whitespace-nowrap shrink-0 transition cursor-pointer">
+                            <i class="fa-solid fa-clock-rotate-left text-[#b07300]"></i>
+                            <span>Historique (<span id="histCount">0</span>)</span>
+                        </button>
                     </div>
                 </div>
-            </div>
-        </section>
 
-        <!-- VUE HISTORIQUE COMPLET DES MOUVEMENTS -->
-        <section id="viewHistorique"
-            class="hidden bg-white border border-[#e5e7eb] rounded-2xl shadow-[0_6px_20px_rgba(17,15,16,0.06)] overflow-hidden">
-            <div class="px-4 py-3 border-b border-[#e5e7eb] flex items-center justify-between gap-2 bg-white">
-                <div class="text-xs font-extrabold text-[#110f10] whitespace-nowrap truncate">Journal des mouvements
+                <!-- Message feedback -->
+                <div id="statusBanner" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-bold"></div>
+            </section>
+
+            <!-- VUE TABLEAU INFINI : CARTES BLANC PUR (MOBILE) + TABLEAU BLANC PUR (PC) -->
+            <section id="viewTableau"
+                class="bg-transparent md:bg-white md:border md:border-[#e5e7eb] md:rounded-2xl md:shadow-[0_6px_20px_rgba(17,15,16,0.06)] overflow-hidden space-y-2.5 md:space-y-0">
+                <div
+                    class="px-1 md:px-4 md:py-3 md:border-b md:border-[#e5e7eb] flex items-center justify-between gap-2 bg-transparent md:bg-white">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="text-sm font-black text-[#110f10] whitespace-nowrap">Catalogue</span>
+                        <span id="hdrLinesBadge"
+                            class="px-2.5 py-0.5 rounded-full bg-[#fcb608] border border-[#c98f00] text-[#110f10] text-[11px] font-extrabold shrink-0">0
+                            lignes</span>
+                    </div>
+                    <button type="button" onclick="toggleMobileAllExpanded()" id="btnExpandMobileRows"
+                        class="md:hidden text-xs font-extrabold text-[#b07300] shrink-0 cursor-pointer">
+                        Tout condenser
+                    </button>
                 </div>
-                <button type="button" onclick="switchView('tableau')"
-                    class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#fcb608] hover:bg-[#e2a100] border border-[#c98f00] text-[#110f10] text-xs font-extrabold whitespace-nowrap shrink-0 transition cursor-pointer">
-                    <i class="fa-solid fa-arrow-left text-[11px]"></i>
-                    <span>Catalogue</span>
-                </button>
-            </div>
-            <div class="table-scroll md:overflow-x-auto">
-                <table class="w-full text-left border-collapse block md:table md:min-w-[700px]">
-                    <thead class="hidden md:table-header-group">
-                        <tr
-                            class="bg-[#110f10] border-b border-[#262224] text-[11px] font-extrabold uppercase tracking-wider text-white">
-                            <th class="py-2.5 px-3">Date</th>
-                            <th class="py-2.5 px-3">Type</th>
-                            <th class="py-2.5 px-3">Produit</th>
-                            <th class="py-2.5 px-3 text-right">Variation</th>
-                            <th class="py-2.5 px-3 text-right">Stock Après</th>
-                            <th class="py-2.5 px-3">Source / Détail</th>
-                        </tr>
-                    </thead>
-                    <tbody id="histTableBody"
-                        class="block md:table-row-group divide-y divide-[#e5e7eb] md:divide-[#e5e7eb]/60 text-xs">
-                    </tbody>
-                </table>
-            </div>
-        </section>
+                <div class="table-scroll md:overflow-x-auto bg-transparent md:bg-white">
+                    <table class="w-full text-left border-collapse block md:table md:min-w-[860px]">
+                        <thead class="hidden md:table-header-group">
+                            <tr
+                                class="bg-[#110f10] border-b border-[#262224] text-[11px] font-extrabold uppercase tracking-wider text-white">
+                                <th class="py-3 px-3 w-10 text-center">#</th>
+                                <th class="py-3 px-2 min-w-[210px]">Produit / Article *</th>
+                                <th class="py-3 px-2 w-32">Catégorie</th>
+                                <th class="py-3 px-2 w-24">Quantité *</th>
+                                <th class="py-3 px-2 w-32">Unité / Cond.</th>
+                                <th class="py-3 px-2 w-32">Achat Unit. (F) *</th>
+                                <th class="py-3 px-2 w-32">Vente Unit. (F)</th>
+                                <th class="py-3 px-2 w-32 text-right">Valeur Stock</th>
+                                <th class="py-3 px-2 w-28 text-right">Marge Unit.</th>
+                                <th class="py-3 px-2 w-12 text-center">Suppr.</th>
+                            </tr>
+                        </thead>
+                        <tbody id="stockTableBody"
+                            class="flex flex-col gap-4 p-0 md:table-row-group md:divide-y md:divide-[#e5e7eb]/60 text-xs">
+                        </tbody>
+                    </table>
+                </div>
+                <div class="pt-3 md:px-4 md:py-4 bg-transparent md:bg-white md:border-t md:border-[#e5e7eb] space-y-3">
+                    <button type="button" onclick="ajouterLigneEtOuvrir()"
+                        class="w-full py-3 rounded-full border border-dashed border-[#c98f00]/55 bg-[#f5f6f8] md:bg-white hover:bg-[#fffbeb] flex items-center justify-center gap-2.5 text-xs font-extrabold text-[#110f10] md:text-[#b07300] transition cursor-pointer">
+                        <span
+                            class="w-6 h-6 rounded-full bg-[#fcb608] border border-[#c98f00] text-[#110f10] flex items-center justify-center text-xs shrink-0">
+                            <i class="fa-solid fa-plus"></i>
+                        </span>
+                        <span>Ajouter un produit</span>
+                    </button>
+                    <div class="hidden md:flex items-center justify-between text-[11px] text-[#5f5b5d]">
+                        <div>
+                            <strong class="text-[#110f10]">Règle Growth :</strong> Prix d'achat obligatoire (jamais
+                            deviné).
+                            Prix de vente facultatif.
+                        </div>
+                    </div>
+                </div>
+            </section>
 
-    </main>
+            <!-- VUE HISTORIQUE COMPLET DES MOUVEMENTS -->
+            <section id="viewHistorique"
+                class="hidden bg-white border border-[#e5e7eb] rounded-2xl shadow-[0_6px_20px_rgba(17,15,16,0.06)] overflow-hidden">
+                <div class="px-4 py-3 border-b border-[#e5e7eb] flex items-center justify-between gap-2 bg-white">
+                    <div class="text-xs font-extrabold text-[#110f10] whitespace-nowrap truncate">Journal des mouvements
+                    </div>
+                    <button type="button" onclick="switchView('tableau')"
+                        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#fcb608] hover:bg-[#e2a100] border border-[#c98f00] text-[#110f10] text-xs font-extrabold whitespace-nowrap shrink-0 transition cursor-pointer">
+                        <i class="fa-solid fa-arrow-left text-[11px]"></i>
+                        <span>Catalogue</span>
+                    </button>
+                </div>
+                <div class="table-scroll md:overflow-x-auto">
+                    <table class="w-full text-left border-collapse block md:table md:min-w-[700px]">
+                        <thead class="hidden md:table-header-group">
+                            <tr
+                                class="bg-[#110f10] border-b border-[#262224] text-[11px] font-extrabold uppercase tracking-wider text-white">
+                                <th class="py-2.5 px-3">Date</th>
+                                <th class="py-2.5 px-3">Type</th>
+                                <th class="py-2.5 px-3">Produit</th>
+                                <th class="py-2.5 px-3 text-right">Variation</th>
+                                <th class="py-2.5 px-3 text-right">Stock Après</th>
+                                <th class="py-2.5 px-3">Source / Détail</th>
+                            </tr>
+                        </thead>
+                        <tbody id="histTableBody"
+                            class="block md:table-row-group divide-y divide-[#e5e7eb] md:divide-[#e5e7eb]/60 text-xs">
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+        </main>
     </div>
 
     <!-- BARRE D'ACTION FIXE EN BAS SUR MOBILE (HORS ZONE DE DÉFILEMENT) -->
-    <div id="mobileBottomActionBar" style="padding-bottom: max(10px, env(safe-area-inset-bottom));"
-        class="md:hidden shrink-0 z-30 bg-white border-t border-[#e5e7eb] px-3.5 pt-2.5 grid grid-cols-2 gap-2.5">
+    <div id="mobileBottomActionBar" style="padding-bottom: max(8px, env(safe-area-inset-bottom));"
+        class="md:hidden shrink-0 z-30 bg-white border-t border-[#e5e7eb] px-3.5 pt-2 grid grid-cols-2 gap-2.5">
         <button type="button" id="btnSaveDraftMobile" onclick="saveCatalogue(false)"
-            class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] text-xs font-extrabold transition cursor-pointer">
+            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] text-xs font-extrabold transition cursor-pointer">
             <i class="fa-solid fa-floppy-disk text-[#b07300]"></i>
             <span>Enregistrer</span>
         </button>
         <button type="button" id="btnValidateBilanMobile" onclick="saveCatalogue(true)"
-            class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-full bg-[#fcb608] hover:bg-[#e2a100] border border-[#c98f00] text-[#110f10] text-xs font-extrabold cursor-pointer">
+            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-[#fcb608] hover:bg-[#e2a100] border border-[#c98f00] text-[#110f10] text-xs font-extrabold cursor-pointer">
             <i class="fa-solid fa-check-double"></i>
             <span>Valider Bilan</span>
         </button>
@@ -748,13 +756,13 @@
 
             if (trEl) {
                 const bgCls = isInv
-                    ? 'row-invalid border border-rose-300 rounded-2xl p-3 md:rounded-none md:border-0 md:p-0'
+                    ? 'row-invalid border border-rose-300 rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-0 md:p-0'
                     : (alertSt === 'RUPTURE'
-                        ? 'bg-rose-50/90 hover:bg-rose-100/70 border border-rose-200 border-l-4 border-l-rose-500 rounded-2xl p-3 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
+                        ? 'bg-rose-50/90 hover:bg-rose-100/70 border border-rose-200 border-l-4 border-l-rose-500 rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
                         : (alertSt === 'FAIBLE'
-                            ? 'bg-amber-50/85 hover:bg-amber-100/70 border border-amber-200 border-l-4 border-l-amber-500 rounded-2xl p-3 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
-                            : 'bg-white border border-[#e5e7eb] rounded-2xl p-3 shadow-[0_4px_14px_rgba(17,15,16,0.05)] md:shadow-none md:rounded-none md:border-0 md:p-0 md:hover:bg-[#fffbeb]'));
-                trEl.className = `grid grid-cols-12 gap-2 md:gap-0 md:table-row items-start md:items-center ${bgCls}`;
+                            ? 'bg-amber-50/85 hover:bg-amber-100/70 border border-amber-200 border-l-4 border-l-amber-500 rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
+                            : 'bg-white border border-[#e5e7eb] rounded-2xl p-2.5 sm:p-3 shadow-[0_4px_14px_rgba(17,15,16,0.05)] md:shadow-none md:rounded-none md:border-0 md:p-0 md:hover:bg-[#fffbeb]'));
+                trEl.className = `grid grid-cols-12 gap-1.5 sm:gap-2 md:gap-0 md:table-row items-start md:items-center ${bgCls}`;
             }
             if (qtyEl && !(isInv && numOrNull(row.quantite) === null)) {
                 qtyEl.className = 'input-cell text-right font-bold ' + (alertSt === 'RUPTURE' ? '!border-rose-400 !text-rose-700 !bg-rose-50/60' : (alertSt === 'FAIBLE' ? '!border-amber-400 !text-amber-800 !bg-amber-50/60' : ''));
@@ -919,12 +927,12 @@
                 const mobHideCls = isMobOpen ? '' : 'hidden md:table-cell';
 
                 const rowBgCls = isInv
-                    ? 'row-invalid border border-rose-300 rounded-2xl p-3 md:rounded-none md:border-0 md:p-0'
+                    ? 'row-invalid border border-rose-300 rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-0 md:p-0'
                     : (alertSt === 'RUPTURE'
-                        ? 'bg-rose-50/90 hover:bg-rose-100/70 border border-rose-200 border-l-4 border-l-rose-500 rounded-2xl p-3 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
+                        ? 'bg-rose-50/90 hover:bg-rose-100/70 border border-rose-200 border-l-4 border-l-rose-500 rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
                         : (alertSt === 'FAIBLE'
-                            ? 'bg-amber-50/85 hover:bg-amber-100/70 border border-amber-200 border-l-4 border-l-amber-500 rounded-2xl p-3 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
-                            : 'bg-white border border-[#e5e7eb] rounded-2xl p-3 shadow-[0_4px_14px_rgba(17,15,16,0.05)] md:shadow-none md:rounded-none md:border-0 md:p-0 md:hover:bg-[#fffbeb]'));
+                            ? 'bg-amber-50/85 hover:bg-amber-100/70 border border-amber-200 border-l-4 border-l-amber-500 rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
+                            : 'bg-white border border-[#e5e7eb] rounded-2xl p-2.5 sm:p-3 shadow-[0_4px_14px_rgba(17,15,16,0.05)] md:shadow-none md:rounded-none md:border-0 md:p-0 md:hover:bg-[#fffbeb]'));
                 const qtyClsExtra = (isInv && q === null) ? 'invalid' : (alertSt === 'RUPTURE' ? '!border-rose-400 !text-rose-700 !bg-rose-50/60' : (alertSt === 'FAIBLE' ? '!border-amber-400 !text-amber-800 !bg-amber-50/60' : ''));
                 const alertBadgeHtml = alertSt === 'RUPTURE'
                     ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[9.5px] font-extrabold mt-1">Rupture</span>`
@@ -932,7 +940,7 @@
                 const pillColor = alertSt === 'RUPTURE' ? 'bg-rose-500 text-white' : (alertSt === 'FAIBLE' ? 'bg-amber-400 text-[#110f10]' : 'bg-[#fcb608] border border-[#c98f00] text-[#110f10]');
 
                 html += `
-                <tr id="stockRow_${idx}" class="grid grid-cols-12 gap-2 md:gap-0 md:table-row items-start md:items-center ${rowBgCls}">
+                <tr id="stockRow_${idx}" class="grid grid-cols-12 gap-1.5 sm:gap-2 md:gap-0 md:table-row items-start md:items-center ${rowBgCls}">
                     <!-- Carte compacte mobile style blanc crème (cachée sur desktop md:hidden et quand ouverte) -->
                     <td class="col-span-12 ${isMobOpen ? 'hidden' : 'md:hidden'}">
                         <div class="flex items-center justify-between gap-2.5">
