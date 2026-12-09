@@ -9,7 +9,7 @@
     <meta name="apple-mobile-web-app-title" content="Growth PME">
     <link id="pwaManifestLink" rel="manifest" href="/manifest.json">
     <link rel="apple-touch-icon" href="/static/grow_icon_squircle_hd.png?v=10">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
     <title>Journal des Écritures PME &bull; Growth SYSCOHADA</title>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -6140,6 +6140,36 @@
                 } catch (e) { }
             }
 
+            let _chatPrevBodyOverflow = '';
+            let _chatPrevHtmlOverflow = '';
+
+            function _syncChatModalViewport() {
+                const mod = document.getElementById('growthAppChatModal');
+                if (!mod || mod.classList.contains('hidden')) return;
+                const vv = window.visualViewport;
+                if (vv) {
+                    mod.style.top = `${Math.max(0, Math.round(vv.offsetTop))}px`;
+                    mod.style.height = `${Math.max(260, Math.round(vv.height))}px`;
+                    mod.style.bottom = 'auto';
+                } else {
+                    mod.style.top = '0px';
+                    mod.style.height = '100dvh';
+                    mod.style.bottom = '0px';
+                }
+                const kbOpen = Boolean(vv && window.innerHeight && vv.height < (window.innerHeight * 0.78));
+                mod.style.paddingBottom = kbOpen ? '8px' : 'max(12px, env(safe-area-inset-bottom))';
+                const pbWrap = document.getElementById('appChatComposerWrap');
+                if (pbWrap) pbWrap.style.paddingBottom = kbOpen ? '2px' : '';
+                const area = document.getElementById('appChatScrollArea');
+                if (area && kbOpen) area.scrollTop = area.scrollHeight;
+            }
+
+            if (window.visualViewport) {
+                window.visualViewport.addEventListener('resize', _syncChatModalViewport);
+                window.visualViewport.addEventListener('scroll', _syncChatModalViewport);
+            }
+            window.addEventListener('resize', _syncChatModalViewport);
+
             window.ouvrirChatGrowthApp = function () {
                 const ph = _getActiveChatPhone();
                 if (!ph && typeof ouvrirModalChangerTelephone === 'function') {
@@ -6150,23 +6180,32 @@
                     const savedSid = localStorage.getItem(_getActiveSessionStorageKey());
                     if (savedSid) _activeAppChatSessionId = savedSid;
                 } catch (e) { }
+                _chatPrevHtmlOverflow = document.documentElement.style.overflow || '';
+                _chatPrevBodyOverflow = document.body.style.overflow || '';
+                document.documentElement.style.overflow = 'hidden';
+                document.body.style.overflow = 'hidden';
                 const mod = document.getElementById('growthAppChatModal');
                 if (mod) {
                     mod.classList.remove('hidden');
                     mod.classList.add('flex');
                 }
+                _syncChatModalViewport();
                 _showChatHistoryPane(false);
-                setTimeout(() => document.getElementById('appChatInput')?.focus(), 120);
             };
 
             window.fermerChatGrowthApp = function () {
                 if (typeof cancelVocalChatApp === 'function') {
                     try { cancelVocalChatApp(); } catch (e) { }
                 }
+                document.documentElement.style.overflow = _chatPrevHtmlOverflow;
+                document.body.style.overflow = _chatPrevBodyOverflow;
                 const mod = document.getElementById('growthAppChatModal');
                 if (mod) {
                     mod.classList.add('hidden');
                     mod.classList.remove('flex');
+                    mod.style.top = '';
+                    mod.style.height = '';
+                    mod.style.bottom = '';
                 }
             };
 
@@ -6714,10 +6753,12 @@
             </button>
         </div>
 
-        <!-- Barre de saisie bas (fond blanc + bouton jaune #fcb608) -->
-        <div class="px-4 shrink-0 bg-white">
+        <!-- Barre de saisie bas (style pilule compacte sur 1 ligne + bouton jaune #fcb608) -->
+        <div id="appChatComposerWrap" class="px-3.5 shrink-0 bg-white">
+            <div id="appChatPrefillHint" class="hidden px-3 pb-1.5 text-[11px] font-semibold text-[#c98f00]"></div>
+
             <!-- Barre d'enregistrement vocal en direct (style pointillés + [✕] + [■] + [↑] jaune) -->
-            <div id="appChatRecBar" class="hidden growth-rec-bar rounded-full px-2 py-2 items-center gap-2">
+            <div id="appChatRecBar" class="hidden growth-rec-bar rounded-full px-1.5 py-1.5 items-center gap-1.5">
                 <button type="button" id="btnCancelAppChatRec" onclick="cancelVocalChatApp()"
                     class="w-9 h-9 rounded-full bg-[#f1f5f9] hover:bg-rose-50 border border-[#e5e7eb] text-[#110f10] hover:text-rose-600 flex items-center justify-center shrink-0 cursor-pointer transition"
                     aria-label="Annuler la note vocale" title="Annuler">
@@ -6741,35 +6782,29 @@
             </div>
 
             <form id="appChatNormalForm" onsubmit="soumettreMessageChatApp(event)"
-                class="growth-chat-composer rounded-[26px] p-3 space-y-2 transition-all">
-                <div id="appChatPrefillHint" class="hidden px-2 text-[11px] font-semibold text-[#c98f00]"></div>
-                <div class="flex items-center px-1.5">
-                    <input type="text" id="appChatInput" autocomplete="off"
-                        placeholder="Écrivez votre question ou opération..."
-                        class="w-full bg-transparent border-0 text-sm font-semibold text-[#110f10] placeholder-slate-400 focus:outline-none">
-                </div>
+                class="growth-chat-composer rounded-full px-1.5 py-1.5 flex items-center gap-1.5 transition-all">
+                <button type="button" onclick="toggleAppChatChips()"
+                    class="w-9 h-9 rounded-full bg-[#f8fafc] hover:bg-[#f1f5f9] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
+                    title="Afficher tout le menu Growth">
+                    <i id="icoAppChatPlus" class="fa-solid fa-plus text-sm"></i>
+                </button>
 
-                <div class="flex items-center justify-between gap-2 pt-0.5">
-                    <div class="flex items-center gap-2">
-                        <button type="button" onclick="toggleAppChatChips()"
-                            class="w-9 h-9 rounded-full bg-[#f8fafc] hover:bg-[#f1f5f9] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center cursor-pointer transition"
-                            title="Afficher tout le menu Growth">
-                            <i id="icoAppChatPlus" class="fa-solid fa-plus text-xs"></i>
-                        </button>
-                        <button type="button" id="btnAppChatMic" onclick="toggleEnregistrementVocalChatApp()"
-                            class="h-9 px-3 rounded-full bg-[#f8fafc] hover:bg-[#fffbeb] border border-[#e5e7eb] text-[#110f10] flex items-center gap-1.5 text-xs font-bold cursor-pointer transition"
-                            title="Envoyer une note vocale">
-                            <i class="fa-solid fa-microphone text-xs text-[#e59e00]"></i>
-                            <span id="lblAppChatMic" class="hidden text-[11px] font-extrabold text-rose-500">0:00</span>
-                        </button>
-                    </div>
+                <input type="text" id="appChatInput" autocomplete="off"
+                    placeholder="Écrivez votre question..."
+                    class="flex-1 min-w-0 bg-transparent border-0 px-1.5 text-[16px] leading-snug font-medium text-[#110f10] placeholder-slate-400 focus:outline-none">
 
-                    <button type="submit" id="btnSendAppChat"
-                        class="w-10 h-10 rounded-full bg-[#fcb608] hover:bg-[#e2a100] active:scale-95 text-[#110f10] flex items-center justify-center shadow-[0_0_18px_rgba(252,182,8,0.5)] cursor-pointer transition"
-                        aria-label="Envoyer">
-                        <i class="fa-solid fa-paper-plane text-sm"></i>
-                    </button>
-                </div>
+                <button type="button" id="btnAppChatMic" onclick="toggleEnregistrementVocalChatApp()"
+                    class="w-9 h-9 rounded-full bg-transparent hover:bg-[#fffbeb] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
+                    title="Envoyer une note vocale">
+                    <i class="fa-solid fa-microphone text-[15px] text-[#110f10]"></i>
+                    <span id="lblAppChatMic" class="hidden">0:00</span>
+                </button>
+
+                <button type="submit" id="btnSendAppChat"
+                    class="w-9 h-9 rounded-full bg-[#fcb608] hover:bg-[#e2a100] active:scale-95 text-[#110f10] flex items-center justify-center shrink-0 shadow-[0_2px_12px_rgba(252,182,8,0.45)] cursor-pointer transition"
+                    aria-label="Envoyer">
+                    <i class="fa-solid fa-arrow-up text-sm font-black"></i>
+                </button>
             </form>
         </div>
         </div>
