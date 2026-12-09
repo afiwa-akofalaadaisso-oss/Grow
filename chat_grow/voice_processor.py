@@ -476,58 +476,23 @@ def normaliser_chiffres_en_lettres(texte: str) -> str:
 
 def extraire_phrase_orale(texte: str, langue: str = "fr") -> str:
     """
-    Extrait ou compose une phrase orale concise, fluide et naturelle (1 à 2 phrases max)
-    pour les notes vocales WhatsApp, en éliminant tout jargon technique, tableaux et puces.
+    Prépare fidèlement le texte écrit pour la lecture en note vocale WhatsApp :
+    conserve le sens et les phrases exactes du message écrit tout en nettoyant
+    le markdown, les URLs brutes, les puces et les émojis.
     """
     if not texte:
         return ""
 
-    # Éliminer le préfixe de transcription 'Note vocale comprise : ...'
+    # Éliminer uniquement le préfixe de transcription 'Note vocale comprise : ...'
     t = re.sub(r'Note vocale comprise\s*:\s*«[^»]*»\s*', '', texte, flags=re.IGNORECASE)
     t = re.sub(r'Note vocale comprise\s*:\s*[^\n]+\n*', '', t, flags=re.IGNORECASE)
     t = t.strip()
 
-    # Détection des montants et natures pour formuler une réponse parlée impeccable
-    m_vente = re.search(r'(?:vente|encaissement|jaay).*?([\d\s,.]+)\s*(?:fcfa|cfa|francs?)?.*?(wave|orange\s*money|free|espèces|cash)?', t, re.IGNORECASE)
-    m_depense = re.search(r'(?:d[ée]pense|achat|j[ëe]nd).*?([\d\s,.]+)\s*(?:fcfa|cfa|francs?)?.*?(wave|orange\s*money|free|espèces|cash)?', t, re.IGNORECASE)
-
-    def _fmt_amt(raw):
-        clean = re.sub(r'[^\d]', '', str(raw or ""))
-        if not clean:
-            return ""
-        return nombre_en_lettres_fr(int(clean))
-
-    if langue == "wo":
-        if m_vente and _fmt_amt(m_vente.group(1)):
-            amt = _fmt_amt(m_vente.group(1))
-            op = m_vente.group(2) or "Wave"
-            return f"Jërejëf ! Sa jaay bu {amt} francs CFA ci {op} dug na bu baax te bind nañu ko."
-        elif m_depense and _fmt_amt(m_depense.group(1)):
-            amt = _fmt_amt(m_depense.group(1))
-            return f"Sa dépense bu {amt} francs CFA bind nañu ko ci sa teere comptable."
-    elif langue == "en":
-        if m_vente and _fmt_amt(m_vente.group(1)):
-            amt = _fmt_amt(m_vente.group(1))
-            op = m_vente.group(2) or "Wave"
-            return f"Your sale of {amt} CFA francs via {op} has been successfully recorded in your accounts."
-        elif m_depense and _fmt_amt(m_depense.group(1)):
-            amt = _fmt_amt(m_depense.group(1))
-            return f"Your expense of {amt} CFA francs has been successfully recorded in your accounts."
-    else:  # fr
-        if m_vente and _fmt_amt(m_vente.group(1)):
-            amt = _fmt_amt(m_vente.group(1))
-            op = m_vente.group(2) or "Wave"
-            return f"Votre vente de {amt} francs CFA sur {op} a bien été enregistrée dans vos comptes."
-        elif m_depense and _fmt_amt(m_depense.group(1)):
-            amt = _fmt_amt(m_depense.group(1))
-            return f"Votre dépense de {amt} francs CFA a bien été enregistrée dans vos comptes."
-
-    # Pour les réponses générales, phases d'onboarding ou explications :
-    # Formater un texte oral naturel, complet (autoriser 1 à 2 minutes de parole, sans coupure artificielle)
+    # Conserver fidèlement le message écrit pour l'oral (jamais de substitution générique sans rapport)
     t_oral = t
-    # Retrait des liens web
+    # Retrait des liens web bruts
     t_oral = re.sub(r'https?://\S+', '', t_oral)
-    # Remplacement des puces par des virgules ou pauses
+    # Remplacement des puces par des pauses propres
     t_oral = re.sub(r'^[•\-\*]\s*', '', t_oral, flags=re.MULTILINE)
     # Nettoyage markdown
     t_oral = re.sub(r'\*{1,3}([^*]+)\*{1,3}', r'\1', t_oral)
@@ -830,8 +795,8 @@ async def generer_note_vocale_audio(texte: str, langue: str = "fr") -> str:
     -> Ava (en-US-AvaMultilingualNeural) : Voix de femme de 25-30 ans, dynamique, chaleureuse, humaine.
     Ava est Multilingue et s'adapte à TOUS les vocaux sans exception (Français, Wolof, chiffres, bilans).
     """
-    # 1. Extraction d'une phrase orale naturelle (concise, fluide, sans puces ni caractères bizarres)
-    phrase_orale = extraire_phrase_orale(texte, langue="fr")
+    # 1. Extraction fidèle du message écrit pour l'oral (concise, fluide, sans puces ni caractères bizarres)
+    phrase_orale = extraire_phrase_orale(texte, langue=langue)
     if not phrase_orale:
         phrase_orale = texte
 
@@ -842,7 +807,7 @@ async def generer_note_vocale_audio(texte: str, langue: str = "fr") -> str:
         return None
 
     # 2. Adaptation orale fluide pour un parlé naturel et sans hésitation
-    texte_a_lire = adapter_texte_pour_oral(phrase_orale, langue="fr")
+    texte_a_lire = adapter_texte_pour_oral(phrase_orale, langue=langue)
 
     # Si le texte contient des expressions en Wolof, on applique la phonétique dakaroise pour Ava
     if re.search(r'\b(jaay|diaye|jënd|diènde|dug|doug|jërejëf|jerejef|naka|xaalis|xaliss|waaw|deedet)\b', texte_a_lire, re.IGNORECASE):

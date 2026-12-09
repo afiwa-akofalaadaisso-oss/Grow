@@ -22958,7 +22958,8 @@ async def send_whatsapp_text_and_audio(to_phone: str, msg_text: str, langue: str
 
     # 2. Génération et envoi de la note vocale (format officiel OGG OPUS avec logo Growth)
     try:
-        audio_fn = await generer_note_vocale_audio(msg_text, langue=langue)
+        tts_msg = re.sub(r"https?://\S+", "le lien envoyé dans le message", msg_text)
+        audio_fn = await generer_note_vocale_audio(tts_msg, langue=langue)
         if audio_fn:
             await send_whatsapp_audio(to_phone, audio_fn)
             print(f"[VOCAL PROGRAMMÉ ENVOYÉ] vers {to_phone} : {audio_fn}")
