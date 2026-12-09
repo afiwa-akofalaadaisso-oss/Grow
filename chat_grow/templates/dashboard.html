@@ -1375,6 +1375,12 @@
 
         <div id="pmeBottomTabsGrid"
             class="w-full max-w-[640px] mx-auto px-2 grid grid-cols-5 items-end min-w-0 relative z-10">
+            <button type="button" id="pmeMobTabChat" onclick="switchPmeTopView('chat')" class="growth-pill-tab"
+                data-ico="fa-solid fa-comments">
+                <i class="fa-solid fa-comments mob-tab-ico"></i>
+                <span class="mob-tab-lbl font-semibold truncate max-w-full">Chat</span>
+                <span class="mob-tab-dot"></span>
+            </button>
             <button type="button" id="pmeMobTabJournal" onclick="switchPmeTopView('journal')"
                 class="growth-pill-tab active" data-ico="fa-solid fa-book-journal-whills">
                 <i class="fa-solid fa-book-journal-whills mob-tab-ico"></i>
@@ -1397,12 +1403,6 @@
                 data-ico="fa-solid fa-chart-line">
                 <i class="fa-solid fa-chart-line mob-tab-ico"></i>
                 <span class="mob-tab-lbl font-semibold truncate max-w-full">États</span>
-                <span class="mob-tab-dot"></span>
-            </button>
-            <button type="button" id="pmeMobTabIdentite" onclick="switchPmeTopView('identite')" class="growth-pill-tab"
-                data-ico="fa-solid fa-id-card">
-                <i class="fa-solid fa-id-card mob-tab-ico"></i>
-                <span class="mob-tab-lbl font-semibold truncate max-w-full">Identité</span>
                 <span class="mob-tab-dot"></span>
             </button>
         </div>
@@ -5542,11 +5542,11 @@
             if (!nav || !slider || !circle) return;
 
             const tabMap = {
+                chat: 'pmeMobTabChat',
                 journal: 'pmeMobTabJournal',
                 stock: 'pmeMobTabStock',
                 carnets: 'pmeMobTabCarnets',
                 etats: 'pmeMobTabEtats',
-                identite: 'pmeMobTabIdentite',
             };
             const curView = view || window._activePmeTopView || 'journal';
             window._activePmeTopView = curView;
@@ -5594,12 +5594,30 @@
                 if (lbl) lbl.style.fontWeight = active ? '800' : '600';
             };
 
+            if (view === 'chat') {
+                if (!window._activeNonChatView) {
+                    window._activeNonChatView = window._activePmeTopView && window._activePmeTopView !== 'chat' ? window._activePmeTopView : 'journal';
+                }
+                styleMobTab('pmeMobTabChat', true);
+                styleMobTab('pmeMobTabJournal', false);
+                styleMobTab('pmeMobTabStock', false);
+                styleMobTab('pmeMobTabCarnets', false);
+                styleMobTab('pmeMobTabEtats', false);
+                requestAnimationFrame(() => window.positionBottomNotch('chat'));
+                if (typeof ouvrirChatGrowthApp === 'function') ouvrirChatGrowthApp();
+                return;
+            }
+
+            if (view !== 'identite') {
+                window._activeNonChatView = view;
+            }
+
+            styleMobTab('pmeMobTabChat', false);
             styleMobTab('pmeMobTabJournal', view === 'journal');
             styleMobTab('pmeMobTabStock', view === 'stock');
             styleMobTab('pmeMobTabCarnets', view === 'carnets');
             styleMobTab('pmeMobTabEtats', view === 'etats');
-            styleMobTab('pmeMobTabIdentite', view === 'identite');
-            requestAnimationFrame(() => window.positionBottomNotch(view));
+            requestAnimationFrame(() => window.positionBottomNotch(view === 'identite' ? 'journal' : view));
 
             if (view === 'identite') {
                 document.documentElement.style.overflow = '';
@@ -6421,6 +6439,10 @@
                     mod.style.top = '';
                     mod.style.height = '';
                     mod.style.bottom = '';
+                }
+                const prevV = window._activeNonChatView || 'journal';
+                if (typeof switchPmeTopView === 'function' && window._activePmeTopView === 'chat') {
+                    switchPmeTopView(prevV);
                 }
             };
 
