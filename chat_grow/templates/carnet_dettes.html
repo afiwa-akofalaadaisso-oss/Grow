@@ -3,12 +3,12 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="theme-color" content="#ece2de">
+    <meta name="theme-color" content="#ffffff">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="Growth PME">
     <link rel="manifest" href="/manifest.json">
-    <link rel="apple-touch-icon" href="/static/grow_icon_squircle_hd.png?v=8">
+    <link rel="apple-touch-icon" href="/static/grow_icon_squircle_hd.png?v=9">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Growth — Carnets Crédits Clients &amp; Dettes Fournisseurs</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -17,23 +17,23 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <style>
         :root {
-            --bg-canvas: #ece2de;
-            --hero-grad: linear-gradient(135deg, #2b120b 0%, #582516 48%, #843618 82%, #b86043 100%);
-            --accent: #843618;
-            --accent-soft: #f3eae6;
-            --accent-border: #ded0cb;
-            --prog-grad: linear-gradient(90deg, #2b120b 0%, #843618 100%);
-            --text-main: #2b120b;
-            --text-muted: #745b55;
+            --bg-canvas: #ffffff;
+            --hero-grad: linear-gradient(135deg, #110f10 0%, #5f1316 58%, #db1118 100%);
+            --accent: #db1118;
+            --accent-soft: #fef2f2;
+            --accent-border: #e5e7eb;
+            --prog-grad: linear-gradient(90deg, #110f10 0%, #db1118 100%);
+            --text-main: #110f10;
+            --text-muted: #5f5b5d;
         }
 
         body.theme-fournisseurs {
-            --bg-canvas: #ece2de;
-            --hero-grad: linear-gradient(135deg, #2b120b 0%, #582516 48%, #843618 82%, #b86043 100%);
-            --accent: #843618;
-            --accent-soft: #f3eae6;
-            --accent-border: #ded0cb;
-            --prog-grad: linear-gradient(90deg, #2b120b 0%, #843618 100%);
+            --bg-canvas: #ffffff;
+            --hero-grad: linear-gradient(135deg, #110f10 0%, #5f1316 58%, #db1118 100%);
+            --accent: #db1118;
+            --accent-soft: #fef2f2;
+            --accent-border: #e5e7eb;
+            --prog-grad: linear-gradient(90deg, #110f10 0%, #db1118 100%);
         }
 
         * {
@@ -55,14 +55,20 @@
         }
 
         @supports (-webkit-touch-callout: none) {
-            input, select, textarea {
+
+            input,
+            select,
+            textarea {
                 font-size: 16px !important;
             }
+
             select {
                 -webkit-appearance: none;
                 appearance: none;
             }
-            button, a {
+
+            button,
+            a {
                 touch-action: manipulation;
             }
         }
@@ -78,10 +84,10 @@
         .hero {
             background: var(--hero-grad);
             color: #ffffff;
-            border: 1px solid #6d2b12;
+            border: 1px solid #b80d14;
             border-radius: 22px;
             padding: 22px 24px 20px 24px;
-            box-shadow: 0 12px 30px rgba(43, 18, 11, 0.18);
+            box-shadow: 0 12px 30px rgba(17, 15, 16, 0.18);
             position: relative;
             overflow: hidden;
             margin-bottom: 18px;
@@ -133,7 +139,7 @@
 
         .btn-glass {
             background: rgba(255, 255, 255, 0.92);
-            color: #2b120b;
+            color: #110f10;
             border: 1px solid rgba(255, 255, 255, 0.5);
             padding: 8px 13px;
             border-radius: 10px;
@@ -152,7 +158,7 @@
         }
 
         .btn-hero-cta {
-            background: #2b120b;
+            background: #110f10;
             color: #ffffff;
             border: none;
             padding: 9px 15px;
@@ -163,7 +169,7 @@
             display: inline-flex;
             align-items: center;
             gap: 7px;
-            box-shadow: 0 6px 16px rgba(43, 18, 11, 0.22);
+            box-shadow: 0 6px 16px rgba(17, 15, 16, 0.20);
             transition: transform 0.15s;
         }
 
@@ -219,7 +225,7 @@
 
         .tab-btn.active {
             background: #ffffff;
-            color: #843618;
+            color: #db1118;
             box-shadow: 0 4px 14px rgba(43, 18, 11, 0.15);
         }
 
@@ -737,23 +743,23 @@
 
 <body>
     <header id="pmeSharedTopbar"
-        style="position:sticky;top:0;z-index:50;background:#f8f6f5;border-bottom:1px solid #ded0cb;padding:0 20px;height:64px;display:flex;align-items:center;justify-content:space-between;gap:12px;">
+        style="position:sticky;top:0;z-index:50;background:#110f10;border-bottom:1px solid #262224;padding:0 20px;height:64px;display:flex;align-items:center;justify-content:space-between;gap:12px;">
         <a id="sharedLogoHome" href="/dashboard"
-            style="display:flex;align-items:center;gap:10px;text-decoration:none;color:#2b120b;">
-            <img src="/static/grow_icon_official.png?v=8" alt="Growth"
-                style="width:36px;height:36px;border-radius:10px;object-fit:contain;">
+            style="display:flex;align-items:center;gap:10px;text-decoration:none;color:#ffffff;">
+            <img src="/static/grow_icon_official.png?v=9" alt="Growth"
+                style="width:36px;height:36px;border-radius:10px;object-fit:contain;border:1px solid rgba(255,255,255,0.15);">
             <span style="font-size:17px;font-weight:900;letter-spacing:-0.3px;">Growth</span>
             <span class="shared-badge-pme"
-                style="background:#f3eae6;color:#843618;font-size:10px;font-weight:800;padding:3px 8px;border-radius:999px;border:1px solid #ded0cb;text-transform:uppercase;">Espace
+                style="background:rgba(219,17,24,0.2);color:#fca5a5;font-size:10px;font-weight:800;padding:3px 9px;border-radius:999px;border:1px solid rgba(219,17,24,0.4);text-transform:uppercase;">Espace
                 PME</span>
         </a>
         <div class="shared-desktop-tabs" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <a id="sharedNavJournal" href="/dashboard"
-                style="display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:11px;font-size:12px;font-weight:700;text-decoration:none;background:#ffffff;color:#2b120b;border:1px solid #ded0cb;">
-                <i class="fa-solid fa-book-journal-whills" style="color:#843618;"></i> Journal
+                style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:9999px;font-size:12px;font-weight:700;text-decoration:none;background:rgba(255,255,255,0.10);color:#ffffff;border:1px solid rgba(255,255,255,0.20);">
+                <i class="fa-solid fa-book-journal-whills" style="color:#db1118;"></i> Journal
             </a>
             <a id="sharedNavCarnets" href="/carnet-dettes"
-                style="display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:11px;font-size:12px;font-weight:700;text-decoration:none;background:#843618;color:#ffffff;border:1px solid #582516;">
+                style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:9999px;font-size:12px;font-weight:700;text-decoration:none;background:#db1118;color:#ffffff;border:1px solid #9c181c;">
                 <i class="fa-solid fa-book-bookmark" style="color:#ffffff;"></i> Carnets
             </a>
         </div>
@@ -1358,9 +1364,9 @@
             <a id="mobLinkCarnets" href="/carnet-dettes"
                 style="display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;padding:3px 0;">
                 <span
-                    style="width:44px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:14px;background:#843618;color:#ffffff;"><i
+                    style="width:44px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:14px;background:#db1118;color:#ffffff;"><i
                         class="fa-solid fa-book-bookmark"></i></span>
-                <span style="font-size:11px;color:#843618;font-weight:800;">Carnets</span>
+                <span style="font-size:11px;color:#db1118;font-weight:800;">Carnets</span>
             </a>
         </div>
     </nav>

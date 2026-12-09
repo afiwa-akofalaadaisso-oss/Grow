@@ -1,15 +1,14 @@
-/* Charte Officielle Growth — Palette Lin Beige (#ece2de) + Blanc (#ffffff) + Acajou (#843618) + Cacao (#2b120b) */
+/* Charte Officielle Growth — Palette Blanc Pur (#ffffff) + Noir Profond (#110f10) + Rouge Vif (#db1118) */
 :root {
-    --growth-linen: #ece2de;
-    --growth-surface: #f8f6f5;
     --growth-white: #ffffff;
-    --growth-soft-hover: #f3eae6;
-    --growth-border: #ded0cb;
-    --growth-mahogany: #843618;
-    --growth-mahogany-hover: #6d2b12;
-    --growth-mahogany-border: #582516;
-    --growth-accent-text: #843618;
-    --growth-ink: #2b120b;
-    --growth-ink-muted: #745b55;
-    --growth-card-gradient: linear-gradient(135deg, #2b120b 0%, #582516 48%, #843618 82%, #b86043 100%);
+    --growth-surface: #f5f6f8;
+    --growth-soft-hover: #fef2f2;
+    --growth-border: #e5e7eb;
+    --growth-black: #110f10;
+    --growth-muted: #5f5b5d;
+    --growth-red: #db1118;
+    --growth-red-hover: #b80d14;
+    --growth-red-border: #9c181c;
+    --growth-accent-text: #db1118;
+    --growth-card-gradient: linear-gradient(135deg, #110f10 0%, #5f1316 58%, #db1118 100%);
 }
