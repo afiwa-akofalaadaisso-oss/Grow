@@ -6691,10 +6691,18 @@ def _strip_voice_decoration(text: str) -> str:
     return t.strip()
 
 
+def _is_point_flash_message(text: str) -> bool:
+    """Identifie un message automatique Point Flash (destiné exclusivement à WhatsApp)."""
+    return bool(re.match(r"^\s*(?:⚡\s*)?POINT\s+FLASH\b", str(text or ""), flags=re.IGNORECASE))
+
+
 def _clean_chat_history_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     cleaned = []
     for row in (rows or []):
         if not isinstance(row, dict):
+            continue
+        raw_t = str(row.get("text") or row.get("message_text") or "")
+        if _is_point_flash_message(raw_t):
             continue
         item = dict(row)
         for fld in ("text", "message_text"):
@@ -22733,7 +22741,7 @@ def _get_wa_creds():
     return token, phone_id
 
 
-async def send_whatsapp_message(to_phone: str, text: str, with_buttons: bool = True) -> bool:
+async def send_whatsapp_message(to_phone: str, text: str, with_buttons: bool = True, save_history: bool = True) -> bool:
     """
     Envoi d'un message sur WhatsApp via l'API Cloud de Meta (session HTTP persistante).
     Par défaut, attache SYSTÉMATIQUEMENT les boutons interactifs [👍 Utile] et [👎 À corriger]
@@ -22752,7 +22760,7 @@ async def send_whatsapp_message(to_phone: str, text: str, with_buttons: bool = T
 
     # 1. Si les boutons sont demandés et que le texte tient dans la limite Meta (<= 1000 caractères)
     if with_buttons and len(formatted_text) <= 1000:
-        return await send_whatsapp_interactive_buttons(to_phone, formatted_text, DEFAULT_FEEDBACK_BUTTONS)
+        return await send_whatsapp_interactive_buttons(to_phone, formatted_text, DEFAULT_FEEDBACK_BUTTONS, save_history=save_history)
 
     # 2. Envoi du texte via l'API standard texte de Meta
     url = f"https://graph.facebook.com/v21.0/{phone_id}/messages"
@@ -23118,16 +23126,17 @@ async def send_whatsapp_reaction(to_phone: str, message_id: str, emoji: str):
     await asyncio.to_thread(_sync)
 
 
-async def send_whatsapp_interactive_buttons(to_phone: str, text: str, buttons: list) -> bool:
-    """Envoi d'un message avec boutons interactifs cliquables + mémorisation historique. Retourne True si Meta accepte."""
+async def send_whatsapp_interactive_buttons(to_phone: str, text: str, buttons: list, save_history: bool = True) -> bool:
+    """Envoi d'un message avec boutons interactifs cliquables + mémorisation historique optionnelle. Retourne True si Meta accepte."""
     if text:
         text = assainir_probatoire_whatsapp(text)
         text = re.sub(r"\b(\d{1,3}(?:,\d{3})+)(?=\s*(?:FCFA|F\s*CFA|CFA|F\b|francs?\b))", lambda m: m.group(1).replace(",", "."), text, flags=re.IGNORECASE)
-        try:
-            save_chat_message(to_phone, "growth", text)
-            update_onboarding_state(to_phone, "dernier_message_envoye", text)
-        except Exception:
-            pass
+        if save_history and not _is_point_flash_message(text):
+            try:
+                save_chat_message(to_phone, "growth", text)
+                update_onboarding_state(to_phone, "dernier_message_envoye", text)
+            except Exception:
+                pass
     token, phone_id = _get_wa_creds()
 
     if not token or not phone_id or not to_phone or not text:
@@ -23362,7 +23371,7 @@ def _programmer_alerte_stock_vocale_si_hors_vocal(clean_p_stk: str, alertes: lis
         print(f"[ALERTE STOCK SCHEDULE INFO] {e_sch}")
 
 
-async def send_whatsapp_text_and_audio(to_phone: str, msg_text: str, langue: str = "fr"):
+async def send_whatsapp_text_and_audio(to_phone: str, msg_text: str, langue: str = "fr", save_history: bool = True):
     """
     Envoie systématiquement le message texte ET la note vocale audio correspondante.
     Permet à chaque commerçant de lire ou d'écouter les bilans et rappels programmés.
@@ -23371,7 +23380,7 @@ async def send_whatsapp_text_and_audio(to_phone: str, msg_text: str, langue: str
         return
 
     # 1. Envoi du message texte
-    await send_whatsapp_message(to_phone, msg_text)
+    await send_whatsapp_message(to_phone, msg_text, save_history=save_history)
 
     # 2. Génération et envoi de la note vocale (format officiel OGG OPUS avec logo Growth)
     try:
@@ -23462,8 +23471,8 @@ async def flash_summary_3h_check():
             dash_url = f"{base_url}/dashboard?phone={phone}" if phone else ""
 
             msg = generer_point_flash_journee(nom, txs_du_jour, treso_stats, now_hm, dashboard_url=dash_url, treso_detail=treso_detail)
-            # Envoi Texte + Note Vocale
-            await send_whatsapp_text_and_audio(phone, msg, langue=lang)
+            # Envoi Texte + Note Vocale exclusivement sur WhatsApp (ne pas encombrer le chat de l'application)
+            await send_whatsapp_text_and_audio(phone, msg, langue=lang, save_history=False)
             print(f"Point Flash {now_hm} (Texte + Vocal Dakar) envoyé à {nom} ({phone})")
     except Exception as e:
         print(f"Info flash_summary_3h_check : {e}")
