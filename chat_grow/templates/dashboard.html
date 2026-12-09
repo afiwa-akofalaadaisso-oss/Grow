@@ -6388,10 +6388,11 @@
                 const renderRow = (s) => {
                     const isActive = s.id === _activeAppChatSessionId;
                     const rowBg = isActive ? 'bg-[#f3f4f6]' : 'hover:bg-[#f8fafc]';
+                    const cleanTitle = String(s.title || 'Discussion').replace(/^\s*🎤\s*/u, '').replace(/^\s*«\s*/, '').replace(/\s*»\s*$/, '').trim() || 'Discussion';
                     return `
                     <div onclick="selectionnerSessionChatApp('${_escChat(s.id)}')"
                         class="rounded-xl ${rowBg} px-3 py-2.5 cursor-pointer transition">
-                        <div class="text-[14px] ${isActive ? 'font-bold text-[#110f10]' : 'font-medium text-[#110f10]'} truncate">${_escChat(s.title || 'Discussion')}</div>
+                        <div class="text-[14px] ${isActive ? 'font-bold text-[#110f10]' : 'font-medium text-[#110f10]'} truncate">${_escChat(cleanTitle)}</div>
                     </div>`;
                 };
 

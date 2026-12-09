@@ -6603,10 +6603,11 @@ def _append_app_chat_session_messages(
 
 
 def _strip_voice_decoration(text: str) -> str:
-    """Supprime le préfixe micro et les guillemets autour des transcriptions vocales."""
+    """Supprime le préfixe micro et les guillemets autour des transcriptions vocales (même tronquées)."""
     t = str(text or "")
     t = re.sub(r"^\s*🎤\s*", "", t)
-    t = re.sub(r"^\s*«\s*(.*?)\s*»\s*$", r"\1", t, flags=re.DOTALL)
+    t = re.sub(r"^\s*«\s*", "", t)
+    t = re.sub(r"\s*»\s*$", "", t)
     return t.strip()
 
 
