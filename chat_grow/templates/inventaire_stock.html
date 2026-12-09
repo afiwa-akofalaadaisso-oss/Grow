@@ -1263,7 +1263,10 @@
                 return;
             }
             try {
-                const resp = await fetch('/api/stock-catalogue?phone=' + encodeURIComponent(PHONE));
+                const resp = await fetch('/api/stock-catalogue?phone=' + encodeURIComponent(PHONE) + '&_t=' + Date.now(), {
+                    cache: 'no-store',
+                    headers: { 'Cache-Control': 'no-cache, no-store, must-revalidate', 'Pragma': 'no-cache' }
+                });
                 const data = await resp.json();
                 document.getElementById('hdrEntreprise').textContent = (data.nom_entreprise || 'Mon Entreprise') + ' • Stock';
                 document.getElementById('hdrPhone').textContent = PHONE;

@@ -1924,7 +1924,7 @@ async def executer_agent_growth(
                 prix_achat_portee=args.get("prix_achat_portee"),
                 pas_encore_prix=bool(args.get("pas_encore_prix", False)),
             )
-            if args.get("prix_achat_portee") and callbacks.get("sync_stock_db"):
+            if res_q.get("status") in ("REPONSE_ENREGISTREE", "TERMINE", "SUIVANT") and callbacks.get("sync_stock_db"):
                 from chat_grow.stock_catalogue import calculer_totaux_catalogue, charger_catalogue_stock
                 _arts_sync, _, _ = charger_catalogue_stock(callbacks["get_onboarding_state"](clean_p) or {})
                 callbacks["sync_stock_db"](sp, ent_id, int(calculer_totaux_catalogue(_arts_sync).get("valeur_achat_totale_fcfa") or 0))

@@ -5901,12 +5901,12 @@
                     if (ph && typeof connecterParTelephone === 'function') {
                         connecterParTelephone(ph);
                     }
+                    const fr = document.getElementById('pmeEmbeddedFrame');
+                    if (fr) {
+                        fr.removeAttribute('data-loaded-url');
+                    }
                     if (window._activePmeTopView && window._activePmeTopView !== 'journal') {
-                        const fr = document.getElementById('pmeEmbeddedFrame');
-                        if (fr) {
-                            fr.removeAttribute('data-loaded-url');
-                            switchPmeTopView(window._activePmeTopView);
-                        }
+                        switchPmeTopView(window._activePmeTopView);
                     }
                 } catch (e) { }
             }

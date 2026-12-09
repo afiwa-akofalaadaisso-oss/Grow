@@ -2711,13 +2711,13 @@ async def api_get_stock_catalogue(phone: str = ""):
     ent = (get_or_create_entreprise(sp, clean_p) or {}) if sp else {}
     ob_st = get_onboarding_state(clean_p, force_db=True) or {}
     articles, historique, meta = charger_catalogue_stock(ob_st)
-    return {
+    return JSONResponse({
         "nom_entreprise": ent.get("nom_entreprise") or ob_st.get("nom_entreprise") or "Mon Entreprise",
         "articles": articles,
         "historique": historique,
         "meta": meta,
         "totaux": calculer_totaux_catalogue(articles),
-    }
+    }, headers=_NO_STORE_HEADERS)
 
 
 @app.post("/api/stock-catalogue/save")
