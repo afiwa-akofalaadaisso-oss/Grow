@@ -752,6 +752,71 @@
             background: #ffffff;
             border: 1px solid #e5e7eb;
             box-shadow: 0 1px 4px rgba(17, 15, 16, 0.03);
+            flex-wrap: nowrap;
+            align-items: center;
+            gap: 4px;
+            padding: 4px 6px;
+            border-radius: 26px;
+            transition: box-shadow 0.18s ease, border-color 0.18s ease;
+        }
+
+        .growth-chat-composer:not(.hidden) {
+            display: flex;
+        }
+
+        .growth-chat-composer.is-expanded {
+            flex-wrap: wrap;
+            border-radius: 22px;
+            padding: 10px 10px 8px 10px;
+            gap: 8px 6px;
+            box-shadow: 0 2px 14px rgba(17, 15, 16, 0.06);
+        }
+
+        .growth-chat-composer #btnAppChatPlus {
+            order: 1;
+        }
+
+        .growth-chat-composer #appChatInput {
+            order: 2;
+            flex: 1 1 0%;
+            min-width: 0;
+            resize: none;
+            overflow-y: hidden;
+            max-height: 152px;
+            min-height: 32px;
+            height: 32px;
+            line-height: 1.38;
+            padding: 5px 6px;
+            display: block;
+        }
+
+        .growth-chat-composer #btnAppChatMic {
+            order: 3;
+        }
+
+        .growth-chat-composer #btnSendAppChat {
+            order: 4;
+        }
+
+        .growth-chat-composer.is-expanded #appChatInput {
+            order: 1;
+            flex: 0 0 100%;
+            width: 100%;
+            padding: 2px 6px;
+            min-height: 28px;
+        }
+
+        .growth-chat-composer.is-expanded #btnAppChatPlus {
+            order: 2;
+        }
+
+        .growth-chat-composer.is-expanded #btnAppChatMic {
+            order: 3;
+            margin-left: auto;
+        }
+
+        .growth-chat-composer.is-expanded #btnSendAppChat {
+            order: 4;
         }
 
         .growth-rec-bar {
@@ -7113,6 +7178,46 @@
                 _setChatMenuVisible(false);
             };
 
+            window.autoResizeChatInput = function (el) {
+                const inp = el || document.getElementById('appChatInput');
+                const comp = document.getElementById('appChatNormalForm');
+                if (!inp || !comp) return;
+                const val = inp.value || '';
+                if (!val) {
+                    comp.classList.remove('is-expanded');
+                    inp.style.height = '32px';
+                    inp.style.overflowY = 'hidden';
+                } else {
+                    const wasExpanded = comp.classList.contains('is-expanded');
+                    const hasNewline = val.includes('\n');
+                    if (!wasExpanded) {
+                        inp.style.height = '32px';
+                        if (hasNewline || inp.scrollHeight > 38) {
+                            comp.classList.add('is-expanded');
+                        }
+                    }
+                    if (comp.classList.contains('is-expanded')) {
+                        inp.style.height = 'auto';
+                        const nextH = Math.min(152, Math.max(28, inp.scrollHeight));
+                        if (!hasNewline && val.length <= 20 && nextH <= 32) {
+                            comp.classList.remove('is-expanded');
+                            inp.style.height = '32px';
+                            inp.style.overflowY = 'hidden';
+                        } else {
+                            inp.style.height = nextH + 'px';
+                            inp.style.overflowY = inp.scrollHeight > 152 ? 'auto' : 'hidden';
+                        }
+                    } else {
+                        inp.style.overflowY = 'hidden';
+                    }
+                }
+                const wrap = document.getElementById('appChatComposerWrap');
+                const sc = document.getElementById('appChatScrollArea');
+                if (wrap && sc) {
+                    sc.style.paddingBottom = Math.max(80, wrap.offsetHeight + 16) + 'px';
+                }
+            };
+
             window.preparerPromptChatApp = function (prefix, exampleHint) {
                 const inp = document.getElementById('appChatInput');
                 const comp = document.querySelector('.growth-chat-composer');
@@ -7121,6 +7226,7 @@
                 if (inp) {
                     _suppressNextFocusMenu = true;
                     inp.value = prefix || '';
+                    window.autoResizeChatInput(inp);
                     inp.focus();
                     try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) { }
                 }
@@ -7181,7 +7287,10 @@
                 _setChatMenuVisible(false);
                 const hintEl = document.getElementById('appChatPrefillHint');
                 if (hintEl) hintEl.classList.add('hidden');
-                if (inp) inp.value = '';
+                if (inp) {
+                    inp.value = '';
+                    if (typeof window.autoResizeChatInput === 'function') window.autoResizeChatInput(inp);
+                }
                 _currentAppChatList.push({ role: 'user', text: msg });
                 _renderAppChatMessages(_currentAppChatList, true);
 
@@ -7318,6 +7427,7 @@
                         if (inp) {
                             const cur = (inp.value || '').trim();
                             inp.value = cur ? `${cur} ${d.transcription}` : d.transcription;
+                            if (typeof window.autoResizeChatInput === 'function') window.autoResizeChatInput(inp);
                             _suppressNextFocusMenu = true;
                             inp.disabled = false;
                             inp.focus();
@@ -7642,18 +7752,19 @@
                     </div>
 
                     <div id="appChatNormalForm"
-                        class="growth-chat-composer rounded-full px-1.5 py-1 flex items-center gap-1 transition-all">
-                        <button type="button" onclick="toggleAppChatChips()"
+                        class="growth-chat-composer">
+                        <button type="button" id="btnAppChatPlus" onclick="toggleAppChatChips()"
                             class="w-8 h-8 rounded-full bg-white hover:bg-[#f8fafc] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
                             title="Afficher tout le menu Growth">
                             <i id="icoAppChatPlus" class="fa-solid fa-plus text-xs"></i>
                         </button>
 
-                        <input type="text" id="appChatInput" autocomplete="off" enterkeyhint="send"
+                        <textarea id="appChatInput" rows="1" autocomplete="off" enterkeyhint="send"
                             onfocus="onChatInputFocus()" onblur="onChatInputBlur()" onclick="onChatInputFocus()"
-                            onkeydown="if(event.key==='Enter'){event.preventDefault();soumettreMessageChatApp(event);}"
+                            oninput="autoResizeChatInput(this)"
+                            onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();soumettreMessageChatApp(event);}"
                             placeholder="Écrivez votre question..."
-                            class="flex-1 min-w-0 bg-transparent border-0 px-1.5 text-[16px] leading-snug font-normal text-[#110f10] placeholder-slate-400 focus:outline-none">
+                            class="bg-transparent border-0 text-[16px] font-normal text-[#110f10] placeholder-slate-400 focus:outline-none"></textarea>
 
                         <button type="button" id="btnAppChatMic" onclick="toggleEnregistrementVocalChatApp()"
                             class="w-8 h-8 rounded-full bg-transparent hover:bg-[#fff7ed] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
