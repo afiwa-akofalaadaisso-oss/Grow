@@ -230,24 +230,6 @@
     <main
         class="max-w-7xl w-full min-w-0 mx-auto px-4 sm:px-6 pt-3 sm:pt-5 space-y-4 sm:space-y-6">
 
-        <!-- Barre de connexion rapide si aucun numéro détecté -->
-        <section id="phoneConnectBar"
-            class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-3.5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
-            <div class="text-xs font-bold text-amber-900">
-                <i class="fa-brands fa-whatsapp text-emerald-600 mr-1"></i>
-                Entrez votre numéro WhatsApp PME pour charger et enregistrer votre stock directement sur le site :
-            </div>
-            <div class="flex items-center gap-2">
-                <input id="manualPhoneInput" type="text" placeholder="Ex: 221788773827"
-                    class="px-3 py-1.5 text-xs font-bold bg-white border border-amber-300 rounded-xl focus:outline-none focus:border-[#fcb608]"
-                    onkeydown="if(event.key==='Enter'){connectManualPhone();}">
-                <button type="button" onclick="connectManualPhone()"
-                    class="px-3.5 py-1.5 rounded-xl bg-[#fcb608] hover:bg-[#e2a100] border border-[#c98f00] text-[#110f10] text-xs font-extrabold transition cursor-pointer">
-                    Charger mon stock
-                </button>
-            </div>
-        </section>
-
         <!-- TITRE -->
         <section class="flex flex-col md:flex-row md:items-center justify-between gap-2">
             <div>
@@ -567,22 +549,6 @@
             try { return (localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, ''); } catch (e) { return ''; }
         })();
         const IS_EMBED = params.get('embed') === '1';
-
-        function connectManualPhone() {
-            const val = (document.getElementById('manualPhoneInput')?.value || '').replace(/[^0-9]/g, '');
-            if (val.length < 7) {
-                showBanner("Saisissez un numéro WhatsApp valide avec l'indicatif (ex : 221788773827).", 'error');
-                return;
-            }
-            PHONE = val;
-            try { localStorage.setItem('growth_pme_phone', PHONE); } catch (e) { }
-            const bar = document.getElementById('phoneConnectBar');
-            if (bar) bar.classList.add('hidden');
-            const back = document.getElementById('btnRetourPme');
-            if (back) back.href = '/dashboard?phone=' + encodeURIComponent(PHONE);
-            rowsData = [];
-            loadCatalogue();
-        }
 
         if (IS_EMBED) {
             const hdr = document.getElementById('standaloneHeader');
@@ -1078,14 +1044,10 @@
         }
 
         async function loadCatalogue() {
-            const connBar = document.getElementById('phoneConnectBar');
             if (!PHONE) {
-                if (connBar) connBar.classList.remove('hidden');
                 if (rowsData.length === 0) addRows(1);
-                showBanner("Connectez votre numéro WhatsApp ci-dessus ou passez par l'Espace PME pour charger et enregistrer vos produits.", 'warn');
                 return;
             }
-            if (connBar) connBar.classList.add('hidden');
             try {
                 const resp = await fetch('/api/stock-catalogue?phone=' + encodeURIComponent(PHONE));
                 const data = await resp.json();
@@ -1122,7 +1084,9 @@
 
         async function saveCatalogue(validerBilan = false) {
             if (!PHONE) {
-                showBanner("Numéro WhatsApp introuvable : impossible de sauvegarder.", 'error');
+                if (IS_EMBED && window.parent && typeof window.parent.ouvrirModalChangerTelephone === 'function') {
+                    try { window.parent.ouvrirModalChangerTelephone(); } catch (e) { }
+                }
                 return;
             }
             invalidRowIndices.clear();
