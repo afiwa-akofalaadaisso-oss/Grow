@@ -6715,17 +6715,26 @@ async def api_pme_chat_session_delete(session_id: str, phone: str = ""):
 
 @app.get("/api/pme/chat/history")
 async def api_pme_chat_history(phone: str = "", limit: int = 40, session_id: str = ""):
-    """Retourne l'historique partagé WhatsApp / App OU les messages d'une page de chat précise."""
+    """Retourne l'historique isolé du fil demandé (whatsapp_main, sess_..., ou nouvelle discussion vierge)."""
     clean_p = _normalize_pme_phone_chat(phone)
     if not clean_p:
         return JSONResponse({"status": "error", "message": "Numéro WhatsApp requis."}, status_code=400, headers=_NO_STORE_HEADERS)
-    sid = str(session_id or "whatsapp_main").strip() or "whatsapp_main"
+    sid = str(session_id or "__new__").strip() or "__new__"
     lim = max(5, min(int(limit or 40), 100))
     st, hist = await asyncio.gather(
         asyncio.to_thread(get_onboarding_state, clean_p),
         asyncio.to_thread(get_chat_history, clean_p, lim) if sid == "whatsapp_main" else asyncio.to_thread(lambda: []),
     )
     nom_ent = (st or {}).get("nom_entreprise") or f"Entreprise {clean_p[-4:]}"
+    if sid in ("__new__", "new"):
+        return JSONResponse({
+            "status": "success",
+            "phone": clean_p,
+            "session_id": "__new__",
+            "session_title": "Nouvelle discussion",
+            "nom_entreprise": nom_ent,
+            "messages": [],
+        }, headers=_NO_STORE_HEADERS)
     if sid != "whatsapp_main":
         sessions = [s for s in ((st or {}).get("app_chat_sessions") or []) if isinstance(s, dict) and s.get("id") == sid]
         sess = sessions[0] if sessions else None
@@ -6748,22 +6757,18 @@ async def api_pme_chat_history(phone: str = "", limit: int = 40, session_id: str
     }, headers=_NO_STORE_HEADERS)
 
 
-@app.post("/api/pme/chat/send")
-async def api_pme_chat_send(payload: Dict[str, Any]):
-    """Envoie un message texte depuis le chat intégré (toute page) au cerveau unifié Growth avec accès complet à toutes les données."""
-    clean_p = _normalize_pme_phone_chat(payload.get("phone") or "")
-    msg = str(payload.get("message") or "").strip()
-    with_voice = bool(payload.get("with_voice", False))
-    sid = str(payload.get("session_id") or "whatsapp_main").strip() or "whatsapp_main"
-    if not clean_p:
-        return JSONResponse({"status": "error", "message": "Connectez votre compte WhatsApp pour discuter."}, status_code=400)
-    if not msg:
-        return JSONResponse({"status": "error", "message": "Message vide."}, status_code=400)
+async def _executer_tour_chat_app(clean_p: str, user_msg: str, sid_in: str, with_voice: bool = False) -> Dict[str, Any]:
+    """Traite un tour de chat via le cerveau Growth (accès total aux données PME) sans mélanger les fils d'historique."""
+    sid = str(sid_in or "__new__").strip() or "__new__"
+    if sid in ("__new__", "new"):
+        sid = f"sess_{uuid.uuid4().hex[:8]}"
+    is_main_wa = (sid == "whatsapp_main")
 
-    reply_raw = await handle_incoming_message(clean_p, msg, None)
+    reply_raw = await handle_incoming_message(clean_p, user_msg, None, save_wa_history=is_main_wa)
     clean_reply = assainir_probatoire_whatsapp(assainir_mention_bilan(str(reply_raw or "")))
     clean_reply = re.sub(r'(?m)^\s*\*\s+', '• ', clean_reply).replace('*', '').strip()
-    if clean_reply:
+
+    if is_main_wa and clean_reply:
         await asyncio.to_thread(save_chat_message, clean_p, "growth", clean_reply)
 
     audio_url = None
@@ -6777,17 +6782,39 @@ async def api_pme_chat_send(payload: Dict[str, Any]):
             print(f"[APP CHAT TTS INFO] {e_v}")
 
     sess_saved = None
-    if sid != "whatsapp_main":
-        sess_saved = await asyncio.to_thread(_append_app_chat_session_messages, clean_p, sid, msg, clean_reply, audio_url)
+    if not is_main_wa:
+        sess_saved = await asyncio.to_thread(
+            _append_app_chat_session_messages,
+            clean_p,
+            sid,
+            _strip_voice_decoration(user_msg),
+            clean_reply,
+            audio_url,
+        )
 
     return {
         "status": "success",
         "phone": clean_p,
         "session_id": sid,
-        "session_title": (sess_saved or {}).get("title"),
+        "session_title": (sess_saved or {}).get("title") or ("Discussion WhatsApp & Live" if is_main_wa else "Nouvelle discussion"),
         "reply": clean_reply,
         "audio_url": audio_url,
     }
+
+
+@app.post("/api/pme/chat/send")
+async def api_pme_chat_send(payload: Dict[str, Any]):
+    """Envoie un message texte depuis le chat intégré (toute page) au cerveau unifié Growth avec accès complet à toutes les données."""
+    clean_p = _normalize_pme_phone_chat(payload.get("phone") or "")
+    msg = str(payload.get("message") or "").strip()
+    with_voice = bool(payload.get("with_voice", False))
+    sid = str(payload.get("session_id") or "__new__").strip() or "__new__"
+    if not clean_p:
+        return JSONResponse({"status": "error", "message": "Connectez votre compte WhatsApp pour discuter."}, status_code=400)
+    if not msg:
+        return JSONResponse({"status": "error", "message": "Message vide."}, status_code=400)
+
+    return await _executer_tour_chat_app(clean_p, msg, sid, with_voice=with_voice)
 
 
 async def _transcrire_audio_app(media_bytes: bytes, mime: str) -> str:
@@ -6829,11 +6856,11 @@ async def api_pme_chat_voice(
     phone: str = Form(...),
     audio: UploadFile = File(...),
     with_voice: str = Form("0"),
-    session_id: str = Form("whatsapp_main"),
+    session_id: str = Form("__new__"),
 ):
     """Transcrit une note vocale envoyée depuis l'appli (toute page) et répond via le cerveau Growth."""
     clean_p = _normalize_pme_phone_chat(phone)
-    sid = str(session_id or "whatsapp_main").strip() or "whatsapp_main"
+    sid = str(session_id or "__new__").strip() or "__new__"
     if not clean_p:
         return JSONResponse({"status": "error", "message": "Compte WhatsApp requis."}, status_code=400)
 
@@ -6846,35 +6873,9 @@ async def api_pme_chat_voice(
     if not texte_transcrit:
         return JSONResponse({"status": "error", "message": "Je n'ai pas entendu clairement votre note vocale. Réessayez plus près du micro."})
 
-    reply_raw = await handle_incoming_message(clean_p, texte_transcrit, None)
-    clean_reply = assainir_probatoire_whatsapp(assainir_mention_bilan(str(reply_raw or "")))
-    clean_reply = re.sub(r'(?m)^\s*\*\s+', '• ', clean_reply).replace('*', '').strip()
-    if clean_reply:
-        await asyncio.to_thread(save_chat_message, clean_p, "growth", clean_reply)
-
-    audio_url = None
-    if str(with_voice).lower() in ("1", "true", "oui") and clean_reply:
-        try:
-            tts_txt = re.sub(r"https?://\S+", "dans l'application Growth", clean_reply)
-            audio_fn = await generer_note_vocale_audio(tts_txt, langue="fr", format_audio="mp3")
-            if audio_fn:
-                audio_url = f"/static/audio/{os.path.basename(audio_fn)}"
-        except Exception as e_v2:
-            print(f"[APP CHAT VOICE TTS INFO] {e_v2}")
-
-    sess_saved = None
-    if sid != "whatsapp_main":
-        sess_saved = await asyncio.to_thread(_append_app_chat_session_messages, clean_p, sid, _strip_voice_decoration(texte_transcrit), clean_reply, audio_url)
-
-    return {
-        "status": "success",
-        "phone": clean_p,
-        "session_id": sid,
-        "session_title": (sess_saved or {}).get("title"),
-        "transcription": texte_transcrit,
-        "reply": clean_reply,
-        "audio_url": audio_url,
-    }
+    res = await _executer_tour_chat_app(clean_p, texte_transcrit, sid, with_voice=(str(with_voice).lower() in ("1", "true", "oui")))
+    res["transcription"] = texte_transcrit
+    return res
 
 
 @app.post("/api/pme/chat/tts")
@@ -9857,9 +9858,9 @@ def _get_fresh_pending_state(st_dict: Optional[dict], key: str, clean_p: str = "
     return val
 
 
-async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple, contact_name: str = None) -> str:
+async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple, contact_name: str = None, save_wa_history: bool = True) -> str:
     """Aiguille entre le premier message exclusif de bienvenue, le tunnel d'Onboarding en 5 étapes, la vérification d'abonnement et le fonctionnement normal de l'IA."""
-    if user_text:
+    if user_text and save_wa_history:
         save_chat_message(sender_phone, "user", user_text)
     # 0. TRANSCRIPTION DES NOTES VOCALES WHATSAPP VIA OPENAI WHISPER
     if media_tuple and media_tuple[0] == "AUDIO":

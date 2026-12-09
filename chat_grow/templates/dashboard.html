@@ -690,11 +690,9 @@
         }
 
         .growth-chat-composer {
-            background: rgba(255, 255, 255, 0.84);
-            backdrop-filter: blur(14px);
-            -webkit-backdrop-filter: blur(14px);
-            border: 1px solid rgba(229, 231, 235, 0.85);
-            box-shadow: 0 4px 20px rgba(17, 15, 16, 0.08);
+            background: #ffffff;
+            border: 1px solid #eceef2;
+            box-shadow: 0 2px 10px rgba(17, 15, 16, 0.04);
         }
 
         .growth-rec-bar {
@@ -1349,9 +1347,9 @@
     <nav id="pmeMobileBottomPillNav" aria-label="Navigation Espace PME"
         style="bottom: 0; padding-bottom: max(8px, env(safe-area-inset-bottom));"
         class="fixed inset-x-0 bottom-0 z-40 growth-pill-nav flex items-end justify-center">
-        <!-- Fond noir avec encoche courbe dynamique -->
+        <!-- Fond noir avec encoche courbe dynamique (zéro ombre grise vers le haut sur fond blanc pur) -->
         <div
-            style="position:absolute; inset:0; overflow:hidden; pointer-events:none; filter:drop-shadow(0 -5px 14px rgba(17,15,16,0.12));">
+            style="position:absolute; inset:0; overflow:hidden; pointer-events:none;">
             <div id="pmeNotchSlider" class="growth-notch-slider" style="transform: translate3d(-2000px, 0, 0);">
                 <div style="width:2002px; height:100%; background:#110f10; margin-right:-2px; flex-shrink:0;"></div>
                 <div style="width:116px; height:100%; flex-shrink:0; display:flex; flex-direction:column;">
@@ -6071,7 +6069,7 @@
             };
 
             let _currentAppChatList = [];
-            let _activeAppChatSessionId = 'whatsapp_main';
+            let _activeAppChatSessionId = '__new__';
             let _allAppChatSessions = [];
             let _chatMsgAudioPlayer = null;
             let _chatMsgAudioIdx = null;
@@ -6187,8 +6185,9 @@
                     if (box) box.classList.add('hidden');
                     return;
                 }
+                let fbRes = null;
                 try {
-                    await fetch('/api/pme/chat/feedback', {
+                    const r = await fetch('/api/pme/chat/feedback', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
@@ -6200,9 +6199,14 @@
                             session_id: _activeAppChatSessionId
                         })
                     });
+                    fbRes = await r.json();
                 } catch (e) { }
                 if (box) {
-                    box.innerHTML = `<div class="text-[11px] font-bold text-[#b07300] flex items-center gap-1.5"><i class="fa-solid fa-check text-[#e59e00]"></i><span>Correction mémorisée pour la suite !</span></div>`;
+                    if (fbRes && fbRes.status === 'blocked_suspect') {
+                        box.innerHTML = `<div class="text-[11px] font-bold text-rose-600 flex items-center gap-1.5"><i class="fa-solid fa-shield-halved"></i><span>Instruction bloquée par la sécurité Growth.</span></div>`;
+                    } else {
+                        box.innerHTML = `<div class="text-[11px] font-bold text-[#110f10] flex items-center gap-1.5"><i class="fa-solid fa-check text-[#e59e00]"></i><span>Correction enregistrée pour ce compte !</span></div>`;
+                    }
                     setTimeout(() => box.classList.add('hidden'), 1800);
                 }
             };
@@ -6328,7 +6332,7 @@
                 const nomHdr = document.getElementById('pmeHeaderNom')?.textContent || 'Votre Entreprise';
                 const pmeEl = document.getElementById('appChatPmeName');
                 if (pmeEl) pmeEl.textContent = `Bonjour, ${nomHdr}`;
-                if (!ph) {
+                if (!ph || _activeAppChatSessionId === '__new__') {
                     _currentAppChatList = [];
                     _renderAppChatMessages([]);
                     return;
@@ -6463,34 +6467,22 @@
             };
 
             window.selectionnerSessionChatApp = function (sid) {
-                _activeAppChatSessionId = sid || 'whatsapp_main';
+                _activeAppChatSessionId = sid || '__new__';
                 try { localStorage.setItem(_getActiveSessionStorageKey(), _activeAppChatSessionId); } catch (e) { }
                 _showChatHistoryPane(false);
             };
 
-            window.creerNouvellePageChatApp = async function () {
+            window.creerNouvellePageChatApp = function () {
                 const ph = _getActiveChatPhone();
                 if (!ph) {
                     if (typeof ouvrirModalChangerTelephone === 'function') ouvrirModalChangerTelephone();
                     return;
                 }
-                try {
-                    const res = await fetch('/api/pme/chat/sessions/new', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ phone: ph })
-                    });
-                    const data = await res.json();
-                    if (data && data.status === 'success' && data.session && data.session.id) {
-                        _activeAppChatSessionId = data.session.id;
-                        try { localStorage.setItem(_getActiveSessionStorageKey(), _activeAppChatSessionId); } catch (e) { }
-                        _currentAppChatList = [];
-                        _showChatHistoryPane(false);
-                        _renderAppChatMessages([]);
-                        _setActiveChatHeader('Nouvelle discussion', false);
-                        setTimeout(() => document.getElementById('appChatInput')?.focus(), 120);
-                    }
-                } catch (e) { }
+                _activeAppChatSessionId = '__new__';
+                _currentAppChatList = [];
+                _showChatHistoryPane(false);
+                _renderAppChatMessages([]);
+                _setActiveChatHeader('Nouvelle discussion', false);
             };
 
             window.supprimerSessionChatApp = async function (sid) {
@@ -6499,8 +6491,9 @@
                 try {
                     await fetch(`/api/pme/chat/sessions/${encodeURIComponent(sid)}?phone=${encodeURIComponent(ph)}`, { method: 'DELETE' });
                     if (_activeAppChatSessionId === sid) {
-                        _activeAppChatSessionId = 'whatsapp_main';
-                        try { localStorage.setItem(_getActiveSessionStorageKey(), 'whatsapp_main'); } catch (e) { }
+                        _activeAppChatSessionId = '__new__';
+                        _currentAppChatList = [];
+                        _renderAppChatMessages([]);
                     }
                     _chargerListeSessionsChatApp();
                 } catch (e) { }
@@ -6524,6 +6517,8 @@
 
             let _chatPrevBodyOverflow = '';
             let _chatPrevHtmlOverflow = '';
+            let _chatPrevBodyBg = '';
+            let _chatPrevHtmlBg = '';
 
             function _setChatBgInert(isOpen) {
                 const bgSelectors = ['header', '#pmeJournalMain', '#pmeEmbeddedViewWrap', '#pmeIdentiteWrap', '#pmeEtatsWrap'];
@@ -6581,6 +6576,8 @@
                 }
                 document.documentElement.style.overflow = _chatPrevHtmlOverflow;
                 document.body.style.overflow = _chatPrevBodyOverflow;
+                document.documentElement.style.backgroundColor = _chatPrevHtmlBg;
+                document.body.style.backgroundColor = _chatPrevBodyBg;
                 _setChatBgInert(false);
                 const nav = document.getElementById('pmeMobileBottomPillNav');
                 if (nav) nav.style.display = '';
@@ -6601,14 +6598,17 @@
                     ouvrirModalChangerTelephone();
                     return;
                 }
-                try {
-                    const savedSid = localStorage.getItem(_getActiveSessionStorageKey());
-                    if (savedSid) _activeAppChatSessionId = savedSid;
-                } catch (e) { }
+                // Par défaut au clic sur Chat, on ouvre toujours la page vierge Nouvelle discussion
+                _activeAppChatSessionId = '__new__';
+                _currentAppChatList = [];
                 _chatPrevHtmlOverflow = document.documentElement.style.overflow || '';
                 _chatPrevBodyOverflow = document.body.style.overflow || '';
+                _chatPrevHtmlBg = document.documentElement.style.backgroundColor || '';
+                _chatPrevBodyBg = document.body.style.backgroundColor || '';
                 document.documentElement.style.overflow = 'hidden';
                 document.body.style.overflow = 'hidden';
+                document.documentElement.style.backgroundColor = '#ffffff';
+                document.body.style.backgroundColor = '#ffffff';
                 _setChatBgInert(true);
                 const mod = document.getElementById('growthAppChatModal');
                 if (mod) {
@@ -6617,6 +6617,7 @@
                 }
                 _syncChatModalViewport();
                 _setChatMenuVisible(false);
+                _renderAppChatMessages([]);
                 _showChatHistoryPane(false);
             };
 
@@ -6742,6 +6743,9 @@
                     });
                     const data = await res.json();
                     if (data && data.status === 'success') {
+                        if (data.session_id && data.session_id !== '__new__') {
+                            _activeAppChatSessionId = data.session_id;
+                        }
                         if (data.session_title && _activeAppChatSessionId !== 'whatsapp_main') {
                             _setActiveChatHeader(data.session_title, false);
                         }
@@ -7077,7 +7081,7 @@
             <!-- Header 100% transparent en haut (les écritures défilent sans barre blanche) -->
             <div class="pointer-events-none absolute top-0 inset-x-0 z-20 px-3.5 pt-2.5 flex items-start justify-between bg-transparent">
                 <button type="button" id="btnOpenAppChatHistory" onclick="basculerVueHistoriqueChatApp()"
-                    class="pointer-events-auto relative z-40 w-9 h-9 rounded-full bg-white/75 backdrop-blur-md hover:bg-[#fffbeb] border border-[#e5e7eb]/75 shadow-[0_2px_10px_rgba(17,15,16,0.08)] text-[#110f10] flex items-center justify-center cursor-pointer transition"
+                    class="pointer-events-auto relative z-40 w-9 h-9 rounded-full bg-white hover:bg-[#fffbeb] border border-[#eceef2] shadow-[0_2px_8px_rgba(17,15,16,0.05)] text-[#110f10] flex items-center justify-center cursor-pointer transition"
                     aria-label="Menu historique et discussions" title="Discussions &amp; historique">
                     <i class="fa-solid fa-bars text-sm"></i>
                 </button>
