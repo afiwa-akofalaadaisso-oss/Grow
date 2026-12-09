@@ -237,7 +237,8 @@
                 <div class="flex items-center gap-2 min-w-0">
                     <span class="text-sm font-black text-slate-900 truncate">Catalogue &amp; Saisie directe</span>
                     <span id="hdrLinesBadge"
-                        class="px-2.5 py-0.5 rounded-full bg-[#f0fdfa] border border-[#99f6e4] text-[#0d9488] text-[11px] font-extrabold shrink-0">0 lignes</span>
+                        class="px-2.5 py-0.5 rounded-full bg-[#f0fdfa] border border-[#99f6e4] text-[#0d9488] text-[11px] font-extrabold shrink-0">0
+                        lignes</span>
                 </div>
                 <button type="button" onclick="toggleMobileAllExpanded()" id="btnExpandMobileRows"
                     class="md:hidden text-xs font-extrabold text-[#0d9488] shrink-0 cursor-pointer">
@@ -261,14 +262,16 @@
                             <th class="py-3 px-2 w-12 text-center">Suppr.</th>
                         </tr>
                     </thead>
-                    <tbody id="stockTableBody" class="flex flex-col gap-3 p-3 md:p-0 md:table-row-group md:divide-y md:divide-slate-100 text-xs">
+                    <tbody id="stockTableBody"
+                        class="flex flex-col gap-3 p-3 md:p-0 md:table-row-group md:divide-y md:divide-slate-100 text-xs">
                     </tbody>
                 </table>
             </div>
             <div class="px-3 pb-3 md:px-4 md:py-3 bg-white border-t border-slate-100 space-y-2.5">
                 <button type="button" onclick="ajouterLigneEtOuvrir()"
                     class="w-full py-3 rounded-2xl border border-dashed border-slate-300 bg-white hover:border-[#14b8a6] hover:bg-[#f0fdfa] flex items-center justify-center gap-2.5 text-xs font-extrabold text-[#0d9488] transition cursor-pointer">
-                    <span class="w-6 h-6 rounded-full bg-[#14b8a6] text-white flex items-center justify-center text-xs shrink-0">
+                    <span
+                        class="w-6 h-6 rounded-full bg-[#14b8a6] text-white flex items-center justify-center text-xs shrink-0">
                         <i class="fa-solid fa-plus"></i>
                     </span>
                     <span>Ajouter un produit</span>
@@ -480,18 +483,9 @@
             }
         }
 
-        function activerEntreeRapide() {
-            const sel = document.getElementById('operationTypeSelect');
-            if (sel) sel.value = 'ENTREE';
-            ajouterLigneEtOuvrir();
-            showBanner("Mode Entrée rapide activé : vos ajouts s'additionnent à votre stock existant.", 'success');
-        }
-
         function switchView(view) {
             const tabT = document.getElementById('viewTableau');
             const tabH = document.getElementById('viewHistorique');
-            const btnT = document.getElementById('tabBtnTableau');
-            const btnH = document.getElementById('tabBtnHistorique');
             const tools = document.getElementById('toolbarActions');
             const lowSec = document.getElementById('lowStockSection');
             const recSec = document.getElementById('recentMovementsPreview');
@@ -503,8 +497,6 @@
                 if (lowSec) lowSec.classList.add('hidden');
                 if (recSec) recSec.classList.add('hidden');
                 if (sumSec) sumSec.classList.add('hidden');
-                if (btnH) btnH.className = 'px-3 py-1.5 rounded-lg text-xs font-extrabold bg-[#14b8a6] text-white transition cursor-pointer';
-                if (btnT) btnT.className = 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer';
                 renderHistorique();
             } else {
                 if (tabH) tabH.classList.add('hidden');
@@ -512,8 +504,6 @@
                 if (tools) tools.classList.remove('hidden');
                 if (sumSec) sumSec.classList.remove('hidden');
                 recomputeKpis();
-                if (btnT) btnT.className = 'px-3 py-1.5 rounded-lg text-xs font-extrabold bg-[#14b8a6] text-white transition cursor-pointer';
-                if (btnH) btnH.className = 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer';
             }
         }
 
