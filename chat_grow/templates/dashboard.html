@@ -1021,7 +1021,7 @@
         <!-- CONTENU PRINCIPAL : JOURNAL DES ÉCRITURES DE LA PME                      -->
         <!-- ========================================================================= -->
         <main id="pmeJournalMain"
-            class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-44 md:pt-7 md:pb-28 relative z-10">
+            class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3.5 pb-44 md:pt-6 md:pb-28 relative z-10">
 
             <!-- ========================================================================= -->
             <!-- VOLET / MODALE DE SYNTHÈSE DES 4 BLOCS FINANCIERS (MENU 3 TRAITS)         -->
@@ -1124,28 +1124,22 @@
 
                 <div
                     class="flex flex-col lg:flex-row lg:items-center justify-between gap-2 md:gap-3 md:pb-3 md:border-b md:border-[#e5e7eb]">
-                    <div class="min-w-0">
-                        <div class="flex items-center gap-2 flex-wrap">
-                            <span
-                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#fff7ed] text-[#110f10] border border-[#e5e7eb] text-[11px] font-bold tracking-tight">
-                                <i class="fa-regular fa-building text-[10px] text-[#c2410c]"></i>
-                                <span id="pmeSectionNom">Infini Tech</span>
-                            </span>
-                            <h1 class="text-lg sm:text-xl font-black text-[#110f10] tracking-tight">
-                                Journal Général des Écritures
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-2">
+                            <h1 class="text-2xl sm:text-3xl font-black text-[#110f10] tracking-tight leading-tight">
+                                Journal <span class="text-[#9a3412]">Général</span>
                             </h1>
                             <!-- Bouton Menu 3 traits pour afficher les 4 blocs de synthèse financière -->
                             <button type="button" onclick="toggleSyntheseDrawer()" id="btnOpenSynthese"
-                                class="inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white font-bold text-xs border border-[#9a3412] shadow-2xs transition cursor-pointer"
+                                class="inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white font-bold text-xs border border-[#9a3412] shadow-2xs transition cursor-pointer shrink-0"
                                 title="Voir la synthèse financière et les 4 blocs">
                                 <i class="fa-solid fa-bars-staggered text-xs"></i>
                                 <span class="text-[11px] font-extrabold">Synthèse</span>
                             </button>
-                            <span
-                                class="hidden xl:inline-block text-[10.5px] font-bold text-[#5f5b5d] uppercase tracking-wider">
-                                Norme SYSCOHADA Révisé
-                            </span>
                         </div>
+                        <p class="text-[11px] sm:text-[11.5px] font-medium text-[#5f5b5d] truncate mt-0.5">
+                            Suivi des écritures comptables &bull; Norme SYSCOHADA Révisé
+                        </p>
                     </div>
 
                     <!-- Boutons d'Action Rapide : 2 boutons en dock bas mobile (comme Enregistrer / Valider Bilan), en-tête sur desktop -->
