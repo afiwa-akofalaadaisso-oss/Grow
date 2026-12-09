@@ -477,8 +477,8 @@
 
             #dateFilterMenu {
                 top: auto !important;
-                bottom: calc(134px + max(8px, env(safe-area-inset-bottom)));
-                max-height: 68vh;
+                bottom: calc(128px + max(8px, env(safe-area-inset-bottom)));
+                max-height: calc(100dvh - 144px - env(safe-area-inset-bottom));
             }
 
             #exportJournalMenu {
@@ -1160,8 +1160,8 @@
                                 class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-2xs z-40 sm:hidden"></div>
 
                             <!-- Menu Déroulant Fintech Période / Dates : Centré et Responsive Mobile -->
-                            <div id="dateFilterMenu"
-                                class="hidden fixed inset-x-2 top-14 md:top-auto md:inset-auto md:right-0 md:absolute md:mt-1.5 w-auto md:w-[356px] max-w-[360px] max-h-[85vh] overflow-y-auto mx-auto md:mx-0 rounded-3xl bg-white border border-slate-200 shadow-2xl p-4 z-50 text-slate-800 animate-in fade-in zoom-in-95 duration-150">
+                            <div id="dateFilterMenu" onclick="event.stopPropagation()"
+                                class="hidden fixed inset-x-2 top-14 md:top-auto md:inset-auto md:right-0 md:absolute md:mt-1.5 w-auto md:w-[356px] max-w-[360px] max-h-[85vh] overflow-y-auto mx-auto md:mx-0 rounded-3xl bg-white border border-slate-200 shadow-2xl p-3.5 sm:p-4 z-50 text-slate-800 animate-in fade-in zoom-in-95 duration-150">
 
                                 <!-- En-tête : Titre & Réinitialiser -->
                                 <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-100">
@@ -1233,7 +1233,7 @@
 
                                 <!-- Sélecteur Calendrier Custom Growth (déplié uniquement au clic sur Début / Fin) -->
                                 <div id="calCustomPopoverBox"
-                                    class="hidden bg-white border border-[#e5e7eb] rounded-2xl p-3 mb-3 shadow-xs">
+                                    class="hidden bg-white border border-[#e5e7eb] rounded-2xl p-2.5 mb-2.5 shadow-xs">
                                     <div class="flex items-center justify-between gap-1.5 mb-2.5">
                                         <div class="flex items-center gap-1 min-w-0">
                                             <select id="calMonthSelect" onchange="changerMoisAnneePicker()"
@@ -4781,15 +4781,16 @@
             if (event) event.stopPropagation();
             const menu = document.getElementById('dateFilterMenu');
             const backdrop = document.getElementById('dateFilterBackdrop');
+            const dock = document.getElementById('journalQuickActionsBar');
             if (menu) {
                 const isHidden = menu.classList.contains('hidden');
                 if (isHidden) {
                     menu.classList.remove('hidden');
                     if (backdrop) backdrop.classList.remove('hidden');
+                    if (dock) { dock.classList.remove('z-30'); dock.classList.add('z-50'); }
                     renderCustomCalendar();
                 } else {
-                    menu.classList.add('hidden');
-                    if (backdrop) backdrop.classList.add('hidden');
+                    fermerDateFilterMenu();
                 }
             }
             const exportMenu = document.getElementById('exportJournalMenu');
@@ -4800,9 +4801,11 @@
             const menu = document.getElementById('dateFilterMenu');
             const backdrop = document.getElementById('dateFilterBackdrop');
             const pop = document.getElementById('calCustomPopoverBox');
+            const dock = document.getElementById('journalQuickActionsBar');
             if (menu) menu.classList.add('hidden');
             if (backdrop) backdrop.classList.add('hidden');
             if (pop) pop.classList.add('hidden');
+            if (dock) { dock.classList.remove('z-50'); dock.classList.add('z-30'); }
             _calTargetField = null;
             _syncCalTriggerStyles();
         }
@@ -5235,6 +5238,7 @@
         }
 
         document.addEventListener('click', (e) => {
+            if (!e.target || !document.contains(e.target)) return;
             const menu = document.getElementById('exportJournalMenu');
             const wrapper = document.getElementById('exportJournalDropdownWrapper');
             if (menu && wrapper && !wrapper.contains(e.target)) {
@@ -5242,8 +5246,8 @@
             }
             const dateMenu = document.getElementById('dateFilterMenu');
             const dateWrapper = document.getElementById('dateFilterDropdownWrapper');
-            if (dateMenu && dateWrapper && !dateWrapper.contains(e.target)) {
-                dateMenu.classList.add('hidden');
+            if (dateMenu && !dateMenu.classList.contains('hidden') && dateWrapper && !dateWrapper.contains(e.target)) {
+                fermerDateFilterMenu();
             }
         });
 
