@@ -6295,17 +6295,10 @@
                     box.innerHTML = `<div class="text-center text-xs text-slate-400 py-8">Aucune conversation trouvée.</div>`;
                     return;
                 }
-                const mainRows = rows.filter(r => r.is_main);
-                const recentRows = rows.filter(r => !r.is_main);
                 const renderRow = (s) => {
                     const isActive = s.id === _activeAppChatSessionId;
-                    const rowBg = isActive ? 'bg-[#fffbeb] border border-[#fcb608]/55' : 'hover:bg-[#f8fafc] border border-transparent';
-                    const icoHtml = s.is_main
-                        ? `<img src="/static/grow_icon_official.png?v=10" alt="Growth" class="w-5 h-5 rounded-full shrink-0 object-cover bg-black border border-[#fcb608]">`
-                        : `<i class="fa-regular fa-comment text-slate-500 text-xs w-5 text-center shrink-0"></i>`;
-                    const badge = s.is_main
-                        ? `<span class="px-1.5 py-0.5 rounded-full bg-[#fef3c7] text-[#b07300] text-[9px] font-black uppercase shrink-0">Live</span>`
-                        : '';
+                    const rowBg = isActive ? 'bg-[#f8fafc] border border-[#e5e7eb]' : 'hover:bg-[#f8fafc] border border-transparent';
+                    const icoHtml = `<i class="fa-regular fa-comment ${isActive ? 'text-[#e59e00]' : 'text-slate-500'} text-xs w-5 text-center shrink-0"></i>`;
                     const delBtn = s.is_main ? '' : `
                         <button type="button" onclick="event.stopPropagation(); supprimerSessionChatApp('${_escChat(s.id)}')"
                             class="w-6 h-6 rounded-full hover:bg-rose-50 text-slate-400 hover:text-rose-500 flex items-center justify-center shrink-0 cursor-pointer transition"
@@ -6317,25 +6310,14 @@
                         class="rounded-xl ${rowBg} px-2.5 py-2 flex items-center gap-2.5 cursor-pointer transition">
                         ${icoHtml}
                         <div class="flex-1 min-w-0">
-                            <div class="flex items-center gap-1.5">
-                                <span class="text-[13px] ${isActive ? 'font-extrabold text-[#110f10]' : 'font-semibold text-[#110f10]'} truncate">${_escChat(s.title || 'Discussion')}</span>
-                                ${badge}
-                            </div>
+                            <div class="text-[13px] ${isActive ? 'font-bold text-[#110f10]' : 'font-semibold text-[#110f10]'} truncate">${_escChat(s.title || 'Discussion')}</div>
                             <div class="text-[11px] text-slate-400 truncate">${_escChat(s.preview || '')}</div>
                         </div>
                         ${delBtn}
                     </div>`;
                 };
 
-                let out = '';
-                if (mainRows.length) {
-                    out += `<div class="px-2.5 pt-1 pb-1 text-[11px] font-bold text-slate-400">WhatsApp &amp; Live</div>`;
-                    out += mainRows.map(renderRow).join('');
-                }
-                if (recentRows.length) {
-                    out += `<div class="px-2.5 pt-3 pb-1 text-[11px] font-bold text-slate-400">Récents</div>`;
-                    out += recentRows.map(renderRow).join('');
-                }
+                let out = rows.map(renderRow).join('');
                 box.innerHTML = out;
             }
 
@@ -6992,19 +6974,12 @@
                 </button>
             </div>
 
-            <div class="px-4 pt-2 pb-1 flex items-center justify-between shrink-0">
-                <span id="appChatSessionsCount" class="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Historique</span>
+            <div class="px-4 pt-2.5 pb-1 flex items-center justify-between shrink-0">
+                <span class="text-[11px] font-bold text-slate-400">Récents</span>
+                <span id="appChatSessionsCount" class="text-[10.5px] font-semibold text-slate-400"></span>
             </div>
 
-            <div id="appChatSessionsList" class="flex-1 min-h-0 overflow-y-auto px-2 pb-20 space-y-0.5"></div>
-
-            <div class="px-4 pt-2 pb-1 flex items-center justify-between gap-2 shrink-0 bg-white border-t border-[#f1f5f9]">
-                <button type="button" onclick="creerNouvellePageChatApp()"
-                    class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#fcb608] hover:bg-[#e2a100] active:scale-95 text-[#110f10] text-xs font-black shadow-[0_4px_16px_rgba(252,182,8,0.4)] cursor-pointer transition">
-                    <i class="fa-solid fa-pen-to-square text-xs"></i>
-                    <span>Nouvelle discussion</span>
-                </button>
-            </div>
+            <div id="appChatSessionsList" class="flex-1 min-h-0 overflow-y-auto px-2 pb-28 space-y-0.5"></div>
         </div>
 
         <!-- VUE 2 : CONVERSATION ACTIVE + COMPOSER -->
