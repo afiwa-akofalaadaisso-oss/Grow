@@ -7,7 +7,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="Growth PME">
-    <link rel="manifest" href="/manifest.json">
+    <link id="pwaManifestLink" rel="manifest" href="/manifest.json">
     <link rel="apple-touch-icon" href="/static/grow_icon_squircle_hd.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Journal des Écritures PME &bull; Growth SYSCOHADA</title>
@@ -495,10 +495,16 @@
                 <!-- Résumé Dossier PME compact dans la barre du haut (Desktop) -->
                 <div id="pmeDossierStrip" class="hidden md:flex items-center gap-2 min-w-0"></div>
 
-                <!-- Raccourci Compte rapide sur mobile -->
-                <div class="flex md:hidden items-center gap-2">
+                <!-- Raccourci Compte & App rapide sur mobile -->
+                <div class="flex md:hidden items-center gap-1.5">
+                    <button type="button" id="btnInstallPwaMobile" onclick="installerAppPme()"
+                        class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-[#168078] hover:bg-[#0f645d] text-white text-xs font-extrabold transition shadow-2xs cursor-pointer"
+                        title="Ajouter l'Espace PME sur l'écran d'accueil">
+                        <i class="fa-solid fa-mobile-screen-button text-xs"></i>
+                        <span>App</span>
+                    </button>
                     <button type="button" onclick="ouvrirModalChangerTelephone()"
-                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition shadow-2xs cursor-pointer"
+                        class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition shadow-2xs cursor-pointer"
                         title="Changer de numéro de téléphone">
                         <i class="fa-solid fa-arrow-right-arrow-left text-slate-600 text-xs"></i>
                         <span>Compte</span>
@@ -606,6 +612,13 @@
                         </div>
                     </div>
                 </div>
+
+                <button type="button" id="btnInstallPwaSidebar" onclick="installerAppPme(); closePmeSidebar();"
+                    class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-[#168078] hover:bg-[#0f645d] text-white text-xs font-extrabold transition shadow-2xs cursor-pointer"
+                    title="Installer l'Espace PME sur l'écran d'accueil">
+                    <i class="fa-solid fa-mobile-screen-button text-xs"></i>
+                    <span>Mettre sur l'écran (App)</span>
+                </button>
 
                 <button type="button" onclick="ouvrirModalChangerTelephone(); closePmeSidebar();"
                     class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition shadow-2xs cursor-pointer"
@@ -5242,6 +5255,96 @@
                 } catch (_) {}
             }
             setInterval(pollLiveStatus, 1800);
+        })();
+    </script>
+
+    <!-- Modale guide d'installation PWA (iPhone Safari / Android Chrome sans App Store) -->
+    <div id="modalInstallerPwa" onclick="if(event.target===this) this.style.display='none'"
+        class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-4"
+        style="display: none;">
+        <div class="bg-white rounded-3xl max-w-md w-full p-5 sm:p-6 border border-slate-200 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div class="flex items-center gap-2.5">
+                    <img src="/static/grow_icon_squircle_hd.png" alt="Growth PME" class="w-10 h-10 rounded-2xl shadow-2xs">
+                    <div>
+                        <div class="text-sm font-black text-slate-900">Installer Growth PME</div>
+                        <div class="text-[11px] font-semibold text-slate-500">Sans App Store &bull; Icône directe sur l'écran</div>
+                    </div>
+                </div>
+                <button type="button" onclick="document.getElementById('modalInstallerPwa').style.display='none'"
+                    class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:text-slate-900 flex items-center justify-center cursor-pointer">
+                    <i class="fa-solid fa-xmark text-xs"></i>
+                </button>
+            </div>
+            <div id="pwaGuideBody" class="space-y-3 text-xs text-slate-700 leading-relaxed"></div>
+            <button type="button" onclick="document.getElementById('modalInstallerPwa').style.display='none'"
+                class="w-full py-2.5 rounded-xl bg-[#222222] text-white text-xs font-extrabold cursor-pointer">
+                Compris
+            </button>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register('/sw.js').catch(() => {});
+            }
+            const urlPh = (new URLSearchParams(window.location.search).get('phone') || '').replace(/[^0-9]/g, '');
+            const savedPh = urlPh || (function () { try { return (localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, ''); } catch (e) { return ''; } })();
+            const manLink = document.getElementById('pwaManifestLink');
+            if (manLink && savedPh) {
+                manLink.href = '/manifest.json?phone=' + encodeURIComponent(savedPh);
+            }
+
+            const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+            if (isStandalone) {
+                const b1 = document.getElementById('btnInstallPwaMobile');
+                const b2 = document.getElementById('btnInstallPwaSidebar');
+                if (b1) b1.style.display = 'none';
+                if (b2) b2.style.display = 'none';
+            }
+
+            let deferredPrompt = null;
+            window.addEventListener('beforeinstallprompt', (e) => {
+                e.preventDefault();
+                deferredPrompt = e;
+            });
+
+            window.installerAppPme = async function () {
+                const phNow = (document.getElementById('pmeHeaderTel')?.textContent || '').replace(/[^0-9]/g, '') || savedPh;
+                if (manLink && phNow) {
+                    manLink.href = '/manifest.json?phone=' + encodeURIComponent(phNow);
+                }
+                if (deferredPrompt) {
+                    deferredPrompt.prompt();
+                    try { await deferredPrompt.userChoice; } catch (e) {}
+                    deferredPrompt = null;
+                    return;
+                }
+                const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+                const guide = document.getElementById('pwaGuideBody');
+                if (guide) {
+                    if (isIos) {
+                        guide.innerHTML = `
+                            <div class="bg-[#f0fdfa] border border-[#a0d9d2] rounded-2xl p-3 space-y-2">
+                                <div class="font-extrabold text-[#0f766e]">Sur iPhone (Safari) :</div>
+                                <div>1. Appuyez sur le bouton <strong>Partager</strong> <i class="fa-solid fa-arrow-up-from-bracket text-[#168078]"></i> en bas de l'écran.</div>
+                                <div>2. Faites défiler et touchez <strong>« Sur l'écran d'accueil »</strong>.</div>
+                                <div>3. Touchez <strong>Ajouter</strong> : votre icône <strong>Growth PME</strong> s'ouvrira comme une vraie application !</div>
+                            </div>`;
+                    } else {
+                        guide.innerHTML = `
+                            <div class="bg-[#f0fdfa] border border-[#a0d9d2] rounded-2xl p-3 space-y-2">
+                                <div class="font-extrabold text-[#0f766e]">Sur Android (Chrome) :</div>
+                                <div>1. Appuyez sur le menu <strong>&#8942;</strong> en haut à droite de Chrome.</div>
+                                <div>2. Touchez <strong>« Ajouter à l'écran d'accueil »</strong> ou <strong>« Installer l'application »</strong>.</div>
+                                <div>3. Votre Espace PME s'ouvre directement en plein écran depuis votre téléphone !</div>
+                            </div>`;
+                    }
+                }
+                const mod = document.getElementById('modalInstallerPwa');
+                if (mod) mod.style.display = 'flex';
+            };
         })();
     </script>
 

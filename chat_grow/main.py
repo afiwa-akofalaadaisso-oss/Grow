@@ -23782,15 +23782,19 @@ GROWTH_PLAY_STORE_URL = os.getenv("GROWTH_PLAY_URL", "").strip()
 
 
 @app.get("/manifest.json")
-async def get_pwa_manifest():
+async def get_pwa_manifest(phone: str = ""):
+    clean_p = re.sub(r"[^0-9]", "", str(phone or ""))
+    start_url = f"/dashboard?phone={clean_p}" if clean_p else "/dashboard"
     return JSONResponse({
-        "name": "Growth PME",
-        "short_name": "Growth",
-        "description": "Journal comptable, Carnets clients/fournisseurs et Livre de Paie PME",
-        "start_url": "/dashboard",
+        "id": "/dashboard",
+        "name": "Growth • Espace PME",
+        "short_name": "Growth PME",
+        "description": "Espace PME Growth : Journal, Stock & Inventaire, Dettes & Créances, Identité",
+        "start_url": start_url,
+        "scope": "/",
         "display": "standalone",
-        "background_color": "#0d0f10",
-        "theme_color": "#0d0f10",
+        "background_color": "#f8fafc",
+        "theme_color": "#ffffff",
         "orientation": "portrait",
         "icons": [
             {
@@ -23807,6 +23811,21 @@ async def get_pwa_manifest():
             }
         ]
     })
+
+
+@app.get("/sw.js")
+async def get_pwa_service_worker():
+    """Service Worker léger pour rendre l'Espace PME installable en app sur Android et iPhone sans App Store."""
+    sw_code = (
+        "const CACHE_NAME = 'growth-pme-v1';\n"
+        "self.addEventListener('install', (e) => { self.skipWaiting(); });\n"
+        "self.addEventListener('activate', (e) => { e.waitUntil(self.clients.claim()); });\n"
+        "self.addEventListener('fetch', (e) => {\n"
+        "  if (e.request.method !== 'GET') return;\n"
+        "  e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));\n"
+        "});\n"
+    )
+    return Response(content=sw_code, media_type="application/javascript")
 
 
 @app.get("/app", response_class=HTMLResponse)
