@@ -422,11 +422,11 @@
                     </div>
                 </div>
 
-                <!-- Import Excel/CSV & Modèle discrets -->
-                <div id="quickToolsPanel" class="flex flex-wrap items-center justify-between gap-2.5 text-[11px]">
-                    <div class="flex flex-wrap items-center gap-2.5">
+                <!-- Import Excel/CSV, Modèle & Historique en pilules alignées -->
+                <div id="quickToolsPanel" class="flex items-center justify-between gap-1.5 sm:gap-2.5 text-[11px] overflow-x-auto scrollbar-none">
+                    <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
                         <label
-                            class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] font-bold transition cursor-pointer"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] font-bold whitespace-nowrap transition cursor-pointer"
                             title="Importer un fichier Excel (.xlsx) ou CSV">
                             <i class="fa-solid fa-file-excel text-[#b07300]"></i>
                             <span>Importer Excel/CSV</span>
@@ -434,14 +434,14 @@
                                 onchange="handleExcelImport(event)">
                         </label>
                         <button type="button" onclick="downloadTemplateCsv()"
-                            class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#5f5b5d] font-semibold transition cursor-pointer"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] font-semibold whitespace-nowrap transition cursor-pointer"
                             title="Télécharger un modèle CSV">
                             <i class="fa-solid fa-download text-[#b07300]"></i> Modèle
                         </button>
                     </div>
                     <button type="button" onclick="switchView('historique')"
-                        class="inline-flex items-center gap-1 text-[#5f5b5d] hover:text-[#b07300] font-bold transition cursor-pointer">
-                        <i class="fa-solid fa-clock-rotate-left"></i>
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] font-bold whitespace-nowrap shrink-0 transition cursor-pointer">
+                        <i class="fa-solid fa-clock-rotate-left text-[#b07300]"></i>
                         <span>Historique (<span id="histCount">0</span>)</span>
                     </button>
                 </div>
