@@ -6878,11 +6878,11 @@
                         _wheelPoolUnlocked = true;
                         const a0 = pool[0];
                         try {
-                            a0.volume = playSubtle ? 0.18 : 0.01;
+                            a0.volume = playSubtle ? 0.22 : 0.01;
                             a0.currentTime = 0;
                             const p = a0.play();
                             if (p && typeof p.then === 'function') {
-                                p.then(() => { a0.volume = 0.28; }).catch(() => { _wheelPoolUnlocked = false; a0.volume = 0.28; });
+                                p.then(() => { a0.volume = 0.22; }).catch(() => { _wheelPoolUnlocked = false; a0.volume = 0.22; });
                             }
                         } catch (_) { }
                     }
@@ -6908,12 +6908,16 @@
                 try {
                     if (navigator.vibrate) navigator.vibrate(4);
                 } catch (e) { }
+                if (!_wheelPoolUnlocked) {
+                    _unlockWheelAudio(true);
+                    return;
+                }
                 let playedHtml = false;
                 try {
                     const pool = _ensureWheelAudioPool();
                     if (pool.length) {
                         const a = pool[0];
-                        a.volume = 0.28;
+                        a.volume = 0.22;
                         a.currentTime = 0;
                         const pr = a.play();
                         if (pr && typeof pr.catch === 'function') pr.catch(() => { });
@@ -6943,6 +6947,31 @@
                     } catch (e) { }
                 }
             };
+
+            window._playSoftUiTapSound = function () {
+                if (typeof window._playWheelTickSound === 'function') {
+                    window._playWheelTickSound();
+                }
+            };
+
+            (function bindBottomNavTapSounds() {
+                const navGrid = document.getElementById('pmeBottomTabsGrid');
+                if (navGrid && !navGrid.dataset.tapSoundBound) {
+                    navGrid.dataset.tapSoundBound = '1';
+                    navGrid.addEventListener('click', (ev) => {
+                        if (ev.target && ev.target.closest('button.growth-pill-tab')) {
+                            window._playSoftUiTapSound();
+                        }
+                    });
+                }
+                ['btnOpenPmeIdentite', 'btnOpenAppChatHistory'].forEach(bid => {
+                    const el = document.getElementById(bid);
+                    if (el && !el.dataset.tapSoundBound) {
+                        el.dataset.tapSoundBound = '1';
+                        el.addEventListener('click', () => window._playSoftUiTapSound());
+                    }
+                });
+            })();
 
             function _ensureGrowthWheelRendered() {
                 const scroller = document.getElementById('appChatWheelScroller');
