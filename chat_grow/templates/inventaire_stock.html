@@ -1086,8 +1086,8 @@
                     <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-2 text-right md:text-center order-2 md:order-none md:table-cell">
                         <div class="inline-flex items-center justify-end gap-1.5">
                             ${!(idx === 0 && isNewBlank) ? `<button type="button" onclick="toggleMobileRowExpand(${idx})" class="md:hidden text-[#5f5b5d] hover:text-[#b07300] px-1.5 py-0.5 rounded-md bg-[#fffbeb] cursor-pointer" title="Réduire"><i class="fa-solid fa-chevron-up text-xs"></i></button>` : ''}
-                            <button type="button" onclick="removeRow(${idx})" class="text-[#5f5b5d] hover:text-red-600 px-1.5 py-0.5 cursor-pointer" title="Supprimer cette ligne">
-                                <i class="fa-solid fa-trash-can text-xs"></i>
+                            <button type="button" onclick="removeRow(${idx})" class="w-7 h-7 rounded-lg bg-[#110f10] hover:bg-[#262224] text-white inline-flex items-center justify-center transition cursor-pointer shadow-2xs" title="Supprimer cette ligne">
+                                <i class="fa-solid fa-trash-can text-[11px]"></i>
                             </button>
                         </div>
                     </td>
