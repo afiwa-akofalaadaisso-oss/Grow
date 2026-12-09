@@ -6020,15 +6020,15 @@
                                     <i class="fa-solid fa-arrow-up-from-bracket text-[13px]"></i>
                                 </button>
                             </div>
-                            <div id="appChatCorrBox-${idx}" class="hidden mt-2 p-2.5 rounded-2xl bg-[#fffbeb] border border-[#fcb608]/45 space-y-2">
-                                <div class="text-[11px] font-bold text-[#110f10]">Dites à Growth comment corriger cette réponse :</div>
+                            <div id="appChatCorrBox-${idx}" class="hidden mt-2 p-3 rounded-2xl bg-white border border-[#e5e7eb] shadow-[0_2px_12px_rgba(17,15,16,0.06)] space-y-2.5">
+                                <div class="text-xs font-bold text-[#110f10]">Dites à Growth comment corriger cette réponse :</div>
                                 <input type="text" id="appChatCorrInput-${idx}" placeholder="Ex : Je voulais mes stocks, pas la caisse..."
-                                    class="w-full rounded-xl bg-white border border-[#e5e7eb] px-2.5 py-1.5 text-xs font-medium text-[#110f10] focus:outline-none focus:border-[#fcb608]">
+                                    class="w-full rounded-full bg-white border border-[#e5e7eb] px-3.5 py-2 text-[16px] sm:text-xs font-medium text-[#110f10] focus:outline-none focus:border-[#110f10]">
                                 <div class="flex items-center justify-end gap-2">
                                     <button type="button" onclick="document.getElementById('appChatCorrBox-${idx}').classList.add('hidden')"
-                                        class="px-2.5 py-1 rounded-full text-[11px] font-bold text-slate-500 hover:text-[#110f10] cursor-pointer">Fermer</button>
+                                        class="px-3 py-1.5 rounded-full text-xs font-bold text-slate-500 hover:text-[#110f10] cursor-pointer">Fermer</button>
                                     <button type="button" onclick="envoyerCorrectionChatApp(${idx})"
-                                        class="px-3 py-1 rounded-full bg-[#fcb608] hover:bg-[#e2a100] text-[#110f10] text-[11px] font-black cursor-pointer">Corriger</button>
+                                        class="px-3.5 py-1.5 rounded-full bg-[#fcb608] hover:bg-[#e2a100] text-[#110f10] text-xs font-black cursor-pointer">Corriger</button>
                                 </div>
                             </div>
                         </div>
