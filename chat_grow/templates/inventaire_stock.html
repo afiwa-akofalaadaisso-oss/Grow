@@ -63,7 +63,7 @@
         }
 
         .row-invalid {
-            background-color: #fffbeb !important;
+            background-color: #fff7ed !important;
         }
 
         .input-cell {
@@ -122,16 +122,16 @@
         }
 
         .kpi-card-refs {
-            background: radial-gradient(125% 95% at 85% 10%, rgba(252, 182, 8, 0.42) 0%, rgba(252, 182, 8, 0) 58%), linear-gradient(160deg, #272224 0%, #110f10 55%, #070607 100%);
+            background: radial-gradient(125% 95% at 85% 10%, rgba(194, 65, 12, 0.42) 0%, rgba(194, 65, 12, 0) 58%), linear-gradient(160deg, #272224 0%, #110f10 55%, #070607 100%);
         }
 
         .kpi-card-valeur {
-            background: radial-gradient(120% 90% at 20% 10%, rgba(252, 182, 8, 0.48) 0%, rgba(252, 182, 8, 0) 60%), linear-gradient(160deg, #382909 0%, #171208 60%, #0d0a04 100%);
+            background: radial-gradient(120% 90% at 20% 10%, rgba(194, 65, 12, 0.48) 0%, rgba(194, 65, 12, 0) 60%), linear-gradient(160deg, #3b1606 0%, #1a0b04 60%, #0c0603 100%);
         }
 
         .kpi-card-ca {
-            background: radial-gradient(110% 95% at 85% 10%, #fff0a8 0%, rgba(252, 182, 8, 0) 55%), linear-gradient(155deg, #fcb608 0%, #e59e00 58%, #b97900 100%);
-            border-color: #c98f00;
+            background: radial-gradient(110% 95% at 85% 10%, rgba(253, 186, 116, 0.35) 0%, rgba(194, 65, 12, 0) 55%), linear-gradient(155deg, #ea580c 0%, #c2410c 58%, #9a3412 100%);
+            border-color: #9a3412;
             color: #110f10;
         }
 
@@ -272,7 +272,7 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
             <div class="flex items-center gap-2.5 min-w-0">
                 <a id="btnRetourPme" href="/dashboard"
-                    class="w-9 h-9 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] flex items-center justify-center transition shrink-0"
+                    class="w-9 h-9 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] flex items-center justify-center transition shrink-0"
                     title="Retour à l'Espace PME">
                     <i class="fa-solid fa-chevron-left text-xs"></i>
                 </a>
@@ -283,7 +283,7 @@
                 </div>
             </div>
             <button type="button" onclick="toggleQuickToolsDrawer()"
-                class="w-9 h-9 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] flex items-center justify-center cursor-pointer transition shrink-0"
+                class="w-9 h-9 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] flex items-center justify-center cursor-pointer transition shrink-0"
                 title="Import Excel &amp; Options">
                 <i class="fa-solid fa-ellipsis text-sm"></i>
             </button>
@@ -298,7 +298,7 @@
             <section class="flex flex-col md:flex-row md:items-center justify-between gap-1">
                 <div>
                     <h1 class="text-2xl sm:text-3xl font-black text-[#110f10] tracking-tight leading-tight">Inventaire
-                        <span class="text-[#b07300]">Stock</span>
+                        <span class="text-[#9a3412]">Stock</span>
                     </h1>
                     <p class="text-[11px] sm:text-[11.5px] font-medium text-[#5f5b5d] truncate">Tableau unique saisie
                         &amp; suivi en temps réel (sacs, cartons…)</p>
@@ -310,19 +310,19 @@
                 <div onclick="handleKpiCardTap(0)"
                     class="growth-kpi-card kpi-card-refs p-2.5 sm:p-4 md:min-h-[136px] flex flex-col justify-between">
                     <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
-                        <path d="M0,145 Q55,105 110,138 T200,118 L200,220 L0,220 Z" fill="rgba(252,182,8,0.16)" />
+                        <path d="M0,145 Q55,105 110,138 T200,118 L200,220 L0,220 Z" fill="rgba(194, 65, 12,0.16)" />
                         <path d="M0,175 Q70,142 135,168 T200,152 L200,220 L0,220 Z" fill="rgba(0,0,0,0.35)" />
                     </svg>
                     <div class="flex items-center justify-between gap-1.5 relative z-10">
                         <span
-                            class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#fcb608] text-xs"><i
+                            class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#c2410c] text-xs"><i
                                 class="fa-solid fa-boxes-stacked"></i></span>
                         <span
                             class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">1
                             / 5</span>
                     </div>
                     <div class="relative z-10 mt-auto pt-2 sm:pt-4">
-                        <div class="text-lg sm:text-2xl font-black text-[#fcb608] truncate leading-tight" id="kpiRefs">0
+                        <div class="text-lg sm:text-2xl font-black text-[#c2410c] truncate leading-tight" id="kpiRefs">0
                         </div>
                         <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">
                             Références</div>
@@ -334,19 +334,19 @@
                 <div onclick="handleKpiCardTap(1)"
                     class="growth-kpi-card kpi-card-valeur p-2.5 sm:p-4 md:min-h-[136px] flex flex-col justify-between">
                     <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
-                        <path d="M0,135 Q65,92 125,130 T200,108 L200,220 L0,220 Z" fill="rgba(255,209,59,0.18)" />
+                        <path d="M0,135 Q65,92 125,130 T200,108 L200,220 L0,220 Z" fill="rgba(234, 88, 12,0.18)" />
                         <path d="M0,172 Q75,138 145,164 T200,148 L200,220 L0,220 Z" fill="rgba(0,0,0,0.36)" />
                     </svg>
                     <div class="flex items-center justify-between gap-1.5 relative z-10">
                         <span
-                            class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#ffd13b] text-xs"><i
+                            class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#ea580c] text-xs"><i
                                 class="fa-solid fa-coins"></i></span>
                         <span
                             class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">2
                             / 5</span>
                     </div>
                     <div class="relative z-10 mt-auto pt-2 sm:pt-4">
-                        <div class="text-lg sm:text-2xl font-black text-[#ffd13b] truncate leading-tight"
+                        <div class="text-lg sm:text-2xl font-black text-[#ea580c] truncate leading-tight"
                             id="kpiValeurAchat">0 F</div>
                         <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">
                             Valeur
@@ -363,19 +363,19 @@
                     </svg>
                     <div class="flex items-center justify-between gap-1.5 relative z-10">
                         <span
-                            class="w-7 h-7 rounded-xl bg-[#110f10]/15 border border-[#110f10]/15 flex items-center justify-center text-[#110f10] text-xs"><i
+                            class="w-7 h-7 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center text-white text-xs"><i
                                 class="fa-solid fa-chart-line"></i></span>
                         <span
-                            class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-[#110f10] text-[#fcb608] shrink-0">3
+                            class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-[#110f10] text-[#c2410c] shrink-0">3
                             / 5</span>
                     </div>
                     <div class="relative z-10 mt-auto pt-2 sm:pt-4">
-                        <div class="text-lg sm:text-2xl font-black text-[#110f10] truncate leading-tight"
+                        <div class="text-lg sm:text-2xl font-black text-white truncate leading-tight"
                             id="kpiCaPotentiel">—</div>
-                        <div class="text-[11px] font-extrabold uppercase tracking-wide text-[#110f10] truncate mt-0.5">
+                        <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">
                             CA
                             Potentiel</div>
-                        <div class="text-[10px] font-bold text-[#110f10]/80 truncate" id="kpiCaNote">Selon prix saisis
+                        <div class="text-[10px] font-bold text-white/80 truncate" id="kpiCaNote">Selon prix saisis
                         </div>
                     </div>
                 </div>
@@ -414,14 +414,14 @@
                     </svg>
                     <div class="flex items-center justify-between gap-1.5 relative z-10">
                         <span
-                            class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-amber-300 text-xs"><i
+                            class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#fb923c] text-xs"><i
                                 class="fa-solid fa-bell"></i></span>
                         <span
                             class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">5
                             / 5</span>
                     </div>
                     <div class="relative z-10 mt-auto pt-2 sm:pt-4">
-                        <div class="text-lg sm:text-2xl font-black text-amber-300 truncate leading-tight"
+                        <div class="text-lg sm:text-2xl font-black text-[#fb923c] truncate leading-tight"
                             id="kpiAlertes">0
                         </div>
                         <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">
@@ -438,11 +438,11 @@
             <section id="lowStockSection" class="hidden space-y-2.5">
                 <div class="flex items-center justify-between px-0.5">
                     <h2 class="text-sm font-black text-[#110f10] flex items-center gap-2">
-                        <span class="w-2 h-2 rounded-full bg-[#fcb608]"></span>
+                        <span class="w-2 h-2 rounded-full bg-[#c2410c]"></span>
                         <span>Stock faible &amp; Ruptures</span>
                     </h2>
                     <button type="button" onclick="toggleAlertesOnlyFilter()" id="btnFilterAlertesOnly"
-                        class="text-xs font-extrabold text-[#b07300] hover:underline cursor-pointer">
+                        class="text-xs font-extrabold text-[#9a3412] hover:underline cursor-pointer">
                         Voir tout
                     </button>
                 </div>
@@ -466,29 +466,29 @@
                                     style="display:block; width:100%; height:100%; overflow:visible;">
                                     <defs>
                                         <linearGradient id="stockSearchOrbGrad" x1="15%" y1="5%" x2="85%" y2="95%">
-                                            <stop offset="0%" stop-color="#ffd24c" />
-                                            <stop offset="55%" stop-color="#fcb608" />
-                                            <stop offset="100%" stop-color="#e59e00" />
+                                            <stop offset="0%" stop-color="#ea580c" />
+                                            <stop offset="55%" stop-color="#c2410c" />
+                                            <stop offset="100%" stop-color="#c2410c" />
                                         </linearGradient>
                                     </defs>
                                     <path
                                         d="M2,51.8 C11,51.8 16,46.8 16.6,39.5 C17.3,33.5 12,29.5 12,22.8 C12,10 22,1.5 36,1.5 C50,1.5 59,12.5 59,26.8 C59,41 50,51.8 36,51.8 L2,51.8 Z"
                                         fill="url(#stockSearchOrbGrad)" />
-                                    <circle cx="34.5" cy="25.5" r="7.2" fill="none" stroke="#110f10"
+                                    <circle cx="34.5" cy="25.5" r="7.2" fill="none" stroke="#ffffff"
                                         stroke-width="2.5" />
-                                    <path d="M40 31 L45.2 36.2" stroke="#110f10" stroke-width="2.7"
+                                    <path d="M40 31 L45.2 36.2" stroke="#ffffff" stroke-width="2.7"
                                         stroke-linecap="round" />
                                 </svg>
                             </button>
                         </div>
                         <div class="hidden md:flex items-center gap-2">
                             <button type="button" id="btnSaveDraftDesktop" onclick="saveCatalogue(false)"
-                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] text-xs font-extrabold transition shadow-2xs cursor-pointer">
-                                <i class="fa-solid fa-floppy-disk text-[#b07300]"></i>
+                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] text-xs font-extrabold transition shadow-2xs cursor-pointer">
+                                <i class="fa-solid fa-floppy-disk text-[#9a3412]"></i>
                                 <span>Enregistrer le tableau</span>
                             </button>
                             <button type="button" id="btnValidateBilanDesktop" onclick="saveCatalogue(true)"
-                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#fcb608] hover:bg-[#e2a100] border border-[#c98f00] text-[#110f10] text-xs font-extrabold transition shadow-2xs cursor-pointer">
+                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#c2410c] hover:bg-[#9a3412] border border-[#9a3412] text-white text-xs font-extrabold transition shadow-2xs cursor-pointer">
                                 <i class="fa-solid fa-check-double"></i>
                                 <span>Valider &amp; Mettre au Bilan</span>
                             </button>
@@ -500,22 +500,22 @@
                         class="flex items-center justify-between gap-1.5 sm:gap-2.5 text-[11px] overflow-x-auto scrollbar-none">
                         <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
                             <label
-                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] font-bold whitespace-nowrap transition cursor-pointer"
+                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] font-bold whitespace-nowrap transition cursor-pointer"
                                 title="Importer un fichier Excel (.xlsx) ou CSV">
-                                <i class="fa-solid fa-file-excel text-[#b07300]"></i>
+                                <i class="fa-solid fa-file-excel text-[#9a3412]"></i>
                                 <span>Importer Excel/CSV</span>
                                 <input type="file" id="excelFileInput" accept=".csv,.tsv,.xlsx,.xls" class="hidden"
                                     onchange="handleExcelImport(event)">
                             </label>
                             <button type="button" onclick="downloadTemplateCsv()"
-                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] font-semibold whitespace-nowrap transition cursor-pointer"
+                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] font-semibold whitespace-nowrap transition cursor-pointer"
                                 title="Télécharger un modèle CSV">
-                                <i class="fa-solid fa-download text-[#b07300]"></i> Modèle
+                                <i class="fa-solid fa-download text-[#9a3412]"></i> Modèle
                             </button>
                         </div>
                         <button type="button" onclick="switchView('historique')"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] font-bold whitespace-nowrap shrink-0 transition cursor-pointer">
-                            <i class="fa-solid fa-clock-rotate-left text-[#b07300]"></i>
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] font-bold whitespace-nowrap shrink-0 transition cursor-pointer">
+                            <i class="fa-solid fa-clock-rotate-left text-[#9a3412]"></i>
                             <span>Historique (<span id="histCount">0</span>)</span>
                         </button>
                     </div>
@@ -533,17 +533,17 @@
                         <div class="flex items-center gap-2 min-w-0">
                             <span class="text-sm font-black text-[#110f10] whitespace-nowrap">Catalogue</span>
                             <span id="hdrLinesBadge"
-                                class="px-2.5 py-0.5 rounded-full bg-[#fcb608] border border-[#c98f00] text-[#110f10] text-[11px] font-extrabold shrink-0">0
+                                class="px-2.5 py-0.5 rounded-full bg-[#c2410c] border border-[#9a3412] text-white text-[11px] font-extrabold shrink-0">0
                                 lignes</span>
                         </div>
                         <button type="button" onclick="toggleMobileAllExpanded()" id="btnExpandMobileRows"
-                            class="md:hidden text-xs font-extrabold text-[#b07300] shrink-0 cursor-pointer">
+                            class="md:hidden text-xs font-extrabold text-[#9a3412] shrink-0 cursor-pointer">
                             Tout condenser
                         </button>
                     </div>
                     <p class="text-[10.5px] font-semibold text-[#5f5b5d] leading-snug">
                         Achat saisi <strong class="text-[#110f10]">par unité</strong> (ou basculez sur <strong
-                            class="text-[#b07300]">Total</strong> sur la ligne)
+                            class="text-[#9a3412]">Total</strong> sur la ligne)
                     </p>
                 </div>
                 <div class="table-scroll md:overflow-x-auto bg-transparent md:bg-white">
@@ -570,9 +570,9 @@
                 </div>
                 <div class="pt-3 md:px-4 md:py-4 bg-transparent md:bg-white md:border-t md:border-[#e5e7eb] space-y-3">
                     <button type="button" onclick="ajouterLigneEtOuvrir()"
-                        class="w-full py-3 rounded-full border border-dashed border-[#c98f00]/55 bg-[#f5f6f8] md:bg-white hover:bg-[#fffbeb] flex items-center justify-center gap-2.5 text-xs font-extrabold text-[#110f10] md:text-[#b07300] transition cursor-pointer">
+                        class="w-full py-3 rounded-full border border-dashed border-[#9a3412]/55 bg-[#f5f6f8] md:bg-white hover:bg-[#fff7ed] flex items-center justify-center gap-2.5 text-xs font-extrabold text-[#110f10] md:text-[#9a3412] transition cursor-pointer">
                         <span
-                            class="w-6 h-6 rounded-full bg-[#fcb608] border border-[#c98f00] text-[#110f10] flex items-center justify-center text-xs shrink-0">
+                            class="w-6 h-6 rounded-full bg-[#c2410c] border border-[#9a3412] text-white flex items-center justify-center text-xs shrink-0">
                             <i class="fa-solid fa-plus"></i>
                         </span>
                         <span>Ajouter un produit</span>
@@ -594,7 +594,7 @@
                     <div class="text-xs font-extrabold text-[#110f10] whitespace-nowrap truncate">Journal des mouvements
                     </div>
                     <button type="button" onclick="switchView('tableau')"
-                        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#fcb608] hover:bg-[#e2a100] border border-[#c98f00] text-[#110f10] text-xs font-extrabold whitespace-nowrap shrink-0 transition cursor-pointer">
+                        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#c2410c] hover:bg-[#9a3412] border border-[#9a3412] text-white text-xs font-extrabold whitespace-nowrap shrink-0 transition cursor-pointer">
                         <i class="fa-solid fa-arrow-left text-[11px]"></i>
                         <span>Catalogue</span>
                     </button>
@@ -626,12 +626,12 @@
     <div id="mobileBottomActionBar" style="padding-bottom: max(8px, env(safe-area-inset-bottom));"
         class="md:hidden shrink-0 z-30 bg-white border-t border-[#e5e7eb] px-3.5 pt-2 grid grid-cols-2 gap-2.5">
         <button type="button" id="btnSaveDraftMobile" onclick="saveCatalogue(false)"
-            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] text-xs font-extrabold transition cursor-pointer">
-            <i class="fa-solid fa-floppy-disk text-[#b07300]"></i>
+            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] text-xs font-extrabold transition cursor-pointer">
+            <i class="fa-solid fa-floppy-disk text-[#9a3412]"></i>
             <span>Enregistrer</span>
         </button>
         <button type="button" id="btnValidateBilanMobile" onclick="saveCatalogue(true)"
-            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-[#fcb608] hover:bg-[#e2a100] border border-[#c98f00] text-[#110f10] text-xs font-extrabold cursor-pointer">
+            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-[#c2410c] hover:bg-[#9a3412] border border-[#9a3412] text-white text-xs font-extrabold cursor-pointer">
             <i class="fa-solid fa-check-double"></i>
             <span>Valider Bilan</span>
         </button>
@@ -654,7 +654,7 @@
             </div>
             <div class="grid grid-cols-2 gap-2.5 pt-1">
                 <button type="button" onclick="closeDeleteConfirmModal()"
-                    class="py-2.5 px-3 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] text-xs font-extrabold transition cursor-pointer">
+                    class="py-2.5 px-3 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] text-xs font-extrabold transition cursor-pointer">
                     Annuler
                 </button>
                 <button type="button" id="btnConfirmDeleteRow" onclick="confirmRemoveRow()"
@@ -733,7 +733,7 @@
             if (type === 'error') {
                 el.className += 'bg-red-50 border border-red-200 text-red-700';
             } else if (type === 'warn') {
-                el.className += 'bg-amber-50 border border-amber-200 text-amber-800';
+                el.className += 'bg-[#fff7ed] border border-[#fed7aa] text-[#9a3412]';
             } else {
                 el.className += 'bg-emerald-50 border border-emerald-200 text-emerald-800';
             }
@@ -945,17 +945,17 @@
                     : (alertSt === 'RUPTURE'
                         ? 'bg-rose-50/90 hover:bg-rose-100/70 border border-rose-200 border-l-4 border-l-rose-500 rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
                         : (alertSt === 'FAIBLE'
-                            ? 'bg-amber-50/85 hover:bg-amber-100/70 border border-amber-200 border-l-4 border-l-amber-500 rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
-                            : 'bg-white border border-[#e5e7eb] rounded-2xl p-2.5 sm:p-3 shadow-[0_4px_14px_rgba(17,15,16,0.05)] md:shadow-none md:rounded-none md:border-0 md:p-0 md:hover:bg-[#fffbeb]'));
+                            ? 'bg-[#fff7ed]/85 hover:bg-[#ffedd5]/70 border border-[#fed7aa] border-l-4 border-l-[#c2410c] rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
+                            : 'bg-white border border-[#e5e7eb] rounded-2xl p-2.5 sm:p-3 shadow-[0_4px_14px_rgba(17,15,16,0.05)] md:shadow-none md:rounded-none md:border-0 md:p-0 md:hover:bg-[#fff7ed]'));
                 trEl.className = `grid grid-cols-12 gap-1.5 sm:gap-2 md:gap-0 md:table-row items-start md:items-center ${bgCls}`;
             }
             if (qtyEl && !(isInv && numOrNull(row.quantite) === null)) {
-                qtyEl.className = 'input-cell text-right font-bold ' + (alertSt === 'RUPTURE' ? '!border-rose-400 !text-rose-700 !bg-rose-50/60' : (alertSt === 'FAIBLE' ? '!border-amber-400 !text-amber-800 !bg-amber-50/60' : ''));
+                qtyEl.className = 'input-cell text-right font-bold ' + (alertSt === 'RUPTURE' ? '!border-rose-400 !text-rose-700 !bg-rose-50/60' : (alertSt === 'FAIBLE' ? '!border-[#ea580c] !text-[#9a3412] !bg-[#fff7ed]/70' : ''));
             }
             if (badgeEl) {
                 badgeEl.innerHTML = alertSt === 'RUPTURE'
                     ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[9.5px] font-extrabold mt-1">Rupture</span>`
-                    : (alertSt === 'FAIBLE' ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9.5px] font-extrabold mt-1">Stock faible</span>` : '');
+                    : (alertSt === 'FAIBLE' ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-[#ffedd5] text-[#9a3412] text-[9.5px] font-extrabold mt-1">Stock faible</span>` : '');
             }
             if (mobSummaryEl) {
                 const qTxt = (numOrNull(row.quantite) ?? 0) + ' ' + esc(row.unite || 'u') + ' en stock';
@@ -985,7 +985,7 @@
                 if (pv !== null && pv > 0 && pa !== null) {
                     const diff = pv - pa;
                     margeCell.textContent = (diff >= 0 ? '+' : '') + fmtFcfa(diff);
-                    margeCell.className = 'font-bold whitespace-nowrap ' + (diff >= 0 ? 'text-[#b07300]' : 'text-red-600');
+                    margeCell.className = 'font-bold whitespace-nowrap ' + (diff >= 0 ? 'text-[#9a3412]' : 'text-red-600');
                 } else {
                     margeCell.textContent = '—';
                     margeCell.className = 'text-[#5f5b5d] whitespace-nowrap';
@@ -1007,13 +1007,13 @@
             grid.innerHTML = alertRows.slice(0, 6).map(({ row, idx, state }) => {
                 const isRup = state === 'RUPTURE';
                 const q = numOrNull(row.quantite) ?? 0;
-                const pillCls = isRup ? 'bg-rose-500 text-white' : 'bg-amber-400 text-slate-900';
-                const cardCls = isRup ? 'bg-rose-50/70 border-rose-200' : 'bg-amber-50/70 border-amber-200';
+                const pillCls = isRup ? 'bg-rose-500 text-white' : 'bg-[#c2410c] text-white';
+                const cardCls = isRup ? 'bg-rose-50/70 border-rose-200' : 'bg-[#fff7ed]/80 border-[#fed7aa]';
                 return `
                 <button type="button" onclick="focusProductRow(${idx})"
                     class="text-left w-full flex items-center justify-between gap-3 p-3 rounded-2xl border ${cardCls} shadow-2xs hover:shadow-xs transition cursor-pointer">
                     <div class="flex items-center gap-3 min-w-0">
-                        <div class="w-10 h-10 rounded-xl bg-white border border-[#e5e7eb] flex items-center justify-center shrink-0 ${isRup ? 'text-rose-600' : 'text-amber-600'}">
+                        <div class="w-10 h-10 rounded-xl bg-white border border-[#e5e7eb] flex items-center justify-center shrink-0 ${isRup ? 'text-rose-600' : 'text-[#c2410c]'}">
                             <i class="fa-solid ${isRup ? 'fa-triangle-exclamation' : 'fa-box-open'} text-sm"></i>
                         </div>
                         <div class="min-w-0">
@@ -1100,7 +1100,7 @@
                 if (pv !== null && pv > 0 && pa !== null) {
                     const d = pv - pa;
                     margeTxt = (d >= 0 ? '+' : '') + fmtFcfa(d);
-                    margeCls = d >= 0 ? 'text-[#b07300] font-bold' : 'text-red-600 font-bold';
+                    margeCls = d >= 0 ? 'text-[#9a3412] font-bold' : 'text-red-600 font-bold';
                 }
                 const uCur = String(r.unite || 'unité');
                 const opts = UNIT_OPTIONS.includes(uCur) ? UNIT_OPTIONS : [uCur, ...UNIT_OPTIONS];
@@ -1116,7 +1116,7 @@
                 }
                 if (r.mode_vente === 'DETAIL') {
                     const pvdTxt = r.prix_vente_detail ? ` &bull; Détail: ${fmtFcfa(r.prix_vente_detail)}/${r.quantite_base_detail || 1} ${esc(r.unite_detail || cUnit || '')}` : '';
-                    detailHint = `<div class="text-[10px] text-[#b07300] font-bold mt-1">Mode: Détail ${detailHint ? '(' + detailHint + ')' : ''}${pvdTxt}</div>`;
+                    detailHint = `<div class="text-[10px] text-[#9a3412] font-bold mt-1">Mode: Détail ${detailHint ? '(' + detailHint + ')' : ''}${pvdTxt}</div>`;
                 } else if (r.mode_vente === 'ENTIER') {
                     detailHint = `<div class="text-[10px] text-[#5f5b5d] font-semibold mt-1">Mode: Contenant entier ${detailHint ? '(' + detailHint + ')' : ''}</div>`;
                 } else if (detailHint) {
@@ -1132,13 +1132,13 @@
                     : (alertSt === 'RUPTURE'
                         ? 'bg-rose-50/90 hover:bg-rose-100/70 border border-rose-200 border-l-4 border-l-rose-500 rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
                         : (alertSt === 'FAIBLE'
-                            ? 'bg-amber-50/85 hover:bg-amber-100/70 border border-amber-200 border-l-4 border-l-amber-500 rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
-                            : 'bg-white border border-[#e5e7eb] rounded-2xl p-2.5 sm:p-3 shadow-[0_4px_14px_rgba(17,15,16,0.05)] md:shadow-none md:rounded-none md:border-0 md:p-0 md:hover:bg-[#fffbeb]'));
-                const qtyClsExtra = (isInv && q === null) ? 'invalid' : (alertSt === 'RUPTURE' ? '!border-rose-400 !text-rose-700 !bg-rose-50/60' : (alertSt === 'FAIBLE' ? '!border-amber-400 !text-amber-800 !bg-amber-50/60' : ''));
+                            ? 'bg-[#fff7ed]/85 hover:bg-[#ffedd5]/70 border border-[#fed7aa] border-l-4 border-l-[#c2410c] rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
+                            : 'bg-white border border-[#e5e7eb] rounded-2xl p-2.5 sm:p-3 shadow-[0_4px_14px_rgba(17,15,16,0.05)] md:shadow-none md:rounded-none md:border-0 md:p-0 md:hover:bg-[#fff7ed]'));
+                const qtyClsExtra = (isInv && q === null) ? 'invalid' : (alertSt === 'RUPTURE' ? '!border-rose-400 !text-rose-700 !bg-rose-50/60' : (alertSt === 'FAIBLE' ? '!border-[#ea580c] !text-[#9a3412] !bg-[#fff7ed]/70' : ''));
                 const alertBadgeHtml = alertSt === 'RUPTURE'
                     ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[9.5px] font-extrabold mt-1">Rupture</span>`
-                    : (alertSt === 'FAIBLE' ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9.5px] font-extrabold mt-1">Stock faible</span>` : '');
-                const pillColor = alertSt === 'RUPTURE' ? 'bg-rose-500 text-white' : (alertSt === 'FAIBLE' ? 'bg-amber-400 text-[#110f10]' : 'bg-[#fcb608] border border-[#c98f00] text-[#110f10]');
+                    : (alertSt === 'FAIBLE' ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-[#ffedd5] text-[#9a3412] text-[9.5px] font-extrabold mt-1">Stock faible</span>` : '');
+                const pillColor = alertSt === 'RUPTURE' ? 'bg-rose-500 text-white' : (alertSt === 'FAIBLE' ? 'bg-[#ea580c] text-white' : 'bg-[#c2410c] border border-[#9a3412] text-white');
 
                 html += `
                 <tr id="stockRow_${idx}" class="grid grid-cols-12 gap-1.5 sm:gap-2 md:gap-0 md:table-row items-start md:items-center ${rowBgCls}">
@@ -1152,7 +1152,7 @@
                             </div>
                             <div class="flex items-center gap-2 shrink-0">
                                 <span class="px-2 py-0.5 rounded-full ${pillColor} text-[11px] font-black">${q ?? 0}</span>
-                                <button type="button" onclick="toggleMobileRowExpand(${idx})" class="w-7 h-7 rounded-lg hover:bg-[#fffbeb] text-[#5f5b5d] flex items-center justify-center cursor-pointer" title="Modifier cette ligne">
+                                <button type="button" onclick="toggleMobileRowExpand(${idx})" class="w-7 h-7 rounded-lg hover:bg-[#fff7ed] text-[#5f5b5d] flex items-center justify-center cursor-pointer" title="Modifier cette ligne">
                                     <i class="fa-solid fa-ellipsis-vertical text-xs"></i>
                                 </button>
                             </div>
@@ -1162,7 +1162,7 @@
                     <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-2 text-left md:text-center font-bold text-[#110f10] order-1 md:order-none md:table-cell">
                         <div class="flex md:hidden items-center gap-2">
                             <span class="inline-flex w-6 h-6 rounded-md bg-[#f5f6f8] border border-[#e5e7eb] items-center justify-center text-[11px] font-black text-[#110f10]">${idx + 1}</span>
-                            <span class="text-[11px] font-bold text-[#5f5b5d]">Produit <span class="text-[#fcb608]">*</span></span>
+                            <span class="text-[11px] font-bold text-[#5f5b5d]">Produit <span class="text-[#c2410c]">*</span></span>
                         </div>
                         <span class="hidden md:inline text-[#5f5b5d]">${idx + 1}</span>
                     </td>
@@ -1177,7 +1177,7 @@
                             value="${esc(r.categorie)}" oninput="onCellInput(${idx}, 'categorie', this.value)">
                     </td>
                     <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-1.5 order-4 md:order-none md:table-cell">
-                        <span class="block md:hidden text-[11px] font-bold text-[#5f5b5d] mb-1">Qté <span class="text-[#fcb608]">*</span></span>
+                        <span class="block md:hidden text-[11px] font-bold text-[#5f5b5d] mb-1">Qté <span class="text-[#c2410c]">*</span></span>
                         <input id="qtyInput_${idx}" type="number" step="any" min="0" class="input-cell md:text-right font-bold ${qtyClsExtra}" placeholder="0"
                             value="${r.quantite === '' || r.quantite === null || r.quantite === undefined ? '' : esc(r.quantite)}"
                             oninput="onCellInput(${idx}, 'quantite', this.value)">
@@ -1190,9 +1190,9 @@
                     </td>
                     <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-1.5 order-6 md:order-none md:table-cell">
                         <div class="min-h-[22px] flex items-center justify-between gap-1 mb-1">
-                            <span class="text-[11px] font-bold text-[#5f5b5d] truncate">${r._achatMode === 'TOTAL' ? 'Achat total' : `Achat / <span id="achatUnitLbl_${idx}">${esc(uCur)}</span>`} <span class="text-[#fcb608]">*</span></span>
+                            <span class="text-[11px] font-bold text-[#5f5b5d] truncate">${r._achatMode === 'TOTAL' ? 'Achat total' : `Achat / <span id="achatUnitLbl_${idx}">${esc(uCur)}</span>`} <span class="text-[#c2410c]">*</span></span>
                             <button type="button" onclick="toggleAchatMode(${idx})"
-                                class="px-1.5 py-0.5 rounded-full text-[9.5px] font-extrabold border transition cursor-pointer shrink-0 ${r._achatMode === 'TOTAL' ? 'bg-[#fcb608] border-[#c98f00] text-[#110f10]' : 'bg-[#f5f6f8] border-[#e5e7eb] text-[#5f5b5d] hover:text-[#110f10]'}"
+                                class="px-1.5 py-0.5 rounded-full text-[9.5px] font-extrabold border transition cursor-pointer shrink-0 ${r._achatMode === 'TOTAL' ? 'bg-[#c2410c] border-[#9a3412] text-white' : 'bg-[#f5f6f8] border-[#e5e7eb] text-[#5f5b5d] hover:text-[#110f10]'}"
                                 title="Basculer entre prix d'1 unité et coût total du lot">
                                 ${r._achatMode === 'TOTAL' ? 'Total lot' : 'Unit.'}
                             </button>
@@ -1210,17 +1210,17 @@
                             oninput="onCellInput(${idx}, 'prix_vente_unitaire', this.value)"
                             onkeydown="if(event.key==='Enter'){event.preventDefault(); if(${idx} === rowsData.length - 1){addRows(1);} const nextEl=document.getElementById('cellProd_${idx + 1}'); if(nextEl) nextEl.focus();}">
                     </td>
-                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-2 bg-[#fffbeb]/60 border border-[#e5e7eb] md:bg-transparent md:border-0 rounded-xl py-1.5 px-2.5 flex items-center justify-between md:table-cell md:text-right font-extrabold text-[11px] sm:text-xs text-[#110f10] whitespace-nowrap order-9 md:order-none">
+                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-2 bg-[#fff7ed]/60 border border-[#e5e7eb] md:bg-transparent md:border-0 rounded-xl py-1.5 px-2.5 flex items-center justify-between md:table-cell md:text-right font-extrabold text-[11px] sm:text-xs text-[#110f10] whitespace-nowrap order-9 md:order-none">
                         <span class="md:hidden text-[10px] font-semibold text-[#5f5b5d]">Valeur</span>
                         <span id="rowVal_${idx}">${valTxt}</span>
                     </td>
-                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-2 bg-[#fffbeb]/60 border border-[#e5e7eb] md:bg-transparent md:border-0 rounded-xl py-1.5 px-2.5 flex items-center justify-between md:table-cell md:text-right text-[11px] sm:text-xs whitespace-nowrap order-10 md:order-none">
+                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-2 bg-[#fff7ed]/60 border border-[#e5e7eb] md:bg-transparent md:border-0 rounded-xl py-1.5 px-2.5 flex items-center justify-between md:table-cell md:text-right text-[11px] sm:text-xs whitespace-nowrap order-10 md:order-none">
                         <span class="md:hidden text-[10px] font-semibold text-[#5f5b5d]">Marge</span>
                         <span id="rowMarge_${idx}" class="${margeCls}">${margeTxt}</span>
                     </td>
                     <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-2 text-right md:text-center order-2 md:order-none md:table-cell">
                         <div class="inline-flex items-center justify-end gap-1.5">
-                            ${!(idx === 0 && isNewBlank) ? `<button type="button" onclick="toggleMobileRowExpand(${idx})" class="md:hidden text-[#5f5b5d] hover:text-[#b07300] px-1.5 py-0.5 rounded-md bg-[#fffbeb] cursor-pointer" title="Réduire"><i class="fa-solid fa-chevron-up text-xs"></i></button>` : ''}
+                            ${!(idx === 0 && isNewBlank) ? `<button type="button" onclick="toggleMobileRowExpand(${idx})" class="md:hidden text-[#5f5b5d] hover:text-[#9a3412] px-1.5 py-0.5 rounded-md bg-[#fff7ed] cursor-pointer" title="Réduire"><i class="fa-solid fa-chevron-up text-xs"></i></button>` : ''}
                             <button type="button" onclick="removeRow(${idx})" class="w-7 h-7 rounded-lg bg-[#110f10] hover:bg-[#262224] text-white inline-flex items-center justify-center transition cursor-pointer shadow-2xs" title="Supprimer cette ligne">
                                 <i class="fa-solid fa-trash-can text-[11px]"></i>
                             </button>
@@ -1238,23 +1238,23 @@
                 return;
             }
             const badgeMap = {
-                INITIAL: 'bg-[#fcb608] text-[#110f10] border-[#c98f00]',
-                ENTREE: 'bg-[#fcb608] text-[#110f10] border-[#c98f00]',
+                INITIAL: 'bg-[#c2410c] text-white border-[#9a3412]',
+                ENTREE: 'bg-[#c2410c] text-white border-[#9a3412]',
                 VENTE_SORTIE: 'bg-white text-[#110f10] border-[#e5e7eb]',
                 CORRECTION: 'bg-white text-[#110f10] border-[#e5e7eb]',
                 SUPPRESSION: 'bg-white text-[#110f10] border-[#e5e7eb]',
-                VALIDATION_BILAN: 'bg-[#fcb608] text-[#110f10] border-[#c98f00]'
+                VALIDATION_BILAN: 'bg-[#c2410c] text-white border-[#9a3412]'
             };
             tbody.innerHTML = histData.map(h => {
                 const delta = Number(h.quantite_delta || 0);
                 const dTxt = (delta > 0 ? '+' : '') + delta + ' ' + esc(h.unite || 'u');
                 const cls = badgeMap[h.type_mouvement] || 'bg-white text-[#110f10] border-[#e5e7eb]';
                 return `
-                <tr class="grid grid-cols-12 gap-1.5 p-3 md:p-0 md:table-row bg-white hover:bg-[#fffbeb]">
+                <tr class="grid grid-cols-12 gap-1.5 p-3 md:p-0 md:table-row bg-white hover:bg-[#fff7ed]">
                     <td class="col-span-6 md:py-2.5 md:px-3 font-mono text-[11px] text-[#5f5b5d] whitespace-nowrap md:table-cell">${esc(h.date)}</td>
                     <td class="col-span-6 md:py-2.5 md:px-3 text-right md:text-left md:table-cell"><span class="inline-block px-2 py-0.5 rounded-full border text-[10px] font-extrabold ${cls}">${esc(h.type_mouvement)}</span></td>
                     <td class="col-span-6 md:py-2.5 md:px-3 font-bold text-[#110f10] md:table-cell">${esc(h.produit)}</td>
-                    <td class="col-span-3 md:py-2.5 md:px-3 text-right font-extrabold ${delta < 0 ? 'text-[#110f10]' : 'text-[#fcb608]'} md:table-cell">${dTxt}</td>
+                    <td class="col-span-3 md:py-2.5 md:px-3 text-right font-extrabold ${delta < 0 ? 'text-[#110f10]' : 'text-[#c2410c]'} md:table-cell">${dTxt}</td>
                     <td class="col-span-3 md:py-2.5 md:px-3 text-right font-bold text-[#110f10] md:table-cell">${esc(h.quantite_apres)} ${esc(h.unite || 'u')}</td>
                     <td class="col-span-12 md:py-2.5 md:px-3 text-[#5f5b5d] text-[11px] md:table-cell">${esc(h.source || '')}${h.note ? ' — ' + esc(h.note) : ''}</td>
                 </tr>`;
@@ -1546,16 +1546,16 @@
                 card.style.opacity = String(op);
                 card.style.filter = `brightness(${bri})`;
                 card.style.boxShadow = isCenter
-                    ? '0 22px 42px rgba(17, 15, 16, 0.28), 0 0 0 2px #fcb608'
+                    ? '0 22px 42px rgba(17, 15, 16, 0.28), 0 0 0 2px #c2410c'
                     : '0 10px 22px rgba(17, 15, 16, 0.18)';
 
                 const badge = card.querySelector('.kpi-step-badge');
                 if (badge) {
                     if (card.classList.contains('kpi-card-ca')) {
                         badge.style.background = '#110f10';
-                        badge.style.color = '#fcb608';
+                        badge.style.color = '#c2410c';
                     } else {
-                        badge.style.background = isCenter ? '#fcb608' : 'rgba(255, 255, 255, 0.16)';
+                        badge.style.background = isCenter ? '#c2410c' : 'rgba(255, 255, 255, 0.16)';
                         badge.style.color = isCenter ? '#110f10' : '#ffffff';
                     }
                 }

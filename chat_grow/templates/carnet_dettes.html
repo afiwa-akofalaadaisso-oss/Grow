@@ -18,22 +18,22 @@
     <style>
         :root {
             --bg-canvas: #ffffff;
-            --hero-grad: linear-gradient(135deg, #110f10 0%, #4a3500 58%, #c98f00 100%);
-            --accent: #fcb608;
-            --accent-soft: #fffbeb;
+            --hero-grad: linear-gradient(135deg, #110f10 0%, #431407 58%, #9a3412 100%);
+            --accent: #c2410c;
+            --accent-soft: #fff7ed;
             --accent-border: #e5e7eb;
-            --prog-grad: linear-gradient(90deg, #110f10 0%, #fcb608 100%);
+            --prog-grad: linear-gradient(90deg, #110f10 0%, #c2410c 100%);
             --text-main: #110f10;
             --text-muted: #5f5b5d;
         }
 
         body.theme-fournisseurs {
             --bg-canvas: #ffffff;
-            --hero-grad: linear-gradient(135deg, #110f10 0%, #4a3500 58%, #c98f00 100%);
-            --accent: #fcb608;
-            --accent-soft: #fffbeb;
+            --hero-grad: linear-gradient(135deg, #110f10 0%, #431407 58%, #9a3412 100%);
+            --accent: #c2410c;
+            --accent-soft: #fff7ed;
             --accent-border: #e5e7eb;
-            --prog-grad: linear-gradient(90deg, #110f10 0%, #fcb608 100%);
+            --prog-grad: linear-gradient(90deg, #110f10 0%, #c2410c 100%);
         }
 
         * {
@@ -93,7 +93,7 @@
         .hero {
             background: var(--hero-grad);
             color: #ffffff;
-            border: 1px solid #e2a100;
+            border: 1px solid #9a3412;
             border-radius: 22px;
             padding: 22px 24px 20px 24px;
             box-shadow: 0 12px 30px rgba(17, 15, 16, 0.18);
@@ -234,7 +234,7 @@
 
         .tab-btn.active {
             background: #ffffff;
-            color: #fcb608;
+            color: #c2410c;
             box-shadow: 0 4px 14px rgba(43, 18, 11, 0.15);
         }
 
@@ -456,7 +456,7 @@
         }
 
         .status-en-cours {
-            background: #fef3c7;
+            background: #ffedd5;
             color: #92400e;
             border: 1px solid #fde68a;
         }
@@ -546,7 +546,7 @@
 
         .date-chip.overdue {
             border-color: #fecaca;
-            background: #fffbeb;
+            background: #fff7ed;
         }
 
         .date-chip.overdue strong {
@@ -781,16 +781,16 @@
                 style="width:36px;height:36px;border-radius:10px;object-fit:contain;border:1px solid #e5e7eb;">
             <span style="font-size:17px;font-weight:900;letter-spacing:-0.3px;">Growth</span>
             <span class="shared-badge-pme"
-                style="background:#fffbeb;color:#b07300;font-size:10px;font-weight:800;padding:3px 9px;border-radius:999px;border:1px solid rgba(252,182,8,0.45);text-transform:uppercase;">Espace
+                style="background:#fff7ed;color:#9a3412;font-size:10px;font-weight:800;padding:3px 9px;border-radius:999px;border:1px solid rgba(194, 65, 12,0.45);text-transform:uppercase;">Espace
                 PME</span>
         </a>
         <div class="shared-desktop-tabs" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <a id="sharedNavJournal" href="/dashboard"
                 style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:9999px;font-size:12px;font-weight:700;text-decoration:none;background:#f5f6f8;color:#110f10;border:1px solid #e5e7eb;">
-                <i class="fa-solid fa-book-journal-whills" style="color:#b07300;"></i> Journal
+                <i class="fa-solid fa-book-journal-whills" style="color:#9a3412;"></i> Journal
             </a>
             <a id="sharedNavCarnets" href="/carnet-dettes"
-                style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:9999px;font-size:12px;font-weight:700;text-decoration:none;background:#fcb608;color:#110f10;border:1px solid #c98f00;">
+                style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:9999px;font-size:12px;font-weight:700;text-decoration:none;background:#c2410c;color:#ffffff;border:1px solid #9a3412;">
                 <i class="fa-solid fa-book-bookmark" style="color:#110f10;"></i> Carnets
             </a>
         </div>
@@ -890,15 +890,15 @@
                     <svg viewBox="0 0 60 52" width="52" height="44" style="display:block; width:100%; height:100%; overflow:visible;">
                         <defs>
                             <linearGradient id="carnetSearchOrbGrad" x1="15%" y1="5%" x2="85%" y2="95%">
-                                <stop offset="0%" stop-color="#ffd24c"/>
-                                <stop offset="55%" stop-color="#fcb608"/>
-                                <stop offset="100%" stop-color="#e59e00"/>
+                                <stop offset="0%" stop-color="#ea580c"/>
+                                <stop offset="55%" stop-color="#c2410c"/>
+                                <stop offset="100%" stop-color="#c2410c"/>
                             </linearGradient>
                         </defs>
                         <path d="M2,51.8 C11,51.8 16,46.8 16.6,39.5 C17.3,33.5 12,29.5 12,22.8 C12,10 22,1.5 36,1.5 C50,1.5 59,12.5 59,26.8 C59,41 50,51.8 36,51.8 L2,51.8 Z"
                               fill="url(#carnetSearchOrbGrad)"/>
-                        <circle cx="34.5" cy="25.5" r="7.2" fill="none" stroke="#110f10" stroke-width="2.5"/>
-                        <path d="M40 31 L45.2 36.2" stroke="#110f10" stroke-width="2.7" stroke-linecap="round"/>
+                        <circle cx="34.5" cy="25.5" r="7.2" fill="none" stroke="#ffffff" stroke-width="2.5"/>
+                        <path d="M40 31 L45.2 36.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round"/>
                     </svg>
                 </button>
             </div>
@@ -1410,9 +1410,9 @@
             <a id="mobLinkCarnets" href="/carnet-dettes"
                 style="display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;padding:3px 0;">
                 <span
-                    style="width:44px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:14px;background:#fcb608;color:#110f10;"><i
+                    style="width:44px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:14px;background:#c2410c;color:#ffffff;"><i
                         class="fa-solid fa-book-bookmark"></i></span>
-                <span style="font-size:11px;color:#b07300;font-weight:800;">Carnets</span>
+                <span style="font-size:11px;color:#9a3412;font-weight:800;">Carnets</span>
             </a>
         </div>
     </nav>

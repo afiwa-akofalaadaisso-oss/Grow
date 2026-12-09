@@ -311,8 +311,8 @@
             font-family: monospace;
             font-weight: 800;
             font-size: 10px;
-            background: #fffbeb;
-            color: #fcb608;
+            background: #fff7ed;
+            color: #c2410c;
             border: 1px solid #e5e7eb;
             padding: 1px 5px;
             border-radius: 4px;
@@ -335,13 +335,13 @@
         }
 
         .btn-table-piece:hover {
-            background: #fcb608;
-            color: #110f10;
-            border-color: #c98f00;
+            background: #c2410c;
+            color: #ffffff;
+            border-color: #9a3412;
         }
 
         .btn-table-piece:hover i {
-            color: #110f10 !important;
+            color: #ffffff !important;
         }
 
         /* Bouton pièce dans la carte mobile (Rectangle aéré avec texte) */
@@ -365,13 +365,13 @@
         }
 
         .btn-card-receipt:hover {
-            background: #fcb608;
-            color: #110f10;
-            border-color: #c98f00;
+            background: #c2410c;
+            color: #ffffff;
+            border-color: #9a3412;
         }
 
         .btn-card-receipt:hover i {
-            color: #110f10 !important;
+            color: #ffffff !important;
         }
 
         .badge-archive-10ans {
@@ -423,7 +423,7 @@
 
         .mobile-entry-card:active {
             transform: scale(0.99);
-            border-color: #fcb608;
+            border-color: #c2410c;
         }
 
         /* Filtres et pilules rapides */
@@ -441,16 +441,16 @@
         }
 
         .filter-pill:hover {
-            background: #fffbeb;
+            background: #fff7ed;
             color: #110f10;
         }
 
         .filter-pill.active {
-            background: #fcb608;
-            color: #110f10;
-            border-color: #c98f00;
+            background: #c2410c;
+            color: #ffffff;
+            border-color: #9a3412;
             font-weight: 800;
-            box-shadow: 0 2px 8px rgba(252, 182, 8, 0.28);
+            box-shadow: 0 2px 8px rgba(194, 65, 12, 0.28);
         }
 
         /* Masquer visuellement toutes les barres de défilement (le scroll reste actif) */
@@ -808,7 +808,7 @@
                             <span
                                 class="text-base sm:text-lg font-black tracking-tight text-[#110f10] truncate">Growth</span>
                             <span
-                                class="hidden sm:inline-block bg-[#fffbeb] text-[#b07300] text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-[#fcb608]/40 uppercase tracking-wider whitespace-nowrap">Espace
+                                class="hidden sm:inline-block bg-[#fff7ed] text-[#9a3412] text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-[#c2410c]/40 uppercase tracking-wider whitespace-nowrap">Espace
                                 PME</span>
                         </div>
                     </a>
@@ -821,7 +821,7 @@
                 <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
                     <div id="pmeIdentityBadge"
                         class="hidden sm:flex items-center gap-2 bg-[#f5f6f8] border border-[#e5e7eb] px-2.5 py-1 rounded-full max-w-[210px]">
-                        <div class="w-6 h-6 rounded-full bg-[#fffbeb] border border-[#fcb608]/40 text-[#b07300] flex items-center justify-center font-bold text-[10px] shrink-0"
+                        <div class="w-6 h-6 rounded-full bg-[#fff7ed] border border-[#c2410c]/40 text-[#9a3412] flex items-center justify-center font-bold text-[10px] shrink-0"
                             id="pmeAvatarInitials">
                             IT
                         </div>
@@ -835,15 +835,15 @@
                     </div>
                     <button type="button" id="btnOpenPmeIdentite"
                         onclick="switchPmeTopView(window._activePmeTopView === 'identite' ? (window._activeNonChatView || 'journal') : 'identite')"
-                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#fcb608]/75 text-[#fcb608] text-[11px] font-extrabold transition shadow-[0_0_12px_rgba(252,182,8,0.22)] cursor-pointer"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#ea580c]/75 text-[#ea580c] text-[11px] font-extrabold transition shadow-[0_0_12px_rgba(194, 65, 12,0.22)] cursor-pointer"
                         title="Identité du Gérant &amp; de l'Entreprise">
                         <i class="fa-solid fa-id-card text-[11px]"></i>
                         <span>Identité</span>
                     </button>
                     <button type="button" onclick="ouvrirModalChangerTelephone()"
-                        class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] text-[11px] font-bold transition shadow-2xs cursor-pointer"
+                        class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] text-[11px] font-bold transition shadow-2xs cursor-pointer"
                         title="Changer de numéro de téléphone">
-                        <i class="fa-solid fa-arrow-right-arrow-left text-[#b07300] text-[11px]"></i>
+                        <i class="fa-solid fa-arrow-right-arrow-left text-[#9a3412] text-[11px]"></i>
                         <span>Compte</span>
                     </button>
                 </div>
@@ -870,7 +870,7 @@
             class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-28 md:pt-7 md:pb-28 relative z-10">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
                 <div>
-                    <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#b07300]">Dossier Officiel
+                    <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#9a3412]">Dossier Officiel
                         &amp; KYC &bull; SYSCOHADA</div>
                     <h2
                         class="text-xl sm:text-2xl font-black text-[#110f10] tracking-tight flex items-center gap-2.5 flex-wrap">
@@ -881,8 +881,8 @@
                         capital et chiffre d'affaires annuel</p>
                 </div>
                 <button type="button" onclick="switchPmeTopView('journal')"
-                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] hover:bg-[#fffbeb] text-xs font-extrabold transition shadow-2xs cursor-pointer self-start">
-                    <i class="fa-solid fa-arrow-left text-[#b07300]"></i>
+                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] hover:bg-[#fff7ed] text-xs font-extrabold transition shadow-2xs cursor-pointer self-start">
+                    <i class="fa-solid fa-arrow-left text-[#9a3412]"></i>
                     <span>Retour au Journal</span>
                 </button>
             </div>
@@ -896,7 +896,7 @@
             class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-28 md:pt-7 md:pb-28 relative z-10">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
                 <div>
-                    <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#b07300]">Analyse
+                    <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#9a3412]">Analyse
                         Financière &amp; Trésorerie &bull; SYSCOHADA</div>
                     <h2 class="text-xl sm:text-2xl font-black text-[#110f10] tracking-tight">Situation &amp; États
                         de l'Entreprise</h2>
@@ -904,8 +904,8 @@
                         EBE, marge commerciale et parc immobilisé</p>
                 </div>
                 <button type="button" onclick="switchPmeTopView('journal')"
-                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] hover:bg-[#fffbeb] text-xs font-extrabold transition shadow-2xs cursor-pointer self-start">
-                    <i class="fa-solid fa-arrow-left text-[#b07300]"></i>
+                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] hover:bg-[#fff7ed] text-xs font-extrabold transition shadow-2xs cursor-pointer self-start">
+                    <i class="fa-solid fa-arrow-left text-[#9a3412]"></i>
                     <span>Retour au Journal</span>
                 </button>
             </div>
@@ -931,7 +931,7 @@
                     <div class="flex items-center justify-between pb-4 mb-4 border-b border-[#e5e7eb]">
                         <div class="flex items-center gap-2.5">
                             <div
-                                class="w-8 h-8 rounded-xl bg-[#fcb608] text-[#110f10] flex items-center justify-center font-bold text-sm">
+                                class="w-8 h-8 rounded-xl bg-[#c2410c] text-white flex items-center justify-center font-bold text-sm">
                                 <i class="fa-solid fa-chart-pie"></i>
                             </div>
                             <div>
@@ -1023,8 +1023,8 @@
                     <div class="min-w-0">
                         <div class="flex items-center gap-2 flex-wrap">
                             <span
-                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#fffbeb] text-[#110f10] border border-[#e5e7eb] text-[11px] font-bold tracking-tight">
-                                <i class="fa-regular fa-building text-[10px] text-[#fcb608]"></i>
+                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#fff7ed] text-[#110f10] border border-[#e5e7eb] text-[11px] font-bold tracking-tight">
+                                <i class="fa-regular fa-building text-[10px] text-[#c2410c]"></i>
                                 <span id="pmeSectionNom">Infini Tech</span>
                             </span>
                             <h1 class="text-lg sm:text-xl font-black text-[#110f10] tracking-tight">
@@ -1032,7 +1032,7 @@
                             </h1>
                             <!-- Bouton Menu 3 traits pour afficher les 4 blocs de synthèse financière -->
                             <button type="button" onclick="toggleSyntheseDrawer()" id="btnOpenSynthese"
-                                class="inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full bg-[#fcb608] hover:bg-[#e2a100] text-[#110f10] font-bold text-xs border border-[#c98f00] shadow-2xs transition cursor-pointer"
+                                class="inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white font-bold text-xs border border-[#9a3412] shadow-2xs transition cursor-pointer"
                                 title="Voir la synthèse financière et les 4 blocs">
                                 <i class="fa-solid fa-bars-staggered text-xs"></i>
                                 <span class="text-[11px] font-extrabold">Synthèse</span>
@@ -1064,8 +1064,8 @@
                         <!-- 4ème : Sélecteur d'Intervalle de Dates (Période) -->
                         <div class="relative inline-block text-left" id="dateFilterDropdownWrapper">
                             <button type="button" onclick="toggleDateFilterMenu(event)" id="btnDateFilter"
-                                class="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-white hover:bg-[#fffbeb] active:bg-[#ffffff] text-[#110f10] text-xs font-bold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#e5e7eb] hover:border-[#fcb608]">
-                                <i class="fa-regular fa-calendar-days text-[#fcb608] text-xs"></i>
+                                class="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-white hover:bg-[#fff7ed] active:bg-[#ffffff] text-[#110f10] text-xs font-bold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#e5e7eb] hover:border-[#c2410c]">
+                                <i class="fa-regular fa-calendar-days text-[#c2410c] text-xs"></i>
                                 <span id="dateFilterButtonLabel" class="truncate max-w-[130px] sm:max-w-none">Période :
                                     Toutes</span>
                                 <i class="fa-solid fa-chevron-down text-[10px] text-[#5f5b5d]"></i>
@@ -1083,7 +1083,7 @@
                                 <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-100">
                                     <div class="flex items-center gap-2">
                                         <div
-                                            class="w-7 h-7 rounded-lg bg-[#fcb608] text-[#110f10] flex items-center justify-center font-bold text-xs shadow-2xs">
+                                            class="w-7 h-7 rounded-lg bg-[#c2410c] text-white flex items-center justify-center font-bold text-xs shadow-2xs">
                                             <i class="fa-regular fa-calendar-days text-xs"></i>
                                         </div>
                                         <div>
@@ -1095,7 +1095,7 @@
                                         </div>
                                     </div>
                                     <button type="button" onclick="reinitialiserFiltreDates()"
-                                        class="text-[11px] font-extrabold text-[#fcb608] hover:text-[#fcb608] hover:underline cursor-pointer px-2 py-1 rounded-lg hover:bg-[#fffbeb] transition">
+                                        class="text-[11px] font-extrabold text-[#c2410c] hover:text-[#c2410c] hover:underline cursor-pointer px-2 py-1 rounded-lg hover:bg-[#fff7ed] transition">
                                         Réinitialiser
                                     </button>
                                 </div>
@@ -1104,7 +1104,7 @@
                                 <div class="flex items-center gap-1.5 overflow-x-auto pb-1 mb-3 scrollbar-none"
                                     style="-webkit-overflow-scrolling: touch;">
                                     <button type="button" onclick="appliquerPresetDate('all')"
-                                        class="btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#fcb608] text-[#110f10] border border-[#fcb608] transition cursor-pointer"
+                                        class="btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#c2410c] text-white border border-[#c2410c] transition cursor-pointer"
                                         data-preset="all">Toutes</button>
                                     <button type="button" onclick="appliquerPresetDate('today')"
                                         class="btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer"
@@ -1185,7 +1185,7 @@
                                     </div>
                                     <div class="flex items-center gap-1.5 shrink-0">
                                         <button type="button" onclick="appliquerCalendrierFintech()"
-                                            class="px-3.5 py-1.5 rounded-xl bg-[#fcb608] hover:bg-[#e2a100] active:bg-[#c98f00] text-[#110f10] font-black text-xs border border-[#c98f00] transition shadow-xs cursor-pointer">
+                                            class="px-3.5 py-1.5 rounded-xl bg-[#c2410c] hover:bg-[#9a3412] active:bg-[#7c2d12] text-white font-black text-xs border border-[#9a3412] transition shadow-xs cursor-pointer">
                                             Appliquer
                                         </button>
                                         <button type="button" onclick="fermerDateFilterMenu()"
@@ -1201,7 +1201,7 @@
                         <!-- Bouton Export / Téléchargement Journal avec Popover Pro Sobre -->
                         <div class="relative inline-block text-left" id="exportJournalDropdownWrapper">
                             <button type="button" onclick="toggleExportJournalMenu(event)" id="btnExportJournal"
-                                class="px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-[#fcb608] hover:bg-[#e2a100] active:bg-[#c98f00] text-[#110f10] text-xs font-bold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#c98f00]">
+                                class="px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-[#c2410c] hover:bg-[#9a3412] active:bg-[#7c2d12] text-white text-xs font-bold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#9a3412]">
                                 <i class="fa-solid fa-arrow-down-to-bracket text-[#110f10] text-xs"></i>
                                 <span>Exporter</span>
                                 <i class="fa-solid fa-chevron-down text-[10px] text-[#110f10]/85"></i>
@@ -1213,8 +1213,8 @@
 
                                 <!-- Option 1 : PDF Officiel A4 -->
                                 <button type="button" onclick="exporterJournalComptable('pdf')"
-                                    class="w-full text-left px-3.5 py-2.5 hover:bg-[#fffbeb] flex items-center gap-2.5 transition cursor-pointer text-xs font-semibold text-[#110f10]">
-                                    <i class="fa-regular fa-file-pdf text-[#fcb608] text-sm w-4 text-center"></i>
+                                    class="w-full text-left px-3.5 py-2.5 hover:bg-[#fff7ed] flex items-center gap-2.5 transition cursor-pointer text-xs font-semibold text-[#110f10]">
+                                    <i class="fa-regular fa-file-pdf text-[#c2410c] text-sm w-4 text-center"></i>
                                     <span>Document PDF</span>
                                 </button>
 
@@ -1222,8 +1222,8 @@
 
                                 <!-- Option 2 : Excel / CSV -->
                                 <button type="button" onclick="exporterJournalComptable('excel')"
-                                    class="w-full text-left px-3.5 py-2.5 hover:bg-[#fffbeb] flex items-center gap-2.5 transition cursor-pointer text-xs font-semibold text-[#110f10]">
-                                    <i class="fa-regular fa-file-excel text-[#fcb608] text-sm w-4 text-center"></i>
+                                    class="w-full text-left px-3.5 py-2.5 hover:bg-[#fff7ed] flex items-center gap-2.5 transition cursor-pointer text-xs font-semibold text-[#110f10]">
+                                    <i class="fa-regular fa-file-excel text-[#c2410c] text-sm w-4 text-center"></i>
                                     <span>Feuille Excel (.csv)</span>
                                 </button>
                             </div>
@@ -1251,17 +1251,17 @@
                                     style="display:block; width:100%; height:100%; overflow:visible;">
                                     <defs>
                                         <linearGradient id="dashSearchOrbGrad" x1="15%" y1="5%" x2="85%" y2="95%">
-                                            <stop offset="0%" stop-color="#ffd24c" />
-                                            <stop offset="55%" stop-color="#fcb608" />
-                                            <stop offset="100%" stop-color="#e59e00" />
+                                            <stop offset="0%" stop-color="#ea580c" />
+                                            <stop offset="55%" stop-color="#c2410c" />
+                                            <stop offset="100%" stop-color="#c2410c" />
                                         </linearGradient>
                                     </defs>
                                     <path
                                         d="M2,51.8 C11,51.8 16,46.8 16.6,39.5 C17.3,33.5 12,29.5 12,22.8 C12,10 22,1.5 36,1.5 C50,1.5 59,12.5 59,26.8 C59,41 50,51.8 36,51.8 L2,51.8 Z"
                                         fill="url(#dashSearchOrbGrad)" />
-                                    <circle cx="34.5" cy="25.5" r="7.2" fill="none" stroke="#110f10"
+                                    <circle cx="34.5" cy="25.5" r="7.2" fill="none" stroke="#ffffff"
                                         stroke-width="2.5" />
-                                    <path d="M40 31 L45.2 36.2" stroke="#110f10" stroke-width="2.7"
+                                    <path d="M40 31 L45.2 36.2" stroke="#ffffff" stroke-width="2.7"
                                         stroke-linecap="round" />
                                 </svg>
                             </button>
@@ -1269,8 +1269,8 @@
 
                         <!-- Badge d'état de la recherche -->
                         <div id="searchMatchBadge"
-                            class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#fffbeb] border border-[#e5e7eb] text-[11px] text-[#5f5b5d] font-semibold shrink-0">
-                            <span class="inline-block w-2 h-2 rounded-full bg-[#fcb608]"></span>
+                            class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#fff7ed] border border-[#e5e7eb] text-[11px] text-[#5f5b5d] font-semibold shrink-0">
+                            <span class="inline-block w-2 h-2 rounded-full bg-[#c2410c]"></span>
                             <span id="searchMatchCount">Filtrage actif</span>
                         </div>
                     </div>
@@ -1358,7 +1358,7 @@
                 <div class="text-sm font-bold text-slate-700">Aucune écriture ne correspond à vos critères</div>
                 <p class="text-xs text-slate-500 mt-1">Essayez un autre mot-clé ou réinitialisez les filtres.</p>
                 <button type="button" onclick="reinitialiserFiltres()"
-                    class="mt-3 px-3.5 py-2 rounded-full bg-[#fcb608] hover:bg-[#e2a100] text-[#110f10] text-xs font-bold border border-[#c98f00] transition shadow-xs">
+                    class="mt-3 px-3.5 py-2 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-bold border border-[#9a3412] transition shadow-xs">
                     Réinitialiser les filtres
                 </button>
             </div>
@@ -1380,7 +1380,7 @@
                         <div class="flex items-center gap-1.5">
                             <input type="number" id="inputLignesParPage" min="1" max="1000" value="25"
                                 oninput="changerLignesParPageManuel(this.value)"
-                                class="w-14 px-2 py-0.5 bg-white border border-slate-300 rounded-lg text-xs font-black text-slate-900 text-center focus:outline-none focus:border-[#fcb608] focus:ring-2 focus:ring-[#99f6e4]/40 transition shadow-2xs"
+                                class="w-14 px-2 py-0.5 bg-white border border-slate-300 rounded-lg text-xs font-black text-slate-900 text-center focus:outline-none focus:border-[#c2410c] focus:ring-2 focus:ring-[#99f6e4]/40 transition shadow-2xs"
                                 title="Tapez directement le nombre de lignes au clavier (ex: 15, 30, 50...)">
                             <button type="button" id="btnAfficherToutLignes" onclick="changerLignesParPage('all')"
                                 class="px-2 py-0.5 rounded-lg text-xs font-bold transition cursor-pointer border border-slate-200 bg-white text-slate-600 hover:text-slate-900 shadow-2xs"
@@ -1394,12 +1394,12 @@
                 <!-- Contrôles de Pagination -->
                 <div class="flex items-center gap-1.5 self-center sm:self-auto" id="paginationControls">
                     <button type="button" onclick="changerPageEcritures(-1)"
-                        class="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-[#fffbeb] text-slate-700 text-xs flex items-center justify-center transition cursor-pointer">
+                        class="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-[#fff7ed] text-slate-700 text-xs flex items-center justify-center transition cursor-pointer">
                         <i class="fa-solid fa-chevron-left"></i>
                     </button>
                     <div class="flex items-center gap-1" id="pagNumbers"></div>
                     <button type="button" onclick="changerPageEcritures(1)"
-                        class="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-[#fffbeb] text-slate-700 text-xs flex items-center justify-center transition cursor-pointer">
+                        class="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-[#fff7ed] text-slate-700 text-xs flex items-center justify-center transition cursor-pointer">
                         <i class="fa-solid fa-chevron-right"></i>
                     </button>
                 </div>
@@ -1487,7 +1487,7 @@
             <!-- En-tête -->
             <div class="text-center mb-5">
                 <div
-                    class="w-14 h-14 rounded-2xl bg-[#fcb608] p-2.5 mx-auto mb-3.5 shadow-md flex items-center justify-center">
+                    class="w-14 h-14 rounded-2xl bg-[#c2410c] p-2.5 mx-auto mb-3.5 shadow-md flex items-center justify-center">
                     <img src="/static/grow_icon_official.png?v=10" alt="Growth" class="w-full h-full object-contain">
                 </div>
                 <h3 class="text-xl font-extrabold text-[#110f10] tracking-tight">Espace PME &bull; Compte WhatsApp
@@ -1518,7 +1518,7 @@
                 </div>
 
                 <button type="submit" id="btnSendWhatsappOtp"
-                    class="w-full py-3.5 rounded-xl bg-[#fcb608] hover:bg-[#e2a100] active:bg-[#c98f00] text-[#110f10] text-sm font-extrabold border border-[#c98f00] transition shadow-xs flex items-center justify-center gap-2 cursor-pointer">
+                    class="w-full py-3.5 rounded-xl bg-[#c2410c] hover:bg-[#9a3412] active:bg-[#7c2d12] text-white text-sm font-extrabold border border-[#9a3412] transition shadow-xs flex items-center justify-center gap-2 cursor-pointer">
                     <i class="fa-brands fa-whatsapp text-base"></i>
                     <span>Recevoir le code sur WhatsApp</span>
                 </button>
@@ -1534,7 +1534,7 @@
                         <div id="otpTargetPhoneLabel" class="font-extrabold text-[#110f10] truncate">+221...</div>
                     </div>
                     <span id="otpTargetPmeBadge"
-                        class="px-2.5 py-1 rounded-full bg-[#fcb608] text-[#110f10] text-[10.5px] font-extrabold shrink-0">PME</span>
+                        class="px-2.5 py-1 rounded-full bg-[#c2410c] text-white text-[10.5px] font-extrabold shrink-0">PME</span>
                 </div>
 
                 <div>
@@ -1547,7 +1547,7 @@
                 </div>
 
                 <button type="submit" id="btnVerifyWhatsappOtp"
-                    class="w-full py-3.5 rounded-xl bg-[#fcb608] hover:bg-[#e2a100] active:bg-[#c98f00] text-[#110f10] text-sm font-extrabold border border-[#c98f00] transition shadow-xs flex items-center justify-center gap-2 cursor-pointer">
+                    class="w-full py-3.5 rounded-xl bg-[#c2410c] hover:bg-[#9a3412] active:bg-[#7c2d12] text-white text-sm font-extrabold border border-[#9a3412] transition shadow-xs flex items-center justify-center gap-2 cursor-pointer">
                     <i class="fa-solid fa-check-double text-xs"></i>
                     <span>Valider et changer de compte</span>
                 </button>
@@ -1558,7 +1558,7 @@
                         Changer de numéro
                     </button>
                     <button type="button" id="btnResendWhatsappOtp" onclick="renvoyerCodeOtpWhatsapp()"
-                        class="text-[#b07300] hover:text-[#110f10] cursor-pointer">
+                        class="text-[#9a3412] hover:text-[#110f10] cursor-pointer">
                         Renvoyer le code
                     </button>
                 </div>
@@ -1599,7 +1599,7 @@
                     <div>
                         <div
                             class="text-[10px] font-extrabold uppercase tracking-wider text-[#222222] flex items-center gap-1.5">
-                            <span class="w-1.5 h-1.5 rounded-full bg-[#fffbeb]0 animate-pulse"></span>
+                            <span class="w-1.5 h-1.5 rounded-full bg-[#fff7ed]0 animate-pulse"></span>
                             <span>Scellé Probatoire Légal &bull; 10 Ans SYSCOHADA</span>
                         </div>
                         <div class="text-xs font-mono font-bold text-slate-800" id="pcModalRef">PC-2026-01-05-001</div>
@@ -1623,7 +1623,7 @@
                         <span>Pièce Justificative Archivée</span>
                     </span>
                     <span
-                        class="text-[10px] font-extrabold text-emerald-700 bg-[#fffbeb] border border-emerald-200 px-2 py-0.5 rounded-md">
+                        class="text-[10px] font-extrabold text-emerald-700 bg-[#fff7ed] border border-emerald-200 px-2 py-0.5 rounded-md">
                         Certifié Conforme DGID
                     </span>
                 </div>
@@ -1637,7 +1637,7 @@
                             <span id="pcPhotoTitle">Photo justificative originale</span>
                         </span>
                         <a id="pcPhotoOpenLink" href="#" target="_blank" rel="noopener noreferrer"
-                            class="text-[10.5px] font-bold text-[#fcb608] hover:underline flex items-center gap-1">
+                            class="text-[10.5px] font-bold text-[#c2410c] hover:underline flex items-center gap-1">
                             <span>Ouvrir en grand</span>
                             <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
                         </a>
@@ -1659,7 +1659,7 @@
                             <span id="pcPdfTitle">Document PDF justificatif archivé</span>
                         </span>
                         <a id="pcPdfOpenLink" href="#" target="_blank" rel="noopener noreferrer"
-                            class="px-2.5 py-1 rounded-lg bg-[#fcb608] border border-[#c98f00] text-[#110f10] text-[10.5px] font-bold hover:bg-[#e2a100] transition flex items-center gap-1 shrink-0">
+                            class="px-2.5 py-1 rounded-lg bg-[#c2410c] border border-[#9a3412] text-white text-[10.5px] font-bold hover:bg-[#9a3412] transition flex items-center gap-1 shrink-0">
                             <span>Ouvrir le PDF</span>
                             <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
                         </a>
@@ -1672,7 +1672,7 @@
 
                 <!-- 2.bis Ligne exacte extraite du relevé PDF / Bilan de départ -->
                 <div id="pcLigneReleveBox"
-                    class="hidden bg-[#fffbeb]/80 border border-emerald-200 rounded-xl px-3.5 py-2.5 space-y-1">
+                    class="hidden bg-[#fff7ed]/80 border border-emerald-200 rounded-xl px-3.5 py-2.5 space-y-1">
                     <div
                         class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
                         <i class="fa-solid fa-highlighter text-emerald-600"></i>
@@ -1686,7 +1686,7 @@
                 <div id="pcOrigineBox"
                     class="hidden bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-xs flex items-start gap-3">
                     <div id="pcOrigineIcon"
-                        class="w-9 h-9 rounded-xl bg-[#fffbeb] text-[#fcb608] flex items-center justify-center shrink-0 text-sm">
+                        class="w-9 h-9 rounded-xl bg-[#fff7ed] text-[#c2410c] flex items-center justify-center shrink-0 text-sm">
                         <i class="fa-solid fa-bolt"></i>
                     </div>
                     <div class="min-w-0">
@@ -1733,10 +1733,10 @@
                         <div>
                             <div class="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Total Net Réglé :
                             </div>
-                            <div class="text-lg font-black text-[#fcb608]" id="pcTicketTotal">0 FCFA</div>
+                            <div class="text-lg font-black text-[#c2410c]" id="pcTicketTotal">0 FCFA</div>
                         </div>
                         <div
-                            class="px-2.5 py-1 rounded-lg border border-[#e5e7eb] bg-[#fffbeb] text-[#b07300] font-bold text-[10px] uppercase tracking-wider shadow-xs">
+                            class="px-2.5 py-1 rounded-lg border border-[#e5e7eb] bg-[#fff7ed] text-[#9a3412] font-bold text-[10px] uppercase tracking-wider shadow-xs">
                             ✓ PAYÉ / AUDITÉ
                         </div>
                     </div>
@@ -1755,19 +1755,19 @@
                 class="no-print p-4 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
                 <div class="flex items-center gap-2">
                     <button type="button" onclick="imprimerTicketSeul()"
-                        class="no-print flex px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-[#fffbeb] text-slate-700 text-xs font-bold transition items-center gap-1.5 cursor-pointer">
+                        class="no-print flex px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-[#fff7ed] text-slate-700 text-xs font-bold transition items-center gap-1.5 cursor-pointer">
                         <i class="fa-solid fa-print text-slate-500"></i>
                         <span>Imprimer</span>
                     </button>
                     <label id="pcPrintWithPhotoWrap" onclick="event.stopPropagation()"
                         class="hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-[11px] font-bold text-slate-700 cursor-pointer select-none transition">
                         <input type="checkbox" id="pcPrintWithPhoto" checked
-                            class="w-3.5 h-3.5 accent-[#fcb608] rounded cursor-pointer">
+                            class="w-3.5 h-3.5 accent-[#c2410c] rounded cursor-pointer">
                         <span>Avec photo</span>
                     </label>
                 </div>
                 <button type="button" onclick="fermerPieceComptableModal()"
-                    class="no-print flex-1 sm:flex-none px-6 py-2.5 rounded-xl bg-[#fcb608] hover:bg-[#e2a100] border border-[#c98f00] text-[#110f10] text-xs font-extrabold transition shadow-md cursor-pointer text-center">
+                    class="no-print flex-1 sm:flex-none px-6 py-2.5 rounded-xl bg-[#c2410c] hover:bg-[#9a3412] border border-[#9a3412] text-white text-xs font-extrabold transition shadow-md cursor-pointer text-center">
                     Fermer la pièce
                 </button>
             </div>
@@ -3715,7 +3715,7 @@
                     }
                     for (let p = startPage; p <= endPage; p++) {
                         const isActive = p === ecrituresCurrentPage;
-                        numsHtml += `<button type="button" onclick="allerPageEcritures(${p})" class="w-7 h-7 rounded-lg text-xs font-bold ${isActive ? 'bg-[#fcb608] text-[#110f10] font-black border border-[#fcb608] shadow-xs' : 'bg-white border border-slate-200 text-slate-700 hover:bg-[#fffbeb]'} transition cursor-pointer">${p}</button>`;
+                        numsHtml += `<button type="button" onclick="allerPageEcritures(${p})" class="w-7 h-7 rounded-lg text-xs font-bold ${isActive ? 'bg-[#c2410c] text-white font-black border border-[#c2410c] shadow-xs' : 'bg-white border border-slate-200 text-slate-700 hover:bg-[#fff7ed]'} transition cursor-pointer">${p}</button>`;
                     }
                     numsContainer.innerHTML = numsHtml;
                 }
@@ -3730,7 +3730,7 @@
                 tableHtml = `
                     <tr>
                         <td colspan="5" class="py-14 px-4 text-center">
-                            <div class="w-12 h-12 rounded-2xl bg-[#fffbeb] text-[#fcb608] flex items-center justify-center mx-auto mb-3 text-xl border border-emerald-100">
+                            <div class="w-12 h-12 rounded-2xl bg-[#fff7ed] text-[#c2410c] flex items-center justify-center mx-auto mb-3 text-xl border border-emerald-100">
                                 <i class="fa-solid fa-receipt"></i>
                             </div>
                             <div class="text-sm font-extrabold text-slate-800">Votre journal est vierge et prêt</div>
@@ -3748,7 +3748,7 @@
                 `;
                 cardsHtml = `
                     <div class="col-span-full py-12 px-4 text-center bg-white border border-slate-200 rounded-2xl shadow-xs">
-                        <div class="w-12 h-12 rounded-2xl bg-[#fffbeb] text-[#fcb608] flex items-center justify-center mx-auto mb-3 text-xl border border-emerald-100">
+                        <div class="w-12 h-12 rounded-2xl bg-[#fff7ed] text-[#c2410c] flex items-center justify-center mx-auto mb-3 text-xl border border-emerald-100">
                             <i class="fa-solid fa-receipt"></i>
                         </div>
                         <div class="text-sm font-extrabold text-slate-800">Votre journal est vierge et prêt</div>
@@ -3814,8 +3814,8 @@
                                     </div>
                                 </div>
                             </td>
-                            <td class="col-debit text-right font-black ${fmtDebit !== '-' ? 'text-[#b07300]' : 'text-[#a09c9d]'}">${fmtDebit}</td>
-                            <td class="col-credit text-right font-black ${fmtCredit !== '-' ? 'text-[#b07300]' : 'text-[#a09c9d]'}">${fmtCredit}</td>
+                            <td class="col-debit text-right font-black ${fmtDebit !== '-' ? 'text-[#9a3412]' : 'text-[#a09c9d]'}">${fmtDebit}</td>
+                            <td class="col-credit text-right font-black ${fmtCredit !== '-' ? 'text-[#9a3412]' : 'text-[#a09c9d]'}">${fmtCredit}</td>
                             <td class="col-piece text-center">
                                 <div class="flex items-center justify-center">
                                     <button type="button" class="btn-table-piece" title="Voir la pièce justificative"
@@ -3840,7 +3840,7 @@
                                     </div>
                                 </div>
                                 <div class="text-right shrink-0">
-                                    <div class="text-base font-black text-[#b07300]">${sign} ${montantAffiche}</div>
+                                    <div class="text-base font-black text-[#9a3412]">${sign} ${montantAffiche}</div>
                                     <span class="badge-status badge-validee text-[10px] mt-1">✓ Validée</span>
                                 </div>
                             </div>
@@ -3849,7 +3849,7 @@
                                 <span class="text-[#5f5b5d] font-medium truncate max-w-[160px]">${safeTiers}</span>
                                 <button type="button" class="btn-card-receipt"
                                     onclick="ouvrirPieceComptableModal('${safeRef}', '${escapeQuotes(ec.libelle)}', '${montantAffiche}', '${escapeQuotes(dateAvecHeure)}', '${escapeQuotes(rawCpt)}', '${escapeQuotes(safeTiers)}', '${safeImg}', '${safeSource}', '${safeOrigine}', '${safeLigneReleve}', '${safeRefOp}')">
-                                    <i class="fa-solid fa-file-invoice text-[#fcb608]"></i>
+                                    <i class="fa-solid fa-file-invoice text-[#c2410c]"></i>
                                     <span>Voir le Reçu</span>
                                 </button>
                             </div>
@@ -3917,7 +3917,7 @@
             }
             if (btnAllBottom) {
                 if (isAll) {
-                    btnAllBottom.className = 'px-2 py-0.5 rounded-lg text-xs font-black transition cursor-pointer border border-[#fcb608] bg-[#fcb608] text-[#110f10] shadow-2xs';
+                    btnAllBottom.className = 'px-2 py-0.5 rounded-lg text-xs font-black transition cursor-pointer border border-[#c2410c] bg-[#c2410c] text-white shadow-2xs';
                 } else {
                     btnAllBottom.className = 'px-2 py-0.5 rounded-lg text-xs font-bold transition cursor-pointer border border-slate-200 bg-white text-slate-600 hover:text-slate-900 shadow-2xs';
                 }
@@ -3928,7 +3928,7 @@
                 const val = btn.getAttribute('data-val');
                 const isMatch = (isAll && val === 'all') || (!isAll && String(val) === String(num));
                 if (isMatch) {
-                    btn.className = 'btn-lignes-pill px-2 py-1 rounded-lg text-xs font-bold bg-[#fcb608] text-[#110f10] border border-[#fcb608] shadow-2xs transition cursor-pointer';
+                    btn.className = 'btn-lignes-pill px-2 py-1 rounded-lg text-xs font-bold bg-[#c2410c] text-white border border-[#c2410c] shadow-2xs transition cursor-pointer';
                 } else {
                     btn.className = 'btn-lignes-pill px-2 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer';
                 }
@@ -4099,7 +4099,7 @@
             // Si aucun fichier photo/PDF joint : afficher clairement l'origine (Flux automatique par opérateur OU Vente espèces déclarée)
             if (!hasValidUrl && origineBox && origineTitle && origineSub && origineIcon) {
                 if (origCode === 'DECLARATION_ESPECES' || (modePaiementTexte.includes('Espèces') && (compte || '').startsWith('7'))) {
-                    origineIcon.className = 'w-9 h-9 rounded-xl bg-[#fffbeb] text-emerald-700 flex items-center justify-center shrink-0 text-sm';
+                    origineIcon.className = 'w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 text-sm';
                     origineIcon.innerHTML = '<i class="fa-solid fa-money-bill-wave"></i>';
                     origineTitle.textContent = 'Vente en espèces déclarée (Cahier de caisse SMT)';
                     origineSub.textContent = 'Encaissement validé sur déclaration du commerçant — aucune photo obligatoire pour les ventes en espèces.';
@@ -4113,11 +4113,11 @@
                     if (origTitle) origTitle.textContent = 'Prélèvement personnel déclaré (Compte 104)';
                     if (origSub) origSub.textContent = "Popote et dépense familiale validées sur déclaration — aucun reçu obligatoire (reçu facultatif si disponible).";
                 } else if (origCode === 'ATTENTE_PREUVE_104') {
-                    if (origIcon) { origIcon.style.background = '#fffbeb'; origIcon.style.color = '#b45309'; origIcon.innerHTML = '<i class="fa-solid fa-camera"></i>'; }
+                    if (origIcon) { origIcon.style.background = '#fff7ed'; origIcon.style.color = '#b45309'; origIcon.innerHTML = '<i class="fa-solid fa-camera"></i>'; }
                     if (origTitle) origTitle.textContent = 'Prélèvement personnel (Compte 104) — NON VALIDÉ';
                     if (origSub) origSub.textContent = "Envoyez sur WhatsApp le ticket de pharmacie / ordonnance (santé) ou le ticket de caisse (supermarché). Rappel auto toutes les 3h.";
                 } else if (origCode === 'ATTENTE_PREUVE_ESPECES') {
-                    origineIcon.className = 'w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0 text-sm';
+                    origineIcon.className = 'w-9 h-9 rounded-xl bg-[#fff7ed] text-[#c2410c] flex items-center justify-center shrink-0 text-sm';
                     origineIcon.innerHTML = '<i class="fa-solid fa-camera"></i>';
                     origineTitle.textContent = 'Dépense en espèces — En attente de justificatif';
                     origineSub.textContent = 'Envoyez la photo du reçu, de la facture ou de l\'article acheté sur WhatsApp pour certifier cette dépense.';
@@ -4127,12 +4127,12 @@
                     origineTitle.textContent = 'Transfert interne (Compte 585) — Motif déclaré';
                     origineSub.textContent = ligneReleve ? `Motif exact : « ${ligneReleve} » (trésorerie globale inchangée).` : 'Mouvement interne entre comptes sans impact sur la trésorerie totale.';
                 } else if (origCode === 'RELEVE_PDF' || origCode === 'CAPTURE_RELEVE' || ligneReleve) {
-                    origineIcon.className = 'w-9 h-9 rounded-xl bg-[#fffbeb] text-[#fcb608] flex items-center justify-center shrink-0 text-sm';
+                    origineIcon.className = 'w-9 h-9 rounded-xl bg-[#fff7ed] text-[#c2410c] flex items-center justify-center shrink-0 text-sm';
                     origineIcon.innerHTML = '<i class="fa-solid fa-file-lines"></i>';
                     origineTitle.textContent = `Extrait du Relevé PDF — ${modePaiementTexte} (Bilan de départ)`;
                     origineSub.textContent = "Ligne exacte issue du relevé PDF transmis pour l'établissement du bilan de départ.";
                 } else if (String(source || '').toUpperCase().includes('CREDIT')) {
-                    origineIcon.className = 'w-9 h-9 rounded-xl bg-[#fffbeb] text-[#fcb608] flex items-center justify-center shrink-0 text-sm';
+                    origineIcon.className = 'w-9 h-9 rounded-xl bg-[#fff7ed] text-[#c2410c] flex items-center justify-center shrink-0 text-sm';
                     origineIcon.innerHTML = '<i class="fa-solid fa-book-bookmark"></i>';
                     origineTitle.textContent = 'Opération constatée à crédit (Carnet 411 / 401)';
                     origineSub.textContent = 'Créance client ou dette fournisseur inscrite au Journal dès sa création ; la trésorerie cash sera mise à jour au règlement total.';
@@ -4142,7 +4142,7 @@
                     origineTitle.textContent = 'Opération en espèces enregistrée (Cahier de caisse SMT)';
                     origineSub.textContent = 'Mouvement de caisse enregistré et horodaté dans le Journal comptable SYSCOHADA.';
                 } else {
-                    origineIcon.className = 'w-9 h-9 rounded-xl bg-[#fffbeb] text-[#fcb608] flex items-center justify-center shrink-0 text-sm';
+                    origineIcon.className = 'w-9 h-9 rounded-xl bg-[#fff7ed] text-[#c2410c] flex items-center justify-center shrink-0 text-sm';
                     origineIcon.innerHTML = '<i class="fa-solid fa-bolt"></i>';
                     origineTitle.textContent = `Flux automatique capté par ${modePaiementTexte}`;
                     origineSub.textContent = 'Opération transmise automatiquement — preuve numérique opérateur certifiée.';
@@ -4404,7 +4404,7 @@
             box.textContent = msg;
             box.className = isError
                 ? 'mb-4 rounded-2xl px-3.5 py-2.5 text-xs font-bold border bg-rose-50 border-rose-200 text-rose-800'
-                : 'mb-4 rounded-2xl px-3.5 py-2.5 text-xs font-bold border bg-[#fffbeb] border-[#fcb608]/50 text-[#110f10]';
+                : 'mb-4 rounded-2xl px-3.5 py-2.5 text-xs font-bold border bg-[#fff7ed] border-[#c2410c]/50 text-[#110f10]';
             box.classList.remove('hidden');
         }
 
@@ -4702,17 +4702,17 @@
 
                 let cellClass = "h-8 flex items-center justify-center text-xs cursor-pointer transition select-none ";
                 if (isStart && isEnd) {
-                    cellClass += "bg-[#fcb608] border border-[#c98f00] text-[#110f10] font-black rounded-lg shadow-xs";
+                    cellClass += "bg-[#c2410c] border border-[#9a3412] text-white font-black rounded-lg shadow-xs";
                 } else if (isStart) {
-                    cellClass += "bg-[#fcb608] border border-[#c98f00] text-[#110f10] font-black rounded-l-lg shadow-xs";
+                    cellClass += "bg-[#c2410c] border border-[#9a3412] text-white font-black rounded-l-lg shadow-xs";
                 } else if (isEnd) {
-                    cellClass += "bg-[#fcb608] border border-[#c98f00] text-[#110f10] font-black rounded-r-lg shadow-xs";
+                    cellClass += "bg-[#c2410c] border border-[#9a3412] text-white font-black rounded-r-lg shadow-xs";
                 } else if (isInRange) {
-                    cellClass += "bg-[#fffbeb] text-[#b07300] font-bold rounded-none";
+                    cellClass += "bg-[#fff7ed] text-[#9a3412] font-bold rounded-none";
                 } else {
                     cellClass += "hover:bg-slate-200 text-slate-700 font-semibold rounded-lg";
                     if (isToday) {
-                        cellClass += " ring-1.5 ring-[#fcb608] font-black text-[#fcb608]";
+                        cellClass += " ring-1.5 ring-[#c2410c] font-black text-[#c2410c]";
                     }
                 }
 
@@ -4811,7 +4811,7 @@
             } else if (calRangeStart && !calRangeEnd) {
                 const d1 = calRangeStart.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
                 resumeEl.textContent = `Dès le ${d1} (cliquer fin)`;
-                resumeEl.className = 'text-xs font-black text-[#fcb608] truncate block';
+                resumeEl.className = 'text-xs font-black text-[#c2410c] truncate block';
             } else if (calRangeStart && calRangeEnd) {
                 const d1 = calRangeStart.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' });
                 const d2 = calRangeEnd.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -4859,7 +4859,7 @@
             }
 
             if (btnEl) {
-                btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#fffbeb] text-[#fcb608] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#fcb608]';
+                btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#fff7ed] text-[#ea580c] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#c2410c]';
             }
 
             fermerDateFilterMenu();
@@ -4880,7 +4880,7 @@
                 calRangeEnd = null;
                 if (btnLabel) btnLabel.textContent = 'Période : Toutes';
                 if (btnEl) {
-                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-white hover:bg-[#fffbeb] active:bg-slate-100 text-slate-800 text-xs font-bold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-slate-200 hover:border-slate-300';
+                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-white hover:bg-[#fff7ed] active:bg-slate-100 text-slate-800 text-xs font-bold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-slate-200 hover:border-slate-300';
                 }
             } else if (preset === 'today') {
                 filterDateDebut = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -4891,7 +4891,7 @@
                 calCurrentMonth = now.getMonth();
                 if (btnLabel) btnLabel.textContent = "Aujourd'hui";
                 if (btnEl) {
-                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#fffbeb] text-[#fcb608] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#fcb608]';
+                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#fff7ed] text-[#ea580c] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#c2410c]';
                 }
             } else if (preset === '7days') {
                 const d = new Date(now);
@@ -4904,7 +4904,7 @@
                 calCurrentMonth = now.getMonth();
                 if (btnLabel) btnLabel.textContent = '7 derniers jours';
                 if (btnEl) {
-                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#fffbeb] text-[#fcb608] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#fcb608]';
+                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#fff7ed] text-[#ea580c] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#c2410c]';
                 }
             } else if (preset === 'this_month') {
                 filterDateDebut = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -4916,7 +4916,7 @@
                 const moisNom = now.toLocaleDateString('fr-FR', { month: 'short' });
                 if (btnLabel) btnLabel.textContent = `Ce mois (${moisNom})`;
                 if (btnEl) {
-                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#fffbeb] text-[#fcb608] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#fcb608]';
+                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#fff7ed] text-[#ea580c] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#c2410c]';
                 }
             } else if (preset === 'last_month') {
                 filterDateDebut = new Date(now.getFullYear(), now.getMonth() - 1, 1);
@@ -4927,13 +4927,13 @@
                 calCurrentMonth = filterDateDebut.getMonth();
                 if (btnLabel) btnLabel.textContent = 'Mois dernier';
                 if (btnEl) {
-                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#fffbeb] text-[#fcb608] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#fcb608]';
+                    btnEl.className = 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#fff7ed] text-[#ea580c] text-xs font-extrabold transition flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#c2410c]';
                 }
             }
 
             document.querySelectorAll('.btn-date-preset').forEach(b => {
                 if (b.getAttribute('data-preset') === preset) {
-                    b.className = 'btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#fcb608] text-[#110f10] border border-[#fcb608] transition cursor-pointer';
+                    b.className = 'btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#c2410c] text-white border border-[#c2410c] transition cursor-pointer';
                 } else {
                     b.className = 'btn-date-preset shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer';
                 }
@@ -5083,7 +5083,7 @@
                                 ${credVal > 0 ? credVal.toLocaleString('fr-FR') + ' F' : '-'}
                             </td>
                             <td style="padding: 6px 8px; text-align: center;">
-                                <span style="background: #fffbeb; color: #fcb608; padding: 2px 6px; border-radius: 4px; font-size: 9px; font-weight: 700;">✓ Scellé 10 ans</span>
+                                <span style="background: #fff7ed; color: #c2410c; padding: 2px 6px; border-radius: 4px; font-size: 9px; font-weight: 700;">✓ Scellé 10 ans</span>
                             </td>
                         </tr>
                     `;
@@ -5138,7 +5138,7 @@
                         <!-- EN-TÊTE OFFICIEL SYSCOHADA -->
                         <div style="border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-start;">
                             <div>
-                                <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; color: #fcb608;">
+                                <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; color: #c2410c;">
                                     République du Sénégal &bull; Ministère des Finances et du Budget
                                 </div>
                                 <h1 style="font-size: 18px; font-weight: 900; margin: 3px 0 2px; color: #0f172a;">
@@ -5294,8 +5294,8 @@
             const isPdf = cleanUrl.toLowerCase().split('?')[0].endsWith('.pdf');
 
             if (!hasUrl) {
-                const bdr = isRequiredHighlight ? 'border-amber-300 bg-amber-50/70' : 'border-slate-300 bg-white';
-                const txt = isRequiredHighlight ? 'text-amber-700' : 'text-slate-500';
+                const bdr = isRequiredHighlight ? 'border-[#ea580c]/50 bg-[#fff7ed]/80' : 'border-slate-300 bg-white';
+                const txt = isRequiredHighlight ? 'text-[#c2410c]' : 'text-slate-500';
                 return `
                     <div class="rounded-2xl border-2 border-dashed ${bdr} p-4 flex flex-col justify-between min-h-[240px]">
                         <div class="flex items-center justify-between gap-2">
@@ -5324,18 +5324,18 @@
                 <div class="bg-white border border-slate-200 rounded-2xl p-3.5 flex flex-col gap-2.5 shadow-2xs">
                     <div class="flex items-center justify-between gap-2">
                         <div class="flex items-center gap-2 min-w-0">
-                            <span class="w-8 h-8 rounded-lg bg-[#fffbeb] border border-[#e5e7eb] inline-flex items-center justify-center text-[#fcb608] shrink-0"><i class="${esc(iconCls)}"></i></span>
+                            <span class="w-8 h-8 rounded-lg bg-[#fff7ed] border border-[#e5e7eb] inline-flex items-center justify-center text-[#c2410c] shrink-0"><i class="${esc(iconCls)}"></i></span>
                             <div class="min-w-0">
                                 <div class="text-xs font-extrabold text-slate-900 truncate">${esc(titre)}</div>
                                 <div class="text-[11px] text-slate-500 truncate">${esc(sousTitre)}</div>
                             </div>
                         </div>
-                        <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 ${isPdf ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-[#fffbeb] text-emerald-700 border border-emerald-200'}">${isPdf ? 'PDF' : 'IMAGE'}</span>
+                        <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 ${isPdf ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}">${isPdf ? 'PDF' : 'IMAGE'}</span>
                     </div>
                     ${preview}
                     <div class="flex items-center justify-between pt-0.5">
                         <span class="text-[11px] font-bold text-emerald-700"><i class="fa-solid fa-circle-check"></i> Archivé</span>
-                        <a href="${esc(cleanUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-[#e5e7eb] text-slate-800 hover:text-[#b07300] text-[11px] font-bold transition">
+                        <a href="${esc(cleanUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-[#e5e7eb] text-slate-800 hover:text-[#9a3412] text-[11px] font-bold transition">
                             <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i> Ouvrir ${isPdf ? 'le PDF' : "l'image"}
                         </a>
                     </div>
@@ -5371,17 +5371,17 @@
             box.className = 'hidden md:flex items-center gap-3 text-[11px] bg-white border border-slate-200 rounded-xl px-3 py-1.5 overflow-x-auto scrollbar-none';
             box.innerHTML = `
                 <span class="font-extrabold text-slate-900 inline-flex items-center gap-1.5 whitespace-nowrap">
-                    <i class="fa-solid fa-shield-check text-[#fcb608]"></i>
+                    <i class="fa-solid fa-shield-check text-[#c2410c]"></i>
                     ${esc(pme.forme_juridique || (estSoc ? 'Société' : 'Entreprise Individuelle'))}
                 </span>
                 <span class="text-slate-300">&bull;</span>
-                <span class="text-slate-600 whitespace-nowrap">Pièces : <strong class="${nbRecues >= totalReq ? 'text-emerald-700' : 'text-amber-700'}">${nbRecues}/${totalReq}</strong></span>
+                <span class="text-slate-600 whitespace-nowrap">Pièces : <strong class="${nbRecues >= totalReq ? 'text-emerald-700' : 'text-[#c2410c]'}">${nbRecues}/${totalReq}</strong></span>
                 <span class="text-slate-300">&bull;</span>
                 <span class="text-slate-600 whitespace-nowrap">Capital : <strong class="text-slate-900">${esc(_pmeFmtFcfa(pme.capital_initial))}</strong></span>
                 <span class="text-slate-300">&bull;</span>
-                <span class="text-slate-600 whitespace-nowrap">CA Annuel : <strong class="text-[#b07300]">${esc(caAn > 0 ? _pmeFmtFcfa(caAn) : (pme.ca || '0 FCFA'))}</strong></span>
+                <span class="text-slate-600 whitespace-nowrap">CA Annuel : <strong class="text-[#9a3412]">${esc(caAn > 0 ? _pmeFmtFcfa(caAn) : (pme.ca || '0 FCFA'))}</strong></span>
                 <span class="text-slate-300">&bull;</span>
-                <button type="button" onclick="switchPmeTopView('identite')" class="text-slate-600 whitespace-nowrap hover:underline cursor-pointer">KYC : <strong class="${kycSt === 'VALIDE' ? 'text-emerald-700' : 'text-amber-700'}">${esc(kycSt)}</strong></button>
+                <button type="button" onclick="switchPmeTopView('identite')" class="text-slate-600 whitespace-nowrap hover:underline cursor-pointer">KYC : <strong class="${kycSt === 'VALIDE' ? 'text-emerald-700' : 'text-[#c2410c]'}">${esc(kycSt)}</strong></button>
             `;
         };
 
@@ -5411,7 +5411,7 @@
             const aud = pme.audit_regularite;
             if (pill) {
                 pill.innerHTML = aud
-                    ? `<span class="text-xs font-extrabold px-2.5 py-0.5 rounded-full ${aud.est_reglo ? 'bg-[#fffbeb] text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}">${esc(aud.verdict)} (${aud.score_regularite}%)</span>`
+                    ? `<span class="text-xs font-extrabold px-2.5 py-0.5 rounded-full ${aud.est_reglo ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-[#fff7ed] text-[#c2410c] border border-[#fed7aa]'}">${esc(aud.verdict)} (${aud.score_regularite}%)</span>`
                     : '';
             }
 
@@ -5456,22 +5456,22 @@
                     <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
                         <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">Capital de Départ</div>
                         <div class="text-lg font-black text-slate-900 mt-1">${esc(_pmeFmtFcfa(pme.capital_initial))}</div>
-                        <span class="inline-block mt-2 text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full ${capSt === 'JUSTIFIE' ? 'bg-[#fffbeb] text-emerald-700' : 'bg-amber-50 text-amber-700'}">${esc(capSt)}</span>
+                        <span class="inline-block mt-2 text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full ${capSt === 'JUSTIFIE' ? 'bg-emerald-50 text-emerald-700' : 'bg-[#fff7ed] text-[#c2410c]'}">${esc(capSt)}</span>
                     </div>
                     <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
                         <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">Chiffre d'Affaires Annuel</div>
-                        <div class="text-lg font-black text-[#fcb608] mt-1">${esc(caAnStr)}</div>
+                        <div class="text-lg font-black text-[#c2410c] mt-1">${esc(caAnStr)}</div>
                         <div class="text-[11px] text-slate-500 mt-1.5">${esc(caSub)}</div>
                     </div>
                     <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
                         <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">Identité du Gérant</div>
                         <div class="text-sm font-black text-slate-900 mt-1 truncate">${esc(pme.gerant_nom_cni || 'Non renseigné')}</div>
                         <div class="text-[11px] text-slate-600 mt-1">${pme.gerant_cni_numero ? 'Pièce : <strong>' + esc(pme.gerant_cni_numero) + '</strong>' : ''}${pme.gerant_date_naissance_cni ? ' &bull; Né(e) : <strong>' + esc(pme.gerant_date_naissance_cni) + '</strong>' : ''}</div>
-                        <span class="inline-block mt-1.5 text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full ${kycSt === 'VALIDE' ? 'bg-[#fffbeb] text-emerald-700' : 'bg-amber-50 text-amber-700'}">KYC : ${esc(kycSt)}</span>
+                        <span class="inline-block mt-1.5 text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full ${kycSt === 'VALIDE' ? 'bg-emerald-50 text-emerald-700' : 'bg-[#fff7ed] text-[#c2410c]'}">KYC : ${esc(kycSt)}</span>
                     </div>
                 </div>
                 <div class="text-xs font-extrabold text-slate-900 mb-3 flex items-center gap-2">
-                    <i class="fa-solid fa-images text-[#fcb608]"></i>
+                    <i class="fa-solid fa-images text-[#c2410c]"></i>
                     <span>Pièces Officielles (${estSoc ? 'NINEA, RCCM, Attestation Capital + KYC' : 'NINEA, RCCM + KYC'})</span>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -5509,7 +5509,7 @@
                     ${hasTreso ? `
                     <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
                         <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2 mb-3">
-                            <span class="w-8 h-8 rounded-xl bg-[#fcb608] border border-[#c98f00] text-[#110f10] flex items-center justify-center"><i class="fa-solid fa-wallet"></i></span>
+                            <span class="w-8 h-8 rounded-xl bg-[#c2410c] border border-[#9a3412] text-white flex items-center justify-center"><i class="fa-solid fa-wallet"></i></span>
                             <span>Trésorerie par Poche (5212 Wave / 5213 OM / 571 Caisse)</span>
                         </div>
                         <div class="grid grid-cols-2 gap-3 text-xs">
@@ -5527,7 +5527,7 @@
                             </div>
                             <div class="bg-white rounded-xl p-3 border border-slate-100">
                                 <div class="text-[10.5px] font-bold text-slate-500">Frais Mobile Money (6318)</div>
-                                <div class="font-black text-amber-700 mt-0.5">${esc(_pmeFmtFcfa(t.frais_6318_total || 0))}</div>
+                                <div class="font-black text-[#c2410c] mt-0.5">${esc(_pmeFmtFcfa(t.frais_6318_total || 0))}</div>
                             </div>
                         </div>
                     </div>` : ''}
@@ -5536,10 +5536,10 @@
                     <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
                         <div class="flex items-center justify-between gap-2 mb-3">
                             <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2">
-                                <span class="w-8 h-8 rounded-xl bg-[#fcb608] border border-[#c98f00] text-[#110f10] flex items-center justify-center"><i class="fa-solid fa-handshake"></i></span>
+                                <span class="w-8 h-8 rounded-xl bg-[#c2410c] border border-[#9a3412] text-white flex items-center justify-center"><i class="fa-solid fa-handshake"></i></span>
                                 <span>Encours Tiers &amp; Avances (411 / 401 / 4191 / 421)</span>
                             </div>
-                            <button type="button" onclick="switchPmeTopView('carnets')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fffbeb] border border-[#e5e7eb] text-[#fcb608] text-[11px] font-extrabold hover:bg-[#fef3c7] transition cursor-pointer shrink-0">
+                            <button type="button" onclick="switchPmeTopView('carnets')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fff7ed] border border-[#e5e7eb] text-[#c2410c] text-[11px] font-extrabold hover:bg-[#ffedd5] transition cursor-pointer shrink-0">
                                 <i class="fa-solid fa-address-book"></i> Carnet 411/401
                             </button>
                         </div>
@@ -5554,7 +5554,7 @@
                             </div>
                             <div class="bg-white rounded-xl p-3 border border-slate-100">
                                 <div class="text-[10.5px] font-bold text-slate-500">Avances reçues (4191)</div>
-                                <div class="font-black text-[#fcb608] mt-0.5">${esc(_pmeFmtFcfa((tiers.passif_circulant || {}).avances_clients_4191 || 0))}</div>
+                                <div class="font-black text-[#c2410c] mt-0.5">${esc(_pmeFmtFcfa((tiers.passif_circulant || {}).avances_clients_4191 || 0))}</div>
                             </div>
                         </div>
                     </div>` : ''}
@@ -5562,7 +5562,7 @@
                     ${hasP6 ? `
                     <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
                         <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2 mb-3">
-                            <span class="w-8 h-8 rounded-xl bg-[#fcb608] border border-[#c98f00] text-[#110f10] flex items-center justify-center"><i class="fa-solid fa-file-invoice-dollar"></i></span>
+                            <span class="w-8 h-8 rounded-xl bg-[#c2410c] border border-[#9a3412] text-white flex items-center justify-center"><i class="fa-solid fa-file-invoice-dollar"></i></span>
                             <span>Exploitation, Paie Sénégal &amp; EBE (Pilier 6)</span>
                         </div>
                         <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
@@ -5572,7 +5572,7 @@
                             </div>
                             <div class="bg-white rounded-xl p-3 border border-slate-100">
                                 <div class="text-[10.5px] font-bold text-slate-500">EBE</div>
-                                <div class="font-black text-[#fcb608] mt-0.5">${esc(_pmeFmtFcfa((p6.cascade_resultat || {}).ebe || 0))}</div>
+                                <div class="font-black text-[#c2410c] mt-0.5">${esc(_pmeFmtFcfa((p6.cascade_resultat || {}).ebe || 0))}</div>
                             </div>
                             ${Number(p6.total_a_reintegrer_fiscal || 0) > 0 ? `
                             <div class="bg-rose-50 rounded-xl p-3 border border-rose-100">
@@ -5586,10 +5586,10 @@
                     <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between gap-3">
                         <div class="flex items-center justify-between gap-2">
                             <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2">
-                                <span class="w-8 h-8 rounded-xl bg-[#fcb608] border border-[#c98f00] text-[#110f10] flex items-center justify-center"><i class="fa-solid fa-boxes-stacked"></i></span>
+                                <span class="w-8 h-8 rounded-xl bg-[#c2410c] border border-[#9a3412] text-white flex items-center justify-center"><i class="fa-solid fa-boxes-stacked"></i></span>
                                 <span>Stock &amp; Marge Commerciale (311 / 6031)</span>
                             </div>
-                            <button type="button" onclick="switchPmeTopView('stock')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fffbeb] border border-[#e5e7eb] text-[#fcb608] text-[11px] font-extrabold hover:bg-[#fef3c7] transition cursor-pointer">
+                            <button type="button" onclick="switchPmeTopView('stock')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fff7ed] border border-[#e5e7eb] text-[#c2410c] text-[11px] font-extrabold hover:bg-[#ffedd5] transition cursor-pointer">
                                 <i class="fa-solid fa-table"></i> Tableau Stock
                             </button>
                         </div>
@@ -5600,7 +5600,7 @@
                             </div>
                             <div class="bg-white rounded-xl p-3 border border-slate-100">
                                 <div class="text-[10.5px] font-bold text-slate-500">Marge brute</div>
-                                <div class="font-black text-[#fcb608] mt-0.5">${Number(pme.marge_commerciale_fcfa || 0) !== 0 ? esc(_pmeFmtFcfa(pme.marge_commerciale_fcfa)) + ' (' + Number(pme.taux_marge_pct || 0).toFixed(1) + '%)' : '—'}</div>
+                                <div class="font-black text-[#c2410c] mt-0.5">${Number(pme.marge_commerciale_fcfa || 0) !== 0 ? esc(_pmeFmtFcfa(pme.marge_commerciale_fcfa)) + ' (' + Number(pme.taux_marge_pct || 0).toFixed(1) + '%)' : '—'}</div>
                             </div>
                         </div>
                     </div>` : ''}
@@ -5610,20 +5610,20 @@
                 <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
                     <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
                         <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2">
-                            <i class="fa-solid fa-cubes text-[#fcb608]"></i>
+                            <i class="fa-solid fa-cubes text-[#c2410c]"></i>
                             <span>Parc Immobilisé &amp; Amortissements (${pme.tableau_amortissement.length} bien(s))</span>
                         </div>
                         <div class="flex flex-wrap gap-3 text-[11px] font-bold text-slate-600">
                             <span>Brut : <strong class="text-slate-900">${esc(_pmeFmtFcfa(pme.immobilisations_brut_total))}</strong></span>
-                            <span>Dotation Ex. : <strong class="text-amber-700">${esc(_pmeFmtFcfa(pme.amortissement_exercice_fcfa))}</strong></span>
-                            <span>VNC Nette : <strong class="text-[#fcb608]">${esc(_pmeFmtFcfa(pme.immobilisations_vnc_total))}</strong></span>
+                            <span>Dotation Ex. : <strong class="text-[#c2410c]">${esc(_pmeFmtFcfa(pme.amortissement_exercice_fcfa))}</strong></span>
+                            <span>VNC Nette : <strong class="text-[#c2410c]">${esc(_pmeFmtFcfa(pme.immobilisations_vnc_total))}</strong></span>
                         </div>
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                         ${pme.tableau_amortissement.map(it => `
                             <div class="border border-slate-200 rounded-xl p-2.5 bg-white text-[11px]">
                                 <div class="font-extrabold text-slate-900 truncate">${esc(it.designation)} (${esc(it.compte)})</div>
-                                <div class="text-slate-500 mt-0.5">Brut : ${esc(_pmeFmtFcfa(it.valeur_brute))} &bull; VNC : <strong class="text-[#fcb608]">${esc(_pmeFmtFcfa(it.vnc))}</strong></div>
+                                <div class="text-slate-500 mt-0.5">Brut : ${esc(_pmeFmtFcfa(it.valeur_brute))} &bull; VNC : <strong class="text-[#c2410c]">${esc(_pmeFmtFcfa(it.vnc))}</strong></div>
                             </div>
                         `).join('')}
                     </div>
@@ -5708,7 +5708,7 @@
                 styleMobTab('pmeMobTabEtats', false);
                 const hdrIdentiteBtn = document.getElementById('btnOpenPmeIdentite');
                 if (hdrIdentiteBtn) {
-                    hdrIdentiteBtn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#fcb608]/75 text-[#fcb608] text-[11px] font-extrabold transition shadow-[0_0_12px_rgba(252,182,8,0.22)] cursor-pointer';
+                    hdrIdentiteBtn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#ea580c]/75 text-[#ea580c] text-[11px] font-extrabold transition shadow-[0_0_12px_rgba(194, 65, 12,0.22)] cursor-pointer';
                 }
                 requestAnimationFrame(() => window.positionBottomNotch('chat'));
                 if (typeof ouvrirChatGrowthApp === 'function') ouvrirChatGrowthApp();
@@ -5732,8 +5732,8 @@
             if (hdrIdentiteBtn) {
                 const isIdent = targetView === 'identite';
                 hdrIdentiteBtn.className = isIdent
-                    ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#fcb608] hover:bg-[#e2a100] border border-[#c98f00] text-[#110f10] text-[11px] font-extrabold transition shadow-2xs cursor-pointer'
-                    : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#fcb608]/75 text-[#fcb608] text-[11px] font-extrabold transition shadow-[0_0_12px_rgba(252,182,8,0.22)] cursor-pointer';
+                    ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#c2410c] hover:bg-[#9a3412] border border-[#9a3412] text-white text-[11px] font-extrabold transition shadow-2xs cursor-pointer'
+                    : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#ea580c]/75 text-[#ea580c] text-[11px] font-extrabold transition shadow-[0_0_12px_rgba(194, 65, 12,0.22)] cursor-pointer';
             }
             requestAnimationFrame(() => window.positionBottomNotch(targetView === 'identite' ? 'journal' : targetView));
 
@@ -5907,7 +5907,7 @@
             </div>
             <div id="pwaGuideBody" class="space-y-3 text-xs text-slate-700 leading-relaxed"></div>
             <button type="button" onclick="document.getElementById('modalInstallerPwa').style.display='none'"
-                class="w-full py-2.5 rounded-xl bg-[#fcb608] hover:bg-[#e2a100] border border-[#c98f00] text-[#110f10] text-xs font-extrabold cursor-pointer">
+                class="w-full py-2.5 rounded-xl bg-[#c2410c] hover:bg-[#9a3412] border border-[#9a3412] text-white text-xs font-extrabold cursor-pointer">
                 Compris
             </button>
         </div>
@@ -5962,16 +5962,16 @@
                 if (guide) {
                     if (isIos) {
                         guide.innerHTML = `
-                            <div class="bg-[#fffbeb] border border-[#e5e7eb] rounded-2xl p-3 space-y-2">
-                                <div class="font-extrabold text-[#fcb608]">Sur iPhone (Safari) :</div>
-                                <div>1. Appuyez sur le bouton <strong>Partager</strong> <i class="fa-solid fa-arrow-up-from-bracket text-[#fcb608]"></i> en bas de l'écran.</div>
+                            <div class="bg-[#fff7ed] border border-[#e5e7eb] rounded-2xl p-3 space-y-2">
+                                <div class="font-extrabold text-[#c2410c]">Sur iPhone (Safari) :</div>
+                                <div>1. Appuyez sur le bouton <strong>Partager</strong> <i class="fa-solid fa-arrow-up-from-bracket text-[#c2410c]"></i> en bas de l'écran.</div>
                                 <div>2. Faites défiler et touchez <strong>« Sur l'écran d'accueil »</strong>.</div>
                                 <div>3. Touchez <strong>Ajouter</strong> : votre icône <strong>Growth PME</strong> s'ouvrira comme une vraie application !</div>
                             </div>`;
                     } else {
                         guide.innerHTML = `
-                            <div class="bg-[#fffbeb] border border-[#e5e7eb] rounded-2xl p-3 space-y-2">
-                                <div class="font-extrabold text-[#fcb608]">Sur Android (Chrome) :</div>
+                            <div class="bg-[#fff7ed] border border-[#e5e7eb] rounded-2xl p-3 space-y-2">
+                                <div class="font-extrabold text-[#c2410c]">Sur Android (Chrome) :</div>
                                 <div>1. Appuyez sur le menu <strong>&#8942;</strong> en haut à droite de Chrome.</div>
                                 <div>2. Touchez <strong>« Ajouter à l'écran d'accueil »</strong> ou <strong>« Installer l'application »</strong>.</div>
                                 <div>3. Votre Espace PME s'ouvre directement en plein écran depuis votre téléphone !</div>
@@ -6098,7 +6098,7 @@
                     }
                     const txtHtml = _formatChatReplyHtml(rawTxt);
                     const fbState = String(m._fb || '');
-                    const upCls = fbState === 'UP' ? 'text-[#e59e00]' : 'text-slate-400 hover:text-[#110f10]';
+                    const upCls = fbState === 'UP' ? 'text-[#c2410c]' : 'text-slate-400 hover:text-[#110f10]';
                     const upIco = fbState === 'UP' ? 'fa-solid fa-thumbs-up' : 'fa-regular fa-thumbs-up';
                     const dnCls = fbState === 'DOWN' ? 'text-rose-500' : 'text-slate-400 hover:text-[#110f10]';
                     const dnIco = fbState === 'DOWN' ? 'fa-solid fa-thumbs-down' : 'fa-regular fa-thumbs-down';
@@ -6122,7 +6122,7 @@
                                     <i class="${dnIco} text-[13px]"></i>
                                 </button>
                                 <button type="button" id="btnSpeakMsg-${idx}" onclick="ecouterReponseChatApp(${idx}, this)"
-                                    class="p-1 text-slate-400 hover:text-[#e59e00] cursor-pointer transition" title="Écouter en audio">
+                                    class="p-1 text-slate-400 hover:text-[#c2410c] cursor-pointer transition" title="Écouter en audio">
                                     <i class="fa-solid fa-volume-high text-[13px]"></i>
                                 </button>
                                 <button type="button" onclick="partagerReponseChatApp(${idx}, this)"
@@ -6138,7 +6138,7 @@
                                     <button type="button" onclick="document.getElementById('appChatCorrBox-${idx}').classList.add('hidden')"
                                         class="px-3 py-1.5 rounded-full text-xs font-bold text-slate-500 hover:text-[#110f10] cursor-pointer">Fermer</button>
                                     <button type="button" onclick="envoyerCorrectionChatApp(${idx})"
-                                        class="px-3.5 py-1.5 rounded-full bg-[#fcb608] hover:bg-[#e2a100] text-[#110f10] text-xs font-black cursor-pointer">Corriger</button>
+                                        class="px-3.5 py-1.5 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-black cursor-pointer">Corriger</button>
                                 </div>
                             </div>
                         </div>
@@ -6148,9 +6148,9 @@
                 if (showTyping) {
                     html += `
                     <div class="w-full py-2 flex items-center gap-1.5">
-                        <span class="w-1.5 h-1.5 rounded-full bg-[#fcb608] animate-bounce"></span>
-                        <span class="w-1.5 h-1.5 rounded-full bg-[#fcb608] animate-bounce" style="animation-delay:0.15s"></span>
-                        <span class="w-1.5 h-1.5 rounded-full bg-[#fcb608] animate-bounce" style="animation-delay:0.3s"></span>
+                        <span class="w-1.5 h-1.5 rounded-full bg-[#c2410c] animate-bounce"></span>
+                        <span class="w-1.5 h-1.5 rounded-full bg-[#c2410c] animate-bounce" style="animation-delay:0.15s"></span>
+                        <span class="w-1.5 h-1.5 rounded-full bg-[#c2410c] animate-bounce" style="animation-delay:0.3s"></span>
                     </div>`;
                 }
 
@@ -6219,7 +6219,7 @@
                 if (!txt) return;
                 await _copierTexteBrut(txt);
                 if (btnEl) {
-                    btnEl.innerHTML = '<i class="fa-solid fa-check text-[13px] text-[#e59e00]"></i>';
+                    btnEl.innerHTML = '<i class="fa-solid fa-check text-[13px] text-[#c2410c]"></i>';
                     setTimeout(() => { btnEl.innerHTML = '<i class="fa-regular fa-copy text-[13px]"></i>'; }, 1400);
                 }
             };
@@ -6243,7 +6243,7 @@
                 }
                 await _copierTexteBrut(txt);
                 if (btnEl) {
-                    btnEl.innerHTML = '<i class="fa-solid fa-check text-[13px] text-[#e59e00]"></i>';
+                    btnEl.innerHTML = '<i class="fa-solid fa-check text-[13px] text-[#c2410c]"></i>';
                     setTimeout(() => { btnEl.innerHTML = shareIco; }, 1400);
                 }
             };
@@ -6255,7 +6255,7 @@
                 const upBtn = document.getElementById(`btnFbUp-${idx}`);
                 const dnBtn = document.getElementById(`btnFbDown-${idx}`);
                 if (upBtn) {
-                    upBtn.className = rating === 'UP' ? 'p-1 text-[#e59e00] cursor-pointer transition' : 'p-1 text-slate-400 hover:text-[#110f10] cursor-pointer transition';
+                    upBtn.className = rating === 'UP' ? 'p-1 text-[#c2410c] cursor-pointer transition' : 'p-1 text-slate-400 hover:text-[#110f10] cursor-pointer transition';
                     upBtn.innerHTML = rating === 'UP' ? '<i class="fa-solid fa-thumbs-up text-[13px]"></i>' : '<i class="fa-regular fa-thumbs-up text-[13px]"></i>';
                 }
                 if (dnBtn) {
@@ -6317,11 +6317,11 @@
                     if (fbRes && fbRes.status === 'blocked_suspect') {
                         box.innerHTML = `<div class="text-[11px] font-bold text-rose-600 flex items-center gap-1.5"><i class="fa-solid fa-shield-halved"></i><span>Instruction bloquée par la sécurité Growth.</span></div>`;
                     } else if (fbRes && fbRes.status === 'needs_code') {
-                        box.innerHTML = `<div class="text-[11px] font-bold text-[#110f10] flex items-center gap-1.5"><i class="fa-solid fa-screwdriver-wrench text-[#e59e00]"></i><span>Demande technique transmise au Cockpit Créateur !</span></div>`;
+                        box.innerHTML = `<div class="text-[11px] font-bold text-[#110f10] flex items-center gap-1.5"><i class="fa-solid fa-screwdriver-wrench text-[#c2410c]"></i><span>Demande technique transmise au Cockpit Créateur !</span></div>`;
                     } else if (fbRes && fbRes.status === 'pending_review') {
-                        box.innerHTML = `<div class="text-[11px] font-bold text-[#110f10] flex items-center gap-1.5"><i class="fa-solid fa-clock text-[#e59e00]"></i><span>Merci ! Remarque enregistrée en attente de validation avant apprentissage.</span></div>`;
+                        box.innerHTML = `<div class="text-[11px] font-bold text-[#110f10] flex items-center gap-1.5"><i class="fa-solid fa-clock text-[#c2410c]"></i><span>Merci ! Remarque enregistrée en attente de validation avant apprentissage.</span></div>`;
                     } else {
-                        box.innerHTML = `<div class="text-[11px] font-bold text-[#110f10] flex items-center gap-1.5"><i class="fa-solid fa-check text-[#e59e00]"></i><span>Retour enregistré !</span></div>`;
+                        box.innerHTML = `<div class="text-[11px] font-bold text-[#110f10] flex items-center gap-1.5"><i class="fa-solid fa-check text-[#c2410c]"></i><span>Retour enregistré !</span></div>`;
                     }
                     setTimeout(() => box.classList.add('hidden'), 2200);
                 }
@@ -6347,7 +6347,7 @@
                     const u = new SpeechSynthesisUtterance(txt.slice(0, 800));
                     u.lang = 'fr-FR';
                     u.rate = 1.0;
-                    if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-stop text-[13px] text-[#e59e00]"></i>';
+                    if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-stop text-[13px] text-[#c2410c]"></i>';
                     u.onend = () => { if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-volume-high text-[13px]"></i>'; };
                     u.onerror = () => { if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-volume-high text-[13px]"></i>'; };
                     window.speechSynthesis.speak(u);
@@ -6387,7 +6387,7 @@
                 let url = m.audio_url;
                 if (url && /\.ogg(\?|$)/i.test(url)) url = null; // iOS Safari ne lit pas OGG Opus
                 if (!url) {
-                    if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-[13px] text-[#e59e00]"></i>';
+                    if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-[13px] text-[#c2410c]"></i>';
                     try {
                         const r = await fetch('/api/pme/chat/tts', {
                             method: 'POST',
@@ -6411,7 +6411,7 @@
                 try {
                     _chatMsgAudioPlayer = player;
                     _chatMsgAudioIdx = idx;
-                    if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-stop text-[13px] text-[#e59e00]"></i>';
+                    if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-stop text-[13px] text-[#c2410c]"></i>';
                     player.onended = () => {
                         if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-volume-high text-[13px]"></i>';
                     };
@@ -7133,8 +7133,8 @@
                     }
                 }
                 if (comp) {
-                    comp.style.borderColor = '#fcb608';
-                    comp.style.boxShadow = '0 0 22px rgba(252, 182, 8, 0.35)';
+                    comp.style.borderColor = '#c2410c';
+                    comp.style.boxShadow = '0 0 22px rgba(194, 65, 12, 0.35)';
                     setTimeout(() => {
                         comp.style.borderColor = '';
                         comp.style.boxShadow = '';
@@ -7151,7 +7151,7 @@
                 if (lbl) lbl.textContent = _chatVoiceReplyEnabled ? 'Vocal ON' : 'Écrit seul';
                 if (btn) {
                     btn.className = _chatVoiceReplyEnabled
-                        ? 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#fcb608] hover:bg-[#e2a100] text-[#110f10] text-[10.5px] font-black shadow-[0_0_16px_rgba(252,182,8,0.35)] cursor-pointer transition'
+                        ? 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-[10.5px] font-black shadow-[0_0_16px_rgba(194, 65, 12,0.35)] cursor-pointer transition'
                         : 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#f8fafc] border border-[#e5e7eb] text-[#110f10] text-[10.5px] font-black cursor-pointer transition';
                 }
             };
@@ -7473,7 +7473,7 @@
         style="top:-20vh;bottom:-20vh;left:0;right:0;"></div>
 
     <!-- ========================================================================= -->
-    <!-- MODALE PLEIN ÉCRAN CHAT GROWTH IA (FOND BLANC + ORBE JAUNE #FCB608)      -->
+    <!-- MODALE PLEIN ÉCRAN CHAT GROWTH IA (FOND BLANC + ORBE JAUNE #c2410c)      -->
     <!-- ========================================================================= -->
     <div id="growthAppChatModal" class="fixed inset-0 z-[35] hidden flex-col bg-white text-[#110f10] overflow-hidden"
         style="background-color: #ffffff; padding-top: env(safe-area-inset-top); padding-bottom: calc(82px + max(8px, env(safe-area-inset-bottom)));">
@@ -7608,7 +7608,7 @@
                     </button>
                 </div>
 
-                <!-- Barre de saisie bas (style pilule compacte centrée style ChatGPT + bouton jaune #fcb608) -->
+                <!-- Barre de saisie bas (style pilule compacte centrée style ChatGPT + bouton jaune #c2410c) -->
                 <div id="appChatComposerWrap"
                     class="pointer-events-auto w-full max-w-[356px] px-4 shrink-0 bg-transparent">
                     <div id="appChatPrefillHint" class="hidden px-3 pb-1.5 text-[11px] font-semibold text-[#c2410c]">
@@ -7656,7 +7656,7 @@
                             class="flex-1 min-w-0 bg-transparent border-0 px-1.5 text-[16px] leading-snug font-normal text-[#110f10] placeholder-slate-400 focus:outline-none">
 
                         <button type="button" id="btnAppChatMic" onclick="toggleEnregistrementVocalChatApp()"
-                            class="w-8 h-8 rounded-full bg-transparent hover:bg-[#fffbeb] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
+                            class="w-8 h-8 rounded-full bg-transparent hover:bg-[#fff7ed] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
                             title="Dicter une note vocale">
                             <i class="fa-solid fa-microphone text-[14px] text-[#110f10]"></i>
                             <span id="lblAppChatMic" class="hidden">0:00</span>
