@@ -644,11 +644,11 @@
             border-radius: 9999px;
             position: relative;
             background: radial-gradient(circle at 50% 50%,
-                #000000 53%,
-                rgba(252, 182, 8, 0.92) 66%,
-                #ffe066 71%,
-                rgba(252, 182, 8, 0.25) 78%,
-                rgba(252, 182, 8, 0) 86%);
+                    #000000 53%,
+                    rgba(252, 182, 8, 0.92) 66%,
+                    #ffe066 71%,
+                    rgba(252, 182, 8, 0.25) 78%,
+                    rgba(252, 182, 8, 0) 86%);
             box-shadow:
                 0 0 36px rgba(252, 182, 8, 0.55),
                 0 0 84px rgba(252, 182, 8, 0.22),
@@ -692,6 +692,22 @@
             background: #0a0a0a;
             border: 1px solid rgba(252, 182, 8, 0.28);
             box-shadow: 0 10px 30px rgba(0, 0, 0, 0.85), 0 2px 18px rgba(252, 182, 8, 0.12);
+        }
+
+        .growth-rec-bar {
+            background: #0a0a0a;
+            border: 1px solid rgba(252, 182, 8, 0.42);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.9), 0 0 22px rgba(252, 182, 8, 0.18);
+        }
+
+        .growth-rec-dot {
+            width: 3px;
+            min-height: 3px;
+            max-height: 22px;
+            border-radius: 9999px;
+            background: #fcb608;
+            transition: height 75ms ease, opacity 75ms ease;
+            flex-shrink: 0;
         }
     </style>
 </head>
@@ -5834,7 +5850,13 @@
             let _chatMediaRecorder = null;
             let _chatAudioChunks = [];
             let _chatRecTimer = null;
+            let _chatWaveTimer = null;
+            let _chatAudioCtx = null;
+            let _chatAnalyser = null;
             let _chatRecSec = 0;
+            let _chatRecAction = 'send';
+            let _chatRecordedBlob = null;
+            let _chatPreviewAudio = null;
             let _chatSending = false;
 
             function _getActiveChatPhone() {
@@ -6138,6 +6160,9 @@
             };
 
             window.fermerChatGrowthApp = function () {
+                if (typeof cancelVocalChatApp === 'function') {
+                    try { cancelVocalChatApp(); } catch (e) { }
+                }
                 const mod = document.getElementById('growthAppChatModal');
                 if (mod) {
                     mod.classList.add('hidden');
@@ -6269,11 +6294,181 @@
                 }
             };
 
-            window.toggleEnregistrementVocalChatApp = async function () {
-                const btn = document.getElementById('btnAppChatMic');
-                const lbl = document.getElementById('lblAppChatMic');
+            function _setRecBarVisible(show) {
+                const nf = document.getElementById('appChatNormalForm');
+                const rb = document.getElementById('appChatRecBar');
+                if (nf) nf.classList.toggle('hidden', Boolean(show));
+                if (rb) {
+                    rb.classList.toggle('hidden', !show);
+                    rb.classList.toggle('flex', Boolean(show));
+                }
+            }
+
+            function _buildRecWaveDots() {
+                const wrap = document.getElementById('appChatRecWave');
+                if (!wrap) return;
+                if (wrap.children.length === 0) {
+                    let h = '';
+                    for (let i = 0; i < 32; i++) {
+                        h += `<span class="growth-rec-dot" style="height:3px;opacity:0.45;"></span>`;
+                    }
+                    wrap.innerHTML = h;
+                }
+            }
+
+            function _resetRecWaveDots(idleHeight = 3, idleOpacity = 0.45) {
+                const wrap = document.getElementById('appChatRecWave');
+                if (!wrap) return;
+                Array.from(wrap.children).forEach(dot => {
+                    dot.style.height = `${idleHeight}px`;
+                    dot.style.opacity = String(idleOpacity);
+                });
+            }
+
+            function _stopWaveAndAudioCtx() {
+                clearInterval(_chatRecTimer);
+                clearInterval(_chatWaveTimer);
+                _chatRecTimer = null;
+                _chatWaveTimer = null;
+                if (_chatAudioCtx) {
+                    try { _chatAudioCtx.close(); } catch (e) { }
+                    _chatAudioCtx = null;
+                }
+                _chatAnalyser = null;
+            }
+
+            function _startWaveAnimation() {
+                _buildRecWaveDots();
+                const wrap = document.getElementById('appChatRecWave');
+                if (!wrap) return;
+                let phase = 0;
+                clearInterval(_chatWaveTimer);
+                _chatWaveTimer = setInterval(() => {
+                    phase += 0.45;
+                    const dots = wrap.children;
+                    let energy = 0.25;
+                    let freqBins = null;
+                    if (_chatAnalyser) {
+                        freqBins = new Uint8Array(_chatAnalyser.frequencyBinCount);
+                        _chatAnalyser.getByteFrequencyData(freqBins);
+                        let sum = 0;
+                        for (let j = 0; j < Math.min(20, freqBins.length); j++) sum += freqBins[j];
+                        energy = Math.min(1, (sum / (Math.min(20, freqBins.length) * 140)) + 0.14);
+                    } else {
+                        energy = 0.35 + 0.35 * Math.abs(Math.sin(phase));
+                    }
+                    for (let i = 0; i < dots.length; i++) {
+                        let amp = energy;
+                        if (freqBins && freqBins.length > 4) {
+                            const bIdx = Math.floor((i / dots.length) * Math.min(24, freqBins.length));
+                            amp = Math.max(0.14, freqBins[bIdx] / 210);
+                        } else {
+                            amp = Math.max(0.14, energy * (0.4 + 0.6 * Math.abs(Math.sin(phase + i * 0.42))));
+                        }
+                        const px = Math.round(3 + Math.min(1, amp) * 18);
+                        dots[i].style.height = `${px}px`;
+                        dots[i].style.opacity = (0.45 + Math.min(0.55, amp * 0.6)).toFixed(2);
+                    }
+                }, 70);
+            }
+
+            async function _uploadVocalBlob(blob) {
+                const ph = _getActiveChatPhone();
+                if (!ph || !blob || blob.size < 200 || _chatSending) return;
+                _chatSending = true;
+                _currentAppChatList.push({ role: 'user', text: '🎤 Note vocale envoyée...' });
+                _renderAppChatMessages(_currentAppChatList, true);
+                try {
+                    const fd = new FormData();
+                    fd.append('phone', ph);
+                    fd.append('audio', blob, 'vocal_app.webm');
+                    fd.append('with_voice', _chatVoiceReplyEnabled ? '1' : '0');
+                    fd.append('session_id', _activeAppChatSessionId);
+                    const r = await fetch('/api/pme/chat/voice', { method: 'POST', body: fd });
+                    const d = await r.json();
+                    if (d && d.status === 'success') {
+                        if (d.session_title && _activeAppChatSessionId !== 'whatsapp_main') {
+                            _setActiveChatHeader(d.session_title, false);
+                        }
+                        _currentAppChatList[_currentAppChatList.length - 1].text = `🎤 « ${d.transcription || 'Note vocale'} »`;
+                        _currentAppChatList.push({ role: 'growth', text: d.reply || '', audio_url: d.audio_url || null });
+                        _renderAppChatMessages(_currentAppChatList, false);
+                        _refreshActiveAppDataAfterChat();
+                    } else {
+                        _currentAppChatList.push({ role: 'growth', text: (d && d.message) || "Note vocale non comprise." });
+                        _renderAppChatMessages(_currentAppChatList, false);
+                    }
+                } catch (err) {
+                    _currentAppChatList.push({ role: 'growth', text: "Erreur lors de l'envoi de la note vocale." });
+                    _renderAppChatMessages(_currentAppChatList, false);
+                } finally {
+                    _chatSending = false;
+                }
+            }
+
+            window.cancelVocalChatApp = function () {
+                _chatRecAction = 'cancel';
+                _chatRecordedBlob = null;
+                if (_chatPreviewAudio) {
+                    try { _chatPreviewAudio.pause(); } catch (e) { }
+                    _chatPreviewAudio = null;
+                }
+                _stopWaveAndAudioCtx();
                 if (_chatMediaRecorder && _chatMediaRecorder.state === 'recording') {
                     try { _chatMediaRecorder.stop(); } catch (e) { }
+                }
+                _setRecBarVisible(false);
+                _resetRecWaveDots(3, 0.45);
+            };
+
+            window.stopOrPreviewVocalChatApp = function () {
+                const icoStop = document.getElementById('icoStopAppChatRec');
+                if (_chatMediaRecorder && _chatMediaRecorder.state === 'recording') {
+                    _chatRecAction = 'preview';
+                    try { _chatMediaRecorder.stop(); } catch (e) { }
+                    if (icoStop) icoStop.className = 'fa-solid fa-play text-xs text-[#fcb608]';
+                    return;
+                }
+                if (_chatRecordedBlob) {
+                    if (_chatPreviewAudio && !_chatPreviewAudio.paused) {
+                        _chatPreviewAudio.pause();
+                        if (icoStop) icoStop.className = 'fa-solid fa-play text-xs text-[#fcb608]';
+                        return;
+                    }
+                    try {
+                        const url = URL.createObjectURL(_chatRecordedBlob);
+                        _chatPreviewAudio = new Audio(url);
+                        if (icoStop) icoStop.className = 'fa-solid fa-pause text-xs text-[#fcb608]';
+                        _chatPreviewAudio.onended = () => {
+                            if (icoStop) icoStop.className = 'fa-solid fa-play text-xs text-[#fcb608]';
+                        };
+                        _chatPreviewAudio.play();
+                    } catch (e) { }
+                }
+            };
+
+            window.sendVocalChatApp = async function () {
+                if (_chatPreviewAudio) {
+                    try { _chatPreviewAudio.pause(); } catch (e) { }
+                    _chatPreviewAudio = null;
+                }
+                if (_chatMediaRecorder && _chatMediaRecorder.state === 'recording') {
+                    _chatRecAction = 'send';
+                    try { _chatMediaRecorder.stop(); } catch (e) { }
+                    return;
+                }
+                if (_chatRecordedBlob) {
+                    const blobToSend = _chatRecordedBlob;
+                    _chatRecordedBlob = null;
+                    _setRecBarVisible(false);
+                    _resetRecWaveDots(3, 0.45);
+                    await _uploadVocalBlob(blobToSend);
+                }
+            };
+
+            window.toggleEnregistrementVocalChatApp = async function () {
+                if (_chatMediaRecorder && _chatMediaRecorder.state === 'recording') {
+                    await sendVocalChatApp();
                     return;
                 }
                 const ph = _getActiveChatPhone();
@@ -6288,61 +6483,59 @@
                 try {
                     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
                     _chatAudioChunks = [];
+                    _chatRecordedBlob = null;
                     _chatRecSec = 0;
+                    _chatRecAction = 'send';
+                    const timeEl = document.getElementById('appChatRecTime');
+                    const icoStop = document.getElementById('icoStopAppChatRec');
+                    if (timeEl) timeEl.textContent = '0:00';
+                    if (icoStop) icoStop.className = 'fa-solid fa-stop text-xs text-white';
+
+                    try {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (AudioCtx) {
+                            _chatAudioCtx = new AudioCtx();
+                            const srcNode = _chatAudioCtx.createMediaStreamSource(stream);
+                            _chatAnalyser = _chatAudioCtx.createAnalyser();
+                            _chatAnalyser.fftSize = 64;
+                            srcNode.connect(_chatAnalyser);
+                        }
+                    } catch (e_ac) { _chatAnalyser = null; }
+
                     const mimeCand = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '');
                     _chatMediaRecorder = mimeCand ? new MediaRecorder(stream, { mimeType: mimeCand }) : new MediaRecorder(stream);
                     _chatMediaRecorder.ondataavailable = (ev) => {
                         if (ev.data && ev.data.size > 0) _chatAudioChunks.push(ev.data);
                     };
                     _chatMediaRecorder.onstop = async () => {
-                        clearInterval(_chatRecTimer);
+                        _stopWaveAndAudioCtx();
                         stream.getTracks().forEach(t => t.stop());
-                        if (lbl) lbl.classList.add('hidden');
-                        if (btn) btn.classList.remove('border-rose-500/70', 'bg-rose-950/50');
+                        const act = _chatRecAction;
                         const blob = new Blob(_chatAudioChunks, { type: (_chatMediaRecorder.mimeType || 'audio/webm') });
-                        if (blob.size < 300) return;
-
-                        _chatSending = true;
-                        _currentAppChatList.push({ role: 'user', text: '🎤 Note vocale envoyée...' });
-                        _renderAppChatMessages(_currentAppChatList, true);
-                        try {
-                            const fd = new FormData();
-                            fd.append('phone', ph);
-                            fd.append('audio', blob, 'vocal_app.webm');
-                            fd.append('with_voice', _chatVoiceReplyEnabled ? '1' : '0');
-                            fd.append('session_id', _activeAppChatSessionId);
-                            const r = await fetch('/api/pme/chat/voice', { method: 'POST', body: fd });
-                            const d = await r.json();
-                            if (d && d.status === 'success') {
-                                if (d.session_title && _activeAppChatSessionId !== 'whatsapp_main') {
-                                    _setActiveChatHeader(d.session_title, false);
-                                }
-                                _currentAppChatList[_currentAppChatList.length - 1].text = `🎤 « ${d.transcription || 'Note vocale'} »`;
-                                _currentAppChatList.push({ role: 'growth', text: d.reply || '', audio_url: d.audio_url || null });
-                                _renderAppChatMessages(_currentAppChatList, false);
-                                _refreshActiveAppDataAfterChat();
-                            } else {
-                                _currentAppChatList.push({ role: 'growth', text: (d && d.message) || "Note vocale non comprise." });
-                                _renderAppChatMessages(_currentAppChatList, false);
-                            }
-                        } catch (err) {
-                            _currentAppChatList.push({ role: 'growth', text: "Erreur lors de l'envoi de la note vocale." });
-                            _renderAppChatMessages(_currentAppChatList, false);
-                        } finally {
-                            _chatSending = false;
+                        if (act === 'cancel') {
+                            _chatRecordedBlob = null;
+                            _setRecBarVisible(false);
+                            _resetRecWaveDots(3, 0.45);
+                            return;
                         }
+                        if (act === 'preview') {
+                            _chatRecordedBlob = blob;
+                            _resetRecWaveDots(6, 0.75);
+                            return;
+                        }
+                        _setRecBarVisible(false);
+                        _resetRecWaveDots(3, 0.45);
+                        await _uploadVocalBlob(blob);
                     };
+
                     _chatMediaRecorder.start();
-                    if (lbl) {
-                        lbl.textContent = '0:00';
-                        lbl.classList.remove('hidden');
-                    }
-                    if (btn) btn.classList.add('border-rose-500/70', 'bg-rose-950/50');
+                    _setRecBarVisible(true);
+                    _startWaveAnimation();
                     _chatRecTimer = setInterval(() => {
                         _chatRecSec++;
                         const m = Math.floor(_chatRecSec / 60);
                         const s = String(_chatRecSec % 60).padStart(2, '0');
-                        if (lbl) lbl.textContent = `${m}:${s}`;
+                        if (timeEl) timeEl.textContent = `${m}:${s}`;
                     }, 1000);
                 } catch (errMic) {
                     alert("Autorisez l'accès au microphone pour parler à Growth.");
@@ -6354,8 +6547,7 @@
     <!-- ========================================================================= -->
     <!-- MODALE PLEIN ÉCRAN CHAT GROWTH IA (NOIR + ORBE JAUNE #FCB608)            -->
     <!-- ========================================================================= -->
-    <div id="growthAppChatModal"
-        class="fixed inset-0 z-50 hidden flex-col bg-[#000000] text-white"
+    <div id="growthAppChatModal" class="fixed inset-0 z-50 hidden flex-col bg-[#000000] text-white"
         style="background-color: #000000; padding-top: env(safe-area-inset-top); padding-bottom: max(12px, env(safe-area-inset-bottom));">
 
         <!-- Header -->
@@ -6538,7 +6730,31 @@
 
         <!-- Barre de saisie bas (exact style du téléphone central avec bouton jaune #fcb608) -->
         <div class="px-4 shrink-0">
-            <form onsubmit="soumettreMessageChatApp(event)"
+            <!-- Barre d'enregistrement vocal en direct (style pointillés + [✕] + [■] + [↑] jaune) -->
+            <div id="appChatRecBar" class="hidden growth-rec-bar rounded-full px-2 py-2 items-center gap-2">
+                <button type="button" id="btnCancelAppChatRec" onclick="cancelVocalChatApp()"
+                    class="w-9 h-9 rounded-full bg-[#1a1a1a] hover:bg-rose-950 border border-white/10 text-white flex items-center justify-center shrink-0 cursor-pointer transition"
+                    aria-label="Annuler la note vocale" title="Annuler">
+                    <i class="fa-solid fa-xmark text-sm"></i>
+                </button>
+
+                <div id="appChatRecWave" class="flex-1 min-w-0 flex items-center justify-center gap-[3px] h-7 overflow-hidden px-1"></div>
+                <span id="appChatRecTime" class="text-[11px] font-black text-[#fcb608] tabular-nums shrink-0 pr-0.5">0:00</span>
+
+                <button type="button" id="btnStopAppChatRec" onclick="stopOrPreviewVocalChatApp()"
+                    class="w-9 h-9 rounded-full bg-[#1a1a1a] hover:bg-[#262626] border border-white/15 text-white flex items-center justify-center shrink-0 cursor-pointer transition"
+                    aria-label="Arrêter ou réécouter" title="Arrêter / Réécouter">
+                    <i id="icoStopAppChatRec" class="fa-solid fa-stop text-xs text-white"></i>
+                </button>
+
+                <button type="button" id="btnSendAppChatRec" onclick="sendVocalChatApp()"
+                    class="w-9 h-9 rounded-full bg-[#fcb608] hover:bg-[#e2a100] active:scale-95 text-[#110f10] flex items-center justify-center shadow-[0_0_18px_rgba(252,182,8,0.55)] shrink-0 cursor-pointer transition"
+                    aria-label="Envoyer la note vocale" title="Envoyer la note vocale">
+                    <i class="fa-solid fa-arrow-up text-sm font-black"></i>
+                </button>
+            </div>
+
+            <form id="appChatNormalForm" onsubmit="soumettreMessageChatApp(event)"
                 class="growth-chat-composer rounded-[26px] p-3 space-y-2 transition-all">
                 <div id="appChatPrefillHint" class="hidden px-2 text-[11px] font-semibold text-[#fcb608]"></div>
                 <div class="flex items-center gap-2.5 px-1.5">
