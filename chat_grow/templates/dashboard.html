@@ -470,12 +470,14 @@
         /* Dock actions rapides Journal au-dessus de l'encoche mobile */
         @media (max-width: 767px) {
             #journalQuickActionsBar {
-                bottom: calc(74px + max(8px, env(safe-area-inset-bottom)));
+                bottom: calc(56px + max(8px, env(safe-area-inset-bottom)));
+                padding-bottom: 20px !important;
+                border-radius: 16px 16px 0 0;
             }
 
             #dateFilterMenu {
                 top: auto !important;
-                bottom: calc(132px + max(8px, env(safe-area-inset-bottom)));
+                bottom: calc(134px + max(8px, env(safe-area-inset-bottom)));
                 max-height: 68vh;
             }
 
@@ -483,7 +485,7 @@
                 top: auto !important;
                 left: auto !important;
                 right: 12px !important;
-                bottom: calc(132px + max(8px, env(safe-area-inset-bottom)));
+                bottom: calc(134px + max(8px, env(safe-area-inset-bottom)));
                 width: 196px !important;
             }
         }
