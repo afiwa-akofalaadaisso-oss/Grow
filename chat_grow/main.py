@@ -7178,6 +7178,11 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
     treso_flux_net = 0.0
 
     for idx, tx in enumerate(raw_txs):
+        src_upper_j = str(tx.get("source_paiement") or "").upper().strip()
+        # Les justificatifs d'archive patrimoniale (ex. photo fiche stock / matériel) vont dans la GED Cabinet,
+        # pas dans le Journal courant des opérations PME (ni dans la trésorerie/dépenses).
+        if src_upper_j == "PATRIMOINE":
+            continue
         cpt = str(tx.get("compte_syscohada") or "701").strip()
         flux = str(tx.get("type_flux") or "ENTREE").upper()
         montant = float(tx.get("montant_fcfa") or 0.0)
@@ -7194,21 +7199,29 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
         else:
             date_fr = date_op_only
 
-        ref_seq = f"PC-2026-{idx+1:03d}"
+        ref_seq = f"PC-2026-{len(formatted_ecritures) + 1:03d}"
         raw_lib = str(tx.get("libelle") or "").lower()
         est_pro = tx.get("est_professionnel", True)
         if isinstance(est_pro, int):
             est_pro = bool(est_pro)
 
+        is_non_treso_j = src_upper_j in ("INVENTAIRE", "CREDIT", "A_CREDIT", "CARNET", "APUREMENT_OD")
         is_virement_interne = cpt.startswith("585") or "sweep" in raw_lib or "balayage" in raw_lib or "virement" in raw_lib
         is_solde_initial = cpt.startswith("521") or cpt.startswith("571") or "solde initial" in raw_lib
         is_perso = cpt.startswith("104") or cpt.startswith("108") or (est_pro is False)
-        is_vente = (cpt.startswith("7") or flux == "ENTREE") and not is_virement_interne and not is_solde_initial and not is_perso
+        is_vente = (cpt.startswith("7") or flux == "ENTREE") and not is_virement_interne and not is_solde_initial and not is_perso and not is_non_treso_j
 
-        # Trésorerie consolidée réelle : Wave Business + Orange Business + Wave Perso + Max it
-        treso_flux_net += montant if flux == "ENTREE" else -montant
+        # Trésorerie consolidée réelle : Wave Business + Orange Business + Wave Perso + Max it (hors OD/crédit/inventaire)
+        if not is_non_treso_j:
+            treso_flux_net += montant if flux == "ENTREE" else -montant
 
-        if is_solde_initial:
+        if is_non_treso_j:
+            debit = montant if flux == "SORTIE" else 0.0
+            credit = montant if flux == "ENTREE" else 0.0
+            cpt_full = cpt if len(cpt) >= 6 else (cpt + "100")
+            tiers_nom = tx.get("tiers") or ("Variation de stock (OD)" if src_upper_j == "INVENTAIRE" else "Écriture hors caisse")
+            clean_lib = tx.get("libelle") or "Opération diverse SYSCOHADA"
+        elif is_solde_initial:
             # Trésorerie d'ouverture (521/571) : ne gonfle JAMAIS le Chiffre d'Affaires (701) ni les Dépenses (6xx)
             debit = 0.0
             credit = montant
