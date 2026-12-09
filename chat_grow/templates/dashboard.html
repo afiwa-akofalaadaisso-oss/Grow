@@ -590,6 +590,7 @@
             display: flex;
             align-items: flex-end;
         }
+
         .growth-search-track {
             width: 100%;
             height: 36px;
@@ -602,15 +603,18 @@
             color: #110f10;
             transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
         }
+
         .growth-search-track::placeholder {
             color: #5f5b5d;
         }
+
         .growth-search-track:focus {
             outline: none;
             background: #ffffff;
             border-color: rgba(17, 15, 16, 0.36);
             box-shadow: 0 4px 14px rgba(17, 15, 16, 0.06);
         }
+
         .growth-search-orb {
             position: absolute;
             right: -1px;
@@ -626,6 +630,7 @@
             filter: drop-shadow(0 3px 8px rgba(201, 143, 0, 0.25));
             transition: transform 0.15s ease;
         }
+
         .growth-search-orb:active {
             transform: scale(0.95);
         }
@@ -650,17 +655,39 @@
                 inset 0 0 28px rgba(252, 182, 8, 0.65);
             animation: growthOrbBreath 3.6s ease-in-out infinite;
         }
+
         .growth-eclipse-orb.thinking {
             animation: growthOrbPulseFast 1.15s ease-in-out infinite;
         }
+
         @keyframes growthOrbBreath {
-            0%, 100% { transform: scale(1); box-shadow: 0 0 34px rgba(252,182,8,0.52), 0 0 80px rgba(252,182,8,0.20), inset 0 0 24px rgba(252,182,8,0.60); }
-            50% { transform: scale(1.035); box-shadow: 0 0 46px rgba(252,182,8,0.72), 0 0 100px rgba(255,224,102,0.32), inset 0 0 32px rgba(252,182,8,0.82); }
+
+            0%,
+            100% {
+                transform: scale(1);
+                box-shadow: 0 0 34px rgba(252, 182, 8, 0.52), 0 0 80px rgba(252, 182, 8, 0.20), inset 0 0 24px rgba(252, 182, 8, 0.60);
+            }
+
+            50% {
+                transform: scale(1.035);
+                box-shadow: 0 0 46px rgba(252, 182, 8, 0.72), 0 0 100px rgba(255, 224, 102, 0.32), inset 0 0 32px rgba(252, 182, 8, 0.82);
+            }
         }
+
         @keyframes growthOrbPulseFast {
-            0%, 100% { transform: scale(0.97); box-shadow: 0 0 32px rgba(252,182,8,0.55), inset 0 0 22px rgba(252,182,8,0.65); }
-            50% { transform: scale(1.07); box-shadow: 0 0 58px rgba(255,224,102,0.92), inset 0 0 36px rgba(252,182,8,0.95); }
+
+            0%,
+            100% {
+                transform: scale(0.97);
+                box-shadow: 0 0 32px rgba(252, 182, 8, 0.55), inset 0 0 22px rgba(252, 182, 8, 0.65);
+            }
+
+            50% {
+                transform: scale(1.07);
+                box-shadow: 0 0 58px rgba(255, 224, 102, 0.92), inset 0 0 36px rgba(252, 182, 8, 0.95);
+            }
         }
+
         .growth-chat-composer {
             background: #0a0a0a;
             border: 1px solid rgba(252, 182, 8, 0.28);
@@ -725,7 +752,8 @@
                     <button type="button" id="btnOpenGrowthChat" onclick="ouvrirChatGrowthApp()"
                         class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#fcb608]/75 text-[#fcb608] text-[11px] font-extrabold transition shadow-[0_0_12px_rgba(252,182,8,0.22)] cursor-pointer"
                         title="Discuter avec Growth IA dans l'application">
-                        <span class="w-2.5 h-2.5 rounded-full bg-[#110f10] ring-2 ring-[#fcb608] shadow-[0_0_6px_#fcb608] shrink-0"></span>
+                        <span
+                            class="w-2.5 h-2.5 rounded-full bg-[#110f10] ring-2 ring-[#fcb608] shadow-[0_0_6px_#fcb608] shrink-0"></span>
                         <span>Chat</span>
                     </button>
                     <button type="button" id="btnInstallPwaMobile" onclick="installerAppPme()"
@@ -1141,18 +1169,22 @@
                             </button>
                             <button type="button" onclick="document.getElementById('journalSearchInput').focus()"
                                 class="growth-search-orb" aria-label="Rechercher dans le journal">
-                                <svg viewBox="0 0 60 52" width="52" height="44" style="display:block; width:100%; height:100%; overflow:visible;">
+                                <svg viewBox="0 0 60 52" width="52" height="44"
+                                    style="display:block; width:100%; height:100%; overflow:visible;">
                                     <defs>
                                         <linearGradient id="dashSearchOrbGrad" x1="15%" y1="5%" x2="85%" y2="95%">
-                                            <stop offset="0%" stop-color="#ffd24c"/>
-                                            <stop offset="55%" stop-color="#fcb608"/>
-                                            <stop offset="100%" stop-color="#e59e00"/>
+                                            <stop offset="0%" stop-color="#ffd24c" />
+                                            <stop offset="55%" stop-color="#fcb608" />
+                                            <stop offset="100%" stop-color="#e59e00" />
                                         </linearGradient>
                                     </defs>
-                                    <path d="M2,51.8 C11,51.8 16,46.8 16.6,39.5 C17.3,33.5 12,29.5 12,22.8 C12,10 22,1.5 36,1.5 C50,1.5 59,12.5 59,26.8 C59,41 50,51.8 36,51.8 L2,51.8 Z"
-                                          fill="url(#dashSearchOrbGrad)"/>
-                                    <circle cx="34.5" cy="25.5" r="7.2" fill="none" stroke="#110f10" stroke-width="2.5"/>
-                                    <path d="M40 31 L45.2 36.2" stroke="#110f10" stroke-width="2.7" stroke-linecap="round"/>
+                                    <path
+                                        d="M2,51.8 C11,51.8 16,46.8 16.6,39.5 C17.3,33.5 12,29.5 12,22.8 C12,10 22,1.5 36,1.5 C50,1.5 59,12.5 59,26.8 C59,41 50,51.8 36,51.8 L2,51.8 Z"
+                                        fill="url(#dashSearchOrbGrad)" />
+                                    <circle cx="34.5" cy="25.5" r="7.2" fill="none" stroke="#110f10"
+                                        stroke-width="2.5" />
+                                    <path d="M40 31 L45.2 36.2" stroke="#110f10" stroke-width="2.7"
+                                        stroke-linecap="round" />
                                 </svg>
                             </button>
                         </div>
@@ -1305,12 +1337,14 @@
         style="bottom: 0; padding-bottom: max(8px, env(safe-area-inset-bottom));"
         class="fixed inset-x-0 bottom-0 z-40 growth-pill-nav flex items-end justify-center">
         <!-- Fond noir avec encoche courbe dynamique -->
-        <div style="position:absolute; inset:0; overflow:hidden; pointer-events:none; filter:drop-shadow(0 -5px 14px rgba(17,15,16,0.12));">
+        <div
+            style="position:absolute; inset:0; overflow:hidden; pointer-events:none; filter:drop-shadow(0 -5px 14px rgba(17,15,16,0.12));">
             <div id="pmeNotchSlider" class="growth-notch-slider" style="transform: translate3d(-2000px, 0, 0);">
                 <div style="width:2002px; height:100%; background:#110f10; margin-right:-2px; flex-shrink:0;"></div>
                 <div style="width:116px; height:100%; flex-shrink:0; display:flex; flex-direction:column;">
                     <svg viewBox="0 0 116 64" width="116" height="64" style="display:block; flex-shrink:0;">
-                        <path d="M0,0 L12,0 C24,0 28,38 58,38 C88,38 92,0 104,0 L116,0 L116,64 L0,64 Z" fill="#110f10"/>
+                        <path d="M0,0 L12,0 C24,0 28,38 58,38 C88,38 92,0 104,0 L116,0 L116,64 L0,64 Z"
+                            fill="#110f10" />
                     </svg>
                     <div style="flex:1; background:#110f10; margin-top:-1px;"></div>
                 </div>
@@ -1323,29 +1357,34 @@
             <i id="pmeActiveNotchIcon" class="fa-solid fa-book-journal-whills"></i>
         </div>
 
-        <div id="pmeBottomTabsGrid" class="w-full max-w-[640px] mx-auto px-2 grid grid-cols-5 items-end min-w-0 relative z-10">
+        <div id="pmeBottomTabsGrid"
+            class="w-full max-w-[640px] mx-auto px-2 grid grid-cols-5 items-end min-w-0 relative z-10">
             <button type="button" id="pmeMobTabJournal" onclick="switchPmeTopView('journal')"
                 class="growth-pill-tab active" data-ico="fa-solid fa-book-journal-whills">
                 <i class="fa-solid fa-book-journal-whills mob-tab-ico"></i>
                 <span class="mob-tab-lbl font-bold truncate max-w-full">Journal</span>
                 <span class="mob-tab-dot"></span>
             </button>
-            <button type="button" id="pmeMobTabStock" onclick="switchPmeTopView('stock')" class="growth-pill-tab" data-ico="fa-solid fa-boxes-stacked">
+            <button type="button" id="pmeMobTabStock" onclick="switchPmeTopView('stock')" class="growth-pill-tab"
+                data-ico="fa-solid fa-boxes-stacked">
                 <i class="fa-solid fa-boxes-stacked mob-tab-ico"></i>
                 <span class="mob-tab-lbl font-semibold truncate max-w-full">Stock</span>
                 <span class="mob-tab-dot"></span>
             </button>
-            <button type="button" id="pmeMobTabCarnets" onclick="switchPmeTopView('carnets')" class="growth-pill-tab" data-ico="fa-solid fa-handshake">
+            <button type="button" id="pmeMobTabCarnets" onclick="switchPmeTopView('carnets')" class="growth-pill-tab"
+                data-ico="fa-solid fa-handshake">
                 <i class="fa-solid fa-handshake mob-tab-ico"></i>
                 <span class="mob-tab-lbl font-semibold truncate max-w-full">Carnets</span>
                 <span class="mob-tab-dot"></span>
             </button>
-            <button type="button" id="pmeMobTabEtats" onclick="switchPmeTopView('etats')" class="growth-pill-tab" data-ico="fa-solid fa-chart-line">
+            <button type="button" id="pmeMobTabEtats" onclick="switchPmeTopView('etats')" class="growth-pill-tab"
+                data-ico="fa-solid fa-chart-line">
                 <i class="fa-solid fa-chart-line mob-tab-ico"></i>
                 <span class="mob-tab-lbl font-semibold truncate max-w-full">États</span>
                 <span class="mob-tab-dot"></span>
             </button>
-            <button type="button" id="pmeMobTabIdentite" onclick="switchPmeTopView('identite')" class="growth-pill-tab" data-ico="fa-solid fa-id-card">
+            <button type="button" id="pmeMobTabIdentite" onclick="switchPmeTopView('identite')" class="growth-pill-tab"
+                data-ico="fa-solid fa-id-card">
                 <i class="fa-solid fa-id-card mob-tab-ico"></i>
                 <span class="mob-tab-lbl font-semibold truncate max-w-full">Identité</span>
                 <span class="mob-tab-dot"></span>
@@ -1377,7 +1416,8 @@
                 <h3 class="text-xl font-extrabold text-[#110f10] tracking-tight">Espace PME &bull; Compte WhatsApp
                 </h3>
                 <p id="phoneOtpSubtitle" class="text-xs text-[#5f5b5d] font-medium mt-1">
-                    Entrez votre numéro WhatsApp pour recevoir un code de sécurité à 6 chiffres et connecter votre compte.
+                    Entrez votre numéro WhatsApp pour recevoir un code de sécurité à 6 chiffres et connecter votre
+                    compte.
                 </p>
             </div>
 
@@ -1409,12 +1449,15 @@
 
             <!-- Étape 2 : Vérification du code reçu sur WhatsApp -->
             <form id="phoneOtpStep2" onsubmit="validerCodeOtpWhatsapp(event)" class="hidden space-y-4">
-                <div class="rounded-2xl bg-[#f5f6f8] border border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                <div
+                    class="rounded-2xl bg-[#f5f6f8] border border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
                     <div class="min-w-0">
-                        <div class="text-[10.5px] font-bold uppercase tracking-wider text-[#5f5b5d]">WhatsApp cible</div>
+                        <div class="text-[10.5px] font-bold uppercase tracking-wider text-[#5f5b5d]">WhatsApp cible
+                        </div>
                         <div id="otpTargetPhoneLabel" class="font-extrabold text-[#110f10] truncate">+221...</div>
                     </div>
-                    <span id="otpTargetPmeBadge" class="px-2.5 py-1 rounded-full bg-[#fcb608] text-[#110f10] text-[10.5px] font-extrabold shrink-0">PME</span>
+                    <span id="otpTargetPmeBadge"
+                        class="px-2.5 py-1 rounded-full bg-[#fcb608] text-[#110f10] text-[10.5px] font-extrabold shrink-0">PME</span>
                 </div>
 
                 <div>
@@ -1433,10 +1476,12 @@
                 </button>
 
                 <div class="flex items-center justify-between gap-2 text-xs font-bold pt-1">
-                    <button type="button" onclick="resetPhoneOtpModal()" class="text-[#5f5b5d] hover:text-[#110f10] underline cursor-pointer">
+                    <button type="button" onclick="resetPhoneOtpModal()"
+                        class="text-[#5f5b5d] hover:text-[#110f10] underline cursor-pointer">
                         Changer de numéro
                     </button>
-                    <button type="button" id="btnResendWhatsappOtp" onclick="renvoyerCodeOtpWhatsapp()" class="text-[#b07300] hover:text-[#110f10] cursor-pointer">
+                    <button type="button" id="btnResendWhatsappOtp" onclick="renvoyerCodeOtpWhatsapp()"
+                        class="text-[#b07300] hover:text-[#110f10] cursor-pointer">
                         Renvoyer le code
                     </button>
                 </div>
@@ -5869,6 +5914,20 @@
             }
 
             let _currentAppChatList = [];
+            let _activeAppChatSessionId = 'whatsapp_main';
+            let _allAppChatSessions = [];
+
+            function _getActiveSessionStorageKey() {
+                const ph = _getActiveChatPhone();
+                return 'growth_chat_sid_' + (ph || 'default');
+            }
+
+            function _setActiveChatHeader(title, isMain) {
+                const tEl = document.getElementById('appChatHeaderTitle');
+                const sEl = document.getElementById('appChatSubStatus');
+                if (tEl) tEl.textContent = title || 'Growth IA';
+                if (sEl) sEl.textContent = isMain ? 'Synchro WhatsApp en direct' : 'Accès total données & cerveau Growth';
+            }
 
             async function _chargerHistoriqueChatApp() {
                 const ph = _getActiveChatPhone();
@@ -5881,11 +5940,15 @@
                     return;
                 }
                 try {
-                    const res = await fetch(`/api/pme/chat/history?phone=${encodeURIComponent(ph)}&limit=40&_t=${Date.now()}`, { cache: 'no-store' });
+                    const res = await fetch(`/api/pme/chat/history?phone=${encodeURIComponent(ph)}&session_id=${encodeURIComponent(_activeAppChatSessionId)}&limit=40&_t=${Date.now()}`, { cache: 'no-store' });
                     if (res.ok) {
                         const data = await res.json();
                         if (data && data.status === 'success') {
                             if (pmeEl && data.nom_entreprise) pmeEl.textContent = `Bonjour, ${data.nom_entreprise}`;
+                            _setActiveChatHeader(
+                                _activeAppChatSessionId === 'whatsapp_main' ? 'Growth IA' : (data.session_title || 'Nouvelle discussion'),
+                                _activeAppChatSessionId === 'whatsapp_main'
+                            );
                             _currentAppChatList = Array.isArray(data.messages) ? data.messages : [];
                             _renderAppChatMessages(_currentAppChatList);
                         }
@@ -5894,6 +5957,150 @@
                     console.warn('[APP CHAT HISTORY]', e);
                 }
             }
+
+            function _renderSessionsListHtml(filterTxt = '') {
+                const box = document.getElementById('appChatSessionsList');
+                const cntEl = document.getElementById('appChatSessionsCount');
+                if (!box) return;
+                const q = String(filterTxt || '').trim().toLowerCase();
+                const rows = (_allAppChatSessions || []).filter(s => {
+                    if (!q) return true;
+                    return (String(s.title || '').toLowerCase().includes(q) || String(s.preview || '').toLowerCase().includes(q));
+                });
+                if (cntEl) cntEl.textContent = `${(_allAppChatSessions || []).length} fil(s)`;
+                if (!rows.length) {
+                    box.innerHTML = `<div class="text-center text-xs text-white/50 py-10">Aucune conversation trouvée.</div>`;
+                    return;
+                }
+                box.innerHTML = rows.map(s => {
+                    const isActive = s.id === _activeAppChatSessionId;
+                    const borderCls = isActive ? 'border-[#fcb608] bg-[#110f05]' : 'border-[#fcb608]/20 bg-[#0a0a0a] hover:border-[#fcb608]/60';
+                    const badge = s.is_main
+                        ? `<span class="px-1.5 py-0.5 rounded-full bg-[#fcb608]/15 text-[#fcb608] text-[9px] font-black uppercase tracking-wide shrink-0">WhatsApp Live</span>`
+                        : `<span class="px-1.5 py-0.5 rounded-full bg-white/10 text-white/75 text-[9px] font-bold shrink-0">${s.count || 0} msg</span>`;
+                    const delBtn = s.is_main ? '' : `
+                        <button type="button" onclick="event.stopPropagation(); supprimerSessionChatApp('${_escChat(s.id)}')"
+                            class="w-7 h-7 rounded-full bg-[#161616] hover:bg-rose-950 border border-white/10 text-white/60 hover:text-rose-400 flex items-center justify-center shrink-0 cursor-pointer transition"
+                            title="Supprimer cette discussion">
+                            <i class="fa-solid fa-trash text-[10px]"></i>
+                        </button>`;
+                    return `
+                    <div onclick="selectionnerSessionChatApp('${_escChat(s.id)}')"
+                        class="rounded-2xl border ${borderCls} p-3 flex items-center gap-3 cursor-pointer transition">
+                        <img src="/static/grow_icon_official.png?v=10" alt="Growth"
+                            class="w-10 h-10 rounded-full shrink-0 object-cover bg-black border-2 border-[#fcb608] shadow-[0_0_12px_rgba(252,182,8,0.3)]">
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="text-xs font-black text-white truncate">${_escChat(s.title || 'Discussion')}</div>
+                                <div class="text-[10px] font-semibold text-white/45 shrink-0">${_escChat(s.updated_at || '')}</div>
+                            </div>
+                            <div class="text-[11px] text-white/60 truncate mt-0.5">${_escChat(s.preview || '')}</div>
+                            <div class="flex items-center gap-1.5 mt-1">${badge}</div>
+                        </div>
+                        ${delBtn}
+                    </div>`;
+                }).join('');
+            }
+
+            async function _chargerListeSessionsChatApp() {
+                const ph = _getActiveChatPhone();
+                const box = document.getElementById('appChatSessionsList');
+                if (!ph) return;
+                if (box) box.innerHTML = `<div class="text-center text-xs text-white/50 py-10">Chargement de l'historique...</div>`;
+                try {
+                    const res = await fetch(`/api/pme/chat/sessions?phone=${encodeURIComponent(ph)}&_t=${Date.now()}`, { cache: 'no-store' });
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data && data.status === 'success') {
+                            _allAppChatSessions = Array.isArray(data.sessions) ? data.sessions : [];
+                            _renderSessionsListHtml(document.getElementById('appChatHistorySearch')?.value || '');
+                        }
+                    }
+                } catch (e) {
+                    if (box) box.innerHTML = `<div class="text-center text-xs text-rose-400 py-8">Impossible de charger l'historique.</div>`;
+                }
+            }
+
+            function _showChatHistoryPane(show) {
+                const thView = document.getElementById('appChatThreadView');
+                const hView = document.getElementById('appChatHistoryView');
+                const btnHist = document.getElementById('btnOpenAppChatHistory');
+                if (thView) {
+                    thView.classList.toggle('hidden', Boolean(show));
+                    thView.classList.toggle('flex', !show);
+                }
+                if (hView) {
+                    hView.classList.toggle('hidden', !show);
+                    hView.classList.toggle('flex', Boolean(show));
+                }
+                if (btnHist) {
+                    btnHist.classList.toggle('bg-[#fcb608]', Boolean(show));
+                    btnHist.classList.toggle('text-[#110f10]', Boolean(show));
+                    btnHist.classList.toggle('bg-[#111111]', !show);
+                    btnHist.classList.toggle('text-[#fcb608]', !show);
+                }
+                if (show) {
+                    _setActiveChatHeader('Historique des discussions', false);
+                    _chargerListeSessionsChatApp();
+                } else {
+                    _chargerHistoriqueChatApp();
+                }
+            }
+
+            window.basculerVueHistoriqueChatApp = function () {
+                const hView = document.getElementById('appChatHistoryView');
+                const isShowingHist = hView && !hView.classList.contains('hidden');
+                _showChatHistoryPane(!isShowingHist);
+            };
+
+            window.filtrerSessionsChatApp = function (val) {
+                _renderSessionsListHtml(val);
+            };
+
+            window.selectionnerSessionChatApp = function (sid) {
+                _activeAppChatSessionId = sid || 'whatsapp_main';
+                try { localStorage.setItem(_getActiveSessionStorageKey(), _activeAppChatSessionId); } catch (e) { }
+                _showChatHistoryPane(false);
+                setTimeout(() => document.getElementById('appChatInput')?.focus(), 100);
+            };
+
+            window.creerNouvellePageChatApp = async function () {
+                const ph = _getActiveChatPhone();
+                if (!ph) {
+                    if (typeof ouvrirModalChangerTelephone === 'function') ouvrirModalChangerTelephone();
+                    return;
+                }
+                try {
+                    const res = await fetch('/api/pme/chat/sessions/new', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ phone: ph })
+                    });
+                    const data = await res.json();
+                    if (data && data.status === 'success' && data.session && data.session.id) {
+                        _activeAppChatSessionId = data.session.id;
+                        try { localStorage.setItem(_getActiveSessionStorageKey(), _activeAppChatSessionId); } catch (e) { }
+                        _currentAppChatList = [];
+                        _showChatHistoryPane(false);
+                        _renderAppChatMessages([]);
+                        _setActiveChatHeader('Nouvelle discussion', false);
+                        setTimeout(() => document.getElementById('appChatInput')?.focus(), 120);
+                    }
+                } catch (e) { }
+            };
+
+            window.supprimerSessionChatApp = async function (sid) {
+                const ph = _getActiveChatPhone();
+                if (!ph || !sid || sid === 'whatsapp_main') return;
+                try {
+                    await fetch(`/api/pme/chat/sessions/${encodeURIComponent(sid)}?phone=${encodeURIComponent(ph)}`, { method: 'DELETE' });
+                    if (_activeAppChatSessionId === sid) {
+                        _activeAppChatSessionId = 'whatsapp_main';
+                        try { localStorage.setItem(_getActiveSessionStorageKey(), 'whatsapp_main'); } catch (e) { }
+                    }
+                    _chargerListeSessionsChatApp();
+                } catch (e) { }
+            };
 
             function _refreshActiveAppDataAfterChat() {
                 try {
@@ -5917,12 +6124,16 @@
                     ouvrirModalChangerTelephone();
                     return;
                 }
+                try {
+                    const savedSid = localStorage.getItem(_getActiveSessionStorageKey());
+                    if (savedSid) _activeAppChatSessionId = savedSid;
+                } catch (e) { }
                 const mod = document.getElementById('growthAppChatModal');
                 if (mod) {
                     mod.classList.remove('hidden');
                     mod.classList.add('flex');
                 }
-                _chargerHistoriqueChatApp();
+                _showChatHistoryPane(false);
                 setTimeout(() => document.getElementById('appChatInput')?.focus(), 120);
             };
 
@@ -6032,10 +6243,13 @@
                     const res = await fetch('/api/pme/chat/send', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ phone: ph, message: msg, with_voice: _chatVoiceReplyEnabled })
+                        body: JSON.stringify({ phone: ph, message: msg, with_voice: _chatVoiceReplyEnabled, session_id: _activeAppChatSessionId })
                     });
                     const data = await res.json();
                     if (data && data.status === 'success') {
+                        if (data.session_title && _activeAppChatSessionId !== 'whatsapp_main') {
+                            _setActiveChatHeader(data.session_title, false);
+                        }
                         _currentAppChatList.push({
                             role: 'growth',
                             text: data.reply || '',
@@ -6096,9 +6310,13 @@
                             fd.append('phone', ph);
                             fd.append('audio', blob, 'vocal_app.webm');
                             fd.append('with_voice', _chatVoiceReplyEnabled ? '1' : '0');
+                            fd.append('session_id', _activeAppChatSessionId);
                             const r = await fetch('/api/pme/chat/voice', { method: 'POST', body: fd });
                             const d = await r.json();
                             if (d && d.status === 'success') {
+                                if (d.session_title && _activeAppChatSessionId !== 'whatsapp_main') {
+                                    _setActiveChatHeader(d.session_title, false);
+                                }
                                 _currentAppChatList[_currentAppChatList.length - 1].text = `🎤 « ${d.transcription || 'Note vocale'} »`;
                                 _currentAppChatList.push({ role: 'growth', text: d.reply || '', audio_url: d.audio_url || null });
                                 _renderAppChatMessages(_currentAppChatList, false);
@@ -6141,30 +6359,75 @@
         style="background-color: #000000; padding-top: env(safe-area-inset-top); padding-bottom: max(12px, env(safe-area-inset-bottom));">
 
         <!-- Header -->
-        <div class="px-4 py-3 flex items-center justify-between gap-2 shrink-0 border-b border-white/10 bg-[#000000]">
-            <button type="button" onclick="fermerChatGrowthApp()"
-                class="w-9 h-9 rounded-full bg-[#111111] hover:bg-[#1c1c1c] border border-white/10 text-white flex items-center justify-center cursor-pointer transition"
-                aria-label="Fermer le chat">
-                <i class="fa-solid fa-arrow-left text-sm"></i>
-            </button>
+        <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 shrink-0 border-b border-white/10 bg-[#000000]">
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" onclick="fermerChatGrowthApp()"
+                    class="w-9 h-9 rounded-full bg-[#111111] hover:bg-[#1c1c1c] border border-white/10 text-white flex items-center justify-center cursor-pointer transition"
+                    aria-label="Fermer le chat" title="Retour à l'application">
+                    <i class="fa-solid fa-arrow-left text-sm"></i>
+                </button>
+                <button type="button" id="btnOpenAppChatHistory" onclick="basculerVueHistoriqueChatApp()"
+                    class="w-9 h-9 rounded-full bg-[#111111] hover:bg-[#1c1c1c] border border-[#fcb608]/30 text-[#fcb608] flex items-center justify-center cursor-pointer transition"
+                    aria-label="Historique des discussions" title="Historique des discussions">
+                    <i class="fa-solid fa-clock-rotate-left text-xs"></i>
+                </button>
+            </div>
 
-            <div class="text-center min-w-0">
-                <div class="text-sm font-black text-white tracking-tight">Growth IA</div>
-                <div class="text-[10.5px] font-bold text-[#fcb608] flex items-center justify-center gap-1.5">
-                    <span class="w-1.5 h-1.5 rounded-full bg-[#fcb608] animate-pulse"></span>
-                    <span>Synchro WhatsApp en direct</span>
+            <div class="text-center min-w-0 flex-1 px-1">
+                <div id="appChatHeaderTitle" class="text-sm font-black text-white tracking-tight truncate">Growth IA</div>
+                <div class="text-[10px] font-bold text-[#fcb608] flex items-center justify-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-[#fcb608] animate-pulse shrink-0"></span>
+                    <span id="appChatSubStatus" class="truncate">Synchro WhatsApp en direct</span>
                 </div>
             </div>
 
-            <button type="button" id="btnToggleAppChatVoice" onclick="toggleAppChatVoiceMode()"
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#fcb608] hover:bg-[#e2a100] text-[#110f10] text-[11px] font-black shadow-[0_0_16px_rgba(252,182,8,0.35)] cursor-pointer transition"
-                title="Activer/désactiver la réponse vocale dans l'appli">
-                <i id="icoAppChatVoice" class="fa-solid fa-volume-high text-[11px]"></i>
-                <span id="lblAppChatVoice">Vocal ON</span>
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" id="btnNewAppChatPage" onclick="creerNouvellePageChatApp()"
+                    class="w-9 h-9 rounded-full bg-[#111111] hover:bg-[#1c1c1c] border border-[#fcb608]/35 text-[#fcb608] flex items-center justify-center cursor-pointer transition"
+                    aria-label="Nouvelle page" title="Nouvelle discussion">
+                    <i class="fa-solid fa-pen-to-square text-xs"></i>
+                </button>
+                <button type="button" id="btnToggleAppChatVoice" onclick="toggleAppChatVoiceMode()"
+                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#fcb608] hover:bg-[#e2a100] text-[#110f10] text-[10.5px] font-black shadow-[0_0_16px_rgba(252,182,8,0.35)] cursor-pointer transition"
+                    title="Activer/désactiver la réponse vocale dans l'appli">
+                    <i id="icoAppChatVoice" class="fa-solid fa-volume-high text-[10.5px]"></i>
+                    <span id="lblAppChatVoice">Vocal ON</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- VUE 1 : HISTORIQUE DES DISCUSSIONS (STYLE CHAT LIST NOIR & JAUNE) -->
+        <div id="appChatHistoryView" class="hidden flex-1 min-h-0 flex-col relative bg-[#000000]">
+            <div class="px-4 pt-3 pb-2 space-y-2.5 shrink-0">
+                <div class="flex items-center justify-between gap-2">
+                    <span id="appChatSessionsCount" class="text-[11px] font-bold text-[#fcb608] uppercase tracking-wider">Conversations</span>
+                    <button type="button" onclick="creerNouvellePageChatApp()"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#fcb608] hover:bg-[#e2a100] text-[#110f10] text-[11px] font-black cursor-pointer transition">
+                        <i class="fa-solid fa-plus text-[10px]"></i>
+                        <span>Nouvelle page</span>
+                    </button>
+                </div>
+                <div class="flex items-center gap-2 rounded-2xl bg-[#0a0a0a] border border-[#fcb608]/25 px-3 py-2">
+                    <i class="fa-solid fa-magnifying-glass text-[#fcb608]/80 text-xs"></i>
+                    <input type="text" id="appChatHistorySearch" oninput="filtrerSessionsChatApp(this.value)"
+                        placeholder="Rechercher dans vos discussions..."
+                        class="w-full bg-transparent border-0 text-xs font-semibold text-white placeholder-white/45 focus:outline-none">
+                </div>
+            </div>
+
+            <div id="appChatSessionsList" class="flex-1 min-h-0 overflow-y-auto px-4 pb-20 space-y-2.5"></div>
+
+            <button type="button" onclick="creerNouvellePageChatApp()"
+                class="absolute right-5 bottom-5 w-12 h-12 rounded-full bg-[#fcb608] hover:bg-[#e2a100] active:scale-95 text-[#110f10] flex items-center justify-center shadow-[0_0_24px_rgba(252,182,8,0.55)] cursor-pointer transition"
+                aria-label="Nouvelle discussion" title="Nouvelle discussion">
+                <i class="fa-solid fa-plus text-lg font-black"></i>
             </button>
         </div>
 
-        <!-- Zone centrale : Hero Orbe Jaune OU Fil de discussion -->
+        <!-- VUE 2 : CONVERSATION ACTIVE + COMPOSER -->
+        <div id="appChatThreadView" class="flex-1 min-h-0 flex flex-col">
+
+            <!-- Zone centrale : Hero Orbe Jaune OU Fil de discussion -->
         <div id="appChatScrollArea" class="flex-1 min-h-0 overflow-y-auto px-4 py-4 flex flex-col">
             <!-- Hero Éclipse Jaune (affiché quand l'historique est vide) -->
             <div id="appChatHero" class="my-auto flex flex-col items-center text-center py-4 space-y-5">
@@ -6191,7 +6454,8 @@
         </div>
 
         <!-- Menu complet Growth en raccourcis rapides (jaune & noir, défilement horizontal + grille via +) -->
-        <div id="appChatChipsBar" data-expanded="0" class="px-4 pb-2.5 flex flex-nowrap items-center gap-2 overflow-x-auto scrollbar-none shrink-0">
+        <div id="appChatChipsBar" data-expanded="0"
+            class="px-4 pb-2.5 flex flex-nowrap items-center gap-2 overflow-x-auto scrollbar-none shrink-0">
             <button type="button" onclick="envoyerSuggestionChatApp('Quels sont mes stocks restants ?')"
                 class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-boxes-stacked text-[#fcb608] text-[11px]"></i><span>Stock &amp; Inventaire</span>
@@ -6200,23 +6464,28 @@
                 class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-coins text-[#fcb608] text-[11px]"></i><span>Ventes du jour</span>
             </button>
-            <button type="button" onclick="preparerPromptChatApp('J\'ai encaissé une vente de ', 'Ex : J\'ai vendu 2 sacs de riz à 28 000 FCFA par Wave')"
+            <button type="button"
+                onclick="preparerPromptChatApp('J\'ai encaissé une vente de ', 'Ex : J\'ai vendu 2 sacs de riz à 28 000 FCFA par Wave')"
                 class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-sack-dollar text-[#fcb608] text-[11px]"></i><span>Encaisser / Ventes</span>
             </button>
-            <button type="button" onclick="preparerPromptChatApp('J\'ai payé une dépense de ', 'Ex : J\'ai payé 15 000 FCFA électricité en espèces')"
+            <button type="button"
+                onclick="preparerPromptChatApp('J\'ai payé une dépense de ', 'Ex : J\'ai payé 15 000 FCFA électricité en espèces')"
                 class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-receipt text-[#fcb608] text-[11px]"></i><span>Payer dépense / Reçu</span>
             </button>
-            <button type="button" onclick="preparerPromptChatApp('Transfert entre caisse et Wave/OM de ', 'Ex : Dépôt 50 000 FCFA de la caisse vers Wave')"
+            <button type="button"
+                onclick="preparerPromptChatApp('Transfert entre caisse et Wave/OM de ', 'Ex : Dépôt 50 000 FCFA de la caisse vers Wave')"
                 class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-right-left text-[#fcb608] text-[11px]"></i><span>Dépôt Cash ↔ Wave/OM</span>
             </button>
-            <button type="button" onclick="envoyerSuggestionChatApp('Qui me doit de l\'argent et quelles sont mes dettes fournisseurs ?')"
+            <button type="button"
+                onclick="envoyerSuggestionChatApp('Qui me doit de l\'argent et quelles sont mes dettes fournisseurs ?')"
                 class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-handshake text-[#fcb608] text-[11px]"></i><span>Crédit &amp; Avances</span>
             </button>
-            <button type="button" onclick="preparerPromptChatApp('Retrait perso ou salaire : ', 'Ex : Avance sur salaire 25 000 Moussa Wave')"
+            <button type="button"
+                onclick="preparerPromptChatApp('Retrait perso ou salaire : ', 'Ex : Avance sur salaire 25 000 Moussa Wave')"
                 class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-user-tie text-[#fcb608] text-[11px]"></i><span>Perso &amp; Salaires</span>
             </button>
@@ -6228,11 +6497,13 @@
                 class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-wallet text-[#fcb608] text-[11px]"></i><span>Mon solde</span>
             </button>
-            <button type="button" onclick="preparerPromptChatApp('Crée un reçu ou devis pour ', 'Ex : Fais un reçu pour Moussa 45 000 FCFA riz par Wave')"
+            <button type="button"
+                onclick="preparerPromptChatApp('Crée un reçu ou devis pour ', 'Ex : Fais un reçu pour Moussa 45 000 FCFA riz par Wave')"
                 class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-file-invoice text-[#fcb608] text-[11px]"></i><span>Reçus, Devis &amp; Logo</span>
             </button>
-            <button type="button" onclick="envoyerSuggestionChatApp('Analyse la marge et la rentabilité de mes articles en stock.')"
+            <button type="button"
+                onclick="envoyerSuggestionChatApp('Analyse la marge et la rentabilité de mes articles en stock.')"
                 class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-calculator text-[#fcb608] text-[11px]"></i><span>Calculateur Marge</span>
             </button>
@@ -6240,11 +6511,13 @@
                 class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-cash-register text-[#fcb608] text-[11px]"></i><span>Contrôle Caisse</span>
             </button>
-            <button type="button" onclick="preparerPromptChatApp('Vérifie ce transfert / SMS Wave : ', 'Collez le message reçu ou décrivez la transaction suspecte')"
+            <button type="button"
+                onclick="preparerPromptChatApp('Vérifie ce transfert / SMS Wave : ', 'Collez le message reçu ou décrivez la transaction suspecte')"
                 class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-shield-halved text-[#fcb608] text-[11px]"></i><span>Anti-Arnaque Wave</span>
             </button>
-            <button type="button" onclick="envoyerSuggestionChatApp('Calcule ma capacité d\'emprunt bancaire actuelle.')"
+            <button type="button"
+                onclick="envoyerSuggestionChatApp('Calcule ma capacité d\'emprunt bancaire actuelle.')"
                 class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-landmark text-[#fcb608] text-[11px]"></i><span>Capacité d&#39;Emprunt</span>
             </button>
@@ -6252,7 +6525,8 @@
                 class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-scale-balanced text-[#fcb608] text-[11px]"></i><span>Fiscalité DGID</span>
             </button>
-            <button type="button" onclick="envoyerSuggestionChatApp('Quel est l\'état actuel de mon Bilan SYSCOHADA SMT et mes états financiers ?')"
+            <button type="button"
+                onclick="envoyerSuggestionChatApp('Quel est l\'état actuel de mon Bilan SYSCOHADA SMT et mes états financiers ?')"
                 class="px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-[#fcb608]/25 hover:border-[#fcb608] text-[11.5px] font-bold text-white/90 whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition shrink-0">
                 <i class="fa-solid fa-file-contract text-[#fcb608] text-[11px]"></i><span>Bilan SYSCOHADA</span>
             </button>
@@ -6264,7 +6538,8 @@
 
         <!-- Barre de saisie bas (exact style du téléphone central avec bouton jaune #fcb608) -->
         <div class="px-4 shrink-0">
-            <form onsubmit="soumettreMessageChatApp(event)" class="growth-chat-composer rounded-[26px] p-3 space-y-2 transition-all">
+            <form onsubmit="soumettreMessageChatApp(event)"
+                class="growth-chat-composer rounded-[26px] p-3 space-y-2 transition-all">
                 <div id="appChatPrefillHint" class="hidden px-2 text-[11px] font-semibold text-[#fcb608]"></div>
                 <div class="flex items-center gap-2.5 px-1.5">
                     <i class="fa-solid fa-magnifying-glass text-[#fcb608]/80 text-xs shrink-0"></i>
@@ -6295,6 +6570,7 @@
                     </button>
                 </div>
             </form>
+        </div>
         </div>
     </div>
 
