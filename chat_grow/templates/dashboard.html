@@ -5895,11 +5895,11 @@
                 listEl.classList.remove('hidden');
                 listEl.classList.add('flex');
 
-                let html = msgs.map(m => {
+                let html = msgs.map((m, idx) => {
                     const isUser = String(m.role || '').toLowerCase() === 'user';
                     const txtHtml = _escChat(m.text || m.message_text || '').replace(/\n/g, '<br>');
                     const audioHtml = m.audio_url
-                        ? `<audio controls autoplay playsinline src="${_escChat(m.audio_url)}" class="mt-2 w-full h-8 rounded-full"></audio>`
+                        ? `<audio controls playsinline src="${_escChat(m.audio_url)}" class="mt-2 w-full h-8 rounded-full"></audio>`
                         : '';
                     if (isUser) {
                         return `
@@ -5909,12 +5909,52 @@
                             </div>
                         </div>`;
                     }
+                    const fbState = String(m._fb || '');
+                    const upCls = fbState === 'UP' ? 'text-[#e59e00]' : 'text-slate-400 hover:text-[#110f10]';
+                    const upIco = fbState === 'UP' ? 'fa-solid fa-thumbs-up' : 'fa-regular fa-thumbs-up';
+                    const dnCls = fbState === 'DOWN' ? 'text-rose-500' : 'text-slate-400 hover:text-[#110f10]';
+                    const dnIco = fbState === 'DOWN' ? 'fa-solid fa-thumbs-down' : 'fa-regular fa-thumbs-down';
                     return `
                     <div class="flex items-start gap-2.5">
                         <img src="/static/grow_icon_official.png?v=10" alt="Growth" class="w-7 h-7 rounded-full shrink-0 mt-0.5 object-cover bg-black border-2 border-[#fcb608] shadow-xs">
-                        <div class="flex-1 min-w-0 pt-0.5 text-[#110f10] text-[13px] font-medium leading-relaxed">
-                            ${txtHtml}
-                            ${audioHtml}
+                        <div class="flex-1 min-w-0 pt-0.5">
+                            <div class="text-[#110f10] text-[13px] font-medium leading-relaxed">
+                                ${txtHtml}
+                                ${audioHtml}
+                            </div>
+                            <div class="flex items-center gap-3.5 mt-1.5 text-slate-400">
+                                <button type="button" onclick="copierReponseChatApp(${idx}, this)"
+                                    class="p-1 -ml-1 text-slate-400 hover:text-[#110f10] cursor-pointer transition" title="Copier">
+                                    <i class="fa-regular fa-copy text-[13px]"></i>
+                                </button>
+                                <button type="button" id="btnFbUp-${idx}" onclick="noterReponseChatApp(${idx}, 'UP')"
+                                    class="p-1 ${upCls} cursor-pointer transition" title="Bonne réponse">
+                                    <i class="${upIco} text-[13px]"></i>
+                                </button>
+                                <button type="button" id="btnFbDown-${idx}" onclick="noterReponseChatApp(${idx}, 'DOWN')"
+                                    class="p-1 ${dnCls} cursor-pointer transition" title="Corriger / Signaler">
+                                    <i class="${dnIco} text-[13px]"></i>
+                                </button>
+                                <button type="button" id="btnSpeakMsg-${idx}" onclick="ecouterReponseChatApp(${idx}, this)"
+                                    class="p-1 text-slate-400 hover:text-[#e59e00] cursor-pointer transition" title="Écouter en audio">
+                                    <i class="fa-solid fa-volume-high text-[13px]"></i>
+                                </button>
+                                <button type="button" onclick="partagerReponseChatApp(${idx}, this)"
+                                    class="p-1 text-slate-400 hover:text-[#110f10] cursor-pointer transition" title="Partager">
+                                    <i class="fa-solid fa-arrow-up-from-bracket text-[13px]"></i>
+                                </button>
+                            </div>
+                            <div id="appChatCorrBox-${idx}" class="hidden mt-2 p-2.5 rounded-2xl bg-[#fffbeb] border border-[#fcb608]/45 space-y-2">
+                                <div class="text-[11px] font-bold text-[#110f10]">Dites à Growth comment corriger cette réponse :</div>
+                                <input type="text" id="appChatCorrInput-${idx}" placeholder="Ex : Je voulais mes stocks, pas la caisse..."
+                                    class="w-full rounded-xl bg-white border border-[#e5e7eb] px-2.5 py-1.5 text-xs font-medium text-[#110f10] focus:outline-none focus:border-[#fcb608]">
+                                <div class="flex items-center justify-end gap-2">
+                                    <button type="button" onclick="document.getElementById('appChatCorrBox-${idx}').classList.add('hidden')"
+                                        class="px-2.5 py-1 rounded-full text-[11px] font-bold text-slate-500 hover:text-[#110f10] cursor-pointer">Fermer</button>
+                                    <button type="button" onclick="envoyerCorrectionChatApp(${idx})"
+                                        class="px-3 py-1 rounded-full bg-[#fcb608] hover:bg-[#e2a100] text-[#110f10] text-[11px] font-black cursor-pointer">Corriger</button>
+                                </div>
+                            </div>
                         </div>
                     </div>`;
                 }).join('');
@@ -5938,6 +5978,169 @@
             let _currentAppChatList = [];
             let _activeAppChatSessionId = 'whatsapp_main';
             let _allAppChatSessions = [];
+            let _chatMsgAudioPlayer = null;
+            let _chatMsgAudioIdx = null;
+
+            function _findPrecedingQuestion(idx) {
+                for (let j = idx - 1; j >= 0; j--) {
+                    const item = _currentAppChatList[j];
+                    if (item && String(item.role || '').toLowerCase() === 'user') {
+                        return String(item.text || item.message_text || '');
+                    }
+                }
+                return '';
+            }
+
+            window.copierReponseChatApp = async function (idx, btnEl) {
+                const m = _currentAppChatList[idx];
+                const txt = String((m && (m.text || m.message_text)) || '');
+                if (!txt) return;
+                try {
+                    await navigator.clipboard.writeText(txt);
+                } catch (e) {
+                    const ta = document.createElement('textarea');
+                    ta.value = txt;
+                    document.body.appendChild(ta);
+                    ta.select();
+                    try { document.execCommand('copy'); } catch (e2) { }
+                    document.body.removeChild(ta);
+                }
+                if (btnEl) {
+                    btnEl.innerHTML = '<i class="fa-solid fa-check text-[13px] text-[#e59e00]"></i>';
+                    setTimeout(() => { btnEl.innerHTML = '<i class="fa-regular fa-copy text-[13px]"></i>'; }, 1400);
+                }
+            };
+
+            window.partagerReponseChatApp = async function (idx, btnEl) {
+                const m = _currentAppChatList[idx];
+                const txt = String((m && (m.text || m.message_text)) || '');
+                if (!txt) return;
+                if (navigator.share) {
+                    try {
+                        await navigator.share({ title: 'Growth IA', text: txt });
+                        return;
+                    } catch (e) { }
+                }
+                copierReponseChatApp(idx, btnEl);
+            };
+
+            window.noterReponseChatApp = async function (idx, rating) {
+                const m = _currentAppChatList[idx];
+                if (!m) return;
+                m._fb = rating;
+                const upBtn = document.getElementById(`btnFbUp-${idx}`);
+                const dnBtn = document.getElementById(`btnFbDown-${idx}`);
+                if (upBtn) {
+                    upBtn.className = rating === 'UP' ? 'p-1 text-[#e59e00] cursor-pointer transition' : 'p-1 text-slate-400 hover:text-[#110f10] cursor-pointer transition';
+                    upBtn.innerHTML = rating === 'UP' ? '<i class="fa-solid fa-thumbs-up text-[13px]"></i>' : '<i class="fa-regular fa-thumbs-up text-[13px]"></i>';
+                }
+                if (dnBtn) {
+                    dnBtn.className = rating === 'DOWN' ? 'p-1 text-rose-500 cursor-pointer transition' : 'p-1 text-slate-400 hover:text-[#110f10] cursor-pointer transition';
+                    dnBtn.innerHTML = rating === 'DOWN' ? '<i class="fa-solid fa-thumbs-down text-[13px]"></i>' : '<i class="fa-regular fa-thumbs-down text-[13px]"></i>';
+                }
+                const corrBox = document.getElementById(`appChatCorrBox-${idx}`);
+                if (corrBox) {
+                    corrBox.classList.toggle('hidden', rating !== 'DOWN');
+                    if (rating === 'DOWN') {
+                        setTimeout(() => document.getElementById(`appChatCorrInput-${idx}`)?.focus(), 60);
+                    }
+                }
+                const ph = _getActiveChatPhone();
+                if (!ph) return;
+                try {
+                    await fetch('/api/pme/chat/feedback', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            phone: ph,
+                            rating: rating,
+                            question: _findPrecedingQuestion(idx),
+                            reply: String(m.text || m.message_text || ''),
+                            correction: '',
+                            session_id: _activeAppChatSessionId
+                        })
+                    });
+                } catch (e) { }
+            };
+
+            window.envoyerCorrectionChatApp = async function (idx) {
+                const m = _currentAppChatList[idx];
+                const inp = document.getElementById(`appChatCorrInput-${idx}`);
+                const box = document.getElementById(`appChatCorrBox-${idx}`);
+                const corr = (inp?.value || '').trim();
+                const ph = _getActiveChatPhone();
+                if (!corr || !ph || !m) {
+                    if (box) box.classList.add('hidden');
+                    return;
+                }
+                try {
+                    await fetch('/api/pme/chat/feedback', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            phone: ph,
+                            rating: 'DOWN',
+                            question: _findPrecedingQuestion(idx),
+                            reply: String(m.text || m.message_text || ''),
+                            correction: corr,
+                            session_id: _activeAppChatSessionId
+                        })
+                    });
+                } catch (e) { }
+                if (box) {
+                    box.innerHTML = `<div class="text-[11px] font-bold text-[#b07300] flex items-center gap-1.5"><i class="fa-solid fa-check text-[#e59e00]"></i><span>Correction mémorisée pour la suite !</span></div>`;
+                    setTimeout(() => box.classList.add('hidden'), 1800);
+                }
+            };
+
+            window.ecouterReponseChatApp = async function (idx, btnEl) {
+                const m = _currentAppChatList[idx];
+                const txt = String((m && (m.text || m.message_text)) || '').trim();
+                if (!txt) return;
+                if (_chatMsgAudioPlayer && _chatMsgAudioIdx === idx && !_chatMsgAudioPlayer.paused) {
+                    _chatMsgAudioPlayer.pause();
+                    if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-volume-high text-[13px]"></i>';
+                    return;
+                }
+                if (_chatMsgAudioPlayer) {
+                    try { _chatMsgAudioPlayer.pause(); } catch (e) { }
+                }
+                document.querySelectorAll('[id^="btnSpeakMsg-"]').forEach(b => {
+                    b.innerHTML = '<i class="fa-solid fa-volume-high text-[13px]"></i>';
+                });
+                let url = m.audio_url;
+                if (!url) {
+                    if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-[13px] text-[#e59e00]"></i>';
+                    try {
+                        const r = await fetch('/api/pme/chat/tts', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ phone: _getActiveChatPhone(), text: txt })
+                        });
+                        const d = await r.json();
+                        if (d && d.status === 'success' && d.audio_url) {
+                            url = d.audio_url;
+                            m.audio_url = url;
+                        }
+                    } catch (e) { }
+                }
+                if (!url) {
+                    if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-volume-xmark text-[13px] text-rose-500"></i>';
+                    setTimeout(() => { if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-volume-high text-[13px]"></i>'; }, 1500);
+                    return;
+                }
+                try {
+                    _chatMsgAudioPlayer = new Audio(url);
+                    _chatMsgAudioIdx = idx;
+                    if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-stop text-[13px] text-[#e59e00]"></i>';
+                    _chatMsgAudioPlayer.onended = () => {
+                        if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-volume-high text-[13px]"></i>';
+                    };
+                    _chatMsgAudioPlayer.play();
+                } catch (e2) {
+                    if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-volume-high text-[13px]"></i>';
+                }
+            };
 
             function _getActiveSessionStorageKey() {
                 const ph = _getActiveChatPhone();

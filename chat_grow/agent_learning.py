@@ -681,3 +681,167 @@ def rechercher_exemples_pertinents(
         }
         for x in scored[: max(1, int(limit or 3))]
     ]
+
+
+# =========================================================================
+# 4. COLLECTE DES POUCES (👍 / 👎) & AUTO-CORRECTION EN ARRIÈRE-PLAN
+# =========================================================================
+
+def _ensure_feedback_table():
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS chat_feedback_log (
+            id TEXT PRIMARY KEY,
+            phone TEXT,
+            session_id TEXT,
+            rating TEXT NOT NULL,
+            question TEXT,
+            reply TEXT,
+            correction TEXT,
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.commit()
+    conn.close()
+
+
+def enregistrer_feedback_chat(
+    clean_phone: str,
+    ob_state: Dict[str, Any],
+    update_ob_fn: Optional[Callable[[str, str, Any], Any]],
+    rating: str,
+    question: str = "",
+    reply: str = "",
+    correction: str = "",
+    session_id: str = "whatsapp_main",
+    sp: Any = None,
+) -> Dict[str, Any]:
+    """
+    Enregistre un pouce haut/bas dans l'historique de collecte (pour révision) ET
+    alimente immédiatement la mémoire auto-correctrice de Growth.
+    """
+    r_up = str(rating or "").upper().strip()
+    if r_up not in ("UP", "DOWN"):
+        r_up = "DOWN"
+    q_txt = str(question or "").strip()[:360]
+    rep_txt = str(reply or "").strip()[:500]
+    corr_txt = str(correction or "").strip()[:420]
+    now_s = datetime.now().strftime("%Y-%m-%d %H:%M")
+    fb_id = f"fb_{uuid.uuid4().hex[:10]}"
+
+    entry = {
+        "id": fb_id,
+        "phone": clean_phone or "",
+        "session_id": str(session_id or "whatsapp_main"),
+        "rating": r_up,
+        "question": q_txt,
+        "reply": rep_txt,
+        "correction": corr_txt,
+        "created_at": now_s,
+    }
+
+    if update_ob_fn and clean_phone:
+        try:
+            logs = list((ob_state or {}).get("chat_feedback_log") or [])
+            logs.append(entry)
+            update_ob_fn(clean_phone, "chat_feedback_log", logs[-50:])
+        except Exception:
+            pass
+
+    try:
+        _ensure_feedback_table()
+        from chat_grow.database import get_sqlite_conn
+        conn = get_sqlite_conn()
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO chat_feedback_log
+            (id, phone, session_id, rating, question, reply, correction, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (fb_id, entry["phone"], entry["session_id"], r_up, q_txt, rep_txt, corr_txt, now_s),
+        )
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+
+    if sp is not None:
+        try:
+            sp.table("growth_chat_feedback").insert(entry).execute()
+        except Exception:
+            pass
+
+    auto_learned = False
+    if r_up == "DOWN":
+        res_note = corr_txt or f"Ne pas répondre comme ceci : {rep_txt[:160]}"
+        if q_txt or corr_txt:
+            enregistrer_exemple_appris(
+                clean_phone=clean_phone,
+                ob_state=ob_state,
+                update_ob_fn=update_ob_fn,
+                type_exemple="CORRECTION",
+                question=q_txt or corr_txt,
+                resolution=res_note,
+                scope="MERCHANT",
+                sp=sp,
+            )
+            auto_learned = True
+        if len(corr_txt) >= 5 and update_ob_fn:
+            gerer_regles_metier(
+                clean_phone=clean_phone,
+                ob_state=ob_state,
+                update_ob_fn=update_ob_fn,
+                action="AJOUTER",
+                regle=corr_txt,
+                categorie="CORRECTION",
+                question_originale=q_txt,
+                sp=sp,
+            )
+            auto_learned = True
+    elif r_up == "UP" and q_txt and rep_txt:
+        enregistrer_exemple_appris(
+            clean_phone=clean_phone,
+            ob_state=ob_state,
+            update_ob_fn=update_ob_fn,
+            type_exemple="VALIDATION_UP",
+            question=q_txt,
+            resolution=f"Réponse validée par l'utilisateur : {rep_txt[:200]}",
+            scope="MERCHANT",
+            sp=sp,
+        )
+        auto_learned = True
+
+    return {"status": "saved", "id": fb_id, "rating": r_up, "auto_learned": auto_learned}
+
+
+def lister_feedback_chat(phone: str = "", limit: int = 50) -> List[Dict[str, Any]]:
+    try:
+        _ensure_feedback_table()
+        from chat_grow.database import get_sqlite_conn
+        conn = get_sqlite_conn()
+        lim = max(1, min(int(limit or 50), 200))
+        if phone:
+            rows = conn.execute(
+                "SELECT id, phone, session_id, rating, question, reply, correction, created_at "
+                "FROM chat_feedback_log WHERE phone = ? ORDER BY created_at DESC LIMIT ?",
+                (phone, lim),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT id, phone, session_id, rating, question, reply, correction, created_at "
+                "FROM chat_feedback_log ORDER BY created_at DESC LIMIT ?",
+                (lim,),
+            ).fetchall()
+        conn.close()
+        return [
+            {
+                "id": r[0], "phone": r[1], "session_id": r[2], "rating": r[3],
+                "question": r[4], "reply": r[5], "correction": r[6], "created_at": r[7],
+            }
+            for r in rows
+        ]
+    except Exception:
+        return []

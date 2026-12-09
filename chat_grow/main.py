@@ -6824,6 +6824,62 @@ async def api_pme_chat_voice(
     }
 
 
+@app.post("/api/pme/chat/tts")
+async def api_pme_chat_tts(payload: Dict[str, Any]):
+    """Génère à la demande l'audio d'une réponse du chat quand l'utilisateur clique sur l'icône Haut-parleur."""
+    txt = str(payload.get("text") or "").strip()
+    if not txt:
+        return JSONResponse({"status": "error", "message": "Texte requis."}, status_code=400)
+    try:
+        tts_txt = re.sub(r"https?://\S+", "dans l'application Growth", txt)
+        audio_fn = await generer_note_vocale_audio(tts_txt, langue="fr")
+        if audio_fn:
+            return {"status": "success", "audio_url": f"/static/audio/{os.path.basename(audio_fn)}"}
+    except Exception as e_tts:
+        print(f"[APP CHAT ON-DEMAND TTS] {e_tts}")
+    return JSONResponse({"status": "error", "message": "Audio indisponible pour ce message."}, status_code=503)
+
+
+@app.post("/api/pme/chat/feedback")
+async def api_pme_chat_feedback(payload: Dict[str, Any]):
+    """Collecte les pouces haut/bas + corrections utilisateur et alimente l'auto-apprentissage Growth."""
+    from chat_grow.agent_learning import enregistrer_feedback_chat
+
+    clean_p = _normalize_pme_phone_chat(payload.get("phone") or "")
+    rating = str(payload.get("rating") or "DOWN").upper().strip()
+    question = str(payload.get("question") or "").strip()
+    reply = str(payload.get("reply") or "").strip()
+    correction = str(payload.get("correction") or "").strip()
+    sid = str(payload.get("session_id") or "whatsapp_main").strip()
+    if not clean_p:
+        return JSONResponse({"status": "error", "message": "Compte WhatsApp requis."}, status_code=400)
+    ob = await asyncio.to_thread(get_onboarding_state, clean_p) or {}
+    sp = get_supabase()
+    res = await asyncio.to_thread(
+        enregistrer_feedback_chat,
+        clean_p,
+        ob,
+        update_onboarding_state,
+        rating,
+        question,
+        reply,
+        correction,
+        sid,
+        sp,
+    )
+    return JSONResponse(res, headers=_NO_STORE_HEADERS)
+
+
+@app.get("/api/pme/chat/feedback")
+async def api_pme_chat_feedback_list(phone: str = "", limit: int = 50):
+    """Permet de consulter en arrière-plan tous les retours et corrections récoltés via 👍 / 👎."""
+    from chat_grow.agent_learning import lister_feedback_chat
+
+    clean_p = _normalize_pme_phone_chat(phone) if phone else ""
+    items = await asyncio.to_thread(lister_feedback_chat, clean_p, limit)
+    return JSONResponse({"status": "success", "count": len(items), "items": items}, headers=_NO_STORE_HEADERS)
+
+
 @app.get("/api/pme/journal-data")
 async def api_pme_journal_data(request: Request, phone: str = ""):
     """
