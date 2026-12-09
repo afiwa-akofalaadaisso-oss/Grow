@@ -40,8 +40,11 @@
             box-sizing: border-box;
         }
 
+        html,
         body {
             margin: 0;
+            max-width: 100%;
+            overflow-x: hidden;
             font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
             background-color: #000000;
             background-image: var(--bg-canvas);
@@ -72,8 +75,10 @@
 
         .shell {
             max-width: 980px;
+            width: 100%;
+            overflow-x: hidden;
             margin: 0 auto;
-            padding: 18px 16px 40px 16px;
+            padding: 16px 14px 40px 14px;
         }
 
         .hero {
