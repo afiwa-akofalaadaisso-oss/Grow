@@ -561,9 +561,9 @@
                     </div>
                     <nav class="flex flex-col gap-2">
                         <button type="button" id="pmeNavJournal" onclick="switchPmeTopView('journal')"
-                            class="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#222222] border border-[#222222] text-white text-xs font-bold transition shadow-2xs cursor-pointer text-left"
+                            class="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#14b8a6] border border-[#14b8a6] text-white text-xs font-bold transition shadow-2xs cursor-pointer text-left"
                             title="Journal Comptable PME">
-                            <i class="fa-solid fa-book-journal-whills text-[#99f6e4] text-sm w-4 text-center"></i>
+                            <i class="fa-solid fa-book-journal-whills text-white text-sm w-4 text-center"></i>
                             <span>Journal</span>
                         </button>
 
@@ -1326,7 +1326,7 @@
                             <span id="pcPdfTitle">Document PDF justificatif archivé</span>
                         </span>
                         <a id="pcPdfOpenLink" href="#" target="_blank" rel="noopener noreferrer"
-                            class="px-2.5 py-1 rounded-lg bg-[#222222] text-white text-[10.5px] font-bold hover:bg-[#333333] transition flex items-center gap-1 shrink-0">
+                            class="px-2.5 py-1 rounded-lg bg-[#14b8a6] text-white text-[10.5px] font-bold hover:bg-[#0d9488] transition flex items-center gap-1 shrink-0">
                             <span>Ouvrir le PDF</span>
                             <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
                         </a>
@@ -1434,7 +1434,7 @@
                     </label>
                 </div>
                 <button type="button" onclick="fermerPieceComptableModal()"
-                    class="no-print flex-1 sm:flex-none px-6 py-2.5 rounded-xl bg-[#222222] hover:bg-[#333333] text-white text-xs font-extrabold transition shadow-md shadow-black/15 cursor-pointer text-center">
+                    class="no-print flex-1 sm:flex-none px-6 py-2.5 rounded-xl bg-[#14b8a6] hover:bg-[#0d9488] text-white text-xs font-extrabold transition shadow-md shadow-teal-500/15 cursor-pointer text-center">
                     Fermer la pièce
                 </button>
             </div>
@@ -5164,11 +5164,11 @@
                 if (!el) return;
                 const ico = el.querySelector('i');
                 if (active) {
-                    el.className = 'w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#222222] border border-[#222222] text-white text-xs font-bold transition shadow-2xs cursor-pointer text-left';
-                    if (ico) ico.className = ico.className.replace('text-[#0d9488]', 'text-[#99f6e4]');
+                    el.className = 'w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#14b8a6] border border-[#14b8a6] text-white text-xs font-bold transition shadow-2xs cursor-pointer text-left';
+                    if (ico) ico.className = ico.className.replace('text-[#0d9488]', 'text-white');
                 } else {
-                    el.className = 'w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#f0fdfa] border border-[#99f6e4] hover:bg-[#99f6e4]/40 text-[#222222] text-xs font-bold transition shadow-2xs cursor-pointer text-left';
-                    if (ico) ico.className = ico.className.replace('text-[#99f6e4]', 'text-[#0d9488]');
+                    el.className = 'w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#f0fdfa] border border-[#99f6e4] hover:bg-[#99f6e4]/40 text-[#0f172a] text-xs font-bold transition shadow-2xs cursor-pointer text-left';
+                    if (ico) ico.className = ico.className.replace('text-white', 'text-[#0d9488]');
                 }
             };
             const styleMobTab = (id, active) => {
@@ -5177,8 +5177,8 @@
                 const pill = el.querySelector('.mob-tab-pill');
                 const lbl = el.querySelector('.mob-tab-lbl');
                 if (active) {
-                    if (pill) { pill.style.background = '#222222'; pill.style.color = '#99f6e4'; }
-                    if (lbl) { lbl.style.color = '#222222'; lbl.style.fontWeight = '800'; }
+                    if (pill) { pill.style.background = '#14b8a6'; pill.style.color = '#ffffff'; }
+                    if (lbl) { lbl.style.color = '#0d9488'; lbl.style.fontWeight = '800'; }
                 } else {
                     if (pill) { pill.style.background = 'transparent'; pill.style.color = '#64748b'; }
                     if (lbl) { lbl.style.color = '#64748b'; lbl.style.fontWeight = '600'; }
@@ -5320,7 +5320,7 @@
             </div>
             <div id="pwaGuideBody" class="space-y-3 text-xs text-slate-700 leading-relaxed"></div>
             <button type="button" onclick="document.getElementById('modalInstallerPwa').style.display='none'"
-                class="w-full py-2.5 rounded-xl bg-[#222222] text-white text-xs font-extrabold cursor-pointer">
+                class="w-full py-2.5 rounded-xl bg-[#14b8a6] hover:bg-[#0d9488] text-white text-xs font-extrabold cursor-pointer">
                 Compris
             </button>
         </div>
