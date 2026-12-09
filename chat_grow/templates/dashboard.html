@@ -6682,10 +6682,17 @@
                 }
 
                 const navRect = (!kbOpen && nav) ? nav.getBoundingClientRect() : null;
+                const circleEl = document.getElementById('pmeActiveNotchCircle');
+                const circleRect = (!kbOpen && circleEl) ? circleEl.getBoundingClientRect() : null;
                 const navH = (navRect && navRect.height > 20) ? Math.round(navRect.height) : 64;
-                mod.style.paddingBottom = kbOpen ? '8px' : `${navH + 12}px`;
+                const winRefH = vv ? Math.round(vv.height + vv.offsetTop) : winH;
+                const circleFromBottom = (circleRect && circleRect.height > 20 && circleRect.top > 0)
+                    ? Math.max(0, Math.round(winRefH - circleRect.top))
+                    : (navH + 16);
+                const safeNavPad = Math.max(navH + 22, circleFromBottom + 10, 88);
+                mod.style.paddingBottom = kbOpen ? '8px' : `${safeNavPad}px`;
                 const histV = document.getElementById('appChatHistoryView');
-                if (histV) histV.style.paddingBottom = kbOpen ? '8px' : `${navH + 12}px`;
+                if (histV) histV.style.paddingBottom = kbOpen ? '8px' : `${safeNavPad}px`;
                 const pbWrap = document.getElementById('appChatComposerWrap');
                 if (pbWrap) pbWrap.style.paddingBottom = kbOpen ? '2px' : '';
                 const area = document.getElementById('appChatScrollArea');
@@ -6696,6 +6703,8 @@
                 _chatInputFocused = true;
                 _setChatMenuVisible(false);
                 _syncChatModalViewport();
+                requestAnimationFrame(_syncChatModalViewport);
+                setTimeout(_syncChatModalViewport, 180);
                 setTimeout(_syncChatModalViewport, 60);
                 setTimeout(_syncChatModalViewport, 250);
             };
@@ -6704,6 +6713,8 @@
                 setTimeout(() => {
                     _chatInputFocused = Boolean(document.activeElement && document.activeElement.id === 'appChatInput');
                     _syncChatModalViewport();
+                requestAnimationFrame(_syncChatModalViewport);
+                setTimeout(_syncChatModalViewport, 180);
                 }, 120);
             };
 
@@ -6712,6 +6723,7 @@
                 window.visualViewport.addEventListener('scroll', _syncChatModalViewport);
             }
             window.addEventListener('resize', _syncChatModalViewport);
+            window.addEventListener('load', _syncChatModalViewport);
 
             window._hideChatModalOnly = function () {
                 if (typeof cancelVocalChatApp === 'function') {
@@ -6759,6 +6771,8 @@
                     mod.classList.add('flex');
                 }
                 _syncChatModalViewport();
+                requestAnimationFrame(_syncChatModalViewport);
+                setTimeout(_syncChatModalViewport, 180);
                 _setChatMenuVisible(false);
                 _renderAppChatMessages([]);
                 _showChatHistoryPane(false);
@@ -7352,12 +7366,12 @@
     <!-- MODALE PLEIN ÉCRAN CHAT GROWTH IA (FOND BLANC + ORBE JAUNE #FCB608)      -->
     <!-- ========================================================================= -->
     <div id="growthAppChatModal" class="fixed inset-0 z-[35] hidden flex-col bg-white text-[#110f10] overflow-hidden"
-        style="background-color: #ffffff; padding-top: env(safe-area-inset-top); padding-bottom: calc(76px + env(safe-area-inset-bottom));">
+        style="background-color: #ffffff; padding-top: env(safe-area-inset-top); padding-bottom: calc(82px + max(8px, env(safe-area-inset-bottom)));">
 
         <!-- VUE 1 : TIROIR LATÉRAL GAUCHE STYLE CHATGPT (POUSSE LA CARTE CHAT VERS LA DROITE) -->
         <div id="appChatHistoryView"
             class="hidden absolute inset-y-0 left-0 z-10 w-[76vw] max-w-[296px] flex-col bg-white"
-            style="padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: calc(76px + env(safe-area-inset-bottom));">
+            style="padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: calc(82px + max(8px, env(safe-area-inset-bottom)));">
             <div class="px-4 pt-2 pb-2 space-y-2.5 shrink-0">
                 <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2 min-w-0">
@@ -7405,7 +7419,8 @@
                 class="hidden absolute inset-0 z-30 bg-transparent cursor-pointer"></div>
 
             <!-- Header 100% transparent en haut + bouton verre dépoli translucide -->
-            <div class="pointer-events-none absolute top-0 inset-x-0 z-40 px-3.5 pt-2.5 flex items-start justify-between bg-transparent">
+            <div
+                class="pointer-events-none absolute top-0 inset-x-0 z-40 px-3.5 pt-2.5 flex items-start justify-between bg-transparent">
                 <button type="button" id="btnOpenAppChatHistory" onclick="basculerVueHistoriqueChatApp()"
                     style="background-color: rgba(255, 255, 255, 0.92); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid #e5e7eb; box-shadow: 0 1px 6px rgba(17, 15, 16, 0.05);"
                     class="pointer-events-auto relative z-40 w-10 h-10 rounded-full text-[#110f10] flex items-center justify-center cursor-pointer transition"
