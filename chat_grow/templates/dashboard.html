@@ -5944,10 +5944,9 @@
                     const dnCls = fbState === 'DOWN' ? 'text-rose-500' : 'text-slate-400 hover:text-[#110f10]';
                     const dnIco = fbState === 'DOWN' ? 'fa-solid fa-thumbs-down' : 'fa-regular fa-thumbs-down';
                     return `
-                    <div class="flex items-start gap-2.5">
-                        <img src="/static/grow_icon_official.png?v=10" alt="Growth" class="w-7 h-7 rounded-full shrink-0 mt-0.5 object-cover bg-black border-2 border-[#fcb608] shadow-xs">
-                        <div class="flex-1 min-w-0 pt-0.5">
-                            <div class="text-[#110f10] text-[13px] font-medium leading-relaxed">
+                    <div class="w-full">
+                        <div class="w-full min-w-0">
+                            <div class="text-[#110f10] text-[13.5px] font-medium leading-relaxed">
                                 ${txtHtml}
                             </div>
                             <div class="flex items-center gap-3.5 mt-1.5 text-slate-400">
@@ -5989,13 +5988,10 @@
 
                 if (showTyping) {
                     html += `
-                    <div class="flex items-center gap-2.5">
-                        <img src="/static/grow_icon_official.png?v=10" alt="Growth" class="w-7 h-7 rounded-full shrink-0 object-cover bg-black border-2 border-[#fcb608] shadow-[0_0_12px_rgba(252,182,8,0.65)] animate-pulse">
-                        <div class="py-2 flex items-center gap-1.5">
-                            <span class="w-1.5 h-1.5 rounded-full bg-[#fcb608] animate-bounce"></span>
-                            <span class="w-1.5 h-1.5 rounded-full bg-[#fcb608] animate-bounce" style="animation-delay:0.15s"></span>
-                            <span class="w-1.5 h-1.5 rounded-full bg-[#fcb608] animate-bounce" style="animation-delay:0.3s"></span>
-                        </div>
+                    <div class="w-full py-2 flex items-center gap-1.5">
+                        <span class="w-1.5 h-1.5 rounded-full bg-[#fcb608] animate-bounce"></span>
+                        <span class="w-1.5 h-1.5 rounded-full bg-[#fcb608] animate-bounce" style="animation-delay:0.15s"></span>
+                        <span class="w-1.5 h-1.5 rounded-full bg-[#fcb608] animate-bounce" style="animation-delay:0.3s"></span>
                     </div>`;
                 }
 
