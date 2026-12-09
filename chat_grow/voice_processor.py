@@ -789,7 +789,7 @@ def generer_note_vocale_mms_wolof(texte: str) -> str | None:
     return None
 
 
-async def generer_note_vocale_audio(texte: str, langue: str = "fr") -> str:
+async def generer_note_vocale_audio(texte: str, langue: str = "fr", format_audio: str = "ogg") -> str:
     """
     Génère une note vocale OGG OPUS (PTT) pour WhatsApp avec la voix officielle unique choisie :
     -> Ava (en-US-AvaMultilingualNeural) : Voix de femme de 25-30 ans, dynamique, chaleureuse, humaine.
@@ -868,6 +868,9 @@ async def generer_note_vocale_audio(texte: str, langue: str = "fr") -> str:
         try:
             ok_el = await asyncio.to_thread(_call_elevenlabs_sync)
             if ok_el and os.path.exists(filepath) and os.path.getsize(filepath) > 500:
+                if str(format_audio or "ogg").lower() == "mp3":
+                    print(f"[NOTE VOCALE ELEVENLABS MP3 ({el_model_id})] : {filepath}")
+                    return filepath
                 ogg_fn = await asyncio.to_thread(convertir_mp3_en_ogg_opus, filepath)
                 if ogg_fn.lower().endswith(".mp3"):
                     await asyncio.to_thread(integrer_logo_mp3, filepath)
@@ -888,6 +891,9 @@ async def generer_note_vocale_audio(texte: str, langue: str = "fr") -> str:
             communicate = edge_tts.Communicate(texte_a_lire, v, rate=speech_rate)
             await communicate.save(filepath)
             if os.path.exists(filepath) and os.path.getsize(filepath) > 500:
+                if str(format_audio or "ogg").lower() == "mp3":
+                    print(f"[NOTE VOCALE OFFICIELLE MP3 (VOIX AVA)] : {filepath}")
+                    return filepath
                 ogg_fn = await asyncio.to_thread(convertir_mp3_en_ogg_opus, filepath)
                 if ogg_fn.lower().endswith(".mp3"):
                     await asyncio.to_thread(integrer_logo_mp3, filepath)

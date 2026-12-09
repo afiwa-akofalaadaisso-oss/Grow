@@ -9,7 +9,8 @@
     <meta name="apple-mobile-web-app-title" content="Growth PME">
     <link id="pwaManifestLink" rel="manifest" href="/manifest.json">
     <link rel="apple-touch-icon" href="/static/grow_icon_squircle_hd.png?v=10">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+    <meta name="viewport"
+        content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
     <title>Journal des Écritures PME &bull; Growth SYSCOHADA</title>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -765,18 +766,12 @@
                             </div>
                         </div>
                     </div>
-                    <button type="button" id="btnOpenGrowthChat" onclick="ouvrirChatGrowthApp()"
-                        class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#fcb608]/75 text-[#fcb608] text-[11px] font-extrabold transition shadow-[0_0_12px_rgba(252,182,8,0.22)] cursor-pointer"
-                        title="Discuter avec Growth IA dans l'application">
-                        <span
-                            class="w-2.5 h-2.5 rounded-full bg-[#110f10] ring-2 ring-[#fcb608] shadow-[0_0_6px_#fcb608] shrink-0"></span>
-                        <span>Chat</span>
-                    </button>
-                    <button type="button" id="btnInstallPwaMobile" onclick="installerAppPme()"
-                        class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#fcb608] hover:bg-[#e2a100] border border-[#c98f00] text-[#110f10] text-[11px] font-extrabold transition shadow-2xs cursor-pointer"
-                        title="Ajouter l'Espace PME sur l'écran d'accueil">
-                        <i class="fa-solid fa-mobile-screen-button text-[11px]"></i>
-                        <span>App</span>
+                    <button type="button" id="btnOpenPmeIdentite"
+                        onclick="switchPmeTopView(window._activePmeTopView === 'identite' ? (window._activeNonChatView || 'journal') : 'identite')"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#fcb608]/75 text-[#fcb608] text-[11px] font-extrabold transition shadow-[0_0_12px_rgba(252,182,8,0.22)] cursor-pointer"
+                        title="Identité du Gérant &amp; de l'Entreprise">
+                        <i class="fa-solid fa-id-card text-[11px]"></i>
+                        <span>Identité</span>
                     </button>
                     <button type="button" onclick="ouvrirModalChangerTelephone()"
                         class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fffbeb] text-[#110f10] text-[11px] font-bold transition shadow-2xs cursor-pointer"
@@ -5603,9 +5598,17 @@
                 styleMobTab('pmeMobTabStock', false);
                 styleMobTab('pmeMobTabCarnets', false);
                 styleMobTab('pmeMobTabEtats', false);
+                const hdrIdentiteBtn = document.getElementById('btnOpenPmeIdentite');
+                if (hdrIdentiteBtn) {
+                    hdrIdentiteBtn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#fcb608]/75 text-[#fcb608] text-[11px] font-extrabold transition shadow-[0_0_12px_rgba(252,182,8,0.22)] cursor-pointer';
+                }
                 requestAnimationFrame(() => window.positionBottomNotch('chat'));
                 if (typeof ouvrirChatGrowthApp === 'function') ouvrirChatGrowthApp();
                 return;
+            }
+
+            if (typeof window._hideChatModalOnly === 'function') {
+                window._hideChatModalOnly();
             }
 
             if (view !== 'identite') {
@@ -5617,6 +5620,13 @@
             styleMobTab('pmeMobTabStock', view === 'stock');
             styleMobTab('pmeMobTabCarnets', view === 'carnets');
             styleMobTab('pmeMobTabEtats', view === 'etats');
+            const hdrIdentiteBtn = document.getElementById('btnOpenPmeIdentite');
+            if (hdrIdentiteBtn) {
+                const isIdent = view === 'identite';
+                hdrIdentiteBtn.className = isIdent
+                    ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#fcb608] hover:bg-[#e2a100] border border-[#c98f00] text-[#110f10] text-[11px] font-extrabold transition shadow-2xs cursor-pointer'
+                    : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#fcb608]/75 text-[#fcb608] text-[11px] font-extrabold transition shadow-[0_0_12px_rgba(252,182,8,0.22)] cursor-pointer';
+            }
             requestAnimationFrame(() => window.positionBottomNotch(view === 'identite' ? 'journal' : view));
 
             if (view === 'identite') {
@@ -5916,13 +5926,10 @@
                 let html = msgs.map((m, idx) => {
                     const isUser = String(m.role || '').toLowerCase() === 'user';
                     const txtHtml = _escChat(m.text || m.message_text || '').replace(/\n/g, '<br>');
-                    const audioHtml = m.audio_url
-                        ? `<audio controls playsinline src="${_escChat(m.audio_url)}" class="mt-2 w-full h-8 rounded-full"></audio>`
-                        : '';
                     if (isUser) {
                         return `
                         <div class="flex justify-end">
-                            <div class="max-w-[82%] rounded-2xl rounded-br-sm px-3.5 py-2.5 bg-[#fcb608] text-[#110f10] text-xs font-bold leading-relaxed shadow-[0_4px_14px_rgba(252,182,8,0.25)]">
+                            <div class="max-w-[82%] rounded-2xl rounded-br-sm px-3.5 py-2.5 bg-[#fcb608]/15 border border-[#fcb608]/35 text-[#110f10] text-xs font-semibold leading-relaxed">
                                 ${txtHtml}
                             </div>
                         </div>`;
@@ -5938,7 +5945,6 @@
                         <div class="flex-1 min-w-0 pt-0.5">
                             <div class="text-[#110f10] text-[13px] font-medium leading-relaxed">
                                 ${txtHtml}
-                                ${audioHtml}
                             </div>
                             <div class="flex items-center gap-3.5 mt-1.5 text-slate-400">
                                 <button type="button" onclick="copierReponseChatApp(${idx}, this)"
@@ -6111,22 +6117,65 @@
                 }
             };
 
+            function _getSharedTtsAudio() {
+                if (!window._growthSharedTtsEl) {
+                    const a = document.createElement('audio');
+                    a.setAttribute('playsinline', '');
+                    a.setAttribute('webkit-playsinline', '');
+                    a.preload = 'auto';
+                    a.style.display = 'none';
+                    document.body.appendChild(a);
+                    window._growthSharedTtsEl = a;
+                }
+                return window._growthSharedTtsEl;
+            }
+
+            function _speakWebFallback(txt, btnEl) {
+                try {
+                    if (!('speechSynthesis' in window)) return false;
+                    window.speechSynthesis.cancel();
+                    const u = new SpeechSynthesisUtterance(txt.slice(0, 800));
+                    u.lang = 'fr-FR';
+                    u.rate = 1.0;
+                    if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-stop text-[13px] text-[#e59e00]"></i>';
+                    u.onend = () => { if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-volume-high text-[13px]"></i>'; };
+                    u.onerror = () => { if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-volume-high text-[13px]"></i>'; };
+                    window.speechSynthesis.speak(u);
+                    return true;
+                } catch (e) { return false; }
+            }
+
             window.ecouterReponseChatApp = async function (idx, btnEl) {
                 const m = _currentAppChatList[idx];
                 const txt = String((m && (m.text || m.message_text)) || '').trim();
                 if (!txt) return;
-                if (_chatMsgAudioPlayer && _chatMsgAudioIdx === idx && !_chatMsgAudioPlayer.paused) {
-                    _chatMsgAudioPlayer.pause();
+                const player = _getSharedTtsAudio();
+                if (!player.paused && _chatMsgAudioIdx === idx) {
+                    player.pause();
+                    try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (e) { }
                     if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-volume-high text-[13px]"></i>';
                     return;
                 }
-                if (_chatMsgAudioPlayer) {
-                    try { _chatMsgAudioPlayer.pause(); } catch (e) { }
-                }
+                try { player.pause(); } catch (e) { }
+                try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (e) { }
                 document.querySelectorAll('[id^="btnSpeakMsg-"]').forEach(b => {
                     b.innerHTML = '<i class="fa-solid fa-volume-high text-[13px]"></i>';
                 });
+
+                // Déverrouillage audio iOS Safari synchrone dans le geste utilisateur AVANT await fetch
+                try {
+                    player.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+                    const pUnlock = player.play();
+                    if (pUnlock && typeof pUnlock.catch === 'function') pUnlock.catch(() => { });
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    if (AC) {
+                        if (!window._growthTtsUnlockCtx) window._growthTtsUnlockCtx = new AC();
+                        if (window._growthTtsUnlockCtx.state === 'suspended') window._growthTtsUnlockCtx.resume().catch(() => { });
+                    }
+                } catch (eU) { }
+
                 let url = m.audio_url;
+                if (url && /\.ogg(\?|$)/i.test(url)) url = null; // iOS Safari ne lit pas OGG Opus
                 if (!url) {
                     if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-[13px] text-[#e59e00]"></i>';
                     try {
@@ -6143,20 +6192,32 @@
                     } catch (e) { }
                 }
                 if (!url) {
-                    if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-volume-xmark text-[13px] text-rose-500"></i>';
-                    setTimeout(() => { if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-volume-high text-[13px]"></i>'; }, 1500);
+                    if (!_speakWebFallback(txt, btnEl) && btnEl) {
+                        btnEl.innerHTML = '<i class="fa-solid fa-volume-xmark text-[13px] text-rose-500"></i>';
+                        setTimeout(() => { btnEl.innerHTML = '<i class="fa-solid fa-volume-high text-[13px]"></i>'; }, 1500);
+                    }
                     return;
                 }
                 try {
-                    _chatMsgAudioPlayer = new Audio(url);
+                    _chatMsgAudioPlayer = player;
                     _chatMsgAudioIdx = idx;
                     if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-stop text-[13px] text-[#e59e00]"></i>';
-                    _chatMsgAudioPlayer.onended = () => {
+                    player.onended = () => {
                         if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-volume-high text-[13px]"></i>';
                     };
-                    _chatMsgAudioPlayer.play();
+                    player.onerror = () => {
+                        _speakWebFallback(txt, btnEl);
+                    };
+                    player.src = url;
+                    player.load();
+                    const pPlay = player.play();
+                    if (pPlay && typeof pPlay.catch === 'function') {
+                        pPlay.catch(() => { _speakWebFallback(txt, btnEl); });
+                    }
                 } catch (e2) {
-                    if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-volume-high text-[13px]"></i>';
+                    if (!_speakWebFallback(txt, btnEl) && btnEl) {
+                        btnEl.innerHTML = '<i class="fa-solid fa-volume-high text-[13px]"></i>';
+                    }
                 }
             };
 
@@ -6375,9 +6436,26 @@
             let _chatPrevBodyOverflow = '';
             let _chatPrevHtmlOverflow = '';
 
+            function _setChatBgInert(isOpen) {
+                const bgSelectors = ['header', '#pmeJournalMain', '#pmeEmbeddedViewWrap', '#pmeIdentiteWrap', '#pmeEtatsWrap'];
+                bgSelectors.forEach(sel => {
+                    const el = document.querySelector(sel);
+                    if (!el) return;
+                    try {
+                        el.inert = Boolean(isOpen);
+                    } catch (e) { }
+                });
+                const curtain = document.getElementById('appChatWhiteCurtain');
+                if (curtain) curtain.classList.toggle('hidden', !isOpen);
+            }
+
             function _syncChatModalViewport() {
                 const mod = document.getElementById('growthAppChatModal');
-                if (!mod || mod.classList.contains('hidden')) return;
+                const nav = document.getElementById('pmeMobileBottomPillNav');
+                if (!mod || mod.classList.contains('hidden')) {
+                    if (nav) nav.style.display = '';
+                    return;
+                }
                 const vv = window.visualViewport;
                 if (vv) {
                     mod.style.top = `${Math.max(0, Math.round(vv.offsetTop))}px`;
@@ -6389,7 +6467,9 @@
                     mod.style.bottom = '0px';
                 }
                 const kbOpen = Boolean(vv && window.innerHeight && vv.height < (window.innerHeight * 0.78));
-                mod.style.paddingBottom = kbOpen ? '8px' : 'max(12px, env(safe-area-inset-bottom))';
+                if (nav) nav.style.display = kbOpen ? 'none' : '';
+                mod.style.zIndex = kbOpen ? '50' : '35';
+                mod.style.paddingBottom = kbOpen ? '6px' : 'calc(88px + env(safe-area-inset-bottom))';
                 const pbWrap = document.getElementById('appChatComposerWrap');
                 if (pbWrap) pbWrap.style.paddingBottom = kbOpen ? '2px' : '';
                 const area = document.getElementById('appChatScrollArea');
@@ -6401,6 +6481,26 @@
                 window.visualViewport.addEventListener('scroll', _syncChatModalViewport);
             }
             window.addEventListener('resize', _syncChatModalViewport);
+
+            window._hideChatModalOnly = function () {
+                if (typeof cancelVocalChatApp === 'function') {
+                    try { cancelVocalChatApp(); } catch (e) { }
+                }
+                document.documentElement.style.overflow = _chatPrevHtmlOverflow;
+                document.body.style.overflow = _chatPrevBodyOverflow;
+                _setChatBgInert(false);
+                const nav = document.getElementById('pmeMobileBottomPillNav');
+                if (nav) nav.style.display = '';
+                const mod = document.getElementById('growthAppChatModal');
+                if (mod) {
+                    mod.classList.add('hidden');
+                    mod.classList.remove('flex');
+                    mod.style.top = '';
+                    mod.style.height = '';
+                    mod.style.bottom = '';
+                    mod.style.zIndex = '';
+                }
+            };
 
             window.ouvrirChatGrowthApp = function () {
                 const ph = _getActiveChatPhone();
@@ -6416,6 +6516,7 @@
                 _chatPrevBodyOverflow = document.body.style.overflow || '';
                 document.documentElement.style.overflow = 'hidden';
                 document.body.style.overflow = 'hidden';
+                _setChatBgInert(true);
                 const mod = document.getElementById('growthAppChatModal');
                 if (mod) {
                     mod.classList.remove('hidden');
@@ -6427,19 +6528,7 @@
             };
 
             window.fermerChatGrowthApp = function () {
-                if (typeof cancelVocalChatApp === 'function') {
-                    try { cancelVocalChatApp(); } catch (e) { }
-                }
-                document.documentElement.style.overflow = _chatPrevHtmlOverflow;
-                document.body.style.overflow = _chatPrevBodyOverflow;
-                const mod = document.getElementById('growthAppChatModal');
-                if (mod) {
-                    mod.classList.add('hidden');
-                    mod.classList.remove('flex');
-                    mod.style.top = '';
-                    mod.style.height = '';
-                    mod.style.bottom = '';
-                }
+                window._hideChatModalOnly();
                 const prevV = window._activeNonChatView || 'journal';
                 if (typeof switchPmeTopView === 'function' && window._activePmeTopView === 'chat') {
                     switchPmeTopView(prevV);
@@ -6663,34 +6752,44 @@
             async function _uploadVocalBlob(blob) {
                 const ph = _getActiveChatPhone();
                 if (!ph || !blob || blob.size < 200 || _chatSending) return;
+                const inp = document.getElementById('appChatInput');
+                const micBtn = document.getElementById('btnAppChatMic');
+                const prevPlaceholder = inp ? inp.placeholder : 'Écrivez votre question...';
                 _chatSending = true;
-                _currentAppChatList.push({ role: 'user', text: '🎤 Note vocale envoyée...' });
-                _renderAppChatMessages(_currentAppChatList, true);
+                if (inp) {
+                    inp.disabled = true;
+                    inp.placeholder = 'Transcription en cours...';
+                }
+                if (micBtn) micBtn.classList.add('opacity-50', 'animate-pulse');
                 try {
                     const fd = new FormData();
                     fd.append('phone', ph);
                     fd.append('audio', blob, 'vocal_app.webm');
-                    fd.append('with_voice', '1');
-                    fd.append('session_id', _activeAppChatSessionId);
-                    const r = await fetch('/api/pme/chat/voice', { method: 'POST', body: fd });
+                    const r = await fetch('/api/pme/chat/transcribe', { method: 'POST', body: fd });
                     const d = await r.json();
-                    if (d && d.status === 'success') {
-                        if (d.session_title && _activeAppChatSessionId !== 'whatsapp_main') {
-                            _setActiveChatHeader(d.session_title, false);
+                    if (d && d.status === 'success' && d.transcription) {
+                        if (inp) {
+                            const cur = (inp.value || '').trim();
+                            inp.value = cur ? `${cur} ${d.transcription}` : d.transcription;
+                            _suppressNextFocusMenu = true;
+                            inp.disabled = false;
+                            inp.focus();
+                            try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) { }
                         }
-                        _currentAppChatList[_currentAppChatList.length - 1].text = `🎤 « ${d.transcription || 'Note vocale'} »`;
-                        _currentAppChatList.push({ role: 'growth', text: d.reply || '', audio_url: d.audio_url || null });
-                        _renderAppChatMessages(_currentAppChatList, false);
-                        _refreshActiveAppDataAfterChat();
                     } else {
-                        _currentAppChatList.push({ role: 'growth', text: (d && d.message) || "Note vocale non comprise." });
-                        _renderAppChatMessages(_currentAppChatList, false);
+                        if (inp) inp.placeholder = (d && d.message) || 'Note vocale non comprise. Réessayez.';
+                        setTimeout(() => { if (inp) inp.placeholder = prevPlaceholder; }, 2200);
                     }
                 } catch (err) {
-                    _currentAppChatList.push({ role: 'growth', text: "Erreur lors de l'envoi de la note vocale." });
-                    _renderAppChatMessages(_currentAppChatList, false);
+                    if (inp) inp.placeholder = 'Erreur de transcription. Réessayez.';
+                    setTimeout(() => { if (inp) inp.placeholder = prevPlaceholder; }, 2200);
                 } finally {
                     _chatSending = false;
+                    if (inp) {
+                        inp.disabled = false;
+                        if (inp.placeholder === 'Transcription en cours...') inp.placeholder = prevPlaceholder;
+                    }
+                    if (micBtn) micBtn.classList.remove('opacity-50', 'animate-pulse');
                 }
             }
 
@@ -6709,29 +6808,18 @@
                 _resetRecWaveDots(3, 0.45);
             };
 
-            window.stopOrPreviewVocalChatApp = function () {
-                const icoStop = document.getElementById('icoStopAppChatRec');
+            window.stopOrPreviewVocalChatApp = async function () {
                 if (_chatMediaRecorder && _chatMediaRecorder.state === 'recording') {
-                    _chatRecAction = 'preview';
+                    _chatRecAction = 'send';
                     try { _chatMediaRecorder.stop(); } catch (e) { }
-                    if (icoStop) icoStop.className = 'fa-solid fa-play text-xs text-[#fcb608]';
                     return;
                 }
                 if (_chatRecordedBlob) {
-                    if (_chatPreviewAudio && !_chatPreviewAudio.paused) {
-                        _chatPreviewAudio.pause();
-                        if (icoStop) icoStop.className = 'fa-solid fa-play text-xs text-[#fcb608]';
-                        return;
-                    }
-                    try {
-                        const url = URL.createObjectURL(_chatRecordedBlob);
-                        _chatPreviewAudio = new Audio(url);
-                        if (icoStop) icoStop.className = 'fa-solid fa-pause text-xs text-[#fcb608]';
-                        _chatPreviewAudio.onended = () => {
-                            if (icoStop) icoStop.className = 'fa-solid fa-play text-xs text-[#fcb608]';
-                        };
-                        _chatPreviewAudio.play();
-                    } catch (e) { }
+                    const blobToSend = _chatRecordedBlob;
+                    _chatRecordedBlob = null;
+                    _setRecBarVisible(false);
+                    _resetRecWaveDots(3, 0.45);
+                    await _uploadVocalBlob(blobToSend);
                 }
             };
 
@@ -6833,34 +6921,23 @@
         })();
     </script>
 
+    <!-- Fond blanc opaque plein écran derrière le chat (empêche tout débordement derrière le clavier iOS) -->
+    <div id="appChatWhiteCurtain" class="hidden fixed inset-0 z-[34] bg-white" style="top:-20vh;bottom:-20vh;left:0;right:0;"></div>
+
     <!-- ========================================================================= -->
     <!-- MODALE PLEIN ÉCRAN CHAT GROWTH IA (FOND BLANC + ORBE JAUNE #FCB608)      -->
     <!-- ========================================================================= -->
-    <div id="growthAppChatModal" class="fixed inset-0 z-50 hidden flex-col bg-white text-[#110f10]"
-        style="background-color: #ffffff; padding-top: env(safe-area-inset-top); padding-bottom: max(12px, env(safe-area-inset-bottom));">
+    <div id="growthAppChatModal" class="fixed inset-0 z-[35] hidden flex-col bg-white text-[#110f10]"
+        style="background-color: #ffffff; padding-top: env(safe-area-inset-top); padding-bottom: calc(88px + env(safe-area-inset-bottom));">
 
-        <!-- Header -->
-        <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 shrink-0 border-b border-[#e5e7eb] bg-white">
-            <div class="flex items-center gap-1.5 shrink-0">
-                <button type="button" onclick="fermerChatGrowthApp()"
-                    class="w-9 h-9 rounded-full bg-[#f8fafc] hover:bg-[#f1f5f9] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center cursor-pointer transition"
-                    aria-label="Fermer le chat" title="Retour à l'application">
-                    <i class="fa-solid fa-arrow-left text-sm"></i>
-                </button>
-                <button type="button" id="btnOpenAppChatHistory" onclick="basculerVueHistoriqueChatApp()"
-                    class="w-9 h-9 rounded-full bg-[#f8fafc] hover:bg-[#fffbeb] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center cursor-pointer transition"
-                    aria-label="Menu historique et discussions" title="Discussions &amp; historique">
-                    <i class="fa-solid fa-bars text-sm"></i>
-                </button>
-            </div>
-
-            <div class="flex items-center gap-1.5 shrink-0">
-                <button type="button" id="btnNewAppChatPage" onclick="creerNouvellePageChatApp()"
-                    class="w-9 h-9 rounded-full bg-[#f8fafc] hover:bg-[#fffbeb] border border-[#fcb608]/45 text-[#b07300] flex items-center justify-center cursor-pointer transition"
-                    aria-label="Nouvelle discussion" title="Nouvelle discussion">
-                    <i class="fa-solid fa-pen-to-square text-xs"></i>
-                </button>
-            </div>
+        <!-- Header minimaliste (uniquement les 3 traits à gauche) -->
+        <div class="px-3.5 pt-2 pb-1 flex items-center justify-between gap-2 shrink-0 bg-transparent">
+            <button type="button" id="btnOpenAppChatHistory" onclick="basculerVueHistoriqueChatApp()"
+                class="w-9 h-9 rounded-full bg-[#f8fafc] hover:bg-[#fffbeb] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center cursor-pointer transition"
+                aria-label="Menu historique et discussions" title="Discussions &amp; historique">
+                <i class="fa-solid fa-bars text-sm"></i>
+            </button>
+            <div></div>
         </div>
 
         <!-- BACKDROP FERMETURE TIROIR LATÉRAL (clic sur le bord droit visible pour fermer) -->
@@ -6915,170 +6992,203 @@
         <div id="appChatThreadView" class="flex-1 min-h-0 flex flex-col bg-white">
 
             <!-- Zone centrale : Hero Orbe Jaune OU Fil de discussion -->
-        <div id="appChatScrollArea" onclick="fermerMenuChatSurZone()" class="flex-1 min-h-0 overflow-y-auto px-4 py-4 flex flex-col bg-white">
-            <!-- Hero Éclipse Jaune (affiché quand l'historique est vide) -->
-            <div id="appChatHero" class="my-auto flex flex-col items-center text-center py-4 space-y-5">
-                <div id="appChatGreetingPill"
-                    class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#fffbeb] border border-[#fcb608]/45 text-xs font-bold text-[#110f10]">
-                    <span>👋</span>
-                    <span id="appChatPmeName">Bonjour !</span>
+            <div id="appChatScrollArea" onclick="fermerMenuChatSurZone()"
+                class="flex-1 min-h-0 overflow-y-auto px-4 py-4 flex flex-col bg-white">
+                <!-- Hero Éclipse Jaune (affiché quand l'historique est vide) -->
+                <div id="appChatHero" class="my-auto flex flex-col items-center text-center py-4 space-y-5">
+                    <div id="appChatGreetingPill"
+                        class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#fffbeb] border border-[#fcb608]/45 text-xs font-bold text-[#110f10]">
+                        <span>👋</span>
+                        <span id="appChatPmeName">Bonjour !</span>
+                    </div>
+
+                    <div id="appChatOrb" class="growth-eclipse-orb mx-auto"></div>
+
+                    <div class="space-y-1.5">
+                        <h2 class="text-xl sm:text-2xl font-black text-[#110f10] tracking-tight">
+                            Comment puis-je vous aider ?
+                        </h2>
+                        <p class="text-xs text-slate-500 max-w-xs mx-auto">
+                            Posez vos questions, enregistrez une vente, vérifiez votre stock ou vos dettes directement
+                            ici.
+                        </p>
+                    </div>
                 </div>
 
-                <div id="appChatOrb" class="growth-eclipse-orb mx-auto"></div>
+                <!-- Messages échangés -->
+                <div id="appChatMessages" class="hidden flex-col gap-3 pb-2"></div>
+            </div>
 
-                <div class="space-y-1.5">
-                    <h2 class="text-xl sm:text-2xl font-black text-[#110f10] tracking-tight">
-                        Comment puis-je vous aider ?
-                    </h2>
-                    <p class="text-xs text-slate-500 max-w-xs mx-auto">
-                        Posez vos questions, enregistrez une vente, vérifiez votre stock ou vos dettes directement ici.
-                    </p>
+            <!-- Menu Growth contextuel (fond transparent ; s'ouvre uniquement au clic sur + ou en écrivant) -->
+            <div id="appChatChipsBar" data-expanded="0"
+                class="hidden mx-3.5 mb-2 rounded-2xl bg-transparent p-1 max-h-56 overflow-y-auto shrink-0">
+                <div class="grid grid-cols-2 gap-x-1.5 gap-y-0.5">
+                    <button type="button" onclick="envoyerSuggestionChatApp('Quels sont mes stocks restants ?')"
+                        class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
+                        <i
+                            class="fa-solid fa-boxes-stacked text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span
+                            class="truncate">Stock &amp; Inventaire</span>
+                    </button>
+                    <button type="button" onclick="envoyerSuggestionChatApp('Quelles sont mes ventes du jour ?')"
+                        class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
+                        <i class="fa-solid fa-coins text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span
+                            class="truncate">Ventes du jour</span>
+                    </button>
+                    <button type="button"
+                        onclick="preparerPromptChatApp('J\'ai encaissé une vente de ', 'Ex : J\'ai vendu 2 sacs de riz à 28 000 FCFA par Wave')"
+                        class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
+                        <i class="fa-solid fa-sack-dollar text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span
+                            class="truncate">Encaisser / Ventes</span>
+                    </button>
+                    <button type="button"
+                        onclick="preparerPromptChatApp('J\'ai payé une dépense de ', 'Ex : J\'ai payé 15 000 FCFA électricité en espèces')"
+                        class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
+                        <i class="fa-solid fa-receipt text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span
+                            class="truncate">Payer dépense / Reçu</span>
+                    </button>
+                    <button type="button"
+                        onclick="preparerPromptChatApp('Transfert entre caisse et Wave/OM de ', 'Ex : Dépôt 50 000 FCFA de la caisse vers Wave')"
+                        class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
+                        <i class="fa-solid fa-right-left text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span
+                            class="truncate">Dépôt Cash ↔ Wave/OM</span>
+                    </button>
+                    <button type="button"
+                        onclick="envoyerSuggestionChatApp('Qui me doit de l\'argent et quelles sont mes dettes fournisseurs ?')"
+                        class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
+                        <i class="fa-solid fa-handshake text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span
+                            class="truncate">Crédit &amp; Avances</span>
+                    </button>
+                    <button type="button"
+                        onclick="preparerPromptChatApp('Retrait perso ou salaire : ', 'Ex : Avance sur salaire 25 000 Moussa Wave')"
+                        class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
+                        <i class="fa-solid fa-user-tie text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span
+                            class="truncate">Perso &amp; Salaires</span>
+                    </button>
+                    <button type="button" onclick="envoyerSuggestionChatApp('op_cloture_soir')"
+                        class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
+                        <i
+                            class="fa-solid fa-chart-column text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span
+                            class="truncate">Situation &amp; Clôture</span>
+                    </button>
+                    <button type="button" onclick="envoyerSuggestionChatApp('op_solde_direct')"
+                        class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
+                        <i class="fa-solid fa-wallet text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span
+                            class="truncate">Mon solde</span>
+                    </button>
+                    <button type="button"
+                        onclick="preparerPromptChatApp('Crée un reçu ou devis pour ', 'Ex : Fais un reçu pour Moussa 45 000 FCFA riz par Wave')"
+                        class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
+                        <i
+                            class="fa-solid fa-file-invoice text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span
+                            class="truncate">Reçus, Devis &amp; Logo</span>
+                    </button>
+                    <button type="button"
+                        onclick="envoyerSuggestionChatApp('Analyse la marge et la rentabilité de mes articles en stock.')"
+                        class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
+                        <i class="fa-solid fa-calculator text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span
+                            class="truncate">Calculateur Marge</span>
+                    </button>
+                    <button type="button"
+                        onclick="envoyerSuggestionChatApp('Fais le contrôle de mon tiroir-caisse du jour.')"
+                        class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
+                        <i
+                            class="fa-solid fa-cash-register text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span
+                            class="truncate">Contrôle Caisse</span>
+                    </button>
+                    <button type="button"
+                        onclick="preparerPromptChatApp('Vérifie ce transfert / SMS Wave : ', 'Collez le message reçu ou décrivez la transaction suspecte')"
+                        class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
+                        <i
+                            class="fa-solid fa-shield-halved text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span
+                            class="truncate">Anti-Arnaque Wave</span>
+                    </button>
+                    <button type="button"
+                        onclick="envoyerSuggestionChatApp('Calcule ma capacité d\'emprunt bancaire actuelle.')"
+                        class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
+                        <i class="fa-solid fa-landmark text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span
+                            class="truncate">Capacité d&#39;Emprunt</span>
+                    </button>
+                    <button type="button" onclick="envoyerSuggestionChatApp('op_fiscalite')"
+                        class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
+                        <i
+                            class="fa-solid fa-scale-balanced text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span
+                            class="truncate">Fiscalité DGID</span>
+                    </button>
+                    <button type="button"
+                        onclick="envoyerSuggestionChatApp('Quel est l\'état actuel de mon Bilan SYSCOHADA SMT et mes états financiers ?')"
+                        class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
+                        <i
+                            class="fa-solid fa-file-contract text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span
+                            class="truncate">Bilan SYSCOHADA</span>
+                    </button>
+                    <button type="button" onclick="envoyerSuggestionChatApp('op_releve_dimanche')"
+                        class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0 col-span-2">
+                        <i class="fa-solid fa-file-pdf text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span
+                            class="truncate">Relevé Wave/OM Dim.</span>
+                    </button>
                 </div>
             </div>
 
-            <!-- Messages échangés -->
-            <div id="appChatMessages" class="hidden flex-col gap-3 pb-2"></div>
-        </div>
+            <!-- Barre de saisie bas (style pilule compacte sur 1 ligne + bouton jaune #fcb608) -->
+            <div id="appChatComposerWrap" class="px-3.5 shrink-0 bg-white">
+                <div id="appChatPrefillHint" class="hidden px-3 pb-1.5 text-[11px] font-semibold text-[#c98f00]"></div>
 
-        <!-- Menu Growth contextuel (masqué par défaut ; s'ouvre uniquement au clic sur + ou en écrivant) -->
-        <div id="appChatChipsBar" data-expanded="0"
-            class="hidden mx-3.5 mb-2 rounded-3xl bg-white border border-[#e5e7eb] shadow-[0_-8px_28px_rgba(17,15,16,0.09)] p-2.5 max-h-56 overflow-y-auto shrink-0">
-            <div class="grid grid-cols-2 gap-x-1.5 gap-y-0.5">
-                <button type="button" onclick="envoyerSuggestionChatApp('Quels sont mes stocks restants ?')"
-                    class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
-                    <i class="fa-solid fa-boxes-stacked text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span class="truncate">Stock &amp; Inventaire</span>
-                </button>
-                <button type="button" onclick="envoyerSuggestionChatApp('Quelles sont mes ventes du jour ?')"
-                    class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
-                    <i class="fa-solid fa-coins text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span class="truncate">Ventes du jour</span>
-                </button>
-                <button type="button"
-                    onclick="preparerPromptChatApp('J\'ai encaissé une vente de ', 'Ex : J\'ai vendu 2 sacs de riz à 28 000 FCFA par Wave')"
-                    class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
-                    <i class="fa-solid fa-sack-dollar text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span class="truncate">Encaisser / Ventes</span>
-                </button>
-                <button type="button"
-                    onclick="preparerPromptChatApp('J\'ai payé une dépense de ', 'Ex : J\'ai payé 15 000 FCFA électricité en espèces')"
-                    class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
-                    <i class="fa-solid fa-receipt text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span class="truncate">Payer dépense / Reçu</span>
-                </button>
-                <button type="button"
-                    onclick="preparerPromptChatApp('Transfert entre caisse et Wave/OM de ', 'Ex : Dépôt 50 000 FCFA de la caisse vers Wave')"
-                    class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
-                    <i class="fa-solid fa-right-left text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span class="truncate">Dépôt Cash ↔ Wave/OM</span>
-                </button>
-                <button type="button"
-                    onclick="envoyerSuggestionChatApp('Qui me doit de l\'argent et quelles sont mes dettes fournisseurs ?')"
-                    class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
-                    <i class="fa-solid fa-handshake text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span class="truncate">Crédit &amp; Avances</span>
-                </button>
-                <button type="button"
-                    onclick="preparerPromptChatApp('Retrait perso ou salaire : ', 'Ex : Avance sur salaire 25 000 Moussa Wave')"
-                    class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
-                    <i class="fa-solid fa-user-tie text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span class="truncate">Perso &amp; Salaires</span>
-                </button>
-                <button type="button" onclick="envoyerSuggestionChatApp('op_cloture_soir')"
-                    class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
-                    <i class="fa-solid fa-chart-column text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span class="truncate">Situation &amp; Clôture</span>
-                </button>
-                <button type="button" onclick="envoyerSuggestionChatApp('op_solde_direct')"
-                    class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
-                    <i class="fa-solid fa-wallet text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span class="truncate">Mon solde</span>
-                </button>
-                <button type="button"
-                    onclick="preparerPromptChatApp('Crée un reçu ou devis pour ', 'Ex : Fais un reçu pour Moussa 45 000 FCFA riz par Wave')"
-                    class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
-                    <i class="fa-solid fa-file-invoice text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span class="truncate">Reçus, Devis &amp; Logo</span>
-                </button>
-                <button type="button"
-                    onclick="envoyerSuggestionChatApp('Analyse la marge et la rentabilité de mes articles en stock.')"
-                    class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
-                    <i class="fa-solid fa-calculator text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span class="truncate">Calculateur Marge</span>
-                </button>
-                <button type="button" onclick="envoyerSuggestionChatApp('Fais le contrôle de mon tiroir-caisse du jour.')"
-                    class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
-                    <i class="fa-solid fa-cash-register text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span class="truncate">Contrôle Caisse</span>
-                </button>
-                <button type="button"
-                    onclick="preparerPromptChatApp('Vérifie ce transfert / SMS Wave : ', 'Collez le message reçu ou décrivez la transaction suspecte')"
-                    class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
-                    <i class="fa-solid fa-shield-halved text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span class="truncate">Anti-Arnaque Wave</span>
-                </button>
-                <button type="button"
-                    onclick="envoyerSuggestionChatApp('Calcule ma capacité d\'emprunt bancaire actuelle.')"
-                    class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
-                    <i class="fa-solid fa-landmark text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span class="truncate">Capacité d&#39;Emprunt</span>
-                </button>
-                <button type="button" onclick="envoyerSuggestionChatApp('op_fiscalite')"
-                    class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
-                    <i class="fa-solid fa-scale-balanced text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span class="truncate">Fiscalité DGID</span>
-                </button>
-                <button type="button"
-                    onclick="envoyerSuggestionChatApp('Quel est l\'état actuel de mon Bilan SYSCOHADA SMT et mes états financiers ?')"
-                    class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0">
-                    <i class="fa-solid fa-file-contract text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span class="truncate">Bilan SYSCOHADA</span>
-                </button>
-                <button type="button" onclick="envoyerSuggestionChatApp('op_releve_dimanche')"
-                    class="px-2.5 py-2 rounded-xl hover:bg-[#fffbeb] text-[12px] font-semibold text-[#110f10] flex items-center gap-2 text-left cursor-pointer transition min-w-0 col-span-2">
-                    <i class="fa-solid fa-file-pdf text-[#e59e00] text-[13px] w-4 text-center shrink-0"></i><span class="truncate">Relevé Wave/OM Dim.</span>
-                </button>
+                <!-- Barre d'enregistrement vocal en direct (style pointillés + [✕] + [■] + [↑] jaune) -->
+                <div id="appChatRecBar" class="hidden growth-rec-bar rounded-full px-1.5 py-1.5 items-center gap-1.5">
+                    <button type="button" id="btnCancelAppChatRec" onclick="cancelVocalChatApp()"
+                        class="w-9 h-9 rounded-full bg-[#f1f5f9] hover:bg-rose-50 border border-[#e5e7eb] text-[#110f10] hover:text-rose-600 flex items-center justify-center shrink-0 cursor-pointer transition"
+                        aria-label="Annuler la note vocale" title="Annuler">
+                        <i class="fa-solid fa-xmark text-sm"></i>
+                    </button>
+
+                    <div id="appChatRecWave"
+                        class="flex-1 min-w-0 flex items-center justify-center gap-[3px] h-7 overflow-hidden px-1">
+                    </div>
+                    <span id="appChatRecTime"
+                        class="text-[11px] font-black text-[#c98f00] tabular-nums shrink-0 pr-0.5">0:00</span>
+
+                    <button type="button" id="btnStopAppChatRec" onclick="stopOrPreviewVocalChatApp()"
+                        class="w-9 h-9 rounded-full bg-[#f1f5f9] hover:bg-[#e2e8f0] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
+                        aria-label="Arrêter ou réécouter" title="Arrêter / Réécouter">
+                        <i id="icoStopAppChatRec" class="fa-solid fa-stop text-xs text-[#110f10]"></i>
+                    </button>
+
+                    <button type="button" id="btnSendAppChatRec" onclick="sendVocalChatApp()"
+                        class="w-9 h-9 rounded-full bg-[#fcb608] hover:bg-[#e2a100] active:scale-95 text-[#110f10] flex items-center justify-center shadow-[0_4px_14px_rgba(252,182,8,0.45)] shrink-0 cursor-pointer transition"
+                        aria-label="Transcrire la note vocale" title="Transcrire avant envoi">
+                        <i class="fa-solid fa-check text-sm font-black"></i>
+                    </button>
+                </div>
+
+                <div id="appChatNormalForm"
+                    class="growth-chat-composer rounded-full px-1.5 py-1.5 flex items-center gap-1.5 transition-all">
+                    <button type="button" onclick="toggleAppChatChips()"
+                        class="w-9 h-9 rounded-full bg-[#f8fafc] hover:bg-[#f1f5f9] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
+                        title="Afficher tout le menu Growth">
+                        <i id="icoAppChatPlus" class="fa-solid fa-plus text-sm"></i>
+                    </button>
+
+                    <input type="text" id="appChatInput" autocomplete="off" enterkeyhint="send"
+                        onfocus="ouvrirMenuChatSurFocus()" onclick="ouvrirMenuChatSurFocus()"
+                        oninput="ouvrirMenuChatSurFocus()"
+                        onkeydown="if(event.key==='Enter'){event.preventDefault();soumettreMessageChatApp(event);}"
+                        placeholder="Écrivez votre question..."
+                        class="flex-1 min-w-0 bg-transparent border-0 px-1.5 text-[16px] leading-snug font-medium text-[#110f10] placeholder-slate-400 focus:outline-none">
+
+                    <button type="button" id="btnAppChatMic" onclick="toggleEnregistrementVocalChatApp()"
+                        class="w-9 h-9 rounded-full bg-transparent hover:bg-[#fffbeb] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
+                        title="Dicter une note vocale">
+                        <i class="fa-solid fa-microphone text-[15px] text-[#110f10]"></i>
+                        <span id="lblAppChatMic" class="hidden">0:00</span>
+                    </button>
+
+                    <button type="button" id="btnSendAppChat" onclick="soumettreMessageChatApp(event)"
+                        class="w-9 h-9 rounded-full bg-[#fcb608] hover:bg-[#e2a100] active:scale-95 text-[#110f10] flex items-center justify-center shrink-0 shadow-[0_2px_12px_rgba(252,182,8,0.45)] cursor-pointer transition"
+                        aria-label="Envoyer">
+                        <i class="fa-solid fa-arrow-up text-sm font-black"></i>
+                    </button>
+                </div>
             </div>
-        </div>
-
-        <!-- Barre de saisie bas (style pilule compacte sur 1 ligne + bouton jaune #fcb608) -->
-        <div id="appChatComposerWrap" class="px-3.5 shrink-0 bg-white">
-            <div id="appChatPrefillHint" class="hidden px-3 pb-1.5 text-[11px] font-semibold text-[#c98f00]"></div>
-
-            <!-- Barre d'enregistrement vocal en direct (style pointillés + [✕] + [■] + [↑] jaune) -->
-            <div id="appChatRecBar" class="hidden growth-rec-bar rounded-full px-1.5 py-1.5 items-center gap-1.5">
-                <button type="button" id="btnCancelAppChatRec" onclick="cancelVocalChatApp()"
-                    class="w-9 h-9 rounded-full bg-[#f1f5f9] hover:bg-rose-50 border border-[#e5e7eb] text-[#110f10] hover:text-rose-600 flex items-center justify-center shrink-0 cursor-pointer transition"
-                    aria-label="Annuler la note vocale" title="Annuler">
-                    <i class="fa-solid fa-xmark text-sm"></i>
-                </button>
-
-                <div id="appChatRecWave" class="flex-1 min-w-0 flex items-center justify-center gap-[3px] h-7 overflow-hidden px-1"></div>
-                <span id="appChatRecTime" class="text-[11px] font-black text-[#c98f00] tabular-nums shrink-0 pr-0.5">0:00</span>
-
-                <button type="button" id="btnStopAppChatRec" onclick="stopOrPreviewVocalChatApp()"
-                    class="w-9 h-9 rounded-full bg-[#f1f5f9] hover:bg-[#e2e8f0] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
-                    aria-label="Arrêter ou réécouter" title="Arrêter / Réécouter">
-                    <i id="icoStopAppChatRec" class="fa-solid fa-stop text-xs text-[#110f10]"></i>
-                </button>
-
-                <button type="button" id="btnSendAppChatRec" onclick="sendVocalChatApp()"
-                    class="w-9 h-9 rounded-full bg-[#fcb608] hover:bg-[#e2a100] active:scale-95 text-[#110f10] flex items-center justify-center shadow-[0_4px_14px_rgba(252,182,8,0.45)] shrink-0 cursor-pointer transition"
-                    aria-label="Envoyer la note vocale" title="Envoyer la note vocale">
-                    <i class="fa-solid fa-arrow-up text-sm font-black"></i>
-                </button>
-            </div>
-
-            <form id="appChatNormalForm" onsubmit="soumettreMessageChatApp(event)"
-                class="growth-chat-composer rounded-full px-1.5 py-1.5 flex items-center gap-1.5 transition-all">
-                <button type="button" onclick="toggleAppChatChips()"
-                    class="w-9 h-9 rounded-full bg-[#f8fafc] hover:bg-[#f1f5f9] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
-                    title="Afficher tout le menu Growth">
-                    <i id="icoAppChatPlus" class="fa-solid fa-plus text-sm"></i>
-                </button>
-
-                <input type="text" id="appChatInput" autocomplete="off" onfocus="ouvrirMenuChatSurFocus()" onclick="ouvrirMenuChatSurFocus()" oninput="ouvrirMenuChatSurFocus()"
-                    placeholder="Écrivez votre question..."
-                    class="flex-1 min-w-0 bg-transparent border-0 px-1.5 text-[16px] leading-snug font-medium text-[#110f10] placeholder-slate-400 focus:outline-none">
-
-                <button type="button" id="btnAppChatMic" onclick="toggleEnregistrementVocalChatApp()"
-                    class="w-9 h-9 rounded-full bg-transparent hover:bg-[#fffbeb] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
-                    title="Envoyer une note vocale">
-                    <i class="fa-solid fa-microphone text-[15px] text-[#110f10]"></i>
-                    <span id="lblAppChatMic" class="hidden">0:00</span>
-                </button>
-
-                <button type="submit" id="btnSendAppChat"
-                    class="w-9 h-9 rounded-full bg-[#fcb608] hover:bg-[#e2a100] active:scale-95 text-[#110f10] flex items-center justify-center shrink-0 shadow-[0_2px_12px_rgba(252,182,8,0.45)] cursor-pointer transition"
-                    aria-label="Envoyer">
-                    <i class="fa-solid fa-arrow-up text-sm font-black"></i>
-                </button>
-            </form>
-        </div>
         </div>
     </div>
 

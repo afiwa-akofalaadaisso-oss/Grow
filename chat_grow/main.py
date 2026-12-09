@@ -6740,7 +6740,7 @@ async def api_pme_chat_send(payload: Dict[str, Any]):
     if with_voice and clean_reply:
         try:
             tts_txt = re.sub(r"https?://\S+", "dans l'application Growth", clean_reply)
-            audio_fn = await generer_note_vocale_audio(tts_txt, langue="fr")
+            audio_fn = await generer_note_vocale_audio(tts_txt, langue="fr", format_audio="mp3")
             if audio_fn:
                 audio_url = f"/static/audio/{os.path.basename(audio_fn)}"
         except Exception as e_v:
@@ -6758,6 +6758,40 @@ async def api_pme_chat_send(payload: Dict[str, Any]):
         "reply": clean_reply,
         "audio_url": audio_url,
     }
+
+
+async def _transcrire_audio_app(media_bytes: bytes, mime: str) -> str:
+    """Transcrit une note vocale de l'application (Gemini puis Whisper en repli)."""
+    texte_transcrit = None
+    if est_gemini_disponible():
+        try:
+            gem_res = await analyser_audio_gemini(media_bytes, mime)
+            if gem_res:
+                texte_transcrit = extraire_transcription(gem_res)
+        except Exception as e_ga:
+            print(f"[APP CHAT GEMINI AUDIO INFO] {e_ga}")
+    if not texte_transcrit:
+        texte_transcrit = await transcrire_note_vocale(media_bytes, mime)
+    return re.sub(r'^\s*transcription\s*:\s*', '', str(texte_transcrit or ""), flags=re.IGNORECASE).strip()
+
+
+@app.post("/api/pme/chat/transcribe")
+async def api_pme_chat_transcribe(
+    phone: str = Form(...),
+    audio: UploadFile = File(...),
+):
+    """Transcrit une note vocale en texte dans le champ de saisie AVANT envoi par l'utilisateur."""
+    clean_p = _normalize_pme_phone_chat(phone)
+    if not clean_p:
+        return JSONResponse({"status": "error", "message": "Compte WhatsApp requis."}, status_code=400)
+    media_bytes = await audio.read()
+    if not media_bytes or len(media_bytes) < 200:
+        return JSONResponse({"status": "error", "message": "Audio trop court ou vide."}, status_code=400)
+    mime = (audio.content_type or "audio/webm").split(";")[0].strip()
+    texte_transcrit = await _transcrire_audio_app(media_bytes, mime)
+    if not texte_transcrit:
+        return JSONResponse({"status": "error", "message": "Je n'ai pas entendu clairement votre note vocale. Réessayez plus près du micro."})
+    return {"status": "success", "transcription": texte_transcrit}
 
 
 @app.post("/api/pme/chat/voice")
@@ -6778,18 +6812,7 @@ async def api_pme_chat_voice(
         return JSONResponse({"status": "error", "message": "Audio trop court ou vide."}, status_code=400)
     mime = (audio.content_type or "audio/webm").split(";")[0].strip()
 
-    texte_transcrit = None
-    if est_gemini_disponible():
-        try:
-            gem_res = await analyser_audio_gemini(media_bytes, mime)
-            if gem_res:
-                texte_transcrit = extraire_transcription(gem_res)
-        except Exception as e_ga:
-            print(f"[APP CHAT GEMINI AUDIO INFO] {e_ga}")
-    if not texte_transcrit:
-        texte_transcrit = await transcrire_note_vocale(media_bytes, mime)
-
-    texte_transcrit = re.sub(r'^\s*transcription\s*:\s*', '', str(texte_transcrit or ""), flags=re.IGNORECASE).strip()
+    texte_transcrit = await _transcrire_audio_app(media_bytes, mime)
     if not texte_transcrit:
         return JSONResponse({"status": "error", "message": "Je n'ai pas entendu clairement votre note vocale. Réessayez plus près du micro."})
 
@@ -6803,7 +6826,7 @@ async def api_pme_chat_voice(
     if str(with_voice).lower() in ("1", "true", "oui") and clean_reply:
         try:
             tts_txt = re.sub(r"https?://\S+", "dans l'application Growth", clean_reply)
-            audio_fn = await generer_note_vocale_audio(tts_txt, langue="fr")
+            audio_fn = await generer_note_vocale_audio(tts_txt, langue="fr", format_audio="mp3")
             if audio_fn:
                 audio_url = f"/static/audio/{os.path.basename(audio_fn)}"
         except Exception as e_v2:
@@ -6832,7 +6855,7 @@ async def api_pme_chat_tts(payload: Dict[str, Any]):
         return JSONResponse({"status": "error", "message": "Texte requis."}, status_code=400)
     try:
         tts_txt = re.sub(r"https?://\S+", "dans l'application Growth", txt)
-        audio_fn = await generer_note_vocale_audio(tts_txt, langue="fr")
+        audio_fn = await generer_note_vocale_audio(tts_txt, langue="fr", format_audio="mp3")
         if audio_fn:
             return {"status": "success", "audio_url": f"/static/audio/{os.path.basename(audio_fn)}"}
     except Exception as e_tts:
