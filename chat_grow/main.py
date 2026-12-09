@@ -6949,13 +6949,50 @@ async def api_pme_chat_feedback(payload: Dict[str, Any]):
 
 
 @app.get("/api/pme/chat/feedback")
-async def api_pme_chat_feedback_list(phone: str = "", limit: int = 50):
+async def api_pme_chat_feedback_list(phone: str = "", moderation_status: str = "", limit: int = 50):
     """Permet de consulter en arrière-plan tous les retours et corrections récoltés via 👍 / 👎."""
     from chat_grow.agent_learning import lister_feedback_chat
 
     clean_p = _normalize_pme_phone_chat(phone) if phone else ""
-    items = await asyncio.to_thread(lister_feedback_chat, clean_p, limit)
+    sp = get_supabase()
+    items = await asyncio.to_thread(lister_feedback_chat, clean_p, limit, moderation_status, sp)
     return JSONResponse({"status": "success", "count": len(items), "items": items}, headers=_NO_STORE_HEADERS)
+
+
+@app.get("/api/admin/chat-feedback")
+async def api_admin_chat_feedback_list(moderation_status: str = "PENDING_REVIEW", phone: str = "", limit: int = 80):
+    """File de modération administrateur des corrections envoyées via 👎 avant apprentissage."""
+    from chat_grow.agent_learning import lister_feedback_chat
+
+    clean_p = _normalize_pme_phone_chat(phone) if phone else ""
+    sp = get_supabase()
+    items = await asyncio.to_thread(lister_feedback_chat, clean_p, limit, moderation_status, sp)
+    return JSONResponse({"status": "success", "count": len(items), "items": items}, headers=_NO_STORE_HEADERS)
+
+
+@app.post("/api/admin/chat-feedback/review")
+async def api_admin_chat_feedback_review(payload: Dict[str, Any]):
+    """Valide (GLOBAL ou MERCHANT) ou rejette une remarque en attente de modération."""
+    from chat_grow.agent_learning import moderer_feedback_chat
+
+    fb_id = str(payload.get("feedback_id") or payload.get("id") or "").strip()
+    decision = str(payload.get("decision") or "").upper().strip()
+    scope = str(payload.get("scope") or "GLOBAL").upper().strip()
+    resolution_override = str(payload.get("resolution_override") or "").strip()
+    if not fb_id or decision not in ("APPROVE", "REJECT"):
+        return JSONResponse({"status": "error", "message": "feedback_id et decision (APPROVE/REJECT) requis."}, status_code=400)
+    sp = get_supabase()
+    res = await asyncio.to_thread(
+        moderer_feedback_chat,
+        fb_id,
+        decision,
+        scope,
+        resolution_override,
+        get_onboarding_state,
+        update_onboarding_state,
+        sp,
+    )
+    return JSONResponse(res, headers=_NO_STORE_HEADERS)
 
 
 @app.get("/api/pme/journal-data")

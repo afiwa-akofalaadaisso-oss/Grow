@@ -6302,10 +6302,12 @@
                 if (box) {
                     if (fbRes && fbRes.status === 'blocked_suspect') {
                         box.innerHTML = `<div class="text-[11px] font-bold text-rose-600 flex items-center gap-1.5"><i class="fa-solid fa-shield-halved"></i><span>Instruction bloquée par la sécurité Growth.</span></div>`;
+                    } else if (fbRes && fbRes.status === 'pending_review') {
+                        box.innerHTML = `<div class="text-[11px] font-bold text-[#110f10] flex items-center gap-1.5"><i class="fa-solid fa-clock text-[#e59e00]"></i><span>Merci ! Remarque enregistrée en attente de validation avant apprentissage.</span></div>`;
                     } else {
-                        box.innerHTML = `<div class="text-[11px] font-bold text-[#110f10] flex items-center gap-1.5"><i class="fa-solid fa-check text-[#e59e00]"></i><span>Correction enregistrée pour ce compte !</span></div>`;
+                        box.innerHTML = `<div class="text-[11px] font-bold text-[#110f10] flex items-center gap-1.5"><i class="fa-solid fa-check text-[#e59e00]"></i><span>Retour enregistré !</span></div>`;
                     }
-                    setTimeout(() => box.classList.add('hidden'), 1800);
+                    setTimeout(() => box.classList.add('hidden'), 2200);
                 }
             };
 

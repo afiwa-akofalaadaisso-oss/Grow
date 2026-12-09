@@ -2059,7 +2059,7 @@ async def executer_agent_growth(
             rechercher_exemples_pertinents,
         )
         regles_apprises_ctx = formater_regles_apprises_contexte(onboarding_state)
-        exemples_pertinents_ctx = rechercher_exemples_pertinents(clean_p, onboarding_state, user_text or "", limit=3)
+        exemples_pertinents_ctx = rechercher_exemples_pertinents(clean_p, onboarding_state, user_text or "", limit=3, sp=sp)
         autres_discussions_ctx = construire_index_discussions(
             onboarding_state,
             wa_history=callbacks.get("wa_chat_history"),

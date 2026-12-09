@@ -778,8 +778,9 @@ def rechercher_exemples_pertinents(
     ob_state: Dict[str, Any],
     query_text: str,
     limit: int = 3,
+    sp: Any = None,
 ) -> List[Dict[str, Any]]:
-    """Retourne les top-N corrections ou questions résolues les plus proches du message courant."""
+    """Retourne les top-N corrections ou questions résolues validées les plus proches du message courant."""
     q_toks = set(_tokenize(query_text))
     if not q_toks:
         return []
@@ -793,7 +794,37 @@ def rechercher_exemples_pertinents(
         eid = str(ex.get("id") or ex.get("question"))
         candidates[eid] = {**ex, "_same_merchant": True}
 
-    # B) Exemples globaux / locaux SQLite (uniquement patterns globaux ou du même commerçant)
+    # B) Exemples validés dans Supabase (growth_learned_examples) si la table existe
+    if sp is not None:
+        try:
+            sp_rows = (
+                sp.table("growth_learned_examples")
+                .select("id, phone, scope, type_exemple, question, resolution, created_at")
+                .or_(f"scope.eq.GLOBAL,phone.eq.{clean_phone or ''}")
+                .order("created_at", desc=True)
+                .limit(60)
+                .execute()
+                .data
+                or []
+            )
+            for r in sp_rows:
+                eid = str(r.get("id") or "")
+                if not eid or eid in candidates:
+                    continue
+                candidates[eid] = {
+                    "id": eid,
+                    "scope": r.get("scope") or "MERCHANT",
+                    "type_exemple": r.get("type_exemple") or "CORRECTION",
+                    "question": r.get("question") or "",
+                    "resolution": r.get("resolution") or "",
+                    "tokens": _tokenize(f"{r.get('question') or ''} {r.get('resolution') or ''}"),
+                    "created_at": r.get("created_at") or "",
+                    "_same_merchant": (str(r.get("phone") or "") == str(clean_phone or "")),
+                }
+        except Exception:
+            pass
+
+    # C) Exemples globaux / locaux SQLite (uniquement patterns globaux ou du même commerçant)
     try:
         _ensure_learned_table()
         from chat_grow.database import get_sqlite_conn
@@ -866,10 +897,20 @@ def _ensure_feedback_table():
             question TEXT,
             reply TEXT,
             correction TEXT,
+            moderation_status TEXT DEFAULT 'PENDING_REVIEW',
+            reviewed_at TEXT DEFAULT '',
             created_at TEXT NOT NULL
         )
         """
     )
+    for alter_sql in (
+        "ALTER TABLE chat_feedback_log ADD COLUMN moderation_status TEXT DEFAULT 'PENDING_REVIEW'",
+        "ALTER TABLE chat_feedback_log ADD COLUMN reviewed_at TEXT DEFAULT ''",
+    ):
+        try:
+            conn.execute(alter_sql)
+        except Exception:
+            pass
     conn.commit()
     conn.close()
 
@@ -886,8 +927,9 @@ def enregistrer_feedback_chat(
     sp: Any = None,
 ) -> Dict[str, Any]:
     """
-    Enregistre un pouce haut/bas dans l'historique de collecte (pour révision) ET
-    alimente immédiatement la mémoire auto-correctrice de Growth.
+    Collecte un pouce haut/bas dans la file de modération en arrière-plan.
+    Les corrections 👎 restent en attente (`PENDING_REVIEW`) jusqu'à validation manuelle,
+    empêchant toute remarque erronée ou malveillante d'altérer Growth.
     """
     r_up = str(rating or "").upper().strip()
     if r_up not in ("UP", "DOWN"):
@@ -898,7 +940,13 @@ def enregistrer_feedback_chat(
     now_s = datetime.now().strftime("%Y-%m-%d %H:%M")
     fb_id = f"fb_{uuid.uuid4().hex[:10]}"
     est_suspect, raison_sec = _detecter_correction_suspecte(corr_txt)
-    mod_status = "BLOCKED_SUSPECT" if est_suspect else ("APPROVED_MERCHANT" if corr_txt else "LOGGED_ONLY")
+
+    if est_suspect:
+        mod_status = "BLOCKED_SUSPECT"
+    elif r_up == "DOWN":
+        mod_status = "PENDING_REVIEW" if corr_txt else "LOGGED_ONLY"
+    else:
+        mod_status = "LOGGED_UP"
 
     entry = {
         "id": fb_id,
@@ -909,6 +957,7 @@ def enregistrer_feedback_chat(
         "reply": rep_txt,
         "correction": corr_txt,
         "moderation_status": mod_status,
+        "reviewed_at": "",
         "created_at": now_s,
     }
 
@@ -927,10 +976,10 @@ def enregistrer_feedback_chat(
         conn.execute(
             """
             INSERT OR REPLACE INTO chat_feedback_log
-            (id, phone, session_id, rating, question, reply, correction, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            (id, phone, session_id, rating, question, reply, correction, moderation_status, reviewed_at, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?)
             """,
-            (fb_id, entry["phone"], entry["session_id"], r_up, q_txt, rep_txt, corr_txt, now_s),
+            (fb_id, entry["phone"], entry["session_id"], r_up, q_txt, rep_txt, corr_txt, mod_status, now_s),
         )
         conn.commit()
         conn.close()
@@ -948,75 +997,183 @@ def enregistrer_feedback_chat(
             "status": "blocked_suspect",
             "id": fb_id,
             "rating": r_up,
+            "moderation_status": mod_status,
             "auto_learned": False,
             "reason": raison_sec,
         }
 
-    auto_learned = False
-    if r_up == "DOWN":
-        if corr_txt and (q_txt or corr_txt):
-            enregistrer_exemple_appris(
-                clean_phone=clean_phone,
-                ob_state=ob_state,
-                update_ob_fn=update_ob_fn,
-                type_exemple="CORRECTION",
-                question=q_txt or corr_txt,
-                resolution=corr_txt,
-                scope="MERCHANT",
-                sp=sp,
-            )
-            auto_learned = True
-        if len(corr_txt) >= 5 and update_ob_fn:
-            gerer_regles_metier(
-                clean_phone=clean_phone,
-                ob_state=ob_state,
-                update_ob_fn=update_ob_fn,
-                action="AJOUTER",
-                regle=corr_txt,
-                categorie="CORRECTION",
-                question_originale=q_txt,
-                sp=sp,
-            )
-            auto_learned = True
-    elif r_up == "UP" and q_txt and rep_txt:
-        enregistrer_exemple_appris(
-            clean_phone=clean_phone,
-            ob_state=ob_state,
-            update_ob_fn=update_ob_fn,
-            type_exemple="VALIDATION_UP",
-            question=q_txt,
-            resolution=f"Réponse validée par l'utilisateur : {rep_txt[:200]}",
-            scope="MERCHANT",
+    # 👍 log positif uniquement (sans modifier les règles) ; 👎 avec texte -> en attente de validation (`PENDING_REVIEW`)
+    return {
+        "status": "pending_review" if (r_up == "DOWN" and corr_txt) else "saved",
+        "id": fb_id,
+        "rating": r_up,
+        "moderation_status": mod_status,
+        "auto_learned": False,
+    }
+
+
+def moderer_feedback_chat(
+    fb_id: str,
+    decision: str,
+    scope: str = "GLOBAL",
+    resolution_override: str = "",
+    get_ob_fn: Optional[Callable[[str], Dict[str, Any]]] = None,
+    update_ob_fn: Optional[Callable[[str, str, Any], Any]] = None,
+    sp: Any = None,
+) -> Dict[str, Any]:
+    """Approuve (GLOBAL ou MERCHANT) ou rejette une remarque en attente de modération."""
+    dec = str(decision or "").upper().strip()
+    if dec not in ("APPROVE", "REJECT"):
+        return {"status": "error", "message": "decision doit être APPROVE ou REJECT"}
+    sc = "GLOBAL" if str(scope or "").upper().strip() == "GLOBAL" else "MERCHANT"
+    now_s = datetime.now().strftime("%Y-%m-%d %H:%M")
+
+    row = None
+    if sp is not None:
+        try:
+            r_sp = sp.table("growth_chat_feedback").select("*").eq("id", fb_id).limit(1).execute()
+            if r_sp and r_sp.data:
+                row = r_sp.data[0]
+        except Exception:
+            pass
+
+    if not row:
+        try:
+            _ensure_feedback_table()
+            from chat_grow.database import get_sqlite_conn
+            conn = get_sqlite_conn()
+            r_sql = conn.execute(
+                "SELECT id, phone, session_id, rating, question, reply, correction, moderation_status, created_at "
+                "FROM chat_feedback_log WHERE id = ?",
+                (fb_id,),
+            ).fetchone()
+            conn.close()
+            if r_sql:
+                row = {
+                    "id": r_sql[0], "phone": r_sql[1], "session_id": r_sql[2],
+                    "rating": r_sql[3], "question": r_sql[4], "reply": r_sql[5],
+                    "correction": r_sql[6], "moderation_status": r_sql[7], "created_at": r_sql[8],
+                }
+        except Exception:
+            pass
+
+    if not row:
+        return {"status": "not_found", "message": f"Feedback {fb_id} introuvable."}
+
+    new_status = "REJECTED" if dec == "REJECT" else f"APPROVED_{sc}"
+    learned_ex_id = None
+
+    if dec == "APPROVE":
+        final_res = str(resolution_override or row.get("correction") or "").strip()
+        if len(final_res) < 4:
+            return {"status": "error", "message": "Texte de correction trop court pour apprentissage."}
+        est_suspect, raison_sec = _detecter_correction_suspecte(final_res)
+        if est_suspect:
+            return {"status": "blocked_suspect", "reason": raison_sec, "message": "Contenu bloqué par le pare-feu."}
+
+        target_phone = str(row.get("phone") or "").strip()
+        ob_target = (get_ob_fn(target_phone) if (get_ob_fn and target_phone) else {}) or {}
+        learned_ex_id = enregistrer_exemple_appris(
+            clean_phone=target_phone if sc == "MERCHANT" else (target_phone or "global"),
+            ob_state=ob_target,
+            update_ob_fn=update_ob_fn if sc == "MERCHANT" else None,
+            type_exemple="CORRECTION",
+            question=str(row.get("question") or final_res),
+            resolution=final_res,
+            scope=sc,
             sp=sp,
         )
-        auto_learned = True
+        if sc == "MERCHANT" and target_phone and update_ob_fn:
+            gerer_regles_metier(
+                clean_phone=target_phone,
+                ob_state=ob_target,
+                update_ob_fn=update_ob_fn,
+                action="AJOUTER",
+                regle=final_res,
+                categorie="CORRECTION",
+                question_originale=str(row.get("question") or ""),
+                sp=sp,
+            )
 
-    return {"status": "saved", "id": fb_id, "rating": r_up, "auto_learned": auto_learned}
-
-
-def lister_feedback_chat(phone: str = "", limit: int = 50) -> List[Dict[str, Any]]:
     try:
         _ensure_feedback_table()
         from chat_grow.database import get_sqlite_conn
         conn = get_sqlite_conn()
-        lim = max(1, min(int(limit or 50), 200))
+        conn.execute(
+            "UPDATE chat_feedback_log SET moderation_status = ?, reviewed_at = ? WHERE id = ?",
+            (new_status, now_s, fb_id),
+        )
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+
+    if sp is not None:
+        try:
+            sp.table("growth_chat_feedback").update({
+                "moderation_status": new_status,
+                "reviewed_at": now_s,
+            }).eq("id", fb_id).execute()
+        except Exception:
+            pass
+
+    return {
+        "status": "ok",
+        "id": fb_id,
+        "moderation_status": new_status,
+        "scope": sc if dec == "APPROVE" else None,
+        "learned_example_id": learned_ex_id,
+        "reviewed_at": now_s,
+    }
+
+
+def lister_feedback_chat(
+    phone: str = "",
+    limit: int = 50,
+    moderation_status: str = "",
+    sp: Any = None,
+) -> List[Dict[str, Any]]:
+    lim = max(1, min(int(limit or 50), 200))
+    mod_f = str(moderation_status or "").upper().strip()
+    if sp is not None:
+        try:
+            q = sp.table("growth_chat_feedback").select("*")
+            if phone:
+                q = q.eq("phone", phone)
+            if mod_f:
+                q = q.eq("moderation_status", mod_f)
+            res = q.order("created_at", desc=True).limit(lim).execute()
+            if res and isinstance(res.data, list):
+                return res.data
+        except Exception:
+            pass
+    try:
+        _ensure_feedback_table()
+        from chat_grow.database import get_sqlite_conn
+        conn = get_sqlite_conn()
+        sql = (
+            "SELECT id, phone, session_id, rating, question, reply, correction, "
+            "COALESCE(moderation_status, 'PENDING_REVIEW'), COALESCE(reviewed_at, ''), created_at "
+            "FROM chat_feedback_log"
+        )
+        clauses, params = [], []
         if phone:
-            rows = conn.execute(
-                "SELECT id, phone, session_id, rating, question, reply, correction, created_at "
-                "FROM chat_feedback_log WHERE phone = ? ORDER BY created_at DESC LIMIT ?",
-                (phone, lim),
-            ).fetchall()
-        else:
-            rows = conn.execute(
-                "SELECT id, phone, session_id, rating, question, reply, correction, created_at "
-                "FROM chat_feedback_log ORDER BY created_at DESC LIMIT ?",
-                (lim,),
-            ).fetchall()
+            clauses.append("phone = ?")
+            params.append(phone)
+        if mod_f:
+            clauses.append("COALESCE(moderation_status, 'PENDING_REVIEW') = ?")
+            params.append(mod_f)
+        if clauses:
+            sql += " WHERE " + " AND ".join(clauses)
+        sql += " ORDER BY created_at DESC LIMIT ?"
+        params.append(lim)
+        rows = conn.execute(sql, tuple(params)).fetchall()
         conn.close()
         return [
             {
                 "id": r[0], "phone": r[1], "session_id": r[2], "rating": r[3],
-                "question": r[4], "reply": r[5], "correction": r[6], "created_at": r[7],
+                "question": r[4], "reply": r[5], "correction": r[6],
+                "moderation_status": r[7], "reviewed_at": r[8], "created_at": r[9],
             }
             for r in rows
         ]
