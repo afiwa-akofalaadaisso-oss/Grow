@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="fr">
+
 <head>
     <meta charset="UTF-8">
     <meta name="theme-color" content="#ffffff">
@@ -11,11 +12,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Growth — Carnets Crédits Clients &amp; Dettes Fournisseurs</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+        rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <style>
         :root {
-            --bg-canvas: #f8fafc;
+            --bg-canvas: #ffffff;
             --hero-grad: #a0d9d2;
             --accent: #222222;
             --accent-soft: #eaf7f5;
@@ -24,15 +26,20 @@
             --text-main: #222222;
             --text-muted: #52525b;
         }
+
         body.theme-fournisseurs {
-            --bg-canvas: #f8fafc;
+            --bg-canvas: #ffffff;
             --hero-grad: #a0d9d2;
             --accent: #222222;
             --accent-soft: #eaf7f5;
             --accent-border: #a0d9d2;
             --prog-grad: linear-gradient(90deg, #222222 0%, #a0d9d2 100%);
         }
-        * { box-sizing: border-box; }
+
+        * {
+            box-sizing: border-box;
+        }
+
         body {
             margin: 0;
             font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -43,11 +50,13 @@
             padding-bottom: 48px;
             transition: background 0.3s ease;
         }
+
         .shell {
             max-width: 980px;
             margin: 0 auto;
             padding: 18px 16px 40px 16px;
         }
+
         .hero {
             background: var(--hero-grad);
             color: #222222;
@@ -59,6 +68,7 @@
             overflow: hidden;
             margin-bottom: 18px;
         }
+
         .hero::after {
             content: "";
             position: absolute;
@@ -67,9 +77,10 @@
             width: 220px;
             height: 220px;
             border-radius: 50%;
-            background: radial-gradient(circle, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0) 70%);
+            background: radial-gradient(circle, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0) 70%);
             pointer-events: none;
         }
+
         .hero-top {
             display: flex;
             flex-wrap: wrap;
@@ -80,28 +91,32 @@
             position: relative;
             z-index: 1;
         }
+
         .brand-pill {
             display: inline-flex;
             align-items: center;
             gap: 9px;
-            background: rgba(255,255,255,0.65);
+            background: rgba(255, 255, 255, 0.65);
             backdrop-filter: blur(8px);
-            border: 1px solid rgba(34,34,34,0.12); color: #222222;
+            border: 1px solid rgba(34, 34, 34, 0.12);
+            color: #222222;
             padding: 6px 12px;
             border-radius: 999px;
             font-size: 12px;
             font-weight: 700;
         }
+
         .hero-actions {
             display: flex;
             align-items: center;
             gap: 8px;
             flex-wrap: wrap;
         }
+
         .btn-glass {
-            background: rgba(255,255,255,0.75);
+            background: rgba(255, 255, 255, 0.75);
             color: #222222;
-            border: 1px solid rgba(34,34,34,0.14);
+            border: 1px solid rgba(34, 34, 34, 0.14);
             padding: 8px 13px;
             border-radius: 10px;
             font-size: 12px;
@@ -113,7 +128,11 @@
             gap: 6px;
             transition: all 0.15s;
         }
-        .btn-glass:hover { background: rgba(255,255,255,0.26); }
+
+        .btn-glass:hover {
+            background: rgba(255, 255, 255, 0.26);
+        }
+
         .btn-hero-cta {
             background: #222222;
             color: #ffffff;
@@ -126,10 +145,14 @@
             display: inline-flex;
             align-items: center;
             gap: 7px;
-            box-shadow: 0 6px 16px rgba(0,0,0,0.18);
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
             transition: transform 0.15s;
         }
-        .btn-hero-cta:hover { transform: translateY(-1px); }
+
+        .btn-hero-cta:hover {
+            transform: translateY(-1px);
+        }
+
         .hero-title {
             margin: 0 0 4px 0;
             font-size: 22px;
@@ -138,24 +161,28 @@
             position: relative;
             z-index: 1;
         }
+
         .hero-sub {
             margin: 0 0 16px 0;
             font-size: 12.5px;
-            color: rgba(34,34,34,0.80);
+            color: rgba(34, 34, 34, 0.80);
             position: relative;
             z-index: 1;
         }
+
         .tab-switcher {
             display: grid;
             grid-template-columns: 1fr 1fr;
             gap: 8px;
-            background: rgba(255, 255, 255, 0.55); border: 1px solid rgba(34,34,34,0.10);
+            background: rgba(255, 255, 255, 0.55);
+            border: 1px solid rgba(34, 34, 34, 0.10);
             padding: 5px;
             border-radius: 14px;
             position: relative;
             z-index: 1;
             margin-bottom: 16px;
         }
+
         .tab-btn {
             border: none;
             border-radius: 10px;
@@ -171,18 +198,21 @@
             gap: 8px;
             transition: all 0.2s;
         }
+
         .tab-btn.active {
             background: #222222;
             color: #ffffff;
             box-shadow: 0 4px 14px rgba(15, 23, 42, 0.2);
         }
+
         .tab-count {
             font-size: 10.5px;
             font-weight: 800;
             padding: 2px 7px;
             border-radius: 999px;
-            background: rgba(15,23,42,0.12);
+            background: rgba(15, 23, 42, 0.12);
         }
+
         .kpi-row {
             display: grid;
             grid-template-columns: repeat(4, 1fr);
@@ -190,29 +220,33 @@
             position: relative;
             z-index: 1;
         }
+
         .kpi-box {
-            background: rgba(255,255,255,0.13);
+            background: rgba(255, 255, 255, 0.13);
             backdrop-filter: blur(8px);
-            border: 1px solid rgba(255,255,255,0.2);
+            border: 1px solid rgba(255, 255, 255, 0.2);
             border-radius: 13px;
             padding: 11px 13px;
         }
+
         .kpi-lbl {
             font-size: 10px;
             font-weight: 700;
             text-transform: uppercase;
             letter-spacing: 0.5px;
-            color: rgba(34,34,34,0.72);
+            color: rgba(34, 34, 34, 0.72);
             margin-bottom: 4px;
         }
+
         .kpi-val {
             font-size: 16px;
             font-weight: 800;
             color: #ffffff;
             font-variant-numeric: tabular-nums;
         }
+
         .rule-banner {
-            background: rgba(255,255,255,0.88);
+            background: rgba(255, 255, 255, 0.88);
             backdrop-filter: blur(10px);
             border: 1px solid var(--accent-border);
             border-left: 4px solid var(--accent);
@@ -224,8 +258,9 @@
             align-items: center;
             gap: 10px;
             margin-bottom: 16px;
-            box-shadow: 0 2px 8px rgba(15,23,42,0.04);
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
         }
+
         .toolbar {
             display: flex;
             flex-wrap: wrap;
@@ -234,10 +269,12 @@
             justify-content: space-between;
             margin-bottom: 16px;
         }
+
         .search-wrap {
             position: relative;
             flex: 1 1 240px;
         }
+
         .search-wrap i {
             position: absolute;
             left: 12px;
@@ -246,6 +283,7 @@
             color: #94a3b8;
             font-size: 13px;
         }
+
         .search-wrap input {
             width: 100%;
             padding: 10px 14px 10px 36px;
@@ -256,12 +294,18 @@
             color: #0f172a;
             outline: none;
         }
-        .search-wrap input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
+
+        .search-wrap input:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+        }
+
         .filter-pills {
             display: flex;
             gap: 6px;
             flex-wrap: wrap;
         }
+
         .fpill {
             padding: 8px 13px;
             border-radius: 10px;
@@ -272,18 +316,21 @@
             font-weight: 700;
             cursor: pointer;
         }
+
         .fpill.active {
             background: var(--accent);
             border-color: var(--accent);
             color: #ffffff;
         }
+
         .cards-grid {
             display: grid;
             grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
             gap: 16px;
         }
+
         .debt-card {
-            background: rgba(255,255,255,0.96);
+            background: rgba(255, 255, 255, 0.96);
             border: 1px solid #e2e8f0;
             border-radius: 18px;
             padding: 18px;
@@ -294,24 +341,29 @@
             transition: transform 0.16s, box-shadow 0.16s;
             position: relative;
         }
+
         .debt-card:hover {
             transform: translateY(-2px);
             box-shadow: 0 14px 30px rgba(15, 23, 42, 0.1);
         }
+
         .debt-card.solde {
             border-color: #bbf7d0;
             background: linear-gradient(180deg, #ffffff 0%, #f0fdf4 100%);
         }
+
         .debt-card.focused-card {
             outline: 3px solid var(--accent);
-            box-shadow: 0 0 0 6px rgba(37,99,235,0.16);
+            box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.16);
         }
+
         .card-head {
             display: flex;
             align-items: flex-start;
             justify-content: space-between;
             gap: 10px;
         }
+
         .avatar-circle {
             width: 42px;
             height: 42px;
@@ -326,17 +378,20 @@
             font-size: 15px;
             flex-shrink: 0;
         }
+
         .card-name {
             font-size: 15.5px;
             font-weight: 800;
             color: #0f172a;
             margin: 0;
         }
+
         .card-motif {
             font-size: 12px;
             color: #64748b;
             margin-top: 2px;
         }
+
         .status-badge {
             font-size: 10.5px;
             font-weight: 800;
@@ -344,18 +399,35 @@
             border-radius: 999px;
             white-space: nowrap;
         }
-        .status-en-cours { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
-        .status-partiel { background: #dbeafe; color: #1e40af; border: 1px solid #bfdbfe; }
-        .status-solde { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+
+        .status-en-cours {
+            background: #fef3c7;
+            color: #92400e;
+            border: 1px solid #fde68a;
+        }
+
+        .status-partiel {
+            background: #dbeafe;
+            color: #1e40af;
+            border: 1px solid #bfdbfe;
+        }
+
+        .status-solde {
+            background: #dcfce7;
+            color: #166534;
+            border: 1px solid #86efac;
+        }
+
         .amounts-grid {
             display: grid;
             grid-template-columns: repeat(3, 1fr);
             gap: 8px;
-            background: #f8fafc;
+            background: #ffffff;
             border: 1px solid #e2e8f0;
             border-radius: 12px;
             padding: 10px;
         }
+
         .amt-cell-lbl {
             font-size: 9.5px;
             font-weight: 700;
@@ -363,6 +435,7 @@
             text-transform: uppercase;
             letter-spacing: 0.4px;
         }
+
         .amt-cell-val {
             font-size: 13px;
             font-weight: 800;
@@ -370,6 +443,7 @@
             margin-top: 3px;
             font-variant-numeric: tabular-nums;
         }
+
         .prog-track {
             width: 100%;
             height: 8px;
@@ -377,12 +451,14 @@
             border-radius: 999px;
             overflow: hidden;
         }
+
         .prog-fill {
             height: 100%;
             background: var(--prog-grad);
             border-radius: 999px;
             transition: width 0.35s ease;
         }
+
         .dates-grid {
             display: grid;
             grid-template-columns: 1fr 1fr;
@@ -390,6 +466,7 @@
             font-size: 11.5px;
             color: #475569;
         }
+
         .date-chip {
             background: #ffffff;
             border: 1px solid #e2e8f0;
@@ -399,12 +476,38 @@
             flex-direction: column;
             gap: 2px;
         }
-        .date-chip span { font-size: 9.5px; font-weight: 700; color: #94a3b8; text-transform: uppercase; }
-        .date-chip strong { font-size: 11.5px; color: #0f172a; }
-        .date-chip.overdue { border-color: #fecaca; background: #fef2f2; }
-        .date-chip.overdue strong { color: #b91c1c; }
-        .date-chip.closed { border-color: #bbf7d0; background: #f0fdf4; grid-column: 1 / -1; }
-        .date-chip.closed strong { color: #166534; }
+
+        .date-chip span {
+            font-size: 9.5px;
+            font-weight: 700;
+            color: #94a3b8;
+            text-transform: uppercase;
+        }
+
+        .date-chip strong {
+            font-size: 11.5px;
+            color: #0f172a;
+        }
+
+        .date-chip.overdue {
+            border-color: #fecaca;
+            background: #fef2f2;
+        }
+
+        .date-chip.overdue strong {
+            color: #b91c1c;
+        }
+
+        .date-chip.closed {
+            border-color: #bbf7d0;
+            background: #f0fdf4;
+            grid-column: 1 / -1;
+        }
+
+        .date-chip.closed strong {
+            color: #166534;
+        }
+
         .tranches-list {
             border-top: 1px dashed #e2e8f0;
             padding-top: 8px;
@@ -414,12 +517,14 @@
             flex-direction: column;
             gap: 4px;
         }
+
         .card-footer {
             display: flex;
             gap: 8px;
             margin-top: auto;
             padding-top: 4px;
         }
+
         .btn-primary {
             flex: 1;
             background: var(--accent);
@@ -435,7 +540,11 @@
             justify-content: center;
             gap: 6px;
         }
-        .btn-primary:hover { filter: brightness(1.06); }
+
+        .btn-primary:hover {
+            filter: brightness(1.06);
+        }
+
         .btn-secondary {
             background: #ffffff;
             color: #334155;
@@ -450,7 +559,11 @@
             justify-content: center;
             gap: 5px;
         }
-        .btn-secondary:hover { background: #f8fafc; }
+
+        .btn-secondary:hover {
+            background: #ffffff;
+        }
+
         /* Modales Formulaire */
         .modal-bg {
             display: none;
@@ -463,6 +576,7 @@
             justify-content: center;
             padding: 16px;
         }
+
         .modal-card {
             width: 100%;
             max-width: 480px;
@@ -472,10 +586,19 @@
             box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
             animation: popIn 0.18s ease;
         }
+
         @keyframes popIn {
-            from { opacity: 0; transform: scale(0.96); }
-            to { opacity: 1; transform: scale(1); }
+            from {
+                opacity: 0;
+                transform: scale(0.96);
+            }
+
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
         }
+
         .modal-hdr {
             background: var(--hero-grad);
             color: #ffffff;
@@ -484,6 +607,7 @@
             align-items: center;
             justify-content: space-between;
         }
+
         .modal-body {
             padding: 18px 20px;
             display: flex;
@@ -492,9 +616,21 @@
             max-height: 75vh;
             overflow-y: auto;
         }
-        .field-group { display: flex; flex-direction: column; gap: 5px; }
-        .field-group label { font-size: 11.5px; font-weight: 700; color: #334155; }
-        .field-group input, .field-group select {
+
+        .field-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .field-group label {
+            font-size: 11.5px;
+            font-weight: 700;
+            color: #334155;
+        }
+
+        .field-group input,
+        .field-group select {
             width: 100%;
             padding: 10px 12px;
             border: 1px solid #cbd5e1;
@@ -504,12 +640,25 @@
             color: #0f172a;
             outline: none;
         }
-        .field-group input:focus, .field-group select:focus {
+
+        .field-group input:focus,
+        .field-group select:focus {
             border-color: var(--accent);
-            box-shadow: 0 0 0 3px rgba(37,99,235,0.1);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
         }
-        .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-        .quick-amt-row { display: flex; gap: 6px; flex-wrap: wrap; }
+
+        .row-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .quick-amt-row {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
         .quick-chip {
             padding: 5px 10px;
             border-radius: 8px;
@@ -520,14 +669,16 @@
             font-weight: 800;
             cursor: pointer;
         }
+
         .modal-ftr {
             padding: 14px 20px;
-            background: #f8fafc;
+            background: #ffffff;
             border-top: 1px solid #e2e8f0;
             display: flex;
             justify-content: flex-end;
             gap: 8px;
         }
+
         .toast {
             position: fixed;
             bottom: 20px;
@@ -539,32 +690,52 @@
             border-radius: 12px;
             font-size: 12.5px;
             font-weight: 700;
-            box-shadow: 0 12px 30px rgba(0,0,0,0.28);
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
             display: none;
             z-index: 100000;
             max-width: 92vw;
             text-align: center;
         }
+
         @media (max-width: 680px) {
-            .kpi-row { grid-template-columns: 1fr 1fr; }
-            .hero { padding: 18px 16px; }
-            .hero-title { font-size: 18px; }
-            .cards-grid { grid-template-columns: 1fr; }
+            .kpi-row {
+                grid-template-columns: 1fr 1fr;
+            }
+
+            .hero {
+                padding: 18px 16px;
+            }
+
+            .hero-title {
+                font-size: 18px;
+            }
+
+            .cards-grid {
+                grid-template-columns: 1fr;
+            }
         }
     </style>
 </head>
+
 <body>
-    <header id="pmeSharedTopbar" style="position:sticky;top:0;z-index:50;background:#ffffff;border-bottom:1px solid #e2e8f0;padding:0 20px;height:64px;display:flex;align-items:center;justify-content:space-between;gap:12px;">
-        <a id="sharedLogoHome" href="/dashboard" style="display:flex;align-items:center;gap:10px;text-decoration:none;color:#222222;">
-            <img src="/static/grow_icon_official.png?v=6" alt="Growth" style="width:36px;height:36px;border-radius:10px;object-fit:contain;">
+    <header id="pmeSharedTopbar"
+        style="position:sticky;top:0;z-index:50;background:#ffffff;border-bottom:1px solid #e2e8f0;padding:0 20px;height:64px;display:flex;align-items:center;justify-content:space-between;gap:12px;">
+        <a id="sharedLogoHome" href="/dashboard"
+            style="display:flex;align-items:center;gap:10px;text-decoration:none;color:#222222;">
+            <img src="/static/grow_icon_official.png?v=6" alt="Growth"
+                style="width:36px;height:36px;border-radius:10px;object-fit:contain;">
             <span style="font-size:17px;font-weight:900;letter-spacing:-0.3px;">Growth</span>
-            <span class="shared-badge-pme" style="background:#f1f5f9;color:#475569;font-size:10px;font-weight:800;padding:3px 8px;border-radius:999px;border:1px solid #e2e8f0;text-transform:uppercase;">Espace PME</span>
+            <span class="shared-badge-pme"
+                style="background:#f1f5f9;color:#475569;font-size:10px;font-weight:800;padding:3px 8px;border-radius:999px;border:1px solid #e2e8f0;text-transform:uppercase;">Espace
+                PME</span>
         </a>
         <div class="shared-desktop-tabs" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <a id="sharedNavJournal" href="/dashboard" style="display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:11px;font-size:12px;font-weight:700;text-decoration:none;background:#eaf7f5;color:#222222;border:1px solid #a0d9d2;">
+            <a id="sharedNavJournal" href="/dashboard"
+                style="display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:11px;font-size:12px;font-weight:700;text-decoration:none;background:#eaf7f5;color:#222222;border:1px solid #a0d9d2;">
                 <i class="fa-solid fa-book-journal-whills" style="color:#222222;"></i> Journal
             </a>
-            <a id="sharedNavCarnets" href="/carnet-dettes" style="display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:11px;font-size:12px;font-weight:700;text-decoration:none;background:#222222;color:#ffffff;border:1px solid #222222;">
+            <a id="sharedNavCarnets" href="/carnet-dettes"
+                style="display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:11px;font-size:12px;font-weight:700;text-decoration:none;background:#222222;color:#ffffff;border:1px solid #222222;">
                 <i class="fa-solid fa-book-bookmark" style="color:#a0d9d2;"></i> Carnets
             </a>
         </div>
@@ -658,11 +829,14 @@
         <div class="toolbar">
             <div class="search-wrap">
                 <i class="fa-solid fa-magnifying-glass"></i>
-                <input type="text" id="carnetSearch" placeholder="Rechercher un nom ou un montant..." oninput="renderCards()">
+                <input type="text" id="carnetSearch" placeholder="Rechercher un nom ou un montant..."
+                    oninput="renderCards()">
             </div>
             <div class="filter-pills">
-                <button type="button" class="fpill active" data-st="open" onclick="setStatusFilter('open')">En cours</button>
-                <button type="button" class="fpill" data-st="solde" onclick="setStatusFilter('solde')">Clôturées</button>
+                <button type="button" class="fpill active" data-st="open" onclick="setStatusFilter('open')">En
+                    cours</button>
+                <button type="button" class="fpill" data-st="solde"
+                    onclick="setStatusFilter('solde')">Clôturées</button>
                 <button type="button" class="fpill" data-st="all" onclick="setStatusFilter('all')">Toutes</button>
             </div>
         </div>
@@ -679,7 +853,8 @@
         <div class="modal-card" onclick="event.stopPropagation()">
             <div class="modal-hdr">
                 <strong id="formModalTitle" style="font-size: 15px;">Nouvelle Fiche</strong>
-                <button type="button" onclick="closeFormModal()" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;">&times;</button>
+                <button type="button" onclick="closeFormModal()"
+                    style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;">&times;</button>
             </div>
             <div class="modal-body">
                 <input type="hidden" id="fId">
@@ -698,10 +873,12 @@
                     </div>
                     <div class="field-group">
                         <label>Déjà payé (FCFA)</label>
-                        <input type="number" id="fMontantPaye" min="0" value="0" placeholder="0" oninput="updateLiveReste()">
+                        <input type="number" id="fMontantPaye" min="0" value="0" placeholder="0"
+                            oninput="updateLiveReste()">
                     </div>
                 </div>
-                <div style="background: var(--accent-soft); border: 1px solid var(--accent-border); border-radius: 10px; padding: 9px 12px; display: flex; justify-content: space-between; font-size: 12.5px;">
+                <div
+                    style="background: var(--accent-soft); border: 1px solid var(--accent-border); border-radius: 10px; padding: 9px 12px; display: flex; justify-content: space-between; font-size: 12.5px;">
                     <span style="color: #475569; font-weight: 700;">Reste à payer calculé :</span>
                     <strong id="fRestePreview" style="color: var(--accent); font-size: 14px;">0 FCFA</strong>
                 </div>
@@ -729,7 +906,8 @@
             </div>
             <div class="modal-ftr">
                 <button type="button" class="btn-secondary" onclick="closeFormModal()">Annuler</button>
-                <button type="button" class="btn-primary" style="flex: 0 0 auto; padding: 10px 18px;" onclick="saveFormFiche()">
+                <button type="button" class="btn-primary" style="flex: 0 0 auto; padding: 10px 18px;"
+                    onclick="saveFormFiche()">
                     <i class="fa-solid fa-check"></i> Enregistrer
                 </button>
             </div>
@@ -741,13 +919,15 @@
         <div class="modal-card" onclick="event.stopPropagation()">
             <div class="modal-hdr">
                 <strong id="payModalTitle" style="font-size: 15px;">Enregistrer un paiement</strong>
-                <button type="button" onclick="closePayModal()" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;">&times;</button>
+                <button type="button" onclick="closePayModal()"
+                    style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;">&times;</button>
             </div>
             <div class="modal-body">
                 <input type="hidden" id="pId">
-                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px;">
+                <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px;">
                     <div id="pTiersName" style="font-size: 15px; font-weight: 800; color: #0f172a;">—</div>
-                    <div id="pResteInfo" style="font-size: 12.5px; color: #475569; margin-top: 4px;">Reste actuel : 0 FCFA</div>
+                    <div id="pResteInfo" style="font-size: 12.5px; color: #475569; margin-top: 4px;">Reste actuel : 0
+                        FCFA</div>
                 </div>
                 <div class="field-group">
                     <label>Montant payé maintenant (FCFA) *</label>
@@ -765,14 +945,17 @@
                         <option value="BANQUE">Banque / Virement</option>
                     </select>
                 </div>
-                <div style="font-size: 11.5px; color: #475569; background: var(--accent-soft); border: 1px solid var(--accent-border); border-radius: 9px; padding: 9px 11px;">
+                <div
+                    style="font-size: 11.5px; color: #475569; background: var(--accent-soft); border: 1px solid var(--accent-border); border-radius: 9px; padding: 9px 11px;">
                     <i class="fa-solid fa-circle-info" style="color: var(--accent);"></i>
-                    Si ce paiement solde le reste à <strong>0 FCFA</strong>, la fiche sera clôturée à la date d'aujourd'hui et <strong>inscrite automatiquement dans votre Journal comptable</strong>.
+                    Si ce paiement solde le reste à <strong>0 FCFA</strong>, la fiche sera clôturée à la date
+                    d'aujourd'hui et <strong>inscrite automatiquement dans votre Journal comptable</strong>.
                 </div>
             </div>
             <div class="modal-ftr">
                 <button type="button" class="btn-secondary" onclick="closePayModal()">Annuler</button>
-                <button type="button" class="btn-primary" style="flex: 0 0 auto; padding: 10px 18px;" onclick="submitPaiement()">
+                <button type="button" class="btn-primary" style="flex: 0 0 auto; padding: 10px 18px;"
+                    onclick="submitPaiement()">
                     <i class="fa-solid fa-check-double"></i> Valider le paiement
                 </button>
             </div>
@@ -798,7 +981,7 @@
             return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
         }
         function esc(s) {
-            return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+            return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         }
         function fmtDateFR(iso) {
             if (!iso) return 'Non défini';
@@ -807,7 +990,7 @@
         }
         function todayISO() {
             const d = new Date();
-            return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
         }
         function showToast(msg) {
             const t = document.getElementById('toast');
@@ -921,7 +1104,7 @@
             box.innerHTML = filtered.map(it => {
                 const isSolde = it.statut === 'SOLDE' || it.montant_restant_fcfa <= 0;
                 const pct = it.montant_initial_fcfa > 0 ? Math.min(100, Math.round((it.montant_paye_fcfa / it.montant_initial_fcfa) * 100)) : 0;
-                const initLetters = (it.tiers_nom || 'T').split(/\s+/).slice(0,2).map(w => w[0] || '').join('').toUpperCase() || 'T';
+                const initLetters = (it.tiers_nom || 'T').split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || 'T';
                 const badgeCls = isSolde ? 'status-solde' : (it.montant_paye_fcfa > 0 ? 'status-partiel' : 'status-en-cours');
                 const badgeTxt = isSolde ? '✓ Clôturée • Journal' : (it.montant_paye_fcfa > 0 ? `En cours (${pct}%)` : 'À régler');
                 const isOverdue = !isSolde && it.date_echeance && it.date_echeance < today;
@@ -1127,20 +1310,38 @@
 
     <style>
         @media (max-width: 767px) {
-            #pmeSharedTopbar .shared-desktop-tabs { display: none !important; }
-            #pmeSharedTopbar .shared-badge-pme { display: none !important; }
-            #pmeStandaloneBottomNav { display: block !important; }
-            body.standalone-mob-pad { padding-bottom: 84px !important; }
+            #pmeSharedTopbar .shared-desktop-tabs {
+                display: none !important;
+            }
+
+            #pmeSharedTopbar .shared-badge-pme {
+                display: none !important;
+            }
+
+            #pmeStandaloneBottomNav {
+                display: block !important;
+            }
+
+            body.standalone-mob-pad {
+                padding-bottom: 84px !important;
+            }
         }
     </style>
-    <nav id="pmeStandaloneBottomNav" style="display:none;position:fixed;bottom:0;left:0;right:0;z-index:60;background:rgba(255,255,255,0.96);backdrop-filter:blur(10px);border-top:1px solid #e2e8f0;box-shadow:0 -6px 24px rgba(15,23,42,0.08);padding:6px 8px max(8px, env(safe-area-inset-bottom)) 8px;">
+    <nav id="pmeStandaloneBottomNav"
+        style="display:none;position:fixed;bottom:0;left:0;right:0;z-index:60;background:rgba(255,255,255,0.96);backdrop-filter:blur(10px);border-top:1px solid #e2e8f0;box-shadow:0 -6px 24px rgba(15,23,42,0.08);padding:6px 8px max(8px, env(safe-area-inset-bottom)) 8px;">
         <div style="display:grid;grid-template-columns:repeat(2,1fr);">
-            <a id="mobLinkJournal" href="/dashboard" style="display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;padding:3px 0;">
-                <span style="width:44px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:14px;background:transparent;color:#64748b;"><i class="fa-solid fa-book-journal-whills"></i></span>
+            <a id="mobLinkJournal" href="/dashboard"
+                style="display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;padding:3px 0;">
+                <span
+                    style="width:44px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:14px;background:transparent;color:#64748b;"><i
+                        class="fa-solid fa-book-journal-whills"></i></span>
                 <span style="font-size:11px;color:#64748b;font-weight:600;">Journal</span>
             </a>
-            <a id="mobLinkCarnets" href="/carnet-dettes" style="display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;padding:3px 0;">
-                <span style="width:44px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:14px;background:#222222;color:#a0d9d2;"><i class="fa-solid fa-book-bookmark"></i></span>
+            <a id="mobLinkCarnets" href="/carnet-dettes"
+                style="display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;padding:3px 0;">
+                <span
+                    style="width:44px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:14px;background:#222222;color:#a0d9d2;"><i
+                        class="fa-solid fa-book-bookmark"></i></span>
                 <span style="font-size:11px;color:#222222;font-weight:800;">Carnets</span>
             </a>
         </div>
@@ -1167,4 +1368,5 @@
     </script>
 
 </body>
+
 </html>

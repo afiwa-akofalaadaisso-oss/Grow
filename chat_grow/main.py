@@ -23793,7 +23793,7 @@ async def get_pwa_manifest(phone: str = ""):
         "start_url": start_url,
         "scope": "/",
         "display": "standalone",
-        "background_color": "#f8fafc",
+        "background_color": "#ffffff",
         "theme_color": "#ffffff",
         "orientation": "portrait",
         "icons": [
