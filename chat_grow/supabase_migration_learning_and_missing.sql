@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS public.growth_chat_feedback (
     id TEXT PRIMARY KEY,
     phone TEXT NOT NULL DEFAULT '',
     session_id TEXT NOT NULL DEFAULT 'whatsapp_main',
-    rating TEXT NOT NULL CHECK (rating IN ('UP', 'DOWN')),
+    rating TEXT NOT NULL CHECK (rating IN ('UP', 'DOWN', 'CODE_TASK')),
     question TEXT DEFAULT '',
     reply TEXT DEFAULT '',
     correction TEXT DEFAULT '',

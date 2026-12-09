@@ -6971,16 +6971,69 @@ async def api_admin_chat_feedback_list(moderation_status: str = "PENDING_REVIEW"
 
 
 @app.post("/api/admin/chat-feedback/review")
-async def api_admin_chat_feedback_review(payload: Dict[str, Any]):
-    """Valide (GLOBAL ou MERCHANT) ou rejette une remarque en attente de modération."""
+async def api_admin_chat_feedback_review(request: Request, payload: Dict[str, Any]):
+    """Valide (GLOBAL ou MERCHANT), rejette ou envoie vers À coder."""
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès non autorisé au Cockpit Créateur.")
     from chat_grow.agent_learning import moderer_feedback_chat
 
     fb_id = str(payload.get("feedback_id") or payload.get("id") or "").strip()
     decision = str(payload.get("decision") or "").upper().strip()
     scope = str(payload.get("scope") or "GLOBAL").upper().strip()
     resolution_override = str(payload.get("resolution_override") or "").strip()
-    if not fb_id or decision not in ("APPROVE", "REJECT"):
-        return JSONResponse({"status": "error", "message": "feedback_id et decision (APPROVE/REJECT) requis."}, status_code=400)
+    if not fb_id or decision not in ("APPROVE", "REJECT", "MARK_NEEDS_CODE", "RESOLVE_CODE"):
+        return JSONResponse({"status": "error", "message": "feedback_id et decision valides requis."}, status_code=400)
+    sp = get_supabase()
+    res = await asyncio.to_thread(
+        moderer_feedback_chat,
+        fb_id,
+        decision,
+        scope,
+        resolution_override,
+        get_onboarding_state,
+        update_onboarding_state,
+        sp,
+    )
+    return JSONResponse(res, headers=_NO_STORE_HEADERS)
+
+
+@app.get("/api/createur/chat-feedback")
+async def api_createur_chat_feedback(request: Request, moderation_status: str = "", limit: int = 120):
+    """Retourne les files 'À coder' et 'À modérer' pour l'onglet Apprentissage IA du Cockpit Créateur."""
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès non autorisé au Cockpit Créateur.")
+    from chat_grow.agent_learning import lister_feedback_chat
+
+    sp = get_supabase()
+    items = await asyncio.to_thread(lister_feedback_chat, "", limit, moderation_status, sp)
+    needs_code = [x for x in items if str(x.get("moderation_status") or "").upper() == "NEEDS_CODE"]
+    pending_review = [x for x in items if str(x.get("moderation_status") or "").upper() == "PENDING_REVIEW"]
+    resolved_code = [x for x in items if str(x.get("moderation_status") or "").upper() == "RESOLVED_CODE"]
+    return JSONResponse({
+        "status": "success",
+        "items": items,
+        "counts": {
+            "needs_code": len(needs_code),
+            "pending_review": len(pending_review),
+            "resolved_code": len(resolved_code),
+            "action_total": len(needs_code) + len(pending_review),
+        },
+    }, headers=_NO_STORE_HEADERS)
+
+
+@app.post("/api/createur/chat-feedback/review")
+async def api_createur_chat_feedback_review(request: Request, payload: Dict[str, Any]):
+    """Permet depuis le Cockpit Créateur de valider, rejeter, classer 'À coder' ou marquer résolu."""
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès non autorisé au Cockpit Créateur.")
+    from chat_grow.agent_learning import moderer_feedback_chat
+
+    fb_id = str(payload.get("feedback_id") or payload.get("id") or "").strip()
+    decision = str(payload.get("decision") or "").upper().strip()
+    scope = str(payload.get("scope") or "GLOBAL").upper().strip()
+    resolution_override = str(payload.get("resolution_override") or "").strip()
+    if not fb_id or decision not in ("APPROVE", "REJECT", "MARK_NEEDS_CODE", "RESOLVE_CODE"):
+        raise HTTPException(status_code=400, detail="feedback_id et decision valides requis.")
     sp = get_supabase()
     res = await asyncio.to_thread(
         moderer_feedback_chat,

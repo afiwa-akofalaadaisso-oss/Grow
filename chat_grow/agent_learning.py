@@ -915,6 +915,23 @@ def _ensure_feedback_table():
     conn.close()
 
 
+_MOTS_CLES_A_CODER = (
+    "bouton", "affichage", "ecran", "page ", "interface", "menu", "onglet", "icone", "icône",
+    "ne marche pas", "marche pas", "bug", "crash", "erreur", "plante", "bloque", "bloqué",
+    "lent", "chargement", "audio", "micro", "son ", "bruit", "photo", "pdf", "telecharger",
+    "télécharger", "importer", "exporter", "coder", "developper", "développer", "implementer",
+    "implémenter", "ajouter une fonction", "nouvelle fonction", "nouveau bouton", "integrer", "intégrer",
+)
+
+
+def _est_tache_a_coder(question: str, correction: str) -> bool:
+    """Détecte si une remarque utilisateur relève d'un correctif technique ou d'une évolution à coder."""
+    norm = _norm_texte(f"{question} {correction}")
+    if not norm:
+        return False
+    return any(k in norm for k in _MOTS_CLES_A_CODER)
+
+
 def enregistrer_feedback_chat(
     clean_phone: str,
     ob_state: Dict[str, Any],
@@ -927,12 +944,13 @@ def enregistrer_feedback_chat(
     sp: Any = None,
 ) -> Dict[str, Any]:
     """
-    Collecte un pouce haut/bas dans la file de modération en arrière-plan.
-    Les corrections 👎 restent en attente (`PENDING_REVIEW`) jusqu'à validation manuelle,
-    empêchant toute remarque erronée ou malveillante d'altérer Growth.
+    Collecte un pouce haut/bas dans la file de modération en arrière-plan (Cockpit Créateur).
+    - Les remarques techniques/bugs -> statut `NEEDS_CODE` (envoyées directement dans 'À coder' sur le Cockpit).
+    - Les autres remarques 👎 -> statut `PENDING_REVIEW` (en attente de validation sur le Cockpit).
+    - Les tentatives suspectes -> `BLOCKED_SUSPECT`.
     """
     r_up = str(rating or "").upper().strip()
-    if r_up not in ("UP", "DOWN"):
+    if r_up not in ("UP", "DOWN", "CODE_TASK"):
         r_up = "DOWN"
     q_txt = str(question or "").strip()[:360]
     rep_txt = str(reply or "").strip()[:500]
@@ -943,8 +961,15 @@ def enregistrer_feedback_chat(
 
     if est_suspect:
         mod_status = "BLOCKED_SUSPECT"
+    elif r_up == "CODE_TASK":
+        mod_status = "NEEDS_CODE"
     elif r_up == "DOWN":
-        mod_status = "PENDING_REVIEW" if corr_txt else "LOGGED_ONLY"
+        if corr_txt and _est_tache_a_coder(q_txt, corr_txt):
+            mod_status = "NEEDS_CODE"
+        elif corr_txt:
+            mod_status = "PENDING_REVIEW"
+        else:
+            mod_status = "LOGGED_ONLY"
     else:
         mod_status = "LOGGED_UP"
 
@@ -961,7 +986,7 @@ def enregistrer_feedback_chat(
         "created_at": now_s,
     }
 
-    if update_ob_fn and clean_phone:
+    if update_ob_fn and clean_phone and r_up != "CODE_TASK":
         try:
             logs = list((ob_state or {}).get("chat_feedback_log") or [])
             logs.append(entry)
@@ -1002,14 +1027,56 @@ def enregistrer_feedback_chat(
             "reason": raison_sec,
         }
 
-    # 👍 log positif uniquement (sans modifier les règles) ; 👎 avec texte -> en attente de validation (`PENDING_REVIEW`)
+    out_status = "needs_code" if mod_status == "NEEDS_CODE" else ("pending_review" if mod_status == "PENDING_REVIEW" else "saved")
     return {
-        "status": "pending_review" if (r_up == "DOWN" and corr_txt) else "saved",
+        "status": out_status,
         "id": fb_id,
         "rating": r_up,
         "moderation_status": mod_status,
         "auto_learned": False,
     }
+
+
+def signaler_a_coder_cockpit(
+    clean_phone: str,
+    question: str,
+    detail: str,
+    session_id: str = "agent_ia",
+    sp: Any = None,
+) -> Dict[str, Any]:
+    """Envoie directement dans la section 'À coder' du Cockpit Créateur une demande nécessitant du code."""
+    if sp is None:
+        try:
+            from chat_grow.database import get_supabase_client
+            sp = get_supabase_client()
+        except Exception:
+            sp = None
+    q_txt = str(question or "").strip()[:360]
+    det_txt = str(detail or "").strip()[:420]
+    if not det_txt:
+        return {"status": "error", "message": "Détail technique requis."}
+    est_suspect, raison_sec = _detecter_correction_suspecte(det_txt)
+    if est_suspect:
+        return {"status": "blocked_suspect", "reason": raison_sec}
+
+    # Anti-doublon rapide sur les 15 dernières entrées NEEDS_CODE
+    existing = lister_feedback_chat(moderation_status="NEEDS_CODE", limit=15, sp=sp)
+    det_norm = _norm_texte(det_txt)
+    for it in existing:
+        if _norm_texte(it.get("correction")) == det_norm and str(it.get("phone") or "") == str(clean_phone or ""):
+            return {"status": "already_queued", "id": it.get("id"), "moderation_status": "NEEDS_CODE"}
+
+    return enregistrer_feedback_chat(
+        clean_phone=clean_phone,
+        ob_state={},
+        update_ob_fn=None,
+        rating="CODE_TASK",
+        question=q_txt,
+        reply="Demande technique transmise au Cockpit Créateur (À coder)",
+        correction=det_txt,
+        session_id=session_id,
+        sp=sp,
+    )
 
 
 def moderer_feedback_chat(
@@ -1021,10 +1088,10 @@ def moderer_feedback_chat(
     update_ob_fn: Optional[Callable[[str, str, Any], Any]] = None,
     sp: Any = None,
 ) -> Dict[str, Any]:
-    """Approuve (GLOBAL ou MERCHANT) ou rejette une remarque en attente de modération."""
+    """Modère une entrée du Cockpit : APPROVE (GLOBAL/MERCHANT), REJECT, MARK_NEEDS_CODE ou RESOLVE_CODE."""
     dec = str(decision or "").upper().strip()
-    if dec not in ("APPROVE", "REJECT"):
-        return {"status": "error", "message": "decision doit être APPROVE ou REJECT"}
+    if dec not in ("APPROVE", "REJECT", "MARK_NEEDS_CODE", "RESOLVE_CODE"):
+        return {"status": "error", "message": "decision doit être APPROVE, REJECT, MARK_NEEDS_CODE ou RESOLVE_CODE"}
     sc = "GLOBAL" if str(scope or "").upper().strip() == "GLOBAL" else "MERCHANT"
     now_s = datetime.now().strftime("%Y-%m-%d %H:%M")
 
@@ -1060,7 +1127,14 @@ def moderer_feedback_chat(
     if not row:
         return {"status": "not_found", "message": f"Feedback {fb_id} introuvable."}
 
-    new_status = "REJECTED" if dec == "REJECT" else f"APPROVED_{sc}"
+    if dec == "REJECT":
+        new_status = "REJECTED"
+    elif dec == "MARK_NEEDS_CODE":
+        new_status = "NEEDS_CODE"
+    elif dec == "RESOLVE_CODE":
+        new_status = "RESOLVED_CODE"
+    else:
+        new_status = f"APPROVED_{sc}"
     learned_ex_id = None
 
     if dec == "APPROVE":
@@ -1099,10 +1173,19 @@ def moderer_feedback_chat(
         _ensure_feedback_table()
         from chat_grow.database import get_sqlite_conn
         conn = get_sqlite_conn()
-        conn.execute(
-            "UPDATE chat_feedback_log SET moderation_status = ?, reviewed_at = ? WHERE id = ?",
-            (new_status, now_s, fb_id),
-        )
+        update_cols = {"moderation_status": new_status, "reviewed_at": now_s}
+        if dec in ("MARK_NEEDS_CODE", "RESOLVE_CODE") and resolution_override:
+            update_cols["correction"] = str(resolution_override).strip()[:420]
+        if "correction" in update_cols:
+            conn.execute(
+                "UPDATE chat_feedback_log SET moderation_status = ?, reviewed_at = ?, correction = ? WHERE id = ?",
+                (new_status, now_s, update_cols["correction"], fb_id),
+            )
+        else:
+            conn.execute(
+                "UPDATE chat_feedback_log SET moderation_status = ?, reviewed_at = ? WHERE id = ?",
+                (new_status, now_s, fb_id),
+            )
         conn.commit()
         conn.close()
     except Exception:
@@ -1110,10 +1193,10 @@ def moderer_feedback_chat(
 
     if sp is not None:
         try:
-            sp.table("growth_chat_feedback").update({
-                "moderation_status": new_status,
-                "reviewed_at": now_s,
-            }).eq("id", fb_id).execute()
+            sp_upd = {"moderation_status": new_status, "reviewed_at": now_s}
+            if dec in ("MARK_NEEDS_CODE", "RESOLVE_CODE") and resolution_override:
+                sp_upd["correction"] = str(resolution_override).strip()[:420]
+            sp.table("growth_chat_feedback").update(sp_upd).eq("id", fb_id).execute()
         except Exception:
             pass
 

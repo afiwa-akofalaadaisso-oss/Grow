@@ -89,6 +89,7 @@ TOOL_LABELS_LIVE: Dict[str, str] = {
     "consulter_situation_financiere": "Consultation du carnet et soldes...",
     "explorer_donnees_pme": "Recherche dans les données de l'entreprise...",
     "memoriser_regle_metier": "Mémorisation de votre préférence métier...",
+    "signaler_evolution_a_coder": "Transmission de la demande technique au Cockpit...",
     "activer_reponse_texte_unique": "Préparation de la réponse écrite...",
 }
 
@@ -99,6 +100,7 @@ TOOL_EMOJIS_LIVE: Dict[str, str] = {
     "consulter_situation_financiere": "🔍",
     "explorer_donnees_pme": "🔎",
     "memoriser_regle_metier": "🧠",
+    "signaler_evolution_a_coder": "🛠️",
     "enregistrer_creances_ou_dettes": "📝",
     "enregistrer_remboursement_carnet": "📝",
     "modifier_ou_annuler_creance": "📝",
@@ -516,6 +518,21 @@ def _build_declarations() -> List[Any]:
                             "regle_id": types.Schema(type=S, description="Optionnel pour SUPPRIMER."),
                         },
                         required=["action"],
+                    ),
+                ),
+                types.FunctionDeclaration(
+                    name="signaler_evolution_a_coder",
+                    description=(
+                        "Envoie directement dans la section 'À coder' du Cockpit Créateur tout bug logiciel, "
+                        "problème d'interface/bouton ou nouvelle fonctionnalité technique demandée par le commerçant "
+                        "que Growth ne peut pas exécuter avec ses outils actuels."
+                    ),
+                    parameters=types.Schema(
+                        type=O,
+                        properties={
+                            "detail_technique": types.Schema(type=S, description="Description claire de ce qu'il faut coder ou corriger."),
+                        },
+                        required=["detail_technique"],
                     ),
                 ),
             ]
@@ -2041,6 +2058,16 @@ async def executer_agent_growth(
                 categorie=str(args.get("categorie") or "GENERAL"),
                 regle_id=str(args.get("regle_id") or ""),
                 question_originale=str(args.get("question_originale") or user_text or ""),
+                sp=sp,
+            )
+
+        if fn_name == "signaler_evolution_a_coder":
+            from chat_grow.agent_learning import signaler_a_coder_cockpit
+            return signaler_a_coder_cockpit(
+                clean_phone=clean_p,
+                question=user_text or "",
+                detail=str(args.get("detail_technique") or user_text or ""),
+                session_id=str(callbacks.get("active_session_id") or "agent_ia"),
                 sp=sp,
             )
 
