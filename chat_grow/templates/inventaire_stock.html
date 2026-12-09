@@ -99,10 +99,10 @@
         }
 
         .growth-kpi-card {
-            background: linear-gradient(135deg, #0f1111 0%, #1a1f1e 62%, #2c4643 100%);
-            border: 1px solid rgba(160, 217, 210, 0.28);
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-            color: #ffffff;
+            background: linear-gradient(135deg, #a0d9d2 0%, #cbece7 55%, #ffffff 100%);
+            border: 1px solid #a0d9d2;
+            box-shadow: 0 8px 24px rgba(160, 217, 210, 0.24);
+            color: #0f172a;
         }
 
         /* Adaptation iPhone / Safari iOS : éviter le zoom automatique sur saisie <16px et le style gris natif select */
@@ -189,30 +189,30 @@
         <!-- KPIs SYNTHÈSE (défilement gauche-droite fluide sur une seule ligne mobile, 5 colonnes sur PC) -->
         <section class="flex md:grid md:grid-cols-5 gap-2.5 overflow-x-auto scrollbar-none snap-x snap-mandatory pb-0.5 md:pb-0"
             style="-webkit-overflow-scrolling: touch;">
-            <div class="min-w-[144px] md:min-w-0 growth-kpi-card rounded-2xl p-3 shadow-xs shrink-0 snap-start">
-                <div class="text-[10px] font-bold uppercase tracking-wide text-white/80 truncate">Références</div>
-                <div class="text-lg font-black text-white mt-0.5 truncate" id="kpiRefs">0</div>
-                <div class="text-[10.5px] text-white/85 truncate"><span id="kpiQteTotale">0</span> unités</div>
+            <div class="min-w-[144px] md:min-w-0 growth-kpi-card rounded-2xl p-3 shrink-0 snap-start">
+                <div class="text-[10px] font-bold uppercase tracking-wide text-[#0f172a]/70 truncate">Références</div>
+                <div class="text-lg font-black text-[#0f172a] mt-0.5 truncate" id="kpiRefs">0</div>
+                <div class="text-[10.5px] font-semibold text-[#0f172a]/80 truncate"><span id="kpiQteTotale">0</span> unités</div>
             </div>
-            <div class="min-w-[162px] md:min-w-0 growth-kpi-card rounded-2xl p-3 shadow-xs shrink-0 snap-start">
-                <div class="text-[10px] font-bold uppercase tracking-wide text-white/80 truncate">Valeur Stock</div>
-                <div class="text-lg font-black text-white mt-0.5 truncate" id="kpiValeurAchat">0 F</div>
-                <div class="text-[10.5px] text-white/85 truncate">Coût d'achat (311)</div>
+            <div class="min-w-[162px] md:min-w-0 growth-kpi-card rounded-2xl p-3 shrink-0 snap-start">
+                <div class="text-[10px] font-bold uppercase tracking-wide text-[#0f172a]/70 truncate">Valeur Stock</div>
+                <div class="text-lg font-black text-[#0f172a] mt-0.5 truncate" id="kpiValeurAchat">0 F</div>
+                <div class="text-[10.5px] font-semibold text-[#0f172a]/80 truncate">Coût d'achat (311)</div>
             </div>
-            <div class="min-w-[155px] md:min-w-0 growth-kpi-card rounded-2xl p-3 shadow-xs shrink-0 snap-start">
-                <div class="text-[10px] font-bold uppercase tracking-wide text-white/80 truncate">CA Potentiel</div>
-                <div class="text-lg font-black text-white mt-0.5 truncate" id="kpiCaPotentiel">—</div>
-                <div class="text-[10.5px] text-white/85 truncate" id="kpiCaNote">Selon prix saisis</div>
+            <div class="min-w-[155px] md:min-w-0 growth-kpi-card rounded-2xl p-3 shrink-0 snap-start">
+                <div class="text-[10px] font-bold uppercase tracking-wide text-[#0f172a]/70 truncate">CA Potentiel</div>
+                <div class="text-lg font-black text-[#0f172a] mt-0.5 truncate" id="kpiCaPotentiel">—</div>
+                <div class="text-[10.5px] font-semibold text-[#0f172a]/80 truncate" id="kpiCaNote">Selon prix saisis</div>
             </div>
-            <div class="min-w-[158px] md:min-w-0 growth-kpi-card rounded-2xl p-3 shadow-xs shrink-0 snap-start">
-                <div class="text-[10px] font-bold uppercase tracking-wide text-white/80 truncate">Marge Prévue</div>
-                <div class="text-lg font-black text-white mt-0.5 truncate" id="kpiMarge">—</div>
-                <div class="text-[10.5px] text-white/85 truncate" id="kpiMargePct">Prix vente optionnel</div>
+            <div class="min-w-[158px] md:min-w-0 growth-kpi-card rounded-2xl p-3 shrink-0 snap-start">
+                <div class="text-[10px] font-bold uppercase tracking-wide text-[#0f172a]/70 truncate">Marge Prévue</div>
+                <div class="text-lg font-black text-[#0f172a] mt-0.5 truncate" id="kpiMarge">—</div>
+                <div class="text-[10.5px] font-semibold text-[#0f172a]/80 truncate" id="kpiMargePct">Prix vente optionnel</div>
             </div>
-            <div class="min-w-[138px] md:min-w-0 growth-kpi-card rounded-2xl p-3 shadow-xs shrink-0 snap-start">
-                <div class="text-[10px] font-bold uppercase tracking-wide text-white/80 truncate">Alertes Stock</div>
-                <div class="text-lg font-black text-white mt-0.5 truncate" id="kpiAlertes">0</div>
-                <div class="text-[10.5px] text-white/85 truncate" id="kpiAlertesDetail">Ruptures &amp; bas</div>
+            <div class="min-w-[138px] md:min-w-0 growth-kpi-card rounded-2xl p-3 shrink-0 snap-start">
+                <div class="text-[10px] font-bold uppercase tracking-wide text-[#0f172a]/70 truncate">Alertes Stock</div>
+                <div class="text-lg font-black text-[#0f172a] mt-0.5 truncate" id="kpiAlertes">0</div>
+                <div class="text-[10.5px] font-semibold text-[#0f172a]/80 truncate" id="kpiAlertesDetail">Ruptures &amp; bas</div>
             </div>
         </section>
 
