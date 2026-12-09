@@ -104,9 +104,9 @@
 
         body {
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-            background-color: #222222;
-            background-image: linear-gradient(125deg, #222222 0%, #36524f 56%, #a0d9d2 100%);
-            color: #0f172a;
+            background-color: #0c0e0e;
+            background-image: linear-gradient(135deg, #0c0e0e 0%, #161a19 64%, #263d3a 100%);
+            color: #ffffff;
             -webkit-tap-highlight-color: transparent;
             min-height: 100vh;
             position: relative;
@@ -114,18 +114,18 @@
 
         /* Header */
         header {
-            background: rgba(34, 34, 34, 0.82) !important;
+            background: rgba(12, 14, 14, 0.90) !important;
             backdrop-filter: blur(12px);
             -webkit-backdrop-filter: blur(12px);
-            border-bottom: 1px solid rgba(255, 255, 255, 0.14) !important;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.10) !important;
         }
 
-        /* Table & Containers en verre dépoli intégrés au dégradé */
+        /* Table & Containers en verre noir intégrés au dégradé */
         .table-container {
-            background: rgba(255, 255, 255, 0.10);
+            background: rgba(0, 0, 0, 0.30);
             backdrop-filter: blur(10px);
             -webkit-backdrop-filter: blur(10px);
-            border: 1px solid rgba(255, 255, 255, 0.20);
+            border: 1px solid rgba(255, 255, 255, 0.14);
             border-radius: 16px;
             overflow-x: auto;
             -webkit-overflow-scrolling: touch;
@@ -378,10 +378,10 @@
 
         /* Cartes mobiles intégrées au dégradé */
         .mobile-entry-card {
-            background: rgba(255, 255, 255, 0.10);
+            background: rgba(0, 0, 0, 0.30);
             backdrop-filter: blur(10px);
             -webkit-backdrop-filter: blur(10px);
-            border: 1px solid rgba(255, 255, 255, 0.20);
+            border: 1px solid rgba(255, 255, 255, 0.14);
             border-radius: 14px;
             padding: 14px 16px;
             color: #ffffff;
@@ -548,7 +548,7 @@
 
         <!-- MENU LATÉRAL VERTICAL (Journal, Identité & Pièces, Stock, Entreprise & Compte) -->
         <aside id="pmeSidebar"
-            class="fixed inset-y-0 left-0 z-40 w-64 bg-[#222222]/95 backdrop-blur-md border-r border-white/15 flex flex-col justify-between p-4 transform -translate-x-full md:translate-x-0 md:sticky md:top-16 md:h-[calc(100vh-4rem)] md:z-20 shrink-0 transition-transform duration-200 ease-out overflow-y-auto text-white">
+            class="fixed inset-y-0 left-0 z-40 w-64 bg-[#0c0e0e]/95 backdrop-blur-md border-r border-white/12 flex flex-col justify-between p-4 transform -translate-x-full md:translate-x-0 md:sticky md:top-16 md:h-[calc(100vh-4rem)] md:z-20 shrink-0 transition-transform duration-200 ease-out overflow-y-auto text-white">
 
             <div class="space-y-4">
                 <!-- En-tête drawer mobile -->
@@ -800,7 +800,7 @@
                 <!-- ========================================================================= -->
                 <!-- SECTION EN-TÊTE COMPACTE DU JOURNAL GÉNÉRAL DES ÉCRITURES                  -->
                 <!-- ========================================================================= -->
-                <div class="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-3.5 sm:p-4 mb-4 shadow-xs text-white">
+                <div class="bg-black/30 backdrop-blur-md border border-white/15 rounded-2xl p-3.5 sm:p-4 mb-4 shadow-xs text-white">
 
                     <div
                         class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-white/15">
@@ -1125,7 +1125,7 @@
 
                 <!-- ÉTAT VIDE EN CAS DE RECHERCHE SANS RÉSULTAT -->
                 <div id="emptyResultsState"
-                    class="hidden text-center py-12 bg-white/10 backdrop-blur-md rounded-2xl border border-white/20 text-white">
+                    class="hidden text-center py-12 bg-black/30 backdrop-blur-md rounded-2xl border border-white/15 text-white">
                     <div
                         class="w-12 h-12 rounded-full bg-white/10 text-[#a0d9d2] flex items-center justify-center mx-auto mb-3 text-lg">
                         <i class="fa-solid fa-folder-open"></i>
@@ -1140,7 +1140,7 @@
 
                 <!-- BARRE DE PAGINATION & TOTAUX EN BAS DE TABLEAU -->
                 <div
-                    class="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs text-white">
+                    class="bg-black/30 backdrop-blur-md border border-white/15 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs text-white">
                     <div class="text-xs text-white/80 font-medium flex items-center flex-wrap gap-2.5">
                         <span id="paginationInfo" class="font-bold text-white">Affichage de 1 à 25 sur 34
                             opérations</span>

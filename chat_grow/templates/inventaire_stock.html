@@ -14,9 +14,9 @@
     <style>
         body {
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background-color: #222222;
-            background-image: linear-gradient(125deg, #222222 0%, #36524f 56%, #a0d9d2 100%);
-            color: #0f172a;
+            background-color: #0c0e0e;
+            background-image: linear-gradient(135deg, #0c0e0e 0%, #161a19 64%, #263d3a 100%);
+            color: #ffffff;
         }
 
         ::-webkit-scrollbar {
@@ -62,8 +62,8 @@
 
         .input-cell {
             width: 100%;
-            background: rgba(15, 23, 42, 0.34);
-            border: 1px solid rgba(255, 255, 255, 0.22);
+            background: rgba(0, 0, 0, 0.42);
+            border: 1px solid rgba(255, 255, 255, 0.16);
             border-radius: 12px;
             padding: 8px 10px;
             font-size: 13px;
@@ -99,24 +99,33 @@
         }
 
         .growth-kpi-card {
-            background: linear-gradient(125deg, #222222 0%, #36524f 56%, #a0d9d2 100%);
-            border: 1px solid rgba(160, 217, 210, 0.45);
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+            background: linear-gradient(135deg, #0f1111 0%, #1a1f1e 62%, #2c4643 100%);
+            border: 1px solid rgba(160, 217, 210, 0.28);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
             color: #ffffff;
         }
 
         /* Adaptation iPhone / Safari iOS : éviter le zoom automatique sur saisie <16px et le style gris natif select */
         @supports (-webkit-touch-callout: none) {
-            .input-cell, input, select, textarea {
+
+            .input-cell,
+            input,
+            select,
+            textarea {
                 font-size: 16px !important;
             }
-            select.input-cell, select {
+
+            select.input-cell,
+            select {
                 -webkit-appearance: none;
                 appearance: none;
-                background-color: rgba(15, 23, 42, 0.34);
+                background-color: rgba(0, 0, 0, 0.42);
                 color: #ffffff;
             }
-            button, a, label {
+
+            button,
+            a,
+            label {
                 touch-action: manipulation;
             }
         }
@@ -126,7 +135,7 @@
 <body class="min-h-screen flex flex-col pb-28 md:pb-8">
 
     <!-- En-tête minimal (masqué si ?embed=1) -->
-    <header id="standaloneHeader" class="bg-[#222222]/80 backdrop-blur-md border-b border-white/15 sticky top-0 z-30">
+    <header id="standaloneHeader" class="bg-[#0e1010]/90 backdrop-blur-md border-b border-white/10 sticky top-0 z-30">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
             <div class="flex items-center gap-2.5 min-w-0">
                 <a id="btnRetourPme" href="/dashboard"
@@ -180,32 +189,42 @@
         <!-- KPIs SYNTHÈSE (grille responsive sans coupure sur tous téléphones 320px-430px et 5 cols sur PC) -->
         <section class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2 sm:gap-2.5">
             <div class="min-w-0 growth-kpi-card rounded-2xl p-2.5 sm:p-3 shadow-xs">
-                <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-white/80 truncate">Références</div>
+                <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-white/80 truncate">
+                    Références</div>
                 <div class="text-base sm:text-lg font-black text-white mt-0.5 truncate" id="kpiRefs">0</div>
-                <div class="text-[10px] sm:text-[10.5px] text-white/85 truncate"><span id="kpiQteTotale">0</span> unités</div>
+                <div class="text-[10px] sm:text-[10.5px] text-white/85 truncate"><span id="kpiQteTotale">0</span> unités
+                </div>
             </div>
             <div class="min-w-0 growth-kpi-card rounded-2xl p-2.5 sm:p-3 shadow-xs">
-                <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-white/80 truncate">Valeur Stock</div>
+                <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-white/80 truncate">Valeur
+                    Stock</div>
                 <div class="text-base sm:text-lg font-black text-white mt-0.5 truncate" id="kpiValeurAchat">0 F</div>
                 <div class="text-[10px] sm:text-[10.5px] text-white/85 truncate">Coût d'achat (311)</div>
             </div>
             <div class="min-w-0 growth-kpi-card rounded-2xl p-2.5 sm:p-3 shadow-xs">
-                <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-white/80 truncate">CA Potentiel</div>
+                <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-white/80 truncate">CA
+                    Potentiel</div>
                 <div class="text-base sm:text-lg font-black text-white mt-0.5 truncate" id="kpiCaPotentiel">—</div>
                 <div class="text-[10px] sm:text-[10.5px] text-white/85 truncate" id="kpiCaNote">Selon prix saisis</div>
             </div>
             <div class="min-w-0 growth-kpi-card rounded-2xl p-2.5 sm:p-3 shadow-xs">
-                <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-white/80 truncate">Marge Prévue</div>
+                <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-white/80 truncate">Marge
+                    Prévue</div>
                 <div class="text-base sm:text-lg font-black text-white mt-0.5 truncate" id="kpiMarge">—</div>
-                <div class="text-[10px] sm:text-[10.5px] text-white/85 truncate" id="kpiMargePct">Prix vente optionnel</div>
+                <div class="text-[10px] sm:text-[10.5px] text-white/85 truncate" id="kpiMargePct">Prix vente optionnel
+                </div>
             </div>
-            <div class="col-span-2 sm:col-span-1 min-w-0 growth-kpi-card rounded-2xl p-2.5 sm:p-3 shadow-xs flex sm:block items-center justify-between gap-2">
+            <div
+                class="col-span-2 sm:col-span-1 min-w-0 growth-kpi-card rounded-2xl p-2.5 sm:p-3 shadow-xs flex sm:block items-center justify-between gap-2">
                 <div>
-                    <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-white/80 truncate">Alertes Stock</div>
-                    <div class="text-[10px] sm:text-[10.5px] text-white/85 sm:hidden" id="kpiAlertesDetailMob">Ruptures &amp; bas</div>
+                    <div class="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide text-white/80 truncate">
+                        Alertes Stock</div>
+                    <div class="text-[10px] sm:text-[10.5px] text-white/85 sm:hidden" id="kpiAlertesDetailMob">Ruptures
+                        &amp; bas</div>
                 </div>
                 <div class="text-base sm:text-lg font-black text-white sm:mt-0.5" id="kpiAlertes">0</div>
-                <div class="hidden sm:block text-[10.5px] text-white/85 truncate" id="kpiAlertesDetail">Ruptures &amp; bas</div>
+                <div class="hidden sm:block text-[10.5px] text-white/85 truncate" id="kpiAlertesDetail">Ruptures &amp;
+                    bas</div>
             </div>
         </section>
 
@@ -225,7 +244,7 @@
         </section>
 
         <!-- BARRE D'OUTILS ÉPURÉE TRANSPARENTE SUR DÉGRADÉ : Recherche + Import Excel + Enregistrer/Valider -->
-        <section class="bg-white/10 border border-white/20 backdrop-blur-md rounded-2xl p-3 space-y-2.5">
+        <section class="bg-black/30 border border-white/15 backdrop-blur-md rounded-2xl p-3 space-y-2.5">
             <input type="hidden" id="operationTypeSelect" value="INITIAL">
 
             <!-- Recherche + Actions -->
@@ -293,7 +312,8 @@
                     Tout déplier
                 </button>
             </div>
-            <div class="table-scroll md:overflow-x-auto md:bg-white/10 md:border md:border-white/20 md:backdrop-blur-md md:rounded-2xl">
+            <div
+                class="table-scroll md:overflow-x-auto md:bg-black/30 md:border md:border-white/15 md:backdrop-blur-md md:rounded-2xl">
                 <table class="w-full text-left border-collapse block md:table md:min-w-[860px]">
                     <thead class="hidden md:table-header-group">
                         <tr
@@ -317,7 +337,7 @@
             </div>
             <div class="pt-1 space-y-2.5">
                 <button type="button" onclick="ajouterLigneEtOuvrir()"
-                    class="w-full py-3 rounded-2xl border border-dashed border-[#a0d9d2]/60 bg-white/10 hover:bg-white/15 backdrop-blur-sm flex items-center justify-center gap-2.5 text-xs font-extrabold text-white transition cursor-pointer">
+                    class="w-full py-3 rounded-2xl border border-dashed border-[#a0d9d2]/50 bg-black/30 hover:bg-black/40 backdrop-blur-sm flex items-center justify-center gap-2.5 text-xs font-extrabold text-white transition cursor-pointer">
                     <span
                         class="w-6 h-6 rounded-full bg-[#a0d9d2] border border-[#7bc8bf] text-[#0f172a] flex items-center justify-center text-xs shrink-0">
                         <i class="fa-solid fa-plus"></i>
@@ -335,7 +355,7 @@
 
         <!-- VUE HISTORIQUE COMPLET DES MOUVEMENTS -->
         <section id="viewHistorique"
-            class="hidden bg-white/10 border border-white/20 backdrop-blur-md rounded-2xl overflow-hidden text-white">
+            class="hidden bg-black/30 border border-white/15 backdrop-blur-md rounded-2xl overflow-hidden text-white">
             <div class="px-4 py-3 border-b border-white/15 flex items-center justify-between gap-2">
                 <div class="text-xs font-extrabold text-white whitespace-nowrap truncate">Journal des mouvements</div>
                 <button type="button" onclick="switchView('tableau')"
@@ -357,8 +377,7 @@
                             <th class="py-2.5 px-3">Source / Détail</th>
                         </tr>
                     </thead>
-                    <tbody id="histTableBody"
-                        class="block md:table-row-group divide-y divide-white/15 text-xs"></tbody>
+                    <tbody id="histTableBody" class="block md:table-row-group divide-y divide-white/15 text-xs"></tbody>
                 </table>
             </div>
         </section>
@@ -366,9 +385,8 @@
     </main>
 
     <!-- BARRE D'ACTION FLOTTANTE EN BAS SUR MOBILE (Enregistrer & Valider Bilan à portée de pouce + Safe Area iPhone) -->
-    <div id="mobileBottomActionBar"
-        style="padding-bottom: max(10px, env(safe-area-inset-bottom));"
-        class="md:hidden fixed inset-x-0 bottom-0 z-30 bg-[#222222]/85 backdrop-blur-md border-t border-white/15 px-3.5 pt-2.5 grid grid-cols-2 gap-2.5 shadow-lg">
+    <div id="mobileBottomActionBar" style="padding-bottom: max(10px, env(safe-area-inset-bottom));"
+        class="md:hidden fixed inset-x-0 bottom-0 z-30 bg-[#0e1010]/90 backdrop-blur-md border-t border-white/10 px-3.5 pt-2.5 grid grid-cols-2 gap-2.5 shadow-lg">
         <button type="button" id="btnSaveDraftMobile" onclick="saveCatalogue(false)"
             class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-white/10 border border-[#a0d9d2]/50 hover:bg-white/20 text-white text-xs font-extrabold transition cursor-pointer">
             <i class="fa-solid fa-floppy-disk text-[#a0d9d2]"></i>
@@ -592,7 +610,7 @@
                         ? 'bg-rose-500/20 hover:bg-rose-500/25 border border-rose-400/50 border-l-4 border-l-rose-400 rounded-2xl p-3.5 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
                         : (alertSt === 'FAIBLE'
                             ? 'bg-amber-500/20 hover:bg-amber-500/25 border border-amber-400/50 border-l-4 border-l-amber-400 rounded-2xl p-3.5 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
-                            : 'bg-white/10 hover:bg-white/15 border border-white/20 backdrop-blur-md rounded-2xl p-3.5 shadow-xs md:shadow-none md:rounded-none md:border-0 md:bg-transparent md:p-0 md:hover:bg-white/10'));
+                            : 'bg-black/30 hover:bg-black/40 border border-white/15 backdrop-blur-md rounded-2xl p-3.5 shadow-xs md:shadow-none md:rounded-none md:border-0 md:bg-transparent md:p-0 md:hover:bg-white/10'));
                 trEl.className = `grid grid-cols-12 gap-2 md:gap-0 md:table-row items-start md:items-center text-white ${bgCls}`;
             }
             if (qtyEl && !(isInv && numOrNull(row.quantite) === null)) {
@@ -763,7 +781,7 @@
                         ? 'bg-rose-500/20 hover:bg-rose-500/25 border border-rose-400/50 border-l-4 border-l-rose-400 rounded-2xl p-3.5 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
                         : (alertSt === 'FAIBLE'
                             ? 'bg-amber-500/20 hover:bg-amber-500/25 border border-amber-400/50 border-l-4 border-l-amber-400 rounded-2xl p-3.5 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
-                            : 'bg-white/10 hover:bg-white/15 border border-white/20 backdrop-blur-md rounded-2xl p-3.5 shadow-xs md:shadow-none md:rounded-none md:border-0 md:bg-transparent md:p-0 md:hover:bg-white/10'));
+                            : 'bg-black/30 hover:bg-black/40 border border-white/15 backdrop-blur-md rounded-2xl p-3.5 shadow-xs md:shadow-none md:rounded-none md:border-0 md:bg-transparent md:p-0 md:hover:bg-white/10'));
                 const qtyClsExtra = (isInv && q === null) ? 'invalid' : (alertSt === 'RUPTURE' ? '!border-rose-400 !text-rose-200 !bg-rose-500/20' : (alertSt === 'FAIBLE' ? '!border-amber-400 !text-amber-200 !bg-amber-500/20' : ''));
                 const alertBadgeHtml = alertSt === 'RUPTURE'
                     ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-rose-500/30 border border-rose-400/50 text-rose-100 text-[9.5px] font-extrabold mt-1">Rupture</span>`
@@ -790,7 +808,7 @@
                     </td>
 
                     <td class="${mobHideCls} col-span-2 min-w-0 pt-5 md:py-2 md:px-2 text-center font-bold text-white order-1 md:order-none md:table-cell">
-                        <span class="inline-flex md:hidden w-8 h-8 rounded-lg bg-white/10 border border-white/20 items-center justify-center text-xs font-black text-white">${idx + 1}</span>
+                        <span class="inline-flex md:hidden w-8 h-8 rounded-lg bg-black/40 border border-white/15 items-center justify-center text-xs font-black text-white">${idx + 1}</span>
                         <span class="hidden md:inline text-white/60">${idx + 1}</span>
                     </td>
                     <td class="${mobHideCls} col-span-8 min-w-0 md:py-2 md:px-1.5 order-2 md:order-none md:table-cell">
@@ -829,11 +847,11 @@
                             oninput="onCellInput(${idx}, 'prix_vente_unitaire', this.value)"
                             onkeydown="if(event.key==='Enter'){event.preventDefault(); if(${idx} === rowsData.length - 1){addRows(1);} const nextEl=document.getElementById('cellProd_${idx + 1}'); if(nextEl) nextEl.focus();}">
                     </td>
-                    <td class="${mobHideCls} col-span-3 min-w-0 md:py-2 md:px-2 bg-white/10 border border-white/20 md:bg-transparent md:border-0 rounded-xl py-2 px-1 text-center md:text-right font-extrabold text-[11px] sm:text-xs text-white whitespace-nowrap overflow-hidden text-ellipsis order-9 md:order-none md:table-cell">
+                    <td class="${mobHideCls} col-span-3 min-w-0 md:py-2 md:px-2 bg-black/40 border border-white/15 md:bg-transparent md:border-0 rounded-xl py-2 px-1 text-center md:text-right font-extrabold text-[11px] sm:text-xs text-white whitespace-nowrap overflow-hidden text-ellipsis order-9 md:order-none md:table-cell">
                         <span class="block md:hidden text-[9.5px] font-semibold text-white/65">Valeur</span>
                         <span id="rowVal_${idx}">${valTxt}</span>
                     </td>
-                    <td class="${mobHideCls} col-span-3 min-w-0 md:py-2 md:px-2 bg-white/10 border border-white/20 md:bg-transparent md:border-0 rounded-xl py-2 px-1 text-center md:text-right text-[11px] sm:text-xs whitespace-nowrap overflow-hidden text-ellipsis order-10 md:order-none md:table-cell">
+                    <td class="${mobHideCls} col-span-3 min-w-0 md:py-2 md:px-2 bg-black/40 border border-white/15 md:bg-transparent md:border-0 rounded-xl py-2 px-1 text-center md:text-right text-[11px] sm:text-xs whitespace-nowrap overflow-hidden text-ellipsis order-10 md:order-none md:table-cell">
                         <span class="block md:hidden text-[9.5px] font-semibold text-white/65">Marge</span>
                         <span id="rowMarge_${idx}" class="${margeCls}">${margeTxt}</span>
                     </td>
