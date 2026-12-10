@@ -7902,12 +7902,16 @@
             let _suppressNextFocusMenu = false;
 
             const _GROWTH_WHEEL_ITEMS = [
-                { ico: 'fa-solid fa-boxes-stacked', label: 'Stock & Inventaire', type: 'send', val: 'Quels sont mes stocks restants ?' },
+                { ico: 'fa-solid fa-boxes-stacked', label: 'Stock actuel', type: 'send', val: 'Quels sont mes stocks actuels restants ?' },
+                { ico: 'fa-solid fa-cart-plus', label: 'Nouveau stock / Achat', type: 'prep', val: "J'ai acheté du nouveau stock : ", hint: "Ex : 10 sacs de riz 25 kg à 12 500 F par Wave (ou stock initial en boutique)" },
+                { ico: 'fa-solid fa-handshake', label: 'Crédits & Dettes actuels', type: 'send', val: "Qui me doit de l'argent et quelles sont mes dettes et avances actuelles ?" },
+                { ico: 'fa-solid fa-file-signature', label: 'Enregistrer Crédit/Dette', type: 'prep', val: 'Nouveau crédit, avance ou dette : ', hint: 'Ex : Vente à crédit 45 000 F à Moussa, ou Dette fournisseur 100 000 F' },
+                { ico: 'fa-solid fa-truck-pickup', label: 'Immos actuelles', type: 'send', val: "Quelles sont mes immobilisations actuelles et leurs amortissements ?" },
+                { ico: 'fa-solid fa-plus-circle', label: 'Nouvelle Immobilisation', type: 'prep', val: 'Enregistrer une immobilisation : ', hint: "Ex : Moto 350 000 F — précisez si c'est un nouvel achat ou déjà là depuis le démarrage" },
                 { ico: 'fa-solid fa-coins', label: 'Ventes du jour', type: 'send', val: 'Quelles sont mes ventes du jour ?' },
                 { ico: 'fa-solid fa-sack-dollar', label: 'Encaisser / Ventes', type: 'prep', val: "J'ai encaissé une vente de ", hint: "Ex : J'ai vendu 2 sacs de riz à 28 000 FCFA par Wave" },
                 { ico: 'fa-solid fa-receipt', label: 'Payer dépense / Reçu', type: 'prep', val: "J'ai payé une dépense de ", hint: "Ex : J'ai payé 15 000 FCFA électricité en espèces" },
                 { ico: 'fa-solid fa-right-left', label: 'Transfert / Dépôt', type: 'prep', val: 'Transfert de ', hint: 'Ex : Transfert 50 000 FCFA de Wave Business vers Wave, OM Business vers Orange, ou Cash vers Wave/OM' },
-                { ico: 'fa-solid fa-handshake', label: 'Crédit & Avances', type: 'send', val: "Qui me doit de l'argent et quelles sont mes dettes fournisseurs ?" },
                 { ico: 'fa-solid fa-user-tie', label: 'Perso & Salaires', type: 'prep', val: 'Retrait perso ou salaire : ', hint: 'Ex : Avance sur salaire 25 000 Moussa Wave' },
                 { ico: 'fa-solid fa-chart-column', label: 'Situation & Clôture', type: 'send', val: 'op_cloture_soir' },
                 { ico: 'fa-solid fa-file-lines', label: 'Déclaration SENTAX', type: 'send', val: 'op_sentax_cgu' },

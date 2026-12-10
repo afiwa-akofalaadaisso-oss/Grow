@@ -1748,6 +1748,12 @@ async def executer_agent_growth(
             dt_fr_im = f"{dt_im[8:10]}/{dt_im[5:7]}/{dt_im[0:4]}" if len(dt_im) == 10 else dt_im
 
             mode_acq_lbl = "Patrimoine initial de départ — sans impact sur la caisse" if est_init else "Nouvelle acquisition"
+            justif_immo = (
+                f"📎 Photo justificative demandée : envoyez ici une photo de votre bien « {des_im} » (ou de son reçu/document) pour l'archiver dans votre dossier."
+                if est_init
+                else f"📎 Justificatif obligatoire : envoyez ici la photo ou le PDF de la facture/reçu d'achat pour « {des_im} » afin de valider l'écriture au Journal."
+            )
+            required_followups["relance_justificatif"] = justif_immo
             msg_ok_im = (
                 f"Immobilisation enregistrée avec succès ({mode_acq_lbl}).\n\n"
                 f"- Bien : {des_im} ({cat_lbl})\n"
@@ -1755,7 +1761,7 @@ async def executer_agent_growth(
                 f"- Date d'acquisition : {dt_fr_im}\n"
                 f"- Durée d'amortissement calculée automatiquement : {dur_im} ans ({taux_im} % / an)\n"
                 f"- Dotation de l'exercice : {_fmt_fcfa(dot_im)} FCFA | Amortissement cumulé : {_fmt_fcfa(cum_im)} FCFA | Valeur nette (VNC) : {_fmt_fcfa(vnc_im)} FCFA\n\n"
-                "Cette fiche et son calcul d'amortissement sont disponibles dès maintenant dans votre onglet États."
+                f"Cette fiche et son calcul d'amortissement sont disponibles dès maintenant dans votre onglet États.\n\n{justif_immo}"
             )
             last_tool_direct_msg = msg_ok_im
             return {
@@ -2288,10 +2294,15 @@ async def executer_agent_growth(
                         print(f"[STOCK INITIAL JOURNAL INFO] {e_si_j}")
                 if res_add.get("alertes") and callbacks.get("push_stock_alerts"):
                     await callbacks["push_stock_alerts"](clean_p, res_add["alertes"])
-                if msg_journal_entree:
-                    res_add["journal_message"] = msg_journal_entree
+                if op_s == "INITIAL":
                     required_followups["relance_justificatif"] = (
-                        f"Justificatif obligatoire : envoyez ici la photo ou le PDF de la facture/reçu pour « {lib_ent} » afin de valider définitivement l'écriture."
+                        "📸 Photo du stock initial : envoyez ici une seule photo de vue globale de votre boutique / de vos rayons (pas besoin de photographier chaque article un par un)."
+                    )
+                elif msg_journal_entree:
+                    res_add["journal_message"] = msg_journal_entree
+                    noms_j = ", ".join(noms_entree[:5]) if noms_entree else lib_ent
+                    required_followups["relance_justificatif"] = (
+                        f"📎 Justificatif obligatoire : envoyez ici la photo ou le PDF de la facture/reçu pour chaque nouvel achat de stock ({noms_j}) un par un afin de valider définitivement l'écriture."
                     )
             from chat_grow.stock_catalogue import preparer_file_questions_stock
             ob_fresh_q = callbacks["get_onboarding_state"](clean_p) or {}
