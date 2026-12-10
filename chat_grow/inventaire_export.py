@@ -456,3 +456,175 @@ def generer_inventaire_annuel_xlsx(
         zf.writestr("xl/styles.xml", styles_xml)
         zf.writestr("xl/worksheets/sheet1.xml", sheet_xml)
     return out.getvalue()
+
+
+def generer_modele_stock_xlsx() -> bytes:
+    """
+    Génère un modèle Excel (.xlsx) Growth pour l'import de stock :
+    - Feuille 1 ('Catalogue Stock') : en-têtes Growth en ligne 1 (100% compatible ré-import),
+      colonnes larges, bordures, format numérique #,##0, et formule automatique Valeur stock (=C*E).
+    - Feuille 2 ('Guide Growth') : notice rapide à l'effigie de Growth.
+    """
+    styles_xml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <numFmts count="1">
+    <numFmt numFmtId="164" formatCode="#,##0"/>
+  </numFmts>
+  <fonts count="4">
+    <font><sz val="10"/><color rgb="FF110F10"/><name val="Calibri"/></font>
+    <font><b/><sz val="10.5"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
+    <font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
+    <font><b/><sz val="10"/><color rgb="FFC2410C"/><name val="Calibri"/></font>
+  </fonts>
+  <fills count="6">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF110F10"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFC2410C"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFFF7ED"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFAFAF9"/></patternFill></fill>
+  </fills>
+  <borders count="2">
+    <border><left/><right/><top/><bottom/><diagonal/></border>
+    <border>
+      <left style="thin"><color rgb="FFE5E7EB"/></left>
+      <right style="thin"><color rgb="FFE5E7EB"/></right>
+      <top style="thin"><color rgb="FFE5E7EB"/></top>
+      <bottom style="thin"><color rgb="FFE5E7EB"/></bottom>
+      <diagonal/>
+    </border>
+  </borders>
+  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+  <cellXfs count="9">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" horizontal="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" horizontal="left"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" horizontal="center"/></xf>
+    <xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" horizontal="right"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" horizontal="left"/></xf>
+    <xf numFmtId="164" fontId="3" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" horizontal="right"/></xf>
+    <xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" horizontal="left"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" horizontal="left"/></xf>
+  </cellXfs>
+</styleSheet>"""
+
+    def _s(r: int, c: int, val: str, style: int) -> str:
+        return f'<c r="{_col_letter(c)}{r}" t="inlineStr" s="{style}"><is><t>{_xml_esc(val)}</t></is></c>'
+
+    def _n(r: int, c: int, val: float, style: int) -> str:
+        return f'<c r="{_col_letter(c)}{r}" s="{style}"><v>{val}</v></c>'
+
+    def _f(r: int, c: int, formula: str, cached: float, style: int) -> str:
+        return f'<c r="{_col_letter(c)}{r}" s="{style}"><f>{_xml_esc(formula)}</f><v>{cached}</v></c>'
+
+    headers = [
+        "Produit",
+        "Catégorie",
+        "Quantité",
+        "Unité",
+        "Prix_Achat_Unitaire",
+        "Prix_Vente_Unitaire",
+        "Valeur_Stock",
+    ]
+    rows_s1 = [
+        f'<row r="1" ht="28" customHeight="1">{"".join(_s(1, i, h, 1) for i, h in enumerate(headers, 1))}</row>'
+    ]
+    exemples = [
+        ("Riz parfumé 25 kg", "Alimentation", 20, "sac", 12500, 14000),
+        ("Huile 5 L", "Alimentation", 15, "bidon", 5000, None),
+        ("Skip liquide", "Entretien", 12, "bouteille", 1800, 2200),
+    ]
+    for r_idx, (prod, cat, qte, u, pa, pv) in enumerate(exemples, start=2):
+        cells = [
+            _s(r_idx, 1, prod, 2),
+            _s(r_idx, 2, cat, 2),
+            _n(r_idx, 3, qte, 4),
+            _s(r_idx, 4, u, 3),
+            _n(r_idx, 5, pa, 4),
+            _n(r_idx, 6, pv, 4) if pv is not None else f'<c r="F{r_idx}" s="4"/>',
+            _f(r_idx, 7, f'IF(AND(C{r_idx}<>"",E{r_idx}<>""),C{r_idx}*E{r_idx},"")', qte * pa, 6),
+        ]
+        rows_s1.append(f'<row r="{r_idx}" ht="21" customHeight="1">{"".join(cells)}</row>')
+
+    for r_idx in range(5, 26):
+        cells = [
+            f'<c r="A{r_idx}" s="2"/>',
+            f'<c r="B{r_idx}" s="2"/>',
+            f'<c r="C{r_idx}" s="4"/>',
+            f'<c r="D{r_idx}" s="3"/>',
+            f'<c r="E{r_idx}" s="4"/>',
+            f'<c r="F{r_idx}" s="4"/>',
+            f'<c r="G{r_idx}" s="6"><f>IF(AND(C{r_idx}&lt;&gt;"",E{r_idx}&lt;&gt;""),C{r_idx}*E{r_idx},"")</f></c>',
+        ]
+        rows_s1.append(f'<row r="{r_idx}" ht="20" customHeight="1">{"".join(cells)}</row>')
+
+    cols_s1 = "".join(
+        f'<col min="{i}" max="{i}" width="{w}" customWidth="1"/>'
+        for i, w in enumerate([28, 18, 13, 14, 22, 22, 18], start=1)
+    )
+    sheet1_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        '<sheetViews><sheetView workbookViewId="0"/></sheetViews>'
+        '<sheetFormatPr defaultRowHeight="20"/>'
+        f'<cols>{cols_s1}</cols>'
+        f'<sheetData>{"".join(rows_s1)}</sheetData>'
+        '</worksheet>'
+    )
+
+    guide_rows = [
+        f'<row r="1" ht="28" customHeight="1">{_s(1, 1, "GROWTH PME — MODÈLE D\'IMPORT STOCK", 7)}<c r="B1" s="7"/></row>',
+        f'<row r="3" ht="22" customHeight="1">{_s(3, 1, "1. Remplissez vos produits dans l\'onglet « Catalogue Stock » (à partir de la ligne 2).", 8)}</row>',
+        f'<row r="4" ht="22" customHeight="1">{_s(4, 1, "2. Ne modifiez pas la ligne 1 (en-têtes) : la colonne Valeur_Stock se calcule automatiquement.", 2)}</row>',
+        f'<row r="5" ht="22" customHeight="1">{_s(5, 1, "3. Importez ensuite ce fichier dans Growth (Stock -> Importer Excel/CSV).", 2)}</row>',
+    ]
+    sheet2_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        '<sheetViews><sheetView workbookViewId="0"/></sheetViews>'
+        '<cols><col min="1" max="1" width="76" customWidth="1"/></cols>'
+        f'<sheetData>{"".join(guide_rows)}</sheetData>'
+        '<mergeCells count="1"><mergeCell ref="A1:B1"/></mergeCells>'
+        '</worksheet>'
+    )
+
+    content_types = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+</Types>"""
+
+    rels_root = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>"""
+
+    wb_xml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets>
+    <sheet name="Catalogue Stock" sheetId="1" r:id="rId1"/>
+    <sheet name="Guide Growth" sheetId="2" r:id="rId2"/>
+  </sheets>
+</workbook>"""
+
+    wb_rels = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>
+  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>"""
+
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("[Content_Types].xml", content_types)
+        zf.writestr("_rels/.rels", rels_root)
+        zf.writestr("xl/workbook.xml", wb_xml)
+        zf.writestr("xl/_rels/workbook.xml.rels", wb_rels)
+        zf.writestr("xl/styles.xml", styles_xml)
+        zf.writestr("xl/worksheets/sheet1.xml", sheet1_xml)
+        zf.writestr("xl/worksheets/sheet2.xml", sheet2_xml)
+    return out.getvalue()

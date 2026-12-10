@@ -493,8 +493,8 @@
                             </label>
                             <button type="button" onclick="downloadTemplateCsv()"
                                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] font-semibold whitespace-nowrap transition cursor-pointer"
-                                title="Télécharger un modèle CSV">
-                                <i class="fa-solid fa-download text-[#9a3412]"></i> Modèle
+                                title="Télécharger le modèle Excel Growth (.xlsx)">
+                                <i class="fa-solid fa-download text-[#9a3412]"></i> Modèle Excel
                             </button>
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
@@ -614,7 +614,8 @@
             <!-- VUE INVENTAIRE ANNUEL À L'INSTANT T (SÉPARÉE DU STOCK ACTUEL) -->
             <section id="viewInventaireAnnuel"
                 class="hidden bg-white border border-[#e5e7eb] rounded-2xl shadow-[0_6px_20px_rgba(17,15,16,0.06)] overflow-hidden">
-                <div class="px-4 py-3.5 bg-[#110f10] text-white border-b-2 border-[#c2410c] flex flex-wrap items-center justify-between gap-2.5">
+                <div
+                    class="px-4 py-3.5 bg-[#110f10] text-white border-b-2 border-[#c2410c] flex flex-wrap items-center justify-between gap-2.5">
                     <div class="min-w-0">
                         <div id="invAnnTitre" class="text-sm font-black tracking-tight text-white truncate">
                             Inventaire à ce jour de l'année
@@ -642,7 +643,8 @@
                     </div>
                 </div>
 
-                <div id="invAnnKpis" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3.5 bg-[#fff7ed] border-b border-[#e5e7eb]"></div>
+                <div id="invAnnKpis"
+                    class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3.5 bg-[#fff7ed] border-b border-[#e5e7eb]"></div>
 
                 <div class="overflow-x-auto bg-white">
                     <table class="w-full text-left border-collapse min-w-[920px] text-[11px]">
@@ -662,7 +664,8 @@
                             </tr>
                         </thead>
                         <tbody id="invAnnTableBody" class="divide-y divide-[#e5e7eb]/70"></tbody>
-                        <tfoot id="invAnnTableFoot" class="bg-[#fff7ed] border-t-2 border-[#c2410c] font-black text-[#110f10]"></tfoot>
+                        <tfoot id="invAnnTableFoot"
+                            class="bg-[#fff7ed] border-t-2 border-[#c2410c] font-black text-[#110f10]"></tfoot>
                     </table>
                 </div>
             </section>
@@ -1686,20 +1689,36 @@
             ev.target.value = '';
         }
 
-        function downloadTemplateCsv() {
-            const csv = [
-                'Produit;Categorie;Quantite;Unite;Prix_Achat_Unitaire;Prix_Vente_Unitaire',
-                'Riz parfume 25 kg;Alimentation;20;sac;12500;14000',
-                'Huile 5 L;Alimentation;15;bidon;5000;',
-                'Skip liquide;Entretien;12;bouteille;1800;2200'
-            ].join('\n');
-            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = 'modele_inventaire_growth.csv';
-            a.click();
-            URL.revokeObjectURL(url);
+        async function downloadTemplateCsv() {
+            const url = '/api/stock-catalogue/modele-excel';
+            const fn = 'Modele_Stock_Growth.xlsx';
+            try {
+                const resp = await fetch(url);
+                if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                const blob = await resp.blob();
+                const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent || '');
+                if (isIos && typeof File !== 'undefined' && navigator.canShare) {
+                    const file = new File([blob], fn, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+                    if (navigator.canShare({ files: [file] })) {
+                        await navigator.share({ files: [file], title: fn });
+                        return;
+                    }
+                }
+                const blobUrl = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = blobUrl;
+                a.download = fn;
+                a.rel = 'noopener';
+                a.style.display = 'none';
+                document.body.appendChild(a);
+                a.click();
+                setTimeout(() => {
+                    try { document.body.removeChild(a); } catch (_) { }
+                    try { URL.revokeObjectURL(blobUrl); } catch (_) { }
+                }, 4000);
+            } catch (e) {
+                window.open(url, '_blank');
+            }
         }
 
         let activeKpiIdx = 2;
