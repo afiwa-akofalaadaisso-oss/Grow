@@ -972,19 +972,15 @@
         <!-- VUE IDENTITÉ GÉRANT, ENTREPRISE, CAPITAL & PIÈCES (IMAGES / PDF)         -->
         <!-- ========================================================================= -->
         <section id="pmeIdentiteWrap"
-            class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-28 md:pt-7 md:pb-28 relative z-10">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-                <div>
-                    <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#9a3412]">Dossier Officiel
-                        &amp; KYC &bull; SYSCOHADA</div>
-                    <h2
-                        class="text-xl sm:text-2xl font-black text-[#110f10] tracking-tight flex items-center gap-2.5 flex-wrap">
-                        <span>Identité du Gérant &amp; de l'Entreprise</span>
-                        <span id="pmeIdentiteVerdictPill"></span>
-                    </h2>
-                    <p class="text-xs text-[#5f5b5d] mt-0.5" id="pmeIdentiteSubInfo">NINEA, RCCM, CNI, selfie,
-                        capital et chiffre d'affaires annuel</p>
-                </div>
+            class="hidden flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-8 pt-2.5 pb-28 md:pt-5 md:pb-28 relative z-10">
+            <div class="mb-4">
+                <h1
+                    class="text-2xl sm:text-3xl font-black text-[#110f10] tracking-tight leading-tight flex items-center gap-2.5 flex-wrap">
+                    <span>Identité <span class="text-[#9a3412]">Entreprise</span></span>
+                    <span id="pmeIdentiteVerdictPill"></span>
+                </h1>
+                <p class="text-[11px] sm:text-[11.5px] font-medium text-[#5f5b5d] truncate mt-0.5"
+                    id="pmeIdentiteSubInfo">NINEA, RCCM, CNI, selfie, capital &amp; chiffre d'affaires</p>
             </div>
             <div id="pmeIdentiteBody"></div>
         </section>
@@ -1605,8 +1601,10 @@
                         <i class="fa-solid fa-cubes text-xs"></i>
                     </span>
                     <div class="min-w-0">
-                        <h3 class="text-sm font-black text-[#110f10] leading-tight truncate">Ajouter une immobilisation</h3>
-                        <p class="text-[10.5px] font-semibold text-[#5f5b5d] truncate">Durée &amp; taux DGID calculés automatiquement</p>
+                        <h3 class="text-sm font-black text-[#110f10] leading-tight truncate">Ajouter une immobilisation
+                        </h3>
+                        <p class="text-[10.5px] font-semibold text-[#5f5b5d] truncate">Durée &amp; taux DGID calculés
+                            automatiquement</p>
                     </div>
                 </div>
                 <button type="button" onclick="fermerModalImmo()"
@@ -1624,7 +1622,8 @@
                 </div>
 
                 <div>
-                    <label class="block text-[11px] font-extrabold text-[#110f10] mb-1.5">Catégorie &amp; Compte SYSCOHADA</label>
+                    <label class="block text-[11px] font-extrabold text-[#110f10] mb-1.5">Catégorie &amp; Compte
+                        SYSCOHADA</label>
                     <input type="hidden" id="immoInputCompte" value="2442">
                     <div id="immoCatPills" class="grid grid-cols-2 gap-1.5"></div>
                 </div>
@@ -1648,8 +1647,7 @@
                 </div>
 
                 <!-- Calcul automatique DGID / SYSCOHADA -->
-                <div id="immoAutoPreviewBox"
-                    class="rounded-2xl bg-[#fff7ed] border border-[#fed7aa] p-3 space-y-1">
+                <div id="immoAutoPreviewBox" class="rounded-2xl bg-[#fff7ed] border border-[#fed7aa] p-3 space-y-1">
                     <div class="flex items-center justify-between gap-2 text-[11px]">
                         <span class="font-bold text-[#9a3412] flex items-center gap-1.5">
                             <i class="fa-solid fa-wand-magic-sparkles"></i>
@@ -1666,7 +1664,9 @@
                     </div>
                 </div>
 
-                <div id="immoModalError" class="hidden text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></div>
+                <div id="immoModalError"
+                    class="hidden text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                </div>
             </div>
 
             <div class="grid grid-cols-2 gap-2 px-4 sm:px-5 py-3.5 border-t border-[#f1f5f9] bg-white shrink-0">
@@ -1712,7 +1712,8 @@
                 </div>
             </div>
             <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-extrabold text-slate-400 mb-1">
-                <span>Lu</span><span>Ma</span><span>Me</span><span>Je</span><span>Ve</span><span>Sa</span><span class="text-[#c2410c]">Di</span>
+                <span>Lu</span><span>Ma</span><span>Me</span><span>Je</span><span>Ve</span><span>Sa</span><span
+                    class="text-[#c2410c]">Di</span>
             </div>
             <div id="immoCalGrid" class="grid grid-cols-7 gap-0.5 text-center"></div>
         </div>
@@ -6091,9 +6092,9 @@
                     ${immoList.length > 0 ? `
                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                         ${immoList.map(it => {
-                            const canDel = it.id && !String(it.id).startsWith('tx_') && String(it.origine || '').toUpperCase() === 'MANUEL_PME';
-                            const durTxt = Number(it.duree_ans || 0) > 0 ? `${it.duree_ans} ans (${Number(it.taux_pct || 0).toFixed(0)}%)` : 'Non amort.';
-                            return `
+                const canDel = it.id && !String(it.id).startsWith('tx_') && String(it.origine || '').toUpperCase() === 'MANUEL_PME';
+                const durTxt = Number(it.duree_ans || 0) > 0 ? `${it.duree_ans} ans (${Number(it.taux_pct || 0).toFixed(0)}%)` : 'Non amort.';
+                return `
                             <div class="border border-slate-200 rounded-xl p-3 bg-white text-[11px] flex items-start justify-between gap-2">
                                 <div class="min-w-0">
                                     <div class="font-extrabold text-slate-900 truncate">${esc(it.designation)} <span class="text-[#9a3412]">(${esc(it.compte)})</span></div>
@@ -6106,7 +6107,7 @@
                                     <i class="fa-regular fa-trash-can text-[11px]"></i>
                                 </button>` : ''}
                             </div>`;
-                        }).join('')}
+            }).join('')}
                     </div>` : `
                     <div class="border border-dashed border-slate-200 rounded-xl p-4 text-center text-[11.5px] text-slate-500">
                         Aucun bien immobilisé déclaré pour le moment. Cliquez sur <strong>+ Ajouter un bien</strong> ou dictez un achat d'équipement dans le chat.
@@ -6300,7 +6301,7 @@
             const hdrTel = (document.getElementById('pmeHeaderTel')?.textContent || '').replace(/[^0-9]/g, '');
             const urlTel = (new URLSearchParams(window.location.search).get('phone') || '').replace(/[^0-9]/g, '');
             let lsTel = '';
-            try { lsTel = (localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, ''); } catch (_) {}
+            try { lsTel = (localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, ''); } catch (_) { }
             return pTel || hdrTel || urlTel || lsTel;
         }
 
@@ -6355,7 +6356,7 @@
                     if (typeof connecterParTelephone === 'function') await connecterParTelephone(phone);
                     if (typeof renderPmeEtatsDashboard === 'function') renderPmeEtatsDashboard();
                 }
-            } catch (_) {}
+            } catch (_) { }
         }
 
         window.positionBottomNotch = function (view) {
