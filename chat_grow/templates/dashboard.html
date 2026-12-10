@@ -4930,6 +4930,9 @@
                     if (manLink) manLink.href = '/manifest.json?phone=' + encodeURIComponent(cleanFinal);
                 }
                 await connecterParTelephone(cleanFinal);
+                if (typeof window.verifierAccesAbonnementEtOnboarding === 'function') {
+                    window.verifierAccesAbonnementEtOnboarding(cleanFinal);
+                }
                 if (window._activePmeTopView && window._activePmeTopView !== 'journal') {
                     const frameEl = document.getElementById('pmeEmbeddedFrame');
                     if (frameEl) frameEl.removeAttribute('data-loaded-url');
@@ -9451,6 +9454,263 @@
         })();
     </script>
 
+
+    <!-- RAPPEL DISCRET ESSAI GRATUIT 7 JOURS -->
+    <div id="growthTrialBanner" class="hidden fixed top-14 left-1/2 -translate-x-1/2 z-[110] px-3.5 py-1.5 rounded-full bg-[#110f10] text-white text-[11px] font-bold shadow-lg border border-[#ea580c]/60 flex items-center gap-2">
+        <i class="fa-solid fa-clock text-[#fb923c]"></i>
+        <span id="growthTrialBannerTxt">Essai gratuit 7 jours actif</span>
+        <a id="growthTrialBannerLink" href="/abonnement" class="px-2 py-0.5 rounded-full bg-[#c2410c] text-white text-[10px] font-black">S'abonner</a>
+    </div>
+
+    <!-- ASSISTANT D'ONBOARDING IN-APP (IDENTITÉ, TRÉSORERIE INITIALE, ABONNEMENT 7J) -->
+    <div id="growthOnboardingWizard" class="hidden fixed inset-0 z-[9995] bg-[#110f10]/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl border border-[#e5e7eb] flex flex-col max-h-[92vh]">
+            <div class="px-5 py-4 bg-[#110f10] text-white border-b-2 border-[#c2410c] flex items-center justify-between gap-2">
+                <div>
+                    <div class="text-sm font-black tracking-tight">Configuration de votre espace Growth</div>
+                    <div id="obWizSub" class="text-[11px] font-semibold text-[#fed7aa]">Étape 1 sur 3 • Dossier légal &amp; statut</div>
+                </div>
+                <span id="obWizStepBadge" class="px-2.5 py-1 rounded-full bg-[#c2410c] text-white text-[10px] font-black">1 / 3</span>
+            </div>
+
+            <div class="p-5 overflow-y-auto flex-1 space-y-4">
+                <!-- ÉTAPE 1 : STATUT, RCCM / NINEA / ATTESTATION -->
+                <div id="obWizStep1" class="space-y-3">
+                    <div>
+                        <label class="block text-[11px] font-extrabold text-[#110f10] mb-1">Statut juridique</label>
+                        <select id="obWizStatut" class="w-full px-3.5 py-2.5 rounded-xl border border-[#e5e7eb] text-xs font-bold text-[#110f10] bg-white">
+                            <option value="Entreprise Individuelle">Entreprise Individuelle (Commerce / Boutique)</option>
+                            <option value="Société (SARL / SAS / SUARL)">Société (SARL / SAS / SUARL)</option>
+                            <option value="En cours de création">Pas encore formalisée / En cours</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-extrabold text-[#110f10] mb-1">Nom de votre entreprise</label>
+                        <input id="obWizNom" type="text" placeholder="Ex : Boutique Diop & Frères" class="w-full px-3.5 py-2.5 rounded-xl border border-[#e5e7eb] text-xs font-semibold text-[#110f10]">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-extrabold text-[#110f10] mb-1">NINEA / RCCM (si disponible)</label>
+                        <input id="obWizNinea" type="text" placeholder="Ex : NINEA 009123456 / SN DKR 2024 A 1234" class="w-full px-3.5 py-2.5 rounded-xl border border-[#e5e7eb] text-xs font-semibold text-[#110f10]">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-extrabold text-[#110f10] mb-1">Photo ou PDF (RCCM / NINEA / Attestation d'exploitation)</label>
+                        <input id="obWizDocLegal" type="file" accept="image/*,application/pdf" class="w-full text-xs text-[#5f5b5d] file:mr-3 file:py-2 file:px-3 file:rounded-full file:border-0 file:bg-[#fff7ed] file:text-[#c2410c] file:font-extrabold">
+                    </div>
+                    <button type="button" onclick="window._obWizNextStep1()" class="w-full py-3 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-black cursor-pointer transition">
+                        Continuer vers la trésorerie &rarr;
+                    </button>
+                </div>
+
+                <!-- ÉTAPE 2 : TRÉSORERIE INITIALE (WAVE PERSO, OM PERSO, WAVE BIZ, OM BIZ, ESPÈCES) -->
+                <div id="obWizStep2" class="hidden space-y-3">
+                    <p class="text-xs text-[#5f5b5d] leading-relaxed">
+                        Envoyez les captures d'écran de vos soldes actuels (<strong>Wave Personnel, Orange Money Personnel, Wave Business, Orange Business</strong>) et indiquez vos espèces en caisse pour connaître votre trésorerie exacte.
+                    </p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div class="p-2.5 rounded-xl border border-[#e5e7eb] bg-[#fafaf9]">
+                            <div class="text-[10.5px] font-extrabold text-[#110f10] mb-1">Capture Wave Personnel</div>
+                            <input id="obWizCapWaveP" type="file" accept="image/*,application/pdf" class="w-full text-[11px]">
+                        </div>
+                        <div class="p-2.5 rounded-xl border border-[#e5e7eb] bg-[#fafaf9]">
+                            <div class="text-[10.5px] font-extrabold text-[#110f10] mb-1">Capture Orange Money Perso</div>
+                            <input id="obWizCapOmP" type="file" accept="image/*,application/pdf" class="w-full text-[11px]">
+                        </div>
+                        <div class="p-2.5 rounded-xl border border-[#e5e7eb] bg-[#fafaf9]">
+                            <div class="text-[10.5px] font-extrabold text-[#110f10] mb-1">Capture Wave Business</div>
+                            <input id="obWizCapWaveB" type="file" accept="image/*,application/pdf" class="w-full text-[11px]">
+                        </div>
+                        <div class="p-2.5 rounded-xl border border-[#e5e7eb] bg-[#fafaf9]">
+                            <div class="text-[10.5px] font-extrabold text-[#110f10] mb-1">Capture Orange Business</div>
+                            <input id="obWizCapOmB" type="file" accept="image/*,application/pdf" class="w-full text-[11px]">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-extrabold text-[#110f10] mb-1">Espèces actuelles en caisse (FCFA)</label>
+                        <input id="obWizCash" type="number" min="0" placeholder="Ex : 25000 (ou 0)" class="w-full px-3.5 py-2.5 rounded-xl border border-[#e5e7eb] text-xs font-semibold text-[#110f10]">
+                    </div>
+                    <div id="obWizStep2Msg" class="hidden text-xs font-bold text-[#c2410c]"></div>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="window._obWizGoStep(1)" class="px-4 py-3 rounded-full bg-[#f5f6f8] text-[#110f10] text-xs font-extrabold cursor-pointer">Retour</button>
+                        <button type="button" id="obWizBtnStep2" onclick="window._obWizNextStep2()" class="flex-1 py-3 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-black cursor-pointer transition">
+                            Enregistrer &amp; passer à l'essai 7 jours &rarr;
+                        </button>
+                    </div>
+                </div>
+
+                <!-- ÉTAPE 3 : ABONNEMENT & ESSAI GRATUIT 7 JOURS -->
+                <div id="obWizStep3" class="hidden space-y-2">
+                    <iframe id="obWizAboFrame" src="" class="w-full h-[65vh] rounded-2xl border border-[#e5e7eb] bg-white"></iframe>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MUR DE BLOCAGE STRICT SI ESSAI 7 JOURS EXPIRÉ SANS PAIEMENT -->
+    <div id="growthPaywallOverlay" class="hidden fixed inset-0 z-[9999] bg-[#110f10]/95 flex flex-col">
+        <div class="px-4 py-3 bg-[#110f10] text-white border-b-2 border-[#c2410c] flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid fa-lock text-[#fb923c]"></i>
+                <span class="text-xs sm:text-sm font-black">Abonnement requis — Accès temporairement bloqué</span>
+            </div>
+            <button type="button" onclick="window.verifierAccesAbonnementEtOnboarding()" class="px-3 py-1 rounded-full bg-[#c2410c] text-white text-[11px] font-extrabold cursor-pointer">
+                J'ai payé &bull; Vérifier
+            </button>
+        </div>
+        <iframe id="growthPaywallFrame" src="" class="w-full flex-1 border-0 bg-[#f7f7f5]"></iframe>
+    </div>
+
+    <script>
+        (function () {
+            function _getObPhone() {
+                let ph = (new URLSearchParams(window.location.search).get('phone') || '').replace(/[^0-9]/g, '');
+                if (!ph) ph = (document.getElementById('pmeHeaderTel')?.textContent || '').replace(/[^0-9]/g, '');
+                if (!ph) { try { ph = (localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, ''); } catch (_) { } }
+                return ph;
+            }
+
+            window._obWizGoStep = function (step) {
+                [1, 2, 3].forEach(n => {
+                    const el = document.getElementById('obWizStep' + n);
+                    if (el) el.classList.toggle('hidden', n !== step);
+                });
+                const sub = document.getElementById('obWizSub');
+                const bdg = document.getElementById('obWizStepBadge');
+                if (bdg) bdg.textContent = step + ' / 3';
+                if (sub) {
+                    sub.textContent = step === 1
+                        ? 'Étape 1 sur 3 • Dossier légal & statut'
+                        : (step === 2 ? 'Étape 2 sur 3 • Soldes Wave, Orange Money & Espèces' : 'Étape 3 sur 3 • Essai gratuit 7 jours & Abonnement');
+                }
+                if (step === 3) {
+                    const fr = document.getElementById('obWizAboFrame');
+                    const ph = _getObPhone();
+                    if (fr && ph) fr.src = '/abonnement?phone=' + encodeURIComponent(ph) + '&embed=1';
+                }
+            };
+
+            window._obWizNextStep1 = async function () {
+                const ph = _getObPhone();
+                const statut = document.getElementById('obWizStatut')?.value || 'Entreprise Individuelle';
+                const nom = (document.getElementById('obWizNom')?.value || '').trim();
+                const ninea = (document.getElementById('obWizNinea')?.value || '').trim();
+                const fileInp = document.getElementById('obWizDocLegal');
+                const f = fileInp && fileInp.files && fileInp.files[0];
+                if (ph && (nom || ninea)) {
+                    const msg = `Dossier entreprise : ${nom || 'Ma PME'} (${statut})${ninea ? ', NINEA/RCCM : ' + ninea : ''}`;
+                    try {
+                        await fetch('/api/pme/chat/send', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ phone: ph, message: msg, session_id: 'onboarding_app' })
+                        });
+                    } catch (_) { }
+                }
+                if (ph && f) {
+                    try {
+                        const fd = new FormData();
+                        fd.append('phone', ph);
+                        fd.append('session_id', 'onboarding_app');
+                        fd.append('message', 'Document légal RCCM / NINEA / Attestation');
+                        fd.append('file', f);
+                        await fetch('/api/pme/chat/send-media', { method: 'POST', body: fd });
+                    } catch (_) { }
+                }
+                window._obWizGoStep(2);
+            };
+
+            window._obWizNextStep2 = async function () {
+                const ph = _getObPhone();
+                const btn = document.getElementById('obWizBtnStep2');
+                const msgEl = document.getElementById('obWizStep2Msg');
+                if (btn) { btn.disabled = true; btn.textContent = 'Enregistrement des soldes...'; }
+                if (msgEl) { msgEl.classList.remove('hidden'); msgEl.textContent = 'Analyse des captures en cours...'; }
+                const captures = [
+                    ['obWizCapWaveP', 'Capture solde initial Wave Personnel'],
+                    ['obWizCapOmP', 'Capture solde initial Orange Money Personnel'],
+                    ['obWizCapWaveB', 'Capture solde initial Wave Business'],
+                    ['obWizCapOmB', 'Capture solde initial Orange Business'],
+                ];
+                for (const [id, label] of captures) {
+                    const inp = document.getElementById(id);
+                    const file = inp && inp.files && inp.files[0];
+                    if (ph && file) {
+                        try {
+                            const fd = new FormData();
+                            fd.append('phone', ph);
+                            fd.append('session_id', 'onboarding_app');
+                            fd.append('message', label);
+                            fd.append('file', file);
+                            await fetch('/api/pme/chat/send-media', { method: 'POST', body: fd });
+                        } catch (_) { }
+                    }
+                }
+                const cashVal = (document.getElementById('obWizCash')?.value || '').trim();
+                if (ph && cashVal !== '') {
+                    try {
+                        await fetch('/api/pme/chat/send', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ phone: ph, message: `Solde initial caisse espèces : ${cashVal} FCFA`, session_id: 'onboarding_app' })
+                        });
+                    } catch (_) { }
+                }
+                if (btn) { btn.disabled = false; btn.textContent = "Enregistrer & passer à l'essai 7 jours →"; }
+                if (msgEl) msgEl.classList.add('hidden');
+                window._obWizGoStep(3);
+            };
+
+            window.verifierAccesAbonnementEtOnboarding = async function (phoneOpt) {
+                const ph = String(phoneOpt || _getObPhone() || '').replace(/[^0-9]/g, '');
+                const wiz = document.getElementById('growthOnboardingWizard');
+                const pay = document.getElementById('growthPaywallOverlay');
+                const ban = document.getElementById('growthTrialBanner');
+                if (!ph) return;
+                try {
+                    const r = await fetch(`/api/pme/abonnement/statut?phone=${encodeURIComponent(ph)}`);
+                    const d = await r.json();
+                    if (d.locked) {
+                        if (wiz) wiz.classList.add('hidden');
+                        if (ban) ban.classList.add('hidden');
+                        if (pay) {
+                            const fr = document.getElementById('growthPaywallFrame');
+                            const tgt = `/abonnement?phone=${encodeURIComponent(ph)}&embed=1`;
+                            if (fr && fr.getAttribute('src') !== tgt) fr.setAttribute('src', tgt);
+                            pay.classList.remove('hidden');
+                        }
+                        return;
+                    }
+                    if (pay) pay.classList.add('hidden');
+                    if (d.status === 'ok' && !d.onboarding_termine) {
+                        if (wiz) {
+                            wiz.classList.remove('hidden');
+                            window._obWizGoStep(1);
+                        }
+                        return;
+                    }
+                    if (wiz) wiz.classList.add('hidden');
+                    if (d.essai_7j_actif && ban) {
+                        const txtEl = document.getElementById('growthTrialBannerTxt');
+                        const lnkEl = document.getElementById('growthTrialBannerLink');
+                        if (txtEl) txtEl.textContent = `Essai gratuit : ${d.jours_restants} j restant(s) (jusqu'au ${d.date_expiration_fr || ''})`;
+                        if (lnkEl) lnkEl.href = `/abonnement?phone=${encodeURIComponent(ph)}`;
+                        ban.classList.remove('hidden');
+                    } else if (ban) {
+                        ban.classList.add('hidden');
+                    }
+                } catch (_) { }
+            };
+
+            window.addEventListener('message', (ev) => {
+                if (ev.data && ev.data.type === 'GROWTH_UNLOCK_APP') {
+                    window.verifierAccesAbonnementEtOnboarding();
+                }
+            });
+
+            document.addEventListener('DOMContentLoaded', () => {
+                setTimeout(() => window.verifierAccesAbonnementEtOnboarding(), 900);
+            });
+        })();
+    </script>
 </body>
 
 </html>

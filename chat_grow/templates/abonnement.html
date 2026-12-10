@@ -314,53 +314,90 @@
         </header>
 
         <!-- CARTE DE PAIEMENT CENTRÉE -->
-        <main class="checkout-card">
-            <h1 class="plan-title">Copilote WhatsApp</h1>
-            <p class="plan-desc">Accès illimité à votre assistant comptable 24h/24</p>
+        <main class="checkout-card" style="max-width: 480px;">
+            <h1 class="plan-title">Abonnement Growth PME</h1>
+            <p class="plan-desc">Votre copilote comptable &amp; financier SYSCOHADA 24h/24</p>
 
-            <!-- BLOC TARIF NET ET HARMONIEUX (100 F / JOUR SOIT 3 000 F / MOIS) -->
-            <div class="price-box">
+            <!-- BLOC ESSAI GRATUIT 7 JOURS (MASQUÉ SI DÉJÀ UTILISÉ) -->
+            <div id="trial7jBox" style="margin: 14px 0; padding: 14px; border-radius: 16px; background: #fff7ed; border: 1.5px solid #ea580c; text-align: left;">
+                <div style="font-size: 12px; font-weight: 800; color: #c2410c; text-transform: uppercase; letter-spacing: .04em;">
+                    <i class="fa-solid fa-gift"></i> Essai gratuit 7 jours
+                </div>
+                <p id="trial7jDesc" style="font-size: 12.5px; color: #110f10; margin: 6px 0 10px; line-height: 1.4;">
+                    Testez toute l'application gratuitement pendant 7 jours avant de payer. Passé 7 jours, l'accès se bloque jusqu'au paiement.
+                </p>
+                <button type="button" id="btnActiverEssai7j" onclick="activerEssai7Jours()"
+                    style="width: 100%; padding: 11px 14px; border-radius: 999px; border: none; background: #110f10; color: #ffffff; font-size: 13px; font-weight: 800; cursor: pointer;">
+                    Activer mes 7 jours gratuits
+                </button>
+                <div id="trial7jMsg" style="display:none; margin-top: 8px; font-size: 12px; font-weight: 700;"></div>
+            </div>
+
+            <!-- FORMULE 1 : 3 000 FCFA / MOIS (DISPONIBLE) -->
+            <div class="price-box" style="text-align: left;">
                 <div class="badge-daily">
-                    <i class="fa-solid fa-bolt"></i> 100 F / jour • Sans engagement
+                    <i class="fa-solid fa-bolt"></i> Formule 1 • Essentiel (Disponible)
                 </div>
-                <div class="price-row">
+                <div class="price-row" style="justify-content: flex-start; margin-top: 6px;">
                     <span class="price-val">3 000</span>
-                    <span class="price-curr">FCFA</span>
+                    <span class="price-curr">FCFA / mois</span>
                 </div>
-                <div class="price-period">Soit 3 000 FCFA / mois (au lieu de 50 000 F en cabinet)</div>
+                <div class="price-period" style="margin-bottom: 10px;">
+                    Accès complet à toute l'application Growth. Vous saisissez vous-même vos encaissements (espèces, Wave, OM) et dépenses.
+                </div>
+                <div class="summary-box" style="margin-bottom: 10px;">
+                    <div class="summary-row">
+                        <span class="summary-label">Compte</span>
+                        <strong class="summary-val" id="displayPhone">Votre compte</strong>
+                    </div>
+                    <div class="summary-row">
+                        <span class="summary-label">Validité</span>
+                        <strong class="summary-val">1 mois (30 jours)</strong>
+                    </div>
+                </div>
+                <a id="btnWaveDirect" href="https://pay.wave.com/m/M_sn_YgEkibrMRghV/c/sn/?a=3000" class="btn-wave-action">
+                    <img src="/static/images/wave_app_badge.png" alt="Wave Business" class="wave-badge-img">
+                    <span class="btn-wave-label">Payer 3 000 F avec Wave</span>
+                </a>
             </div>
 
-            <!-- RÉCAPITULATIF SANS NOTION ANXIOGÈNE D'ENGAGEMENT -->
-            <div class="summary-box">
-                <div class="summary-row">
-                    <span class="summary-label">Compte WhatsApp</span>
-                    <strong class="summary-val" id="displayPhone">Votre compte</strong>
+            <!-- FORMULE 2 : 4 200 FCFA / MOIS (BIENTÔT DISPONIBLE) -->
+            <div style="margin-top: 12px; padding: 14px; border-radius: 16px; background: #f8fafc; border: 1px solid #e5e7eb; text-align: left; opacity: 0.88;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                    <span style="font-size: 12px; font-weight: 800; color: #110f10;">Formule 2 • Business Auto</span>
+                    <span style="font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 999px; background: #110f10; color: #fb923c;">Bientôt disponible</span>
                 </div>
-                <div class="summary-row">
-                    <span class="summary-label">Validité</span>
-                    <strong class="summary-val">1 mois (30 jours)</strong>
-                </div>
-                <div class="summary-row">
-                    <span class="summary-label">Activation</span>
-                    <strong class="summary-val text-emerald">
-                        <i class="fa-solid fa-circle-check"></i> Immédiate
-                    </strong>
-                </div>
+                <div style="font-size: 20px; font-weight: 900; color: #110f10; margin: 4px 0;">4 200 <span style="font-size: 12px; font-weight: 700;">FCFA / mois</span></div>
+                <p style="font-size: 12px; color: #5f5b5d; margin: 0 0 10px; line-height: 1.4;">
+                    Automatisation directe de tous vos encaissements Wave &amp; Orange Money (via paramètres dédiés validés par notre équipe).
+                </p>
+                <button type="button" disabled style="width:100%; padding: 9px 12px; border-radius: 999px; border: 1px solid #d1d5db; background: #e5e7eb; color: #6b7280; font-size: 12px; font-weight: 800; cursor: not-allowed;">
+                    Indisponible pour le moment
+                </button>
             </div>
 
-            <!-- BOUTON OFFICIEL WAVE BUSINESS AVEC BADGE BLANC NET -->
-            <a id="btnWaveDirect" href="https://pay.wave.com/m/M_sn_YgEkibrMRghV/c/sn/?a=3000" class="btn-wave-action">
-                <img src="/static/images/wave_app_badge.png" alt="Wave Business" class="wave-badge-img">
-                <span class="btn-wave-label">Payer 3 000 F avec Wave</span>
-            </a>
+            <!-- FORMULE 3 : 5 000 FCFA 1ER MOIS PUIS 4 200 FCFA / MOIS (BIENTÔT DISPONIBLE) -->
+            <div style="margin-top: 12px; padding: 14px; border-radius: 16px; background: #f8fafc; border: 1px solid #e5e7eb; text-align: left; opacity: 0.88;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                    <span style="font-size: 12px; font-weight: 800; color: #110f10;">Formule 3 • Reprise &amp; Intégrale</span>
+                    <span style="font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 999px; background: #110f10; color: #fb923c;">Bientôt disponible</span>
+                </div>
+                <div style="font-size: 20px; font-weight: 900; color: #110f10; margin: 4px 0;">5 000 <span style="font-size: 12px; font-weight: 700;">FCFA le 1er mois, puis 4 200 FCFA / mois</span></div>
+                <p style="font-size: 12px; color: #5f5b5d; margin: 0 0 10px; line-height: 1.4;">
+                    Réconciliation complète de tous vos dossiers depuis la création (RCCM/NINEA jusqu'à aujourd'hui) + suivi automatisé continu.
+                </p>
+                <button type="button" disabled style="width:100%; padding: 9px 12px; border-radius: 999px; border: 1px solid #d1d5db; background: #e5e7eb; color: #6b7280; font-size: 12px; font-weight: 800; cursor: not-allowed;">
+                    Indisponible pour le moment
+                </button>
+            </div>
 
-            <p class="reassurance-note">
+            <p class="reassurance-note" style="margin-top: 14px;">
                 <i class="fa-solid fa-shield-halved"></i> Paiement direct et sécurisé sur l'application Wave
             </p>
         </main>
 
-        <!-- RETOUR DISCRET VERS LE TABLEAU DE BORD FINANCIER -->
-        <a href="javascript:void(0)" onclick="retournerAuDashboard()" class="subtle-dash-link">
+        <!-- RETOUR DISCRET VERS LE TABLEAU DE BORD FINANCIER (MASQUÉ SI EXPIRÉ) -->
+        <a id="linkRetourDash" href="javascript:void(0)" onclick="retournerAuDashboard()" class="subtle-dash-link">
             <i class="fa-solid fa-chart-line"></i>
             <span>Accéder aux données financières</span>
         </a>
@@ -423,12 +460,70 @@
         }
 
         function retournerAuDashboard() {
+            if (window.parent && window.parent !== window) {
+                try { window.parent.postMessage({ type: 'GROWTH_UNLOCK_APP' }, '*'); } catch (_) { }
+            }
             if (userPhone && userPhone !== '221788773827') {
                 window.location.href = `/dashboard?phone=${encodeURIComponent(userPhone)}`;
             } else {
                 window.location.href = `/dashboard`;
             }
         }
+
+        async function activerEssai7Jours() {
+            const btn = document.getElementById('btnActiverEssai7j');
+            const msgEl = document.getElementById('trial7jMsg');
+            const ph = (userPhone || '').replace(/\D/g, '');
+            if (!ph) {
+                if (msgEl) { msgEl.style.display = 'block'; msgEl.style.color = '#b91c1c'; msgEl.textContent = 'Connectez d’abord votre numéro de téléphone.'; }
+                return;
+            }
+            if (btn) { btn.disabled = true; btn.textContent = 'Activation en cours...'; }
+            try {
+                const r = await fetch('/api/pme/abonnement/activer-essai', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone: ph })
+                });
+                const d = await r.json();
+                if (!r.ok) {
+                    if (msgEl) { msgEl.style.display = 'block'; msgEl.style.color = '#b91c1c'; msgEl.textContent = d.message || 'Essai déjà utilisé.'; }
+                    if (btn) { btn.disabled = true; btn.textContent = 'Essai déjà utilisé'; }
+                    return;
+                }
+                if (msgEl) { msgEl.style.display = 'block'; msgEl.style.color = '#15803d'; msgEl.textContent = d.message || 'Essai 7 jours activé !'; }
+                if (window.parent && window.parent !== window) {
+                    window.parent.postMessage({ type: 'GROWTH_UNLOCK_APP' }, '*');
+                } else {
+                    setTimeout(() => retournerAuDashboard(), 500);
+                }
+            } catch (e) {
+                if (btn) { btn.disabled = false; btn.textContent = 'Activer mes 7 jours gratuits'; }
+            }
+        }
+
+        (async function initStatutEssai() {
+            const ph = (userPhone || '').replace(/\D/g, '');
+            if (!ph) return;
+            try {
+                const r = await fetch(`/api/pme/abonnement/statut?phone=${encodeURIComponent(ph)}`);
+                const d = await r.json();
+                const btn = document.getElementById('btnActiverEssai7j');
+                const desc = document.getElementById('trial7jDesc');
+                const ret = document.getElementById('linkRetourDash');
+                if (d.essai_7j_utilise) {
+                    if (btn) btn.style.display = 'none';
+                    if (d.locked) {
+                        if (desc) desc.innerHTML = '<strong style="color:#b91c1c;">Votre essai gratuit de 7 jours est expiré.</strong> Réglez la Formule 1 (3 000 FCFA / mois) pour débloquer immédiatement toute l’application.';
+                        if (ret) ret.style.display = 'none';
+                    } else if (d.essai_7j_actif && desc) {
+                        desc.innerHTML = `<strong style="color:#15803d;">Essai gratuit actif : ${d.jours_restants} jour(s) restant(s)</strong> (jusqu’au ${d.date_expiration_fr || ''}). Pensez à régler avant la fin pour éviter tout blocage.`;
+                    } else if (desc) {
+                        desc.textContent = 'Essai gratuit déjà utilisé sur ce compte.';
+                    }
+                }
+            } catch (_) { }
+        })();
     </script>
 </body>
 

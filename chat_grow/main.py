@@ -7187,6 +7187,18 @@ async def api_pme_chat_send(payload: Dict[str, Any]):
     if not msg:
         return JSONResponse({"status": "error", "message": "Message vide."}, status_code=400)
 
+    st_chk = get_onboarding_state(clean_p) or {}
+    info_chk = obtenir_info_abonnement(clean_p)
+    if (st_chk.get("etape") == "TERMINE" or st_chk.get("statut") == "COMPLET") and not info_chk.get("est_abonne"):
+        return JSONResponse(
+            {
+                "status": "subscription_required",
+                "locked": True,
+                "message": "Votre essai gratuit de 7 jours est expiré. Activez votre abonnement pour continuer à utiliser Growth.",
+            },
+            status_code=402,
+        )
+
     return await _executer_tour_chat_app(clean_p, msg, sid, with_voice=with_voice)
 
 
@@ -7202,6 +7214,18 @@ async def api_pme_chat_send_media(
     sid = str(session_id or "__new__").strip() or "__new__"
     if not clean_p:
         return JSONResponse({"status": "error", "message": "Connectez votre compte WhatsApp pour envoyer un fichier."}, status_code=400)
+
+    st_chk = get_onboarding_state(clean_p) or {}
+    info_chk = obtenir_info_abonnement(clean_p)
+    if (st_chk.get("etape") == "TERMINE" or st_chk.get("statut") == "COMPLET") and not info_chk.get("est_abonne"):
+        return JSONResponse(
+            {
+                "status": "subscription_required",
+                "locked": True,
+                "message": "Votre essai gratuit de 7 jours est expiré. Activez votre abonnement pour continuer à utiliser Growth.",
+            },
+            status_code=402,
+        )
 
     media_bytes = await file.read()
     if not media_bytes:
@@ -8730,6 +8754,81 @@ async def api_valider_abonnement_client(payload: dict = Body(...)):
         print(f"Erreur envoi notification WhatsApp abonnement : {e_wa}")
 
     return {"status": "success", "phone": clean_p, "operateur": operateur, "montant": montant, "plan": plan}
+
+
+@app.get("/api/pme/abonnement/statut")
+async def api_pme_abonnement_statut(phone: str = ""):
+    """Retourne l'état d'abonnement, d'essai gratuit 7 jours et d'onboarding pour l'app."""
+    clean_p = _normalize_pme_phone_chat(phone)
+    if not clean_p:
+        return {"status": "no_phone", "est_abonne": False, "locked": False, "essai_7j_utilise": False}
+    ob = get_onboarding_state(clean_p, force_db=True) or {}
+    info = obtenir_info_abonnement(clean_p)
+    etape = str(ob.get("etape") or "NOUVEAU")
+    statut_ob = str(ob.get("statut") or "NOUVEAU")
+    onboarding_termine = (etape == "TERMINE" or statut_ob == "COMPLET")
+    essai_utilise = bool(
+        ob.get("essai_7j_utilise")
+        or ob.get("date_debut_essai")
+        or ob.get("date_paiement_abonnement")
+    )
+    est_abonne = bool(info.get("est_abonne"))
+    essai_actif = bool(est_abonne and ob.get("statut_abonnement") == "ESSAI_7J")
+    return {
+        "status": "ok",
+        "phone": clean_p,
+        "etape": etape,
+        "statut_onboarding": statut_ob,
+        "onboarding_termine": onboarding_termine,
+        "est_abonne": est_abonne,
+        "est_expire": bool(info.get("est_expire")),
+        "essai_7j_utilise": essai_utilise,
+        "essai_7j_actif": essai_actif,
+        "jours_restants": int(info.get("jours_restants") or 0),
+        "date_expiration_fr": info.get("date_expiration_fr") or "",
+        "locked": bool(onboarding_termine and not est_abonne),
+    }
+
+
+@app.post("/api/pme/abonnement/activer-essai")
+async def api_pme_abonnement_activer_essai(payload: Dict[str, Any]):
+    """Active l'essai gratuit unique de 7 jours pour un compte PME et débloque l'app."""
+    clean_p = _normalize_pme_phone_chat(payload.get("phone") or "")
+    if not clean_p:
+        return JSONResponse({"status": "error", "message": "Numéro de téléphone requis."}, status_code=400)
+    ob = get_onboarding_state(clean_p, force_db=True) or {}
+    deja_utilise = bool(
+        ob.get("essai_7j_utilise")
+        or ob.get("date_debut_essai")
+        or ob.get("date_paiement_abonnement")
+    )
+    if deja_utilise:
+        return JSONResponse(
+            {
+                "status": "error",
+                "message": "Votre essai gratuit de 7 jours a déjà été utilisé. Souscrivez à un abonnement pour continuer.",
+            },
+            status_code=400,
+        )
+    now_dt = datetime.now()
+    exp_dt = now_dt + timedelta(days=7)
+    now_s = now_dt.strftime("%Y-%m-%d %H:%M:%S")
+    exp_s = exp_dt.strftime("%Y-%m-%d %H:%M:%S")
+    update_onboarding_state(clean_p, "essai_7j_utilise", True)
+    update_onboarding_state(clean_p, "statut_abonnement", "ESSAI_7J")
+    update_onboarding_state(clean_p, "date_debut_essai", now_s)
+    update_onboarding_state(clean_p, "date_paiement_abonnement", now_s)
+    update_onboarding_state(clean_p, "date_expiration_abonnement", exp_s)
+    update_onboarding_state(clean_p, "abonnement_valide", True)
+    update_onboarding_state(clean_p, "etape", "TERMINE")
+    update_onboarding_state(clean_p, "statut", "COMPLET")
+    return {
+        "status": "success",
+        "phone": clean_p,
+        "jours_restants": 7,
+        "date_expiration_fr": exp_dt.strftime("%d/%m/%Y"),
+        "message": "Essai gratuit de 7 jours activé ! Profitez de toute l'application Growth.",
+    }
 
 
 # =========================================================================
