@@ -7270,9 +7270,11 @@ async def api_pme_chat_send_media(
 
 
 async def _transcrire_audio_app(media_bytes: bytes, mime: str) -> str:
-    """Transcrit une note vocale de l'application (Gemini puis Whisper en repli)."""
-    texte_transcrit = None
-    if est_gemini_disponible():
+    """Transcrit une note vocale de l'application (ASR Wolof externe si configuré, sinon Gemini puis Whisper, + normalisation montants wolof)."""
+    from chat_grow.wolof_voice import normaliser_montants_wolof, transcrire_via_asr_wolof_externe
+
+    texte_transcrit = await asyncio.to_thread(transcrire_via_asr_wolof_externe, media_bytes, mime)
+    if not texte_transcrit and est_gemini_disponible():
         try:
             gem_res = await analyser_audio_gemini(media_bytes, mime)
             if gem_res:
@@ -7281,7 +7283,30 @@ async def _transcrire_audio_app(media_bytes: bytes, mime: str) -> str:
             print(f"[APP CHAT GEMINI AUDIO INFO] {e_ga}")
     if not texte_transcrit:
         texte_transcrit = await transcrire_note_vocale(media_bytes, mime)
-    return re.sub(r'^\s*transcription\s*:\s*', '', str(texte_transcrit or ""), flags=re.IGNORECASE).strip()
+    cleaned = re.sub(r'^\s*transcription\s*:\s*', '', str(texte_transcrit or ""), flags=re.IGNORECASE).strip()
+    return normaliser_montants_wolof(cleaned)
+
+
+@app.get("/api/pme/wolof/statut")
+async def api_wolof_statut():
+    """Retourne l'état du module Wolof modulaire (ASR/TTS pluggable + normalisation montants)."""
+    from chat_grow.wolof_voice import statut_module_wolof
+
+    return {"status": "ok", **statut_module_wolof()}
+
+
+@app.post("/api/pme/wolof/test-phrase")
+async def api_wolof_test_phrase(payload: Dict[str, Any]):
+    """Banc de test pour la détection et normalisation des montants wolof (junni, dërëm, etc.)."""
+    from chat_grow.wolof_voice import est_message_wolof, normaliser_montants_wolof
+
+    txt = str(payload.get("texte") or "").strip()
+    return {
+        "status": "ok",
+        "texte_original": txt,
+        "wolof_detecte": est_message_wolof(txt),
+        "texte_normalise": normaliser_montants_wolof(txt),
+    }
 
 
 @app.post("/api/pme/chat/transcribe")
