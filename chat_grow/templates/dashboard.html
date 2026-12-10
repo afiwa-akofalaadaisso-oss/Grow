@@ -5774,11 +5774,11 @@
                                 <div class="text-[11px] text-slate-500 truncate">${esc(sousTitre)}</div>
                             </div>
                         </div>
-                        <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 ${isPdf ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}">${isPdf ? 'PDF' : 'IMAGE'}</span>
+                        <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 ${isPdf ? 'bg-[#9a3412] text-white border border-[#9a3412]' : 'bg-[#110f10] text-white border border-[#110f10]'}">${isPdf ? 'PDF' : 'IMAGE'}</span>
                     </div>
                     ${preview}
                     <div class="flex items-center justify-between pt-0.5">
-                        <span class="text-[11px] font-bold text-emerald-700"><i class="fa-solid fa-circle-check"></i> Archivé</span>
+                        <span class="text-[11px] font-bold text-[#110f10] inline-flex items-center gap-1"><i class="fa-solid fa-circle-check text-[#110f10]"></i> Archivé</span>
                         <a href="${esc(cleanUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-[#e5e7eb] text-slate-800 hover:text-[#9a3412] text-[11px] font-bold transition">
                             <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i> Ouvrir ${isPdf ? 'le PDF' : "l'image"}
                         </a>
@@ -5819,13 +5819,13 @@
                     ${esc(pme.forme_juridique || (estSoc ? 'Société' : 'Entreprise Individuelle'))}
                 </span>
                 <span class="text-slate-300">&bull;</span>
-                <span class="text-slate-600 whitespace-nowrap">Pièces : <strong class="${nbRecues >= totalReq ? 'text-emerald-700' : 'text-[#c2410c]'}">${nbRecues}/${totalReq}</strong></span>
+                <span class="text-slate-600 whitespace-nowrap">Pièces : <strong class="${nbRecues >= totalReq ? 'text-[#110f10]' : 'text-[#c2410c]'}">${nbRecues}/${totalReq}</strong></span>
                 <span class="text-slate-300">&bull;</span>
                 <span class="text-slate-600 whitespace-nowrap">Capital : <strong class="text-slate-900">${esc(_pmeFmtFcfa(pme.capital_initial))}</strong></span>
                 <span class="text-slate-300">&bull;</span>
                 <span class="text-slate-600 whitespace-nowrap">CA Annuel : <strong class="text-[#9a3412]">${esc(caAn > 0 ? _pmeFmtFcfa(caAn) : (pme.ca || '0 FCFA'))}</strong></span>
                 <span class="text-slate-300">&bull;</span>
-                <button type="button" onclick="switchPmeTopView('identite')" class="text-slate-600 whitespace-nowrap hover:underline cursor-pointer">KYC : <strong class="${kycSt === 'VALIDE' ? 'text-emerald-700' : 'text-[#c2410c]'}">${esc(kycSt)}</strong></button>
+                <button type="button" onclick="switchPmeTopView('identite')" class="text-slate-600 whitespace-nowrap hover:underline cursor-pointer">KYC : <strong class="${kycSt === 'VALIDE' ? 'text-[#110f10]' : 'text-[#c2410c]'}">${esc(kycSt)}</strong></button>
             `;
         };
 
@@ -5855,7 +5855,7 @@
             const aud = pme.audit_regularite;
             if (pill) {
                 pill.innerHTML = aud
-                    ? `<span class="text-xs font-extrabold px-2.5 py-0.5 rounded-full ${aud.est_reglo ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-[#fff7ed] text-[#c2410c] border border-[#fed7aa]'}">${esc(aud.verdict)} (${aud.score_regularite}%)</span>`
+                    ? `<span class="text-xs font-extrabold px-2.5 py-0.5 rounded-full ${aud.est_reglo ? 'bg-[#110f10] text-white border border-[#110f10]' : 'bg-[#fff7ed] text-[#c2410c] border border-[#fed7aa]'}">${esc(aud.verdict)} (${aud.score_regularite}%)</span>`
                     : '';
             }
 
@@ -5900,7 +5900,7 @@
                     <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
                         <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">Capital de Départ</div>
                         <div class="text-lg font-black text-slate-900 mt-1">${esc(_pmeFmtFcfa(pme.capital_initial))}</div>
-                        <span class="inline-block mt-2 text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full ${capSt === 'JUSTIFIE' ? 'bg-emerald-50 text-emerald-700' : 'bg-[#fff7ed] text-[#c2410c]'}">${esc(capSt)}</span>
+                        <span class="inline-block mt-2 text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full ${capSt === 'JUSTIFIE' ? 'bg-[#110f10] text-white' : 'bg-[#fff7ed] text-[#c2410c]'}">${esc(capSt)}</span>
                     </div>
                     <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
                         <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">Chiffre d'Affaires Annuel</div>
@@ -5911,7 +5911,7 @@
                         <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">Identité du Gérant</div>
                         <div class="text-sm font-black text-slate-900 mt-1 truncate">${esc(pme.gerant_nom_cni || 'Non renseigné')}</div>
                         <div class="text-[11px] text-slate-600 mt-1">${pme.gerant_cni_numero ? 'Pièce : <strong>' + esc(pme.gerant_cni_numero) + '</strong>' : ''}${pme.gerant_date_naissance_cni ? ' &bull; Né(e) : <strong>' + esc(pme.gerant_date_naissance_cni) + '</strong>' : ''}</div>
-                        <span class="inline-block mt-1.5 text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full ${kycSt === 'VALIDE' ? 'bg-emerald-50 text-emerald-700' : 'bg-[#fff7ed] text-[#c2410c]'}">KYC : ${esc(kycSt)}</span>
+                        <span class="inline-block mt-1.5 text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full ${kycSt === 'VALIDE' ? 'bg-[#110f10] text-white' : 'bg-[#fff7ed] text-[#c2410c]'}">KYC : ${esc(kycSt)}</span>
                     </div>
                 </div>
                 <div class="text-xs font-extrabold text-slate-900 mb-3 flex items-center gap-2">
