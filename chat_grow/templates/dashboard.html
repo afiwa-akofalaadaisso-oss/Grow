@@ -6038,6 +6038,45 @@
             if (typeof renderPmeEtatsDashboard === 'function') renderPmeEtatsDashboard();
         };
 
+        window._downloadInventaireEtats = async function (fmt, phoneRaw) {
+            let ph = String(phoneRaw || '').replace(/[^0-9]/g, '');
+            if (!ph) ph = (document.getElementById('pmeHeaderTel')?.textContent || '').replace(/[^0-9]/g, '');
+            if (!ph) ph = (new URLSearchParams(window.location.search).get('phone') || '').replace(/[^0-9]/g, '');
+            if (!ph) { try { ph = (localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, ''); } catch (_) { } }
+            if (!ph) return;
+            const ext = (fmt === 'xlsx' || fmt === 'excel') ? 'xlsx' : 'pdf';
+            const url = `/api/stock-catalogue/inventaire-annuel/export?phone=${encodeURIComponent(ph)}&format=${encodeURIComponent(ext)}`;
+            const fn = `Inventaire_Annuel_Growth.${ext}`;
+            try {
+                const resp = await fetch(url);
+                if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                const blob = await resp.blob();
+                const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent || '');
+                if (isIos && typeof File !== 'undefined' && navigator.canShare) {
+                    const mime = ext === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/pdf';
+                    const file = new File([blob], fn, { type: mime });
+                    if (navigator.canShare({ files: [file] })) {
+                        await navigator.share({ files: [file], title: fn });
+                        return;
+                    }
+                }
+                const blobUrl = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = blobUrl;
+                a.download = fn;
+                a.rel = 'noopener';
+                a.style.display = 'none';
+                document.body.appendChild(a);
+                a.click();
+                setTimeout(() => {
+                    try { document.body.removeChild(a); } catch (_) { }
+                    try { URL.revokeObjectURL(blobUrl); } catch (_) { }
+                }, 4000);
+            } catch (e) {
+                window.open(url, '_blank');
+            }
+        };
+
         window.renderPmeEtatsDashboard = function () {
             const box = document.getElementById('pmeEtatsBody');
             if (!box) return;
@@ -6157,10 +6196,10 @@
                                 <span>Stock &amp; Marge Commerciale (311 / 6031)</span>
                             </div>
                             <div class="flex flex-wrap items-center gap-1.5">
-                                <button type="button" onclick="window.location.href='/api/stock-catalogue/inventaire-annuel/export?phone=' + encodeURIComponent(String(pme.telephone_whatsapp || '').replace(/[^0-9]/g, '')) + '&format=pdf'" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#110f10] text-white text-[11px] font-extrabold hover:bg-[#221e20] transition cursor-pointer" title="Télécharger la Fiche d'Inventaire Annuel à ce jour (PDF)">
+                                <button type="button" onclick="window._downloadInventaireEtats('pdf', '${esc(String(pme.telephone_whatsapp || ''))}')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#110f10] text-white text-[11px] font-extrabold hover:bg-[#221e20] transition cursor-pointer" title="Télécharger la Fiche d'Inventaire Annuel à ce jour (PDF)">
                                     <i class="fa-solid fa-file-pdf text-[#fb923c]"></i> PDF
                                 </button>
-                                <button type="button" onclick="window.location.href='/api/stock-catalogue/inventaire-annuel/export?phone=' + encodeURIComponent(String(pme.telephone_whatsapp || '').replace(/[^0-9]/g, '')) + '&format=xlsx'" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fff7ed] border border-[#e5e7eb] text-[#110f10] text-[11px] font-extrabold hover:bg-[#ffedd5] transition cursor-pointer" title="Télécharger la Fiche d'Inventaire Annuel à ce jour (Excel)">
+                                <button type="button" onclick="window._downloadInventaireEtats('xlsx', '${esc(String(pme.telephone_whatsapp || ''))}')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fff7ed] border border-[#e5e7eb] text-[#110f10] text-[11px] font-extrabold hover:bg-[#ffedd5] transition cursor-pointer" title="Télécharger la Fiche d'Inventaire Annuel à ce jour (Excel)">
                                     <i class="fa-solid fa-file-excel text-[#15803d]"></i> Excel
                                 </button>
                                 <button type="button" onclick="switchPmeTopView('stock')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fff7ed] border border-[#e5e7eb] text-[#c2410c] text-[11px] font-extrabold hover:bg-[#ffedd5] transition cursor-pointer">
