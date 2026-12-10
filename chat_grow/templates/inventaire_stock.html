@@ -623,8 +623,8 @@
     </div>
 
     <!-- BARRE D'ACTION FIXE EN BAS SUR MOBILE (HORS ZONE DE DÉFILEMENT) -->
-    <div id="mobileBottomActionBar" style="padding-bottom: max(8px, env(safe-area-inset-bottom));"
-        class="md:hidden shrink-0 z-30 bg-white border-t border-[#e5e7eb] px-3.5 pt-2 grid grid-cols-2 gap-2.5">
+    <div id="mobileBottomActionBar" style="padding-bottom: 18px;"
+        class="md:hidden shrink-0 z-30 bg-white border-t border-[#e5e7eb] px-3.5 pt-1.5 grid grid-cols-2 gap-2.5">
         <button type="button" id="btnSaveDraftMobile" onclick="saveCatalogue(false)"
             class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] text-xs font-extrabold transition cursor-pointer">
             <i class="fa-solid fa-floppy-disk text-[#9a3412]"></i>
@@ -685,7 +685,7 @@
                 bar.style.boxShadow = 'none';
                 bar.style.background = '#ffffff';
                 bar.style.paddingTop = '6px';
-                bar.style.paddingBottom = '4px';
+                bar.style.paddingBottom = '16px';
             }
         } else {
             const back = document.getElementById('btnRetourPme');

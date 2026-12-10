@@ -513,7 +513,7 @@
             top: calc(53px + env(safe-area-inset-top));
             left: 0;
             right: 0;
-            bottom: calc(74px + max(8px, env(safe-area-inset-bottom)));
+            bottom: calc(56px + max(8px, env(safe-area-inset-bottom)));
             width: 100%;
             max-width: 100%;
             height: auto !important;
@@ -525,7 +525,7 @@
         @media (min-width: 640px) {
             .pme-embed-h {
                 top: calc(65px + env(safe-area-inset-top));
-                bottom: calc(84px + max(10px, env(safe-area-inset-bottom)));
+                bottom: calc(64px + max(10px, env(safe-area-inset-bottom)));
             }
         }
 
@@ -1164,7 +1164,8 @@
                                 class="hidden fixed inset-x-3 top-14 md:top-auto md:inset-auto md:right-0 md:absolute md:mt-1.5 w-auto md:w-[368px] max-w-[380px] max-h-[85vh] overflow-hidden flex-col mx-auto md:mx-0 rounded-[24px] bg-white border border-[#e5e7eb] shadow-[0_20px_50px_rgba(17,15,16,0.16)] p-4 sm:p-5 z-50 text-[#110f10]">
 
                                 <!-- En-tête minimaliste (toujours visible) -->
-                                <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-[#f1f5f9] shrink-0">
+                                <div
+                                    class="flex items-center justify-between pb-2.5 mb-3 border-b border-[#f1f5f9] shrink-0">
                                     <div class="flex items-center gap-2 min-w-0">
                                         <button type="button" id="btnCalBackToPresets"
                                             onclick="fermerSelecteurDateCustom(event)"
@@ -1189,123 +1190,130 @@
                                 <!-- Corps scrollable si très petit écran -->
                                 <div class="flex-1 min-h-0 overflow-y-auto">
 
-                                <!-- Raccourcis Rapides (masqués quand la partie calendrier est ouverte) -->
-                                <div id="calPresetsRow" class="flex items-center flex-wrap gap-1.5 mb-3.5">
-                                    <button type="button" onclick="appliquerPresetDate('all')"
-                                        class="btn-date-preset px-3 py-1.5 rounded-full text-[11px] font-bold bg-[#110f10] text-white border border-[#110f10] transition cursor-pointer"
-                                        data-preset="all">Toutes</button>
-                                    <button type="button" onclick="appliquerPresetDate('today')"
-                                        class="btn-date-preset px-3 py-1.5 rounded-full text-[11px] font-semibold bg-[#f5f6f8] text-[#110f10] border border-transparent hover:bg-[#e5e7eb]/70 transition cursor-pointer"
-                                        data-preset="today">Aujourd'hui</button>
-                                    <button type="button" onclick="appliquerPresetDate('7days')"
-                                        class="btn-date-preset px-3 py-1.5 rounded-full text-[11px] font-semibold bg-[#f5f6f8] text-[#110f10] border border-transparent hover:bg-[#e5e7eb]/70 transition cursor-pointer"
-                                        data-preset="7days">7 derniers jours</button>
-                                    <button type="button" onclick="appliquerPresetDate('this_month')"
-                                        class="btn-date-preset px-3 py-1.5 rounded-full text-[11px] font-semibold bg-[#f5f6f8] text-[#110f10] border border-transparent hover:bg-[#e5e7eb]/70 transition cursor-pointer"
-                                        data-preset="this_month">Ce mois</button>
-                                    <button type="button" onclick="appliquerPresetDate('last_month')"
-                                        class="btn-date-preset px-3 py-1.5 rounded-full text-[11px] font-semibold bg-[#f5f6f8] text-[#110f10] border border-transparent hover:bg-[#e5e7eb]/70 transition cursor-pointer"
-                                        data-preset="last_month">Mois dernier</button>
-                                </div>
-
-                                <!-- Rail sélecteur Début → Fin (masqué quand la partie calendrier est ouverte) -->
-                                <div id="calRangeRail"
-                                    class="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 bg-[#f8fafc] border border-[#e5e7eb] rounded-2xl p-1.5 mb-3">
-                                    <button type="button" id="btnCalDebutBox"
-                                        onclick="ouvrirSelecteurDateCustom('debut')"
-                                        class="text-left bg-white border border-transparent hover:border-[#110f10]/25 rounded-xl px-2.5 py-1.5 transition cursor-pointer">
-                                        <span
-                                            class="block text-[9px] font-extrabold text-[#5f5b5d] uppercase tracking-wider mb-0.5">Début</span>
-                                        <div class="flex items-center justify-between gap-1">
-                                            <span id="calDebutLabel"
-                                                class="text-[11.5px] font-bold text-slate-400 truncate">Choisir</span>
-                                            <i class="fa-regular fa-calendar text-[11px] text-[#5f5b5d] shrink-0"></i>
-                                        </div>
-                                    </button>
-                                    <span class="text-slate-300 text-[11px] px-0.5 select-none">→</span>
-                                    <button type="button" id="btnCalFinBox" onclick="ouvrirSelecteurDateCustom('fin')"
-                                        class="text-left bg-white border border-transparent hover:border-[#110f10]/25 rounded-xl px-2.5 py-1.5 transition cursor-pointer">
-                                        <span
-                                            class="block text-[9px] font-extrabold text-[#5f5b5d] uppercase tracking-wider mb-0.5">Fin</span>
-                                        <div class="flex items-center justify-between gap-1">
-                                            <span id="calFinLabel"
-                                                class="text-[11.5px] font-bold text-slate-400 truncate">Choisir</span>
-                                            <i class="fa-regular fa-calendar text-[11px] text-[#5f5b5d] shrink-0"></i>
-                                        </div>
-                                    </button>
-                                    <input type="hidden" id="calInputDebut" value="">
-                                    <input type="hidden" id="calInputFin" value="">
-                                </div>
-
-                                <!-- Sélecteur Calendrier Custom (déplié au clic sur Début / Fin) -->
-                                <div id="calCustomPopoverBox"
-                                    class="hidden bg-white border border-[#e5e7eb] rounded-2xl p-3 mb-3">
-                                    <div class="flex items-center justify-between gap-1.5 mb-2.5">
-                                        <div class="flex items-center gap-1 min-w-0">
-                                            <select id="calMonthSelect" onchange="changerMoisAnneePicker()"
-                                                class="bg-[#f5f6f8] border border-transparent rounded-lg px-2 py-1 text-[11.5px] font-extrabold text-[#110f10] outline-none focus:border-[#110f10] cursor-pointer">
-                                                <option value="0">Janvier</option>
-                                                <option value="1">Février</option>
-                                                <option value="2">Mars</option>
-                                                <option value="3">Avril</option>
-                                                <option value="4">Mai</option>
-                                                <option value="5">Juin</option>
-                                                <option value="6">Juillet</option>
-                                                <option value="7">Août</option>
-                                                <option value="8">Septembre</option>
-                                                <option value="9">Octobre</option>
-                                                <option value="10">Novembre</option>
-                                                <option value="11">Décembre</option>
-                                            </select>
-                                            <select id="calYearSelect" onchange="changerMoisAnneePicker()"
-                                                class="bg-[#f5f6f8] border border-transparent rounded-lg px-1.5 py-1 text-[11.5px] font-extrabold text-[#110f10] outline-none focus:border-[#110f10] cursor-pointer"></select>
-                                        </div>
-                                        <div class="flex items-center gap-1 shrink-0">
-                                            <button type="button" onclick="naviguerMoisCalendrier(-1)"
-                                                class="w-7 h-7 rounded-full bg-[#f5f6f8] hover:bg-[#110f10] text-[#110f10] hover:text-white flex items-center justify-center transition cursor-pointer"
-                                                title="Mois précédent">
-                                                <i class="fa-solid fa-chevron-left text-[10px]"></i>
-                                            </button>
-                                            <button type="button" onclick="naviguerMoisCalendrier(1)"
-                                                class="w-7 h-7 rounded-full bg-[#f5f6f8] hover:bg-[#110f10] text-[#110f10] hover:text-white flex items-center justify-center transition cursor-pointer"
-                                                title="Mois suivant">
-                                                <i class="fa-solid fa-chevron-right text-[10px]"></i>
-                                            </button>
-                                        </div>
+                                    <!-- Raccourcis Rapides (masqués quand la partie calendrier est ouverte) -->
+                                    <div id="calPresetsRow" class="flex items-center flex-wrap gap-1.5 mb-3.5">
+                                        <button type="button" onclick="appliquerPresetDate('all')"
+                                            class="btn-date-preset px-3 py-1.5 rounded-full text-[11px] font-bold bg-[#110f10] text-white border border-[#110f10] transition cursor-pointer"
+                                            data-preset="all">Toutes</button>
+                                        <button type="button" onclick="appliquerPresetDate('today')"
+                                            class="btn-date-preset px-3 py-1.5 rounded-full text-[11px] font-semibold bg-[#f5f6f8] text-[#110f10] border border-transparent hover:bg-[#e5e7eb]/70 transition cursor-pointer"
+                                            data-preset="today">Aujourd'hui</button>
+                                        <button type="button" onclick="appliquerPresetDate('7days')"
+                                            class="btn-date-preset px-3 py-1.5 rounded-full text-[11px] font-semibold bg-[#f5f6f8] text-[#110f10] border border-transparent hover:bg-[#e5e7eb]/70 transition cursor-pointer"
+                                            data-preset="7days">7 derniers jours</button>
+                                        <button type="button" onclick="appliquerPresetDate('this_month')"
+                                            class="btn-date-preset px-3 py-1.5 rounded-full text-[11px] font-semibold bg-[#f5f6f8] text-[#110f10] border border-transparent hover:bg-[#e5e7eb]/70 transition cursor-pointer"
+                                            data-preset="this_month">Ce mois</button>
+                                        <button type="button" onclick="appliquerPresetDate('last_month')"
+                                            class="btn-date-preset px-3 py-1.5 rounded-full text-[11px] font-semibold bg-[#f5f6f8] text-[#110f10] border border-transparent hover:bg-[#e5e7eb]/70 transition cursor-pointer"
+                                            data-preset="last_month">Mois dernier</button>
                                     </div>
 
-                                    <div class="grid grid-cols-7 gap-1 text-center mb-1">
-                                        <span class="text-[10px] font-bold text-slate-400">Lu</span>
-                                        <span class="text-[10px] font-bold text-slate-400">Ma</span>
-                                        <span class="text-[10px] font-bold text-slate-400">Me</span>
-                                        <span class="text-[10px] font-bold text-slate-400">Je</span>
-                                        <span class="text-[10px] font-bold text-slate-400">Ve</span>
-                                        <span class="text-[10px] font-bold text-slate-400">Sa</span>
-                                        <span class="text-[10px] font-bold text-[#c2410c]">Di</span>
-                                    </div>
-
-                                    <div id="calGrilleJours" class="grid grid-cols-7 gap-y-0.5 gap-x-0.5 text-center">
-                                    </div>
-
-                                    <div class="flex items-center justify-between pt-2 mt-2 border-t border-[#f1f5f9]">
-                                        <button type="button" onclick="effacerChampDateActif()"
-                                            class="text-[11px] font-bold text-[#5f5b5d] hover:text-[#110f10] px-2.5 py-1 rounded-full hover:bg-[#f5f6f8] transition cursor-pointer">
-                                            Effacer
+                                    <!-- Rail sélecteur Début → Fin (masqué quand la partie calendrier est ouverte) -->
+                                    <div id="calRangeRail"
+                                        class="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 bg-[#f8fafc] border border-[#e5e7eb] rounded-2xl p-1.5 mb-3">
+                                        <button type="button" id="btnCalDebutBox"
+                                            onclick="ouvrirSelecteurDateCustom('debut')"
+                                            class="text-left bg-white border border-transparent hover:border-[#110f10]/25 rounded-xl px-2.5 py-1.5 transition cursor-pointer">
+                                            <span
+                                                class="block text-[9px] font-extrabold text-[#5f5b5d] uppercase tracking-wider mb-0.5">Début</span>
+                                            <div class="flex items-center justify-between gap-1">
+                                                <span id="calDebutLabel"
+                                                    class="text-[11.5px] font-bold text-slate-400 truncate">Choisir</span>
+                                                <i
+                                                    class="fa-regular fa-calendar text-[11px] text-[#5f5b5d] shrink-0"></i>
+                                            </div>
                                         </button>
-                                        <button type="button" onclick="selectionnerAujourdHuiChampActif()"
-                                            class="text-[11px] font-bold text-[#110f10] px-3 py-1 rounded-full bg-[#f5f6f8] md:hover:bg-[#e5e7eb] active:bg-[#e5e7eb] transition cursor-pointer">
-                                            Aujourd'hui
+                                        <span class="text-slate-300 text-[11px] px-0.5 select-none">→</span>
+                                        <button type="button" id="btnCalFinBox"
+                                            onclick="ouvrirSelecteurDateCustom('fin')"
+                                            class="text-left bg-white border border-transparent hover:border-[#110f10]/25 rounded-xl px-2.5 py-1.5 transition cursor-pointer">
+                                            <span
+                                                class="block text-[9px] font-extrabold text-[#5f5b5d] uppercase tracking-wider mb-0.5">Fin</span>
+                                            <div class="flex items-center justify-between gap-1">
+                                                <span id="calFinLabel"
+                                                    class="text-[11.5px] font-bold text-slate-400 truncate">Choisir</span>
+                                                <i
+                                                    class="fa-regular fa-calendar text-[11px] text-[#5f5b5d] shrink-0"></i>
+                                            </div>
                                         </button>
+                                        <input type="hidden" id="calInputDebut" value="">
+                                        <input type="hidden" id="calInputFin" value="">
                                     </div>
-                                </div>
+
+                                    <!-- Sélecteur Calendrier Custom (déplié au clic sur Début / Fin) -->
+                                    <div id="calCustomPopoverBox"
+                                        class="hidden bg-white border border-[#e5e7eb] rounded-2xl p-3 mb-3">
+                                        <div class="flex items-center justify-between gap-1.5 mb-2.5">
+                                            <div class="flex items-center gap-1 min-w-0">
+                                                <select id="calMonthSelect" onchange="changerMoisAnneePicker()"
+                                                    class="bg-[#f5f6f8] border border-transparent rounded-lg px-2 py-1 text-[11.5px] font-extrabold text-[#110f10] outline-none focus:border-[#110f10] cursor-pointer">
+                                                    <option value="0">Janvier</option>
+                                                    <option value="1">Février</option>
+                                                    <option value="2">Mars</option>
+                                                    <option value="3">Avril</option>
+                                                    <option value="4">Mai</option>
+                                                    <option value="5">Juin</option>
+                                                    <option value="6">Juillet</option>
+                                                    <option value="7">Août</option>
+                                                    <option value="8">Septembre</option>
+                                                    <option value="9">Octobre</option>
+                                                    <option value="10">Novembre</option>
+                                                    <option value="11">Décembre</option>
+                                                </select>
+                                                <select id="calYearSelect" onchange="changerMoisAnneePicker()"
+                                                    class="bg-[#f5f6f8] border border-transparent rounded-lg px-1.5 py-1 text-[11.5px] font-extrabold text-[#110f10] outline-none focus:border-[#110f10] cursor-pointer"></select>
+                                            </div>
+                                            <div class="flex items-center gap-1 shrink-0">
+                                                <button type="button" onclick="naviguerMoisCalendrier(-1)"
+                                                    class="w-7 h-7 rounded-full bg-[#f5f6f8] hover:bg-[#110f10] text-[#110f10] hover:text-white flex items-center justify-center transition cursor-pointer"
+                                                    title="Mois précédent">
+                                                    <i class="fa-solid fa-chevron-left text-[10px]"></i>
+                                                </button>
+                                                <button type="button" onclick="naviguerMoisCalendrier(1)"
+                                                    class="w-7 h-7 rounded-full bg-[#f5f6f8] hover:bg-[#110f10] text-[#110f10] hover:text-white flex items-center justify-center transition cursor-pointer"
+                                                    title="Mois suivant">
+                                                    <i class="fa-solid fa-chevron-right text-[10px]"></i>
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <div class="grid grid-cols-7 gap-1 text-center mb-1">
+                                            <span class="text-[10px] font-bold text-slate-400">Lu</span>
+                                            <span class="text-[10px] font-bold text-slate-400">Ma</span>
+                                            <span class="text-[10px] font-bold text-slate-400">Me</span>
+                                            <span class="text-[10px] font-bold text-slate-400">Je</span>
+                                            <span class="text-[10px] font-bold text-slate-400">Ve</span>
+                                            <span class="text-[10px] font-bold text-slate-400">Sa</span>
+                                            <span class="text-[10px] font-bold text-[#c2410c]">Di</span>
+                                        </div>
+
+                                        <div id="calGrilleJours"
+                                            class="grid grid-cols-7 gap-y-0.5 gap-x-0.5 text-center">
+                                        </div>
+
+                                        <div
+                                            class="flex items-center justify-between pt-2 mt-2 border-t border-[#f1f5f9]">
+                                            <button type="button" onclick="effacerChampDateActif()"
+                                                class="text-[11px] font-bold text-[#5f5b5d] hover:text-[#110f10] px-2.5 py-1 rounded-full hover:bg-[#f5f6f8] transition cursor-pointer">
+                                                Effacer
+                                            </button>
+                                            <button type="button" onclick="selectionnerAujourdHuiChampActif()"
+                                                class="text-[11px] font-bold text-[#110f10] px-3 py-1 rounded-full bg-[#f5f6f8] md:hover:bg-[#e5e7eb] active:bg-[#e5e7eb] transition cursor-pointer">
+                                                Aujourd'hui
+                                            </button>
+                                        </div>
+                                    </div>
                                 </div><!-- /Corps scrollable -->
 
                                 <!-- Pied de carte Pro : toujours visible en bas, Appliquer = seul CTA noir -->
-                                <div class="pt-3 mt-1 border-t border-[#f1f5f9] flex flex-col gap-2.5 shrink-0 bg-white">
+                                <div
+                                    class="pt-3 mt-1 border-t border-[#f1f5f9] flex flex-col gap-2.5 shrink-0 bg-white">
                                     <div class="flex items-center justify-between gap-2 text-[10.5px] sm:text-[11px]">
                                         <span class="font-semibold text-[#5f5b5d] shrink-0">Plage sélectionnée</span>
                                         <span id="calResumeSelection"
-                                            class="font-extrabold text-[#110f10] truncate text-right min-w-0">Toutes les dates</span>
+                                            class="font-extrabold text-[#110f10] truncate text-right min-w-0">Toutes les
+                                            dates</span>
                                     </div>
                                     <div class="grid grid-cols-2 gap-2">
                                         <button type="button" onclick="fermerDateFilterMenu(event)"
