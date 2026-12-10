@@ -808,21 +808,32 @@ async def pousser_nouvelles_alertes_live(
         return 0
 
     today_iso = _now_dakar().strftime("%Y-%m-%d")
+    now_ts = time.time()
     pushed_map = ob_state.get(KEY_PUSHED_KEYS) if isinstance(ob_state.get(KEY_PUSHED_KEYS), dict) else {}
-    # Purger les anciens jours
-    pushed_today = {k: v for k, v in pushed_map.items() if str(v).startswith(today_iso)}
+    # Conserver les timestamps récents (dernières 48h) pour relancer tant que non cliqué dans l'app
+    pushed_recent: Dict[str, Any] = {}
+    for k, v in pushed_map.items():
+        if isinstance(v, (int, float)) and (now_ts - float(v)) < 172800:
+            pushed_recent[k] = float(v)
+        elif isinstance(v, str) and v.startswith(today_iso):
+            pushed_recent[k] = now_ts - 600.0
 
     data = collecter_notifications_pme(sp, clean_p, ent, ob_state, stock_articles=stock_articles)
     sent_total = 0
     changed = False
 
     for it in data.get("items", []):
+        if it.get("is_read"):
+            continue
         if it.get("severity") not in ("CRITICAL", "WARNING"):
             continue
         if it.get("category") not in ("STOCK", "DETTES", "RAPPEL"):
             continue
         nid = str(it.get("id") or "")
-        if not nid or nid in pushed_today:
+        if not nid:
+            continue
+        last_ts = pushed_recent.get(nid)
+        if isinstance(last_ts, (int, float)) and (now_ts - float(last_ts)) < 270:
             continue
         act = it.get("action") if isinstance(it.get("action"), dict) else None
         payload = {
@@ -837,7 +848,7 @@ async def pousser_nouvelles_alertes_live(
             "url": construire_url_action_notification(clean_p, act),
         }
         res_p = await envoyer_web_push_entreprise(clean_p, payload, get_ob_fn, update_ob_fn)
-        pushed_today[nid] = today_iso
+        pushed_recent[nid] = now_ts
         changed = True
         sent_total += res_p.get("sent", 0)
         if sent_total >= 3:
@@ -845,7 +856,7 @@ async def pousser_nouvelles_alertes_live(
 
     if changed:
         try:
-            update_ob_fn(clean_p, KEY_PUSHED_KEYS, pushed_today)
+            update_ob_fn(clean_p, KEY_PUSHED_KEYS, pushed_recent)
         except Exception:
             pass
     return sent_total
