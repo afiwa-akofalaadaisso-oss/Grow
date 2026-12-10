@@ -829,15 +829,8 @@
 
     <div class="shell">
         <div class="hero">
-            <div class="hero-top">
-                <div class="brand-pill">
-                    <i class="fa-solid fa-book-bookmark"></i>
-                    <span id="entNameBadge">Growth • Carnets Financiers</span>
-                </div>
+            <div class="hero-top" style="justify-content: flex-end;">
                 <div class="hero-actions">
-                    <a id="linkDashboard" href="/dashboard" class="btn-glass">
-                        <i class="fa-solid fa-table-list"></i> Journal Web
-                    </a>
                     <button type="button" class="btn-hero-cta" onclick="openFormModal(null)">
                         <i class="fa-solid fa-plus"></i> <span id="btnNewLabel">Nouveau Crédit Client</span>
                     </button>
@@ -1044,7 +1037,8 @@
         let ENT_NAME = 'Mon Entreprise';
 
         if (PHONE) {
-            document.getElementById('linkDashboard').href = '/dashboard?phone=' + encodeURIComponent(PHONE);
+            const _linkDashEl = document.getElementById('linkDashboard');
+            if (_linkDashEl) _linkDashEl.href = '/dashboard?phone=' + encodeURIComponent(PHONE);
         }
 
         function fmtDot(n) {
@@ -1098,7 +1092,8 @@
                 const resp = await fetch(`/api/carnet-dettes?phone=${encodeURIComponent(PHONE)}&_t=${Date.now()}`, { cache: 'no-store' });
                 const data = await resp.json();
                 ENT_NAME = data.nom_entreprise || 'Mon Entreprise';
-                document.getElementById('entNameBadge').textContent = `${ENT_NAME} • Carnets Growth`;
+                const _entBadgeEl = document.getElementById('entNameBadge');
+                if (_entBadgeEl) _entBadgeEl.textContent = `${ENT_NAME} • Carnets Growth`;
                 ALL_ITEMS = Array.isArray(data.items) ? data.items : [];
                 renderCards();
                 if (FOCUS_ID) {
