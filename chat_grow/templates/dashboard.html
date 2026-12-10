@@ -6628,6 +6628,16 @@
                 window._hideChatModalOnly();
             }
 
+            // Verrou atomique : masquer TOUTES les vues avant d'afficher uniquement la cible (évite tout mélange/superposition)
+            [mainEl, wrapEl, identiteEl, notifsEl, etatsEl].forEach(el => {
+                if (!el) return;
+                el.classList.add('hidden');
+                el.classList.remove('pme-hidden-by-chat');
+                try { el.inert = false; } catch (_) { }
+            });
+            document.documentElement.style.overflow = '';
+            document.body.style.overflow = '';
+
             if (targetView !== 'identite' && targetView !== 'notifications') {
                 window._activeNonChatView = targetView;
             }
