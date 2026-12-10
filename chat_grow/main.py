@@ -8231,8 +8231,8 @@ async def api_pme_push_test(request: Request):
         {
             "title": notif_titre,
             "body": notif_corps[:200],
-            "icon": "/static/grow_icon_squircle_hd.png?v=11",
-            "badge": "/static/grow_icon_squircle.png?v=11",
+            "icon": "/static/grow_icon_squircle_hd.png?v=12",
+            "badge": "/static/grow_icon_squircle.png?v=12",
             "tag": f"growth-sim-{cat.lower()}-{int(time.time())}",
             "notif_id": (saved or {}).get("id") or "",
             "category": cat,
@@ -25381,13 +25381,13 @@ async def get_pwa_manifest(phone: str = ""):
         "orientation": "portrait",
         "icons": [
             {
-                "src": "/static/grow_icon_squircle_hd.png?v=11",
+                "src": "/static/grow_icon_squircle_hd.png?v=12",
                 "sizes": "512x512",
                 "type": "image/png",
                 "purpose": "any maskable"
             },
             {
-                "src": "/static/grow_icon_squircle.png?v=11",
+                "src": "/static/grow_icon_squircle.png?v=12",
                 "sizes": "192x192",
                 "type": "image/png",
                 "purpose": "any"
@@ -25442,8 +25442,8 @@ async def get_pwa_service_worker():
         "  const title = data.title || 'Growth PME';\n"
         "  const opts = {\n"
         "    body: data.body || 'Nouvelle alerte disponible dans Notifications.',\n"
-        "    icon: data.icon || '/static/grow_icon_squircle_hd.png?v=11',\n"
-        "    badge: data.badge || '/static/grow_icon_squircle.png?v=11',\n"
+        "    icon: data.icon || '/static/grow_icon_squircle_hd.png?v=12',\n"
+        "    badge: data.badge || '/static/grow_icon_squircle.png?v=12',\n"
         "    tag: data.tag || 'growth-pme-alert',\n"
         "    renotify: true,\n"
         "    vibrate: [160, 80, 160],\n"

@@ -402,8 +402,8 @@ async def enregistrer_et_pousser_notification(
     push_payload = {
         "title": saved["title"],
         "body": saved["body"][:200],
-        "icon": "/static/grow_icon_squircle_hd.png?v=11",
-        "badge": "/static/grow_icon_squircle.png?v=11",
+        "icon": "/static/grow_icon_squircle_hd.png?v=12",
+        "badge": "/static/grow_icon_squircle.png?v=12",
         "tag": f"growth-{saved['category'].lower()}-{saved['id']}",
         "notif_id": saved["id"],
         "category": saved["category"],
@@ -828,8 +828,8 @@ async def pousser_nouvelles_alertes_live(
         payload = {
             "title": it["title"],
             "body": it["body"][:200],
-            "icon": "/static/grow_icon_squircle_hd.png?v=11",
-            "badge": "/static/grow_icon_squircle.png?v=11",
+            "icon": "/static/grow_icon_squircle_hd.png?v=12",
+            "badge": "/static/grow_icon_squircle.png?v=12",
             "tag": f"growth-{it['category'].lower()}-{nid}",
             "notif_id": nid,
             "category": it["category"],
