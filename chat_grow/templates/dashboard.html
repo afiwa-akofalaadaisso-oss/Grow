@@ -8989,4 +8989,448 @@
                 const rawData = window.atob(base64);
                 const outputArray = new Uint8Array(rawData.length);
                 for (let i = 0; i < rawData.length; ++i) {
-... [truncated for diff preview]
+                    outputArray[i] = rawData.charCodeAt(i);
+                }
+                return outputArray;
+            }
+
+            function _fmtRelTime(iso) {
+                if (!iso) return 'À l’instant';
+                const d = new Date(iso);
+                if (isNaN(d.getTime())) return String(iso).slice(0, 10);
+                const diffS = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+                if (diffS < 60) return 'À l’instant';
+                if (diffS < 3600) return 'Il y a ' + Math.floor(diffS / 60) + ' min';
+                if (diffS < 86400) return 'Il y a ' + Math.floor(diffS / 3600) + ' h';
+                return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
+            }
+
+            function _escNotif(str) {
+                return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+            }
+
+            window.fermerWavePushBanner = function () {
+                const el = document.getElementById('growthWavePushBanner');
+                if (el) el.classList.add('hidden');
+            };
+
+            window.ouvrirDepuisBannerPush = function () {
+                window.fermerWavePushBanner();
+                const it = window._lastWavePushItem;
+                if (it && typeof window.ouvrirDestinationNotification === 'function') {
+                    window.ouvrirDestinationNotification(it);
+                    return;
+                }
+                if (typeof switchPmeTopView === 'function') switchPmeTopView('notifications');
+            };
+
+            window._afficherWavePushToast = function (item) {
+                const el = document.getElementById('growthWavePushBanner');
+                if (!el || !item) return;
+                window._lastWavePushItem = item;
+                const catMap = { STOCK: 'Alerte Stock', DETTES: 'Dettes & Échéance', FLASH: 'Point Flash', PAIEMENT: 'Encaissement', RAPPEL: 'Rappel Justificatif' };
+                const kicker = document.getElementById('wavePushKicker');
+                const title = document.getElementById('wavePushTitle');
+                const body = document.getElementById('wavePushBody');
+                if (kicker) kicker.textContent = 'Growth • ' + (catMap[item.category] || 'Notification');
+                if (title) title.textContent = item.title || 'Nouvelle alerte';
+                if (body) body.textContent = item.body || '';
+                el.classList.remove('hidden');
+                if (navigator.vibrate) { try { navigator.vibrate([120, 60, 120]); } catch (_) { } }
+                if (typeof window._playSoftUiTapSound === 'function') { try { window._playSoftUiTapSound(); } catch (_) { } }
+                clearTimeout(_waveToastTimer);
+                _waveToastTimer = setTimeout(() => { el.classList.add('hidden'); }, 6000);
+            };
+
+            async function _dispatcheLocalOsPush(item) {
+                if (!('Notification' in window) || Notification.permission !== 'granted') return;
+                try {
+                    const reg = window._growthSwReg || (await navigator.serviceWorker.getRegistration('/sw.js')) || (await navigator.serviceWorker.ready);
+                    if (reg && typeof reg.showNotification === 'function') {
+                        await reg.showNotification(item.title || 'Growth PME', {
+                            body: (item.body || '').slice(0, 180),
+                            icon: '/static/grow_icon_squircle_hd.png?v=12',
+                            badge: '/static/grow_icon_squircle.png?v=12',
+                            tag: 'growth-' + (item.id || Date.now()),
+                            renotify: true,
+                            vibrate: [160, 80, 160],
+                            data: {
+                                url: '/dashboard?phone=' + encodeURIComponent(_getNotifPhone()) + '&view=' + encodeURIComponent((item.action && item.action.view) || 'notifications'),
+                                action: item.action || null
+                            }
+                        });
+                    }
+                } catch (_) { }
+            }
+
+            window.syncExistingPushSubscription = async function (regPassed) {
+                const ph = _getNotifPhone();
+                if (!ph || !('Notification' in window) || !('PushManager' in window)) return;
+                if (Notification.permission !== 'granted') return;
+                try {
+                    const reg = regPassed || window._growthSwReg || (await navigator.serviceWorker.ready);
+                    if (!reg || !reg.pushManager) return;
+                    let sub = await reg.pushManager.getSubscription();
+                    if (!sub) {
+                        const kr = await fetch('/api/pme/push/vapid-public-key', { cache: 'no-store' });
+                        const kd = await kr.json();
+                        if (!kd || !kd.public_key) return;
+                        sub = await reg.pushManager.subscribe({
+                            userVisibleOnly: true,
+                            applicationServerKey: _urlB64ToUint8(kd.public_key)
+                        });
+                    }
+                    if (sub) {
+                        await fetch('/api/pme/push/subscribe', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ phone: ph, subscription: sub.toJSON() })
+                        });
+                    }
+                } catch (_) { }
+            };
+
+            window.activerWebPushTelephone = async function () {
+                const ph = _getNotifPhone();
+                if (!ph) return;
+                const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+                const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+                if (isIos && !isStandalone && !('Notification' in window)) {
+                    alert("Sur iPhone, appuyez d'abord sur Partager -> Sur l'écran d'accueil pour installer Growth, puis activez les alertes push.");
+                    return;
+                }
+                if (!('Notification' in window) || !('serviceWorker' in navigator)) {
+                    alert("Ce navigateur ne supporte pas les notifications push.");
+                    return;
+                }
+                try {
+                    const perm = await Notification.requestPermission();
+                    if (perm !== 'granted') {
+                        renderPushBanner();
+                        return;
+                    }
+                    const reg = window._growthSwReg || (await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }));
+                    window._growthSwReg = reg;
+                    await navigator.serviceWorker.ready;
+                    if ('PushManager' in window && reg.pushManager) {
+                        const kr = await fetch('/api/pme/push/vapid-public-key', { cache: 'no-store' });
+                        const kd = await kr.json();
+                        if (kd && kd.public_key) {
+                            let sub = await reg.pushManager.getSubscription();
+                            if (!sub) {
+                                sub = await reg.pushManager.subscribe({
+                                    userVisibleOnly: true,
+                                    applicationServerKey: _urlB64ToUint8(kd.public_key)
+                                });
+                            }
+                            if (sub) {
+                                await fetch('/api/pme/push/subscribe', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ phone: ph, subscription: sub.toJSON() })
+                                });
+                            }
+                        }
+                    }
+                    await window.chargerNotificationsPme(true, false);
+                    await window.testerWebPushTelephone();
+                } catch (e) {
+                    console.warn('[PUSH ACTIVATE INFO]', e);
+                    renderPushBanner();
+                }
+            };
+
+            window.testerWebPushTelephone = async function (cat) {
+                const ph = _getNotifPhone();
+                if (!ph) return;
+                const catUse = cat || 'STOCK';
+                const fallbackMap = {
+                    STOCK: {
+                        category: 'STOCK',
+                        title: 'Rupture de stock (Simulation) • Huile 5L',
+                        body: 'Stock à 0 bidon (seuil d’alerte : 3). Réapprovisionnement conseillé.'
+                    },
+                    FLASH: {
+                        category: 'FLASH',
+                        title: 'Point Flash 12h00 (Simulation)',
+                        body: '4 ventes • Entrées : 85 000 FCFA • Sorties : 15 000 FCFA • Trésorerie : 70 000 FCFA.'
+                    },
+                    PAIEMENT: {
+                        category: 'PAIEMENT',
+                        title: 'Wave reçu (Simulation) : +25 000 FCFA',
+                        body: 'Encaissement Wave comptabilisé automatiquement en temps réel.'
+                    }
+                };
+                const sample = { id: 'sim_' + Date.now(), ...(fallbackMap[catUse] || fallbackMap.STOCK) };
+                try {
+                    const resp = await fetch('/api/pme/push/test', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ phone: ph, category: catUse })
+                    });
+                    const res = await resp.json();
+                    const saved = (res && res.saved) ? res.saved : sample;
+                    if (saved.id) _notifSeededIds.add(saved.id);
+                    window._afficherWavePushToast(saved);
+                    await window.chargerNotificationsPme(true, false);
+                    if (!res || !res.sent) {
+                        await _dispatcheLocalOsPush(saved);
+                    }
+                } catch (_) {
+                    window._afficherWavePushToast(sample);
+                    await _dispatcheLocalOsPush(sample);
+                }
+            };
+
+            function renderPushBanner() {
+                const box = document.getElementById('pmePushBanner');
+                if (!box) return;
+                const perm = ('Notification' in window) ? Notification.permission : 'unsupported';
+                const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+                const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+                if (perm === 'granted') {
+                    box.innerHTML = '';
+                    return;
+                }
+
+                const iosHint = (isIos && !isStandalone)
+                    ? "iPhone : Partager → Sur l’écran d’accueil, puis Activer."
+                    : (perm === 'denied'
+                        ? "Notifications bloquées — autorisez-les dans les réglages du site."
+                        : "Recevez les alertes sur l'écran du téléphone comme Wave.");
+
+                box.innerHTML = `
+                    <div class="bg-[#f8f7f5] border border-[#e5e7eb] rounded-2xl px-3 py-2 flex items-center justify-between gap-2.5">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <i class="fa-solid fa-bell text-[#c2410c] text-xs shrink-0"></i>
+                            <span class="text-[11px] font-medium text-[#110f10] truncate">${_escNotif(iosHint)}</span>
+                        </div>
+                        <button type="button" onclick="activerWebPushTelephone()"
+                            class="px-3 py-1 rounded-full bg-[#110f10] hover:bg-[#221e20] text-white text-[11px] font-extrabold cursor-pointer transition shrink-0">
+                            Activer
+                        </button>
+                    </div>
+                `;
+            }
+
+            window.setNotifCategoryFilter = function (cat) {
+                window._pmeNotifFilter = cat || 'ALL';
+                renderNotificationsCenter();
+            };
+
+            window.marquerToutesNotificationsLues = async function () {
+                const ph = _getNotifPhone();
+                if (!ph) return;
+                try {
+                    const resp = await fetch('/api/pme/notifications/mark-read', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ phone: ph, all: true })
+                    });
+                    if (resp.ok) {
+                        const data = await resp.json();
+                        window._pmeNotifsData = data;
+                        _updateNotifBadge(data.unread_count || 0);
+                        renderNotificationsCenter();
+                    }
+                } catch (_) { }
+            };
+
+            window.ouvrirDestinationNotification = function (item) {
+                if (!item) return;
+                const ph = _getNotifPhone();
+                if (ph && item.id && !item.is_read) {
+                    item.is_read = true;
+                    window._pmeNotifsData.unread_count = Math.max(0, Number(window._pmeNotifsData.unread_count || 1) - 1);
+                    _updateNotifBadge(window._pmeNotifsData.unread_count);
+                    fetch('/api/pme/notifications/mark-read', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ phone: ph, ids: [item.id] })
+                    }).catch(() => { });
+                }
+                const act = { ...(item.action || {}) };
+                if (act.view === 'journal' && !act.preset && (item.category === 'FLASH' || item.category === 'PAIEMENT')) {
+                    act.preset = 'today';
+                }
+                if (act.view && typeof switchPmeTopView === 'function') {
+                    switchPmeTopView(act.view, act);
+                } else {
+                    renderNotificationsCenter();
+                }
+            };
+
+            window.ouvrirNotificationAction = async function (idx) {
+                const all = (window._pmeNotifsData || {}).items || [];
+                const item = all[idx];
+                if (!item) return;
+                window.ouvrirDestinationNotification(item);
+            };
+
+            function _updateNotifBadge(count) {
+                const n = Number(count || 0);
+                const lbl = n > 99 ? '99+' : String(n);
+                ['pmeNotifBadge', 'pmeNotifTitleCount'].forEach(elId => {
+                    const b = document.getElementById(elId);
+                    if (!b) return;
+                    if (n > 0) {
+                        b.textContent = lbl;
+                        b.classList.remove('hidden');
+                    } else {
+                        b.classList.add('hidden');
+                    }
+                });
+            }
+
+            function _getNotifTimeGroup(it) {
+                const nowMs = Date.now();
+                const startToday = new Date();
+                startToday.setHours(0, 0, 0, 0);
+                const tsMs = (Number(it.ts || 0) > 1e9) ? Number(it.ts) * 1000 : new Date(it.created_at || 0).getTime();
+                if (!isNaN(tsMs) && tsMs >= startToday.getTime()) return "Aujourd'hui";
+                const cIso = String(it.created_at || '').slice(0, 10);
+                const todayIso = new Date().toISOString().slice(0, 10);
+                if (cIso === todayIso) return "Aujourd'hui";
+                if (!isNaN(tsMs) && (nowMs - tsMs) <= 7 * 86400 * 1000) return 'Cette semaine';
+                return 'Plus ancien';
+            }
+
+            window.renderNotificationsCenter = function () {
+                renderPushBanner();
+                const filtersEl = document.getElementById('pmeNotifFilters');
+                const bodyEl = document.getElementById('pmeNotifsBody');
+                if (!bodyEl || !filtersEl) return;
+
+                const data = window._pmeNotifsData || {};
+                const counts = data.counts_by_cat || {};
+                const items = Array.isArray(data.items) ? data.items : [];
+                const activeCat = window._pmeNotifFilter || 'ALL';
+                _updateNotifBadge(data.unread_count || 0);
+
+                const defs = [
+                    { key: 'ALL', label: 'Toutes' },
+                    { key: 'STOCK', label: 'Stock' },
+                    { key: 'DETTES', label: 'Dettes & Éch.' },
+                    { key: 'FLASH', label: 'Points Flash' },
+                    { key: 'PAIEMENT', label: 'Paiements' },
+                    { key: 'RAPPEL', label: 'Rappels' }
+                ];
+
+                filtersEl.innerHTML = defs.map(d => {
+                    const isAct = activeCat === d.key;
+                    const cnt = Number(counts[d.key] || 0);
+                    return `
+                        <button type="button" onclick="setNotifCategoryFilter('${d.key}')"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap cursor-pointer transition shrink-0 ${isAct ? 'bg-[#110f10] text-white' : 'bg-[#f5f6f8] text-[#110f10] hover:bg-[#e5e7eb]'}">
+                            <span>${d.label}</span>
+                            ${cnt > 0 ? `<span class="text-[10px] font-black ${isAct ? 'text-[#fb923c]' : 'text-[#5f5b5d]'}">${cnt}</span>` : ''}
+                        </button>
+                    `;
+                }).join('');
+
+                const filtered = activeCat === 'ALL' ? items : items.filter(it => it.category === activeCat);
+                if (!filtered.length) {
+                    bodyEl.innerHTML = `
+                        <div class="py-12 text-center px-4">
+                            <div class="w-12 h-12 rounded-2xl bg-[#110f10] text-white flex items-center justify-center mx-auto mb-3">
+                                <i class="fa-regular fa-bell-slash text-base"></i>
+                            </div>
+                            <div class="text-sm font-black text-[#110f10]">Aucune notification</div>
+                            <div class="text-xs text-[#5f5b5d] mt-1">Ruptures de stock, échéances et Points Flash apparaîtront ici.</div>
+                        </div>
+                    `;
+                    return;
+                }
+
+                const catIcon = {
+                    STOCK: { ico: 'fa-solid fa-box-open', color: 'text-[#fb923c]' },
+                    DETTES: { ico: 'fa-solid fa-calendar-days', color: 'text-white' },
+                    FLASH: { ico: 'fa-solid fa-bolt', color: 'text-[#fb923c]' },
+                    PAIEMENT: { ico: 'fa-solid fa-coins', color: 'text-[#fb923c]' },
+                    RAPPEL: { ico: 'fa-solid fa-file-circle-exclamation', color: 'text-[#fb923c]' }
+                };
+
+                const buckets = new Map([["Aujourd'hui", []], ['Cette semaine', []], ['Plus ancien', []]]);
+                filtered.forEach(it => {
+                    const grp = _getNotifTimeGroup(it);
+                    buckets.get(grp).push(it);
+                });
+
+                let html = '';
+                buckets.forEach((grpItems, grpName) => {
+                    if (!grpItems.length) return;
+                    html += `<div class="px-3.5 sm:px-1 pt-3 pb-1.5 text-xs font-bold text-[#6b7280]">${grpName}</div>`;
+                    html += `<div class="divide-y divide-[#efede9] sm:rounded-2xl sm:overflow-hidden sm:border sm:border-[#efede9]">`;
+                    html += grpItems.map((it) => {
+                        const origIdx = items.indexOf(it);
+                        const ci = catIcon[it.category] || { ico: 'fa-solid fa-bell', color: 'text-white' };
+                        const rowBg = !it.is_read ? 'bg-[#f8f7f5] hover:bg-[#f3f1ed]' : 'bg-white hover:bg-[#fafafa]';
+                        return `
+                            <div onclick="ouvrirNotificationAction(${origIdx})"
+                                class="${rowBg} px-3.5 sm:px-4 py-3.5 flex items-center gap-3.5 cursor-pointer transition">
+                                <span class="w-11 h-11 rounded-2xl bg-[#110f10] ${ci.color} flex items-center justify-center shrink-0">
+                                    <i class="${ci.ico} text-base"></i>
+                                </span>
+                                <div class="min-w-0 flex-1">
+                                    <div class="text-[13px] font-bold text-[#110f10] leading-snug truncate">${_escNotif(it.title)}</div>
+                                    <div class="text-[12px] text-[#5f5b5d] leading-snug line-clamp-2 mt-0.5">${_escNotif(it.body)}</div>
+                                </div>
+                                ${!it.is_read ? '<span class="w-2.5 h-2.5 rounded-full bg-[#c2410c] shrink-0"></span>' : ''}
+                            </div>
+                        `;
+                    }).join('');
+                    html += `</div>`;
+                });
+                bodyEl.innerHTML = html;
+            };
+
+            window.chargerNotificationsPme = async function (renderView, triggerToastForNew) {
+                const ph = _getNotifPhone();
+                if (!ph) return;
+                try {
+                    const resp = await fetch('/api/pme/notifications?phone=' + encodeURIComponent(ph) + '&_t=' + Date.now(), { cache: 'no-store' });
+                    if (!resp.ok) return;
+                    const data = await resp.json();
+                    window._pmeNotifsData = data;
+                    _updateNotifBadge(data.unread_count || 0);
+
+                    const items = Array.isArray(data.items) ? data.items : [];
+                    if (!_notifSeedDone) {
+                        items.forEach(it => { if (it.id) _notifSeededIds.add(it.id); });
+                        _notifSeedDone = true;
+                    } else {
+                        const fresh = items.filter(it => it.id && !_notifSeededIds.has(it.id) && !it.is_read);
+                        fresh.forEach(it => _notifSeededIds.add(it.id));
+                        if (triggerToastForNew && fresh.length > 0) {
+                            const topItem = fresh[0];
+                            window._afficherWavePushToast(topItem);
+                            _dispatcheLocalOsPush(topItem);
+                        }
+                    }
+                    if (renderView || window._activePmeTopView === 'notifications') {
+                        renderNotificationsCenter();
+                    }
+                } catch (_) { }
+            };
+
+            window.addEventListener('message', (ev) => {
+                if (ev.data && ev.data.type === 'GROWTH_REFRESH_NOTIFS') {
+                    window.chargerNotificationsPme(window._activePmeTopView === 'notifications', true);
+                }
+            });
+
+            document.addEventListener('DOMContentLoaded', () => {
+                setTimeout(() => window.chargerNotificationsPme(window._activePmeTopView === 'notifications', false), 650);
+                setInterval(() => {
+                    if (document.visibilityState === 'visible') {
+                        window.chargerNotificationsPme(window._activePmeTopView === 'notifications', true);
+                    }
+                }, 10000);
+            });
+        })();
+    </script>
+
+</body>
+
+</html>
