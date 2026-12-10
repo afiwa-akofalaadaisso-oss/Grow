@@ -6122,7 +6122,7 @@
                         </div>
                         <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
                             <div class="bg-white rounded-xl p-3 border border-slate-100">
-                                <div class="text-[10.5px] font-bold text-slate-500">Chiffre d'affaires</div>
+                                <div class="text-[10.5px] font-bold text-slate-500">Chiffre d'affaires (instant t)</div>
                                 <div class="font-black text-slate-900 mt-0.5">${esc(_pmeFmtFcfa(casc.chiffre_affaires || 0))}</div>
                             </div>
                             <div class="bg-white rounded-xl p-3 border border-slate-100">
@@ -6156,9 +6156,17 @@
                                 <span class="w-8 h-8 rounded-xl bg-[#c2410c] border border-[#9a3412] text-white flex items-center justify-center"><i class="fa-solid fa-boxes-stacked"></i></span>
                                 <span>Stock &amp; Marge Commerciale (311 / 6031)</span>
                             </div>
-                            <button type="button" onclick="switchPmeTopView('stock')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fff7ed] border border-[#e5e7eb] text-[#c2410c] text-[11px] font-extrabold hover:bg-[#ffedd5] transition cursor-pointer">
-                                <i class="fa-solid fa-table"></i> Tableau Stock
-                            </button>
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <button type="button" onclick="window.location.href='/api/stock-catalogue/inventaire-annuel/export?phone=' + encodeURIComponent(String(pme.telephone_whatsapp || '').replace(/[^0-9]/g, '')) + '&format=pdf'" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#110f10] text-white text-[11px] font-extrabold hover:bg-[#221e20] transition cursor-pointer" title="Télécharger la Fiche d'Inventaire Annuel à ce jour (PDF)">
+                                    <i class="fa-solid fa-file-pdf text-[#fb923c]"></i> PDF
+                                </button>
+                                <button type="button" onclick="window.location.href='/api/stock-catalogue/inventaire-annuel/export?phone=' + encodeURIComponent(String(pme.telephone_whatsapp || '').replace(/[^0-9]/g, '')) + '&format=xlsx'" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fff7ed] border border-[#e5e7eb] text-[#110f10] text-[11px] font-extrabold hover:bg-[#ffedd5] transition cursor-pointer" title="Télécharger la Fiche d'Inventaire Annuel à ce jour (Excel)">
+                                    <i class="fa-solid fa-file-excel text-[#15803d]"></i> Excel
+                                </button>
+                                <button type="button" onclick="switchPmeTopView('stock')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fff7ed] border border-[#e5e7eb] text-[#c2410c] text-[11px] font-extrabold hover:bg-[#ffedd5] transition cursor-pointer">
+                                    <i class="fa-solid fa-table"></i> Stock
+                                </button>
+                            </div>
                         </div>
                         <div class="grid grid-cols-2 gap-3 text-xs">
                             <div class="bg-white rounded-xl p-3 border border-slate-100">

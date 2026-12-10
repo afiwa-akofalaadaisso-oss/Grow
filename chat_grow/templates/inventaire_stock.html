@@ -497,11 +497,19 @@
                                 <i class="fa-solid fa-download text-[#9a3412]"></i> Modèle
                             </button>
                         </div>
-                        <button type="button" onclick="switchView('historique')"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] font-bold whitespace-nowrap shrink-0 transition cursor-pointer">
-                            <i class="fa-solid fa-clock-rotate-left text-[#9a3412]"></i>
-                            <span>Historique (<span id="histCount">0</span>)</span>
-                        </button>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button type="button" onclick="switchView('inventaire')"
+                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#110f10] text-white font-bold whitespace-nowrap shrink-0 transition cursor-pointer"
+                                title="Fiche d'Inventaire Annuel à ce jour (PDF / Excel)">
+                                <i class="fa-solid fa-file-invoice text-[#fb923c]"></i>
+                                <span>Inventaire Annuel</span>
+                            </button>
+                            <button type="button" onclick="switchView('historique')"
+                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] font-bold whitespace-nowrap shrink-0 transition cursor-pointer">
+                                <i class="fa-solid fa-clock-rotate-left text-[#9a3412]"></i>
+                                <span>Historique (<span id="histCount">0</span>)</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -515,7 +523,7 @@
                 <div class="px-1 md:px-4 md:py-3 md:border-b md:border-[#e5e7eb] space-y-1 bg-transparent md:bg-white">
                     <div class="flex items-center justify-between gap-2">
                         <div class="flex items-center gap-2 min-w-0">
-                            <span class="text-sm font-black text-[#110f10] whitespace-nowrap">Catalogue</span>
+                            <span class="text-sm font-black text-[#110f10] whitespace-nowrap">Stock actuel</span>
                             <span id="hdrLinesBadge"
                                 class="px-2.5 py-0.5 rounded-full bg-[#c2410c] border border-[#9a3412] text-white text-[11px] font-extrabold shrink-0">0
                                 lignes</span>
@@ -599,6 +607,62 @@
                         <tbody id="histTableBody"
                             class="block md:table-row-group divide-y divide-[#e5e7eb] md:divide-[#e5e7eb]/60 text-xs">
                         </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- VUE INVENTAIRE ANNUEL À L'INSTANT T (SÉPARÉE DU STOCK ACTUEL) -->
+            <section id="viewInventaireAnnuel"
+                class="hidden bg-white border border-[#e5e7eb] rounded-2xl shadow-[0_6px_20px_rgba(17,15,16,0.06)] overflow-hidden">
+                <div class="px-4 py-3.5 bg-[#110f10] text-white border-b-2 border-[#c2410c] flex flex-wrap items-center justify-between gap-2.5">
+                    <div class="min-w-0">
+                        <div id="invAnnTitre" class="text-sm font-black tracking-tight text-white truncate">
+                            Inventaire à ce jour de l'année
+                        </div>
+                        <div id="invAnnSousTitre" class="text-[11px] font-semibold text-[#fed7aa]">
+                            Situation arrêtée à l'instant t
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                        <button type="button" onclick="exportInventaireAnnuel('pdf')"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-[11px] font-extrabold transition cursor-pointer">
+                            <i class="fa-solid fa-file-pdf"></i>
+                            <span>PDF</span>
+                        </button>
+                        <button type="button" onclick="exportInventaireAnnuel('xlsx')"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-[#fff7ed] text-[#110f10] text-[11px] font-extrabold transition cursor-pointer">
+                            <i class="fa-solid fa-file-excel text-[#15803d]"></i>
+                            <span>Excel (.xlsx)</span>
+                        </button>
+                        <button type="button" onclick="switchView('tableau')"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold transition cursor-pointer">
+                            <i class="fa-solid fa-arrow-left text-[10px]"></i>
+                            <span>Stock actuel</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="invAnnKpis" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3.5 bg-[#fff7ed] border-b border-[#e5e7eb]"></div>
+
+                <div class="overflow-x-auto bg-white">
+                    <table class="w-full text-left border-collapse min-w-[920px] text-[11px]">
+                        <thead>
+                            <tr class="bg-[#c2410c] text-white font-extrabold uppercase tracking-wider text-[10px]">
+                                <th class="py-2.5 px-2.5 text-center">Réf</th>
+                                <th class="py-2.5 px-2.5">Désignation</th>
+                                <th class="py-2.5 px-2 text-center">Unité</th>
+                                <th class="py-2.5 px-2 text-right">Stock Initial</th>
+                                <th class="py-2.5 px-2 text-right">Achats</th>
+                                <th class="py-2.5 px-2 text-right">Ventes</th>
+                                <th class="py-2.5 px-2 text-right">Stock Final</th>
+                                <th class="py-2.5 px-2 text-right">P.A. Unit.</th>
+                                <th class="py-2.5 px-2.5 text-right">Valeur Restante</th>
+                                <th class="py-2.5 px-2.5 text-right">CA Vendu</th>
+                                <th class="py-2.5 px-2.5 text-right">Bénéfice Vendu</th>
+                            </tr>
+                        </thead>
+                        <tbody id="invAnnTableBody" class="divide-y divide-[#e5e7eb]/70"></tbody>
+                        <tfoot id="invAnnTableFoot" class="bg-[#fff7ed] border-t-2 border-[#c2410c] font-black text-[#110f10]"></tfoot>
                     </table>
                 </div>
             </section>
@@ -774,18 +838,29 @@
         function switchView(view) {
             const tabT = document.getElementById('viewTableau');
             const tabH = document.getElementById('viewHistorique');
+            const tabI = document.getElementById('viewInventaireAnnuel');
             const tools = document.getElementById('toolbarActions');
             const lowSec = document.getElementById('lowStockSection');
             const mobBar = document.getElementById('mobileBottomActionBar');
             if (view === 'historique') {
                 if (tabT) tabT.classList.add('hidden');
+                if (tabI) tabI.classList.add('hidden');
                 if (tabH) tabH.classList.remove('hidden');
                 if (tools) tools.classList.add('hidden');
                 if (lowSec) lowSec.classList.add('hidden');
                 if (mobBar) mobBar.classList.add('hidden');
                 renderHistorique();
+            } else if (view === 'inventaire') {
+                if (tabT) tabT.classList.add('hidden');
+                if (tabH) tabH.classList.add('hidden');
+                if (tabI) tabI.classList.remove('hidden');
+                if (tools) tools.classList.add('hidden');
+                if (lowSec) lowSec.classList.add('hidden');
+                if (mobBar) mobBar.classList.add('hidden');
+                loadInventaireAnnuel();
             } else {
                 if (tabH) tabH.classList.add('hidden');
+                if (tabI) tabI.classList.add('hidden');
                 if (tabT) tabT.classList.remove('hidden');
                 if (tools) tools.classList.remove('hidden');
                 if (mobBar) mobBar.classList.remove('hidden');
@@ -793,6 +868,102 @@
             }
             const sc = document.getElementById('stockScrollArea');
             if (sc) sc.scrollTop = 0;
+        }
+
+        function exportInventaireAnnuel(fmt) {
+            const ph = (currentPhone || '').replace(/[^0-9]/g, '');
+            if (!ph) {
+                showStatus("Numéro WhatsApp requis pour exporter l'inventaire.", true);
+                return;
+            }
+            window.location.href = `/api/stock-catalogue/inventaire-annuel/export?phone=${encodeURIComponent(ph)}&format=${encodeURIComponent(fmt || 'pdf')}`;
+        }
+
+        async function loadInventaireAnnuel() {
+            const ph = (currentPhone || '').replace(/[^0-9]/g, '');
+            const body = document.getElementById('invAnnTableBody');
+            const foot = document.getElementById('invAnnTableFoot');
+            const kpis = document.getElementById('invAnnKpis');
+            if (!ph || !body) return;
+            body.innerHTML = '<tr><td colspan="11" class="py-8 text-center text-xs font-bold text-[#5f5b5d]">Chargement de la fiche d\'inventaire annuel...</td></tr>';
+            try {
+                const res = await fetch(`/api/stock-catalogue/inventaire-annuel?phone=${encodeURIComponent(ph)}`);
+                const data = await res.json();
+                const fiche = data.fiche || {};
+                const tot = fiche.totaux || {};
+                const lignes = Array.isArray(fiche.lignes) ? fiche.lignes : [];
+
+                const tEl = document.getElementById('invAnnTitre');
+                const sEl = document.getElementById('invAnnSousTitre');
+                if (tEl) tEl.textContent = fiche.titre || `Inventaire à ce jour de l'année ${fiche.annee || ''}`;
+                if (sEl) sEl.textContent = fiche.sous_titre || '';
+
+                if (kpis) {
+                    kpis.innerHTML = `
+                        <div class="bg-white rounded-xl p-2.5 border border-[#e5e7eb]">
+                            <div class="text-[9.5px] font-extrabold uppercase text-[#5f5b5d]">CA à l'instant t</div>
+                            <div class="text-sm font-black text-[#c2410c] mt-0.5">${fmtF(tot.ca_instant_t_fcfa || 0)}</div>
+                        </div>
+                        <div class="bg-white rounded-xl p-2.5 border border-[#e5e7eb]">
+                            <div class="text-[9.5px] font-extrabold uppercase text-[#5f5b5d]">CA produits vendus</div>
+                            <div class="text-sm font-black text-[#110f10] mt-0.5">${fmtF(tot.ca_produits_fcfa || 0)}</div>
+                        </div>
+                        <div class="bg-white rounded-xl p-2.5 border border-[#e5e7eb]">
+                            <div class="text-[9.5px] font-extrabold uppercase text-[#5f5b5d]">Bénéfice sur ventes</div>
+                            <div class="text-sm font-black text-[#15803d] mt-0.5">${fmtF(tot.benefice_produits_fcfa || 0)}</div>
+                        </div>
+                        <div class="bg-white rounded-xl p-2.5 border border-[#e5e7eb]">
+                            <div class="text-[9.5px] font-extrabold uppercase text-[#5f5b5d]">Valeur stock restant</div>
+                            <div class="text-sm font-black text-[#c2410c] mt-0.5">${fmtF(tot.valeur_stock_restant_fcfa || 0)}</div>
+                        </div>
+                    `;
+                }
+
+                if (!lignes.length) {
+                    body.innerHTML = '<tr><td colspan="11" class="py-8 text-center text-xs text-[#5f5b5d]">Aucun article dans le stock pour le moment.</td></tr>';
+                    if (foot) foot.innerHTML = '';
+                    return;
+                }
+
+                body.innerHTML = lignes.map(ln => {
+                    const ben = Number(ln.benefice_produit_vendu || 0);
+                    return `
+                        <tr class="hover:bg-[#fff7ed]/60">
+                            <td class="py-2 px-2.5 text-center font-bold text-[#5f5b5d]">${escapeHtml(ln.code || '')}</td>
+                            <td class="py-2 px-2.5 font-extrabold text-[#110f10]">${escapeHtml(ln.produit || '')}</td>
+                            <td class="py-2 px-2 text-center text-[#5f5b5d]">${escapeHtml(ln.unite || '')}</td>
+                            <td class="py-2 px-2 text-right">${ln.stock_initial ?? 0}</td>
+                            <td class="py-2 px-2 text-right">${ln.total_achats ?? 0}</td>
+                            <td class="py-2 px-2 text-right">${ln.total_ventes ?? 0}</td>
+                            <td class="py-2 px-2 text-right font-extrabold text-[#110f10]">${ln.stock_final ?? 0}</td>
+                            <td class="py-2 px-2 text-right">${fmtF(ln.prix_achat_unitaire || 0)}</td>
+                            <td class="py-2 px-2.5 text-right font-extrabold text-[#110f10]">${fmtF(ln.valeur_stock_restant || 0)}</td>
+                            <td class="py-2 px-2.5 text-right">${fmtF(ln.ca_produit_vendu || 0)}</td>
+                            <td class="py-2 px-2.5 text-right font-extrabold ${ben > 0 ? 'text-[#15803d]' : 'text-[#5f5b5d]'}">${fmtF(ben)}</td>
+                        </tr>
+                    `;
+                }).join('');
+
+                if (foot) {
+                    foot.innerHTML = `
+                        <tr>
+                            <td class="py-2.5 px-2.5 text-center">TOTAL</td>
+                            <td class="py-2.5 px-2.5">${lignes.length} réf.</td>
+                            <td class="py-2.5 px-2"></td>
+                            <td class="py-2.5 px-2 text-right">${tot.stock_initial ?? 0}</td>
+                            <td class="py-2.5 px-2 text-right">${tot.total_achats ?? 0}</td>
+                            <td class="py-2.5 px-2 text-right">${tot.total_ventes ?? 0}</td>
+                            <td class="py-2.5 px-2 text-right">${tot.stock_final ?? 0}</td>
+                            <td class="py-2.5 px-2 text-right">—</td>
+                            <td class="py-2.5 px-2.5 text-right text-[#c2410c]">${fmtF(tot.valeur_stock_restant_fcfa || 0)}</td>
+                            <td class="py-2.5 px-2.5 text-right">${fmtF(tot.ca_produits_fcfa || 0)}</td>
+                            <td class="py-2.5 px-2.5 text-right text-[#15803d]">${fmtF(tot.benefice_produits_fcfa || 0)}</td>
+                        </tr>
+                    `;
+                }
+            } catch (e) {
+                body.innerHTML = '<tr><td colspan="11" class="py-8 text-center text-xs font-bold text-rose-700">Impossible de charger la fiche d\'inventaire annuel.</td></tr>';
+            }
         }
 
         function addRows(count = 1) {

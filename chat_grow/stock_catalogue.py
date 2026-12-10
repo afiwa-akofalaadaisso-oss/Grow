@@ -400,6 +400,7 @@ def _ajouter_mouvement(
     q_apres: float,
     source: str,
     note: str = "",
+    montant_vente_fcfa: Optional[float] = None,
 ) -> None:
     historique.insert(0, {
         "id": f"mvt_{uuid.uuid4().hex[:8]}",
@@ -412,6 +413,7 @@ def _ajouter_mouvement(
         "quantite_apres": _clean_float_display(q_apres),
         "prix_achat_unitaire": article.get("prix_achat_unitaire"),
         "prix_vente_unitaire": article.get("prix_vente_unitaire"),
+        "montant_vente_fcfa": int(round(float(montant_vente_fcfa))) if montant_vente_fcfa is not None else None,
         "unite": article.get("unite", "unité"),
         "source": source,
         "note": note[:220],
@@ -990,7 +992,7 @@ def deduire_stock_sur_vente_texte(
                 alertes.append(f"⚠️ Stock épuisé pour {art['produit']} (il ne restait que {q_avant} {art.get('unite')}).")
             elif q_apres <= float(art.get("seuil_alerte") or 3):
                 alertes.append(f"⚠️ Stock faible pour {art['produit']} : reste {art['quantite']} {art.get('unite')}.")
-            _ajouter_mouvement(historique, "VENTE_SORTIE", art, q_avant, q_apres, source, note=note)
+            _ajouter_mouvement(historique, "VENTE_SORTIE", art, q_avant, q_apres, source, note=note, montant_vente_fcfa=mnt_vente_item)
             eq_reste = _formater_equivalent_stock(art)
             mouvements_effectues.append({
                 "produit": art["produit"],
@@ -1073,7 +1075,7 @@ def deduire_stock_sur_vente_texte(
                 alertes.append(f"⚠️ Stock épuisé pour {art['produit']} (avait {q_avant} {art.get('unite')}).")
             elif q_apres <= float(art.get("seuil_alerte") or 3):
                 alertes.append(f"⚠️ Stock faible pour {art['produit']} : reste {art['quantite']} {art.get('unite')}.")
-            _ajouter_mouvement(historique, "VENTE_SORTIE", art, q_avant, q_apres, source, note=note)
+            _ajouter_mouvement(historique, "VENTE_SORTIE", art, q_avant, q_apres, source, note=note, montant_vente_fcfa=mnt_vente_item)
             eq_reste = _formater_equivalent_stock(art)
             mouvements_effectues.append({
                 "produit": art["produit"],
@@ -1688,4 +1690,174 @@ def traiter_reponse_question_stock(
         "questions_restantes": 0,
         "restantes_apres_courante": 0,
         "rentabilite_derniere": calculer_rentabilite_detail(art) if (art and art.get("mode_vente") == "DETAIL") else None,
+    }
+
+
+def _calculer_ca_instant_t(txs_rows: Optional[List[Dict[str, Any]]], annee: int) -> int:
+    """Calcule le Chiffre d'Affaires réel encaissé/facturé à l'instant t pour l'année donnée."""
+    yr_prefix = f"{annee}-"
+    ca_tot = 0
+    for t in (txs_rows or []):
+        dt_s = str(t.get("date_operation") or t.get("created_at") or "").strip()
+        if dt_s and not dt_s.startswith(yr_prefix):
+            continue
+        flux = str(t.get("type_flux") or "").upper()
+        cpt = str(t.get("compte_syscohada") or "")
+        src = str(t.get("source_paiement") or "").upper()
+        est_pro = t.get("est_professionnel", True)
+        if isinstance(est_pro, int):
+            est_pro = bool(est_pro)
+        if not est_pro:
+            continue
+        if src in ("CREDIT", "A_CREDIT", "CARNET", "PATRIMOINE", "INVENTAIRE", "APUREMENT_OD"):
+            continue
+        if cpt.startswith(("585", "521", "571", "104", "108")):
+            continue
+        if cpt.startswith("7") or (flux == "ENTREE" and not cpt.startswith(("1", "2", "3", "4", "5", "6"))):
+            ca_tot += int(round(float(t.get("montant_fcfa") or 0)))
+    return ca_tot
+
+
+def calculer_fiche_inventaire_annuel(
+    ob_state: Dict[str, Any],
+    txs_rows: Optional[List[Dict[str, Any]]] = None,
+    annee: Optional[int] = None,
+) -> Dict[str, Any]:
+    """
+    Construit la Fiche d'Inventaire Annuel à l'instant t (à n'importe quel moment de l'année).
+    Colonnes : Réf/Code, Désignation, Unité, Stock Initial, Total Achats (Entrées),
+    Total Ventes (Sorties), Stock Final, Prix d'achat unitaire, Valeur du stock restant,
+    CA produit vendu, Bénéfice sur produit vendu.
+    """
+    now_dk = datetime.now()
+    yr = int(annee or now_dk.year)
+    yr_prefix = f"{yr}-"
+    date_arrete_fr = now_dk.strftime("%d/%m/%Y")
+    heure_arrete = now_dk.strftime("%H:%M")
+
+    articles, historique, _ = charger_catalogue_stock(ob_state)
+
+    # Indexer les mouvements de l'année par produit_id et par nom normalisé
+    mvt_by_pid: Dict[str, List[Dict[str, Any]]] = {}
+    mvt_by_nom: Dict[str, List[Dict[str, Any]]] = {}
+    for h in (historique or []):
+        dt_h = str(h.get("date") or "").strip()
+        if dt_h and not dt_h.startswith(yr_prefix):
+            continue
+        pid_h = str(h.get("produit_id") or "").strip()
+        nom_h = _norm_texte(h.get("produit") or "")
+        if pid_h:
+            mvt_by_pid.setdefault(pid_h, []).append(h)
+        if nom_h:
+            mvt_by_nom.setdefault(nom_h, []).append(h)
+
+    lignes: List[Dict[str, Any]] = []
+    tot_stock_init = 0.0
+    tot_achats = 0.0
+    tot_ventes = 0.0
+    tot_stock_final = 0.0
+    tot_valeur_restante = 0
+    tot_ca_produits = 0
+    tot_benefice_produits = 0
+
+    for idx, art in enumerate(articles, start=1):
+        code = f"PRD-{idx:02d}"
+        pid = str(art.get("id") or "").strip()
+        nom = str(art.get("produit") or f"Article {idx}").strip()
+        unite = str(art.get("unite") or "unité").strip()
+        stock_final = float(art.get("quantite") or 0.0)
+        pa_u = float(art.get("prix_achat_unitaire") or 0.0)
+        pv_u = _parse_nombre(art.get("prix_vente_unitaire"))
+        if (pv_u is None or pv_u <= 0) and art.get("mode_vente") == "DETAIL" and art.get("prix_vente_detail"):
+            cont_v, _ = _inferer_contenance(art)
+            if cont_v and cont_v > 0:
+                pv_u = float(art["prix_vente_detail"]) * float(cont_v) / float(art.get("quantite_base_detail") or 1.0)
+
+        mvts = mvt_by_pid.get(pid) or mvt_by_nom.get(_norm_texte(nom)) or []
+        q_init_mvt = 0.0
+        has_init_mvt = False
+        q_achats = 0.0
+        q_ventes = 0.0
+        ca_mvt = 0.0
+        has_ca_mvt = False
+
+        for m in mvts:
+            tm = str(m.get("type_mouvement") or "").upper().strip()
+            qd = float(m.get("quantite_delta") or 0.0)
+            qa = float(m.get("quantite_apres") or 0.0)
+            if tm == "INITIAL":
+                has_init_mvt = True
+                q_init_mvt += qd if qd > 0 else qa
+            elif tm in ("ENTREE", "ACHAT", "REAPPROVISIONNEMENT"):
+                if qd > 0:
+                    q_achats += qd
+            elif tm in ("VENTE_SORTIE", "SORTIE", "VENTE"):
+                q_v_m = abs(qd)
+                q_ventes += q_v_m
+                mv_ca = _parse_nombre(m.get("montant_vente_fcfa"))
+                if mv_ca is not None and mv_ca > 0:
+                    ca_mvt += float(mv_ca)
+                    has_ca_mvt = True
+                elif pv_u and pv_u > 0:
+                    ca_mvt += q_v_m * float(pv_u)
+                    has_ca_mvt = True
+
+        if has_init_mvt:
+            stock_initial = max(0.0, q_init_mvt)
+        else:
+            stock_initial = max(0.0, stock_final - q_achats + q_ventes)
+
+        valeur_restante = int(round(stock_final * pa_u))
+        if has_ca_mvt:
+            ca_prod = int(round(ca_mvt))
+        elif q_ventes > 0 and pv_u and pv_u > 0:
+            ca_prod = int(round(q_ventes * float(pv_u)))
+        else:
+            ca_prod = 0
+
+        cout_vendu = int(round(q_ventes * pa_u))
+        benef_prod = (ca_prod - cout_vendu) if ca_prod > 0 else 0
+
+        tot_stock_init += stock_initial
+        tot_achats += q_achats
+        tot_ventes += q_ventes
+        tot_stock_final += stock_final
+        tot_valeur_restante += valeur_restante
+        tot_ca_produits += ca_prod
+        tot_benefice_produits += benef_prod
+
+        lignes.append({
+            "code": code,
+            "produit_id": pid,
+            "produit": nom,
+            "unite": unite,
+            "stock_initial": _clean_float_display(stock_initial),
+            "total_achats": _clean_float_display(q_achats),
+            "total_ventes": _clean_float_display(q_ventes),
+            "stock_final": _clean_float_display(stock_final),
+            "prix_achat_unitaire": int(round(pa_u)),
+            "valeur_stock_restant": valeur_restante,
+            "ca_produit_vendu": ca_prod,
+            "benefice_produit_vendu": benef_prod,
+        })
+
+    ca_instant_t = _calculer_ca_instant_t(txs_rows, yr)
+    return {
+        "annee": yr,
+        "date_arrete_fr": date_arrete_fr,
+        "heure_arrete": heure_arrete,
+        "titre": f"Inventaire à ce jour de l'année {yr} — Arrêté au {date_arrete_fr}",
+        "sous_titre": f"Situation arrêtée le {date_arrete_fr} à {heure_arrete} (à l'instant t)",
+        "nb_references": len(lignes),
+        "lignes": lignes,
+        "totaux": {
+            "stock_initial": _clean_float_display(tot_stock_init),
+            "total_achats": _clean_float_display(tot_achats),
+            "total_ventes": _clean_float_display(tot_ventes),
+            "stock_final": _clean_float_display(tot_stock_final),
+            "valeur_stock_restant_fcfa": tot_valeur_restante,
+            "ca_produits_fcfa": tot_ca_produits,
+            "benefice_produits_fcfa": tot_benefice_produits,
+            "ca_instant_t_fcfa": ca_instant_t,
+        },
     }

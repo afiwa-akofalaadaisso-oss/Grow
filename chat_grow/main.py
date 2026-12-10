@@ -2853,6 +2853,69 @@ async def api_validate_stock_catalogue(request: Request):
     return save_resp
 
 
+@app.get("/api/stock-catalogue/inventaire-annuel")
+async def api_get_inventaire_annuel(phone: str = "", annee: Optional[int] = None):
+    """Retourne la Fiche d'Inventaire Annuel à l'instant t (à tout moment de l'année)."""
+    from chat_grow.stock_catalogue import calculer_fiche_inventaire_annuel
+
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    if not clean_p:
+        return JSONResponse({"error": "Numéro WhatsApp requis."}, status_code=400)
+    sp = get_supabase()
+    ent = get_entreprise_by_phone_resilient(clean_p) or (get_or_create_entreprise(sp, clean_p) if sp else {}) or {}
+    ent_id = ent.get("id")
+    ob_st = get_onboarding_state(clean_p, force_db=True) or {}
+    txs_rows = get_transactions_resilient(str(ent_id)) if ent_id else []
+    fiche = calculer_fiche_inventaire_annuel(ob_st, txs_rows=txs_rows, annee=annee)
+    return {
+        "entreprise": {
+            "nom_entreprise": ent.get("nom_entreprise") or "Mon Entreprise",
+            "telephone": clean_p,
+            "ninea": ent.get("ninea") or "",
+        },
+        "fiche": fiche,
+    }
+
+
+@app.get("/api/stock-catalogue/inventaire-annuel/export")
+async def api_export_inventaire_annuel(phone: str = "", format: str = "pdf", annee: Optional[int] = None):
+    """Exporte la Fiche d'Inventaire Annuel à l'instant t en PDF ou Excel (.xlsx) à l'effigie de Growth."""
+    from chat_grow.stock_catalogue import calculer_fiche_inventaire_annuel
+    from chat_grow.inventaire_export import generer_inventaire_annuel_pdf, generer_inventaire_annuel_xlsx
+
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    if not clean_p:
+        return JSONResponse({"error": "Numéro WhatsApp requis."}, status_code=400)
+    sp = get_supabase()
+    ent = get_entreprise_by_phone_resilient(clean_p) or (get_or_create_entreprise(sp, clean_p) if sp else {}) or {}
+    ent_id = ent.get("id")
+    ob_st = get_onboarding_state(clean_p, force_db=True) or {}
+    txs_rows = get_transactions_resilient(str(ent_id)) if ent_id else []
+    fiche = calculer_fiche_inventaire_annuel(ob_st, txs_rows=txs_rows, annee=annee)
+    ent_info = {
+        "nom_entreprise": ent.get("nom_entreprise") or "Mon Entreprise",
+        "telephone": clean_p,
+        "ninea": ent.get("ninea") or "",
+    }
+    fmt = str(format or "pdf").lower().strip()
+    date_slug = str(fiche.get("date_arrete_fr") or "").replace("/", "-")
+    if fmt in ("xlsx", "excel", "xls"):
+        content = generer_inventaire_annuel_xlsx(fiche, ent_info)
+        fn = f"Inventaire_Annuel_Growth_{fiche.get('annee', '')}_{date_slug}.xlsx"
+        return Response(
+            content=content,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="{fn}"', **_NO_STORE_HEADERS},
+        )
+    content = generer_inventaire_annuel_pdf(fiche, ent_info)
+    fn = f"Inventaire_Annuel_Growth_{fiche.get('annee', '')}_{date_slug}.pdf"
+    return Response(
+        content=content,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{fn}"', **_NO_STORE_HEADERS},
+    )
+
+
 @app.get("/carnet-dettes", response_class=HTMLResponse)
 async def serve_carnet_dettes(request: Request, phone: str = None, tab: str = "clients", id: str = None):
     """Interface interactive colorée des Carnets Crédits Clients (411) & Dettes Fournisseurs (401)."""
