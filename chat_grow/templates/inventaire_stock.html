@@ -659,6 +659,7 @@
             try { return (localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, ''); } catch (e) { return ''; }
         })();
         const IS_EMBED = params.get('embed') === '1';
+        let FOCUS_PRODUIT = (params.get('produit') || '').trim();
 
         if (IS_EMBED) {
             const hdr = document.getElementById('standaloneHeader');
@@ -978,13 +979,59 @@
 
         function focusProductRow(idx) {
             expandedMobileRows.add(idx);
+            collapsedMobileRows.delete(idx);
             renderTable();
+            const rowEl = document.getElementById(`stockRow_${idx}`);
             const el = document.getElementById(`cellProd_${idx}`);
-            if (el) {
-                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                setTimeout(() => el.focus(), 120);
+            const target = rowEl || el;
+            if (target) {
+                target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                if (rowEl) {
+                    const oldOut = rowEl.style.outline;
+                    const oldSh = rowEl.style.boxShadow;
+                    rowEl.style.outline = '2.5px solid #c2410c';
+                    rowEl.style.boxShadow = '0 0 0 6px rgba(194, 65, 12, 0.16)';
+                    setTimeout(() => {
+                        rowEl.style.outline = oldOut;
+                        rowEl.style.boxShadow = oldSh;
+                    }, 3500);
+                }
+                if (el) setTimeout(() => { try { el.focus({ preventScroll: true }); } catch (_) { } }, 140);
             }
         }
+
+        function focusProductByName(prodName) {
+            const q = String(prodName || '').trim().toLowerCase();
+            if (!q) return;
+            if (typeof switchStockView === 'function') switchStockView('tableau');
+            const srch = document.getElementById('searchInput');
+            if (srch && srch.value) srch.value = '';
+            filterAlertesOnly = false;
+            const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+            const compact = (s) => norm(s).replace(/\s+/g, '');
+            const qn = norm(q);
+            const qc = compact(q);
+            let idx = rowsData.findIndex(r => norm(r.produit) === qn);
+            if (idx < 0) idx = rowsData.findIndex(r => norm(r.produit).includes(qn) || qn.includes(norm(r.produit)));
+            if (idx < 0 && qc) idx = rowsData.findIndex(r => compact(r.produit).includes(qc) || qc.includes(compact(r.produit)));
+            if (idx >= 0) {
+                focusProductRow(idx);
+            } else {
+                renderTable();
+                const tbl = document.getElementById('stockTableBody');
+                if (tbl) tbl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                showBanner(`Article ciblé : « ${prodName} » (non trouvé dans le catalogue actuel).`, 'warn');
+            }
+        }
+
+        window.addEventListener('message', (ev) => {
+            if (ev.data && ev.data.type === 'GROWTH_FOCUS_STOCK') {
+                FOCUS_PRODUIT = String(ev.data.produit || '').trim();
+                if (FOCUS_PRODUIT && rowsData.length) {
+                    focusProductByName(FOCUS_PRODUIT);
+                }
+            }
+        });
 
         function recomputeKpis() {
             let refs = 0, qTot = 0, valAchat = 0, caPot = 0, coutCa = 0, nbPv = 0, alertes = 0;
@@ -1246,6 +1293,9 @@
                 else {
                     renderTable();
                     recomputeKpis();
+                    if (FOCUS_PRODUIT) {
+                        setTimeout(() => focusProductByName(FOCUS_PRODUIT), 140);
+                    }
                 }
             } catch (e) {
                 addRows(1);
@@ -1343,6 +1393,9 @@
                 else {
                     renderTable();
                     recomputeKpis();
+                    if (FOCUS_PRODUIT) {
+                        setTimeout(() => focusProductByName(FOCUS_PRODUIT), 140);
+                    }
                 }
                 const valTotal = res.totaux?.valeur_achat_totale_fcfa ?? 0;
                 showBanner(

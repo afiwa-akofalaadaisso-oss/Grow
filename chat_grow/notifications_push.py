@@ -351,6 +351,33 @@ def enregistrer_notification_locale(
     return item
 
 
+def construire_url_action_notification(clean_phone: str, action: Optional[Dict[str, Any]]) -> str:
+    """Construit l'URL exacte de destination dans l'application pour une notification."""
+    from urllib.parse import urlencode
+    clean_p = _clean_phone(clean_phone)
+    act = action if isinstance(action, dict) else {}
+    view = str(act.get("view") or "notifications").strip().lower()
+    params: Dict[str, str] = {}
+    if clean_p:
+        params["phone"] = clean_p
+    params["view"] = view
+    if view == "stock" and act.get("produit"):
+        params["produit"] = str(act["produit"])
+    elif view == "carnets":
+        if act.get("tab"):
+            params["tab"] = str(act["tab"])
+        if act.get("focus_id"):
+            params["id"] = str(act["focus_id"])
+    elif view == "journal":
+        if act.get("preset"):
+            params["preset"] = str(act["preset"])
+        if act.get("search"):
+            params["search"] = str(act["search"])
+    elif view == "etats" and act.get("focus"):
+        params["focus"] = str(act["focus"])
+    return f"/dashboard?{urlencode(params)}"
+
+
 async def enregistrer_et_pousser_notification(
     clean_phone: str,
     notif: Dict[str, Any],
@@ -371,6 +398,7 @@ async def enregistrer_et_pousser_notification(
     if not saved:
         return None
 
+    act = saved.get("action") if isinstance(saved.get("action"), dict) else None
     push_payload = {
         "title": saved["title"],
         "body": saved["body"][:200],
@@ -379,7 +407,8 @@ async def enregistrer_et_pousser_notification(
         "tag": f"growth-{saved['category'].lower()}-{saved['id']}",
         "notif_id": saved["id"],
         "category": saved["category"],
-        "url": f"/dashboard?phone={clean_p}&view=notifications",
+        "action": act,
+        "url": construire_url_action_notification(clean_p, act),
     }
     try:
         await envoyer_web_push_entreprise(clean_p, push_payload, get_ob_fn, update_ob_fn)
@@ -670,7 +699,7 @@ def collecter_notifications_pme(
                     "created_at": now_dt.isoformat(timespec="seconds"),
                     "ts": now_dt.timestamp() - 40,
                     "live": True,
-                    "action": {"view": "journal", "label": "Voir Journal"},
+                    "action": {"view": "journal", "preset": "today", "label": "Voir Journal"},
                 })
 
     # 5. ALERTES FRAUDE / SÉCURITÉ SI PRÉSENTES
@@ -757,6 +786,7 @@ async def pousser_nouvelles_alertes_live(
         nid = str(it.get("id") or "")
         if not nid or nid in pushed_today:
             continue
+        act = it.get("action") if isinstance(it.get("action"), dict) else None
         payload = {
             "title": it["title"],
             "body": it["body"][:200],
@@ -765,7 +795,8 @@ async def pousser_nouvelles_alertes_live(
             "tag": f"growth-{it['category'].lower()}-{nid}",
             "notif_id": nid,
             "category": it["category"],
-            "url": f"/dashboard?phone={clean_p}&view=notifications",
+            "action": act,
+            "url": construire_url_action_notification(clean_p, act),
         }
         res_p = await envoyer_web_push_entreprise(clean_p, payload, get_ob_fn, update_ob_fn)
         pushed_today[nid] = today_iso

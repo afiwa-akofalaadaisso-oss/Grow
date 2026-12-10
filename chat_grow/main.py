@@ -192,6 +192,7 @@ from eligibilite_syscohada import (
 )
 from notifications_push import (
     get_or_create_vapid_keys,
+    construire_url_action_notification,
     enregistrer_abonnement_push,
     supprimer_abonnement_push,
     enregistrer_notification_locale,
@@ -4208,7 +4209,7 @@ async def webhook_wave_direct(request: Request):
                         "severity": "INFO",
                         "title": f"Wave reçu : +{_fmt_fcfa(amount)} FCFA",
                         "body": f"Encaissement Wave comptabilisé automatiquement en temps réel (Réf. {tx_id or 'LIVE'}).",
-                        "action": {"view": "journal", "label": "Voir Journal"},
+                        "action": {"view": "journal", "preset": "today", "search": str(amount), "label": "Voir Journal"},
                     },
                     get_onboarding_state,
                     update_onboarding_state,
@@ -4270,7 +4271,7 @@ async def webhook_orange_money(request: Request):
                         "severity": "INFO",
                         "title": f"Orange Money reçu : +{_fmt_fcfa(amount)} FCFA",
                         "body": f"Encaissement Orange Money comptabilisé automatiquement en temps réel (Réf. {tx_id or 'LIVE'}).",
-                        "action": {"view": "journal", "label": "Voir Journal"},
+                        "action": {"view": "journal", "preset": "today", "search": str(amount), "label": "Voir Journal"},
                     },
                     get_onboarding_state,
                     update_onboarding_state,
@@ -7713,6 +7714,8 @@ async def _pousser_notification_stock_async(clean_phone: str, alertes: list):
         est_rupture = any("rupture" in l.lower() or "0 " in l.lower() or "épuisé" in l.lower() or "epuise" in l.lower() for l in lignes)
         titre = "Rupture de stock détectée" if est_rupture else "Alerte Stock faible"
         corps = " • ".join(lignes[:3])
+        m_prod = re.search(r"(?:sur|stock\s+(?:de|faible|épuisé|epuise)\s*:?)\s*([^:(•—]+)", lignes[0], flags=re.IGNORECASE)
+        prod_cible = m_prod.group(1).strip() if m_prod else lignes[0].split(":")[0].strip()[:60]
         await enregistrer_et_pousser_notification(
             clean_phone,
             {
@@ -7720,7 +7723,7 @@ async def _pousser_notification_stock_async(clean_phone: str, alertes: list):
                 "severity": "CRITICAL" if est_rupture else "WARNING",
                 "title": titre,
                 "body": corps,
-                "action": {"view": "stock", "label": "Voir Stock"},
+                "action": {"view": "stock", "produit": prod_cible, "label": "Voir Stock"},
             },
             get_onboarding_state,
             update_onboarding_state,
@@ -7857,7 +7860,7 @@ async def api_pme_push_test(request: Request):
             "CRITICAL",
             "Rupture de stock (Simulation) • Huile 5L",
             "Stock à 0 bidon (seuil d'alerte : 3). Réapprovisionnement conseillé.",
-            {"view": "stock", "label": "Voir Stock"},
+            {"view": "stock", "produit": "Huile 5L", "label": "Voir Stock"},
         ),
         "DETTES": (
             "CRITICAL",
@@ -7869,13 +7872,13 @@ async def api_pme_push_test(request: Request):
             "INFO",
             "Point Flash 12h00 (Simulation)",
             "4 ventes • Entrées : 85 000 FCFA • Sorties : 15 000 FCFA • Trésorerie : 70 000 FCFA.",
-            {"view": "journal", "label": "Voir Journal"},
+            {"view": "journal", "preset": "today", "label": "Voir Journal"},
         ),
         "PAIEMENT": (
             "INFO",
             "Wave reçu (Simulation) : +25 000 FCFA",
             "Encaissement Wave comptabilisé automatiquement en temps réel.",
-            {"view": "journal", "label": "Voir Journal"},
+            {"view": "journal", "preset": "today", "label": "Voir Journal"},
         ),
     }
     sev, titre, corps, act = sim_presets.get(cat, sim_presets["STOCK"])
@@ -7907,7 +7910,8 @@ async def api_pme_push_test(request: Request):
             "tag": f"growth-sim-{cat.lower()}-{int(time.time())}",
             "notif_id": (saved or {}).get("id") or "",
             "category": cat,
-            "url": f"/dashboard?phone={clean_p}&view=notifications",
+            "action": act,
+            "url": construire_url_action_notification(clean_p, act),
         },
         get_onboarding_state,
         update_onboarding_state,
@@ -24052,7 +24056,7 @@ async def flash_summary_3h_check():
                         "severity": "INFO",
                         "title": f"Point Flash {now_hm} • {nom}",
                         "body": re.sub(r"\*+", "", msg).strip()[:280],
-                        "action": {"view": "journal", "label": "Voir Journal"},
+                        "action": {"view": "journal", "preset": "today", "label": "Voir Journal"},
                     },
                     get_onboarding_state,
                     update_onboarding_state,
@@ -24110,7 +24114,7 @@ async def morning_greeting_check():
                         "severity": "INFO",
                         "title": f"Point Matinal 06h00 • {nom}",
                         "body": re.sub(r"\*+", "", msg).strip()[:280],
-                        "action": {"view": "journal", "label": "Voir Journal"},
+                        "action": {"view": "journal", "preset": "today", "label": "Voir Journal"},
                     },
                     get_onboarding_state,
                     update_onboarding_state,
@@ -24452,7 +24456,7 @@ async def daily_flash_20h_check():
                         "severity": "INFO",
                         "title": f"Bilan Flash 20h00 • {nom}",
                         "body": re.sub(r"\*+", "", msg).strip()[:280],
-                        "action": {"view": "journal", "label": "Voir Journal"},
+                        "action": {"view": "journal", "preset": "today", "label": "Voir Journal"},
                     },
                     get_onboarding_state,
                     update_onboarding_state,
@@ -24993,18 +24997,19 @@ async def get_pwa_service_worker():
         "    tag: data.tag || 'growth-pme-alert',\n"
         "    renotify: true,\n"
         "    vibrate: [160, 80, 160],\n"
-        "    data: { url: data.url || '/dashboard?view=notifications' },\n"
+        "    data: { url: data.url || '/dashboard?view=notifications', action: data.action || null },\n"
         "  };\n"
         "  event.waitUntil(self.registration.showNotification(title, opts));\n"
         "});\n"
         "self.addEventListener('notificationclick', (event) => {\n"
         "  event.notification.close();\n"
-        "  const targetUrl = (event.notification.data && event.notification.data.url) || '/dashboard?view=notifications';\n"
+        "  const nData = event.notification.data || {};\n"
+        "  const targetUrl = nData.url || '/dashboard?view=notifications';\n"
         "  event.waitUntil(\n"
         "    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {\n"
         "      for (const c of clients) {\n"
         "        if (c.url && c.url.includes('/dashboard')) {\n"
-        "          try { c.postMessage({ type: 'GROWTH_OPEN_NOTIFS', url: targetUrl }); } catch (_) {}\n"
+        "          try { c.postMessage({ type: 'GROWTH_OPEN_ACTION', action: nData.action || null, url: targetUrl }); } catch (_) {}\n"
         "          return c.focus();\n"
         "        }\n"
         "      }\n"

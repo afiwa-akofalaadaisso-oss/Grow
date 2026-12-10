@@ -511,8 +511,8 @@
         }
 
         .debt-card.focused-card {
-            outline: 3px solid var(--accent);
-            box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.16);
+            outline: 2.5px solid #c2410c;
+            box-shadow: 0 0 0 6px rgba(194, 65, 12, 0.18);
         }
 
         .card-head {
@@ -1786,21 +1786,38 @@
                 ALL_ITEMS = Array.isArray(data.items) ? data.items : [];
                 renderCards();
                 if (FOCUS_ID) {
-                    const target = ALL_ITEMS.find(x => String(x.id) === String(FOCUS_ID));
-                    if (target) {
-                        const neededTab = target.type === 'DETTE_FOURNISSEUR' ? 'fournisseurs' : 'clients';
-                        if (neededTab !== ACTIVE_TAB) switchCarnetTab(neededTab);
-                        if (target.statut === 'SOLDE') setStatusFilter('all');
-                        setTimeout(() => {
-                            const el = document.getElementById('card-' + FOCUS_ID);
-                            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                        }, 160);
-                    }
+                    focusCarnetItem(FOCUS_ID, ACTIVE_TAB);
                 }
             } catch (e) {
                 document.getElementById('cardsContainer').innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:#b91c1c;">Erreur de chargement du carnet.</div>';
             }
         }
+
+        function focusCarnetItem(focusId, tabHint) {
+            FOCUS_ID = String(focusId || '').trim();
+            const srch = document.getElementById('carnetSearch');
+            if (srch && srch.value) srch.value = '';
+            const target = FOCUS_ID ? ALL_ITEMS.find(x => String(x.id) === FOCUS_ID) : null;
+            if (target) {
+                const neededTab = target.type === 'DETTE_FOURNISSEUR' ? 'fournisseurs' : 'clients';
+                if (neededTab !== ACTIVE_TAB) switchCarnetTab(neededTab);
+                if (target.statut === 'SOLDE') setStatusFilter('all');
+                else renderCards();
+                setTimeout(() => {
+                    const el = document.getElementById('card-' + FOCUS_ID);
+                    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }, 140);
+            } else if (tabHint && (tabHint === 'clients' || tabHint === 'fournisseurs')) {
+                if (tabHint !== ACTIVE_TAB) switchCarnetTab(tabHint);
+                else renderCards();
+            }
+        }
+
+        window.addEventListener('message', (ev) => {
+            if (ev.data && ev.data.type === 'GROWTH_FOCUS_CARNET') {
+                focusCarnetItem(ev.data.focus_id || '', ev.data.tab || '');
+            }
+        });
 
         function renderCards() {
             const clients = ALL_ITEMS.filter(x => x.type !== 'DETTE_FOURNISSEUR');

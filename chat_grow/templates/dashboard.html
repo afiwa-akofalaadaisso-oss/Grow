@@ -3692,10 +3692,18 @@
             const viewParam = (urlParams.get('view') || '').toLowerCase().trim();
             const allowedViews = ['chat', 'journal', 'stock', 'carnets', 'etats', 'identite', 'notifications'];
             const bootView = allowedViews.includes(viewParam) ? viewParam : 'chat';
+            const bootOpts = {
+                produit: urlParams.get('produit') || '',
+                tab: urlParams.get('tab') || '',
+                focus_id: urlParams.get('id') || '',
+                preset: urlParams.get('preset') || '',
+                search: urlParams.get('search') || '',
+                focus: urlParams.get('focus') || '',
+            };
 
             window._pmeJournalLoadedOnce = false;
             if (typeof switchPmeTopView === 'function') {
-                switchPmeTopView(bootView);
+                switchPmeTopView(bootView, bootOpts);
             }
 
             const _startJournalFetch = () => {
@@ -6610,7 +6618,14 @@
                     try { connecterParTelephone(activePh); } catch (e) { }
                 }
                 if (typeof renderPmeEtatsDashboard === 'function') renderPmeEtatsDashboard();
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                if (viewOpts && viewOpts.focus === 'immo') {
+                    setTimeout(() => {
+                        const imEl = document.getElementById('etatsImmoCard');
+                        if (imEl) imEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }, 150);
+                } else {
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
                 return;
             }
 
@@ -6621,6 +6636,16 @@
                 document.body.style.overflow = '';
                 if (wrapEl) wrapEl.classList.add('hidden');
                 if (mainEl) mainEl.classList.remove('hidden');
+                if (viewOpts && viewOpts.preset && typeof appliquerPresetDate === 'function') {
+                    try { appliquerPresetDate(viewOpts.preset); } catch (e) { }
+                }
+                if (viewOpts && viewOpts.search) {
+                    const jSrch = document.getElementById('journalSearchInput');
+                    if (jSrch) {
+                        jSrch.value = viewOpts.search;
+                        currentSearchQuery = String(viewOpts.search);
+                    }
+                }
                 if (window._journalNeedsRender && typeof rendreJournal === 'function') {
                     try { rendreJournal(); } catch (e) { }
                 }
@@ -6629,6 +6654,12 @@
                     try { connecterParTelephone(activePh); } catch (e) { }
                 } else if (typeof chargerDonneesDashboard === 'function') {
                     try { chargerDonneesDashboard(); } catch (e) { }
+                }
+                if (viewOpts && (viewOpts.preset || viewOpts.search)) {
+                    setTimeout(() => {
+                        const tb = document.getElementById('ecrituresTableBody') || mainEl;
+                        if (tb) tb.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }, 180);
                 }
                 return;
             }
@@ -6640,13 +6671,26 @@
             window.scrollTo({ top: 0, behavior: 'auto' });
             const baseUrl = targetView === 'stock' ? '/inventaire-stock' : '/carnet-dettes';
             const extraQ = [];
+            if (viewOpts && viewOpts.produit) extraQ.push('produit=' + encodeURIComponent(viewOpts.produit));
             if (viewOpts && viewOpts.tab) extraQ.push('tab=' + encodeURIComponent(viewOpts.tab));
             if (viewOpts && viewOpts.focus_id) extraQ.push('id=' + encodeURIComponent(viewOpts.focus_id));
             const extraStr = extraQ.length ? '&' + extraQ.join('&') : '';
-            const baseKey = baseUrl + '|embed=1|' + (activePh || '') + extraStr;
-            if (frameEl && frameEl.getAttribute('data-loaded-url') !== baseKey) {
+            const baseRootKey = baseUrl + '|embed=1|' + (activePh || '');
+            const fullKey = baseRootKey + extraStr;
+            if (frameEl && frameEl.getAttribute('data-base-url') === baseRootKey && frameEl.contentWindow) {
+                try {
+                    if (targetView === 'stock' && viewOpts && viewOpts.produit) {
+                        frameEl.contentWindow.postMessage({ type: 'GROWTH_FOCUS_STOCK', produit: viewOpts.produit }, '*');
+                    } else if (targetView === 'carnets' && viewOpts && (viewOpts.focus_id || viewOpts.tab)) {
+                        frameEl.contentWindow.postMessage({ type: 'GROWTH_FOCUS_CARNET', focus_id: viewOpts.focus_id || '', tab: viewOpts.tab || '' }, '*');
+                    } else {
+                        frameEl.contentWindow.scrollTo(0, 0);
+                    }
+                } catch (e) { }
+            } else if (frameEl && frameEl.getAttribute('data-loaded-url') !== fullKey) {
                 frameEl.src = baseUrl + '?embed=1' + (activePh ? '&phone=' + encodeURIComponent(activePh) : '') + extraStr + '&_ts=' + Date.now();
-                frameEl.setAttribute('data-loaded-url', baseKey);
+                frameEl.setAttribute('data-loaded-url', fullKey);
+                frameEl.setAttribute('data-base-url', baseRootKey);
             } else if (frameEl && frameEl.contentWindow) {
                 try { frameEl.contentWindow.scrollTo(0, 0); } catch (e) { }
             }
@@ -6770,8 +6814,28 @@
                     });
                 }).catch(() => { });
                 navigator.serviceWorker.addEventListener('message', (ev) => {
-                    if (ev.data && ev.data.type === 'GROWTH_OPEN_NOTIFS') {
-                        if (typeof switchPmeTopView === 'function') switchPmeTopView('notifications');
+                    if (!ev.data) return;
+                    if (ev.data.type === 'GROWTH_OPEN_ACTION' || ev.data.type === 'GROWTH_OPEN_NOTIFS') {
+                        const act = ev.data.action;
+                        if (act && act.view && typeof switchPmeTopView === 'function') {
+                            switchPmeTopView(act.view, act);
+                            return;
+                        }
+                        try {
+                            const u = new URL(ev.data.url || '/dashboard?view=notifications', window.location.origin);
+                            const v = u.searchParams.get('view') || 'notifications';
+                            const opts = {
+                                produit: u.searchParams.get('produit') || '',
+                                tab: u.searchParams.get('tab') || '',
+                                focus_id: u.searchParams.get('id') || '',
+                                preset: u.searchParams.get('preset') || '',
+                                search: u.searchParams.get('search') || '',
+                                focus: u.searchParams.get('focus') || '',
+                            };
+                            if (typeof switchPmeTopView === 'function') switchPmeTopView(v, opts);
+                        } catch (_) {
+                            if (typeof switchPmeTopView === 'function') switchPmeTopView('notifications');
+                        }
                     }
                 });
             }
@@ -8650,12 +8714,18 @@
 
             window.ouvrirDepuisBannerPush = function () {
                 window.fermerWavePushBanner();
+                const it = window._lastWavePushItem;
+                if (it && typeof window.ouvrirDestinationNotification === 'function') {
+                    window.ouvrirDestinationNotification(it);
+                    return;
+                }
                 if (typeof switchPmeTopView === 'function') switchPmeTopView('notifications');
             };
 
             window._afficherWavePushToast = function (item) {
                 const el = document.getElementById('growthWavePushBanner');
                 if (!el || !item) return;
+                window._lastWavePushItem = item;
                 const catMap = { STOCK: 'Alerte Stock', DETTES: 'Dettes & Échéance', FLASH: 'Point Flash', PAIEMENT: 'Encaissement' };
                 const kicker = document.getElementById('wavePushKicker');
                 const title = document.getElementById('wavePushTitle');
@@ -8682,7 +8752,10 @@
                             tag: 'growth-' + (item.id || Date.now()),
                             renotify: true,
                             vibrate: [160, 80, 160],
-                            data: { url: '/dashboard?phone=' + encodeURIComponent(_getNotifPhone()) + '&view=notifications' }
+                            data: {
+                                url: '/dashboard?phone=' + encodeURIComponent(_getNotifPhone()) + '&view=' + encodeURIComponent((item.action && item.action.view) || 'notifications'),
+                                action: item.action || null
+                            }
                         });
                     }
                 } catch (_) { }
@@ -8890,9 +8963,7 @@
                 } catch (_) { }
             };
 
-            window.ouvrirNotificationAction = async function (idx) {
-                const all = (window._pmeNotifsData || {}).items || [];
-                const item = all[idx];
+            window.ouvrirDestinationNotification = function (item) {
                 if (!item) return;
                 const ph = _getNotifPhone();
                 if (ph && item.id && !item.is_read) {
@@ -8905,12 +8976,22 @@
                         body: JSON.stringify({ phone: ph, ids: [item.id] })
                     }).catch(() => { });
                 }
-                const act = item.action || {};
+                const act = { ...(item.action || {}) };
+                if (act.view === 'journal' && !act.preset && (item.category === 'FLASH' || item.category === 'PAIEMENT')) {
+                    act.preset = 'today';
+                }
                 if (act.view && typeof switchPmeTopView === 'function') {
                     switchPmeTopView(act.view, act);
                 } else {
                     renderNotificationsCenter();
                 }
+            };
+
+            window.ouvrirNotificationAction = async function (idx) {
+                const all = (window._pmeNotifsData || {}).items || [];
+                const item = all[idx];
+                if (!item) return;
+                window.ouvrirDestinationNotification(item);
             };
 
             function _updateNotifBadge(count) {
