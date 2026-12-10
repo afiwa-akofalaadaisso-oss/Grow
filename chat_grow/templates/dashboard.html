@@ -1813,7 +1813,7 @@
     <!-- MODALE CONNEXION RAPIDE PAR NUMÉRO DE TÉLÉPHONE                           -->
     <!-- ========================================================================= -->
     <div id="modalTelephoneLogin"
-        class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+        class="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
         style="display: none;">
         <div
             class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 border border-slate-200 shadow-2xl relative animate-in fade-in zoom-in-95 duration-200">
@@ -1828,7 +1828,7 @@
             <div class="text-center mb-5">
                 <div
                     class="w-14 h-14 rounded-2xl bg-[#c2410c] p-2.5 mx-auto mb-3.5 shadow-md flex items-center justify-center">
-                    <img src="/static/grow_icon_official.png?v=11" alt="Growth" class="w-full h-full object-contain">
+                    <img src="/static/grow_icon_official.png?v=12" alt="Growth" class="w-full h-full object-contain">
                 </div>
                 <h3 class="text-xl font-extrabold text-[#110f10] tracking-tight">Espace PME &bull; Compte WhatsApp
                 </h3>
@@ -1889,7 +1889,7 @@
                 <button type="submit" id="btnVerifyWhatsappOtp"
                     class="w-full py-3.5 rounded-xl bg-[#c2410c] hover:bg-[#9a3412] active:bg-[#7c2d12] text-white text-sm font-extrabold border border-[#9a3412] transition shadow-xs flex items-center justify-center gap-2 cursor-pointer">
                     <i class="fa-solid fa-check-double text-xs"></i>
-                    <span>Valider et changer de compte</span>
+                    <span id="btnVerifyOtpLabel">Valider et ouvrir mon espace</span>
                 </button>
 
                 <div class="flex items-center justify-between gap-2 text-xs font-bold pt-1">
@@ -3722,22 +3722,30 @@
                 focus: urlParams.get('focus') || '',
             };
 
+            const cleanBootPhone = String(storedPhone || '').replace(/[^0-9]/g, '');
             window._pmeJournalLoadedOnce = false;
             if (typeof switchPmeTopView === 'function') {
                 switchPmeTopView(bootView, bootOpts);
             }
 
-            const _startJournalFetch = () => {
-                if (window._pmeJournalLoadedOnce) return;
-                window._pmeJournalLoadedOnce = true;
-                connecterParTelephone(storedPhone);
-            };
-
-            if (bootView === 'chat') {
-                // Laisser le Chat s'ouvrir instantanément sans bloquer sur le chargement du Journal
-                setTimeout(_startJournalFetch, 350);
+            if (!cleanBootPhone) {
+                try { document.documentElement.classList.remove('pme-boot-chat'); } catch (eBoot) { }
+                if (typeof ouvrirModalTelephoneLogin === 'function') {
+                    ouvrirModalTelephoneLogin(false);
+                }
             } else {
-                _startJournalFetch();
+                const _startJournalFetch = () => {
+                    if (window._pmeJournalLoadedOnce) return;
+                    window._pmeJournalLoadedOnce = true;
+                    connecterParTelephone(storedPhone);
+                };
+
+                if (bootView === 'chat') {
+                    // Laisser le Chat s'ouvrir instantanément sans bloquer sur le chargement du Journal
+                    setTimeout(_startJournalFetch, 350);
+                } else {
+                    _startJournalFetch();
+                }
             }
 
             // 2. Vue Tableau par défaut sur mobile & desktop (résumé structuré + total)
@@ -3746,8 +3754,15 @@
 
         // Connexion via numéro de téléphone avec synchronisation dynamique réelle
         async function connecterParTelephone(phoneRaw) {
-            const clean = phoneRaw.replace(/[^0-9]/g, '');
-            localStorage.setItem('growth_pme_phone', phoneRaw);
+            const clean = String(phoneRaw || '').replace(/[^0-9]/g, '');
+            if (!clean) {
+                try { document.documentElement.classList.remove('pme-boot-chat'); } catch (eBoot) { }
+                if (typeof ouvrirModalTelephoneLogin === 'function') {
+                    ouvrirModalTelephoneLogin(false);
+                }
+                return;
+            }
+            localStorage.setItem('growth_pme_phone', clean);
 
             try {
                 const res = await fetch(`/api/pme/journal-data?phone=${encodeURIComponent(clean)}&_t=${Date.now()}`, {
@@ -4821,9 +4836,16 @@
         function ouvrirModalTelephoneLogin(canClose = true) {
             const m = document.getElementById('modalTelephoneLogin');
             const closeBtn = document.getElementById('btnClosePhoneModal');
+            const verifyLbl = document.getElementById('btnVerifyOtpLabel');
             if (closeBtn) closeBtn.style.display = canClose ? 'flex' : 'none';
+            if (verifyLbl) verifyLbl.textContent = canClose ? 'Valider et changer de compte' : 'Valider et ouvrir mon espace';
+            if (m) {
+                m.className = canClose
+                    ? 'fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4'
+                    : 'fixed inset-0 z-[100] bg-[#faf8f5] flex items-center justify-center p-4';
+                m.style.display = 'flex';
+            }
             resetPhoneOtpModal();
-            if (m) m.style.display = 'flex';
         }
 
         function fermerModalTelephoneLogin() {

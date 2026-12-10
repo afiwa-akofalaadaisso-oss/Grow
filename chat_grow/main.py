@@ -2131,11 +2131,16 @@ async def verify_webhook(
         print("Webhook validé avec succès par Meta !")
         return PlainTextResponse(content=hub_challenge or "OK", status_code=200)
     if request.url.path in ["/", "/accueil", "/home"]:
-        html_path = os.path.join(TEMPLATES_DIR, "index.html")
-        if os.path.exists(html_path):
-            with open(html_path, "r", encoding="utf-8") as f:
-                return HTMLResponse(content=f.read())
-        return RedirectResponse(url="/dashboard?portal=1", status_code=302)
+        if request.query_params.get("landing") == "1":
+            html_path = os.path.join(TEMPLATES_DIR, "index.html")
+            if os.path.exists(html_path):
+                with open(html_path, "r", encoding="utf-8") as f:
+                    return HTMLResponse(content=f.read(), headers=_NO_STORE_HEADERS)
+        dash_path = os.path.join(TEMPLATES_DIR, "dashboard.html")
+        if os.path.exists(dash_path):
+            with open(dash_path, "r", encoding="utf-8") as f:
+                return HTMLResponse(content=f.read(), headers=_NO_STORE_HEADERS)
+        return RedirectResponse(url="/dashboard", status_code=302)
     return {
         "status": "online",
         "message": "Growth MVP WhatsApp avec Onboarding NINEA & IA SYSCOHADA est 100% opérationnel 🚀"
