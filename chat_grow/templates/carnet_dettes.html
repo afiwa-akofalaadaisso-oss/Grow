@@ -91,140 +91,90 @@
         }
 
         .hero {
-            background: var(--hero-grad);
-            color: #ffffff;
-            border: 1px solid #9a3412;
-            border-radius: 22px;
-            padding: 22px 24px 20px 24px;
-            box-shadow: 0 12px 30px rgba(17, 15, 16, 0.18);
+            background: transparent;
+            color: #110f10;
+            border: none;
+            border-radius: 0;
+            padding: 2px 0 4px 0;
+            box-shadow: none;
             position: relative;
-            overflow: hidden;
-            margin-bottom: 18px;
+            overflow: visible;
+            margin-bottom: 12px;
         }
 
-        .hero::after {
-            content: "";
-            position: absolute;
-            top: -50px;
-            right: -40px;
-            width: 220px;
-            height: 220px;
-            border-radius: 50%;
-            background: radial-gradient(circle, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0) 70%);
-            pointer-events: none;
-        }
-
-        .hero-top {
+        .hero-header-row {
             display: flex;
-            flex-wrap: wrap;
             align-items: center;
             justify-content: space-between;
-            gap: 12px;
-            margin-bottom: 16px;
-            position: relative;
-            z-index: 1;
-        }
-
-        .brand-pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 9px;
-            background: rgba(255, 255, 255, 0.22);
-            backdrop-filter: blur(8px);
-            border: 1px solid rgba(255, 255, 255, 0.35);
-            color: #ffffff;
-            padding: 6px 12px;
-            border-radius: 999px;
-            font-size: 12px;
-            font-weight: 700;
+            gap: 10px;
+            margin-bottom: 12px;
         }
 
         .hero-actions {
             display: flex;
             align-items: center;
             gap: 8px;
-            flex-wrap: wrap;
+            flex-shrink: 0;
         }
 
-        .btn-glass {
-            background: rgba(255, 255, 255, 0.92);
-            color: #110f10;
-            border: 1px solid rgba(255, 255, 255, 0.5);
-            padding: 8px 13px;
-            border-radius: 10px;
-            font-size: 12px;
-            font-weight: 700;
-            text-decoration: none;
+        .btn-hero-cta {
+            background: #c2410c;
+            color: #ffffff;
+            border: 1px solid #9a3412;
+            padding: 7px 13px;
+            border-radius: 9999px;
+            font-size: 11.5px;
+            font-weight: 800;
             cursor: pointer;
             display: inline-flex;
             align-items: center;
             gap: 6px;
-            transition: all 0.15s;
-        }
-
-        .btn-glass:hover {
-            background: #ffffff;
-        }
-
-        .btn-hero-cta {
-            background: #110f10;
-            color: #ffffff;
-            border: none;
-            padding: 9px 15px;
-            border-radius: 10px;
-            font-size: 12.5px;
-            font-weight: 800;
-            cursor: pointer;
-            display: inline-flex;
-            align-items: center;
-            gap: 7px;
-            box-shadow: 0 6px 16px rgba(17, 15, 16, 0.20);
-            transition: transform 0.15s;
+            box-shadow: 0 2px 6px rgba(17, 15, 16, 0.12);
+            transition: background 0.15s, transform 0.15s;
+            white-space: nowrap;
         }
 
         .btn-hero-cta:hover {
+            background: #9a3412;
             transform: translateY(-1px);
         }
 
         .hero-title {
-            margin: 0 0 4px 0;
-            font-size: 22px;
-            font-weight: 800;
-            letter-spacing: -0.3px;
-            position: relative;
-            z-index: 1;
+            margin: 0 0 2px 0;
+            font-size: 24px;
+            font-weight: 900;
+            letter-spacing: -0.4px;
+            line-height: 1.15;
+            color: #110f10;
         }
 
         .hero-sub {
-            margin: 0 0 16px 0;
-            font-size: 12.5px;
-            color: rgba(255, 255, 255, 0.90);
-            position: relative;
-            z-index: 1;
+            margin: 0;
+            font-size: 11.5px;
+            font-weight: 500;
+            color: #5f5b5d;
         }
 
         .tab-switcher {
             display: grid;
             grid-template-columns: 1fr 1fr;
             gap: 8px;
-            background: rgba(255, 255, 255, 0.20);
-            border: 1px solid rgba(255, 255, 255, 0.28);
+            background: #f5f6f8;
+            border: 1px solid #e5e7eb;
             padding: 5px;
             border-radius: 14px;
-            position: relative;
-            z-index: 1;
-            margin-bottom: 16px;
+            margin-bottom: 14px;
         }
 
         .tab-btn {
             border: none;
             border-radius: 10px;
-            padding: 11px 12px;
+            padding: 10px 12px;
             font-size: 13px;
             font-weight: 800;
             cursor: pointer;
             background: transparent;
-            color: #ffffff;
+            color: #110f10;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -233,9 +183,9 @@
         }
 
         .tab-btn.active {
-            background: #ffffff;
-            color: #c2410c;
-            box-shadow: 0 4px 14px rgba(43, 18, 11, 0.15);
+            background: #c2410c;
+            color: #ffffff;
+            box-shadow: 0 4px 12px rgba(194, 65, 12, 0.20);
         }
 
         .tab-count {
@@ -243,39 +193,170 @@
             font-weight: 800;
             padding: 2px 7px;
             border-radius: 999px;
-            background: rgba(15, 23, 42, 0.12);
+            background: rgba(17, 15, 16, 0.08);
+            color: #110f10;
         }
 
-        .kpi-row {
+        .tab-btn.active .tab-count {
+            background: rgba(255, 255, 255, 0.22);
+            color: #ffffff;
+        }
+
+        /* Carrousel Coverflow KPI identique à Inventaire Stock */
+        #carnetKpiCarousel {
             display: grid;
             grid-template-columns: repeat(4, 1fr);
-            gap: 10px;
+            gap: 14px;
+            margin-bottom: 6px;
+        }
+
+        .growth-kpi-card {
+            border-radius: 22px;
             position: relative;
-            z-index: 1;
+            overflow: hidden;
+            color: #ffffff;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            box-shadow: 0 12px 26px rgba(17, 15, 16, 0.18);
+            user-select: none;
+            -webkit-user-select: none;
+            padding: 14px 15px;
+            min-height: 134px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            cursor: pointer;
         }
 
-        .kpi-box {
-            background: rgba(255, 255, 255, 0.13);
-            backdrop-filter: blur(8px);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            border-radius: 13px;
-            padding: 11px 13px;
+        .kpi-card-refs {
+            background: radial-gradient(125% 95% at 85% 10%, rgba(194, 65, 12, 0.42) 0%, rgba(194, 65, 12, 0) 58%), linear-gradient(160deg, #272224 0%, #110f10 55%, #070607 100%);
         }
 
-        .kpi-lbl {
-            font-size: 10px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            color: rgba(255, 255, 255, 0.85);
-            margin-bottom: 4px;
+        .kpi-card-marge {
+            background: radial-gradient(125% 95% at 85% 12%, rgba(16, 185, 129, 0.44) 0%, rgba(16, 185, 129, 0) 58%), linear-gradient(160deg, #103328 0%, #0b1c17 60%, #07110e 100%);
+        }
+
+        .kpi-card-ca {
+            background: radial-gradient(110% 95% at 85% 10%, rgba(253, 186, 116, 0.35) 0%, rgba(194, 65, 12, 0) 55%), linear-gradient(155deg, #ea580c 0%, #c2410c 58%, #9a3412 100%);
+            border-color: #9a3412;
+        }
+
+        .kpi-card-alertes {
+            background: radial-gradient(125% 95% at 85% 12%, rgba(245, 158, 11, 0.46) 0%, rgba(245, 158, 11, 0) 58%), linear-gradient(160deg, #3a1d14 0%, #1d100d 60%, #110908 100%);
+        }
+
+        .kpi-card-art {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+
+        .kpi-card-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            position: relative;
+            z-index: 2;
+        }
+
+        .kpi-card-icon {
+            width: 28px;
+            height: 28px;
+            border-radius: 11px;
+            background: rgba(255, 255, 255, 0.11);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+        }
+
+        .kpi-step-badge {
+            display: none;
+            font-size: 9.5px;
+            font-weight: 800;
+            padding: 2px 8px;
+            border-radius: 9999px;
+            background: rgba(255, 255, 255, 0.16);
+            color: #ffffff;
+            flex-shrink: 0;
+        }
+
+        .kpi-card-bottom {
+            position: relative;
+            z-index: 2;
+            margin-top: auto;
+            padding-top: 12px;
         }
 
         .kpi-val {
-            font-size: 16px;
-            font-weight: 800;
-            color: #ffffff;
+            font-size: 20px;
+            font-weight: 900;
+            line-height: 1.15;
             font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .kpi-lbl {
+            font-size: 10.5px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.45px;
+            color: #ffffff;
+            margin-top: 3px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .kpi-sub {
+            font-size: 10px;
+            font-weight: 600;
+            color: rgba(255, 255, 255, 0.76);
+            margin-top: 1px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        @media (max-width: 767px) {
+            #carnetKpiCarousel {
+                display: block;
+                position: relative;
+                height: 184px;
+                margin-left: -14px;
+                margin-right: -14px;
+                margin-bottom: 10px;
+                touch-action: pan-y;
+                overflow: visible;
+            }
+
+            #carnetKpiCarousel .growth-kpi-card {
+                position: absolute;
+                left: 50%;
+                top: 50%;
+                width: clamp(138px, 39vw, 162px);
+                height: clamp(154px, 43vw, 178px);
+                min-height: 0;
+                padding: 11px 12px;
+                margin-left: calc(clamp(138px, 39vw, 162px) / -2);
+                margin-top: calc(clamp(154px, 43vw, 178px) / -2);
+                will-change: transform, opacity, filter;
+                transform-origin: center center;
+                transition: transform 0.44s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.36s ease, box-shadow 0.36s ease, filter 0.36s ease;
+            }
+
+            .kpi-step-badge {
+                display: inline-block;
+            }
+
+            .kpi-val {
+                font-size: 17px;
+            }
         }
 
         .rule-banner {
@@ -931,16 +1012,17 @@
     <div class="carnet-scroll-area">
     <div class="shell">
         <div class="hero">
-            <div class="hero-top" style="justify-content: flex-end;">
+            <div class="hero-header-row">
+                <div style="min-width:0;">
+                    <h1 class="hero-title" id="heroTitle">Crédits <span style="color:#9a3412;">Clients</span></h1>
+                    <p class="hero-sub" id="heroSub">Suivez facilement qui vous doit de l'argent.</p>
+                </div>
                 <div class="hero-actions">
                     <button type="button" class="btn-hero-cta" onclick="openFormModal(null)">
-                        <i class="fa-solid fa-plus"></i> <span id="btnNewLabel">Nouveau Crédit Client</span>
+                        <i class="fa-solid fa-plus"></i> <span id="btnNewLabel">Nouveau Crédit</span>
                     </button>
                 </div>
             </div>
-
-            <h1 class="hero-title" id="heroTitle">Crédits Clients</h1>
-            <p class="hero-sub" id="heroSub">Suivez facilement qui vous doit de l'argent.</p>
 
             <div class="tab-switcher">
                 <button type="button" class="tab-btn active" id="tabBtnClients" onclick="switchCarnetTab('clients')">
@@ -955,24 +1037,72 @@
                 </button>
             </div>
 
-            <div class="kpi-row">
-                <div class="kpi-box">
-                    <div class="kpi-lbl">Montant total</div>
-                    <div class="kpi-val" id="kpiTotalInit">0 F</div>
+            <!-- Carrousel Coverflow KPI (identique à Inventaire Stock) -->
+            <section id="carnetKpiCarousel">
+                <div onclick="handleCarnetKpiTap(0)" class="growth-kpi-card kpi-card-refs">
+                    <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
+                        <path d="M0,145 Q55,105 110,138 T200,118 L200,220 L0,220 Z" fill="rgba(194, 65, 12,0.16)" />
+                        <path d="M0,175 Q70,142 135,168 T200,152 L200,220 L0,220 Z" fill="rgba(0,0,0,0.35)" />
+                    </svg>
+                    <div class="kpi-card-top">
+                        <span class="kpi-card-icon" style="color:#c2410c;"><i class="fa-solid fa-wallet"></i></span>
+                        <span class="kpi-step-badge">1 / 4</span>
+                    </div>
+                    <div class="kpi-card-bottom">
+                        <div class="kpi-val" id="kpiTotalInit" style="color:#c2410c;">0 F</div>
+                        <div class="kpi-lbl">Montant total</div>
+                        <div class="kpi-sub">Total engagé</div>
+                    </div>
                 </div>
-                <div class="kpi-box">
-                    <div class="kpi-lbl" id="kpiPayeLbl">Déjà encaissé</div>
-                    <div class="kpi-val" id="kpiTotalPaye">0 F</div>
+
+                <div onclick="handleCarnetKpiTap(1)" class="growth-kpi-card kpi-card-marge">
+                    <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
+                        <path d="M0,138 Q65,98 130,134 T200,110 L200,220 L0,220 Z" fill="rgba(16,185,129,0.20)" />
+                        <path d="M0,174 Q75,142 145,166 T200,150 L200,220 L0,220 Z" fill="rgba(0,0,0,0.34)" />
+                    </svg>
+                    <div class="kpi-card-top">
+                        <span class="kpi-card-icon" style="color:#34d399;"><i class="fa-solid fa-circle-check"></i></span>
+                        <span class="kpi-step-badge">2 / 4</span>
+                    </div>
+                    <div class="kpi-card-bottom">
+                        <div class="kpi-val" id="kpiTotalPaye" style="color:#34d399;">0 F</div>
+                        <div class="kpi-lbl" id="kpiPayeLbl">Déjà encaissé</div>
+                        <div class="kpi-sub" id="kpiSubPaye">Encaissements reçus</div>
+                    </div>
                 </div>
-                <div class="kpi-box">
-                    <div class="kpi-lbl">Reste en cours</div>
-                    <div class="kpi-val" id="kpiTotalReste">0 F</div>
+
+                <div onclick="handleCarnetKpiTap(2)" class="growth-kpi-card kpi-card-ca">
+                    <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
+                        <path d="M0,130 Q60,88 125,126 T200,100 L200,220 L0,220 Z" fill="rgba(255,255,255,0.22)" />
+                        <path d="M0,170 Q75,140 140,165 T200,146 L200,220 L0,220 Z" fill="rgba(17,15,16,0.10)" />
+                    </svg>
+                    <div class="kpi-card-top">
+                        <span class="kpi-card-icon" style="background:rgba(255,255,255,0.16);border-color:rgba(255,255,255,0.24);color:#ffffff;"><i class="fa-solid fa-hourglass-half"></i></span>
+                        <span class="kpi-step-badge" style="background:#110f10;color:#c2410c;">3 / 4</span>
+                    </div>
+                    <div class="kpi-card-bottom">
+                        <div class="kpi-val" id="kpiTotalReste" style="color:#ffffff;">0 F</div>
+                        <div class="kpi-lbl">Reste en cours</div>
+                        <div class="kpi-sub" id="kpiSubReste">Solde à recouvrer</div>
+                    </div>
                 </div>
-                <div class="kpi-box">
-                    <div class="kpi-lbl">Clôturées (Journal)</div>
-                    <div class="kpi-val" id="kpiSoldeCount">0</div>
+
+                <div onclick="handleCarnetKpiTap(3)" class="growth-kpi-card kpi-card-alertes">
+                    <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
+                        <path d="M0,136 Q65,94 128,132 T200,108 L200,220 L0,220 Z" fill="rgba(245,158,11,0.22)" />
+                        <path d="M0,174 Q75,140 142,166 T200,148 L200,220 L0,220 Z" fill="rgba(0,0,0,0.35)" />
+                    </svg>
+                    <div class="kpi-card-top">
+                        <span class="kpi-card-icon" style="color:#fb923c;"><i class="fa-solid fa-book-bookmark"></i></span>
+                        <span class="kpi-step-badge">4 / 4</span>
+                    </div>
+                    <div class="kpi-card-bottom">
+                        <div class="kpi-val" id="kpiSoldeCount" style="color:#fb923c;">0</div>
+                        <div class="kpi-lbl">Clôturées</div>
+                        <div class="kpi-sub">Versées au journal</div>
+                    </div>
                 </div>
-            </div>
+            </section>
         </div>
 
 
@@ -1191,14 +1321,18 @@
             const mF = document.getElementById('tabBtnFournisseursMobile');
             if (mC) mC.classList.toggle('active', !isF);
             if (mF) mF.classList.toggle('active', isF);
-            document.getElementById('heroTitle').textContent = isF
-                ? 'Dettes Fournisseurs'
-                : 'Crédits Clients';
+            document.getElementById('heroTitle').innerHTML = isF
+                ? 'Dettes <span style="color:#9a3412;">Fournisseurs</span>'
+                : 'Crédits <span style="color:#9a3412;">Clients</span>';
             document.getElementById('heroSub').textContent = isF
                 ? "Suivez facilement ce que vous devez à vos fournisseurs."
                 : "Suivez facilement qui vous doit de l'argent.";
-            document.getElementById('btnNewLabel').textContent = isF ? 'Nouvelle Dette Fournisseur' : 'Nouveau Crédit Client';
+            document.getElementById('btnNewLabel').textContent = isF ? 'Nouvelle Dette' : 'Nouveau Crédit';
             document.getElementById('kpiPayeLbl').textContent = isF ? 'Déjà remboursé' : 'Déjà encaissé';
+            const subPaye = document.getElementById('kpiSubPaye');
+            const subReste = document.getElementById('kpiSubReste');
+            if (subPaye) subPaye.textContent = isF ? 'Règlements versés' : 'Encaissements reçus';
+            if (subReste) subReste.textContent = isF ? 'Solde à payer' : 'Solde à recouvrer';
             renderCards();
         }
 
@@ -1495,6 +1629,117 @@
                 showToast('Erreur réseau lors du paiement.');
             }
         }
+
+        let activeCarnetKpiIdx = 2;
+        let carnetKpiDragMoved = false;
+
+        function handleCarnetKpiTap(index) {
+            if (carnetKpiDragMoved) return;
+            focusCarnetKpiCard(index);
+        }
+
+        function focusCarnetKpiCard(index) {
+            activeCarnetKpiIdx = ((index % 4) + 4) % 4;
+            updateCarnetKpiCoverflow();
+            try {
+                if (window.parent && typeof window.parent._playSoftUiTapSound === 'function') {
+                    window.parent._playSoftUiTapSound();
+                }
+            } catch (_) {}
+        }
+
+        function updateCarnetKpiCoverflow() {
+            const carousel = document.getElementById('carnetKpiCarousel');
+            if (!carousel) return;
+            const cards = Array.from(carousel.querySelectorAll('.growth-kpi-card'));
+            if (window.innerWidth >= 768) {
+                cards.forEach(c => {
+                    c.style.transform = '';
+                    c.style.zIndex = '';
+                    c.style.opacity = '';
+                    c.style.filter = '';
+                    c.style.boxShadow = '';
+                });
+                return;
+            }
+            const total = cards.length;
+            const vw = Math.max(300, carousel.clientWidth || window.innerWidth || 390);
+            const step1 = Math.min(72, Math.round(vw * 0.185));
+            const step2 = Math.min(120, Math.round(vw * 0.305));
+
+            cards.forEach((card, i) => {
+                let rel = ((i - activeCarnetKpiIdx) % total + total) % total;
+                if (rel > Math.floor(total / 2)) rel -= total;
+
+                const absRel = Math.abs(rel);
+                const isCenter = rel === 0;
+                const tx = rel === 0 ? 0 : (absRel === 1 ? rel * step1 : (rel > 0 ? step2 : -step2));
+                const ty = absRel === 0 ? -4 : (absRel === 1 ? 3 : 8);
+                const scale = absRel === 0 ? 1.04 : (absRel === 1 ? 0.87 : 0.74);
+                const z = absRel === 0 ? 50 : (absRel === 1 ? 35 : 20);
+                const op = absRel === 0 ? 1 : (absRel === 1 ? 0.96 : 0.88);
+                const bri = absRel === 0 ? 1 : (absRel === 1 ? 0.92 : 0.82);
+
+                card.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`;
+                card.style.zIndex = String(z);
+                card.style.opacity = String(op);
+                card.style.filter = `brightness(${bri})`;
+                card.style.boxShadow = isCenter
+                    ? '0 22px 42px rgba(17, 15, 16, 0.28), 0 0 0 2px #c2410c'
+                    : '0 10px 22px rgba(17, 15, 16, 0.18)';
+
+                const badge = card.querySelector('.kpi-step-badge');
+                if (badge) {
+                    if (card.classList.contains('kpi-card-ca')) {
+                        badge.style.background = '#110f10';
+                        badge.style.color = '#c2410c';
+                    } else {
+                        badge.style.background = isCenter ? '#c2410c' : 'rgba(255, 255, 255, 0.16)';
+                        badge.style.color = isCenter ? '#110f10' : '#ffffff';
+                    }
+                }
+            });
+        }
+
+        (function initCarnetKpiCoverflow() {
+            const carousel = document.getElementById('carnetKpiCarousel');
+            if (!carousel) return;
+            let startX = 0, startY = 0, tracking = false;
+
+            carousel.addEventListener('pointerdown', (e) => {
+                if (window.innerWidth >= 768) return;
+                startX = e.clientX;
+                startY = e.clientY;
+                tracking = true;
+                carnetKpiDragMoved = false;
+            });
+
+            carousel.addEventListener('pointermove', (e) => {
+                if (!tracking) return;
+                if (Math.abs(e.clientX - startX) > 10) carnetKpiDragMoved = true;
+            });
+
+            const finishSwipe = (endX, endY) => {
+                if (!tracking) return;
+                tracking = false;
+                const dx = endX - startX;
+                const dy = endY - startY;
+                if (Math.abs(dx) > 28 && Math.abs(dx) > Math.abs(dy)) {
+                    if (dx < 0) focusCarnetKpiCard(activeCarnetKpiIdx + 1);
+                    else focusCarnetKpiCard(activeCarnetKpiIdx - 1);
+                    setTimeout(() => { carnetKpiDragMoved = false; }, 60);
+                } else {
+                    carnetKpiDragMoved = false;
+                }
+            };
+
+            carousel.addEventListener('pointerup', (e) => finishSwipe(e.clientX, e.clientY));
+            carousel.addEventListener('pointercancel', () => { tracking = false; carnetKpiDragMoved = false; });
+
+            window.addEventListener('resize', updateCarnetKpiCoverflow);
+            window.addEventListener('DOMContentLoaded', updateCarnetKpiCoverflow);
+            updateCarnetKpiCoverflow();
+        })();
 
         switchCarnetTab(ACTIVE_TAB);
         loadCarnet();
