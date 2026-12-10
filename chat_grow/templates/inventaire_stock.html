@@ -643,9 +643,6 @@
                     </div>
                 </div>
 
-                <div id="invAnnKpis"
-                    class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3.5 bg-[#fff7ed] border-b border-[#e5e7eb]"></div>
-
                 <div class="overflow-x-auto bg-white">
                     <table class="w-full text-left border-collapse min-w-[920px] text-[11px]">
                         <thead>
@@ -925,10 +922,11 @@
         }
 
         async function loadInventaireAnnuel() {
-            const ph = (currentPhone || '').replace(/[^0-9]/g, '');
+            let ph = (currentPhone || '').replace(/[^0-9]/g, '');
+            if (!ph) ph = (new URLSearchParams(window.location.search).get('phone') || '').replace(/[^0-9]/g, '');
+            if (!ph) { try { ph = (localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, ''); } catch (_) { } }
             const body = document.getElementById('invAnnTableBody');
             const foot = document.getElementById('invAnnTableFoot');
-            const kpis = document.getElementById('invAnnKpis');
             if (!ph || !body) return;
             body.innerHTML = '<tr><td colspan="11" class="py-8 text-center text-xs font-bold text-[#5f5b5d]">Chargement de la fiche d\'inventaire annuel...</td></tr>';
             try {
@@ -942,27 +940,6 @@
                 const sEl = document.getElementById('invAnnSousTitre');
                 if (tEl) tEl.textContent = fiche.titre || `Inventaire à ce jour de l'année ${fiche.annee || ''}`;
                 if (sEl) sEl.textContent = fiche.sous_titre || '';
-
-                if (kpis) {
-                    kpis.innerHTML = `
-                        <div class="bg-white rounded-xl p-2.5 border border-[#e5e7eb]">
-                            <div class="text-[9.5px] font-extrabold uppercase text-[#5f5b5d]">CA à l'instant t</div>
-                            <div class="text-sm font-black text-[#c2410c] mt-0.5">${fmtF(tot.ca_instant_t_fcfa || 0)}</div>
-                        </div>
-                        <div class="bg-white rounded-xl p-2.5 border border-[#e5e7eb]">
-                            <div class="text-[9.5px] font-extrabold uppercase text-[#5f5b5d]">CA produits vendus</div>
-                            <div class="text-sm font-black text-[#110f10] mt-0.5">${fmtF(tot.ca_produits_fcfa || 0)}</div>
-                        </div>
-                        <div class="bg-white rounded-xl p-2.5 border border-[#e5e7eb]">
-                            <div class="text-[9.5px] font-extrabold uppercase text-[#5f5b5d]">Bénéfice sur ventes</div>
-                            <div class="text-sm font-black text-[#15803d] mt-0.5">${fmtF(tot.benefice_produits_fcfa || 0)}</div>
-                        </div>
-                        <div class="bg-white rounded-xl p-2.5 border border-[#e5e7eb]">
-                            <div class="text-[9.5px] font-extrabold uppercase text-[#5f5b5d]">Valeur stock restant</div>
-                            <div class="text-sm font-black text-[#c2410c] mt-0.5">${fmtF(tot.valeur_stock_restant_fcfa || 0)}</div>
-                        </div>
-                    `;
-                }
 
                 if (!lignes.length) {
                     body.innerHTML = '<tr><td colspan="11" class="py-8 text-center text-xs text-[#5f5b5d]">Aucun article dans le stock pour le moment.</td></tr>';
