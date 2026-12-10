@@ -8223,9 +8223,13 @@
                 const modal = document.getElementById('growthAppChatModal');
                 if (!inp || !comp) return;
                 const val = inp.value || '';
-                const isWriting = val.length > 0;
-                if (modal) modal.classList.toggle('is-composing', isWriting);
-                if (wrap) wrap.classList.toggle('is-writing', isWriting);
+                const isWriting = val.trim().length > 0;
+                if (modal) modal.classList.toggle('is-composing', val.length > 0);
+                if (wrap) wrap.classList.toggle('is-writing', val.length > 0);
+                const micEl = document.getElementById('btnAppChatMic');
+                const sendEl = document.getElementById('btnSendAppChat');
+                if (micEl) micEl.classList.toggle('hidden', isWriting);
+                if (sendEl) sendEl.classList.toggle('hidden', !isWriting);
                 const vvH = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 700;
                 const maxH = Math.max(160, Math.min(260, Math.round(vvH * 0.45)));
                 inp.style.maxHeight = maxH + 'px';
@@ -8914,6 +8918,12 @@
                         <button type="button" id="btnAppChatMic" onclick="toggleEnregistrementVocalChatApp()"
                             class="w-8 h-8 rounded-full bg-transparent hover:bg-[#fff7ed] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
                             title="Dicter une note vocale">
+                            <i class="fa-solid fa-microphone text-[13px]"></i>
+                        </button>
+
+                        <button type="button" id="btnSendAppChat" onclick="soumettreMessageChatApp(event)"
+                            class="hidden w-8 h-8 rounded-full bg-[#c2410c] hover:bg-[#9a3412] active:scale-95 text-white flex items-center justify-center shrink-0 cursor-pointer transition"
+                            title="Envoyer le message">
                             <i class="fa-solid fa-arrow-up text-xs font-black"></i>
                         </button>
                     </div>
