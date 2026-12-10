@@ -996,7 +996,8 @@
             class="hidden flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-8 pt-2.5 pb-28 md:pt-5 md:pb-28 relative z-10">
             <div class="mb-4">
                 <h1 class="text-2xl sm:text-3xl font-black text-[#110f10] tracking-tight leading-tight">Situation &amp;
-                    <span class="text-[#9a3412]">États</span></h1>
+                    <span class="text-[#9a3412]">États</span>
+                </h1>
                 <p class="text-[11px] sm:text-[11.5px] font-medium text-[#5f5b5d] truncate mt-0.5">Trésorerie par
                     poche, encours tiers &amp; EBE &bull; Norme SYSCOHADA</p>
             </div>
@@ -1590,6 +1591,132 @@
             </button>
         </div>
     </nav>
+
+    <!-- ========================================================================= -->
+    <!-- MODALE AJOUT IMMOBILISATION (PILIER 5 SYSCOHADA / DGID AUTO)              -->
+    <!-- ========================================================================= -->
+    <div id="immoAddModal" onclick="if (event.target === this) fermerModalImmo()"
+        class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3.5">
+        <div onclick="event.stopPropagation()"
+            class="bg-white border border-[#e5e7eb] rounded-[24px] max-w-md w-full shadow-[0_24px_60px_rgba(17,15,16,0.22)] overflow-hidden flex flex-col max-h-[90dvh]">
+            <div class="flex items-center justify-between px-5 py-3.5 border-b border-[#f1f5f9] shrink-0">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="w-8 h-8 rounded-xl bg-[#110f10] text-white flex items-center justify-center shrink-0">
+                        <i class="fa-solid fa-cubes text-xs"></i>
+                    </span>
+                    <div class="min-w-0">
+                        <h3 class="text-sm font-black text-[#110f10] leading-tight truncate">Ajouter une immobilisation</h3>
+                        <p class="text-[10.5px] font-semibold text-[#5f5b5d] truncate">Durée &amp; taux DGID calculés automatiquement</p>
+                    </div>
+                </div>
+                <button type="button" onclick="fermerModalImmo()"
+                    class="w-7 h-7 rounded-full bg-[#f5f6f8] hover:bg-[#110f10] text-[#110f10] hover:text-white flex items-center justify-center transition cursor-pointer shrink-0">
+                    <i class="fa-solid fa-xmark text-xs"></i>
+                </button>
+            </div>
+
+            <div class="p-4 sm:p-5 space-y-3.5 overflow-y-auto flex-1 min-h-0">
+                <div>
+                    <label class="block text-[11px] font-extrabold text-[#110f10] mb-1">Désignation du bien *</label>
+                    <input type="text" id="immoInputDesignation" oninput="onImmoDesignationInput()"
+                        placeholder="Ex: Ordinateur HP, Frigo vitrine, Moto livraison..."
+                        class="w-full px-3 py-2.5 rounded-xl bg-[#f5f6f8] border border-[#e5e7eb] focus:bg-white focus:border-[#110f10] text-xs font-semibold text-[#110f10] outline-none transition">
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-extrabold text-[#110f10] mb-1.5">Catégorie &amp; Compte SYSCOHADA</label>
+                    <input type="hidden" id="immoInputCompte" value="2442">
+                    <div id="immoCatPills" class="grid grid-cols-2 gap-1.5"></div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block text-[11px] font-extrabold text-[#110f10] mb-1">Valeur d'achat (F) *</label>
+                        <input type="number" id="immoInputValeur" min="1" placeholder="Ex: 350000"
+                            oninput="actualiserPreviewImmo()"
+                            class="w-full px-3 py-2.5 rounded-xl bg-[#f5f6f8] border border-[#e5e7eb] focus:bg-white focus:border-[#110f10] text-xs font-bold text-[#110f10] outline-none transition">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-extrabold text-[#110f10] mb-1">Date d'acquisition</label>
+                        <input type="hidden" id="immoInputDate" value="">
+                        <button type="button" id="btnImmoDatePicker" onclick="ouvrirCalImmo(event)"
+                            class="w-full px-3 py-2.5 rounded-xl bg-[#f5f6f8] border border-[#e5e7eb] hover:border-[#110f10] text-xs font-bold text-[#110f10] flex items-center justify-between gap-1.5 cursor-pointer transition">
+                            <span id="lblImmoDatePicker" class="truncate">Aujourd'hui</span>
+                            <i class="fa-regular fa-calendar text-[#5f5b5d] shrink-0"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Calcul automatique DGID / SYSCOHADA -->
+                <div id="immoAutoPreviewBox"
+                    class="rounded-2xl bg-[#fff7ed] border border-[#fed7aa] p-3 space-y-1">
+                    <div class="flex items-center justify-between gap-2 text-[11px]">
+                        <span class="font-bold text-[#9a3412] flex items-center gap-1.5">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i>
+                            <span>Amortissement DGID auto</span>
+                        </span>
+                        <span id="immoPreviewDuree" class="font-black text-[#110f10]">3 ans (33,33%/an)</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-2 text-[11px]">
+                        <span class="font-semibold text-[#5f5b5d]">Dotation annuelle estimée (681)</span>
+                        <span id="immoPreviewDotation" class="font-black text-[#c2410c]">0 FCFA / an</span>
+                    </div>
+                    <div id="immoSeuilHint" class="hidden text-[10px] font-semibold text-[#9a3412] pt-0.5">
+                        Note : sous 100.000 F, ce petit matériel peut aussi passer en charge directe (605).
+                    </div>
+                </div>
+
+                <div id="immoModalError" class="hidden text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 px-4 sm:px-5 py-3.5 border-t border-[#f1f5f9] bg-white shrink-0">
+                <button type="button" onclick="fermerModalImmo()"
+                    class="w-full py-2.5 rounded-full bg-[#f5f6f8] hover:bg-[#e5e7eb] text-[#110f10] font-bold text-xs transition cursor-pointer">
+                    Annuler
+                </button>
+                <button type="button" id="btnSaveImmo" onclick="enregistrerImmoManuelle()"
+                    class="w-full py-2.5 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white font-extrabold text-xs transition shadow-xs cursor-pointer">
+                    <i class="fa-solid fa-check mr-1"></i> Enregistrer
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Calendrier custom Growth pour Date d'acquisition Immobilisation -->
+    <div id="immoDateCalOverlay" onclick="if (event.target === this) fermerCalImmo(event)"
+        class="hidden fixed inset-0 z-[60] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4">
+        <div onclick="event.stopPropagation()"
+            class="bg-white border border-[#e5e7eb] rounded-[24px] w-full max-w-[336px] p-4 shadow-2xl text-[#110f10]">
+            <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-[#f1f5f9]">
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="fermerCalImmo(event)"
+                        class="w-7 h-7 rounded-full bg-[#f5f6f8] hover:bg-[#110f10] text-[#110f10] hover:text-white flex items-center justify-center cursor-pointer transition">
+                        <i class="fa-solid fa-arrow-left text-[10px]"></i>
+                    </button>
+                    <span class="text-xs font-black">Date d'acquisition</span>
+                </div>
+                <button type="button" onclick="pickImmoToday(event)"
+                    class="text-[11px] font-bold bg-[#110f10] text-white px-2.5 py-1 rounded-full cursor-pointer">Aujourd'hui</button>
+            </div>
+            <div class="flex items-center justify-between mb-2">
+                <span id="immoCalMonthLabel" class="text-xs font-black text-[#110f10]">Décembre 2026</span>
+                <div class="flex items-center gap-1">
+                    <button type="button" onclick="navImmoCal(-1, event)"
+                        class="w-7 h-7 rounded-full bg-[#f5f6f8] hover:bg-[#110f10] text-[#110f10] hover:text-white flex items-center justify-center cursor-pointer transition">
+                        <i class="fa-solid fa-chevron-left text-[10px]"></i>
+                    </button>
+                    <button type="button" onclick="navImmoCal(1, event)"
+                        class="w-7 h-7 rounded-full bg-[#f5f6f8] hover:bg-[#110f10] text-[#110f10] hover:text-white flex items-center justify-center cursor-pointer transition">
+                        <i class="fa-solid fa-chevron-right text-[10px]"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-extrabold text-slate-400 mb-1">
+                <span>Lu</span><span>Ma</span><span>Me</span><span>Je</span><span>Ve</span><span>Sa</span><span class="text-[#c2410c]">Di</span>
+            </div>
+            <div id="immoCalGrid" class="grid grid-cols-7 gap-0.5 text-center"></div>
+        </div>
+    </div>
 
     <!-- ========================================================================= -->
     <!-- MODALE CONNEXION RAPIDE PAR NUMÉRO DE TÉLÉPHONE                           -->
@@ -5813,12 +5940,10 @@
             const hasTiers = Boolean(pme.etats_tiers_smt);
             const hasP6 = Boolean(pme.etats_pilier6_charges_paie);
             const hasStock = Boolean(pme.module_stock_actif && (Number(pme.valeur_stock_fcfa || 0) > 0 || (Array.isArray(pme.inventaires_historique) && pme.inventaires_historique.length > 0)));
-            const hasImmo = Boolean(Array.isArray(pme.tableau_amortissement) && pme.tableau_amortissement.length > 0);
+            const immoList = Array.isArray(pme.tableau_amortissement) ? pme.tableau_amortissement : [];
 
-            if (!hasTreso && !hasTiers && !hasP6 && !hasStock && !hasImmo) {
-                box.innerHTML = `<div class="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-500">Aucun état financier calculé pour cette entreprise pour le moment.</div>`;
-                return;
-            }
+            const casc = p6.cascade_resultat || {};
+            const dot681 = Number(casc.dotations_681 || pme.amortissement_exercice_fcfa || 0);
 
             box.innerHTML = `
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-5">
@@ -5883,12 +6008,24 @@
                         </div>
                         <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
                             <div class="bg-white rounded-xl p-3 border border-slate-100">
+                                <div class="text-[10.5px] font-bold text-slate-500">Chiffre d'affaires</div>
+                                <div class="font-black text-slate-900 mt-0.5">${esc(_pmeFmtFcfa(casc.chiffre_affaires || 0))}</div>
+                            </div>
+                            <div class="bg-white rounded-xl p-3 border border-slate-100">
                                 <div class="text-[10.5px] font-bold text-slate-500">Valeur Ajoutée</div>
-                                <div class="font-black text-slate-900 mt-0.5">${esc(_pmeFmtFcfa((p6.cascade_resultat || {}).valeur_ajoutee || 0))}</div>
+                                <div class="font-black text-slate-900 mt-0.5">${esc(_pmeFmtFcfa(casc.valeur_ajoutee || 0))}</div>
                             </div>
                             <div class="bg-white rounded-xl p-3 border border-slate-100">
                                 <div class="text-[10.5px] font-bold text-slate-500">EBE</div>
-                                <div class="font-black text-[#c2410c] mt-0.5">${esc(_pmeFmtFcfa((p6.cascade_resultat || {}).ebe || 0))}</div>
+                                <div class="font-black text-[#c2410c] mt-0.5">${esc(_pmeFmtFcfa(casc.ebe || 0))}</div>
+                            </div>
+                            <div class="bg-white rounded-xl p-3 border border-slate-100">
+                                <div class="text-[10.5px] font-bold text-slate-500">Dotations (681)</div>
+                                <div class="font-black text-slate-900 mt-0.5">${esc(_pmeFmtFcfa(dot681))}</div>
+                            </div>
+                            <div class="bg-white rounded-xl p-3 border border-slate-100">
+                                <div class="text-[10.5px] font-bold text-slate-500">Résultat d'exploit.</div>
+                                <div class="font-black ${(Number(casc.resultat_exploitation || 0) < 0) ? 'text-rose-700' : 'text-[#c2410c]'} mt-0.5">${esc(_pmeFmtFcfa(casc.resultat_exploitation || 0))}</div>
                             </div>
                             ${Number(p6.total_a_reintegrer_fiscal || 0) > 0 ? `
                             <div class="bg-rose-50 rounded-xl p-3 border border-rose-100">
@@ -5922,30 +6059,304 @@
                     </div>` : ''}
                 </div>
 
-                ${hasImmo ? `
-                <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
-                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <!-- Carte Immobilisations & Amortissements toujours visible avec bouton + Ajouter un bien -->
+                <div id="etatsImmoCard" class="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
+                    <div class="flex flex-wrap items-center justify-between gap-2.5 mb-3">
                         <div class="text-xs font-extrabold text-slate-900 flex items-center gap-2">
-                            <i class="fa-solid fa-cubes text-[#c2410c]"></i>
-                            <span>Parc Immobilisé &amp; Amortissements (${pme.tableau_amortissement.length} bien(s))</span>
+                            <span class="w-8 h-8 rounded-xl bg-[#c2410c] border border-[#9a3412] text-white flex items-center justify-center shrink-0"><i class="fa-solid fa-cubes"></i></span>
+                            <span>Immobilisations &amp; Amortissements (${immoList.length})</span>
                         </div>
-                        <div class="flex flex-wrap gap-3 text-[11px] font-bold text-slate-600">
-                            <span>Brut : <strong class="text-slate-900">${esc(_pmeFmtFcfa(pme.immobilisations_brut_total))}</strong></span>
-                            <span>Dotation Ex. : <strong class="text-[#c2410c]">${esc(_pmeFmtFcfa(pme.amortissement_exercice_fcfa))}</strong></span>
-                            <span>VNC Nette : <strong class="text-[#c2410c]">${esc(_pmeFmtFcfa(pme.immobilisations_vnc_total))}</strong></span>
+                        <button type="button" id="btnOpenAddImmo" onclick="ouvrirModalImmo()"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-[11px] font-extrabold transition shadow-2xs cursor-pointer shrink-0">
+                            <i class="fa-solid fa-plus"></i>
+                            <span>Ajouter un bien</span>
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-2.5 text-xs mb-3">
+                        <div class="bg-white rounded-xl p-2.5 border border-slate-100">
+                            <div class="text-[10px] font-bold text-slate-500">Brut total</div>
+                            <div class="font-black text-slate-900 mt-0.5">${esc(_pmeFmtFcfa(pme.immobilisations_brut_total || 0))}</div>
+                        </div>
+                        <div class="bg-white rounded-xl p-2.5 border border-slate-100">
+                            <div class="text-[10px] font-bold text-slate-500">Dotation (681)</div>
+                            <div class="font-black text-[#c2410c] mt-0.5">${esc(_pmeFmtFcfa(pme.amortissement_exercice_fcfa || 0))}</div>
+                        </div>
+                        <div class="bg-white rounded-xl p-2.5 border border-slate-100">
+                            <div class="text-[10px] font-bold text-slate-500">VNC Nette</div>
+                            <div class="font-black text-[#110f10] mt-0.5">${esc(_pmeFmtFcfa(pme.immobilisations_vnc_total || 0))}</div>
                         </div>
                     </div>
+
+                    ${immoList.length > 0 ? `
                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                        ${pme.tableau_amortissement.map(it => `
-                            <div class="border border-slate-200 rounded-xl p-2.5 bg-white text-[11px]">
-                                <div class="font-extrabold text-slate-900 truncate">${esc(it.designation)} (${esc(it.compte)})</div>
-                                <div class="text-slate-500 mt-0.5">Brut : ${esc(_pmeFmtFcfa(it.valeur_brute))} &bull; VNC : <strong class="text-[#c2410c]">${esc(_pmeFmtFcfa(it.vnc))}</strong></div>
-                            </div>
-                        `).join('')}
-                    </div>
-                </div>` : ''}
+                        ${immoList.map(it => {
+                            const canDel = it.id && !String(it.id).startsWith('tx_') && String(it.origine || '').toUpperCase() === 'MANUEL_PME';
+                            const durTxt = Number(it.duree_ans || 0) > 0 ? `${it.duree_ans} ans (${Number(it.taux_pct || 0).toFixed(0)}%)` : 'Non amort.';
+                            return `
+                            <div class="border border-slate-200 rounded-xl p-3 bg-white text-[11px] flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <div class="font-extrabold text-slate-900 truncate">${esc(it.designation)} <span class="text-[#9a3412]">(${esc(it.compte)})</span></div>
+                                    <div class="text-slate-500 mt-0.5">Brut : ${esc(_pmeFmtFcfa(it.valeur_brute))} &bull; VNC : <strong class="text-[#c2410c]">${esc(_pmeFmtFcfa(it.vnc))}</strong></div>
+                                    <div class="text-[10px] font-semibold text-slate-400 mt-0.5">${durTxt} &bull; Acq. ${esc(it.date_acquisition || '')}</div>
+                                </div>
+                                ${canDel ? `
+                                <button type="button" onclick="supprimerImmoManuelle('${esc(it.id)}')" title="Supprimer ce bien"
+                                    class="w-7 h-7 rounded-lg bg-[#f5f6f8] hover:bg-rose-50 text-slate-500 hover:text-rose-700 flex items-center justify-center shrink-0 cursor-pointer transition">
+                                    <i class="fa-regular fa-trash-can text-[11px]"></i>
+                                </button>` : ''}
+                            </div>`;
+                        }).join('')}
+                    </div>` : `
+                    <div class="border border-dashed border-slate-200 rounded-xl p-4 text-center text-[11.5px] text-slate-500">
+                        Aucun bien immobilisé déclaré pour le moment. Cliquez sur <strong>+ Ajouter un bien</strong> ou dictez un achat d'équipement dans le chat.
+                    </div>`}
+                </div>
             `;
         };
+
+        const IMMO_DGID_CATS = [
+            { compte: '2442', label: 'Informatique (2442)', duree: 3, taux: 33.33, kw: ['pc', 'ordinateur', 'laptop', 'macbook', 'imprimante', 'serveur', 'tablette', 'smartphone', 'tpv'] },
+            { compte: '245', label: 'Transport (245)', duree: 5, taux: 20.0, kw: ['voiture', 'vehicule', 'véhicule', 'camion', 'moto', 'scooter', 'utilitaire', 'pickup'] },
+            { compte: '241', label: 'Matériel & Outillage (241)', duree: 5, taux: 20.0, kw: ['machine', 'groupe', 'electrogene', 'électrogène', 'frigo', 'congelateur', 'congélateur', 'four', 'outil', 'pompe'] },
+            { compte: '2441', label: 'Matériel bureau (2441)', duree: 5, taux: 20.0, kw: ['clim', 'climatiseur', 'photocopieur', 'coffre', 'onduleur', 'split'] },
+            { compte: '2444', label: 'Mobilier (2444)', duree: 10, taux: 10.0, kw: ['bureau', 'chaise', 'table', 'armoire', 'etagere', 'étagère', 'comptoir', 'meuble'] },
+            { compte: '234', label: 'Agencements (234)', duree: 10, taux: 10.0, kw: ['agencement', 'travaux', 'renovation', 'rénovation', 'cloison', 'enseigne', 'vitrine'] },
+            { compte: '231', label: 'Bâtiment (231)', duree: 20, taux: 5.0, kw: ['batiment', 'bâtiment', 'local', 'entrepot', 'entrepôt', 'hangar', 'construction'] },
+            { compte: '213', label: 'Logiciel / Site (213)', duree: 2, taux: 50.0, kw: ['logiciel', 'licence', 'site', 'application', 'erp'] }
+        ];
+        let _immoManualCatPicked = false;
+        let _immoCalYear = new Date().getFullYear();
+        let _immoCalMonth = new Date().getMonth();
+
+        function _renderImmoCatPills() {
+            const box = document.getElementById('immoCatPills');
+            if (!box) return;
+            const cur = document.getElementById('immoInputCompte')?.value || '2442';
+            box.innerHTML = IMMO_DGID_CATS.map(c => {
+                const active = c.compte === cur;
+                return `
+                    <button type="button" onclick="choisirCatImmo('${c.compte}')"
+                        class="text-left px-2.5 py-2 rounded-xl border text-[11px] font-bold transition cursor-pointer flex items-center justify-between gap-1 ${active ? 'bg-[#110f10] border-[#110f10] text-white' : 'bg-[#f5f6f8] border-[#e5e7eb] text-[#110f10] hover:bg-[#fff7ed]'}">
+                        <span class="truncate">${c.label}</span>
+                        <span class="text-[9.5px] font-extrabold px-1.5 py-0.5 rounded-full shrink-0 ${active ? 'bg-[#c2410c] text-white' : 'bg-white text-[#5f5b5d]'}">${c.duree}a</span>
+                    </button>`;
+            }).join('');
+        }
+
+        function choisirCatImmo(compte) {
+            _immoManualCatPicked = true;
+            const inp = document.getElementById('immoInputCompte');
+            if (inp) inp.value = compte;
+            _renderImmoCatPills();
+            actualiserPreviewImmo();
+        }
+
+        function onImmoDesignationInput() {
+            if (!_immoManualCatPicked) {
+                const txt = (document.getElementById('immoInputDesignation')?.value || '').toLowerCase();
+                const hit = IMMO_DGID_CATS.find(c => c.kw.some(k => txt.includes(k)));
+                if (hit) {
+                    const inp = document.getElementById('immoInputCompte');
+                    if (inp && inp.value !== hit.compte) {
+                        inp.value = hit.compte;
+                        _renderImmoCatPills();
+                    }
+                }
+            }
+            actualiserPreviewImmo();
+        }
+
+        function actualiserPreviewImmo() {
+            const cpt = document.getElementById('immoInputCompte')?.value || '2442';
+            const cat = IMMO_DGID_CATS.find(c => c.compte === cpt) || IMMO_DGID_CATS[0];
+            const val = Math.max(0, parseInt(document.getElementById('immoInputValeur')?.value || '0', 10) || 0);
+            const dotAnn = val > 0 ? Math.round(val * (cat.taux / 100)) : 0;
+            const dEl = document.getElementById('immoPreviewDuree');
+            const dotEl = document.getElementById('immoPreviewDotation');
+            const hintEl = document.getElementById('immoSeuilHint');
+            if (dEl) dEl.textContent = `${cat.duree} ans (${String(cat.taux).replace('.', ',')}%/an)`;
+            if (dotEl) dotEl.textContent = `${_pmeFmtFcfa(dotAnn)} / an`;
+            if (hintEl) hintEl.classList.toggle('hidden', !(val > 0 && val < 100000));
+        }
+
+        function _syncImmoDateLabel() {
+            const iso = document.getElementById('immoInputDate')?.value || '';
+            const lbl = document.getElementById('lblImmoDatePicker');
+            if (!lbl) return;
+            const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+            lbl.textContent = m ? `${m[3]}/${m[2]}/${m[1]}` : "Aujourd'hui";
+        }
+
+        function ouvrirModalImmo() {
+            _immoManualCatPicked = false;
+            const des = document.getElementById('immoInputDesignation');
+            const val = document.getElementById('immoInputValeur');
+            const err = document.getElementById('immoModalError');
+            const cpt = document.getElementById('immoInputCompte');
+            const dt = document.getElementById('immoInputDate');
+            if (des) des.value = '';
+            if (val) val.value = '';
+            if (cpt) cpt.value = '2442';
+            if (err) { err.textContent = ''; err.classList.add('hidden'); }
+            const now = new Date();
+            const isoToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+            if (dt) dt.value = isoToday;
+            _immoCalYear = now.getFullYear();
+            _immoCalMonth = now.getMonth();
+            _syncImmoDateLabel();
+            _renderImmoCatPills();
+            actualiserPreviewImmo();
+            const modal = document.getElementById('immoAddModal');
+            if (modal) modal.classList.remove('hidden');
+        }
+
+        function fermerModalImmo() {
+            fermerCalImmo();
+            const modal = document.getElementById('immoAddModal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function ouvrirCalImmo(ev) {
+            if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+            const raw = document.getElementById('immoInputDate')?.value || '';
+            const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+            if (m) {
+                _immoCalYear = parseInt(m[1], 10);
+                _immoCalMonth = parseInt(m[2], 10) - 1;
+            }
+            _renderImmoCalGrid();
+            const ov = document.getElementById('immoDateCalOverlay');
+            if (ov) ov.classList.remove('hidden');
+        }
+
+        function fermerCalImmo(ev) {
+            if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+            const ov = document.getElementById('immoDateCalOverlay');
+            if (ov) ov.classList.add('hidden');
+        }
+
+        function navImmoCal(delta, ev) {
+            if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+            _immoCalMonth += delta;
+            if (_immoCalMonth < 0) { _immoCalMonth = 11; _immoCalYear -= 1; }
+            else if (_immoCalMonth > 11) { _immoCalMonth = 0; _immoCalYear += 1; }
+            _renderImmoCalGrid();
+        }
+
+        function pickImmoToday(ev) {
+            if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+            const now = new Date();
+            const iso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+            const dt = document.getElementById('immoInputDate');
+            if (dt) dt.value = iso;
+            _syncImmoDateLabel();
+            fermerCalImmo();
+        }
+
+        function pickImmoDay(y, m, d) {
+            const iso = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+            const dt = document.getElementById('immoInputDate');
+            if (dt) dt.value = iso;
+            _syncImmoDateLabel();
+            fermerCalImmo();
+        }
+
+        function _renderImmoCalGrid() {
+            const lbl = document.getElementById('immoCalMonthLabel');
+            const grid = document.getElementById('immoCalGrid');
+            if (lbl) lbl.textContent = `${NOMS_MOIS_FR[_immoCalMonth] || ''} ${_immoCalYear}`;
+            if (!grid) return;
+            const raw = document.getElementById('immoInputDate')?.value || '';
+            const firstIdx = new Date(_immoCalYear, _immoCalMonth, 1).getDay();
+            const offset = firstIdx === 0 ? 6 : firstIdx - 1;
+            const daysInMonth = new Date(_immoCalYear, _immoCalMonth + 1, 0).getDate();
+            const daysPrev = new Date(_immoCalYear, _immoCalMonth, 0).getDate();
+            const now = new Date();
+            const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+            let html = '';
+            for (let i = offset - 1; i >= 0; i--) {
+                html += `<div class="h-8 flex items-center justify-center text-[11px] font-semibold text-slate-300">${daysPrev - i}</div>`;
+            }
+            for (let day = 1; day <= daysInMonth; day++) {
+                const iso = `${_immoCalYear}-${String(_immoCalMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                const cls = iso === raw
+                    ? 'h-8 flex items-center justify-center text-xs font-black rounded-lg bg-[#110f10] text-white cursor-pointer'
+                    : (iso === todayIso
+                        ? 'h-8 flex items-center justify-center text-xs font-black rounded-lg ring-1 ring-[#c2410c] text-[#c2410c] cursor-pointer'
+                        : 'h-8 flex items-center justify-center text-xs font-semibold rounded-lg hover:bg-[#f5f6f8] text-[#110f10] cursor-pointer');
+                html += `<button type="button" class="${cls}" onclick="pickImmoDay(${_immoCalYear}, ${_immoCalMonth}, ${day})">${day}</button>`;
+            }
+            const tail = ((offset + daysInMonth) <= 35 ? 35 : 42) - (offset + daysInMonth);
+            for (let d = 1; d <= tail; d++) {
+                html += `<div class="h-8 flex items-center justify-center text-[11px] font-semibold text-slate-300">${d}</div>`;
+            }
+            grid.innerHTML = html;
+        }
+
+        function _resolveActivePmePhone() {
+            const pme = (typeof PME_DATABASE !== 'undefined' && currentPmeKey) ? PME_DATABASE[currentPmeKey] : null;
+            const pTel = (pme && pme.telephone ? String(pme.telephone) : '').replace(/[^0-9]/g, '');
+            const hdrTel = (document.getElementById('pmeHeaderTel')?.textContent || '').replace(/[^0-9]/g, '');
+            const urlTel = (new URLSearchParams(window.location.search).get('phone') || '').replace(/[^0-9]/g, '');
+            let lsTel = '';
+            try { lsTel = (localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, ''); } catch (_) {}
+            return pTel || hdrTel || urlTel || lsTel;
+        }
+
+        async function enregistrerImmoManuelle() {
+            const err = document.getElementById('immoModalError');
+            const btn = document.getElementById('btnSaveImmo');
+            const designation = (document.getElementById('immoInputDesignation')?.value || '').trim();
+            const compte = document.getElementById('immoInputCompte')?.value || '2442';
+            const valeur_achat_fcfa = parseInt(document.getElementById('immoInputValeur')?.value || '0', 10) || 0;
+            const date_acquisition = document.getElementById('immoInputDate')?.value || '';
+            const phone = _resolveActivePmePhone();
+            if (!phone || !designation || valeur_achat_fcfa <= 0) {
+                if (err) {
+                    err.textContent = 'Renseignez la désignation et une valeur d’achat supérieure à 0 FCFA.';
+                    err.classList.remove('hidden');
+                }
+                return;
+            }
+            if (err) err.classList.add('hidden');
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Calcul...'; }
+            try {
+                const resp = await fetch('/api/pme/immobilisations/add', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone, designation, compte, valeur_achat_fcfa, date_acquisition })
+                });
+                const res = await resp.json();
+                if (!resp.ok || res.status !== 'success') {
+                    if (err) { err.textContent = res.message || 'Impossible d’enregistrer ce bien.'; err.classList.remove('hidden'); }
+                    return;
+                }
+                fermerModalImmo();
+                if (typeof connecterParTelephone === 'function') await connecterParTelephone(phone);
+                if (typeof renderPmeEtatsDashboard === 'function') renderPmeEtatsDashboard();
+            } catch (e) {
+                if (err) { err.textContent = 'Erreur réseau lors de l’enregistrement.'; err.classList.remove('hidden'); }
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-check mr-1"></i> Enregistrer'; }
+            }
+        }
+
+        async function supprimerImmoManuelle(immoId) {
+            const phone = _resolveActivePmePhone();
+            if (!phone || !immoId) return;
+            try {
+                const resp = await fetch('/api/pme/immobilisations/delete', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone, immo_id: immoId })
+                });
+                if (resp.ok) {
+                    if (typeof connecterParTelephone === 'function') await connecterParTelephone(phone);
+                    if (typeof renderPmeEtatsDashboard === 'function') renderPmeEtatsDashboard();
+                }
+            } catch (_) {}
+        }
 
         window.positionBottomNotch = function (view) {
             const nav = document.getElementById('pmeMobileBottomPillNav');

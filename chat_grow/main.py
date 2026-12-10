@@ -1416,7 +1416,7 @@ def enregistrer_immobilisation_au_registre(
     nat_smt = nature_flux_smt or ("PATRIMOINE_OUVERTURE" if str(origine).upper() == "ONBOARDING" else "DECAISSEMENT_IMMO_SMT")
     cp_def = contrepartie_compte or ("104" if str(origine).upper() == "ONBOARDING" else "521")
     entry = {
-        "id": f"immo_{len(registre) + 1}",
+        "id": f"immo_{uuid.uuid4().hex[:8]}",
         "designation": des_clean,
         "compte": cpt_eff,
         "compte_amort": fiche["compte_amort"],
@@ -7537,6 +7537,79 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
             "Pragma": "no-cache"
         }
     )
+
+
+@app.post("/api/pme/immobilisations/add")
+async def api_pme_immobilisations_add(payload: Dict[str, Any]):
+    """Ajoute une immobilisation depuis l'onglet États PME avec calcul automatique SYSCOHADA / DGID."""
+    clean_p = re.sub(r"\D", "", str(payload.get("phone") or ""))
+    if not clean_p:
+        return JSONResponse({"status": "error", "message": "Numéro de téléphone requis."}, status_code=400)
+    designation = str(payload.get("designation") or "").strip()[:120]
+    if not designation:
+        return JSONResponse({"status": "error", "message": "Désignation du bien requise."}, status_code=400)
+    try:
+        val_fcfa = int(round(float(payload.get("valeur_achat_fcfa") or 0)))
+    except Exception:
+        val_fcfa = 0
+    if val_fcfa <= 0:
+        return JSONResponse({"status": "error", "message": "La valeur d'achat doit être supérieure à 0 FCFA."}, status_code=400)
+
+    compte_hint = str(payload.get("compte") or "").strip()
+    dt_acq = str(payload.get("date_acquisition") or datetime.now().strftime("%Y-%m-%d"))[:10]
+
+    entry = enregistrer_immobilisation_au_registre(
+        phone=clean_p,
+        designation=designation,
+        valeur_fcfa=val_fcfa,
+        date_acquisition=dt_acq,
+        compte=compte_hint,
+        origine="MANUEL_PME",
+        statut_conformite="VALIDE",
+        contrepartie_compte="104",
+        nature_flux_smt="PATRIMOINE_OUVERTURE",
+    )
+    if not entry:
+        return JSONResponse(
+            {"status": "error", "message": "Ce libellé relève d'une charge courante (classe 6) et non d'une immobilisation (classe 2)."},
+            status_code=400,
+        )
+
+    ent_cur = get_entreprise_by_phone_resilient(clean_p) or {}
+    invalidate_dashboard_cache(phone=clean_p, entreprise_id=ent_cur.get("id"))
+    ob_up = get_onboarding_state(clean_p) or {}
+    calc_up = calculer_tableau_amortissement(list(ob_up.get("immobilisations_registre") or []))
+    return {"status": "success", "entry": entry, "tableau": calc_up}
+
+
+@app.post("/api/pme/immobilisations/delete")
+async def api_pme_immobilisations_delete(payload: Dict[str, Any]):
+    """Supprime une immobilisation manuelle du registre PME et recalcule les dotations."""
+    clean_p = re.sub(r"\D", "", str(payload.get("phone") or ""))
+    immo_id = str(payload.get("immo_id") or "").strip()
+    if not clean_p or not immo_id:
+        return JSONResponse({"status": "error", "message": "Paramètres phone et immo_id requis."}, status_code=400)
+
+    ob_cur = get_onboarding_state(clean_p) or {}
+    registre = list(ob_cur.get("immobilisations_registre") or [])
+    nouv_reg = [r for r in registre if str(r.get("id") or "") != immo_id]
+    if len(nouv_reg) == len(registre):
+        return JSONResponse({"status": "error", "message": "Bien introuvable dans le registre."}, status_code=404)
+
+    update_onboarding_state(clean_p, "immobilisations_registre", nouv_reg)
+    calc_up = calculer_tableau_amortissement(nouv_reg)
+    update_onboarding_state(clean_p, "amortissement_annuel_fcfa", calc_up.get("total_dotation_exercice", 0))
+    tot_onb = sum(
+        int(r.get("valeur_achat_fcfa") or 0)
+        for r in nouv_reg
+        if r.get("origine") == "ONBOARDING"
+        and str(r.get("statut_conformite") or "").upper() not in ("CEDE", "RECLASSE_605")
+        and str(r.get("contrepartie_compte") or "") != "ATTENTE_ACTE_APPORT"
+    )
+    update_onboarding_state(clean_p, "immobilisations_fcfa", tot_onb)
+    ent_cur = get_entreprise_by_phone_resilient(clean_p) or {}
+    invalidate_dashboard_cache(phone=clean_p, entreprise_id=ent_cur.get("id"))
+    return {"status": "success", "tableau": calc_up}
 
 
 VALID_CREATOR_KEYS = {
