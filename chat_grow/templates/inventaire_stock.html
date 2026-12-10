@@ -872,7 +872,7 @@
         }
 
         function _resolveStockPhoneDigits() {
-            let ph = (currentPhone || '').replace(/[^0-9]/g, '');
+            let ph = (typeof PHONE !== 'undefined' ? String(PHONE || '') : '').replace(/[^0-9]/g, '');
             if (!ph) ph = (new URLSearchParams(window.location.search).get('phone') || '').replace(/[^0-9]/g, '');
             if (!ph) { try { ph = (localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, ''); } catch (_) { } }
             return ph;
@@ -1016,13 +1016,7 @@
         }
 
         function exportInventaireAnnuel(fmt) {
-            let ph = (currentPhone || '').replace(/[^0-9]/g, '');
-            if (!ph) {
-                ph = (new URLSearchParams(window.location.search).get('phone') || '').replace(/[^0-9]/g, '');
-            }
-            if (!ph) {
-                try { ph = (localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, ''); } catch (_) { }
-            }
+            const ph = _resolveStockPhoneDigits();
             if (!ph) {
                 showBanner("Numéro WhatsApp requis pour exporter l'inventaire.", "error");
                 return;
@@ -1035,9 +1029,7 @@
         }
 
         async function loadInventaireAnnuel() {
-            let ph = (currentPhone || '').replace(/[^0-9]/g, '');
-            if (!ph) ph = (new URLSearchParams(window.location.search).get('phone') || '').replace(/[^0-9]/g, '');
-            if (!ph) { try { ph = (localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, ''); } catch (_) { } }
+            const ph = _resolveStockPhoneDigits();
             const body = document.getElementById('invAnnTableBody');
             const foot = document.getElementById('invAnnTableFoot');
             if (!ph || !body) return;
