@@ -2770,10 +2770,40 @@ async def api_save_stock_catalogue(request: Request):
         return JSONResponse(res, status_code=400)
 
     sp = get_supabase()
-    ent = (get_or_create_entreprise(sp, clean_p) or {}) if sp else {}
+    ent = get_or_create_entreprise(sp, clean_p) or {}
     ent_id = ent.get("id")
+    val_tot_web = int((res.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0)
     if sp and ent_id:
-        _sync_etats_structurels_stock_fcfa(sp, ent_id, int((res.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0))
+        _sync_etats_structurels_stock_fcfa(sp, ent_id, val_tot_web)
+    if op_type.upper().strip() == "INITIAL" and ent_id and val_tot_web > 0:
+        try:
+            ex_si_w = next(
+                (t for t in (get_transactions_resilient(str(ent_id)) or []) if str(t.get("reference_externe") or "") == "STOCK_INITIAL_311"),
+                None,
+            )
+            nb_ref_w = int((res.get("totaux") or {}).get("nb_references") or 1)
+            lib_si_w = f"Stock initial d'ouverture ({nb_ref_w} réf. — hors caisse)"
+            if ex_si_w:
+                update_transaction_resilient(str(ex_si_w["id"]), {
+                    "montant_fcfa": val_tot_web,
+                    "libelle": lib_si_w,
+                })
+            else:
+                save_transaction_resilient({
+                    "id": str(uuid.uuid4()),
+                    "entreprise_id": ent_id,
+                    "date_operation": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+                    "libelle": lib_si_w,
+                    "compte_syscohada": "311",
+                    "type_flux": "ENTREE",
+                    "montant_fcfa": val_tot_web,
+                    "source_paiement": "INVENTAIRE",
+                    "statut_validation": "VALIDE_PME",
+                    "reference_externe": "STOCK_INITIAL_311",
+                    "est_professionnel": True,
+                })
+        except Exception as e_si_w:
+            print(f"[STOCK INITIAL WEB JOURNAL INFO] {e_si_w}")
     invalidate_dashboard_cache(phone=clean_p, entreprise_id=ent_id)
     ob_after = get_onboarding_state(clean_p) or {}
     _, hist_after, _ = charger_catalogue_stock(ob_after)
@@ -7934,14 +7964,30 @@ async def _pousser_notification_stock_async(clean_phone: str, alertes: list):
 
 
 async def check_and_push_live_alerts_30m():
-    """Pousse périodiquement les nouvelles alertes critiques (ruptures stock / échéances Jour J) vers les téléphones abonnés."""
+    """Surveille en continu (toutes les 5 min) les ruptures/stocks faibles, échéances et rappels, enregistre les notifications et pousse sur téléphone."""
     sp = get_supabase()
-    if not sp:
-        return
     try:
-        from stock_catalogue import charger_catalogue_stock
-        res = sp.table("entreprises").select("*").execute()
-        for ent in (res.data or []):
+        from chat_grow.stock_catalogue import charger_catalogue_stock
+        from chat_grow.notifications_push import collecter_notifications_pme, enregistrer_notification_locale
+
+        entreprises_rows = []
+        if sp:
+            try:
+                res = sp.table("entreprises").select("*").execute()
+                entreprises_rows = list(res.data or [])
+            except Exception:
+                entreprises_rows = []
+        if not entreprises_rows:
+            try:
+                from chat_grow.database import get_sqlite_conn
+                conn_e = get_sqlite_conn()
+                rows_e = conn_e.execute("SELECT * FROM entreprises").fetchall()
+                entreprises_rows = [dict(r) for r in rows_e]
+                conn_e.close()
+            except Exception:
+                entreprises_rows = []
+
+        for ent in entreprises_rows:
             phone = str(ent.get("telephone_whatsapp") or "").strip()
             clean_p = re.sub(r"\D", "", phone)
             if len(clean_p) == 9 and clean_p.startswith(("70", "75", "76", "77", "78", "33")):
@@ -7949,19 +7995,38 @@ async def check_and_push_live_alerts_30m():
             if not clean_p:
                 continue
             ob_st = get_onboarding_state(clean_p) or {}
-            subs = ob_st.get("pme_push_subscriptions") or []
-            if not subs:
-                continue
             articles, _, _ = charger_catalogue_stock(ob_st)
-            await pousser_nouvelles_alertes_live(
-                sp=sp,
-                clean_phone=clean_p,
-                ent=ent,
-                ob_state=ob_st,
-                stock_articles=articles,
-                get_ob_fn=get_onboarding_state,
-                update_ob_fn=update_onboarding_state,
-            )
+            try:
+                data_alerts = collecter_notifications_pme(sp, clean_p, ent, ob_st, stock_articles=articles)
+                for it_al in (data_alerts.get("items") or []):
+                    if it_al.get("category") == "STOCK":
+                        enregistrer_notification_locale(
+                            clean_p,
+                            {
+                                "category": "STOCK",
+                                "severity": it_al.get("severity") or "WARNING",
+                                "title": it_al.get("title") or "Alerte Stock",
+                                "body": it_al.get("body") or "",
+                                "action": it_al.get("action"),
+                            },
+                            get_onboarding_state,
+                            update_onboarding_state,
+                            dedup_key=f"cron_{it_al.get('id')}",
+                            dedup_seconds=86400,
+                        )
+            except Exception:
+                pass
+            subs = ob_st.get("pme_push_subscriptions") or []
+            if subs:
+                await pousser_nouvelles_alertes_live(
+                    sp=sp,
+                    clean_phone=clean_p,
+                    ent=ent,
+                    ob_state=ob_st,
+                    stock_articles=articles,
+                    get_ob_fn=get_onboarding_state,
+                    update_ob_fn=update_onboarding_state,
+                )
     except Exception as e_30m:
         print(f"[PUSH LIVE 30M INFO] {e_30m}")
 
@@ -7973,7 +8038,7 @@ def _charger_notifications_pme_sync(clean_phone: str) -> Dict[str, Any]:
     tel_ent = (ent or {}).get("telephone_whatsapp") or clean_phone
     ob_st = dict(get_onboarding_state(tel_ent) or {}) if tel_ent else {}
 
-    from stock_catalogue import charger_catalogue_stock
+    from chat_grow.stock_catalogue import charger_catalogue_stock
     articles, _, _ = charger_catalogue_stock(ob_st)
     txs_rows = get_transactions_resilient(ent_id) if ent_id else []
     treso_detail = None

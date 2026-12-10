@@ -515,7 +515,7 @@ def _build_declarations() -> List[Any]:
                         type=O,
                         properties={
                             "action": types.Schema(type=S, description="PRET, REPONDRE, STATUT ou ANNULER"),
-                            "mode_vente": types.Schema(type=S, description="ENTIER (vend le gros contenant entier) ou DETAIL (puise dessus au g/kg/ml/pièce)."),
+                            "mode_vente": types.Schema(type=S, description="ENTIER (vend le gros contenant entier) ou DETAIL (puise dessus / vend au litre, g, kg, ml, pièce, verre, tas). Dès que le commerçant cite une vente au détail ou au litre/gramme/pièce, mets TOUJOURS DETAIL."),
                             "contenance_par_unite": types.Schema(type=N, description="Nombre d'unités/kg/litres dans 1 gros contenant (ex: 24 pour carton de 24)."),
                             "unite_detail": types.Schema(type=S, description="Petite unité de vente : g, kg, ml, cl, litre, pièce, sachet, verre..."),
                             "prix_achat_unitaire": types.Schema(type=N, description="Prix d'achat en FCFA si la question portait sur un prix d'achat manquant."),
@@ -1389,6 +1389,8 @@ async def executer_agent_growth(
                             callbacks["sync_stock_db"](sp, ent_id, int((res_stk_c.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0))
                         if res_stk_c.get("alertes"):
                             required_followups["alertes_stock"] = "\n".join(res_stk_c["alertes"])
+                            if callbacks.get("push_stock_alerts"):
+                                await callbacks["push_stock_alerts"](clean_p, res_stk_c["alertes"])
                             if callbacks.get("send_stock_alert_voice"):
                                 callbacks["send_stock_alert_voice"](clean_p, res_stk_c["alertes"])
                         stock_creance_info = res_stk_c
@@ -1632,6 +1634,8 @@ async def executer_agent_growth(
             _al_lines = [ln.strip() for ln in str(msg_fin or "").splitlines() if "⚠️ Stock" in ln]
             if _al_lines:
                 required_followups["alertes_stock"] = "\n".join(_al_lines)
+                if callbacks.get("push_stock_alerts"):
+                    await callbacks["push_stock_alerts"](clean_p, _al_lines)
             last_tool_direct_msg = msg_fin
             return {"status": "recorded", "message": msg_fin}
 
@@ -2349,10 +2353,45 @@ async def executer_agent_growth(
                 prix_achat_portee=args.get("prix_achat_portee"),
                 pas_encore_prix=pas_enc_arg,
             )
-            if res_q.get("status") in ("REPONSE_ENREGISTREE", "TERMINE", "SUIVANT") and callbacks.get("sync_stock_db"):
+            if res_q.get("status") in ("REPONSE_ENREGISTREE", "QUESTION_SUIVANTE", "TERMINE", "SUIVANT"):
                 from chat_grow.stock_catalogue import calculer_totaux_catalogue, charger_catalogue_stock
                 _arts_sync, _, _ = charger_catalogue_stock(callbacks["get_onboarding_state"](clean_p) or {})
-                callbacks["sync_stock_db"](sp, ent_id, int(calculer_totaux_catalogue(_arts_sync).get("valeur_achat_totale_fcfa") or 0))
+                _tot_q = calculer_totaux_catalogue(_arts_sync)
+                _val_q = int(_tot_q.get("valeur_achat_totale_fcfa") or 0)
+                if callbacks.get("sync_stock_db"):
+                    callbacks["sync_stock_db"](sp, ent_id, _val_q)
+                if ent_id and _val_q > 0:
+                    try:
+                        get_tx_q = _get_tx_helper()
+                        ex_si_q = next(
+                            (t for t in (get_tx_q(str(ent_id)) or []) if str(t.get("reference_externe") or "") == "STOCK_INITIAL_311"),
+                            None,
+                        )
+                        nb_ref_q = int(_tot_q.get("nb_references") or len(_arts_sync) or 1)
+                        lib_si_q = f"Stock initial d'ouverture ({nb_ref_q} réf. — hors caisse)"
+                        if ex_si_q and callbacks.get("update_transaction_resilient"):
+                            callbacks["update_transaction_resilient"](str(ex_si_q["id"]), {
+                                "montant_fcfa": _val_q,
+                                "libelle": lib_si_q,
+                            })
+                        elif not ex_si_q and callbacks.get("save_transaction_resilient"):
+                            callbacks["save_transaction_resilient"]({
+                                "id": str(uuid.uuid4()),
+                                "entreprise_id": ent_id,
+                                "date_operation": today_iso,
+                                "libelle": lib_si_q,
+                                "compte_syscohada": "311",
+                                "type_flux": "ENTREE",
+                                "montant_fcfa": _val_q,
+                                "source_paiement": "INVENTAIRE",
+                                "statut_validation": "VALIDE_PME",
+                                "reference_externe": "STOCK_INITIAL_311",
+                                "est_professionnel": True,
+                            })
+                        if callbacks.get("invalidate_dashboard_cache"):
+                            callbacks["invalidate_dashboard_cache"](phone=clean_p, entreprise_id=ent_id)
+                    except Exception as e_si_q:
+                        print(f"[STOCK INITIAL Q&A JOURNAL INFO] {e_si_q}")
             if res_q.get("status") == "TERMINE":
                 required_followups["stock_app_hint"] = True
             return res_q
@@ -2498,7 +2537,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
      * RÈGLE D'OR PRIX : NE DEVINE JAMAIS un prix d'achat unitaire manquant (omets le champ pour ces articles : l'outil renverra `manquants` pour que tu redemandes précisément ce qui manque). Si `quantite > 1` et que le commerçant donne un montant sans préciser si c'est le prix d'1 unité/sac ou le prix total du lot, mets `prix_achat_portee="NON_PRECISE"` pour que Grow lui pose la question ! ET N'INVENTE JAMAIS un prix de vente (`prix_vente_unitaire` reste absent sauf si le commerçant l'a explicitement dit !).
      * Growth est une APPLICATION mobile (jamais un « site web ») : ne colle JAMAIS de lien URL brut dans tes réponses stock ; dis simplement au commerçant qu'il peut suivre tout en temps réel sur l'application Growth, ou poser directement ses questions ici dans le chat.
      * Si `gerer_catalogue_stock` retourne `questions_en_attente` (par ex. produit en sac, carton, paquet, bidon, kilo ou litre sans mode de vente précisé, ou prix d'achat manquant) : NE POSE PAS toutes les questions d'un coup ! Annonce EXACTEMENT le nombre de questions (`questions_en_attente.total`) et demande d'abord à l'utilisateur s'il est prêt avant de commencer.
-     * Quand `Question Stock en attente` est actif dans CONTEXTE LIVE et que l'utilisateur répond (« oui / je suis prêt », demande « combien de questions il reste / ce qui reste », ou donne sa réponse sur entier vs détail / contenance / unité / prix) -> appelle `repondre_question_stock` (`PRET`, `REPONDRE`, `STATUT` ou `ANNULER`), puis pose STRICTEMENT UNE SEULE QUESTION à la fois (celle retournée dans `question_texte`, en utilisant EXCLUSIVEMENT les compteurs exacts `numero`, `total`, `questions_restantes` et `liste_restante` retournés par Python, jamais un chiffre calculé de tête !). Adapte toujours les unités suggérées à la nature réelle du produit (jamais « litre » pour un solide/poudre comme la farine, le riz ou le sucre ; jamais « gramme » pour un liquide comme l'huile).
+     * Quand `Question Stock en attente` est actif dans CONTEXTE LIVE et que l'utilisateur répond (« oui / je suis prêt », demande « combien de questions il reste / ce qui reste », ou donne sa réponse sur entier vs détail / contenance / unité / prix) -> appelle `repondre_question_stock` (`PRET`, `REPONDRE`, `STATUT` ou `ANNULER`), puis pose STRICTEMENT UNE SEULE QUESTION à la fois (celle retournée dans `question_texte`, en utilisant EXCLUSIVEMENT les compteurs exacts `numero`, `total`, `questions_restantes` et `liste_restante` retournés par Python, jamais un chiffre calculé de tête !). IMPORTANT : dès que le commerçant dit qu'il vend au détail (ex. « je vends par litre », « au gramme », « au kilo », « à la pièce »), passe OBLIGATOIREMENT `mode_vente="DETAIL"` (et `unite_detail` si précisé), JAMAIS `ENTIER`, et ne mets `prix_vente_detail` que s'il a explicitement donné ce prix (sinon laisse-le vide pour que Python lui demande à combien il vend cette petite unité !). Adapte toujours les unités suggérées à la nature réelle du produit (jamais « litre » pour un solide/poudre comme la farine, le riz ou le sucre ; jamais « gramme » pour un liquide comme l'huile).
      * Quand le commerçant corrige ou retire une ligne du stock ("corrige le riz à 13 000", "mets prix de vente 14 500", "supprime Skip"), appelle `gerer_catalogue_stock` (`CORRIGER_LIGNE` ou `SUPPRIMER_LIGNE`).
    - Demande de réponse en texte ("envoie en texte", "par écrit", "en message texte", ou coquille vocale "en test" / "on voit en test" pour renvoyer le dernier message en texte) -> `activer_reponse_texte_unique` (en plus d'un autre outil s'il y a aussi une question).
    - QUESTION INÉDITE, ANCIENNE DISCUSSION OU ANALYSE SUR MESURE -> `explorer_donnees_pme` : dès que le commerçant pose une question analytique ou nouvelle non couverte par un raccourci (ex: ventes/dépenses entre deux dates, meilleur produit ou marge, justificatifs manquants, mouvements de stock, reçus/devis d'un client, groupement par jour/mois/canal, OU ce qui a été dit sur WhatsApp / dans une autre discussion via `source="DISCUSSIONS"`), interroge directement les vraies données via `explorer_donnees_pme` (lecture seule stricte) sans jamais inventer de chiffre.

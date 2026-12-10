@@ -1312,7 +1312,8 @@ def _questions_manquantes_article(art: Dict[str, Any]) -> List[Dict[str, Any]]:
                 "quantite": art.get("quantite"),
                 "unite": u,
             })
-        if art.get("prix_vente_detail") is None and not art.get("skip_prix_detail"):
+        pv_det_num = _parse_nombre(art.get("prix_vente_detail"))
+        if (pv_det_num is None or pv_det_num <= 0) and not art.get("skip_prix_detail"):
             qs.append({
                 "type_question": "PRIX_DETAIL",
                 "produit_id": art["id"],
@@ -1426,7 +1427,8 @@ def _est_question_deja_satisfaite(q_item: Dict[str, Any], articles: List[Dict[st
     if typ == "UNITE_DETAIL":
         return mv == "ENTIER" or bool(art.get("unite_detail"))
     if typ == "PRIX_DETAIL":
-        return mv == "ENTIER" or (art.get("prix_vente_detail") is not None) or bool(art.get("skip_prix_detail"))
+        pv_det_num = _parse_nombre(art.get("prix_vente_detail"))
+        return mv == "ENTIER" or (pv_det_num is not None and pv_det_num > 0) or bool(art.get("skip_prix_detail"))
     return False
 
 
@@ -1608,12 +1610,15 @@ def traiter_reponse_question_stock(
     elif art is not None:
         old_u_det = normaliser_unite(art.get("unite_detail")) if art.get("unite_detail") else None
         mv_in = str(mode_vente or "").upper().strip()
+        c_val = _parse_nombre(contenance_par_unite)
+        new_u_det = normaliser_unite(unite_detail) if (unite_detail and str(unite_detail).strip()) else None
         if mv_in in {"ENTIER", "DETAIL"}:
             art["mode_vente"] = mv_in
-        c_val = _parse_nombre(contenance_par_unite)
+        elif new_u_det or (c_val and c_val > 0):
+            # Si le commerçant précise une unité de détail (ex. "je vends par litre") sans que le LLM passe mode_vente="DETAIL"
+            art["mode_vente"] = "DETAIL"
         if c_val and c_val > 0:
             art["contenance_par_unite"] = _clean_float_display(c_val)
-        new_u_det = normaliser_unite(unite_detail) if (unite_detail and str(unite_detail).strip()) else None
         if new_u_det:
             art["unite_detail"] = new_u_det
         pv_ent = _parse_nombre(prix_vente_unitaire)
@@ -1622,7 +1627,11 @@ def traiter_reponse_question_stock(
         pv_det = _parse_nombre(prix_vente_detail)
         if pv_det is not None and pv_det > 0:
             art["prix_vente_detail"] = _clean_float_display(pv_det)
-        elif (mv_in == "DETAIL" or (new_u_det and new_u_det != old_u_det) or typ in {"MODE_VENTE", "UNITE_DETAIL"}) and not pas_encore_prix:
+        elif (
+            art.get("mode_vente") == "DETAIL"
+            and (mv_in == "DETAIL" or (new_u_det and new_u_det != old_u_det) or typ in {"MODE_VENTE", "UNITE_DETAIL", "CONTENANCE"})
+            and not pas_encore_prix
+        ):
             # Toujours demander explicitement le prix au détail si l'utilisateur vient d'indiquer une vente au détail sans préciser le prix de cette petite unité
             art.pop("skip_prix_detail", None)
             if mv_in == "DETAIL" or (new_u_det and new_u_det != old_u_det):
