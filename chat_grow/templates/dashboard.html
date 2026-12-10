@@ -6737,55 +6737,6 @@
 
     <!-- Mode Tableau actif par défaut sur mobile comme desktop -->
 
-
-    <!-- Pastille live de progression backend Growth (Option 3) -->
-    <div id="growth-live-pill"
-        style="display:none;position:fixed;right:20px;bottom:20px;z-index:9999;background:#0f172a;color:#ffffff;border:1px solid #14b8a6;border-radius:999px;padding:10px 18px;box-shadow:0 10px 25px rgba(0,0,0,0.35);font-size:13px;font-weight:600;align-items:center;gap:10px;max-width:360px;">
-        <span id="growth-live-dot"
-            style="width:9px;height:9px;border-radius:50%;background:#10b981;display:inline-block;flex-shrink:0;"></span>
-        <span id="growth-live-text" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Growth analyse
-            votre demande...</span>
-    </div>
-    <script>
-        (function () {
-            const pill = document.getElementById('growth-live-pill');
-            const dot = document.getElementById('growth-live-dot');
-            const txt = document.getElementById('growth-live-text');
-            let hideTimer = null;
-            let wasActive = false;
-
-            function getActivePhone() {
-                const sp = new URLSearchParams(window.location.search).get('phone');
-                return (sp || localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
-            }
-
-            async function pollLiveStatus() {
-                if (document.visibilityState !== 'visible') return;
-                const ph = getActivePhone();
-                if (!ph) return;
-                try {
-                    const res = await fetch('/api/pme/live-status?phone=' + encodeURIComponent(ph), { cache: 'no-store' });
-                    if (!res.ok) return;
-                    const d = await res.json();
-                    if (d && d.active && d.step) {
-                        clearTimeout(hideTimer);
-                        wasActive = true;
-                        if (dot) dot.style.background = '#10b981';
-                        if (txt) txt.textContent = d.step;
-                        if (pill) pill.style.display = 'flex';
-                    } else if (wasActive && d && !d.active) {
-                        wasActive = false;
-                        if (dot) dot.style.background = '#38bdf8';
-                        if (txt) txt.textContent = d.step || 'Réponse envoyée sur WhatsApp';
-                        clearTimeout(hideTimer);
-                        hideTimer = setTimeout(() => { if (pill) pill.style.display = 'none'; }, 2800);
-                    }
-                } catch (_) { }
-            }
-            setInterval(pollLiveStatus, 1800);
-        })();
-    </script>
-
     <!-- Modale guide d'installation PWA (iPhone Safari / Android Chrome sans App Store) -->
     <div id="modalInstallerPwa" onclick="if(event.target===this) this.style.display='none'"
         class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-4"
