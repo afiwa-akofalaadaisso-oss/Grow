@@ -1812,115 +1812,115 @@
     <!-- ========================================================================= -->
     <!-- MODALE CONNEXION RAPIDE PAR NUMÉRO DE TÉLÉPHONE                           -->
     <!-- ========================================================================= -->
-    <div id="modalTelephoneLogin"
-        class="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
-        style="display: none;">
-        <div
-            class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 border border-slate-200 shadow-2xl relative animate-in fade-in zoom-in-95 duration-200">
+    <!-- Écran 1 : Splash Screen vierge Logo + Nom Growth -->
+    <div id="growthSplashScreen"
+        class="fixed inset-0 z-[130] bg-white flex flex-col items-center justify-center transition-opacity duration-300">
+        <div class="flex items-center gap-3.5 animate-in fade-in zoom-in-95 duration-300">
+            <img src="/static/grow_icon_official.png?v=12" alt="Growth"
+                class="w-16 h-16 rounded-2xl object-contain shadow-xs">
+            <span class="text-3xl font-black tracking-tight text-[#110f10]">Growth</span>
+        </div>
+    </div>
 
-            <!-- Bouton fermer si déjà connecté -->
+    <div id="modalTelephoneLogin"
+        class="fixed inset-0 z-[100] bg-white flex items-center justify-center p-4"
+        style="display: none;">
+        <div id="modalTelephoneCard"
+            class="bg-white max-w-sm w-full px-4 py-6 relative flex flex-col justify-between min-h-[460px]">
+
+            <!-- Bouton fermer si changement de compte -->
             <button type="button" onclick="fermerModalTelephoneLogin()" id="btnClosePhoneModal"
-                class="absolute top-5 right-5 w-8 h-8 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center cursor-pointer transition">
+                class="absolute top-2 right-2 w-9 h-9 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center cursor-pointer transition">
                 <i class="fa-solid fa-xmark text-base"></i>
             </button>
 
-            <!-- En-tête -->
-            <div class="text-center mb-5">
+            <!-- En-tête épuré façon Wave -->
+            <div class="text-center mb-5 mt-2">
                 <img src="/static/grow_icon_official.png?v=12" alt="Growth"
-                    class="w-14 h-14 rounded-2xl object-contain mx-auto mb-3.5 shadow-md border border-[#e5e7eb]">
+                    class="w-16 h-16 rounded-2xl object-contain mx-auto mb-4">
                 <h3 id="phoneOtpTitle" class="text-xl font-extrabold text-[#110f10] tracking-tight">Connexion à Growth</h3>
                 <p id="phoneOtpSubtitle" class="text-xs text-[#5f5b5d] font-medium mt-1">
-                    Entrez votre numéro de téléphone pour accéder à votre espace.
+                    Entrez votre numéro de téléphone pour continuer.
                 </p>
             </div>
 
             <!-- Feedback erreur / info -->
-            <div id="phoneOtpAlert" class="hidden mb-4 rounded-2xl px-3.5 py-2.5 text-xs font-bold border"></div>
+            <div id="phoneOtpAlert" class="hidden mb-4 rounded-2xl px-3.5 py-2.5 text-xs font-bold border text-center"></div>
 
             <!-- Étape 1 : Saisie du numéro de téléphone -->
-            <form id="phoneOtpStep1" onsubmit="validerConnexionTelephone(event)" class="space-y-4">
+            <form id="phoneOtpStep1" onsubmit="validerConnexionTelephone(event)" class="space-y-4 my-auto">
                 <div>
                     <label class="block text-xs font-bold text-[#110f10] uppercase tracking-wider mb-1.5">
-                        Numéro de Téléphone *
+                        Numéro de Téléphone
                     </label>
                     <div class="relative flex items-center">
                         <span class="absolute left-3.5 text-[#5f5b5d] text-sm">
                             <i class="fa-solid fa-phone text-sm"></i>
                         </span>
                         <input type="tel" id="inputLoginTelephone" required inputmode="tel" autocomplete="tel"
-                            placeholder="Ex: 77 123 45 67 ou 22177..."
-                            class="w-full pl-10 pr-4 py-3 rounded-xl bg-white border border-slate-200 text-sm font-bold text-[#110f10] placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-[#110f10]/45 focus:ring-2 focus:ring-[#110f10]/10 transition">
+                            placeholder="Ex: 77 123 45 67"
+                            class="w-full pl-10 pr-4 py-3.5 rounded-2xl bg-[#f8fafc] border border-slate-200 text-base font-bold text-[#110f10] placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-[#c2410c] focus:ring-2 focus:ring-[#c2410c]/15 transition">
                     </div>
                 </div>
 
                 <button type="submit" id="btnSendWhatsappOtp"
-                    class="w-full py-3.5 rounded-xl bg-[#c2410c] hover:bg-[#9a3412] active:bg-[#7c2d12] text-white text-sm font-extrabold border border-[#9a3412] transition shadow-xs flex items-center justify-center gap-2 cursor-pointer">
+                    class="w-full py-3.5 rounded-2xl bg-[#c2410c] hover:bg-[#9a3412] active:bg-[#7c2d12] text-white text-sm font-extrabold transition shadow-xs flex items-center justify-center gap-2 cursor-pointer">
                     <span>Continuer</span>
                     <i class="fa-solid fa-arrow-right text-sm"></i>
                 </button>
             </form>
 
-            <!-- Étape 2 : Clavier Code Secret à 4 chiffres (façon Wave) -->
-            <div id="phoneOtpStep2" class="hidden space-y-4 select-none">
-                <div
-                    class="rounded-2xl bg-[#f5f6f8] border border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-                    <div class="min-w-0">
-                        <div class="text-[10.5px] font-bold uppercase tracking-wider text-[#5f5b5d]">Compte Growth</div>
-                        <div id="otpTargetPhoneLabel" class="font-extrabold text-[#110f10] truncate">+221...</div>
-                    </div>
+            <!-- Étape 2 : Clavier Code Secret à 4 chiffres (épuré façon Wave) -->
+            <div id="phoneOtpStep2" class="hidden space-y-6 select-none">
+                <div class="flex items-center justify-center gap-2 text-xs">
+                    <span id="otpTargetPhoneLabel" class="font-bold text-[#5f5b5d]">+221...</span>
                     <span id="otpTargetPmeBadge"
-                        class="px-2.5 py-1 rounded-full bg-[#c2410c] text-white text-[10.5px] font-extrabold shrink-0">PME</span>
+                        class="px-2 py-0.5 rounded-full bg-[#fff7ed] text-[#c2410c] border border-[#c2410c]/25 text-[10.5px] font-extrabold">PME</span>
                 </div>
 
                 <!-- 4 Pastilles Code Secret -->
-                <div class="py-2 flex flex-col items-center">
-                    <div id="pinPromptLabel" class="text-xs font-extrabold text-[#110f10] uppercase tracking-wider mb-3">
+                <div class="py-1 flex flex-col items-center">
+                    <div id="pinPromptLabel" class="hidden text-xs font-bold text-[#110f10] mb-3">
                         Entrez votre code secret
                     </div>
-                    <div id="pinDotsContainer" class="flex items-center justify-center gap-4">
-                        <span class="pin-dot w-4 h-4 rounded-full border-2 border-slate-300 bg-white transition-all duration-150"></span>
-                        <span class="pin-dot w-4 h-4 rounded-full border-2 border-slate-300 bg-white transition-all duration-150"></span>
-                        <span class="pin-dot w-4 h-4 rounded-full border-2 border-slate-300 bg-white transition-all duration-150"></span>
-                        <span class="pin-dot w-4 h-4 rounded-full border-2 border-slate-300 bg-white transition-all duration-150"></span>
+                    <div id="pinDotsContainer" class="flex items-center justify-center gap-5">
+                        <span class="pin-dot w-4 h-4 rounded-full bg-[#fed7aa]/60 transition-all duration-150"></span>
+                        <span class="pin-dot w-4 h-4 rounded-full bg-[#fed7aa]/60 transition-all duration-150"></span>
+                        <span class="pin-dot w-4 h-4 rounded-full bg-[#fed7aa]/60 transition-all duration-150"></span>
+                        <span class="pin-dot w-4 h-4 rounded-full bg-[#fed7aa]/60 transition-all duration-150"></span>
                     </div>
-                    <div id="pinBusyIndicator" class="hidden mt-2 text-[11px] font-bold text-[#c2410c]">
+                    <div id="pinBusyIndicator" class="hidden mt-3 text-[11px] font-bold text-[#c2410c]">
                         <i class="fa-solid fa-spinner fa-spin mr-1"></i>Vérification...
                     </div>
                 </div>
 
-                <!-- Pavé numérique tactile façon Wave -->
-                <div class="grid grid-cols-3 gap-2.5 max-w-[270px] mx-auto">
-                    <button type="button" onclick="pmePinTap('1')" class="h-13 py-3 rounded-2xl bg-[#f5f6f8] hover:bg-slate-200 active:scale-95 text-xl font-black text-[#110f10] transition cursor-pointer">1</button>
-                    <button type="button" onclick="pmePinTap('2')" class="h-13 py-3 rounded-2xl bg-[#f5f6f8] hover:bg-slate-200 active:scale-95 text-xl font-black text-[#110f10] transition cursor-pointer">2</button>
-                    <button type="button" onclick="pmePinTap('3')" class="h-13 py-3 rounded-2xl bg-[#f5f6f8] hover:bg-slate-200 active:scale-95 text-xl font-black text-[#110f10] transition cursor-pointer">3</button>
-                    <button type="button" onclick="pmePinTap('4')" class="h-13 py-3 rounded-2xl bg-[#f5f6f8] hover:bg-slate-200 active:scale-95 text-xl font-black text-[#110f10] transition cursor-pointer">4</button>
-                    <button type="button" onclick="pmePinTap('5')" class="h-13 py-3 rounded-2xl bg-[#f5f6f8] hover:bg-slate-200 active:scale-95 text-xl font-black text-[#110f10] transition cursor-pointer">5</button>
-                    <button type="button" onclick="pmePinTap('6')" class="h-13 py-3 rounded-2xl bg-[#f5f6f8] hover:bg-slate-200 active:scale-95 text-xl font-black text-[#110f10] transition cursor-pointer">6</button>
-                    <button type="button" onclick="pmePinTap('7')" class="h-13 py-3 rounded-2xl bg-[#f5f6f8] hover:bg-slate-200 active:scale-95 text-xl font-black text-[#110f10] transition cursor-pointer">7</button>
-                    <button type="button" onclick="pmePinTap('8')" class="h-13 py-3 rounded-2xl bg-[#f5f6f8] hover:bg-slate-200 active:scale-95 text-xl font-black text-[#110f10] transition cursor-pointer">8</button>
-                    <button type="button" onclick="pmePinTap('9')" class="h-13 py-3 rounded-2xl bg-[#f5f6f8] hover:bg-slate-200 active:scale-95 text-xl font-black text-[#110f10] transition cursor-pointer">9</button>
-                    <button type="button" onclick="pmePinClear()" class="h-13 py-3 rounded-2xl bg-white border border-slate-200 hover:bg-slate-100 active:scale-95 text-xs font-extrabold text-[#5f5b5d] transition cursor-pointer">Effacer</button>
-                    <button type="button" onclick="pmePinTap('0')" class="h-13 py-3 rounded-2xl bg-[#f5f6f8] hover:bg-slate-200 active:scale-95 text-xl font-black text-[#110f10] transition cursor-pointer">0</button>
-                    <button type="button" onclick="pmePinBackspace()" class="h-13 py-3 rounded-2xl bg-white border border-slate-200 hover:bg-slate-100 active:scale-95 text-base font-black text-[#110f10] transition cursor-pointer" aria-label="Effacer un chiffre">
+                <!-- Pavé numérique minimaliste façon Wave -->
+                <div class="grid grid-cols-3 gap-y-2 gap-x-4 max-w-[280px] mx-auto pt-2">
+                    <button type="button" onclick="pmePinTap('1')" class="h-14 rounded-full hover:bg-slate-100 active:scale-90 text-[26px] font-medium text-[#110f10] transition cursor-pointer">1</button>
+                    <button type="button" onclick="pmePinTap('2')" class="h-14 rounded-full hover:bg-slate-100 active:scale-90 text-[26px] font-medium text-[#110f10] transition cursor-pointer">2</button>
+                    <button type="button" onclick="pmePinTap('3')" class="h-14 rounded-full hover:bg-slate-100 active:scale-90 text-[26px] font-medium text-[#110f10] transition cursor-pointer">3</button>
+                    <button type="button" onclick="pmePinTap('4')" class="h-14 rounded-full hover:bg-slate-100 active:scale-90 text-[26px] font-medium text-[#110f10] transition cursor-pointer">4</button>
+                    <button type="button" onclick="pmePinTap('5')" class="h-14 rounded-full hover:bg-slate-100 active:scale-90 text-[26px] font-medium text-[#110f10] transition cursor-pointer">5</button>
+                    <button type="button" onclick="pmePinTap('6')" class="h-14 rounded-full hover:bg-slate-100 active:scale-90 text-[26px] font-medium text-[#110f10] transition cursor-pointer">6</button>
+                    <button type="button" onclick="pmePinTap('7')" class="h-14 rounded-full hover:bg-slate-100 active:scale-90 text-[26px] font-medium text-[#110f10] transition cursor-pointer">7</button>
+                    <button type="button" onclick="pmePinTap('8')" class="h-14 rounded-full hover:bg-slate-100 active:scale-90 text-[26px] font-medium text-[#110f10] transition cursor-pointer">8</button>
+                    <button type="button" onclick="pmePinTap('9')" class="h-14 rounded-full hover:bg-slate-100 active:scale-90 text-[26px] font-medium text-[#110f10] transition cursor-pointer">9</button>
+                    <div></div>
+                    <button type="button" onclick="pmePinTap('0')" class="h-14 rounded-full hover:bg-slate-100 active:scale-90 text-[26px] font-medium text-[#110f10] transition cursor-pointer">0</button>
+                    <button type="button" onclick="pmePinBackspace()" class="h-14 rounded-full hover:bg-slate-100 active:scale-90 text-xl font-bold text-[#110f10] flex items-center justify-center transition cursor-pointer" aria-label="Effacer un chiffre">
                         <i class="fa-solid fa-delete-left"></i>
                     </button>
                 </div>
 
-                <div class="flex items-center justify-center pt-1">
+                <div class="flex items-center justify-center pt-3">
                     <button type="button" onclick="resetPhoneOtpModal()"
-                        class="text-xs font-bold text-[#5f5b5d] hover:text-[#110f10] underline cursor-pointer">
-                        Changer de numéro
+                        class="text-xs font-bold text-[#c2410c] hover:text-[#9a3412] cursor-pointer">
+                        Changer de numéro ?
                     </button>
                 </div>
             </div>
 
-            <!-- Footer sécurité -->
-            <div
-                class="mt-4 text-center text-[10.5px] text-slate-400 font-medium flex items-center justify-center gap-1">
-                <i class="fa-solid fa-shield-halved text-emerald-600"></i>
-                <span>Code secret personnel &bull; SYSCOHADA</span>
-            </div>
-
+            <div class="h-2"></div>
         </div>
     </div>
 
@@ -3716,6 +3716,13 @@
 
         // Initialisation au chargement de la page
         document.addEventListener('DOMContentLoaded', () => {
+            setTimeout(() => {
+                const sp = document.getElementById('growthSplashScreen');
+                if (sp) {
+                    sp.style.opacity = '0';
+                    setTimeout(() => { sp.style.display = 'none'; }, 320);
+                }
+            }, 950);
             // 1. Détecter le numéro et la vue demandée (par défaut : ouverture directe sur Chat)
             const urlParams = new URLSearchParams(window.location.search);
             const phoneParam = urlParams.get('phone');
@@ -4846,9 +4853,9 @@
             const dots = document.querySelectorAll('#pinDotsContainer .pin-dot');
             dots.forEach((d, idx) => {
                 if (idx < _pmePinBuffer.length) {
-                    d.className = 'pin-dot w-4 h-4 rounded-full border-2 border-[#c2410c] bg-[#c2410c] scale-110 transition-all duration-150';
+                    d.className = 'pin-dot w-4 h-4 rounded-full bg-[#c2410c] scale-110 transition-all duration-150';
                 } else {
-                    d.className = 'pin-dot w-4 h-4 rounded-full border-2 border-slate-300 bg-white transition-all duration-150';
+                    d.className = 'pin-dot w-4 h-4 rounded-full bg-[#fed7aa]/60 transition-all duration-150';
                 }
             });
         }
@@ -4894,9 +4901,12 @@
             if (badge) badge.textContent = (nomEnt || 'PME').slice(0, 22);
             if (title) title.textContent = hasPin ? 'Entrez votre code secret' : 'Créez votre code secret';
             if (sub) sub.textContent = hasPin
-                ? 'Saisissez votre code à 4 chiffres pour ouvrir votre espace Growth.'
-                : 'Choisissez un code secret à 4 chiffres (comme Wave) pour protéger votre compte.';
-            if (promptLbl) promptLbl.textContent = hasPin ? 'Entrez votre code secret' : 'Nouveau code secret (4 chiffres)';
+                ? ''
+                : 'Choisissez un code secret à 4 chiffres pour protéger votre compte.';
+            if (promptLbl) {
+                promptLbl.textContent = hasPin ? 'Entrez votre code secret' : 'Nouveau code secret (4 chiffres)';
+                promptLbl.classList.toggle('hidden', !!hasPin);
+            }
             if (s1) s1.classList.add('hidden');
             if (s2) s2.classList.remove('hidden');
             _showPhoneOtpAlert('', false);
@@ -4926,13 +4936,19 @@
 
         function ouvrirModalTelephoneLogin(canClose = true) {
             const m = document.getElementById('modalTelephoneLogin');
+            const card = document.getElementById('modalTelephoneCard');
             const closeBtn = document.getElementById('btnClosePhoneModal');
             if (closeBtn) closeBtn.style.display = canClose ? 'flex' : 'none';
             if (m) {
                 m.className = canClose
                     ? 'fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4'
-                    : 'fixed inset-0 z-[100] bg-[#faf8f5] flex items-center justify-center p-4';
+                    : 'fixed inset-0 z-[100] bg-white flex items-center justify-center p-4';
                 m.style.display = 'flex';
+            }
+            if (card) {
+                card.className = canClose
+                    ? 'bg-white rounded-3xl max-w-sm w-full p-6 border border-slate-200 shadow-2xl relative flex flex-col justify-between min-h-[460px]'
+                    : 'bg-white max-w-sm w-full px-4 py-6 relative flex flex-col justify-between min-h-[460px]';
             }
             resetPhoneOtpModal();
         }
@@ -5000,7 +5016,10 @@
                 _pmePinMode = 'confirm';
                 _renderPmePinDots();
                 const promptLbl = document.getElementById('pinPromptLabel');
-                if (promptLbl) promptLbl.textContent = 'Confirmez votre code secret';
+                if (promptLbl) {
+                    promptLbl.textContent = 'Confirmez votre code secret';
+                    promptLbl.classList.remove('hidden');
+                }
                 _showPhoneOtpAlert('', false);
                 return;
             }
