@@ -493,6 +493,7 @@
                                     onchange="handleExcelImport(event)">
                             </label>
                             <a href="/api/stock-catalogue/modele-excel" download="Modele_Stock_Growth.xlsx"
+                                onclick="document.getElementById('invAnnPopover')?.classList.add('hidden'); if(/iPad|iPhone|iPod/.test(navigator.userAgent||'')){event.preventDefault(); _openIosExportModal(this.href, 'Modele_Stock_Growth.xlsx', false);}"
                                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] font-semibold whitespace-nowrap transition cursor-pointer"
                                 title="Télécharger le modèle Excel Growth (.xlsx)">
                                 <i class="fa-solid fa-download text-[#9a3412]"></i> Modèle Excel
@@ -888,13 +889,13 @@
                 pop.className = 'hidden fixed z-[9990] w-48 rounded-2xl bg-[#110f10] border border-[#2a2527] shadow-[0_14px_34px_rgba(17,15,16,0.35)] p-1.5 space-y-1';
                 pop.innerHTML = `
                     <a id="invAnnLinkPdf" href="#" download="Inventaire_Annuel_Growth.pdf"
-                        onclick="document.getElementById('invAnnPopover').classList.add('hidden');"
+                        onclick="document.getElementById('invAnnPopover').classList.add('hidden'); if(/iPad|iPhone|iPod/.test(navigator.userAgent||'')){event.preventDefault(); _openIosExportModal(this.href + '&inline=1', 'Inventaire_Annuel_Growth.pdf', true);}"
                         class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-white/10 text-white text-xs font-extrabold text-left transition cursor-pointer">
                         <i class="fa-solid fa-file-pdf text-[#fb923c] text-sm"></i>
                         <span>Télécharger PDF</span>
                     </a>
                     <a id="invAnnLinkXlsx" href="#" download="Inventaire_Annuel_Growth.xlsx"
-                        onclick="document.getElementById('invAnnPopover').classList.add('hidden');"
+                        onclick="document.getElementById('invAnnPopover').classList.add('hidden'); if(/iPad|iPhone|iPod/.test(navigator.userAgent||'')){event.preventDefault(); _openIosExportModal(this.href, 'Inventaire_Annuel_Growth.xlsx', false);}"
                         class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-white/10 text-white text-xs font-extrabold text-left transition cursor-pointer">
                         <i class="fa-solid fa-file-excel text-[#4ade80] text-sm"></i>
                         <span>Télécharger Excel</span>
@@ -935,7 +936,11 @@
                 modal.innerHTML = `
                     <div class="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-2xl overflow-hidden shadow-2xl border border-[#e5e7eb] flex flex-col max-h-[88vh]">
                         <div class="px-4 py-3 bg-[#110f10] text-white flex items-center justify-between gap-2">
-                            <div id="iosExpTitle" class="text-xs font-black truncate">Export Growth</div>
+                            <button type="button" id="iosExpBack" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white text-[#110f10] text-[11px] font-black shrink-0 cursor-pointer">
+                                <i class="fa-solid fa-arrow-left text-[#c2410c]"></i>
+                                <span>Retour</span>
+                            </button>
+                            <div id="iosExpTitle" class="text-xs font-black truncate flex-1 text-center">Export Growth</div>
                             <button type="button" id="iosExpClose" class="w-8 h-8 rounded-full bg-white/15 text-white flex items-center justify-center text-sm font-bold cursor-pointer">&times;</button>
                         </div>
                         <div id="iosExpBody" class="p-4 space-y-3 overflow-y-auto flex-1"></div>
@@ -943,6 +948,7 @@
                 `;
                 document.body.appendChild(modal);
                 modal.querySelector('#iosExpClose').onclick = () => modal.classList.add('hidden');
+                modal.querySelector('#iosExpBack').onclick = () => modal.classList.add('hidden');
                 modal.onclick = (ev) => { if (ev.target === modal) modal.classList.add('hidden'); };
             }
             const titleEl = modal.querySelector('#iosExpTitle');
