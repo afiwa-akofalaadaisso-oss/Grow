@@ -6764,12 +6764,22 @@ def _find_pme_pin_record(clean_phone: str) -> Dict[str, Any]:
     pin_hash = str((ob_match or {}).get("code_pin_hash") or "").strip()
 
     if not nom_ent or not pin_hash:
+        conn = None
         try:
-            ent = get_entreprise_by_phone_resilient(clean_phone)
-            if ent:
+            from chat_grow.database import get_sqlite_conn
+            conn = get_sqlite_conn()
+            cur = conn.cursor()
+            tail9 = clean_phone[-9:] if len(clean_phone) >= 9 else clean_phone
+            cur.execute(
+                "SELECT nom_entreprise, donnees_onboarding FROM entreprises WHERE telephone_whatsapp LIKE ? LIMIT 1",
+                (f"%{tail9}",),
+            )
+            row = cur.fetchone()
+            if row:
+                d = dict(row)
                 if not nom_ent:
-                    nom_ent = str(ent.get("nom_entreprise") or "").strip()
-                donnees = ent.get("donnees_onboarding")
+                    nom_ent = str(d.get("nom_entreprise") or "").strip()
+                donnees = d.get("donnees_onboarding")
                 if isinstance(donnees, str) and donnees.strip().startswith("{"):
                     try:
                         donnees = json.loads(donnees)
@@ -6779,6 +6789,12 @@ def _find_pme_pin_record(clean_phone: str) -> Dict[str, Any]:
                     pin_hash = str(donnees.get("code_pin_hash") or "").strip()
         except Exception:
             pass
+        finally:
+            if conn:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
 
     return {
         "has_pin": bool(pin_hash),
