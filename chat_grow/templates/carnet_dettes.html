@@ -1059,6 +1059,67 @@
             font-family: inherit;
         }
 
+        .carnet-mode-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .carnet-mode-opt {
+            width: 100%;
+            border: 1px solid #e5e7eb;
+            background: #ffffff;
+            color: #110f10;
+            border-radius: 13px;
+            padding: 10px 12px;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            cursor: pointer;
+            transition: background 0.14s, border-color 0.14s, color 0.14s;
+        }
+
+        .carnet-mode-opt:hover {
+            background: #fff7ed;
+            border-color: #fed7aa;
+        }
+
+        .carnet-mode-opt.is-selected {
+            background: #110f10;
+            border-color: #110f10;
+            color: #ffffff;
+            font-weight: 800;
+        }
+
+        .carnet-mode-opt-left {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            min-width: 0;
+        }
+
+        .carnet-mode-opt-ico {
+            width: 26px;
+            height: 26px;
+            border-radius: 8px;
+            background: #f5f6f8;
+            color: #c2410c;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            flex-shrink: 0;
+        }
+
+        .carnet-mode-opt.is-selected .carnet-mode-opt-ico {
+            background: rgba(255, 255, 255, 0.14);
+            color: #ea580c;
+        }
+
         .row-2 {
             display: grid;
             grid-template-columns: 1fr 1fr;
@@ -1507,14 +1568,12 @@
                 </div>
                 <div class="field-group" id="fModeWrap">
                     <label>Mode de paiement (si soldé / acompte)</label>
-                    <select id="fModePaiement">
-                        <option value="ESPECES">Espèces (Caisse)</option>
-                        <option value="WAVE">Wave</option>
-                        <option value="ORANGE_MONEY">Orange Money (Max it)</option>
-                        <option value="WAVE_BUSINESS">Wave Business</option>
-                        <option value="ORANGE_BUSINESS">Orange Business</option>
-                        <option value="BANQUE">Banque / Virement</option>
-                    </select>
+                    <input type="hidden" id="fModePaiement" value="ESPECES">
+                    <button type="button" id="btnFMode" class="carnet-date-trigger"
+                        onclick="openCarnetModePicker('fModePaiement', 'lblFMode', event)">
+                        <span id="lblFMode">Espèces (Caisse)</span>
+                        <i class="fa-solid fa-chevron-down" style="font-size:11px;"></i>
+                    </button>
                 </div>
             </div>
             <div class="modal-ftr">
@@ -1578,6 +1637,22 @@
         </div>
     </div>
 
+    <!-- SÉLECTEUR CUSTOM GROWTH POUR MODE DE PAIEMENT -->
+    <div id="carnetModePickerBg" class="carnet-cal-bg" onclick="if (event.target === this) closeCarnetModePicker(event)">
+        <div class="carnet-cal-card" onclick="event.stopPropagation()">
+            <div class="carnet-cal-hdr">
+                <div style="display:flex;align-items:center;gap:8px;">
+                    <button type="button" class="carnet-cal-arrow" onclick="closeCarnetModePicker(event)" title="Retour">
+                        <i class="fa-solid fa-arrow-left"></i>
+                    </button>
+                    <strong style="font-size:13.5px;font-weight:900;">Mode de paiement</strong>
+                </div>
+                <button type="button" class="carnet-cal-pill-ghost" onclick="closeCarnetModePicker(event)">Fermer</button>
+            </div>
+            <div id="carnetModeOptions" class="carnet-mode-list"></div>
+        </div>
+    </div>
+
     <!-- MODALE PAIEMENT RAPIDE / TRANCHE -->
     <div id="payModal" class="modal-bg" onclick="if (event.target === this) closePayModal()">
         <div class="modal-card" onclick="event.stopPropagation()">
@@ -1600,14 +1675,12 @@
                 </div>
                 <div class="field-group">
                     <label>Mode de règlement</label>
-                    <select id="pMode">
-                        <option value="ESPECES">Espèces (Caisse)</option>
-                        <option value="WAVE">Wave</option>
-                        <option value="ORANGE_MONEY">Orange Money (Max it)</option>
-                        <option value="WAVE_BUSINESS">Wave Business</option>
-                        <option value="ORANGE_BUSINESS">Orange Business</option>
-                        <option value="BANQUE">Banque / Virement</option>
-                    </select>
+                    <input type="hidden" id="pMode" value="ESPECES">
+                    <button type="button" id="btnPMode" class="carnet-date-trigger"
+                        onclick="openCarnetModePicker('pMode', 'lblPMode', event)">
+                        <span id="lblPMode">Espèces (Caisse)</span>
+                        <i class="fa-solid fa-chevron-down" style="font-size:11px;"></i>
+                    </button>
                 </div>
                 <div
                     style="font-size: 11.5px; color: #475569; background: var(--accent-soft); border: 1px solid var(--accent-border); border-radius: 9px; padding: 9px 11px;">
@@ -1890,11 +1963,13 @@
             document.getElementById('fDateDebut').value = (it && it.date_debut) ? it.date_debut.slice(0, 10) : todayISO();
             document.getElementById('fDateEcheance').value = (it && it.date_echeance) ? it.date_echeance.slice(0, 10) : '';
             _syncCarnetDateButtons();
+            _syncCarnetModeLabels();
             updateLiveReste();
             document.getElementById('formModal').style.display = 'flex';
         }
         function closeFormModal() {
             closeCarnetDatePicker();
+            closeCarnetModePicker();
             document.getElementById('formModal').style.display = 'none';
         }
 
@@ -1956,9 +2031,13 @@
                 <button type="button" class="quick-chip" onclick="document.getElementById('pMontant').value=${half}">Moitié (${fmtDot(half)} F)</button>
                 <button type="button" class="quick-chip" onclick="document.getElementById('pMontant').value=${it.montant_restant_fcfa}">Tout solder (${fmtDot(it.montant_restant_fcfa)} F)</button>
             `;
+            _syncCarnetModeLabels();
             document.getElementById('payModal').style.display = 'flex';
         }
-        function closePayModal() { document.getElementById('payModal').style.display = 'none'; }
+        function closePayModal() {
+            closeCarnetModePicker();
+            document.getElementById('payModal').style.display = 'none';
+        }
 
         async function submitPaiement() {
             const id = document.getElementById('pId').value.trim();
@@ -2224,6 +2303,68 @@
                 html += `<div class="carnet-cal-day is-muted">${d}</div>`;
             }
             grille.innerHTML = html;
+        }
+
+        const CARNET_PAYMENT_MODES = [
+            { value: 'ESPECES', label: 'Espèces (Caisse)', icon: 'fa-solid fa-money-bill-wave' },
+            { value: 'WAVE', label: 'Wave', icon: 'fa-solid fa-mobile-screen-button' },
+            { value: 'ORANGE_MONEY', label: 'Orange Money (Max it)', icon: 'fa-solid fa-mobile-retro' },
+            { value: 'WAVE_BUSINESS', label: 'Wave Business', icon: 'fa-solid fa-briefcase' },
+            { value: 'ORANGE_BUSINESS', label: 'Orange Business', icon: 'fa-solid fa-building' },
+            { value: 'BANQUE', label: 'Banque / Virement', icon: 'fa-solid fa-building-columns' }
+        ];
+        let _cmTargetInputId = null;
+        let _cmTargetLabelId = null;
+
+        function _syncCarnetModeLabels() {
+            [['fModePaiement', 'lblFMode'], ['pMode', 'lblPMode']].forEach(([inId, lblId]) => {
+                const val = document.getElementById(inId)?.value || 'ESPECES';
+                const found = CARNET_PAYMENT_MODES.find(m => m.value === val) || CARNET_PAYMENT_MODES[0];
+                const lblEl = document.getElementById(lblId);
+                if (lblEl) lblEl.textContent = found.label;
+            });
+        }
+
+        function openCarnetModePicker(inputId, labelId, event) {
+            if (event) { event.preventDefault(); event.stopPropagation(); }
+            _cmTargetInputId = inputId;
+            _cmTargetLabelId = labelId;
+            const curVal = document.getElementById(inputId)?.value || 'ESPECES';
+            const listEl = document.getElementById('carnetModeOptions');
+            if (listEl) {
+                listEl.innerHTML = CARNET_PAYMENT_MODES.map(m => {
+                    const sel = m.value === curVal;
+                    return `
+                        <button type="button" class="carnet-mode-opt ${sel ? 'is-selected' : ''}" onclick="selectCarnetPaymentMode('${m.value}', event)">
+                            <span class="carnet-mode-opt-left">
+                                <span class="carnet-mode-opt-ico"><i class="${m.icon}"></i></span>
+                                <span>${esc(m.label)}</span>
+                            </span>
+                            ${sel ? '<i class="fa-solid fa-check" style="font-size:12px;color:#ea580c;"></i>' : ''}
+                        </button>
+                    `;
+                }).join('');
+            }
+            const bg = document.getElementById('carnetModePickerBg');
+            if (bg) bg.style.display = 'flex';
+        }
+
+        function selectCarnetPaymentMode(val, event) {
+            if (event) { event.preventDefault(); event.stopPropagation(); }
+            if (_cmTargetInputId) {
+                const inp = document.getElementById(_cmTargetInputId);
+                if (inp) inp.value = val;
+            }
+            _syncCarnetModeLabels();
+            closeCarnetModePicker();
+        }
+
+        function closeCarnetModePicker(event) {
+            if (event) { event.preventDefault(); event.stopPropagation(); }
+            const bg = document.getElementById('carnetModePickerBg');
+            if (bg) bg.style.display = 'none';
+            _cmTargetInputId = null;
+            _cmTargetLabelId = null;
         }
 
         switchCarnetTab(ACTIVE_TAB);
