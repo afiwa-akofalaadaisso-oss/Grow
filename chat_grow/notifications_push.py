@@ -827,7 +827,7 @@ async def pousser_nouvelles_alertes_live(
             continue
         if it.get("severity") not in ("CRITICAL", "WARNING"):
             continue
-        if it.get("category") not in ("STOCK", "DETTES", "RAPPEL"):
+        if it.get("category") not in ("STOCK", "DETTES", "RAPPEL", "FLASH"):
             continue
         nid = str(it.get("id") or "")
         if not nid:

@@ -23776,13 +23776,18 @@ def _get_wa_creds():
     return token, phone_id
 
 
-async def send_whatsapp_message(to_phone: str, text: str, with_buttons: bool = True, save_history: bool = True) -> bool:
+WHATSAPP_OUTBOUND_OTP_ONLY = os.getenv("GROWTH_WHATSAPP_OTP_ONLY", "true").strip().lower() in ("1", "true", "yes", "oui")
+
+
+async def send_whatsapp_message(to_phone: str, text: str, with_buttons: bool = True, save_history: bool = True, allow_otp: bool = False) -> bool:
     """
     Envoi d'un message sur WhatsApp via l'API Cloud de Meta (session HTTP persistante).
     Par défaut, attache SYSTÉMATIQUEMENT les boutons interactifs [👍 Utile] et [👎 À corriger]
     pour permettre l'évaluation continue par le commerçant et l'Active Learning du créateur.
     Retourne True uniquement si Meta a accepté le message (HTTP 2xx), sinon False.
     """
+    if WHATSAPP_OUTBOUND_OTP_ONLY and not allow_otp:
+        return False
     if text:
         text = assainir_probatoire_whatsapp(text)
         text = re.sub(r"\b(\d{1,3}(?:,\d{3})+)(?=\s*(?:FCFA|F\s*CFA|CFA|F\b|francs?\b))", lambda m: m.group(1).replace(",", "."), text, flags=re.IGNORECASE)
@@ -23897,7 +23902,7 @@ async def send_whatsapp_template_otp(to_phone: str, otp_code: str, nom_entrepris
     if not res_template:
         sms_text = f"🔒 *GROWTH — Accès Sécurisé Journal*\n\nVotre code de vérification pour accéder à l'Espace PME de *{nom_entreprise}* est :\n👉 *{otp_code}*\n\n_Ce code expire dans 10 minutes. Ne le communiquez à personne._"
         try:
-            res_txt = bool(await send_whatsapp_message(clean_phone, sms_text, with_buttons=False))
+            res_txt = bool(await send_whatsapp_message(clean_phone, sms_text, with_buttons=False, save_history=False, allow_otp=True))
         except Exception as e_txt:
             print(f"[OTP TEXTE FALLBACK INFO] {e_txt}")
 
@@ -23939,6 +23944,8 @@ async def send_whatsapp_template_notification(to_phone: str, expediteur: str, co
     Envoie une notification officielle WhatsApp via le Template approuvé Meta (`nouvelle_notification`).
     Permet de livrer les rappels d'échéance / DGID / NINEA / abonnement même hors fenêtre 24h Meta.
     """
+    if WHATSAPP_OUTBOUND_OTP_ONLY:
+        return False
     load_dotenv(override=True)
     token = os.getenv("WHATSAPP_TOKEN")
     phone_id = os.getenv("PHONE_NUMBER_ID", DEFAULT_PHONE_NUMBER_ID) or DEFAULT_PHONE_NUMBER_ID
@@ -24172,6 +24179,8 @@ async def send_whatsapp_interactive_buttons(to_phone: str, text: str, buttons: l
                 update_onboarding_state(to_phone, "dernier_message_envoye", text)
             except Exception:
                 pass
+    if WHATSAPP_OUTBOUND_OTP_ONLY:
+        return False
     token, phone_id = _get_wa_creds()
 
     if not token or not phone_id or not to_phone or not text:
@@ -24269,6 +24278,8 @@ async def send_whatsapp_audio(to_phone: str, audio_source: str):
     Envoi d'une vraie Note Vocale WhatsApp (PTT) avec le logo officiel Growth du profil.
     Uploade et envoie en non-bloquant (asyncio.to_thread + session HTTP persistante).
     """
+    if WHATSAPP_OUTBOUND_OTP_ONLY:
+        return False
     token, phone_id = _get_wa_creds()
 
     if not token or not phone_id or not audio_source:
@@ -24415,6 +24426,13 @@ async def send_whatsapp_text_and_audio(to_phone: str, msg_text: str, langue: str
     """
     if not to_phone or not msg_text:
         return
+    if WHATSAPP_OUTBOUND_OTP_ONLY:
+        if save_history:
+            try:
+                save_chat_message(to_phone, "growth", msg_text)
+            except Exception:
+                pass
+        return
 
     # 1. Envoi du message texte
     await send_whatsapp_message(to_phone, msg_text, save_history=save_history)
@@ -24508,14 +24526,18 @@ async def flash_summary_3h_check():
             dash_url = f"{base_url}/dashboard?phone={phone}" if phone else ""
 
             msg = generer_point_flash_journee(nom, txs_du_jour, treso_stats, now_hm, dashboard_url=dash_url, treso_detail=treso_detail)
-            # Envoi Texte + Note Vocale exclusivement sur WhatsApp (ne pas encombrer le chat de l'application)
-            await send_whatsapp_text_and_audio(phone, msg, langue=lang, save_history=False)
+            # Livraison dans l'application (Chat + Notifications Points Flash + Push écran)
+            try:
+                if phone:
+                    save_chat_message(phone, "growth", msg)
+            except Exception:
+                pass
             try:
                 await enregistrer_et_pousser_notification(
                     phone,
                     {
                         "category": "FLASH",
-                        "severity": "INFO",
+                        "severity": "WARNING",
                         "title": f"Point Flash {now_hm} • {nom}",
                         "body": re.sub(r"\*+", "", msg).strip()[:280],
                         "action": {"view": "journal", "preset": "today", "label": "Voir Journal"},
@@ -24909,13 +24931,16 @@ async def daily_flash_20h_check():
             treso_live = calculer_soldes_canaux_smt(txs)
             dash_url = f"{base_url}/dashboard?phone={phone}"
             msg = generer_bilan_flash_soir_20h(nom, txs_du_jour, treso_live, dashboard_url=dash_url)
-            await send_whatsapp_text_and_audio(phone, msg, langue=lang)
+            try:
+                save_chat_message(phone, "growth", msg)
+            except Exception:
+                pass
             try:
                 await enregistrer_et_pousser_notification(
                     phone,
                     {
                         "category": "FLASH",
-                        "severity": "INFO",
+                        "severity": "WARNING",
                         "title": f"Bilan Flash 20h00 • {nom}",
                         "body": re.sub(r"\*+", "", msg).strip()[:280],
                         "action": {"view": "journal", "preset": "today", "label": "Voir Journal"},
