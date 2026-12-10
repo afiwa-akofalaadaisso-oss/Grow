@@ -1007,25 +1007,30 @@
         <!-- VUE CENTRE DE NOTIFICATIONS (STOCK, DETTES/ÉCHÉANCES, POINTS FLASH, PUSH) -->
         <!-- ========================================================================= -->
         <section id="pmeNotifsWrap"
-            class="hidden flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-8 pt-2.5 pb-28 md:pt-5 md:pb-28 relative z-10">
-            <div class="flex items-start justify-between gap-2.5 mb-3.5">
-                <div class="min-w-0 flex-1">
-                    <h1 class="text-2xl sm:text-3xl font-black text-[#110f10] tracking-tight leading-tight">Centre
-                        <span class="text-[#9a3412]">Notifications</span>
-                    </h1>
-                    <p class="text-[11px] sm:text-[11.5px] font-medium text-[#5f5b5d] truncate mt-0.5">Ruptures stock,
-                        dettes &amp; échéances, Points Flash et encaissements</p>
+            class="hidden flex-1 max-w-4xl w-full mx-auto px-3.5 sm:px-6 lg:px-8 pt-2.5 pb-28 md:pt-5 md:pb-28 relative z-10">
+            <div class="flex items-center justify-between gap-2 mb-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <h1 class="text-2xl sm:text-3xl font-black text-[#110f10] tracking-tight leading-tight">Notifications</h1>
+                    <span id="pmeNotifTitleCount"
+                        class="hidden inline-flex items-center justify-center min-w-[24px] h-6 px-2 rounded-full bg-[#c2410c] text-white text-xs font-black">0</span>
                 </div>
-                <button type="button" id="btnMarkAllNotifsRead" onclick="marquerToutesNotificationsLues()"
-                    class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] text-white font-extrabold text-[11px] border border-[#110f10] shadow-xs transition cursor-pointer shrink-0 mt-0.5">
-                    <i class="fa-solid fa-check-double text-[10px]"></i>
-                    <span>Tout lire</span>
-                </button>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" onclick="testerWebPushTelephone('STOCK')"
+                        class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-full bg-[#f5f6f8] hover:bg-[#e5e7eb] text-[#110f10] font-bold text-[11px] border border-[#e5e7eb] transition cursor-pointer">
+                        <i class="fa-solid fa-bolt text-[#c2410c] text-[10px]"></i>
+                        <span>Simuler</span>
+                    </button>
+                    <button type="button" id="btnMarkAllNotifsRead" onclick="marquerToutesNotificationsLues()"
+                        class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] text-white font-extrabold text-[11px] transition cursor-pointer">
+                        <i class="fa-solid fa-check-double text-[10px]"></i>
+                        <span>Tout lire</span>
+                    </button>
+                </div>
             </div>
 
-            <div id="pmePushBanner" class="mb-3.5"></div>
-            <div id="pmeNotifFilters" class="flex items-center gap-2 overflow-x-auto scrollbar-none pb-2 mb-3"></div>
-            <div id="pmeNotifsBody" class="space-y-2.5"></div>
+            <div id="pmePushBanner" class="mb-2.5"></div>
+            <div id="pmeNotifFilters" class="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-2 mb-1"></div>
+            <div id="pmeNotifsBody" class="-mx-3.5 sm:mx-0"></div>
         </section>
 
         <!-- ========================================================================= -->
@@ -8884,58 +8889,30 @@
                 const box = document.getElementById('pmePushBanner');
                 if (!box) return;
                 const perm = ('Notification' in window) ? Notification.permission : 'unsupported';
-                const subsCount = Number((window._pmeNotifsData || {}).push_subscriptions_count || 0);
                 const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
                 const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 
                 if (perm === 'granted') {
-                    box.innerHTML = `
-                        <div class="bg-white border border-[#e5e7eb] rounded-2xl p-3 flex items-center justify-between gap-3 shadow-2xs">
-                            <div class="flex items-center gap-2.5 min-w-0">
-                                <span class="w-8 h-8 rounded-xl bg-[#110f10] text-white flex items-center justify-center shrink-0">
-                                    <i class="fa-solid fa-mobile-screen-button text-xs"></i>
-                                </span>
-                                <div class="min-w-0">
-                                    <div class="text-xs font-black text-[#110f10] truncate">Alertes écran téléphone actives${subsCount > 0 ? ' (' + subsCount + ')' : ''}</div>
-                                    <div class="text-[10.5px] text-[#5f5b5d] truncate">Ruptures, échéances &amp; Points Flash poussés en direct.</div>
-                                </div>
-                            </div>
-                            <button type="button" onclick="testerWebPushTelephone('STOCK')"
-                                class="px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] text-white text-[11px] font-extrabold shrink-0 cursor-pointer transition">
-                                Simuler Push
-                            </button>
-                        </div>
-                    `;
+                    box.innerHTML = '';
                     return;
                 }
 
                 const iosHint = (isIos && !isStandalone)
-                    ? "Sur iPhone : Partager → Sur l’écran d’accueil, puis appuyez sur Activer."
+                    ? "iPhone : Partager → Sur l’écran d’accueil, puis Activer."
                     : (perm === 'denied'
-                        ? "Notifications bloquées dans les réglages du navigateur — autorisez-les pour ce site."
-                        : "Recevez les ruptures de stock, échéances & Points Flash sur l'écran du téléphone.");
+                        ? "Notifications bloquées — autorisez-les dans les réglages du site."
+                        : "Recevez les alertes sur l'écran du téléphone comme Wave.");
 
                 box.innerHTML = `
-                    <div class="bg-white border border-[#e5e7eb] rounded-2xl p-3.5 flex items-center justify-between gap-2.5 shadow-2xs">
-                        <div class="flex items-center gap-2.5 min-w-0">
-                            <span class="w-9 h-9 rounded-xl bg-[#c2410c] text-white flex items-center justify-center shrink-0">
-                                <i class="fa-solid fa-bell text-sm"></i>
-                            </span>
-                            <div class="min-w-0">
-                                <div class="text-xs font-black text-[#110f10]">Activer le Push sur l'écran</div>
-                                <div class="text-[11px] text-[#5f5b5d] leading-snug mt-0.5">${_escNotif(iosHint)}</div>
-                            </div>
+                    <div class="bg-[#f8f7f5] border border-[#e5e7eb] rounded-2xl px-3 py-2 flex items-center justify-between gap-2.5">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <i class="fa-solid fa-bell text-[#c2410c] text-xs shrink-0"></i>
+                            <span class="text-[11px] font-medium text-[#110f10] truncate">${_escNotif(iosHint)}</span>
                         </div>
-                        <div class="flex items-center gap-1.5 shrink-0">
-                            <button type="button" onclick="testerWebPushTelephone('STOCK')"
-                                class="px-2.5 py-1.5 rounded-full bg-[#f5f6f8] hover:bg-[#e5e7eb] border border-[#e5e7eb] text-[#110f10] text-[11px] font-bold cursor-pointer transition">
-                                Simuler
-                            </button>
-                            <button type="button" onclick="activerWebPushTelephone()"
-                                class="px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] text-white text-[11px] font-extrabold cursor-pointer transition shadow-xs">
-                                Activer
-                            </button>
-                        </div>
+                        <button type="button" onclick="activerWebPushTelephone()"
+                            class="px-3 py-1 rounded-full bg-[#110f10] hover:bg-[#221e20] text-white text-[11px] font-extrabold cursor-pointer transition shrink-0">
+                            Activer
+                        </button>
                     </div>
                 `;
             }
@@ -8995,15 +8972,31 @@
             };
 
             function _updateNotifBadge(count) {
-                const b = document.getElementById('pmeNotifBadge');
-                if (!b) return;
                 const n = Number(count || 0);
-                if (n > 0) {
-                    b.textContent = n > 99 ? '99+' : String(n);
-                    b.classList.remove('hidden');
-                } else {
-                    b.classList.add('hidden');
-                }
+                const lbl = n > 99 ? '99+' : String(n);
+                ['pmeNotifBadge', 'pmeNotifTitleCount'].forEach(elId => {
+                    const b = document.getElementById(elId);
+                    if (!b) return;
+                    if (n > 0) {
+                        b.textContent = lbl;
+                        b.classList.remove('hidden');
+                    } else {
+                        b.classList.add('hidden');
+                    }
+                });
+            }
+
+            function _getNotifTimeGroup(it) {
+                const nowMs = Date.now();
+                const startToday = new Date();
+                startToday.setHours(0, 0, 0, 0);
+                const tsMs = (Number(it.ts || 0) > 1e9) ? Number(it.ts) * 1000 : new Date(it.created_at || 0).getTime();
+                if (!isNaN(tsMs) && tsMs >= startToday.getTime()) return "Aujourd'hui";
+                const cIso = String(it.created_at || '').slice(0, 10);
+                const todayIso = new Date().toISOString().slice(0, 10);
+                if (cIso === todayIso) return "Aujourd'hui";
+                if (!isNaN(tsMs) && (nowMs - tsMs) <= 7 * 86400 * 1000) return 'Cette semaine';
+                return 'Plus ancien';
             }
 
             window.renderNotificationsCenter = function () {
@@ -9016,13 +9009,14 @@
                 const counts = data.counts_by_cat || {};
                 const items = Array.isArray(data.items) ? data.items : [];
                 const activeCat = window._pmeNotifFilter || 'ALL';
+                _updateNotifBadge(data.unread_count || 0);
 
                 const defs = [
-                    { key: 'ALL', label: 'Toutes', ico: 'fa-solid fa-layer-group' },
-                    { key: 'STOCK', label: 'Stock', ico: 'fa-solid fa-boxes-stacked' },
-                    { key: 'DETTES', label: 'Dettes & Éch.', ico: 'fa-solid fa-handshake' },
-                    { key: 'FLASH', label: 'Points Flash', ico: 'fa-solid fa-bolt' },
-                    { key: 'PAIEMENT', label: 'Paiements', ico: 'fa-solid fa-wallet' }
+                    { key: 'ALL', label: 'Toutes' },
+                    { key: 'STOCK', label: 'Stock' },
+                    { key: 'DETTES', label: 'Dettes & Éch.' },
+                    { key: 'FLASH', label: 'Points Flash' },
+                    { key: 'PAIEMENT', label: 'Paiements' }
                 ];
 
                 filtersEl.innerHTML = defs.map(d => {
@@ -9030,10 +9024,9 @@
                     const cnt = Number(counts[d.key] || 0);
                     return `
                         <button type="button" onclick="setNotifCategoryFilter('${d.key}')"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-extrabold whitespace-nowrap cursor-pointer transition shrink-0 ${isAct ? 'bg-[#110f10] text-white border border-[#110f10]' : 'bg-white text-[#110f10] border border-[#e5e7eb] hover:bg-[#fff7ed]'}">
-                            <i class="${d.ico} text-[10px]"></i>
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap cursor-pointer transition shrink-0 ${isAct ? 'bg-[#110f10] text-white' : 'bg-[#f5f6f8] text-[#110f10] hover:bg-[#e5e7eb]'}">
                             <span>${d.label}</span>
-                            <span class="px-1.5 py-0.2 rounded-full text-[9.5px] ${isAct ? 'bg-white/15 text-white' : 'bg-[#f5f6f8] text-[#5f5b5d]'}">${cnt}</span>
+                            ${cnt > 0 ? `<span class="text-[10px] font-black ${isAct ? 'text-[#fb923c]' : 'text-[#5f5b5d]'}">${cnt}</span>` : ''}
                         </button>
                     `;
                 }).join('');
@@ -9041,59 +9034,56 @@
                 const filtered = activeCat === 'ALL' ? items : items.filter(it => it.category === activeCat);
                 if (!filtered.length) {
                     bodyEl.innerHTML = `
-                        <div class="bg-white border border-[#e5e7eb] rounded-2xl p-8 text-center">
-                            <div class="w-11 h-11 rounded-2xl bg-[#f5f6f8] text-[#110f10] flex items-center justify-center mx-auto mb-2.5">
+                        <div class="py-12 text-center px-4">
+                            <div class="w-12 h-12 rounded-2xl bg-[#110f10] text-white flex items-center justify-center mx-auto mb-3">
                                 <i class="fa-regular fa-bell-slash text-base"></i>
                             </div>
-                            <div class="text-sm font-black text-[#110f10]">Aucune notification ici</div>
-                            <div class="text-xs text-[#5f5b5d] mt-1">Vos ruptures de stock, échéances et Points Flash apparaîtront ici en direct.</div>
+                            <div class="text-sm font-black text-[#110f10]">Aucune notification</div>
+                            <div class="text-xs text-[#5f5b5d] mt-1">Ruptures de stock, échéances et Points Flash apparaîtront ici.</div>
                         </div>
                     `;
                     return;
                 }
 
-                const catMeta = {
-                    STOCK: { ico: 'fa-solid fa-box-open', tag: 'STOCK' },
-                    DETTES: { ico: 'fa-solid fa-calendar-exclamation', tag: 'DETTE / ÉCHÉANCE' },
-                    FLASH: { ico: 'fa-solid fa-bolt', tag: 'POINT FLASH' },
-                    PAIEMENT: { ico: 'fa-solid fa-coins', tag: 'ENCAISSEMENT' }
+                const catIcon = {
+                    STOCK: { ico: 'fa-solid fa-box-open', color: 'text-[#fb923c]' },
+                    DETTES: { ico: 'fa-solid fa-calendar-days', color: 'text-white' },
+                    FLASH: { ico: 'fa-solid fa-bolt', color: 'text-[#fb923c]' },
+                    PAIEMENT: { ico: 'fa-solid fa-coins', color: 'text-[#fb923c]' }
                 };
 
-                bodyEl.innerHTML = filtered.map((it) => {
-                    const origIdx = items.indexOf(it);
-                    const cm = catMeta[it.category] || { ico: 'fa-solid fa-bell', tag: it.category || 'ALERTE' };
-                    const isCrit = it.severity === 'CRITICAL';
-                    const isWarn = it.severity === 'WARNING';
-                    const icoCls = isCrit ? 'bg-[#110f10] text-white' : (isWarn ? 'bg-[#c2410c] text-white' : 'bg-[#f5f6f8] text-[#110f10] border border-[#e5e7eb]');
-                    const tagCls = isCrit ? 'bg-[#110f10] text-white' : (isWarn ? 'bg-[#fff7ed] text-[#9a3412] border border-[#c2410c]/30' : 'bg-[#f5f6f8] text-[#110f10]');
-                    const leftBdr = !it.is_read ? 'border-l-4 border-l-[#c2410c]' : '';
-                    const actBtn = (it.action && it.action.label)
-                        ? `<button type="button" onclick="event.stopPropagation(); ouvrirNotificationAction(${origIdx})" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#110f10] hover:bg-[#221e20] text-white text-[10.5px] font-extrabold cursor-pointer transition shrink-0">${_escNotif(it.action.label)} <i class="fa-solid fa-arrow-right text-[9px]"></i></button>`
-                        : '';
+                const buckets = new Map([["Aujourd'hui", []], ['Cette semaine', []], ['Plus ancien', []]]);
+                filtered.forEach(it => {
+                    const grp = _getNotifTimeGroup(it);
+                    buckets.get(grp).push(it);
+                });
 
-                    return `
-                        <div onclick="ouvrirNotificationAction(${origIdx})"
-                            class="bg-white border border-[#e5e7eb] ${leftBdr} rounded-2xl p-3.5 shadow-2xs hover:shadow-xs transition cursor-pointer">
-                            <div class="flex items-start gap-3">
-                                <span class="w-9 h-9 rounded-xl ${icoCls} flex items-center justify-center shrink-0 mt-0.5">
-                                    <i class="${cm.ico === 'fa-solid fa-calendar-exclamation' ? 'fa-solid fa-calendar-days' : cm.ico} text-xs"></i>
+                let html = '';
+                buckets.forEach((grpItems, grpName) => {
+                    if (!grpItems.length) return;
+                    html += `<div class="px-3.5 sm:px-1 pt-3 pb-1.5 text-xs font-bold text-[#6b7280]">${grpName}</div>`;
+                    html += `<div class="divide-y divide-[#efede9] sm:rounded-2xl sm:overflow-hidden sm:border sm:border-[#efede9]">`;
+                    html += grpItems.map((it) => {
+                        const origIdx = items.indexOf(it);
+                        const ci = catIcon[it.category] || { ico: 'fa-solid fa-bell', color: 'text-white' };
+                        const rowBg = !it.is_read ? 'bg-[#f8f7f5] hover:bg-[#f3f1ed]' : 'bg-white hover:bg-[#fafafa]';
+                        return `
+                            <div onclick="ouvrirNotificationAction(${origIdx})"
+                                class="${rowBg} px-3.5 sm:px-4 py-3.5 flex items-center gap-3.5 cursor-pointer transition">
+                                <span class="w-11 h-11 rounded-2xl bg-[#110f10] ${ci.color} flex items-center justify-center shrink-0">
+                                    <i class="${ci.ico} text-base"></i>
                                 </span>
                                 <div class="min-w-0 flex-1">
-                                    <div class="flex items-center justify-between gap-2">
-                                        <span class="text-[9.5px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full ${tagCls}">${cm.tag}</span>
-                                        <span class="text-[10.5px] font-semibold text-[#5f5b5d] whitespace-nowrap flex items-center gap-1.5">
-                                            ${!it.is_read ? '<span class="w-1.5 h-1.5 rounded-full bg-[#c2410c] inline-block"></span>' : ''}
-                                            ${_escNotif(_fmtRelTime(it.created_at))}
-                                        </span>
-                                    </div>
-                                    <div class="text-xs sm:text-[13px] font-black text-[#110f10] mt-1 leading-snug">${_escNotif(it.title)}</div>
-                                    <div class="text-[11.5px] text-[#5f5b5d] mt-1 leading-relaxed whitespace-pre-line">${_escNotif(it.body)}</div>
-                                    ${actBtn ? `<div class="mt-2.5 flex justify-end">${actBtn}</div>` : ''}
+                                    <div class="text-[13px] font-bold text-[#110f10] leading-snug truncate">${_escNotif(it.title)}</div>
+                                    <div class="text-[12px] text-[#5f5b5d] leading-snug line-clamp-2 mt-0.5">${_escNotif(it.body)}</div>
                                 </div>
+                                ${!it.is_read ? '<span class="w-2.5 h-2.5 rounded-full bg-[#c2410c] shrink-0"></span>' : ''}
                             </div>
-                        </div>
-                    `;
-                }).join('');
+                        `;
+                    }).join('');
+                    html += `</div>`;
+                });
+                bodyEl.innerHTML = html;
             };
 
             window.chargerNotificationsPme = async function (renderView, triggerToastForNew) {
