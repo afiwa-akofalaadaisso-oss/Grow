@@ -6991,7 +6991,7 @@
                             </div>`;
                         }
                         return `
-                        <div class="rounded-2xl border ${isUser ? 'border-[#e5e7eb] bg-[#f8fafc] text-[#110f10]' : 'border-[#110f10]/10 bg-[#110f10] text-white'} px-3 py-2.5 max-w-[290px] shadow-[0_4px_14px_rgba(17,15,16,0.08)]">
+                        <div class="rounded-2xl border ${isUser ? 'border-[#c2410c]/20 bg-white/80 text-[#110f10]' : 'border-[#110f10]/10 bg-[#110f10] text-white'} px-3 py-2.5 max-w-[290px] shadow-[0_4px_14px_rgba(17,15,16,0.08)]">
                             <div class="flex items-center gap-2.5">
                                 <span class="w-8 h-8 rounded-xl bg-[#c2410c] text-white flex items-center justify-center shrink-0">
                                     <i class="fa-solid fa-file-pdf text-sm"></i>
@@ -7025,7 +7025,8 @@
                         const uAttHtml = _renderChatAttachmentCards(attList, true);
                         return `
                         <div class="flex justify-end mt-3">
-                            <div class="max-w-[84%] rounded-[22px] px-4 py-2.5 bg-white border border-[#e5e7eb] text-[#110f10] text-[15px] font-normal leading-snug">
+                            <div class="max-w-[84%] rounded-[22px] px-4 py-2.5 border text-[#110f10] text-[15px] font-normal leading-snug"
+                                style="background: rgba(194, 65, 12, 0.08); border-color: rgba(194, 65, 12, 0.20); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);">
                                 ${userHtml}${uAttHtml}
                             </div>
                         </div>`;
