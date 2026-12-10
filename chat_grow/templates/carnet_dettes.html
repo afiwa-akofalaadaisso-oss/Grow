@@ -202,11 +202,11 @@
             color: #ffffff;
         }
 
-        /* Carrousel Coverflow KPI identique à Inventaire Stock */
+        /* Carrousel Coverflow KPI identique à Inventaire Stock (5 cartes symétriques) */
         #carnetKpiCarousel {
             display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 14px;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 12px;
             margin-bottom: 6px;
         }
 
@@ -229,6 +229,10 @@
 
         .kpi-card-refs {
             background: radial-gradient(125% 95% at 85% 10%, rgba(194, 65, 12, 0.42) 0%, rgba(194, 65, 12, 0) 58%), linear-gradient(160deg, #272224 0%, #110f10 55%, #070607 100%);
+        }
+
+        .kpi-card-valeur {
+            background: radial-gradient(120% 90% at 20% 10%, rgba(194, 65, 12, 0.48) 0%, rgba(194, 65, 12, 0) 60%), linear-gradient(160deg, #3b1606 0%, #1a0b04 60%, #0c0603 100%);
         }
 
         .kpi-card-marge {
@@ -467,12 +471,16 @@
 
         .debt-card {
             background: rgba(255, 255, 255, 0.96);
+            border: 1px solid #e2e8f0;
             border: 1px solid #e5e7eb;
             border-radius: 18px;
+            padding: 18px;
+            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
             padding: 14px 15px;
             box-shadow: 0 4px 14px rgba(17, 15, 16, 0.04);
             display: flex;
             flex-direction: column;
+            gap: 13px;
             gap: 10px;
             transition: transform 0.16s, box-shadow 0.16s;
             position: relative;
@@ -687,11 +695,14 @@
 
         .tranches-list {
             border-top: 1px dashed #e2e8f0;
+            padding-top: 8px;
             padding-top: 7px;
             font-size: 11px;
             color: #475569;
+            display: flex;
             display: none;
             flex-direction: column;
+            gap: 4px;
             gap: 3px;
         }
 
@@ -699,14 +710,18 @@
             display: flex;
             gap: 8px;
             margin-top: auto;
+            padding-top: 4px;
             padding-top: 2px;
         }
 
         .btn-primary {
             flex: 1;
             background: var(--accent);
+            color: #110f10;
             color: #ffffff;
             border: none;
+            border-radius: 10px;
+            padding: 10px 12px;
             border-radius: 9999px;
             padding: 9px 12px;
             font-size: 12px;
@@ -723,6 +738,11 @@
         }
 
         .btn-secondary {
+            background: #ffffff;
+            color: #334155;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            padding: 10px 12px;
             background: #f5f6f8;
             color: #110f10;
             border: 1px solid #e5e7eb;
@@ -936,6 +956,7 @@
         }
 
         @media (max-width: 767px) {
+
             html,
             body {
                 height: 100dvh;
@@ -1051,148 +1072,175 @@
     </script>
 
     <div class="carnet-scroll-area">
-    <div class="shell">
-        <div class="hero">
-            <div class="hero-header-row">
-                <div style="min-width:0;">
-                    <h1 class="hero-title" id="heroTitle">Crédits <span style="color:#9a3412;">Clients</span></h1>
-                    <p class="hero-sub" id="heroSub">Suivez facilement qui vous doit de l'argent.</p>
+        <div class="shell">
+            <div class="hero">
+                <div class="hero-header-row">
+                    <div style="min-width:0;">
+                        <h1 class="hero-title" id="heroTitle">Crédits <span style="color:#9a3412;">Clients</span></h1>
+                        <p class="hero-sub" id="heroSub">Suivez facilement qui vous doit de l'argent.</p>
+                    </div>
+                    <div class="hero-actions">
+                        <button type="button" class="btn-hero-cta" onclick="openFormModal(null)">
+                            <i class="fa-solid fa-plus"></i> <span id="btnNewLabel">Nouveau Crédit</span>
+                        </button>
+                    </div>
                 </div>
-                <div class="hero-actions">
-                    <button type="button" class="btn-hero-cta" onclick="openFormModal(null)">
-                        <i class="fa-solid fa-plus"></i> <span id="btnNewLabel">Nouveau Crédit</span>
+
+                <div class="tab-switcher">
+                    <button type="button" class="tab-btn active" id="tabBtnClients"
+                        onclick="switchCarnetTab('clients')">
+                        <i class="fa-solid fa-hand-holding-dollar"></i>
+                        <span>Crédits Clients</span>
+                        <span class="tab-count" id="countClients">0</span>
+                    </button>
+                    <button type="button" class="tab-btn" id="tabBtnFournisseurs"
+                        onclick="switchCarnetTab('fournisseurs')">
+                        <i class="fa-solid fa-truck-field"></i>
+                        <span>Dettes Fournisseurs</span>
+                        <span class="tab-count" id="countFournisseurs">0</span>
                     </button>
                 </div>
+
+                <!-- Carrousel Coverflow KPI (5 cartes identiques à Inventaire Stock) -->
+                <section id="carnetKpiCarousel">
+                    <div onclick="handleCarnetKpiTap(0)" class="growth-kpi-card kpi-card-refs">
+                        <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
+                            <path d="M0,145 Q55,105 110,138 T200,118 L200,220 L0,220 Z" fill="rgba(194, 65, 12,0.16)" />
+                            <path d="M0,175 Q70,142 135,168 T200,152 L200,220 L0,220 Z" fill="rgba(0,0,0,0.35)" />
+                        </svg>
+                        <div class="kpi-card-top">
+                            <span class="kpi-card-icon" style="color:#c2410c;"><i class="fa-solid fa-folder-open"></i></span>
+                            <span class="kpi-step-badge">1 / 5</span>
+                        </div>
+                        <div class="kpi-card-bottom">
+                            <div class="kpi-val" id="kpiOpenCount" style="color:#c2410c;">0</div>
+                            <div class="kpi-lbl">En cours</div>
+                            <div class="kpi-sub"><span id="kpiTotalFiches">0</span> fiches au total</div>
+                        </div>
+                    </div>
+
+                    <div onclick="handleCarnetKpiTap(1)" class="growth-kpi-card kpi-card-valeur">
+                        <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
+                            <path d="M0,135 Q65,92 125,130 T200,108 L200,220 L0,220 Z" fill="rgba(234, 88, 12,0.18)" />
+                            <path d="M0,172 Q75,138 145,164 T200,148 L200,220 L0,220 Z" fill="rgba(0,0,0,0.36)" />
+                        </svg>
+                        <div class="kpi-card-top">
+                            <span class="kpi-card-icon" style="color:#ea580c;"><i class="fa-solid fa-wallet"></i></span>
+                            <span class="kpi-step-badge">2 / 5</span>
+                        </div>
+                        <div class="kpi-card-bottom">
+                            <div class="kpi-val" id="kpiTotalInit" style="color:#ea580c;">0 F</div>
+                            <div class="kpi-lbl">Montant total</div>
+                            <div class="kpi-sub">Total engagé</div>
+                        </div>
+                    </div>
+
+                    <div onclick="handleCarnetKpiTap(2)" class="growth-kpi-card kpi-card-ca">
+                        <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
+                            <path d="M0,130 Q60,88 125,126 T200,100 L200,220 L0,220 Z" fill="rgba(255,255,255,0.22)" />
+                            <path d="M0,170 Q75,140 140,165 T200,146 L200,220 L0,220 Z" fill="rgba(17,15,16,0.10)" />
+                        </svg>
+                        <div class="kpi-card-top">
+                            <span class="kpi-card-icon"
+                                style="background:rgba(255,255,255,0.16);border-color:rgba(255,255,255,0.24);color:#ffffff;"><i
+                                    class="fa-solid fa-hourglass-half"></i></span>
+                            <span class="kpi-step-badge" style="background:#110f10;color:#c2410c;">3 / 5</span>
+                        </div>
+                        <div class="kpi-card-bottom">
+                            <div class="kpi-val" id="kpiTotalReste" style="color:#ffffff;">0 F</div>
+                            <div class="kpi-lbl">Reste en cours</div>
+                            <div class="kpi-sub" id="kpiSubReste">Solde à recouvrer</div>
+                        </div>
+                    </div>
+
+                    <div onclick="handleCarnetKpiTap(3)" class="growth-kpi-card kpi-card-marge">
+                        <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
+                            <path d="M0,138 Q65,98 130,134 T200,110 L200,220 L0,220 Z" fill="rgba(16,185,129,0.20)" />
+                            <path d="M0,174 Q75,142 145,166 T200,150 L200,220 L0,220 Z" fill="rgba(0,0,0,0.34)" />
+                        </svg>
+                        <div class="kpi-card-top">
+                            <span class="kpi-card-icon" style="color:#34d399;"><i
+                                    class="fa-solid fa-circle-check"></i></span>
+                            <span class="kpi-step-badge">4 / 5</span>
+                        </div>
+                        <div class="kpi-card-bottom">
+                            <div class="kpi-val" id="kpiTotalPaye" style="color:#34d399;">0 F</div>
+                            <div class="kpi-lbl" id="kpiPayeLbl">Déjà encaissé</div>
+                            <div class="kpi-sub" id="kpiSubPaye"><span id="kpiRecouvPct">0%</span> réglé</div>
+                        </div>
+                    </div>
+
+                    <div onclick="handleCarnetKpiTap(4)" class="growth-kpi-card kpi-card-alertes">
+                        <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
+                            <path d="M0,136 Q65,94 128,132 T200,108 L200,220 L0,220 Z" fill="rgba(245,158,11,0.22)" />
+                            <path d="M0,174 Q75,140 142,166 T200,148 L200,220 L0,220 Z" fill="rgba(0,0,0,0.35)" />
+                        </svg>
+                        <div class="kpi-card-top">
+                            <span class="kpi-card-icon" style="color:#fb923c;"><i
+                                    class="fa-solid fa-book-bookmark"></i></span>
+                            <span class="kpi-step-badge">5 / 5</span>
+                        </div>
+                        <div class="kpi-card-bottom">
+                            <div class="kpi-val" id="kpiSoldeCount" style="color:#fb923c;">0</div>
+                            <div class="kpi-lbl">Clôturées</div>
+                            <div class="kpi-sub" id="kpiRetardSub">0 en retard</div>
+                        </div>
+                    </div>
+                </section>
             </div>
 
-            <div class="tab-switcher">
-                <button type="button" class="tab-btn active" id="tabBtnClients" onclick="switchCarnetTab('clients')">
-                    <i class="fa-solid fa-hand-holding-dollar"></i>
-                    <span>Crédits Clients</span>
-                    <span class="tab-count" id="countClients">0</span>
-                </button>
-                <button type="button" class="tab-btn" id="tabBtnFournisseurs" onclick="switchCarnetTab('fournisseurs')">
-                    <i class="fa-solid fa-truck-field"></i>
-                    <span>Dettes Fournisseurs</span>
-                    <span class="tab-count" id="countFournisseurs">0</span>
-                </button>
+
+            <div class="toolbar">
+                <div class="search-wrap">
+                    <input type="text" id="carnetSearch" placeholder="Rechercher un nom ou un montant..."
+                        oninput="renderCards()">
+                    <button type="button" onclick="document.getElementById('carnetSearch').focus()"
+                        class="growth-search-orb" aria-label="Rechercher">
+                        <svg viewBox="0 0 60 52" width="52" height="44"
+                            style="display:block; width:100%; height:100%; overflow:visible;">
+                            <defs>
+                                <linearGradient id="carnetSearchOrbGrad" x1="15%" y1="5%" x2="85%" y2="95%">
+                                    <stop offset="0%" stop-color="#ea580c" />
+                                    <stop offset="55%" stop-color="#c2410c" />
+                                    <stop offset="100%" stop-color="#c2410c" />
+                                </linearGradient>
+                            </defs>
+                            <path
+                                d="M2,51.8 C11,51.8 16,46.8 16.6,39.5 C17.3,33.5 12,29.5 12,22.8 C12,10 22,1.5 36,1.5 C50,1.5 59,12.5 59,26.8 C59,41 50,51.8 36,51.8 L2,51.8 Z"
+                                fill="url(#carnetSearchOrbGrad)" />
+                            <circle cx="34.5" cy="25.5" r="7.2" fill="none" stroke="#ffffff" stroke-width="2.5" />
+                            <path d="M40 31 L45.2 36.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round" />
+                        </svg>
+                    </button>
+                </div>
+                <div class="filter-pills">
+                    <button type="button" class="fpill active" data-st="open" onclick="setStatusFilter('open')">En
+                        cours</button>
+                    <button type="button" class="fpill" data-st="solde"
+                        onclick="setStatusFilter('solde')">Clôturées</button>
+                    <button type="button" class="fpill" data-st="all" onclick="setStatusFilter('all')">Toutes</button>
+                </div>
             </div>
 
-            <!-- Carrousel Coverflow KPI (identique à Inventaire Stock) -->
-            <section id="carnetKpiCarousel">
-                <div onclick="handleCarnetKpiTap(0)" class="growth-kpi-card kpi-card-refs">
-                    <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
-                        <path d="M0,145 Q55,105 110,138 T200,118 L200,220 L0,220 Z" fill="rgba(194, 65, 12,0.16)" />
-                        <path d="M0,175 Q70,142 135,168 T200,152 L200,220 L0,220 Z" fill="rgba(0,0,0,0.35)" />
-                    </svg>
-                    <div class="kpi-card-top">
-                        <span class="kpi-card-icon" style="color:#c2410c;"><i class="fa-solid fa-wallet"></i></span>
-                        <span class="kpi-step-badge">1 / 4</span>
-                    </div>
-                    <div class="kpi-card-bottom">
-                        <div class="kpi-val" id="kpiTotalInit" style="color:#c2410c;">0 F</div>
-                        <div class="kpi-lbl">Montant total</div>
-                        <div class="kpi-sub">Total engagé</div>
-                    </div>
+            <div id="cardsContainer" class="cards-grid">
+                <div
+                    style="grid-column: 1 / -1; text-align: center; padding: 48px 20px; color: #64748b; font-weight: 600;">
+                    Chargement de votre carnet...
                 </div>
-
-                <div onclick="handleCarnetKpiTap(1)" class="growth-kpi-card kpi-card-marge">
-                    <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
-                        <path d="M0,138 Q65,98 130,134 T200,110 L200,220 L0,220 Z" fill="rgba(16,185,129,0.20)" />
-                        <path d="M0,174 Q75,142 145,166 T200,150 L200,220 L0,220 Z" fill="rgba(0,0,0,0.34)" />
-                    </svg>
-                    <div class="kpi-card-top">
-                        <span class="kpi-card-icon" style="color:#34d399;"><i class="fa-solid fa-circle-check"></i></span>
-                        <span class="kpi-step-badge">2 / 4</span>
-                    </div>
-                    <div class="kpi-card-bottom">
-                        <div class="kpi-val" id="kpiTotalPaye" style="color:#34d399;">0 F</div>
-                        <div class="kpi-lbl" id="kpiPayeLbl">Déjà encaissé</div>
-                        <div class="kpi-sub" id="kpiSubPaye">Encaissements reçus</div>
-                    </div>
-                </div>
-
-                <div onclick="handleCarnetKpiTap(2)" class="growth-kpi-card kpi-card-ca">
-                    <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
-                        <path d="M0,130 Q60,88 125,126 T200,100 L200,220 L0,220 Z" fill="rgba(255,255,255,0.22)" />
-                        <path d="M0,170 Q75,140 140,165 T200,146 L200,220 L0,220 Z" fill="rgba(17,15,16,0.10)" />
-                    </svg>
-                    <div class="kpi-card-top">
-                        <span class="kpi-card-icon" style="background:rgba(255,255,255,0.16);border-color:rgba(255,255,255,0.24);color:#ffffff;"><i class="fa-solid fa-hourglass-half"></i></span>
-                        <span class="kpi-step-badge" style="background:#110f10;color:#c2410c;">3 / 4</span>
-                    </div>
-                    <div class="kpi-card-bottom">
-                        <div class="kpi-val" id="kpiTotalReste" style="color:#ffffff;">0 F</div>
-                        <div class="kpi-lbl">Reste en cours</div>
-                        <div class="kpi-sub" id="kpiSubReste">Solde à recouvrer</div>
-                    </div>
-                </div>
-
-                <div onclick="handleCarnetKpiTap(3)" class="growth-kpi-card kpi-card-alertes">
-                    <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
-                        <path d="M0,136 Q65,94 128,132 T200,108 L200,220 L0,220 Z" fill="rgba(245,158,11,0.22)" />
-                        <path d="M0,174 Q75,140 142,166 T200,148 L200,220 L0,220 Z" fill="rgba(0,0,0,0.35)" />
-                    </svg>
-                    <div class="kpi-card-top">
-                        <span class="kpi-card-icon" style="color:#fb923c;"><i class="fa-solid fa-book-bookmark"></i></span>
-                        <span class="kpi-step-badge">4 / 4</span>
-                    </div>
-                    <div class="kpi-card-bottom">
-                        <div class="kpi-val" id="kpiSoldeCount" style="color:#fb923c;">0</div>
-                        <div class="kpi-lbl">Clôturées</div>
-                        <div class="kpi-sub">Versées au journal</div>
-                    </div>
-                </div>
-            </section>
+            </div>
         </div>
-
-
-        <div class="toolbar">
-            <div class="search-wrap">
-                <input type="text" id="carnetSearch" placeholder="Rechercher un nom ou un montant..."
-                    oninput="renderCards()">
-                <button type="button" onclick="document.getElementById('carnetSearch').focus()"
-                    class="growth-search-orb" aria-label="Rechercher">
-                    <svg viewBox="0 0 60 52" width="52" height="44" style="display:block; width:100%; height:100%; overflow:visible;">
-                        <defs>
-                            <linearGradient id="carnetSearchOrbGrad" x1="15%" y1="5%" x2="85%" y2="95%">
-                                <stop offset="0%" stop-color="#ea580c"/>
-                                <stop offset="55%" stop-color="#c2410c"/>
-                                <stop offset="100%" stop-color="#c2410c"/>
-                            </linearGradient>
-                        </defs>
-                        <path d="M2,51.8 C11,51.8 16,46.8 16.6,39.5 C17.3,33.5 12,29.5 12,22.8 C12,10 22,1.5 36,1.5 C50,1.5 59,12.5 59,26.8 C59,41 50,51.8 36,51.8 L2,51.8 Z"
-                              fill="url(#carnetSearchOrbGrad)"/>
-                        <circle cx="34.5" cy="25.5" r="7.2" fill="none" stroke="#ffffff" stroke-width="2.5"/>
-                        <path d="M40 31 L45.2 36.2" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round"/>
-                    </svg>
-                </button>
-            </div>
-            <div class="filter-pills">
-                <button type="button" class="fpill active" data-st="open" onclick="setStatusFilter('open')">En
-                    cours</button>
-                <button type="button" class="fpill" data-st="solde"
-                    onclick="setStatusFilter('solde')">Clôturées</button>
-                <button type="button" class="fpill" data-st="all" onclick="setStatusFilter('all')">Toutes</button>
-            </div>
-        </div>
-
-        <div id="cardsContainer" class="cards-grid">
-            <div style="grid-column: 1 / -1; text-align: center; padding: 48px 20px; color: #64748b; font-weight: 600;">
-                Chargement de votre carnet...
-            </div>
-        </div>
-    </div>
     </div>
 
     <!-- BARRE D'ACTION FIXE EN BAS SUR MOBILE (COMME ENREGISTRER / VALIDER BILAN) -->
     <div id="carnetMobileBottomBar" class="carnet-mobile-bottom-bar">
-        <button type="button" class="carnet-bottom-pill active" id="tabBtnClientsMobile" onclick="switchCarnetTab('clients')">
+        <button type="button" class="carnet-bottom-pill active" id="tabBtnClientsMobile"
+            onclick="switchCarnetTab('clients')">
             <i class="fa-solid fa-hand-holding-dollar"></i>
             <span style="overflow:hidden;text-overflow:ellipsis;">Crédits Clients</span>
             <span class="tab-count" id="countClientsMobile">0</span>
         </button>
-        <button type="button" class="carnet-bottom-pill" id="tabBtnFournisseursMobile" onclick="switchCarnetTab('fournisseurs')">
+        <button type="button" class="carnet-bottom-pill" id="tabBtnFournisseursMobile"
+            onclick="switchCarnetTab('fournisseurs')">
             <i class="fa-solid fa-truck-field"></i>
             <span style="overflow:hidden;text-overflow:ellipsis;">Dettes Fournisseurs</span>
             <span class="tab-count" id="countFournisseursMobile">0</span>
@@ -1370,9 +1418,7 @@
                 : "Suivez facilement qui vous doit de l'argent.";
             document.getElementById('btnNewLabel').textContent = isF ? 'Nouvelle Dette' : 'Nouveau Crédit';
             document.getElementById('kpiPayeLbl').textContent = isF ? 'Déjà remboursé' : 'Déjà encaissé';
-            const subPaye = document.getElementById('kpiSubPaye');
             const subReste = document.getElementById('kpiSubReste');
-            if (subPaye) subPaye.textContent = isF ? 'Règlements versés' : 'Encaissements reçus';
             if (subReste) subReste.textContent = isF ? 'Solde à payer' : 'Solde à recouvrer';
             renderCards();
         }
@@ -1426,7 +1472,19 @@
             const totPaye = scoped.reduce((a, x) => a + (x.montant_paye_fcfa || 0), 0);
             const totReste = scoped.reduce((a, x) => a + (x.montant_restant_fcfa || 0), 0);
             const nbSolde = scoped.filter(x => x.statut === 'SOLDE').length;
+            const nbOpen = scoped.length - nbSolde;
+            const todayIso = todayISO();
+            const nbRetard = scoped.filter(x => x.statut !== 'SOLDE' && x.date_echeance && x.date_echeance < todayIso).length;
+            const recouvPct = totInit > 0 ? Math.round((totPaye / totInit) * 100) : 0;
 
+            const elOpen = document.getElementById('kpiOpenCount');
+            const elFiches = document.getElementById('kpiTotalFiches');
+            const elPct = document.getElementById('kpiRecouvPct');
+            const elRetard = document.getElementById('kpiRetardSub');
+            if (elOpen) elOpen.textContent = String(nbOpen);
+            if (elFiches) elFiches.textContent = String(scoped.length);
+            if (elPct) elPct.textContent = `${recouvPct}%`;
+            if (elRetard) elRetard.textContent = nbRetard > 0 ? `${nbRetard} en retard` : 'Versées au journal';
             document.getElementById('kpiTotalInit').textContent = fmtDot(totInit) + ' F';
             document.getElementById('kpiTotalPaye').textContent = fmtDot(totPaye) + ' F';
             document.getElementById('kpiTotalReste').textContent = fmtDot(totReste) + ' F';
@@ -1671,13 +1729,13 @@
         }
 
         function focusCarnetKpiCard(index) {
-            activeCarnetKpiIdx = ((index % 4) + 4) % 4;
+            activeCarnetKpiIdx = ((index % 5) + 5) % 5;
             updateCarnetKpiCoverflow();
             try {
                 if (window.parent && typeof window.parent._playSoftUiTapSound === 'function') {
                     window.parent._playSoftUiTapSound();
                 }
-            } catch (_) {}
+            } catch (_) { }
         }
 
         function updateCarnetKpiCoverflow() {
@@ -1696,8 +1754,8 @@
             }
             const total = cards.length;
             const vw = Math.max(300, carousel.clientWidth || window.innerWidth || 390);
-            const step1 = Math.min(72, Math.round(vw * 0.185));
-            const step2 = Math.min(120, Math.round(vw * 0.305));
+            const step1 = Math.min(72, Math.round(vw * 0.178));
+            const step2 = Math.min(124, Math.round(vw * 0.308));
 
             cards.forEach((card, i) => {
                 let rel = ((i - activeCarnetKpiIdx) % total + total) % total;
