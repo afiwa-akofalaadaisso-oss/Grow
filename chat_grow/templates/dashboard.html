@@ -6477,6 +6477,11 @@
                 etats: 'pmeMobTabEtats',
             };
             const curView = view || window._activePmeTopView || 'chat';
+            if (curView === 'none' || curView === 'identite' || curView === 'notifications') {
+                slider.style.transform = 'translate3d(0px, 0, 0)';
+                circle.style.opacity = '0';
+                return;
+            }
             if (view && window._activePmeTopView !== 'identite' && window._activePmeTopView !== 'notifications') {
                 window._activePmeTopView = curView;
             }
@@ -6578,7 +6583,7 @@
                     ? 'relative inline-flex items-center justify-center w-8 h-8 rounded-full bg-[#c2410c] hover:bg-[#9a3412] border border-[#9a3412] text-white text-[12px] font-extrabold transition shadow-2xs cursor-pointer shrink-0'
                     : 'relative inline-flex items-center justify-center w-8 h-8 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#110f10] text-white text-[12px] font-extrabold transition shadow-2xs cursor-pointer shrink-0';
             }
-            requestAnimationFrame(() => window.positionBottomNotch((targetView === 'identite' || targetView === 'notifications') ? (window._activeNonChatView || 'journal') : targetView));
+            requestAnimationFrame(() => window.positionBottomNotch((targetView === 'identite' || targetView === 'notifications') ? 'none' : targetView));
 
             if (targetView === 'notifications') {
                 document.documentElement.style.overflow = '';
@@ -6708,7 +6713,7 @@
             function syncNotchLayout() {
                 if (typeof window.positionBottomNotch === 'function') {
                     const v = window._activePmeTopView || 'chat';
-                    window.positionBottomNotch((v === 'identite' || v === 'notifications') ? (window._activeNonChatView || 'journal') : v);
+                    window.positionBottomNotch((v === 'identite' || v === 'notifications') ? 'none' : v);
                 }
             }
             window.addEventListener('DOMContentLoaded', () => {
