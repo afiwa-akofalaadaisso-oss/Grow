@@ -1259,13 +1259,13 @@ def _texte_question_pour_item(q_item: Dict[str, Any], num: int, total: int) -> s
         u_det = q_item.get("unite_detail") or "petite unité"
         u_det_n = normaliser_unite(u_det)
         if u_det_n in {"litre", "ml", "cl"}:
-            ex_p = "500 francs le quart de litre"
+            ex_p = "1 500 francs le litre ou 500 francs le quart de litre"
         elif u_det_n in {"g", "kg"}:
             ex_p = "500 francs les 250 grammes"
         else:
             ex_p = ex["prix_ex"]
         return (
-            f"Question {num} sur {total} : À quel prix vendez-vous {nom} en {u_det} (ex. {ex_p} ou le prix pour 1 {u_det}) ? Vous pouvez aussi dire pas encore."
+            f"Question {num} sur {total} : À quel prix vendez-vous {nom} par {u_det} (ex. {ex_p}) ? Vous pouvez aussi dire pas encore."
         )
     return f"Question {num} sur {total} : Précisez pour {nom}."
 
@@ -1602,19 +1602,27 @@ def traiter_reponse_question_stock(
             art = art_created
             sous_questions = _questions_manquantes_article(art_created)
     elif art is not None:
-        if mode_vente and str(mode_vente).upper() in {"ENTIER", "DETAIL"}:
-            art["mode_vente"] = str(mode_vente).upper()
+        old_u_det = normaliser_unite(art.get("unite_detail")) if art.get("unite_detail") else None
+        mv_in = str(mode_vente or "").upper().strip()
+        if mv_in in {"ENTIER", "DETAIL"}:
+            art["mode_vente"] = mv_in
         c_val = _parse_nombre(contenance_par_unite)
         if c_val and c_val > 0:
             art["contenance_par_unite"] = _clean_float_display(c_val)
-        if unite_detail and str(unite_detail).strip():
-            art["unite_detail"] = normaliser_unite(unite_detail)
+        new_u_det = normaliser_unite(unite_detail) if (unite_detail and str(unite_detail).strip()) else None
+        if new_u_det:
+            art["unite_detail"] = new_u_det
         pv_ent = _parse_nombre(prix_vente_unitaire)
         if pv_ent is not None and pv_ent > 0:
             art["prix_vente_unitaire"] = _clean_float_display(pv_ent)
         pv_det = _parse_nombre(prix_vente_detail)
         if pv_det is not None and pv_det > 0:
             art["prix_vente_detail"] = _clean_float_display(pv_det)
+        elif (mv_in == "DETAIL" or (new_u_det and new_u_det != old_u_det) or typ in {"MODE_VENTE", "UNITE_DETAIL"}) and not pas_encore_prix:
+            # Toujours demander explicitement le prix au détail si l'utilisateur vient d'indiquer une vente au détail sans préciser le prix de cette petite unité
+            art.pop("skip_prix_detail", None)
+            if mv_in == "DETAIL" or (new_u_det and new_u_det != old_u_det):
+                art["prix_vente_detail"] = None
         qbd = _parse_nombre(quantite_base_detail)
         if qbd is not None and qbd > 0:
             art["quantite_base_detail"] = _clean_float_display(qbd)

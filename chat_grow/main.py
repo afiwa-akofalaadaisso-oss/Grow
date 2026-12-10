@@ -13,6 +13,7 @@ import base64
 import hashlib
 import hmac
 import asyncio
+import contextvars
 import re
 import uuid
 import urllib.request
@@ -345,6 +346,10 @@ async def security_headers_middleware(request: Request, call_next):
 PROCESSED_MESSAGE_IDS: dict[str, float] = {}
 ACTIVE_USER_MSG_IDS: dict[str, str] = {}
 LIVE_AGENT_STATUS: dict[str, dict] = {}
+_PENDING_CHAT_PUSH_TASKS_CTX: contextvars.ContextVar[Optional[list]] = contextvars.ContextVar(
+    "pending_chat_push_tasks_ctx",
+    default=None,
+)
 
 
 def _set_live_agent_status(phone_raw: str, active: bool, step: str = "", emoji: str = ""):
@@ -6929,7 +6934,9 @@ async def _executer_tour_chat_app(
     is_main_wa = (sid == "whatsapp_main")
 
     outbound_files: List[Dict[str, Any]] = []
+    pending_push_tasks: list = []
     ctx_tok = OUTBOUND_CHAT_MEDIA_CTX.set(outbound_files)
+    push_tok = _PENDING_CHAT_PUSH_TASKS_CTX.set(pending_push_tasks)
     try:
         reply_raw = await handle_incoming_message(
             clean_p,
@@ -6938,8 +6945,11 @@ async def _executer_tour_chat_app(
             save_wa_history=is_main_wa,
             app_session_id=sid,
         )
+        if pending_push_tasks:
+            await asyncio.gather(*pending_push_tasks, return_exceptions=True)
     finally:
         OUTBOUND_CHAT_MEDIA_CTX.reset(ctx_tok)
+        _PENDING_CHAT_PUSH_TASKS_CTX.reset(push_tok)
 
     clean_reply = assainir_probatoire_whatsapp(assainir_mention_bilan(str(reply_raw or "")))
     clean_reply = re.sub(r'(?m)^\s*\*\s+', '• ', clean_reply).replace('*', '').strip()
@@ -7850,8 +7860,9 @@ async def _pousser_notification_stock_async(clean_phone: str, alertes: list):
         est_rupture = any("rupture" in l.lower() or "0 " in l.lower() or "épuisé" in l.lower() or "epuise" in l.lower() for l in lignes)
         titre = "Rupture de stock détectée" if est_rupture else "Alerte Stock faible"
         corps = " • ".join(lignes[:3])
-        m_prod = re.search(r"(?:sur|stock\s+(?:de|faible|épuisé|epuise)\s*:?)\s*([^:(•—]+)", lignes[0], flags=re.IGNORECASE)
+        m_prod = re.search(r"(?:sur|pour|stock\s+(?:de|faible|épuisé|epuise)\s*:?)\s*([^:(•—]+)", lignes[0], flags=re.IGNORECASE)
         prod_cible = m_prod.group(1).strip() if m_prod else lignes[0].split(":")[0].strip()[:60]
+        dedup_tag = f"{prod_cible.lower()}_{'R' if est_rupture else 'F'}_{corps}"
         await enregistrer_et_pousser_notification(
             clean_phone,
             {
@@ -7863,8 +7874,8 @@ async def _pousser_notification_stock_async(clean_phone: str, alertes: list):
             },
             get_onboarding_state,
             update_onboarding_state,
-            dedup_key=f"stk_{hashlib.sha1(corps.encode('utf-8')).hexdigest()[:10]}",
-            dedup_seconds=300,
+            dedup_key=f"stk_{hashlib.sha1(dedup_tag.encode('utf-8')).hexdigest()[:10]}",
+            dedup_seconds=60,
         )
     except Exception as e_stk_n:
         print(f"[NOTIF STOCK INFO] {e_stk_n}")
@@ -12142,7 +12153,9 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         fpath, fsha = "", ""
         furl_img_arc, furl_pdf_arc, pdf_name_arc = "", "", ""
         fpath_img, fsha_img, fpath_pdf, fsha_pdf = _rendre_recu_depuis_config(cfg_full, details_r, mod_cfg, fmt_eff, use_default=False)
-        # En mode BOTH, toujours envoyer d'abord l'Image (aperçu immédiat) puis le PDF juste en dessous
+        # En mode App Chat : afficher le ticket thermique 58 mm noir & blanc au lieu de l'image colorée
+        from chat_grow.whatsapp_features import OUTBOUND_CHAT_MEDIA_CTX, enregistrer_ticket_58mm_chat
+        in_app_chat = OUTBOUND_CHAT_MEDIA_CTX.get() is not None
         if fpath_img:
             furl_img = f"{get_media_base_url().rstrip('/')}/static/images/{os.path.basename(fpath_img)}"
             furl_img_arc = furl_img
@@ -12150,6 +12163,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 clean_p,
                 furl_img,
                 caption="",
+                app_chat_skip=in_app_chat,
             )
             fpath, fsha = fpath_img, fsha_img
         if fpath_pdf:
@@ -12163,6 +12177,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 furl_pdf,
                 clean_pdf_name,
                 caption="",
+                app_chat_skip=in_app_chat,
             )
             fpath, fsha = fpath_pdf, fsha_pdf
         try:
@@ -12192,6 +12207,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             })
         except Exception as _e_arc_rc:
             print(f"Info archivage reçu/devis : {_e_arc_rc}")
+        print_page_url = ""
         try:
             from chat_grow.whatsapp_features import build_thermer_print_page_url, send_whatsapp_cta_url
             print_page_url = build_thermer_print_page_url(clean_p, recu_num)
@@ -12205,6 +12221,14 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             )
         except Exception as _e_th_cta:
             print(f"Info envoi bouton Thermer : {_e_th_cta}")
+        if in_app_chat:
+            enregistrer_ticket_58mm_chat(
+                cfg_full,
+                details_r,
+                print_url=print_page_url,
+                pdf_url=furl_pdf_arc,
+                pdf_filename=pdf_name_arc or f"{seq_prefix}_{recu_num}.pdf",
+            )
         if is_devis_doc:
             update_onboarding_state(clean_p, "pending_recu_comptabilisation", None)
             return (
@@ -12286,14 +12310,22 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         }
         fmt_ap = (format_force or mod_ap.get("format") or "IMAGE").upper()
         cap_ap = "Modèle de reçu par défaut proposé par Growth." if use_default else "Aperçu de votre modèle de reçu personnalisé."
+        from chat_grow.whatsapp_features import OUTBOUND_CHAT_MEDIA_CTX, enregistrer_ticket_58mm_chat
+        in_app_ap = OUTBOUND_CHAT_MEDIA_CTX.get() is not None
         fp_ap_img, _, fp_ap_pdf, _ = _rendre_recu_depuis_config(cfg_ap, det_ap, mod_ap, fmt_ap, use_default=use_default)
+        fu_ap_pdf_str = ""
+        ap_fname_str = ""
         if fp_ap_img:
             fu_ap = f"{get_media_base_url().rstrip('/')}/static/images/{os.path.basename(fp_ap_img)}"
-            await send_whatsapp_image(clean_p, fu_ap, caption=cap_ap)
+            await send_whatsapp_image(clean_p, fu_ap, caption=cap_ap, app_chat_skip=in_app_ap)
         if fp_ap_pdf:
             fu_ap_pdf = f"{get_media_base_url().rstrip('/')}/static/documents/{os.path.basename(fp_ap_pdf)}"
+            fu_ap_pdf_str = fu_ap_pdf
             ap_fname = build_receipt_filename(cfg_ap["nom_entreprise"], "Apercu", "pdf")
-            await send_whatsapp_document(clean_p, fu_ap_pdf, ap_fname, caption=cap_ap)
+            ap_fname_str = ap_fname
+            await send_whatsapp_document(clean_p, fu_ap_pdf, ap_fname, caption=cap_ap, app_chat_skip=in_app_ap)
+        if in_app_ap:
+            enregistrer_ticket_58mm_chat(cfg_ap, det_ap, print_url="/thermer/print/test/TEST-58MM", pdf_url=fu_ap_pdf_str, pdf_filename=ap_fname_str)
         if use_default:
             return (
                 "Voici le modèle de reçu par défaut que Growth propose pour votre entreprise ! "
@@ -12446,6 +12478,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 "enregistrer_immobilisation_au_registre": enregistrer_immobilisation_au_registre,
                 "calculer_tableau_amortissement": calculer_tableau_amortissement,
                 "determiner_fiche_compte_immo": determiner_fiche_compte_immo,
+                "push_stock_alerts": _pousser_notification_stock_async,
                 "sync_stock_db": lambda sp_arg, ent_id_arg, val: _sync_etats_structurels_stock_fcfa(sp_arg, ent_id_arg, val),
                 "send_stock_alert_voice": lambda cp, als: _programmer_alerte_stock_vocale_si_hors_vocal(cp, als),
                 "send_stock_cta": lambda cp, body_t, btn_t, url_t: send_whatsapp_cta_url(cp, body_t, btn_t, url_t, header_text="📦 INVENTAIRE & STOCK"),
@@ -24107,7 +24140,10 @@ def _programmer_alerte_stock_vocale_si_hors_vocal(clean_p_stk: str, alertes: lis
         )
         # En mode ECRIT (ou hors réponse vocale auto), pousser une note vocale dédiée immédiate
         loop = asyncio.get_running_loop()
-        loop.create_task(_pousser_notification_stock_async(clean_p_stk, alertes))
+        t_push = loop.create_task(_pousser_notification_stock_async(clean_p_stk, alertes))
+        pending_lst = _PENDING_CHAT_PUSH_TASKS_CTX.get()
+        if pending_lst is not None:
+            pending_lst.append(t_push)
         if not est_en_vocal_auto:
             loop.create_task(_envoyer_alerte_stock_vocale_immediate(clean_p_stk, alertes))
     except Exception as e_sch:
@@ -25545,6 +25581,9 @@ async def page_imprimer_ticket_thermer(
 </head>
 <body>
   <div class="wrap">
+    <div style="margin-bottom:10px;">
+      <a href="/dashboard?phone={_html.escape(clean_p)}" onclick="if(window.history.length>1){{event.preventDefault();window.history.back();}}" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;background:#110f10;color:#fff;text-decoration:none;font-size:12px;font-weight:700;">← Retour à la discussion</a>
+    </div>
     <div class="card">
       <div style="font-size:13px;color:#64748b;margin-bottom:8px;text-align:center;">Aperçu Ticket Thermique 58 mm</div>
       <div class="ticket">{preview_html}</div>
@@ -25630,7 +25669,7 @@ async def start_scheduler():
         scheduler.add_job(weekly_closure_check, "cron", day_of_week="sun", hour="18", minute="00", timezone=TZ_DAKAR)
         scheduler.add_job(monthly_closure_check, "cron", day="last", hour="18", minute="30", timezone=TZ_DAKAR)
         scheduler.add_job(check_and_send_dgid_reminders, "cron", hour="09", minute="15", timezone=TZ_DAKAR)
-        scheduler.add_job(check_and_push_live_alerts_30m, "interval", minutes=30)
+        scheduler.add_job(check_and_push_live_alerts_30m, "interval", minutes=5)
 
         scheduler.start()
     # Dépiler immédiatement toute écriture hors-ligne résiduelle

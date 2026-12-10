@@ -164,6 +164,58 @@ def _enregistrer_media_sortant_chat(
     })
 
 
+def enregistrer_ticket_58mm_chat(
+    cfg_ent: Dict[str, Any],
+    details_r: Dict[str, Any],
+    print_url: str = "",
+    pdf_url: str = "",
+    pdf_filename: str = "",
+) -> None:
+    """Ajoute un ticket thermique 58 mm noir & blanc au collecteur App Chat à la place de l'image colorée."""
+    collector = OUTBOUND_CHAT_MEDIA_CTX.get()
+    if collector is None:
+        return
+    recu_num = str(details_r.get("recu_numero") or "").strip() or f"REC-{datetime.now().strftime('%Y%m%d')}"
+    nom_ent = str(cfg_ent.get("nom_entreprise") or "Votre Entreprise").strip()
+    mnt_tot = int(round(float(details_r.get("montant_total_fcfa") or details_r.get("montant_fcfa") or 0)))
+    mnt_paye = int(round(float(details_r.get("montant_paye_fcfa") if details_r.get("montant_paye_fcfa") is not None else (0 if details_r.get("est_credit") else mnt_tot))))
+    reste_p = int(round(float(details_r.get("reste_a_payer_fcfa") if details_r.get("reste_a_payer_fcfa") is not None else max(0, mnt_tot - mnt_paye))))
+    pdf_rel = _construire_url_publique_chat(None, pdf_url, "documents") if pdf_url else ""
+    print_rel = print_url or ""
+    if print_rel.startswith(("http://", "https://")):
+        p_u = urllib.parse.urlparse(print_rel)
+        if p_u.path:
+            print_rel = p_u.path + (f"?{p_u.query}" if p_u.query else "")
+
+    for idx_ex, ex in enumerate(list(collector)):
+        if ex.get("type") == "ticket_58mm" and ex.get("recu_numero") == recu_num:
+            collector.pop(idx_ex)
+    collector.append({
+        "type": "ticket_58mm",
+        "recu_numero": recu_num,
+        "type_document": str(details_r.get("type_document") or "RECU").upper(),
+        "nom_entreprise": nom_ent,
+        "ninea": str(cfg_ent.get("ninea") or "").strip(),
+        "rccm": str(cfg_ent.get("rccm") or "").strip(),
+        "telephone": str(cfg_ent.get("telephone_affiche") or "").strip(),
+        "adresse": str(cfg_ent.get("adresse_affichee") or "").strip(),
+        "date_recu": str(details_r.get("date_recu") or datetime.now().strftime("%d/%m/%Y %H:%M")).strip(),
+        "client_nom": str(details_r.get("client_nom") or "Client").strip(),
+        "articles": str(details_r.get("articles") or "").strip(),
+        "lignes": details_r.get("lignes") if isinstance(details_r.get("lignes"), list) else [],
+        "montant_total_fcfa": mnt_tot,
+        "montant_paye_fcfa": mnt_paye,
+        "reste_a_payer_fcfa": reste_p,
+        "mode_label": str(details_r.get("mode_label") or details_r.get("mode_code") or "Espèces").strip(),
+        "est_credit": bool(details_r.get("est_credit", False)),
+        "mention_bas": str(cfg_ent.get("mention_bas") or "Merci pour votre confiance !").strip(),
+        "qr_value": f"GROWTH|{recu_num}|{nom_ent[:24]}|{mnt_tot}",
+        "print_url": print_rel,
+        "pdf_url": pdf_rel,
+        "pdf_filename": pdf_filename or f"{recu_num}.pdf",
+    })
+
+
 def _deviner_mime_type(local_file: str, fallback: str) -> str:
     """Détermine le type MIME réel d'un fichier local (PDF, PNG, JPEG, WEBP, CSV, etc.)."""
     guessed, _ = mimetypes.guess_type(local_file)
@@ -780,7 +832,8 @@ async def send_whatsapp_document(
     to_phone: str,
     doc_url: str,
     filename: str,
-    caption: str = ""
+    caption: str = "",
+    app_chat_skip: bool = False,
 ) -> bool:
     """
     Envoi d'un fichier (PDF/document) dans WhatsApp via upload binaire direct Meta Media API
@@ -798,7 +851,8 @@ async def send_whatsapp_document(
 
     ext = os.path.splitext(local_file or doc_url.split("?", 1)[0])[1].lower()
     kind = "image" if ext in (".png", ".jpg", ".jpeg", ".webp") else "pdf"
-    _enregistrer_media_sortant_chat(kind, local_file, doc_url, filename=filename, caption=caption)
+    if not app_chat_skip:
+        _enregistrer_media_sortant_chat(kind, local_file, doc_url, filename=filename, caption=caption)
 
     token, phone_id = get_whatsapp_credentials()
     if not token or not phone_id or not to_phone:
@@ -847,7 +901,8 @@ async def send_whatsapp_document(
 async def send_whatsapp_image(
     to_phone: str,
     image_url: str,
-    caption: str = ""
+    caption: str = "",
+    app_chat_skip: bool = False,
 ) -> bool:
     """
     Envoi d'une image HD (reçu, infographie, aperçu) dans WhatsApp via upload binaire direct
@@ -863,7 +918,8 @@ async def send_whatsapp_image(
         if rel_public.startswith("/"):
             resolved_url = f"{get_media_base_url()}{rel_public}"
 
-    _enregistrer_media_sortant_chat("image", local_file, image_url, filename=os.path.basename(local_file or image_url.split("?", 1)[0]), caption=caption)
+    if not app_chat_skip:
+        _enregistrer_media_sortant_chat("image", local_file, image_url, filename=os.path.basename(local_file or image_url.split("?", 1)[0]), caption=caption)
 
     token, phone_id = get_whatsapp_credentials()
     if not token or not phone_id or not to_phone:

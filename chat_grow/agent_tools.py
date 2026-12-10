@@ -496,6 +496,8 @@ def _build_declarations() -> List[Any]:
                             "effacer_prix_vente": types.Schema(type=B, description="true pour supprimer le prix de vente."),
                             "nouvelle_unite": types.Schema(type=S, description="Nouvelle unité corrigée."),
                             "confirmer_unite_differente": types.Schema(type=B, description="true si le commerçant a confirmé le mélange entre deux conditionnements."),
+                            "source_paiement": types.Schema(type=S, description="Pour operation_type='ENTREE' (nouvel achat / réapprovisionnement) : WAVE, WAVE_BUSINESS, ORANGE_MONEY, ORANGE_BUSINESS, ESPECES, BANQUE ou CREDIT."),
+                            "tiers_nom": types.Schema(type=S, description="Nom du fournisseur si operation_type='ENTREE' et source_paiement='CREDIT'."),
                         },
                         required=["action"],
                     ),
@@ -519,9 +521,9 @@ def _build_declarations() -> List[Any]:
                             "prix_achat_unitaire": types.Schema(type=N, description="Prix d'achat en FCFA si la question portait sur un prix d'achat manquant."),
                             "prix_achat_portee": types.Schema(type=S, description="UNITAIRE si le commerçant répond que c'est pour 1 seule unité/sac/carton, ou TOTAL si c'est le prix total de tout le lot."),
                             "prix_vente_unitaire": types.Schema(type=N, description="Prix de vente du contenant entier si précisé."),
-                            "prix_vente_detail": types.Schema(type=N, description="Prix de vente au détail si précisé (ex: 500 pour 500 F)."),
+                            "prix_vente_detail": types.Schema(type=N, description="Prix de vente au détail UNIQUEMENT si dit pour la petite unité (ex: 500 pour 500 F le litre). NE JAMAIS y copier le prix du gros contenant (sac/bidon/carton) !"),
                             "quantite_base_detail": types.Schema(type=N, description="Quantité correspondant à prix_vente_detail (défaut 1, ex: 100 si 500 F les 100 g)."),
-                            "pas_encore_prix": types.Schema(type=B, description="true si l'utilisateur dit ne pas encore fixer de prix ou passe."),
+                            "pas_encore_prix": types.Schema(type=B, description="true UNIQUEMENT si l'utilisateur répond explicitement 'pas encore' ou refuse de fixer le prix détail."),
                         },
                         required=["action"],
                     ),
@@ -2144,12 +2146,96 @@ async def executer_agent_growth(
                     required_followups["stock_app_hint"] = True
                     if callbacks.get("sync_stock_db"):
                         callbacks["sync_stock_db"](sp, ent_id, int((res_c.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0))
+                    if res_c.get("alertes") and callbacks.get("push_stock_alerts"):
+                        await callbacks["push_stock_alerts"](clean_p, res_c["alertes"])
                 return res_c
 
             items_s = args.get("items") if isinstance(args.get("items"), list) else []
             if not items_s:
                 return {"status": "PRECISION_REQUISE", "message": "Aucun article exploitable détecté."}
             op_s = str(args.get("operation_type") or "INITIAL").upper().strip()
+
+            # Nouvel achat / réapprovisionnement (`ENTREE`) -> doit passer en écriture comptable (601 ou dette 401) dans le Journal !
+            msg_journal_entree = ""
+            if op_s == "ENTREE":
+                cout_entree_tot = 0.0
+                noms_entree = []
+                for it_e in items_s:
+                    if not isinstance(it_e, dict):
+                        continue
+                    q_e = float(it_e.get("quantite") or 0)
+                    pa_e = float(it_e.get("prix_achat_unitaire") or 0)
+                    portee_e = str(it_e.get("prix_achat_portee") or "UNITAIRE").upper().strip()
+                    if pa_e > 0:
+                        cout_entree_tot += pa_e if portee_e == "TOTAL" else (pa_e * (q_e if q_e > 0 else 1.0))
+                    if it_e.get("produit"):
+                        noms_entree.append(str(it_e["produit"]).strip())
+                mnt_entree_i = int(round(cout_entree_tot))
+                if mnt_entree_i > 0:
+                    src_ent = _normaliser_source_paiement(args.get("source_paiement"))
+                    if not src_ent:
+                        u_low_ent = _norm_accents(user_text or "")
+                        if "wave business" in u_low_ent:
+                            src_ent = "WAVE_BUSINESS"
+                        elif "wave" in u_low_ent:
+                            src_ent = "WAVE"
+                        elif ("orange" in u_low_ent or "max it" in u_low_ent) and "business" in u_low_ent:
+                            src_ent = "ORANGE_BUSINESS"
+                        elif "orange" in u_low_ent or "max it" in u_low_ent:
+                            src_ent = "ORANGE_MONEY"
+                        elif any(k in u_low_ent for k in ("espece", "caisse", "cash", "liquide")):
+                            src_ent = "ESPECES"
+                        elif any(k in u_low_ent for k in ("banque", "virement", "cheque")):
+                            src_ent = "BANQUE"
+                        elif any(k in u_low_ent for k in ("credit", "dette", "carnet", "plus tard")):
+                            src_ent = "CREDIT"
+                    if not src_ent:
+                        return {
+                            "status": "missing_fields",
+                            "missing": ["le moyen de paiement utilisé pour cet achat de stock (Espèces, Wave, Orange Money, Banque ou À crédit)"],
+                        }
+                    lib_ent = f"Réapprovisionnement stock : {', '.join(noms_entree[:3])}" if noms_entree else "Réapprovisionnement stock (601)"
+                    if src_ent == "CREDIT":
+                        fourn_nom = str(args.get("tiers_nom") or "").strip()
+                        if not fourn_nom:
+                            return {
+                                "status": "missing_fields",
+                                "missing": ["le nom du fournisseur pour enregistrer cet achat de stock à crédit (401)"],
+                            }
+                        if sp and ent_id:
+                            from chat_grow.expert_assistant import _enregistrer_dette_ou_creance
+                            _enregistrer_dette_ou_creance(
+                                sp=sp,
+                                ent_id=str(ent_id),
+                                type_tiers="DETTE_FOURNISSEUR",
+                                tiers_nom=fourn_nom,
+                                montant_fcfa=mnt_entree_i,
+                                motif=lib_ent,
+                                source_paiement="CREDIT",
+                            )
+                            msg_journal_entree = f"Dette fournisseur ({fourn_nom}) de {_fmt_fcfa(mnt_entree_i)} FCFA ajoutée au Carnet & Journal."
+                    else:
+                        msg_fin_ent = callbacks["finaliser_operation_locale"](
+                            clean_p,
+                            user_text,
+                            {
+                                "libelle": lib_ent,
+                                "libelle_base": lib_ent,
+                                "compte_syscohada": "601",
+                                "montant_fcfa": mnt_entree_i,
+                                "type_flux": "SORTIE",
+                                "source_paiement": src_ent,
+                                "source_mentionnee": True,
+                                "besoin_justificatif": (src_ent == "ESPECES"),
+                            },
+                            lang_msg,
+                        )
+                        low_ent_chk = _norm_accents(msg_fin_ent)
+                        if any(k in low_ent_chk for k in ("bloquee", "negatif", "negative", "insuffisant", "manquant constate")):
+                            last_tool_direct_msg = msg_fin_ent
+                            return {"status": "blocked_treasury", "message": msg_fin_ent}
+                        msg_journal_entree = f"Achat stock de {_fmt_fcfa(mnt_entree_i)} FCFA ({src_ent}) enregistré dans le Journal."
+
             res_add = ajouter_ou_maj_articles_stock(
                 clean_phone=clean_p,
                 ob_state=ob_cur,
@@ -2161,8 +2247,45 @@ async def executer_agent_growth(
             )
             if (res_add.get("enregistres") or res_add.get("mis_a_jour")):
                 required_followups["stock_app_hint"] = True
+                val_tot_stk = int((res_add.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0)
                 if callbacks.get("sync_stock_db"):
-                    callbacks["sync_stock_db"](sp, ent_id, int((res_add.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0))
+                    callbacks["sync_stock_db"](sp, ent_id, val_tot_stk)
+                if op_s == "INITIAL" and ent_id and val_tot_stk > 0:
+                    try:
+                        get_tx_s = _get_tx_helper()
+                        ex_si = next(
+                            (t for t in (get_tx_s(str(ent_id)) or []) if str(t.get("reference_externe") or "") == "STOCK_INITIAL_311"),
+                            None,
+                        )
+                        nb_ref_si = int((res_add.get("totaux") or {}).get("nb_references") or 1)
+                        lib_si_txt = f"Stock initial d'ouverture ({nb_ref_si} réf. — hors caisse)"
+                        if ex_si and callbacks.get("update_transaction_resilient"):
+                            callbacks["update_transaction_resilient"](str(ex_si["id"]), {
+                                "montant_fcfa": val_tot_stk,
+                                "libelle": lib_si_txt,
+                            })
+                        elif callbacks.get("save_transaction_resilient"):
+                            callbacks["save_transaction_resilient"]({
+                                "id": str(uuid.uuid4()),
+                                "entreprise_id": ent_id,
+                                "date_operation": today_iso,
+                                "libelle": lib_si_txt,
+                                "compte_syscohada": "311",
+                                "type_flux": "ENTREE",
+                                "montant_fcfa": val_tot_stk,
+                                "source_paiement": "INVENTAIRE",
+                                "statut_validation": "VALIDE_PME",
+                                "reference_externe": "STOCK_INITIAL_311",
+                                "est_professionnel": True,
+                            })
+                        if callbacks.get("invalidate_dashboard_cache"):
+                            callbacks["invalidate_dashboard_cache"](phone=clean_p, entreprise_id=ent_id)
+                    except Exception as e_si_j:
+                        print(f"[STOCK INITIAL JOURNAL INFO] {e_si_j}")
+                if res_add.get("alertes") and callbacks.get("push_stock_alerts"):
+                    await callbacks["push_stock_alerts"](clean_p, res_add["alertes"])
+                if msg_journal_entree:
+                    res_add["journal_message"] = msg_journal_entree
             from chat_grow.stock_catalogue import preparer_file_questions_stock
             ob_fresh_q = callbacks["get_onboarding_state"](clean_p) or {}
             touched_ids = [x["id"] for x in ((res_add.get("enregistres") or []) + (res_add.get("mis_a_jour") or [])) if x.get("id")]
@@ -2187,6 +2310,26 @@ async def executer_agent_growth(
 
         if fn_name == "repondre_question_stock":
             from chat_grow.stock_catalogue import build_inventaire_stock_url, traiter_reponse_question_stock
+            u_norm_q = _norm_accents(user_text or "")
+            # Garde-fou anti-invention : refuser tout prix_vente_detail inventé par le LLM s'il ne figure pas dans le message de l'utilisateur
+            pv_det_arg = args.get("prix_vente_detail")
+            if pv_det_arg is not None:
+                # Extraire uniquement les nombres qui ne sont PAS des contenances (ex: "5 litres", "25 kg", "500 g")
+                u_sans_cont = re.sub(r"\b\d+(?:[.,]\d+)?\s*(?:litres?|l|ml|cl|kg|kilos?|g|gr|grammes?|sacs?|bidons?|cartons?|pieces?|unites?|boites?|sachets?)\b", " ", u_norm_q)
+                u_digits = re.sub(r"(?<=\d)[\s.](?=\d{3}\b)", "", u_sans_cont)
+                nums_spoken = {int(float(n)) for n in re.findall(r"\b\d{2,}\b", u_digits)}
+                has_mille_word = bool(re.search(r"\b(?:\d+\s*)?mille\b", u_sans_cont))
+                try:
+                    pv_int_chk = int(round(float(pv_det_arg)))
+                except Exception:
+                    pv_int_chk = 0
+                if pv_int_chk <= 0 or (pv_int_chk not in nums_spoken and not (has_mille_word and pv_int_chk >= 1000)):
+                    pv_det_arg = None
+
+            pas_enc_arg = bool(args.get("pas_encore_prix", False))
+            if pas_enc_arg and not any(k in u_norm_q for k in ("pas encore", "plus tard", "sais pas", "connais pas", "apres", "ignorer", "passer", "aucun")):
+                pas_enc_arg = False
+
             res_q = traiter_reponse_question_stock(
                 clean_phone=clean_p,
                 ob_state=ob_cur,
@@ -2197,10 +2340,10 @@ async def executer_agent_growth(
                 unite_detail=args.get("unite_detail"),
                 prix_achat_unitaire=args.get("prix_achat_unitaire"),
                 prix_vente_unitaire=args.get("prix_vente_unitaire"),
-                prix_vente_detail=args.get("prix_vente_detail"),
+                prix_vente_detail=pv_det_arg,
                 quantite_base_detail=args.get("quantite_base_detail"),
                 prix_achat_portee=args.get("prix_achat_portee"),
-                pas_encore_prix=bool(args.get("pas_encore_prix", False)),
+                pas_encore_prix=pas_enc_arg,
             )
             if res_q.get("status") in ("REPONSE_ENREGISTREE", "TERMINE", "SUIVANT") and callbacks.get("sync_stock_db"):
                 from chat_grow.stock_catalogue import calculer_totaux_catalogue, charger_catalogue_stock
@@ -2347,7 +2490,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
    - ERREUR VAGUE SANS PRÉCISION (réflexe ChatGPT) : si l'utilisateur dit simplement qu'il y a une erreur ("tu as fait une erreur", "il y a une faute") SANS indiquer ni quelle opération ni quoi changer, NE modifie RIEN à l'aveugle ! Affiche brièvement les 2 à 5 dernières opérations/reçus (#1, #2...) depuis CONTEXTE LIVE (montant, libellé, canal) et demande quelle ligne corriger ou annuler.
    - Question sur clients débiteurs, dettes, solde OU état du stock -> `consulter_situation_financiere` (passe `scope="STOCK"` et éventuellement `terme_produit` si la question porte sur la disponibilité d'un article, la valeur totale du stock, les ruptures ou l'historique).
    - Saisie / mise à jour / correction du catalogue stock (y compris 50+ articles dans un seul message écrit ou vocal) -> `gerer_catalogue_stock` :
-     * Extrais TOUS les articles en une seule passe (`action="AJOUTER_LIGNES"`), distingue `operation_type="INITIAL"` (stock existant en boutique) vs `operation_type="ENTREE"` (nouvel achat / réapprovisionnement) et distingue carton/sac vs unité dans `unite`.
+     * Extrais TOUS les articles en une seule passe (`action="AJOUTER_LIGNES"`), distingue `operation_type="INITIAL"` (stock existant en boutique, inscrit en 311 Inventaire hors caisse) vs `operation_type="ENTREE"` (nouvel achat / réapprovisionnement : passe aussi `source_paiement` Wave/OM/Espèces/Banque/CREDIT pour l'inscrire au Journal !), et distingue carton/sac/bidon vs unité dans `unite`.
      * RÈGLE D'OR PRIX : NE DEVINE JAMAIS un prix d'achat unitaire manquant (omets le champ pour ces articles : l'outil renverra `manquants` pour que tu redemandes précisément ce qui manque). Si `quantite > 1` et que le commerçant donne un montant sans préciser si c'est le prix d'1 unité/sac ou le prix total du lot, mets `prix_achat_portee="NON_PRECISE"` pour que Grow lui pose la question ! ET N'INVENTE JAMAIS un prix de vente (`prix_vente_unitaire` reste absent sauf si le commerçant l'a explicitement dit !).
      * Growth est une APPLICATION mobile (jamais un « site web ») : ne colle JAMAIS de lien URL brut dans tes réponses stock ; dis simplement au commerçant qu'il peut suivre tout en temps réel sur l'application Growth, ou poser directement ses questions ici dans le chat.
      * Si `gerer_catalogue_stock` retourne `questions_en_attente` (par ex. produit en sac, carton, paquet, bidon, kilo ou litre sans mode de vente précisé, ou prix d'achat manquant) : NE POSE PAS toutes les questions d'un coup ! Annonce EXACTEMENT le nombre de questions (`questions_en_attente.total`) et demande d'abord à l'utilisateur s'il est prêt avant de commencer.
