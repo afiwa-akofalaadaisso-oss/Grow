@@ -7026,7 +7026,7 @@
                         return `
                         <div class="flex justify-end mt-3">
                             <div class="max-w-[84%] rounded-[22px] px-4 py-2.5 border text-[#110f10] text-[15px] font-normal leading-snug"
-                                style="background: rgba(194, 65, 12, 0.08); border-color: rgba(194, 65, 12, 0.20); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);">
+                                style="background: rgba(194, 65, 12, 0.11); border-color: rgba(194, 65, 12, 0.22); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);">
                                 ${userHtml}${uAttHtml}
                             </div>
                         </div>`;
@@ -8623,7 +8623,7 @@
 
             <!-- Zone centrale : Hero Orbe Jaune OU Fil de discussion (défilement complet de haut en bas) -->
             <div id="appChatScrollArea" onclick="fermerMenuChatSurZone()" onscroll="onChatScrollAreaUpdate()"
-                class="flex-1 min-h-0 overflow-y-auto px-4 pt-14 pb-20 flex flex-col bg-white">
+                class="flex-1 min-h-0 overflow-y-auto px-4 pt-14 pb-6 flex flex-col bg-white">
                 <!-- Hero Éclipse Jaune (affiché quand l'historique est vide) -->
                 <div id="appChatHero" class="my-auto flex flex-col items-center text-center py-4 space-y-5">
                     <div id="appChatGreetingPill"
@@ -8646,7 +8646,7 @@
                 </div>
 
                 <!-- Messages échangés -->
-                <div id="appChatMessages" class="hidden flex-col gap-6 pb-2"></div>
+                <div id="appChatMessages" class="hidden flex-col gap-6 pb-24"></div>
             </div>
 
             <!-- Menu Roue Courbée Plein Écran (remplace l'orbe & hero uniquement au clic sur +) -->
