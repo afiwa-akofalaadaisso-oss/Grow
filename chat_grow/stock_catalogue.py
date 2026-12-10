@@ -1330,6 +1330,7 @@ def preparer_file_questions_stock(
     update_ob_fn: Callable[[str, str, Any], Any],
     article_ids_cibles: Optional[List[str]] = None,
     manquants: Optional[List[Dict[str, Any]]] = None,
+    operation_type: str = "INITIAL",
 ) -> Optional[Dict[str, Any]]:
     """
     Construit la file ordonnée des questions (1 par 1) suite à une saisie stock,
@@ -1338,6 +1339,7 @@ def preparer_file_questions_stock(
     articles, _, _ = charger_catalogue_stock(ob_state)
     cible_set = set(article_ids_cibles) if article_ids_cibles is not None else None
     questions: List[Dict[str, Any]] = []
+    op_q = str(operation_type or "INITIAL").upper().strip()
 
     for m in (manquants or []):
         if "prix_achat_unitaire" in (m.get("champs_manquants") or []):
@@ -1348,6 +1350,7 @@ def preparer_file_questions_stock(
                 "quantite": m.get("quantite_detectee"),
                 "unite": u_m,
                 "prix_vente_detecte": m.get("prix_vente_detecte"),
+                "operation_type": op_q,
             })
             if u_m in UNITES_FRACTIONNABLES and not m.get("prix_vente_detecte"):
                 questions.append({
@@ -1355,6 +1358,7 @@ def preparer_file_questions_stock(
                     "produit": m.get("produit"),
                     "quantite": m.get("quantite_detectee"),
                     "unite": u_m,
+                    "operation_type": op_q,
                     "_from_manquant": True,
                 })
 
@@ -1584,7 +1588,7 @@ def traiter_reponse_question_stock(
                 "prix_vente_unitaire": q_cur.get("prix_vente_detecte"),
                 "mode_vente": mode_vente or "NON_PRECISE",
             }],
-            operation_type="INITIAL", source="WHATSAPP_QUESTION", update_ob_fn=update_ob_fn,
+            operation_type=str(q_cur.get("operation_type") or "INITIAL").upper(), source="WHATSAPP_QUESTION", update_ob_fn=update_ob_fn,
         )
         cands_p = (res_p.get("enregistres") or []) + (res_p.get("mis_a_jour") or [])
         if cands_p:

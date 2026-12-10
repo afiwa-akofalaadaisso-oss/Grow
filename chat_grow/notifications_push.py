@@ -650,7 +650,9 @@ def collecter_notifications_pme(
             has_flash_today = True
         norm_cat = "FLASH" if cat in ("FLASH", "POINT_FLASH") else (
             "DETTES" if cat in ("DETTE_CREANCE", "ECHEANCE", "DETTES") else (
-                "STOCK" if cat == "STOCK" else "PAIEMENT"
+                "RAPPEL" if cat in ("RAPPEL", "RAPPELS", "JUSTIFICATIF") else (
+                    "STOCK" if cat == "STOCK" else "PAIEMENT"
+                )
             )
         )
         seen_ids.add(lid)
@@ -725,13 +727,49 @@ def collecter_notifications_pme(
                     "action": {"view": "etats", "label": "Voir États"},
                 })
 
+    # 6. RAPPELS JUSTIFICATIFS OBLIGATOIRES MANQUANTS
+    if isinstance(txs_rows, list):
+        for t in txs_rows:
+            if not isinstance(t, dict):
+                continue
+            st_v = str(t.get("statut_validation") or "").upper()
+            if st_v not in ("EN_ATTENTE_PREUVE", "EN_ATTENTE_JUSTIFICATIF"):
+                continue
+            src_r = str(t.get("source_paiement") or "").upper()
+            if src_r in ("PATRIMOINE", "INVENTAIRE"):
+                continue
+            tid_r = str(t.get("id") or "")
+            nid_r = f"live_rappel_justif_{tid_r or len(items)}"
+            if nid_r in seen_ids:
+                continue
+            seen_ids.add(nid_r)
+            lib_r = str(t.get("libelle") or "Opération").strip()
+            lib_short = (lib_r[:46] + "…") if len(lib_r) > 46 else lib_r
+            mnt_r = int(round(float(t.get("montant_fcfa") or 0)))
+            items.append({
+                "id": nid_r,
+                "category": "RAPPEL",
+                "severity": "WARNING",
+                "title": f"Justificatif obligatoire • {lib_short}",
+                "body": f"Opération de {_fmt_fcfa(mnt_r)} FCFA ({src_r or 'Caisse'}) en attente de photo ou facture PDF. Envoyez-la dans le Chat.",
+                "created_at": str(t.get("created_at") or t.get("date_operation") or now_dt.isoformat(timespec="seconds")),
+                "ts": now_dt.timestamp() - 12,
+                "live": True,
+                "action": {
+                    "view": "chat",
+                    "prefill": f"Voici le justificatif pour {lib_short}",
+                    "tx_id": tid_r,
+                    "label": "Envoyer dans Chat",
+                },
+            })
+
     # Tri : critiques en premier, puis chronologique décroissant
     sev_rank = {"CRITICAL": 0, "WARNING": 1, "INFO": 2}
     items.sort(key=lambda x: (sev_rank.get(x.get("severity", "INFO"), 2), -float(x.get("ts") or 0)))
 
     read_ids = set(str(x) for x in (ob.get(KEY_NOTIFS_READ_IDS) or []) if x)
     unread_count = 0
-    counts_by_cat = {"ALL": len(items), "STOCK": 0, "DETTES": 0, "FLASH": 0, "PAIEMENT": 0}
+    counts_by_cat = {"ALL": len(items), "STOCK": 0, "DETTES": 0, "RAPPEL": 0, "FLASH": 0, "PAIEMENT": 0}
     for it in items:
         c = it.get("category", "PAIEMENT")
         if c in counts_by_cat:
@@ -781,7 +819,7 @@ async def pousser_nouvelles_alertes_live(
     for it in data.get("items", []):
         if it.get("severity") not in ("CRITICAL", "WARNING"):
             continue
-        if it.get("category") not in ("STOCK", "DETTES"):
+        if it.get("category") not in ("STOCK", "DETTES", "RAPPEL"):
             continue
         nid = str(it.get("id") or "")
         if not nid or nid in pushed_today:

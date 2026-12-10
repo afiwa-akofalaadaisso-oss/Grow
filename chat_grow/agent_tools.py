@@ -2226,7 +2226,7 @@ async def executer_agent_growth(
                                 "type_flux": "SORTIE",
                                 "source_paiement": src_ent,
                                 "source_mentionnee": True,
-                                "besoin_justificatif": (src_ent == "ESPECES"),
+                                "besoin_justificatif": True,
                             },
                             lang_msg,
                         )
@@ -2286,6 +2286,9 @@ async def executer_agent_growth(
                     await callbacks["push_stock_alerts"](clean_p, res_add["alertes"])
                 if msg_journal_entree:
                     res_add["journal_message"] = msg_journal_entree
+                    required_followups["relance_justificatif"] = (
+                        f"Justificatif obligatoire : envoyez ici la photo ou le PDF de la facture/reçu pour « {lib_ent} » afin de valider définitivement l'écriture."
+                    )
             from chat_grow.stock_catalogue import preparer_file_questions_stock
             ob_fresh_q = callbacks["get_onboarding_state"](clean_p) or {}
             touched_ids = [x["id"] for x in ((res_add.get("enregistres") or []) + (res_add.get("mis_a_jour") or [])) if x.get("id")]
@@ -2295,6 +2298,7 @@ async def executer_agent_growth(
                 update_ob_fn=callbacks["update_onboarding_state"],
                 article_ids_cibles=touched_ids,
                 manquants=res_add.get("manquants"),
+                operation_type=op_s,
             )
             if state_q:
                 res_add["questions_en_attente"] = {

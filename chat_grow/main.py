@@ -6917,6 +6917,56 @@ async def api_pme_chat_history(phone: str = "", limit: int = 40, session_id: str
     }, headers=_NO_STORE_HEADERS)
 
 
+def _collecter_justificatifs_manquants_sync(clean_p: str) -> List[Dict[str, Any]]:
+    """Retourne les opérations en attente de justificatif obligatoire pour une PME."""
+    try:
+        ent = get_entreprise_by_phone_resilient(clean_p)
+        ent_id = (ent or {}).get("id")
+        if not ent_id:
+            return []
+        txs = get_transactions_resilient(str(ent_id)) or []
+        manquants: List[Dict[str, Any]] = []
+        for t in txs:
+            if not isinstance(t, dict):
+                continue
+            st_v = str(t.get("statut_validation") or "").upper()
+            if st_v not in ("EN_ATTENTE_PREUVE", "EN_ATTENTE_JUSTIFICATIF"):
+                continue
+            src_u = str(t.get("source_paiement") or "").upper()
+            if src_u in ("PATRIMOINE", "INVENTAIRE"):
+                continue
+            manquants.append({
+                "id": str(t.get("id") or ""),
+                "libelle": str(t.get("libelle") or "Opération").strip(),
+                "montant_fcfa": int(round(float(t.get("montant_fcfa") or 0))),
+                "source_paiement": src_u,
+            })
+        return manquants[:5]
+    except Exception:
+        return []
+
+
+def _ajouter_rappel_justificatif_si_requis(clean_p: str, reply_txt: str, media_tuple: Any = None) -> str:
+    """Rappelle les justificatifs obligatoires manquants à la fin de la réponse uniquement quand l'utilisateur envoie un message."""
+    txt = str(reply_txt or "").strip()
+    if not txt or media_tuple is not None:
+        return txt
+    low = txt.lower()
+    if any(k in low for k in ("justificatif obligatoire", "en attente de justificatif", "pièce manquante", "piece manquante", "envoyez cette photo", "envoyez-la ici", "preuve reçue et validée")):
+        return txt
+    manquants = _collecter_justificatifs_manquants_sync(clean_p)
+    if not manquants:
+        return txt
+    m0 = manquants[0]
+    lib0 = m0["libelle"][:55]
+    mnt0 = _fmt_fcfa(m0["montant_fcfa"])
+    if len(manquants) == 1:
+        rappel = f"📎 Justificatif obligatoire en attente : merci d'envoyer ici la photo ou le PDF pour « {lib0} » ({mnt0} FCFA) afin de valider l'écriture."
+    else:
+        rappel = f"📎 Justificatifs obligatoires en attente ({len(manquants)}) : merci d'envoyer vos photos/PDF manquants (dont « {lib0} », {mnt0} FCFA) afin de valider vos écritures."
+    return f"{txt}\n\n{rappel}"
+
+
 async def _executer_tour_chat_app(
     clean_p: str,
     user_msg: str,
@@ -6953,6 +7003,8 @@ async def _executer_tour_chat_app(
 
     clean_reply = assainir_probatoire_whatsapp(assainir_mention_bilan(str(reply_raw or "")))
     clean_reply = re.sub(r'(?m)^\s*\*\s+', '• ', clean_reply).replace('*', '').strip()
+    if not media_tuple:
+        clean_reply = await asyncio.to_thread(_ajouter_rappel_justificatif_si_requis, clean_p, clean_reply, media_tuple)
 
     if not clean_reply and outbound_files:
         if len(outbound_files) == 1:
@@ -8072,7 +8124,7 @@ async def api_pme_notifications(phone: str = ""):
     if len(digits) == 9 and digits.startswith(("70", "75", "76", "77", "78", "33")):
         digits = "221" + digits
     if not digits:
-        return JSONResponse({"ok": True, "unread_count": 0, "counts_by_cat": {"ALL": 0, "STOCK": 0, "DETTES": 0, "FLASH": 0, "PAIEMENT": 0}, "items": [], "push_subscriptions_count": 0}, headers=_NO_STORE_HEADERS)
+        return JSONResponse({"ok": True, "unread_count": 0, "counts_by_cat": {"ALL": 0, "STOCK": 0, "DETTES": 0, "RAPPEL": 0, "FLASH": 0, "PAIEMENT": 0}, "items": [], "push_subscriptions_count": 0}, headers=_NO_STORE_HEADERS)
     data = await asyncio.to_thread(_charger_notifications_pme_sync, digits)
     return JSONResponse(data, headers=_NO_STORE_HEADERS)
 
@@ -8578,24 +8630,27 @@ def calculer_5_chiffres_sentax_ei(txs_all: list, ent_dict: dict = None, annee: i
             continue
         flux = str(t.get("type_flux") or "ENTREE").upper()
         cpt = str(t.get("compte_syscohada") or "").strip()
+        src_sx = str(t.get("source_paiement") or "").upper()
         raw_lib = str(t.get("libelle") or "").lower()
         est_pro = t.get("est_professionnel", True)
         if isinstance(est_pro, int):
             est_pro = bool(est_pro)
 
+        is_non_treso_sx = src_sx in ("CREDIT", "A_CREDIT", "CARNET", "PATRIMOINE", "INVENTAIRE", "APUREMENT_OD")
         is_virement = cpt.startswith("585") or "sweep" in raw_lib or "balayage" in raw_lib or "virement interne" in raw_lib
         is_solde_init = cpt.startswith("521") or cpt.startswith("571") or "solde initial" in raw_lib
         is_perso = cpt.startswith("104") or cpt.startswith("108") or (est_pro is False)
 
-        if is_virement or is_solde_init or is_perso:
-            continue
-
-        nb_ecritures += 1
         if cpt.startswith("31") or cpt.startswith("32") or cpt.startswith("33") or cpt.startswith("603"):
             stocks_tx = mnt
             continue
 
-        if flux == "ENTREE" or cpt.startswith("7"):
+        if is_non_treso_sx or is_virement or is_solde_init or is_perso:
+            continue
+
+        nb_ecritures += 1
+
+        if (flux == "ENTREE" and cpt.startswith("7")) or (flux == "ENTREE" and not cpt.startswith(("1", "2", "3", "4", "5"))):
             ventes += mnt
         elif flux == "SORTIE":
             if cpt.startswith("622") or "loyer" in raw_lib or "location boutique" in raw_lib or "location local" in raw_lib:
@@ -8611,13 +8666,24 @@ def calculer_5_chiffres_sentax_ei(txs_all: list, ent_dict: dict = None, annee: i
             elif cpt.startswith("60") or any(k in raw_lib for k in ("achat", "marchandise", "fournisseur", "approvisionnement", "stock", "grossiste")):
                 achats += mnt
 
-    # Priorité à la valeur déclarée du stock au 31/12 si renseignée sur l'entreprise
+    # Priorité à la valeur déclarée du stock au 31/12, sinon catalogue stock en direct
     stock_ent = int(round(float(
         ent_d.get("stock_final_annuel")
         or ent_d.get("stock_31_decembre")
         or ent_d.get("stock_initial")
         or 0
     )))
+    if stock_ent <= 0 and ent_d.get("telephone_whatsapp"):
+        try:
+            from chat_grow.stock_catalogue import charger_catalogue_stock, calculer_totaux_catalogue
+            ob_sx = get_onboarding_state(str(ent_d.get("telephone_whatsapp"))) or {}
+            arts_sx, _, _ = charger_catalogue_stock(ob_sx)
+            if arts_sx:
+                stock_ent = int(calculer_totaux_catalogue(arts_sx).get("valeur_achat_totale_fcfa") or 0)
+            if stock_ent <= 0:
+                stock_ent = int(round(float(ob_sx.get("valeur_stock_fcfa") or 0)))
+        except Exception:
+            pass
     stocks = stock_ent if stock_ent > 0 else stocks_tx
 
     return {
@@ -14153,13 +14219,25 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "especes": 0, "recettes": 0, "depenses": 0, "total_tresorerie": 0
         }
 
-        txs_all = sp_cl.table("transactions").select("*").eq("entreprise_id", ent_id_cl).execute().data or [] if (sp_cl and ent_id_cl) else []
+        txs_all = get_transactions_resilient(str(ent_id_cl)) if ent_id_cl else []
+        tids_preuve_ok = set()
+        if sp_cl and txs_all:
+            try:
+                tids_cl = [str(t.get("id")) for t in txs_all if t.get("id")]
+                if tids_cl:
+                    pr_rows = sp_cl.table("preuves_numeriques").select("transaction_id").in_("transaction_id", tids_cl).execute().data or []
+                    tids_preuve_ok = {str(p.get("transaction_id") or "") for p in pr_rows if p.get("transaction_id")}
+            except Exception:
+                pass
+
         ventes_jour = 0
         charges_jour = 0
         popote_jour = 0
         part_numerique_cert = 0
         part_especes_decl = 0
         nb_attente = 0
+        nb_sorties_pro = 0
+        nb_sorties_avec_piece = 0
 
         for t in txs_all:
             mnt = int(round(float(t.get("montant_fcfa") or 0)))
@@ -14171,22 +14249,27 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             if isinstance(est_pro, int):
                 est_pro = bool(est_pro)
             statut_t = str(t.get("statut_validation") or "").upper()
-            if statut_t in ["EN_ATTENTE_PREUVE", "EN_ATTENTE_JUSTIFICATIF"] and flux == "SORTIE":
+            tid_t = str(t.get("id") or "")
+            has_piece = bool(tid_t in tids_preuve_ok or t.get("justificatif_url"))
+
+            is_non_treso_cl = src in ("CREDIT", "A_CREDIT", "CARNET", "PATRIMOINE", "INVENTAIRE", "APUREMENT_OD")
+            is_virement = cpt.startswith("585") or "sweep" in raw_lib or "balayage" in raw_lib or "virement interne" in raw_lib
+            is_solde_init = cpt.startswith("521") or cpt.startswith("571") or cpt.startswith("101") or "solde initial" in raw_lib or "fond de caisse" in raw_lib
+            is_perso = cpt.startswith("104") or cpt.startswith("108") or (est_pro is False)
+
+            if statut_t in ("EN_ATTENTE_PREUVE", "EN_ATTENTE_JUSTIFICATIF") and not is_non_treso_cl:
                 nb_attente += 1
+
+            if is_non_treso_cl or is_virement or is_solde_init:
+                continue
 
             d_op = str(t.get("date_operation") or t.get("created_at") or "")[:10]
             is_today = (d_op == today_iso)
-            is_virement = cpt.startswith("585") or "sweep" in raw_lib or "balayage" in raw_lib or "virement" in raw_lib
-            is_solde_init = cpt.startswith("521") or cpt.startswith("571") or "solde initial" in raw_lib
-            is_perso = cpt.startswith("104") or cpt.startswith("108") or (est_pro is False)
-
-            if is_virement or is_solde_init:
-                continue
 
             if is_perso:
                 if is_today:
                     popote_jour += mnt
-            elif flux == "ENTREE" or cpt.startswith("7"):
+            elif (flux == "ENTREE" and cpt.startswith("7")) or (flux == "ENTREE" and not cpt.startswith(("1", "2", "3", "4", "5"))):
                 if is_today:
                     ventes_jour += mnt
                 if "ESPEC" in src or "CAISSE" in src or "CASH" in src:
@@ -14196,28 +14279,42 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             elif flux == "SORTIE":
                 if is_today:
                     charges_jour += mnt
+                if not cpt.startswith("4"):
+                    nb_sorties_pro += 1
+                    if has_piece:
+                        nb_sorties_avec_piece += 1
 
         solde_net_jour = ventes_jour - charges_jour - popote_jour
-        alerte_attente = (
-            f"\n• Pièces en attente de justificatif : {nb_attente} dépense(s) non encore validée(s)"
-            if nb_attente > 0
-            else "\n• Pièces justificatives : 100% conformes et scellées (Art. 24 SYSCOHADA)"
-        )
+        nb_sans_piece = max(nb_attente, nb_sorties_pro - nb_sorties_avec_piece)
+        if nb_attente > 0:
+            alerte_attente = f"\n• Pièces justificatives : {nb_attente} opération(s) en attente de justificatif obligatoire ({nb_sorties_avec_piece}/{nb_sorties_pro} sorties pro justifiées)."
+        elif nb_sans_piece > 0:
+            alerte_attente = f"\n• Pièces justificatives : {nb_sorties_avec_piece}/{nb_sorties_pro} dépenses/achats avec pièce jointe ({nb_sans_piece} sans photo/PDF archivée)."
+        else:
+            alerte_attente = f"\n• Pièces justificatives : {nb_sorties_avec_piece}/{nb_sorties_pro} dépenses/achats justifiées (conformes Art. 24 SYSCOHADA)."
 
-        # Calcul simultané des 5 chiffres SENTAX pour les Entreprises Individuelles sous CGU
-        forme_cl = str(ent_cl.get("forme_juridique") or "").upper()
-        est_societe_cl = any(tok in forme_cl for tok in ("SARL", "SUARL", "SAS", "SA ", "SNC", "SOCI"))
-        bloc_sentax_ei = ""
-        if not est_societe_cl:
-            res_sentax_cl = calculer_5_chiffres_sentax_ei(txs_all, ent_cl)
-            bloc_sentax_ei = "\n\n" + formater_bloc_sentax_whatsapp(res_sentax_cl)
+        poches_neg = []
+        for lbl_p, val_p in (
+            ("Wave Business", td["wave_business"]),
+            ("Orange Business", td["orange_business"]),
+            ("Wave Personnel", td["wave"]),
+            ("Orange Money (Max it)", td["orange"]),
+            ("Caisse Espèces (571)", td["especes"]),
+        ):
+            if val_p < 0:
+                poches_neg.append(f"{lbl_p} ({_fmt_fcfa(val_p)} FCFA)")
+        note_neg = (
+            f"\n\n⚠️ Anomalie détectée sur : {', '.join(poches_neg)} — le solde initial de ce canal n'a pas été saisi ou un retrait/achat dépasse le solde enregistré."
+            if poches_neg
+            else ""
+        )
 
         return (
             f"RITUEL DE CLÔTURE DE CAISSE ({today_fr})\n\n"
             "SYNTHÈSE DE LA JOURNÉE :\n"
-            f"• Ventes & Recettes du jour (7xx) : {_fmt_fcfa(ventes_jour)} FCFA\n"
-            f"• Charges & Achats pro du jour (6xx/2xx) : {_fmt_fcfa(charges_jour)} FCFA\n"
-            f"• Popote & Prélèvements perso du jour (104) : {_fmt_fcfa(popote_jour)} FCFA\n"
+            f"• Ventes & Recettes du jour : {_fmt_fcfa(ventes_jour)} FCFA\n"
+            f"• Charges & Achats pro du jour : {_fmt_fcfa(charges_jour)} FCFA\n"
+            f"• Popote & Prélèvements perso du jour : {_fmt_fcfa(popote_jour)} FCFA\n"
             f"• Flux net de la journée : {_fmt_fcfa(solde_net_jour)} FCFA\n\n"
             "VENTILATION RÉELLE DES 5 POCHES DE TRÉSORERIE :\n"
             f"1. Wave Business : {_fmt_fcfa(td['wave_business'])} FCFA\n"
@@ -14225,12 +14322,11 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             f"3. Wave Personnel : {_fmt_fcfa(td['wave'])} FCFA\n"
             f"4. Orange Money (Max it) : {_fmt_fcfa(td['orange'])} FCFA\n"
             f"5. Caisse Espèces (Compte 571) : {_fmt_fcfa(td['especes'])} FCFA\n"
-            f"• Total Trésorerie disponible : {_fmt_fcfa(td['total_tresorerie'])} FCFA\n\n"
-            "CONFORMITÉ BANQUES & DGID (CUMUL VENTES) :\n"
-            f"• Recettes numériques certifiées (Wave / OM / Banque) : {_fmt_fcfa(part_numerique_cert)} FCFA\n"
-            f"• Recettes déclarées en espèces : {_fmt_fcfa(part_especes_decl)} FCFA"
-            f"{alerte_attente}"
-            f"{bloc_sentax_ei}\n\n"
+            f"• Total Trésorerie disponible : {_fmt_fcfa(td['total_tresorerie'])} FCFA{note_neg}\n\n"
+            "CONFORMITÉ BANQUES & DGID (CUMUL VENTES RÉELLES) :\n"
+            f"• Recettes numériques encaissées (Wave / OM / Banque) : {_fmt_fcfa(part_numerique_cert)} FCFA\n"
+            f"• Recettes encaissées en espèces : {_fmt_fcfa(part_especes_decl)} FCFA"
+            f"{alerte_attente}\n\n"
             "Pour ajuster vos espèces du tiroir ou noter une popote du soir, écrivez ou dictez simplement votre opération."
         )
 
@@ -14882,20 +14978,33 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             # (JAMAIS sur une vente espèces ENTREE, et JAMAIS si une fiche Carnet récente attend une pièce prioritairement)
             pending_carnet_b1 = _get_fresh_pending_state(get_onboarding_state(sender_phone), "pending_preuve_tx", clean_p=clean_p, ttl_seconds=2400)
             is_pending_carnet_b1 = isinstance(pending_carnet_b1, dict) and bool(pending_carnet_b1.get("is_carnet"))
-            if sp and ent_id and media_type in ["PHOTO", "DOCUMENT"] and not is_pending_carnet_b1:
+            if ent_id and media_type in ["PHOTO", "DOCUMENT"] and not is_pending_carnet_b1:
                 try:
-                    tx_wait = (
-                        sp.table("transactions")
-                        .select("*")
-                        .eq("entreprise_id", ent_id)
-                        .eq("type_flux", "SORTIE")
-                        .in_("statut_validation", ["EN_ATTENTE_PREUVE", "EN_ATTENTE_JUSTIFICATIF"])
-                        .order("created_at", desc=True)
-                        .limit(1)
-                        .execute()
-                    )
-                    if tx_wait.data and len(tx_wait.data) > 0:
-                        tx_target = tx_wait.data[0]
+                    tx_target = None
+                    if sp:
+                        tx_wait = (
+                            sp.table("transactions")
+                            .select("*")
+                            .eq("entreprise_id", ent_id)
+                            .eq("type_flux", "SORTIE")
+                            .in_("statut_validation", ["EN_ATTENTE_PREUVE", "EN_ATTENTE_JUSTIFICATIF"])
+                            .order("created_at", desc=True)
+                            .limit(1)
+                            .execute()
+                        )
+                        if tx_wait.data and len(tx_wait.data) > 0:
+                            tx_target = tx_wait.data[0]
+                    if not tx_target:
+                        tx_res_rows = get_transactions_resilient(ent_id) or []
+                        tx_wait_local = [
+                            r for r in tx_res_rows
+                            if str(r.get("type_flux") or "").upper() == "SORTIE"
+                            and str(r.get("statut_validation") or "").upper() in ("EN_ATTENTE_PREUVE", "EN_ATTENTE_JUSTIFICATIF")
+                        ]
+                        tx_wait_local.sort(key=lambda r: str(r.get("created_at") or r.get("date_operation") or ""), reverse=True)
+                        if tx_wait_local:
+                            tx_target = tx_wait_local[0]
+                    if tx_target:
                         media_bytes, mime_type = await download_meta_media(media_id)
                         if media_bytes:
                             # Vérifier avant tout si l'image est une capture d'écran de solde (Wave / Max it)
@@ -14918,32 +15027,44 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                             ext_att = "pdf" if is_pdf_att else "jpg"
                             ct_att = "application/pdf" if is_pdf_att else (mime_type or "image/jpeg")
                             url_preuve_pub = f"preuves/{ent_id}/{media_id}.{ext_att}"
+                            if sp:
+                                try:
+                                    sp.storage.from_("preuves").upload(
+                                        file=media_bytes,
+                                        path=f"{ent_id}/{media_id}.{ext_att}",
+                                        file_options={"content-type": ct_att, "upsert": "true"}
+                                    )
+                                    url_preuve_pub = sp.storage.from_("preuves").get_public_url(f"{ent_id}/{media_id}.{ext_att}")
+                                except Exception as e_st:
+                                    print(f"Info upload preuve attente : {e_st}")
+
+                                try:
+                                    sp.table("transactions").update({
+                                        "statut_validation": "VALIDE_PME"
+                                    }).eq("id", tx_target["id"]).execute()
+                                except Exception as e_tu:
+                                    print(f"Info maj statut tx preuve : {e_tu}")
+
+                                try:
+                                    sp.table("preuves_numeriques").insert({
+                                        "transaction_id": tx_target["id"],
+                                        "type_preuve": "DOCUMENT_PDF" if is_pdf_att else "PHOTO_RECU",
+                                        "url_fichier": url_preuve_pub,
+                                        "hash_sha256": sha256_hash
+                                    }).execute()
+                                except Exception as e_pi:
+                                    print(f"Info insert preuves_numeriques attente : {e_pi}")
                             try:
-                                sp.storage.from_("preuves").upload(
-                                    file=media_bytes,
-                                    path=f"{ent_id}/{media_id}.{ext_att}",
-                                    file_options={"content-type": ct_att, "upsert": "true"}
+                                from chat_grow.database import get_sqlite_conn
+                                conn_pv = get_sqlite_conn()
+                                conn_pv.execute(
+                                    "UPDATE transactions SET statut_validation = 'VALIDE_PME' WHERE id = ?",
+                                    (str(tx_target["id"]),)
                                 )
-                                url_preuve_pub = sp.storage.from_("preuves").get_public_url(f"{ent_id}/{media_id}.{ext_att}")
-                            except Exception as e_st:
-                                print(f"Info upload preuve attente : {e_st}")
-
-                            try:
-                                sp.table("transactions").update({
-                                    "statut_validation": "VALIDE_PME"
-                                }).eq("id", tx_target["id"]).execute()
-                            except Exception as e_tu:
-                                print(f"Info maj statut tx preuve : {e_tu}")
-
-                            try:
-                                sp.table("preuves_numeriques").insert({
-                                    "transaction_id": tx_target["id"],
-                                    "type_preuve": "DOCUMENT_PDF" if is_pdf_att else "PHOTO_RECU",
-                                    "url_fichier": url_preuve_pub,
-                                    "hash_sha256": sha256_hash
-                                }).execute()
-                            except Exception as e_pi:
-                                print(f"Info insert preuves_numeriques attente : {e_pi}")
+                                conn_pv.commit()
+                                conn_pv.close()
+                            except Exception:
+                                pass
                             try:
                                 update_onboarding_state(sender_phone, "pending_preuve_tx", None)
                             except Exception:
