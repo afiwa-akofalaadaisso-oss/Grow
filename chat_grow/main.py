@@ -2265,6 +2265,16 @@ async def api_autoengine_leads():
             with open(ONBOARDING_STATES_FILE, "r", encoding="utf-8") as f:
                 pmes = json.load(f)
                 for tel, p in pmes.items():
+                    if not isinstance(p, dict):
+                        continue
+                    est_eligible = (
+                        str(p.get("etape") or "").strip().upper() == "TERMINE"
+                        or str(p.get("statut") or "").strip().upper() == "COMPLET"
+                        or str(p.get("etape_onboarding") or "").strip().upper() == "COMPLET"
+                        or bool(p.get("onboarding_termine"))
+                    )
+                    if not est_eligible:
+                        continue
                     nom_ent = p.get("nom_entreprise") or f"Commerce +{tel}"
                     act = p.get("activite_principale") or "Commerce Général & Vente"
                     ninea = p.get("ninea") or "En cours"
