@@ -8,7 +8,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="Growth PME">
     <link id="pwaManifestLink" rel="manifest" href="/manifest.json">
-    <link rel="apple-touch-icon" href="/static/grow_icon_squircle_hd.png?v=12">
+    <link rel="apple-touch-icon" href="/static/grow_icon_squircle_hd.png?v=11">
     <meta name="viewport"
         content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
     <title>Journal des Écritures PME &bull; Growth SYSCOHADA</title>
@@ -56,7 +56,7 @@
         rel="stylesheet">
     <!-- FontAwesome Pro Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="icon" type="image/png" href="/static/grow_icon_squircle.png?v=12">
+    <link rel="icon" type="image/png" href="/static/grow_icon_squircle.png?v=11">
 
     <style>
         /* Élimination totale et invisible de toutes les barres de défilement (Windows, Mac, Chrome, Edge, Firefox) */
@@ -916,7 +916,7 @@
                 <div class="flex items-center gap-2 sm:gap-3 min-w-0">
                     <a href="javascript:void(0)" onclick="switchPmeTopView('journal')"
                         class="flex items-center gap-2 sm:gap-2.5 group min-w-0">
-                        <img src="/static/grow_icon_official.png?v=12" alt="Growth"
+                        <img src="/static/grow_icon_official.png?v=11" alt="Growth"
                             class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl object-contain shadow-xs group-hover:scale-105 transition-transform shrink-0 border border-[#e5e7eb]">
                         <div class="flex items-center gap-2 min-w-0">
                             <span
@@ -1822,7 +1822,7 @@
             <div class="text-center mb-5">
                 <div
                     class="w-14 h-14 rounded-2xl bg-[#c2410c] p-2.5 mx-auto mb-3.5 shadow-md flex items-center justify-center">
-                    <img src="/static/grow_icon_official.png?v=12" alt="Growth" class="w-full h-full object-contain">
+                    <img src="/static/grow_icon_official.png?v=11" alt="Growth" class="w-full h-full object-contain">
                 </div>
                 <h3 class="text-xl font-extrabold text-[#110f10] tracking-tight">Espace PME &bull; Compte WhatsApp
                 </h3>
@@ -6038,7 +6038,7 @@
             if (typeof renderPmeEtatsDashboard === 'function') renderPmeEtatsDashboard();
         };
 
-        window._downloadInventaireEtats = async function (fmt, phoneRaw) {
+        window._downloadInventaireEtats = function (fmt, phoneRaw) {
             let ph = String(phoneRaw || '').replace(/[^0-9]/g, '');
             if (!ph) ph = (document.getElementById('pmeHeaderTel')?.textContent || '').replace(/[^0-9]/g, '');
             if (!ph) ph = (new URLSearchParams(window.location.search).get('phone') || '').replace(/[^0-9]/g, '');
@@ -6047,19 +6047,27 @@
             const ext = (fmt === 'xlsx' || fmt === 'excel') ? 'xlsx' : 'pdf';
             const url = `/api/stock-catalogue/inventaire-annuel/export?phone=${encodeURIComponent(ph)}&format=${encodeURIComponent(ext)}`;
             const fn = `Inventaire_Annuel_Growth.${ext}`;
-            try {
-                const resp = await fetch(url);
-                if (!resp.ok) throw new Error('HTTP ' + resp.status);
-                const blob = await resp.blob();
-                const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent || '');
-                if (isIos && typeof File !== 'undefined' && navigator.canShare) {
-                    const mime = ext === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/pdf';
-                    const file = new File([blob], fn, { type: mime });
-                    if (navigator.canShare({ files: [file] })) {
-                        await navigator.share({ files: [file], title: fn });
-                        return;
-                    }
+            const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            if (isIos) {
+                const iosUrl = (ext === 'pdf') ? (url + '&inline=1') : url;
+                try {
+                    const a = document.createElement('a');
+                    a.href = iosUrl;
+                    a.target = '_blank';
+                    a.rel = 'noopener';
+                    a.style.display = 'none';
+                    document.body.appendChild(a);
+                    a.click();
+                    setTimeout(() => { try { document.body.removeChild(a); } catch (_) { } }, 2000);
+                } catch (_) {
+                    window.location.assign(iosUrl);
                 }
+                return;
+            }
+            fetch(url).then(resp => {
+                if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                return resp.blob();
+            }).then(blob => {
                 const blobUrl = URL.createObjectURL(blob);
                 const a = document.createElement('a');
                 a.href = blobUrl;
@@ -6072,9 +6080,9 @@
                     try { document.body.removeChild(a); } catch (_) { }
                     try { URL.revokeObjectURL(blobUrl); } catch (_) { }
                 }, 4000);
-            } catch (e) {
+            }).catch(() => {
                 window.open(url, '_blank');
-            }
+            });
         };
 
         window.renderPmeEtatsDashboard = function () {
@@ -6161,6 +6169,7 @@
                         </div>
                         <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
                             <div class="bg-white rounded-xl p-3 border border-slate-100">
+                                <div class="text-[10.5px] font-bold text-slate-500">Chiffre d'affaires</div>
                                 <div class="text-[10.5px] font-bold text-slate-500">Chiffre d'affaires (instant t)</div>
                                 <div class="font-black text-slate-900 mt-0.5">${esc(_pmeFmtFcfa(casc.chiffre_affaires || 0))}</div>
                             </div>
@@ -6195,6 +6204,9 @@
                                 <span class="w-8 h-8 rounded-xl bg-[#c2410c] border border-[#9a3412] text-white flex items-center justify-center"><i class="fa-solid fa-boxes-stacked"></i></span>
                                 <span>Stock &amp; Marge Commerciale (311 / 6031)</span>
                             </div>
+                            <button type="button" onclick="switchPmeTopView('stock')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fff7ed] border border-[#e5e7eb] text-[#c2410c] text-[11px] font-extrabold hover:bg-[#ffedd5] transition cursor-pointer">
+                                <i class="fa-solid fa-table"></i> Tableau Stock
+                            </button>
                             <div class="flex flex-wrap items-center gap-1.5">
                                 <button type="button" onclick="window._downloadInventaireEtats('pdf', '${esc(String(pme.telephone_whatsapp || ''))}')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#110f10] text-white text-[11px] font-extrabold hover:bg-[#221e20] transition cursor-pointer" title="Télécharger la Fiche d'Inventaire Annuel à ce jour (PDF)">
                                     <i class="fa-solid fa-file-pdf text-[#fb923c]"></i> PDF
@@ -6802,7 +6814,7 @@
         <div class="bg-white rounded-3xl max-w-md w-full p-5 sm:p-6 border border-slate-200 shadow-2xl space-y-4">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div class="flex items-center gap-2.5">
-                    <img src="/static/grow_icon_squircle_hd.png?v=12" alt="Growth PME"
+                    <img src="/static/grow_icon_squircle_hd.png?v=11" alt="Growth PME"
                         class="w-10 h-10 rounded-2xl shadow-2xs">
                     <div>
                         <div class="text-sm font-black text-slate-900">Installer Growth PME</div>
@@ -8730,7 +8742,7 @@
             <div class="px-4 pt-2 pb-2 space-y-2.5 shrink-0">
                 <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2 min-w-0">
-                        <img src="/static/grow_icon_official.png?v=12" alt="Growth"
+                        <img src="/static/grow_icon_official.png?v=11" alt="Growth"
                             class="w-7 h-7 rounded-lg object-contain border border-[#e5e7eb]">
                         <span class="text-[19px] font-black tracking-tight text-[#110f10] truncate">Growth</span>
                     </div>
@@ -8948,7 +8960,7 @@
     <div id="growthWavePushBanner" onclick="ouvrirDepuisBannerPush()"
         class="hidden fixed top-2.5 left-1/2 -translate-x-1/2 z-[120] w-[calc(100%-24px)] max-w-sm bg-[#110f10] text-white rounded-2xl p-3 border border-[#c2410c]/75 shadow-[0_18px_48px_rgba(17,15,16,0.34)] cursor-pointer transition-all duration-200">
         <div class="flex items-start gap-2.5">
-            <img src="/static/grow_icon_squircle_hd.png?v=12" alt="Growth"
+            <img src="/static/grow_icon_squircle_hd.png?v=11" alt="Growth"
                 class="w-9 h-9 rounded-xl object-contain shrink-0 border border-white/15 bg-black">
             <div class="min-w-0 flex-1">
                 <div class="flex items-center justify-between gap-2">
@@ -9037,399 +9049,4 @@
                 el.classList.remove('hidden');
                 if (navigator.vibrate) { try { navigator.vibrate([120, 60, 120]); } catch (_) { } }
                 if (typeof window._playSoftUiTapSound === 'function') { try { window._playSoftUiTapSound(); } catch (_) { } }
-                clearTimeout(_waveToastTimer);
-                _waveToastTimer = setTimeout(() => { el.classList.add('hidden'); }, 6000);
-            };
-
-            async function _dispatcheLocalOsPush(item) {
-                if (!('Notification' in window) || Notification.permission !== 'granted') return;
-                try {
-                    const reg = window._growthSwReg || (await navigator.serviceWorker.getRegistration('/sw.js')) || (await navigator.serviceWorker.ready);
-                    if (reg && typeof reg.showNotification === 'function') {
-                        await reg.showNotification(item.title || 'Growth PME', {
-                            body: (item.body || '').slice(0, 180),
-                            icon: '/static/grow_icon_squircle_hd.png?v=12',
-                            badge: '/static/grow_icon_squircle.png?v=12',
-                            tag: 'growth-' + (item.id || Date.now()),
-                            renotify: true,
-                            vibrate: [160, 80, 160],
-                            data: {
-                                url: '/dashboard?phone=' + encodeURIComponent(_getNotifPhone()) + '&view=' + encodeURIComponent((item.action && item.action.view) || 'notifications'),
-                                action: item.action || null
-                            }
-                        });
-                    }
-                } catch (_) { }
-            }
-
-            window.syncExistingPushSubscription = async function (regPassed) {
-                const ph = _getNotifPhone();
-                if (!ph || !('Notification' in window) || !('PushManager' in window)) return;
-                if (Notification.permission !== 'granted') return;
-                try {
-                    const reg = regPassed || window._growthSwReg || (await navigator.serviceWorker.ready);
-                    if (!reg || !reg.pushManager) return;
-                    let sub = await reg.pushManager.getSubscription();
-                    if (!sub) {
-                        const kr = await fetch('/api/pme/push/vapid-public-key', { cache: 'no-store' });
-                        const kd = await kr.json();
-                        if (!kd || !kd.public_key) return;
-                        sub = await reg.pushManager.subscribe({
-                            userVisibleOnly: true,
-                            applicationServerKey: _urlB64ToUint8(kd.public_key)
-                        });
-                    }
-                    if (sub) {
-                        await fetch('/api/pme/push/subscribe', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ phone: ph, subscription: sub.toJSON() })
-                        });
-                    }
-                } catch (_) { }
-            };
-
-            window.activerWebPushTelephone = async function () {
-                const ph = _getNotifPhone();
-                if (!ph) return;
-                const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
-                const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-                if (isIos && !isStandalone && !('Notification' in window)) {
-                    alert("Sur iPhone, appuyez d'abord sur Partager -> Sur l'écran d'accueil pour installer Growth, puis activez les alertes push.");
-                    return;
-                }
-                if (!('Notification' in window) || !('serviceWorker' in navigator)) {
-                    alert("Ce navigateur ne supporte pas les notifications push.");
-                    return;
-                }
-                try {
-                    const perm = await Notification.requestPermission();
-                    if (perm !== 'granted') {
-                        renderPushBanner();
-                        return;
-                    }
-                    const reg = window._growthSwReg || (await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }));
-                    window._growthSwReg = reg;
-                    await navigator.serviceWorker.ready;
-                    if ('PushManager' in window && reg.pushManager) {
-                        const kr = await fetch('/api/pme/push/vapid-public-key', { cache: 'no-store' });
-                        const kd = await kr.json();
-                        if (kd && kd.public_key) {
-                            let sub = await reg.pushManager.getSubscription();
-                            if (!sub) {
-                                sub = await reg.pushManager.subscribe({
-                                    userVisibleOnly: true,
-                                    applicationServerKey: _urlB64ToUint8(kd.public_key)
-                                });
-                            }
-                            if (sub) {
-                                await fetch('/api/pme/push/subscribe', {
-                                    method: 'POST',
-                                    headers: { 'Content-Type': 'application/json' },
-                                    body: JSON.stringify({ phone: ph, subscription: sub.toJSON() })
-                                });
-                            }
-                        }
-                    }
-                    await window.chargerNotificationsPme(true, false);
-                    await window.testerWebPushTelephone();
-                } catch (e) {
-                    console.warn('[PUSH ACTIVATE INFO]', e);
-                    renderPushBanner();
-                }
-            };
-
-            window.testerWebPushTelephone = async function (cat) {
-                const ph = _getNotifPhone();
-                if (!ph) return;
-                const catUse = cat || 'STOCK';
-                const fallbackMap = {
-                    STOCK: {
-                        category: 'STOCK',
-                        title: 'Rupture de stock (Simulation) • Huile 5L',
-                        body: 'Stock à 0 bidon (seuil d’alerte : 3). Réapprovisionnement conseillé.'
-                    },
-                    FLASH: {
-                        category: 'FLASH',
-                        title: 'Point Flash 12h00 (Simulation)',
-                        body: '4 ventes • Entrées : 85 000 FCFA • Sorties : 15 000 FCFA • Trésorerie : 70 000 FCFA.'
-                    },
-                    PAIEMENT: {
-                        category: 'PAIEMENT',
-                        title: 'Wave reçu (Simulation) : +25 000 FCFA',
-                        body: 'Encaissement Wave comptabilisé automatiquement en temps réel.'
-                    }
-                };
-                const sample = { id: 'sim_' + Date.now(), ...(fallbackMap[catUse] || fallbackMap.STOCK) };
-                try {
-                    const resp = await fetch('/api/pme/push/test', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ phone: ph, category: catUse })
-                    });
-                    const res = await resp.json();
-                    const saved = (res && res.saved) ? res.saved : sample;
-                    if (saved.id) _notifSeededIds.add(saved.id);
-                    window._afficherWavePushToast(saved);
-                    await window.chargerNotificationsPme(true, false);
-                    if (!res || !res.sent) {
-                        await _dispatcheLocalOsPush(saved);
-                    }
-                } catch (_) {
-                    window._afficherWavePushToast(sample);
-                    await _dispatcheLocalOsPush(sample);
-                }
-            };
-
-            function renderPushBanner() {
-                const box = document.getElementById('pmePushBanner');
-                if (!box) return;
-                const perm = ('Notification' in window) ? Notification.permission : 'unsupported';
-                const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
-                const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-
-                if (perm === 'granted') {
-                    box.innerHTML = '';
-                    return;
-                }
-
-                const iosHint = (isIos && !isStandalone)
-                    ? "iPhone : Partager → Sur l’écran d’accueil, puis Activer."
-                    : (perm === 'denied'
-                        ? "Notifications bloquées — autorisez-les dans les réglages du site."
-                        : "Recevez les alertes sur l'écran du téléphone comme Wave.");
-
-                box.innerHTML = `
-                    <div class="bg-[#f8f7f5] border border-[#e5e7eb] rounded-2xl px-3 py-2 flex items-center justify-between gap-2.5">
-                        <div class="flex items-center gap-2 min-w-0">
-                            <i class="fa-solid fa-bell text-[#c2410c] text-xs shrink-0"></i>
-                            <span class="text-[11px] font-medium text-[#110f10] truncate">${_escNotif(iosHint)}</span>
-                        </div>
-                        <button type="button" onclick="activerWebPushTelephone()"
-                            class="px-3 py-1 rounded-full bg-[#110f10] hover:bg-[#221e20] text-white text-[11px] font-extrabold cursor-pointer transition shrink-0">
-                            Activer
-                        </button>
-                    </div>
-                `;
-            }
-
-            window.setNotifCategoryFilter = function (cat) {
-                window._pmeNotifFilter = cat || 'ALL';
-                renderNotificationsCenter();
-            };
-
-            window.marquerToutesNotificationsLues = async function () {
-                const ph = _getNotifPhone();
-                if (!ph) return;
-                try {
-                    const resp = await fetch('/api/pme/notifications/mark-read', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ phone: ph, all: true })
-                    });
-                    if (resp.ok) {
-                        const data = await resp.json();
-                        window._pmeNotifsData = data;
-                        _updateNotifBadge(data.unread_count || 0);
-                        renderNotificationsCenter();
-                    }
-                } catch (_) { }
-            };
-
-            window.ouvrirDestinationNotification = function (item) {
-                if (!item) return;
-                const ph = _getNotifPhone();
-                if (ph && item.id && !item.is_read) {
-                    item.is_read = true;
-                    window._pmeNotifsData.unread_count = Math.max(0, Number(window._pmeNotifsData.unread_count || 1) - 1);
-                    _updateNotifBadge(window._pmeNotifsData.unread_count);
-                    fetch('/api/pme/notifications/mark-read', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ phone: ph, ids: [item.id] })
-                    }).catch(() => { });
-                }
-                const act = { ...(item.action || {}) };
-                if (act.view === 'journal' && !act.preset && (item.category === 'FLASH' || item.category === 'PAIEMENT')) {
-                    act.preset = 'today';
-                }
-                if (act.view && typeof switchPmeTopView === 'function') {
-                    switchPmeTopView(act.view, act);
-                } else {
-                    renderNotificationsCenter();
-                }
-            };
-
-            window.ouvrirNotificationAction = async function (idx) {
-                const all = (window._pmeNotifsData || {}).items || [];
-                const item = all[idx];
-                if (!item) return;
-                window.ouvrirDestinationNotification(item);
-            };
-
-            function _updateNotifBadge(count) {
-                const n = Number(count || 0);
-                const lbl = n > 99 ? '99+' : String(n);
-                ['pmeNotifBadge', 'pmeNotifTitleCount'].forEach(elId => {
-                    const b = document.getElementById(elId);
-                    if (!b) return;
-                    if (n > 0) {
-                        b.textContent = lbl;
-                        b.classList.remove('hidden');
-                    } else {
-                        b.classList.add('hidden');
-                    }
-                });
-            }
-
-            function _getNotifTimeGroup(it) {
-                const nowMs = Date.now();
-                const startToday = new Date();
-                startToday.setHours(0, 0, 0, 0);
-                const tsMs = (Number(it.ts || 0) > 1e9) ? Number(it.ts) * 1000 : new Date(it.created_at || 0).getTime();
-                if (!isNaN(tsMs) && tsMs >= startToday.getTime()) return "Aujourd'hui";
-                const cIso = String(it.created_at || '').slice(0, 10);
-                const todayIso = new Date().toISOString().slice(0, 10);
-                if (cIso === todayIso) return "Aujourd'hui";
-                if (!isNaN(tsMs) && (nowMs - tsMs) <= 7 * 86400 * 1000) return 'Cette semaine';
-                return 'Plus ancien';
-            }
-
-            window.renderNotificationsCenter = function () {
-                renderPushBanner();
-                const filtersEl = document.getElementById('pmeNotifFilters');
-                const bodyEl = document.getElementById('pmeNotifsBody');
-                if (!bodyEl || !filtersEl) return;
-
-                const data = window._pmeNotifsData || {};
-                const counts = data.counts_by_cat || {};
-                const items = Array.isArray(data.items) ? data.items : [];
-                const activeCat = window._pmeNotifFilter || 'ALL';
-                _updateNotifBadge(data.unread_count || 0);
-
-                const defs = [
-                    { key: 'ALL', label: 'Toutes' },
-                    { key: 'STOCK', label: 'Stock' },
-                    { key: 'DETTES', label: 'Dettes & Éch.' },
-                    { key: 'FLASH', label: 'Points Flash' },
-                    { key: 'PAIEMENT', label: 'Paiements' },
-                    { key: 'RAPPEL', label: 'Rappels' }
-                ];
-
-                filtersEl.innerHTML = defs.map(d => {
-                    const isAct = activeCat === d.key;
-                    const cnt = Number(counts[d.key] || 0);
-                    return `
-                        <button type="button" onclick="setNotifCategoryFilter('${d.key}')"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap cursor-pointer transition shrink-0 ${isAct ? 'bg-[#110f10] text-white' : 'bg-[#f5f6f8] text-[#110f10] hover:bg-[#e5e7eb]'}">
-                            <span>${d.label}</span>
-                            ${cnt > 0 ? `<span class="text-[10px] font-black ${isAct ? 'text-[#fb923c]' : 'text-[#5f5b5d]'}">${cnt}</span>` : ''}
-                        </button>
-                    `;
-                }).join('');
-
-                const filtered = activeCat === 'ALL' ? items : items.filter(it => it.category === activeCat);
-                if (!filtered.length) {
-                    bodyEl.innerHTML = `
-                        <div class="py-12 text-center px-4">
-                            <div class="w-12 h-12 rounded-2xl bg-[#110f10] text-white flex items-center justify-center mx-auto mb-3">
-                                <i class="fa-regular fa-bell-slash text-base"></i>
-                            </div>
-                            <div class="text-sm font-black text-[#110f10]">Aucune notification</div>
-                            <div class="text-xs text-[#5f5b5d] mt-1">Ruptures de stock, échéances et Points Flash apparaîtront ici.</div>
-                        </div>
-                    `;
-                    return;
-                }
-
-                const catIcon = {
-                    STOCK: { ico: 'fa-solid fa-box-open', color: 'text-[#fb923c]' },
-                    DETTES: { ico: 'fa-solid fa-calendar-days', color: 'text-white' },
-                    FLASH: { ico: 'fa-solid fa-bolt', color: 'text-[#fb923c]' },
-                    PAIEMENT: { ico: 'fa-solid fa-coins', color: 'text-[#fb923c]' },
-                    RAPPEL: { ico: 'fa-solid fa-file-circle-exclamation', color: 'text-[#fb923c]' }
-                };
-
-                const buckets = new Map([["Aujourd'hui", []], ['Cette semaine', []], ['Plus ancien', []]]);
-                filtered.forEach(it => {
-                    const grp = _getNotifTimeGroup(it);
-                    buckets.get(grp).push(it);
-                });
-
-                let html = '';
-                buckets.forEach((grpItems, grpName) => {
-                    if (!grpItems.length) return;
-                    html += `<div class="px-3.5 sm:px-1 pt-3 pb-1.5 text-xs font-bold text-[#6b7280]">${grpName}</div>`;
-                    html += `<div class="divide-y divide-[#efede9] sm:rounded-2xl sm:overflow-hidden sm:border sm:border-[#efede9]">`;
-                    html += grpItems.map((it) => {
-                        const origIdx = items.indexOf(it);
-                        const ci = catIcon[it.category] || { ico: 'fa-solid fa-bell', color: 'text-white' };
-                        const rowBg = !it.is_read ? 'bg-[#f8f7f5] hover:bg-[#f3f1ed]' : 'bg-white hover:bg-[#fafafa]';
-                        return `
-                            <div onclick="ouvrirNotificationAction(${origIdx})"
-                                class="${rowBg} px-3.5 sm:px-4 py-3.5 flex items-center gap-3.5 cursor-pointer transition">
-                                <span class="w-11 h-11 rounded-2xl bg-[#110f10] ${ci.color} flex items-center justify-center shrink-0">
-                                    <i class="${ci.ico} text-base"></i>
-                                </span>
-                                <div class="min-w-0 flex-1">
-                                    <div class="text-[13px] font-bold text-[#110f10] leading-snug truncate">${_escNotif(it.title)}</div>
-                                    <div class="text-[12px] text-[#5f5b5d] leading-snug line-clamp-2 mt-0.5">${_escNotif(it.body)}</div>
-                                </div>
-                                ${!it.is_read ? '<span class="w-2.5 h-2.5 rounded-full bg-[#c2410c] shrink-0"></span>' : ''}
-                            </div>
-                        `;
-                    }).join('');
-                    html += `</div>`;
-                });
-                bodyEl.innerHTML = html;
-            };
-
-            window.chargerNotificationsPme = async function (renderView, triggerToastForNew) {
-                const ph = _getNotifPhone();
-                if (!ph) return;
-                try {
-                    const resp = await fetch('/api/pme/notifications?phone=' + encodeURIComponent(ph) + '&_t=' + Date.now(), { cache: 'no-store' });
-                    if (!resp.ok) return;
-                    const data = await resp.json();
-                    window._pmeNotifsData = data;
-                    _updateNotifBadge(data.unread_count || 0);
-
-                    const items = Array.isArray(data.items) ? data.items : [];
-                    if (!_notifSeedDone) {
-                        items.forEach(it => { if (it.id) _notifSeededIds.add(it.id); });
-                        _notifSeedDone = true;
-                    } else {
-                        const fresh = items.filter(it => it.id && !_notifSeededIds.has(it.id) && !it.is_read);
-                        fresh.forEach(it => _notifSeededIds.add(it.id));
-                        if (triggerToastForNew && fresh.length > 0) {
-                            const topItem = fresh[0];
-                            window._afficherWavePushToast(topItem);
-                            _dispatcheLocalOsPush(topItem);
-                        }
-                    }
-                    if (renderView || window._activePmeTopView === 'notifications') {
-                        renderNotificationsCenter();
-                    }
-                } catch (_) { }
-            };
-
-            window.addEventListener('message', (ev) => {
-                if (ev.data && ev.data.type === 'GROWTH_REFRESH_NOTIFS') {
-                    window.chargerNotificationsPme(window._activePmeTopView === 'notifications', true);
-                }
-            });
-
-            document.addEventListener('DOMContentLoaded', () => {
-                setTimeout(() => window.chargerNotificationsPme(window._activePmeTopView === 'notifications', false), 650);
-                setInterval(() => {
-                    if (document.visibilityState === 'visible') {
-                        window.chargerNotificationsPme(window._activePmeTopView === 'notifications', true);
-                    }
-                }, 10000);
-            });
-        })();
-    </script>
-
-</body>
-
-</html>
+...[truncated for diff preview]

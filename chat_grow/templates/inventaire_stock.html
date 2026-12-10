@@ -873,7 +873,46 @@
             if (sc) sc.scrollTop = 0;
         }
 
-        async function exportInventaireAnnuel(fmt) {
+        function _triggerMobileSafeDownload(url, fn, isPdf) {
+            const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            if (isIos) {
+                const iosUrl = isPdf ? (url + (url.includes('?') ? '&' : '?') + 'inline=1') : url;
+                try {
+                    const a = document.createElement('a');
+                    a.href = iosUrl;
+                    a.target = '_blank';
+                    a.rel = 'noopener';
+                    a.style.display = 'none';
+                    document.body.appendChild(a);
+                    a.click();
+                    setTimeout(() => { try { document.body.removeChild(a); } catch (_) { } }, 2000);
+                } catch (_) {
+                    (window.top || window).location.assign(iosUrl);
+                }
+                return;
+            }
+            fetch(url).then(resp => {
+                if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                return resp.blob();
+            }).then(blob => {
+                const blobUrl = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = blobUrl;
+                a.download = fn;
+                a.rel = 'noopener';
+                a.style.display = 'none';
+                document.body.appendChild(a);
+                a.click();
+                setTimeout(() => {
+                    try { document.body.removeChild(a); } catch (_) { }
+                    try { URL.revokeObjectURL(blobUrl); } catch (_) { }
+                }, 4000);
+            }).catch(() => {
+                try { (window.top || window).open(url, '_blank'); } catch (_) { window.location.href = url; }
+            });
+        }
+
+        function exportInventaireAnnuel(fmt) {
             let ph = (currentPhone || '').replace(/[^0-9]/g, '');
             if (!ph) {
                 ph = (new URLSearchParams(window.location.search).get('phone') || '').replace(/[^0-9]/g, '');
@@ -889,38 +928,7 @@
             const url = `/api/stock-catalogue/inventaire-annuel/export?phone=${encodeURIComponent(ph)}&format=${encodeURIComponent(ext)}`;
             const fn = `Inventaire_Annuel_Growth.${ext}`;
             if (typeof showStatus === 'function') showStatus(`Préparation du fichier ${ext.toUpperCase()}...`, false);
-            try {
-                const resp = await fetch(url);
-                if (!resp.ok) throw new Error('HTTP ' + resp.status);
-                const blob = await resp.blob();
-                const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent || '');
-                if (isIos && typeof File !== 'undefined' && navigator.canShare) {
-                    const mime = ext === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/pdf';
-                    const file = new File([blob], fn, { type: mime });
-                    if (navigator.canShare({ files: [file] })) {
-                        await navigator.share({ files: [file], title: fn });
-                        return;
-                    }
-                }
-                const blobUrl = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = blobUrl;
-                a.download = fn;
-                a.rel = 'noopener';
-                a.style.display = 'none';
-                document.body.appendChild(a);
-                a.click();
-                setTimeout(() => {
-                    try { document.body.removeChild(a); } catch (_) { }
-                    try { URL.revokeObjectURL(blobUrl); } catch (_) { }
-                }, 4000);
-            } catch (e) {
-                try {
-                    (window.top || window).open(url, '_blank');
-                } catch (_) {
-                    window.location.href = url;
-                }
-            }
+            _triggerMobileSafeDownload(url, fn, ext === 'pdf');
         }
 
         async function loadInventaireAnnuel() {
@@ -1689,36 +1697,8 @@
             ev.target.value = '';
         }
 
-        async function downloadTemplateCsv() {
-            const url = '/api/stock-catalogue/modele-excel';
-            const fn = 'Modele_Stock_Growth.xlsx';
-            try {
-                const resp = await fetch(url);
-                if (!resp.ok) throw new Error('HTTP ' + resp.status);
-                const blob = await resp.blob();
-                const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent || '');
-                if (isIos && typeof File !== 'undefined' && navigator.canShare) {
-                    const file = new File([blob], fn, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-                    if (navigator.canShare({ files: [file] })) {
-                        await navigator.share({ files: [file], title: fn });
-                        return;
-                    }
-                }
-                const blobUrl = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = blobUrl;
-                a.download = fn;
-                a.rel = 'noopener';
-                a.style.display = 'none';
-                document.body.appendChild(a);
-                a.click();
-                setTimeout(() => {
-                    try { document.body.removeChild(a); } catch (_) { }
-                    try { URL.revokeObjectURL(blobUrl); } catch (_) { }
-                }, 4000);
-            } catch (e) {
-                window.open(url, '_blank');
-            }
+        function downloadTemplateCsv() {
+            _triggerMobileSafeDownload('/api/stock-catalogue/modele-excel', 'Modele_Stock_Growth.xlsx', false);
         }
 
         let activeKpiIdx = 2;

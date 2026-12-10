@@ -2877,7 +2877,7 @@ async def api_get_inventaire_annuel(phone: str = "", annee: Optional[int] = None
 
 
 @app.get("/api/stock-catalogue/inventaire-annuel/export")
-async def api_export_inventaire_annuel(phone: str = "", format: str = "pdf", annee: Optional[int] = None):
+async def api_export_inventaire_annuel(phone: str = "", format: str = "pdf", annee: Optional[int] = None, inline: int = 0):
     """Exporte la Fiche d'Inventaire Annuel à l'instant t en PDF ou Excel (.xlsx) à l'effigie de Growth."""
     from chat_grow.stock_catalogue import calculer_fiche_inventaire_annuel
     from chat_grow.inventaire_export import generer_inventaire_annuel_pdf, generer_inventaire_annuel_xlsx
@@ -2908,10 +2908,11 @@ async def api_export_inventaire_annuel(phone: str = "", format: str = "pdf", ann
         )
     content = generer_inventaire_annuel_pdf(fiche, ent_info)
     fn = f"Inventaire_Annuel_Growth_{fiche.get('annee', '')}_{date_slug}.pdf"
+    disp = "inline" if int(inline or 0) == 1 else "attachment"
     return Response(
         content=content,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="{fn}"', **_NO_STORE_HEADERS},
+        headers={"Content-Disposition": f'{disp}; filename="{fn}"', **_NO_STORE_HEADERS},
     )
 
 
