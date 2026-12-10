@@ -2811,7 +2811,6 @@ async def api_save_stock_catalogue(request: Request):
     if res.get("alertes"):
         try:
             asyncio.create_task(_pousser_notification_stock_async(clean_p, res["alertes"]))
-            asyncio.create_task(_envoyer_alerte_stock_vocale_immediate(clean_p, res["alertes"]))
         except Exception as e_al_task:
             print(f"[ALERTE STOCK SAVE TASK INFO] {e_al_task}")
     return res
@@ -24387,14 +24386,12 @@ def _programmer_alerte_stock_vocale_si_hors_vocal(clean_p_stk: str, alertes: lis
             (etape_cur in _etapes_vocal_auto or bool(st.get("parcours_post_selfie_5_etapes")))
             and mode != "ECRIT"
         )
-        # En mode ECRIT (ou hors réponse vocale auto), pousser une note vocale dédiée immédiate
+        # Toujours pousser la notification Push écran + onglet Notifications (sans envoi WhatsApp)
         loop = asyncio.get_running_loop()
         t_push = loop.create_task(_pousser_notification_stock_async(clean_p_stk, alertes))
         pending_lst = _PENDING_CHAT_PUSH_TASKS_CTX.get()
         if pending_lst is not None:
             pending_lst.append(t_push)
-        if not est_en_vocal_auto:
-            loop.create_task(_envoyer_alerte_stock_vocale_immediate(clean_p_stk, alertes))
     except Exception as e_sch:
         print(f"[ALERTE STOCK SCHEDULE INFO] {e_sch}")
 
