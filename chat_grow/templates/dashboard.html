@@ -8765,27 +8765,44 @@
                 }
             };
 
-            window.testerWebPushTelephone = async function () {
+            window.testerWebPushTelephone = async function (cat) {
                 const ph = _getNotifPhone();
                 if (!ph) return;
-                const sample = {
-                    id: 'test_' + Date.now(),
-                    category: 'PAIEMENT',
-                    title: 'Growth PME • Alertes actives',
-                    body: 'Vous recevrez vos ruptures de stock, échéances et Points Flash sur cet écran.'
+                const catUse = cat || 'STOCK';
+                const fallbackMap = {
+                    STOCK: {
+                        category: 'STOCK',
+                        title: 'Rupture de stock (Simulation) • Huile 5L',
+                        body: 'Stock à 0 bidon (seuil d’alerte : 3). Réapprovisionnement conseillé.'
+                    },
+                    FLASH: {
+                        category: 'FLASH',
+                        title: 'Point Flash 12h00 (Simulation)',
+                        body: '4 ventes • Entrées : 85 000 FCFA • Sorties : 15 000 FCFA • Trésorerie : 70 000 FCFA.'
+                    },
+                    PAIEMENT: {
+                        category: 'PAIEMENT',
+                        title: 'Wave reçu (Simulation) : +25 000 FCFA',
+                        body: 'Encaissement Wave comptabilisé automatiquement en temps réel.'
+                    }
                 };
-                window._afficherWavePushToast(sample);
+                const sample = { id: 'sim_' + Date.now(), ...(fallbackMap[catUse] || fallbackMap.STOCK) };
                 try {
                     const resp = await fetch('/api/pme/push/test', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ phone: ph })
+                        body: JSON.stringify({ phone: ph, category: catUse })
                     });
                     const res = await resp.json();
+                    const saved = (res && res.saved) ? res.saved : sample;
+                    if (saved.id) _notifSeededIds.add(saved.id);
+                    window._afficherWavePushToast(saved);
+                    await window.chargerNotificationsPme(true, false);
                     if (!res || !res.sent) {
-                        await _dispatcheLocalOsPush(sample);
+                        await _dispatcheLocalOsPush(saved);
                     }
                 } catch (_) {
+                    window._afficherWavePushToast(sample);
                     await _dispatcheLocalOsPush(sample);
                 }
             };
@@ -8810,9 +8827,9 @@
                                     <div class="text-[10.5px] text-[#5f5b5d] truncate">Ruptures, échéances &amp; Points Flash poussés en direct.</div>
                                 </div>
                             </div>
-                            <button type="button" onclick="testerWebPushTelephone()"
-                                class="px-3 py-1.5 rounded-full bg-[#f5f6f8] hover:bg-[#e5e7eb] border border-[#e5e7eb] text-[#110f10] text-[11px] font-extrabold shrink-0 cursor-pointer transition">
-                                Tester
+                            <button type="button" onclick="testerWebPushTelephone('STOCK')"
+                                class="px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] text-white text-[11px] font-extrabold shrink-0 cursor-pointer transition">
+                                Simuler Push
                             </button>
                         </div>
                     `;
@@ -8826,7 +8843,7 @@
                         : "Recevez les ruptures de stock, échéances & Points Flash sur l'écran du téléphone.");
 
                 box.innerHTML = `
-                    <div class="bg-white border border-[#e5e7eb] rounded-2xl p-3.5 flex items-center justify-between gap-3 shadow-2xs">
+                    <div class="bg-white border border-[#e5e7eb] rounded-2xl p-3.5 flex items-center justify-between gap-2.5 shadow-2xs">
                         <div class="flex items-center gap-2.5 min-w-0">
                             <span class="w-9 h-9 rounded-xl bg-[#c2410c] text-white flex items-center justify-center shrink-0">
                                 <i class="fa-solid fa-bell text-sm"></i>
@@ -8836,10 +8853,16 @@
                                 <div class="text-[11px] text-[#5f5b5d] leading-snug mt-0.5">${_escNotif(iosHint)}</div>
                             </div>
                         </div>
-                        <button type="button" onclick="activerWebPushTelephone()"
-                            class="px-3.5 py-2 rounded-full bg-[#110f10] hover:bg-[#221e20] text-white text-[11px] font-extrabold shrink-0 cursor-pointer transition shadow-xs">
-                            Activer
-                        </button>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button type="button" onclick="testerWebPushTelephone('STOCK')"
+                                class="px-2.5 py-1.5 rounded-full bg-[#f5f6f8] hover:bg-[#e5e7eb] border border-[#e5e7eb] text-[#110f10] text-[11px] font-bold cursor-pointer transition">
+                                Simuler
+                            </button>
+                            <button type="button" onclick="activerWebPushTelephone()"
+                                class="px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] text-white text-[11px] font-extrabold cursor-pointer transition shadow-xs">
+                                Activer
+                            </button>
+                        </div>
                     </div>
                 `;
             }

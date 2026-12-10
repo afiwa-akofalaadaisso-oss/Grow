@@ -194,6 +194,7 @@ from notifications_push import (
     get_or_create_vapid_keys,
     enregistrer_abonnement_push,
     supprimer_abonnement_push,
+    enregistrer_notification_locale,
     enregistrer_et_pousser_notification,
     marquer_notifications_lues,
     collecter_notifications_pme,
@@ -7849,20 +7850,69 @@ async def api_pme_push_test(request: Request):
         clean_p = "221" + clean_p
     if not clean_p:
         return JSONResponse({"ok": False, "error": "Numéro requis."}, status_code=400)
+
+    cat = str(body.get("category") or "STOCK").upper()
+    sim_presets = {
+        "STOCK": (
+            "CRITICAL",
+            "Rupture de stock (Simulation) • Huile 5L",
+            "Stock à 0 bidon (seuil d'alerte : 3). Réapprovisionnement conseillé.",
+            {"view": "stock", "label": "Voir Stock"},
+        ),
+        "DETTES": (
+            "CRITICAL",
+            "Échéance aujourd'hui (Simulation) • Moussa Ndiaye",
+            "Créance client de 45 000 FCFA à encaisser aujourd'hui.",
+            {"view": "carnets", "tab": "clients", "label": "Ouvrir Carnets"},
+        ),
+        "FLASH": (
+            "INFO",
+            "Point Flash 12h00 (Simulation)",
+            "4 ventes • Entrées : 85 000 FCFA • Sorties : 15 000 FCFA • Trésorerie : 70 000 FCFA.",
+            {"view": "journal", "label": "Voir Journal"},
+        ),
+        "PAIEMENT": (
+            "INFO",
+            "Wave reçu (Simulation) : +25 000 FCFA",
+            "Encaissement Wave comptabilisé automatiquement en temps réel.",
+            {"view": "journal", "label": "Voir Journal"},
+        ),
+    }
+    sev, titre, corps, act = sim_presets.get(cat, sim_presets["STOCK"])
+    notif_titre = str(body.get("title") or titre).strip()
+    notif_corps = str(body.get("body") or corps).strip()
+
+    saved = await asyncio.to_thread(
+        enregistrer_notification_locale,
+        clean_p,
+        {
+            "category": cat,
+            "severity": sev,
+            "title": notif_titre,
+            "body": notif_corps,
+            "action": act,
+        },
+        get_onboarding_state,
+        update_onboarding_state,
+        "",
+        0,
+    )
     res = await envoyer_web_push_entreprise(
         clean_p,
         {
-            "title": "Growth PME • Alertes actives",
-            "body": "Vous recevrez désormais vos alertes rupture de stock, échéances & Points Flash directement sur cet écran.",
+            "title": notif_titre,
+            "body": notif_corps[:200],
             "icon": "/static/grow_icon_squircle_hd.png?v=11",
             "badge": "/static/grow_icon_squircle.png?v=11",
-            "tag": "growth-test-push",
+            "tag": f"growth-sim-{cat.lower()}-{int(time.time())}",
+            "notif_id": (saved or {}).get("id") or "",
+            "category": cat,
             "url": f"/dashboard?phone={clean_p}&view=notifications",
         },
         get_onboarding_state,
         update_onboarding_state,
     )
-    return {"ok": True, **res}
+    return {"ok": True, "saved": saved, **res}
 
 
 @app.get("/api/pme/notifications")
