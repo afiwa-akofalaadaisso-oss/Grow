@@ -933,7 +933,7 @@
             const titleEl = modal.querySelector('#iosExpTitle');
             const bodyEl = modal.querySelector('#iosExpBody');
             titleEl.textContent = fn;
-            bodyEl.innerHTML = `<div class="py-6 text-center text-xs font-bold text-[#5f5b5d]"><i class="fa-solid fa-spinner fa-spin mr-1.5 text-[#c2410c]"></i> Préparation de ${escapeHtml(fn)}...</div>`;
+            bodyEl.innerHTML = `<div class="py-6 text-center text-xs font-bold text-[#5f5b5d]"><i class="fa-solid fa-spinner fa-spin mr-1.5 text-[#c2410c]"></i> Préparation de ${esc(fn)}...</div>`;
             modal.classList.remove('hidden');
 
             const mime = isPdf ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -944,13 +944,13 @@
                 const blobUrl = URL.createObjectURL(new Blob([blob], { type: mime }));
                 const fileObj = (typeof File !== 'undefined') ? new File([blob], fn, { type: mime }) : null;
                 bodyEl.innerHTML = `
-                    ${isPdf ? `<iframe src="${blobUrl}" class="w-full h-[48vh] rounded-xl border border-[#e5e7eb] bg-[#f5f6f8]"></iframe>` : `<div class="rounded-xl bg-[#fff7ed] border border-[#e5e7eb] p-4 text-center text-xs font-bold text-[#110f10]"><i class="fa-solid fa-file-excel text-[#15803d] text-2xl mb-1.5 block"></i>Fichier prêt : ${escapeHtml(fn)}</div>`}
+                    ${isPdf ? `<iframe src="${blobUrl}" class="w-full h-[48vh] rounded-xl border border-[#e5e7eb] bg-[#f5f6f8]"></iframe>` : `<div class="rounded-xl bg-[#fff7ed] border border-[#e5e7eb] p-4 text-center text-xs font-bold text-[#110f10]"><i class="fa-solid fa-file-excel text-[#15803d] text-2xl mb-1.5 block"></i>Fichier prêt : ${esc(fn)}</div>`}
                     <div class="flex flex-col gap-2 pt-1">
                         <button type="button" id="iosExpShareBtn" class="w-full py-3 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-black flex items-center justify-center gap-2 cursor-pointer">
                             <i class="fa-solid fa-arrow-up-from-bracket"></i>
                             <span>Enregistrer / Partager sur iPhone</span>
                         </button>
-                        <a href="${blobUrl}" download="${escapeHtml(fn)}" target="_blank" rel="noopener" class="w-full py-2.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] text-xs font-extrabold flex items-center justify-center gap-2">
+                        <a href="${blobUrl}" download="${esc(fn)}" target="_blank" rel="noopener" class="w-full py-2.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] text-xs font-extrabold flex items-center justify-center gap-2">
                             <i class="fa-solid fa-download text-[#9a3412]"></i>
                             <span>Télécharger directement</span>
                         </a>
@@ -1010,13 +1010,13 @@
                 try { ph = (localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, ''); } catch (_) { }
             }
             if (!ph) {
-                showStatus("Numéro WhatsApp requis pour exporter l'inventaire.", true);
+                showBanner("Numéro WhatsApp requis pour exporter l'inventaire.", "error");
                 return;
             }
             const ext = (fmt === 'xlsx' || fmt === 'excel') ? 'xlsx' : 'pdf';
             const url = `/api/stock-catalogue/inventaire-annuel/export?phone=${encodeURIComponent(ph)}&format=${encodeURIComponent(ext)}`;
             const fn = `Inventaire_Annuel_Growth.${ext}`;
-            if (typeof showStatus === 'function') showStatus(`Préparation du fichier ${ext.toUpperCase()}...`, false);
+            showBanner(`Préparation du fichier ${ext.toUpperCase()}...`, 'success');
             _triggerMobileSafeDownload(url, fn, ext === 'pdf');
         }
 
@@ -1050,9 +1050,9 @@
                     const ben = Number(ln.benefice_produit_vendu || 0);
                     return `
                         <tr class="hover:bg-[#fff7ed]/60">
-                            <td class="py-2 px-2.5 text-center font-bold text-[#5f5b5d]">${escapeHtml(ln.code || '')}</td>
-                            <td class="py-2 px-2.5 font-extrabold text-[#110f10]">${escapeHtml(ln.produit || '')}</td>
-                            <td class="py-2 px-2 text-center text-[#5f5b5d]">${escapeHtml(ln.unite || '')}</td>
+                            <td class="py-2 px-2.5 text-center font-bold text-[#5f5b5d]">${esc(ln.code || '')}</td>
+                            <td class="py-2 px-2.5 font-extrabold text-[#110f10]">${esc(ln.produit || '')}</td>
+                            <td class="py-2 px-2 text-center text-[#5f5b5d]">${esc(ln.unite || '')}</td>
                             <td class="py-2 px-2 text-right">${ln.stock_initial ?? 0}</td>
                             <td class="py-2 px-2 text-right">${ln.total_achats ?? 0}</td>
                             <td class="py-2 px-2 text-right">${ln.total_ventes ?? 0}</td>
