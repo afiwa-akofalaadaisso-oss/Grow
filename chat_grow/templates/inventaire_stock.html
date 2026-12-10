@@ -878,16 +878,9 @@
             if (isIos) {
                 const iosUrl = isPdf ? (url + (url.includes('?') ? '&' : '?') + 'inline=1') : url;
                 try {
-                    const a = document.createElement('a');
-                    a.href = iosUrl;
-                    a.target = '_blank';
-                    a.rel = 'noopener';
-                    a.style.display = 'none';
-                    document.body.appendChild(a);
-                    a.click();
-                    setTimeout(() => { try { document.body.removeChild(a); } catch (_) { } }, 2000);
+                    (window.top || window).location.href = iosUrl;
                 } catch (_) {
-                    (window.top || window).location.assign(iosUrl);
+                    window.location.href = iosUrl;
                 }
                 return;
             }
