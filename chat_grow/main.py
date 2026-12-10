@@ -2914,12 +2914,13 @@ async def api_create_carnet_dette(request: Request):
     if date_ech and rest_m > 0 and date_ech <= today_iso:
         try:
             lbl_d = "Dette fournisseur" if typ == "DETTE_FOURNISSEUR" else "Créance client"
+            ech_lbl_c = "Échéance dépassée" if date_ech < today_iso else "Échéance aujourd'hui"
             asyncio.create_task(enregistrer_et_pousser_notification(
                 clean_p,
                 {
                     "category": "DETTES",
                     "severity": "CRITICAL",
-                    "title": f"{'Échéance dépassée' if date_ech < today_iso else 'Échéance aujourd\'hui'} • {tiers_nom}",
+                    "title": f"{ech_lbl_c} • {tiers_nom}",
                     "body": f"{lbl_d} de {_fmt_fcfa(rest_m)} FCFA à régler.",
                     "action": {"view": "carnets", "tab": "fournisseurs" if typ == "DETTE_FOURNISSEUR" else "clients", "focus_id": created.get("id"), "label": "Ouvrir Carnets"},
                 },
@@ -3019,12 +3020,13 @@ async def api_update_carnet_dette(request: Request):
         try:
             typ_u = str(old_row.get("type") or "CREANCE_CLIENT").upper()
             lbl_u = "Dette fournisseur" if typ_u == "DETTE_FOURNISSEUR" else "Créance client"
+            ech_lbl_u = "Échéance dépassée" if date_ech < today_iso else "Échéance aujourd'hui"
             asyncio.create_task(enregistrer_et_pousser_notification(
                 clean_p,
                 {
                     "category": "DETTES",
                     "severity": "CRITICAL",
-                    "title": f"{'Échéance dépassée' if date_ech < today_iso else 'Échéance aujourd\'hui'} • {tiers_nom}",
+                    "title": f"{ech_lbl_u} • {tiers_nom}",
                     "body": f"{lbl_u} de {_fmt_fcfa(rest_m)} FCFA à régler.",
                     "action": {"view": "carnets", "tab": "fournisseurs" if typ_u == "DETTE_FOURNISSEUR" else "clients", "focus_id": dette_id, "label": "Ouvrir Carnets"},
                 },
