@@ -6197,12 +6197,12 @@
                                 <i class="fa-solid fa-table"></i> Tableau Stock
                             </button>
                             <div class="flex flex-wrap items-center gap-1.5">
-                                <button type="button" onclick="window._downloadInventaireEtats('pdf', '${esc(String(pme.telephone_whatsapp || ''))}')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#110f10] text-white text-[11px] font-extrabold hover:bg-[#221e20] transition cursor-pointer" title="Télécharger la Fiche d'Inventaire Annuel à ce jour (PDF)">
+                                <a href="/api/stock-catalogue/inventaire-annuel/export?phone=${encodeURIComponent(String(pme.telephone_whatsapp || document.getElementById('pmeHeaderTel')?.textContent || '').replace(/[^0-9]/g, ''))}&format=pdf" download="Inventaire_Annuel_Growth.pdf" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#110f10] text-white text-[11px] font-extrabold hover:bg-[#221e20] transition cursor-pointer" title="Télécharger la Fiche d'Inventaire Annuel à ce jour (PDF)">
                                     <i class="fa-solid fa-file-pdf text-[#fb923c]"></i> PDF
-                                </button>
-                                <button type="button" onclick="window._downloadInventaireEtats('xlsx', '${esc(String(pme.telephone_whatsapp || ''))}')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fff7ed] border border-[#e5e7eb] text-[#110f10] text-[11px] font-extrabold hover:bg-[#ffedd5] transition cursor-pointer" title="Télécharger la Fiche d'Inventaire Annuel à ce jour (Excel)">
+                                </a>
+                                <a href="/api/stock-catalogue/inventaire-annuel/export?phone=${encodeURIComponent(String(pme.telephone_whatsapp || document.getElementById('pmeHeaderTel')?.textContent || '').replace(/[^0-9]/g, ''))}&format=xlsx" download="Inventaire_Annuel_Growth.xlsx" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fff7ed] border border-[#e5e7eb] text-[#110f10] text-[11px] font-extrabold hover:bg-[#ffedd5] transition cursor-pointer" title="Télécharger la Fiche d'Inventaire Annuel à ce jour (Excel)">
                                     <i class="fa-solid fa-file-excel text-[#15803d]"></i> Excel
-                                </button>
+                                </a>
                                 <button type="button" onclick="switchPmeTopView('stock')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fff7ed] border border-[#e5e7eb] text-[#c2410c] text-[11px] font-extrabold hover:bg-[#ffedd5] transition cursor-pointer">
                                     <i class="fa-solid fa-table"></i> Stock
                                 </button>

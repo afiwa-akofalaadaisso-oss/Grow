@@ -491,11 +491,11 @@
                                 <input type="file" id="excelFileInput" accept=".csv,.tsv,.xlsx,.xls" class="hidden"
                                     onchange="handleExcelImport(event)">
                             </label>
-                            <button type="button" onclick="downloadTemplateCsv()"
+                            <a href="/api/stock-catalogue/modele-excel" download="Modele_Stock_Growth.xlsx"
                                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] font-semibold whitespace-nowrap transition cursor-pointer"
                                 title="Télécharger le modèle Excel Growth (.xlsx)">
                                 <i class="fa-solid fa-download text-[#9a3412]"></i> Modèle Excel
-                            </button>
+                            </a>
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
                             <button type="button" id="btnInvAnnPopover" onclick="toggleInventaireAnnuelPopover(this, event)"
@@ -871,6 +871,13 @@
             if (sc) sc.scrollTop = 0;
         }
 
+        function _resolveStockPhoneDigits() {
+            let ph = (currentPhone || '').replace(/[^0-9]/g, '');
+            if (!ph) ph = (new URLSearchParams(window.location.search).get('phone') || '').replace(/[^0-9]/g, '');
+            if (!ph) { try { ph = (localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, ''); } catch (_) { } }
+            return ph;
+        }
+
         function toggleInventaireAnnuelPopover(btn, ev) {
             if (ev) ev.stopPropagation();
             let pop = document.getElementById('invAnnPopover');
@@ -879,16 +886,18 @@
                 pop.id = 'invAnnPopover';
                 pop.className = 'hidden fixed z-[9990] w-48 rounded-2xl bg-[#110f10] border border-[#2a2527] shadow-[0_14px_34px_rgba(17,15,16,0.35)] p-1.5 space-y-1';
                 pop.innerHTML = `
-                    <button type="button" onclick="document.getElementById('invAnnPopover').classList.add('hidden'); exportInventaireAnnuel('pdf');"
+                    <a id="invAnnLinkPdf" href="#" download="Inventaire_Annuel_Growth.pdf"
+                        onclick="document.getElementById('invAnnPopover').classList.add('hidden');"
                         class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-white/10 text-white text-xs font-extrabold text-left transition cursor-pointer">
                         <i class="fa-solid fa-file-pdf text-[#fb923c] text-sm"></i>
                         <span>Télécharger PDF</span>
-                    </button>
-                    <button type="button" onclick="document.getElementById('invAnnPopover').classList.add('hidden'); exportInventaireAnnuel('xlsx');"
+                    </a>
+                    <a id="invAnnLinkXlsx" href="#" download="Inventaire_Annuel_Growth.xlsx"
+                        onclick="document.getElementById('invAnnPopover').classList.add('hidden');"
                         class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-white/10 text-white text-xs font-extrabold text-left transition cursor-pointer">
                         <i class="fa-solid fa-file-excel text-[#4ade80] text-sm"></i>
                         <span>Télécharger Excel</span>
-                    </button>
+                    </a>
                 `;
                 document.body.appendChild(pop);
                 document.addEventListener('click', (e) => {
@@ -904,6 +913,11 @@
                 pop.classList.add('hidden');
                 return;
             }
+            const ph = _resolveStockPhoneDigits();
+            const lPdf = document.getElementById('invAnnLinkPdf');
+            const lXlsx = document.getElementById('invAnnLinkXlsx');
+            if (lPdf) lPdf.href = `/api/stock-catalogue/inventaire-annuel/export?phone=${encodeURIComponent(ph)}&format=pdf`;
+            if (lXlsx) lXlsx.href = `/api/stock-catalogue/inventaire-annuel/export?phone=${encodeURIComponent(ph)}&format=xlsx`;
             const rect = btn.getBoundingClientRect();
             const leftPos = Math.max(8, Math.min(window.innerWidth - 200, rect.right - 192));
             pop.style.top = (rect.bottom + 6) + 'px';
