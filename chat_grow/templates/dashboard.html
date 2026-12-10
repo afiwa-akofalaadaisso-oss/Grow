@@ -831,12 +831,16 @@
             display: none !important;
         }
 
-        .growth-chat-composer #btnAppChatMic {
+        .growth-chat-composer #btnAppChatAttach {
             order: 3;
         }
 
-        .growth-chat-composer #btnSendAppChat {
+        .growth-chat-composer #btnAppChatMic {
             order: 4;
+        }
+
+        .growth-chat-composer #btnSendAppChat {
+            order: 5;
         }
 
         .growth-chat-composer.is-expanded #appChatInput {
@@ -851,13 +855,17 @@
             order: 2;
         }
 
-        .growth-chat-composer.is-expanded #btnAppChatMic {
+        .growth-chat-composer.is-expanded #btnAppChatAttach {
             order: 3;
             margin-left: auto;
         }
 
-        .growth-chat-composer.is-expanded #btnSendAppChat {
+        .growth-chat-composer.is-expanded #btnAppChatMic {
             order: 4;
+        }
+
+        .growth-chat-composer.is-expanded #btnSendAppChat {
+            order: 5;
         }
 
         .growth-rec-bar {
@@ -1010,7 +1018,8 @@
             class="hidden flex-1 max-w-4xl w-full mx-auto px-3.5 sm:px-6 lg:px-8 pt-2.5 pb-28 md:pt-5 md:pb-28 relative z-10">
             <div class="flex items-center justify-between gap-2 mb-3">
                 <div class="flex items-center gap-2.5 min-w-0">
-                    <h1 class="text-2xl sm:text-3xl font-black text-[#110f10] tracking-tight leading-tight">Notifications</h1>
+                    <h1 class="text-2xl sm:text-3xl font-black text-[#110f10] tracking-tight leading-tight">
+                        Notifications</h1>
                     <span id="pmeNotifTitleCount"
                         class="hidden inline-flex items-center justify-center min-w-[24px] h-6 px-2 rounded-full bg-[#c2410c] text-white text-xs font-black">0</span>
                 </div>
@@ -7007,20 +7016,71 @@
                     return out.join('') || _escChat(rawTxt);
                 }
 
+                function _renderChatAttachmentCards(attachments, isUser) {
+                    const list = Array.isArray(attachments) ? attachments.filter(Boolean) : [];
+                    if (!list.length) return '';
+                    return `<div class="mt-2 space-y-2">${list.map((att) => {
+                        const rawUrl = String(att.url || '').trim();
+                        if (!rawUrl) return '';
+                        const safeUrl = _escChat(rawUrl);
+                        const safeName = _escChat(att.filename || 'Document');
+                        const isImg = String(att.type || '').toLowerCase() === 'image' || /\.(png|jpe?g|webp)(\?|$)/i.test(rawUrl);
+                        if (isImg) {
+                            return `
+                            <div class="rounded-2xl overflow-hidden border border-[#e5e7eb] bg-white max-w-[260px] shadow-[0_2px_10px_rgba(17,15,16,0.06)]">
+                                <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="block">
+                                    <img src="${safeUrl}" alt="${safeName}" class="w-full max-h-[240px] object-contain bg-[#f8fafc]" loading="lazy">
+                                </a>
+                                <div class="flex items-center justify-between gap-2 px-3 py-2 border-t border-[#f1f5f9] bg-white">
+                                    <span class="text-[11px] font-semibold text-[#110f10] truncate">${safeName}</span>
+                                    <a href="${safeUrl}" download="${safeName}" class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#110f10] hover:bg-[#c2410c] text-white text-[10px] font-bold transition">
+                                        <i class="fa-solid fa-download text-[9px]"></i> Enregistrer
+                                    </a>
+                                </div>
+                            </div>`;
+                        }
+                        return `
+                        <div class="rounded-2xl border ${isUser ? 'border-[#e5e7eb] bg-[#f8fafc] text-[#110f10]' : 'border-[#110f10]/10 bg-[#110f10] text-white'} px-3 py-2.5 max-w-[290px] shadow-[0_4px_14px_rgba(17,15,16,0.08)]">
+                            <div class="flex items-center gap-2.5">
+                                <span class="w-8 h-8 rounded-xl bg-[#c2410c] text-white flex items-center justify-center shrink-0">
+                                    <i class="fa-solid fa-file-pdf text-sm"></i>
+                                </span>
+                                <div class="min-w-0 flex-1">
+                                    <div class="text-[12px] font-bold truncate">${safeName}</div>
+                                    <div class="text-[10px] ${isUser ? 'text-slate-500' : 'text-white/65'}">Document / Reçu PDF</div>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2 mt-2.5">
+                                <a href="${safeUrl}" target="_blank" rel="noopener noreferrer"
+                                    class="flex-1 text-center px-2.5 py-1.5 rounded-full ${isUser ? 'bg-white border border-[#e5e7eb] text-[#110f10]' : 'bg-white/15 hover:bg-white/25 text-white'} text-[11px] font-bold transition">
+                                    <i class="fa-solid fa-up-right-from-square text-[9px] mr-1"></i>Ouvrir
+                                </a>
+                                <a href="${safeUrl}" download="${safeName}"
+                                    class="flex-1 text-center px-2.5 py-1.5 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-[11px] font-bold transition">
+                                    <i class="fa-solid fa-download text-[9px] mr-1"></i>Télécharger
+                                </a>
+                            </div>
+                        </div>`;
+                    }).join('')}</div>`;
+                }
+
                 let html = msgs.map((m, idx) => {
                     const isUser = String(m.role || '').toLowerCase() === 'user';
                     let rawTxt = String(m.text || m.message_text || '');
+                    const attList = Array.isArray(m.attachments) ? m.attachments : [];
                     if (isUser) {
                         rawTxt = rawTxt.replace(/^\s*🎤\s*/u, '').replace(/^\s*«\s*([\s\S]*?)\s*»\s*$/, '$1').trim();
-                        const userHtml = _escChat(rawTxt).replace(/\n/g, '<br>');
+                        const userHtml = rawTxt ? `<div>${_escChat(rawTxt).replace(/\n/g, '<br>')}</div>` : '';
+                        const uAttHtml = _renderChatAttachmentCards(attList, true);
                         return `
                         <div class="flex justify-end mt-3">
-                            <div class="max-w-[82%] rounded-[22px] px-4 py-2.5 bg-white border border-[#e5e7eb] text-[#110f10] text-[15px] font-normal leading-snug">
-                                ${userHtml}
+                            <div class="max-w-[84%] rounded-[22px] px-4 py-2.5 bg-white border border-[#e5e7eb] text-[#110f10] text-[15px] font-normal leading-snug">
+                                ${userHtml}${uAttHtml}
                             </div>
                         </div>`;
                     }
-                    const txtHtml = _formatChatReplyHtml(rawTxt);
+                    const txtHtml = rawTxt ? _formatChatReplyHtml(rawTxt) : '';
+                    const gAttHtml = _renderChatAttachmentCards(attList, false);
                     const fbState = String(m._fb || '');
                     const upCls = fbState === 'UP' ? 'text-[#c2410c]' : 'text-slate-400 hover:text-[#110f10]';
                     const upIco = fbState === 'UP' ? 'fa-solid fa-thumbs-up' : 'fa-regular fa-thumbs-up';
@@ -7030,7 +7090,7 @@
                     <div class="w-full">
                         <div class="w-full min-w-0">
                             <div class="text-[#110f10] text-[15px] font-normal leading-[1.6]">
-                                ${txtHtml}
+                                ${txtHtml}${gAttHtml}
                             </div>
                             <div class="flex items-center gap-4 mt-2 text-slate-400">
                                 <button type="button" onclick="copierReponseChatApp(${idx}, this)"
@@ -8140,36 +8200,121 @@
                 soumettreMessageChatApp(new Event('submit'));
             };
 
+            let _pendingAppChatFile = null;
+            let _pendingAppChatPreviewUrl = '';
+
+            window.clearAppChatAttachment = function () {
+                _pendingAppChatFile = null;
+                if (_pendingAppChatPreviewUrl) {
+                    try { URL.revokeObjectURL(_pendingAppChatPreviewUrl); } catch (e) { }
+                    _pendingAppChatPreviewUrl = '';
+                }
+                const inpFile = document.getElementById('appChatFileInput');
+                if (inpFile) inpFile.value = '';
+                const prev = document.getElementById('appChatAttachPreview');
+                if (prev) {
+                    prev.innerHTML = '';
+                    prev.classList.add('hidden');
+                }
+                const btnAtt = document.getElementById('btnAppChatAttach');
+                if (btnAtt) {
+                    btnAtt.classList.remove('text-[#c2410c]', 'bg-[#fff7ed]');
+                    btnAtt.classList.add('text-[#110f10]');
+                }
+            };
+
+            window.onAppChatFileSelected = function (ev) {
+                const file = ev?.target?.files?.[0];
+                if (!file) return;
+                if (file.size > 20 * 1024 * 1024) {
+                    alert("Ce fichier dépasse 20 Mo. Choisissez un PDF ou une image plus légère.");
+                    window.clearAppChatAttachment();
+                    return;
+                }
+                if (_pendingAppChatPreviewUrl) {
+                    try { URL.revokeObjectURL(_pendingAppChatPreviewUrl); } catch (e) { }
+                }
+                _pendingAppChatFile = file;
+                const isImg = String(file.type || '').startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(file.name || '');
+                _pendingAppChatPreviewUrl = isImg ? URL.createObjectURL(file) : '';
+                const prev = document.getElementById('appChatAttachPreview');
+                if (prev) {
+                    const thumb = isImg
+                        ? `<img src="${_pendingAppChatPreviewUrl}" alt="" class="w-7 h-7 rounded-lg object-cover border border-white/15 shrink-0">`
+                        : `<span class="w-7 h-7 rounded-lg bg-[#c2410c] text-white flex items-center justify-center shrink-0"><i class="fa-solid fa-file-pdf text-xs"></i></span>`;
+                    prev.innerHTML = `
+                    <div class="inline-flex items-center gap-2 max-w-full rounded-2xl bg-[#110f10] text-white pl-2 pr-2.5 py-1.5 shadow-[0_6px_18px_rgba(17,15,16,0.18)]">
+                        ${thumb}
+                        <span class="text-[11px] font-bold truncate max-w-[190px]">${_escChat(file.name)}</span>
+                        <button type="button" onclick="clearAppChatAttachment()" class="w-5 h-5 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center shrink-0 cursor-pointer" title="Retirer">
+                            <i class="fa-solid fa-xmark text-[10px]"></i>
+                        </button>
+                    </div>`;
+                    prev.classList.remove('hidden');
+                }
+                const btnAtt = document.getElementById('btnAppChatAttach');
+                if (btnAtt) {
+                    btnAtt.classList.remove('text-[#110f10]');
+                    btnAtt.classList.add('text-[#c2410c]', 'bg-[#fff7ed]');
+                }
+            };
+
             window.soumettreMessageChatApp = async function (e) {
                 if (e && e.preventDefault) e.preventDefault();
                 if (_chatSending) return;
                 const ph = _getActiveChatPhone();
                 const inp = document.getElementById('appChatInput');
                 const msg = (inp?.value || '').trim();
+                const fileToSend = _pendingAppChatFile;
                 if (!ph) {
                     if (typeof ouvrirModalChangerTelephone === 'function') ouvrirModalChangerTelephone();
                     return;
                 }
-                if (!msg) return;
+                if (!msg && !fileToSend) return;
 
                 _chatSending = true;
                 _setChatMenuVisible(false);
                 const hintEl = document.getElementById('appChatPrefillHint');
                 if (hintEl) hintEl.classList.add('hidden');
-                if (inp) inp.value = '';
                 if (inp) {
                     inp.value = '';
                     if (typeof window.autoResizeChatInput === 'function') window.autoResizeChatInput(inp);
                 }
-                _currentAppChatList.push({ role: 'user', text: msg });
+
+                let localUserAtts = [];
+                if (fileToSend) {
+                    const isImg = String(fileToSend.type || '').startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(fileToSend.name || '');
+                    localUserAtts = [{
+                        type: isImg ? 'image' : 'pdf',
+                        url: _pendingAppChatPreviewUrl || '#',
+                        filename: fileToSend.name || 'piece_jointe'
+                    }];
+                    const prevKeepUrl = _pendingAppChatPreviewUrl;
+                    _pendingAppChatPreviewUrl = '';
+                    window.clearAppChatAttachment();
+                    if (prevKeepUrl) localUserAtts[0].url = prevKeepUrl;
+                }
+
+                const userEntry = { role: 'user', text: msg, attachments: localUserAtts };
+                _currentAppChatList.push(userEntry);
                 _renderAppChatMessages(_currentAppChatList, true);
 
                 try {
-                    const res = await fetch('/api/pme/chat/send', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ phone: ph, message: msg, with_voice: false, session_id: _activeAppChatSessionId })
-                    });
+                    let res;
+                    if (fileToSend) {
+                        const fd = new FormData();
+                        fd.append('phone', ph);
+                        fd.append('message', msg);
+                        fd.append('session_id', _activeAppChatSessionId || '__new__');
+                        fd.append('file', fileToSend);
+                        res = await fetch('/api/pme/chat/send-media', { method: 'POST', body: fd });
+                    } else {
+                        res = await fetch('/api/pme/chat/send', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ phone: ph, message: msg, with_voice: false, session_id: _activeAppChatSessionId })
+                        });
+                    }
                     const data = await res.json();
                     if (data && data.status === 'success') {
                         if (data.session_id && data.session_id !== '__new__') {
@@ -8178,10 +8323,14 @@
                         if (data.session_title && _activeAppChatSessionId !== 'whatsapp_main') {
                             _setActiveChatHeader(data.session_title, false);
                         }
+                        if (Array.isArray(data.user_attachments) && data.user_attachments.length) {
+                            userEntry.attachments = data.user_attachments;
+                        }
                         _currentAppChatList.push({
                             role: 'growth',
                             text: data.reply || '',
-                            audio_url: data.audio_url || null
+                            audio_url: data.audio_url || null,
+                            attachments: Array.isArray(data.attachments) ? data.attachments : []
                         });
                         _renderAppChatMessages(_currentAppChatList, false);
                         _refreshActiveAppDataAfterChat();
@@ -8593,6 +8742,8 @@
                     class="pointer-events-auto w-full max-w-[356px] px-4 shrink-0 bg-transparent">
                     <div id="appChatPrefillHint" class="hidden px-3 pb-1.5 text-[11px] font-semibold text-[#c2410c]">
                     </div>
+                    <div id="appChatAttachPreview" class="hidden px-1 pb-2 flex items-center"></div>
+                    <input type="file" id="appChatFileInput" accept="image/*,application/pdf,.pdf,.csv,.txt" class="hidden" onchange="onAppChatFileSelected(event)">
 
                     <!-- Barre d'enregistrement vocal en direct (style pointillés + [✕] + [■] + [✓] jaune) -->
                     <div id="appChatRecBar" class="hidden growth-rec-bar rounded-full px-1.5 py-1 items-center gap-1.5">
@@ -8634,6 +8785,12 @@
                             onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();soumettreMessageChatApp(event);}"
                             placeholder="Écrivez votre question..."
                             class="bg-transparent border-0 text-[16px] font-normal text-[#110f10] placeholder-slate-400 focus:outline-none"></textarea>
+
+                        <button type="button" id="btnAppChatAttach" onclick="document.getElementById('appChatFileInput')?.click()"
+                            class="w-7 h-7 rounded-full bg-transparent hover:bg-[#fff7ed] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
+                            title="Envoyer un reçu, image ou PDF">
+                            <i class="fa-solid fa-paperclip text-[13px]"></i>
+                        </button>
 
                         <button type="button" id="btnAppChatMic" onclick="toggleEnregistrementVocalChatApp()"
                             class="w-8 h-8 rounded-full bg-transparent hover:bg-[#fff7ed] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
@@ -9117,26 +9274,4 @@
                     if (renderView || window._activePmeTopView === 'notifications') {
                         renderNotificationsCenter();
                     }
-                } catch (_) { }
-            };
-
-            window.addEventListener('message', (ev) => {
-                if (ev.data && ev.data.type === 'GROWTH_REFRESH_NOTIFS') {
-                    window.chargerNotificationsPme(window._activePmeTopView === 'notifications', true);
-                }
-            });
-
-            document.addEventListener('DOMContentLoaded', () => {
-                setTimeout(() => window.chargerNotificationsPme(window._activePmeTopView === 'notifications', false), 650);
-                setInterval(() => {
-                    if (document.visibilityState === 'visible') {
-                        window.chargerNotificationsPme(window._activePmeTopView === 'notifications', true);
-                    }
-                }, 25000);
-            });
-        })();
-    </script>
-
-</body>
-
-</html>
+...[truncated for diff preview]

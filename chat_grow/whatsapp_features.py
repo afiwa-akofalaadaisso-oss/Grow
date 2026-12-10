@@ -19,7 +19,10 @@ import textwrap
 import unicodedata
 import urllib.parse
 import urllib.request
+import urllib.error
 import asyncio
+import contextvars
+import mimetypes
 from datetime import datetime, date
 from typing import Dict, Any, List, Optional
 from dotenv import load_dotenv
@@ -60,6 +63,183 @@ def get_media_base_url() -> str:
         return render_url
     # Production Growth Render URL
     return RENDER_PRODUCTION_URL
+
+
+# Collecteur par requête asynchrone pour capturer les PDF/images générés pour l'App Chat
+OUTBOUND_CHAT_MEDIA_CTX: contextvars.ContextVar[Optional[List[Dict[str, Any]]]] = contextvars.ContextVar(
+    "outbound_chat_media_ctx",
+    default=None,
+)
+
+
+def _resoudre_fichier_local_media(url_or_path: str, preferred_folders: List[str]) -> Optional[str]:
+    """Résout un chemin local réel depuis un chemin disque, un chemin /static/... ou une URL HTTPS."""
+    raw = str(url_or_path or "").strip()
+    if not raw:
+        return None
+    if os.path.isfile(raw):
+        return raw
+
+    parsed = urllib.parse.urlparse(raw)
+    clean_path = urllib.parse.unquote(parsed.path or raw.split("?", 1)[0]).strip()
+    if os.path.isfile(clean_path):
+        return clean_path
+
+    base_dir = os.path.dirname(__file__)
+    rel_static = clean_path.lstrip("/")
+    if rel_static.startswith("static/"):
+        candidate = os.path.join(base_dir, rel_static.replace("/", os.sep))
+        if os.path.isfile(candidate):
+            return candidate
+
+    basename = os.path.basename(clean_path)
+    if basename:
+        search_dirs = list(preferred_folders) + [
+            "documents",
+            "images",
+            os.path.join("uploads", "preuves"),
+            os.path.join("uploads", "chat"),
+        ]
+        seen = set()
+        for folder in search_dirs:
+            if folder in seen:
+                continue
+            seen.add(folder)
+            candidate = os.path.join(base_dir, "static", folder, basename)
+            if os.path.isfile(candidate):
+                return candidate
+    return None
+
+
+def _construire_url_publique_chat(local_file: Optional[str], raw_url: str, fallback_folder: str) -> str:
+    """Retourne une URL relative /static/... (ou HTTPS externe) exploitable directement dans l'App Chat."""
+    base_dir = os.path.abspath(os.path.dirname(__file__))
+    if local_file:
+        abs_local = os.path.abspath(local_file)
+        static_root = os.path.join(base_dir, "static")
+        if abs_local.startswith(static_root + os.sep):
+            rel = abs_local[len(static_root):].replace(os.sep, "/")
+            return f"/static{rel}"
+        return f"/static/{fallback_folder}/{os.path.basename(abs_local)}"
+
+    raw = str(raw_url or "").strip()
+    if raw.startswith("/static/"):
+        return raw
+    if raw.startswith("http://") or raw.startswith("https://"):
+        parsed = urllib.parse.urlparse(raw)
+        if parsed.path.startswith("/static/"):
+            return parsed.path + (f"?{parsed.query}" if parsed.query else "")
+        return raw
+    return raw
+
+
+def _enregistrer_media_sortant_chat(
+    kind: str,
+    local_file: Optional[str],
+    raw_url: str,
+    filename: str = "",
+    caption: str = "",
+) -> None:
+    """Ajoute le média généré au collecteur App Chat de la tâche courante (sans doublons)."""
+    collector = OUTBOUND_CHAT_MEDIA_CTX.get()
+    if collector is None:
+        return
+    clean_url = _construire_url_publique_chat(
+        local_file,
+        raw_url,
+        "documents" if kind == "pdf" else "images",
+    )
+    if not clean_url:
+        return
+    final_name = (filename or os.path.basename(local_file or "") or os.path.basename(clean_url.split("?", 1)[0]) or "document").strip()
+    clean_caption = _strip_probatoire_sha(caption.strip()) if caption and caption.strip() else ""
+    for existing in collector:
+        if existing.get("url") == clean_url:
+            return
+    collector.append({
+        "type": kind,
+        "url": clean_url,
+        "filename": final_name,
+        "caption": clean_caption[:300] if clean_caption else "",
+    })
+
+
+def _deviner_mime_type(local_file: str, fallback: str) -> str:
+    """Détermine le type MIME réel d'un fichier local (PDF, PNG, JPEG, WEBP, CSV, etc.)."""
+    guessed, _ = mimetypes.guess_type(local_file)
+    if guessed:
+        return guessed
+    ext = os.path.splitext(local_file)[1].lower()
+    return {
+        ".pdf": "application/pdf",
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".webp": "image/webp",
+        ".csv": "text/csv",
+        ".txt": "text/plain",
+    }.get(ext, fallback)
+
+
+def _uploader_media_vers_meta_sync(
+    token: str,
+    phone_id: str,
+    local_file: str,
+    filename: str,
+    mime_type: str,
+    label: str,
+) -> Optional[str]:
+    """Upload binaire synchrone (exécuté via asyncio.to_thread) vers Meta Media API."""
+    try:
+        import requests
+        upload_url = f"https://graph.facebook.com/v21.0/{phone_id}/media"
+        headers_up = {"Authorization": f"Bearer {token}"}
+        safe_name = filename or os.path.basename(local_file)
+        with open(local_file, "rb") as f_up:
+            r_up = requests.post(
+                upload_url,
+                headers=headers_up,
+                files={"file": (safe_name, f_up, mime_type)},
+                data={"messaging_product": "whatsapp"},
+                timeout=35,
+            )
+        if r_up.status_code in (200, 201):
+            media_id = r_up.json().get("id")
+            print(f"[WHATSAPP {label} MEDIA] {local_file} uploadé vers Meta : media_id={media_id}")
+            return media_id
+        print(f"[WHATSAPP {label} MEDIA HTTP {r_up.status_code}] {r_up.text[:400]}")
+    except Exception as e_up:
+        print(f"[WHATSAPP {label} MEDIA ERREUR] {e_up}")
+    return None
+
+
+def _envoyer_payload_meta_sync(
+    url: str,
+    headers: Dict[str, str],
+    payload: Dict[str, Any],
+    label: str,
+) -> bool:
+    """Envoie un payload JSON vers Meta Graph API avec journalisation détaillée en cas d'erreur HTTP."""
+    try:
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            headers=headers,
+        )
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            print(f"[WHATSAPP {label}] Envoyé vers {payload.get('to')} : statut {resp.status}")
+            return True
+    except urllib.error.HTTPError as he:
+        err_body = ""
+        try:
+            err_body = he.read().decode("utf-8", errors="replace")[:400]
+        except Exception:
+            err_body = str(he)
+        print(f"[WHATSAPP {label} HTTP {he.code}] {err_body}")
+        return False
+    except Exception as e:
+        print(f"[WHATSAPP {label} ERREUR] {e}")
+        return False
 
 
 # ==============================================================================
@@ -603,50 +783,48 @@ async def send_whatsapp_document(
     caption: str = ""
 ) -> bool:
     """
-    Envoi d'un fichier PDF directement dans WhatsApp via upload binaire direct Meta Media API
-    ou lien public HTTPS. Permet au commerçant de télécharger et visualiser son Bilan / Liasse.
+    Envoi d'un fichier (PDF/document) dans WhatsApp via upload binaire direct Meta Media API
+    ou lien public HTTPS, tout en l'enregistrant pour l'affichage dans le Chat de l'application.
     """
+    if not doc_url:
+        return False
+
+    local_file = _resoudre_fichier_local_media(doc_url, ["documents", os.path.join("uploads", "preuves")])
+    resolved_url = doc_url
+    if not str(doc_url).startswith(("http://", "https://")) and local_file:
+        rel_public = _construire_url_publique_chat(local_file, doc_url, "documents")
+        if rel_public.startswith("/"):
+            resolved_url = f"{get_media_base_url()}{rel_public}"
+
+    ext = os.path.splitext(local_file or doc_url.split("?", 1)[0])[1].lower()
+    kind = "image" if ext in (".png", ".jpg", ".jpeg", ".webp") else "pdf"
+    _enregistrer_media_sortant_chat(kind, local_file, doc_url, filename=filename, caption=caption)
+
     token, phone_id = get_whatsapp_credentials()
-    if not token or not phone_id or not to_phone or not doc_url:
+    if not token or not phone_id or not to_phone:
         return False
 
     clean_phone = re.sub(r"\D", "", str(to_phone))
     url = f"https://graph.facebook.com/v21.0/{phone_id}/messages"
     headers = {
         "Authorization": f"Bearer {token}",
-        "Content-Type": "application/json; charset=utf-8"
+        "Content-Type": "application/json; charset=utf-8",
     }
 
-    # Résolution locale pour upload binaire direct (100% fiable, zéro 404)
     media_id = None
-    local_file = None
-    if os.path.exists(doc_url):
-        local_file = doc_url
-    else:
-        possible = os.path.join(os.path.dirname(__file__), "static", "documents", os.path.basename(doc_url))
-        if os.path.exists(possible):
-            local_file = possible
+    if local_file and os.path.isfile(local_file):
+        mime = _deviner_mime_type(local_file, "application/pdf")
+        media_id = await asyncio.to_thread(
+            _uploader_media_vers_meta_sync,
+            token,
+            phone_id,
+            local_file,
+            filename or os.path.basename(local_file),
+            mime,
+            "DOC",
+        )
 
-    if local_file and os.path.exists(local_file):
-        try:
-            import requests
-            upload_url = f"https://graph.facebook.com/v21.0/{phone_id}/media"
-            headers_up = {"Authorization": f"Bearer {token}"}
-            with open(local_file, "rb") as f_up:
-                r_up = requests.post(
-                    upload_url,
-                    headers=headers_up,
-                    files={"file": (filename or os.path.basename(local_file), f_up, "application/pdf")},
-                    data={"messaging_product": "whatsapp"},
-                    timeout=30
-                )
-            if r_up.status_code in [200, 201]:
-                media_id = r_up.json().get("id")
-                print(f"[WHATSAPP DOC MEDIA] PDF {local_file} uploadé direct vers Meta : media_id={media_id}")
-        except Exception as e_up:
-            print(f"[WHATSAPP DOC MEDIA ERREUR] {e_up}")
-
-    doc_data = {"id": media_id, "filename": filename} if media_id else {"link": doc_url, "filename": filename}
+    doc_data = {"id": media_id, "filename": filename} if media_id else {"link": resolved_url, "filename": filename}
     if caption and caption.strip():
         clean_caption = _strip_probatoire_sha(caption.strip())
         if clean_caption:
@@ -657,24 +835,9 @@ async def send_whatsapp_document(
         "recipient_type": "individual",
         "to": clean_phone,
         "type": "document",
-        "document": doc_data
+        "document": doc_data,
     }
-
-    def _sync():
-        try:
-            req = urllib.request.Request(
-                url,
-                data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-                headers=headers
-            )
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                print(f"[WHATSAPP DOC] Document '{filename}' envoyé vers {clean_phone} : statut {resp.status}")
-                return True
-        except Exception as e:
-            print(f"[WHATSAPP DOC ERREUR] {e}")
-            return False
-
-    return await asyncio.to_thread(_sync)
+    return await asyncio.to_thread(_envoyer_payload_meta_sync, url, headers, payload, f"DOC '{filename}'")
 
 
 # ==============================================================================
@@ -687,51 +850,46 @@ async def send_whatsapp_image(
     caption: str = ""
 ) -> bool:
     """
-    Envoi d'une image HD (ex: Infographie financière 1080x1080) dans WhatsApp
-    via upload binaire direct vers Meta Media API (zéro dépendance d'hébergement externe).
+    Envoi d'une image HD (reçu, infographie, aperçu) dans WhatsApp via upload binaire direct
+    vers Meta Media API, tout en l'enregistrant pour l'affichage dans le Chat de l'application.
     """
+    if not image_url:
+        return False
+
+    local_file = _resoudre_fichier_local_media(image_url, ["images", os.path.join("uploads", "preuves"), os.path.join("uploads", "chat")])
+    resolved_url = image_url
+    if not str(image_url).startswith(("http://", "https://")) and local_file:
+        rel_public = _construire_url_publique_chat(local_file, image_url, "images")
+        if rel_public.startswith("/"):
+            resolved_url = f"{get_media_base_url()}{rel_public}"
+
+    _enregistrer_media_sortant_chat("image", local_file, image_url, filename=os.path.basename(local_file or image_url.split("?", 1)[0]), caption=caption)
+
     token, phone_id = get_whatsapp_credentials()
-    if not token or not phone_id or not to_phone or not image_url:
+    if not token or not phone_id or not to_phone:
         return False
 
     clean_phone = re.sub(r"\D", "", str(to_phone))
     url = f"https://graph.facebook.com/v21.0/{phone_id}/messages"
     headers = {
         "Authorization": f"Bearer {token}",
-        "Content-Type": "application/json; charset=utf-8"
+        "Content-Type": "application/json; charset=utf-8",
     }
 
-    # Résolution locale pour upload binaire direct (100% fiable, zéro 404)
     media_id = None
-    local_file = None
-    if os.path.exists(image_url):
-        local_file = image_url
-    else:
-        possible = os.path.join(os.path.dirname(__file__), "static", "images", os.path.basename(image_url))
-        if os.path.exists(possible):
-            local_file = possible
+    if local_file and os.path.isfile(local_file):
+        mime = _deviner_mime_type(local_file, "image/png")
+        media_id = await asyncio.to_thread(
+            _uploader_media_vers_meta_sync,
+            token,
+            phone_id,
+            local_file,
+            os.path.basename(local_file),
+            mime,
+            "IMAGE",
+        )
 
-    if local_file and os.path.exists(local_file):
-        try:
-            import requests
-            upload_url = f"https://graph.facebook.com/v21.0/{phone_id}/media"
-            headers_up = {"Authorization": f"Bearer {token}"}
-            mime = "image/png" if local_file.endswith(".png") else "image/jpeg"
-            with open(local_file, "rb") as f_up:
-                r_up = requests.post(
-                    upload_url,
-                    headers=headers_up,
-                    files={"file": (os.path.basename(local_file), f_up, mime)},
-                    data={"messaging_product": "whatsapp"},
-                    timeout=30
-                )
-            if r_up.status_code in [200, 201]:
-                media_id = r_up.json().get("id")
-                print(f"[WHATSAPP IMAGE MEDIA] Image {local_file} uploadée direct vers Meta : media_id={media_id}")
-        except Exception as e_up:
-            print(f"[WHATSAPP IMAGE MEDIA ERREUR] {e_up}")
-
-    img_data = {"id": media_id} if media_id else {"link": image_url}
+    img_data = {"id": media_id} if media_id else {"link": resolved_url}
     if caption and caption.strip():
         clean_caption = _strip_probatoire_sha(caption.strip())
         if clean_caption:
@@ -742,24 +900,9 @@ async def send_whatsapp_image(
         "recipient_type": "individual",
         "to": clean_phone,
         "type": "image",
-        "image": img_data
+        "image": img_data,
     }
-
-    def _sync():
-        try:
-            req = urllib.request.Request(
-                url,
-                data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-                headers=headers
-            )
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                print(f"[WHATSAPP IMAGE] Image envoyée vers {clean_phone} : statut {resp.status}")
-                return True
-        except Exception as e:
-            print(f"[WHATSAPP IMAGE ERREUR] {e}")
-            return False
-
-    return await asyncio.to_thread(_sync)
+    return await asyncio.to_thread(_envoyer_payload_meta_sync, url, headers, payload, "IMAGE")
 
 
 # ==============================================================================

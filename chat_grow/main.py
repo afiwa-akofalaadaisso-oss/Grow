@@ -6674,12 +6674,46 @@ def _normalize_pme_phone_chat(raw_phone: str) -> str:
     return digits
 
 
+_APP_LOCAL_MEDIA_CACHE: Dict[str, Tuple[bytes, str, str]] = {}
+_APP_CHAT_UPLOAD_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "uploads", "chat")
+
+
+def _stocker_media_app_local(media_bytes: bytes, mime_type: str, filename: str) -> Tuple[str, str]:
+    """Enregistre un fichier envoyé depuis l'App Chat en cache mémoire + disque statique (/static/uploads/chat/...)."""
+    os.makedirs(_APP_CHAT_UPLOAD_DIR, exist_ok=True)
+    ext = os.path.splitext(str(filename or "").strip())[1].lower()
+    if not ext or len(ext) > 8:
+        ext = {
+            "application/pdf": ".pdf",
+            "image/png": ".png",
+            "image/jpeg": ".jpg",
+            "image/webp": ".webp",
+            "text/csv": ".csv",
+            "text/plain": ".txt",
+        }.get((mime_type or "").lower(), ".bin")
+    media_id = f"app_{int(time.time())}_{uuid.uuid4().hex[:8]}"
+    disk_name = f"{media_id}{ext}"
+    disk_path = os.path.join(_APP_CHAT_UPLOAD_DIR, disk_name)
+    with open(disk_path, "wb") as f_out:
+        f_out.write(media_bytes)
+    if len(_APP_LOCAL_MEDIA_CACHE) > 60:
+        try:
+            oldest_k = next(iter(_APP_LOCAL_MEDIA_CACHE))
+            _APP_LOCAL_MEDIA_CACHE.pop(oldest_k, None)
+        except Exception:
+            pass
+    _APP_LOCAL_MEDIA_CACHE[media_id] = (media_bytes, mime_type or "application/octet-stream", disk_path)
+    return media_id, f"/static/uploads/chat/{disk_name}"
+
+
 def _append_app_chat_session_messages(
     clean_p: str,
     session_id: str,
     user_msg: str,
     growth_reply: str,
     audio_url: Optional[str] = None,
+    user_attachments: Optional[List[Dict[str, Any]]] = None,
+    growth_attachments: Optional[List[Dict[str, Any]]] = None,
 ) -> Optional[Dict[str, Any]]:
     sid = str(session_id or "").strip()
     if not clean_p or not sid or sid == "whatsapp_main":
@@ -6692,14 +6726,22 @@ def _append_app_chat_session_messages(
         target = {"id": sid, "title": "Nouvelle discussion", "messages": [], "created_at": now_iso, "updated_at": now_iso}
         sessions.insert(0, target)
     msgs = list(target.get("messages") or [])
-    if user_msg:
-        msgs.append({"role": "user", "text": user_msg, "date": now_iso})
-    if growth_reply:
-        msgs.append({"role": "growth", "text": growth_reply, "audio_url": audio_url, "date": now_iso})
+    if user_msg or user_attachments:
+        u_entry: Dict[str, Any] = {"role": "user", "text": user_msg or "", "date": now_iso}
+        if user_attachments:
+            u_entry["attachments"] = user_attachments
+        msgs.append(u_entry)
+    if growth_reply or growth_attachments:
+        g_entry: Dict[str, Any] = {"role": "growth", "text": growth_reply or "", "audio_url": audio_url, "date": now_iso}
+        if growth_attachments:
+            g_entry["attachments"] = growth_attachments
+        msgs.append(g_entry)
     target["messages"] = msgs[-80:]
-    if user_msg and (not target.get("title") or target.get("title") == "Nouvelle discussion"):
-        clean_t = re.sub(r"\s+", " ", user_msg).strip()
-        target["title"] = (clean_t[:42] + "…") if len(clean_t) > 42 else clean_t
+    if not target.get("title") or target.get("title") == "Nouvelle discussion":
+        title_src = user_msg or ((user_attachments[0].get("filename") if user_attachments else "") or "")
+        if title_src:
+            clean_t = re.sub(r"\s+", " ", title_src).strip()
+            target["title"] = (clean_t[:42] + "…") if len(clean_t) > 42 else clean_t
     target["updated_at"] = now_iso
     sessions = [target] + [s for s in sessions if s.get("id") != sid]
     update_onboarding_state(clean_p, "app_chat_sessions", sessions[:25])
@@ -6870,19 +6912,54 @@ async def api_pme_chat_history(phone: str = "", limit: int = 40, session_id: str
     }, headers=_NO_STORE_HEADERS)
 
 
-async def _executer_tour_chat_app(clean_p: str, user_msg: str, sid_in: str, with_voice: bool = False) -> Dict[str, Any]:
-    """Traite un tour de chat via le cerveau Growth (accès total aux données PME) sans mélanger les fils d'historique."""
+async def _executer_tour_chat_app(
+    clean_p: str,
+    user_msg: str,
+    sid_in: str,
+    with_voice: bool = False,
+    media_tuple: Optional[Tuple[Any, ...]] = None,
+    user_attachments: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """Traite un tour de chat (texte ou pièce jointe PDF/image) via le cerveau Growth en capturant tous les reçus/PDF générés."""
+    from chat_grow.whatsapp_features import OUTBOUND_CHAT_MEDIA_CTX
+
     sid = str(sid_in or "__new__").strip() or "__new__"
     if sid in ("__new__", "new"):
         sid = f"sess_{uuid.uuid4().hex[:8]}"
     is_main_wa = (sid == "whatsapp_main")
 
-    reply_raw = await handle_incoming_message(clean_p, user_msg, None, save_wa_history=is_main_wa, app_session_id=sid)
+    outbound_files: List[Dict[str, Any]] = []
+    ctx_tok = OUTBOUND_CHAT_MEDIA_CTX.set(outbound_files)
+    try:
+        reply_raw = await handle_incoming_message(
+            clean_p,
+            user_msg,
+            media_tuple,
+            save_wa_history=is_main_wa,
+            app_session_id=sid,
+        )
+    finally:
+        OUTBOUND_CHAT_MEDIA_CTX.reset(ctx_tok)
+
     clean_reply = assainir_probatoire_whatsapp(assainir_mention_bilan(str(reply_raw or "")))
     clean_reply = re.sub(r'(?m)^\s*\*\s+', '• ', clean_reply).replace('*', '').strip()
 
-    if is_main_wa and clean_reply:
-        await asyncio.to_thread(save_chat_message, clean_p, "growth", clean_reply)
+    if not clean_reply and outbound_files:
+        if len(outbound_files) == 1:
+            clean_reply = f"Voici votre document prêt à ouvrir ou télécharger : {outbound_files[0].get('filename') or 'Document'}."
+        else:
+            clean_reply = f"Voici vos {len(outbound_files)} documents prêts à ouvrir ou télécharger."
+
+    if is_main_wa:
+        u_wa_txt = user_msg or (", ".join(a.get("filename") or "Pièce jointe" for a in (user_attachments or [])))
+        if media_tuple and u_wa_txt:
+            await asyncio.to_thread(save_chat_message, clean_p, "user", f"📎 {u_wa_txt}")
+        if clean_reply or outbound_files:
+            g_wa_txt = clean_reply
+            if outbound_files:
+                noms_f = ", ".join(f.get("filename") or "Document" for f in outbound_files)
+                g_wa_txt = (f"{clean_reply}\n📄 {noms_f}").strip() if clean_reply else f"📄 {noms_f}"
+            await asyncio.to_thread(save_chat_message, clean_p, "growth", g_wa_txt)
 
     audio_url = None
     if with_voice and clean_reply:
@@ -6903,6 +6980,8 @@ async def _executer_tour_chat_app(clean_p: str, user_msg: str, sid_in: str, with
             _strip_voice_decoration(user_msg),
             clean_reply,
             audio_url,
+            user_attachments,
+            outbound_files,
         )
 
     return {
@@ -6912,6 +6991,8 @@ async def _executer_tour_chat_app(clean_p: str, user_msg: str, sid_in: str, with
         "session_title": (sess_saved or {}).get("title") or ("Discussion WhatsApp & Live" if is_main_wa else "Nouvelle discussion"),
         "reply": clean_reply,
         "audio_url": audio_url,
+        "attachments": outbound_files,
+        "user_attachments": user_attachments or [],
     }
 
 
@@ -6928,6 +7009,61 @@ async def api_pme_chat_send(payload: Dict[str, Any]):
         return JSONResponse({"status": "error", "message": "Message vide."}, status_code=400)
 
     return await _executer_tour_chat_app(clean_p, msg, sid, with_voice=with_voice)
+
+
+@app.post("/api/pme/chat/send-media")
+async def api_pme_chat_send_media(
+    phone: str = Form(...),
+    message: str = Form(""),
+    session_id: str = Form("__new__"),
+    file: UploadFile = File(...),
+):
+    """Envoie une photo, un reçu, un relevé ou un PDF directement depuis le Chat de l'application vers Growth."""
+    clean_p = _normalize_pme_phone_chat(phone)
+    sid = str(session_id or "__new__").strip() or "__new__"
+    if not clean_p:
+        return JSONResponse({"status": "error", "message": "Connectez votre compte WhatsApp pour envoyer un fichier."}, status_code=400)
+
+    media_bytes = await file.read()
+    if not media_bytes:
+        return JSONResponse({"status": "error", "message": "Fichier vide."}, status_code=400)
+    if len(media_bytes) > 20 * 1024 * 1024:
+        return JSONResponse({"status": "error", "message": "Fichier trop volumineux (max 20 Mo)."}, status_code=400)
+
+    safe_name = os.path.basename(str(file.filename or "piece_jointe")).strip() or "piece_jointe"
+    raw_mime = str(file.content_type or "").split(";")[0].strip().lower()
+    ext_low = os.path.splitext(safe_name)[1].lower()
+    if not raw_mime or raw_mime == "application/octet-stream":
+        raw_mime = {
+            ".pdf": "application/pdf",
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".webp": "image/webp",
+            ".csv": "text/csv",
+            ".txt": "text/plain",
+        }.get(ext_low, "application/pdf" if ext_low == ".pdf" else "image/jpeg")
+
+    media_id, public_url = await asyncio.to_thread(_stocker_media_app_local, media_bytes, raw_mime, safe_name)
+    is_img = raw_mime.startswith("image/")
+    media_tuple: Tuple[Any, ...] = (
+        ("PHOTO", media_id)
+        if is_img
+        else ("DOCUMENT", media_id, safe_name, raw_mime)
+    )
+    user_attachments = [{
+        "type": "image" if is_img else "pdf",
+        "url": public_url,
+        "filename": safe_name,
+    }]
+    return await _executer_tour_chat_app(
+        clean_p,
+        str(message or "").strip(),
+        sid,
+        with_voice=False,
+        media_tuple=media_tuple,
+        user_attachments=user_attachments,
+    )
 
 
 async def _transcrire_audio_app(media_bytes: bytes, mime: str) -> str:
@@ -11813,7 +11949,10 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                                 )
                             except Exception as _er_pdf:
                                 print(f"Info envoi reçu PDF solde : {_er_pdf}")
-                        asyncio.create_task(_send_recu_solde_bg())
+                        if app_session_id:
+                            await _send_recu_solde_bg()
+                        else:
+                            asyncio.create_task(_send_recu_solde_bg())
                     if est_solde_now:
                         return (
                             f"Paiement de {_fmt_fcfa(res_p['montant_verse_fcfa'])} FCFA enregistré ({mode_recu_str}) : la fiche de {res_p['tiers_nom']} est entièrement soldée à 0 FCFA !{surplus_msg} "
@@ -20974,10 +21113,36 @@ def _integrer_releve_hebdo_numerique(
 
 
 async def download_meta_media(media_id: str) -> tuple[bytes, str]:
-    """Télécharge le fichier média depuis Meta Cloud API."""
+    """Télécharge le fichier média depuis l'upload local App Chat (app_...) ou Meta Cloud API."""
+    if not media_id:
+        return b"", ""
+
+    if str(media_id).startswith("app_"):
+        cached = _APP_LOCAL_MEDIA_CACHE.get(str(media_id))
+        if cached:
+            return cached[0], cached[1]
+        if os.path.isdir(_APP_CHAT_UPLOAD_DIR):
+            safe_id = os.path.basename(str(media_id))
+            for fn in os.listdir(_APP_CHAT_UPLOAD_DIR):
+                if fn.startswith(safe_id):
+                    disk_p = os.path.join(_APP_CHAT_UPLOAD_DIR, fn)
+                    ext = os.path.splitext(fn)[1].lower()
+                    mime = {
+                        ".pdf": "application/pdf",
+                        ".png": "image/png",
+                        ".jpg": "image/jpeg",
+                        ".jpeg": "image/jpeg",
+                        ".webp": "image/webp",
+                        ".csv": "text/csv",
+                        ".txt": "text/plain",
+                    }.get(ext, "application/octet-stream")
+                    with open(disk_p, "rb") as f_loc:
+                        return f_loc.read(), mime
+        return b"", ""
+
     load_dotenv(override=True)
     token = os.getenv("WHATSAPP_TOKEN")
-    if not token or not media_id:
+    if not token:
         return b"", ""
 
     headers = {"Authorization": f"Bearer {token}"}
