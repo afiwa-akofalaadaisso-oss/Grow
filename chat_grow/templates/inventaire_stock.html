@@ -427,26 +427,10 @@
                         <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">
                             Alertes
                             Stock</div>
-                        <div class="text-[10px] font-semibold text-white/75 truncate" id="kpiAlertesDetail">Ruptures
-                            &amp;
-                            bas</div>
+                        <div class="text-[10px] font-semibold text-white/75 truncate" id="kpiAlertesDetail">Dans
+                            Notifications &nearr;</div>
                     </div>
                 </div>
-            </section>
-
-            <!-- SECTION ALERTE STOCK FAIBLE & RUPTURES -->
-            <section id="lowStockSection" class="hidden space-y-2.5">
-                <div class="flex items-center justify-between px-0.5">
-                    <h2 class="text-sm font-black text-[#110f10] flex items-center gap-2">
-                        <span class="w-2 h-2 rounded-full bg-[#c2410c]"></span>
-                        <span>Stock faible &amp; Ruptures</span>
-                    </h2>
-                    <button type="button" onclick="toggleAlertesOnlyFilter()" id="btnFilterAlertesOnly"
-                        class="text-xs font-extrabold text-[#9a3412] hover:underline cursor-pointer">
-                        Voir tout
-                    </button>
-                </div>
-                <div id="lowStockCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
             </section>
 
             <!-- BARRE D'OUTILS ÉPURÉE DIRECTEMENT SUR FOND BLANC -->
@@ -942,20 +926,14 @@
             if (trEl) {
                 const bgCls = isInv
                     ? 'row-invalid border border-rose-300 rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-0 md:p-0'
-                    : (alertSt === 'RUPTURE'
-                        ? 'bg-rose-50/90 hover:bg-rose-100/70 border border-rose-200 border-l-4 border-l-rose-500 rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
-                        : (alertSt === 'FAIBLE'
-                            ? 'bg-[#fff7ed]/85 hover:bg-[#ffedd5]/70 border border-[#fed7aa] border-l-4 border-l-[#c2410c] rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
-                            : 'bg-white border border-[#e5e7eb] rounded-2xl p-2.5 sm:p-3 shadow-[0_4px_14px_rgba(17,15,16,0.05)] md:shadow-none md:rounded-none md:border-0 md:p-0 md:hover:bg-[#fff7ed]'));
+                    : 'bg-white border border-[#e5e7eb] rounded-2xl p-2.5 sm:p-3 shadow-[0_4px_14px_rgba(17,15,16,0.05)] md:shadow-none md:rounded-none md:border-0 md:p-0 md:hover:bg-[#fff7ed]';
                 trEl.className = `grid grid-cols-12 gap-1.5 sm:gap-2 md:gap-0 md:table-row items-start md:items-center ${bgCls}`;
             }
             if (qtyEl && !(isInv && numOrNull(row.quantite) === null)) {
-                qtyEl.className = 'input-cell text-right font-bold ' + (alertSt === 'RUPTURE' ? '!border-rose-400 !text-rose-700 !bg-rose-50/60' : (alertSt === 'FAIBLE' ? '!border-[#ea580c] !text-[#9a3412] !bg-[#fff7ed]/70' : ''));
+                qtyEl.className = 'input-cell text-right font-bold';
             }
             if (badgeEl) {
-                badgeEl.innerHTML = alertSt === 'RUPTURE'
-                    ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[9.5px] font-extrabold mt-1">Rupture</span>`
-                    : (alertSt === 'FAIBLE' ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-[#ffedd5] text-[#9a3412] text-[9.5px] font-extrabold mt-1">Stock faible</span>` : '');
+                badgeEl.innerHTML = '';
             }
             if (mobSummaryEl) {
                 const qTxt = (numOrNull(row.quantite) ?? 0) + ' ' + esc(row.unite || 'u') + ' en stock';
@@ -995,35 +973,7 @@
 
         function renderLowStockCards(alertRows) {
             const sec = document.getElementById('lowStockSection');
-            const grid = document.getElementById('lowStockCardsGrid');
-            if (!sec || !grid) return;
-            const onTableau = !document.getElementById('viewTableau')?.classList.contains('hidden');
-            if (!onTableau || !alertRows.length) {
-                sec.classList.add('hidden');
-                grid.innerHTML = '';
-                return;
-            }
-            sec.classList.remove('hidden');
-            grid.innerHTML = alertRows.slice(0, 6).map(({ row, idx, state }) => {
-                const isRup = state === 'RUPTURE';
-                const q = numOrNull(row.quantite) ?? 0;
-                const pillCls = isRup ? 'bg-rose-500 text-white' : 'bg-[#c2410c] text-white';
-                const cardCls = isRup ? 'bg-rose-50/70 border-rose-200' : 'bg-[#fff7ed]/80 border-[#fed7aa]';
-                return `
-                <button type="button" onclick="focusProductRow(${idx})"
-                    class="text-left w-full flex items-center justify-between gap-3 p-3 rounded-2xl border ${cardCls} shadow-2xs hover:shadow-xs transition cursor-pointer">
-                    <div class="flex items-center gap-3 min-w-0">
-                        <div class="w-10 h-10 rounded-xl bg-white border border-[#e5e7eb] flex items-center justify-center shrink-0 ${isRup ? 'text-rose-600' : 'text-[#c2410c]'}">
-                            <i class="fa-solid ${isRup ? 'fa-triangle-exclamation' : 'fa-box-open'} text-sm"></i>
-                        </div>
-                        <div class="min-w-0">
-                            <div class="text-xs font-extrabold text-[#110f10] truncate">${esc(row.produit)}</div>
-                            <div class="text-[11px] font-semibold text-[#5f5b5d]">${q} ${esc(row.unite || 'unité')} en stock</div>
-                        </div>
-                    </div>
-                    <span class="w-7 h-7 rounded-full ${pillCls} text-xs font-black flex items-center justify-center shrink-0">${Number.isInteger(q) ? q : parseFloat(q.toFixed(2))}</span>
-                </button>`;
-            }).join('');
+            if (sec) sec.classList.add('hidden');
         }
 
         function focusProductRow(idx) {
@@ -1401,8 +1351,11 @@
                         : `Tableau enregistré (${payloadItems.length} article(s) — ${fmtFcfa(valTotal)}).`,
                     'success'
                 );
-                if (IS_EMBED && window.parent && typeof window.parent.chargerDonneesDashboard === 'function') {
-                    try { window.parent.chargerDonneesDashboard(); } catch (e) { }
+                if (IS_EMBED && window.parent) {
+                    try {
+                        if (typeof window.parent.chargerDonneesDashboard === 'function') window.parent.chargerDonneesDashboard();
+                        window.parent.postMessage({ type: 'GROWTH_REFRESH_NOTIFS' }, '*');
+                    } catch (e) { }
                 }
             } catch (e) {
                 showBanner("Erreur réseau pendant l'enregistrement.", 'error');
@@ -1500,6 +1453,10 @@
 
         function handleKpiCardTap(index) {
             if (kpiDragMoved) return;
+            if (index === 4 && activeKpiIdx === 4 && IS_EMBED && window.parent && typeof window.parent.switchPmeTopView === 'function') {
+                try { window.parent.switchPmeTopView('notifications'); } catch (_) { }
+                return;
+            }
             focusKpiCard(index);
         }
 

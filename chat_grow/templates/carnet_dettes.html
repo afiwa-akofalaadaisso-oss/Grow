@@ -1587,16 +1587,19 @@
     </div>
 
     <!-- CALENDRIER CUSTOM GROWTH POUR DATES FICHE -->
-    <div id="carnetDatePickerBg" class="carnet-cal-bg" onclick="if (event.target === this) closeCarnetDatePicker(event)">
+    <div id="carnetDatePickerBg" class="carnet-cal-bg"
+        onclick="if (event.target === this) closeCarnetDatePicker(event)">
         <div class="carnet-cal-card" onclick="event.stopPropagation()">
             <div class="carnet-cal-hdr">
                 <div style="display:flex;align-items:center;gap:8px;">
-                    <button type="button" class="carnet-cal-arrow" onclick="closeCarnetDatePicker(event)" title="Retour">
+                    <button type="button" class="carnet-cal-arrow" onclick="closeCarnetDatePicker(event)"
+                        title="Retour">
                         <i class="fa-solid fa-arrow-left"></i>
                     </button>
                     <strong id="cdPickerTitle" style="font-size:13.5px;font-weight:900;">Choisir la date</strong>
                 </div>
-                <button type="button" class="carnet-cal-pill-ghost" onclick="clearCarnetDateField(event)">Effacer</button>
+                <button type="button" class="carnet-cal-pill-ghost"
+                    onclick="clearCarnetDateField(event)">Effacer</button>
             </div>
             <div class="carnet-cal-nav">
                 <div style="display:flex;align-items:center;gap:6px;">
@@ -1617,7 +1620,8 @@
                     <select id="cdYearSelect" class="carnet-cal-sel" onchange="onCarnetCalMonthYearChange()"></select>
                 </div>
                 <div style="display:flex;align-items:center;gap:4px;">
-                    <button type="button" class="carnet-cal-arrow" onclick="navCarnetCalMonth(-1)" title="Mois précédent">
+                    <button type="button" class="carnet-cal-arrow" onclick="navCarnetCalMonth(-1)"
+                        title="Mois précédent">
                         <i class="fa-solid fa-chevron-left"></i>
                     </button>
                     <button type="button" class="carnet-cal-arrow" onclick="navCarnetCalMonth(1)" title="Mois suivant">
@@ -1631,23 +1635,28 @@
             </div>
             <div id="cdGrilleJours" class="carnet-cal-grid"></div>
             <div class="carnet-cal-ftr">
-                <button type="button" class="carnet-cal-pill-ghost" onclick="closeCarnetDatePicker(event)">Fermer</button>
-                <button type="button" class="carnet-cal-pill-dark" onclick="pickTodayCarnetDate(event)">Aujourd'hui</button>
+                <button type="button" class="carnet-cal-pill-ghost"
+                    onclick="closeCarnetDatePicker(event)">Fermer</button>
+                <button type="button" class="carnet-cal-pill-dark"
+                    onclick="pickTodayCarnetDate(event)">Aujourd'hui</button>
             </div>
         </div>
     </div>
 
     <!-- SÉLECTEUR CUSTOM GROWTH POUR MODE DE PAIEMENT -->
-    <div id="carnetModePickerBg" class="carnet-cal-bg" onclick="if (event.target === this) closeCarnetModePicker(event)">
+    <div id="carnetModePickerBg" class="carnet-cal-bg"
+        onclick="if (event.target === this) closeCarnetModePicker(event)">
         <div class="carnet-cal-card" onclick="event.stopPropagation()">
             <div class="carnet-cal-hdr">
                 <div style="display:flex;align-items:center;gap:8px;">
-                    <button type="button" class="carnet-cal-arrow" onclick="closeCarnetModePicker(event)" title="Retour">
+                    <button type="button" class="carnet-cal-arrow" onclick="closeCarnetModePicker(event)"
+                        title="Retour">
                         <i class="fa-solid fa-arrow-left"></i>
                     </button>
                     <strong style="font-size:13.5px;font-weight:900;">Mode de paiement</strong>
                 </div>
-                <button type="button" class="carnet-cal-pill-ghost" onclick="closeCarnetModePicker(event)">Fermer</button>
+                <button type="button" class="carnet-cal-pill-ghost"
+                    onclick="closeCarnetModePicker(event)">Fermer</button>
             </div>
             <div id="carnetModeOptions" class="carnet-mode-list"></div>
         </div>
@@ -2014,6 +2023,7 @@
                 closeFormModal();
                 showToast(res.journal_inscrit ? 'Fiche soldée, clôturée et inscrite dans le Journal !' : 'Fiche enregistrée dans le carnet.');
                 await loadCarnet();
+                try { if (window.parent && window.parent !== window) window.parent.postMessage({ type: 'GROWTH_REFRESH_NOTIFS' }, '*'); } catch (_) { }
             } catch (e) {
                 showToast('Erreur réseau lors de la sauvegarde.');
             }
@@ -2063,6 +2073,7 @@
                     ? 'Dette entièrement soldée, clôturée et inscrite au Journal comptable !'
                     : `Paiement de ${fmtDot(montant)} FCFA enregistré. Reste : ${fmtDot(res.montant_restant_fcfa)} FCFA.`);
                 await loadCarnet();
+                try { if (window.parent && window.parent !== window) window.parent.postMessage({ type: 'GROWTH_REFRESH_NOTIFS' }, '*'); } catch (_) { }
             } catch (e) {
                 showToast('Erreur réseau lors du paiement.');
             }
@@ -2073,6 +2084,10 @@
 
         function handleCarnetKpiTap(index) {
             if (carnetKpiDragMoved) return;
+            if (index === 4 && activeCarnetKpiIdx === 4 && window.parent && typeof window.parent.switchPmeTopView === 'function') {
+                try { window.parent.switchPmeTopView('notifications'); } catch (_) { }
+                return;
+            }
             focusCarnetKpiCard(index);
         }
 

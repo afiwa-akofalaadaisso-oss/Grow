@@ -190,6 +190,16 @@ from eligibilite_syscohada import (
     analyser_capture_ca_wave_business_gemini,
     evaluer_eligibilite_syscohada,
 )
+from notifications_push import (
+    get_or_create_vapid_keys,
+    enregistrer_abonnement_push,
+    supprimer_abonnement_push,
+    enregistrer_et_pousser_notification,
+    marquer_notifications_lues,
+    collecter_notifications_pme,
+    pousser_nouvelles_alertes_live,
+    envoyer_web_push_entreprise,
+)
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
@@ -2763,6 +2773,7 @@ async def api_save_stock_catalogue(request: Request):
     res["historique"] = hist_after
     if res.get("alertes"):
         try:
+            asyncio.create_task(_pousser_notification_stock_async(clean_p, res["alertes"]))
             asyncio.create_task(_envoyer_alerte_stock_vocale_immediate(clean_p, res["alertes"]))
         except Exception as e_al_task:
             print(f"[ALERTE STOCK SAVE TASK INFO] {e_al_task}")
@@ -2900,6 +2911,26 @@ async def api_create_carnet_dette(request: Request):
     if meta_changed and created.get("id"):
         sp.table("dettes_creances").update({"notes": json.dumps(meta, ensure_ascii=False)}).eq("id", created["id"]).execute()
 
+    if date_ech and rest_m > 0 and date_ech <= today_iso:
+        try:
+            lbl_d = "Dette fournisseur" if typ == "DETTE_FOURNISSEUR" else "Créance client"
+            asyncio.create_task(enregistrer_et_pousser_notification(
+                clean_p,
+                {
+                    "category": "DETTES",
+                    "severity": "CRITICAL",
+                    "title": f"{'Échéance dépassée' if date_ech < today_iso else 'Échéance aujourd\'hui'} • {tiers_nom}",
+                    "body": f"{lbl_d} de {_fmt_fcfa(rest_m)} FCFA à régler.",
+                    "action": {"view": "carnets", "tab": "fournisseurs" if typ == "DETTE_FOURNISSEUR" else "clients", "focus_id": created.get("id"), "label": "Ouvrir Carnets"},
+                },
+                get_onboarding_state,
+                update_onboarding_state,
+                dedup_key=f"carnet_{created.get('id')}_{today_iso}",
+                dedup_seconds=3600,
+            ))
+        except Exception:
+            pass
+
     return {"status": "ok", "id": created.get("id"), "journal_inscrit": journal_inscrit}
 
 
@@ -2984,6 +3015,26 @@ async def api_update_carnet_dette(request: Request):
         "notes": json.dumps(meta, ensure_ascii=False),
     }
     sp.table("dettes_creances").update(upd_payload).eq("id", dette_id).execute()
+    if date_ech and rest_m > 0 and date_ech <= today_iso:
+        try:
+            typ_u = str(old_row.get("type") or "CREANCE_CLIENT").upper()
+            lbl_u = "Dette fournisseur" if typ_u == "DETTE_FOURNISSEUR" else "Créance client"
+            asyncio.create_task(enregistrer_et_pousser_notification(
+                clean_p,
+                {
+                    "category": "DETTES",
+                    "severity": "CRITICAL",
+                    "title": f"{'Échéance dépassée' if date_ech < today_iso else 'Échéance aujourd\'hui'} • {tiers_nom}",
+                    "body": f"{lbl_u} de {_fmt_fcfa(rest_m)} FCFA à régler.",
+                    "action": {"view": "carnets", "tab": "fournisseurs" if typ_u == "DETTE_FOURNISSEUR" else "clients", "focus_id": dette_id, "label": "Ouvrir Carnets"},
+                },
+                get_onboarding_state,
+                update_onboarding_state,
+                dedup_key=f"carnet_{dette_id}_{today_iso}",
+                dedup_seconds=3600,
+            ))
+        except Exception:
+            pass
     return {"status": "ok", "id": dette_id, "montant_restant_fcfa": rest_m, "journal_inscrit": journal_inscrit}
 
 
@@ -4146,6 +4197,23 @@ async def webhook_wave_direct(request: Request):
         # Le commerçant reçoit un bilan consolidé complet à 23h00 récapitulant toutes ses ventes.
         if amount > 0 and phone_dest:
             print(f"[ENCAISSEMENT WAVE ENREGISTRÉ SILENCIEUSEMENT] {_fmt_fcfa(amount)} FCFA pour {phone_dest} - Réf: {tx_id} (Comptabilité à jour, résumé consolidé à 23h00).")
+            try:
+                asyncio.create_task(enregistrer_et_pousser_notification(
+                    phone_dest,
+                    {
+                        "category": "PAIEMENT",
+                        "severity": "INFO",
+                        "title": f"Wave reçu : +{_fmt_fcfa(amount)} FCFA",
+                        "body": f"Encaissement Wave comptabilisé automatiquement en temps réel (Réf. {tx_id or 'LIVE'}).",
+                        "action": {"view": "journal", "label": "Voir Journal"},
+                    },
+                    get_onboarding_state,
+                    update_onboarding_state,
+                    dedup_key=f"wave_{tx_id or amount}",
+                    dedup_seconds=120,
+                ))
+            except Exception:
+                pass
             
         return res
     except Exception as e:
@@ -4191,6 +4259,23 @@ async def webhook_orange_money(request: Request):
         tx_id = res.get("tx_id", "")
         if amount > 0 and phone_dest:
             print(f"[ENCAISSEMENT ORANGE MONEY ENREGISTRÉ SILENCIEUSEMENT] {_fmt_fcfa(amount)} FCFA pour {phone_dest} - Réf: {tx_id} (Comptabilité à jour, résumé consolidé à 23h00).")
+            try:
+                asyncio.create_task(enregistrer_et_pousser_notification(
+                    phone_dest,
+                    {
+                        "category": "PAIEMENT",
+                        "severity": "INFO",
+                        "title": f"Orange Money reçu : +{_fmt_fcfa(amount)} FCFA",
+                        "body": f"Encaissement Orange Money comptabilisé automatiquement en temps réel (Réf. {tx_id or 'LIVE'}).",
+                        "action": {"view": "journal", "label": "Voir Journal"},
+                    },
+                    get_onboarding_state,
+                    update_onboarding_state,
+                    dedup_key=f"om_{tx_id or amount}",
+                    dedup_seconds=120,
+                ))
+            except Exception:
+                pass
 
         return {
             "status": "SUCCESS",
@@ -7610,6 +7695,198 @@ async def api_pme_immobilisations_delete(payload: Dict[str, Any]):
     ent_cur = get_entreprise_by_phone_resilient(clean_p) or {}
     invalidate_dashboard_cache(phone=clean_p, entreprise_id=ent_cur.get("id"))
     return {"status": "success", "tableau": calc_up}
+
+
+# ==============================================================================
+# CENTRE DE NOTIFICATIONS & PUSH ÉCRAN TÉLÉPHONE (VAPID WEB PUSH)
+# ==============================================================================
+
+async def _pousser_notification_stock_async(clean_phone: str, alertes: list):
+    """Enregistre et pousse sur le téléphone une notification de rupture ou stock faible."""
+    try:
+        lignes = [str(a).replace("⚠️", "").strip() for a in (alertes or []) if str(a).strip()]
+        if not lignes:
+            return
+        est_rupture = any("rupture" in l.lower() or "0 " in l.lower() or "épuisé" in l.lower() or "epuise" in l.lower() for l in lignes)
+        titre = "Rupture de stock détectée" if est_rupture else "Alerte Stock faible"
+        corps = " • ".join(lignes[:3])
+        await enregistrer_et_pousser_notification(
+            clean_phone,
+            {
+                "category": "STOCK",
+                "severity": "CRITICAL" if est_rupture else "WARNING",
+                "title": titre,
+                "body": corps,
+                "action": {"view": "stock", "label": "Voir Stock"},
+            },
+            get_onboarding_state,
+            update_onboarding_state,
+            dedup_key=f"stk_{hashlib.sha1(corps.encode('utf-8')).hexdigest()[:10]}",
+            dedup_seconds=300,
+        )
+    except Exception as e_stk_n:
+        print(f"[NOTIF STOCK INFO] {e_stk_n}")
+
+
+async def check_and_push_live_alerts_30m():
+    """Pousse périodiquement les nouvelles alertes critiques (ruptures stock / échéances Jour J) vers les téléphones abonnés."""
+    sp = get_supabase()
+    if not sp:
+        return
+    try:
+        from stock_catalogue import charger_catalogue_stock
+        res = sp.table("entreprises").select("*").execute()
+        for ent in (res.data or []):
+            phone = str(ent.get("telephone_whatsapp") or "").strip()
+            clean_p = re.sub(r"\D", "", phone)
+            if len(clean_p) == 9 and clean_p.startswith(("70", "75", "76", "77", "78", "33")):
+                clean_p = "221" + clean_p
+            if not clean_p:
+                continue
+            ob_st = get_onboarding_state(clean_p) or {}
+            subs = ob_st.get("pme_push_subscriptions") or []
+            if not subs:
+                continue
+            articles, _, _ = charger_catalogue_stock(ob_st)
+            await pousser_nouvelles_alertes_live(
+                sp=sp,
+                clean_phone=clean_p,
+                ent=ent,
+                ob_state=ob_st,
+                stock_articles=articles,
+                get_ob_fn=get_onboarding_state,
+                update_ob_fn=update_onboarding_state,
+            )
+    except Exception as e_30m:
+        print(f"[PUSH LIVE 30M INFO] {e_30m}")
+
+
+def _charger_notifications_pme_sync(clean_phone: str) -> Dict[str, Any]:
+    sp = get_supabase()
+    ent = get_entreprise_by_phone_resilient(clean_phone) if clean_phone else None
+    ent_id = (ent or {}).get("id")
+    tel_ent = (ent or {}).get("telephone_whatsapp") or clean_phone
+    ob_st = dict(get_onboarding_state(tel_ent) or {}) if tel_ent else {}
+
+    from stock_catalogue import charger_catalogue_stock
+    articles, _, _ = charger_catalogue_stock(ob_st)
+    txs_rows = get_transactions_resilient(ent_id) if ent_id else []
+    treso_detail = None
+    if txs_rows:
+        try:
+            treso_detail = get_tresorerie_stats_detail(sp, ent_id) if sp else {"total_tresorerie": sum(
+                (int(round(float(t.get("montant_fcfa") or 0))) if str(t.get("type_flux") or "").upper() == "ENTREE" else -int(round(float(t.get("montant_fcfa") or 0))))
+                for t in txs_rows
+            )}
+        except Exception:
+            treso_detail = None
+
+    dettes_rows = []
+    if sp and ent_id and not str(ent_id).startswith("loc_"):
+        try:
+            dettes_rows = (
+                sp.table("dettes_creances")
+                .select("id, type, tiers_nom, montant_initial_fcfa, montant_restant_fcfa, date_echeance, statut, notes, created_at")
+                .eq("entreprise_id", ent_id)
+                .order("created_at", desc=True)
+                .execute()
+                .data
+                or []
+            )
+        except Exception:
+            dettes_rows = []
+
+    return collecter_notifications_pme(
+        sp=sp,
+        clean_phone=tel_ent or clean_phone,
+        ent=ent,
+        ob_state=ob_st,
+        stock_articles=articles,
+        txs_rows=txs_rows,
+        dettes_rows=dettes_rows,
+        treso_detail=treso_detail,
+    )
+
+
+@app.get("/api/pme/push/vapid-public-key")
+async def api_pme_push_vapid_key():
+    keys = get_or_create_vapid_keys()
+    return {"public_key": keys["public_key"]}
+
+
+@app.post("/api/pme/push/subscribe")
+async def api_pme_push_subscribe(request: Request):
+    body = await request.json()
+    clean_p = re.sub(r"\D", "", str(body.get("phone") or ""))
+    if len(clean_p) == 9 and clean_p.startswith(("70", "75", "76", "77", "78", "33")):
+        clean_p = "221" + clean_p
+    sub = body.get("subscription") or {}
+    if not clean_p or not isinstance(sub, dict) or not sub.get("endpoint"):
+        return JSONResponse({"ok": False, "error": "Paramètres phone et subscription requis."}, status_code=400)
+    ua = request.headers.get("user-agent", "")
+    nb = await asyncio.to_thread(enregistrer_abonnement_push, clean_p, sub, ua, get_onboarding_state, update_onboarding_state)
+    return {"ok": True, "subscriptions_count": nb}
+
+
+@app.post("/api/pme/push/unsubscribe")
+async def api_pme_push_unsubscribe(request: Request):
+    body = await request.json()
+    clean_p = re.sub(r"\D", "", str(body.get("phone") or ""))
+    if len(clean_p) == 9 and clean_p.startswith(("70", "75", "76", "77", "78", "33")):
+        clean_p = "221" + clean_p
+    endpoint = str(body.get("endpoint") or "").strip()
+    nb = await asyncio.to_thread(supprimer_abonnement_push, clean_p, endpoint, get_onboarding_state, update_onboarding_state)
+    return {"ok": True, "subscriptions_count": nb}
+
+
+@app.post("/api/pme/push/test")
+async def api_pme_push_test(request: Request):
+    body = await request.json()
+    clean_p = re.sub(r"\D", "", str(body.get("phone") or ""))
+    if len(clean_p) == 9 and clean_p.startswith(("70", "75", "76", "77", "78", "33")):
+        clean_p = "221" + clean_p
+    if not clean_p:
+        return JSONResponse({"ok": False, "error": "Numéro requis."}, status_code=400)
+    res = await envoyer_web_push_entreprise(
+        clean_p,
+        {
+            "title": "Growth PME • Alertes actives",
+            "body": "Vous recevrez désormais vos alertes rupture de stock, échéances & Points Flash directement sur cet écran.",
+            "icon": "/static/grow_icon_squircle_hd.png?v=11",
+            "badge": "/static/grow_icon_squircle.png?v=11",
+            "tag": "growth-test-push",
+            "url": f"/dashboard?phone={clean_p}&view=notifications",
+        },
+        get_onboarding_state,
+        update_onboarding_state,
+    )
+    return {"ok": True, **res}
+
+
+@app.get("/api/pme/notifications")
+async def api_pme_notifications(phone: str = ""):
+    digits = re.sub(r"\D", "", str(phone or ""))
+    if len(digits) == 9 and digits.startswith(("70", "75", "76", "77", "78", "33")):
+        digits = "221" + digits
+    if not digits:
+        return JSONResponse({"ok": True, "unread_count": 0, "counts_by_cat": {"ALL": 0, "STOCK": 0, "DETTES": 0, "FLASH": 0, "PAIEMENT": 0}, "items": [], "push_subscriptions_count": 0}, headers=_NO_STORE_HEADERS)
+    data = await asyncio.to_thread(_charger_notifications_pme_sync, digits)
+    return JSONResponse(data, headers=_NO_STORE_HEADERS)
+
+
+@app.post("/api/pme/notifications/mark-read")
+async def api_pme_notifications_mark_read(request: Request):
+    body = await request.json()
+    digits = re.sub(r"\D", "", str(body.get("phone") or ""))
+    if len(digits) == 9 and digits.startswith(("70", "75", "76", "77", "78", "33")):
+        digits = "221" + digits
+    ids = body.get("ids") if isinstance(body.get("ids"), list) else []
+    mark_all = bool(body.get("all"))
+    cur_data = await asyncio.to_thread(_charger_notifications_pme_sync, digits) if (digits and mark_all) else {"items": []}
+    all_ids = [str(it.get("id") or "") for it in cur_data.get("items", []) if it.get("id")]
+    await asyncio.to_thread(marquer_notifications_lues, digits, ids, mark_all, all_ids, get_onboarding_state, update_onboarding_state)
+    updated = await asyncio.to_thread(_charger_notifications_pme_sync, digits)
+    return JSONResponse(updated, headers=_NO_STORE_HEADERS)
 
 
 VALID_CREATOR_KEYS = {
@@ -23605,8 +23882,9 @@ def _programmer_alerte_stock_vocale_si_hors_vocal(clean_p_stk: str, alertes: lis
             and mode != "ECRIT"
         )
         # En mode ECRIT (ou hors réponse vocale auto), pousser une note vocale dédiée immédiate
+        loop = asyncio.get_running_loop()
+        loop.create_task(_pousser_notification_stock_async(clean_p_stk, alertes))
         if not est_en_vocal_auto:
-            loop = asyncio.get_running_loop()
             loop.create_task(_envoyer_alerte_stock_vocale_immediate(clean_p_stk, alertes))
     except Exception as e_sch:
         print(f"[ALERTE STOCK SCHEDULE INFO] {e_sch}")
@@ -23714,6 +23992,23 @@ async def flash_summary_3h_check():
             msg = generer_point_flash_journee(nom, txs_du_jour, treso_stats, now_hm, dashboard_url=dash_url, treso_detail=treso_detail)
             # Envoi Texte + Note Vocale exclusivement sur WhatsApp (ne pas encombrer le chat de l'application)
             await send_whatsapp_text_and_audio(phone, msg, langue=lang, save_history=False)
+            try:
+                await enregistrer_et_pousser_notification(
+                    phone,
+                    {
+                        "category": "FLASH",
+                        "severity": "INFO",
+                        "title": f"Point Flash {now_hm} • {nom}",
+                        "body": re.sub(r"\*+", "", msg).strip()[:280],
+                        "action": {"view": "journal", "label": "Voir Journal"},
+                    },
+                    get_onboarding_state,
+                    update_onboarding_state,
+                    dedup_key=f"flash_{today_str}_{now_hm}",
+                    dedup_seconds=3600,
+                )
+            except Exception:
+                pass
             print(f"Point Flash {now_hm} (Texte + Vocal Dakar) envoyé à {nom} ({phone})")
     except Exception as e:
         print(f"Info flash_summary_3h_check : {e}")
@@ -23755,6 +24050,23 @@ async def morning_greeting_check():
             msg = generer_message_matin_6h(nom, txs_nuit, treso_stats)
             # Envoi Texte + Note Vocale
             await send_whatsapp_text_and_audio(phone, msg, langue=lang)
+            try:
+                await enregistrer_et_pousser_notification(
+                    phone,
+                    {
+                        "category": "FLASH",
+                        "severity": "INFO",
+                        "title": f"Point Matinal 06h00 • {nom}",
+                        "body": re.sub(r"\*+", "", msg).strip()[:280],
+                        "action": {"view": "journal", "label": "Voir Journal"},
+                    },
+                    get_onboarding_state,
+                    update_onboarding_state,
+                    dedup_key=f"matin_{today_str}",
+                    dedup_seconds=7200,
+                )
+            except Exception:
+                pass
             print(f"Message matinal de 06h00 (Texte + Vocal Dakar) envoyé à {nom} ({phone})")
     except Exception as e:
         print(f"Info morning_greeting_check : {e}")
@@ -23904,6 +24216,23 @@ async def check_and_send_dettes_reminders() -> Dict[str, Any]:
                     "ts": time.time(),
                 })
                 sp.table("dettes_creances").update({"derniere_relance": today_str}).eq("id", item["id"]).execute()
+            try:
+                await enregistrer_et_pousser_notification(
+                    clean_ph,
+                    {
+                        "category": "DETTES",
+                        "severity": "CRITICAL" if ("RETARD" in badge_urgence.upper() or "AUJOURD" in badge_urgence.upper() or "JOUR J" in badge_urgence.upper()) else "WARNING",
+                        "title": f"{tpl_titre} • {tiers}",
+                        "body": tpl_body,
+                        "action": {"view": "carnets", "tab": "fournisseurs" if dette_type == "DETTE_FOURNISSEUR" else "clients", "focus_id": item_id, "label": "Ouvrir Carnets"},
+                    },
+                    get_onboarding_state,
+                    update_onboarding_state,
+                    dedup_key=f"relance_{item_id}_{today_str}",
+                    dedup_seconds=21600,
+                )
+            except Exception:
+                pass
             else:
                 stats["failed"] += 1
     except Exception as e:
@@ -24063,6 +24392,23 @@ async def daily_flash_20h_check():
             dash_url = f"{base_url}/dashboard?phone={phone}"
             msg = generer_bilan_flash_soir_20h(nom, txs_du_jour, treso_live, dashboard_url=dash_url)
             await send_whatsapp_text_and_audio(phone, msg, langue=lang)
+            try:
+                await enregistrer_et_pousser_notification(
+                    phone,
+                    {
+                        "category": "FLASH",
+                        "severity": "INFO",
+                        "title": f"Bilan Flash 20h00 • {nom}",
+                        "body": re.sub(r"\*+", "", msg).strip()[:280],
+                        "action": {"view": "journal", "label": "Voir Journal"},
+                    },
+                    get_onboarding_state,
+                    update_onboarding_state,
+                    dedup_key=f"flash_soir_{today_str}",
+                    dedup_seconds=7200,
+                )
+            except Exception:
+                pass
     except Exception as e_20h:
         print(f"Info daily_flash_20h_check : {e_20h}")
 
@@ -24582,6 +24928,38 @@ async def get_pwa_service_worker():
         "  }\n"
         "  e.respondWith(fetch(req, { cache: 'no-cache' }).catch(() => caches.match(req)));\n"
         "});\n"
+        "self.addEventListener('push', (event) => {\n"
+        "  let data = {};\n"
+        "  try { data = event.data ? event.data.json() : {}; } catch (e) {\n"
+        "    try { data = { body: event.data ? event.data.text() : '' }; } catch (_) {}\n"
+        "  }\n"
+        "  const title = data.title || 'Growth PME';\n"
+        "  const opts = {\n"
+        "    body: data.body || 'Nouvelle alerte disponible dans Notifications.',\n"
+        "    icon: data.icon || '/static/grow_icon_squircle_hd.png?v=11',\n"
+        "    badge: data.badge || '/static/grow_icon_squircle.png?v=11',\n"
+        "    tag: data.tag || 'growth-pme-alert',\n"
+        "    renotify: true,\n"
+        "    vibrate: [160, 80, 160],\n"
+        "    data: { url: data.url || '/dashboard?view=notifications' },\n"
+        "  };\n"
+        "  event.waitUntil(self.registration.showNotification(title, opts));\n"
+        "});\n"
+        "self.addEventListener('notificationclick', (event) => {\n"
+        "  event.notification.close();\n"
+        "  const targetUrl = (event.notification.data && event.notification.data.url) || '/dashboard?view=notifications';\n"
+        "  event.waitUntil(\n"
+        "    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {\n"
+        "      for (const c of clients) {\n"
+        "        if (c.url && c.url.includes('/dashboard')) {\n"
+        "          try { c.postMessage({ type: 'GROWTH_OPEN_NOTIFS', url: targetUrl }); } catch (_) {}\n"
+        "          return c.focus();\n"
+        "        }\n"
+        "      }\n"
+        "      return self.clients.openWindow(targetUrl);\n"
+        "    })\n"
+        "  );\n"
+        "});\n"
     )
     return Response(content=sw_code, media_type="application/javascript", headers=_NO_STORE_HEADERS)
 
@@ -25027,6 +25405,7 @@ async def start_scheduler():
         scheduler.add_job(weekly_closure_check, "cron", day_of_week="sun", hour="18", minute="00", timezone=TZ_DAKAR)
         scheduler.add_job(monthly_closure_check, "cron", day="last", hour="18", minute="30", timezone=TZ_DAKAR)
         scheduler.add_job(check_and_send_dgid_reminders, "cron", hour="09", minute="15", timezone=TZ_DAKAR)
+        scheduler.add_job(check_and_push_live_alerts_30m, "interval", minutes=30)
 
         scheduler.start()
     # Dépiler immédiatement toute écriture hors-ligne résiduelle

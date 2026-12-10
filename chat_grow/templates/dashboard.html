@@ -19,7 +19,7 @@
         (function () {
             try {
                 var vp = (new URLSearchParams(window.location.search).get('view') || '').toLowerCase().trim();
-                var nonChat = ['journal', 'stock', 'carnets', 'etats', 'identite'];
+                var nonChat = ['journal', 'stock', 'carnets', 'etats', 'identite', 'notifications'];
                 window._activePmeTopView = nonChat.indexOf(vp) >= 0 ? vp : 'chat';
                 if (window._activePmeTopView === 'chat') {
                     document.documentElement.classList.add('pme-boot-chat');
@@ -35,6 +35,7 @@
         html.pme-boot-chat #pmeJournalMain,
         html.pme-boot-chat #pmeEmbeddedViewWrap,
         html.pme-boot-chat #pmeIdentiteWrap,
+        html.pme-boot-chat #pmeNotifsWrap,
         html.pme-boot-chat #pmeEtatsWrap {
             display: none !important;
         }
@@ -940,13 +941,21 @@
                     </div>
                     <button type="button" id="btnOpenPmeIdentite"
                         onclick="switchPmeTopView(window._activePmeTopView === 'identite' ? (window._activeNonChatView || 'journal') : 'identite')"
-                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#ea580c]/75 text-[#ea580c] text-[11px] font-extrabold transition shadow-[0_0_12px_rgba(194, 65, 12,0.22)] cursor-pointer"
+                        class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#ea580c]/75 text-[#ea580c] text-[11px] font-extrabold transition shadow-[0_0_12px_rgba(194, 65, 12,0.22)] cursor-pointer shrink-0"
                         title="Identité du Gérant &amp; de l'Entreprise">
                         <i class="fa-solid fa-id-card text-[11px]"></i>
                         <span>Identité</span>
                     </button>
+                    <button type="button" id="btnOpenPmeNotifs"
+                        onclick="switchPmeTopView(window._activePmeTopView === 'notifications' ? (window._activeNonChatView || 'journal') : 'notifications')"
+                        class="relative inline-flex items-center justify-center w-8 h-8 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#110f10] text-white text-[12px] font-extrabold transition shadow-2xs cursor-pointer shrink-0"
+                        title="Notifications (Stock, Dettes, Échéances &amp; Points Flash)" aria-label="Notifications">
+                        <i class="fa-solid fa-bell"></i>
+                        <span id="pmeNotifBadge"
+                            class="hidden absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#c2410c] text-white border border-white text-[9px] font-black leading-[14px] text-center">0</span>
+                    </button>
                     <button type="button" onclick="ouvrirModalChangerTelephone()"
-                        class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] text-[11px] font-bold transition shadow-2xs cursor-pointer"
+                        class="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] text-[11px] font-bold transition shadow-2xs cursor-pointer shrink-0"
                         title="Changer de numéro de téléphone">
                         <i class="fa-solid fa-arrow-right-arrow-left text-[#9a3412] text-[11px]"></i>
                         <span>Compte</span>
@@ -992,6 +1001,31 @@
             </div>
 
             <div id="pmeIdentiteBody"></div>
+        </section>
+
+        <!-- ========================================================================= -->
+        <!-- VUE CENTRE DE NOTIFICATIONS (STOCK, DETTES/ÉCHÉANCES, POINTS FLASH, PUSH) -->
+        <!-- ========================================================================= -->
+        <section id="pmeNotifsWrap"
+            class="hidden flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-8 pt-2.5 pb-28 md:pt-5 md:pb-28 relative z-10">
+            <div class="flex items-start justify-between gap-2.5 mb-3.5">
+                <div class="min-w-0 flex-1">
+                    <h1 class="text-2xl sm:text-3xl font-black text-[#110f10] tracking-tight leading-tight">Centre
+                        <span class="text-[#9a3412]">Notifications</span>
+                    </h1>
+                    <p class="text-[11px] sm:text-[11.5px] font-medium text-[#5f5b5d] truncate mt-0.5">Ruptures stock,
+                        dettes &amp; échéances, Points Flash et encaissements</p>
+                </div>
+                <button type="button" id="btnMarkAllNotifsRead" onclick="marquerToutesNotificationsLues()"
+                    class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] text-white font-extrabold text-[11px] border border-[#110f10] shadow-xs transition cursor-pointer shrink-0 mt-0.5">
+                    <i class="fa-solid fa-check-double text-[10px]"></i>
+                    <span>Tout lire</span>
+                </button>
+            </div>
+
+            <div id="pmePushBanner" class="mb-3.5"></div>
+            <div id="pmeNotifFilters" class="flex items-center gap-2 overflow-x-auto scrollbar-none pb-2 mb-3"></div>
+            <div id="pmeNotifsBody" class="space-y-2.5"></div>
         </section>
 
         <!-- ========================================================================= -->
@@ -3656,7 +3690,7 @@
             const phoneParam = urlParams.get('phone');
             const storedPhone = phoneParam || localStorage.getItem('growth_pme_phone') || '';
             const viewParam = (urlParams.get('view') || '').toLowerCase().trim();
-            const allowedViews = ['chat', 'journal', 'stock', 'carnets', 'etats', 'identite'];
+            const allowedViews = ['chat', 'journal', 'stock', 'carnets', 'etats', 'identite', 'notifications'];
             const bootView = allowedViews.includes(viewParam) ? viewParam : 'chat';
 
             window._pmeJournalLoadedOnce = false;
@@ -3699,6 +3733,9 @@
                         currentPmeKey = dynamicKey;
                         chargerPme(dynamicKey);
                         fermerModalTelephoneLogin();
+                        if (typeof chargerNotificationsPme === 'function') {
+                            chargerNotificationsPme(window._activePmeTopView === 'notifications', false);
+                        }
                         return;
                     }
                 }
@@ -6427,7 +6464,7 @@
                 etats: 'pmeMobTabEtats',
             };
             const curView = view || window._activePmeTopView || 'chat';
-            if (view && window._activePmeTopView !== 'identite') {
+            if (view && window._activePmeTopView !== 'identite' && window._activePmeTopView !== 'notifications') {
                 window._activePmeTopView = curView;
             }
             const activeBtn = document.getElementById(tabMap[curView] || 'pmeMobTabChat') || nav.querySelector('.growth-pill-tab.active');
@@ -6452,14 +6489,15 @@
         window.togglePmeSidebar = function () { };
         window.closePmeSidebar = function () { };
 
-        window.switchPmeTopView = function (view) {
-            const targetView = ['chat', 'journal', 'stock', 'carnets', 'etats', 'identite'].includes(view) ? view : 'chat';
+        window.switchPmeTopView = function (view, viewOpts) {
+            const targetView = ['chat', 'journal', 'stock', 'carnets', 'etats', 'identite', 'notifications'].includes(view) ? view : 'chat';
             window._activePmeTopView = targetView;
             document.documentElement.classList.remove('pme-boot-chat');
 
             const mainEl = document.getElementById('pmeJournalMain') || document.querySelector('main');
             const wrapEl = document.getElementById('pmeEmbeddedViewWrap');
             const identiteEl = document.getElementById('pmeIdentiteWrap');
+            const notifsEl = document.getElementById('pmeNotifsWrap');
             const etatsEl = document.getElementById('pmeEtatsWrap');
             const frameEl = document.getElementById('pmeEmbeddedFrame');
 
@@ -6489,7 +6527,11 @@
                 styleMobTab('pmeMobTabEtats', false);
                 const hdrIdentiteBtn = document.getElementById('btnOpenPmeIdentite');
                 if (hdrIdentiteBtn) {
-                    hdrIdentiteBtn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#ea580c]/75 text-[#ea580c] text-[11px] font-extrabold transition shadow-[0_0_12px_rgba(194, 65, 12,0.22)] cursor-pointer';
+                    hdrIdentiteBtn.className = 'inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#ea580c]/75 text-[#ea580c] text-[11px] font-extrabold transition shadow-[0_0_12px_rgba(194, 65, 12,0.22)] cursor-pointer shrink-0';
+                }
+                const hdrNotifsBtn = document.getElementById('btnOpenPmeNotifs');
+                if (hdrNotifsBtn) {
+                    hdrNotifsBtn.className = 'relative inline-flex items-center justify-center w-8 h-8 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#110f10] text-white text-[12px] font-extrabold transition shadow-2xs cursor-pointer shrink-0';
                 }
                 requestAnimationFrame(() => window.positionBottomNotch('chat'));
                 if (typeof ouvrirChatGrowthApp === 'function') ouvrirChatGrowthApp();
@@ -6500,7 +6542,7 @@
                 window._hideChatModalOnly();
             }
 
-            if (targetView !== 'identite') {
+            if (targetView !== 'identite' && targetView !== 'notifications') {
                 window._activeNonChatView = targetView;
             }
 
@@ -6513,10 +6555,31 @@
             if (hdrIdentiteBtn) {
                 const isIdent = targetView === 'identite';
                 hdrIdentiteBtn.className = isIdent
-                    ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#c2410c] hover:bg-[#9a3412] border border-[#9a3412] text-white text-[11px] font-extrabold transition shadow-2xs cursor-pointer'
-                    : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#ea580c]/75 text-[#ea580c] text-[11px] font-extrabold transition shadow-[0_0_12px_rgba(194, 65, 12,0.22)] cursor-pointer';
+                    ? 'inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-[#c2410c] hover:bg-[#9a3412] border border-[#9a3412] text-white text-[11px] font-extrabold transition shadow-2xs cursor-pointer shrink-0'
+                    : 'inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#ea580c]/75 text-[#ea580c] text-[11px] font-extrabold transition shadow-[0_0_12px_rgba(194, 65, 12,0.22)] cursor-pointer shrink-0';
             }
-            requestAnimationFrame(() => window.positionBottomNotch(targetView === 'identite' ? 'journal' : targetView));
+            const hdrNotifsBtn = document.getElementById('btnOpenPmeNotifs');
+            if (hdrNotifsBtn) {
+                const isNtf = targetView === 'notifications';
+                hdrNotifsBtn.className = isNtf
+                    ? 'relative inline-flex items-center justify-center w-8 h-8 rounded-full bg-[#c2410c] hover:bg-[#9a3412] border border-[#9a3412] text-white text-[12px] font-extrabold transition shadow-2xs cursor-pointer shrink-0'
+                    : 'relative inline-flex items-center justify-center w-8 h-8 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#110f10] text-white text-[12px] font-extrabold transition shadow-2xs cursor-pointer shrink-0';
+            }
+            requestAnimationFrame(() => window.positionBottomNotch((targetView === 'identite' || targetView === 'notifications') ? (window._activeNonChatView || 'journal') : targetView));
+
+            if (targetView === 'notifications') {
+                document.documentElement.style.overflow = '';
+                document.body.style.overflow = '';
+                if (wrapEl) wrapEl.classList.add('hidden');
+                if (mainEl) mainEl.classList.add('hidden');
+                if (etatsEl) etatsEl.classList.add('hidden');
+                if (identiteEl) identiteEl.classList.add('hidden');
+                if (notifsEl) notifsEl.classList.remove('hidden');
+                if (typeof chargerNotificationsPme === 'function') chargerNotificationsPme(true, false);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+                return;
+            }
+            if (notifsEl) notifsEl.classList.add('hidden');
 
             if (targetView === 'identite') {
                 document.documentElement.style.overflow = '';
@@ -6576,9 +6639,13 @@
             document.body.style.overflow = 'hidden';
             window.scrollTo({ top: 0, behavior: 'auto' });
             const baseUrl = targetView === 'stock' ? '/inventaire-stock' : '/carnet-dettes';
-            const baseKey = baseUrl + '|embed=1|' + (activePh || '');
+            const extraQ = [];
+            if (viewOpts && viewOpts.tab) extraQ.push('tab=' + encodeURIComponent(viewOpts.tab));
+            if (viewOpts && viewOpts.focus_id) extraQ.push('id=' + encodeURIComponent(viewOpts.focus_id));
+            const extraStr = extraQ.length ? '&' + extraQ.join('&') : '';
+            const baseKey = baseUrl + '|embed=1|' + (activePh || '') + extraStr;
             if (frameEl && frameEl.getAttribute('data-loaded-url') !== baseKey) {
-                frameEl.src = baseUrl + '?embed=1' + (activePh ? '&phone=' + encodeURIComponent(activePh) : '') + '&_ts=' + Date.now();
+                frameEl.src = baseUrl + '?embed=1' + (activePh ? '&phone=' + encodeURIComponent(activePh) : '') + extraStr + '&_ts=' + Date.now();
                 frameEl.setAttribute('data-loaded-url', baseKey);
             } else if (frameEl && frameEl.contentWindow) {
                 try { frameEl.contentWindow.scrollTo(0, 0); } catch (e) { }
@@ -6592,7 +6659,7 @@
             function syncNotchLayout() {
                 if (typeof window.positionBottomNotch === 'function') {
                     const v = window._activePmeTopView || 'chat';
-                    window.positionBottomNotch(v === 'identite' ? 'journal' : v);
+                    window.positionBottomNotch((v === 'identite' || v === 'notifications') ? (window._activeNonChatView || 'journal') : v);
                 }
             }
             window.addEventListener('DOMContentLoaded', () => {
@@ -6688,13 +6755,25 @@
         (function () {
             if ('serviceWorker' in navigator) {
                 navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then((reg) => {
+                    window._growthSwReg = reg;
                     try { reg.update(); } catch (e) { }
+                    if (typeof syncExistingPushSubscription === 'function') {
+                        try { syncExistingPushSubscription(reg); } catch (e) { }
+                    }
                     document.addEventListener('visibilitychange', () => {
                         if (document.visibilityState === 'visible') {
                             try { reg.update(); } catch (e) { }
+                            if (typeof chargerNotificationsPme === 'function') {
+                                try { chargerNotificationsPme(window._activePmeTopView === 'notifications', true); } catch (e) { }
+                            }
                         }
                     });
                 }).catch(() => { });
+                navigator.serviceWorker.addEventListener('message', (ev) => {
+                    if (ev.data && ev.data.type === 'GROWTH_OPEN_NOTIFS') {
+                        if (typeof switchPmeTopView === 'function') switchPmeTopView('notifications');
+                    }
+                });
             }
             const urlPh = (new URLSearchParams(window.location.search).get('phone') || '').replace(/[^0-9]/g, '');
             const savedPh = urlPh || (function () { try { return (localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, ''); } catch (e) { return ''; } })();
@@ -7409,7 +7488,7 @@
             let _chatInputFocused = false;
 
             function _setChatBgInert(isOpen) {
-                const bgSelectors = ['header', '#pmeJournalMain', '#pmeEmbeddedViewWrap', '#pmeIdentiteWrap', '#pmeEtatsWrap'];
+                const bgSelectors = ['header', '#pmeJournalMain', '#pmeEmbeddedViewWrap', '#pmeIdentiteWrap', '#pmeNotifsWrap', '#pmeEtatsWrap'];
                 bgSelectors.forEach(sel => {
                     const el = document.querySelector(sel);
                     if (!el) return;
@@ -8499,6 +8578,465 @@
             </div>
         </div>
     </div>
+
+    <!-- Bannière Push flottante style Wave (apparaît en haut de l'écran dès qu'une alerte arrive) -->
+    <div id="growthWavePushBanner" onclick="ouvrirDepuisBannerPush()"
+        class="hidden fixed top-2.5 left-1/2 -translate-x-1/2 z-[120] w-[calc(100%-24px)] max-w-sm bg-[#110f10] text-white rounded-2xl p-3 border border-[#c2410c]/75 shadow-[0_18px_48px_rgba(17,15,16,0.34)] cursor-pointer transition-all duration-200">
+        <div class="flex items-start gap-2.5">
+            <img src="/static/grow_icon_squircle_hd.png?v=11" alt="Growth"
+                class="w-9 h-9 rounded-xl object-contain shrink-0 border border-white/15 bg-black">
+            <div class="min-w-0 flex-1">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-[10px] font-extrabold uppercase tracking-wider text-[#fb923c]"
+                        id="wavePushKicker">Growth • Notification</span>
+                    <span class="text-[10px] text-white/60">Maintenant</span>
+                </div>
+                <div class="text-xs font-extrabold text-white truncate mt-0.5" id="wavePushTitle">Nouvelle alerte</div>
+                <div class="text-[11px] text-white/80 line-clamp-2 leading-snug mt-0.5" id="wavePushBody"></div>
+            </div>
+            <button type="button" onclick="event.stopPropagation(); fermerWavePushBanner()"
+                class="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 text-white/80 flex items-center justify-center shrink-0 text-[11px]">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            window._pmeNotifsData = window._pmeNotifsData || { items: [], unread_count: 0, counts_by_cat: {}, push_subscriptions_count: 0 };
+            window._pmeNotifFilter = 'ALL';
+            const _notifSeededIds = new Set();
+            let _notifSeedDone = false;
+            let _waveToastTimer = null;
+
+            function _getNotifPhone() {
+                const urlPh = (new URLSearchParams(window.location.search).get('phone') || '').replace(/[^0-9]/g, '');
+                const hdrPh = (document.getElementById('pmeHeaderTel')?.textContent || '').replace(/[^0-9]/g, '');
+                let lsPh = '';
+                try { lsPh = (localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, ''); } catch (e) { }
+                return hdrPh || urlPh || lsPh || '';
+            }
+
+            function _urlB64ToUint8(base64String) {
+                const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+                const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+                const rawData = window.atob(base64);
+                const outputArray = new Uint8Array(rawData.length);
+                for (let i = 0; i < rawData.length; ++i) {
+                    outputArray[i] = rawData.charCodeAt(i);
+                }
+                return outputArray;
+            }
+
+            function _fmtRelTime(iso) {
+                if (!iso) return 'À l’instant';
+                const d = new Date(iso);
+                if (isNaN(d.getTime())) return String(iso).slice(0, 10);
+                const diffS = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+                if (diffS < 60) return 'À l’instant';
+                if (diffS < 3600) return 'Il y a ' + Math.floor(diffS / 60) + ' min';
+                if (diffS < 86400) return 'Il y a ' + Math.floor(diffS / 3600) + ' h';
+                return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
+            }
+
+            function _escNotif(str) {
+                return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+            }
+
+            window.fermerWavePushBanner = function () {
+                const el = document.getElementById('growthWavePushBanner');
+                if (el) el.classList.add('hidden');
+            };
+
+            window.ouvrirDepuisBannerPush = function () {
+                window.fermerWavePushBanner();
+                if (typeof switchPmeTopView === 'function') switchPmeTopView('notifications');
+            };
+
+            window._afficherWavePushToast = function (item) {
+                const el = document.getElementById('growthWavePushBanner');
+                if (!el || !item) return;
+                const catMap = { STOCK: 'Alerte Stock', DETTES: 'Dettes & Échéance', FLASH: 'Point Flash', PAIEMENT: 'Encaissement' };
+                const kicker = document.getElementById('wavePushKicker');
+                const title = document.getElementById('wavePushTitle');
+                const body = document.getElementById('wavePushBody');
+                if (kicker) kicker.textContent = 'Growth • ' + (catMap[item.category] || 'Notification');
+                if (title) title.textContent = item.title || 'Nouvelle alerte';
+                if (body) body.textContent = item.body || '';
+                el.classList.remove('hidden');
+                if (navigator.vibrate) { try { navigator.vibrate([120, 60, 120]); } catch (_) { } }
+                if (typeof window._playSoftUiTapSound === 'function') { try { window._playSoftUiTapSound(); } catch (_) { } }
+                clearTimeout(_waveToastTimer);
+                _waveToastTimer = setTimeout(() => { el.classList.add('hidden'); }, 6000);
+            };
+
+            async function _dispatcheLocalOsPush(item) {
+                if (!('Notification' in window) || Notification.permission !== 'granted') return;
+                try {
+                    const reg = window._growthSwReg || (await navigator.serviceWorker.getRegistration('/sw.js')) || (await navigator.serviceWorker.ready);
+                    if (reg && typeof reg.showNotification === 'function') {
+                        await reg.showNotification(item.title || 'Growth PME', {
+                            body: (item.body || '').slice(0, 180),
+                            icon: '/static/grow_icon_squircle_hd.png?v=11',
+                            badge: '/static/grow_icon_squircle.png?v=11',
+                            tag: 'growth-' + (item.id || Date.now()),
+                            renotify: true,
+                            vibrate: [160, 80, 160],
+                            data: { url: '/dashboard?phone=' + encodeURIComponent(_getNotifPhone()) + '&view=notifications' }
+                        });
+                    }
+                } catch (_) { }
+            }
+
+            window.syncExistingPushSubscription = async function (regPassed) {
+                const ph = _getNotifPhone();
+                if (!ph || !('Notification' in window) || !('PushManager' in window)) return;
+                if (Notification.permission !== 'granted') return;
+                try {
+                    const reg = regPassed || window._growthSwReg || (await navigator.serviceWorker.ready);
+                    if (!reg || !reg.pushManager) return;
+                    let sub = await reg.pushManager.getSubscription();
+                    if (!sub) {
+                        const kr = await fetch('/api/pme/push/vapid-public-key', { cache: 'no-store' });
+                        const kd = await kr.json();
+                        if (!kd || !kd.public_key) return;
+                        sub = await reg.pushManager.subscribe({
+                            userVisibleOnly: true,
+                            applicationServerKey: _urlB64ToUint8(kd.public_key)
+                        });
+                    }
+                    if (sub) {
+                        await fetch('/api/pme/push/subscribe', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ phone: ph, subscription: sub.toJSON() })
+                        });
+                    }
+                } catch (_) { }
+            };
+
+            window.activerWebPushTelephone = async function () {
+                const ph = _getNotifPhone();
+                if (!ph) return;
+                const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+                const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+                if (isIos && !isStandalone && !('Notification' in window)) {
+                    alert("Sur iPhone, appuyez d'abord sur Partager -> Sur l'écran d'accueil pour installer Growth, puis activez les alertes push.");
+                    return;
+                }
+                if (!('Notification' in window) || !('serviceWorker' in navigator)) {
+                    alert("Ce navigateur ne supporte pas les notifications push.");
+                    return;
+                }
+                try {
+                    const perm = await Notification.requestPermission();
+                    if (perm !== 'granted') {
+                        renderPushBanner();
+                        return;
+                    }
+                    const reg = window._growthSwReg || (await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }));
+                    window._growthSwReg = reg;
+                    await navigator.serviceWorker.ready;
+                    if ('PushManager' in window && reg.pushManager) {
+                        const kr = await fetch('/api/pme/push/vapid-public-key', { cache: 'no-store' });
+                        const kd = await kr.json();
+                        if (kd && kd.public_key) {
+                            let sub = await reg.pushManager.getSubscription();
+                            if (!sub) {
+                                sub = await reg.pushManager.subscribe({
+                                    userVisibleOnly: true,
+                                    applicationServerKey: _urlB64ToUint8(kd.public_key)
+                                });
+                            }
+                            if (sub) {
+                                await fetch('/api/pme/push/subscribe', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ phone: ph, subscription: sub.toJSON() })
+                                });
+                            }
+                        }
+                    }
+                    await window.chargerNotificationsPme(true, false);
+                    await window.testerWebPushTelephone();
+                } catch (e) {
+                    console.warn('[PUSH ACTIVATE INFO]', e);
+                    renderPushBanner();
+                }
+            };
+
+            window.testerWebPushTelephone = async function () {
+                const ph = _getNotifPhone();
+                if (!ph) return;
+                const sample = {
+                    id: 'test_' + Date.now(),
+                    category: 'PAIEMENT',
+                    title: 'Growth PME • Alertes actives',
+                    body: 'Vous recevrez vos ruptures de stock, échéances et Points Flash sur cet écran.'
+                };
+                window._afficherWavePushToast(sample);
+                try {
+                    const resp = await fetch('/api/pme/push/test', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ phone: ph })
+                    });
+                    const res = await resp.json();
+                    if (!res || !res.sent) {
+                        await _dispatcheLocalOsPush(sample);
+                    }
+                } catch (_) {
+                    await _dispatcheLocalOsPush(sample);
+                }
+            };
+
+            function renderPushBanner() {
+                const box = document.getElementById('pmePushBanner');
+                if (!box) return;
+                const perm = ('Notification' in window) ? Notification.permission : 'unsupported';
+                const subsCount = Number((window._pmeNotifsData || {}).push_subscriptions_count || 0);
+                const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+                const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+                if (perm === 'granted') {
+                    box.innerHTML = `
+                        <div class="bg-white border border-[#e5e7eb] rounded-2xl p-3 flex items-center justify-between gap-3 shadow-2xs">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <span class="w-8 h-8 rounded-xl bg-[#110f10] text-white flex items-center justify-center shrink-0">
+                                    <i class="fa-solid fa-mobile-screen-button text-xs"></i>
+                                </span>
+                                <div class="min-w-0">
+                                    <div class="text-xs font-black text-[#110f10] truncate">Alertes écran téléphone actives${subsCount > 0 ? ' (' + subsCount + ')' : ''}</div>
+                                    <div class="text-[10.5px] text-[#5f5b5d] truncate">Ruptures, échéances &amp; Points Flash poussés en direct.</div>
+                                </div>
+                            </div>
+                            <button type="button" onclick="testerWebPushTelephone()"
+                                class="px-3 py-1.5 rounded-full bg-[#f5f6f8] hover:bg-[#e5e7eb] border border-[#e5e7eb] text-[#110f10] text-[11px] font-extrabold shrink-0 cursor-pointer transition">
+                                Tester
+                            </button>
+                        </div>
+                    `;
+                    return;
+                }
+
+                const iosHint = (isIos && !isStandalone)
+                    ? "Sur iPhone : Partager → Sur l’écran d’accueil, puis appuyez sur Activer."
+                    : (perm === 'denied'
+                        ? "Notifications bloquées dans les réglages du navigateur — autorisez-les pour ce site."
+                        : "Recevez les ruptures de stock, échéances & Points Flash sur l'écran du téléphone.");
+
+                box.innerHTML = `
+                    <div class="bg-white border border-[#e5e7eb] rounded-2xl p-3.5 flex items-center justify-between gap-3 shadow-2xs">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <span class="w-9 h-9 rounded-xl bg-[#c2410c] text-white flex items-center justify-center shrink-0">
+                                <i class="fa-solid fa-bell text-sm"></i>
+                            </span>
+                            <div class="min-w-0">
+                                <div class="text-xs font-black text-[#110f10]">Activer le Push sur l'écran</div>
+                                <div class="text-[11px] text-[#5f5b5d] leading-snug mt-0.5">${_escNotif(iosHint)}</div>
+                            </div>
+                        </div>
+                        <button type="button" onclick="activerWebPushTelephone()"
+                            class="px-3.5 py-2 rounded-full bg-[#110f10] hover:bg-[#221e20] text-white text-[11px] font-extrabold shrink-0 cursor-pointer transition shadow-xs">
+                            Activer
+                        </button>
+                    </div>
+                `;
+            }
+
+            window.setNotifCategoryFilter = function (cat) {
+                window._pmeNotifFilter = cat || 'ALL';
+                renderNotificationsCenter();
+            };
+
+            window.marquerToutesNotificationsLues = async function () {
+                const ph = _getNotifPhone();
+                if (!ph) return;
+                try {
+                    const resp = await fetch('/api/pme/notifications/mark-read', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ phone: ph, all: true })
+                    });
+                    if (resp.ok) {
+                        const data = await resp.json();
+                        window._pmeNotifsData = data;
+                        _updateNotifBadge(data.unread_count || 0);
+                        renderNotificationsCenter();
+                    }
+                } catch (_) { }
+            };
+
+            window.ouvrirNotificationAction = async function (idx) {
+                const all = (window._pmeNotifsData || {}).items || [];
+                const item = all[idx];
+                if (!item) return;
+                const ph = _getNotifPhone();
+                if (ph && item.id && !item.is_read) {
+                    item.is_read = true;
+                    window._pmeNotifsData.unread_count = Math.max(0, Number(window._pmeNotifsData.unread_count || 1) - 1);
+                    _updateNotifBadge(window._pmeNotifsData.unread_count);
+                    fetch('/api/pme/notifications/mark-read', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ phone: ph, ids: [item.id] })
+                    }).catch(() => { });
+                }
+                const act = item.action || {};
+                if (act.view && typeof switchPmeTopView === 'function') {
+                    switchPmeTopView(act.view, act);
+                } else {
+                    renderNotificationsCenter();
+                }
+            };
+
+            function _updateNotifBadge(count) {
+                const b = document.getElementById('pmeNotifBadge');
+                if (!b) return;
+                const n = Number(count || 0);
+                if (n > 0) {
+                    b.textContent = n > 99 ? '99+' : String(n);
+                    b.classList.remove('hidden');
+                } else {
+                    b.classList.add('hidden');
+                }
+            }
+
+            window.renderNotificationsCenter = function () {
+                renderPushBanner();
+                const filtersEl = document.getElementById('pmeNotifFilters');
+                const bodyEl = document.getElementById('pmeNotifsBody');
+                if (!bodyEl || !filtersEl) return;
+
+                const data = window._pmeNotifsData || {};
+                const counts = data.counts_by_cat || {};
+                const items = Array.isArray(data.items) ? data.items : [];
+                const activeCat = window._pmeNotifFilter || 'ALL';
+
+                const defs = [
+                    { key: 'ALL', label: 'Toutes', ico: 'fa-solid fa-layer-group' },
+                    { key: 'STOCK', label: 'Stock', ico: 'fa-solid fa-boxes-stacked' },
+                    { key: 'DETTES', label: 'Dettes & Éch.', ico: 'fa-solid fa-handshake' },
+                    { key: 'FLASH', label: 'Points Flash', ico: 'fa-solid fa-bolt' },
+                    { key: 'PAIEMENT', label: 'Paiements', ico: 'fa-solid fa-wallet' }
+                ];
+
+                filtersEl.innerHTML = defs.map(d => {
+                    const isAct = activeCat === d.key;
+                    const cnt = Number(counts[d.key] || 0);
+                    return `
+                        <button type="button" onclick="setNotifCategoryFilter('${d.key}')"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-extrabold whitespace-nowrap cursor-pointer transition shrink-0 ${isAct ? 'bg-[#110f10] text-white border border-[#110f10]' : 'bg-white text-[#110f10] border border-[#e5e7eb] hover:bg-[#fff7ed]'}">
+                            <i class="${d.ico} text-[10px]"></i>
+                            <span>${d.label}</span>
+                            <span class="px-1.5 py-0.2 rounded-full text-[9.5px] ${isAct ? 'bg-white/15 text-white' : 'bg-[#f5f6f8] text-[#5f5b5d]'}">${cnt}</span>
+                        </button>
+                    `;
+                }).join('');
+
+                const filtered = activeCat === 'ALL' ? items : items.filter(it => it.category === activeCat);
+                if (!filtered.length) {
+                    bodyEl.innerHTML = `
+                        <div class="bg-white border border-[#e5e7eb] rounded-2xl p-8 text-center">
+                            <div class="w-11 h-11 rounded-2xl bg-[#f5f6f8] text-[#110f10] flex items-center justify-center mx-auto mb-2.5">
+                                <i class="fa-regular fa-bell-slash text-base"></i>
+                            </div>
+                            <div class="text-sm font-black text-[#110f10]">Aucune notification ici</div>
+                            <div class="text-xs text-[#5f5b5d] mt-1">Vos ruptures de stock, échéances et Points Flash apparaîtront ici en direct.</div>
+                        </div>
+                    `;
+                    return;
+                }
+
+                const catMeta = {
+                    STOCK: { ico: 'fa-solid fa-box-open', tag: 'STOCK' },
+                    DETTES: { ico: 'fa-solid fa-calendar-exclamation', tag: 'DETTE / ÉCHÉANCE' },
+                    FLASH: { ico: 'fa-solid fa-bolt', tag: 'POINT FLASH' },
+                    PAIEMENT: { ico: 'fa-solid fa-coins', tag: 'ENCAISSEMENT' }
+                };
+
+                bodyEl.innerHTML = filtered.map((it) => {
+                    const origIdx = items.indexOf(it);
+                    const cm = catMeta[it.category] || { ico: 'fa-solid fa-bell', tag: it.category || 'ALERTE' };
+                    const isCrit = it.severity === 'CRITICAL';
+                    const isWarn = it.severity === 'WARNING';
+                    const icoCls = isCrit ? 'bg-[#110f10] text-white' : (isWarn ? 'bg-[#c2410c] text-white' : 'bg-[#f5f6f8] text-[#110f10] border border-[#e5e7eb]');
+                    const tagCls = isCrit ? 'bg-[#110f10] text-white' : (isWarn ? 'bg-[#fff7ed] text-[#9a3412] border border-[#c2410c]/30' : 'bg-[#f5f6f8] text-[#110f10]');
+                    const leftBdr = !it.is_read ? 'border-l-4 border-l-[#c2410c]' : '';
+                    const actBtn = (it.action && it.action.label)
+                        ? `<button type="button" onclick="event.stopPropagation(); ouvrirNotificationAction(${origIdx})" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#110f10] hover:bg-[#221e20] text-white text-[10.5px] font-extrabold cursor-pointer transition shrink-0">${_escNotif(it.action.label)} <i class="fa-solid fa-arrow-right text-[9px]"></i></button>`
+                        : '';
+
+                    return `
+                        <div onclick="ouvrirNotificationAction(${origIdx})"
+                            class="bg-white border border-[#e5e7eb] ${leftBdr} rounded-2xl p-3.5 shadow-2xs hover:shadow-xs transition cursor-pointer">
+                            <div class="flex items-start gap-3">
+                                <span class="w-9 h-9 rounded-xl ${icoCls} flex items-center justify-center shrink-0 mt-0.5">
+                                    <i class="${cm.ico === 'fa-solid fa-calendar-exclamation' ? 'fa-solid fa-calendar-days' : cm.ico} text-xs"></i>
+                                </span>
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-[9.5px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full ${tagCls}">${cm.tag}</span>
+                                        <span class="text-[10.5px] font-semibold text-[#5f5b5d] whitespace-nowrap flex items-center gap-1.5">
+                                            ${!it.is_read ? '<span class="w-1.5 h-1.5 rounded-full bg-[#c2410c] inline-block"></span>' : ''}
+                                            ${_escNotif(_fmtRelTime(it.created_at))}
+                                        </span>
+                                    </div>
+                                    <div class="text-xs sm:text-[13px] font-black text-[#110f10] mt-1 leading-snug">${_escNotif(it.title)}</div>
+                                    <div class="text-[11.5px] text-[#5f5b5d] mt-1 leading-relaxed whitespace-pre-line">${_escNotif(it.body)}</div>
+                                    ${actBtn ? `<div class="mt-2.5 flex justify-end">${actBtn}</div>` : ''}
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            };
+
+            window.chargerNotificationsPme = async function (renderView, triggerToastForNew) {
+                const ph = _getNotifPhone();
+                if (!ph) return;
+                try {
+                    const resp = await fetch('/api/pme/notifications?phone=' + encodeURIComponent(ph) + '&_t=' + Date.now(), { cache: 'no-store' });
+                    if (!resp.ok) return;
+                    const data = await resp.json();
+                    window._pmeNotifsData = data;
+                    _updateNotifBadge(data.unread_count || 0);
+
+                    const items = Array.isArray(data.items) ? data.items : [];
+                    if (!_notifSeedDone) {
+                        items.forEach(it => { if (it.id) _notifSeededIds.add(it.id); });
+                        _notifSeedDone = true;
+                    } else {
+                        const fresh = items.filter(it => it.id && !_notifSeededIds.has(it.id) && !it.is_read);
+                        fresh.forEach(it => _notifSeededIds.add(it.id));
+                        if (triggerToastForNew && fresh.length > 0) {
+                            const topItem = fresh[0];
+                            window._afficherWavePushToast(topItem);
+                            _dispatcheLocalOsPush(topItem);
+                        }
+                    }
+                    if (renderView || window._activePmeTopView === 'notifications') {
+                        renderNotificationsCenter();
+                    }
+                } catch (_) { }
+            };
+
+            window.addEventListener('message', (ev) => {
+                if (ev.data && ev.data.type === 'GROWTH_REFRESH_NOTIFS') {
+                    window.chargerNotificationsPme(window._activePmeTopView === 'notifications', true);
+                }
+            });
+
+            document.addEventListener('DOMContentLoaded', () => {
+                setTimeout(() => window.chargerNotificationsPme(window._activePmeTopView === 'notifications', false), 650);
+                setInterval(() => {
+                    if (document.visibilityState === 'visible') {
+                        window.chargerNotificationsPme(window._activePmeTopView === 'notifications', true);
+                    }
+                }, 25000);
+            });
+        })();
+    </script>
 
 </body>
 

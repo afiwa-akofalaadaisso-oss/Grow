@@ -42,6 +42,7 @@ test_*.mp3
 *.sqlite
 *.sqlite3
 chat_grow/*.db
+chat_grow/.vapid_keys.json
 chat_grow/backups/
 cloudflared.exe
 chat_grow/cloudflared.exe
