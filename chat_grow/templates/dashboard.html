@@ -3861,13 +3861,13 @@
                             </div>
                             <div class="text-sm font-extrabold text-slate-800">Votre journal est vierge et prêt</div>
                             <p class="text-xs text-slate-500 max-w-sm mx-auto mt-1 leading-relaxed">
-                                Aucune écriture enregistrée pour le moment. Envoyez votre première vente ou dépense par message vocal ou texte sur WhatsApp au <strong>+221 78 195 40 86</strong>.
+                                Aucune écriture enregistrée pour le moment. Envoyez votre première vente ou dépense par message vocal ou texte dans le chat Growth.
                             </p>
                             <div class="mt-4">
-                                <a href="https://wa.me/221781954086?text=Bonjour%20Grow" target="_blank" class="inline-flex items-center gap-2 bg-[#25D366] text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-[#20ba59] transition shadow-xs">
-                                    <i class="fa-brands fa-whatsapp text-sm"></i>
-                                    <span>Écrire sur WhatsApp</span>
-                                </a>
+                                <button type="button" onclick="switchPmeTopView('chat')" class="inline-flex items-center gap-2 bg-[#c2410c] hover:bg-[#9a3412] text-white px-4 py-2 rounded-full text-xs font-extrabold transition shadow-xs cursor-pointer">
+                                    <i class="fa-solid fa-comments text-sm"></i>
+                                    <span>Écrire dans le chat</span>
+                                </button>
                             </div>
                         </td>
                     </tr>
@@ -3879,13 +3879,13 @@
                         </div>
                         <div class="text-sm font-extrabold text-slate-800">Votre journal est vierge et prêt</div>
                         <p class="text-xs text-slate-500 max-w-sm mx-auto mt-1 leading-relaxed">
-                            Aucune opération enregistrée pour le moment. Envoyez votre première vente ou dépense par message vocal ou texte sur WhatsApp au <strong>+221 78 195 40 86</strong>.
+                            Aucune opération enregistrée pour le moment. Envoyez votre première vente ou dépense par message vocal ou texte dans le chat Growth.
                         </p>
                         <div class="mt-4">
-                            <a href="https://wa.me/221781954086?text=Bonjour%20Grow" target="_blank" class="inline-flex items-center gap-2 bg-[#25D366] text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-[#20ba59] transition shadow-xs">
-                                <i class="fa-brands fa-whatsapp text-sm"></i>
-                                <span>Écrire sur WhatsApp</span>
-                            </a>
+                            <button type="button" onclick="switchPmeTopView('chat')" class="inline-flex items-center gap-2 bg-[#c2410c] hover:bg-[#9a3412] text-white px-4 py-2 rounded-full text-xs font-extrabold transition shadow-xs cursor-pointer">
+                                <i class="fa-solid fa-comments text-sm"></i>
+                                <span>Écrire dans le chat</span>
+                            </button>
                         </div>
                     </div>
                 `;
@@ -4292,12 +4292,12 @@
                 } else if (origCode === 'ATTENTE_PREUVE_104') {
                     if (origIcon) { origIcon.style.background = '#fff7ed'; origIcon.style.color = '#b45309'; origIcon.innerHTML = '<i class="fa-solid fa-camera"></i>'; }
                     if (origTitle) origTitle.textContent = 'Prélèvement personnel (Compte 104) — NON VALIDÉ';
-                    if (origSub) origSub.textContent = "Envoyez sur WhatsApp le ticket de pharmacie / ordonnance (santé) ou le ticket de caisse (supermarché). Rappel auto toutes les 3h.";
+                    if (origSub) origSub.textContent = "Envoyez dans le chat le ticket de pharmacie / ordonnance (santé) ou le ticket de caisse (supermarché). Rappel auto toutes les 3h.";
                 } else if (origCode === 'ATTENTE_PREUVE_ESPECES') {
                     origineIcon.className = 'w-9 h-9 rounded-xl bg-[#fff7ed] text-[#c2410c] flex items-center justify-center shrink-0 text-sm';
                     origineIcon.innerHTML = '<i class="fa-solid fa-camera"></i>';
                     origineTitle.textContent = 'Dépense en espèces — En attente de justificatif';
-                    origineSub.textContent = 'Envoyez la photo du reçu, de la facture ou de l\'article acheté sur WhatsApp pour certifier cette dépense.';
+                    origineSub.textContent = 'Envoyez la photo du reçu, de la facture ou de l\'article acheté dans le chat pour certifier cette dépense.';
                 } else if (origCode === 'MOTIF_TRANSFERT') {
                     origineIcon.className = 'w-9 h-9 rounded-xl bg-[#eaf7f5] text-[#222222] flex items-center justify-center shrink-0 text-sm';
                     origineIcon.innerHTML = '<i class="fa-solid fa-arrows-left-right"></i>';
@@ -5640,7 +5640,7 @@
                         </div>
                         <div class="flex-1 flex flex-col items-center justify-center text-center py-4 px-2 ${txt}">
                             <i class="${esc(iconCls)} text-2xl opacity-45 mb-2"></i>
-                            <div class="text-[11.5px] font-semibold leading-relaxed">${esc(missingMsg || 'Pièce non encore transmise sur WhatsApp.')}</div>
+                            <div class="text-[11.5px] font-semibold leading-relaxed">${esc(missingMsg || 'Pièce non encore transmise dans le chat.')}</div>
                         </div>
                     </div>
                 `;
@@ -5764,14 +5764,14 @@
                     pme.attestation_capital_url,
                     'fa-solid fa-building-columns',
                     estSoc && !pme.attestation_capital_url,
-                    'Requise pour Société : envoyez votre attestation bancaire ou notariée sur WhatsApp (capital à 0 FCFA en attendant).'
+                    'Requise pour Société : envoyez votre attestation bancaire ou notariée dans le chat (capital à 0 FCFA en attendant).'
                 ));
             }
             cards.push(_pmeDocCard('CNI / Passeport — Recto', pme.gerant_nom_cni ? `${pme.gerant_nom_cni} (${pme.gerant_cni_numero || '—'})` : "Pièce d'identité", pme.gerant_cni_url, 'fa-solid fa-id-card', false, 'Photo recto non encore envoyée.'));
             if (pme.gerant_cni_verso_url) {
                 cards.push(_pmeDocCard('CNI — Verso', 'Face arrière & MRZ / QR', pme.gerant_cni_verso_url, 'fa-regular fa-id-card', false, ''));
             }
-            cards.push(_pmeDocCard('Selfie en direct (WhatsApp)', `Statut KYC : ${kycSt}`, pme.gerant_selfie_url, 'fa-solid fa-camera', false, 'Selfie en direct non encore envoyé.'));
+            cards.push(_pmeDocCard('Selfie en direct (Chat)', `Statut KYC : ${kycSt}`, pme.gerant_selfie_url, 'fa-solid fa-camera', false, 'Selfie en direct non encore envoyé.'));
             if (pme.wave_business_url) {
                 cards.push(_pmeDocCard('Capture Wave Business (Mois dernier)', `CA annuel : ${caAnStr}`, pme.wave_business_url, 'fa-solid fa-chart-line', false, ''));
             }
