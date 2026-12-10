@@ -467,13 +467,13 @@
 
         .debt-card {
             background: rgba(255, 255, 255, 0.96);
-            border: 1px solid #e2e8f0;
+            border: 1px solid #e5e7eb;
             border-radius: 18px;
-            padding: 18px;
-            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+            padding: 14px 15px;
+            box-shadow: 0 4px 14px rgba(17, 15, 16, 0.04);
             display: flex;
             flex-direction: column;
-            gap: 13px;
+            gap: 10px;
             transition: transform 0.16s, box-shadow 0.16s;
             position: relative;
         }
@@ -644,30 +644,71 @@
             color: #166534;
         }
 
+        .card-meta-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+            font-size: 11px;
+            font-weight: 600;
+            color: #64748b;
+        }
+
+        .card-meta-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .card-meta-chip.overdue {
+            color: #b91c1c;
+            font-weight: 700;
+        }
+
+        .card-meta-chip.closed {
+            color: #166534;
+            font-weight: 700;
+        }
+
+        .tranches-toggle-btn {
+            border: 1px solid #e2e8f0;
+            background: #f8fafc;
+            color: #475569;
+            font-size: 10.5px;
+            font-weight: 700;
+            padding: 3px 9px;
+            border-radius: 9999px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
         .tranches-list {
             border-top: 1px dashed #e2e8f0;
-            padding-top: 8px;
+            padding-top: 7px;
             font-size: 11px;
             color: #475569;
-            display: flex;
+            display: none;
             flex-direction: column;
-            gap: 4px;
+            gap: 3px;
         }
 
         .card-footer {
             display: flex;
             gap: 8px;
             margin-top: auto;
-            padding-top: 4px;
+            padding-top: 2px;
         }
 
         .btn-primary {
             flex: 1;
             background: var(--accent);
-            color: #110f10;
+            color: #ffffff;
             border: none;
-            border-radius: 10px;
-            padding: 10px 12px;
+            border-radius: 9999px;
+            padding: 9px 12px;
             font-size: 12px;
             font-weight: 800;
             cursor: pointer;
@@ -682,11 +723,11 @@
         }
 
         .btn-secondary {
-            background: #ffffff;
-            color: #334155;
-            border: 1px solid #cbd5e1;
-            border-radius: 10px;
-            padding: 10px 12px;
+            background: #f5f6f8;
+            color: #110f10;
+            border: 1px solid #e5e7eb;
+            border-radius: 9999px;
+            padding: 9px 14px;
             font-size: 12px;
             font-weight: 700;
             cursor: pointer;
@@ -1427,29 +1468,38 @@
             }
 
             const today = todayISO();
+            const isFTab = ACTIVE_TAB === 'fournisseurs';
             box.innerHTML = filtered.map(it => {
                 const isSolde = it.statut === 'SOLDE' || it.montant_restant_fcfa <= 0;
                 const pct = it.montant_initial_fcfa > 0 ? Math.min(100, Math.round((it.montant_paye_fcfa / it.montant_initial_fcfa) * 100)) : 0;
                 const initLetters = (it.tiers_nom || 'T').split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || 'T';
                 const badgeCls = isSolde ? 'status-solde' : (it.montant_paye_fcfa > 0 ? 'status-partiel' : 'status-en-cours');
-                const badgeTxt = isSolde ? '✓ Clôturée • Journal' : (it.montant_paye_fcfa > 0 ? `En cours (${pct}%)` : 'À régler');
+                const badgeTxt = isSolde ? '✓ Clôturée' : (it.montant_paye_fcfa > 0 ? `${pct}%` : 'À régler');
                 const isOverdue = !isSolde && it.date_echeance && it.date_echeance < today;
-                const tranchesHtml = (Array.isArray(it.paiements) && it.paiements.length > 0)
+                const nbPaiements = Array.isArray(it.paiements) ? it.paiements.length : 0;
+                const tranchesToggle = nbPaiements > 0
+                    ? `<button type="button" class="tranches-toggle-btn" onclick="const l=this.parentElement.nextElementSibling;if(l){const open=l.style.display==='flex';l.style.display=open?'none':'flex';}">${nbPaiements} paiement${nbPaiements > 1 ? 's' : ''} <i class="fa-solid fa-chevron-down" style="font-size:9px;"></i></button>`
+                    : '';
+                const tranchesHtml = nbPaiements > 0
                     ? `<div class="tranches-list">
-                        <div style="font-weight:800;font-size:10px;color:#64748b;text-transform:uppercase;">Historique des paiements (${it.paiements.length})</div>
                         ${it.paiements.slice(-3).map(p => `<div style="display:flex;justify-content:space-between;"><span>• ${esc(fmtDateFR(p.date))} (${esc(p.mode || 'Espèces')})</span><strong>${fmtDot(p.montant)} F</strong></div>`).join('')}
                        </div>`
                     : '';
+                const metaText = isSolde
+                    ? `<span class="card-meta-chip closed"><i class="fa-solid fa-circle-check"></i> Soldée le ${esc(fmtDateFR(it.date_cloture || today))}</span>`
+                    : (it.date_echeance
+                        ? `<span class="card-meta-chip ${isOverdue ? 'overdue' : ''}"><i class="fa-regular fa-calendar"></i> ${esc(fmtDateFR(it.date_debut))} · Éch. ${esc(fmtDateFR(it.date_echeance))}</span>`
+                        : `<span class="card-meta-chip"><i class="fa-regular fa-calendar"></i> ${esc(fmtDateFR(it.date_debut))}</span>`);
                 const focusCls = (FOCUS_ID && String(it.id) === String(FOCUS_ID)) ? 'focused-card' : '';
 
                 return `
                     <div id="card-${esc(it.id)}" class="debt-card ${isSolde ? 'solde' : ''} ${focusCls}">
                         <div class="card-head">
-                            <div style="display:flex;gap:11px;align-items:center;min-width:0;">
+                            <div style="display:flex;gap:10px;align-items:center;min-width:0;">
                                 <div class="avatar-circle">${esc(initLetters)}</div>
                                 <div style="min-width:0;">
                                     <h3 class="card-name">${esc(it.tiers_nom)}</h3>
-                                    <div class="card-motif">${esc(it.motif || (ACTIVE_TAB === 'fournisseurs' ? 'Fourniture / Marchandise' : 'Crédit marchandise'))}</div>
+                                    <div class="card-motif">${esc(it.motif || (isFTab ? 'Fourniture' : 'Crédit marchandise'))}</div>
                                 </div>
                             </div>
                             <span class="status-badge ${badgeCls}">${badgeTxt}</span>
@@ -1457,42 +1507,24 @@
 
                         <div class="amounts-grid">
                             <div>
-                                <div class="amt-cell-lbl">Montant total</div>
+                                <div class="amt-cell-lbl">Total</div>
                                 <div class="amt-cell-val">${fmtDot(it.montant_initial_fcfa)} F</div>
                             </div>
                             <div>
-                                <div class="amt-cell-lbl">Déjà payé</div>
+                                <div class="amt-cell-lbl">Payé</div>
                                 <div class="amt-cell-val" style="color:#059669;">${fmtDot(it.montant_paye_fcfa)} F</div>
                             </div>
                             <div>
-                                <div class="amt-cell-lbl">Reste dû</div>
+                                <div class="amt-cell-lbl">Reste</div>
                                 <div class="amt-cell-val" style="color:${isSolde ? '#166534' : '#dc2626'};">${fmtDot(it.montant_restant_fcfa)} F</div>
                             </div>
                         </div>
 
-                        <div>
-                            <div style="display:flex;justify-content:space-between;font-size:10.5px;font-weight:700;color:#64748b;margin-bottom:5px;">
-                                <span>Réglé</span>
-                                <span>${pct}%</span>
-                            </div>
-                            <div class="prog-track"><div class="prog-fill" style="width:${pct}%;"></div></div>
-                        </div>
+                        <div class="prog-track" style="height:5px;"><div class="prog-fill" style="width:${pct}%;"></div></div>
 
-                        <div class="dates-grid">
-                            <div class="date-chip">
-                                <span>Date de début</span>
-                                <strong>${esc(fmtDateFR(it.date_debut))}</strong>
-                            </div>
-                            <div class="date-chip ${isOverdue ? 'overdue' : ''}">
-                                <span>Dernier délai ${isOverdue ? '(Dépassé)' : ''}</span>
-                                <strong>${esc(fmtDateFR(it.date_echeance))}</strong>
-                            </div>
-                            ${isSolde ? `
-                                <div class="date-chip closed">
-                                    <span>Date de clôture &amp; inscription au Journal</span>
-                                    <strong><i class="fa-solid fa-circle-check"></i> Soldée le ${esc(fmtDateFR(it.date_cloture || today))} — Inscrite au Journal comptable</strong>
-                                </div>
-                            ` : ''}
+                        <div class="card-meta-row">
+                            ${metaText}
+                            ${tranchesToggle}
                         </div>
 
                         ${tranchesHtml}
@@ -1500,7 +1532,7 @@
                         <div class="card-footer">
                             ${!isSolde ? `
                                 <button type="button" class="btn-primary" onclick="openPayModal('${esc(it.id)}')">
-                                    <i class="fa-solid fa-coins"></i> Encaisser / Payer
+                                    <i class="fa-solid fa-coins"></i> ${isFTab ? 'Payer' : 'Encaisser'}
                                 </button>
                             ` : ''}
                             <button type="button" class="btn-secondary" style="${isSolde ? 'flex:1;' : ''}" onclick="openFormModal('${esc(it.id)}')">
