@@ -1784,11 +1784,7 @@ def calculer_fiche_inventaire_annuel(
         for m in mvts:
             tm = str(m.get("type_mouvement") or "").upper().strip()
             qd = float(m.get("quantite_delta") or 0.0)
-            qa = float(m.get("quantite_apres") or 0.0)
-            if tm == "INITIAL":
-                has_init_mvt = True
-                q_init_mvt += qd if qd > 0 else qa
-            elif tm in ("ENTREE", "ACHAT", "REAPPROVISIONNEMENT"):
+            if tm in ("ENTREE", "ACHAT", "REAPPROVISIONNEMENT"):
                 if qd > 0:
                     q_achats += qd
             elif tm in ("VENTE_SORTIE", "SORTIE", "VENTE"):
@@ -1802,10 +1798,9 @@ def calculer_fiche_inventaire_annuel(
                     ca_mvt += q_v_m * float(pv_u)
                     has_ca_mvt = True
 
-        if has_init_mvt:
-            stock_initial = max(0.0, q_init_mvt)
-        else:
-            stock_initial = max(0.0, stock_final - q_achats + q_ventes)
+        # Garantir l'identité comptable exacte : Stock Final = Stock Initial + Achats - Ventes
+        # (évite de cumuler les ré-enregistrements répétés de type INITIAL dans l'historique)
+        stock_initial = max(0.0, stock_final - q_achats + q_ventes)
 
         valeur_restante = int(round(stock_final * pa_u))
         if has_ca_mvt:
