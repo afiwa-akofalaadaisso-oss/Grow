@@ -6716,6 +6716,143 @@ async def api_pme_demander_otp(request: Request, payload: Dict[str, Any]):
     }
 
 
+def _normalize_pme_phone_digits(raw_phone: str) -> str:
+    digits = re.sub(r"\D", "", str(raw_phone or "").strip())
+    if len(digits) == 9 and digits.startswith(("70", "75", "76", "77", "78")):
+        return "221" + digits
+    return digits
+
+
+def _hash_pme_pin(pin: str, salt_hex: Optional[str] = None) -> str:
+    import hashlib, secrets
+    salt = bytes.fromhex(salt_hex) if salt_hex else secrets.token_bytes(16)
+    dk = hashlib.pbkdf2_hmac("sha256", str(pin).encode("utf-8"), salt, 120000)
+    return f"{salt.hex()}${dk.hex()}"
+
+
+def _verify_pme_pin(pin: str, stored_hash: str) -> bool:
+    import hmac
+    if not stored_hash or "$" not in str(stored_hash):
+        return False
+    salt_hex, expected_hex = str(stored_hash).split("$", 1)
+    try:
+        candidate = _hash_pme_pin(pin, salt_hex=salt_hex).split("$", 1)[1]
+        return hmac.compare_digest(candidate, expected_hex)
+    except Exception:
+        return False
+
+
+def _find_pme_pin_record(clean_phone: str) -> Dict[str, Any]:
+    ob_match = get_onboarding_state(clean_phone, force_db=True)
+    if (not ob_match or not ob_match.get("code_pin_hash")) and len(clean_phone) >= 9:
+        for cand in ("221" + clean_phone[-9:], clean_phone[-9:]):
+            alt = get_onboarding_state(cand, force_db=True)
+            if alt and (not ob_match or alt.get("code_pin_hash")):
+                ob_match = alt
+                if alt.get("code_pin_hash"):
+                    break
+
+    nom_ent = ""
+    if isinstance(ob_match, dict):
+        nom_ent = str(ob_match.get("nom_entreprise") or ob_match.get("nom_commercial") or "").strip()
+
+    pin_hash = str((ob_match or {}).get("code_pin_hash") or "").strip()
+
+    if not nom_ent or not pin_hash:
+        try:
+            for e in (get_all_entreprises_resilient() or []):
+                tel = re.sub(r"\D", "", str(e.get("telephone_whatsapp") or ""))
+                if clean_phone == tel or (len(clean_phone) >= 9 and len(tel) >= 9 and clean_phone[-9:] == tel[-9:]):
+                    if not nom_ent:
+                        nom_ent = str(e.get("nom_entreprise") or "").strip()
+                    donnees = e.get("donnees_onboarding")
+                    if isinstance(donnees, str) and donnees.strip().startswith("{"):
+                        try:
+                            donnees = json.loads(donnees)
+                        except Exception:
+                            donnees = {}
+                    if not pin_hash and isinstance(donnees, dict):
+                        pin_hash = str(donnees.get("code_pin_hash") or "").strip()
+                    break
+        except Exception:
+            pass
+
+    return {
+        "has_pin": bool(pin_hash),
+        "code_pin_hash": pin_hash,
+        "nom_entreprise": nom_ent or "Nouveau compte",
+    }
+
+
+@app.post("/api/pme/pin/statut")
+async def api_pme_pin_statut(payload: Dict[str, Any]):
+    """Vérifie le numéro et indique si un code secret à 4 chiffres existe déjà (flux façon Wave)."""
+    clean_phone = _normalize_pme_phone_digits(payload.get("telephone") or "")
+    if not clean_phone or len(clean_phone) < 8:
+        return {"status": "error", "message": "Numéro de téléphone invalide."}
+
+    rec = _find_pme_pin_record(clean_phone)
+    return {
+        "status": "success",
+        "phone": clean_phone,
+        "has_pin": rec["has_pin"],
+        "nom_entreprise": rec["nom_entreprise"],
+    }
+
+
+@app.post("/api/pme/pin/definir")
+async def api_pme_pin_definir(request: Request, payload: Dict[str, Any]):
+    """Enregistre le code secret à 4 chiffres lors de la première connexion."""
+    clean_phone = _normalize_pme_phone_digits(payload.get("telephone") or "")
+    pin = re.sub(r"\D", "", str(payload.get("pin") or "").strip())
+    if not clean_phone or len(clean_phone) < 8:
+        return {"status": "error", "message": "Numéro de téléphone invalide."}
+    if not re.fullmatch(r"\d{4}", pin):
+        return {"status": "error", "message": "Le code secret doit contenir exactement 4 chiffres."}
+
+    rec = _find_pme_pin_record(clean_phone)
+    if rec["has_pin"]:
+        return {"status": "error", "message": "Un code secret existe déjà pour ce numéro. Veuillez le saisir."}
+
+    update_onboarding_state(clean_phone, "code_pin_hash", _hash_pme_pin(pin))
+    st = get_onboarding_state(clean_phone) or {}
+    if not st.get("etape"):
+        update_onboarding_state(clean_phone, "etape", "NOUVEAU")
+    return {
+        "status": "success",
+        "phone": clean_phone,
+        "nom_entreprise": rec["nom_entreprise"],
+        "message": "Code secret créé avec succès.",
+    }
+
+
+@app.post("/api/pme/pin/verifier")
+async def api_pme_pin_verifier(request: Request, payload: Dict[str, Any]):
+    """Vérifie le code secret à 4 chiffres à chaque accès à l'application (façon Wave)."""
+    client_ip = request.client.host if request.client else "unknown"
+    clean_phone = _normalize_pme_phone_digits(payload.get("telephone") or "")
+    pin = re.sub(r"\D", "", str(payload.get("pin") or "").strip())
+    if not clean_phone or len(clean_phone) < 8:
+        return {"status": "error", "message": "Numéro de téléphone invalide."}
+    if not verifier_rate_limit(f"pme_pin_ver:{client_ip}:{clean_phone}", max_requests=8, window_seconds=120):
+        return {"status": "error", "message": "Trop de tentatives. Patientez 2 minutes."}
+    if not re.fullmatch(r"\d{4}", pin):
+        return {"status": "error", "message": "Entrez votre code secret à 4 chiffres."}
+
+    rec = _find_pme_pin_record(clean_phone)
+    if not rec["has_pin"]:
+        return {"status": "error", "code": "PIN_NON_DEFINI", "message": "Aucun code secret défini. Créez votre code."}
+    if not _verify_pme_pin(pin, rec["code_pin_hash"]):
+        return {"status": "error", "message": "Code secret incorrect. Réessayez."}
+
+    return {
+        "status": "success",
+        "phone": clean_phone,
+        "nom_entreprise": rec["nom_entreprise"],
+        "message": "Connexion réussie.",
+    }
+
+
 @app.post("/api/pme/valider-otp")
 async def api_pme_valider_otp(request: Request, payload: Dict[str, Any]):
     """Validation rigoureuse du code OTP reçu sur WhatsApp par la PME."""

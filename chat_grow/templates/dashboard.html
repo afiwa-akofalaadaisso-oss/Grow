@@ -1828,25 +1828,24 @@
             <div class="text-center mb-5">
                 <img src="/static/grow_icon_official.png?v=12" alt="Growth"
                     class="w-14 h-14 rounded-2xl object-contain mx-auto mb-3.5 shadow-md border border-[#e5e7eb]">
-                <h3 class="text-xl font-extrabold text-[#110f10] tracking-tight">Connexion à Growth</h3>
+                <h3 id="phoneOtpTitle" class="text-xl font-extrabold text-[#110f10] tracking-tight">Connexion à Growth</h3>
                 <p id="phoneOtpSubtitle" class="text-xs text-[#5f5b5d] font-medium mt-1">
-                    Entrez votre numéro WhatsApp pour recevoir un code de sécurité à 6 chiffres et connecter votre
-                    compte.
+                    Entrez votre numéro de téléphone pour accéder à votre espace.
                 </p>
             </div>
 
             <!-- Feedback erreur / info -->
             <div id="phoneOtpAlert" class="hidden mb-4 rounded-2xl px-3.5 py-2.5 text-xs font-bold border"></div>
 
-            <!-- Étape 1 : Saisie du numéro WhatsApp -->
+            <!-- Étape 1 : Saisie du numéro de téléphone -->
             <form id="phoneOtpStep1" onsubmit="validerConnexionTelephone(event)" class="space-y-4">
                 <div>
                     <label class="block text-xs font-bold text-[#110f10] uppercase tracking-wider mb-1.5">
-                        Numéro de Téléphone WhatsApp *
+                        Numéro de Téléphone *
                     </label>
                     <div class="relative flex items-center">
                         <span class="absolute left-3.5 text-[#5f5b5d] text-sm">
-                            <i class="fa-brands fa-whatsapp text-base"></i>
+                            <i class="fa-solid fa-phone text-sm"></i>
                         </span>
                         <input type="tel" id="inputLoginTelephone" required inputmode="tel" autocomplete="tel"
                             placeholder="Ex: 77 123 45 67 ou 22177..."
@@ -1856,56 +1855,70 @@
 
                 <button type="submit" id="btnSendWhatsappOtp"
                     class="w-full py-3.5 rounded-xl bg-[#c2410c] hover:bg-[#9a3412] active:bg-[#7c2d12] text-white text-sm font-extrabold border border-[#9a3412] transition shadow-xs flex items-center justify-center gap-2 cursor-pointer">
-                    <i class="fa-brands fa-whatsapp text-base"></i>
-                    <span>Recevoir le code sur WhatsApp</span>
+                    <span>Continuer</span>
+                    <i class="fa-solid fa-arrow-right text-sm"></i>
                 </button>
             </form>
 
-            <!-- Étape 2 : Vérification du code reçu sur WhatsApp -->
-            <form id="phoneOtpStep2" onsubmit="validerCodeOtpWhatsapp(event)" class="hidden space-y-4">
+            <!-- Étape 2 : Clavier Code Secret à 4 chiffres (façon Wave) -->
+            <div id="phoneOtpStep2" class="hidden space-y-4 select-none">
                 <div
                     class="rounded-2xl bg-[#f5f6f8] border border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
                     <div class="min-w-0">
-                        <div class="text-[10.5px] font-bold uppercase tracking-wider text-[#5f5b5d]">WhatsApp cible
-                        </div>
+                        <div class="text-[10.5px] font-bold uppercase tracking-wider text-[#5f5b5d]">Compte Growth</div>
                         <div id="otpTargetPhoneLabel" class="font-extrabold text-[#110f10] truncate">+221...</div>
                     </div>
                     <span id="otpTargetPmeBadge"
                         class="px-2.5 py-1 rounded-full bg-[#c2410c] text-white text-[10.5px] font-extrabold shrink-0">PME</span>
                 </div>
 
-                <div>
-                    <label class="block text-xs font-bold text-[#110f10] uppercase tracking-wider mb-1.5">
-                        Code à 6 chiffres reçu sur WhatsApp *
-                    </label>
-                    <input type="text" id="inputLoginOtpCode" required inputmode="numeric" autocomplete="one-time-code"
-                        maxlength="6" placeholder="000000"
-                        class="w-full px-4 py-3.5 rounded-xl bg-white border border-slate-200 text-center font-mono text-xl font-black tracking-[0.35em] text-[#110f10] placeholder:text-slate-300 focus:bg-white focus:outline-none focus:border-[#110f10]/45 focus:ring-2 focus:ring-[#110f10]/10 transition">
+                <!-- 4 Pastilles Code Secret -->
+                <div class="py-2 flex flex-col items-center">
+                    <div id="pinPromptLabel" class="text-xs font-extrabold text-[#110f10] uppercase tracking-wider mb-3">
+                        Entrez votre code secret
+                    </div>
+                    <div id="pinDotsContainer" class="flex items-center justify-center gap-4">
+                        <span class="pin-dot w-4 h-4 rounded-full border-2 border-slate-300 bg-white transition-all duration-150"></span>
+                        <span class="pin-dot w-4 h-4 rounded-full border-2 border-slate-300 bg-white transition-all duration-150"></span>
+                        <span class="pin-dot w-4 h-4 rounded-full border-2 border-slate-300 bg-white transition-all duration-150"></span>
+                        <span class="pin-dot w-4 h-4 rounded-full border-2 border-slate-300 bg-white transition-all duration-150"></span>
+                    </div>
+                    <div id="pinBusyIndicator" class="hidden mt-2 text-[11px] font-bold text-[#c2410c]">
+                        <i class="fa-solid fa-spinner fa-spin mr-1"></i>Vérification...
+                    </div>
                 </div>
 
-                <button type="submit" id="btnVerifyWhatsappOtp"
-                    class="w-full py-3.5 rounded-xl bg-[#c2410c] hover:bg-[#9a3412] active:bg-[#7c2d12] text-white text-sm font-extrabold border border-[#9a3412] transition shadow-xs flex items-center justify-center gap-2 cursor-pointer">
-                    <i class="fa-solid fa-check-double text-xs"></i>
-                    <span id="btnVerifyOtpLabel">Valider et ouvrir mon espace</span>
-                </button>
+                <!-- Pavé numérique tactile façon Wave -->
+                <div class="grid grid-cols-3 gap-2.5 max-w-[270px] mx-auto">
+                    <button type="button" onclick="pmePinTap('1')" class="h-13 py-3 rounded-2xl bg-[#f5f6f8] hover:bg-slate-200 active:scale-95 text-xl font-black text-[#110f10] transition cursor-pointer">1</button>
+                    <button type="button" onclick="pmePinTap('2')" class="h-13 py-3 rounded-2xl bg-[#f5f6f8] hover:bg-slate-200 active:scale-95 text-xl font-black text-[#110f10] transition cursor-pointer">2</button>
+                    <button type="button" onclick="pmePinTap('3')" class="h-13 py-3 rounded-2xl bg-[#f5f6f8] hover:bg-slate-200 active:scale-95 text-xl font-black text-[#110f10] transition cursor-pointer">3</button>
+                    <button type="button" onclick="pmePinTap('4')" class="h-13 py-3 rounded-2xl bg-[#f5f6f8] hover:bg-slate-200 active:scale-95 text-xl font-black text-[#110f10] transition cursor-pointer">4</button>
+                    <button type="button" onclick="pmePinTap('5')" class="h-13 py-3 rounded-2xl bg-[#f5f6f8] hover:bg-slate-200 active:scale-95 text-xl font-black text-[#110f10] transition cursor-pointer">5</button>
+                    <button type="button" onclick="pmePinTap('6')" class="h-13 py-3 rounded-2xl bg-[#f5f6f8] hover:bg-slate-200 active:scale-95 text-xl font-black text-[#110f10] transition cursor-pointer">6</button>
+                    <button type="button" onclick="pmePinTap('7')" class="h-13 py-3 rounded-2xl bg-[#f5f6f8] hover:bg-slate-200 active:scale-95 text-xl font-black text-[#110f10] transition cursor-pointer">7</button>
+                    <button type="button" onclick="pmePinTap('8')" class="h-13 py-3 rounded-2xl bg-[#f5f6f8] hover:bg-slate-200 active:scale-95 text-xl font-black text-[#110f10] transition cursor-pointer">8</button>
+                    <button type="button" onclick="pmePinTap('9')" class="h-13 py-3 rounded-2xl bg-[#f5f6f8] hover:bg-slate-200 active:scale-95 text-xl font-black text-[#110f10] transition cursor-pointer">9</button>
+                    <button type="button" onclick="pmePinClear()" class="h-13 py-3 rounded-2xl bg-white border border-slate-200 hover:bg-slate-100 active:scale-95 text-xs font-extrabold text-[#5f5b5d] transition cursor-pointer">Effacer</button>
+                    <button type="button" onclick="pmePinTap('0')" class="h-13 py-3 rounded-2xl bg-[#f5f6f8] hover:bg-slate-200 active:scale-95 text-xl font-black text-[#110f10] transition cursor-pointer">0</button>
+                    <button type="button" onclick="pmePinBackspace()" class="h-13 py-3 rounded-2xl bg-white border border-slate-200 hover:bg-slate-100 active:scale-95 text-base font-black text-[#110f10] transition cursor-pointer" aria-label="Effacer un chiffre">
+                        <i class="fa-solid fa-delete-left"></i>
+                    </button>
+                </div>
 
-                <div class="flex items-center justify-between gap-2 text-xs font-bold pt-1">
+                <div class="flex items-center justify-center pt-1">
                     <button type="button" onclick="resetPhoneOtpModal()"
-                        class="text-[#5f5b5d] hover:text-[#110f10] underline cursor-pointer">
+                        class="text-xs font-bold text-[#5f5b5d] hover:text-[#110f10] underline cursor-pointer">
                         Changer de numéro
                     </button>
-                    <button type="button" id="btnResendWhatsappOtp" onclick="renvoyerCodeOtpWhatsapp()"
-                        class="text-[#9a3412] hover:text-[#110f10] cursor-pointer">
-                        Renvoyer le code
-                    </button>
                 </div>
-            </form>
+            </div>
 
             <!-- Footer sécurité -->
             <div
                 class="mt-4 text-center text-[10.5px] text-slate-400 font-medium flex items-center justify-center gap-1">
                 <i class="fa-solid fa-shield-halved text-emerald-600"></i>
-                <span>Vérification WhatsApp sécurisée &bull; SYSCOHADA</span>
+                <span>Code secret personnel &bull; SYSCOHADA</span>
             </div>
 
         </div>
@@ -3725,9 +3738,21 @@
                 switchPmeTopView(bootView, bootOpts);
             }
 
+            let _pinSessionOk = false;
+            try {
+                _pinSessionOk = !!(cleanBootPhone && sessionStorage.getItem('growth_pin_unlocked_' + cleanBootPhone) === '1');
+            } catch (eSes) { }
+
             if (!cleanBootPhone) {
                 try { document.documentElement.classList.remove('pme-boot-chat'); } catch (eBoot) { }
                 if (typeof ouvrirModalTelephoneLogin === 'function') {
+                    ouvrirModalTelephoneLogin(false);
+                }
+            } else if (!_pinSessionOk) {
+                try { document.documentElement.classList.remove('pme-boot-chat'); } catch (eBoot) { }
+                if (typeof ouvrirModalPinPourNumero === 'function') {
+                    ouvrirModalPinPourNumero(cleanBootPhone, false);
+                } else if (typeof ouvrirModalTelephoneLogin === 'function') {
                     ouvrirModalTelephoneLogin(false);
                 }
             } else {
@@ -4812,16 +4837,85 @@
             box.classList.remove('hidden');
         }
 
-        function resetPhoneOtpModal() {
-            _otpPendingPhone = '';
+        let _pmePinBuffer = '';
+        let _pmePinMode = 'verify'; // 'verify' | 'create' | 'confirm'
+        let _pmePinFirst = '';
+        let _pmePinBusy = false;
+
+        function _renderPmePinDots() {
+            const dots = document.querySelectorAll('#pinDotsContainer .pin-dot');
+            dots.forEach((d, idx) => {
+                if (idx < _pmePinBuffer.length) {
+                    d.className = 'pin-dot w-4 h-4 rounded-full border-2 border-[#c2410c] bg-[#c2410c] scale-110 transition-all duration-150';
+                } else {
+                    d.className = 'pin-dot w-4 h-4 rounded-full border-2 border-slate-300 bg-white transition-all duration-150';
+                }
+            });
+        }
+
+        function pmePinClear() {
+            if (_pmePinBusy) return;
+            _pmePinBuffer = '';
+            _renderPmePinDots();
+        }
+
+        function pmePinBackspace() {
+            if (_pmePinBusy || !_pmePinBuffer.length) return;
+            _pmePinBuffer = _pmePinBuffer.slice(0, -1);
+            _renderPmePinDots();
+        }
+
+        function pmePinTap(digit) {
+            if (_pmePinBusy) return;
+            if (_pmePinBuffer.length >= 4) return;
+            _pmePinBuffer += String(digit);
+            _renderPmePinDots();
+            if (_pmePinBuffer.length === 4) {
+                setTimeout(() => { _soumettrePmePin(); }, 90);
+            }
+        }
+
+        function _afficherEtapePin(phoneClean, hasPin, nomEnt) {
+            _otpPendingPhone = phoneClean;
+            _pmePinBuffer = '';
+            _pmePinFirst = '';
+            _pmePinMode = hasPin ? 'verify' : 'create';
+            _renderPmePinDots();
+
             const s1 = document.getElementById('phoneOtpStep1');
             const s2 = document.getElementById('phoneOtpStep2');
+            const title = document.getElementById('phoneOtpTitle');
+            const sub = document.getElementById('phoneOtpSubtitle');
+            const lbl = document.getElementById('otpTargetPhoneLabel');
+            const badge = document.getElementById('otpTargetPmeBadge');
+            const promptLbl = document.getElementById('pinPromptLabel');
+
+            if (lbl) lbl.textContent = '+' + String(phoneClean).replace(/[^0-9]/g, '');
+            if (badge) badge.textContent = (nomEnt || 'PME').slice(0, 22);
+            if (title) title.textContent = hasPin ? 'Entrez votre code secret' : 'Créez votre code secret';
+            if (sub) sub.textContent = hasPin
+                ? 'Saisissez votre code à 4 chiffres pour ouvrir votre espace Growth.'
+                : 'Choisissez un code secret à 4 chiffres (comme Wave) pour protéger votre compte.';
+            if (promptLbl) promptLbl.textContent = hasPin ? 'Entrez votre code secret' : 'Nouveau code secret (4 chiffres)';
+            if (s1) s1.classList.add('hidden');
+            if (s2) s2.classList.remove('hidden');
+            _showPhoneOtpAlert('', false);
+        }
+
+        function resetPhoneOtpModal() {
+            _otpPendingPhone = '';
+            _pmePinBuffer = '';
+            _pmePinFirst = '';
+            _pmePinMode = 'verify';
+            _renderPmePinDots();
+            const s1 = document.getElementById('phoneOtpStep1');
+            const s2 = document.getElementById('phoneOtpStep2');
+            const title = document.getElementById('phoneOtpTitle');
             const sub = document.getElementById('phoneOtpSubtitle');
             if (s1) s1.classList.remove('hidden');
             if (s2) s2.classList.add('hidden');
-            if (sub) sub.textContent = 'Entrez votre numéro WhatsApp pour recevoir un code de sécurité à 6 chiffres et connecter votre compte.';
-            const otpIn = document.getElementById('inputLoginOtpCode');
-            if (otpIn) otpIn.value = '';
+            if (title) title.textContent = 'Connexion à Growth';
+            if (sub) sub.textContent = 'Entrez votre numéro de téléphone pour accéder à votre espace.';
             _showPhoneOtpAlert('', false);
             setTimeout(() => document.getElementById('inputLoginTelephone')?.focus(), 60);
         }
@@ -4833,9 +4927,7 @@
         function ouvrirModalTelephoneLogin(canClose = true) {
             const m = document.getElementById('modalTelephoneLogin');
             const closeBtn = document.getElementById('btnClosePhoneModal');
-            const verifyLbl = document.getElementById('btnVerifyOtpLabel');
             if (closeBtn) closeBtn.style.display = canClose ? 'flex' : 'none';
-            if (verifyLbl) verifyLbl.textContent = canClose ? 'Valider et changer de compte' : 'Valider et ouvrir mon espace';
             if (m) {
                 m.className = canClose
                     ? 'fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4'
@@ -4845,56 +4937,47 @@
             resetPhoneOtpModal();
         }
 
+        async function ouvrirModalPinPourNumero(phoneRaw, canClose = false) {
+            ouvrirModalTelephoneLogin(canClose);
+            const telIn = document.getElementById('inputLoginTelephone');
+            if (telIn) telIn.value = phoneRaw;
+            await _verifierStatutNumeroPin(phoneRaw);
+        }
+
         function fermerModalTelephoneLogin() {
             const m = document.getElementById('modalTelephoneLogin');
             if (m) m.style.display = 'none';
         }
 
-        async function _envoyerOtpPourNumero(rawPhone) {
+        async function _verifierStatutNumeroPin(rawPhone) {
             const btn = document.getElementById('btnSendWhatsappOtp');
-            const btnResend = document.getElementById('btnResendWhatsappOtp');
             const oldHtml = btn ? btn.innerHTML : '';
             if (btn) {
                 btn.disabled = true;
-                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Envoi sur WhatsApp...</span>';
+                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Vérification...</span>';
             }
-            if (btnResend) btnResend.disabled = true;
             _showPhoneOtpAlert('', false);
-
             try {
-                const res = await fetch('/api/pme/demander-otp', {
+                const res = await fetch('/api/pme/pin/statut', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ telephone: rawPhone })
                 });
                 const data = await res.json();
                 if (!res.ok || data.status !== 'success') {
-                    _showPhoneOtpAlert(data.message || "Impossible d'envoyer le code WhatsApp.", true);
+                    _showPhoneOtpAlert(data.message || 'Numéro invalide.', true);
                     return false;
                 }
-                _otpPendingPhone = data.phone || rawPhone;
-                const s1 = document.getElementById('phoneOtpStep1');
-                const s2 = document.getElementById('phoneOtpStep2');
-                const lbl = document.getElementById('otpTargetPhoneLabel');
-                const badge = document.getElementById('otpTargetPmeBadge');
-                const sub = document.getElementById('phoneOtpSubtitle');
-                if (lbl) lbl.textContent = '+' + String(_otpPendingPhone).replace(/[^0-9]/g, '');
-                if (badge) badge.textContent = (data.nom_entreprise || 'PME').slice(0, 22);
-                if (sub) sub.textContent = 'Consultez votre messagerie WhatsApp puis saisissez le code reçu ci-dessous.';
-                if (s1) s1.classList.add('hidden');
-                if (s2) s2.classList.remove('hidden');
-                _showPhoneOtpAlert(data.message || 'Code envoyé sur votre WhatsApp.', false);
-                setTimeout(() => document.getElementById('inputLoginOtpCode')?.focus(), 80);
+                _afficherEtapePin(data.phone, !!data.has_pin, data.nom_entreprise);
                 return true;
             } catch (err) {
-                _showPhoneOtpAlert('Erreur réseau lors de la demande de code WhatsApp.', true);
+                _showPhoneOtpAlert('Erreur réseau lors de la vérification du numéro.', true);
                 return false;
             } finally {
                 if (btn) {
                     btn.disabled = false;
                     btn.innerHTML = oldHtml;
                 }
-                if (btnResend) btnResend.disabled = false;
             }
         }
 
@@ -4903,49 +4986,58 @@
             const telInput = document.getElementById('inputLoginTelephone');
             const val = (telInput?.value || '').trim();
             if (!val) return;
-            await _envoyerOtpPourNumero(val);
+            await _verifierStatutNumeroPin(val);
         }
 
-        async function renvoyerCodeOtpWhatsapp() {
-            const val = _otpPendingPhone || (document.getElementById('inputLoginTelephone')?.value || '').trim();
-            if (!val) {
-                resetPhoneOtpModal();
-                return;
-            }
-            await _envoyerOtpPourNumero(val);
-        }
+        async function _soumettrePmePin() {
+            if (_pmePinBusy) return;
+            const codeVal = _pmePinBuffer;
+            if (codeVal.length !== 4) return;
 
-        async function validerCodeOtpWhatsapp(e) {
-            e.preventDefault();
-            const otpInput = document.getElementById('inputLoginOtpCode');
-            const codeVal = (otpInput?.value || '').replace(/[^0-9]/g, '').trim();
-            if (codeVal.length < 4) {
-                _showPhoneOtpAlert('Veuillez saisir le code complet reçu sur WhatsApp.', true);
+            if (_pmePinMode === 'create') {
+                _pmePinFirst = codeVal;
+                _pmePinBuffer = '';
+                _pmePinMode = 'confirm';
+                _renderPmePinDots();
+                const promptLbl = document.getElementById('pinPromptLabel');
+                if (promptLbl) promptLbl.textContent = 'Confirmez votre code secret';
+                _showPhoneOtpAlert('', false);
                 return;
             }
-            const btn = document.getElementById('btnVerifyWhatsappOtp');
-            const oldHtml = btn ? btn.innerHTML : '';
-            if (btn) {
-                btn.disabled = true;
-                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Vérification...</span>';
+
+            if (_pmePinMode === 'confirm' && codeVal !== _pmePinFirst) {
+                _pmePinFirst = '';
+                _pmePinBuffer = '';
+                _pmePinMode = 'create';
+                _renderPmePinDots();
+                const promptLbl = document.getElementById('pinPromptLabel');
+                if (promptLbl) promptLbl.textContent = 'Nouveau code secret (4 chiffres)';
+                _showPhoneOtpAlert('Les deux codes ne correspondent pas. Recommencez.', true);
+                return;
             }
+
+            const endpoint = (_pmePinMode === 'confirm') ? '/api/pme/pin/definir' : '/api/pme/pin/verifier';
+            _pmePinBusy = true;
+            const busyEl = document.getElementById('pinBusyIndicator');
+            if (busyEl) busyEl.classList.remove('hidden');
+
             try {
-                const res = await fetch('/api/pme/valider-otp', {
+                const res = await fetch(endpoint, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        telephone: _otpPendingPhone || (document.getElementById('inputLoginTelephone')?.value || '').trim(),
-                        code: codeVal
-                    })
+                    body: JSON.stringify({ telephone: _otpPendingPhone, pin: codeVal })
                 });
                 const data = await res.json();
                 if (!res.ok || data.status !== 'success') {
-                    _showPhoneOtpAlert(data.message || 'Code incorrect.', true);
+                    _pmePinBuffer = '';
+                    _renderPmePinDots();
+                    _showPhoneOtpAlert(data.message || 'Code secret incorrect.', true);
                     return;
                 }
                 const cleanFinal = String(data.phone || _otpPendingPhone || '').replace(/[^0-9]/g, '');
                 if (cleanFinal) {
                     try { localStorage.setItem('growth_pme_phone', cleanFinal); } catch (eLs) { }
+                    try { sessionStorage.setItem('growth_pin_unlocked_' + cleanFinal, '1'); } catch (eSs) { }
                     try {
                         const u = new URL(window.location.href);
                         u.searchParams.set('phone', cleanFinal);
@@ -4964,42 +5056,27 @@
                     switchPmeTopView(window._activePmeTopView);
                 }
             } catch (err) {
+                _pmePinBuffer = '';
+                _renderPmePinDots();
                 _showPhoneOtpAlert('Erreur réseau pendant la vérification du code.', true);
             } finally {
-                if (btn) {
-                    btn.disabled = false;
-                    btn.innerHTML = oldHtml;
-                }
+                _pmePinBusy = false;
+                if (busyEl) busyEl.classList.add('hidden');
             }
         }
 
-        function toggleSyntheseDrawer() {
-            const drawer = document.getElementById('syntheseDrawer');
-            if (!drawer) return;
-            if (drawer.style.display === 'none' || drawer.classList.contains('hidden')) {
-                drawer.style.display = 'flex';
-                drawer.classList.remove('hidden');
-            } else {
-                drawer.style.display = 'none';
-                drawer.classList.add('hidden');
+        document.addEventListener('keydown', (ev) => {
+            const modal = document.getElementById('modalTelephoneLogin');
+            const step2 = document.getElementById('phoneOtpStep2');
+            if (!modal || modal.style.display === 'none' || !step2 || step2.classList.contains('hidden')) return;
+            if (/^[0-9]$/.test(ev.key)) {
+                ev.preventDefault();
+                pmePinTap(ev.key);
+            } else if (ev.key === 'Backspace') {
+                ev.preventDefault();
+                pmePinBackspace();
             }
-        }
-
-        function toggleIdentiteDrawer() {
-            const drawer = document.getElementById('identiteDrawer');
-            if (!drawer) return;
-            if (drawer.style.display === 'none' || drawer.classList.contains('hidden')) {
-                drawer.style.display = 'flex';
-                drawer.classList.remove('hidden');
-            } else {
-                drawer.style.display = 'none';
-                drawer.classList.add('hidden');
-            }
-        }
-
-        function imprimerJournal() {
-            window.print();
-        }
+        });
 
         // =========================================================================
         // SÉLECTION D'INTERVALLE DE DATES & FILTRAGE TEMPOREL (CALENDRIER FINTECH 100% SUR MESURE)
