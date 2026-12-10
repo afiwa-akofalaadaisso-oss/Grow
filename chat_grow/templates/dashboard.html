@@ -23,6 +23,12 @@
                 window._activePmeTopView = nonChat.indexOf(vp) >= 0 ? vp : 'chat';
                 if (window._activePmeTopView === 'chat') {
                     document.documentElement.classList.add('pme-boot-chat');
+                    setTimeout(function () {
+                        var m = document.getElementById('growthAppChatModal');
+                        if (!m || m.classList.contains('hidden')) {
+                            document.documentElement.classList.remove('pme-boot-chat');
+                        }
+                    }, 3500);
                 }
             } catch (e) {
                 window._activePmeTopView = 'chat';
