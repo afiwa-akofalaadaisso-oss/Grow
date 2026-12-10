@@ -6743,13 +6743,18 @@ def _verify_pme_pin(pin: str, stored_hash: str) -> bool:
 
 
 def _find_pme_pin_record(clean_phone: str) -> Dict[str, Any]:
-    ob_match = get_onboarding_state(clean_phone, force_db=True)
+    states = load_onboarding_states() or {}
+    ob_match = states.get(clean_phone) if isinstance(states.get(clean_phone), dict) else None
     if (not ob_match or not ob_match.get("code_pin_hash")) and len(clean_phone) >= 9:
-        for cand in ("221" + clean_phone[-9:], clean_phone[-9:]):
-            alt = get_onboarding_state(cand, force_db=True)
-            if alt and (not ob_match or alt.get("code_pin_hash")):
-                ob_match = alt
-                if alt.get("code_pin_hash"):
+        tail9 = clean_phone[-9:]
+        for k, v in states.items():
+            if not isinstance(v, dict):
+                continue
+            k_dig = re.sub(r"\D", "", str(k))
+            if k_dig == clean_phone or (len(k_dig) >= 9 and k_dig[-9:] == tail9):
+                if not ob_match or v.get("code_pin_hash"):
+                    ob_match = v
+                if v.get("code_pin_hash"):
                     break
 
     nom_ent = ""
@@ -6760,20 +6765,18 @@ def _find_pme_pin_record(clean_phone: str) -> Dict[str, Any]:
 
     if not nom_ent or not pin_hash:
         try:
-            for e in (get_all_entreprises_resilient() or []):
-                tel = re.sub(r"\D", "", str(e.get("telephone_whatsapp") or ""))
-                if clean_phone == tel or (len(clean_phone) >= 9 and len(tel) >= 9 and clean_phone[-9:] == tel[-9:]):
-                    if not nom_ent:
-                        nom_ent = str(e.get("nom_entreprise") or "").strip()
-                    donnees = e.get("donnees_onboarding")
-                    if isinstance(donnees, str) and donnees.strip().startswith("{"):
-                        try:
-                            donnees = json.loads(donnees)
-                        except Exception:
-                            donnees = {}
-                    if not pin_hash and isinstance(donnees, dict):
-                        pin_hash = str(donnees.get("code_pin_hash") or "").strip()
-                    break
+            ent = get_entreprise_by_phone_resilient(clean_phone)
+            if ent:
+                if not nom_ent:
+                    nom_ent = str(ent.get("nom_entreprise") or "").strip()
+                donnees = ent.get("donnees_onboarding")
+                if isinstance(donnees, str) and donnees.strip().startswith("{"):
+                    try:
+                        donnees = json.loads(donnees)
+                    except Exception:
+                        donnees = {}
+                if not pin_hash and isinstance(donnees, dict):
+                    pin_hash = str(donnees.get("code_pin_hash") or "").strip()
         except Exception:
             pass
 
