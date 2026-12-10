@@ -85,6 +85,7 @@ TOOL_LABELS_LIVE: Dict[str, str] = {
     "enregistrer_remboursement_carnet": "Enregistrement du remboursement...",
     "modifier_ou_annuler_creance": "Mise à jour de la fiche carnet...",
     "enregistrer_operation_tresorerie": "Comptabilisation de l'opération...",
+    "enregistrer_immobilisation": "Enregistrement de l'immobilisation et calcul de l'amortissement...",
     "corriger_ou_annuler_operation": "Correction de l'opération en cours...",
     "consulter_situation_financiere": "Consultation du carnet et soldes...",
     "explorer_donnees_pme": "Recherche dans les données de l'entreprise...",
@@ -105,6 +106,7 @@ TOOL_EMOJIS_LIVE: Dict[str, str] = {
     "enregistrer_remboursement_carnet": "📝",
     "modifier_ou_annuler_creance": "📝",
     "enregistrer_operation_tresorerie": "📝",
+    "enregistrer_immobilisation": "🏢",
     "corriger_ou_annuler_operation": "✏️",
     "activer_reponse_texte_unique": "✍️",
 }
@@ -146,6 +148,47 @@ def _normaliser_source_paiement(raw_mode: Optional[str]) -> str:
         return "BANQUE"
     if "credit" in m or "carnet" in m:
         return "CREDIT"
+    return ""
+
+
+def _parser_date_acquisition_immo(raw_date: Optional[str], today_iso: str) -> str:
+    """Convertit une date ou année d'acquisition fournie par l'utilisateur en YYYY-MM-DD (retourne '' si absente)."""
+    s = _norm_accents(raw_date or "")
+    if not s or s in ("none", "null", "non precise", "inconnue", "?"):
+        return ""
+    if any(k in s for k in ("aujourd", "ce jour", "maintenant", "l'instant", "linstant")):
+        return today_iso
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
+        return s
+    m_dmy = re.fullmatch(r"(\d{1,2})[/\-](\d{1,2})[/\-](\d{4})", s)
+    if m_dmy:
+        j, m, a = int(m_dmy.group(1)), int(m_dmy.group(2)), int(m_dmy.group(3))
+        if 1 <= m <= 12 and 1 <= j <= 31 and 1980 <= a <= 2035:
+            return f"{a:04d}-{m:02d}-{j:02d}"
+    m_ym = re.fullmatch(r"(\d{4})[/\-](\d{1,2})", s)
+    if m_ym:
+        a, m = int(m_ym.group(1)), int(m_ym.group(2))
+        if 1 <= m <= 12 and 1980 <= a <= 2035:
+            return f"{a:04d}-{m:02d}-01"
+    m_my = re.fullmatch(r"(\d{1,2})[/\-](\d{4})", s)
+    if m_my:
+        m, a = int(m_my.group(1)), int(m_my.group(2))
+        if 1 <= m <= 12 and 1980 <= a <= 2035:
+            return f"{a:04d}-{m:02d}-01"
+    mois_fr = {
+        "janvier": 1, "fevrier": 2, "mars": 3, "avril": 4, "mai": 5, "juin": 6,
+        "juillet": 7, "aout": 8, "septembre": 9, "octobre": 10, "novembre": 11, "decembre": 12,
+    }
+    for m_nom, m_num in mois_fr.items():
+        if m_nom in s:
+            m_yr = re.search(r"\b(19\d{2}|20\d{2})\b", s)
+            if m_yr:
+                m_j = re.search(r"\b(\d{1,2})\b", s.split(m_nom)[0])
+                j = int(m_j.group(1)) if m_j and 1 <= int(m_j.group(1)) <= 31 else 1
+                return f"{int(m_yr.group(1)):04d}-{m_num:02d}-{j:02d}"
+    m_yr_only = re.search(r"\b(19\d{2}|20\d{2})\b", s)
+    if m_yr_only:
+        return f"{int(m_yr_only.group(1)):04d}-01-01"
     return ""
 
 
@@ -343,6 +386,27 @@ def _build_declarations() -> List[Any]:
                             ),
                         },
                         required=["type_flux", "compte_syscohada", "libelle", "montant_fcfa"],
+                    ),
+                ),
+                types.FunctionDeclaration(
+                    name="enregistrer_immobilisation",
+                    description=(
+                        "Enregistre officiellement une immobilisation durable (moto, véhicule, matériel, machine, ordinateur, frigo, mobilier, local...) "
+                        "avec calcul automatique de la durée d'amortissement et du tableau d'amortissement, visible dans l'onglet États > Immobilisations. "
+                        "OBLIGATOIRE pour toute immobilisation : initiale de départ / antérieure (est_initiale=true, sans décaisser la caisse) "
+                        "OU nouvel achat payé par la trésorerie (est_initiale=false). NE JAMAIS utiliser enregistrer_operation_tresorerie ni le compte 104."
+                    ),
+                    parameters=types.Schema(
+                        type=O,
+                        properties={
+                            "designation": types.Schema(type=S, description="Nom précis du bien ou équipement (ex: Moto, Congélateur 500L, Ordinateur portable)."),
+                            "valeur_fcfa": types.Schema(type=I, description="Valeur d'achat ou valeur d'origine en FCFA."),
+                            "est_initiale": types.Schema(type=B, description="true si c'est un bien initial de départ / acquis avant Growth (sans impacter la caisse actuelle) ; false s'il s'agit d'un nouvel achat payé maintenant."),
+                            "date_acquisition": types.Schema(type=S, description="Date exacte d'acquisition (AAAA-MM-JJ, JJ/MM/AAAA ou mois/année, ex: 15/03/2024 ou 2024). NE JAMAIS inventer ni mettre aujourd'hui si l'utilisateur ne l'a pas encore précisée : laisse vide !"),
+                            "source_paiement": types.Schema(type=S, description="Obligatoire UNIQUEMENT si est_initiale=false : WAVE, WAVE_BUSINESS, ORANGE_MONEY, ORANGE_BUSINESS, ESPECES ou BANQUE. Laisser vide si est_initiale=true."),
+                            "compte_syscohada": types.Schema(type=S, description="Optionnel : 245 (transport/moto), 244 (mobilier/informatique/froid), 241 (matériel & outillage). Auto-détecté si omis."),
+                        },
+                        required=["designation", "valeur_fcfa", "est_initiale"],
                     ),
                 ),
                 types.FunctionDeclaration(
@@ -1521,6 +1585,22 @@ async def executer_agent_growth(
             mnt = int(args.get("montant_fcfa") or 0)
             if mnt <= 0:
                 return {"status": "missing_fields", "missing": ["le montant en FCFA"]}
+            lib = str(args.get("libelle") or "Opération").strip()
+            _u_imp_chk = _norm_accents(f"{lib} {user_text or ''}")
+            _immo_guard_kws = (
+                "immobilisation", "apport initial", "materiel", "equipement", "moto", "vehicule",
+                "voiture", "camion", "tricycle", "congelateur", "frigo", "ordinateur", "imprimante",
+                "machine", "groupe electrogene",
+            )
+            if cpt.startswith("2") or (cpt in ("104", "108", "101") and any(k in _u_imp_chk for k in _immo_guard_kws)):
+                return {
+                    "status": "redirect_tool",
+                    "instruction": (
+                        "ERREUR COMPTABLE BLOQUÉE : Un bien / matériel / immobilisation ou apport initial ne doit JAMAIS passer par "
+                        "`enregistrer_operation_tresorerie` ni sur le compte 104 (prélèvement personnel). "
+                        "Appelle immédiatement `enregistrer_immobilisation` (et laisse `date_acquisition` vide si l'utilisateur n'a pas encore indiqué la date d'achat)."
+                    ),
+                }
             src_code = _normaliser_source_paiement(args.get("source_paiement"))
             if (not src_code or src_code == "CREDIT") and cpt != "654":
                 return {"status": "missing_fields", "missing": ["le mode de paiement exact (Wave, Orange Money, Espèces ou Banque)"]}
@@ -1552,6 +1632,138 @@ async def executer_agent_growth(
                 required_followups["alertes_stock"] = "\n".join(_al_lines)
             last_tool_direct_msg = msg_fin
             return {"status": "recorded", "message": msg_fin}
+
+        if fn_name == "enregistrer_immobilisation":
+            des_im = str(args.get("designation") or "").strip()[:120]
+            val_im = int(args.get("valeur_fcfa") or 0)
+            est_init = bool(args.get("est_initiale", False))
+            dt_im = _parser_date_acquisition_immo(args.get("date_acquisition"), today_iso)
+            src_im = _normaliser_source_paiement(args.get("source_paiement"))
+            cpt_hint = str(args.get("compte_syscohada") or "").strip()
+
+            det_fiche_fn = callbacks.get("determiner_fiche_compte_immo")
+            reg_immo_fn = callbacks.get("enregistrer_immobilisation_au_registre")
+            calc_amort_fn = callbacks.get("calculer_tableau_amortissement")
+            if not det_fiche_fn or not reg_immo_fn or not calc_amort_fn:
+                from chat_grow.immo_antifraude import determiner_fiche_compte_immo as _det_f
+                from chat_grow.main import (
+                    enregistrer_immobilisation_au_registre as _reg_i,
+                    calculer_tableau_amortissement as _calc_a,
+                )
+                det_fiche_fn = det_fiche_fn or _det_f
+                reg_immo_fn = reg_immo_fn or _reg_i
+                calc_amort_fn = calc_amort_fn or _calc_a
+
+            if not des_im:
+                return {"status": "missing_fields", "missing": ["le nom ou la description du bien (ex: moto, congélateur, ordinateur...)"]}
+            if val_im <= 0:
+                return {"status": "missing_fields", "missing": ["la valeur exacte du bien en FCFA"]}
+
+            fiche_im = det_fiche_fn(des_im, compte_hint=cpt_hint)
+            if fiche_im.get("est_immobilisable") is False:
+                return {
+                    "status": "not_immobilisation",
+                    "message": "Ce bien relève d'une charge courante ou de marchandises (non immobilisable) et ne se met pas au tableau d'amortissement.",
+                }
+
+            manq_im: List[str] = []
+            if not dt_im:
+                manq_im.append("la date d'acquisition du bien (ex: 15/03/2024 ou mois/année) pour calculer automatiquement la durée et l'amortissement")
+            if not est_init and (not src_im or src_im == "CREDIT"):
+                manq_im.append("le moyen de paiement utilisé (Espèces, Wave, Orange Money ou Banque)")
+            if manq_im:
+                return {"status": "missing_fields", "missing": manq_im}
+
+            tx_id_im = None
+            cpt_immo = str(fiche_im.get("compte") or "244")
+            if not est_init:
+                op_im_loc = {
+                    "libelle": des_im,
+                    "libelle_base": des_im,
+                    "compte_syscohada": cpt_immo,
+                    "montant_fcfa": val_im,
+                    "type_flux": "SORTIE",
+                    "source_paiement": src_im,
+                    "source_mentionnee": True,
+                    "besoin_justificatif": (src_im == "ESPECES"),
+                }
+                msg_fin_im = callbacks["finaliser_operation_locale"](clean_p, user_text, op_im_loc, lang_msg)
+                low_fin_im = _norm_accents(msg_fin_im)
+                if any(k in low_fin_im for k in ("bloquee", "negatif", "negative", "insuffisant", "manquant constate")):
+                    msg_blk = (
+                        f"{msg_fin_im}\n\n"
+                        "Si ce bien était déjà en votre possession au démarrage de votre activité (immobilisation initiale de départ), "
+                        "précisez-le moi avec sa date d'acquisition afin que je l'enregistre en patrimoine initial sans débiter la caisse."
+                    )
+                    last_tool_direct_msg = msg_blk
+                    return {"status": "blocked_treasury", "message": msg_blk}
+                try:
+                    get_tx_fn_im = _get_tx_helper()
+                    for tx_r in get_tx_fn_im(str(ent_id))[:5]:
+                        if int(round(float(tx_r.get("montant_fcfa") or 0))) == val_im and str(tx_r.get("compte_syscohada") or "") == cpt_immo:
+                            tx_id_im = str(tx_r.get("id") or "") or None
+                            break
+                except Exception:
+                    pass
+
+            entry_im = reg_immo_fn(
+                phone=clean_p,
+                designation=des_im,
+                valeur_fcfa=val_im,
+                date_acquisition=dt_im,
+                compte=cpt_immo,
+                origine="MANUEL_PME" if est_init else "ACQUISITION",
+                tx_id=tx_id_im,
+                statut_conformite="VALIDE",
+                contrepartie_compte="104" if est_init else ("571" if src_im == "ESPECES" else "521"),
+                nature_flux_smt="PATRIMOINE_OUVERTURE" if est_init else "DECAISSEMENT_IMMO_SMT",
+            )
+            ob_after_im = (callbacks["get_onboarding_state"](clean_p) or {}) if callable(callbacks.get("get_onboarding_state")) else {}
+            reg_after_im = list(ob_after_im.get("immobilisations_registre") or [])
+            tbl_im = calc_amort_fn(reg_after_im)
+            ligne_im = next((ln for ln in (tbl_im.get("lignes") or []) if ln.get("id") == (entry_im or {}).get("id")), None)
+            inv_fn_im = callbacks.get("invalidate_dashboard_cache")
+            if callable(inv_fn_im) and ent_id:
+                try:
+                    inv_fn_im(phone=clean_p, entreprise_id=ent_id)
+                except Exception:
+                    pass
+
+            dur_im = int((ligne_im or entry_im or {}).get("duree_ans") or fiche_im.get("duree_ans") or 5)
+            taux_im = float((ligne_im or entry_im or {}).get("taux_pct") or fiche_im.get("taux_pct") or 20.0)
+            dot_im = int((ligne_im or {}).get("dotation_exercice") or 0)
+            cum_im = int((ligne_im or {}).get("amort_cumule") or 0)
+            vnc_im = int((ligne_im or {}).get("vnc") if (ligne_im or {}).get("vnc") is not None else val_im)
+            cat_lbl = {
+                "241": "Matériel et outillage",
+                "244": "Matériel, mobilier et informatique",
+                "245": "Matériel de transport",
+            }.get(cpt_immo, "Immobilisation corporelle")
+            dt_fr_im = f"{dt_im[8:10]}/{dt_im[5:7]}/{dt_im[0:4]}" if len(dt_im) == 10 else dt_im
+
+            mode_acq_lbl = "Patrimoine initial de départ — sans impact sur la caisse" if est_init else "Nouvelle acquisition"
+            msg_ok_im = (
+                f"Immobilisation enregistrée avec succès ({mode_acq_lbl}).\n\n"
+                f"- Bien : {des_im} ({cat_lbl})\n"
+                f"- Valeur d'acquisition : {_fmt_fcfa(val_im)} FCFA\n"
+                f"- Date d'acquisition : {dt_fr_im}\n"
+                f"- Durée d'amortissement calculée automatiquement : {dur_im} ans ({taux_im} % / an)\n"
+                f"- Dotation de l'exercice : {_fmt_fcfa(dot_im)} FCFA | Amortissement cumulé : {_fmt_fcfa(cum_im)} FCFA | Valeur nette (VNC) : {_fmt_fcfa(vnc_im)} FCFA\n\n"
+                "Cette fiche et son calcul d'amortissement sont disponibles dès maintenant dans votre onglet États."
+            )
+            last_tool_direct_msg = msg_ok_im
+            return {
+                "status": "recorded",
+                "entry": entry_im,
+                "tableau_resume": {
+                    "duree_ans": dur_im,
+                    "taux_pct": taux_im,
+                    "dotation_exercice": dot_im,
+                    "amort_cumule": cum_im,
+                    "vnc": vnc_im,
+                },
+                "message": msg_ok_im,
+            }
 
         if fn_name == "corriger_ou_annuler_operation":
             typ_c = str(args.get("type_correction") or "MODIFIER").upper().strip()
@@ -2129,7 +2341,8 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
    - Enregistrer 1 ou plusieurs créances/dettes -> `enregistrer_creances_ou_dettes` (NE mets JAMAIS un mot inventé comme 'prestation', 'service', 'article', 'produit' ou 'objet' dans `motif` : laisse `motif` vide si l'utilisateur ne l'a pas précisé ; si l'outil retourne `question_echeance` ou `relance_justificatif`, intègre TOUJOURS ces deux précisions en fin de réponse pour fixer la date de rappel et demander le justificatif !)
    - Remboursement/acompte -> `enregistrer_remboursement_carnet` (y compris en réponse texte à `Relance échéance en cours`, ex. « oui par Wave » ou « il a donné 10 000 espèces »)
    - Fixer une échéance / clôturer un suivi (« pas de date », « pas de pièce », « pas de date ni de justificatif », « pas encore » sur un rappel) / modifier ou annuler une créance/dette -> `modifier_ou_annuler_creance` (`FIXER_ECHEANCE`, `PAS_DE_DATE`, `PAS_DE_JUSTIFICATIF` ou `CLOTURER_SUIVIS` avec `cloturer_echeance`, `cloturer_justificatif`, `cloturer_relance_dette`)
-   - Vente/dépense/avance/virement encaissé ou payé -> `enregistrer_operation_tresorerie` (si des articles sont vendus même au détail en grammes/kg/ml/pièce ex. « 500 g de riz parfumé 25 kg » ou « 2 kg de sucre », passe toujours `articles_vendus` avec `quantite` et `unite` exacts : Python convertit automatiquement les grammes/kilos en fraction de sac/bidon !)
+   - Vente/dépense/avance/virement encaissé ou payé -> `enregistrer_operation_tresorerie` (si des articles sont vendus même au détail en grammes/kg/ml/pièce ex. « 500 g de riz parfumé 25 kg » ou « 2 kg de sucre », passe toujours `articles_vendus` avec `quantite` et `unite` exacts : Python convertit automatiquement les grammes/kilos en fraction de sac/bidon !). NE JAMAIS utiliser pour une immobilisation ou un apport matériel initial !
+   - Enregistrer une immobilisation (moto, véhicule, machine, frigo, ordinateur, mobilier, équipement initial de départ OU nouvel achat durable) -> `enregistrer_immobilisation` (mets `est_initiale=true` si c'est une immobilisation initiale / antérieure de départ sans débiter la caisse, `est_initiale=false` si nouvel achat ; NE JAMAIS inventer `date_acquisition` ni mettre aujourd'hui par défaut : laisse `date_acquisition` vide si l'utilisateur ne l'a pas précisée afin que l'outil lui demande la date exacte d'achat pour calculer la durée et l'amortissement automatiquement !).
    - Corriger ou annuler une opération déjà enregistrée lorsque l'utilisateur signale une erreur ("j'ai fait une erreur", "tu t'es trompé", "c'était X pas Y", "annule ça", "corrige la 2e", "supprime l'avance de Moussa") -> `corriger_ou_annuler_operation` en passant `tx_index` / `tx_id` ou `cible_libelle` (NE crée JAMAIS un doublon avec `enregistrer_operation_tresorerie` !). Si une erreur concerne un reçu à crédit transformé en devis, appelle `corriger_ou_annuler_operation` (`type_correction="ANNULER"`, `annuler_aussi_creance_liee=true`) puis `generer_et_envoyer_recu_client` (`type_document="DEVIS"`).
    - ERREUR VAGUE SANS PRÉCISION (réflexe ChatGPT) : si l'utilisateur dit simplement qu'il y a une erreur ("tu as fait une erreur", "il y a une faute") SANS indiquer ni quelle opération ni quoi changer, NE modifie RIEN à l'aveugle ! Affiche brièvement les 2 à 5 dernières opérations/reçus (#1, #2...) depuis CONTEXTE LIVE (montant, libellé, canal) et demande quelle ligne corriger ou annuler.
    - Question sur clients débiteurs, dettes, solde OU état du stock -> `consulter_situation_financiere` (passe `scope="STOCK"` et éventuellement `terme_produit` si la question porte sur la disponibilité d'un article, la valeur totale du stock, les ruptures ou l'historique).
