@@ -7027,11 +7027,17 @@ def _collecter_justificatifs_manquants_sync(clean_p: str) -> List[Dict[str, Any]
             src_u = str(t.get("source_paiement") or "").upper()
             if src_u in ("PATRIMOINE", "INVENTAIRE"):
                 continue
+            raw_d = str(t.get("date_operation") or t.get("created_at") or "").strip()[:10]
+            date_fr = raw_d
+            if "-" in raw_d and len(raw_d) == 10:
+                pts = raw_d.split("-")
+                date_fr = f"{pts[2]}/{pts[1]}/{pts[0]}"
             manquants.append({
                 "id": str(t.get("id") or ""),
                 "libelle": str(t.get("libelle") or "Opération").strip(),
                 "montant_fcfa": int(round(float(t.get("montant_fcfa") or 0))),
                 "source_paiement": src_u,
+                "date_fr": date_fr,
             })
         return manquants[:5]
     except Exception:
@@ -7049,13 +7055,18 @@ def _ajouter_rappel_justificatif_si_requis(clean_p: str, reply_txt: str, media_t
     manquants = _collecter_justificatifs_manquants_sync(clean_p)
     if not manquants:
         return txt
-    m0 = manquants[0]
-    lib0 = m0["libelle"][:55]
-    mnt0 = _fmt_fcfa(m0["montant_fcfa"])
+    details_lignes = []
+    for m in manquants[:3]:
+        lib_m = m["libelle"][:55]
+        mnt_m = _fmt_fcfa(m["montant_fcfa"])
+        dt_m = f" du {m['date_fr']}" if m.get("date_fr") else ""
+        src_m = f" • {m['source_paiement']}" if m.get("source_paiement") else ""
+        details_lignes.append(f"• « {lib_m} »{dt_m} ({mnt_m} FCFA{src_m})")
+    bloc_det = "\n".join(details_lignes)
     if len(manquants) == 1:
-        rappel = f"📎 Justificatif obligatoire en attente : merci d'envoyer ici la photo ou le PDF pour « {lib0} » ({mnt0} FCFA) afin de valider l'écriture."
+        rappel = f"📎 Justificatif obligatoire en attente pour valider l'écriture :\n{bloc_det}\nEnvoyez ici la photo ou le PDF du reçu/facture."
     else:
-        rappel = f"📎 Justificatifs obligatoires en attente ({len(manquants)}) : merci d'envoyer vos photos/PDF manquants (dont « {lib0} », {mnt0} FCFA) afin de valider vos écritures."
+        rappel = f"📎 Justificatifs obligatoires en attente ({len(manquants)}) pour valider vos écritures :\n{bloc_det}\nEnvoyez ici la photo ou le PDF manquant."
     return f"{txt}\n\n{rappel}"
 
 
@@ -8827,11 +8838,12 @@ def calculer_5_chiffres_sentax_ei(txs_all: list, ent_dict: dict = None, annee: i
 def formater_bloc_sentax_whatsapp(res: dict) -> str:
     """Formate les 5 chiffres SENTAX prêts à recopier avant le 1er mars pour une EI sous CGU."""
     yr = res.get("annee") or datetime.now().year
+    today_fr = datetime.now().strftime("%d/%m/%Y")
     return (
-        f"DÉCLARATION CGU SENTAX ({yr} — À RECOPIER AVANT LE 1ER MARS) :\n"
+        f"DÉCLARATION CGU SENTAX ({yr} — SITUATION À CE JOUR {today_fr}, À RECOPIER AVANT LE 1ER MARS) :\n"
         f"1. Ventes annuelles : {_fmt_fcfa(res.get('ventes', 0))} FCFA\n"
         f"2. Achats annuels : {_fmt_fcfa(res.get('achats', 0))} FCFA\n"
-        f"3. Stocks (au 31/12) : {_fmt_fcfa(res.get('stocks', 0))} FCFA\n"
+        f"3. Stocks actuels à ce jour ({today_fr} — case « au 31/12 » SENTAX) : {_fmt_fcfa(res.get('stocks', 0))} FCFA\n"
         f"4. Loyers professionnels : {_fmt_fcfa(res.get('loyers', 0))} FCFA\n"
         f"5. Véhicules professionnels : {_fmt_fcfa(res.get('vehicules', 0))} FCFA\n"
         "• Preuves archivées (Livre-journal, Registre achats, reçus + Journal, Balance & XML) prêtes en cas de contrôle DGID ou demande de crédit."
