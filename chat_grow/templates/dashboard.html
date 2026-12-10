@@ -973,15 +973,24 @@
         <!-- ========================================================================= -->
         <section id="pmeIdentiteWrap"
             class="hidden flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-8 pt-2.5 pb-28 md:pt-5 md:pb-28 relative z-10">
-            <div class="mb-4">
-                <h1
-                    class="text-2xl sm:text-3xl font-black text-[#110f10] tracking-tight leading-tight flex items-center gap-2.5 flex-wrap">
-                    <span>Identité <span class="text-[#9a3412]">Entreprise</span></span>
-                    <span id="pmeIdentiteVerdictPill"></span>
-                </h1>
-                <p class="text-[11px] sm:text-[11.5px] font-medium text-[#5f5b5d] truncate mt-0.5"
-                    id="pmeIdentiteSubInfo">NINEA, RCCM, CNI, selfie, capital &amp; chiffre d'affaires</p>
+            <div class="flex items-start justify-between gap-2.5 mb-4">
+                <div class="min-w-0 flex-1">
+                    <h1
+                        class="text-2xl sm:text-3xl font-black text-[#110f10] tracking-tight leading-tight flex items-center gap-2 flex-wrap">
+                        <span>Identité <span class="text-[#9a3412]">Entreprise</span></span>
+                        <span id="pmeIdentiteVerdictPill"></span>
+                    </h1>
+                    <p class="text-[11px] sm:text-[11.5px] font-medium text-[#5f5b5d] truncate mt-0.5"
+                        id="pmeIdentiteSubInfo">NINEA, RCCM, CNI, selfie, capital &amp; chiffre d'affaires</p>
+                </div>
+                <button type="button" id="btnOpenIdentiteInfos" onclick="toggleIdentiteDrawer()"
+                    class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] text-white font-extrabold text-[11px] border border-[#110f10] shadow-xs transition cursor-pointer shrink-0 mt-0.5"
+                    title="Statut, Capital, Chiffre d'affaires et Identité du gérant">
+                    <i class="fa-solid fa-bars text-xs"></i>
+                    <span>Infos</span>
+                </button>
             </div>
+
             <div id="pmeIdentiteBody"></div>
         </section>
 
@@ -1587,6 +1596,32 @@
             </button>
         </div>
     </nav>
+
+    <!-- Volet Menu 3 traits : 4 cartes résumé Entreprise & Gérant -->
+    <div id="identiteDrawer" onclick="if(event.target === this) toggleIdentiteDrawer()"
+        class="fixed inset-0 z-[90] bg-black/55 backdrop-blur-xs flex items-center justify-center p-3.5 transition-all duration-200"
+        style="display: none;">
+        <div onclick="event.stopPropagation()"
+            class="bg-white rounded-[24px] max-w-2xl w-full p-5 sm:p-6 border border-[#e5e7eb] shadow-[0_24px_60px_rgba(17,15,16,0.22)] max-h-[86dvh] overflow-y-auto relative">
+            <div class="flex items-center justify-between pb-3.5 mb-4 border-b border-[#e5e7eb]">
+                <div class="flex items-center gap-2.5">
+                    <div
+                        class="w-8 h-8 rounded-xl bg-[#110f10] text-white flex items-center justify-center font-bold text-sm">
+                        <i class="fa-solid fa-id-card"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-black text-[#110f10] leading-tight">Fiche Entreprise &amp; Gérant</h3>
+                        <p class="text-xs text-[#5f5b5d] font-medium">Statut, Capital, CA annuel &amp; KYC</p>
+                    </div>
+                </div>
+                <button type="button" onclick="toggleIdentiteDrawer()"
+                    class="w-8 h-8 rounded-full bg-[#f5f6f8] hover:bg-[#e5e7eb] text-[#110f10] flex items-center justify-center transition cursor-pointer">
+                    <i class="fa-solid fa-xmark text-sm"></i>
+                </button>
+            </div>
+            <div id="pmeIdentiteSummaryBody"></div>
+        </div>
+    </div>
 
     <!-- ========================================================================= -->
     <!-- MODALE AJOUT IMMOBILISATION (PILIER 5 SYSCOHADA / DGID AUTO)              -->
@@ -4862,6 +4897,18 @@
             }
         }
 
+        function toggleIdentiteDrawer() {
+            const drawer = document.getElementById('identiteDrawer');
+            if (!drawer) return;
+            if (drawer.style.display === 'none' || drawer.classList.contains('hidden')) {
+                drawer.style.display = 'flex';
+                drawer.classList.remove('hidden');
+            } else {
+                drawer.style.display = 'none';
+                drawer.classList.add('hidden');
+            }
+        }
+
         function imprimerJournal() {
             window.print();
         }
@@ -5890,8 +5937,9 @@
                 cards.push(_pmeDocCard('Capture Wave Business (Mois dernier)', `CA annuel : ${caAnStr}`, pme.wave_business_url, 'fa-solid fa-chart-line', false, ''));
             }
 
-            body.innerHTML = `
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 mb-5">
+            const summaryBox = document.getElementById('pmeIdentiteSummaryBody');
+            const summaryHtml = `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                     <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
                         <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">Statut Juridique (${nbRecues}/${totalReq} pièces)</div>
                         <div class="text-base font-black text-slate-900 mt-1">${esc(pme.forme_juridique || (estSoc ? 'Société' : 'Entreprise Individuelle'))}</div>
@@ -5914,6 +5962,11 @@
                         <span class="inline-block mt-1.5 text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full ${kycSt === 'VALIDE' ? 'bg-[#110f10] text-white' : 'bg-[#fff7ed] text-[#c2410c]'}">KYC : ${esc(kycSt)}</span>
                     </div>
                 </div>
+            `;
+            if (summaryBox) summaryBox.innerHTML = summaryHtml;
+
+            body.innerHTML = `
+                ${summaryBox ? '' : '<div class="mb-5">' + summaryHtml + '</div>'}
                 <div class="text-xs font-extrabold text-slate-900 mb-3 flex items-center gap-2">
                     <i class="fa-solid fa-images text-[#c2410c]"></i>
                     <span>Pièces Officielles (${estSoc ? 'NINEA, RCCM, Attestation Capital + KYC' : 'NINEA, RCCM + KYC'})</span>
