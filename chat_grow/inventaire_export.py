@@ -572,11 +572,15 @@ def generer_modele_stock_xlsx() -> bytes:
         '</worksheet>'
     )
 
+    g_title = _s(1, 1, "GROWTH PME — MODÈLE D'IMPORT STOCK", 7)
+    g_step1 = _s(3, 1, "1. Remplissez vos produits dans l'onglet « Catalogue Stock » (à partir de la ligne 2).", 8)
+    g_step2 = _s(4, 1, "2. Ne modifiez pas la ligne 1 (en-têtes) : la colonne Valeur_Stock se calcule automatiquement.", 2)
+    g_step3 = _s(5, 1, "3. Importez ensuite ce fichier dans Growth (Stock -> Importer Excel/CSV).", 2)
     guide_rows = [
-        f'<row r="1" ht="28" customHeight="1">{_s(1, 1, "GROWTH PME — MODÈLE D\'IMPORT STOCK", 7)}<c r="B1" s="7"/></row>',
-        f'<row r="3" ht="22" customHeight="1">{_s(3, 1, "1. Remplissez vos produits dans l\'onglet « Catalogue Stock » (à partir de la ligne 2).", 8)}</row>',
-        f'<row r="4" ht="22" customHeight="1">{_s(4, 1, "2. Ne modifiez pas la ligne 1 (en-têtes) : la colonne Valeur_Stock se calcule automatiquement.", 2)}</row>',
-        f'<row r="5" ht="22" customHeight="1">{_s(5, 1, "3. Importez ensuite ce fichier dans Growth (Stock -> Importer Excel/CSV).", 2)}</row>',
+        f'<row r="1" ht="28" customHeight="1">{g_title}<c r="B1" s="7"/></row>',
+        f'<row r="3" ht="22" customHeight="1">{g_step1}</row>',
+        f'<row r="4" ht="22" customHeight="1">{g_step2}</row>',
+        f'<row r="5" ht="22" customHeight="1">{g_step3}</row>',
     ]
     sheet2_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
