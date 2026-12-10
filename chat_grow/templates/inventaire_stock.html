@@ -498,11 +498,12 @@
                             </button>
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
-                            <button type="button" onclick="switchView('inventaire')"
+                            <button type="button" id="btnInvAnnPopover" onclick="toggleInventaireAnnuelPopover(this, event)"
                                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#110f10] text-white font-bold whitespace-nowrap shrink-0 transition cursor-pointer"
-                                title="Fiche d'Inventaire Annuel à ce jour (PDF / Excel)">
+                                title="Télécharger la Fiche d'Inventaire Annuel à ce jour (PDF / Excel)">
                                 <i class="fa-solid fa-file-invoice text-[#fb923c]"></i>
                                 <span>Inventaire Annuel</span>
+                                <i class="fa-solid fa-chevron-down text-[9px] text-white/75"></i>
                             </button>
                             <button type="button" onclick="switchView('historique')"
                                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] font-bold whitespace-nowrap shrink-0 transition cursor-pointer">
@@ -868,6 +869,46 @@
             }
             const sc = document.getElementById('stockScrollArea');
             if (sc) sc.scrollTop = 0;
+        }
+
+        function toggleInventaireAnnuelPopover(btn, ev) {
+            if (ev) ev.stopPropagation();
+            let pop = document.getElementById('invAnnPopover');
+            if (!pop) {
+                pop = document.createElement('div');
+                pop.id = 'invAnnPopover';
+                pop.className = 'hidden fixed z-[9990] w-48 rounded-2xl bg-[#110f10] border border-[#2a2527] shadow-[0_14px_34px_rgba(17,15,16,0.35)] p-1.5 space-y-1';
+                pop.innerHTML = `
+                    <button type="button" onclick="document.getElementById('invAnnPopover').classList.add('hidden'); exportInventaireAnnuel('pdf');"
+                        class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-white/10 text-white text-xs font-extrabold text-left transition cursor-pointer">
+                        <i class="fa-solid fa-file-pdf text-[#fb923c] text-sm"></i>
+                        <span>Télécharger PDF</span>
+                    </button>
+                    <button type="button" onclick="document.getElementById('invAnnPopover').classList.add('hidden'); exportInventaireAnnuel('xlsx');"
+                        class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-white/10 text-white text-xs font-extrabold text-left transition cursor-pointer">
+                        <i class="fa-solid fa-file-excel text-[#4ade80] text-sm"></i>
+                        <span>Télécharger Excel</span>
+                    </button>
+                `;
+                document.body.appendChild(pop);
+                document.addEventListener('click', (e) => {
+                    const pEl = document.getElementById('invAnnPopover');
+                    const bEl = document.getElementById('btnInvAnnPopover');
+                    if (pEl && !pEl.classList.contains('hidden') && !pEl.contains(e.target) && (!bEl || !bEl.contains(e.target))) {
+                        pEl.classList.add('hidden');
+                    }
+                });
+            }
+            const willOpen = pop.classList.contains('hidden');
+            if (!willOpen) {
+                pop.classList.add('hidden');
+                return;
+            }
+            const rect = btn.getBoundingClientRect();
+            const leftPos = Math.max(8, Math.min(window.innerWidth - 200, rect.right - 192));
+            pop.style.top = (rect.bottom + 6) + 'px';
+            pop.style.left = leftPos + 'px';
+            pop.classList.remove('hidden');
         }
 
         function _openIosExportModal(url, fn, isPdf) {
