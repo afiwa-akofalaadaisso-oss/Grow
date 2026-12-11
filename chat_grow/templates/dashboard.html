@@ -10750,7 +10750,6 @@
             window._obWizTerminer = async function () {
                 const ph = _getObPhone();
                 const wiz = document.getElementById('growthOnboardingWizard');
-                if (wiz) wiz.classList.add('hidden');
                 if (ph && typeof ouvrirCreationPinApresEligibilite === 'function') {
                     const pinSt = await fetch('/api/pme/pin/statut', {
                         method: 'POST',
@@ -10759,8 +10758,14 @@
                     }).then(x => x.json()).catch(() => ({}));
                     if (pinSt && !pinSt.has_pin) {
                         ouvrirCreationPinApresEligibilite(pinSt.phone || ph, pinSt.nom_entreprise || window._obWizState.nom);
+                        if (wiz) wiz.classList.add('hidden');
                         return;
                     }
+                }
+                if (wiz) wiz.classList.add('hidden');
+                document.documentElement.classList.remove('pme-auth-locked');
+                if (typeof switchPmeTopView === 'function') {
+                    switchPmeTopView(window._growthBootView || window._activePmeTopView || 'stock', window._growthBootOpts || {});
                 }
                 window.verifierAccesAbonnementEtOnboarding(ph);
             };
