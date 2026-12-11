@@ -211,6 +211,8 @@ async def envoyer_web_push_entreprise(
         return stats
 
     ob = get_ob_fn(clean_p) or {}
+    if ob.get("pme_push_enabled") is False:
+        return stats
     subs = ob.get(KEY_PUSH_SUBS) if isinstance(ob.get(KEY_PUSH_SUBS), list) else []
     if not subs:
         return stats

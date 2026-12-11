@@ -1204,14 +1204,19 @@
                         </button>
                     </div>
 
-                    <button type="button" onclick="switchPmeTopView('notifications')"
-                        class="w-full px-4 py-3.5 flex items-center justify-between hover:bg-[#faf8f5] transition text-left cursor-pointer">
+                    <div class="px-4 py-3.5 flex items-center justify-between gap-3">
                         <div class="flex items-center gap-3">
                             <i class="fa-regular fa-bell text-[#5f5b5d] w-5 text-center"></i>
-                            <span class="text-xs font-bold text-[#110f10]">Notifications</span>
+                            <div>
+                                <div class="text-xs font-bold text-[#110f10]">Notifications Push</div>
+                                <div id="pushNotifsStatusSub" class="text-[10.5px] text-[#5f5b5d]">Activées (dans l'appli + sur l'écran)</div>
+                            </div>
                         </div>
-                        <i class="fa-solid fa-chevron-right text-[11px] text-slate-400"></i>
-                    </button>
+                        <button type="button" id="btnTogglePushNotifs" onclick="toggleGrowthPushNotifs()"
+                            class="w-12 h-7 rounded-full bg-[#c2410c] relative transition-colors cursor-pointer p-0.5">
+                            <span id="pushNotifsKnob" class="block w-6 h-6 rounded-full bg-white shadow transition-transform" style="transform: translateX(20px);"></span>
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -9652,6 +9657,7 @@
             };
 
             async function _dispatcheLocalOsPush(item) {
+                try { if (localStorage.getItem('growth_push_enabled') === 'off') return; } catch (_) { }
                 if (!('Notification' in window) || Notification.permission !== 'granted') return;
                 try {
                     const reg = window._growthSwReg || (await navigator.serviceWorker.getRegistration('/sw.js')) || (await navigator.serviceWorker.ready);
@@ -10218,6 +10224,42 @@
             if (bNe) bNe.className = st === 'neutre' ? 'px-3 py-1 rounded-full bg-[#27272a] text-white cursor-pointer transition' : 'px-3 py-1 rounded-full text-[#5f5b5d] cursor-pointer transition';
         }
 
+        function _syncPushNotifsToggleUi() {
+            let on = true;
+            try { on = localStorage.getItem('growth_push_enabled') !== 'off'; } catch (_) { }
+            const btn = document.getElementById('btnTogglePushNotifs');
+            const knob = document.getElementById('pushNotifsKnob');
+            const sub = document.getElementById('pushNotifsStatusSub');
+            if (btn) btn.className = on
+                ? 'w-12 h-7 rounded-full bg-[#c2410c] relative transition-colors cursor-pointer p-0.5'
+                : 'w-12 h-7 rounded-full bg-slate-300 relative transition-colors cursor-pointer p-0.5';
+            if (knob) knob.style.transform = on ? 'translateX(20px)' : 'translateX(0px)';
+            if (sub) sub.textContent = on
+                ? "Activées (dans l'appli + sur l'écran)"
+                : "Désactivées : visibles uniquement dans l'appli (pas de Push)";
+        }
+
+        async function toggleGrowthPushNotifs() {
+            let curOff = false;
+            try { curOff = localStorage.getItem('growth_push_enabled') === 'off'; } catch (_) { }
+            const nextOn = curOff;
+            try { localStorage.setItem('growth_push_enabled', nextOn ? 'on' : 'off'); } catch (_) { }
+            _syncPushNotifsToggleUi();
+            const ph = (document.getElementById('pmeHeaderTel')?.textContent || localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
+            if (ph) {
+                fetch('/api/pme/push/toggle', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone: ph, enabled: nextOn })
+                }).catch(() => { });
+                if (nextOn && typeof window.activerNotificationsPushTelephone === 'function' && ('Notification' in window) && Notification.permission !== 'granted') {
+                    window.activerNotificationsPushTelephone();
+                } else if (nextOn && typeof window.syncExistingPushSubscription === 'function') {
+                    window.syncExistingPushSubscription();
+                }
+            }
+        }
+
         function _syncUiSoundsToggleUi() {
             let on = true;
             try { on = localStorage.getItem('growth_ui_sounds') !== 'off'; } catch (_) { }
@@ -10366,7 +10408,7 @@
         document.addEventListener('DOMContentLoaded', () => {
             setGrowthThemeMode(localStorage.getItem('growth_theme_mode') || 'light');
             setGrowthThemeStyle(localStorage.getItem('growth_theme_style') || 'orange');
-            setTimeout(() => { _syncFaceIdToggleUi(); _syncUiSoundsToggleUi(); }, 500);
+            setTimeout(() => { _syncFaceIdToggleUi(); _syncUiSoundsToggleUi(); _syncPushNotifsToggleUi(); }, 500);
         });
 
         // =========================================================

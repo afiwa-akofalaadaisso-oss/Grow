@@ -9138,6 +9138,16 @@ async def api_pme_push_vapid_key():
     return {"public_key": keys["public_key"]}
 
 
+@app.post("/api/pme/push/toggle")
+async def api_pme_push_toggle(request: Request):
+    body = await request.json()
+    clean_p = _normalize_pme_phone_digits(body.get("phone") or "")
+    enabled = bool(body.get("enabled", True))
+    if clean_p:
+        update_onboarding_state(clean_p, "pme_push_enabled", enabled)
+    return {"ok": True, "enabled": enabled}
+
+
 @app.post("/api/pme/push/subscribe")
 async def api_pme_push_subscribe(request: Request):
     body = await request.json()
