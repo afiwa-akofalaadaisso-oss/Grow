@@ -44,6 +44,7 @@
         html.pme-auth-locked #pmeNotifsWrap,
         html.pme-auth-locked #pmeEtatsWrap,
         html.pme-auth-locked #pmeBottomNavBar,
+        html.pme-auth-locked #pmeMobileBottomPillNav,
         html.pme-auth-locked #growthAppChatModal {
             display: none !important;
         }
@@ -5458,10 +5459,10 @@
                         u.searchParams.set('phone', cleanPh);
                         window.history.replaceState({}, '', u.toString());
                     } catch (eUrl) { }
-                    fermerModalTelephoneLogin();
                     if (typeof window.verifierAccesAbonnementEtOnboarding === 'function') {
                         await window.verifierAccesAbonnementEtOnboarding(cleanPh);
                     }
+                    fermerModalTelephoneLogin();
                     return true;
                 }
                 _afficherEtapePin(data.phone, true, data.nom_entreprise);
