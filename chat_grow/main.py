@@ -9173,6 +9173,17 @@ async def api_pme_push_unsubscribe(request: Request):
     return {"ok": True, "subscriptions_count": nb}
 
 
+@app.post("/api/pme/push/toggle")
+async def api_pme_push_toggle(request: Request):
+    body = await request.json()
+    clean_p = _normalize_pme_phone_digits(body.get("phone") or "")
+    enabled = bool(body.get("enabled", True))
+    if not clean_p:
+        return JSONResponse({"ok": False, "error": "phone requis"}, status_code=400)
+    await asyncio.to_thread(update_onboarding_state, clean_p, "pme_push_enabled", enabled)
+    return {"ok": True, "push_enabled": enabled}
+
+
 @app.post("/api/pme/push/test")
 async def api_pme_push_test(request: Request):
     body = await request.json()
