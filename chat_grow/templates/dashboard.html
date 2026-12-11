@@ -3781,10 +3781,8 @@
                 switchPmeTopView(bootView, bootOpts);
             }
 
-            let _pinSessionOk = false;
-            try {
-                _pinSessionOk = !!(cleanBootPhone && sessionStorage.getItem('growth_pin_unlocked_' + cleanBootPhone) === '1');
-            } catch (eSes) { }
+            // Toujours demander le code secret à chaque ouverture / rechargement de l'application (façon Wave)
+            const _pinSessionOk = !!(cleanBootPhone && window._growthPinUnlockedThisLoad === true);
 
             if (!cleanBootPhone) {
                 try { document.documentElement.classList.remove('pme-boot-chat'); } catch (eBoot) { }
@@ -5057,7 +5055,7 @@
                     const cleanPh = String(data.phone || rawPhone || '').replace(/[^0-9]/g, '');
                     window._growthPendingPinCreatePhone = cleanPh;
                     try { localStorage.setItem('growth_pme_phone', cleanPh); } catch (eLs) { }
-                    try { sessionStorage.setItem('growth_pin_unlocked_' + cleanPh, '1'); } catch (eSs) { }
+                    window._growthPinUnlockedThisLoad = true;
                     try {
                         const u = new URL(window.location.href);
                         u.searchParams.set('phone', cleanPh);
@@ -5142,7 +5140,7 @@
                 const cleanFinal = String(data.phone || _otpPendingPhone || '').replace(/[^0-9]/g, '');
                 if (cleanFinal) {
                     try { localStorage.setItem('growth_pme_phone', cleanFinal); } catch (eLs) { }
-                    try { sessionStorage.setItem('growth_pin_unlocked_' + cleanFinal, '1'); } catch (eSs) { }
+                    window._growthPinUnlockedThisLoad = true;
                     try {
                         const u = new URL(window.location.href);
                         u.searchParams.set('phone', cleanFinal);
@@ -9950,9 +9948,9 @@
             document.addEventListener('DOMContentLoaded', () => {
                 setTimeout(() => {
                     const ph = _getObPhone();
-                    let unlocked = false;
-                    try { unlocked = !!(ph && sessionStorage.getItem('growth_pin_unlocked_' + ph) === '1'); } catch (_) { }
-                    if (unlocked) window.verifierAccesAbonnementEtOnboarding(ph);
+                    if (ph && window._growthPinUnlockedThisLoad === true) {
+                        window.verifierAccesAbonnementEtOnboarding(ph);
+                    }
                 }, 900);
             });
         })();
