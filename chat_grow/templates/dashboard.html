@@ -9271,21 +9271,10 @@
             };
 
             window._afficherWavePushToast = function (item) {
+                // Bannière noire désactivée : on garde uniquement la notification native blanche du téléphone
                 const el = document.getElementById('growthWavePushBanner');
-                if (!el || !item) return;
-                window._lastWavePushItem = item;
-                const catMap = { STOCK: 'Alerte Stock', DETTES: 'Dettes & Échéance', FLASH: 'Point Flash', PAIEMENT: 'Encaissement', RAPPEL: 'Rappel Justificatif' };
-                const kicker = document.getElementById('wavePushKicker');
-                const title = document.getElementById('wavePushTitle');
-                const body = document.getElementById('wavePushBody');
-                if (kicker) kicker.textContent = 'Growth • ' + (catMap[item.category] || 'Notification');
-                if (title) title.textContent = item.title || 'Nouvelle alerte';
-                if (body) body.textContent = item.body || '';
-                el.classList.remove('hidden');
-                if (navigator.vibrate) { try { navigator.vibrate([120, 60, 120]); } catch (_) { } }
-                if (typeof window._playSoftUiTapSound === 'function') { try { window._playSoftUiTapSound(); } catch (_) { } }
-                clearTimeout(_waveToastTimer);
-                _waveToastTimer = setTimeout(() => { el.classList.add('hidden'); }, 6000);
+                if (el) el.classList.add('hidden');
+                if (item) window._lastWavePushItem = item;
             };
 
             async function _dispatcheLocalOsPush(item) {
@@ -9417,13 +9406,11 @@
                     const res = await resp.json();
                     const saved = (res && res.saved) ? res.saved : sample;
                     if (saved.id) _notifSeededIds.add(saved.id);
-                    window._afficherWavePushToast(saved);
                     await window.chargerNotificationsPme(true, false);
                     if (!res || !res.sent) {
                         await _dispatcheLocalOsPush(saved);
                     }
                 } catch (_) {
-                    window._afficherWavePushToast(sample);
                     await _dispatcheLocalOsPush(sample);
                 }
             };
@@ -9650,7 +9637,6 @@
                         fresh.forEach(it => _notifSeededIds.add(it.id));
                         if (triggerToastForNew && fresh.length > 0) {
                             const topItem = fresh[0];
-                            window._afficherWavePushToast(topItem);
                             _dispatcheLocalOsPush(topItem);
                         }
                     }
