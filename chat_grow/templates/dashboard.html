@@ -1847,19 +1847,37 @@
             <!-- Feedback erreur / info -->
             <div id="phoneOtpAlert" class="hidden mb-4 rounded-2xl px-3.5 py-2.5 text-xs font-bold border text-center"></div>
 
-            <!-- Étape 1 : Saisie du numéro de téléphone -->
+            <!-- Étape 1 : Choix du pays + Saisie du numéro de téléphone -->
             <form id="phoneOtpStep1" onsubmit="validerConnexionTelephone(event)" class="space-y-4 my-auto">
+                <div>
+                    <label class="block text-xs font-bold text-[#110f10] uppercase tracking-wider mb-1.5">
+                        Pays
+                    </label>
+                    <select id="selectLoginCountry" onchange="onLoginCountryChange()"
+                        class="w-full px-3.5 py-3 rounded-2xl bg-[#f8fafc] border border-slate-200 text-sm font-bold text-[#110f10] focus:bg-white focus:outline-none focus:border-[#c2410c] focus:ring-2 focus:ring-[#c2410c]/15 transition cursor-pointer">
+                        <option value="221" selected>🇸🇳 Sénégal (+221)</option>
+                        <option value="225" disabled>🇨🇮 Côte d'Ivoire (+225) — Bientôt</option>
+                        <option value="223" disabled>🇲🇱 Mali (+223) — Bientôt</option>
+                        <option value="226" disabled>🇧🇫 Burkina Faso (+226) — Bientôt</option>
+                        <option value="228" disabled>🇹🇬 Togo (+228) — Bientôt</option>
+                        <option value="229" disabled>🇧🇯 Bénin (+229) — Bientôt</option>
+                        <option value="227" disabled>🇳🇪 Niger (+227) — Bientôt</option>
+                        <option value="224" disabled>🇬🇳 Guinée (+224) — Bientôt</option>
+                    </select>
+                </div>
+
                 <div>
                     <label class="block text-xs font-bold text-[#110f10] uppercase tracking-wider mb-1.5">
                         Numéro de Téléphone
                     </label>
-                    <div class="relative flex items-center">
-                        <span class="absolute left-3.5 text-[#5f5b5d] text-sm">
-                            <i class="fa-solid fa-phone text-sm"></i>
+                    <div class="flex items-center gap-2">
+                        <span id="loginCountryPrefixBadge"
+                            class="px-3.5 py-3.5 rounded-2xl bg-[#f8fafc] border border-slate-200 text-base font-extrabold text-[#110f10] shrink-0 select-none">
+                            +221
                         </span>
-                        <input type="tel" id="inputLoginTelephone" required inputmode="tel" autocomplete="tel"
-                            placeholder="Ex: 77 123 45 67 ou +225..."
-                            class="w-full pl-10 pr-4 py-3.5 rounded-2xl bg-[#f8fafc] border border-slate-200 text-base font-bold text-[#110f10] placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-[#c2410c] focus:ring-2 focus:ring-[#c2410c]/15 transition">
+                        <input type="tel" id="inputLoginTelephone" required inputmode="tel" autocomplete="tel-national"
+                            placeholder="77 123 45 67"
+                            class="w-full px-4 py-3.5 rounded-2xl bg-[#f8fafc] border border-slate-200 text-base font-bold text-[#110f10] placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-[#c2410c] focus:ring-2 focus:ring-[#c2410c]/15 transition">
                     </div>
                 </div>
 
@@ -4987,26 +5005,26 @@
             if (m) m.style.display = 'none';
         }
 
+        function onLoginCountryChange() {
+            const sel = document.getElementById('selectLoginCountry');
+            const badge = document.getElementById('loginCountryPrefixBadge');
+            const dial = (sel && sel.value) ? sel.value : '221';
+            if (badge) badge.textContent = '+' + dial;
+        }
+
         function _validerTelephoneAfriqueOuest(rawPhone) {
-            const rules = {
-                '221': [9, 9], '225': [10, 10], '223': [8, 8], '226': [8, 8],
-                '227': [8, 8], '228': [8, 8], '229': [8, 10], '245': [7, 9],
-                '224': [9, 9], '220': [7, 7], '233': [9, 9], '234': [10, 10],
-                '231': [7, 9], '232': [8, 8], '238': [7, 7], '222': [8, 8]
-            };
+            const sel = document.getElementById('selectLoginCountry');
+            const dial = (sel && sel.value) ? sel.value : '221';
+            if (dial !== '221') {
+                return { ok: false, msg: "Seul le Sénégal (+221) est accepté pour le moment." };
+            }
             let d = String(rawPhone || '').replace(/[^0-9]/g, '');
             if (d.startsWith('00')) d = d.slice(2);
-            if (d.length === 9 && /^(70|75|76|77|78)/.test(d)) d = '221' + d;
-            const pref = d.slice(0, 3);
-            if (d.length < 10 || !rules[pref]) {
-                return { ok: false, msg: "Veuillez entrer un numéro valide d'Afrique de l'Ouest (+221, +225, +223, +226, +228, +229...)." };
+            if (d.startsWith('221') && d.length === 12) d = d.slice(3);
+            if (d.length !== 9 || !/^(70|75|76|77|78|33)/.test(d)) {
+                return { ok: false, msg: "Numéro sénégalais invalide. Entrez 9 chiffres après +221 (ex: 77 123 45 67)." };
             }
-            const [minL, maxL] = rules[pref];
-            const nsn = d.slice(3);
-            if (nsn.length < minL || nsn.length > maxL) {
-                return { ok: false, msg: `Format invalide pour l'indicatif +${pref} (${minL} à ${maxL} chiffres attendus).` };
-            }
-            return { ok: true, phone: d };
+            return { ok: true, phone: '221' + d };
         }
 
         async function _verifierStatutNumeroPin(rawPhone) {
@@ -5015,6 +5033,7 @@
                 _showPhoneOtpAlert(chk.msg, true);
                 return false;
             }
+            rawPhone = chk.phone;
             const btn = document.getElementById('btnSendWhatsappOtp');
             const oldHtml = btn ? btn.innerHTML : '';
             if (btn) {

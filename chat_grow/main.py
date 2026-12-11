@@ -6747,15 +6747,11 @@ def _normalize_pme_phone_digits(raw_phone: str) -> str:
 
 def _validate_west_africa_phone(raw_phone: str) -> tuple:
     clean_phone = _normalize_pme_phone_digits(raw_phone)
-    if len(clean_phone) < 10:
-        return False, clean_phone, "Numéro invalide. Utilisez un numéro d'Afrique de l'Ouest (ex: 77 123 45 67 ou +225...)."
-    prefix = clean_phone[:3]
-    if prefix not in _WEST_AFRICA_PHONE_RULES:
-        return False, clean_phone, "Seuls les numéros d'Afrique de l'Ouest (+221, +225, +223, +226, +227, +228, +229, +224, +233, +234...) sont acceptés."
-    min_len, max_len = _WEST_AFRICA_PHONE_RULES[prefix]
+    if not clean_phone.startswith("221"):
+        return False, clean_phone, "Seul le Sénégal (+221) est accepté pour le moment."
     nsn = clean_phone[3:]
-    if not (min_len <= len(nsn) <= max_len):
-        return False, clean_phone, f"Format invalide pour l'indicatif +{prefix} ({min_len} à {max_len} chiffres après +{prefix})."
+    if len(nsn) != 9 or not nsn.startswith(("70", "75", "76", "77", "78", "33")):
+        return False, clean_phone, "Numéro sénégalais invalide. Entrez 9 chiffres après +221 (ex: 77 123 45 67)."
     return True, clean_phone, ""
 
 
