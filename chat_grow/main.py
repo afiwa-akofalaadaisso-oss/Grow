@@ -6716,11 +6716,47 @@ async def api_pme_demander_otp(request: Request, payload: Dict[str, Any]):
     }
 
 
+_WEST_AFRICA_PHONE_RULES = {
+    "221": (9, 9),   # Sénégal
+    "225": (10, 10), # Côte d'Ivoire
+    "223": (8, 8),   # Mali
+    "226": (8, 8),   # Burkina Faso
+    "227": (8, 8),   # Niger
+    "228": (8, 8),   # Togo
+    "229": (8, 10),  # Bénin
+    "245": (7, 9),   # Guinée-Bissau
+    "224": (9, 9),   # Guinée
+    "220": (7, 7),   # Gambie
+    "233": (9, 9),   # Ghana
+    "234": (10, 10), # Nigeria
+    "231": (7, 9),   # Liberia
+    "232": (8, 8),   # Sierra Leone
+    "238": (7, 7),   # Cap-Vert
+    "222": (8, 8),   # Mauritanie
+}
+
+
 def _normalize_pme_phone_digits(raw_phone: str) -> str:
     digits = re.sub(r"\D", "", str(raw_phone or "").strip())
+    if digits.startswith("00"):
+        digits = digits[2:]
     if len(digits) == 9 and digits.startswith(("70", "75", "76", "77", "78")):
         return "221" + digits
     return digits
+
+
+def _validate_west_africa_phone(raw_phone: str) -> tuple:
+    clean_phone = _normalize_pme_phone_digits(raw_phone)
+    if len(clean_phone) < 10:
+        return False, clean_phone, "Numéro invalide. Utilisez un numéro d'Afrique de l'Ouest (ex: 77 123 45 67 ou +225...)."
+    prefix = clean_phone[:3]
+    if prefix not in _WEST_AFRICA_PHONE_RULES:
+        return False, clean_phone, "Seuls les numéros d'Afrique de l'Ouest (+221, +225, +223, +226, +227, +228, +229, +224, +233, +234...) sont acceptés."
+    min_len, max_len = _WEST_AFRICA_PHONE_RULES[prefix]
+    nsn = clean_phone[3:]
+    if not (min_len <= len(nsn) <= max_len):
+        return False, clean_phone, f"Format invalide pour l'indicatif +{prefix} ({min_len} à {max_len} chiffres après +{prefix})."
+    return True, clean_phone, ""
 
 
 def _hash_pme_pin(pin: str, salt_hex: Optional[str] = None) -> str:
@@ -6805,10 +6841,10 @@ def _find_pme_pin_record(clean_phone: str) -> Dict[str, Any]:
 
 @app.post("/api/pme/pin/statut")
 async def api_pme_pin_statut(payload: Dict[str, Any]):
-    """Vérifie le numéro et indique si un code secret à 4 chiffres existe déjà (flux façon Wave)."""
-    clean_phone = _normalize_pme_phone_digits(payload.get("telephone") or "")
-    if not clean_phone or len(clean_phone) < 8:
-        return {"status": "error", "message": "Numéro de téléphone invalide."}
+    """Vérifie le numéro (Afrique de l'Ouest) et indique si un code secret à 4 chiffres existe déjà."""
+    ok_wa, clean_phone, err_msg = _validate_west_africa_phone(payload.get("telephone") or "")
+    if not ok_wa:
+        return {"status": "error", "message": err_msg}
 
     rec = _find_pme_pin_record(clean_phone)
     return {
@@ -6822,10 +6858,10 @@ async def api_pme_pin_statut(payload: Dict[str, Any]):
 @app.post("/api/pme/pin/definir")
 async def api_pme_pin_definir(request: Request, payload: Dict[str, Any]):
     """Enregistre le code secret à 4 chiffres lors de la première connexion."""
-    clean_phone = _normalize_pme_phone_digits(payload.get("telephone") or "")
+    ok_wa, clean_phone, err_msg = _validate_west_africa_phone(payload.get("telephone") or "")
     pin = re.sub(r"\D", "", str(payload.get("pin") or "").strip())
-    if not clean_phone or len(clean_phone) < 8:
-        return {"status": "error", "message": "Numéro de téléphone invalide."}
+    if not ok_wa:
+        return {"status": "error", "message": err_msg}
     if not re.fullmatch(r"\d{4}", pin):
         return {"status": "error", "message": "Le code secret doit contenir exactement 4 chiffres."}
 
@@ -6849,10 +6885,10 @@ async def api_pme_pin_definir(request: Request, payload: Dict[str, Any]):
 async def api_pme_pin_verifier(request: Request, payload: Dict[str, Any]):
     """Vérifie le code secret à 4 chiffres à chaque accès à l'application (façon Wave)."""
     client_ip = request.client.host if request.client else "unknown"
-    clean_phone = _normalize_pme_phone_digits(payload.get("telephone") or "")
+    ok_wa, clean_phone, err_msg = _validate_west_africa_phone(payload.get("telephone") or "")
     pin = re.sub(r"\D", "", str(payload.get("pin") or "").strip())
-    if not clean_phone or len(clean_phone) < 8:
-        return {"status": "error", "message": "Numéro de téléphone invalide."}
+    if not ok_wa:
+        return {"status": "error", "message": err_msg}
     if not verifier_rate_limit(f"pme_pin_ver:{client_ip}:{clean_phone}", max_requests=8, window_seconds=120):
         return {"status": "error", "message": "Trop de tentatives. Patientez 2 minutes."}
     if not re.fullmatch(r"\d{4}", pin):
