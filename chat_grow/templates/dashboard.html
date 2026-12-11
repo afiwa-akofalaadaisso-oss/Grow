@@ -2125,7 +2125,7 @@
                         class="px-2.5 py-1.5 rounded-xl bg-[#fff7ed] text-[#c2410c] text-xs font-black shrink-0 select-none">
                         +221
                     </span>
-                    <input type="tel" id="inputLoginTelephone" required inputmode="tel" autocomplete="tel-national"
+                    <input type="tel" id="inputLoginTelephone" required inputmode="tel" autocomplete="off"
                         placeholder="XX XXX XX XX"
                         class="w-full bg-transparent border-0 py-1.5 text-base font-bold text-[#110f10] placeholder:text-slate-400 focus:outline-none">
                 </div>
@@ -5284,6 +5284,8 @@
             if (title) title.textContent = 'Connexion à Growth';
             if (sub) sub.textContent = 'Entrez votre numéro de téléphone pour accéder à votre espace.';
             _showPhoneOtpAlert('', false);
+            const telInp = document.getElementById('inputLoginTelephone');
+            if (telInp) telInp.value = '';
             setTimeout(() => document.getElementById('inputLoginTelephone')?.focus(), 60);
         }
 
@@ -5448,17 +5450,11 @@
                     return false;
                 }
                 if (!data.has_pin) {
-                    try { localStorage.removeItem('growth_pin_has_' + String(data.phone || rawPhone || '').replace(/[^0-9]/g, '')); } catch (_) { }
-                    // Passage direct au parcours d'éligibilité (sans vérification WhatsApp bloquante)
                     const cleanPh = String(data.phone || rawPhone || '').replace(/[^0-9]/g, '');
+                    try { localStorage.removeItem('growth_pin_has_' + cleanPh); } catch (_) { }
+                    // Ne rien persister dans localStorage tant que l'éligibilité + code PIN ne sont pas terminés !
+                    window._growthAuthTempPhone = cleanPh;
                     window._growthPendingPinCreatePhone = cleanPh;
-                    try { localStorage.setItem('growth_pme_phone', cleanPh); } catch (eLs) { }
-                    window._growthPinUnlockedThisLoad = true;
-                    try {
-                        const u = new URL(window.location.href);
-                        u.searchParams.set('phone', cleanPh);
-                        window.history.replaceState({}, '', u.toString());
-                    } catch (eUrl) { }
                     if (typeof window.verifierAccesAbonnementEtOnboarding === 'function') {
                         await window.verifierAccesAbonnementEtOnboarding(cleanPh);
                     }
@@ -5540,6 +5536,7 @@
                 }
                 const cleanFinal = String(data.phone || _otpPendingPhone || '').replace(/[^0-9]/g, '');
                 if (cleanFinal) {
+                    window._growthAuthTempPhone = cleanFinal;
                     try { localStorage.setItem('growth_pme_phone', cleanFinal); } catch (eLs) { }
                     window._growthPinUnlockedThisLoad = true;
                     try {
@@ -10595,7 +10592,8 @@
             window._obWizState = { isSociete: false, attestationManquante: false, rccm: '', ninea: '', nom: '' };
 
             function _getObPhone() {
-                let ph = (new URLSearchParams(window.location.search).get('phone') || '').replace(/[^0-9]/g, '');
+                let ph = String(window._growthAuthTempPhone || window._growthPendingPinCreatePhone || '').replace(/[^0-9]/g, '');
+                if (!ph) ph = (new URLSearchParams(window.location.search).get('phone') || '').replace(/[^0-9]/g, '');
                 if (!ph) ph = (document.getElementById('pmeHeaderTel')?.textContent || '').replace(/[^0-9]/g, '');
                 if (!ph) { try { ph = (localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, ''); } catch (_) { } }
                 return ph;
@@ -10623,6 +10621,8 @@
             };
 
             window._obWizBackToPhone = function () {
+                window._growthAuthTempPhone = '';
+                window._growthPendingPinCreatePhone = '';
                 const wiz = document.getElementById('growthOnboardingWizard');
                 if (wiz) wiz.classList.add('hidden');
                 if (typeof ouvrirModalTelephoneLogin === 'function') {
