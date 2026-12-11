@@ -18,6 +18,7 @@
     <script>
         (function () {
             try {
+                document.documentElement.classList.add('pme-auth-locked');
                 var vp = (new URLSearchParams(window.location.search).get('view') || '').toLowerCase().trim();
                 var nonChat = ['journal', 'stock', 'carnets', 'etats', 'identite', 'parametres', 'notifications'];
                 window._activePmeTopView = vp === 'chat' ? 'chat' : (nonChat.indexOf(vp) >= 0 ? vp : 'stock');
@@ -36,6 +37,17 @@
         })();
     </script>
     <style>
+        html.pme-auth-locked header,
+        html.pme-auth-locked #pmeJournalMain,
+        html.pme-auth-locked #pmeEmbeddedViewWrap,
+        html.pme-auth-locked #pmeIdentiteWrap,
+        html.pme-auth-locked #pmeNotifsWrap,
+        html.pme-auth-locked #pmeEtatsWrap,
+        html.pme-auth-locked #pmeBottomNavBar,
+        html.pme-auth-locked #growthAppChatModal {
+            display: none !important;
+        }
+
         html.pme-boot-chat header,
         html.pme-boot-chat #pmeJournalMain,
         html.pme-boot-chat #pmeEmbeddedViewWrap,
@@ -4043,9 +4055,8 @@
 
             const cleanBootPhone = String(storedPhone || '').replace(/[^0-9]/g, '');
             window._pmeJournalLoadedOnce = false;
-            if (typeof switchPmeTopView === 'function') {
-                switchPmeTopView(bootView, bootOpts);
-            }
+            window._growthBootView = bootView;
+            window._growthBootOpts = bootOpts;
 
             // Toujours demander le code secret à chaque ouverture / rechargement de l'application (façon Wave)
             const _pinSessionOk = !!(cleanBootPhone && window._growthPinUnlockedThisLoad === true);
@@ -5439,6 +5450,7 @@
                     return false;
                 }
                 if (!data.has_pin) {
+                    try { localStorage.removeItem('growth_pin_has_' + String(data.phone || rawPhone || '').replace(/[^0-9]/g, '')); } catch (_) { }
                     // Passage direct au parcours d'éligibilité (sans vérification WhatsApp bloquante)
                     const cleanPh = String(data.phone || rawPhone || '').replace(/[^0-9]/g, '');
                     window._growthPendingPinCreatePhone = cleanPh;
@@ -5556,6 +5568,7 @@
                     return;
                 }
                 // Déblocage instantané (<1s) sans attendre la sync réseau complète du journal
+                document.documentElement.classList.remove('pme-auth-locked');
                 fermerModalTelephoneLogin();
                 try {
                     if (localStorage.getItem('growth_was_logged_out_' + cleanFinal) === '1') {
@@ -5586,6 +5599,7 @@
 
         async function terminerConfirmationPinEtOuvrirApp() {
             const ph = window._growthLastConfirmedPhone || _otpPendingPhone || localStorage.getItem('growth_pme_phone') || '';
+            document.documentElement.classList.remove('pme-auth-locked');
             fermerModalTelephoneLogin();
             if (ph) {
                 await connecterParTelephone(ph);
@@ -10460,7 +10474,11 @@
                 });
                 if (assertion) {
                     window._growthPinUnlockedThisLoad = true;
+                    document.documentElement.classList.remove('pme-auth-locked');
                     fermerModalTelephoneLogin();
+                    if (typeof switchPmeTopView === 'function') {
+                        switchPmeTopView(window._growthBootView || window._activePmeTopView || 'stock', window._growthBootOpts || {});
+                    }
                     await connecterParTelephone(phoneClean);
                     try {
                         if (localStorage.getItem('growth_was_logged_out_' + phoneClean) === '1') {
@@ -10499,6 +10517,7 @@
 
         function deconnecterCompteGrowth() {
             window._growthPinUnlockedThisLoad = false;
+            document.documentElement.classList.add('pme-auth-locked');
             const ph = (document.getElementById('pmeHeaderTel')?.textContent || localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
             if (ph) {
                 try { localStorage.setItem('growth_was_logged_out_' + ph, '1'); } catch (_) { }
@@ -10703,6 +10722,7 @@
                     }
                     if (pay) pay.classList.add('hidden');
                     if (d.status === 'ok' && !d.onboarding_termine) {
+                        document.documentElement.classList.add('pme-auth-locked');
                         if (wiz) {
                             wiz.classList.remove('hidden');
                             window._obWizGoStep(1);
