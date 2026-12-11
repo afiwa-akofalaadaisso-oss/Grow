@@ -833,7 +833,8 @@ async def pousser_nouvelles_alertes_live(
         if not nid:
             continue
         last_ts = pushed_recent.get(nid)
-        if isinstance(last_ts, (int, float)) and (now_ts - float(last_ts)) < 270:
+        # Relance des notifications non vues toutes les 3 heures (10800s)
+        if isinstance(last_ts, (int, float)) and (now_ts - float(last_ts)) < 10800:
             continue
         act = it.get("action") if isinstance(it.get("action"), dict) else None
         payload = {
