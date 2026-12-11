@@ -5450,7 +5450,6 @@
                         window.history.replaceState({}, '', u.toString());
                     } catch (eUrl) { }
                     fermerModalTelephoneLogin();
-                    await connecterParTelephone(cleanPh);
                     if (typeof window.verifierAccesAbonnementEtOnboarding === 'function') {
                         await window.verifierAccesAbonnementEtOnboarding(cleanPh);
                     }
@@ -10168,8 +10167,8 @@
 
     <!-- ASSISTANT D'ONBOARDING IN-APP (IDENTITÉ, TRÉSORERIE INITIALE, ABONNEMENT 7J) -->
     <!-- PARCOURS D'ÉLIGIBILITÉ PAS-À-PAS (RCCM/NINEA -> PHOTOS OCR -> ATTESTATION SAS -> CA -> PANCARTE) -->
-    <div id="growthOnboardingWizard" class="hidden fixed inset-0 z-[9995] bg-[#110f10]/85 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
-        <div class="bg-white rounded-3xl max-w-lg w-full max-h-[92vh] overflow-y-auto border border-[#e5e7eb] shadow-2xl">
+    <div id="growthOnboardingWizard" class="hidden fixed inset-0 z-[9995] bg-white flex flex-col items-center justify-center p-3 sm:p-6 overflow-y-auto">
+        <div class="bg-white max-w-md w-full my-auto">
             <div class="px-5 py-4 border-b border-[#e5e7eb] flex items-center justify-between sticky top-0 bg-white z-10">
                 <div class="flex items-center gap-2.5">
                     <img src="/static/grow_icon_official.png?v=12" alt="Growth" class="w-8 h-8 rounded-xl object-contain">
