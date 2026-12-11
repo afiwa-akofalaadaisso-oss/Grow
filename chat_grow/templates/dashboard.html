@@ -19,8 +19,8 @@
         (function () {
             try {
                 var vp = (new URLSearchParams(window.location.search).get('view') || '').toLowerCase().trim();
-                var nonChat = ['journal', 'stock', 'carnets', 'etats', 'identite', 'notifications'];
-                window._activePmeTopView = nonChat.indexOf(vp) >= 0 ? vp : 'chat';
+                var nonChat = ['journal', 'stock', 'carnets', 'etats', 'identite', 'parametres', 'notifications'];
+                window._activePmeTopView = vp === 'chat' ? 'chat' : (nonChat.indexOf(vp) >= 0 ? vp : 'stock');
                 if (window._activePmeTopView === 'chat') {
                     document.documentElement.classList.add('pme-boot-chat');
                     setTimeout(function () {
@@ -31,8 +31,7 @@
                     }, 3500);
                 }
             } catch (e) {
-                window._activePmeTopView = 'chat';
-                document.documentElement.classList.add('pme-boot-chat');
+                window._activePmeTopView = 'stock';
             }
         })();
     </script>
@@ -4013,7 +4012,7 @@
             const storedPhone = phoneParam || localStorage.getItem('growth_pme_phone') || '';
             const viewParam = (urlParams.get('view') || '').toLowerCase().trim();
             const allowedViews = ['chat', 'journal', 'stock', 'carnets', 'etats', 'identite', 'notifications'];
-            const bootView = allowedViews.includes(viewParam) ? viewParam : 'chat';
+            const bootView = allowedViews.includes(viewParam) ? viewParam : 'stock';
             const bootOpts = {
                 produit: urlParams.get('produit') || '',
                 tab: urlParams.get('tab') || '',
