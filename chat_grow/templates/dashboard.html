@@ -55,20 +55,32 @@
         }
 
         /* =========================================================
-           MODE SOMBRE & STYLE (INSPIRÉ MAX IT)
+           MODE SOMBRE & STYLE (INSPIRÉ MAX IT — ADAPTATION COMPLÈTE)
            ========================================================= */
-        html.growth-dark body,
+        html.growth-dark,
+        html.growth-dark body {
+            background-color: #0d0d0f !important;
+            color: #f4f4f5 !important;
+        }
         html.growth-dark #pmeJournalMain,
         html.growth-dark #pmeIdentiteWrap,
         html.growth-dark #pmeNotifsWrap,
+        html.growth-dark #pmeEmbeddedViewWrap,
         html.growth-dark #appChatThreadView,
         html.growth-dark #appChatScrollArea,
         html.growth-dark #appChatHistoryPane,
-        html.growth-dark #appChatChipsBar {
+        html.growth-dark #appChatChipsBar,
+        html.growth-dark #growthSplashScreen,
+        html.growth-dark #modalTelephoneLogin,
+        html.growth-dark #modalTelephoneCard {
             background-color: #0d0d0f !important;
             color: #f4f4f5 !important;
         }
         html.growth-dark header,
+        html.growth-dark #pmeBottomNavBar,
+        html.growth-dark .growth-bottom-dock,
+        html.growth-dark .growth-nav-shell,
+        html.growth-dark #growthOnboardingWizard > div,
         html.growth-dark .bg-white {
             background-color: #18181b !important;
             color: #f4f4f5 !important;
@@ -76,23 +88,65 @@
         }
         html.growth-dark .bg-\[\#f5f6f8\],
         html.growth-dark .bg-\[\#faf8f5\],
-        html.growth-dark .bg-\[\#f8fafc\] {
+        html.growth-dark .bg-\[\#f8fafc\],
+        html.growth-dark .bg-slate-50,
+        html.growth-dark .bg-slate-100,
+        html.growth-dark .growth-chat-composer {
             background-color: #202024 !important;
             color: #f4f4f5 !important;
             border-color: #2e2e34 !important;
         }
+        html.growth-dark .bg-\[\#fff7ed\] {
+            background-color: rgba(194, 65, 12, 0.16) !important;
+            border-color: rgba(234, 88, 12, 0.35) !important;
+        }
         html.growth-dark .text-\[\#110f10\],
-        html.growth-dark .text-slate-900 {
+        html.growth-dark .text-slate-900,
+        html.growth-dark .text-slate-800,
+        html.growth-dark .text-slate-700 {
             color: #f4f4f5 !important;
         }
         html.growth-dark .text-\[\#5f5b5d\],
-        html.growth-dark .text-slate-500 {
+        html.growth-dark .text-slate-500,
+        html.growth-dark .text-slate-400 {
             color: #a1a1aa !important;
+        }
+        html.growth-dark .text-\[\#9a3412\] {
+            color: #fb923c !important;
         }
         html.growth-dark .border-\[\#e5e7eb\],
         html.growth-dark .border-slate-200,
-        html.growth-dark .border-\[\#f1f5f9\] {
+        html.growth-dark .border-\[\#f1f5f9\],
+        html.growth-dark .divide-\[\#f1f5f9\] > :not([hidden]) ~ :not([hidden]) {
             border-color: #27272a !important;
+        }
+        html.growth-dark input,
+        html.growth-dark select,
+        html.growth-dark textarea {
+            background-color: #202024 !important;
+            color: #f4f4f5 !important;
+            border-color: #3f3f46 !important;
+        }
+        html.growth-dark input::placeholder,
+        html.growth-dark textarea::placeholder {
+            color: #71717a !important;
+        }
+        html.growth-dark table,
+        html.growth-dark thead,
+        html.growth-dark th,
+        html.growth-dark td {
+            background-color: #18181b !important;
+            color: #f4f4f5 !important;
+            border-color: #27272a !important;
+        }
+        html.growth-dark button.hover\:bg-slate-100:hover,
+        html.growth-dark button.hover\:bg-\[\#faf8f5\]:hover {
+            background-color: #27272a !important;
+        }
+        html.growth-dark #btnOpenAppChatHistory {
+            background-color: rgba(24, 24, 27, 0.92) !important;
+            border-color: #27272a !important;
+            color: #f4f4f5 !important;
         }
         html.growth-style-neutre .bg-\[\#c2410c\] {
             background-color: #27272a !important;
@@ -100,7 +154,7 @@
         }
         html.growth-style-neutre .text-\[\#c2410c\],
         html.growth-style-neutre .text-\[\#9a3412\] {
-            color: #e4e4e7 !important;
+            color: #e4e4f7 !important;
         }
     </style>
     <script src="https://cdn.tailwindcss.com"></script>
@@ -1154,6 +1208,20 @@
                             <button type="button" id="styleBtnOrange" onclick="setGrowthThemeStyle('orange')" class="px-3 py-1 rounded-full bg-[#c2410c] text-white cursor-pointer transition">Orange</button>
                             <button type="button" id="styleBtnNeutre" onclick="setGrowthThemeStyle('neutre')" class="px-3 py-1 rounded-full text-[#5f5b5d] cursor-pointer transition">Neutre</button>
                         </div>
+                    </div>
+
+                    <div class="px-4 py-3.5 flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3">
+                            <i class="fa-solid fa-volume-high text-[#5f5b5d] w-5 text-center"></i>
+                            <div>
+                                <div class="text-xs font-bold text-[#110f10]">Sons des boutons</div>
+                                <div id="uiSoundsStatusSub" class="text-[10.5px] text-[#5f5b5d]">Activés (clic &amp; roue Growth)</div>
+                            </div>
+                        </div>
+                        <button type="button" id="btnToggleUiSounds" onclick="toggleGrowthUiSounds()"
+                            class="w-12 h-7 rounded-full bg-[#c2410c] relative transition-colors cursor-pointer p-0.5">
+                            <span id="uiSoundsKnob" class="block w-6 h-6 rounded-full bg-white shadow transition-transform" style="transform: translateX(20px);"></span>
+                        </button>
                     </div>
 
                     <button type="button" onclick="switchPmeTopView('notifications')"
@@ -8490,6 +8558,7 @@
             }
 
             window._playWheelTickSound = function () {
+                try { if (localStorage.getItem('growth_ui_sounds') === 'off') return; } catch (_) { }
                 const nowMs = performance.now();
                 if (nowMs - _wheelLastTickMs < 36) return;
                 _wheelLastTickMs = nowMs;
@@ -8537,6 +8606,7 @@
             };
 
             window._playSoftUiTapSound = function () {
+                try { if (localStorage.getItem('growth_ui_sounds') === 'off') return; } catch (_) { }
                 if (typeof window._playWheelTickSound === 'function') {
                     window._playWheelTickSound();
                 }
@@ -8552,7 +8622,7 @@
                         }
                     });
                 }
-                ['btnOpenPmeIdentite', 'btnOpenAppChatHistory'].forEach(bid => {
+                ['btnOpenPmeParametres', 'btnOpenAppChatHistory'].forEach(bid => {
                     const el = document.getElementById(bid);
                     if (el && !el.dataset.tapSoundBound) {
                         el.dataset.tapSoundBound = '1';
@@ -10084,6 +10154,29 @@
             if (bNe) bNe.className = st === 'neutre' ? 'px-3 py-1 rounded-full bg-[#27272a] text-white cursor-pointer transition' : 'px-3 py-1 rounded-full text-[#5f5b5d] cursor-pointer transition';
         }
 
+        function _syncUiSoundsToggleUi() {
+            let on = true;
+            try { on = localStorage.getItem('growth_ui_sounds') !== 'off'; } catch (_) { }
+            const btn = document.getElementById('btnToggleUiSounds');
+            const knob = document.getElementById('uiSoundsKnob');
+            const sub = document.getElementById('uiSoundsStatusSub');
+            if (btn) btn.className = on
+                ? 'w-12 h-7 rounded-full bg-[#c2410c] relative transition-colors cursor-pointer p-0.5'
+                : 'w-12 h-7 rounded-full bg-slate-300 relative transition-colors cursor-pointer p-0.5';
+            if (knob) knob.style.transform = on ? 'translateX(20px)' : 'translateX(0px)';
+            if (sub) sub.textContent = on ? 'Activés (clic & roue Growth)' : 'Désactivés (mode silencieux)';
+        }
+
+        function toggleGrowthUiSounds() {
+            let curOff = false;
+            try { curOff = localStorage.getItem('growth_ui_sounds') === 'off'; } catch (_) { }
+            try { localStorage.setItem('growth_ui_sounds', curOff ? 'on' : 'off'); } catch (_) { }
+            _syncUiSoundsToggleUi();
+            if (curOff && typeof window._playSoftUiTapSound === 'function') {
+                window._playSoftUiTapSound();
+            }
+        }
+
         function _syncFaceIdToggleUi() {
             const ph = (document.getElementById('pmeHeaderTel')?.textContent || localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
             const on = !!(ph && localStorage.getItem('growth_faceid_cred_' + ph));
@@ -10180,7 +10273,7 @@
         document.addEventListener('DOMContentLoaded', () => {
             setGrowthThemeMode(localStorage.getItem('growth_theme_mode') || 'light');
             setGrowthThemeStyle(localStorage.getItem('growth_theme_style') || 'orange');
-            setTimeout(_syncFaceIdToggleUi, 500);
+            setTimeout(() => { _syncFaceIdToggleUi(); _syncUiSoundsToggleUi(); }, 500);
         });
 
         // =========================================================
