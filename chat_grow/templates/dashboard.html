@@ -10009,7 +10009,9 @@
                     } else {
                         const fresh = items.filter(it => it.id && !_notifSeededIds.has(it.id) && !it.is_read);
                         fresh.forEach(it => _notifSeededIds.add(it.id));
-                        if (triggerToastForNew && fresh.length > 0) {
+                        // Ne pas déclencher une bannière OS système quand l'utilisateur est déjà dans l'appli (visible) :
+                        // dans l'appli le badge cloche suffit ; le Push système sert uniquement quand l'appli est en arrière-plan / fermée.
+                        if (triggerToastForNew && fresh.length > 0 && document.visibilityState !== 'visible') {
                             const topItem = fresh[0];
                             _dispatcheLocalOsPush(topItem);
                         }
@@ -10027,7 +10029,12 @@
             });
 
             document.addEventListener('DOMContentLoaded', () => {
-                setTimeout(() => window.chargerNotificationsPme(window._activePmeTopView === 'notifications', false), 650);
+                setTimeout(() => {
+                    window.chargerNotificationsPme(window._activePmeTopView === 'notifications', false);
+                    if (typeof window.syncExistingPushSubscription === 'function') {
+                        window.syncExistingPushSubscription();
+                    }
+                }, 650);
                 setInterval(() => {
                     if (document.visibilityState === 'visible') {
                         window.chargerNotificationsPme(window._activePmeTopView === 'notifications', true);
