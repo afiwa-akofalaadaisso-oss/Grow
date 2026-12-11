@@ -2117,7 +2117,7 @@
                             +221
                         </span>
                         <input type="tel" id="inputLoginTelephone" required inputmode="tel" autocomplete="tel-national"
-                            placeholder="77 123 45 67"
+                            placeholder="XX XXX XX XX"
                             class="w-full px-4 py-3.5 rounded-2xl bg-[#f8fafc] border border-slate-200 text-base font-bold text-[#110f10] placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-[#c2410c] focus:ring-2 focus:ring-[#c2410c]/15 transition">
                     </div>
                 </div>
@@ -10181,15 +10181,15 @@
                 <div id="obWizStep1" class="space-y-3">
                     <div>
                         <label class="block text-[11px] font-extrabold text-[#110f10] uppercase mb-1">Nom de l'entreprise</label>
-                        <input id="obWizNom" type="text" placeholder="Ex : Boutique Diop & Fils" class="w-full px-4 py-3.5 rounded-2xl border border-[#e5e7eb] bg-[#f8fafc] text-sm font-semibold text-[#110f10]">
+                        <input id="obWizNom" type="text" placeholder="Nom de votre entreprise" class="w-full px-4 py-3.5 rounded-2xl border border-[#e5e7eb] bg-[#f8fafc] text-sm font-semibold text-[#110f10]">
                     </div>
                     <div>
                         <label class="block text-[11px] font-extrabold text-[#110f10] uppercase mb-1">Numéro RCCM *</label>
-                        <input id="obWizRccm" type="text" placeholder="Ex : SN DKR 2024 A 12345" class="w-full px-4 py-3.5 rounded-2xl border border-[#e5e7eb] bg-[#f8fafc] text-sm font-semibold text-[#110f10]">
+                        <input id="obWizRccm" type="text" placeholder="SN XXX XXXX X XXXXX" class="w-full px-4 py-3.5 rounded-2xl border border-[#e5e7eb] bg-[#f8fafc] text-sm font-semibold text-[#110f10]">
                     </div>
                     <div>
                         <label class="block text-[11px] font-extrabold text-[#110f10] uppercase mb-1">Numéro NINEA *</label>
-                        <input id="obWizNinea" type="text" placeholder="Ex : 008123456" class="w-full px-4 py-3.5 rounded-2xl border border-[#e5e7eb] bg-[#f8fafc] text-sm font-semibold text-[#110f10]">
+                        <input id="obWizNinea" type="text" placeholder="XXXXXXXXX (9 chiffres)" class="w-full px-4 py-3.5 rounded-2xl border border-[#e5e7eb] bg-[#f8fafc] text-sm font-semibold text-[#110f10]">
                     </div>
                     <div id="obWizStep1Err" class="hidden text-xs font-bold text-rose-600"></div>
                     <button type="button" onclick="window._obWizNextStep1()" class="w-full py-3 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-black flex items-center justify-center gap-2 cursor-pointer transition">
@@ -10552,11 +10552,27 @@
 
             window._obWizNextStep1 = function () {
                 const nom = (document.getElementById('obWizNom')?.value || '').trim();
-                const rccm = (document.getElementById('obWizRccm')?.value || '').trim();
-                const ninea = (document.getElementById('obWizNinea')?.value || '').trim();
+                const rccm = (document.getElementById('obWizRccm')?.value || '').trim().toUpperCase();
+                const ninea = (document.getElementById('obWizNinea')?.value || '').trim().toUpperCase();
                 const err = document.getElementById('obWizStep1Err');
+                const showErr = (m) => {
+                    if (err) { err.textContent = m; err.classList.remove('hidden'); }
+                };
                 if (!rccm || !ninea) {
-                    if (err) { err.textContent = "Veuillez saisir votre numéro RCCM et votre numéro NINEA."; err.classList.remove('hidden'); }
+                    showErr("Veuillez saisir votre numéro RCCM et votre numéro NINEA.");
+                    return;
+                }
+                // Validation stricte format & longueur RCCM Sénégal : SN XXX XXXX X XXXXX
+                const rccmOk = /^SN[\s\-]?[A-Z]{2,4}[\s\-]?(19|20)\d{2}[\s\-]?[A-Z][\s\-]?\d{3,6}$/.test(rccm);
+                if (!rccmOk) {
+                    showErr("Format RCCM invalide. Format attendu : SN XXX XXXX X XXXXX (indicatif SN, ville, année, lettre A/B/C, 3 à 6 chiffres).");
+                    return;
+                }
+                // Validation stricte format & longueur NINEA : 9 chiffres (ou 7-9 chiffres + code COFI 3 caractères)
+                const nineaClean = ninea.replace(/[\s\-]+/g, '');
+                const nineaOk = /^\d{9}$/.test(nineaClean) || /^\d{7,9}[A-Z0-9]{3}$/.test(nineaClean);
+                if (!nineaOk) {
+                    showErr("Format NINEA invalide. Entrez exactement 9 chiffres (ou 9 chiffres + code COFI 3 caractères).");
                     return;
                 }
                 if (err) err.classList.add('hidden');
