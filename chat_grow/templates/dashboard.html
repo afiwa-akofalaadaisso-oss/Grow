@@ -5418,6 +5418,12 @@
                     return;
                 }
                 await connecterParTelephone(cleanFinal);
+                try {
+                    if (localStorage.getItem('growth_was_logged_out_' + cleanFinal) === '1') {
+                        localStorage.removeItem('growth_was_logged_out_' + cleanFinal);
+                        if (typeof _afficherMessageRebienvenue === 'function') _afficherMessageRebienvenue(data.nom_entreprise || '');
+                    }
+                } catch (_) { }
                 if (typeof window.verifierAccesAbonnementEtOnboarding === 'function') {
                     window.verifierAccesAbonnementEtOnboarding(cleanFinal);
                 }
@@ -10251,6 +10257,12 @@
                     window._growthPinUnlockedThisLoad = true;
                     fermerModalTelephoneLogin();
                     await connecterParTelephone(phoneClean);
+                    try {
+                        if (localStorage.getItem('growth_was_logged_out_' + phoneClean) === '1') {
+                            localStorage.removeItem('growth_was_logged_out_' + phoneClean);
+                            if (typeof _afficherMessageRebienvenue === 'function') _afficherMessageRebienvenue('');
+                        }
+                    } catch (_) { }
                     if (typeof window.verifierAccesAbonnementEtOnboarding === 'function') {
                         window.verifierAccesAbonnementEtOnboarding(phoneClean);
                     }
@@ -10260,9 +10272,32 @@
             return false;
         }
 
+        function _afficherMessageRebienvenue(nomEnt) {
+            try {
+                let box = document.getElementById('growthWelcomeBackBanner');
+                if (!box) {
+                    box = document.createElement('div');
+                    box.id = 'growthWelcomeBackBanner';
+                    box.className = 'fixed top-16 left-1/2 -translate-x-1/2 z-[125] w-[calc(100%-28px)] max-w-sm rounded-2xl bg-[#110f10] text-white border border-[#c2410c] px-4 py-3 shadow-xl flex items-center gap-3 transition-opacity duration-300';
+                    document.body.appendChild(box);
+                }
+                const label = nomEnt ? ` (${nomEnt})` : '';
+                box.innerHTML = `<span class="w-8 h-8 rounded-full bg-[#c2410c] flex items-center justify-center shrink-0 text-sm">&#128075;</span><div class="text-xs leading-snug"><div class="font-black text-[#fb923c]">Re-bienvenue${label} !</div><div class="text-white/90 font-medium">Vous nous avez manqué — toutes vos données sont intactes et prêtes.</div></div>`;
+                box.style.opacity = '1';
+                box.classList.remove('hidden');
+                setTimeout(() => {
+                    box.style.opacity = '0';
+                    setTimeout(() => box.classList.add('hidden'), 320);
+                }, 4800);
+            } catch (_) { }
+        }
+
         function deconnecterCompteGrowth() {
             window._growthPinUnlockedThisLoad = false;
             const ph = (document.getElementById('pmeHeaderTel')?.textContent || localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
+            if (ph) {
+                try { localStorage.setItem('growth_was_logged_out_' + ph, '1'); } catch (_) { }
+            }
             if (ph && typeof ouvrirModalPinPourNumero === 'function') {
                 ouvrirModalPinPourNumero(ph, false);
             } else if (typeof ouvrirModalTelephoneLogin === 'function') {
