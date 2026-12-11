@@ -10081,15 +10081,40 @@
                     _updateNotifBadge(data.unread_count || 0);
 
                     const items = Array.isArray(data.items) ? data.items : [];
+                    const _nowMs = Date.now();
+                    const _THREE_H_MS = 3 * 3600 * 1000;
                     if (!_notifSeedDone) {
-                        items.forEach(it => { if (it.id) _notifSeededIds.add(it.id); });
+                        items.forEach(it => {
+                            if (it.id) {
+                                _notifSeededIds.add(it.id);
+                                try {
+                                    if (!localStorage.getItem('growth_last_os_push_' + it.id)) {
+                                        localStorage.setItem('growth_last_os_push_' + it.id, String(_nowMs));
+                                    }
+                                } catch (_) { }
+                            }
+                        });
                         _notifSeedDone = true;
                     } else {
                         const fresh = items.filter(it => it.id && !_notifSeededIds.has(it.id) && !it.is_read);
                         fresh.forEach(it => _notifSeededIds.add(it.id));
                         if (triggerToastForNew && fresh.length > 0) {
                             const topItem = fresh[0];
+                            try { localStorage.setItem('growth_last_os_push_' + topItem.id, String(_nowMs)); } catch (_) { }
                             _dispatcheLocalOsPush(topItem);
+                        } else if (triggerToastForNew) {
+                            // Relancer une notification non vue déjà présente dans l'appli toutes les 3h (sans dupliquer dans la liste)
+                            const dueUnread = items.find(it => {
+                                if (!it.id || it.is_read) return false;
+                                try {
+                                    const lastTs = Number(localStorage.getItem('growth_last_os_push_' + it.id) || 0);
+                                    return (_nowMs - lastTs) >= _THREE_H_MS;
+                                } catch (_) { return false; }
+                            });
+                            if (dueUnread) {
+                                try { localStorage.setItem('growth_last_os_push_' + dueUnread.id, String(_nowMs)); } catch (_) { }
+                                _dispatcheLocalOsPush(dueUnread);
+                            }
                         }
                     }
                     if (renderView || window._activePmeTopView === 'notifications') {
