@@ -1890,7 +1890,7 @@
 
             <!-- Étape 2 : Clavier Code Secret à 4 chiffres (épuré façon Wave) -->
             <div id="phoneOtpStep2" class="hidden space-y-6 select-none">
-                <div class="flex items-center justify-center gap-2 text-xs">
+                <div id="otpTargetPhoneRow" class="flex items-center justify-center gap-2 text-xs">
                     <span id="otpTargetPhoneLabel" class="font-bold text-[#5f5b5d]">+221...</span>
                     <span id="otpTargetPmeBadge"
                         class="px-2 py-0.5 rounded-full bg-[#fff7ed] text-[#c2410c] border border-[#c2410c]/25 text-[10.5px] font-extrabold">PME</span>
@@ -4937,6 +4937,8 @@
             if (sub) sub.textContent = hasPin
                 ? ''
                 : 'Choisissez un code secret à 4 chiffres pour protéger votre compte.';
+            const phoneRow = document.getElementById('otpTargetPhoneRow');
+            if (phoneRow) phoneRow.classList.toggle('hidden', !!hasPin);
             if (promptLbl) {
                 promptLbl.textContent = hasPin ? 'Entrez votre code secret' : 'Nouveau code secret (4 chiffres)';
                 promptLbl.classList.toggle('hidden', !!hasPin);

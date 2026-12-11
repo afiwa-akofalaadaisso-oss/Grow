@@ -6828,6 +6828,33 @@ def _find_pme_pin_record(clean_phone: str) -> Dict[str, Any]:
                 except Exception:
                     pass
 
+    if not pin_hash:
+        sp = get_supabase()
+        if sp:
+            try:
+                from concurrent.futures import ThreadPoolExecutor
+                tail9 = clean_phone[-9:] if len(clean_phone) >= 9 else clean_phone
+                def _q_sp_pin():
+                    return sp.table("entreprises").select("nom_entreprise, donnees_onboarding").ilike("telephone_whatsapp", f"%{tail9}").limit(1).execute()
+                with ThreadPoolExecutor(max_workers=1) as _ex:
+                    res = _ex.submit(_q_sp_pin).result(timeout=2.5)
+                if res and getattr(res, "data", None):
+                    row_sp = res.data[0]
+                    if not nom_ent:
+                        nom_ent = str(row_sp.get("nom_entreprise") or "").strip()
+                    d_sp = row_sp.get("donnees_onboarding")
+                    if isinstance(d_sp, str) and d_sp.strip().startswith("{"):
+                        try:
+                            d_sp = json.loads(d_sp)
+                        except Exception:
+                            d_sp = {}
+                    if isinstance(d_sp, dict):
+                        pin_hash = str(d_sp.get("code_pin_hash") or "").strip()
+                        if pin_hash:
+                            update_onboarding_state(clean_phone, "code_pin_hash", pin_hash)
+            except Exception:
+                pass
+
     return {
         "has_pin": bool(pin_hash),
         "code_pin_hash": pin_hash,
