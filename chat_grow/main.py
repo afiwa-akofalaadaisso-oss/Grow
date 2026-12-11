@@ -6925,14 +6925,22 @@ def _get_pme_compte_identite(clean_phone: str) -> Dict[str, Any]:
     return {}
 
 
+_PIN_RECORD_RAM_CACHE: Dict[str, Dict[str, Any]] = {}
+
+
 def _find_pme_pin_record(clean_phone: str) -> Dict[str, Any]:
+    cached = _PIN_RECORD_RAM_CACHE.get(clean_phone)
+    if cached and cached.get("code_pin_hash"):
+        return dict(cached)
     ident_row = _get_pme_compte_identite(clean_phone)
     if ident_row and ident_row.get("code_pin_hash"):
-        return {
+        res_rec = {
             "has_pin": True,
             "code_pin_hash": str(ident_row.get("code_pin_hash") or "").strip(),
             "nom_entreprise": str(ident_row.get("nom_entreprise") or "").strip() or "Nouveau compte",
         }
+        _PIN_RECORD_RAM_CACHE[clean_phone] = dict(res_rec)
+        return res_rec
     states = load_onboarding_states() or {}
     ob_match = states.get(clean_phone) if isinstance(states.get(clean_phone), dict) else None
     if (not ob_match or not ob_match.get("code_pin_hash")) and len(clean_phone) >= 9:
@@ -7013,11 +7021,14 @@ def _find_pme_pin_record(clean_phone: str) -> Dict[str, Any]:
             except Exception:
                 pass
 
-    return {
+    res_rec = {
         "has_pin": bool(pin_hash),
         "code_pin_hash": pin_hash,
         "nom_entreprise": nom_ent or "Nouveau compte",
     }
+    if pin_hash:
+        _PIN_RECORD_RAM_CACHE[clean_phone] = dict(res_rec)
+    return res_rec
 
 
 @app.post("/api/pme/pin/statut")
@@ -7063,6 +7074,11 @@ async def api_pme_pin_definir(request: Request, payload: Dict[str, Any]):
         "ninea": st.get("ninea") or "",
         "onboarding_termine": (st.get("etape") == "TERMINE" or st.get("statut") == "COMPLET"),
     })
+    _PIN_RECORD_RAM_CACHE[clean_phone] = {
+        "has_pin": True,
+        "code_pin_hash": pin_hash,
+        "nom_entreprise": st.get("nom_entreprise") or rec.get("nom_entreprise") or "Nouveau compte",
+    }
     return {
         "status": "success",
         "phone": clean_phone,
@@ -7089,6 +7105,7 @@ async def api_pme_pin_changer(request: Request, payload: Dict[str, Any]):
     pin_hash = _hash_pme_pin(new_pin)
     update_onboarding_state(clean_phone, "code_pin_hash", pin_hash)
     _upsert_pme_compte_identite(clean_phone, {"code_pin_hash": pin_hash})
+    _PIN_RECORD_RAM_CACHE.pop(clean_phone, None)
     return {"status": "success", "message": "Code secret mis à jour avec succès."}
 
 

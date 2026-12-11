@@ -5191,7 +5191,7 @@
             _pmePinBuffer += String(digit);
             _renderPmePinDots();
             if (_pmePinBuffer.length === 4) {
-                setTimeout(() => { _soumettrePmePin(); }, 90);
+                setTimeout(() => { _soumettrePmePin(); }, 30);
             }
         }
 
@@ -5284,10 +5284,17 @@
             const telIn = document.getElementById('inputLoginTelephone');
             if (telIn) telIn.value = phoneRaw;
             const cleanPh = String(phoneRaw || '').replace(/[^0-9]/g, '');
-            if (cleanPh && localStorage.getItem('growth_faceid_cred_' + cleanPh) && typeof tenterConnexionFaceId === 'function') {
-                setTimeout(() => { tenterConnexionFaceId(cleanPh); }, 1100);
+            if (cleanPh && localStorage.getItem('growth_pin_has_' + cleanPh) === '1') {
+                _afficherEtapePin(cleanPh, true, '');
             }
-            await _verifierStatutNumeroPin(phoneRaw);
+            if (cleanPh && localStorage.getItem('growth_faceid_cred_' + cleanPh) && typeof tenterConnexionFaceId === 'function') {
+                setTimeout(() => { tenterConnexionFaceId(cleanPh); }, 1050);
+            }
+            if (!(cleanPh && localStorage.getItem('growth_pin_has_' + cleanPh) === '1')) {
+                await _verifierStatutNumeroPin(phoneRaw);
+            } else {
+                _verifierStatutNumeroPin(phoneRaw).catch(() => { });
+            }
         }
 
         function fermerModalTelephoneLogin() {
@@ -5442,6 +5449,7 @@
                         u.searchParams.set('phone', cleanFinal);
                         window.history.replaceState({}, '', u.toString());
                     } catch (eUrl) { }
+                    try { localStorage.setItem('growth_pin_has_' + cleanFinal, '1'); } catch (eHp) { }
                     const manLink = document.getElementById('pwaManifestLink');
                     if (manLink) manLink.href = '/manifest.json?phone=' + encodeURIComponent(cleanFinal);
                 }
@@ -5459,20 +5467,22 @@
                     _showPhoneOtpAlert('', false);
                     return;
                 }
-                await connecterParTelephone(cleanFinal);
+                // Déblocage instantané (<1s) sans attendre la sync réseau complète du journal
+                fermerModalTelephoneLogin();
                 try {
                     if (localStorage.getItem('growth_was_logged_out_' + cleanFinal) === '1') {
                         localStorage.removeItem('growth_was_logged_out_' + cleanFinal);
                         if (typeof _afficherMessageRebienvenue === 'function') _afficherMessageRebienvenue(data.nom_entreprise || '');
                     }
                 } catch (_) { }
-                if (typeof window.verifierAccesAbonnementEtOnboarding === 'function') {
-                    window.verifierAccesAbonnementEtOnboarding(cleanFinal);
-                }
                 if (window._activePmeTopView && window._activePmeTopView !== 'journal') {
                     const frameEl = document.getElementById('pmeEmbeddedFrame');
                     if (frameEl) frameEl.removeAttribute('data-loaded-url');
                     switchPmeTopView(window._activePmeTopView);
+                }
+                connecterParTelephone(cleanFinal).catch(() => { });
+                if (typeof window.verifierAccesAbonnementEtOnboarding === 'function') {
+                    window.verifierAccesAbonnementEtOnboarding(cleanFinal);
                 }
             } catch (err) {
                 _pmePinBuffer = '';
