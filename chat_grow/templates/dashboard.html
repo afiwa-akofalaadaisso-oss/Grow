@@ -10167,9 +10167,9 @@
 
     <!-- ASSISTANT D'ONBOARDING IN-APP (IDENTITÉ, TRÉSORERIE INITIALE, ABONNEMENT 7J) -->
     <!-- PARCOURS D'ÉLIGIBILITÉ PAS-À-PAS (RCCM/NINEA -> PHOTOS OCR -> ATTESTATION SAS -> CA -> PANCARTE) -->
-    <div id="growthOnboardingWizard" class="hidden fixed inset-0 z-[9995] bg-white flex flex-col items-center justify-center p-3 sm:p-6 overflow-y-auto">
-        <div class="bg-white max-w-md w-full my-auto">
-            <div class="px-5 py-4 border-b border-[#e5e7eb] flex items-center justify-between sticky top-0 bg-white z-10">
+    <div id="growthOnboardingWizard" class="hidden fixed inset-0 z-[9995] bg-white flex flex-col overflow-y-auto">
+        <div class="bg-white max-w-xl w-full mx-auto min-h-full flex flex-col justify-between px-4 sm:px-6 pb-8">
+            <div class="py-4 border-b border-[#e5e7eb] flex items-center justify-between sticky top-0 bg-white z-10">
                 <div class="flex items-center gap-2.5">
                     <img src="/static/grow_icon_official.png?v=12" alt="Growth" class="w-8 h-8 rounded-xl object-contain">
                     <div>
@@ -10180,20 +10180,20 @@
                 <span id="obWizStepBadge" class="px-2.5 py-1 rounded-full bg-[#fff7ed] border border-[#c2410c]/40 text-[#c2410c] text-[11px] font-black">1 / 5</span>
             </div>
 
-            <div class="p-5 space-y-4">
+            <div class="flex-1 flex flex-col justify-center py-6 space-y-5">
                 <!-- ÉTAPE 1 : SAISIE NUMÉRO RCCM & NINEA -->
                 <div id="obWizStep1" class="space-y-3">
                     <div>
                         <label class="block text-[11px] font-extrabold text-[#110f10] uppercase mb-1">Nom de l'entreprise</label>
-                        <input id="obWizNom" type="text" placeholder="Ex : Boutique Diop & Fils" class="w-full px-3.5 py-2.5 rounded-xl border border-[#e5e7eb] text-xs font-semibold text-[#110f10]">
+                        <input id="obWizNom" type="text" placeholder="Ex : Boutique Diop & Fils" class="w-full px-4 py-3.5 rounded-2xl border border-[#e5e7eb] bg-[#f8fafc] text-sm font-semibold text-[#110f10]">
                     </div>
                     <div>
                         <label class="block text-[11px] font-extrabold text-[#110f10] uppercase mb-1">Numéro RCCM *</label>
-                        <input id="obWizRccm" type="text" placeholder="Ex : SN DKR 2024 A 12345" class="w-full px-3.5 py-2.5 rounded-xl border border-[#e5e7eb] text-xs font-semibold text-[#110f10]">
+                        <input id="obWizRccm" type="text" placeholder="Ex : SN DKR 2024 A 12345" class="w-full px-4 py-3.5 rounded-2xl border border-[#e5e7eb] bg-[#f8fafc] text-sm font-semibold text-[#110f10]">
                     </div>
                     <div>
                         <label class="block text-[11px] font-extrabold text-[#110f10] uppercase mb-1">Numéro NINEA *</label>
-                        <input id="obWizNinea" type="text" placeholder="Ex : 008123456" class="w-full px-3.5 py-2.5 rounded-xl border border-[#e5e7eb] text-xs font-semibold text-[#110f10]">
+                        <input id="obWizNinea" type="text" placeholder="Ex : 008123456" class="w-full px-4 py-3.5 rounded-2xl border border-[#e5e7eb] bg-[#f8fafc] text-sm font-semibold text-[#110f10]">
                     </div>
                     <div id="obWizStep1Err" class="hidden text-xs font-bold text-rose-600"></div>
                     <button type="button" onclick="window._obWizNextStep1()" class="w-full py-3 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-black flex items-center justify-center gap-2 cursor-pointer transition">
@@ -10263,11 +10263,11 @@
                 <div id="obWizStep5" class="hidden space-y-3">
                     <div>
                         <label class="block text-[11px] font-extrabold text-[#110f10] uppercase mb-1">Chiffre d'affaires annuel estimé (FCFA) *</label>
-                        <input id="obWizCa" type="number" min="0" required placeholder="Ex : 18000000" class="w-full px-3.5 py-2.5 rounded-xl border border-[#e5e7eb] text-xs font-semibold text-[#110f10]">
+                        <input id="obWizCa" type="number" min="0" required placeholder="Ex : 18000000" class="w-full px-4 py-3.5 rounded-2xl border border-[#e5e7eb] bg-[#f8fafc] text-sm font-semibold text-[#110f10]">
                     </div>
                     <div>
                         <label class="block text-[11px] font-extrabold text-[#110f10] uppercase mb-1">Solde initial Caisse Espèces (FCFA)</label>
-                        <input id="obWizCash" type="number" min="0" placeholder="Ex : 25000 (ou 0)" class="w-full px-3.5 py-2.5 rounded-xl border border-[#e5e7eb] text-xs font-semibold text-[#110f10]">
+                        <input id="obWizCash" type="number" min="0" placeholder="Ex : 25000 (ou 0)" class="w-full px-4 py-3.5 rounded-2xl border border-[#e5e7eb] bg-[#f8fafc] text-sm font-semibold text-[#110f10]">
                     </div>
                     <button type="button" id="obWizBtnCaSubmit" onclick="window._obWizFinishCa()" class="w-full py-3 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-black flex items-center justify-center gap-2 cursor-pointer transition">
                         <span>Vérifier mon éligibilité</span><i class="fa-solid fa-arrow-right"></i>
