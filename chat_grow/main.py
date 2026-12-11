@@ -7336,6 +7336,53 @@ async def api_pme_eligibilite_finaliser(payload: Dict[str, Any]):
     }
 
 
+_WA_REVERSE_VERIFY_TOKENS: Dict[str, Dict[str, Any]] = {}
+
+
+@app.post("/api/pme/whatsapp-verify/demarrer")
+async def api_pme_wa_verify_demarrer(payload: Dict[str, Any]):
+    """Génère un lien WhatsApp inversé (0 FCFA) pour prouver que le numéro saisi appartient bien à l'utilisateur."""
+    import random
+    ok_wa, clean_phone, err_msg = _validate_west_africa_phone(payload.get("telephone") or "")
+    if not ok_wa:
+        return {"status": "error", "message": err_msg}
+    code = f"{random.randint(100000, 999999)}"
+    token = f"VERIFY-{code}"
+    _WA_REVERSE_VERIFY_TOKENS[token] = {
+        "phone": clean_phone,
+        "verified": False,
+        "mismatch": False,
+        "expires_at": time.time() + 600.0,
+    }
+    bot_phone = re.sub(r"\D", "", str(os.getenv("GROWTH_BOT_PHONE") or "221781954086"))
+    wa_url = f"https://wa.me/{bot_phone}?text={urllib.parse.quote(token)}"
+    return {
+        "status": "success",
+        "phone": clean_phone,
+        "token": token,
+        "wa_url": wa_url,
+        "bot_phone": bot_phone,
+    }
+
+
+@app.get("/api/pme/whatsapp-verify/statut")
+async def api_pme_wa_verify_statut(token: str = "", phone: str = ""):
+    """Vérifie si l'utilisateur a bien envoyé le jeton VERIFY-XXXXXX depuis son vrai WhatsApp."""
+    tok = str(token or "").strip().upper()
+    rec = _WA_REVERSE_VERIFY_TOKENS.get(tok)
+    if not rec:
+        return {"status": "success", "verified": False, "mismatch": False}
+    if time.time() > float(rec.get("expires_at") or 0):
+        _WA_REVERSE_VERIFY_TOKENS.pop(tok, None)
+        return {"status": "success", "verified": False, "expired": True}
+    return {
+        "status": "success",
+        "verified": bool(rec.get("verified")),
+        "mismatch": bool(rec.get("mismatch")),
+        "phone": rec.get("phone"),
+    }
+
+
 def _norm_doc_code(val: str) -> str:
     return re.sub(r"[^A-Z0-9]", "", str(val or "").upper())
 
@@ -10558,6 +10605,33 @@ async def receive_message(request: Request):
 
             sender_phone = message.get("from")
             msg_type = message.get("type")
+
+            # Interception rapide : vérification WhatsApp inversée (VERIFY-XXXXXX) à 0 FCFA
+            if msg_type == "text":
+                _wa_txt_up = str((message.get("text") or {}).get("body") or "").strip().upper()
+                _m_ver = re.search(r"VERIFY-(\d{6})", _wa_txt_up)
+                if _m_ver:
+                    _tok_v = f"VERIFY-{_m_ver.group(1)}"
+                    _rec_v = _WA_REVERSE_VERIFY_TOKENS.get(_tok_v)
+                    _sender_norm = _normalize_pme_phone_digits(sender_phone or "")
+                    if _rec_v and time.time() <= float(_rec_v.get("expires_at") or 0):
+                        if _sender_norm[-9:] == str(_rec_v.get("phone") or "")[-9:]:
+                            _rec_v["verified"] = True
+                            _rec_v["mismatch"] = False
+                            if msg_id:
+                                asyncio.create_task(mark_whatsapp_message_as_read(msg_id, show_typing=False))
+                                asyncio.create_task(send_whatsapp_reaction(sender_phone, msg_id, "✅"))
+                            asyncio.create_task(send_whatsapp_message(
+                                sender_phone,
+                                "✅ Numéro confirmé ! Retournez dans l'application Growth, votre accès s'ouvre automatiquement."
+                            ))
+                        else:
+                            _rec_v["mismatch"] = True
+                            asyncio.create_task(send_whatsapp_message(
+                                sender_phone,
+                                "❌ Ce WhatsApp ne correspond pas au numéro saisi dans Growth."
+                            ))
+                    return {"status": "verified_reverse_whatsapp"}
 
             # 0. Accusé de lecture + indicateur '...' + réaction 🤔 + statut live Web immédiats dès réception
             _clean_bg_p = re.sub(r"\D", "", str(sender_phone or ""))

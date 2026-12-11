@@ -2129,6 +2129,26 @@
                 </button>
             </form>
 
+            <!-- Étape 1.5 : Vérification WhatsApp inversée (0 FCFA, prouve que le numéro lui appartient) -->
+            <div id="phoneWaReverseStep" class="hidden space-y-4 my-auto text-center">
+                <div class="rounded-2xl bg-[#fff7ed] border border-[#c2410c]/35 p-3.5 text-xs text-[#110f10] leading-relaxed">
+                    Pour confirmer que le <strong id="waRevPhoneLbl">+221...</strong> vous appartient bien, envoyez le message pré-rempli sur WhatsApp puis revenez ici.
+                </div>
+                <a id="btnOpenWaReverseLink" href="#" target="_blank" rel="noopener"
+                    class="w-full py-3.5 rounded-2xl bg-[#16a34a] hover:bg-[#15803d] text-white text-sm font-extrabold transition shadow-xs flex items-center justify-center gap-2 cursor-pointer">
+                    <i class="fa-brands fa-whatsapp text-lg"></i>
+                    <span>Confirmer mon numéro sur WhatsApp</span>
+                </a>
+                <div id="waRevStatusText" class="text-xs font-bold text-[#5f5b5d] flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-spinner fa-spin text-[#c2410c]"></i>
+                    <span>En attente de votre message WhatsApp...</span>
+                </div>
+                <button type="button" onclick="resetPhoneOtpModal()"
+                    class="text-xs font-bold text-[#c2410c] hover:text-[#9a3412] cursor-pointer">
+                    Changer de numéro ?
+                </button>
+            </div>
+
             <!-- Étape 2 : Clavier Code Secret à 4 chiffres (épuré façon Wave) -->
             <div id="phoneOtpStep2" class="hidden space-y-6 select-none">
                 <div id="otpTargetPhoneRow" class="flex items-center justify-center gap-2 text-xs">
@@ -5222,9 +5242,12 @@
                 promptLbl.classList.toggle('hidden', !!hasPin);
             }
             const cBox = document.getElementById('pinConfirmationBox');
+            const waRev = document.getElementById('phoneWaReverseStep');
             if (s1) s1.classList.add('hidden');
             if (s2) s2.classList.remove('hidden');
             if (cBox) cBox.classList.add('hidden');
+            if (waRev) waRev.classList.add('hidden');
+            clearInterval(window._waRevPollTimer);
             const remLock = hasPin ? _estPinVerrouille(phoneClean) : 0;
             if (remLock > 0) {
                 _demarrerCompteAReboursPin(phoneClean, remLock);
@@ -5323,6 +5346,73 @@
             return { ok: true, phone: '221' + d };
         }
 
+        async function _demarrerVerifWhatsappInversee(cleanPh) {
+            clearInterval(window._waRevPollTimer);
+            const s1 = document.getElementById('phoneOtpStep1');
+            const s2 = document.getElementById('phoneOtpStep2');
+            const waRev = document.getElementById('phoneWaReverseStep');
+            const title = document.getElementById('phoneOtpTitle');
+            const sub = document.getElementById('phoneOtpSubtitle');
+            const lbl = document.getElementById('waRevPhoneLbl');
+            const lnk = document.getElementById('btnOpenWaReverseLink');
+            const stTxt = document.getElementById('waRevStatusText');
+            if (s1) s1.classList.add('hidden');
+            if (s2) s2.classList.add('hidden');
+            if (waRev) waRev.classList.remove('hidden');
+            if (title) title.textContent = 'Vérifiez votre numéro';
+            if (sub) sub.textContent = 'Confirmation gratuite sur WhatsApp (0 FCFA)';
+            if (lbl) lbl.textContent = '+' + cleanPh;
+            _showPhoneOtpAlert('', false);
+
+            try {
+                const r = await fetch('/api/pme/whatsapp-verify/demarrer', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ telephone: cleanPh })
+                });
+                const d = await r.json();
+                if (!r.ok || d.status !== 'success') {
+                    _showPhoneOtpAlert(d.message || 'Erreur lors de la préparation WhatsApp.', true);
+                    return;
+                }
+                if (lnk) lnk.href = d.wa_url;
+                const tok = d.token;
+                if (stTxt) stTxt.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-[#c2410c]"></i><span>En attente de votre message WhatsApp...</span>';
+
+                window._waRevPollTimer = setInterval(async () => {
+                    try {
+                        const pr = await fetch(`/api/pme/whatsapp-verify/statut?token=${encodeURIComponent(tok)}&phone=${encodeURIComponent(cleanPh)}`, { cache: 'no-store' });
+                        const pd = await pr.json();
+                        if (pd && pd.mismatch) {
+                            _showPhoneOtpAlert("Ce message vient d'un autre numéro WhatsApp ! Utilisez le WhatsApp du +" + cleanPh + ".", true);
+                            return;
+                        }
+                        if (pd && pd.verified) {
+                            clearInterval(window._waRevPollTimer);
+                            if (stTxt) stTxt.innerHTML = '<i class="fa-solid fa-circle-check text-emerald-600"></i><span class="text-emerald-700">Numéro confirmé ! Ouverture...</span>';
+                            window._growthPendingPinCreatePhone = cleanPh;
+                            try { localStorage.setItem('growth_pme_phone', cleanPh); } catch (_) { }
+                            window._growthPinUnlockedThisLoad = true;
+                            try {
+                                const u = new URL(window.location.href);
+                                u.searchParams.set('phone', cleanPh);
+                                window.history.replaceState({}, '', u.toString());
+                            } catch (_) { }
+                            setTimeout(async () => {
+                                fermerModalTelephoneLogin();
+                                await connecterParTelephone(cleanPh);
+                                if (typeof window.verifierAccesAbonnementEtOnboarding === 'function') {
+                                    await window.verifierAccesAbonnementEtOnboarding(cleanPh);
+                                }
+                            }, 350);
+                        }
+                    } catch (_) { }
+                }, 1500);
+            } catch (_) {
+                _showPhoneOtpAlert('Erreur réseau lors de la vérification WhatsApp.', true);
+            }
+        }
+
         async function _verifierStatutNumeroPin(rawPhone) {
             const chk = _validerTelephoneAfriqueOuest(rawPhone);
             if (!chk.ok) {
@@ -5349,21 +5439,8 @@
                     return false;
                 }
                 if (!data.has_pin) {
-                    // Nouveau client : Téléphone -> Parcours d'éligibilité d'abord, puis Code secret + Confirmation à la fin
                     const cleanPh = String(data.phone || rawPhone || '').replace(/[^0-9]/g, '');
-                    window._growthPendingPinCreatePhone = cleanPh;
-                    try { localStorage.setItem('growth_pme_phone', cleanPh); } catch (eLs) { }
-                    window._growthPinUnlockedThisLoad = true;
-                    try {
-                        const u = new URL(window.location.href);
-                        u.searchParams.set('phone', cleanPh);
-                        window.history.replaceState({}, '', u.toString());
-                    } catch (eUrl) { }
-                    fermerModalTelephoneLogin();
-                    await connecterParTelephone(cleanPh);
-                    if (typeof window.verifierAccesAbonnementEtOnboarding === 'function') {
-                        await window.verifierAccesAbonnementEtOnboarding(cleanPh);
-                    }
+                    await _demarrerVerifWhatsappInversee(cleanPh);
                     return true;
                 }
                 _afficherEtapePin(data.phone, true, data.nom_entreprise);
