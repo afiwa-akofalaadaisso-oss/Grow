@@ -1104,24 +1104,6 @@
                 <div class="text-[11px] text-[#5f5b5d] mt-0.5" id="pmeIdentiteVerdictPill">Compte Growth &bull; SYSCOHADA</div>
             </div>
 
-            <!-- Bloc 1 : Identité Entreprise (intégré ici au lieu de flotter en haut) -->
-            <div class="bg-white rounded-3xl border border-[#e5e7eb] overflow-hidden shadow-2xs">
-                <div class="px-4 py-3.5 border-b border-[#f1f5f9] flex items-center justify-between">
-                    <div class="flex items-center gap-2">
-                        <i class="fa-solid fa-id-card text-[#c2410c] text-sm"></i>
-                        <span class="text-sm font-black text-[#110f10]">Identité Entreprise</span>
-                    </div>
-                    <button type="button" id="btnOpenIdentiteInfos" onclick="toggleIdentiteDrawer()"
-                        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#110f10] text-white font-extrabold text-[11px] cursor-pointer">
-                        <i class="fa-solid fa-bars text-[10px]"></i>
-                        <span>Infos &amp; Pièces</span>
-                    </button>
-                </div>
-                <div class="p-3.5 sm:p-4">
-                    <div id="pmeIdentiteBody"></div>
-                </div>
-            </div>
-
             <!-- Bloc 2 : Compte & Sécurité -->
             <div class="bg-white rounded-3xl border border-[#e5e7eb] overflow-hidden shadow-2xs">
                 <div class="px-4 py-3 border-b border-[#f1f5f9]">
@@ -1254,6 +1236,24 @@
                             <span class="text-xs font-extrabold text-rose-600">Déconnexion</span>
                         </div>
                     </button>
+                </div>
+            </div>
+
+            <!-- Bloc 1 : Identité Entreprise (intégré ici au lieu de flotter en haut) -->
+            <div class="bg-white rounded-3xl border border-[#e5e7eb] overflow-hidden shadow-2xs">
+                <div class="px-4 py-3.5 border-b border-[#f1f5f9] flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <i class="fa-solid fa-id-card text-[#c2410c] text-sm"></i>
+                        <span class="text-sm font-black text-[#110f10]">Identité Entreprise</span>
+                    </div>
+                    <button type="button" id="btnOpenIdentiteInfos" onclick="toggleIdentiteDrawer()"
+                        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#110f10] text-white font-extrabold text-[11px] cursor-pointer">
+                        <i class="fa-solid fa-bars text-[10px]"></i>
+                        <span>Infos &amp; Pièces</span>
+                    </button>
+                </div>
+                <div class="p-3.5 sm:p-4">
+                    <div id="pmeIdentiteBody"></div>
                 </div>
             </div>
         </section>
