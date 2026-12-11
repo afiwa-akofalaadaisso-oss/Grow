@@ -725,7 +725,7 @@
         let PHONE = rawUrlPhone || (function () {
             try { return (localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, ''); } catch (e) { return ''; }
         })();
-        const IS_EMBED = params.get('embed') === '1';
+        const IS_EMBED = params.get('embed') === '1' || (window.self !== window.top);
         let FOCUS_PRODUIT = (params.get('produit') || '').trim();
 
         if (IS_EMBED) {
