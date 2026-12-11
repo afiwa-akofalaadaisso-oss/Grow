@@ -1920,6 +1920,24 @@
                 </div>
             </div>
 
+            <!-- Étape Confirmation après création du code secret -->
+            <div id="pinConfirmationBox" class="hidden text-center space-y-5 my-auto py-4">
+                <div class="w-16 h-16 rounded-full bg-emerald-50 border-2 border-emerald-500 text-emerald-600 flex items-center justify-center mx-auto text-2xl shadow-xs">
+                    <i class="fa-solid fa-check"></i>
+                </div>
+                <div>
+                    <h4 class="text-lg font-extrabold text-[#110f10]">Code secret confirmé !</h4>
+                    <p id="pinConfirmMsg" class="text-xs text-[#5f5b5d] font-medium mt-1.5 leading-relaxed">
+                        Votre compte Growth est désormais activé et sécurisé. Vous utiliserez ce code à 4 chiffres à chaque ouverture.
+                    </p>
+                </div>
+                <button type="button" onclick="terminerConfirmationPinEtOuvrirApp()"
+                    class="w-full py-3.5 rounded-2xl bg-[#c2410c] hover:bg-[#9a3412] active:bg-[#7c2d12] text-white text-sm font-extrabold transition shadow-xs flex items-center justify-center gap-2 cursor-pointer">
+                    <span>Accéder à mon espace Growth</span>
+                    <i class="fa-solid fa-arrow-right text-sm"></i>
+                </button>
+            </div>
+
             <div class="h-2"></div>
         </div>
     </div>
@@ -4907,8 +4925,10 @@
                 promptLbl.textContent = hasPin ? 'Entrez votre code secret' : 'Nouveau code secret (4 chiffres)';
                 promptLbl.classList.toggle('hidden', !!hasPin);
             }
+            const cBox = document.getElementById('pinConfirmationBox');
             if (s1) s1.classList.add('hidden');
             if (s2) s2.classList.remove('hidden');
+            if (cBox) cBox.classList.add('hidden');
             _showPhoneOtpAlert('', false);
         }
 
@@ -4920,10 +4940,12 @@
             _renderPmePinDots();
             const s1 = document.getElementById('phoneOtpStep1');
             const s2 = document.getElementById('phoneOtpStep2');
+            const cBox = document.getElementById('pinConfirmationBox');
             const title = document.getElementById('phoneOtpTitle');
             const sub = document.getElementById('phoneOtpSubtitle');
             if (s1) s1.classList.remove('hidden');
             if (s2) s2.classList.add('hidden');
+            if (cBox) cBox.classList.add('hidden');
             if (title) title.textContent = 'Connexion à Growth';
             if (sub) sub.textContent = 'Entrez votre numéro de téléphone pour accéder à votre espace.';
             _showPhoneOtpAlert('', false);
@@ -4984,7 +5006,25 @@
                     _showPhoneOtpAlert(data.message || 'Numéro invalide.', true);
                     return false;
                 }
-                _afficherEtapePin(data.phone, !!data.has_pin, data.nom_entreprise);
+                if (!data.has_pin) {
+                    // Nouveau client : Téléphone -> Parcours d'éligibilité d'abord, puis Code secret + Confirmation à la fin
+                    const cleanPh = String(data.phone || rawPhone || '').replace(/[^0-9]/g, '');
+                    window._growthPendingPinCreatePhone = cleanPh;
+                    try { localStorage.setItem('growth_pme_phone', cleanPh); } catch (eLs) { }
+                    try { sessionStorage.setItem('growth_pin_unlocked_' + cleanPh, '1'); } catch (eSs) { }
+                    try {
+                        const u = new URL(window.location.href);
+                        u.searchParams.set('phone', cleanPh);
+                        window.history.replaceState({}, '', u.toString());
+                    } catch (eUrl) { }
+                    fermerModalTelephoneLogin();
+                    await connecterParTelephone(cleanPh);
+                    if (typeof window.verifierAccesAbonnementEtOnboarding === 'function') {
+                        await window.verifierAccesAbonnementEtOnboarding(cleanPh);
+                    }
+                    return true;
+                }
+                _afficherEtapePin(data.phone, true, data.nom_entreprise);
                 return true;
             } catch (err) {
                 _showPhoneOtpAlert('Erreur réseau lors de la vérification du numéro.', true);
@@ -5065,6 +5105,20 @@
                     const manLink = document.getElementById('pwaManifestLink');
                     if (manLink) manLink.href = '/manifest.json?phone=' + encodeURIComponent(cleanFinal);
                 }
+                if (endpoint === '/api/pme/pin/definir') {
+                    window._growthPendingPinCreatePhone = '';
+                    window._growthLastConfirmedPhone = cleanFinal;
+                    const s2 = document.getElementById('phoneOtpStep2');
+                    const cBox = document.getElementById('pinConfirmationBox');
+                    const title = document.getElementById('phoneOtpTitle');
+                    const sub = document.getElementById('phoneOtpSubtitle');
+                    if (s2) s2.classList.add('hidden');
+                    if (cBox) cBox.classList.remove('hidden');
+                    if (title) title.textContent = 'Bienvenue sur Growth';
+                    if (sub) sub.textContent = '';
+                    _showPhoneOtpAlert('', false);
+                    return;
+                }
                 await connecterParTelephone(cleanFinal);
                 if (typeof window.verifierAccesAbonnementEtOnboarding === 'function') {
                     window.verifierAccesAbonnementEtOnboarding(cleanFinal);
@@ -5082,6 +5136,27 @@
                 _pmePinBusy = false;
                 if (busyEl) busyEl.classList.add('hidden');
             }
+        }
+
+        async function terminerConfirmationPinEtOuvrirApp() {
+            const ph = window._growthLastConfirmedPhone || _otpPendingPhone || localStorage.getItem('growth_pme_phone') || '';
+            fermerModalTelephoneLogin();
+            if (ph) {
+                await connecterParTelephone(ph);
+                if (typeof window.verifierAccesAbonnementEtOnboarding === 'function') {
+                    window.verifierAccesAbonnementEtOnboarding(ph);
+                }
+            }
+            if (window._activePmeTopView && window._activePmeTopView !== 'journal') {
+                const frameEl = document.getElementById('pmeEmbeddedFrame');
+                if (frameEl) frameEl.removeAttribute('data-loaded-url');
+                switchPmeTopView(window._activePmeTopView);
+            }
+        }
+
+        function ouvrirCreationPinApresEligibilite(phoneClean, nomEnt) {
+            ouvrirModalTelephoneLogin(false);
+            _afficherEtapePin(phoneClean, false, nomEnt || 'Votre PME');
         }
 
         document.addEventListener('keydown', (ev) => {
@@ -9809,6 +9884,19 @@
                         return;
                     }
                     if (wiz) wiz.classList.add('hidden');
+                    if (d.onboarding_termine && typeof ouvrirCreationPinApresEligibilite === 'function') {
+                        try {
+                            const pinSt = await fetch('/api/pme/pin/statut', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ telephone: ph })
+                            }).then(x => x.json());
+                            if (pinSt && pinSt.status === 'success' && !pinSt.has_pin) {
+                                ouvrirCreationPinApresEligibilite(pinSt.phone || ph, pinSt.nom_entreprise);
+                                return;
+                            }
+                        } catch (_) { }
+                    }
                     if (d.essai_7j_actif && ban) {
                         const txtEl = document.getElementById('growthTrialBannerTxt');
                         const lnkEl = document.getElementById('growthTrialBannerLink');
@@ -9828,7 +9916,12 @@
             });
 
             document.addEventListener('DOMContentLoaded', () => {
-                setTimeout(() => window.verifierAccesAbonnementEtOnboarding(), 900);
+                setTimeout(() => {
+                    const ph = _getObPhone();
+                    let unlocked = false;
+                    try { unlocked = !!(ph && sessionStorage.getItem('growth_pin_unlocked_' + ph) === '1'); } catch (_) { }
+                    if (unlocked) window.verifierAccesAbonnementEtOnboarding(ph);
+                }, 900);
             });
         })();
     </script>
