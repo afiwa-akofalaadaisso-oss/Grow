@@ -1273,6 +1273,33 @@ def update_onboarding_state(phone: str, key: str, value):
         except Exception as e_sync:
             print(f"Info sync Supabase update_onboarding_state : {e_sync}")
 
+    # Synchronisation dans la table dédiée pme_comptes_identite (SQLite + Supabase)
+    _ident_map = {
+        "code_pin_hash": "code_pin_hash",
+        "nom_entreprise": "nom_entreprise",
+        "forme_juridique": "statut_juridique",
+        "statut_juridique": "statut_juridique",
+        "regime_fiscal": "regime_fiscal",
+        "rccm": "rccm",
+        "ninea": "ninea",
+        "attestation_url": "attestation_url",
+        "rccm_doc_url": "rccm_doc_url",
+        "ninea_doc_url": "ninea_doc_url",
+        "ca_annuel": "ca_annuel_fcfa",
+        "capital": "capital_fcfa",
+    }
+    if key in _ident_map or (key in ("etape", "statut") and value in ("TERMINE", "COMPLET")):
+        try:
+            upd = {}
+            if key in _ident_map:
+                upd[_ident_map[key]] = value
+            if key in ("etape", "statut") and value in ("TERMINE", "COMPLET"):
+                upd["onboarding_termine"] = True
+            if upd and "_upsert_pme_compte_identite" in globals():
+                _upsert_pme_compte_identite(clean_p, upd)
+        except Exception:
+            pass
+
 
 def get_or_create_entreprise(sp, sender_phone: str) -> dict:
     """Récupère ou crée automatiquement l'entreprise avec résilience locale SQLite ininterrompue."""
@@ -6774,7 +6801,138 @@ def _verify_pme_pin(pin: str, stored_hash: str) -> bool:
         return False
 
 
+def _ensure_pme_comptes_identite_sqlite():
+    conn = None
+    try:
+        from chat_grow.database import get_sqlite_conn
+        conn = get_sqlite_conn()
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS pme_comptes_identite (
+                telephone TEXT PRIMARY KEY,
+                code_pin_hash TEXT DEFAULT '',
+                nom_entreprise TEXT DEFAULT '',
+                statut_juridique TEXT DEFAULT '',
+                regime_fiscal TEXT DEFAULT '',
+                rccm TEXT DEFAULT '',
+                ninea TEXT DEFAULT '',
+                attestation_url TEXT DEFAULT '',
+                rccm_doc_url TEXT DEFAULT '',
+                ninea_doc_url TEXT DEFAULT '',
+                ca_annuel_fcfa REAL DEFAULT 0,
+                capital_fcfa REAL DEFAULT 0,
+                onboarding_termine INTEGER DEFAULT 0,
+                abonnement_plan TEXT DEFAULT 'essai_7j',
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        conn.commit()
+    except Exception:
+        pass
+    finally:
+        if conn:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+
+def _upsert_pme_compte_identite(clean_phone: str, fields: Dict[str, Any]):
+    clean_phone = _normalize_pme_phone_digits(clean_phone)
+    if not clean_phone or not isinstance(fields, dict) or not fields:
+        return
+    _ensure_pme_comptes_identite_sqlite()
+    allowed = {
+        "code_pin_hash", "nom_entreprise", "statut_juridique", "regime_fiscal",
+        "rccm", "ninea", "attestation_url", "rccm_doc_url", "ninea_doc_url",
+        "ca_annuel_fcfa", "capital_fcfa", "onboarding_termine", "abonnement_plan"
+    }
+    clean_fields = {k: v for k, v in fields.items() if k in allowed}
+    if not clean_fields:
+        return
+
+    conn = None
+    try:
+        from chat_grow.database import get_sqlite_conn
+        conn = get_sqlite_conn()
+        conn.execute(
+            "INSERT OR IGNORE INTO pme_comptes_identite (telephone) VALUES (?)",
+            (clean_phone,),
+        )
+        sets = ", ".join([f"{k} = ?" for k in clean_fields.keys()]) + ", updated_at = CURRENT_TIMESTAMP"
+        vals = [int(bool(v)) if k == "onboarding_termine" else v for k, v in clean_fields.items()]
+        vals.append(clean_phone)
+        conn.execute(f"UPDATE pme_comptes_identite SET {sets} WHERE telephone = ?", vals)
+        conn.commit()
+    except Exception:
+        pass
+    finally:
+        if conn:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+    sp = get_supabase()
+    if sp:
+        try:
+            sp_row = {"telephone": clean_phone, **clean_fields}
+            if "onboarding_termine" in sp_row:
+                sp_row["onboarding_termine"] = bool(sp_row["onboarding_termine"])
+            sp.table("pme_comptes_identite").upsert(sp_row, on_conflict="telephone").execute()
+        except Exception:
+            pass
+
+
+def _get_pme_compte_identite(clean_phone: str) -> Dict[str, Any]:
+    clean_phone = _normalize_pme_phone_digits(clean_phone)
+    _ensure_pme_comptes_identite_sqlite()
+    conn = None
+    try:
+        from chat_grow.database import get_sqlite_conn
+        conn = get_sqlite_conn()
+        tail9 = clean_phone[-9:] if len(clean_phone) >= 9 else clean_phone
+        cur = conn.execute(
+            "SELECT * FROM pme_comptes_identite WHERE telephone = ? OR telephone LIKE ? LIMIT 1",
+            (clean_phone, f"%{tail9}"),
+        )
+        row = cur.fetchone()
+        if row:
+            return dict(row)
+    except Exception:
+        pass
+    finally:
+        if conn:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+    sp = get_supabase()
+    if sp:
+        try:
+            from concurrent.futures import ThreadPoolExecutor
+            tail9 = clean_phone[-9:] if len(clean_phone) >= 9 else clean_phone
+            def _q_ident():
+                return sp.table("pme_comptes_identite").select("*").ilike("telephone", f"%{tail9}").limit(1).execute()
+            with ThreadPoolExecutor(max_workers=1) as _ex:
+                res = _ex.submit(_q_ident).result(timeout=2.0)
+            if res and getattr(res, "data", None):
+                row_sp = dict(res.data[0])
+                _upsert_pme_compte_identite(clean_phone, row_sp)
+                return row_sp
+        except Exception:
+            pass
+    return {}
+
+
 def _find_pme_pin_record(clean_phone: str) -> Dict[str, Any]:
+    ident_row = _get_pme_compte_identite(clean_phone)
+    if ident_row and ident_row.get("code_pin_hash"):
+        return {
+            "has_pin": True,
+            "code_pin_hash": str(ident_row.get("code_pin_hash") or "").strip(),
+            "nom_entreprise": str(ident_row.get("nom_entreprise") or "").strip() or "Nouveau compte",
+        }
     states = load_onboarding_states() or {}
     ob_match = states.get(clean_phone) if isinstance(states.get(clean_phone), dict) else None
     if (not ob_match or not ob_match.get("code_pin_hash")) and len(clean_phone) >= 9:
@@ -6892,16 +7050,46 @@ async def api_pme_pin_definir(request: Request, payload: Dict[str, Any]):
     if rec["has_pin"]:
         return {"status": "error", "message": "Un code secret existe déjà pour ce numéro. Veuillez le saisir."}
 
-    update_onboarding_state(clean_phone, "code_pin_hash", _hash_pme_pin(pin))
+    pin_hash = _hash_pme_pin(pin)
+    update_onboarding_state(clean_phone, "code_pin_hash", pin_hash)
     st = get_onboarding_state(clean_phone) or {}
     if not st.get("etape"):
         update_onboarding_state(clean_phone, "etape", "NOUVEAU")
+    _upsert_pme_compte_identite(clean_phone, {
+        "code_pin_hash": pin_hash,
+        "nom_entreprise": st.get("nom_entreprise") or rec.get("nom_entreprise") or "",
+        "statut_juridique": st.get("forme_juridique") or st.get("statut_juridique") or "",
+        "rccm": st.get("rccm") or "",
+        "ninea": st.get("ninea") or "",
+        "onboarding_termine": (st.get("etape") == "TERMINE" or st.get("statut") == "COMPLET"),
+    })
     return {
         "status": "success",
         "phone": clean_phone,
         "nom_entreprise": rec["nom_entreprise"],
         "message": "Code secret créé avec succès.",
     }
+
+
+@app.post("/api/pme/pin/changer")
+async def api_pme_pin_changer(request: Request, payload: Dict[str, Any]):
+    """Permet de modifier le code secret à 4 chiffres depuis Paramètres."""
+    ok_wa, clean_phone, err_msg = _validate_west_africa_phone(payload.get("telephone") or "")
+    old_pin = re.sub(r"\D", "", str(payload.get("old_pin") or "").strip())
+    new_pin = re.sub(r"\D", "", str(payload.get("new_pin") or "").strip())
+    if not ok_wa:
+        return {"status": "error", "message": err_msg}
+    if not re.fullmatch(r"\d{4}", old_pin) or not re.fullmatch(r"\d{4}", new_pin):
+        return {"status": "error", "message": "Les codes secrets doivent contenir exactement 4 chiffres."}
+
+    rec = _find_pme_pin_record(clean_phone)
+    if rec["has_pin"] and not _verify_pme_pin(old_pin, rec["code_pin_hash"]):
+        return {"status": "error", "message": "Ancien code secret incorrect."}
+
+    pin_hash = _hash_pme_pin(new_pin)
+    update_onboarding_state(clean_phone, "code_pin_hash", pin_hash)
+    _upsert_pme_compte_identite(clean_phone, {"code_pin_hash": pin_hash})
+    return {"status": "success", "message": "Code secret mis à jour avec succès."}
 
 
 @app.post("/api/pme/pin/verifier")
@@ -6928,6 +7116,289 @@ async def api_pme_pin_verifier(request: Request, payload: Dict[str, Any]):
         "phone": clean_phone,
         "nom_entreprise": rec["nom_entreprise"],
         "message": "Connexion réussie.",
+    }
+
+
+def _norm_doc_code(val: str) -> str:
+    return re.sub(r"[^A-Z0-9]", "", str(val or "").upper())
+
+
+def _is_societe_forme(forme_or_text: str) -> bool:
+    txt = str(forme_or_text or "").upper()
+    return bool(re.search(r"\b(SAS|SASU|SARL|SUARL|SURL|SA|GIE|SNC|SCS)\b", txt))
+
+
+def _sync_identite_fields(clean_phone: str, fields: Dict[str, Any]):
+    sp = get_supabase()
+    ent = get_or_create_entreprise(sp, clean_phone)
+    for k, v in fields.items():
+        if v is not None and v != "":
+            update_onboarding_state(clean_phone, k, v)
+    if sp and ent and ent.get("id"):
+        try:
+            payload = {}
+            if fields.get("nom_entreprise"):
+                payload["nom_entreprise"] = fields["nom_entreprise"]
+            if fields.get("ninea"):
+                payload["ninea"] = fields["ninea"]
+            if fields.get("secteur_activite"):
+                payload["secteur_activite"] = fields["secteur_activite"]
+            if fields.get("adresse_siege"):
+                payload["adresse_siege"] = fields["adresse_siege"]
+            if payload:
+                sp.table("entreprises").update(payload).eq("id", ent["id"]).execute()
+        except Exception:
+            pass
+    try:
+        from chat_grow.database import get_sqlite_conn
+        conn = get_sqlite_conn()
+        cur = conn.cursor()
+        tail9 = clean_phone[-9:] if len(clean_phone) >= 9 else clean_phone
+        row = cur.execute(
+            "SELECT id, donnees_onboarding FROM entreprises WHERE telephone_whatsapp LIKE ? LIMIT 1",
+            (f"%{tail9}",),
+        ).fetchone()
+        if row:
+            d = dict(row)
+            cur_ob = {}
+            raw_ob = d.get("donnees_onboarding")
+            if isinstance(raw_ob, str) and raw_ob.strip().startswith("{"):
+                try:
+                    cur_ob = json.loads(raw_ob)
+                except Exception:
+                    cur_ob = {}
+            elif isinstance(raw_ob, dict):
+                cur_ob = dict(raw_ob)
+            for k, v in fields.items():
+                if v is not None and v != "":
+                    cur_ob[k] = v
+            cur.execute(
+                """UPDATE entreprises
+                   SET nom_entreprise = COALESCE(NULLIF(?, ''), nom_entreprise),
+                       ninea = COALESCE(NULLIF(?, ''), ninea),
+                       secteur_activite = COALESCE(NULLIF(?, ''), secteur_activite),
+                       adresse_siege = COALESCE(NULLIF(?, ''), adresse_siege),
+                       donnees_onboarding = ?
+                   WHERE id = ?""",
+                (
+                    str(fields.get("nom_entreprise") or ""),
+                    str(fields.get("ninea") or ""),
+                    str(fields.get("secteur_activite") or ""),
+                    str(fields.get("adresse_siege") or ""),
+                    json.dumps(cur_ob, ensure_ascii=False),
+                    d["id"],
+                ),
+            )
+            conn.commit()
+        conn.close()
+    except Exception:
+        pass
+
+
+@app.post("/api/pme/onboarding/numeros")
+async def api_pme_onboarding_numeros(payload: Dict[str, Any]):
+    """Étape 1 : Enregistre les numéros RCCM & NINEA saisis et les stocke dans Identité."""
+    ok_wa, clean_phone, err_msg = _validate_west_africa_phone(payload.get("phone") or payload.get("telephone") or "")
+    if not ok_wa:
+        return {"status": "error", "message": err_msg}
+    rccm = str(payload.get("rccm") or "").strip().upper()
+    ninea = str(payload.get("ninea") or "").strip().upper()
+    if len(_norm_doc_code(rccm)) < 5:
+        return {"status": "error", "message": "Veuillez saisir un numéro RCCM valide."}
+    if len(_norm_doc_code(ninea)) < 5:
+        return {"status": "error", "message": "Veuillez saisir un numéro NINEA valide."}
+
+    _sync_identite_fields(clean_phone, {"rccm": rccm, "ninea": ninea, "etape": "PHOTO_NINEA"})
+    return {"status": "success", "phone": clean_phone, "rccm": rccm, "ninea": ninea}
+
+
+@app.post("/api/pme/onboarding/valider-photo-doc")
+async def api_pme_onboarding_valider_photo_doc(
+    phone: str = Form(...),
+    doc_type: str = Form(...),
+    expected_number: str = Form(""),
+    file: UploadFile = File(...),
+):
+    """Étapes 2/3/4 : Lit la photo (NINEA, RCCM ou Attestation), compare au numéro saisi et stocke dans Identité."""
+    ok_wa, clean_phone, err_msg = _validate_west_africa_phone(phone)
+    if not ok_wa:
+        return JSONResponse({"status": "error", "message": err_msg}, status_code=400)
+
+    dtype = str(doc_type or "").strip().upper()
+    if dtype not in ("NINEA", "RCCM", "ATTESTATION"):
+        return JSONResponse({"status": "error", "message": "Type de document invalide."}, status_code=400)
+
+    media_bytes = await file.read()
+    if not media_bytes or len(media_bytes) < 500:
+        return JSONResponse({"status": "error", "message": "Photo vide ou trop petite. Reprenez la photo."}, status_code=400)
+
+    ext = "jpg"
+    fname_orig = str(file.filename or "").lower()
+    if fname_orig.endswith(".png") or (file.content_type or "").endswith("png"):
+        ext = "png"
+    ob_dir = os.path.join(BASE_DIR, "static", "documents", "onboarding")
+    os.makedirs(ob_dir, exist_ok=True)
+    saved_name = f"{dtype.lower()}_{clean_phone}_{int(time.time())}.{ext}"
+    with open(os.path.join(ob_dir, saved_name), "wb") as f_out:
+        f_out.write(media_bytes)
+    doc_url = f"/static/documents/onboarding/{saved_name}"
+
+    mime = file.content_type or ("image/png" if ext == "png" else "image/jpeg")
+    prompt_vis = (
+        f"Analyse strictement cette photo officielle de {dtype} au Sénégal. "
+        "Réponds UNIQUEMENT en JSON valide avec les clés suivantes : "
+        '{"est_document_valide": true/false, "numero_detecte": "", "nom_entreprise": "", '
+        '"forme_juridique": "", "activite": "", "adresse": "", "dirigeant": "", "est_societe": true/false}. '
+        "Pour forme_juridique, précise si c'est Entreprise Individuelle, SAS, SASU, SARL, SUARL, SA ou GIE. "
+        "est_societe doit être true uniquement si c'est une société (SAS, SASU, SARL, SUARL, SA, GIE), false si Entreprise Individuelle."
+    )
+    vis = {}
+    try:
+        vis = await analyser_image_multimodale_gemini(media_bytes, mime, prompt_vis)
+        if not isinstance(vis, dict):
+            vis = {}
+    except Exception:
+        vis = {}
+
+    detected_num = str(vis.get("numero_detecte") or vis.get("ninea") or vis.get("rccm") or "").strip()
+    if dtype in ("NINEA", "RCCM"):
+        exp_norm = _norm_doc_code(expected_number)
+        det_norm = _norm_doc_code(detected_num)
+        if det_norm and exp_norm:
+            matched = (exp_norm in det_norm) or (det_norm in exp_norm) or (exp_norm[-7:] == det_norm[-7:] if len(exp_norm) >= 7 and len(det_norm) >= 7 else False)
+            if not matched:
+                return {
+                    "status": "mismatch",
+                    "valid": False,
+                    "detected": detected_num,
+                    "message": f"Le numéro lu sur la photo ({detected_num}) ne correspond pas au {dtype} saisi ({expected_number}). Reprenez une photo nette du bon document.",
+                }
+        elif not det_norm and vis.get("est_document_valide") is False:
+            return {
+                "status": "unreadable",
+                "valid": False,
+                "message": f"Photo du {dtype} illisible ou non reconnue. Prenez une photo bien nette et éclairée.",
+            }
+
+    forme = str(vis.get("forme_juridique") or "").strip()
+    est_soc = bool(vis.get("est_societe")) or _is_societe_forme(forme) or _is_societe_forme(expected_number)
+    if not forme:
+        forme = "Société (SAS/SARL)" if est_soc else "Entreprise Individuelle"
+
+    updates = {f"photo_{dtype.lower()}_url": doc_url}
+    if dtype == "NINEA":
+        updates["ninea_valide"] = True
+        updates["ninea"] = expected_number or detected_num
+        updates["etape"] = "PHOTO_RCCM"
+    elif dtype == "RCCM":
+        updates["rccm_valide"] = True
+        updates["rccm"] = expected_number or detected_num
+        updates["forme_juridique"] = forme
+        updates["est_societe"] = est_soc
+        updates["etape"] = "PHOTO_ATTESTATION" if est_soc else "CHIFFRE_AFFAIRES"
+    elif dtype == "ATTESTATION":
+        updates["attestation_validee"] = True
+        updates["attestation_en_attente"] = False
+        updates["etape"] = "CHIFFRE_AFFAIRES"
+
+    if vis.get("nom_entreprise"):
+        updates["nom_entreprise"] = str(vis["nom_entreprise"]).strip()
+    if vis.get("activite"):
+        updates["secteur_activite"] = str(vis["activite"]).strip()
+        updates["activite_principale"] = str(vis["activite"]).strip()
+    if vis.get("adresse"):
+        updates["adresse_siege"] = str(vis["adresse"]).strip()
+    if vis.get("dirigeant"):
+        updates["nom_personne_physique"] = str(vis["dirigeant"]).strip()
+
+    _sync_identite_fields(clean_phone, updates)
+    return {
+        "status": "success",
+        "valid": True,
+        "doc_type": dtype,
+        "detected": detected_num or expected_number,
+        "photo_url": doc_url,
+        "nom_entreprise": updates.get("nom_entreprise") or "",
+        "forme_juridique": forme,
+        "est_societe": est_soc,
+        "activite": updates.get("secteur_activite") or "",
+    }
+
+
+@app.post("/api/pme/onboarding/passer-attestation")
+async def api_pme_onboarding_passer_attestation(payload: Dict[str, Any]):
+    """Permet à une SAS/SARL de continuer sans attestation tout en programmant des notifications de rappel."""
+    ok_wa, clean_phone, err_msg = _validate_west_africa_phone(payload.get("phone") or payload.get("telephone") or "")
+    if not ok_wa:
+        return {"status": "error", "message": err_msg}
+
+    _sync_identite_fields(clean_phone, {"attestation_en_attente": True, "attestation_validee": False, "etape": "CHIFFRE_AFFAIRES"})
+    try:
+        await enregistrer_et_pousser_notification(
+            clean_phone,
+            {
+                "category": "RAPPEL",
+                "severity": "WARNING",
+                "title": "Attestation société manquante",
+                "body": "Prenez en photo votre attestation d'immatriculation dans Identité pour finaliser la conformité de votre société.",
+                "action": {"view": "identite", "focus": "attestation"},
+            },
+        )
+    except Exception:
+        pass
+    return {"status": "success", "phone": clean_phone}
+
+
+@app.post("/api/pme/onboarding/chiffre-affaires")
+async def api_pme_onboarding_chiffre_affaires(payload: Dict[str, Any]):
+    """Évalue l'éligibilité CGU / SMT selon le chiffre d'affaires annuel, active l'essai 7j et termine l'éligibilité."""
+    ok_wa, clean_phone, err_msg = _validate_west_africa_phone(payload.get("phone") or payload.get("telephone") or "")
+    if not ok_wa:
+        return {"status": "error", "message": err_msg}
+    try:
+        ca_annuel = int(re.sub(r"\D", "", str(payload.get("ca_annuel") or "0")) or "0")
+    except Exception:
+        ca_annuel = 0
+
+    st = get_onboarding_state(clean_phone) or {}
+    est_soc = bool(st.get("est_societe")) or _is_societe_forme(st.get("forme_juridique") or "")
+    if not est_soc and ca_annuel <= 50_000_000:
+        eligible = True
+        regime = "CGU"
+    elif ca_annuel <= 60_000_000:
+        eligible = True
+        regime = "SMT"
+    else:
+        eligible = False
+        regime = "RÉEL NORMAL"
+
+    _sync_identite_fields(
+        clean_phone,
+        {
+            "ca_annuel_fcfa": ca_annuel,
+            "regime_fiscal": regime,
+            "eligible_cgu_smt": eligible,
+            "etape": "TERMINE",
+            "statut": "COMPLET",
+            "onboarding_termine": True,
+        },
+    )
+    try:
+        activer_essai_7_jours_pme(clean_phone)
+    except Exception:
+        pass
+
+    return {
+        "status": "success",
+        "phone": clean_phone,
+        "ca_annuel": ca_annuel,
+        "eligible": eligible,
+        "regime": regime,
+        "message": (
+            f"Félicitations ! Vous êtes éligible au régime {regime}."
+            if eligible
+            else f"Votre chiffre d'affaires relève du régime {regime}. Notre cabinet partenaire vous accompagne."
+        ),
     }
 
 

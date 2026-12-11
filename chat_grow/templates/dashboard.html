@@ -953,13 +953,6 @@
                             </div>
                         </div>
                     </div>
-                    <button type="button" id="btnOpenPmeIdentite"
-                        onclick="switchPmeTopView(window._activePmeTopView === 'identite' ? (window._activeNonChatView || 'journal') : 'identite')"
-                        class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#ea580c]/75 text-[#ea580c] text-[11px] font-extrabold transition shadow-[0_0_12px_rgba(194, 65, 12,0.22)] cursor-pointer shrink-0"
-                        title="Identité du Gérant &amp; de l'Entreprise">
-                        <i class="fa-solid fa-id-card text-[11px]"></i>
-                        <span>Identité</span>
-                    </button>
                     <button type="button" id="btnOpenPmeNotifs"
                         onclick="switchPmeTopView(window._activePmeTopView === 'notifications' ? (window._activeNonChatView || 'journal') : 'notifications')"
                         class="relative inline-flex items-center justify-center w-8 h-8 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#110f10] text-white text-[12px] font-extrabold transition shadow-2xs cursor-pointer shrink-0"
@@ -968,11 +961,12 @@
                         <span id="pmeNotifBadge"
                             class="hidden absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#c2410c] text-white border border-white text-[9px] font-black leading-[14px] text-center">0</span>
                     </button>
-                    <button type="button" onclick="ouvrirModalChangerTelephone()"
-                        class="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] text-[11px] font-bold transition shadow-2xs cursor-pointer shrink-0"
-                        title="Changer de numéro de téléphone">
-                        <i class="fa-solid fa-arrow-right-arrow-left text-[#9a3412] text-[11px]"></i>
-                        <span>Compte</span>
+                    <button type="button" id="btnOpenPmeParametres"
+                        onclick="switchPmeTopView(window._activePmeTopView === 'identite' ? (window._activeNonChatView || 'journal') : 'identite')"
+                        class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] text-[11px] font-extrabold transition shadow-2xs cursor-pointer shrink-0"
+                        title="Paramètres, Identité Entreprise &amp; Code Secret">
+                        <i class="fa-solid fa-gear text-[#9a3412] text-[11px]"></i>
+                        <span>Paramètres</span>
                     </button>
                 </div>
 
@@ -1000,11 +994,11 @@
                 <div class="min-w-0 flex-1">
                     <h1
                         class="text-2xl sm:text-3xl font-black text-[#110f10] tracking-tight leading-tight flex items-center gap-2 flex-wrap">
-                        <span>Identité <span class="text-[#9a3412]">Entreprise</span></span>
+                        <span>Paramètres <span class="text-[#9a3412]">&amp; Identité</span></span>
                         <span id="pmeIdentiteVerdictPill"></span>
                     </h1>
                     <p class="text-[11px] sm:text-[11.5px] font-medium text-[#5f5b5d] truncate mt-0.5"
-                        id="pmeIdentiteSubInfo">NINEA, RCCM, CNI, selfie, capital &amp; chiffre d'affaires</p>
+                        id="pmeIdentiteSubInfo">Compte, code secret, abonnement, NINEA, RCCM, attestation &amp; CA</p>
                 </div>
                 <button type="button" id="btnOpenIdentiteInfos" onclick="toggleIdentiteDrawer()"
                     class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] text-white font-extrabold text-[11px] border border-[#110f10] shadow-xs transition cursor-pointer shrink-0 mt-0.5"
@@ -1012,6 +1006,73 @@
                     <i class="fa-solid fa-bars text-xs"></i>
                     <span>Infos</span>
                 </button>
+            </div>
+
+            <!-- Bloc Paramètres Compte, Sécurité & Abonnement -->
+            <div class="bg-white rounded-3xl border border-[#e5e7eb] shadow-2xs overflow-hidden mb-5">
+                <div class="px-4 py-3 border-b border-[#f1f5f9] flex items-center justify-between">
+                    <span class="text-xs font-extrabold uppercase tracking-wider text-[#5f5b5d]">Compte &amp; Sécurité</span>
+                    <span id="paramAccountPhoneLbl" class="text-xs font-mono font-bold text-[#110f10]">+221...</span>
+                </div>
+                <div class="divide-y divide-[#f1f5f9]">
+                    <button type="button" onclick="ouvrirModalChangerTelephone()"
+                        class="w-full px-4 py-3.5 flex items-center justify-between hover:bg-[#faf8f5] transition text-left cursor-pointer">
+                        <div class="flex items-center gap-3">
+                            <span class="w-9 h-9 rounded-2xl bg-[#fff7ed] text-[#c2410c] flex items-center justify-center text-sm shrink-0">
+                                <i class="fa-solid fa-arrow-right-arrow-left"></i>
+                            </span>
+                            <div>
+                                <div class="text-xs font-extrabold text-[#110f10]">Changer de compte / numéro</div>
+                                <div class="text-[11px] text-[#5f5b5d]">Basculer vers un autre numéro sénégalais</div>
+                            </div>
+                        </div>
+                        <i class="fa-solid fa-chevron-right text-xs text-slate-400"></i>
+                    </button>
+
+                    <div class="px-4 py-3.5">
+                        <button type="button" onclick="toggleParamPinForm()"
+                            class="w-full flex items-center justify-between text-left cursor-pointer">
+                            <div class="flex items-center gap-3">
+                                <span class="w-9 h-9 rounded-2xl bg-[#fff7ed] text-[#c2410c] flex items-center justify-center text-sm shrink-0">
+                                    <i class="fa-solid fa-lock"></i>
+                                </span>
+                                <div>
+                                    <div class="text-xs font-extrabold text-[#110f10]">Modifier mon code secret</div>
+                                    <div class="text-[11px] text-[#5f5b5d]">Code PIN à 4 chiffres (façon Wave)</div>
+                                </div>
+                            </div>
+                            <i class="fa-solid fa-chevron-down text-xs text-slate-400"></i>
+                        </button>
+                        <form id="paramPinChangeForm" onsubmit="soumettreChangementPinParam(event)" class="hidden mt-3 pt-3 border-t border-[#f1f5f9] grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <input type="password" id="paramOldPin" maxlength="4" inputmode="numeric" required placeholder="Ancien PIN (4 chiffres)"
+                                class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-[#110f10]">
+                            <input type="password" id="paramNewPin" maxlength="4" inputmode="numeric" required placeholder="Nouveau PIN (4 chiffres)"
+                                class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-[#110f10]">
+                            <button type="submit" class="px-4 py-2 rounded-xl bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-extrabold cursor-pointer">
+                                Enregistrer
+                            </button>
+                            <div id="paramPinMsg" class="hidden sm:col-span-3 text-xs font-bold"></div>
+                        </form>
+                    </div>
+
+                    <button type="button" onclick="ouvrirAbonnementDepuisParam()"
+                        class="w-full px-4 py-3.5 flex items-center justify-between hover:bg-[#faf8f5] transition text-left cursor-pointer">
+                        <div class="flex items-center gap-3">
+                            <span class="w-9 h-9 rounded-2xl bg-[#fff7ed] text-[#c2410c] flex items-center justify-center text-sm shrink-0">
+                                <i class="fa-solid fa-crown"></i>
+                            </span>
+                            <div>
+                                <div class="text-xs font-extrabold text-[#110f10]">Abonnement &amp; Essai 7 jours</div>
+                                <div class="text-[11px] text-[#5f5b5d]">Consulter votre formule et vos échéances</div>
+                            </div>
+                        </div>
+                        <i class="fa-solid fa-chevron-right text-xs text-slate-400"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="mb-2.5 flex items-center justify-between">
+                <h2 class="text-sm font-black text-[#110f10] uppercase tracking-wider">Identité Entreprise &amp; Dossier Légal</h2>
             </div>
 
             <div id="pmeIdentiteBody"></div>
@@ -6810,7 +6871,49 @@
         window.togglePmeSidebar = function () { };
         window.closePmeSidebar = function () { };
 
+        function toggleParamPinForm() {
+            const f = document.getElementById('paramPinChangeForm');
+            if (f) f.classList.toggle('hidden');
+        }
+
+        function ouvrirAbonnementDepuisParam() {
+            const ph = (document.getElementById('pmeHeaderTel')?.textContent || localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
+            window.open('/abonnement?phone=' + encodeURIComponent(ph), '_blank');
+        }
+
+        async function soumettreChangementPinParam(e) {
+            e.preventDefault();
+            const ph = (document.getElementById('pmeHeaderTel')?.textContent || localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
+            const oldPin = (document.getElementById('paramOldPin')?.value || '').trim();
+            const newPin = (document.getElementById('paramNewPin')?.value || '').trim();
+            const msgEl = document.getElementById('paramPinMsg');
+            if (!ph) return;
+            try {
+                const r = await fetch('/api/pme/pin/changer', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ telephone: ph, old_pin: oldPin, new_pin: newPin })
+                });
+                const d = await r.json();
+                if (msgEl) {
+                    msgEl.classList.remove('hidden');
+                    msgEl.className = d.status === 'success'
+                        ? 'sm:col-span-3 text-xs font-bold text-emerald-700'
+                        : 'sm:col-span-3 text-xs font-bold text-rose-700';
+                    msgEl.textContent = d.message || (d.status === 'success' ? 'Code secret mis à jour.' : 'Erreur.');
+                }
+                if (d.status === 'success') {
+                    document.getElementById('paramOldPin').value = '';
+                    document.getElementById('paramNewPin').value = '';
+                }
+            } catch (_) { }
+        }
+
         window.switchPmeTopView = function (view, viewOpts) {
+            if (view === 'parametres') view = 'identite';
+            const paramLbl = document.getElementById('paramAccountPhoneLbl');
+            const curPh = (document.getElementById('pmeHeaderTel')?.textContent || localStorage.getItem('growth_pme_phone') || '').trim();
+            if (paramLbl && curPh) paramLbl.textContent = curPh.startsWith('+') ? curPh : ('+' + curPh.replace(/[^0-9]/g, ''));
             const targetView = ['chat', 'journal', 'stock', 'carnets', 'etats', 'identite', 'notifications'].includes(view) ? view : 'chat';
             window._activePmeTopView = targetView;
             document.documentElement.classList.remove('pme-boot-chat');
