@@ -7092,16 +7092,28 @@ async def api_pme_pin_changer(request: Request, payload: Dict[str, Any]):
     return {"status": "success", "message": "Code secret mis à jour avec succès."}
 
 
+_PIN_LOCKOUT_TRACKER: Dict[str, Dict[str, Any]] = {}
+
+
 @app.post("/api/pme/pin/verifier")
 async def api_pme_pin_verifier(request: Request, payload: Dict[str, Any]):
-    """Vérifie le code secret à 4 chiffres à chaque accès à l'application (façon Wave)."""
-    client_ip = request.client.host if request.client else "unknown"
+    """Vérifie le code secret à 4 chiffres (max 3 tentatives, puis blocage 2 minutes)."""
     ok_wa, clean_phone, err_msg = _validate_west_africa_phone(payload.get("telephone") or "")
     pin = re.sub(r"\D", "", str(payload.get("pin") or "").strip())
     if not ok_wa:
         return {"status": "error", "message": err_msg}
-    if not verifier_rate_limit(f"pme_pin_ver:{client_ip}:{clean_phone}", max_requests=8, window_seconds=120):
-        return {"status": "error", "message": "Trop de tentatives. Patientez 2 minutes."}
+
+    now_ts = time.time()
+    trk = _PIN_LOCKOUT_TRACKER.get(clean_phone) or {"fails": 0, "locked_until": 0.0}
+    if trk.get("locked_until", 0.0) > now_ts:
+        rem = max(1, int(trk["locked_until"] - now_ts))
+        return {
+            "status": "error",
+            "locked": True,
+            "retry_after_seconds": rem,
+            "message": f"3 tentatives atteintes. Patientez {rem} seconde(s) avant de réessayer.",
+        }
+
     if not re.fullmatch(r"\d{4}", pin):
         return {"status": "error", "message": "Entrez votre code secret à 4 chiffres."}
 
@@ -7109,8 +7121,24 @@ async def api_pme_pin_verifier(request: Request, payload: Dict[str, Any]):
     if not rec["has_pin"]:
         return {"status": "error", "code": "PIN_NON_DEFINI", "message": "Aucun code secret défini. Créez votre code."}
     if not _verify_pme_pin(pin, rec["code_pin_hash"]):
-        return {"status": "error", "message": "Code secret incorrect. Réessayez."}
+        fails = int(trk.get("fails") or 0) + 1
+        if fails >= 3:
+            _PIN_LOCKOUT_TRACKER[clean_phone] = {"fails": 0, "locked_until": now_ts + 120.0}
+            return {
+                "status": "error",
+                "locked": True,
+                "retry_after_seconds": 120,
+                "message": "3 tentatives échouées. Veuillez patienter 2 minutes avant de réessayer.",
+            }
+        _PIN_LOCKOUT_TRACKER[clean_phone] = {"fails": fails, "locked_until": 0.0}
+        rem_tries = 3 - fails
+        return {
+            "status": "error",
+            "remaining_attempts": rem_tries,
+            "message": f"Code secret incorrect. Il vous reste {rem_tries} tentative(s).",
+        }
 
+    _PIN_LOCKOUT_TRACKER.pop(clean_phone, None)
     return {
         "status": "success",
         "phone": clean_phone,

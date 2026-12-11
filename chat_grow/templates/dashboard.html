@@ -5129,6 +5129,38 @@
         let _pmePinMode = 'verify'; // 'verify' | 'create' | 'confirm'
         let _pmePinFirst = '';
         let _pmePinBusy = false;
+        let _pmePinLockTimer = null;
+
+        function _estPinVerrouille(phoneClean) {
+            if (!phoneClean) return 0;
+            try {
+                const until = Number(localStorage.getItem('growth_pin_lock_until_' + phoneClean) || 0);
+                const rem = Math.ceil((until - Date.now()) / 1000);
+                return rem > 0 ? rem : 0;
+            } catch (_) { return 0; }
+        }
+
+        function _demarrerCompteAReboursPin(phoneClean, sec) {
+            clearInterval(_pmePinLockTimer);
+            const until = Date.now() + (Math.max(1, Number(sec || 120)) * 1000);
+            try { localStorage.setItem('growth_pin_lock_until_' + phoneClean, String(until)); } catch (_) { }
+            const tick = () => {
+                const rem = Math.ceil((until - Date.now()) / 1000);
+                if (rem <= 0) {
+                    clearInterval(_pmePinLockTimer);
+                    try { localStorage.removeItem('growth_pin_lock_until_' + phoneClean); } catch (_) { }
+                    _pmePinBusy = false;
+                    _showPhoneOtpAlert('', false);
+                    return;
+                }
+                _pmePinBusy = true;
+                const mm = String(Math.floor(rem / 60)).padStart(2, '0');
+                const ss = String(rem % 60).padStart(2, '0');
+                _showPhoneOtpAlert(`3 tentatives échouées. Patientez ${mm}:${ss} avant de réessayer.`, true);
+            };
+            tick();
+            _pmePinLockTimer = setInterval(tick, 1000);
+        }
 
         function _renderPmePinDots() {
             const dots = document.querySelectorAll('#pinDotsContainer .pin-dot');
@@ -5194,7 +5226,14 @@
             if (s1) s1.classList.add('hidden');
             if (s2) s2.classList.remove('hidden');
             if (cBox) cBox.classList.add('hidden');
-            _showPhoneOtpAlert('', false);
+            const remLock = hasPin ? _estPinVerrouille(phoneClean) : 0;
+            if (remLock > 0) {
+                _demarrerCompteAReboursPin(phoneClean, remLock);
+            } else {
+                clearInterval(_pmePinLockTimer);
+                _pmePinBusy = false;
+                _showPhoneOtpAlert('', false);
+            }
         }
 
         function resetPhoneOtpModal() {
@@ -5387,6 +5426,10 @@
                 if (!res.ok || data.status !== 'success') {
                     _pmePinBuffer = '';
                     _renderPmePinDots();
+                    if (data && (data.locked || data.retry_after_seconds)) {
+                        _demarrerCompteAReboursPin(_otpPendingPhone, data.retry_after_seconds || 120);
+                        return;
+                    }
                     _showPhoneOtpAlert(data.message || 'Code secret incorrect.', true);
                     return;
                 }
@@ -5436,7 +5479,9 @@
                 _renderPmePinDots();
                 _showPhoneOtpAlert('Erreur réseau pendant la vérification du code.', true);
             } finally {
-                _pmePinBusy = false;
+                if (!_estPinVerrouille(_otpPendingPhone)) {
+                    _pmePinBusy = false;
+                }
                 if (busyEl) busyEl.classList.add('hidden');
             }
         }
