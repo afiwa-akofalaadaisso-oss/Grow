@@ -5439,8 +5439,21 @@
                     return false;
                 }
                 if (!data.has_pin) {
+                    // Passage direct au parcours d'éligibilité (sans vérification WhatsApp bloquante)
                     const cleanPh = String(data.phone || rawPhone || '').replace(/[^0-9]/g, '');
-                    await _demarrerVerifWhatsappInversee(cleanPh);
+                    window._growthPendingPinCreatePhone = cleanPh;
+                    try { localStorage.setItem('growth_pme_phone', cleanPh); } catch (eLs) { }
+                    window._growthPinUnlockedThisLoad = true;
+                    try {
+                        const u = new URL(window.location.href);
+                        u.searchParams.set('phone', cleanPh);
+                        window.history.replaceState({}, '', u.toString());
+                    } catch (eUrl) { }
+                    fermerModalTelephoneLogin();
+                    await connecterParTelephone(cleanPh);
+                    if (typeof window.verifierAccesAbonnementEtOnboarding === 'function') {
+                        await window.verifierAccesAbonnementEtOnboarding(cleanPh);
+                    }
                     return true;
                 }
                 _afficherEtapePin(data.phone, true, data.nom_entreprise);
