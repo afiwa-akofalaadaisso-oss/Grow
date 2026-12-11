@@ -7119,6 +7119,178 @@ async def api_pme_pin_verifier(request: Request, payload: Dict[str, Any]):
     }
 
 
+@app.post("/api/pme/eligibilite/verifier-doc")
+async def api_pme_eligibilite_verifier_doc(
+    phone: str = Form(...),
+    doc_type: str = Form(...),
+    expected_value: str = Form(""),
+    file: UploadFile = File(...),
+):
+    """Analyse la photo NINEA / RCCM / Attestation, compare au numéro saisi et stocke dans pme_comptes_identite."""
+    clean_phone = _normalize_pme_phone_digits(phone)
+    dt = str(doc_type or "").strip().lower()
+    if dt not in ("ninea", "rccm", "attestation"):
+        return {"status": "error", "message": "Type de document invalide."}
+
+    raw_bytes = await file.read()
+    os.makedirs(os.path.join(STATIC_DIR, "uploads"), exist_ok=True)
+    fname = f"elig_{dt}_{clean_phone}_{int(time.time())}.jpg"
+    fpath = os.path.join(STATIC_DIR, "uploads", fname)
+    with open(fpath, "wb") as f_out:
+        f_out.write(raw_bytes)
+    doc_url = f"/static/uploads/{fname}"
+
+    detected = ""
+    forme_jur = ""
+    nom_ent = ""
+    ocr_note = ""
+
+    if client_gemini is not None and raw_bytes:
+        try:
+            mime = file.content_type or "image/jpeg"
+            prompt_ocr = (
+                f"Analyse cette photo officielle sénégalaise ({dt.upper()}). "
+                "Réponds UNIQUEMENT en JSON valide sans markdown : "
+                '{"numero": "...", "forme_juridique": "SAS|SARL|SA|SUARL|Entreprise Individuelle|", "nom_entreprise": "..."}'
+            )
+            resp = client_gemini.models.generate_content(
+                model="gemini-2.5-flash",
+                contents=[
+                    types.Part.from_bytes(data=raw_bytes, mime_type=mime),
+                    prompt_ocr,
+                ],
+            )
+            txt_resp = (resp.text or "").strip().strip("`")
+            if txt_resp.startswith("json"):
+                txt_resp = txt_resp[4:].strip()
+            parsed = json.loads(txt_resp)
+            detected = str(parsed.get("numero") or "").strip()
+            forme_jur = str(parsed.get("forme_juridique") or "").strip()
+            nom_ent = str(parsed.get("nom_entreprise") or "").strip()
+        except Exception as e_ocr:
+            ocr_note = str(e_ocr)
+
+    exp_norm = _norm_doc_code(expected_value)
+    det_norm = _norm_doc_code(detected)
+    matched = True
+    if exp_norm and det_norm:
+        matched = (exp_norm in det_norm) or (det_norm in exp_norm) or (exp_norm[-6:] == det_norm[-6:] and len(exp_norm) >= 6)
+
+    is_societe = any(k in forme_jur.upper() for k in ("SAS", "SARL", "SA", "SUARL", "SNC", "GIE"))
+    if not is_societe and any(k in _norm_doc_code(expected_value) for k in ("B20", "B19", "B21", "B22", "B23", "B24", "B25", "B26")):
+        is_societe = True
+
+    upd = {}
+    if dt == "ninea":
+        upd["ninea_doc_url"] = doc_url
+        if expected_value:
+            upd["ninea"] = expected_value.strip()
+        update_onboarding_state(clean_phone, "ninea_doc_url", doc_url)
+        if expected_value:
+            update_onboarding_state(clean_phone, "ninea", expected_value.strip())
+    elif dt == "rccm":
+        upd["rccm_doc_url"] = doc_url
+        if expected_value:
+            upd["rccm"] = expected_value.strip()
+        update_onboarding_state(clean_phone, "rccm_doc_url", doc_url)
+        if expected_value:
+            update_onboarding_state(clean_phone, "rccm", expected_value.strip())
+    elif dt == "attestation":
+        upd["attestation_url"] = doc_url
+        update_onboarding_state(clean_phone, "attestation_url", doc_url)
+        update_onboarding_state(clean_phone, "attestation_manquante", False)
+
+    if forme_jur:
+        upd["statut_juridique"] = forme_jur
+        update_onboarding_state(clean_phone, "forme_juridique", forme_jur)
+    if nom_ent:
+        upd["nom_entreprise"] = nom_ent
+        update_onboarding_state(clean_phone, "nom_entreprise", nom_ent)
+
+    _upsert_pme_compte_identite(clean_phone, upd)
+
+    return {
+        "status": "success",
+        "matched": matched,
+        "detected": detected,
+        "forme_juridique": forme_jur,
+        "nom_entreprise": nom_ent,
+        "is_societe": is_societe,
+        "doc_url": doc_url,
+        "message": (
+            f"Document {dt.upper()} validé et enregistré dans votre identité."
+            if matched
+            else f"Attention : le numéro lu ({detected}) diffère de celui saisi ({expected_value}). Vérifiez la photo."
+        ),
+    }
+
+
+@app.post("/api/pme/eligibilite/finaliser")
+async def api_pme_eligibilite_finaliser(payload: Dict[str, Any]):
+    """Finalise le parcours d'éligibilité (CGU / SMT), stocke dans pme_comptes_identite et programme les relances attestation si manquante."""
+    clean_phone = _normalize_pme_phone_digits(payload.get("telephone") or payload.get("phone") or "")
+    if not clean_phone:
+        return {"status": "error", "message": "Téléphone manquant."}
+
+    nom_ent = str(payload.get("nom_entreprise") or "").strip() or "Votre PME"
+    rccm = str(payload.get("rccm") or "").strip()
+    ninea = str(payload.get("ninea") or "").strip()
+    statut_jur = str(payload.get("statut_juridique") or "").strip() or "Entreprise Individuelle"
+    try:
+        ca_annuel = float(payload.get("ca_annuel") or 0)
+    except Exception:
+        ca_annuel = 0.0
+    attestation_manquante = bool(payload.get("attestation_manquante"))
+
+    is_societe = any(k in statut_jur.upper() for k in ("SAS", "SARL", "SA", "SUARL"))
+    if ca_annuel <= 50_000_000 and not is_societe:
+        regime = "CGU (Contribution Globale Unique — SENTAX)"
+    elif ca_annuel <= 100_000_000:
+        regime = "SMT (Système Minimal de Trésorerie — Sen-Etafi)"
+    else:
+        regime = "Régime Réel Normal (SYSCOHADA)"
+
+    update_onboarding_state(clean_phone, "nom_entreprise", nom_ent)
+    update_onboarding_state(clean_phone, "rccm", rccm)
+    update_onboarding_state(clean_phone, "ninea", ninea)
+    update_onboarding_state(clean_phone, "forme_juridique", statut_jur)
+    update_onboarding_state(clean_phone, "regime_fiscal", regime)
+    update_onboarding_state(clean_phone, "ca_annuel", ca_annuel)
+    update_onboarding_state(clean_phone, "attestation_manquante", attestation_manquante)
+    update_onboarding_state(clean_phone, "etape", "TERMINE")
+    update_onboarding_state(clean_phone, "statut", "COMPLET")
+
+    _upsert_pme_compte_identite(clean_phone, {
+        "nom_entreprise": nom_ent,
+        "rccm": rccm,
+        "ninea": ninea,
+        "statut_juridique": statut_jur,
+        "regime_fiscal": regime,
+        "ca_annuel_fcfa": ca_annuel,
+        "onboarding_termine": True,
+    })
+
+    if attestation_manquante and "save_pme_notification" in globals():
+        try:
+            save_pme_notification(
+                clean_phone,
+                category="RAPPEL",
+                title="Attestation légale à photographier",
+                body="Votre société (SAS/SARL) a passé cette étape. Prenez votre attestation en photo dans Paramètres > Identité pour finaliser votre dossier.",
+                action={"view": "identite"},
+            )
+        except Exception:
+            pass
+
+    return {
+        "status": "success",
+        "eligible": True,
+        "regime": regime,
+        "ca_annuel": ca_annuel,
+        "attestation_manquante": attestation_manquante,
+    }
+
+
 def _norm_doc_code(val: str) -> str:
     return re.sub(r"[^A-Z0-9]", "", str(val or "").upper())
 
