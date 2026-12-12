@@ -7452,9 +7452,12 @@ async def api_pme_eligibilite_finaliser(payload: Dict[str, Any]):
         except Exception:
             pass
 
+    _JOURNAL_DATA_CACHE.pop(clean_phone, None)
+    ent_existante = _find_entreprise_by_identite_exacte(rccm, ninea)
     return {
         "status": "success",
         "eligible": True,
+        "entreprise_reconnue": bool(ent_existante),
         "regime": regime,
         "ca_annuel": ca_annuel,
         "attestation_manquante": attestation_manquante,
@@ -7510,6 +7513,37 @@ async def api_pme_wa_verify_statut(token: str = "", phone: str = ""):
 
 def _norm_doc_code(val: str) -> str:
     return re.sub(r"[^A-Z0-9]", "", str(val or "").upper())
+
+
+def _find_entreprise_by_identite_exacte(rccm: str, ninea: str, cni: str = "") -> Optional[Dict[str, Any]]:
+    """
+    Reconnaît une entreprise déjà en base par correspondance EXACTE de (RCCM + NINEA + CNI),
+    même si le numéro de téléphone a changé.
+    """
+    rccm_n = _norm_doc_code(rccm)
+    ninea_n = _norm_doc_code(ninea)
+    cni_n = _norm_doc_code(cni)
+    if not rccm_n or not ninea_n:
+        return None
+    try:
+        all_ents = get_all_entreprises_resilient() or []
+    except Exception:
+        return None
+    for e in all_ents:
+        e_rccm = _norm_doc_code(e.get("registre_commerce") or e.get("rccm") or "")
+        e_ninea = _norm_doc_code(e.get("ninea") or "")
+        if not e_rccm or not e_ninea:
+            continue
+        if e_rccm != rccm_n or e_ninea != ninea_n:
+            continue
+        don_e = e.get("donnees_onboarding") if isinstance(e.get("donnees_onboarding"), dict) else {}
+        e_cni = _norm_doc_code(e.get("gerant_cni_numero") or don_e.get("gerant_cni_numero") or "")
+        if e_cni and cni_n and e_cni != cni_n:
+            continue
+        if e_cni and not cni_n:
+            continue
+        return e
+    return None
 
 
 def _is_societe_forme(forme_or_text: str) -> bool:
@@ -8641,10 +8675,19 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
         except Exception:
             ident_row = {}
 
-    # 2. Si pas trouvé par téléphone dans entreprises, vérifier dans pme_comptes_identite puis onboarding_states.json
+    # 2. Si pas trouvé par téléphone dans entreprises, vérifier par combinaison EXACTE (RCCM + NINEA + CNI),
+    # puis pme_comptes_identite / onboarding_states.json
     if not matched_ent and clean_phone:
         ob_found = get_onboarding_state(clean_phone) or {}
-        if ident_row or ob_found:
+        rccm_cand = ident_row.get("rccm") or ob_found.get("rccm") or ob_found.get("registre_commerce") or ""
+        ninea_cand = ident_row.get("ninea") or ob_found.get("ninea") or ""
+        cni_cand = ob_found.get("gerant_cni_numero") or ""
+        if rccm_cand and ninea_cand:
+            try:
+                matched_ent = await asyncio.to_thread(_find_entreprise_by_identite_exacte, rccm_cand, ninea_cand, cni_cand)
+            except Exception:
+                matched_ent = None
+        if not matched_ent and (ident_row or ob_found):
             n_url = (ident_row.get("ninea_doc_url") or ob_found.get("ninea_doc_url") or ob_found.get("ninea_url") or "").strip()
             r_url = (ident_row.get("rccm_doc_url") or ob_found.get("rccm_doc_url") or ob_found.get("rccm_url") or "").strip()
             a_url = (ident_row.get("attestation_url") or ob_found.get("attestation_url") or ob_found.get("attestation_capital_url") or "").strip()
