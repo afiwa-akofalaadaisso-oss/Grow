@@ -12530,6 +12530,34 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
     user_txt_lower = (user_text or "").lower().strip()
     clean_p = str(sender_phone).replace("+", "").replace(" ", "").strip()
 
+    # 0.04-bis INTERDICTION STRICTE : aucune liasse fiscale, bilan, compte de résultat ou états financiers dans le Chat (Journal autorisé)
+    if user_txt_lower and not media_tuple:
+        _norm_guard = re.sub(r"\s+", " ", user_txt_lower)
+        _norm_guard_ascii = (
+            _norm_guard.replace("é", "e").replace("è", "e").replace("ê", "e")
+            .replace("à", "a").replace("â", "a").replace("î", "i").replace("ô", "o").replace("ù", "u")
+        )
+        _asks_journal = "journal" in _norm_guard_ascii
+        _is_opening_bal = any(k in _norm_guard_ascii for k in ("bilan de depart", "bilan d'ouverture", "bilan douverture", "solde initial"))
+        _asks_fin_stmt = any(
+            re.search(pat, _norm_guard_ascii)
+            for pat in (
+                r"\bliasse\s+fiscale\b",
+                r"\bliasse\b",
+                r"\bcompte\s+de\s+resultat\b",
+                r"\betats?\s+financiers?\b",
+                r"\bbilan\b",
+                r"\btableau\s+de\s+flux\b",
+                r"\bannexes?\s+comptables?\b",
+            )
+        )
+        if _asks_fin_stmt and not _asks_journal and not _is_opening_bal:
+            return (
+                "La génération ou la consultation de **bilan**, **compte de résultat**, **liasse fiscale** ou **états financiers** "
+                "n'est pas autorisée dans le Chat.\n\n"
+                "Vous pouvez en revanche consulter et exporter votre **Journal** comptable directement ici ou dans l'onglet **Journal**."
+            )
+
     # 0.03 GESTION DES QUALIFICATIONS INTERACTIVES DES FLUX (SYSCOHADA & MEMOIRE TIERS)
     st_flow = get_onboarding_state(clean_p) or {}
     sp_db = get_supabase()
@@ -16055,8 +16083,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             "DIAGNOSTIC PRUDENTIEL DE CAPACITÉ D'EMPRUNT (ESTIMATION INTERNE)\n\n"
             "Enregistrez vos premières ventes et charges pour calculer votre Capacité d'Autofinancement (CAF) "
             "et votre capacité d'emprunt selon la règle prudentielle BCEAO (ratio max 33%).\n\n"
-            "Statut partenaires financiers : Aucune banque ni institution de microfinance partenaire n'est encore intégrée à Growth pour le moment.\n\n"
-            "Tapez « Bilan » pour transmettre votre demande de Bilan officiel à votre cabinet comptable."
+            "Statut partenaires financiers : Aucune banque ni institution de microfinance partenaire n'est encore intégrée à Growth pour le moment."
         )
 
     if user_txt_lower in ["op_sentax_cgu", "sentax", "5 chiffres", "5 chiffres sentax", "declaration cgu", "déclaration cgu", "cgu sentax"]:

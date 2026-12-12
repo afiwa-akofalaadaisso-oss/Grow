@@ -884,8 +884,7 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
                 f"• Estimation sur 24 mois : jusqu'à {_fmt_fcfa(cap_24)} FCFA{avert_hist}\n\n"
                 "STATUT PARTENAIRES FINANCIERS :\n"
                 "Aucune banque ni institution de microfinance partenaire n'est encore intégrée à Growth pour le moment.\n"
-                "Votre dossier SYSCOHADA SMT (visé par votre cabinet comptable) reste toutefois au format officiel pour être déposé auprès de l'établissement de votre choix.\n\n"
-                "Tapez « Bilan » pour transmettre votre demande de Bilan officiel à votre cabinet comptable."
+                "Votre dossier SYSCOHADA SMT (visé par votre cabinet comptable) reste toutefois au format officiel pour être déposé auprès de l'établissement de votre choix."
             )
         except Exception as e:
             print(f"Erreur consultation bankability : {e}")
