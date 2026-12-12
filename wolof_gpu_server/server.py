@@ -67,7 +67,10 @@ def _get_asr():
         has_cuda = torch.cuda.is_available()
         dtype = torch.float16 if has_cuda else torch.float32
         device = "cuda:0" if has_cuda else "cpu"
-        _asr_processor = AutoProcessor.from_pretrained(ASR_MODEL_ID)
+        try:
+            _asr_processor = AutoProcessor.from_pretrained(ASR_MODEL_ID)
+        except Exception:
+            _asr_processor = AutoProcessor.from_pretrained("openai/whisper-large-v3")
         _asr_model = AutoModelForSpeechSeq2Seq.from_pretrained(ASR_MODEL_ID, torch_dtype=dtype).to(device)
         _asr_model.eval()
     return _asr_model, _asr_processor
