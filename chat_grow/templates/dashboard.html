@@ -199,12 +199,17 @@
         }
 
         html.growth-dark #pmeMobileBottomPillNav>div:first-child {
-            background: transparent !important;
+            background: #18181b !important;
         }
 
         html.growth-dark .growth-notch-fill {
             background: #0d0d0f !important;
             fill: #0d0d0f !important;
+        }
+
+        html.growth-dark #appChatBottomDock {
+            background-color: #18181b !important;
+            border-color: #27272a !important;
         }
 
         /* Le parcours d'éligibilité reste toujours en mode clair ; le mode sombre ne s'applique qu'à la 1ère page, au code PIN et au contenu de l'app */
@@ -232,7 +237,7 @@
         }
 
         html.growth-dark #journalQuickActionsBar {
-            background-color: #0d0d0f !important;
+            background-color: #18181b !important;
             border-color: #27272a !important;
         }
 
@@ -10101,7 +10106,7 @@
             </div>
 
             <!-- Dock bas 100% transparent quand on défile (on voit le texte passer autour et dessous) -->
-            <div
+            <div id="appChatBottomDock"
                 class="pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-2 bg-transparent flex flex-col items-center">
                 <!-- Bouton revenir en bas (apparaît uniquement lorsqu'on fait défiler vers le haut) -->
                 <div id="btnChatScrollBottomWrap" class="hidden justify-center mb-2 pointer-events-none w-full">
