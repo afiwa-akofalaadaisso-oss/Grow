@@ -2508,7 +2508,7 @@ async def executer_agent_growth(
 
     sys_prompt = f"""Tu es Growth, l'assistant comptable intelligent de {(entreprise or {}).get('nom_entreprise') or 'cette PME'} à Dakar (norme SYSCOHADA SMT).
 Date d'aujourd'hui : {today_iso} ({today_fr}).
-Langue de la réponse : {"Wolof dakarois naturel, clair et concis (réponds directement en wolof avec les montants clairs)" if lang_msg == "wo" else "100% Français naturel, professionnel et concis (AUCUN mot wolof)"}.
+Langue de la réponse : {"100% Wolof dakarois pur, très court (1 à 2 phrases max, SANS mélanger du français, sauf les chiffres/FCFA)" if lang_msg == "wo" else "100% Français naturel, professionnel et concis (AUCUN mot wolof)"}.
 
 CONTEXTE LIVE DU DOSSIER :
 - Fil de discussion actif (isolé visuellement) : {callbacks.get("active_session_id") or "whatsapp_main"}

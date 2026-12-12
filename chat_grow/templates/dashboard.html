@@ -11921,30 +11921,18 @@
                         return;
                     }
                     const ext = (blob.type || '').includes('mp4') ? 'mp4' : ((blob.type || '').includes('ogg') ? 'ogg' : 'webm');
+                    const sid = (typeof window._getActiveAppChatSessionId === 'function' ? window._getActiveAppChatSessionId() : '__new__') || '__new__';
                     const fd = new FormData();
                     fd.append('phone', ph);
                     fd.append('audio', blob, 'live_voice.' + ext);
-                    const trResp = await fetch('/api/pme/chat/transcribe', { method: 'POST', body: fd });
-                    const trData = trResp.ok ? await trResp.json() : {};
-                    const userText = String(trData.transcription || trData.text || '').trim();
-                    if (!userText || !_gvlActive) {
+                    fd.append('with_voice', '1');
+                    fd.append('session_id', sid);
+                    const chatResp = await fetch('/api/pme/chat/voice', { method: 'POST', body: fd });
+                    const chatData = chatResp.ok ? await chatResp.json() : {};
+                    if (chatData && chatData.status === 'error') {
                         if (_gvlActive) _gvlSetUi('Pas entendu...', 'Parlez un peu plus près du micro', false);
                         return;
                     }
-
-                    _gvlSetUi('Réflexion...', '', false);
-                    const sid = (typeof window._getActiveAppChatSessionId === 'function' ? window._getActiveAppChatSessionId() : '__new__') || '__new__';
-                    const chatResp = await fetch('/api/pme/chat/send', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            phone: ph,
-                            message: userText,
-                            session_id: sid,
-                            with_voice: true
-                        })
-                    });
-                    const chatData = chatResp.ok ? await chatResp.json() : {};
                     if (chatData && chatData.session_id && typeof window._setActiveAppChatSessionId === 'function') {
                         window._setActiveAppChatSessionId(chatData.session_id);
                     }

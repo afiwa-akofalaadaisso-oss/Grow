@@ -8840,7 +8840,10 @@ async def api_pme_chat_tts(payload: Dict[str, Any]):
         return JSONResponse({"status": "error", "message": "Texte requis."}, status_code=400)
     try:
         tts_txt = re.sub(r"https?://\S+", "dans l'application Growth", txt)
-        audio_fn = await generer_note_vocale_audio(tts_txt, langue="fr", format_audio="mp3")
+        from chat_grow.voice_processor import detecter_langue_texte
+        from chat_grow.wolof_voice import est_message_wolof
+        _lang_tts = "wo" if (detecter_langue_texte(tts_txt) == "wo" or est_message_wolof(tts_txt)) else "fr"
+        audio_fn = await generer_note_vocale_audio(tts_txt, langue=_lang_tts, format_audio="mp3")
         if audio_fn:
             return {"status": "success", "audio_url": f"/static/audio/{os.path.basename(audio_fn)}"}
     except Exception as e_tts:
