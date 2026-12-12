@@ -23,7 +23,7 @@ from datetime import datetime, timedelta, timezone
 import zoneinfo
 import httpx
 import anthropic
-from fastapi import FastAPI, Request, HTTPException, Query, Body, File, UploadFile, Form
+from fastapi import FastAPI, Request, HTTPException, Query, Body, File, UploadFile, Form, WebSocket
 from fastapi.responses import PlainTextResponse, HTMLResponse, FileResponse, RedirectResponse, Response, JSONResponse
 from archive_legale import (
     creer_archive_annuelle_zip,
