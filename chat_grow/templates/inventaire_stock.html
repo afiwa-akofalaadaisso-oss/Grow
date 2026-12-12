@@ -330,17 +330,19 @@
         }
 
 
+        #stockStickyToolbar,
         #stockStickyToolbar.is-stuck {
-            background: rgba(255, 255, 255, 0.94);
-            backdrop-filter: blur(10px);
-            -webkit-backdrop-filter: blur(10px);
-            border-bottom: 1px solid rgba(38, 26, 102, 0.08);
-            box-shadow: 0 6px 18px rgba(38, 26, 102, 0.06);
+            background: #ffffff;
+            backdrop-filter: none;
+            -webkit-backdrop-filter: none;
+            border-bottom: none;
+            box-shadow: none;
         }
+        html.growth-dark #stockStickyToolbar,
         html.growth-dark #stockStickyToolbar.is-stuck {
-            background: rgba(20, 20, 20, 0.94);
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+            background: #141414;
+            border-bottom: none;
+            box-shadow: none;
         }
     </style>
 </head>
