@@ -2958,6 +2958,34 @@ async def api_export_inventaire_annuel(phone: str = "", format: str = "pdf", ann
     )
 
 
+@app.post("/api/pme/journal/export")
+async def api_export_journal_pme(payload: Dict[str, Any]):
+    """Exporte le Journal Général des Écritures en PDF ou Excel (.xlsx) avec le style officiel Growth."""
+    from chat_grow.inventaire_export import generer_journal_pdf, generer_journal_xlsx
+
+    fmt = str(payload.get("format") or "pdf").lower().strip()
+    ent = payload.get("entreprise") or {}
+    ecritures = payload.get("ecritures") or []
+    safe_nom = re.sub(r"[^a-zA-Z0-9_-]", "_", str(ent.get("nom") or ent.get("nom_entreprise") or "Entreprise"))
+    date_slug = datetime.now().strftime("%Y-%m-%d")
+
+    if fmt in ("xlsx", "excel", "xls"):
+        content = generer_journal_xlsx(ecritures, ent)
+        fn = f"Journal_Comptable_{safe_nom}_{date_slug}.xlsx"
+        return Response(
+            content=content,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="{fn}"', **_NO_STORE_HEADERS},
+        )
+    content = generer_journal_pdf(ecritures, ent)
+    fn = f"Journal_Comptable_{safe_nom}_{date_slug}.pdf"
+    return Response(
+        content=content,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{fn}"', **_NO_STORE_HEADERS},
+    )
+
+
 @app.get("/api/stock-catalogue/modele-excel")
 async def api_download_modele_stock_excel():
     """Télécharge le modèle Excel (.xlsx) Growth prêt à remplir et ré-importer."""

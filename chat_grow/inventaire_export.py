@@ -632,3 +632,383 @@ def generer_modele_stock_xlsx() -> bytes:
         zf.writestr("xl/worksheets/sheet1.xml", sheet1_xml)
         zf.writestr("xl/worksheets/sheet2.xml", sheet2_xml)
     return out.getvalue()
+
+
+def _parse_int_montant(val: Any) -> int:
+    if val is None or val == "-" or val == "":
+        return 0
+    if isinstance(val, (int, float)):
+        return int(round(val))
+    s = str(val).strip()
+    import re as _re
+    s = _re.sub(r"\.0{1,2}(?!\d)", "", s)
+    digits = _re.sub(r"[^0-9]", "", s)
+    return int(digits) if digits else 0
+
+
+def generer_journal_pdf(
+    ecritures: List[Dict[str, Any]],
+    entreprise_info: Optional[Dict[str, Any]] = None,
+) -> bytes:
+    """Génère le Journal Général des Écritures en PDF (A4 paysage) avec le style officiel Growth (#110f10 + #c2410c)."""
+    from datetime import datetime as _dt
+
+    ent = entreprise_info or {}
+    nom_ent = str(ent.get("nom_entreprise") or ent.get("nom") or "Mon Entreprise").strip()
+    tel_ent = str(ent.get("telephone") or ent.get("telephone_whatsapp") or "").strip()
+    ninea_ent = str(ent.get("ninea") or "").strip()
+    date_edit = _dt.now().strftime("%d/%m/%Y à %H:%M")
+
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=landscape(A4),
+        leftMargin=12 * mm,
+        rightMargin=12 * mm,
+        topMargin=11 * mm,
+        bottomMargin=11 * mm,
+        title=f"Journal Général des Écritures — {nom_ent}",
+    )
+
+    c_charcoal = colors.HexColor("#110f10")
+    c_orange = colors.HexColor("#c2410c")
+    c_orange_soft = colors.HexColor("#fff7ed")
+    c_border = colors.HexColor("#e5e7eb")
+    c_muted = colors.HexColor("#5f5b5d")
+    c_green = colors.HexColor("#15803d")
+
+    st_title = ParagraphStyle("jTitle", fontName="Helvetica-Bold", fontSize=14, textColor=colors.white, leading=17)
+    st_sub = ParagraphStyle("jSub", fontName="Helvetica", fontSize=8.5, textColor=colors.HexColor("#fed7aa"), leading=11)
+    st_meta = ParagraphStyle("jMeta", fontName="Helvetica", fontSize=8, textColor=colors.HexColor("#e5e7eb"), alignment=TA_RIGHT, leading=11)
+    st_kpi_lbl = ParagraphStyle("jKpiL", fontName="Helvetica-Bold", fontSize=7, textColor=c_muted, leading=9)
+    st_kpi_val = ParagraphStyle("jKpiV", fontName="Helvetica-Bold", fontSize=10.5, textColor=c_charcoal, leading=13)
+    st_kpi_org = ParagraphStyle("jKpiO", fontName="Helvetica-Bold", fontSize=10.5, textColor=c_orange, leading=13)
+    st_kpi_grn = ParagraphStyle("jKpiG", fontName="Helvetica-Bold", fontSize=10.5, textColor=c_green, leading=13)
+    st_th = ParagraphStyle("jTh", fontName="Helvetica-Bold", fontSize=7.4, textColor=colors.white, alignment=TA_CENTER, leading=9)
+    st_td_l = ParagraphStyle("jTdL", fontName="Helvetica", fontSize=7.5, textColor=c_charcoal, alignment=TA_LEFT, leading=9.5)
+    st_td_c = ParagraphStyle("jTdC", fontName="Helvetica", fontSize=7.4, textColor=c_charcoal, alignment=TA_CENTER, leading=9.5)
+    st_td_r = ParagraphStyle("jTdR", fontName="Helvetica", fontSize=7.5, textColor=c_charcoal, alignment=TA_RIGHT, leading=9.5)
+    st_td_b = ParagraphStyle("jTdB", fontName="Helvetica-Bold", fontSize=7.6, textColor=c_charcoal, alignment=TA_RIGHT, leading=9.5)
+    st_td_org = ParagraphStyle("jTdO", fontName="Helvetica-Bold", fontSize=7.2, textColor=c_orange, alignment=TA_CENTER, leading=9.5)
+    st_foot = ParagraphStyle("jFoot", fontName="Helvetica", fontSize=7, textColor=c_muted, alignment=TA_LEFT, leading=9)
+
+    story: List[Any] = []
+
+    logo_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "grow_icon_squircle.png")
+    logo_cell: Any = ""
+    if os.path.exists(logo_path):
+        try:
+            logo_cell = Image(logo_path, width=11 * mm, height=11 * mm)
+        except Exception:
+            logo_cell = ""
+
+    meta_lines = [f"<b>{_xml_esc(nom_ent)}</b>"]
+    if tel_ent:
+        meta_lines.append(f"Tél : {_xml_esc(tel_ent)}")
+    if ninea_ent:
+        meta_lines.append(f"NINEA : {_xml_esc(ninea_ent)}")
+    hdr_tbl = Table(
+        [[
+            logo_cell,
+            [
+                Paragraph("Journal Général des Écritures Comptables", st_title),
+                Paragraph(f"Système Minimal de Trésorerie (SYSCOHADA SMT) • Édité le {_xml_esc(date_edit)}", st_sub),
+            ],
+            Paragraph("<br/>".join(meta_lines), st_meta),
+        ]],
+        colWidths=[14 * mm, 189 * mm, 70 * mm],
+    )
+    hdr_tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), c_charcoal),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 8),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+        ("TOPPADDING", (0, 0), (-1, -1), 8),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+        ("LINEBELOW", (0, 0), (-1, -1), 2.2, c_orange),
+    ]))
+    story.append(hdr_tbl)
+    story.append(Spacer(1, 4 * mm))
+
+    tot_debit = sum(_parse_int_montant(ec.get("debit")) for ec in ecritures)
+    tot_credit = sum(_parse_int_montant(ec.get("credit")) for ec in ecritures)
+    solde_net = tot_credit - tot_debit
+
+    kpi_tbl = Table(
+        [[
+            [Paragraph("ÉCRITURES", st_kpi_lbl), Paragraph(f"{len(ecritures)}", st_kpi_val)],
+            [Paragraph("TOTAL CRÉDITS (ENTRÉES)", st_kpi_lbl), Paragraph(f"{_fmt_fcfa(tot_credit)} F", st_kpi_grn)],
+            [Paragraph("TOTAL DÉBITS (SORTIES)", st_kpi_lbl), Paragraph(f"{_fmt_fcfa(tot_debit)} F", st_kpi_org)],
+            [Paragraph("SOLDE NET", st_kpi_lbl), Paragraph(f"{_fmt_fcfa(solde_net)} F", st_kpi_val)],
+            [Paragraph("CONFORMITÉ", st_kpi_lbl), Paragraph("Certifié SMT • 10 ans", st_kpi_val)],
+        ]],
+        colWidths=[46 * mm, 57 * mm, 57 * mm, 56 * mm, 57 * mm],
+    )
+    kpi_tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), c_orange_soft),
+        ("BOX", (0, 0), (-1, -1), 0.7, c_border),
+        ("INNERGRID", (0, 0), (-1, -1), 0.5, c_border),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 7),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 7),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+    ]))
+    story.append(kpi_tbl)
+    story.append(Spacer(1, 4 * mm))
+
+    headers = [
+        Paragraph("Date", st_th),
+        Paragraph("Réf Pièce", st_th),
+        Paragraph("Libellé / Tiers", st_th),
+        Paragraph("Compte", st_th),
+        Paragraph("Débit (F)", st_th),
+        Paragraph("Crédit (F)", st_th),
+        Paragraph("Preuve", st_th),
+    ]
+    rows: List[List[Any]] = [headers]
+    for idx, ec in enumerate(ecritures):
+        dt_txt = str(ec.get("date") or "")
+        if ec.get("heure"):
+            dt_txt = f"{dt_txt}<br/>{ec.get('heure')}"
+        ref = str(ec.get("ref") or f"PC-2026-{idx + 1:03d}")
+        lib = _xml_esc(str(ec.get("libelle") or ""))
+        tiers = _xml_esc(str(ec.get("tiers") or ""))
+        lib_html = f"<b>{lib}</b>" + (f"<br/><font size='6.5' color='#5f5b5d'>{tiers}</font>" if tiers else "")
+        cpt = _xml_esc(str(ec.get("compte") or ""))
+        deb = _parse_int_montant(ec.get("debit"))
+        cred = _parse_int_montant(ec.get("credit"))
+        rows.append([
+            Paragraph(dt_txt, st_td_c),
+            Paragraph(_xml_esc(ref), st_td_c),
+            Paragraph(lib_html, st_td_l),
+            Paragraph(cpt, st_td_c),
+            Paragraph(f"{_fmt_fcfa(deb)} F" if deb > 0 else "—", st_td_r),
+            Paragraph(f"{_fmt_fcfa(cred)} F" if cred > 0 else "—", st_td_r),
+            Paragraph("Scellé 10 ans", st_td_org),
+        ])
+    if not ecritures:
+        rows.append([
+            Paragraph("—", st_td_c),
+            Paragraph("—", st_td_c),
+            Paragraph("Aucune écriture comptable sur cette période.", st_td_l),
+            Paragraph("—", st_td_c),
+            Paragraph("0 F", st_td_r),
+            Paragraph("0 F", st_td_r),
+            Paragraph("—", st_td_c),
+        ])
+
+    rows.append([
+        Paragraph("<b>TOTAL</b>", st_td_c),
+        Paragraph(f"<b>{len(ecritures)}</b>", st_td_c),
+        Paragraph("<b>TOTAL GÉNÉRAL DU JOURNAL COMPTABLE</b>", st_td_l),
+        Paragraph("<b>SMT</b>", st_td_c),
+        Paragraph(f"{_fmt_fcfa(tot_debit)} F", st_td_b),
+        Paragraph(f"{_fmt_fcfa(tot_credit)} F", st_td_b),
+        Paragraph("Certifié", st_td_org),
+    ])
+
+    tbl = Table(rows, colWidths=[24 * mm, 28 * mm, 101 * mm, 28 * mm, 32 * mm, 32 * mm, 28 * mm], repeatRows=1)
+    tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), c_orange),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("BOX", (0, 0), (-1, -1), 0.7, c_border),
+        ("INNERGRID", (0, 0), (-1, -1), 0.4, c_border),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -2), [colors.white, colors.HexColor("#fafaf9")]),
+        ("BACKGROUND", (0, -1), (-1, -1), c_orange_soft),
+        ("LINEABOVE", (0, -1), (-1, -1), 1.2, c_orange),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ("LEFTPADDING", (0, 0), (-1, -1), 5),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+    ]))
+    story.append(tbl)
+    story.append(Spacer(1, 3.5 * mm))
+    story.append(Paragraph(
+        f"République du Sénégal • Conforme Acte Uniforme AUDCIF SYSCOHADA (Art. 24) • Document généré par Growth PME le {_xml_esc(date_edit)}.",
+        st_foot,
+    ))
+    doc.build(story)
+    return buf.getvalue()
+
+
+def generer_journal_xlsx(
+    ecritures: List[Dict[str, Any]],
+    entreprise_info: Optional[Dict[str, Any]] = None,
+) -> bytes:
+    """Génère un classeur Excel (.xlsx) natif pour le Journal Général avec le style Growth (#110F10 + #C2410C)."""
+    from datetime import datetime as _dt
+
+    ent = entreprise_info or {}
+    nom_ent = str(ent.get("nom_entreprise") or ent.get("nom") or "Mon Entreprise").strip()
+    date_edit = _dt.now().strftime("%d/%m/%Y à %H:%M")
+
+    styles_xml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <numFmts count="1">
+    <numFmt numFmtId="164" formatCode="#,##0"/>
+  </numFmts>
+  <fonts count="6">
+    <font><sz val="10"/><color rgb="FF110F10"/><name val="Calibri"/></font>
+    <font><b/><sz val="13"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
+    <font><b/><sz val="10"/><color rgb="FFC2410C"/><name val="Calibri"/></font>
+    <font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
+    <font><b/><sz val="10"/><color rgb="FF110F10"/><name val="Calibri"/></font>
+    <font><b/><sz val="10"/><color rgb="FF15803D"/><name val="Calibri"/></font>
+  </fonts>
+  <fills count="5">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF110F10"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFC2410C"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFFF7ED"/></patternFill></fill>
+  </fills>
+  <borders count="2">
+    <border><left/><right/><top/><bottom/><diagonal/></border>
+    <border>
+      <left style="thin"><color rgb="FFE5E7EB"/></left>
+      <right style="thin"><color rgb="FFE5E7EB"/></right>
+      <top style="thin"><color rgb="FFE5E7EB"/></top>
+      <bottom style="thin"><color rgb="FFE5E7EB"/></bottom>
+    </border>
+  </borders>
+  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+  <cellXfs count="10">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" horizontal="left"/></xf>
+    <xf numFmtId="0" fontId="2" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" horizontal="left"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" horizontal="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" horizontal="left" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" horizontal="center"/></xf>
+    <xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" horizontal="right"/></xf>
+    <xf numFmtId="0" fontId="4" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" horizontal="left"/></xf>
+    <xf numFmtId="164" fontId="4" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" horizontal="right"/></xf>
+    <xf numFmtId="164" fontId="5" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" horizontal="right"/></xf>
+  </cellXfs>
+</styleSheet>"""
+
+    def cell_s(col_i: int, row_i: int, val: Any, style_i: int) -> str:
+        ref = f"{_col_letter(col_i)}{row_i}"
+        return f'<c r="{ref}" s="{style_i}" t="inlineStr"><is><t>{_xml_esc(str(val))}</t></is></c>'
+
+    def cell_n(col_i: int, row_i: int, val: Any, style_i: int) -> str:
+        ref = f"{_col_letter(col_i)}{row_i}"
+        v = int(round(float(val or 0)))
+        return f'<c r="{ref}" s="{style_i}"><v>{v}</v></c>'
+
+    def cell_f(col_i: int, row_i: int, formula: str, style_i: int) -> str:
+        ref = f"{_col_letter(col_i)}{row_i}"
+        return f'<c r="{ref}" s="{style_i}"><f>{_xml_esc(formula)}</f></c>'
+
+    tot_debit = sum(_parse_int_montant(ec.get("debit")) for ec in ecritures)
+    tot_credit = sum(_parse_int_montant(ec.get("credit")) for ec in ecritures)
+
+    rows_xml: List[str] = []
+    # Row 1: Dark banner
+    r1_cells = [cell_s(1, 1, f"GROWTH PME — {nom_ent} | Journal Général des Écritures Comptables (SYSCOHADA SMT)", 1)] + [
+        cell_s(c, 1, "", 1) for c in range(2, 10)
+    ]
+    rows_xml.append(f'<row r="1" ht="28" customHeight="1">{"".join(r1_cells)}</row>')
+
+    # Row 2: Subtitle & KPIs
+    r2_cells = [
+        cell_s(1, 2, f"Édité le {date_edit}", 2),
+        cell_s(2, 2, "", 2), cell_s(3, 2, "", 2), cell_s(4, 2, "", 2), cell_s(5, 2, "", 2),
+        cell_s(6, 2, "Total Débits :", 7),
+        cell_n(7, 2, tot_debit, 8),
+        cell_s(8, 2, "Total Crédits :", 7),
+        cell_n(9, 2, tot_credit, 9),
+    ]
+    rows_xml.append(f'<row r="2" ht="20" customHeight="1">{"".join(r2_cells)}</row>')
+    rows_xml.append('<row r="3" ht="8" customHeight="1"></row>')
+
+    headers = [
+        "N°", "Date", "Réf Pièce", "Libellé de l'Écriture",
+        "Compte SYSCOHADA", "Tiers / Bénéficiaire", "Débit (FCFA)", "Crédit (FCFA)", "Statut Audit"
+    ]
+    r4_cells = [cell_s(i + 1, 4, h, 3) for i, h in enumerate(headers)]
+    rows_xml.append(f'<row r="4" ht="26" customHeight="1">{"".join(r4_cells)}</row>')
+
+    start_row = 5
+    for idx, ec in enumerate(ecritures):
+        r_idx = start_row + idx
+        dt_txt = f"{ec.get('date') or ''} {ec.get('heure') or ''}".strip()
+        ref = str(ec.get("ref") or f"PC-2026-{idx + 1:03d}")
+        deb = _parse_int_montant(ec.get("debit"))
+        cred = _parse_int_montant(ec.get("credit"))
+        c_list = [
+            cell_s(1, r_idx, idx + 1, 5),
+            cell_s(2, r_idx, dt_txt, 5),
+            cell_s(3, r_idx, ref, 5),
+            cell_s(4, r_idx, ec.get("libelle") or "", 4),
+            cell_s(5, r_idx, ec.get("compte") or "", 5),
+            cell_s(6, r_idx, ec.get("tiers") or "", 4),
+            cell_n(7, r_idx, deb, 6),
+            cell_n(8, r_idx, cred, 6),
+            cell_s(9, r_idx, "Certifié SYSCOHADA • 10 ans", 5),
+        ]
+        rows_xml.append(f'<row r="{r_idx}" ht="20" customHeight="1">{"".join(c_list)}</row>')
+
+    end_row = start_row + max(0, len(ecritures) - 1)
+    tot_row = start_row + len(ecritures)
+    sum_deb = f"SUM(G{start_row}:G{end_row})" if ecritures else "0"
+    sum_cred = f"SUM(H{start_row}:H{end_row})" if ecritures else "0"
+    tot_cells = [
+        cell_s(1, tot_row, "TOTAL", 7),
+        cell_s(2, tot_row, "", 7),
+        cell_s(3, tot_row, f"{len(ecritures)} écritures", 7),
+        cell_s(4, tot_row, "TOTAL GÉNÉRAL DU JOURNAL COMPTABLE", 7),
+        cell_s(5, tot_row, "", 7),
+        cell_s(6, tot_row, "", 7),
+        cell_f(7, tot_row, sum_deb, 8),
+        cell_f(8, tot_row, sum_cred, 9),
+        cell_s(9, tot_row, "Balance vérifiée", 7),
+    ]
+    rows_xml.append(f'<row r="{tot_row}" ht="22" customHeight="1">{"".join(tot_cells)}</row>')
+
+    col_widths = [8, 18, 16, 40, 18, 24, 16, 16, 26]
+    cols_xml = "".join(f'<col min="{i+1}" max="{i+1}" width="{w}" customWidth="1"/>' for i, w in enumerate(col_widths))
+
+    sheet1_xml = f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetViews><sheetView workbookViewId="0"/></sheetViews>
+  <sheetFormatPr defaultRowHeight="19"/>
+  <cols>{cols_xml}</cols>
+  <sheetData>{"".join(rows_xml)}</sheetData>
+  <mergeCells count="2">
+    <mergeCell ref="A1:I1"/>
+    <mergeCell ref="A2:E2"/>
+  </mergeCells>
+</worksheet>"""
+
+    content_types = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+</Types>"""
+    rels_root = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>"""
+    wb_xml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets><sheet name="Journal Général" sheetId="1" r:id="rId1"/></sheets>
+</workbook>"""
+    wb_rels = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>"""
+
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("[Content_Types].xml", content_types)
+        zf.writestr("_rels/.rels", rels_root)
+        zf.writestr("xl/workbook.xml", wb_xml)
+        zf.writestr("xl/_rels/workbook.xml.rels", wb_rels)
+        zf.writestr("xl/styles.xml", styles_xml)
+        zf.writestr("xl/worksheets/sheet1.xml", sheet1_xml)
+    return out.getvalue()

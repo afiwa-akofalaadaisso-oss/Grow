@@ -6477,229 +6477,49 @@
             }
         });
 
-        function exporterJournalComptable(format) {
+        async function exporterJournalComptable(format) {
             const menu = document.getElementById('exportJournalMenu');
             if (menu) menu.classList.add('hidden');
 
             const pme = (typeof PME_DATABASE !== 'undefined' && PME_DATABASE[currentPmeKey]) || (typeof PME_DATABASE !== 'undefined' && PME_DATABASE['diop']) || {
                 nom: "Votre Entreprise",
                 telephone: "Votre compte Growth",
-                ninea: "En cours d'attribution",
-                registre: "SN-DKR-2024-B-12940",
-                activite: "Commerce Général",
-                adresse: "Dakar, Sénégal",
+                ninea: "",
                 ecritures: []
             };
+            const ecritures = Array.isArray(pme.ecritures) ? pme.ecritures : [];
+            const fmt = (format === 'excel' || format === 'xlsx') ? 'xlsx' : 'pdf';
+            const safeName = (pme.nom || 'Entreprise').replace(/[^a-zA-Z0-9]/g, '_');
+            const ext = fmt === 'xlsx' ? 'xlsx' : 'pdf';
+            const filename = `Journal_Comptable_${safeName}_${new Date().toISOString().slice(0, 10)}.${ext}`;
 
-            const ecritures = pme.ecritures || [];
-            const dateStr = new Date().toLocaleDateString('fr-FR');
-
-            if (format === 'excel') {
-                // Construction du fichier CSV avec BOM UTF-8 pour Excel Windows/Mac
-                let csv = "\uFEFF";
-                csv += "RÉPUBLIQUE DU SÉNÉGAL - MINISTÈRE DES FINANCES ET DU BUDGET\r\n";
-                csv += `ENTREPRISE : ${pme.nom};NINEA : ${pme.ninea || 'Non identifié'};TÉLÉPHONE : ${pme.telephone}\r\n`;
-                csv += `JOURNAL GÉNÉRAL DES ÉCRITURES COMPTABLES - SYSCOHADA SMT;DATE ÉDITION : ${dateStr}\r\n`;
-                csv += "\r\n";
-                csv += "N° Écriture;Date Opération;Réf Pièce;Libellé de l'Écriture;Compte SYSCOHADA;Tiers / Bénéficiaire;Débit (FCFA);Crédit (FCFA);Preuve Associée;Statut Audit\r\n";
-
-                let totDebit = 0;
-                let totCredit = 0;
-
-                ecritures.forEach((ec, idx) => {
-                    const id = ec.id || (idx + 1);
-                    const dt = (ec.date || "") + (ec.heure ? ` ${ec.heure}` : "");
-                    const ref = `PC-2026-${String(id).padStart(4, '0')}`;
-                    const lib = (ec.libelle || "").replace(/;/g, ",");
-                    const cpt = (ec.compte || "").replace(/;/g, ",");
-                    const tiers = (ec.tiers || "").replace(/;/g, ",");
-
-                    const debVal = ec.debit && ec.debit !== '-' ? parseInt(String(ec.debit).replace(/[^0-9]/g, '')) || 0 : 0;
-                    const credVal = ec.credit && ec.credit !== '-' ? parseInt(String(ec.credit).replace(/[^0-9]/g, '')) || 0 : 0;
-                    totDebit += debVal;
-                    totCredit += credVal;
-
-                    const debStr = debVal > 0 ? debVal : "";
-                    const credStr = credVal > 0 ? credVal : "";
-                    const statut = ec.statutLabel || "✓ Certifié SYSCOHADA";
-
-                    csv += `"${id}";"${dt}";"${ref}";"${lib}";"${cpt}";"${tiers}";"${debStr}";"${credStr}";"Archivée 10 ans";"${statut}"\r\n`;
+            try {
+                const resp = await fetch('/api/pme/journal/export', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        format: fmt,
+                        entreprise: {
+                            nom_entreprise: pme.nom || 'Votre Entreprise',
+                            telephone: pme.telephone || '',
+                            ninea: pme.ninea || ''
+                        },
+                        ecritures: ecritures
+                    })
                 });
-
-                csv += "\r\n";
-                csv += `"";"";"";"TOTAL GÉNÉRAL DU JOURNAL COMPTABLE";"";"";"${totDebit}";"${totCredit}";"BALANCE ÉQUILIBRÉE";"0 FCFA ÉCART"\r\n`;
-
-                const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-                const link = document.createElement("a");
+                if (!resp.ok) throw new Error('Export failed');
+                const blob = await resp.blob();
                 const url = URL.createObjectURL(blob);
-                const safeName = (pme.nom || 'Entreprise').replace(/[^a-zA-Z0-9]/g, '_');
-                link.setAttribute("href", url);
-                link.setAttribute("download", `Journal_Comptable_${safeName}_${new Date().toISOString().slice(0, 10)}.csv`);
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
-            } else if (format === 'pdf') {
-                // Impression et Exportation PDF Officielle via iFrame isolée
-                let existingFrame = document.getElementById('printJournalFrame');
-                if (existingFrame) existingFrame.remove();
-
-                const iframe = document.createElement('iframe');
-                iframe.id = 'printJournalFrame';
-                iframe.style.position = 'fixed';
-                iframe.style.right = '0';
-                iframe.style.bottom = '0';
-                iframe.style.width = '1px';
-                iframe.style.height = '1px';
-                iframe.style.opacity = '0.01';
-                iframe.style.border = '0';
-                document.body.appendChild(iframe);
-
-                let rowsHtml = '';
-                let totalDebit = 0;
-                let totalCredit = 0;
-
-                ecritures.forEach((ec, idx) => {
-                    const ref = ec.ref || `PC-2026-${String(idx + 1).padStart(3, '0')}`;
-                    const debVal = ec.debit && ec.debit !== '-' ? parseInt(String(ec.debit).replace(/\.0{1,2}(?!\d)/, '').replace(/[^0-9]/g, '')) || 0 : 0;
-                    const credVal = ec.credit && ec.credit !== '-' ? parseInt(String(ec.credit).replace(/\.0{1,2}(?!\d)/, '').replace(/[^0-9]/g, '')) || 0 : 0;
-                    totalDebit += debVal;
-                    totalCredit += credVal;
-
-                    rowsHtml += `
-                        <tr style="border-bottom: 1px solid #e2e8f0; font-size: 10px;">
-                            <td style="padding: 6px 8px; font-family: monospace; font-weight: bold; color: #475569;">${ec.date}${ec.heure ? `<div style="font-size: 9px; font-weight: normal; color: #94a3b8;">${ec.heure}</div>` : ''}</td>
-                            <td style="padding: 6px 8px; font-family: monospace; font-weight: 700; color: #0f172a;">${ref}</td>
-                            <td style="padding: 6px 8px;">
-                                <div style="font-weight: 700; color: #0f172a;">${ec.libelle}</div>
-                                <div style="font-size: 9px; color: #64748b;">${ec.tiers || 'Client / Fournisseur'}</div>
-                            </td>
-                            <td style="padding: 6px 8px; font-family: monospace; color: #1e293b;">
-                                <span style="background: #f1f5f9; padding: 2px 5px; border-radius: 4px; font-weight: bold;">${ec.compte}</span>
-                            </td>
-                            <td style="padding: 6px 8px; text-align: right; font-family: monospace; font-weight: 700; color: #0f172a;">
-                                ${debVal > 0 ? debVal.toLocaleString('fr-FR') + ' F' : '-'}
-                            </td>
-                            <td style="padding: 6px 8px; text-align: right; font-family: monospace; font-weight: 700; color: #0f172a;">
-                                ${credVal > 0 ? credVal.toLocaleString('fr-FR') + ' F' : '-'}
-                            </td>
-                            <td style="padding: 6px 8px; text-align: center;">
-                                <span style="background: #fff7ed; color: #c2410c; padding: 2px 6px; border-radius: 4px; font-size: 9px; font-weight: 700;">✓ Scellé 10 ans</span>
-                            </td>
-                        </tr>
-                    `;
-                });
-
-                const doc = iframe.contentWindow.document;
-                doc.open();
-                doc.write(`
-                    <!DOCTYPE html>
-                    <html lang="fr">
-                    <head>
-                        <meta charset="utf-8">
-                        <title>Journal Général des Écritures — ${pme.nom}</title>
-                        <style>
-                            @page {
-                                size: A4 landscape;
-                                margin: 10mm;
-                            }
-                            body {
-                                font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-                                margin: 0;
-                                padding: 0;
-                                color: #0f172a;
-                                -webkit-print-color-adjust: exact !important;
-                                print-color-adjust: exact !important;
-                            }
-                            table {
-                                width: 100%;
-                                border-collapse: collapse;
-                            }
-                            th {
-                                background-color: #f1f5f9;
-                                color: #334155;
-                                text-transform: uppercase;
-                                font-size: 9.5px;
-                                font-weight: 800;
-                                letter-spacing: 0.5px;
-                                padding: 8px;
-                                border-bottom: 2px solid #cbd5e1;
-                                text-align: left;
-                            }
-                            tr {
-                                break-inside: avoid;
-                                page-break-inside: avoid;
-                            }
-                            thead {
-                                display: table-header-group;
-                            }
-                            tr:nth-child(even) { background-color: #ffffff; }
-                        </style>
-                    </head>
-                    <body>
-                        <!-- EN-TÊTE OFFICIEL SYSCOHADA -->
-                        <div style="border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-start;">
-                            <div>
-                                <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; color: #c2410c;">
-                                    République du Sénégal &bull; Ministère des Finances et du Budget
-                                </div>
-                                <h1 style="font-size: 18px; font-weight: 900; margin: 3px 0 2px; color: #0f172a;">
-                                    JOURNAL GÉNÉRAL DES ÉCRITURES COMPTABLES
-                                </h1>
-                                <div style="font-size: 10px; color: #64748b; font-weight: 600;">
-                                    Système Minimal de Trésorerie (SMT) &bull; Conforme Acte Uniforme AUDCIF SYSCOHADA (Art. 24)
-                                </div>
-                            </div>
-                            <div style="text-align: right; font-size: 10px;">
-                                <div style="font-size: 13px; font-weight: 900; color: #0f172a;">${pme.nom}</div>
-                                <div style="color: #475569;">NINEA : <strong>${pme.ninea || 'Non identifié'}</strong> &bull; Tél : ${pme.telephone}</div>
-                                <div style="color: #64748b; font-size: 9.5px; margin-top: 2px;">Édité le ${dateStr} via Copilote Growth</div>
-                            </div>
-                        
-
-                        <!-- TABLEAU DES ÉCRITURES -->
-                        <table>
-                            <thead>
-                                <tr>
-                                    <th style="width: 80px;">Date</th>
-                                    <th style="width: 100px;">N° Pièce</th>
-                                    <th>Libellé / Tiers Opérationnel</th>
-                                    <th style="width: 180px;">Compte SYSCOHADA SMT</th>
-                                    <th style="width: 110px; text-align: right;">Débit (FCFA)</th>
-                                    <th style="width: 110px; text-align: right;">Crédit (FCFA)</th>
-                                    <th style="width: 100px; text-align: center;">Preuve</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                ${rowsHtml}
-                                <tr style="background: #110f10; color: #ffffff; font-weight: 900; font-size: 11px; break-inside: avoid; page-break-inside: avoid;">
-                                    <td colspan="4" style="padding: 10px; text-align: right; text-transform: uppercase; letter-spacing: 0.5px;">
-                                        TOTAL DU JOURNAL (${ecritures.length} ÉCRITURES COMPTABLES) :
-                                    </td>
-                                    <td style="padding: 10px; text-align: right; font-family: monospace;">${totalDebit.toLocaleString('fr-FR')} F</td>
-                                    <td style="padding: 10px; text-align: right; font-family: monospace;">${totalCredit.toLocaleString('fr-FR')} F</td>
-                                    <td style="padding: 10px; text-align: center; font-size: 9.5px; color: #ea580c;">CERTIFIÉ SMT</td>
-                                </tr>
-                            </tbody>
-                        </table>
-
-                        <!-- MENTIONS LÉGALES ET CERTIFICATION -->
-                        <div style="margin-top: 14px; padding-top: 8px; border-top: 1px dashed #cbd5e1; display: flex; justify-content: space-between; align-items: center; font-size: 9.5px; color: #64748b; break-inside: avoid;">
-                            <div>
-                                🔒 <strong>Certification Probante :</strong> Données extraites du coffre-fort numérique scellé 10 ans. Rapprochement Wave, Orange Money et Caisse 100% auditable.
-                            </div>
-                            <div style="font-weight: 700; color: #0f172a;">
-                                Document Conforme aux Contrôles Fiscaux DGID
-                            </div>
-                        </div>
-                    </body>
-                    </html>
-                `);
-                doc.close();
-
-                setTimeout(() => {
-                    iframe.contentWindow.focus();
-                    iframe.contentWindow.print();
-                }, 500);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                setTimeout(() => URL.revokeObjectURL(url), 4000);
+            } catch (err) {
+                console.error('Export journal error:', err);
+                alert("Impossible de générer le document pour le moment. Veuillez réessayer.");
             }
         }
     </script>
@@ -9120,7 +8940,7 @@
                 { ico: 'fa-solid fa-file-invoice', label: 'Reçus, Devis & Logo', type: 'prep', val: 'Crée un reçu ou devis pour ', hint: 'Ex : Fais un reçu pour Moussa 45 000 FCFA riz par Wave' },
                 { ico: 'fa-solid fa-calculator', label: 'Calculateur Marge', type: 'send', val: 'Analyse la marge et la rentabilité de mes articles en stock.' },
                 { ico: 'fa-solid fa-cash-register', label: 'Contrôle Caisse', type: 'send', val: 'Fais le contrôle de mon tiroir-caisse du jour.' },
-                { ico: 'fa-solid fa-landmark', label: "Capacité d'Emprunt", type: 'send', val: "Calcule ma capacité d'emprunt bancaire actuelle." }
+                { ico: 'fa-solid fa-landmark', label: "Capacité d'Emprunt", type: 'send', val: 'op_pret_express' }
             ];
 
             let _wheelRafId = null;
