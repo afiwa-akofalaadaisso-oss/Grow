@@ -195,7 +195,7 @@
         }
 
         html.growth-dark .text-\[\#9a3412\] {
-            color: #fb923c !important;
+            color: #ea580c !important;
         }
 
         html.growth-dark .border-\[\#e5e7eb\],
@@ -6677,7 +6677,7 @@
                                     </td>
                                     <td style="padding: 10px; text-align: right; font-family: monospace;">${totalDebit.toLocaleString('fr-FR')} F</td>
                                     <td style="padding: 10px; text-align: right; font-family: monospace;">${totalCredit.toLocaleString('fr-FR')} F</td>
-                                    <td style="padding: 10px; text-align: center; font-size: 9.5px; color: #fb923c;">CERTIFIÉ SMT</td>
+                                    <td style="padding: 10px; text-align: center; font-size: 9.5px; color: #ea580c;">CERTIFIÉ SMT</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -7154,7 +7154,7 @@
                             </button>
                             <div class="flex flex-wrap items-center gap-1.5">
                                 <a href="/api/stock-catalogue/inventaire-annuel/export?phone=${encodeURIComponent(String(pme.telephone_whatsapp || document.getElementById('pmeHeaderTel')?.textContent || '').replace(/[^0-9]/g, ''))}&format=pdf" download="Inventaire_Annuel_Growth.pdf" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#110f10] text-white text-[11px] font-extrabold hover:bg-[#221e20] transition cursor-pointer" title="Télécharger la Fiche d'Inventaire Annuel à ce jour (PDF)">
-                                    <i class="fa-solid fa-file-pdf text-[#fb923c]"></i> PDF
+                                    <i class="fa-solid fa-file-pdf text-[#ea580c]"></i> PDF
                                 </a>
                                 <a href="/api/stock-catalogue/inventaire-annuel/export?phone=${encodeURIComponent(String(pme.telephone_whatsapp || document.getElementById('pmeHeaderTel')?.textContent || '').replace(/[^0-9]/g, ''))}&format=xlsx" download="Inventaire_Annuel_Growth.xlsx" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fff7ed] border border-[#e5e7eb] text-[#110f10] text-[11px] font-extrabold hover:bg-[#ffedd5] transition cursor-pointer" title="Télécharger la Fiche d'Inventaire Annuel à ce jour (Excel)">
                                     <i class="fa-solid fa-file-excel text-[#15803d]"></i> Excel
@@ -10176,7 +10176,7 @@
                 class="w-9 h-9 rounded-xl object-contain shrink-0 border border-white/15 bg-black">
             <div class="min-w-0 flex-1">
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-[10px] font-extrabold uppercase tracking-wider text-[#fb923c]"
+                    <span class="text-[10px] font-extrabold uppercase tracking-wider text-[#ea580c]"
                         id="wavePushKicker">Growth • Notification</span>
                     <span class="text-[10px] text-white/60">Maintenant</span>
                 </div>
@@ -10505,7 +10505,7 @@
                     <div class="${cardCls} w-full max-w-md rounded-3xl border shadow-2xl p-5 space-y-4">
                         <div class="flex items-start justify-between gap-3">
                             <div class="flex items-center gap-3 min-w-0">
-                                <span class="w-11 h-11 rounded-2xl bg-[#110f10] text-[#fb923c] flex items-center justify-center shrink-0">
+                                <span class="w-11 h-11 rounded-2xl bg-[#110f10] text-[#ea580c] flex items-center justify-center shrink-0">
                                     <i class="fa-solid fa-bolt text-base"></i>
                                 </span>
                                 <div class="min-w-0">
@@ -10592,7 +10592,7 @@
                         <button type="button" onclick="setNotifCategoryFilter('${d.key}')"
                             class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap cursor-pointer transition shrink-0 ${isAct ? 'bg-[#110f10] text-white' : 'bg-[#f5f6f8] text-[#110f10] hover:bg-[#e5e7eb]'}">
                             <span>${d.label}</span>
-                            ${cnt > 0 ? `<span class="text-[10px] font-black ${isAct ? 'text-[#fb923c]' : 'text-[#5f5b5d]'}">${cnt}</span>` : ''}
+                            ${cnt > 0 ? `<span class="text-[10px] font-black ${isAct ? 'text-[#ea580c]' : 'text-[#5f5b5d]'}">${cnt}</span>` : ''}
                         </button>
                     `;
                 }).join('');
@@ -10612,11 +10612,11 @@
                 }
 
                 const catIcon = {
-                    STOCK: { ico: 'fa-solid fa-box-open', color: 'text-[#fb923c]' },
+                    STOCK: { ico: 'fa-solid fa-box-open', color: 'text-[#ea580c]' },
                     DETTES: { ico: 'fa-solid fa-calendar-days', color: 'text-white' },
-                    FLASH: { ico: 'fa-solid fa-bolt', color: 'text-[#fb923c]' },
-                    PAIEMENT: { ico: 'fa-solid fa-coins', color: 'text-[#fb923c]' },
-                    RAPPEL: { ico: 'fa-solid fa-file-circle-exclamation', color: 'text-[#fb923c]' }
+                    FLASH: { ico: 'fa-solid fa-bolt', color: 'text-[#ea580c]' },
+                    PAIEMENT: { ico: 'fa-solid fa-coins', color: 'text-[#ea580c]' },
+                    RAPPEL: { ico: 'fa-solid fa-file-circle-exclamation', color: 'text-[#ea580c]' }
                 };
 
                 const buckets = new Map([["Aujourd'hui", []], ['Cette semaine', []], ['Plus ancien', []]]);
@@ -10743,7 +10743,7 @@
     <!-- RAPPEL DISCRET ESSAI GRATUIT 7 JOURS -->
     <div id="growthTrialBanner"
         class="hidden fixed top-14 left-1/2 -translate-x-1/2 z-[110] px-3.5 py-1.5 rounded-full bg-[#110f10] text-white text-[11px] font-bold shadow-lg border border-[#ea580c]/60 flex items-center gap-2">
-        <i class="fa-solid fa-clock text-[#fb923c]"></i>
+        <i class="fa-solid fa-clock text-[#ea580c]"></i>
         <span id="growthTrialBannerTxt">Essai gratuit 7 jours actif</span>
         <a id="growthTrialBannerLink" href="/abonnement"
             class="px-2 py-0.5 rounded-full bg-[#c2410c] text-white text-[10px] font-black">S'abonner</a>
@@ -11193,7 +11193,7 @@
     <div id="growthPaywallOverlay" class="hidden fixed inset-0 z-[9999] bg-[#110f10]/95 flex flex-col">
         <div class="px-4 py-3 bg-[#110f10] text-white border-b-2 border-[#c2410c] flex items-center justify-between">
             <div class="flex items-center gap-2">
-                <i class="fa-solid fa-lock text-[#fb923c]"></i>
+                <i class="fa-solid fa-lock text-[#ea580c]"></i>
                 <span class="text-xs sm:text-sm font-black">Abonnement requis — Accès temporairement bloqué</span>
             </div>
             <button type="button" onclick="window.verifierAccesAbonnementEtOnboarding()"
