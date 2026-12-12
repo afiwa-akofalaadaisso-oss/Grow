@@ -93,6 +93,9 @@
             color: #f4f4f5 !important;
         }
 
+        html.growth-dark #journalStickyToolbar {
+            background-color: #141414 !important;
+        }
         html.growth-dark #pmeJournalMain,
         html.growth-dark #pmeIdentiteWrap,
         html.growth-dark #pmeNotifsWrap,
@@ -1978,7 +1981,7 @@
                 </div>
 
                 <!-- BARRE DE RECHERCHE & FILTRES RAPIDES PAR COMPTES SYSCOHADA -->
-                <div class="pt-3 md:pt-4 flex flex-col gap-3.5">
+                <div id="journalStickyToolbar" class="sticky top-[calc(52px+env(safe-area-inset-top))] sm:top-[calc(64px+env(safe-area-inset-top))] z-20 bg-white -mx-3.5 px-3.5 sm:-mx-6 sm:px-6 pt-2.5 pb-2.5 flex flex-col gap-3.5">
 
                     <!-- Rangée 1 : Champ de recherche en direct -->
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
