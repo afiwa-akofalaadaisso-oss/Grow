@@ -8,10 +8,16 @@ Endpoints exposés pour Growth PME :
 import asyncio
 import io
 import os
-import tempfile
+import subprocess
 import traceback
 from typing import Optional
 
+os.environ.setdefault("USE_TF", "0")
+os.environ.setdefault("USE_TORCH", "1")
+os.environ.setdefault("TRANSFORMERS_NO_TF", "1")
+os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
+
+import numpy as np
 import soundfile as sf
 import torch
 from fastapi import FastAPI, File, Header, HTTPException, UploadFile
@@ -28,7 +34,8 @@ TTS_VOICE_DESC = os.getenv(
     "A clear, natural Senegalese voice speaking at a moderate pace with very good audio quality and no background noise.",
 )
 
-_asr_pipe = None
+_asr_model = None
+_asr_processor = None
 _tts_model = None
 _tts_tokenizer = None
 _tts_desc_tokenizer = None
@@ -42,18 +49,28 @@ def _check_auth(auth_header: Optional[str]) -> None:
         raise HTTPException(status_code=401, detail="Invalid API key")
 
 
+def _decode_audio_16k(raw: bytes) -> np.ndarray:
+    proc = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", "pipe:0", "-f", "f32le", "-acodec", "pcm_f32le", "-ac", "1", "-ar", "16000", "pipe:1"],
+        input=raw,
+        capture_output=True,
+        check=True,
+    )
+    return np.frombuffer(proc.stdout, dtype=np.float32)
+
+
 def _get_asr():
-    global _asr_pipe
-    if _asr_pipe is None:
-        from transformers import pipeline
+    global _asr_model, _asr_processor
+    if _asr_model is None:
+        from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
+
         has_cuda = torch.cuda.is_available()
-        _asr_pipe = pipeline(
-            "automatic-speech-recognition",
-            model=ASR_MODEL_ID,
-            device=0 if has_cuda else -1,
-            torch_dtype=torch.float16 if has_cuda else torch.float32,
-        )
-    return _asr_pipe
+        dtype = torch.float16 if has_cuda else torch.float32
+        device = "cuda:0" if has_cuda else "cpu"
+        _asr_processor = AutoProcessor.from_pretrained(ASR_MODEL_ID)
+        _asr_model = AutoModelForSpeechSeq2Seq.from_pretrained(ASR_MODEL_ID, torch_dtype=dtype).to(device)
+        _asr_model.eval()
+    return _asr_model, _asr_processor
 
 
 def _get_tts():
@@ -97,7 +114,7 @@ def health():
     return {
         "status": "ok",
         "cuda": torch.cuda.is_available(),
-        "asr_loaded": _asr_pipe is not None,
+        "asr_loaded": _asr_model is not None,
         "tts_loaded": _tts_model is not None,
         "asr_model": ASR_MODEL_ID,
         "tts_model": TTS_MODEL_ID,
@@ -110,23 +127,25 @@ async def asr(audio: UploadFile = File(...), authorization: Optional[str] = Head
     raw = await audio.read()
     if not raw:
         raise HTTPException(status_code=400, detail="Empty audio")
-    suffix = os.path.splitext(audio.filename or "voice.webm")[1] or ".webm"
-    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-        tmp.write(raw)
-        tmp_path = tmp.name
     try:
-        pipe = await asyncio.to_thread(_get_asr)
-        res = await asyncio.to_thread(pipe, tmp_path)
-        text = str((res or {}).get("text") or "").strip()
+        def _transcribe() -> str:
+            model, processor = _get_asr()
+            samples = _decode_audio_16k(raw)
+            if samples.size == 0:
+                return ""
+            device = next(model.parameters()).device
+            dtype = next(model.parameters()).dtype
+            inputs = processor(samples, sampling_rate=16000, return_tensors="pt")
+            input_features = inputs.input_features.to(device=device, dtype=dtype)
+            with torch.no_grad():
+                predicted_ids = model.generate(input_features)
+            return processor.batch_decode(predicted_ids, skip_special_tokens=True)[0].strip()
+
+        text = await asyncio.to_thread(_transcribe)
         return {"text": text}
     except Exception as e:
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
-    finally:
-        try:
-            os.remove(tmp_path)
-        except OSError:
-            pass
 
 
 @app.post("/tts")
