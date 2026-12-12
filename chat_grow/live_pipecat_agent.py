@@ -208,7 +208,7 @@ async def run_pipecat_live_session(
                 return
             lang = "wo" if (detecter_langue_texte(clean_s) == "wo" or est_message_wolof(clean_s)) else "fr"
             raw_bytes: Optional[bytes] = None
-            if lang == "wo":
+            if lang == "wo" and os.getenv("ELEVENLABS_WOLOF_FIRST", "").strip() != "1":
                 raw_bytes = WOLOF_AUDIO_CACHE.get(clean_s)
                 if not raw_bytes:
                     raw_bytes = await asyncio.to_thread(synthetiser_via_tts_wolof_externe, clean_s)

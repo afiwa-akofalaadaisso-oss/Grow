@@ -939,7 +939,7 @@ async def generer_note_vocale_audio(texte: str, langue: str = "fr", format_audio
             est_message_wolof,
             synthetiser_via_tts_wolof_externe,
         )
-        if (not prefer_fast_tts or langue == "wo") and _get_wolof_tts_url() and (
+        if (not prefer_fast_tts or langue == "wo") and os.getenv("ELEVENLABS_WOLOF_FIRST", "").strip() != "1" and _get_wolof_tts_url() and (
             langue == "wo"
             or est_message_wolof(phrase_orale)
         ):
@@ -955,10 +955,19 @@ async def generer_note_vocale_audio(texte: str, langue: str = "fr", format_audio
     except Exception as _e_wo_tts:
         print(f"[WOLOF TTS FALLBACK] {_e_wo_tts}")
 
-    # 3.bis Priorité absolue : Voix humaine ElevenLabs (session HTTP persistante + format léger -> conversion OGG en thread)
+    # 3.bis Priorité absolue : Voix humaine ElevenLabs (session HTTP persistante)
+    # En wolof : utilise ELEVENLABS_WOLOF_VOICE_ID (ex: voix clonée sénégalaise ou accent africain) + eleven_v3 sur le texte wolof standardisé
     el_api_key = (os.getenv("ELEVENLABS_API_KEY") or "").strip()
-    el_voice_id = (os.getenv("ELEVENLABS_VOICE_ID") or "2mKBTbY0l488i1XZBHuM").strip()
-    el_model_id = (os.getenv("ELEVENLABS_MODEL_ID") or "eleven_flash_v2_5").strip() or "eleven_flash_v2_5"
+    is_wolof_el = (langue == "wo") or est_message_wolof(phrase_orale)
+    el_voice_id = (
+        (os.getenv("ELEVENLABS_WOLOF_VOICE_ID") or "").strip() if is_wolof_el else ""
+    ) or (os.getenv("ELEVENLABS_VOICE_ID") or "2mKBTbY0l488i1XZBHuM").strip()
+    el_model_id = (
+        (os.getenv("ELEVENLABS_WOLOF_MODEL_ID") or "eleven_v3").strip()
+        if is_wolof_el
+        else ((os.getenv("ELEVENLABS_MODEL_ID") or "eleven_flash_v2_5").strip() or "eleven_flash_v2_5")
+    )
+    el_text = phrase_orale if is_wolof_el else texte_a_lire
     if el_api_key and el_voice_id:
         def _call_elevenlabs_sync() -> bool:
             global _EL_HTTP_SESSION
@@ -970,9 +979,8 @@ async def generer_note_vocale_audio(texte: str, langue: str = "fr", format_audio
                     globals()["_EL_HTTP_SESSION"] = sess
                 url_el = f"https://api.elevenlabs.io/v1/text-to-speech/{el_voice_id}?output_format=mp3_22050_32"
                 payload_el = {
-                    "text": texte_a_lire,
+                    "text": el_text,
                     "model_id": el_model_id,
-                    "language_code": "en" if langue == "en" else "fr",
                     "voice_settings": {
                         "stability": 0.55,
                         "similarity_boost": 0.80,
@@ -980,6 +988,8 @@ async def generer_note_vocale_audio(texte: str, langue: str = "fr", format_audio
                         "use_speaker_boost": True,
                     },
                 }
+                if not is_wolof_el:
+                    payload_el["language_code"] = "en" if langue == "en" else "fr"
                 resp_el = sess.post(
                     url_el,
                     json=payload_el,
