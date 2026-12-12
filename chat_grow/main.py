@@ -5386,10 +5386,10 @@ def _extraire_urls_pieces_identite_entreprise(ent: dict, ob_m: dict, docs_off: l
     """Consolide proprement les URLs NINEA, RCCM, Attestation Capital, Wave Business, CNI Recto/Verso et Selfie."""
     docs_recus_m = ob_m.get("docs_etat_recus") if isinstance(ob_m.get("docs_etat_recus"), dict) else {}
     fichiers_etat_m = list(docs_recus_m.get("fichiers") or [])
-    ninea_url = ob_m.get("ninea_url") or docs_recus_m.get("ninea_url") or ""
-    rccm_url = ob_m.get("rccm_url") or docs_recus_m.get("rccm_url") or ""
-    wb_url = ob_m.get("wave_business_url") or ""
-    att_url = ent.get("attestation_capital_url") or ob_m.get("attestation_capital_url") or docs_recus_m.get("attestation_url") or ""
+    ninea_url = ob_m.get("ninea_url") or ob_m.get("ninea_doc_url") or docs_recus_m.get("ninea_url") or ""
+    rccm_url = ob_m.get("rccm_url") or ob_m.get("rccm_doc_url") or docs_recus_m.get("rccm_url") or ""
+    wb_url = ob_m.get("wave_business_url") or ob_m.get("capture_ca_wave_url") or ""
+    att_url = ent.get("attestation_capital_url") or ob_m.get("attestation_capital_url") or ob_m.get("attestation_url") or docs_recus_m.get("attestation_url") or ""
     cni_recto_url = ent.get("gerant_cni_url") or ob_m.get("gerant_cni_url") or ""
     cni_verso_url = ob_m.get("gerant_cni_verso_url") or ""
     selfie_url = ent.get("gerant_selfie_url") or ob_m.get("gerant_selfie_url") or ""
@@ -7275,6 +7275,7 @@ async def api_pme_eligibilite_verifier_doc(
             update_onboarding_state(clean_phone, "nom_entreprise", nom_ent)
 
         _upsert_pme_compte_identite(clean_phone, upd)
+        _JOURNAL_DATA_CACHE.pop(clean_phone, None)
 
     return {
         "status": "success",
@@ -7365,6 +7366,7 @@ async def api_pme_eligibilite_verifier_capture_finance(
 
     if conforme:
         update_onboarding_state(clean_phone, f"capture_{ct}_url", cap_url)
+        _JOURNAL_DATA_CACHE.pop(clean_phone, None)
 
     return {
         "status": "success",
