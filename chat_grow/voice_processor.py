@@ -829,7 +829,7 @@ async def generer_note_vocale_audio(texte: str, langue: str = "fr", format_audio
             est_message_wolof,
             synthetiser_via_tts_wolof_externe,
         )
-        if not prefer_fast_tts and _get_wolof_tts_url() and (
+        if (not prefer_fast_tts or langue == "wo") and _get_wolof_tts_url() and (
             langue == "wo"
             or est_message_wolof(phrase_orale)
         ):
@@ -1045,10 +1045,12 @@ def detecter_langue_texte(texte: str) -> str:
     wolof_strong_patterns = [
         r'\bjaay\s+naa?\b', r'\bdama\s+jaay\b', r'\bj[ëe]nd\s+naa?\b', r'\bdama\s+j[ëe]nd\b',
         r'\bdug\s+na\b', r'\bgenn\s+na\b', r'\bfey\s+naa?\b', r'\bdama\s+fay\b',
-        r'\bxaalis\b', r'\bxalis\b', r'\blebal\b', r'\b[ñn]aata\b', r'\bnaka\s+nga\b',
+        r'\bxaalis\b', r'\bxalis\b', r'\blebal\b', r'\b[ñn]aata\b', r'\bnaka\s+(?:nga|suba|ligg[ée]ey)\b',
         r'\bna\s*nga\s+def\b', r'\bci\s+wolof\b', r'\bwaxal\b', r'\bwax\s+ma\b',
         r'\bdama\s+b[ëe]gg\b', r'\bbindal\b', r'\bbu\s+baax\b', r'\bbaax\s+na\b',
         r'\bkom-kom\b', r'\bbala\s+ñu\b', r'\bjot\s+naa\b', r'\brekk\b',
+        r'\bj[ëe]r[ëe]j[ëe]f\b', r'\bana\s+sama\b', r'\bmangi\s+fi\b', r'\bsalaam\b',
+        r'\bwaaw\b', r'\bd[ée]ed[ée]et\b', r'\bdimbali\b', r'\bligg[ée]ey\b',
     ]
     wo_hits = sum(1 for pat in wolof_strong_patterns if re.search(pat, t_lower))
 
