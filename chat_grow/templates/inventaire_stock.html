@@ -329,6 +329,14 @@
             color: #e4e4e7 !important;
         }
 
+        #stockStickyToolbar {
+            background: #ffffff !important;
+            border-bottom: none !important;
+            box-shadow: none !important;
+        }
+        html.growth-dark #stockStickyToolbar {
+            background: #18181b !important;
+        }
     </style>
 </head>
 
@@ -502,7 +510,7 @@
 
             <!-- BARRE D'OUTILS ÉPURÉE FIXÉE AU SOMMET AU SCROLL -->
             <section id="stockStickyToolbar"
-                class="sticky top-0 z-20 -mx-3.5 px-3.5 sm:-mx-6 sm:px-6 pt-1.5 pb-2 bg-transparent border-0 shadow-none space-y-2.5 sm:space-y-3 mt-2 sm:mt-4">
+                class="sticky top-0 z-20 -mx-3.5 px-3.5 sm:-mx-6 sm:px-6 pt-2 pb-2.5 bg-white border-0 shadow-none space-y-2.5 sm:space-y-3 mt-2 sm:mt-4">
                 <input type="hidden" id="operationTypeSelect" value="INITIAL">
 
                 <!-- Recherche + Actions -->
