@@ -11776,8 +11776,8 @@
         <div class="my-auto flex flex-col items-center text-center gap-7 max-w-sm mx-auto">
             <h2 id="gvlStateTitle" class="text-3xl font-black tracking-tight text-[#110f10]">Écoute...</h2>
 
-            <div id="gvlWaveWrap" onclick="if(window._gvlForceSendTurn) window._gvlForceSendTurn();" class="flex items-center justify-center h-36 cursor-pointer" title="Touchez pour envoyer tout de suite">
-                <div class="gvl-orb" id="gvlOrb"></div>
+            <div id="gvlWaveWrap" onclick="if(window._gvlForceSendTurn) window._gvlForceSendTurn();" class="flex items-center justify-center h-52 cursor-pointer" title="Touchez pour envoyer tout de suite">
+                <canvas id="gvlOrbCanvas" width="220" height="220" class="w-48 h-48"></canvas>
             </div>
 
             <p id="gvlSubtitle" class="text-sm font-medium text-[#5f5b5d] leading-relaxed min-h-[44px]">
@@ -11812,6 +11812,84 @@
             let _gvlRaf = null;
             let _gvlPlayer = null;
             let _gvlForceFlag = false;
+            let _gvlSpeaking = false;
+            let _gvlTargetAmp = 0.08;
+            let _gvlSmoothAmp = 0.08;
+            let _gvlOrbRaf = null;
+            let _gvlPhase = 0;
+
+            function _gvlStartOrbAnim() {
+                if (_gvlOrbRaf) cancelAnimationFrame(_gvlOrbRaf);
+                const canvas = document.getElementById('gvlOrbCanvas');
+                if (!canvas) return;
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                const size = 220;
+                if (canvas.width !== size * dpr) {
+                    canvas.width = size * dpr;
+                    canvas.height = size * dpr;
+                }
+                const ctx = canvas.getContext('2d');
+                const ribbons = [
+                    { lobes: 4, speed: 1.0, phaseOff: 0.0, width: 1.9, alpha: 0.94, rOff: 0 },
+                    { lobes: 5, speed: -0.78, phaseOff: 1.3, width: 1.4, alpha: 0.58, rOff: 2 },
+                    { lobes: 3, speed: 0.62, phaseOff: 2.5, width: 1.2, alpha: 0.42, rOff: -2 },
+                    { lobes: 6, speed: -0.52, phaseOff: 3.8, width: 1.0, alpha: 0.28, rOff: 3 },
+                    { lobes: 7, speed: 0.44, phaseOff: 5.1, width: 0.85, alpha: 0.18, rOff: -3 },
+                ];
+                const render = () => {
+                    if (!_gvlActive) { _gvlOrbRaf = null; return; }
+                    _gvlPhase += _gvlSpeaking ? 0.055 : (_gvlBusy ? 0.032 : 0.024);
+                    if (_gvlSpeaking) {
+                        _gvlTargetAmp = 0.45 + 0.35 * Math.abs(Math.sin(_gvlPhase * 2.3)) + 0.15 * Math.sin(_gvlPhase * 4.7);
+                    } else if (_gvlBusy) {
+                        _gvlTargetAmp = 0.22 + 0.08 * Math.sin(_gvlPhase * 1.8);
+                    } else if (_gvlPaused) {
+                        _gvlTargetAmp = 0.05;
+                    }
+                    _gvlSmoothAmp += (_gvlTargetAmp - _gvlSmoothAmp) * 0.16;
+
+                    ctx.save();
+                    ctx.scale(dpr, dpr);
+                    ctx.clearRect(0, 0, size, size);
+                    const cx = size / 2, cy = size / 2, baseR = 66;
+                    const isDark = document.documentElement.classList.contains('growth-dark');
+                    const ampPx = 3.5 + _gvlSmoothAmp * 16;
+
+                    ribbons.forEach((rb, idx) => {
+                        ctx.beginPath();
+                        const steps = 160;
+                        for (let i = 0; i <= steps; i++) {
+                            const a = (i / steps) * Math.PI * 2;
+                            const w1 = Math.sin(a * rb.lobes + _gvlPhase * rb.speed + rb.phaseOff);
+                            const w2 = Math.cos(a * (rb.lobes + 2) - _gvlPhase * rb.speed * 0.7 + rb.phaseOff * 1.4);
+                            const dr = (w1 * 0.65 + w2 * 0.35) * ampPx * (1 - idx * 0.08);
+                            const r = baseR + rb.rOff + dr;
+                            const x = cx + Math.cos(a) * r;
+                            const y = cy + Math.sin(a) * r;
+                            if (i === 0) ctx.moveTo(x, y);
+                            else ctx.lineTo(x, y);
+                        }
+                        ctx.closePath();
+                        ctx.lineWidth = rb.width;
+                        if (isDark) {
+                            ctx.strokeStyle = idx === 0
+                                ? `rgba(255, 255, 255, ${rb.alpha})`
+                                : `rgba(244, 244, 245, ${rb.alpha})`;
+                            ctx.shadowColor = idx === 0 ? 'rgba(255, 255, 255, 0.55)' : 'rgba(234, 88, 12, 0.22)';
+                        } else {
+                            ctx.strokeStyle = idx === 0
+                                ? `rgba(17, 15, 16, ${rb.alpha})`
+                                : `rgba(234, 88, 12, ${rb.alpha})`;
+                            ctx.shadowColor = idx === 0 ? 'rgba(234, 88, 12, 0.30)' : 'rgba(234, 88, 12, 0.18)';
+                        }
+                        ctx.shadowBlur = idx === 0 ? 10 : 4;
+                        ctx.stroke();
+                    });
+                    ctx.restore();
+                    _gvlOrbRaf = requestAnimationFrame(render);
+                };
+                _gvlOrbRaf = requestAnimationFrame(render);
+            }
 
             function _gvlGetPhone() {
                 try {
@@ -11829,9 +11907,8 @@
                 const wEl = document.getElementById('gvlWaveWrap');
                 if (tEl && title != null) tEl.textContent = title;
                 if (sEl && sub != null) sEl.textContent = sub;
-                if (wEl) wEl.classList.toggle('gvl-speaking', Boolean(speaking));
-                const orbEl = document.getElementById('gvlOrb');
-                if (orbEl && speaking) { orbEl.style.transform = ''; orbEl.style.boxShadow = ''; }
+                _gvlSpeaking = Boolean(speaking);
+                if (wEl) wEl.classList.toggle('gvl-speaking', _gvlSpeaking);
             }
 
             function _gvlSyncDarkTheme() {
@@ -11985,7 +12062,6 @@
                 let silenceStart = 0;
                 const turnStartedAt = Date.now();
                 const dataArr = _gvlAnalyser ? new Uint8Array(_gvlAnalyser.fftSize) : null;
-                const orbEl = document.getElementById('gvlOrb');
 
                 const tick = () => {
                     if (!_gvlActive || _gvlPaused || !_gvlRecorder || _gvlRecorder.state !== 'recording') return;
@@ -12000,13 +12076,7 @@
                         rms = Math.sqrt(sum / dataArr.length);
                     }
                     const amp = Math.min(1, rms * 9.5);
-                    if (orbEl) {
-                        const sc = (1 + amp * 0.22).toFixed(3);
-                        const glow = Math.round(24 + amp * 28);
-                        const alpha = (0.44 + amp * 0.42).toFixed(2);
-                        orbEl.style.transform = `scale(${sc})`;
-                        orbEl.style.boxShadow = `0 0 ${glow}px rgba(234, 88, 12, ${alpha}), inset 0 0 ${Math.round(16 + amp * 14)}px rgba(234, 88, 12, ${(0.32 + amp * 0.28).toFixed(2)})`;
-                    }
+                    _gvlTargetAmp = 0.08 + amp * 0.92;
 
                     const now = Date.now();
                     if (rms > 0.012) {
@@ -12049,6 +12119,8 @@
                 _gvlActive = true;
                 _gvlPaused = false;
                 _gvlBusy = false;
+                _gvlSpeaking = false;
+                _gvlStartOrbAnim();
                 const micIco = document.getElementById('gvlMicIcon');
                 if (micIco) micIco.className = 'fa-solid fa-microphone text-lg';
 
@@ -12090,6 +12162,8 @@
                 _gvlActive = false;
                 _gvlPaused = false;
                 _gvlBusy = false;
+                _gvlSpeaking = false;
+                if (_gvlOrbRaf) { cancelAnimationFrame(_gvlOrbRaf); _gvlOrbRaf = null; }
                 _gvlStopPlayback();
                 _gvlStopRecorder();
                 if (_gvlStream) {
