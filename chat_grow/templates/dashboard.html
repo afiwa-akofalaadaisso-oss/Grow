@@ -47,6 +47,7 @@
     </script>
     <style>
         html.pme-auth-locked header,
+        html.pme-auth-locked #growthTopGradientBackdrop,
         html.pme-auth-locked #pmeJournalMain,
         html.pme-auth-locked #pmeEmbeddedViewWrap,
         html.pme-auth-locked #pmeIdentiteWrap,
@@ -59,6 +60,7 @@
         }
 
         html.pme-boot-chat header,
+        html.pme-boot-chat #growthTopGradientBackdrop,
         html.pme-boot-chat #pmeJournalMain,
         html.pme-boot-chat #pmeEmbeddedViewWrap,
         html.pme-boot-chat #pmeIdentiteWrap,
@@ -7847,6 +7849,11 @@
                 const lbl = el.querySelector('.mob-tab-lbl');
                 if (lbl) lbl.style.fontWeight = active ? '800' : '600';
             };
+
+            const topHdr = document.getElementById('pmeTopHeader');
+            const topGrad = document.getElementById('growthTopGradientBackdrop');
+            if (topHdr) topHdr.classList.toggle('hidden', targetView === 'chat');
+            if (topGrad) topGrad.classList.toggle('hidden', targetView === 'chat');
 
             if (targetView === 'chat') {
                 if (!window._activeNonChatView) {
