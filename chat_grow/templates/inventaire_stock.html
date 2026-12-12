@@ -75,7 +75,7 @@
         }
 
         .row-invalid {
-            background-color: #FFF5F0 !important;
+            background-color: #FBF6F0 !important;
         }
 
         .input-cell {
@@ -113,8 +113,8 @@
 
         .input-cell:focus {
             outline: none;
-            border-color: rgba(26, 26, 46, 0.42);
-            box-shadow: 0 0 0 3px rgba(26, 26, 46, 0.08);
+            border-color: rgba(22, 34, 49, 0.42);
+            box-shadow: 0 0 0 3px rgba(22, 34, 49, 0.08);
         }
 
         .input-cell.invalid {
@@ -128,31 +128,59 @@
             overflow: hidden;
             color: #ffffff;
             border: 1px solid rgba(255, 255, 255, 0.24);
-            box-shadow: 0 14px 28px rgba(26, 26, 46, 0.20);
+            box-shadow: 0 14px 28px rgba(22, 34, 49, 0.20);
             user-select: none;
             -webkit-user-select: none;
         }
 
         .kpi-card-refs {
-            background: radial-gradient(110% 90% at 85% 10%, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0) 58%), linear-gradient(155deg, #252542 0%, #1A1A2E 100%);
+            background: radial-gradient(110% 90% at 85% 10%, rgba(229, 203, 174, 0.14) 0%, rgba(229, 203, 174, 0) 58%), linear-gradient(155deg, #1D2B3D 0%, #162231 100%);
         }
 
         .kpi-card-valeur {
-            background: radial-gradient(110% 90% at 18% 10%, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0) 58%), linear-gradient(155deg, #23232E 0%, #111118 100%);
+            background: radial-gradient(110% 90% at 18% 10%, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0) 58%), linear-gradient(155deg, #2C3D52 0%, #1B2838 100%);
         }
 
         .kpi-card-ca {
-            background: radial-gradient(110% 95% at 85% 10%, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 55%), linear-gradient(150deg, #FB923C 0%, #F97316 58%, #EA580C 100%);
-            border-color: rgba(255, 255, 255, 0.35);
-            color: #ffffff;
+            background: radial-gradient(110% 95% at 85% 10%, rgba(255, 255, 255, 0.35) 0%, rgba(255, 255, 255, 0) 55%), linear-gradient(150deg, #F3DFC8 0%, #E5CBAE 58%, #CFA982 100%);
+            border-color: rgba(255, 255, 255, 0.60);
+            color: #162231 !important;
+        }
+        .kpi-card-ca .text-white,
+        .kpi-card-ca .text-white\/75,
+        .kpi-card-ca .kpi-val,
+        .kpi-card-ca .kpi-lbl,
+        .kpi-card-ca .kpi-sub,
+        .kpi-card-ca .kpi-card-icon,
+        .kpi-card-ca .kpi-card-icon i {
+            color: #162231 !important;
+        }
+        .kpi-card-ca .kpi-step-badge {
+            background: rgba(22, 34, 49, 0.14) !important;
+            color: #162231 !important;
         }
 
         .kpi-card-marge {
-            background: radial-gradient(110% 90% at 85% 12%, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0) 58%), linear-gradient(155deg, #232946 0%, #141729 100%);
+            background: radial-gradient(110% 90% at 85% 12%, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0) 58%), linear-gradient(155deg, #E7EBF1 0%, #D0D7E0 100%);
+            border-color: rgba(22, 34, 49, 0.12);
+            color: #162231 !important;
+        }
+        .kpi-card-marge .text-white,
+        .kpi-card-marge .text-white\/75,
+        .kpi-card-marge .kpi-val,
+        .kpi-card-marge .kpi-lbl,
+        .kpi-card-marge .kpi-sub,
+        .kpi-card-marge .kpi-card-icon,
+        .kpi-card-marge .kpi-card-icon i {
+            color: #162231 !important;
+        }
+        .kpi-card-marge .kpi-step-badge {
+            background: rgba(22, 34, 49, 0.12) !important;
+            color: #162231 !important;
         }
 
         .kpi-card-alertes {
-            background: radial-gradient(110% 90% at 85% 12%, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0) 58%), linear-gradient(155deg, #2B2B45 0%, #1A1A2E 100%);
+            background: radial-gradient(110% 90% at 85% 12%, rgba(229, 203, 174, 0.14) 0%, rgba(229, 203, 174, 0) 58%), linear-gradient(155deg, #162231 0%, #0D151F 100%);
         }
 
         .kpi-card-art {
@@ -251,8 +279,8 @@
         .growth-search-track:focus {
             outline: none;
             background: #ffffff;
-            border-color: rgba(26, 26, 46, 0.36);
-            box-shadow: 0 4px 14px rgba(26, 26, 46, 0.06);
+            border-color: rgba(22, 34, 49, 0.36);
+            box-shadow: 0 4px 14px rgba(22, 34, 49, 0.06);
         }
 
         .growth-search-orb {
@@ -308,24 +336,24 @@
         html.growth-dark .text-slate-900,
         html.growth-dark .text-slate-800,
         html.growth-dark .text-slate-700,
-        html.growth-dark .text-\[\#1A1A2E\] { color: #f4f4f5 !important; }
+        html.growth-dark .text-\[\#162231\] { color: #f4f4f5 !important; }
         html.growth-dark .text-slate-500,
         html.growth-dark .text-slate-400,
         html.growth-dark .text-\[\#5f5b5d\] { color: #a1a1aa !important; }
         html.growth-dark .border-slate-200,
         html.growth-dark .border-slate-100,
         html.growth-dark .border-\[\#e5e7eb\] { border-color: #27272a !important; }
-        html.growth-style-neutre .bg-\[\#F97316\],
-        html.growth-style-neutre .bg-\[\#F97316\] {
+        html.growth-style-neutre .bg-\[\#C69C6D\],
+        html.growth-style-neutre .bg-\[\#C69C6D\] {
             background-color: #27272a !important;
             border-color: #3f3f46 !important;
         }
-        html.growth-style-neutre .text-\[\#F97316\],
-        html.growth-style-neutre .text-\[\#1A1A2E\] {
+        html.growth-style-neutre .text-\[\#C69C6D\],
+        html.growth-style-neutre .text-\[\#162231\] {
             color: #27272a !important;
         }
-        html.growth-dark.growth-style-neutre .text-\[\#F97316\],
-        html.growth-dark.growth-style-neutre .text-\[\#1A1A2E\] {
+        html.growth-dark.growth-style-neutre .text-\[\#C69C6D\],
+        html.growth-dark.growth-style-neutre .text-\[\#162231\] {
             color: #e4e4e7 !important;
         }
 
@@ -354,7 +382,7 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
             <div class="flex items-center gap-2.5 min-w-0">
                 <a id="btnRetourPme" href="/dashboard"
-                    class="w-9 h-9 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FFF5F0] text-[#111827] flex items-center justify-center transition shrink-0"
+                    class="w-9 h-9 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FBF6F0] text-[#111827] flex items-center justify-center transition shrink-0"
                     title="Retour à l'Espace PME">
                     <i class="fa-solid fa-chevron-left text-xs"></i>
                 </a>
@@ -365,7 +393,7 @@
                 </div>
             </div>
             <button type="button" onclick="toggleQuickToolsDrawer()"
-                class="w-9 h-9 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FFF5F0] text-[#111827] flex items-center justify-center cursor-pointer transition shrink-0"
+                class="w-9 h-9 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FBF6F0] text-[#111827] flex items-center justify-center cursor-pointer transition shrink-0"
                 title="Import Excel &amp; Options">
                 <i class="fa-solid fa-ellipsis text-sm"></i>
             </button>
@@ -392,19 +420,19 @@
                 <div onclick="handleKpiCardTap(0)"
                     class="growth-kpi-card kpi-card-refs p-2.5 sm:p-4 md:min-h-[136px] flex flex-col justify-between">
                     <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
-                        <path d="M0,145 Q55,105 110,138 T200,118 L200,220 L0,220 Z" fill="rgba(249, 115, 22,0.16)" />
+                        <path d="M0,145 Q55,105 110,138 T200,118 L200,220 L0,220 Z" fill="rgba(198, 156, 109,0.16)" />
                         <path d="M0,175 Q70,142 135,168 T200,152 L200,220 L0,220 Z" fill="rgba(0,0,0,0.35)" />
                     </svg>
                     <div class="flex items-center justify-between gap-1.5 relative z-10">
                         <span
-                            class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#F97316] text-xs"><i
+                            class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#C69C6D] text-xs"><i
                                 class="fa-solid fa-boxes-stacked"></i></span>
                         <span
                             class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">1
                             / 5</span>
                     </div>
                     <div class="relative z-10 mt-auto pt-2 sm:pt-4">
-                        <div class="text-lg sm:text-2xl font-black text-[#F97316] truncate leading-tight" id="kpiRefs">0
+                        <div class="text-lg sm:text-2xl font-black text-[#C69C6D] truncate leading-tight" id="kpiRefs">0
                         </div>
                         <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">
                             Références</div>
@@ -421,14 +449,14 @@
                     </svg>
                     <div class="flex items-center justify-between gap-1.5 relative z-10">
                         <span
-                            class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#F97316] text-xs"><i
+                            class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#C69C6D] text-xs"><i
                                 class="fa-solid fa-coins"></i></span>
                         <span
                             class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">2
                             / 5</span>
                     </div>
                     <div class="relative z-10 mt-auto pt-2 sm:pt-4">
-                        <div class="text-lg sm:text-2xl font-black text-[#F97316] truncate leading-tight"
+                        <div class="text-lg sm:text-2xl font-black text-[#C69C6D] truncate leading-tight"
                             id="kpiValeurAchat">0 F</div>
                         <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">
                             Valeur
@@ -441,7 +469,7 @@
                     class="growth-kpi-card kpi-card-ca p-2.5 sm:p-4 md:min-h-[136px] flex flex-col justify-between">
                     <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
                         <path d="M0,130 Q60,88 125,126 T200,100 L200,220 L0,220 Z" fill="rgba(255,255,255,0.22)" />
-                        <path d="M0,170 Q75,140 140,165 T200,146 L200,220 L0,220 Z" fill="rgba(26, 26, 46,0.10)" />
+                        <path d="M0,170 Q75,140 140,165 T200,146 L200,220 L0,220 Z" fill="rgba(22, 34, 49,0.10)" />
                     </svg>
                     <div class="flex items-center justify-between gap-1.5 relative z-10">
                         <span
@@ -496,14 +524,14 @@
                     </svg>
                     <div class="flex items-center justify-between gap-1.5 relative z-10">
                         <span
-                            class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#FB923C] text-xs"><i
+                            class="w-7 h-7 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#E5CBAE] text-xs"><i
                                 class="fa-solid fa-bell"></i></span>
                         <span
                             class="kpi-step-badge md:hidden text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">5
                             / 5</span>
                     </div>
                     <div class="relative z-10 mt-auto pt-2 sm:pt-4">
-                        <div class="text-lg sm:text-2xl font-black text-[#FB923C] truncate leading-tight"
+                        <div class="text-lg sm:text-2xl font-black text-[#E5CBAE] truncate leading-tight"
                             id="kpiAlertes">0
                         </div>
                         <div class="text-[11px] font-extrabold uppercase tracking-wide text-white truncate mt-0.5">
@@ -532,9 +560,9 @@
                                     style="display:block; width:100%; height:100%; overflow:visible;">
                                     <defs>
                                         <linearGradient id="stockSearchOrbGrad" x1="15%" y1="5%" x2="85%" y2="95%">
-                                            <stop offset="0%" stop-color="#1A1A2E" />
-                                            <stop offset="55%" stop-color="#1A1A2E" />
-                                            <stop offset="100%" stop-color="#1A1A2E" />
+                                            <stop offset="0%" stop-color="#162231" />
+                                            <stop offset="55%" stop-color="#162231" />
+                                            <stop offset="100%" stop-color="#162231" />
                                         </linearGradient>
                                     </defs>
                                     <path
@@ -549,12 +577,12 @@
                         </div>
                         <div class="hidden md:flex items-center gap-2">
                             <button type="button" id="btnSaveDraftDesktop" onclick="saveCatalogue(false)"
-                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FFF5F0] text-[#111827] text-xs font-extrabold transition shadow-2xs cursor-pointer">
+                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FBF6F0] text-[#111827] text-xs font-extrabold transition shadow-2xs cursor-pointer">
                                 <i class="fa-solid fa-floppy-disk text-[#111827]"></i>
                                 <span>Enregistrer le tableau</span>
                             </button>
                             <button type="button" id="btnValidateBilanDesktop" onclick="saveCatalogue(true)"
-                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#1A1A2E] hover:bg-[#121222] border border-[#1A1A2E] text-white text-xs font-extrabold transition shadow-2xs cursor-pointer">
+                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#162231] hover:bg-[#0F1824] border border-[#162231] text-white text-xs font-extrabold transition shadow-2xs cursor-pointer">
                                 <i class="fa-solid fa-check-double"></i>
                                 <span>Valider &amp; Mettre au Bilan</span>
                             </button>
@@ -566,7 +594,7 @@
                         class="flex items-center justify-between gap-1.5 sm:gap-2.5 text-[11px] overflow-x-auto scrollbar-none">
                         <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
                             <label
-                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FFF5F0] text-[#111827] font-bold whitespace-nowrap transition cursor-pointer"
+                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FBF6F0] text-[#111827] font-bold whitespace-nowrap transition cursor-pointer"
                                 title="Importer un fichier Excel (.xlsx) ou CSV">
                                 <i class="fa-solid fa-file-excel text-[#111827]"></i>
                                 <span>Importer Excel/CSV</span>
@@ -575,21 +603,21 @@
                             </label>
                             <a href="/api/stock-catalogue/modele-excel" download="Modele_Stock_Growth.xlsx"
                                 onclick="document.getElementById('invAnnPopover')?.classList.add('hidden'); if(/iPad|iPhone|iPod/.test(navigator.userAgent||'')){event.preventDefault(); _openIosExportModal(this.href, 'Modele_Stock_Growth.xlsx', false);}"
-                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FFF5F0] text-[#111827] font-semibold whitespace-nowrap transition cursor-pointer"
+                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FBF6F0] text-[#111827] font-semibold whitespace-nowrap transition cursor-pointer"
                                 title="Télécharger le modèle Excel Growth (.xlsx)">
                                 <i class="fa-solid fa-download text-[#111827]"></i> Modèle Excel
                             </a>
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
                             <button type="button" id="btnInvAnnPopover" onclick="toggleInventaireAnnuelPopover(this, event)"
-                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1A1A2E] hover:bg-[#221e20] border border-[#1A1A2E] text-white font-bold whitespace-nowrap shrink-0 transition cursor-pointer"
+                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#162231] hover:bg-[#221e20] border border-[#162231] text-white font-bold whitespace-nowrap shrink-0 transition cursor-pointer"
                                 title="Télécharger la Fiche d'Inventaire Annuel à ce jour (PDF / Excel)">
-                                <i class="fa-solid fa-file-invoice text-[#FB923C]"></i>
+                                <i class="fa-solid fa-file-invoice text-[#E5CBAE]"></i>
                                 <span>Inventaire Annuel</span>
                                 <i class="fa-solid fa-chevron-down text-[9px] text-white/75"></i>
                             </button>
                             <button type="button" onclick="switchView('historique')"
-                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FFF5F0] text-[#111827] font-bold whitespace-nowrap shrink-0 transition cursor-pointer">
+                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FBF6F0] text-[#111827] font-bold whitespace-nowrap shrink-0 transition cursor-pointer">
                                 <i class="fa-solid fa-clock-rotate-left text-[#111827]"></i>
                                 <span>Historique (<span id="histCount">0</span>)</span>
                             </button>
@@ -603,13 +631,13 @@
 
             <!-- VUE TABLEAU INFINI : CARTES BLANC PUR (MOBILE) + TABLEAU BLANC PUR (PC) -->
             <section id="viewTableau"
-                class="w-[95%] max-w-[366px] sm:w-[96%] sm:max-w-[560px] md:w-full md:max-w-full mx-auto bg-transparent md:bg-white md:border md:border-[#e5e7eb] md:rounded-2xl md:shadow-[0_6px_20px_rgba(26, 26, 46,0.06)] overflow-hidden space-y-2.5 md:space-y-0">
+                class="w-[95%] max-w-[366px] sm:w-[96%] sm:max-w-[560px] md:w-full md:max-w-full mx-auto bg-transparent md:bg-white md:border md:border-[#e5e7eb] md:rounded-2xl md:shadow-[0_6px_20px_rgba(22, 34, 49,0.06)] overflow-hidden space-y-2.5 md:space-y-0">
                 <div class="px-1 md:px-4 md:py-3 md:border-b md:border-[#e5e7eb] space-y-1 bg-transparent md:bg-white">
                     <div class="flex items-center justify-between gap-2">
                         <div class="flex items-center gap-2 min-w-0">
                             <span class="text-sm font-black text-[#111827] whitespace-nowrap">Stock actuel</span>
                             <span id="hdrLinesBadge"
-                                class="px-2.5 py-0.5 rounded-full bg-[#1A1A2E] border border-[#1A1A2E] text-white text-[11px] font-extrabold shrink-0">0
+                                class="px-2.5 py-0.5 rounded-full bg-[#162231] border border-[#162231] text-white text-[11px] font-extrabold shrink-0">0
                                 lignes</span>
                         </div>
                         <button type="button" onclick="toggleMobileAllExpanded()" id="btnExpandMobileRows"
@@ -626,7 +654,7 @@
                     <table class="w-full text-left border-collapse block md:table md:min-w-[860px]">
                         <thead class="hidden md:table-header-group">
                             <tr
-                                class="bg-[#1A1A2E] border-b border-[#262224] text-[11px] font-extrabold uppercase tracking-wider text-white">
+                                class="bg-[#162231] border-b border-[#262224] text-[11px] font-extrabold uppercase tracking-wider text-white">
                                 <th class="py-3 px-3 w-10 text-center">#</th>
                                 <th class="py-3 px-2 min-w-[210px]">Produit / Article *</th>
                                 <th class="py-3 px-2 w-32">Catégorie</th>
@@ -646,9 +674,9 @@
                 </div>
                 <div class="pt-3 md:px-4 md:py-4 bg-transparent md:bg-white md:border-t md:border-[#e5e7eb] space-y-3">
                     <button type="button" onclick="ajouterLigneEtOuvrir()"
-                        class="w-full py-3 rounded-full border border-dashed border-[#1A1A2E]/55 bg-[#f5f6f8] md:bg-white hover:bg-[#FFF5F0] flex items-center justify-center gap-2.5 text-xs font-extrabold text-[#111827] md:text-[#111827] transition cursor-pointer">
+                        class="w-full py-3 rounded-full border border-dashed border-[#162231]/55 bg-[#f5f6f8] md:bg-white hover:bg-[#FBF6F0] flex items-center justify-center gap-2.5 text-xs font-extrabold text-[#111827] md:text-[#111827] transition cursor-pointer">
                         <span
-                            class="w-6 h-6 rounded-full bg-[#F97316] border border-[#1A1A2E] text-white flex items-center justify-center text-xs shrink-0">
+                            class="w-6 h-6 rounded-full bg-[#C69C6D] border border-[#162231] text-white flex items-center justify-center text-xs shrink-0">
                             <i class="fa-solid fa-plus"></i>
                         </span>
                         <span>Ajouter un produit</span>
@@ -665,12 +693,12 @@
 
             <!-- VUE HISTORIQUE COMPLET DES MOUVEMENTS -->
             <section id="viewHistorique"
-                class="hidden bg-white border border-[#e5e7eb] rounded-2xl shadow-[0_6px_20px_rgba(26, 26, 46,0.06)] overflow-hidden">
+                class="hidden bg-white border border-[#e5e7eb] rounded-2xl shadow-[0_6px_20px_rgba(22, 34, 49,0.06)] overflow-hidden">
                 <div class="px-4 py-3 border-b border-[#e5e7eb] flex items-center justify-between gap-2 bg-white">
                     <div class="text-xs font-extrabold text-[#111827] whitespace-nowrap truncate">Journal des mouvements
                     </div>
                     <button type="button" onclick="switchView('tableau')"
-                        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1A1A2E] hover:bg-[#121222] border border-[#1A1A2E] text-white text-xs font-extrabold whitespace-nowrap shrink-0 transition cursor-pointer">
+                        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#162231] hover:bg-[#0F1824] border border-[#162231] text-white text-xs font-extrabold whitespace-nowrap shrink-0 transition cursor-pointer">
                         <i class="fa-solid fa-arrow-left text-[11px]"></i>
                         <span>Catalogue</span>
                     </button>
@@ -679,7 +707,7 @@
                     <table class="w-full text-left border-collapse block md:table md:min-w-[700px]">
                         <thead class="hidden md:table-header-group">
                             <tr
-                                class="bg-[#1A1A2E] border-b border-[#262224] text-[11px] font-extrabold uppercase tracking-wider text-white">
+                                class="bg-[#162231] border-b border-[#262224] text-[11px] font-extrabold uppercase tracking-wider text-white">
                                 <th class="py-2.5 px-3">Date</th>
                                 <th class="py-2.5 px-3">Type</th>
                                 <th class="py-2.5 px-3">Produit</th>
@@ -697,9 +725,9 @@
 
             <!-- VUE INVENTAIRE ANNUEL À L'INSTANT T (SÉPARÉE DU STOCK ACTUEL) -->
             <section id="viewInventaireAnnuel"
-                class="hidden bg-white border border-[#e5e7eb] rounded-2xl shadow-[0_6px_20px_rgba(26, 26, 46,0.06)] overflow-hidden">
+                class="hidden bg-white border border-[#e5e7eb] rounded-2xl shadow-[0_6px_20px_rgba(22, 34, 49,0.06)] overflow-hidden">
                 <div
-                    class="px-4 py-3.5 bg-[#1A1A2E] text-white border-b-2 border-[#F97316] flex flex-wrap items-center justify-between gap-2.5">
+                    class="px-4 py-3.5 bg-[#162231] text-white border-b-2 border-[#C69C6D] flex flex-wrap items-center justify-between gap-2.5">
                     <div class="min-w-0">
                         <div id="invAnnTitre" class="text-sm font-black tracking-tight text-white truncate">
                             Inventaire à ce jour de l'année
@@ -710,12 +738,12 @@
                     </div>
                     <div class="flex flex-wrap items-center gap-1.5 shrink-0">
                         <button type="button" onclick="exportInventaireAnnuel('pdf')"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1A1A2E] hover:bg-[#121222] text-white text-[11px] font-extrabold transition cursor-pointer">
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#162231] hover:bg-[#0F1824] text-white text-[11px] font-extrabold transition cursor-pointer">
                             <i class="fa-solid fa-file-pdf"></i>
                             <span>PDF</span>
                         </button>
                         <button type="button" onclick="exportInventaireAnnuel('xlsx')"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-[#FFF5F0] text-[#111827] text-[11px] font-extrabold transition cursor-pointer">
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-[#FBF6F0] text-[#111827] text-[11px] font-extrabold transition cursor-pointer">
                             <i class="fa-solid fa-file-excel text-[#15803d]"></i>
                             <span>Excel (.xlsx)</span>
                         </button>
@@ -730,7 +758,7 @@
                 <div class="overflow-x-auto bg-white">
                     <table class="w-full text-left border-collapse min-w-[920px] text-[11px]">
                         <thead>
-                            <tr class="bg-[#1A1A2E] text-white font-extrabold uppercase tracking-wider text-[10px]">
+                            <tr class="bg-[#162231] text-white font-extrabold uppercase tracking-wider text-[10px]">
                                 <th class="py-2.5 px-2.5 text-center">Réf</th>
                                 <th class="py-2.5 px-2.5">Désignation</th>
                                 <th class="py-2.5 px-2 text-center">Unité</th>
@@ -746,7 +774,7 @@
                         </thead>
                         <tbody id="invAnnTableBody" class="divide-y divide-[#e5e7eb]/70"></tbody>
                         <tfoot id="invAnnTableFoot"
-                            class="bg-[#FFF5F0] border-t-2 border-[#F97316] font-black text-[#111827]"></tfoot>
+                            class="bg-[#FBF6F0] border-t-2 border-[#C69C6D] font-black text-[#111827]"></tfoot>
                     </table>
                 </div>
             </section>
@@ -758,12 +786,12 @@
     <div id="mobileBottomActionBar" style="padding-bottom: 18px;"
         class="md:hidden shrink-0 z-30 bg-white border-t border-[#e5e7eb] px-3.5 pt-1.5 grid grid-cols-2 gap-2.5">
         <button type="button" id="btnSaveDraftMobile" onclick="saveCatalogue(false)"
-            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FFF5F0] text-[#111827] text-xs font-extrabold transition cursor-pointer">
+            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FBF6F0] text-[#111827] text-xs font-extrabold transition cursor-pointer">
             <i class="fa-solid fa-floppy-disk text-[#111827]"></i>
             <span>Enregistrer</span>
         </button>
         <button type="button" id="btnValidateBilanMobile" onclick="saveCatalogue(true)"
-            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-[#1A1A2E] hover:bg-[#121222] border border-[#1A1A2E] text-white text-xs font-extrabold cursor-pointer">
+            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-[#162231] hover:bg-[#0F1824] border border-[#162231] text-white text-xs font-extrabold cursor-pointer">
             <i class="fa-solid fa-check-double"></i>
             <span>Valider Bilan</span>
         </button>
@@ -775,7 +803,7 @@
         <div onclick="event.stopPropagation()"
             class="bg-white border border-[#e5e7eb] rounded-3xl max-w-xs w-full p-5 shadow-2xl text-center space-y-4">
             <div
-                class="w-12 h-12 rounded-2xl bg-[#1A1A2E] text-white mx-auto flex items-center justify-center shadow-sm">
+                class="w-12 h-12 rounded-2xl bg-[#162231] text-white mx-auto flex items-center justify-center shadow-sm">
                 <i class="fa-solid fa-trash-can text-base"></i>
             </div>
             <div class="space-y-1.5">
@@ -786,11 +814,11 @@
             </div>
             <div class="grid grid-cols-2 gap-2.5 pt-1">
                 <button type="button" onclick="closeDeleteConfirmModal()"
-                    class="py-2.5 px-3 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FFF5F0] text-[#111827] text-xs font-extrabold transition cursor-pointer">
+                    class="py-2.5 px-3 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FBF6F0] text-[#111827] text-xs font-extrabold transition cursor-pointer">
                     Annuler
                 </button>
                 <button type="button" id="btnConfirmDeleteRow" onclick="confirmRemoveRow()"
-                    class="py-2.5 px-3 rounded-full bg-[#1A1A2E] hover:bg-[#262224] text-white text-xs font-extrabold transition cursor-pointer shadow-xs">
+                    class="py-2.5 px-3 rounded-full bg-[#162231] hover:bg-[#262224] text-white text-xs font-extrabold transition cursor-pointer shadow-xs">
                     Oui, supprimer
                 </button>
             </div>
@@ -866,7 +894,7 @@
             if (type === 'error') {
                 el.className += 'bg-red-50 border border-red-200 text-red-700';
             } else if (type === 'warn') {
-                el.className += 'bg-[#FFF5F0] border border-[#FFD6C2] text-[#111827]';
+                el.className += 'bg-[#FBF6F0] border border-[#FFD6C2] text-[#111827]';
             } else {
                 el.className += 'bg-emerald-50 border border-emerald-200 text-emerald-800';
             }
@@ -979,12 +1007,12 @@
             if (!pop) {
                 pop = document.createElement('div');
                 pop.id = 'invAnnPopover';
-                pop.className = 'hidden fixed z-[9990] w-48 rounded-2xl bg-[#1A1A2E] border border-[#2a2527] shadow-[0_14px_34px_rgba(26, 26, 46,0.35)] p-1.5 space-y-1';
+                pop.className = 'hidden fixed z-[9990] w-48 rounded-2xl bg-[#162231] border border-[#2a2527] shadow-[0_14px_34px_rgba(22, 34, 49,0.35)] p-1.5 space-y-1';
                 pop.innerHTML = `
                     <a id="invAnnLinkPdf" href="#" download="Inventaire_Annuel_Growth.pdf"
                         onclick="document.getElementById('invAnnPopover').classList.add('hidden'); if(/iPad|iPhone|iPod/.test(navigator.userAgent||'')){event.preventDefault(); _openIosExportModal(this.href + '&inline=1', 'Inventaire_Annuel_Growth.pdf', true);}"
                         class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-white/10 text-white text-xs font-extrabold text-left transition cursor-pointer">
-                        <i class="fa-solid fa-file-pdf text-[#FB923C] text-sm"></i>
+                        <i class="fa-solid fa-file-pdf text-[#E5CBAE] text-sm"></i>
                         <span>Télécharger PDF</span>
                     </a>
                     <a id="invAnnLinkXlsx" href="#" download="Inventaire_Annuel_Growth.xlsx"
@@ -1028,9 +1056,9 @@
                 modal.className = 'fixed inset-0 z-[9999] bg-black/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4';
                 modal.innerHTML = `
                     <div class="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-2xl overflow-hidden shadow-2xl border border-[#e5e7eb] flex flex-col max-h-[88vh]">
-                        <div class="px-4 py-3 bg-[#1A1A2E] text-white flex items-center justify-between gap-2">
+                        <div class="px-4 py-3 bg-[#162231] text-white flex items-center justify-between gap-2">
                             <button type="button" id="iosExpBack" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white text-[#111827] text-[11px] font-black shrink-0 cursor-pointer">
-                                <i class="fa-solid fa-arrow-left text-[#F97316]"></i>
+                                <i class="fa-solid fa-arrow-left text-[#C69C6D]"></i>
                                 <span>Retour</span>
                             </button>
                             <div id="iosExpTitle" class="text-xs font-black truncate flex-1 text-center">Export Growth</div>
@@ -1047,7 +1075,7 @@
             const titleEl = modal.querySelector('#iosExpTitle');
             const bodyEl = modal.querySelector('#iosExpBody');
             titleEl.textContent = fn;
-            bodyEl.innerHTML = `<div class="py-6 text-center text-xs font-bold text-[#5f5b5d]"><i class="fa-solid fa-spinner fa-spin mr-1.5 text-[#F97316]"></i> Préparation de ${esc(fn)}...</div>`;
+            bodyEl.innerHTML = `<div class="py-6 text-center text-xs font-bold text-[#5f5b5d]"><i class="fa-solid fa-spinner fa-spin mr-1.5 text-[#C69C6D]"></i> Préparation de ${esc(fn)}...</div>`;
             modal.classList.remove('hidden');
 
             const mime = isPdf ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -1058,9 +1086,9 @@
                 const blobUrl = URL.createObjectURL(new Blob([blob], { type: mime }));
                 const fileObj = (typeof File !== 'undefined') ? new File([blob], fn, { type: mime }) : null;
                 bodyEl.innerHTML = `
-                    ${isPdf ? `<iframe src="${blobUrl}" class="w-full h-[48vh] rounded-xl border border-[#e5e7eb] bg-[#f5f6f8]"></iframe>` : `<div class="rounded-xl bg-[#FFF5F0] border border-[#e5e7eb] p-4 text-center text-xs font-bold text-[#111827]"><i class="fa-solid fa-file-excel text-[#15803d] text-2xl mb-1.5 block"></i>Fichier prêt : ${esc(fn)}</div>`}
+                    ${isPdf ? `<iframe src="${blobUrl}" class="w-full h-[48vh] rounded-xl border border-[#e5e7eb] bg-[#f5f6f8]"></iframe>` : `<div class="rounded-xl bg-[#FBF6F0] border border-[#e5e7eb] p-4 text-center text-xs font-bold text-[#111827]"><i class="fa-solid fa-file-excel text-[#15803d] text-2xl mb-1.5 block"></i>Fichier prêt : ${esc(fn)}</div>`}
                     <div class="flex flex-col gap-2 pt-1">
-                        <button type="button" id="iosExpShareBtn" class="w-full py-3 rounded-full bg-[#1A1A2E] hover:bg-[#121222] text-white text-xs font-black flex items-center justify-center gap-2 cursor-pointer">
+                        <button type="button" id="iosExpShareBtn" class="w-full py-3 rounded-full bg-[#162231] hover:bg-[#0F1824] text-white text-xs font-black flex items-center justify-center gap-2 cursor-pointer">
                             <i class="fa-solid fa-arrow-up-from-bracket"></i>
                             <span>Enregistrer / Partager sur iPhone</span>
                         </button>
@@ -1083,7 +1111,7 @@
             }).catch(() => {
                 bodyEl.innerHTML = `
                     <div class="py-4 text-center text-xs font-bold text-rose-700">Impossible de préparer le fichier automatiquement.</div>
-                    <a href="${url}" target="_blank" rel="noopener" class="w-full py-3 rounded-full bg-[#1A1A2E] text-white text-xs font-black flex items-center justify-center gap-2">Ouvrir le lien direct</a>
+                    <a href="${url}" target="_blank" rel="noopener" class="w-full py-3 rounded-full bg-[#162231] text-white text-xs font-black flex items-center justify-center gap-2">Ouvrir le lien direct</a>
                 `;
             });
         }
@@ -1155,7 +1183,7 @@
                 body.innerHTML = lignes.map(ln => {
                     const ben = Number(ln.benefice_produit_vendu || 0);
                     return `
-                        <tr class="hover:bg-[#FFF5F0]/60">
+                        <tr class="hover:bg-[#FBF6F0]/60">
                             <td class="py-2 px-2.5 text-center font-bold text-[#5f5b5d]">${esc(ln.code || '')}</td>
                             <td class="py-2 px-2.5 font-extrabold text-[#111827]">${esc(ln.produit || '')}</td>
                             <td class="py-2 px-2 text-center text-[#5f5b5d]">${esc(ln.unite || '')}</td>
@@ -1182,7 +1210,7 @@
                             <td class="py-2.5 px-2 text-right">${tot.total_ventes ?? 0}</td>
                             <td class="py-2.5 px-2 text-right">${tot.stock_final ?? 0}</td>
                             <td class="py-2.5 px-2 text-right">—</td>
-                            <td class="py-2.5 px-2.5 text-right text-[#F97316]">${fmtF(tot.valeur_stock_restant_fcfa || 0)}</td>
+                            <td class="py-2.5 px-2.5 text-right text-[#C69C6D]">${fmtF(tot.valeur_stock_restant_fcfa || 0)}</td>
                             <td class="py-2.5 px-2.5 text-right">${fmtF(tot.ca_produits_fcfa || 0)}</td>
                             <td class="py-2.5 px-2.5 text-right text-[#15803d]">${fmtF(tot.benefice_produits_fcfa || 0)}</td>
                         </tr>
@@ -1325,7 +1353,7 @@
             if (trEl) {
                 const bgCls = isInv
                     ? 'row-invalid border border-rose-300 rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-0 md:p-0'
-                    : 'bg-white border border-[#e5e7eb] rounded-2xl p-2.5 sm:p-3 shadow-[0_4px_14px_rgba(26, 26, 46,0.05)] md:shadow-none md:rounded-none md:border-0 md:p-0 md:hover:bg-[#FFF5F0]';
+                    : 'bg-white border border-[#e5e7eb] rounded-2xl p-2.5 sm:p-3 shadow-[0_4px_14px_rgba(22, 34, 49,0.05)] md:shadow-none md:rounded-none md:border-0 md:p-0 md:hover:bg-[#FBF6F0]';
                 trEl.className = `grid grid-cols-12 gap-1.5 sm:gap-2 md:gap-0 md:table-row items-start md:items-center ${bgCls}`;
             }
             if (qtyEl && !(isInv && numOrNull(row.quantite) === null)) {
@@ -1516,13 +1544,13 @@
                     : (alertSt === 'RUPTURE'
                         ? 'bg-rose-50/90 hover:bg-rose-100/70 border border-rose-200 border-l-4 border-l-rose-500 rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
                         : (alertSt === 'FAIBLE'
-                            ? 'bg-[#FFF5F0]/85 hover:bg-[#FFE6D9]/70 border border-[#FFD6C2] border-l-4 border-l-[#F97316] rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
-                            : 'bg-white border border-[#e5e7eb] rounded-2xl p-2.5 sm:p-3 shadow-[0_4px_14px_rgba(26, 26, 46,0.05)] md:shadow-none md:rounded-none md:border-0 md:p-0 md:hover:bg-[#FFF5F0]'));
-                const qtyClsExtra = (isInv && q === null) ? 'invalid' : (alertSt === 'RUPTURE' ? '!border-rose-400 !text-rose-700 !bg-rose-50/60' : (alertSt === 'FAIBLE' ? '!border-[#F97316] !text-[#111827] !bg-[#FFF5F0]/70' : ''));
+                            ? 'bg-[#FBF6F0]/85 hover:bg-[#FFE6D9]/70 border border-[#FFD6C2] border-l-4 border-l-[#C69C6D] rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
+                            : 'bg-white border border-[#e5e7eb] rounded-2xl p-2.5 sm:p-3 shadow-[0_4px_14px_rgba(22, 34, 49,0.05)] md:shadow-none md:rounded-none md:border-0 md:p-0 md:hover:bg-[#FBF6F0]'));
+                const qtyClsExtra = (isInv && q === null) ? 'invalid' : (alertSt === 'RUPTURE' ? '!border-rose-400 !text-rose-700 !bg-rose-50/60' : (alertSt === 'FAIBLE' ? '!border-[#C69C6D] !text-[#111827] !bg-[#FBF6F0]/70' : ''));
                 const alertBadgeHtml = alertSt === 'RUPTURE'
                     ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[9.5px] font-extrabold mt-1">Rupture</span>`
                     : (alertSt === 'FAIBLE' ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-[#FFE6D9] text-[#111827] text-[9.5px] font-extrabold mt-1">Stock faible</span>` : '');
-                const pillColor = alertSt === 'RUPTURE' ? 'bg-rose-500 text-white' : (alertSt === 'FAIBLE' ? 'bg-[#1A1A2E] text-white' : 'bg-[#F97316] border border-[#1A1A2E] text-white');
+                const pillColor = alertSt === 'RUPTURE' ? 'bg-rose-500 text-white' : (alertSt === 'FAIBLE' ? 'bg-[#162231] text-white' : 'bg-[#C69C6D] border border-[#162231] text-white');
 
                 html += `
                 <tr id="stockRow_${idx}" class="grid grid-cols-12 gap-1.5 sm:gap-2 md:gap-0 md:table-row items-start md:items-center ${rowBgCls}">
@@ -1536,7 +1564,7 @@
                             </div>
                             <div class="flex items-center gap-2 shrink-0">
                                 <span class="px-2 py-0.5 rounded-full ${pillColor} text-[11px] font-black">${q ?? 0}</span>
-                                <button type="button" onclick="toggleMobileRowExpand(${idx})" class="w-7 h-7 rounded-lg hover:bg-[#FFF5F0] text-[#5f5b5d] flex items-center justify-center cursor-pointer" title="Modifier cette ligne">
+                                <button type="button" onclick="toggleMobileRowExpand(${idx})" class="w-7 h-7 rounded-lg hover:bg-[#FBF6F0] text-[#5f5b5d] flex items-center justify-center cursor-pointer" title="Modifier cette ligne">
                                     <i class="fa-solid fa-ellipsis-vertical text-xs"></i>
                                 </button>
                             </div>
@@ -1546,7 +1574,7 @@
                     <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-2 text-left md:text-center font-bold text-[#111827] order-1 md:order-none md:table-cell">
                         <div class="flex md:hidden items-center gap-2">
                             <span class="inline-flex w-6 h-6 rounded-md bg-[#f5f6f8] border border-[#e5e7eb] items-center justify-center text-[11px] font-black text-[#111827]">${idx + 1}</span>
-                            <span class="text-[11px] font-bold text-[#5f5b5d]">Produit <span class="text-[#F97316]">*</span></span>
+                            <span class="text-[11px] font-bold text-[#5f5b5d]">Produit <span class="text-[#C69C6D]">*</span></span>
                         </div>
                         <span class="hidden md:inline text-[#5f5b5d]">${idx + 1}</span>
                     </td>
@@ -1561,7 +1589,7 @@
                             value="${esc(r.categorie)}" oninput="onCellInput(${idx}, 'categorie', this.value)">
                     </td>
                     <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-1.5 order-4 md:order-none md:table-cell">
-                        <span class="block md:hidden text-[11px] font-bold text-[#5f5b5d] mb-1">Qté <span class="text-[#F97316]">*</span></span>
+                        <span class="block md:hidden text-[11px] font-bold text-[#5f5b5d] mb-1">Qté <span class="text-[#C69C6D]">*</span></span>
                         <input id="qtyInput_${idx}" type="number" step="any" min="0" class="input-cell md:text-right font-bold ${qtyClsExtra}" placeholder="0"
                             value="${r.quantite === '' || r.quantite === null || r.quantite === undefined ? '' : esc(r.quantite)}"
                             oninput="onCellInput(${idx}, 'quantite', this.value)">
@@ -1574,9 +1602,9 @@
                     </td>
                     <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-1.5 order-6 md:order-none md:table-cell">
                         <div class="min-h-[22px] flex items-center justify-between gap-1 mb-1">
-                            <span class="text-[11px] font-bold text-[#5f5b5d] truncate">${r._achatMode === 'TOTAL' ? 'Achat total' : `Achat / <span id="achatUnitLbl_${idx}">${esc(uCur)}</span>`} <span class="text-[#F97316]">*</span></span>
+                            <span class="text-[11px] font-bold text-[#5f5b5d] truncate">${r._achatMode === 'TOTAL' ? 'Achat total' : `Achat / <span id="achatUnitLbl_${idx}">${esc(uCur)}</span>`} <span class="text-[#C69C6D]">*</span></span>
                             <button type="button" onclick="toggleAchatMode(${idx})"
-                                class="px-1.5 py-0.5 rounded-full text-[9.5px] font-extrabold border transition cursor-pointer shrink-0 ${r._achatMode === 'TOTAL' ? 'bg-[#F97316] border-[#1A1A2E] text-white' : 'bg-[#f5f6f8] border-[#e5e7eb] text-[#5f5b5d] hover:text-[#111827]'}"
+                                class="px-1.5 py-0.5 rounded-full text-[9.5px] font-extrabold border transition cursor-pointer shrink-0 ${r._achatMode === 'TOTAL' ? 'bg-[#C69C6D] border-[#162231] text-white' : 'bg-[#f5f6f8] border-[#e5e7eb] text-[#5f5b5d] hover:text-[#111827]'}"
                                 title="Basculer entre prix d'1 unité et coût total du lot">
                                 ${r._achatMode === 'TOTAL' ? 'Total lot' : 'Unit.'}
                             </button>
@@ -1594,18 +1622,18 @@
                             oninput="onCellInput(${idx}, 'prix_vente_unitaire', this.value)"
                             onkeydown="if(event.key==='Enter'){event.preventDefault(); if(${idx} === rowsData.length - 1){addRows(1);} const nextEl=document.getElementById('cellProd_${idx + 1}'); if(nextEl) nextEl.focus();}">
                     </td>
-                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-2 bg-[#FFF5F0]/60 border border-[#e5e7eb] md:bg-transparent md:border-0 rounded-xl py-1.5 px-2.5 flex items-center justify-between md:table-cell md:text-right font-extrabold text-[11px] sm:text-xs text-[#111827] whitespace-nowrap order-9 md:order-none">
+                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-2 bg-[#FBF6F0]/60 border border-[#e5e7eb] md:bg-transparent md:border-0 rounded-xl py-1.5 px-2.5 flex items-center justify-between md:table-cell md:text-right font-extrabold text-[11px] sm:text-xs text-[#111827] whitespace-nowrap order-9 md:order-none">
                         <span class="md:hidden text-[10px] font-semibold text-[#5f5b5d]">Valeur</span>
                         <span id="rowVal_${idx}">${valTxt}</span>
                     </td>
-                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-2 bg-[#FFF5F0]/60 border border-[#e5e7eb] md:bg-transparent md:border-0 rounded-xl py-1.5 px-2.5 flex items-center justify-between md:table-cell md:text-right text-[11px] sm:text-xs whitespace-nowrap order-10 md:order-none">
+                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-2 bg-[#FBF6F0]/60 border border-[#e5e7eb] md:bg-transparent md:border-0 rounded-xl py-1.5 px-2.5 flex items-center justify-between md:table-cell md:text-right text-[11px] sm:text-xs whitespace-nowrap order-10 md:order-none">
                         <span class="md:hidden text-[10px] font-semibold text-[#5f5b5d]">Marge</span>
                         <span id="rowMarge_${idx}" class="${margeCls}">${margeTxt}</span>
                     </td>
                     <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-2 text-right md:text-center order-2 md:order-none md:table-cell">
                         <div class="inline-flex items-center justify-end gap-1.5">
-                            ${!(idx === 0 && isNewBlank) ? `<button type="button" onclick="toggleMobileRowExpand(${idx})" class="md:hidden text-[#5f5b5d] hover:text-[#111827] px-1.5 py-0.5 rounded-md bg-[#FFF5F0] cursor-pointer" title="Réduire"><i class="fa-solid fa-chevron-up text-xs"></i></button>` : ''}
-                            <button type="button" onclick="removeRow(${idx})" class="w-7 h-7 rounded-lg bg-[#1A1A2E] hover:bg-[#262224] text-white inline-flex items-center justify-center transition cursor-pointer shadow-2xs" title="Supprimer cette ligne">
+                            ${!(idx === 0 && isNewBlank) ? `<button type="button" onclick="toggleMobileRowExpand(${idx})" class="md:hidden text-[#5f5b5d] hover:text-[#111827] px-1.5 py-0.5 rounded-md bg-[#FBF6F0] cursor-pointer" title="Réduire"><i class="fa-solid fa-chevron-up text-xs"></i></button>` : ''}
+                            <button type="button" onclick="removeRow(${idx})" class="w-7 h-7 rounded-lg bg-[#162231] hover:bg-[#262224] text-white inline-flex items-center justify-center transition cursor-pointer shadow-2xs" title="Supprimer cette ligne">
                                 <i class="fa-solid fa-trash-can text-[11px]"></i>
                             </button>
                         </div>
@@ -1622,23 +1650,23 @@
                 return;
             }
             const badgeMap = {
-                INITIAL: 'bg-[#1A1A2E] text-white border-[#1A1A2E]',
-                ENTREE: 'bg-[#1A1A2E] text-white border-[#1A1A2E]',
+                INITIAL: 'bg-[#162231] text-white border-[#162231]',
+                ENTREE: 'bg-[#162231] text-white border-[#162231]',
                 VENTE_SORTIE: 'bg-white text-[#111827] border-[#e5e7eb]',
                 CORRECTION: 'bg-white text-[#111827] border-[#e5e7eb]',
                 SUPPRESSION: 'bg-white text-[#111827] border-[#e5e7eb]',
-                VALIDATION_BILAN: 'bg-[#1A1A2E] text-white border-[#1A1A2E]'
+                VALIDATION_BILAN: 'bg-[#162231] text-white border-[#162231]'
             };
             tbody.innerHTML = histData.map(h => {
                 const delta = Number(h.quantite_delta || 0);
                 const dTxt = (delta > 0 ? '+' : '') + delta + ' ' + esc(h.unite || 'u');
                 const cls = badgeMap[h.type_mouvement] || 'bg-white text-[#111827] border-[#e5e7eb]';
                 return `
-                <tr class="grid grid-cols-12 gap-1.5 p-3 md:p-0 md:table-row bg-white hover:bg-[#FFF5F0]">
+                <tr class="grid grid-cols-12 gap-1.5 p-3 md:p-0 md:table-row bg-white hover:bg-[#FBF6F0]">
                     <td class="col-span-6 md:py-2.5 md:px-3 font-mono text-[11px] text-[#5f5b5d] whitespace-nowrap md:table-cell">${esc(h.date)}</td>
                     <td class="col-span-6 md:py-2.5 md:px-3 text-right md:text-left md:table-cell"><span class="inline-block px-2 py-0.5 rounded-full border text-[10px] font-extrabold ${cls}">${esc(h.type_mouvement)}</span></td>
                     <td class="col-span-6 md:py-2.5 md:px-3 font-bold text-[#111827] md:table-cell">${esc(h.produit)}</td>
-                    <td class="col-span-3 md:py-2.5 md:px-3 text-right font-extrabold ${delta < 0 ? 'text-[#111827]' : 'text-[#F97316]'} md:table-cell">${dTxt}</td>
+                    <td class="col-span-3 md:py-2.5 md:px-3 text-right font-extrabold ${delta < 0 ? 'text-[#111827]' : 'text-[#C69C6D]'} md:table-cell">${dTxt}</td>
                     <td class="col-span-3 md:py-2.5 md:px-3 text-right font-bold text-[#111827] md:table-cell">${esc(h.quantite_apres)} ${esc(h.unite || 'u')}</td>
                     <td class="col-span-12 md:py-2.5 md:px-3 text-[#5f5b5d] text-[11px] md:table-cell">${esc(h.source || '')}${h.note ? ' — ' + esc(h.note) : ''}</td>
                 </tr>`;
