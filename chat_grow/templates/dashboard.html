@@ -11864,7 +11864,7 @@
             function _gvlSpeakResponse(audioUrl, fallbackText) {
                 return new Promise((resolve) => {
                     if (!_gvlActive) { resolve(); return; }
-                    _gvlSetUi('Growth répond...', (fallbackText || '').slice(0, 110) || 'Lecture de la réponse vocale...', true);
+                    _gvlSetUi('Growth répond...', '', true);
                     if (audioUrl) {
                         const aud = _gvlPlayer || new Audio();
                         _gvlPlayer = aud;
@@ -11913,7 +11913,7 @@
             async function _gvlProcessBlob(blob) {
                 if (!_gvlActive || !blob || blob.size < 700) return;
                 _gvlBusy = true;
-                _gvlSetUi('Réflexion...', 'Transcription en cours...', false);
+                _gvlSetUi('Réflexion...', '', false);
                 try {
                     const ph = _gvlGetPhone();
                     if (!ph) {
@@ -11932,7 +11932,7 @@
                         return;
                     }
 
-                    _gvlSetUi('Réflexion...', `« ${userText} »`, false);
+                    _gvlSetUi('Réflexion...', '', false);
                     const sid = (typeof window._getActiveAppChatSessionId === 'function' ? window._getActiveAppChatSessionId() : '__new__') || '__new__';
                     const chatResp = await fetch('/api/pme/chat/send', {
                         method: 'POST',
