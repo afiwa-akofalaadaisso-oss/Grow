@@ -1133,7 +1133,7 @@
     <!-- ========================================================================= -->
     <!-- BARRE SUPÉRIEURE (HEADER DE LA PME) : RESPONSIVE SUR MOBILE & PC          -->
     <!-- ========================================================================= -->
-    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+    <header class="bg-white border-b border-slate-200 fixed top-0 inset-x-0 z-30 shadow-xs" style="padding-top: env(safe-area-inset-top, 0px);">
         <div class="w-full px-4 sm:px-6">
             <div class="flex items-center justify-between h-[52px] sm:h-16 gap-3">
 
@@ -1207,7 +1207,7 @@
         <!-- VUE IDENTITÉ GÉRANT, ENTREPRISE, CAPITAL & PIÈCES (IMAGES / PDF)         -->
         <!-- ========================================================================= -->
         <section id="pmeIdentiteWrap"
-            class="hidden flex-1 max-w-3xl w-full mx-auto px-3.5 sm:px-6 pt-3 pb-28 relative z-10 space-y-4">
+            class="hidden flex-1 max-w-3xl w-full mx-auto px-3.5 sm:px-6 pt-[calc(64px+env(safe-area-inset-top))] sm:pt-[calc(76px+env(safe-area-inset-top))] pb-28 relative z-10 space-y-4">
 
             <!-- Carte Profil en haut (style Max it) -->
             <div class="bg-white rounded-3xl border border-[#e5e7eb] p-5 text-center shadow-2xs">
@@ -1432,7 +1432,7 @@
         <!-- VUE CENTRE DE NOTIFICATIONS (STOCK, DETTES/ÉCHÉANCES, POINTS FLASH, PUSH) -->
         <!-- ========================================================================= -->
         <section id="pmeNotifsWrap"
-            class="hidden flex-1 max-w-4xl w-full mx-auto px-3.5 sm:px-6 lg:px-8 pt-2.5 pb-28 md:pt-5 md:pb-28 relative z-10">
+            class="hidden flex-1 max-w-4xl w-full mx-auto px-3.5 sm:px-6 lg:px-8 pt-[calc(62px+env(safe-area-inset-top))] sm:pt-[calc(76px+env(safe-area-inset-top))] pb-28 relative z-10">
             <div class="flex items-center justify-between gap-2 mb-3">
                 <div class="flex items-center gap-2.5 min-w-0">
                     <h1 class="text-2xl sm:text-3xl font-black text-[#110f10] tracking-tight leading-tight">
@@ -1458,7 +1458,7 @@
         <!-- VUE SITUATION FINANCIÈRE & ÉTATS SYSCOHADA (TRÉSO, TIERS, EBE, IMMO)     -->
         <!-- ========================================================================= -->
         <section id="pmeEtatsWrap"
-            class="hidden flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-8 pt-2.5 pb-28 md:pt-5 md:pb-28 relative z-10">
+            class="hidden flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-8 pt-[calc(62px+env(safe-area-inset-top))] sm:pt-[calc(76px+env(safe-area-inset-top))] pb-28 relative z-10">
             <div class="mb-4">
                 <h1 class="text-2xl sm:text-3xl font-black text-[#110f10] tracking-tight leading-tight">Situation &amp;
                     <span class="text-[#9a3412]">États</span>
@@ -1473,7 +1473,7 @@
         <!-- CONTENU PRINCIPAL : JOURNAL DES ÉCRITURES DE LA PME                      -->
         <!-- ========================================================================= -->
         <main id="pmeJournalMain"
-            class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3.5 pb-44 md:pt-6 md:pb-28 relative z-10">
+            class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-[calc(64px+env(safe-area-inset-top))] sm:pt-[calc(78px+env(safe-area-inset-top))] pb-44 md:pb-28 relative z-10">
 
             <!-- ========================================================================= -->
             <!-- VOLET / MODALE DE SYNTHÈSE DES 4 BLOCS FINANCIERS (MENU 3 TRAITS)         -->

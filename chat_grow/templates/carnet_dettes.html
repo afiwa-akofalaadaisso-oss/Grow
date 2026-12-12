@@ -2106,7 +2106,11 @@
             document.getElementById('formModal').style.display = 'none';
         }
 
+        let _carnetSavingLock = false;
+        let _carnetPayLock = false;
+
         async function saveFormFiche() {
+            if (_carnetSavingLock) return;
             const id = document.getElementById('fId').value.trim();
             const tiers_nom = document.getElementById('fNom').value.trim();
             const motif = document.getElementById('fMotif').value.trim();
@@ -2133,6 +2137,9 @@
                 date_echeance,
                 source_paiement
             };
+            _carnetSavingLock = true;
+            const saveBtn = document.querySelector('#formModal .modal-ftr .btn-primary');
+            if (saveBtn) saveBtn.disabled = true;
             try {
                 const resp = await fetch(endpoint, {
                     method: 'POST',
@@ -2150,6 +2157,9 @@
                 try { if (window.parent && window.parent !== window) window.parent.postMessage({ type: 'GROWTH_REFRESH_NOTIFS' }, '*'); } catch (_) { }
             } catch (e) {
                 showToast('Erreur réseau lors de la sauvegarde.');
+            } finally {
+                _carnetSavingLock = false;
+                if (saveBtn) saveBtn.disabled = false;
             }
         }
 
@@ -2174,6 +2184,7 @@
         }
 
         async function submitPaiement() {
+            if (_carnetPayLock) return;
             const id = document.getElementById('pId').value.trim();
             const montant = parseInt(document.getElementById('pMontant').value || '0', 10) || 0;
             const source_paiement = document.getElementById('pMode').value || 'ESPECES';
@@ -2181,6 +2192,9 @@
                 showToast('Veuillez saisir un montant valide.');
                 return;
             }
+            _carnetPayLock = true;
+            const payBtn = document.querySelector('#payModal .modal-ftr .btn-primary');
+            if (payBtn) payBtn.disabled = true;
             try {
                 const resp = await fetch('/api/carnet-dettes/payer', {
                     method: 'POST',
@@ -2200,6 +2214,9 @@
                 try { if (window.parent && window.parent !== window) window.parent.postMessage({ type: 'GROWTH_REFRESH_NOTIFS' }, '*'); } catch (_) { }
             } catch (e) {
                 showToast('Erreur réseau lors du paiement.');
+            } finally {
+                _carnetPayLock = false;
+                if (payBtn) payBtn.disabled = false;
             }
         }
 
