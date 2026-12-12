@@ -84,6 +84,9 @@ def _get_wolof_tts_url() -> str:
     return (os.getenv("GROWTH_WOLOF_TTS_URL") or os.getenv("WOLOF_TTS_URL") or "").strip()
 
 
+_WOLOF_HTTP_SESSION = requests.Session()
+
+
 def transcrire_via_asr_wolof_externe(media_bytes: bytes, mime: str = "audio/webm") -> Optional[str]:
     """Appelle un endpoint ASR Wolof externe si configuré (GROWTH_WOLOF_ASR_URL / WOLOF_ASR_URL)."""
     url = _get_wolof_asr_url()
@@ -95,7 +98,7 @@ def transcrire_via_asr_wolof_externe(media_bytes: bytes, mime: str = "audio/webm
         headers["Authorization"] = f"Bearer {api_key}"
     try:
         ext = "ogg" if "ogg" in (mime or "").lower() else ("mp4" if "mp4" in (mime or "").lower() else "webm")
-        resp = requests.post(
+        resp = _WOLOF_HTTP_SESSION.post(
             url,
             headers=headers,
             files={"audio": (f"voice.{ext}", media_bytes, mime or "audio/webm")},
@@ -121,7 +124,7 @@ def synthetiser_via_tts_wolof_externe(texte: str) -> Optional[bytes]:
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
     try:
-        resp = requests.post(
+        resp = _WOLOF_HTTP_SESSION.post(
             url,
             headers=headers,
             json={"text": str(texte), "language": "wo"},

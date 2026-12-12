@@ -38,7 +38,7 @@ _asr_model = None
 _asr_processor = None
 _tts_model = None
 _tts_tokenizer = None
-_tts_desc_tokenizer = None
+_tts_desc_inputs = None
 
 
 def _check_auth(auth_header: Optional[str]) -> None:
@@ -65,32 +65,46 @@ def _get_asr():
         from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
 
         has_cuda = torch.cuda.is_available()
+        if has_cuda:
+            torch.backends.cuda.matmul.allow_tf32 = True
+            torch.backends.cudnn.benchmark = True
         dtype = torch.float16 if has_cuda else torch.float32
         device = "cuda:0" if has_cuda else "cpu"
         try:
             _asr_processor = AutoProcessor.from_pretrained(ASR_MODEL_ID)
         except Exception:
             _asr_processor = AutoProcessor.from_pretrained("openai/whisper-large-v3")
-        _asr_model = AutoModelForSpeechSeq2Seq.from_pretrained(ASR_MODEL_ID, torch_dtype=dtype).to(device)
+        try:
+            _asr_model = AutoModelForSpeechSeq2Seq.from_pretrained(
+                ASR_MODEL_ID, torch_dtype=dtype, attn_implementation="sdpa"
+            ).to(device)
+        except Exception:
+            _asr_model = AutoModelForSpeechSeq2Seq.from_pretrained(ASR_MODEL_ID, torch_dtype=dtype).to(device)
         _asr_model.eval()
     return _asr_model, _asr_processor
 
 
 def _get_tts():
-    global _tts_model, _tts_tokenizer, _tts_desc_tokenizer
+    global _tts_model, _tts_tokenizer, _tts_desc_inputs
     if _tts_model is None:
         from parler_tts import ParlerTTSForConditionalGeneration
         from transformers import AutoTokenizer
 
-        device = "cuda:0" if torch.cuda.is_available() else "cpu"
-        _tts_model = ParlerTTSForConditionalGeneration.from_pretrained(TTS_MODEL_ID).to(device)
+        has_cuda = torch.cuda.is_available()
+        device = "cuda:0" if has_cuda else "cpu"
+        dtype = torch.float16 if has_cuda else torch.float32
+        _tts_model = ParlerTTSForConditionalGeneration.from_pretrained(
+            TTS_MODEL_ID, torch_dtype=dtype
+        ).to(device)
+        _tts_model.eval()
         _tts_tokenizer = AutoTokenizer.from_pretrained(TTS_MODEL_ID, use_fast=False)
         desc_name = getattr(_tts_model.config.text_encoder, "_name_or_path", None) or TTS_MODEL_ID
         try:
-            _tts_desc_tokenizer = AutoTokenizer.from_pretrained(desc_name, use_fast=False)
+            desc_tok = AutoTokenizer.from_pretrained(desc_name, use_fast=False)
         except Exception:
-            _tts_desc_tokenizer = _tts_tokenizer
-    return _tts_model, _tts_tokenizer, _tts_desc_tokenizer
+            desc_tok = _tts_tokenizer
+        _tts_desc_inputs = desc_tok(TTS_VOICE_DESC, return_tensors="pt").to(device)
+    return _tts_model, _tts_tokenizer, _tts_desc_inputs
 
 
 class TtsRequest(BaseModel):
@@ -140,8 +154,8 @@ async def asr(audio: UploadFile = File(...), authorization: Optional[str] = Head
             dtype = next(model.parameters()).dtype
             inputs = processor(samples, sampling_rate=16000, return_tensors="pt")
             input_features = inputs.input_features.to(device=device, dtype=dtype)
-            with torch.no_grad():
-                predicted_ids = model.generate(input_features)
+            with torch.inference_mode():
+                predicted_ids = model.generate(input_features, num_beams=1, max_new_tokens=128)
             return processor.batch_decode(predicted_ids, skip_special_tokens=True)[0].strip()
 
         text = await asyncio.to_thread(_transcribe)
@@ -159,13 +173,17 @@ async def tts(req: TtsRequest, authorization: Optional[str] = Header(None)):
         raise HTTPException(status_code=400, detail="Empty text")
     try:
         def _synth() -> bytes:
-            model, tok, desc_tok = _get_tts()
+            model, tok, desc_inputs = _get_tts()
             device = next(model.parameters()).device
-            input_ids = desc_tok(TTS_VOICE_DESC, return_tensors="pt").input_ids.to(device)
-            prompt_ids = tok(txt, return_tensors="pt").input_ids.to(device)
-            with torch.no_grad():
-                generation = model.generate(input_ids=input_ids, prompt_input_ids=prompt_ids)
-            audio_arr = generation.cpu().numpy().squeeze()
+            prompt = tok(txt, return_tensors="pt").to(device)
+            with torch.inference_mode():
+                generation = model.generate(
+                    input_ids=desc_inputs.input_ids,
+                    attention_mask=desc_inputs.attention_mask,
+                    prompt_input_ids=prompt.input_ids,
+                    prompt_attention_mask=prompt.attention_mask,
+                )
+            audio_arr = generation.float().cpu().numpy().squeeze()
             buf = io.BytesIO()
             sf.write(buf, audio_arr, model.config.sampling_rate, format="WAV")
             return buf.getvalue()
