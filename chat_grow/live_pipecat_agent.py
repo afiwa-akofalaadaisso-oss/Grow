@@ -92,6 +92,7 @@ async def run_pipecat_live_session(
         LLMContextFrame,
         LLMFullResponseEndFrame,
         OutputAudioRawFrame,
+        OutputTransportMessageFrame,
         TextFrame,
         TranscriptionFrame,
         TTSStartedFrame,
@@ -125,6 +126,8 @@ async def run_pipecat_live_session(
         async def serialize(self, frame: Frame) -> str | bytes | None:
             if isinstance(frame, OutputAudioRawFrame):
                 return frame.audio
+            if isinstance(frame, OutputTransportMessageFrame):
+                return json.dumps(frame.message)
             if isinstance(frame, InterruptionFrame):
                 return json.dumps({"type": "barge_in"})
             if isinstance(frame, TTSStartedFrame):
@@ -158,6 +161,7 @@ async def run_pipecat_live_session(
             if isinstance(frame, (VADUserStartedSpeakingFrame, UserStartedSpeakingFrame)):
                 self._speaking = True
                 self._pcm_buf.clear()
+                await self.push_frame(OutputTransportMessageFrame(message={"type": "vad", "event": "start"}))
                 await self.push_frame(frame, direction)
                 return
 
@@ -171,11 +175,13 @@ async def run_pipecat_live_session(
                 self._speaking = False
                 pcm = bytes(self._pcm_buf)
                 self._pcm_buf.clear()
+                await self.push_frame(OutputTransportMessageFrame(message={"type": "vad", "event": "stop", "bytes": len(pcm)}))
                 await self.push_frame(frame, direction)
                 if len(pcm) >= 6400:  # >= 0.2s à 16kHz mono 16-bit
                     wav_bytes = _pcm16_to_wav(pcm, LIVE_SAMPLE_RATE_IN)
                     txt = await _transcrire_audio_app(wav_bytes, "audio/wav")
                     print(f"[PIPECAT STT] ({phone}) : {txt!r}")
+                    await self.push_frame(OutputTransportMessageFrame(message={"type": "stt", "text": txt}))
                     if txt:
                         self._last_user_text = txt
                         self._context.add_message({"role": "user", "content": txt})
