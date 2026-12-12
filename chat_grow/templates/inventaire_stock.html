@@ -43,7 +43,7 @@
         body {
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             background-color: #ffffff;
-            color: #261A66;
+            color: #111827;
             height: 100dvh;
             max-height: 100dvh;
         }
@@ -87,7 +87,7 @@
             border-radius: 12px;
             padding: 8px 10px;
             font-size: 13px;
-            color: #261A66;
+            color: #111827;
             transition: border-color 0.15s, box-shadow 0.15s;
         }
 
@@ -143,8 +143,8 @@
 
         .kpi-card-ca {
             background: radial-gradient(110% 95% at 85% 10%, rgba(253, 186, 116, 0.35) 0%, rgba(239, 95, 24, 0) 55%), linear-gradient(155deg, #EF5F18 0%, #EF5F18 58%, #261A66 100%);
-            border-color: #261A66;
-            color: #261A66;
+            border-color: #111827;
+            color: #111827;
         }
 
         .kpi-card-marge {
@@ -240,7 +240,7 @@
             padding: 0 56px 0 18px;
             font-size: 12.5px;
             font-weight: 600;
-            color: #261A66;
+            color: #111827;
             transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
         }
 
@@ -339,18 +339,18 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
             <div class="flex items-center gap-2.5 min-w-0">
                 <a id="btnRetourPme" href="/dashboard"
-                    class="w-9 h-9 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FFF5F0] text-[#261A66] flex items-center justify-center transition shrink-0"
+                    class="w-9 h-9 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FFF5F0] text-[#111827] flex items-center justify-center transition shrink-0"
                     title="Retour à l'Espace PME">
                     <i class="fa-solid fa-chevron-left text-xs"></i>
                 </a>
                 <div class="min-w-0">
-                    <div class="text-sm font-black text-[#261A66] truncate leading-tight" id="hdrEntreprise">Mon
+                    <div class="text-sm font-black text-[#111827] truncate leading-tight" id="hdrEntreprise">Mon
                         Entreprise &bull; Stock</div>
                     <div class="text-[11px] font-semibold text-[#5f5b5d] truncate" id="hdrPhone">—</div>
                 </div>
             </div>
             <button type="button" onclick="toggleQuickToolsDrawer()"
-                class="w-9 h-9 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FFF5F0] text-[#261A66] flex items-center justify-center cursor-pointer transition shrink-0"
+                class="w-9 h-9 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FFF5F0] text-[#111827] flex items-center justify-center cursor-pointer transition shrink-0"
                 title="Import Excel &amp; Options">
                 <i class="fa-solid fa-ellipsis text-sm"></i>
             </button>
@@ -364,8 +364,8 @@
             <!-- TITRE -->
             <section class="flex flex-col md:flex-row md:items-center justify-between gap-1">
                 <div>
-                    <h1 class="text-2xl sm:text-3xl font-black text-[#261A66] tracking-tight leading-tight">Inventaire
-                        <span class="text-[#261A66]">Stock</span>
+                    <h1 class="text-2xl sm:text-3xl font-black text-[#111827] tracking-tight leading-tight">Inventaire
+                        <span class="text-[#111827]">Stock</span>
                     </h1>
                     <p class="text-[11px] sm:text-[11.5px] font-medium text-[#5f5b5d] truncate">Tableau unique saisie
                         &amp; suivi en temps réel (sacs, cartons…)</p>
@@ -534,8 +534,8 @@
                         </div>
                         <div class="hidden md:flex items-center gap-2">
                             <button type="button" id="btnSaveDraftDesktop" onclick="saveCatalogue(false)"
-                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FFF5F0] text-[#261A66] text-xs font-extrabold transition shadow-2xs cursor-pointer">
-                                <i class="fa-solid fa-floppy-disk text-[#261A66]"></i>
+                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FFF5F0] text-[#111827] text-xs font-extrabold transition shadow-2xs cursor-pointer">
+                                <i class="fa-solid fa-floppy-disk text-[#111827]"></i>
                                 <span>Enregistrer le tableau</span>
                             </button>
                             <button type="button" id="btnValidateBilanDesktop" onclick="saveCatalogue(true)"
@@ -551,18 +551,18 @@
                         class="flex items-center justify-between gap-1.5 sm:gap-2.5 text-[11px] overflow-x-auto scrollbar-none">
                         <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
                             <label
-                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FFF5F0] text-[#261A66] font-bold whitespace-nowrap transition cursor-pointer"
+                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FFF5F0] text-[#111827] font-bold whitespace-nowrap transition cursor-pointer"
                                 title="Importer un fichier Excel (.xlsx) ou CSV">
-                                <i class="fa-solid fa-file-excel text-[#261A66]"></i>
+                                <i class="fa-solid fa-file-excel text-[#111827]"></i>
                                 <span>Importer Excel/CSV</span>
                                 <input type="file" id="excelFileInput" accept=".csv,.tsv,.xlsx,.xls" class="hidden"
                                     onchange="handleExcelImport(event)">
                             </label>
                             <a href="/api/stock-catalogue/modele-excel" download="Modele_Stock_Growth.xlsx"
                                 onclick="document.getElementById('invAnnPopover')?.classList.add('hidden'); if(/iPad|iPhone|iPod/.test(navigator.userAgent||'')){event.preventDefault(); _openIosExportModal(this.href, 'Modele_Stock_Growth.xlsx', false);}"
-                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FFF5F0] text-[#261A66] font-semibold whitespace-nowrap transition cursor-pointer"
+                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FFF5F0] text-[#111827] font-semibold whitespace-nowrap transition cursor-pointer"
                                 title="Télécharger le modèle Excel Growth (.xlsx)">
-                                <i class="fa-solid fa-download text-[#261A66]"></i> Modèle Excel
+                                <i class="fa-solid fa-download text-[#111827]"></i> Modèle Excel
                             </a>
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
@@ -574,8 +574,8 @@
                                 <i class="fa-solid fa-chevron-down text-[9px] text-white/75"></i>
                             </button>
                             <button type="button" onclick="switchView('historique')"
-                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FFF5F0] text-[#261A66] font-bold whitespace-nowrap shrink-0 transition cursor-pointer">
-                                <i class="fa-solid fa-clock-rotate-left text-[#261A66]"></i>
+                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FFF5F0] text-[#111827] font-bold whitespace-nowrap shrink-0 transition cursor-pointer">
+                                <i class="fa-solid fa-clock-rotate-left text-[#111827]"></i>
                                 <span>Historique (<span id="histCount">0</span>)</span>
                             </button>
                         </div>
@@ -592,19 +592,19 @@
                 <div class="px-1 md:px-4 md:py-3 md:border-b md:border-[#e5e7eb] space-y-1 bg-transparent md:bg-white">
                     <div class="flex items-center justify-between gap-2">
                         <div class="flex items-center gap-2 min-w-0">
-                            <span class="text-sm font-black text-[#261A66] whitespace-nowrap">Stock actuel</span>
+                            <span class="text-sm font-black text-[#111827] whitespace-nowrap">Stock actuel</span>
                             <span id="hdrLinesBadge"
                                 class="px-2.5 py-0.5 rounded-full bg-[#EF5F18] border border-[#261A66] text-white text-[11px] font-extrabold shrink-0">0
                                 lignes</span>
                         </div>
                         <button type="button" onclick="toggleMobileAllExpanded()" id="btnExpandMobileRows"
-                            class="md:hidden text-xs font-extrabold text-[#261A66] shrink-0 cursor-pointer">
+                            class="md:hidden text-xs font-extrabold text-[#111827] shrink-0 cursor-pointer">
                             Tout condenser
                         </button>
                     </div>
                     <p class="text-[10.5px] font-semibold text-[#5f5b5d] leading-snug">
-                        Achat saisi <strong class="text-[#261A66]">par unité</strong> (ou basculez sur <strong
-                            class="text-[#261A66]">Total</strong> sur la ligne)
+                        Achat saisi <strong class="text-[#111827]">par unité</strong> (ou basculez sur <strong
+                            class="text-[#111827]">Total</strong> sur la ligne)
                     </p>
                 </div>
                 <div class="table-scroll md:overflow-x-auto bg-transparent md:bg-white">
@@ -631,7 +631,7 @@
                 </div>
                 <div class="pt-3 md:px-4 md:py-4 bg-transparent md:bg-white md:border-t md:border-[#e5e7eb] space-y-3">
                     <button type="button" onclick="ajouterLigneEtOuvrir()"
-                        class="w-full py-3 rounded-full border border-dashed border-[#261A66]/55 bg-[#f5f6f8] md:bg-white hover:bg-[#FFF5F0] flex items-center justify-center gap-2.5 text-xs font-extrabold text-[#261A66] md:text-[#261A66] transition cursor-pointer">
+                        class="w-full py-3 rounded-full border border-dashed border-[#261A66]/55 bg-[#f5f6f8] md:bg-white hover:bg-[#FFF5F0] flex items-center justify-center gap-2.5 text-xs font-extrabold text-[#111827] md:text-[#111827] transition cursor-pointer">
                         <span
                             class="w-6 h-6 rounded-full bg-[#EF5F18] border border-[#261A66] text-white flex items-center justify-center text-xs shrink-0">
                             <i class="fa-solid fa-plus"></i>
@@ -640,7 +640,7 @@
                     </button>
                     <div class="hidden md:flex items-center justify-between text-[11px] text-[#5f5b5d]">
                         <div>
-                            <strong class="text-[#261A66]">Règle Growth :</strong> Prix d'achat obligatoire (jamais
+                            <strong class="text-[#111827]">Règle Growth :</strong> Prix d'achat obligatoire (jamais
                             deviné).
                             Prix de vente facultatif.
                         </div>
@@ -652,7 +652,7 @@
             <section id="viewHistorique"
                 class="hidden bg-white border border-[#e5e7eb] rounded-2xl shadow-[0_6px_20px_rgba(38, 26, 102,0.06)] overflow-hidden">
                 <div class="px-4 py-3 border-b border-[#e5e7eb] flex items-center justify-between gap-2 bg-white">
-                    <div class="text-xs font-extrabold text-[#261A66] whitespace-nowrap truncate">Journal des mouvements
+                    <div class="text-xs font-extrabold text-[#111827] whitespace-nowrap truncate">Journal des mouvements
                     </div>
                     <button type="button" onclick="switchView('tableau')"
                         class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EF5F18] hover:bg-[#261A66] border border-[#261A66] text-white text-xs font-extrabold whitespace-nowrap shrink-0 transition cursor-pointer">
@@ -700,7 +700,7 @@
                             <span>PDF</span>
                         </button>
                         <button type="button" onclick="exportInventaireAnnuel('xlsx')"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-[#FFF5F0] text-[#261A66] text-[11px] font-extrabold transition cursor-pointer">
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-[#FFF5F0] text-[#111827] text-[11px] font-extrabold transition cursor-pointer">
                             <i class="fa-solid fa-file-excel text-[#15803d]"></i>
                             <span>Excel (.xlsx)</span>
                         </button>
@@ -731,7 +731,7 @@
                         </thead>
                         <tbody id="invAnnTableBody" class="divide-y divide-[#e5e7eb]/70"></tbody>
                         <tfoot id="invAnnTableFoot"
-                            class="bg-[#FFF5F0] border-t-2 border-[#EF5F18] font-black text-[#261A66]"></tfoot>
+                            class="bg-[#FFF5F0] border-t-2 border-[#EF5F18] font-black text-[#111827]"></tfoot>
                     </table>
                 </div>
             </section>
@@ -743,8 +743,8 @@
     <div id="mobileBottomActionBar" style="padding-bottom: 18px;"
         class="md:hidden shrink-0 z-30 bg-white border-t border-[#e5e7eb] px-3.5 pt-1.5 grid grid-cols-2 gap-2.5">
         <button type="button" id="btnSaveDraftMobile" onclick="saveCatalogue(false)"
-            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FFF5F0] text-[#261A66] text-xs font-extrabold transition cursor-pointer">
-            <i class="fa-solid fa-floppy-disk text-[#261A66]"></i>
+            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FFF5F0] text-[#111827] text-xs font-extrabold transition cursor-pointer">
+            <i class="fa-solid fa-floppy-disk text-[#111827]"></i>
             <span>Enregistrer</span>
         </button>
         <button type="button" id="btnValidateBilanMobile" onclick="saveCatalogue(true)"
@@ -764,14 +764,14 @@
                 <i class="fa-solid fa-trash-can text-base"></i>
             </div>
             <div class="space-y-1.5">
-                <h3 class="text-base font-black text-[#261A66]">Confirmer la suppression</h3>
+                <h3 class="text-base font-black text-[#111827]">Confirmer la suppression</h3>
                 <p id="confirmDeleteMsg" class="text-xs text-[#5f5b5d] font-medium leading-relaxed">
                     Êtes-vous sûr de vouloir supprimer cet article ?
                 </p>
             </div>
             <div class="grid grid-cols-2 gap-2.5 pt-1">
                 <button type="button" onclick="closeDeleteConfirmModal()"
-                    class="py-2.5 px-3 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FFF5F0] text-[#261A66] text-xs font-extrabold transition cursor-pointer">
+                    class="py-2.5 px-3 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#FFF5F0] text-[#111827] text-xs font-extrabold transition cursor-pointer">
                     Annuler
                 </button>
                 <button type="button" id="btnConfirmDeleteRow" onclick="confirmRemoveRow()"
@@ -851,7 +851,7 @@
             if (type === 'error') {
                 el.className += 'bg-red-50 border border-red-200 text-red-700';
             } else if (type === 'warn') {
-                el.className += 'bg-[#FFF5F0] border border-[#FFD6C2] text-[#261A66]';
+                el.className += 'bg-[#FFF5F0] border border-[#FFD6C2] text-[#111827]';
             } else {
                 el.className += 'bg-emerald-50 border border-emerald-200 text-emerald-800';
             }
@@ -1002,7 +1002,7 @@
                 modal.innerHTML = `
                     <div class="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-2xl overflow-hidden shadow-2xl border border-[#e5e7eb] flex flex-col max-h-[88vh]">
                         <div class="px-4 py-3 bg-[#261A66] text-white flex items-center justify-between gap-2">
-                            <button type="button" id="iosExpBack" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white text-[#261A66] text-[11px] font-black shrink-0 cursor-pointer">
+                            <button type="button" id="iosExpBack" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white text-[#111827] text-[11px] font-black shrink-0 cursor-pointer">
                                 <i class="fa-solid fa-arrow-left text-[#EF5F18]"></i>
                                 <span>Retour</span>
                             </button>
@@ -1031,14 +1031,14 @@
                 const blobUrl = URL.createObjectURL(new Blob([blob], { type: mime }));
                 const fileObj = (typeof File !== 'undefined') ? new File([blob], fn, { type: mime }) : null;
                 bodyEl.innerHTML = `
-                    ${isPdf ? `<iframe src="${blobUrl}" class="w-full h-[48vh] rounded-xl border border-[#e5e7eb] bg-[#f5f6f8]"></iframe>` : `<div class="rounded-xl bg-[#FFF5F0] border border-[#e5e7eb] p-4 text-center text-xs font-bold text-[#261A66]"><i class="fa-solid fa-file-excel text-[#15803d] text-2xl mb-1.5 block"></i>Fichier prêt : ${esc(fn)}</div>`}
+                    ${isPdf ? `<iframe src="${blobUrl}" class="w-full h-[48vh] rounded-xl border border-[#e5e7eb] bg-[#f5f6f8]"></iframe>` : `<div class="rounded-xl bg-[#FFF5F0] border border-[#e5e7eb] p-4 text-center text-xs font-bold text-[#111827]"><i class="fa-solid fa-file-excel text-[#15803d] text-2xl mb-1.5 block"></i>Fichier prêt : ${esc(fn)}</div>`}
                     <div class="flex flex-col gap-2 pt-1">
                         <button type="button" id="iosExpShareBtn" class="w-full py-3 rounded-full bg-[#EF5F18] hover:bg-[#261A66] text-white text-xs font-black flex items-center justify-center gap-2 cursor-pointer">
                             <i class="fa-solid fa-arrow-up-from-bracket"></i>
                             <span>Enregistrer / Partager sur iPhone</span>
                         </button>
-                        <a href="${blobUrl}" download="${esc(fn)}" target="_blank" rel="noopener" class="w-full py-2.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#261A66] text-xs font-extrabold flex items-center justify-center gap-2">
-                            <i class="fa-solid fa-download text-[#261A66]"></i>
+                        <a href="${blobUrl}" download="${esc(fn)}" target="_blank" rel="noopener" class="w-full py-2.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#111827] text-xs font-extrabold flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-download text-[#111827]"></i>
                             <span>Télécharger directement</span>
                         </a>
                     </div>
@@ -1130,14 +1130,14 @@
                     return `
                         <tr class="hover:bg-[#FFF5F0]/60">
                             <td class="py-2 px-2.5 text-center font-bold text-[#5f5b5d]">${esc(ln.code || '')}</td>
-                            <td class="py-2 px-2.5 font-extrabold text-[#261A66]">${esc(ln.produit || '')}</td>
+                            <td class="py-2 px-2.5 font-extrabold text-[#111827]">${esc(ln.produit || '')}</td>
                             <td class="py-2 px-2 text-center text-[#5f5b5d]">${esc(ln.unite || '')}</td>
                             <td class="py-2 px-2 text-right">${ln.stock_initial ?? 0}</td>
                             <td class="py-2 px-2 text-right">${ln.total_achats ?? 0}</td>
                             <td class="py-2 px-2 text-right">${ln.total_ventes ?? 0}</td>
-                            <td class="py-2 px-2 text-right font-extrabold text-[#261A66]">${ln.stock_final ?? 0}</td>
+                            <td class="py-2 px-2 text-right font-extrabold text-[#111827]">${ln.stock_final ?? 0}</td>
                             <td class="py-2 px-2 text-right">${fmtF(ln.prix_achat_unitaire || 0)}</td>
-                            <td class="py-2 px-2.5 text-right font-extrabold text-[#261A66]">${fmtF(ln.valeur_stock_restant || 0)}</td>
+                            <td class="py-2 px-2.5 text-right font-extrabold text-[#111827]">${fmtF(ln.valeur_stock_restant || 0)}</td>
                             <td class="py-2 px-2.5 text-right">${fmtF(ln.ca_produit_vendu || 0)}</td>
                             <td class="py-2 px-2.5 text-right font-extrabold ${ben > 0 ? 'text-[#15803d]' : 'text-[#5f5b5d]'}">${fmtF(ben)}</td>
                         </tr>
@@ -1335,7 +1335,7 @@
                 if (pv !== null && pv > 0 && pa !== null) {
                     const diff = pv - pa;
                     margeCell.textContent = (diff >= 0 ? '+' : '') + fmtFcfa(diff);
-                    margeCell.className = 'font-bold whitespace-nowrap ' + (diff >= 0 ? 'text-[#261A66]' : 'text-red-600');
+                    margeCell.className = 'font-bold whitespace-nowrap ' + (diff >= 0 ? 'text-[#111827]' : 'text-red-600');
                 } else {
                     margeCell.textContent = '—';
                     margeCell.className = 'text-[#5f5b5d] whitespace-nowrap';
@@ -1457,7 +1457,7 @@
                 if (pv !== null && pv > 0 && pa !== null) {
                     const d = pv - pa;
                     margeTxt = (d >= 0 ? '+' : '') + fmtFcfa(d);
-                    margeCls = d >= 0 ? 'text-[#261A66] font-bold' : 'text-red-600 font-bold';
+                    margeCls = d >= 0 ? 'text-[#111827] font-bold' : 'text-red-600 font-bold';
                 }
                 const uCur = String(r.unite || 'unité');
                 const opts = UNIT_OPTIONS.includes(uCur) ? UNIT_OPTIONS : [uCur, ...UNIT_OPTIONS];
@@ -1473,7 +1473,7 @@
                 }
                 if (r.mode_vente === 'DETAIL') {
                     const pvdTxt = r.prix_vente_detail ? ` &bull; Détail: ${fmtFcfa(r.prix_vente_detail)}/${r.quantite_base_detail || 1} ${esc(r.unite_detail || cUnit || '')}` : '';
-                    detailHint = `<div class="text-[10px] text-[#261A66] font-bold mt-1">Mode: Détail ${detailHint ? '(' + detailHint + ')' : ''}${pvdTxt}</div>`;
+                    detailHint = `<div class="text-[10px] text-[#111827] font-bold mt-1">Mode: Détail ${detailHint ? '(' + detailHint + ')' : ''}${pvdTxt}</div>`;
                 } else if (r.mode_vente === 'ENTIER') {
                     detailHint = `<div class="text-[10px] text-[#5f5b5d] font-semibold mt-1">Mode: Contenant entier ${detailHint ? '(' + detailHint + ')' : ''}</div>`;
                 } else if (detailHint) {
@@ -1491,10 +1491,10 @@
                         : (alertSt === 'FAIBLE'
                             ? 'bg-[#FFF5F0]/85 hover:bg-[#FFE6D9]/70 border border-[#FFD6C2] border-l-4 border-l-[#EF5F18] rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
                             : 'bg-white border border-[#e5e7eb] rounded-2xl p-2.5 sm:p-3 shadow-[0_4px_14px_rgba(38, 26, 102,0.05)] md:shadow-none md:rounded-none md:border-0 md:p-0 md:hover:bg-[#FFF5F0]'));
-                const qtyClsExtra = (isInv && q === null) ? 'invalid' : (alertSt === 'RUPTURE' ? '!border-rose-400 !text-rose-700 !bg-rose-50/60' : (alertSt === 'FAIBLE' ? '!border-[#EF5F18] !text-[#261A66] !bg-[#FFF5F0]/70' : ''));
+                const qtyClsExtra = (isInv && q === null) ? 'invalid' : (alertSt === 'RUPTURE' ? '!border-rose-400 !text-rose-700 !bg-rose-50/60' : (alertSt === 'FAIBLE' ? '!border-[#EF5F18] !text-[#111827] !bg-[#FFF5F0]/70' : ''));
                 const alertBadgeHtml = alertSt === 'RUPTURE'
                     ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[9.5px] font-extrabold mt-1">Rupture</span>`
-                    : (alertSt === 'FAIBLE' ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-[#FFE6D9] text-[#261A66] text-[9.5px] font-extrabold mt-1">Stock faible</span>` : '');
+                    : (alertSt === 'FAIBLE' ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-[#FFE6D9] text-[#111827] text-[9.5px] font-extrabold mt-1">Stock faible</span>` : '');
                 const pillColor = alertSt === 'RUPTURE' ? 'bg-rose-500 text-white' : (alertSt === 'FAIBLE' ? 'bg-[#EF5F18] text-white' : 'bg-[#EF5F18] border border-[#261A66] text-white');
 
                 html += `
@@ -1503,7 +1503,7 @@
                     <td class="col-span-12 ${isMobOpen ? 'hidden' : 'md:hidden'}">
                         <div class="flex items-center justify-between gap-2.5">
                             <div class="min-w-0 cursor-pointer flex-1" onclick="toggleMobileRowExpand(${idx})">
-                                <div class="text-xs font-extrabold text-[#261A66] truncate">${esc(r.produit || ('Produit #' + (idx + 1)))}</div>
+                                <div class="text-xs font-extrabold text-[#111827] truncate">${esc(r.produit || ('Produit #' + (idx + 1)))}</div>
                                 <div id="mobSummary_${idx}" class="text-[11px] text-[#5f5b5d] truncate">${q ?? 0} ${esc(uCur)} en stock${pa !== null ? ' &bull; ' + fmtFcfa(pa) : ''}</div>
                                 <div class="flex flex-wrap items-center gap-1">${alertBadgeHtml}${detailHint}</div>
                             </div>
@@ -1516,9 +1516,9 @@
                         </div>
                     </td>
 
-                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-2 text-left md:text-center font-bold text-[#261A66] order-1 md:order-none md:table-cell">
+                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-2 text-left md:text-center font-bold text-[#111827] order-1 md:order-none md:table-cell">
                         <div class="flex md:hidden items-center gap-2">
-                            <span class="inline-flex w-6 h-6 rounded-md bg-[#f5f6f8] border border-[#e5e7eb] items-center justify-center text-[11px] font-black text-[#261A66]">${idx + 1}</span>
+                            <span class="inline-flex w-6 h-6 rounded-md bg-[#f5f6f8] border border-[#e5e7eb] items-center justify-center text-[11px] font-black text-[#111827]">${idx + 1}</span>
                             <span class="text-[11px] font-bold text-[#5f5b5d]">Produit <span class="text-[#EF5F18]">*</span></span>
                         </div>
                         <span class="hidden md:inline text-[#5f5b5d]">${idx + 1}</span>
@@ -1549,7 +1549,7 @@
                         <div class="min-h-[22px] flex items-center justify-between gap-1 mb-1">
                             <span class="text-[11px] font-bold text-[#5f5b5d] truncate">${r._achatMode === 'TOTAL' ? 'Achat total' : `Achat / <span id="achatUnitLbl_${idx}">${esc(uCur)}</span>`} <span class="text-[#EF5F18]">*</span></span>
                             <button type="button" onclick="toggleAchatMode(${idx})"
-                                class="px-1.5 py-0.5 rounded-full text-[9.5px] font-extrabold border transition cursor-pointer shrink-0 ${r._achatMode === 'TOTAL' ? 'bg-[#EF5F18] border-[#261A66] text-white' : 'bg-[#f5f6f8] border-[#e5e7eb] text-[#5f5b5d] hover:text-[#261A66]'}"
+                                class="px-1.5 py-0.5 rounded-full text-[9.5px] font-extrabold border transition cursor-pointer shrink-0 ${r._achatMode === 'TOTAL' ? 'bg-[#EF5F18] border-[#261A66] text-white' : 'bg-[#f5f6f8] border-[#e5e7eb] text-[#5f5b5d] hover:text-[#111827]'}"
                                 title="Basculer entre prix d'1 unité et coût total du lot">
                                 ${r._achatMode === 'TOTAL' ? 'Total lot' : 'Unit.'}
                             </button>
@@ -1567,7 +1567,7 @@
                             oninput="onCellInput(${idx}, 'prix_vente_unitaire', this.value)"
                             onkeydown="if(event.key==='Enter'){event.preventDefault(); if(${idx} === rowsData.length - 1){addRows(1);} const nextEl=document.getElementById('cellProd_${idx + 1}'); if(nextEl) nextEl.focus();}">
                     </td>
-                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-2 bg-[#FFF5F0]/60 border border-[#e5e7eb] md:bg-transparent md:border-0 rounded-xl py-1.5 px-2.5 flex items-center justify-between md:table-cell md:text-right font-extrabold text-[11px] sm:text-xs text-[#261A66] whitespace-nowrap order-9 md:order-none">
+                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-2 bg-[#FFF5F0]/60 border border-[#e5e7eb] md:bg-transparent md:border-0 rounded-xl py-1.5 px-2.5 flex items-center justify-between md:table-cell md:text-right font-extrabold text-[11px] sm:text-xs text-[#111827] whitespace-nowrap order-9 md:order-none">
                         <span class="md:hidden text-[10px] font-semibold text-[#5f5b5d]">Valeur</span>
                         <span id="rowVal_${idx}">${valTxt}</span>
                     </td>
@@ -1577,7 +1577,7 @@
                     </td>
                     <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-2 text-right md:text-center order-2 md:order-none md:table-cell">
                         <div class="inline-flex items-center justify-end gap-1.5">
-                            ${!(idx === 0 && isNewBlank) ? `<button type="button" onclick="toggleMobileRowExpand(${idx})" class="md:hidden text-[#5f5b5d] hover:text-[#261A66] px-1.5 py-0.5 rounded-md bg-[#FFF5F0] cursor-pointer" title="Réduire"><i class="fa-solid fa-chevron-up text-xs"></i></button>` : ''}
+                            ${!(idx === 0 && isNewBlank) ? `<button type="button" onclick="toggleMobileRowExpand(${idx})" class="md:hidden text-[#5f5b5d] hover:text-[#111827] px-1.5 py-0.5 rounded-md bg-[#FFF5F0] cursor-pointer" title="Réduire"><i class="fa-solid fa-chevron-up text-xs"></i></button>` : ''}
                             <button type="button" onclick="removeRow(${idx})" class="w-7 h-7 rounded-lg bg-[#261A66] hover:bg-[#262224] text-white inline-flex items-center justify-center transition cursor-pointer shadow-2xs" title="Supprimer cette ligne">
                                 <i class="fa-solid fa-trash-can text-[11px]"></i>
                             </button>
@@ -1597,22 +1597,22 @@
             const badgeMap = {
                 INITIAL: 'bg-[#EF5F18] text-white border-[#261A66]',
                 ENTREE: 'bg-[#EF5F18] text-white border-[#261A66]',
-                VENTE_SORTIE: 'bg-white text-[#261A66] border-[#e5e7eb]',
-                CORRECTION: 'bg-white text-[#261A66] border-[#e5e7eb]',
-                SUPPRESSION: 'bg-white text-[#261A66] border-[#e5e7eb]',
+                VENTE_SORTIE: 'bg-white text-[#111827] border-[#e5e7eb]',
+                CORRECTION: 'bg-white text-[#111827] border-[#e5e7eb]',
+                SUPPRESSION: 'bg-white text-[#111827] border-[#e5e7eb]',
                 VALIDATION_BILAN: 'bg-[#EF5F18] text-white border-[#261A66]'
             };
             tbody.innerHTML = histData.map(h => {
                 const delta = Number(h.quantite_delta || 0);
                 const dTxt = (delta > 0 ? '+' : '') + delta + ' ' + esc(h.unite || 'u');
-                const cls = badgeMap[h.type_mouvement] || 'bg-white text-[#261A66] border-[#e5e7eb]';
+                const cls = badgeMap[h.type_mouvement] || 'bg-white text-[#111827] border-[#e5e7eb]';
                 return `
                 <tr class="grid grid-cols-12 gap-1.5 p-3 md:p-0 md:table-row bg-white hover:bg-[#FFF5F0]">
                     <td class="col-span-6 md:py-2.5 md:px-3 font-mono text-[11px] text-[#5f5b5d] whitespace-nowrap md:table-cell">${esc(h.date)}</td>
                     <td class="col-span-6 md:py-2.5 md:px-3 text-right md:text-left md:table-cell"><span class="inline-block px-2 py-0.5 rounded-full border text-[10px] font-extrabold ${cls}">${esc(h.type_mouvement)}</span></td>
-                    <td class="col-span-6 md:py-2.5 md:px-3 font-bold text-[#261A66] md:table-cell">${esc(h.produit)}</td>
-                    <td class="col-span-3 md:py-2.5 md:px-3 text-right font-extrabold ${delta < 0 ? 'text-[#261A66]' : 'text-[#EF5F18]'} md:table-cell">${dTxt}</td>
-                    <td class="col-span-3 md:py-2.5 md:px-3 text-right font-bold text-[#261A66] md:table-cell">${esc(h.quantite_apres)} ${esc(h.unite || 'u')}</td>
+                    <td class="col-span-6 md:py-2.5 md:px-3 font-bold text-[#111827] md:table-cell">${esc(h.produit)}</td>
+                    <td class="col-span-3 md:py-2.5 md:px-3 text-right font-extrabold ${delta < 0 ? 'text-[#111827]' : 'text-[#EF5F18]'} md:table-cell">${dTxt}</td>
+                    <td class="col-span-3 md:py-2.5 md:px-3 text-right font-bold text-[#111827] md:table-cell">${esc(h.quantite_apres)} ${esc(h.unite || 'u')}</td>
                     <td class="col-span-12 md:py-2.5 md:px-3 text-[#5f5b5d] text-[11px] md:table-cell">${esc(h.source || '')}${h.note ? ' — ' + esc(h.note) : ''}</td>
                 </tr>`;
             }).join('');
