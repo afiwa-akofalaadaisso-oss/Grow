@@ -804,11 +804,12 @@
 
         .modal-card {
             width: 100%;
-            max-width: 480px;
+            max-width: 460px;
             background: #ffffff;
-            border-radius: 20px;
+            border: 1px solid #e5e7eb;
+            border-radius: 24px;
             overflow: hidden;
-            box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+            box-shadow: 0 24px 60px rgba(17, 15, 16, 0.22);
             animation: popIn 0.18s ease;
         }
 
@@ -825,12 +826,37 @@
         }
 
         .modal-hdr {
-            background: var(--hero-grad);
-            color: #ffffff;
-            padding: 16px 20px;
+            background: #ffffff;
+            color: #110f10;
+            border-bottom: 1px solid #f1f5f9;
+            padding: 14px 18px;
             display: flex;
             align-items: center;
             justify-content: space-between;
+        }
+        .modal-hdr button {
+            width: 32px;
+            height: 32px;
+            border-radius: 9999px;
+            background: #f5f6f8 !important;
+            color: #110f10 !important;
+            border: 1px solid #e5e7eb !important;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px !important;
+            line-height: 1;
+            cursor: pointer;
+        }
+        html.growth-dark .modal-hdr {
+            background: #18181b !important;
+            color: #f4f4f5 !important;
+            border-bottom-color: #27272a !important;
+        }
+        html.growth-dark .modal-hdr button {
+            background: #27272a !important;
+            color: #f4f4f5 !important;
+            border-color: #3f3f46 !important;
         }
 
         .modal-body {
@@ -858,26 +884,29 @@
         .field-group select {
             width: 100%;
             padding: 10px 12px;
-            border: 1px solid #cbd5e1;
-            border-radius: 10px;
+            border: 1px solid #e5e7eb;
+            background: #f9fafb;
+            border-radius: 12px;
             font-size: 13px;
             font-family: inherit;
-            color: #0f172a;
+            color: #110f10;
             outline: none;
+            transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
         }
 
         .field-group input:focus,
         .field-group select:focus,
         .carnet-date-trigger:focus {
-            border-color: #110f10;
-            box-shadow: 0 0 0 3px rgba(17, 15, 16, 0.08);
+            background: #ffffff;
+            border-color: #c2410c;
+            box-shadow: 0 0 0 3px rgba(194, 65, 12, 0.10);
         }
 
         .carnet-date-trigger {
             width: 100%;
             padding: 10px 12px;
-            border: 1px solid #cbd5e1;
-            border-radius: 10px;
+            border: 1px solid #e5e7eb;
+            border-radius: 12px;
             font-size: 13px;
             font-family: inherit;
             font-weight: 700;
@@ -1158,12 +1187,18 @@
         }
 
         .modal-ftr {
-            padding: 14px 20px;
+            padding: 12px 18px 16px;
             background: #ffffff;
-            border-top: 1px solid #e2e8f0;
-            display: flex;
-            justify-content: flex-end;
-            gap: 8px;
+            border-top: 1px solid #f1f5f9;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+        .modal-ftr .btn-secondary,
+        .modal-ftr .btn-primary {
+            width: 100%;
+            justify-content: center;
+            padding: 10px 14px !important;
         }
 
         .toast {
@@ -1669,7 +1704,7 @@
                     </div>
                 </div>
                 <div
-                    style="background: var(--accent-soft); border: 1px solid var(--accent-border); border-radius: 10px; padding: 9px 12px; display: flex; justify-content: space-between; font-size: 12.5px;">
+                    style="background: #f8fafc; border: 1px solid #e5e7eb; border-radius: 12px; padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; font-size: 12.5px;">
                     <span style="color: #475569; font-weight: 700;">Reste à payer calculé :</span>
                     <strong id="fRestePreview" style="color: var(--accent); font-size: 14px;">0 FCFA</strong>
                 </div>
