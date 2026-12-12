@@ -105,6 +105,7 @@ async def run_pipecat_live_session(
     from pipecat.pipeline.task import PipelineParams, PipelineTask
     from pipecat.processors.aggregators.llm_context import LLMContext
     from pipecat.processors.aggregators.llm_response_universal import LLMContextAggregatorPair
+    from pipecat.processors.audio.vad_processor import VADProcessor
     from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
     from pipecat.serializers.base_serializer import FrameSerializer
     from pipecat.services.google.llm import GoogleLLMService
@@ -281,10 +282,10 @@ async def run_pipecat_live_session(
             audio_in_enabled=True,
             audio_out_enabled=True,
             add_wav_header=False,
-            vad_analyzer=SileroVADAnalyzer(params=VADParams(stop_secs=0.6)),
             serializer=RawAudioFrameSerializer(),
         ),
     )
+    vad_proc = VADProcessor(vad_analyzer=SileroVADAnalyzer(params=VADParams(stop_secs=0.6)))
 
     api_key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
     tools = [
@@ -334,6 +335,7 @@ async def run_pipecat_live_session(
     pipeline = Pipeline(
         [
             transport.input(),
+            vad_proc,
             stt_proc,
             context_aggregator.user(),
             llm,
