@@ -329,6 +329,19 @@
             color: #e4e4e7 !important;
         }
 
+
+        body::before {
+            content: "";
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            height: 110px;
+            pointer-events: none;
+            z-index: 0;
+            background: linear-gradient(180deg, rgba(38, 26, 102, 0.22) 0%, rgba(239, 95, 24, 0.06) 50%, rgba(255, 255, 255, 0) 100%);
+        }
+        html.growth-dark body::before {
+            background: linear-gradient(180deg, rgba(38, 26, 102, 0.55) 0%, rgba(20, 20, 20, 0) 100%);
+        }
     </style>
 </head>
 

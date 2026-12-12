@@ -112,39 +112,45 @@
         }
 
         header#pmeTopHeader {
-            background: #ffffff !important;
+            background: linear-gradient(180deg, rgba(38, 26, 102, 0.96) 0%, rgba(38, 26, 102, 0.72) 68%, rgba(38, 26, 102, 0) 100%) !important;
+            -webkit-backdrop-filter: blur(10px);
+            backdrop-filter: blur(10px);
             border: none !important;
             box-shadow: none !important;
         }
-        html.growth-dark header#pmeTopHeader {
-            background: #141414 !important;
+        html.growth-style-neutre header#pmeTopHeader {
+            background: linear-gradient(180deg, rgba(39, 39, 42, 0.96) 0%, rgba(24, 24, 27, 0.72) 68%, rgba(24, 24, 27, 0) 100%) !important;
         }
         #growthTopGradientBackdrop {
-            display: none !important;
+            display: block !important;
+            background: linear-gradient(180deg, rgba(38, 26, 102, 0.22) 0%, rgba(239, 95, 24, 0.06) 50%, rgba(255, 255, 255, 0) 100%);
+        }
+        html.growth-dark #growthTopGradientBackdrop {
+            background: linear-gradient(180deg, rgba(38, 26, 102, 0.55) 0%, rgba(20, 20, 20, 0) 100%);
         }
         header#pmeTopHeader #btnOpenPmeParametres,
         header#pmeTopHeader #btnOpenPmeNotifs,
         header#pmeTopHeader #pmeIdentityBadge {
-            background-color: #f5f6f8 !important;
-            border-color: #e5e7eb !important;
-            color: #111827 !important;
+            background-color: rgba(255, 255, 255, 0.20) !important;
+            border-color: rgba(255, 255, 255, 0.30) !important;
+            color: #ffffff !important;
         }
         header#pmeTopHeader #pmeHeaderNom,
         header#pmeTopHeader #btnOpenPmeParametres i,
         header#pmeTopHeader #btnOpenPmeNotifs i {
-            color: #111827 !important;
+            color: #ffffff !important;
         }
         html.growth-dark header#pmeTopHeader #btnOpenPmeParametres,
         html.growth-dark header#pmeTopHeader #btnOpenPmeNotifs,
         html.growth-dark header#pmeTopHeader #pmeIdentityBadge {
-            background-color: #141414 !important;
-            border-color: #27272a !important;
-            color: #f4f4f5 !important;
+            background-color: rgba(20, 20, 20, 0.42) !important;
+            border-color: rgba(255, 255, 255, 0.22) !important;
+            color: #ffffff !important;
         }
         html.growth-dark header#pmeTopHeader #pmeHeaderNom,
         html.growth-dark header#pmeTopHeader #btnOpenPmeParametres i,
         html.growth-dark header#pmeTopHeader #btnOpenPmeNotifs i {
-            color: #f4f4f5 !important;
+            color: #ffffff !important;
         }
         html.growth-dark #pmeJournalMain,
         html.growth-dark #pmeIdentiteWrap,
