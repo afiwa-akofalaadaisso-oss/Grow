@@ -10257,7 +10257,7 @@
                     <div id="obWizNineaStatus" class="hidden rounded-2xl p-3 text-xs font-bold border"></div>
                     <div class="pt-1 flex items-center justify-between">
                         <button type="button" onclick="window._obWizGoStep(1)" class="w-14 h-14 rounded-2xl bg-white border border-[#e5e7eb] hover:bg-slate-50 active:scale-95 text-[#110f10] text-lg shadow-2xs flex items-center justify-center cursor-pointer transition" aria-label="Retour" title="Retour"><i class="fa-solid fa-arrow-left"></i></button>
-                        <button type="button" id="obWizBtnNineaNext" onclick="window._obWizGoStep(3)"
+                        <button type="button" id="obWizBtnNineaNext" onclick="window._obWizAfterNinea()"
                             class="w-14 h-14 rounded-2xl bg-[#c2410c] hover:bg-[#9a3412] active:scale-95 text-white text-lg shadow-lg flex items-center justify-center cursor-pointer transition" aria-label="Suivant">
                             <i class="fa-solid fa-arrow-right"></i>
                         </button>
@@ -10326,16 +10326,23 @@
 
                 <!-- ÉTAPE 5 : CHIFFRE D'AFFAIRES MENSUEL ENVIRON & 3 SOLDES PRO (ESPÈCES, WAVE BUSINESS, ORANGE BUSINESS) -->
                 <div id="obWizStep5" class="hidden space-y-3">
-                    <div class="rounded-2xl bg-white px-3.5 py-3 flex items-center gap-3 shadow-2xs border border-[#e5e7eb] focus-within:border-[#c2410c] focus-within:ring-2 focus-within:ring-[#c2410c]/15 transition">
-                        <span class="w-9 h-9 rounded-full bg-[#fff7ed] text-[#c2410c] flex items-center justify-center shrink-0 text-sm">
-                            <i class="fa-solid fa-chart-line"></i>
-                        </span>
-                        <div class="flex-1 min-w-0">
-                            <div class="text-[10px] font-bold uppercase tracking-wider text-[#5f5b5d]">Chiffre d'affaires mensuel environ *</div>
-                            <input id="obWizCa" type="number" min="0" inputmode="numeric" required placeholder="0"
-                                class="w-full bg-transparent border-0 text-base font-extrabold tabular-nums text-[#110f10] placeholder:text-slate-300 focus:outline-none">
+                    <div class="rounded-2xl bg-white px-3.5 py-3 shadow-2xs border border-[#e5e7eb] focus-within:border-[#c2410c] focus-within:ring-2 focus-within:ring-[#c2410c]/15 transition space-y-2">
+                        <div class="flex items-center gap-3">
+                            <span class="w-9 h-9 rounded-full bg-[#fff7ed] text-[#c2410c] flex items-center justify-center shrink-0 text-sm">
+                                <i class="fa-solid fa-chart-line"></i>
+                            </span>
+                            <div class="flex-1 min-w-0">
+                                <div class="text-[10px] font-bold uppercase tracking-wider text-[#5f5b5d]">Chiffre d'affaires mensuel (mois dernier) *</div>
+                                <input id="obWizCa" type="number" min="0" inputmode="numeric" required placeholder="0"
+                                    class="w-full bg-transparent border-0 text-base font-extrabold tabular-nums text-[#110f10] placeholder:text-slate-300 focus:outline-none">
+                            </div>
+                            <span class="px-2.5 py-1 rounded-xl bg-[#fff7ed] text-[#c2410c] text-[11px] font-black shrink-0">FCFA</span>
+                            <label class="w-9 h-9 rounded-xl bg-[#110f10] hover:bg-black text-white flex items-center justify-center shrink-0 cursor-pointer" title="Photo Wave Business (CA mois dernier)">
+                                <i class="fa-solid fa-camera text-xs"></i>
+                                <input id="obWizCapCaWave" type="file" accept="image/*" capture="environment" onchange="window._obWizVerifyFinanceCap('ca_wave')" class="hidden">
+                            </label>
                         </div>
-                        <span class="px-2.5 py-1 rounded-xl bg-[#fff7ed] text-[#c2410c] text-[11px] font-black shrink-0">FCFA</span>
+                        <div id="obWizCapStatusCaWave" class="hidden text-[11px] font-bold px-2.5 py-1.5 rounded-xl border"></div>
                     </div>
 
                     <div class="rounded-2xl bg-white px-3.5 py-3 flex items-center gap-3 shadow-2xs border border-[#e5e7eb] focus-within:border-[#c2410c] focus-within:ring-2 focus-within:ring-[#c2410c]/15 transition">
@@ -10350,28 +10357,42 @@
                         <span class="px-2.5 py-1 rounded-xl bg-[#fff7ed] text-[#c2410c] text-[11px] font-black shrink-0">FCFA</span>
                     </div>
 
-                    <div class="rounded-2xl bg-white px-3.5 py-3 flex items-center gap-3 shadow-2xs border border-[#e5e7eb] focus-within:border-[#c2410c] focus-within:ring-2 focus-within:ring-[#c2410c]/15 transition">
-                        <span class="w-9 h-9 rounded-full bg-sky-50 text-sky-600 flex items-center justify-center shrink-0 text-sm">
-                            <i class="fa-solid fa-building-columns"></i>
-                        </span>
-                        <div class="flex-1 min-w-0">
-                            <div class="text-[10px] font-bold uppercase tracking-wider text-[#5f5b5d]">Solde actuel Wave Business</div>
-                            <input id="obWizWaveB" type="number" min="0" inputmode="numeric" placeholder="0"
-                                class="w-full bg-transparent border-0 text-base font-extrabold tabular-nums text-[#110f10] placeholder:text-slate-300 focus:outline-none">
+                    <div class="rounded-2xl bg-white px-3.5 py-3 shadow-2xs border border-[#e5e7eb] focus-within:border-[#c2410c] focus-within:ring-2 focus-within:ring-[#c2410c]/15 transition space-y-2">
+                        <div class="flex items-center gap-3">
+                            <span class="w-9 h-9 rounded-full bg-sky-50 text-sky-600 flex items-center justify-center shrink-0 text-sm">
+                                <i class="fa-solid fa-building-columns"></i>
+                            </span>
+                            <div class="flex-1 min-w-0">
+                                <div class="text-[10px] font-bold uppercase tracking-wider text-[#5f5b5d]">Solde actuel Wave Business</div>
+                                <input id="obWizWaveB" type="number" min="0" inputmode="numeric" placeholder="0"
+                                    class="w-full bg-transparent border-0 text-base font-extrabold tabular-nums text-[#110f10] placeholder:text-slate-300 focus:outline-none">
+                            </div>
+                            <span class="px-2.5 py-1 rounded-xl bg-[#fff7ed] text-[#c2410c] text-[11px] font-black shrink-0">FCFA</span>
+                            <label class="w-9 h-9 rounded-xl bg-[#110f10] hover:bg-black text-white flex items-center justify-center shrink-0 cursor-pointer" title="Capture solde Wave Business">
+                                <i class="fa-solid fa-camera text-xs"></i>
+                                <input id="obWizCapWaveB" type="file" accept="image/*" capture="environment" onchange="window._obWizVerifyFinanceCap('solde_wave_b')" class="hidden">
+                            </label>
                         </div>
-                        <span class="px-2.5 py-1 rounded-xl bg-[#fff7ed] text-[#c2410c] text-[11px] font-black shrink-0">FCFA</span>
+                        <div id="obWizCapStatusWaveB" class="hidden text-[11px] font-bold px-2.5 py-1.5 rounded-xl border"></div>
                     </div>
 
-                    <div class="rounded-2xl bg-white px-3.5 py-3 flex items-center gap-3 shadow-2xs border border-[#e5e7eb] focus-within:border-[#c2410c] focus-within:ring-2 focus-within:ring-[#c2410c]/15 transition">
-                        <span class="w-9 h-9 rounded-full bg-orange-50 text-orange-600 flex items-center justify-center shrink-0 text-sm">
-                            <i class="fa-solid fa-sim-card"></i>
-                        </span>
-                        <div class="flex-1 min-w-0">
-                            <div class="text-[10px] font-bold uppercase tracking-wider text-[#5f5b5d]">Solde actuel Orange Business</div>
-                            <input id="obWizOmB" type="number" min="0" inputmode="numeric" placeholder="0"
-                                class="w-full bg-transparent border-0 text-base font-extrabold tabular-nums text-[#110f10] placeholder:text-slate-300 focus:outline-none">
+                    <div class="rounded-2xl bg-white px-3.5 py-3 shadow-2xs border border-[#e5e7eb] focus-within:border-[#c2410c] focus-within:ring-2 focus-within:ring-[#c2410c]/15 transition space-y-2">
+                        <div class="flex items-center gap-3">
+                            <span class="w-9 h-9 rounded-full bg-orange-50 text-orange-600 flex items-center justify-center shrink-0 text-sm">
+                                <i class="fa-solid fa-sim-card"></i>
+                            </span>
+                            <div class="flex-1 min-w-0">
+                                <div class="text-[10px] font-bold uppercase tracking-wider text-[#5f5b5d]">Solde actuel Orange Business</div>
+                                <input id="obWizOmB" type="number" min="0" inputmode="numeric" placeholder="0"
+                                    class="w-full bg-transparent border-0 text-base font-extrabold tabular-nums text-[#110f10] placeholder:text-slate-300 focus:outline-none">
+                            </div>
+                            <span class="px-2.5 py-1 rounded-xl bg-[#fff7ed] text-[#c2410c] text-[11px] font-black shrink-0">FCFA</span>
+                            <label class="w-9 h-9 rounded-xl bg-[#110f10] hover:bg-black text-white flex items-center justify-center shrink-0 cursor-pointer" title="Capture solde Orange Business">
+                                <i class="fa-solid fa-camera text-xs"></i>
+                                <input id="obWizCapOmB" type="file" accept="image/*" capture="environment" onchange="window._obWizVerifyFinanceCap('solde_om_b')" class="hidden">
+                            </label>
                         </div>
-                        <span class="px-2.5 py-1 rounded-xl bg-[#fff7ed] text-[#c2410c] text-[11px] font-black shrink-0">FCFA</span>
+                        <div id="obWizCapStatusOmB" class="hidden text-[11px] font-bold px-2.5 py-1.5 rounded-xl border"></div>
                     </div>
 
                     <div class="rounded-2xl bg-[#fff7ed] border border-[#c2410c]/25 px-3.5 py-2.5 text-[11px] text-[#5f5b5d] leading-relaxed">
@@ -10647,7 +10668,7 @@
         // PARCOURS D'ÉLIGIBILITÉ PAS-À-PAS & VERROU ABONNEMENT
         // =========================================================
         (function () {
-            window._obWizState = { isSociete: false, attestationManquante: false, rccm: '', ninea: '', nom: '' };
+            window._obWizState = { isSociete: false, attestationManquante: false, rccm: '', ninea: '', nom: '', nineaOk: false, rccmOk: false };
 
             function _getObPhone() {
                 let ph = String(window._growthAuthTempPhone || window._growthPendingPinCreatePhone || '').replace(/[^0-9]/g, '');
@@ -10765,23 +10786,85 @@
                     const r = await fetch('/api/pme/eligibilite/verifier-doc', { method: 'POST', body: fd });
                     const d = await r.json();
                     if (d.is_societe) window._obWizState.isSociete = true;
-                    if (docType === 'attestation') window._obWizState.attestationManquante = false;
+                    const okDoc = (d.conforme !== undefined) ? !!d.conforme : !!d.matched;
+                    if (docType === 'ninea') window._obWizState.nineaOk = okDoc;
+                    if (docType === 'rccm') window._obWizState.rccmOk = okDoc;
+                    if (docType === 'attestation' && okDoc) window._obWizState.attestationManquante = false;
                     if (stEl) {
-                        stEl.className = d.matched
+                        stEl.className = okDoc
                             ? 'rounded-2xl p-3 text-xs font-bold border bg-emerald-50 border-emerald-300 text-emerald-800'
-                            : 'rounded-2xl p-3 text-xs font-bold border bg-amber-50 border-amber-300 text-amber-800';
-                        stEl.textContent = d.message || 'Document enregistré.';
+                            : 'rounded-2xl p-3 text-xs font-bold border bg-rose-50 border-rose-300 text-rose-800';
+                        stEl.textContent = d.message || (okDoc ? 'Document conforme.' : 'Document non conforme. Reprenez la photo.');
                     }
                 } catch (_) {
                     if (stEl) stEl.textContent = 'Photo enregistrée.';
                 }
             };
 
+            window._obWizAfterNinea = function () {
+                const stEl = document.getElementById('obWizNineaStatus');
+                if (!window._obWizState.nineaOk) {
+                    if (stEl) {
+                        stEl.className = 'rounded-2xl p-3 text-xs font-bold border bg-rose-50 border-rose-300 text-rose-800';
+                        stEl.textContent = '❌ Prenez d\'abord une photo conforme de votre NINEA pour continuer.';
+                        stEl.classList.remove('hidden');
+                    }
+                    return;
+                }
+                window._obWizGoStep(3);
+            };
+
             window._obWizAfterRccm = function () {
+                const stEl = document.getElementById('obWizRccmStatus');
+                if (!window._obWizState.rccmOk) {
+                    if (stEl) {
+                        stEl.className = 'rounded-2xl p-3 text-xs font-bold border bg-rose-50 border-rose-300 text-rose-800';
+                        stEl.textContent = '❌ Prenez d\'abord une photo conforme de votre RCCM pour continuer.';
+                        stEl.classList.remove('hidden');
+                    }
+                    return;
+                }
                 if (window._obWizState.isSociete) {
                     window._obWizGoStep(4);
                 } else {
                     window._obWizGoStep(5);
+                }
+            };
+
+            window._obWizVerifyFinanceCap = async function (capType) {
+                const ph = _getObPhone();
+                const mapInp = { ca_wave: 'obWizCapCaWave', solde_wave_b: 'obWizCapWaveB', solde_om_b: 'obWizCapOmB' };
+                const mapAmt = { ca_wave: 'obWizCa', solde_wave_b: 'obWizWaveB', solde_om_b: 'obWizOmB' };
+                const mapSt = { ca_wave: 'obWizCapStatusCaWave', solde_wave_b: 'obWizCapStatusWaveB', solde_om_b: 'obWizCapStatusOmB' };
+                const inp = document.getElementById(mapInp[capType]);
+                const amtEl = document.getElementById(mapAmt[capType]);
+                const stEl = document.getElementById(mapSt[capType]);
+                const file = inp && inp.files && inp.files[0];
+                if (!ph || !file) return;
+                if (stEl) {
+                    stEl.className = 'text-[11px] font-bold px-2.5 py-1.5 rounded-xl border bg-[#fff7ed] border-[#c2410c]/40 text-[#110f10]';
+                    stEl.textContent = 'Analyse anti-fraude de la capture...';
+                    stEl.classList.remove('hidden');
+                }
+                const fd = new FormData();
+                fd.append('phone', ph);
+                fd.append('capture_type', capType);
+                fd.append('expected_amount', String(amtEl?.value || '0'));
+                fd.append('file', file);
+                try {
+                    const r = await fetch('/api/pme/eligibilite/verifier-capture-finance', { method: 'POST', body: fd });
+                    const d = await r.json();
+                    if (d.conforme && Number(d.montant_detecte || 0) > 0 && amtEl && !Number(amtEl.value || 0)) {
+                        amtEl.value = Math.round(Number(d.montant_detecte));
+                    }
+                    if (stEl) {
+                        stEl.className = d.conforme
+                            ? 'text-[11px] font-bold px-2.5 py-1.5 rounded-xl border bg-emerald-50 border-emerald-300 text-emerald-800'
+                            : 'text-[11px] font-bold px-2.5 py-1.5 rounded-xl border bg-rose-50 border-rose-300 text-rose-800';
+                        stEl.textContent = d.message || (d.conforme ? '✅ Capture conforme.' : '❌ Capture non conforme.');
+                    }
+                } catch (_) {
+                    if (stEl) stEl.textContent = 'Capture enregistrée.';
                 }
             };
 

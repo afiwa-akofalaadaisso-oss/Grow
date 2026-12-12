@@ -7188,15 +7188,20 @@ async def api_pme_eligibilite_verifier_doc(
     detected = ""
     forme_jur = ""
     nom_ent = ""
-    ocr_note = ""
+    est_doc_valide = True
+    net_et_lisible = True
+    soupcon_fraude = False
+    motif_rejet = ""
 
     if client_gemini is not None and raw_bytes:
         try:
             mime = file.content_type or "image/jpeg"
             prompt_ocr = (
-                f"Analyse cette photo officielle sénégalaise ({dt.upper()}). "
+                f"Contrôle anti-fraude strict d'un document officiel sénégalais ({dt.upper()}). "
+                "Vérifie si c'est bien un vrai document officiel lisible et authentique (pas un écran noir, objet quelconque ou montage). "
                 "Réponds UNIQUEMENT en JSON valide sans markdown : "
-                '{"numero": "...", "forme_juridique": "SAS|SARL|SA|SUARL|Entreprise Individuelle|", "nom_entreprise": "..."}'
+                '{"est_document_valide": true, "net_et_lisible": true, "soupcon_fraude": false, "motif_rejet": "", '
+                '"numero": "...", "forme_juridique": "SAS|SARL|SA|SUARL|Entreprise Individuelle|", "nom_entreprise": "..."}'
             )
             resp = client_gemini.models.generate_content(
                 model="gemini-2.5-flash",
@@ -7212,8 +7217,12 @@ async def api_pme_eligibilite_verifier_doc(
             detected = str(parsed.get("numero") or "").strip()
             forme_jur = str(parsed.get("forme_juridique") or "").strip()
             nom_ent = str(parsed.get("nom_entreprise") or "").strip()
-        except Exception as e_ocr:
-            ocr_note = str(e_ocr)
+            est_doc_valide = bool(parsed.get("est_document_valide", True))
+            net_et_lisible = bool(parsed.get("net_et_lisible", True))
+            soupcon_fraude = bool(parsed.get("soupcon_fraude", False))
+            motif_rejet = str(parsed.get("motif_rejet") or "").strip()
+        except Exception:
+            pass
 
     exp_norm = _norm_doc_code(expected_value)
     det_norm = _norm_doc_code(detected)
@@ -7221,52 +7230,148 @@ async def api_pme_eligibilite_verifier_doc(
     if exp_norm and det_norm:
         matched = (exp_norm in det_norm) or (det_norm in exp_norm) or (exp_norm[-6:] == det_norm[-6:] and len(exp_norm) >= 6)
 
+    conforme = bool(est_doc_valide and net_et_lisible and not soupcon_fraude and matched)
+    if not est_doc_valide:
+        msg_verdict = f"❌ Document non reconnu comme un vrai {dt.upper()}. {motif_rejet or 'Reprenez la photo.'}"
+    elif soupcon_fraude:
+        msg_verdict = f"❌ Alerte anti-fraude : image suspecte ou retouchée. {motif_rejet or 'Reprenez une photo directe.'}"
+    elif not net_et_lisible:
+        msg_verdict = "❌ Photo floue ou illisible. Reprenez une photo bien nette et éclairée."
+    elif not matched:
+        msg_verdict = f"❌ Numéro non conforme : la photo indique « {detected} » au lieu de « {expected_value} ». Reprenez la bonne photo ou corrigez le numéro."
+    else:
+        msg_verdict = f"✅ {dt.upper()} conforme et validé (anti-fraude OK) !"
+
     is_societe = any(k in forme_jur.upper() for k in ("SAS", "SARL", "SA", "SUARL", "SNC", "GIE"))
     if not is_societe and any(k in _norm_doc_code(expected_value) for k in ("B20", "B19", "B21", "B22", "B23", "B24", "B25", "B26")):
         is_societe = True
 
-    upd = {}
-    if dt == "ninea":
-        upd["ninea_doc_url"] = doc_url
-        if expected_value:
-            upd["ninea"] = expected_value.strip()
-        update_onboarding_state(clean_phone, "ninea_doc_url", doc_url)
-        if expected_value:
-            update_onboarding_state(clean_phone, "ninea", expected_value.strip())
-    elif dt == "rccm":
-        upd["rccm_doc_url"] = doc_url
-        if expected_value:
-            upd["rccm"] = expected_value.strip()
-        update_onboarding_state(clean_phone, "rccm_doc_url", doc_url)
-        if expected_value:
-            update_onboarding_state(clean_phone, "rccm", expected_value.strip())
-    elif dt == "attestation":
-        upd["attestation_url"] = doc_url
-        update_onboarding_state(clean_phone, "attestation_url", doc_url)
-        update_onboarding_state(clean_phone, "attestation_manquante", False)
+    if conforme:
+        upd = {}
+        if dt == "ninea":
+            upd["ninea_doc_url"] = doc_url
+            if expected_value:
+                upd["ninea"] = expected_value.strip()
+            update_onboarding_state(clean_phone, "ninea_doc_url", doc_url)
+            if expected_value:
+                update_onboarding_state(clean_phone, "ninea", expected_value.strip())
+        elif dt == "rccm":
+            upd["rccm_doc_url"] = doc_url
+            if expected_value:
+                upd["rccm"] = expected_value.strip()
+            update_onboarding_state(clean_phone, "rccm_doc_url", doc_url)
+            if expected_value:
+                update_onboarding_state(clean_phone, "rccm", expected_value.strip())
+        elif dt == "attestation":
+            upd["attestation_url"] = doc_url
+            update_onboarding_state(clean_phone, "attestation_url", doc_url)
+            update_onboarding_state(clean_phone, "attestation_manquante", False)
 
-    if forme_jur:
-        upd["statut_juridique"] = forme_jur
-        update_onboarding_state(clean_phone, "forme_juridique", forme_jur)
-    if nom_ent:
-        upd["nom_entreprise"] = nom_ent
-        update_onboarding_state(clean_phone, "nom_entreprise", nom_ent)
+        if forme_jur:
+            upd["statut_juridique"] = forme_jur
+            update_onboarding_state(clean_phone, "forme_juridique", forme_jur)
+        if nom_ent:
+            upd["nom_entreprise"] = nom_ent
+            update_onboarding_state(clean_phone, "nom_entreprise", nom_ent)
 
-    _upsert_pme_compte_identite(clean_phone, upd)
+        _upsert_pme_compte_identite(clean_phone, upd)
 
     return {
         "status": "success",
-        "matched": matched,
+        "conforme": conforme,
+        "matched": conforme,
         "detected": detected,
         "forme_juridique": forme_jur,
         "nom_entreprise": nom_ent,
         "is_societe": is_societe,
         "doc_url": doc_url,
-        "message": (
-            f"Document {dt.upper()} validé et enregistré dans votre identité."
-            if matched
-            else f"Attention : le numéro lu ({detected}) diffère de celui saisi ({expected_value}). Vérifiez la photo."
-        ),
+        "message": msg_verdict,
+    }
+
+
+@app.post("/api/pme/eligibilite/verifier-capture-finance")
+async def api_pme_eligibilite_verifier_capture_finance(
+    phone: str = Form(...),
+    capture_type: str = Form(...),
+    expected_amount: str = Form("0"),
+    file: UploadFile = File(...),
+):
+    """Vérifie la conformité d'une capture Wave Business / Orange Business (CA mois dernier ou solde actuel)."""
+    clean_phone = _normalize_pme_phone_digits(phone)
+    ct = str(capture_type or "").strip().lower()
+    if ct not in ("ca_wave", "solde_wave_b", "solde_om_b"):
+        return {"status": "error", "conforme": False, "message": "Type de capture invalide."}
+
+    raw_bytes = await file.read()
+    os.makedirs(os.path.join(STATIC_DIR, "uploads"), exist_ok=True)
+    fname = f"elig_fin_{ct}_{clean_phone}_{int(time.time())}.jpg"
+    with open(os.path.join(STATIC_DIR, "uploads", fname), "wb") as f_out:
+        f_out.write(raw_bytes)
+    cap_url = f"/static/uploads/{fname}"
+
+    try:
+        exp_val = float(str(expected_amount or "0").replace(" ", "").strip() or 0)
+    except Exception:
+        exp_val = 0.0
+
+    est_officielle = True
+    soupcon_fraude = False
+    montant_detecte = 0.0
+    motif = ""
+    attendu_canal = "Orange Business / Max it" if ct == "solde_om_b" else "Wave Business"
+
+    if client_gemini is not None and raw_bytes:
+        try:
+            mime = file.content_type or "image/jpeg"
+            prompt_fin = (
+                f"Contrôle anti-fraude d'une capture ou photo d'écran {attendu_canal}. "
+                "Vérifie que c'est bien une capture authentique de "
+                f"{attendu_canal} et extrais le montant principal en FCFA (nombre entier sans espace). "
+                "Réponds UNIQUEMENT en JSON valide : "
+                '{"est_capture_officielle": true, "soupcon_fraude": false, "montant_fcfa": 0, "motif_rejet": ""}'
+            )
+            resp = client_gemini.models.generate_content(
+                model="gemini-2.5-flash",
+                contents=[types.Part.from_bytes(data=raw_bytes, mime_type=mime), prompt_fin],
+            )
+            txt_r = (resp.text or "").strip().strip("`")
+            if txt_r.startswith("json"):
+                txt_r = txt_r[4:].strip()
+            parsed = json.loads(txt_r)
+            est_officielle = bool(parsed.get("est_capture_officielle", True))
+            soupcon_fraude = bool(parsed.get("soupcon_fraude", False))
+            montant_detecte = float(parsed.get("montant_fcfa") or 0)
+            motif = str(parsed.get("motif_rejet") or "").strip()
+        except Exception:
+            pass
+
+    ecart_ok = True
+    if exp_val > 0 and montant_detecte > 0:
+        ecart = abs(exp_val - montant_detecte)
+        ecart_ok = ecart <= max(500.0, exp_val * 0.05)
+
+    conforme = bool(est_officielle and not soupcon_fraude and ecart_ok)
+    if not est_officielle:
+        msg = f"❌ Capture non reconnue comme {attendu_canal}. {motif or 'Reprenez la bonne capture.'}"
+    elif soupcon_fraude:
+        msg = f"❌ Alerte anti-fraude sur la capture. {motif or 'Reprenez une capture authentique.'}"
+    elif not ecart_ok:
+        msg = f"❌ Non conforme : la capture affiche {int(montant_detecte):,} FCFA alors que vous avez saisi {int(exp_val):,} FCFA.".replace(",", " ")
+    else:
+        if montant_detecte > 0:
+            msg = f"✅ Capture {attendu_canal} conforme ({int(montant_detecte):,} FCFA).".replace(",", " ")
+        else:
+            msg = f"✅ Capture {attendu_canal} enregistrée."
+
+    if conforme:
+        update_onboarding_state(clean_phone, f"capture_{ct}_url", cap_url)
+
+    return {
+        "status": "success",
+        "conforme": conforme,
+        "montant_detecte": montant_detecte,
+        "cap_url": cap_url,
+        "message": msg,
     }
 
 
