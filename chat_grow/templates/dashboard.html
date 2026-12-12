@@ -146,13 +146,45 @@
         html.growth-dark textarea::placeholder {
             color: #71717a !important;
         }
+        html.growth-dark #pmeMobileBottomPillNav > div:first-child {
+            background: #0d0d0f !important;
+        }
+        html.growth-dark #journalQuickActionsBar {
+            background-color: #141417 !important;
+            border-color: #27272a !important;
+        }
+        html.growth-dark .filter-pill {
+            background-color: #202024 !important;
+            color: #e4e4e7 !important;
+            border-color: #2e2e34 !important;
+        }
+        html.growth-dark .filter-pill.active {
+            background-color: #c2410c !important;
+            color: #ffffff !important;
+            border-color: #c2410c !important;
+        }
+        html.growth-dark.growth-style-neutre .filter-pill.active {
+            background-color: #3f3f46 !important;
+            border-color: #52525b !important;
+        }
         html.growth-dark table,
         html.growth-dark thead,
+        html.growth-dark tbody,
+        html.growth-dark tr,
         html.growth-dark th,
-        html.growth-dark td {
+        html.growth-dark td,
+        html.growth-dark hr,
+        html.growth-dark .divide-y > :not([hidden]) ~ :not([hidden]) {
             background-color: #18181b !important;
             color: #f4f4f5 !important;
             border-color: #27272a !important;
+        }
+        html.growth-dark #journalTable thead th {
+            background-color: #141417 !important;
+            color: #a1a1aa !important;
+        }
+        html.growth-dark #journalTable tbody tr:hover td {
+            background-color: #202024 !important;
         }
         html.growth-dark button.hover\:bg-slate-100:hover,
         html.growth-dark button.hover\:bg-\[\#faf8f5\]:hover {
@@ -165,7 +197,7 @@
         }
         html.growth-style-neutre .bg-\[\#c2410c\],
         html.growth-style-neutre .bg-\[\#ea580c\],
-        html.growth-style-neutre #pmeBottomNotchCircle {
+        html.growth-style-neutre #pmeActiveNotchCircle {
             background-color: #27272a !important;
             border-color: #3f3f46 !important;
         }
