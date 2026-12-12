@@ -104,7 +104,7 @@ async def run_pipecat_live_session(
     from pipecat.processors.aggregators.llm_context import LLMContext
     from pipecat.processors.aggregators.llm_response_universal import LLMContextAggregatorPair
     from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
-    from pipecat.serializers.base_serializer import FrameSerializer, FrameSerializerType
+    from pipecat.serializers.base_serializer import FrameSerializer
     from pipecat.services.google.llm import GoogleLLMService
     from pipecat.transports.websocket.fastapi import (
         FastAPIWebsocketParams,
@@ -118,10 +118,6 @@ async def run_pipecat_live_session(
     )
 
     class RawAudioFrameSerializer(FrameSerializer):
-        @property
-        def type(self) -> FrameSerializerType:
-            return FrameSerializerType.BINARY
-
         async def serialize(self, frame: Frame) -> str | bytes | None:
             if isinstance(frame, OutputAudioRawFrame):
                 return frame.audio
