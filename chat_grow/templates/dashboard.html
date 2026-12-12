@@ -5324,9 +5324,9 @@
                 setTimeout(() => { tenterConnexionFaceId(cleanPh); }, 1050);
             }
             if (!(cleanPh && localStorage.getItem('growth_pin_has_' + cleanPh) === '1')) {
-                await _verifierStatutNumeroPin(phoneRaw);
+                await _verifierStatutNumeroPin(phoneRaw, true);
             } else {
-                _verifierStatutNumeroPin(phoneRaw).catch(() => { });
+                _verifierStatutNumeroPin(phoneRaw, true).catch(() => { });
             }
         }
 
@@ -5424,7 +5424,7 @@
             }
         }
 
-        async function _verifierStatutNumeroPin(rawPhone) {
+        async function _verifierStatutNumeroPin(rawPhone, fromAutoBoot = false) {
             const chk = _validerTelephoneAfriqueOuest(rawPhone);
             if (!chk.ok) {
                 _showPhoneOtpAlert(chk.msg, true);
@@ -5452,6 +5452,12 @@
                 if (!data.has_pin) {
                     const cleanPh = String(data.phone || rawPhone || '').replace(/[^0-9]/g, '');
                     try { localStorage.removeItem('growth_pin_has_' + cleanPh); } catch (_) { }
+                    if (fromAutoBoot) {
+                        // Ancien numéro mémorisé mais compte inexistant/sans PIN : nettoyer et demander le numéro à zéro
+                        try { localStorage.removeItem('growth_pme_phone'); } catch (_) { }
+                        resetPhoneOtpModal();
+                        return false;
+                    }
                     // Ne rien persister dans localStorage tant que l'éligibilité + code PIN ne sont pas terminés !
                     window._growthAuthTempPhone = cleanPh;
                     window._growthPendingPinCreatePhone = cleanPh;
