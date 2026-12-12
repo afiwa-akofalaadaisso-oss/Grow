@@ -14,6 +14,7 @@ from typing import Any, Dict, Optional
 from fastapi import WebSocket
 
 from chat_grow.voice_processor import (
+    WOLOF_AUDIO_CACHE,
     detecter_langue_texte,
     generer_note_vocale_audio,
 )
@@ -138,7 +139,11 @@ async def run_pipecat_live_session(
             lang = "wo" if (detecter_langue_texte(clean_s) == "wo" or est_message_wolof(clean_s)) else "fr"
             raw_bytes: Optional[bytes] = None
             if lang == "wo":
-                raw_bytes = await asyncio.to_thread(synthetiser_via_tts_wolof_externe, clean_s)
+                raw_bytes = WOLOF_AUDIO_CACHE.get(clean_s)
+                if not raw_bytes:
+                    raw_bytes = await asyncio.to_thread(synthetiser_via_tts_wolof_externe, clean_s)
+                    if raw_bytes:
+                        WOLOF_AUDIO_CACHE.put(clean_s, raw_bytes)
             if not raw_bytes:
                 fn = await generer_note_vocale_audio(
                     clean_s, langue=lang, format_audio="mp3", prefer_fast_tts=True

@@ -12,6 +12,10 @@ import os
 import re
 import uuid
 import asyncio
+import hashlib
+import threading
+from collections import OrderedDict
+from typing import Optional
 from dotenv import load_dotenv
 
 # Patch de compatibilité PyAV 14+ / faster-whisper sous Python 3.14
@@ -789,6 +793,112 @@ def generer_note_vocale_mms_wolof(texte: str) -> str | None:
     return None
 
 
+WOLOF_PREWARM_PHRASES = [
+    "Mangi fi rekk, sant Yàlla.",
+    "Waaw, xaaral ma seet ko...",
+    "Jërëjëf, ba beneen yoon.",
+    "Nanga def? Nan laa la mëna dimbalee tey?",
+    "Waaw, bind naa ko ci sa journal comptable.",
+    "Jërejëf! Sa jaay dug na bu baax.",
+    "Baax na, bind naa sa dépense bi.",
+    "Xaaral tuuti, mangi koy seet ci sa caisse bi.",
+    "Amul benn jafe-jafe, mangi lay déglu.",
+    "Waaw, sa reçu bi pare na.",
+    "Mangi sant, jërëjëf ci sa laaj bi.",
+    "Déedéet, amul benn bor bu des.",
+    "Sa stock bi am na lu doy tey.",
+    "Waxal ma li nga bëgg ma bindal la ko.",
+    "Jërëjëf ci sa koolute, ba beneen yoon!",
+]
+
+
+class WolofAudioCache:
+    """Cache LRU (RAM 200 entrées + disque cache_wolof_audio/*.wav) pour éviter les appels GPU redondants."""
+
+    def __init__(self, max_ram_entries: int = 200, max_cache_chars: int = 120, cache_dir: Optional[str] = None):
+        self.max_ram_entries = max_ram_entries
+        self.max_cache_chars = max_cache_chars
+        self.cache_dir = cache_dir or os.path.join(os.path.dirname(__file__), "cache_wolof_audio")
+        self._ram: OrderedDict[str, bytes] = OrderedDict()
+        self._lock = threading.Lock()
+        try:
+            os.makedirs(self.cache_dir, exist_ok=True)
+        except OSError:
+            pass
+
+    @staticmethod
+    def normalize_text(text: str) -> str:
+        return re.sub(r"\s+", " ", str(text or "").strip().lower())
+
+    @classmethod
+    def key_for(cls, text: str) -> str:
+        norm = cls.normalize_text(text)
+        return hashlib.sha256(norm.encode("utf-8")).hexdigest()[:20]
+
+    def get(self, text: str) -> Optional[bytes]:
+        norm = self.normalize_text(text)
+        if not norm:
+            return None
+        key = hashlib.sha256(norm.encode("utf-8")).hexdigest()[:20]
+        with self._lock:
+            hit = self._ram.get(key)
+            if hit is not None:
+                self._ram.move_to_end(key)
+                return hit
+        wav_path = os.path.join(self.cache_dir, f"{key}.wav")
+        if os.path.exists(wav_path):
+            try:
+                with open(wav_path, "rb") as f:
+                    data = f.read()
+                if data:
+                    with self._lock:
+                        self._ram[key] = data
+                        self._ram.move_to_end(key)
+                        while len(self._ram) > self.max_ram_entries:
+                            self._ram.popitem(last=False)
+                    return data
+            except OSError:
+                pass
+        return None
+
+    def put(self, text: str, wav_bytes: bytes, force: bool = False) -> None:
+        norm = self.normalize_text(text)
+        if not norm or not wav_bytes:
+            return
+        if not force and len(norm) >= self.max_cache_chars:
+            return
+        key = hashlib.sha256(norm.encode("utf-8")).hexdigest()[:20]
+        with self._lock:
+            self._ram[key] = wav_bytes
+            self._ram.move_to_end(key)
+            while len(self._ram) > self.max_ram_entries:
+                self._ram.popitem(last=False)
+        wav_path = os.path.join(self.cache_dir, f"{key}.wav")
+        try:
+            with open(wav_path, "wb") as f:
+                f.write(wav_bytes)
+        except OSError:
+            pass
+
+    def prewarm(self, synth_fn, phrases: Optional[list] = None) -> int:
+        """Pré-chauffe les phrases wolof courantes si absentes du cache."""
+        count = 0
+        for p in (phrases or WOLOF_PREWARM_PHRASES):
+            if self.get(p) is not None:
+                continue
+            try:
+                data = synth_fn(p)
+                if data:
+                    self.put(p, data, force=True)
+                    count += 1
+            except Exception:
+                pass
+        return count
+
+
+WOLOF_AUDIO_CACHE = WolofAudioCache()
+
+
 async def generer_note_vocale_audio(texte: str, langue: str = "fr", format_audio: str = "ogg", prefer_fast_tts: bool = False) -> str:
     """
     Génère une note vocale OGG OPUS (PTT) pour WhatsApp avec la voix officielle unique choisie :
@@ -833,7 +943,11 @@ async def generer_note_vocale_audio(texte: str, langue: str = "fr", format_audio
             langue == "wo"
             or est_message_wolof(phrase_orale)
         ):
-            wo_bytes = await asyncio.to_thread(synthetiser_via_tts_wolof_externe, phrase_orale)
+            wo_bytes = WOLOF_AUDIO_CACHE.get(phrase_orale)
+            if not wo_bytes:
+                wo_bytes = await asyncio.to_thread(synthetiser_via_tts_wolof_externe, phrase_orale)
+                if wo_bytes:
+                    WOLOF_AUDIO_CACHE.put(phrase_orale, wo_bytes)
             if wo_bytes:
                 with open(filepath, "wb") as _fw:
                     _fw.write(wo_bytes)
