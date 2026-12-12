@@ -339,6 +339,18 @@
             z-index: 0;
             background: linear-gradient(180deg, rgba(38, 26, 102, 0.82) 0%, rgba(38, 26, 102, 0.42) 42%, rgba(239, 95, 24, 0.08) 76%, rgba(255, 255, 255, 0) 100%);
         }
+        #stockStickyToolbar.is-stuck {
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(38, 26, 102, 0.08);
+            box-shadow: 0 6px 18px rgba(38, 26, 102, 0.06);
+        }
+        html.growth-dark #stockStickyToolbar.is-stuck {
+            background: rgba(20, 20, 20, 0.94);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+        }
         html.growth-dark body::before {
             background: linear-gradient(180deg, rgba(38, 26, 102, 0.82) 0%, rgba(38, 26, 102, 0.40) 48%, rgba(20, 20, 20, 0) 100%);
         }
@@ -513,9 +525,9 @@
                 </div>
             </section>
 
-            <!-- BARRE D'OUTILS ÉPURÉE DIRECTEMENT SUR FOND BLANC -->
-            <section
-                class="bg-transparent border-0 p-0 shadow-none space-y-2.5 sm:space-y-3 mt-4 pt-3.5 sm:mt-6 sm:pt-2">
+            <!-- BARRE D'OUTILS ÉPURÉE FIXÉE AU SOMMET AU SCROLL -->
+            <section id="stockStickyToolbar"
+                class="sticky top-0 z-20 -mx-3.5 px-3.5 sm:-mx-6 sm:px-6 pt-1.5 pb-2 bg-transparent border-0 shadow-none space-y-2.5 sm:space-y-3 mt-2 sm:mt-4 transition-colors duration-150">
                 <input type="hidden" id="operationTypeSelect" value="INITIAL">
 
                 <!-- Recherche + Actions -->
@@ -951,6 +963,18 @@
             const sc = document.getElementById('stockScrollArea');
             if (sc) sc.scrollTop = 0;
         }
+
+        (function _initStockStickyToolbar() {
+            const sc = document.getElementById('stockScrollArea');
+            const bar = document.getElementById('stockStickyToolbar');
+            if (!sc || !bar) return;
+            const updateStuck = () => {
+                const stuck = sc.scrollTop > Math.max(24, bar.offsetTop - 8);
+                bar.classList.toggle('is-stuck', stuck);
+            };
+            sc.addEventListener('scroll', updateStuck, { passive: true });
+            updateStuck();
+        })();
 
         function _resolveStockPhoneDigits() {
             let ph = (typeof PHONE !== 'undefined' ? String(PHONE || '') : '').replace(/[^0-9]/g, '');
