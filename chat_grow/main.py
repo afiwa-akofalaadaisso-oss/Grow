@@ -8748,19 +8748,47 @@ async def api_pme_chat_send_media(
 
 
 async def _transcrire_audio_app(media_bytes: bytes, mime: str) -> str:
-    """Transcrit une note vocale de l'application (Gemini multimodal prioritaire pour FR+Wolof rapide et fidèle, repli ASR Wolof externe/Whisper)."""
-    from chat_grow.wolof_voice import normaliser_montants_wolof, transcrire_via_asr_wolof_externe
+    """Transcrit une note vocale en parallèle (Gemini 2.5 Flash 4s max vs Colab ASR Wolof) : prend la première transcription valide."""
+    from chat_grow.wolof_voice import _get_wolof_asr_url, normaliser_montants_wolof, transcrire_via_asr_wolof_externe
 
-    texte_transcrit = ""
-    if est_gemini_disponible():
+    async def _run_gemini() -> str:
+        if not est_gemini_disponible():
+            return ""
         try:
             gem_res = await analyser_audio_gemini(media_bytes, mime)
-            if gem_res:
-                texte_transcrit = extraire_transcription(gem_res)
+            return extraire_transcription(gem_res) if gem_res else ""
         except Exception as e_ga:
             print(f"[APP CHAT GEMINI AUDIO INFO] {e_ga}")
-    if not texte_transcrit:
-        texte_transcrit = await asyncio.to_thread(transcrire_via_asr_wolof_externe, media_bytes, mime)
+            return ""
+
+    async def _run_colab() -> str:
+        if not _get_wolof_asr_url():
+            return ""
+        try:
+            return str(await asyncio.to_thread(transcrire_via_asr_wolof_externe, media_bytes, mime) or "").strip()
+        except Exception as e_ca:
+            print(f"[APP CHAT COLAB ASR INFO] {e_ca}")
+            return ""
+
+    tasks = [asyncio.create_task(_run_gemini())]
+    if _get_wolof_asr_url():
+        tasks.append(asyncio.create_task(_run_colab()))
+
+    texte_transcrit = ""
+    pending = set(tasks)
+    while pending and not texte_transcrit:
+        done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+        for t in done:
+            try:
+                cand = str(t.result() or "").strip()
+                if cand:
+                    texte_transcrit = cand
+                    break
+            except Exception:
+                pass
+    for p in pending:
+        p.cancel()
+
     if not texte_transcrit:
         texte_transcrit = await transcrire_note_vocale(media_bytes, mime)
     cleaned = re.sub(r'^\s*transcription\s*:\s*', '', str(texte_transcrit or ""), flags=re.IGNORECASE).strip()
@@ -8876,6 +8904,122 @@ async def api_pme_chat_voice_stream(
         if not texte_transcrit:
             yield json.dumps({"type": "error", "message": "Silence ou audio non compris."}) + "\n"
             return
+
+        # Fast-path sans outils SQL pour salutations / questions générales courtes -> Gemini stream=True
+        _t_low = texte_transcrit.lower()
+        _is_biz = bool(re.search(
+            r"\b(?:jaay|j[ëe]nd|jend|fey|fay|xaalis|xalis|kassa|caisse|stock|vente|achat|d[ée]pense|bilan|re[çc]u|facture|client|fournisseur|carnet|journal|cr[ée]dit|dette|bor|fcfa|junni|d[ëe]r[ëe]m|wave|orange|inventaire|marge|emprunt)\b|\d{3,}",
+            _t_low,
+        ))
+        _is_fast_greet = (not _is_biz) and len(texte_transcrit.split()) <= 10 and est_gemini_disponible()
+
+        if _is_fast_greet:
+            out_sid = f"sess_{uuid.uuid4().hex[:8]}" if sid in ("__new__", "new") else sid
+            lang_msg = detecter_langue_texte(texte_transcrit)
+            if lang_msg == "wo":
+                sys_fast = (
+                    "Tu es Growth, assistant comptable à Dakar. "
+                    "[MODE WOLOF VERROUILLÉ] Réponds UNIQUEMENT en wolof dakarois naturel et standardisé "
+                    "(accents ë, é, à, ñ, ŋ — ex: jërëjëf, mëna, xaalis, ñëw, tey). "
+                    "1 à 2 phrases très courtes max (8 mots sur la 1re phrase)."
+                )
+            else:
+                sys_fast = (
+                    "Tu es Growth, assistant comptable à Dakar. "
+                    "Réponds en français naturel, chaleureux et très court (1 à 2 phrases max, 8 mots sur la 1re phrase)."
+                )
+
+            try:
+                import queue as _qmod
+                _q = _qmod.Queue()
+
+                def _producer():
+                    try:
+                        from google.genai import types as _gtypes
+                        client = get_gemini_client()
+                        if not client:
+                            _q.put(None)
+                            return
+                        for ch in client.models.generate_content_stream(
+                            model="gemini-2.5-flash",
+                            contents=texte_transcrit,
+                            config=_gtypes.GenerateContentConfig(
+                                system_instruction=sys_fast,
+                                temperature=0.35,
+                                max_output_tokens=160,
+                            ),
+                        ):
+                            t_part = getattr(ch, "text", None) or ""
+                            if t_part:
+                                _q.put(t_part)
+                    except Exception as _eg:
+                        print(f"[VOICE FAST STREAM INFO] {_eg}")
+                    finally:
+                        _q.put(None)
+
+                asyncio.get_event_loop().run_in_executor(None, _producer)
+                buf = ""
+                full_reply = ""
+                sent_segs = 0
+                while True:
+                    piece = await asyncio.to_thread(_q.get)
+                    if piece is None:
+                        break
+                    buf += piece
+                    full_reply += piece
+                    # Dès une fin de phrase (.?!) ou >= 8 mots sur le 1er segment, lancer TTS tout de suite
+                    m_end = re.search(r"[.?!]\s+", buf)
+                    seg_to_send = ""
+                    if m_end:
+                        seg_to_send = buf[:m_end.end()].strip()
+                        buf = buf[m_end.end():]
+                    elif sent_segs == 0 and len(buf.split()) >= 8:
+                        seg_to_send = buf.strip()
+                        buf = ""
+                    if seg_to_send and sent_segs < 3:
+                        sent_segs += 1
+                        _l_seg = "wo" if (lang_msg == "wo" or est_message_wolof(seg_to_send)) else "fr"
+                        audio_fn = await generer_note_vocale_audio(
+                            seg_to_send, langue=_l_seg, format_audio="mp3", prefer_fast_tts=use_fast
+                        )
+                        if audio_fn and os.path.exists(audio_fn):
+                            with open(audio_fn, "rb") as _af:
+                                raw_aud = _af.read()
+                            aud_mime = "audio/wav" if raw_aud[:4] == b"RIFF" else "audio/mpeg"
+                            yield json.dumps({
+                                "type": "audio",
+                                "session_id": out_sid,
+                                "mime": aud_mime,
+                                "audio": base64.b64encode(raw_aud).decode("ascii"),
+                            }) + "\n"
+
+                if buf.strip() and sent_segs < 3:
+                    seg_to_send = buf.strip()
+                    _l_seg = "wo" if (lang_msg == "wo" or est_message_wolof(seg_to_send)) else "fr"
+                    audio_fn = await generer_note_vocale_audio(
+                        seg_to_send, langue=_l_seg, format_audio="mp3", prefer_fast_tts=use_fast
+                    )
+                    if audio_fn and os.path.exists(audio_fn):
+                        with open(audio_fn, "rb") as _af:
+                            raw_aud = _af.read()
+                        aud_mime = "audio/wav" if raw_aud[:4] == b"RIFF" else "audio/mpeg"
+                        yield json.dumps({
+                            "type": "audio",
+                            "session_id": out_sid,
+                            "mime": aud_mime,
+                            "audio": base64.b64encode(raw_aud).decode("ascii"),
+                        }) + "\n"
+
+                clean_fast = full_reply.strip()
+                if clean_fast:
+                    await asyncio.to_thread(
+                        _append_app_chat_session_messages,
+                        clean_p, out_sid, texte_transcrit, clean_fast, None, None, None
+                    )
+                    yield json.dumps({"type": "done", "session_id": out_sid, "reply": clean_fast}) + "\n"
+                    return
+            except Exception as _ef:
+                print(f"[VOICE FAST FALLBACK] {_ef}")
 
         res = await _executer_tour_chat_app(clean_p, texte_transcrit, sid, with_voice=False)
         reply_txt = str(res.get("reply") or "").strip()
