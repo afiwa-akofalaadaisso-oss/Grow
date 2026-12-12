@@ -106,16 +106,15 @@ async def run_pipecat_live_session(
     from pipecat.pipeline.runner import PipelineRunner
     from pipecat.pipeline.task import PipelineParams, PipelineTask
     from pipecat.processors.aggregators.llm_context import LLMContext
-    from pipecat.processors.aggregators.llm_response_universal import LLMContextAggregatorPair
     from pipecat.processors.audio.vad_processor import VADProcessor
     from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
     from pipecat.serializers.base_serializer import FrameSerializer
-    from pipecat.services.google.llm import GoogleLLMService
     from pipecat.transports.websocket.fastapi import (
         FastAPIWebsocketParams,
         FastAPIWebsocketTransport,
     )
 
+    from chat_grow.gemini_audio_processor import get_gemini_client
     from chat_grow.main import (
         _append_app_chat_session_messages,
         _transcrire_audio_app,
@@ -296,49 +295,85 @@ async def run_pipecat_live_session(
     )
     vad_proc = VADProcessor(vad_analyzer=SileroVADAnalyzer(params=VADParams(stop_secs=0.6)))
 
-    api_key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
-    tools = [
-        {
-            "function_declarations": [
-                {
-                    "name": "executer_action_syscohada",
-                    "description": "Exécute toute opération ou question comptable, vente, dépense, stock, caisse, carnet client/fournisseur ou reçu SYSCOHADA.",
-                    "parameters": {
-                        "type": "OBJECT",
-                        "properties": {
-                            "demande": {
-                                "type": "STRING",
-                                "description": "La demande complète de l'utilisateur en français ou wolof.",
-                            }
-                        },
-                        "required": ["demande"],
-                    },
-                }
-            ]
-        }
-    ]
+    class GrowthLLMFrameProcessor(FrameProcessor):
+        """Streame la réponse Gemini 2.5 Flash (ou exécute SYSCOHADA si question métier) avec support barge-in."""
 
-    llm = GoogleLLMService(
-        api_key=api_key,
-        model="gemini-2.5-flash",
-        system_instruction=_build_locked_system_prompt("Growth PME"),
-        tools=tools,
-    )
+        def __init__(self, stt_proc: GrowthSTTFrameProcessor):
+            super().__init__()
+            self._stt_proc = stt_proc
+            self._interrupted = False
 
-    async def _syscohada_tool(function_name, tool_call_id, args, llm_svc, context, result_callback):
-        demande = normaliser_montants_wolof(str((args or {}).get("demande") or "").strip())
-        rep = await handle_incoming_message(
-            phone, demande, None, save_wa_history=False, app_session_id=sid
-        )
-        await result_callback({"reponse": str(rep or "")})
+        async def process_frame(self, frame: Frame, direction: FrameDirection):
+            await super().process_frame(frame, direction)
 
-    llm.register_function("executer_action_syscohada", _syscohada_tool)
+            if isinstance(frame, InterruptionFrame):
+                self._interrupted = True
+                await self.push_frame(frame, direction)
+                return
+
+            if isinstance(frame, LLMContextFrame):
+                self._interrupted = False
+                user_text = self._stt_proc._last_user_text.strip()
+                if not user_text:
+                    return
+                is_biz = bool(re.search(
+                    r"\b(?:jaay|j[ëe]nd|jend|fey|fay|xaalis|xalis|kassa|caisse|stock|vente|achat|d[ée]pense|bilan|re[çc]u|facture|client|fournisseur|carnet|journal|cr[ée]dit|dette|bor|fcfa|junni|d[ëe]r[ëe]m|wave|orange|inventaire|marge|emprunt)\b|\d{3,}",
+                    user_text.lower(),
+                ))
+                if is_biz:
+                    rep = await handle_incoming_message(
+                        phone, user_text, None, save_wa_history=False, app_session_id=sid
+                    )
+                    if rep and not self._interrupted:
+                        await self.push_frame(TextFrame(text=str(rep)), FrameDirection.DOWNSTREAM)
+                        await self.push_frame(LLMFullResponseEndFrame(), FrameDirection.DOWNSTREAM)
+                    return
+
+                client = get_gemini_client()
+                if not client:
+                    return
+
+                import queue as _qmod
+                from google.genai import types as _gtypes
+                q = _qmod.Queue()
+                sys_prompt = _build_locked_system_prompt("Growth PME")
+
+                def _producer():
+                    try:
+                        for ch in client.models.generate_content_stream(
+                            model="gemini-2.5-flash",
+                            contents=user_text,
+                            config=_gtypes.GenerateContentConfig(
+                                system_instruction=sys_prompt,
+                                temperature=0.35,
+                                max_output_tokens=180,
+                            ),
+                        ):
+                            t = getattr(ch, "text", None) or ""
+                            if t:
+                                q.put(t)
+                    except Exception as _eg:
+                        print(f"[PIPECAT LLM ERR] {_eg}")
+                    finally:
+                        q.put(None)
+
+                asyncio.get_event_loop().run_in_executor(None, _producer)
+                while True:
+                    piece = await asyncio.to_thread(q.get)
+                    if piece is None or self._interrupted:
+                        break
+                    await self.push_frame(TextFrame(text=piece), FrameDirection.DOWNSTREAM)
+                if not self._interrupted:
+                    await self.push_frame(LLMFullResponseEndFrame(), FrameDirection.DOWNSTREAM)
+                return
+
+            await self.push_frame(frame, direction)
 
     context = LLMContext(
         messages=[{"role": "system", "content": _build_locked_system_prompt("Growth PME")}],
     )
-    context_aggregator = LLMContextAggregatorPair(context)
     stt_proc = GrowthSTTFrameProcessor(context)
+    llm_proc = GrowthLLMFrameProcessor(stt_proc)
     tts_router = TTSRouterFrameProcessor(stt_proc)
 
     pipeline = Pipeline(
@@ -346,10 +381,9 @@ async def run_pipecat_live_session(
             transport.input(),
             vad_proc,
             stt_proc,
-            llm,
+            llm_proc,
             tts_router,
             transport.output(),
-            context_aggregator.assistant(),
         ]
     )
 
