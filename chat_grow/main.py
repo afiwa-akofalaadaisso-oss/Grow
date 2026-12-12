@@ -8618,7 +8618,10 @@ async def _executer_tour_chat_app(
     if with_voice and clean_reply:
         try:
             tts_txt = re.sub(r"https?://\S+", "dans l'application Growth", clean_reply)
-            audio_fn = await generer_note_vocale_audio(tts_txt, langue="fr", format_audio="mp3")
+            from chat_grow.voice_processor import detecter_langue_texte
+            from chat_grow.wolof_voice import est_message_wolof
+            _lang_tts = "wo" if (detecter_langue_texte(tts_txt) == "wo" or est_message_wolof(tts_txt)) else "fr"
+            audio_fn = await generer_note_vocale_audio(tts_txt, langue=_lang_tts, format_audio="mp3")
             if audio_fn:
                 audio_url = f"/static/audio/{os.path.basename(audio_fn)}"
         except Exception as e_v:

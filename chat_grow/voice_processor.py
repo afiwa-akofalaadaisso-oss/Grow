@@ -1045,8 +1045,10 @@ def detecter_langue_texte(texte: str) -> str:
     wolof_strong_patterns = [
         r'\bjaay\s+naa?\b', r'\bdama\s+jaay\b', r'\bj[ëe]nd\s+naa?\b', r'\bdama\s+j[ëe]nd\b',
         r'\bdug\s+na\b', r'\bgenn\s+na\b', r'\bfey\s+naa?\b', r'\bdama\s+fay\b',
-        r'\bxaalis\b', r'\bxalis\b', r'\blebal\b', r'\bñata\b', r'\bnaka\s+nga\b',
-        r'\bkom-kom\b', r'\bbala\s+ñu\b', r'\bjot\s+naa\b',
+        r'\bxaalis\b', r'\bxalis\b', r'\blebal\b', r'\b[ñn]aata\b', r'\bnaka\s+nga\b',
+        r'\bna\s*nga\s+def\b', r'\bci\s+wolof\b', r'\bwaxal\b', r'\bwax\s+ma\b',
+        r'\bdama\s+b[ëe]gg\b', r'\bbindal\b', r'\bbu\s+baax\b', r'\bbaax\s+na\b',
+        r'\bkom-kom\b', r'\bbala\s+ñu\b', r'\bjot\s+naa\b', r'\brekk\b',
     ]
     wo_hits = sum(1 for pat in wolof_strong_patterns if re.search(pat, t_lower))
 
