@@ -10956,6 +10956,12 @@
             const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
             const useDark = (mode === 'dark') || (mode === 'auto' && prefersDark);
             document.documentElement.classList.toggle('growth-dark', !!useDark);
+            try {
+                const tc = document.querySelector('meta[name="theme-color"]');
+                if (tc) tc.setAttribute('content', useDark ? '#0d0d0f' : '#ffffff');
+                const sb = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+                if (sb) sb.setAttribute('content', useDark ? 'black-translucent' : 'default');
+            } catch (_) { }
             ['light', 'auto', 'dark'].forEach(m => {
                 const b = document.getElementById('themeBtn' + m.charAt(0).toUpperCase() + m.slice(1));
                 if (!b) return;
