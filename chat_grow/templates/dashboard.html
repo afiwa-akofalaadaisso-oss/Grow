@@ -1256,12 +1256,14 @@
                 <!-- Résumé Dossier PME compact (masqué sur mobile) -->
                 <div id="pmeDossierStrip" class="hidden"></div>
 
-                <!-- Droite : Bouton Recherche -->
-                <button type="button" id="btnHeaderSearch"
-                    onclick="window._focusActiveViewSearch()"
-                    class="w-10 h-10 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] flex items-center justify-center transition cursor-pointer shrink-0"
-                    title="Rechercher" aria-label="Rechercher">
-                    <i class="fa-solid fa-magnifying-glass text-sm"></i>
+                <!-- Droite : Bouton Notifications -->
+                <button type="button" id="btnOpenPmeNotifs"
+                    onclick="switchPmeTopView(window._activePmeTopView === 'notifications' ? (window._activeNonChatView || 'stock') : 'notifications')"
+                    class="relative w-10 h-10 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] flex items-center justify-center transition cursor-pointer shrink-0"
+                    title="Notifications (Stock, Dettes, Échéances &amp; Points Flash)" aria-label="Notifications">
+                    <i class="fa-solid fa-bell text-base"></i>
+                    <span id="pmeNotifBadge"
+                        class="hidden absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#c2410c] text-white border border-white text-[9px] font-black leading-[14px] text-center">0</span>
                 </button>
 
             </div>
@@ -1461,16 +1463,6 @@
                     <span class="text-sm font-black text-[#110f10]">Assistance</span>
                 </div>
                 <div class="divide-y divide-[#f1f5f9]">
-                    <button type="button" id="btnOpenPmeNotifs"
-                        onclick="switchPmeTopView('notifications')"
-                        class="w-full px-4 py-3.5 flex items-center justify-between hover:bg-[#faf8f5] transition text-left cursor-pointer">
-                        <div class="flex items-center gap-3">
-                            <i class="fa-solid fa-bell text-[#c2410c] w-5 text-center"></i>
-                            <span class="text-xs font-bold text-[#110f10]">Notifications &amp; Points Flash</span>
-                        </div>
-                        <span id="pmeNotifBadge"
-                            class="hidden min-w-[20px] h-[20px] px-1.5 rounded-full bg-[#c2410c] text-white text-[10px] font-black leading-[20px] text-center">0</span>
-                    </button>
                     <button type="button" onclick="switchPmeTopView('chat')"
                         class="w-full px-4 py-3.5 flex items-center justify-between hover:bg-[#faf8f5] transition text-left cursor-pointer">
                         <div class="flex items-center gap-3">
