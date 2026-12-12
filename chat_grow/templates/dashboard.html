@@ -109,7 +109,6 @@
         html.growth-dark #pmeBottomNavBar,
         html.growth-dark .growth-bottom-dock,
         html.growth-dark .growth-nav-shell,
-        html.growth-dark #growthOnboardingWizard > div,
         html.growth-dark .bg-white {
             background-color: #18181b !important;
             color: #f4f4f5 !important;
@@ -166,6 +165,26 @@
         html.growth-dark .growth-notch-fill {
             background: #0d0d0f !important;
             fill: #0d0d0f !important;
+        }
+        /* Le parcours d'éligibilité reste toujours en mode clair ; le mode sombre ne s'applique qu'à la 1ère page, au code PIN et au contenu de l'app */
+        html.growth-dark #growthOnboardingWizard,
+        html.growth-dark #growthOnboardingWizard > div,
+        html.growth-dark #growthOnboardingWizard .bg-white {
+            background-color: #ffffff !important;
+            color: #110f10 !important;
+            border-color: #e5e7eb !important;
+        }
+        html.growth-dark #growthOnboardingWizard .bg-\[\#faf8f5\] {
+            background-color: #faf8f5 !important;
+            color: #110f10 !important;
+        }
+        html.growth-dark #growthOnboardingWizard .text-\[\#110f10\],
+        html.growth-dark #growthOnboardingWizard input {
+            color: #110f10 !important;
+            background-color: transparent !important;
+        }
+        html.growth-dark #growthOnboardingWizard .text-\[\#5f5b5d\] {
+            color: #5f5b5d !important;
         }
         html.growth-dark #journalQuickActionsBar {
             background-color: #141417 !important;
@@ -2364,7 +2383,7 @@
                 <div class="flex items-center justify-center pt-3">
                     <button type="button" onclick="resetPhoneOtpModal()"
                         class="text-xs font-bold text-[#c2410c] hover:text-[#9a3412] cursor-pointer">
-                        Changer de numéro ?
+                        Changer d'identifiant ?
                     </button>
                 </div>
             </div>
