@@ -114,6 +114,7 @@
             color: #f4f4f5 !important;
             border-color: #1f1f23 !important;
         }
+
         html.growth-dark #pmeBottomNavBar,
         html.growth-dark .growth-bottom-dock,
         html.growth-dark .growth-nav-shell,
@@ -1229,61 +1230,39 @@
     <!-- ========================================================================= -->
     <!-- BARRE SUPÉRIEURE (HEADER DE LA PME) : RESPONSIVE SUR MOBILE & PC          -->
     <!-- ========================================================================= -->
-    <header class="bg-white border-b border-slate-200 fixed top-0 inset-x-0 z-30 shadow-xs"
+    <header class="bg-white fixed top-0 inset-x-0 z-30"
         style="padding-top: env(safe-area-inset-top, 0px);">
         <div class="w-full px-4 sm:px-6">
             <div class="flex items-center justify-between h-[52px] sm:h-16 gap-3">
 
-                <!-- Logo & Identité Growth PME -->
-                <div class="flex items-center gap-2 sm:gap-3 min-w-0">
-                    <div class="flex items-center gap-2 sm:gap-2.5 min-w-0 select-none">
-                        <img src="/static/grow_icon_official.png?v=12" alt="Growth"
-                            class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl object-contain shadow-xs shrink-0 border border-[#e5e7eb]">
-                        <div class="flex items-center gap-2 min-w-0">
-                            <span
-                                class="text-base sm:text-lg font-black tracking-tight text-[#110f10] truncate">Growth</span>
-                            <span
-                                class="hidden sm:inline-block bg-[#fff7ed] text-[#9a3412] text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-[#c2410c]/40 uppercase tracking-wider whitespace-nowrap">Espace
-                                PME</span>
-                        </div>
-                    </div>
-                </div>
+                <!-- Gauche : Bouton Paramètres (style Max it) -->
+                <button type="button" id="btnOpenPmeParametres"
+                    onclick="switchPmeTopView(window._activePmeTopView === 'identite' ? (window._activeNonChatView || 'stock') : 'identite')"
+                    class="w-10 h-10 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] flex items-center justify-center transition cursor-pointer shrink-0"
+                    title="Paramètres &amp; Identité Entreprise" aria-label="Paramètres">
+                    <i class="fa-solid fa-gear text-base"></i>
+                </button>
 
-                <!-- Résumé Dossier PME compact dans la barre du haut (Grands écrans) -->
-                <div id="pmeDossierStrip" class="hidden xl:flex items-center gap-2 min-w-0"></div>
-
-                <!-- Identité PME + Raccourci App & Compte -->
-                <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <!-- Centre : Nom de l'entreprise de l'utilisateur -->
+                <div class="flex items-center justify-center min-w-0 flex-1">
                     <div id="pmeIdentityBadge"
-                        class="hidden sm:flex items-center gap-2 bg-[#f5f6f8] border border-[#e5e7eb] px-2.5 py-1 rounded-full max-w-[210px]">
-                        <div class="w-6 h-6 rounded-full bg-[#fff7ed] border border-[#c2410c]/40 text-[#9a3412] flex items-center justify-center font-bold text-[10px] shrink-0"
-                            id="pmeAvatarInitials">
-                            IT
-                        </div>
-                        <div class="text-left min-w-0 leading-tight">
-                            <div class="text-[11px] font-bold text-[#110f10] truncate" id="pmeHeaderNom">Votre
-                                Entreprise</div>
-                            <div class="text-[9.5px] font-mono font-medium text-[#5f5b5d] truncate">
-                                <span id="pmeHeaderTel">Votre compte WhatsApp</span>
-                            </div>
-                        </div>
+                        class="inline-flex items-center gap-2 bg-[#f5f6f8] border border-[#e5e7eb] px-4 py-1.5 rounded-full max-w-[230px] sm:max-w-[320px]">
+                        <span id="pmeAvatarInitials" class="hidden">IT</span>
+                        <span class="text-xs sm:text-sm font-black text-[#110f10] truncate" id="pmeHeaderNom">Votre Entreprise</span>
+                        <span id="pmeHeaderTel" class="hidden"></span>
                     </div>
-                    <button type="button" id="btnOpenPmeNotifs"
-                        onclick="switchPmeTopView(window._activePmeTopView === 'notifications' ? (window._activeNonChatView || 'journal') : 'notifications')"
-                        class="relative inline-flex items-center justify-center w-8 h-8 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#110f10] text-white text-[12px] font-extrabold transition shadow-2xs cursor-pointer shrink-0"
-                        title="Notifications (Stock, Dettes, Échéances &amp; Points Flash)" aria-label="Notifications">
-                        <i class="fa-solid fa-bell"></i>
-                        <span id="pmeNotifBadge"
-                            class="hidden absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#c2410c] text-white border border-white text-[9px] font-black leading-[14px] text-center">0</span>
-                    </button>
-                    <button type="button" id="btnOpenPmeParametres"
-                        onclick="switchPmeTopView(window._activePmeTopView === 'identite' ? (window._activeNonChatView || 'journal') : 'identite')"
-                        class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] text-[11px] font-extrabold transition shadow-2xs cursor-pointer shrink-0"
-                        title="Paramètres, Identité Entreprise &amp; Code Secret">
-                        <i class="fa-solid fa-gear text-[#9a3412] text-[11px]"></i>
-                        <span>Paramètres</span>
-                    </button>
                 </div>
+
+                <!-- Résumé Dossier PME compact (masqué sur mobile) -->
+                <div id="pmeDossierStrip" class="hidden"></div>
+
+                <!-- Droite : Bouton Recherche -->
+                <button type="button" id="btnHeaderSearch"
+                    onclick="window._focusActiveViewSearch()"
+                    class="w-10 h-10 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] flex items-center justify-center transition cursor-pointer shrink-0"
+                    title="Rechercher" aria-label="Rechercher">
+                    <i class="fa-solid fa-magnifying-glass text-sm"></i>
+                </button>
 
             </div>
         </div>
@@ -1482,6 +1461,16 @@
                     <span class="text-sm font-black text-[#110f10]">Assistance</span>
                 </div>
                 <div class="divide-y divide-[#f1f5f9]">
+                    <button type="button" id="btnOpenPmeNotifs"
+                        onclick="switchPmeTopView('notifications')"
+                        class="w-full px-4 py-3.5 flex items-center justify-between hover:bg-[#faf8f5] transition text-left cursor-pointer">
+                        <div class="flex items-center gap-3">
+                            <i class="fa-solid fa-bell text-[#c2410c] w-5 text-center"></i>
+                            <span class="text-xs font-bold text-[#110f10]">Notifications &amp; Points Flash</span>
+                        </div>
+                        <span id="pmeNotifBadge"
+                            class="hidden min-w-[20px] h-[20px] px-1.5 rounded-full bg-[#c2410c] text-white text-[10px] font-black leading-[20px] text-center">0</span>
+                    </button>
                     <button type="button" onclick="switchPmeTopView('chat')"
                         class="w-full px-4 py-3.5 flex items-center justify-between hover:bg-[#faf8f5] transition text-left cursor-pointer">
                         <div class="flex items-center gap-3">
@@ -7791,6 +7780,25 @@
             }
         };
 
+        window._focusActiveViewSearch = function () {
+            const v = window._activePmeTopView || 'stock';
+            if (v === 'stock' || v === 'carnets') {
+                try {
+                    const fr = document.getElementById('pmeEmbeddedFrame');
+                    const doc = fr && (fr.contentDocument || (fr.contentWindow && fr.contentWindow.document));
+                    const inp = doc && doc.querySelector('input[type="search"], input[type="text"], #stockSearchInput, #searchInput');
+                    if (inp) { inp.focus(); inp.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+                } catch (_) { }
+            }
+            if (v !== 'journal') {
+                window.switchPmeTopView('journal');
+            }
+            setTimeout(() => {
+                const jInp = document.getElementById('journalSearchInput');
+                if (jInp) { jInp.focus(); jInp.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+            }, 80);
+        };
+
         window.switchPmeTopView = function (view, viewOpts) {
             if (view === 'parametres') view = 'identite';
             const paramLbl = document.getElementById('paramAccountPhoneLbl');
@@ -9041,7 +9049,7 @@
                 const circleFromBottom = (circleRect && circleRect.height > 20 && circleRect.top > 0)
                     ? Math.max(0, Math.round(winRefH - circleRect.top))
                     : (navH + 16);
-                const safeNavPad = Math.max(navH + 28, circleFromBottom + 16, 94);
+                const safeNavPad = Math.max(navH + 22, circleFromBottom + 10, 88);
                 mod.style.paddingBottom = kbOpen ? '8px' : `${safeNavPad}px`;
                 const histV = document.getElementById('appChatHistoryView');
                 if (histV) histV.style.paddingBottom = kbOpen ? '8px' : `${safeNavPad}px`;
