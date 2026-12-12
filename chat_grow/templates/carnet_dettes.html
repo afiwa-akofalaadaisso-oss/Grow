@@ -1258,7 +1258,8 @@
                 overflow-y: auto;
                 overflow-x: hidden;
                 -webkit-overflow-scrolling: touch;
-                overscroll-behavior: contain;
+                overscroll-behavior: none;
+        overscroll-behavior-y: none;
             }
 
             .shell {
@@ -1339,6 +1340,7 @@
         html.growth-dark .prog-track {
             background-color: #27272a !important;
         }
+        html.growth-dark .hero-title,
         html.growth-dark .card-name,
         html.growth-dark .amt-cell-val,
         html.growth-dark .carnet-empty-title,
