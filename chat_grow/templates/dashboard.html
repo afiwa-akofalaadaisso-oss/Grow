@@ -1129,9 +1129,7 @@
 
             <!-- Carte Profil en haut (style Max it) -->
             <div class="bg-white rounded-3xl border border-[#e5e7eb] p-5 text-center shadow-2xs">
-                <div class="w-12 h-12 rounded-full bg-[#c2410c] text-white flex items-center justify-center mx-auto mb-2.5 shadow-sm">
-                    <img src="/static/grow_icon_official.png?v=12" alt="Growth" class="w-8 h-8 rounded-full object-contain">
-                </div>
+                <img src="/static/grow_icon_official.png?v=12" alt="Growth" class="w-14 h-14 rounded-2xl object-contain mx-auto mb-2.5 shadow-sm">
                 <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-sm font-black text-[#110f10] mb-1">
                     <span id="paramAccountPhoneLbl">+221...</span>
                 </div>
@@ -4191,10 +4189,15 @@
         function chargerPme(pmeKey) {
             const pme = PME_DATABASE[pmeKey] || PME_DATABASE['diop'];
 
-            // 1. Remplissage des en-têtes avec priorité au nom réel de l'entreprise
-            const nomFinal = (pme.nom && !pme.nom.includes('Partenaire Growth') && pme.nom !== 'Votre Entreprise') ? pme.nom : 'Infini Tech';
+            // 1. Remplissage des en-têtes & Paramètres avec priorité au nom réel de l'entreprise
+            const nomFinal = (pme.nom && !pme.nom.includes('Partenaire Growth')) ? pme.nom : 'Votre Entreprise';
             if (document.getElementById('pmeHeaderNom')) document.getElementById('pmeHeaderNom').textContent = nomFinal;
             if (document.getElementById('pmeHeaderTel')) document.getElementById('pmeHeaderTel').textContent = pme.telephone || '';
+            const paramEntEl = document.getElementById('paramEnterpriseNameLbl');
+            if (paramEntEl) paramEntEl.textContent = nomFinal;
+            const paramPhEl = document.getElementById('paramAccountPhoneLbl');
+            const rawTelP = String(pme.telephone || '').replace(/[^0-9]/g, '');
+            if (paramPhEl && rawTelP) paramPhEl.textContent = '+' + rawTelP;
             const cleanTelNav = String(pme.telephone || '').replace(/[^0-9]/g, '');
             if (cleanTelNav) {
                 const navC = document.getElementById('pmeNavCarnetDettes');
@@ -10969,6 +10972,9 @@
                 }
                 if (wiz) wiz.classList.add('hidden');
                 document.documentElement.classList.remove('pme-auth-locked');
+                if (ph && typeof connecterParTelephone === 'function') {
+                    try { await connecterParTelephone(ph); } catch (_) { }
+                }
                 if (typeof switchPmeTopView === 'function') {
                     switchPmeTopView(window._growthBootView || window._activePmeTopView || 'stock', window._growthBootOpts || {});
                 }

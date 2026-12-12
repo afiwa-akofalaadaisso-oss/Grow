@@ -8634,35 +8634,69 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
                     matched_ent = e
                     break
 
-    # 2. Si pas trouvé par téléphone, vérifier dans onboarding_states.json
-    if not matched_ent and clean_phone:
+    ident_row = {}
+    if clean_phone:
         try:
-            states_path = os.path.join(os.path.dirname(__file__), "onboarding_states.json")
-            if os.path.exists(states_path):
-                with open(states_path, "r", encoding="utf-8") as f:
-                    states_data = json.load(f)
-                    for tel_k, ob in states_data.items():
-                        tel_ob = re.sub(r"\D", "", str(tel_k))
-                        if clean_phone == tel_ob or (len(clean_phone) >= 9 and clean_phone[-9:] == tel_ob[-9:]):
-                            matched_ent = {
-                                "id": f"ent_{tel_ob[-9:]}",
-                                "nom_entreprise": ob.get("nom_entreprise") or ob.get("nom_commercial") or "PME Partenaire Growth",
-                                "telephone_whatsapp": tel_k,
-                                "ninea": ob.get("ninea") or "En cours d'attribution",
-                                "registre_commerce": ob.get("registre_commerce") or "",
-                                "forme_juridique": ob.get("forme_juridique") or "",
-                                "statut_juridique": ob.get("statut_juridique") or "EI",
-                                "capital_initial_fcfa": ob.get("capital") or 0,
-                                "capital_statut": ob.get("capital_statut") or "STANDARD",
-                                "gerant_kyc_statut": ob.get("gerant_kyc_statut") or "NON_VERIFIE",
-                                "fraude_statut": ob.get("fraude_statut") or "PROPRE",
-                                "fraude_alertes": ob.get("fraude_alertes") or [],
-                                "activite": ob.get("activite") or ob.get("secteur") or "Commerce Général",
-                                "adresse": ob.get("adresse") or "Dakar, Sénégal"
-                            }
-                            break
-        except Exception as e_ob:
-            print(f"[JOURNAL PME ONBOARDING ERROR] {e_ob}")
+            ident_row = await asyncio.to_thread(_get_pme_compte_identite, clean_phone)
+        except Exception:
+            ident_row = {}
+
+    # 2. Si pas trouvé par téléphone dans entreprises, vérifier dans pme_comptes_identite puis onboarding_states.json
+    if not matched_ent and clean_phone:
+        ob_found = get_onboarding_state(clean_phone) or {}
+        if ident_row or ob_found:
+            n_url = (ident_row.get("ninea_doc_url") or ob_found.get("ninea_doc_url") or ob_found.get("ninea_url") or "").strip()
+            r_url = (ident_row.get("rccm_doc_url") or ob_found.get("rccm_doc_url") or ob_found.get("rccm_url") or "").strip()
+            a_url = (ident_row.get("attestation_url") or ob_found.get("attestation_url") or ob_found.get("attestation_capital_url") or "").strip()
+            ca_an = int(float(ident_row.get("ca_annuel_fcfa") or ob_found.get("ca_annuel_estime_fcfa") or ob_found.get("ca_annuel_fcfa") or 0))
+            ob_merged = dict(ob_found)
+            if n_url:
+                ob_merged["ninea_url"] = n_url
+            if r_url:
+                ob_merged["rccm_url"] = r_url
+            if a_url:
+                ob_merged["attestation_capital_url"] = a_url
+            if ca_an:
+                ob_merged["ca_annuel_estime_fcfa"] = ca_an
+            matched_ent = {
+                "id": f"ent_{clean_phone[-9:]}",
+                "nom_entreprise": ident_row.get("nom_entreprise") or ob_found.get("nom_entreprise") or ob_found.get("nom_commercial") or "Votre Entreprise",
+                "telephone_whatsapp": clean_phone,
+                "ninea": ident_row.get("ninea") or ob_found.get("ninea") or "En cours d'attribution",
+                "registre_commerce": ident_row.get("rccm") or ob_found.get("rccm") or ob_found.get("registre_commerce") or "",
+                "forme_juridique": ob_found.get("forme_juridique") or ident_row.get("statut_juridique") or "",
+                "statut_juridique": ident_row.get("statut_juridique") or ob_found.get("statut_juridique") or "EI",
+                "regime_fiscal": ident_row.get("eligibilite_regime") or ob_found.get("regime_fiscal") or "SYSCOHADA SMT",
+                "capital_initial_fcfa": ob_found.get("capital") or 0,
+                "capital_statut": ob_found.get("capital_statut") or "STANDARD",
+                "gerant_kyc_statut": ob_found.get("gerant_kyc_statut") or "NON_VERIFIE",
+                "fraude_statut": ob_found.get("fraude_statut") or "PROPRE",
+                "fraude_alertes": ob_found.get("fraude_alertes") or [],
+                "activite": ob_found.get("activite") or ob_found.get("secteur") or "Commerce Général",
+                "adresse": ob_found.get("adresse") or "Dakar, Sénégal",
+                "donnees_onboarding": ob_merged,
+            }
+    elif matched_ent and ident_row:
+        # Compléter matched_ent avec les infos fraîches de pme_comptes_identite
+        if not matched_ent.get("nom_entreprise") or str(matched_ent.get("nom_entreprise")).strip() in ("", "Votre Entreprise", "PME Partenaire Growth"):
+            if ident_row.get("nom_entreprise"):
+                matched_ent["nom_entreprise"] = ident_row["nom_entreprise"]
+        if not matched_ent.get("ninea") and ident_row.get("ninea"):
+            matched_ent["ninea"] = ident_row["ninea"]
+        if not (matched_ent.get("registre_commerce") or matched_ent.get("rccm")) and ident_row.get("rccm"):
+            matched_ent["registre_commerce"] = ident_row["rccm"]
+        if ident_row.get("eligibilite_regime") and not matched_ent.get("regime_fiscal"):
+            matched_ent["regime_fiscal"] = ident_row["eligibilite_regime"]
+        don_tmp = dict(matched_ent.get("donnees_onboarding") or {}) if isinstance(matched_ent.get("donnees_onboarding"), dict) else {}
+        if ident_row.get("ninea_doc_url") and not don_tmp.get("ninea_url"):
+            don_tmp["ninea_url"] = ident_row["ninea_doc_url"]
+        if ident_row.get("rccm_doc_url") and not don_tmp.get("rccm_url"):
+            don_tmp["rccm_url"] = ident_row["rccm_doc_url"]
+        if ident_row.get("attestation_url") and not don_tmp.get("attestation_capital_url"):
+            don_tmp["attestation_capital_url"] = ident_row["attestation_url"]
+        if ident_row.get("ca_annuel_fcfa") and not don_tmp.get("ca_annuel_estime_fcfa"):
+            don_tmp["ca_annuel_estime_fcfa"] = int(float(ident_row["ca_annuel_fcfa"]))
+        matched_ent["donnees_onboarding"] = don_tmp
 
     # 3. Fallback PME neutre si aucun numéro fourni ou compte vierge (ne jamais afficher une autre entreprise)
     if not matched_ent:
