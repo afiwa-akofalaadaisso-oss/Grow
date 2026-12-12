@@ -8764,6 +8764,8 @@ async def _transcrire_audio_app(media_bytes: bytes, mime: str) -> str:
     if not texte_transcrit:
         texte_transcrit = await transcrire_note_vocale(media_bytes, mime)
     cleaned = re.sub(r'^\s*transcription\s*:\s*', '', str(texte_transcrit or ""), flags=re.IGNORECASE).strip()
+    if re.fullmatch(r'[\s\W]*(?:h+u*m+|m+h+|e+u+h+|u+h+|a+h+|o+h+|bruit|silence)[\s\W]*', cleaned, flags=re.IGNORECASE):
+        return ""
     return normaliser_montants_wolof(cleaned)
 
 

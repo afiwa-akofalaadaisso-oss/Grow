@@ -11982,7 +11982,7 @@
             }
 
             async function _gvlProcessBlob(blob) {
-                if (!_gvlActive || !blob || blob.size < 700) return;
+                if (!_gvlActive || !blob || blob.size < 2500) return;
                 _gvlBusy = true;
                 _gvlSetUi('Réflexion...', '', false);
                 try {
@@ -12072,9 +12072,9 @@
                     _gvlTargetAmp = 0.08 + amp * 0.92;
 
                     const now = Date.now();
-                    if (rms > 0.012) {
+                    if (rms > 0.028) {
                         speechFrames++;
-                        if (speechFrames >= 2) speechDetected = true;
+                        if (speechFrames >= 6) speechDetected = true;
                         silenceStart = 0;
                     } else if (speechDetected) {
                         if (!silenceStart) silenceStart = now;
