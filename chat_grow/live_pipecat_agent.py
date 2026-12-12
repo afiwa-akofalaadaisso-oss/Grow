@@ -338,7 +338,16 @@ async def run_pipecat_live_session(
                 import queue as _qmod
                 from google.genai import types as _gtypes
                 q = _qmod.Queue()
-                sys_prompt = _build_locked_system_prompt("Growth PME")
+                lang_msg = detecter_langue_texte(user_text)
+                if lang_msg == "wo":
+                    sys_prompt = _build_locked_system_prompt("Growth PME")
+                else:
+                    sys_prompt = (
+                        "Tu es Growth, l'assistant comptable intelligent d'une PME à Dakar (SYSCOHADA SMT).\n"
+                        "[MODE FRANÇAIS STRICT]\n"
+                        "L'utilisateur t'a parlé en français. Réponds UNIQUEMENT en français naturel, "
+                        "chaleureux et très court (1 à 2 phrases maximum, aucun mot wolof)."
+                    )
 
                 def _producer():
                     try:
