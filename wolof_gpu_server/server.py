@@ -175,13 +175,16 @@ async def tts(req: TtsRequest, authorization: Optional[str] = Header(None)):
         def _synth() -> bytes:
             model, tok, desc_inputs = _get_tts()
             device = next(model.parameters()).device
-            prompt = tok(txt, return_tensors="pt").to(device)
+            short_txt = txt[:180].rsplit(" ", 1)[0] if len(txt) > 180 else txt
+            prompt = tok(short_txt, return_tensors="pt").to(device)
+            max_toks = min(max(len(short_txt) * 4, 160), 380)
             with torch.inference_mode():
                 generation = model.generate(
                     input_ids=desc_inputs.input_ids,
                     attention_mask=desc_inputs.attention_mask,
                     prompt_input_ids=prompt.input_ids,
                     prompt_attention_mask=prompt.attention_mask,
+                    max_new_tokens=max_toks,
                 )
             audio_arr = generation.float().cpu().numpy().squeeze()
             buf = io.BytesIO()

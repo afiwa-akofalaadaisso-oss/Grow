@@ -127,8 +127,8 @@ def synthetiser_via_tts_wolof_externe(texte: str) -> Optional[bytes]:
         resp = _WOLOF_HTTP_SESSION.post(
             url,
             headers=headers,
-            json={"text": str(texte), "language": "wo"},
-            timeout=25,
+            json={"text": str(texte)[:180], "language": "wo"},
+            timeout=15,
         )
         if resp.ok:
             ctype = (resp.headers.get("content-type") or "").lower()

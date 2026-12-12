@@ -831,7 +831,6 @@ async def generer_note_vocale_audio(texte: str, langue: str = "fr", format_audio
         )
         if _get_wolof_tts_url() and (
             langue == "wo"
-            or os.getenv("WOLOF_TTS_ALWAYS", "").strip() == "1"
             or est_message_wolof(phrase_orale)
         ):
             wo_bytes = await asyncio.to_thread(synthetiser_via_tts_wolof_externe, phrase_orale)
