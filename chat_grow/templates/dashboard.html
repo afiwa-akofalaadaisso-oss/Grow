@@ -112,45 +112,48 @@
         }
 
         header#pmeTopHeader {
-            background: #ffffff !important;
+            background: transparent !important;
             border: none !important;
             box-shadow: none !important;
         }
-        html.growth-dark header#pmeTopHeader {
-            background: #141414 !important;
-        }
-        html.growth-style-neutre header#pmeTopHeader {
-            background: #ffffff !important;
-        }
-        html.growth-dark.growth-style-neutre header#pmeTopHeader {
-            background: #141414 !important;
-        }
         #growthTopGradientBackdrop {
-            display: none !important;
+            display: block !important;
+            background: linear-gradient(180deg, #261A66 0%, #261A66 20%, rgba(38, 26, 102, 0.78) 38%, rgba(38, 26, 102, 0.34) 64%, rgba(38, 26, 102, 0.08) 86%, rgba(255, 255, 255, 0) 100%) !important;
+        }
+        html.growth-dark #growthTopGradientBackdrop {
+            background: linear-gradient(180deg, #261A66 0%, #261A66 20%, rgba(38, 26, 102, 0.78) 38%, rgba(38, 26, 102, 0.34) 64%, rgba(20, 20, 20, 0) 100%) !important;
+        }
+        html.growth-style-neutre #growthTopGradientBackdrop {
+            background: linear-gradient(180deg, #27272a 0%, #27272a 20%, rgba(39, 39, 42, 0.74) 40%, rgba(39, 39, 42, 0.28) 68%, rgba(255, 255, 255, 0) 100%) !important;
+        }
+        html.growth-dark.growth-style-neutre #growthTopGradientBackdrop {
+            background: linear-gradient(180deg, #27272a 0%, #27272a 20%, rgba(39, 39, 42, 0.74) 40%, rgba(20, 20, 20, 0) 100%) !important;
         }
         header#pmeTopHeader #btnOpenPmeParametres,
         header#pmeTopHeader #btnOpenPmeNotifs,
         header#pmeTopHeader #pmeIdentityBadge {
-            background-color: #f5f6f8 !important;
-            border-color: #e5e7eb !important;
-            color: #261A66 !important;
+            background-color: rgba(255, 255, 255, 0.22) !important;
+            border-color: rgba(255, 255, 255, 0.32) !important;
+            color: #ffffff !important;
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
         }
         header#pmeTopHeader #pmeHeaderNom,
         header#pmeTopHeader #btnOpenPmeParametres i,
         header#pmeTopHeader #btnOpenPmeNotifs i {
-            color: #261A66 !important;
+            color: #ffffff !important;
         }
         html.growth-dark header#pmeTopHeader #btnOpenPmeParametres,
         html.growth-dark header#pmeTopHeader #btnOpenPmeNotifs,
         html.growth-dark header#pmeTopHeader #pmeIdentityBadge {
-            background-color: #202024 !important;
-            border-color: #27272a !important;
-            color: #f4f4f5 !important;
+            background-color: rgba(255, 255, 255, 0.16) !important;
+            border-color: rgba(255, 255, 255, 0.24) !important;
+            color: #ffffff !important;
         }
         html.growth-dark header#pmeTopHeader #pmeHeaderNom,
         html.growth-dark header#pmeTopHeader #btnOpenPmeParametres i,
         html.growth-dark header#pmeTopHeader #btnOpenPmeNotifs i {
-            color: #f4f4f5 !important;
+            color: #ffffff !important;
         }
         html.growth-dark #pmeJournalMain,
         html.growth-dark #pmeIdentiteWrap,
@@ -1279,7 +1282,7 @@
     <!-- ========================================================================= -->
     <!-- BARRE SUPÉRIEURE (HEADER DE LA PME) : RESPONSIVE SUR MOBILE & PC          -->
     <!-- ========================================================================= -->
-    <div id="growthTopGradientBackdrop" class="pointer-events-none absolute top-[52px] sm:top-[64px] inset-x-0 h-[180px] z-[5]"></div>
+    <div id="growthTopGradientBackdrop" class="pointer-events-none fixed top-0 inset-x-0 h-[250px] z-[5]"></div>
     <header id="pmeTopHeader" class="fixed top-0 inset-x-0 z-30"
         style="padding-top: env(safe-area-inset-top, 0px);">
         <div class="w-full px-4 sm:px-6">
@@ -1329,7 +1332,7 @@
         <div id="pmeEmbeddedViewWrap" class="hidden fixed w-full max-w-full pme-embed-h overflow-hidden z-10">
             <iframe id="pmeEmbeddedFrame" src="" title="Module Espace PME" scrolling="yes"
                 onload="window._syncIframeTheme && window._syncIframeTheme()"
-                style="width: 100%; min-width: 100%; max-width: 100%; height: 100%; border: none; display: block; background: #ffffff;"></iframe>
+                style="width: 100%; min-width: 100%; max-width: 100%; height: 100%; border: none; display: block; background: transparent;"></iframe>
         </div>
 
         <!-- ========================================================================= -->
