@@ -77,7 +77,10 @@
         html.growth-dark #pmeJournalMain,
         html.growth-dark #pmeIdentiteWrap,
         html.growth-dark #pmeNotifsWrap,
+        html.growth-dark #pmeEtatsWrap,
+        html.growth-dark #pmeEtatsBody,
         html.growth-dark #pmeEmbeddedViewWrap,
+        html.growth-dark #pmeEmbeddedFrame,
         html.growth-dark #appChatThreadView,
         html.growth-dark #appChatScrollArea,
         html.growth-dark #appChatHistoryPane,
@@ -160,13 +163,42 @@
             border-color: #27272a !important;
             color: #f4f4f5 !important;
         }
-        html.growth-style-neutre .bg-\[\#c2410c\] {
+        html.growth-style-neutre .bg-\[\#c2410c\],
+        html.growth-style-neutre .bg-\[\#ea580c\],
+        html.growth-style-neutre #pmeBottomNotchCircle {
+            background-color: #27272a !important;
+            border-color: #3f3f46 !important;
+        }
+        html.growth-style-neutre .bg-\[\#fff7ed\] {
+            background-color: #f4f4f5 !important;
+            border-color: #e4e4e7 !important;
+        }
+        html.growth-dark.growth-style-neutre .bg-\[\#fff7ed\] {
             background-color: #27272a !important;
             border-color: #3f3f46 !important;
         }
         html.growth-style-neutre .text-\[\#c2410c\],
-        html.growth-style-neutre .text-\[\#9a3412\] {
-            color: #e4e4f7 !important;
+        html.growth-style-neutre .text-\[\#9a3412\],
+        html.growth-style-neutre .text-\[\#ea580c\] {
+            color: #27272a !important;
+        }
+        html.growth-dark.growth-style-neutre .text-\[\#c2410c\],
+        html.growth-dark.growth-style-neutre .text-\[\#9a3412\],
+        html.growth-dark.growth-style-neutre .text-\[\#ea580c\] {
+            color: #e4e4e7 !important;
+        }
+        html.growth-style-neutre .border-\[\#c2410c\],
+        html.growth-style-neutre .border-\[\#ea580c\],
+        html.growth-style-neutre .border-\[\#fed7aa\] {
+            border-color: #52525b !important;
+        }
+        html.growth-style-neutre .growth-pill-tab.active,
+        html.growth-style-neutre .growth-pill-tab.active .mob-tab-lbl {
+            color: #27272a !important;
+        }
+        html.growth-dark.growth-style-neutre .growth-pill-tab.active,
+        html.growth-dark.growth-style-neutre .growth-pill-tab.active .mob-tab-lbl {
+            color: #f4f4f5 !important;
         }
 
         @keyframes growthPopIn {
@@ -1117,7 +1149,7 @@
 
         <!-- VUE INTÉGRÉE CARNETS / STOCK (sous la barre Espace PME toujours visible) -->
         <div id="pmeEmbeddedViewWrap" class="hidden fixed w-full max-w-full pme-embed-h overflow-hidden z-10">
-            <iframe id="pmeEmbeddedFrame" src="" title="Module Espace PME" scrolling="yes"
+            <iframe id="pmeEmbeddedFrame" src="" title="Module Espace PME" scrolling="yes" onload="window._syncIframeTheme && window._syncIframeTheme()"
                 style="width: 100%; min-width: 100%; max-width: 100%; height: 100%; border: none; display: block; background: #ffffff;"></iframe>
         </div>
 
@@ -10799,6 +10831,35 @@
         // =========================================================
         // MODE SOMBRE, STYLE & FACE ID / TOUCH ID (INSPIRÉ MAX IT)
         // =========================================================
+        window._syncIframeTheme = function () {
+            try {
+                const fr = document.getElementById('pmeEmbeddedFrame');
+                const doc = fr && (fr.contentDocument || (fr.contentWindow && fr.contentWindow.document));
+                if (!doc || !doc.documentElement || !doc.head) return;
+                const isDark = document.documentElement.classList.contains('growth-dark');
+                const isNeutre = document.documentElement.classList.contains('growth-style-neutre');
+                doc.documentElement.classList.toggle('growth-dark', isDark);
+                doc.documentElement.classList.toggle('growth-style-neutre', isNeutre);
+                let stEl = doc.getElementById('growthInjectedThemeCss');
+                if (!stEl) {
+                    stEl = doc.createElement('style');
+                    stEl.id = 'growthInjectedThemeCss';
+                    stEl.textContent = `
+                        html.growth-dark, html.growth-dark body { background:#0d0d0f !important; color:#f4f4f5 !important; }
+                        html.growth-dark .bg-white, html.growth-dark header, html.growth-dark .card, html.growth-dark table, html.growth-dark th, html.growth-dark td { background-color:#18181b !important; color:#f4f4f5 !important; border-color:#27272a !important; }
+                        html.growth-dark .bg-slate-50, html.growth-dark .bg-slate-100, html.growth-dark .bg-\\[\\#f5f6f8\\], html.growth-dark .bg-\\[\\#faf8f5\\] { background-color:#202024 !important; color:#f4f4f5 !important; border-color:#2e2e34 !important; }
+                        html.growth-dark .text-slate-900, html.growth-dark .text-slate-800, html.growth-dark .text-slate-700, html.growth-dark .text-\\[\\#110f10\\] { color:#f4f4f5 !important; }
+                        html.growth-dark .text-slate-500, html.growth-dark .text-slate-400, html.growth-dark .text-\\[\\#5f5b5d\\] { color:#a1a1aa !important; }
+                        html.growth-dark input, html.growth-dark select, html.growth-dark textarea { background-color:#202024 !important; color:#f4f4f5 !important; border-color:#3f3f46 !important; }
+                        html.growth-style-neutre .bg-\\[\\#c2410c\\], html.growth-style-neutre .bg-\\[\\#ea580c\\] { background-color:#27272a !important; border-color:#3f3f46 !important; }
+                        html.growth-style-neutre .text-\\[\\#c2410c\\], html.growth-style-neutre .text-\\[\\#9a3412\\], html.growth-style-neutre .text-\\[\\#ea580c\\] { color:#27272a !important; }
+                        html.growth-dark.growth-style-neutre .text-\\[\\#c2410c\\], html.growth-dark.growth-style-neutre .text-\\[\\#9a3412\\], html.growth-dark.growth-style-neutre .text-\\[\\#ea580c\\] { color:#e4e4e7 !important; }
+                    `;
+                    doc.head.appendChild(stEl);
+                }
+            } catch (_) { }
+        };
+
         function setGrowthThemeMode(mode) {
             try { localStorage.setItem('growth_theme_mode', mode); } catch (_) { }
             const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -10811,6 +10872,7 @@
                     ? 'px-2.5 py-1 rounded-full text-xs cursor-pointer transition bg-[#c2410c] text-white'
                     : 'px-2.5 py-1 rounded-full text-xs cursor-pointer transition text-[#5f5b5d]';
             });
+            window._syncIframeTheme();
         }
 
         function setGrowthThemeStyle(st) {
@@ -10820,6 +10882,7 @@
             const bNe = document.getElementById('styleBtnNeutre');
             if (bOr) bOr.className = st === 'orange' ? 'px-3 py-1 rounded-full bg-[#c2410c] text-white cursor-pointer transition' : 'px-3 py-1 rounded-full text-[#5f5b5d] cursor-pointer transition';
             if (bNe) bNe.className = st === 'neutre' ? 'px-3 py-1 rounded-full bg-[#27272a] text-white cursor-pointer transition' : 'px-3 py-1 rounded-full text-[#5f5b5d] cursor-pointer transition';
+            window._syncIframeTheme();
         }
 
         function _syncPushNotifsToggleUi() {
