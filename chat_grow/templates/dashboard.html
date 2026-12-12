@@ -69,6 +69,10 @@
         /* =========================================================
            MODE SOMBRE & STYLE (INSPIRÉ MAX IT — ADAPTATION COMPLÈTE)
            ========================================================= */
+        html, body {
+            overscroll-behavior: none;
+            overscroll-behavior-y: none;
+        }
         html.growth-dark,
         html.growth-dark body {
             background-color: #0d0d0f !important;
@@ -394,6 +398,20 @@
             text-align: left;
             white-space: nowrap;
             border-bottom: 1.5px solid #e5e7eb !important;
+        }
+
+        html.growth-dark table.agency-table thead th {
+            border-bottom: 1.5px solid #27272a !important;
+            color: #a1a1aa !important;
+        }
+        html.growth-dark table.agency-table tbody tr {
+            border-bottom: 1px solid #27272a !important;
+        }
+        html.growth-dark table.agency-table tbody tr:hover {
+            background-color: #202024 !important;
+        }
+        html.growth-dark table.agency-table td {
+            color: #f4f4f5 !important;
         }
 
         table.agency-table tbody tr {
