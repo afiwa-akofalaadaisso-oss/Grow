@@ -2506,9 +2506,24 @@ async def executer_agent_growth(
         exemples_pertinents_ctx = []
         autres_discussions_ctx = []
 
+    def _get_language_instruction(lang: str) -> str:
+        if lang == "wo":
+            return (
+                "[MODE WOLOF VERROUILLÉ — OBLIGATOIRE]\n"
+                "L'utilisateur t'a parlé en wolof ou en franco-wolof.\n"
+                "1. Tu DOIS répondre UNIQUEMENT en wolof naturel et fluide (wolof courant de Dakar).\n"
+                "2. Ne fais AUCUNE phrase en français. Garde uniquement les mots techniques indispensables (ex: stock, caisse, facture, FCFA) intégrés dans une syntaxe 100 % wolof.\n"
+                "3. ORTHOGRAPHE VOCALE (CRUCIAL POUR LE TTS) : Écris toujours le wolof avec l'orthographe standardisée et ses accents (ë, é, à, ñ, ŋ — ex: jërëjëf, mëna, xaalis, ñëw, ñaata, tey) pour que la synthèse vocale le prononce parfaitement.\n"
+                "4. FORMAT LIVE : Réponds en 1 à 2 phrases très courtes maximum. Commence immédiatement par l'information utile sans répéter la question du client."
+            )
+        return (
+            "[MODE FRANÇAIS]\n"
+            "Réponds en 100 % français naturel, professionnel et très court (1 à 2 phrases maximum pour l'oral, AUCUN mot wolof)."
+        )
+
     sys_prompt = f"""Tu es Growth, l'assistant comptable intelligent de {(entreprise or {}).get('nom_entreprise') or 'cette PME'} à Dakar (norme SYSCOHADA SMT).
 Date d'aujourd'hui : {today_iso} ({today_fr}).
-Langue de la réponse : {"100% Wolof dakarois naturel, authentique et court (1 à 2 phrases max, SANS mélanger du français sauf les chiffres/FCFA). Réponds directement à l'utilisateur sans répéter sa phrase." if lang_msg == "wo" else "Réponds dans la MÊME langue que l'utilisateur : s'il parle en wolof (même court), réponds en 100% wolof dakarois naturel et court ; s'il parle en français, réponds en 100% français naturel, professionnel et concis (AUCUN mot wolof)."}.
+{_get_language_instruction(lang_msg)}
 
 CONTEXTE LIVE DU DOSSIER :
 - Fil de discussion actif (isolé visuellement) : {callbacks.get("active_session_id") or "whatsapp_main"}

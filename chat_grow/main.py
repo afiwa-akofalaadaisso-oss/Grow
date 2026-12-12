@@ -8872,6 +8872,7 @@ async def api_pme_chat_voice_stream(
             return
 
         texte_transcrit = await _transcrire_audio_app(media_bytes, mime)
+        print(f"[VOICE LIVE TRANSCRIPTION] ({clean_p}) : {texte_transcrit!r}")
         if not texte_transcrit:
             yield json.dumps({"type": "error", "message": "Silence ou audio non compris."}) + "\n"
             return

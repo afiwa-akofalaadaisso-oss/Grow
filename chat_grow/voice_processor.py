@@ -1039,28 +1039,23 @@ def detecter_langue_texte(texte: str) -> str:
     t_clean = re.sub(r'Note vocale comprise\s*:\s*[^\n]+', '', t_clean, flags=re.IGNORECASE)
     t_lower = t_clean.lower()
 
-    # Marqueurs strictement verbaux/grammaticaux du Wolof commercial
-    # (On exclut volontairement 'salaam alaikum', 'tiak tiak', 'waaw', 'jërejëf' seuls,
-    # car les commerçants sénégalais les utilisent couramment dans des phrases 100% en français !)
-    wolof_strong_patterns = [
-        r'\bjaay\s+naa?\b', r'\bdama\s+jaay\b', r'\bj[ëe]nd\s+naa?\b', r'\bdama\s+j[ëe]nd\b',
-        r'\bdug\s+na\b', r'\bgenn\s+na\b', r'\bfey\s+naa?\b', r'\bdama\s+fay\b',
-        r'\bxaalis\b', r'\bxalis\b', r'\blebal\b', r'\b[ñn]aata\b', r'\bnaka\s+(?:nga|suba|ligg[ée]ey)\b',
-        r'\bna\s*nga\s+def\b', r'\bci\s+wolof\b', r'\bwaxal\b', r'\bwax\s+ma\b',
-        r'\bdama\s+b[ëe]gg\b', r'\bbindal\b', r'\bbu\s+baax\b', r'\bbaax\s+na\b',
-        r'\bkom-kom\b', r'\bbala\s+ñu\b', r'\bjot\s+naa\b', r'\brekk\b',
-        r'\bj[ëe]r[ëe]j[ëe]f\b', r'\bana\s+sama\b', r'\bmangi\s+fi\b', r'\bsalaam\b',
-        r'\bwaaw\b', r'\bd[ée]ed[ée]et\b', r'\bdimbali\b', r'\bligg[ée]ey\b',
-    ]
-    wo_hits = sum(1 for pat in wolof_strong_patterns if re.search(pat, t_lower))
-
-    # Mots structurants typiques d'une phrase en français
-    fr_markers = re.findall(
-        r"\b(?:j['’]ai|je|nous|vous|il|elle|vendu|achet[ée]|pay[ée]|re[çc]u|pour|avec|dans|chez|client|fournisseur|marchandises?|facture|esp[èe]ces|aujourd['’]hui|demain|mille|doit|dois|bonjour|bonsoir|merci|combien|mon|ma|mes|une|des|les|du|au|aux)\b",
-        t_lower,
-    )
-    # Ne basculer en Wolof QUE si la phrase contient de vrais marqueurs wolof ET n'est pas majoritairement en français
-    if wo_hits >= 2 or (wo_hits == 1 and len(fr_markers) < 2):
+    # Marqueurs grammaticaux et mots courants du wolof (y compris franco-wolof de Dakar)
+    # 1 seul marqueur wolof suffit pour basculer en 'wo' (hors homographes purement français comme 'si', 'sa', 'am', 'man')
+    wolof_markers = {
+        "bi", "gi", "ji", "mi", "wi", "yi", "li", "ki",
+        "bii", "gii", "jii", "mii", "sii", "wii", "yii",
+        "laa", "nga", "dafa", "dama", "dañu", "dañ", "maa", "yaa", "moo", "ñoo",
+        "yow", "moom", "ñun", "yeen", "ñoom", "sama", "suma", "sunu", "seen",
+        "lan", "ban", "fan", "kañ", "nan", "ñaata", "naata", "lu", "ku", "fu",
+        "ci", "ak", "ba", "ca", "ngir", "ndax", "wallaa", "wala",
+        "amul", "jox", "jënd", "jend", "jaay", "jeex", "seet", "wax", "def", "dem", "ñëw",
+        "bëgg", "mëna", "mën", "war", "xam", "xamul", "gis", "degg", "nanga", "mangi",
+        "jërëjëf", "jerejef", "waaw", "déedéet", "deedet", "xaalis", "xalis", "tey", "suba", "démb",
+        "ceeb", "diwlin", "suukar", "meew", "saabu", "naka", "ana", "bindal", "dimbali", "liggéey",
+        "rekk", "kom-kom", "lebal",
+    }
+    mots = set(re.findall(r"[a-zàâäéèêëîïôöùûüçñŋ]+", t_lower))
+    if mots.intersection(wolof_markers):
         return "wo"
 
     # Mots et expressions caractéristiques de l'Anglais
