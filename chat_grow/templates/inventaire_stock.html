@@ -85,8 +85,8 @@
             background: #ffffff;
             border: 1px solid #e5e7eb;
             border-radius: 12px;
-            padding: 8px 10px;
-            font-size: 13px;
+            padding: 6px 9px;
+            font-size: 12px;
             color: #110f10;
             transition: border-color 0.15s, box-shadow 0.15s;
         }
@@ -166,10 +166,10 @@
         @media (max-width: 767px) {
             #kpiCarousel {
                 position: relative;
-                height: 200px;
+                height: 168px;
                 margin-left: -1rem;
                 margin-right: -1rem;
-                margin-bottom: 14px;
+                margin-bottom: 10px;
                 touch-action: pan-y;
                 overflow: visible;
             }
@@ -178,10 +178,10 @@
                 position: absolute;
                 left: 50%;
                 top: 50%;
-                width: clamp(146px, 42vw, 172px);
-                height: clamp(168px, 47vw, 194px);
-                margin-left: calc(clamp(146px, 42vw, 172px) / -2);
-                margin-top: calc(clamp(168px, 47vw, 194px) / -2);
+                width: clamp(128px, 36vw, 148px);
+                height: clamp(144px, 40vw, 164px);
+                margin-left: calc(clamp(128px, 36vw, 148px) / -2);
+                margin-top: calc(clamp(144px, 40vw, 164px) / -2);
                 will-change: transform, opacity, filter;
                 transform-origin: center center;
                 transition: transform 0.44s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.36s ease, box-shadow 0.36s ease, filter 0.36s ease;
@@ -374,7 +374,7 @@
             <!-- TITRE -->
             <section class="flex flex-col md:flex-row md:items-center justify-between gap-1">
                 <div>
-                    <h1 class="text-2xl sm:text-3xl font-black text-[#110f10] tracking-tight leading-tight">Inventaire
+                    <h1 class="text-xl sm:text-2xl font-black text-[#110f10] tracking-tight leading-tight">Inventaire
                         <span class="text-[#9a3412]">Stock</span>
                     </h1>
                     <p class="text-[11px] sm:text-[11.5px] font-medium text-[#5f5b5d] truncate">Tableau unique saisie
@@ -568,7 +568,7 @@
                         class="flex items-center justify-between gap-1.5 sm:gap-2.5 text-[11px] overflow-x-auto scrollbar-none">
                         <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
                             <label
-                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] font-bold whitespace-nowrap transition cursor-pointer"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] font-bold whitespace-nowrap transition cursor-pointer"
                                 title="Importer un fichier Excel (.xlsx) ou CSV">
                                 <i class="fa-solid fa-file-excel text-[#9a3412]"></i>
                                 <span>Importer Excel/CSV</span>
@@ -577,21 +577,21 @@
                             </label>
                             <a href="/api/stock-catalogue/modele-excel" download="Modele_Stock_Growth.xlsx"
                                 onclick="document.getElementById('invAnnPopover')?.classList.add('hidden'); if(/iPad|iPhone|iPod/.test(navigator.userAgent||'')){event.preventDefault(); _openIosExportModal(this.href, 'Modele_Stock_Growth.xlsx', false);}"
-                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] font-semibold whitespace-nowrap transition cursor-pointer"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] font-semibold whitespace-nowrap transition cursor-pointer"
                                 title="Télécharger le modèle Excel Growth (.xlsx)">
                                 <i class="fa-solid fa-download text-[#9a3412]"></i> Modèle Excel
                             </a>
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
                             <button type="button" id="btnInvAnnPopover" onclick="toggleInventaireAnnuelPopover(this, event)"
-                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#110f10] text-white font-bold whitespace-nowrap shrink-0 transition cursor-pointer"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#110f10] text-white font-bold whitespace-nowrap shrink-0 transition cursor-pointer"
                                 title="Télécharger la Fiche d'Inventaire Annuel à ce jour (PDF / Excel)">
                                 <i class="fa-solid fa-file-invoice text-[#ea580c]"></i>
                                 <span>Inventaire Annuel</span>
                                 <i class="fa-solid fa-chevron-down text-[9px] text-white/75"></i>
                             </button>
                             <button type="button" onclick="switchView('historique')"
-                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] font-bold whitespace-nowrap shrink-0 transition cursor-pointer">
+                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] font-bold whitespace-nowrap shrink-0 transition cursor-pointer">
                                 <i class="fa-solid fa-clock-rotate-left text-[#9a3412]"></i>
                                 <span>Historique (<span id="histCount">0</span>)</span>
                             </button>
