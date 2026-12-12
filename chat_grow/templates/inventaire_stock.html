@@ -330,15 +330,6 @@
         }
 
 
-        body::before {
-            content: "";
-            position: absolute;
-            top: 0; left: 0; right: 0;
-            height: 185px;
-            pointer-events: none;
-            z-index: 0;
-            background: linear-gradient(180deg, rgba(38, 26, 102, 0.82) 0%, rgba(38, 26, 102, 0.42) 42%, rgba(239, 95, 24, 0.08) 76%, rgba(255, 255, 255, 0) 100%);
-        }
         #stockStickyToolbar.is-stuck {
             background: rgba(255, 255, 255, 0.94);
             backdrop-filter: blur(10px);
@@ -350,9 +341,6 @@
             background: rgba(20, 20, 20, 0.94);
             border-bottom: 1px solid rgba(255, 255, 255, 0.08);
             box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
-        }
-        html.growth-dark body::before {
-            background: linear-gradient(180deg, rgba(38, 26, 102, 0.82) 0%, rgba(38, 26, 102, 0.40) 48%, rgba(20, 20, 20, 0) 100%);
         }
     </style>
 </head>
