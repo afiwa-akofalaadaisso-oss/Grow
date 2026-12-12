@@ -8,7 +8,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="Growth PME">
     <link rel="manifest" href="/manifest.json">
-    <link rel="apple-touch-icon" href="/static/grow_icon_squircle_hd.png?v=16">
+    <link rel="apple-touch-icon" href="/static/grow_icon_squircle_hd.png?v=12">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Growth — Carnets Crédits Clients &amp; Dettes Fournisseurs</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -29,22 +29,22 @@
     <style>
         :root {
             --bg-canvas: #ffffff;
-            --hero-grad: linear-gradient(135deg, #162231 0%, #0F1824 58%, #C69C6D 100%);
-            --accent: #162231;
-            --accent-soft: #FBF6F0;
+            --hero-grad: linear-gradient(135deg, #110f10 0%, #431407 58%, #9a3412 100%);
+            --accent: #c2410c;
+            --accent-soft: #fff7ed;
             --accent-border: #e5e7eb;
-            --prog-grad: linear-gradient(90deg, #162231 0%, #C69C6D 100%);
-            --text-main: #111827;
+            --prog-grad: linear-gradient(90deg, #110f10 0%, #c2410c 100%);
+            --text-main: #110f10;
             --text-muted: #5f5b5d;
         }
 
         body.theme-fournisseurs {
             --bg-canvas: #ffffff;
-            --hero-grad: linear-gradient(135deg, #162231 0%, #0F1824 58%, #C69C6D 100%);
-            --accent: #162231;
-            --accent-soft: #FBF6F0;
+            --hero-grad: linear-gradient(135deg, #110f10 0%, #431407 58%, #9a3412 100%);
+            --accent: #c2410c;
+            --accent-soft: #fff7ed;
             --accent-border: #e5e7eb;
-            --prog-grad: linear-gradient(90deg, #162231 0%, #C69C6D 100%);
+            --prog-grad: linear-gradient(90deg, #110f10 0%, #c2410c 100%);
         }
 
         * {
@@ -103,7 +103,7 @@
 
         .hero {
             background: transparent;
-            color: #111827;
+            color: #110f10;
             border: none;
             border-radius: 0;
             padding: 0;
@@ -132,9 +132,9 @@
         }
 
         .btn-hero-cta {
-            background: #162231;
+            background: #c2410c;
             color: #ffffff;
-            border: 1px solid #162231;
+            border: 1px solid #9a3412;
             padding: 4px 12px;
             border-radius: 9999px;
             font-size: 11px;
@@ -143,13 +143,13 @@
             display: inline-flex;
             align-items: center;
             gap: 6px;
-            box-shadow: 0 1px 2px rgba(22, 34, 49, 0.08);
+            box-shadow: 0 1px 2px rgba(17, 15, 16, 0.08);
             transition: background 0.15s, transform 0.15s;
             white-space: nowrap;
         }
 
         .btn-hero-cta:hover {
-            background: #162231;
+            background: #9a3412;
             transform: translateY(-1px);
         }
 
@@ -160,7 +160,7 @@
             font-weight: 900;
             letter-spacing: -0.025em;
             line-height: 1.25;
-            color: #111827;
+            color: #110f10;
         }
 
         @media (min-width: 640px) {
@@ -199,7 +199,7 @@
             font-weight: 800;
             cursor: pointer;
             background: transparent;
-            color: #111827;
+            color: #110f10;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -208,9 +208,9 @@
         }
 
         .tab-btn.active {
-            background: #162231;
+            background: #c2410c;
             color: #ffffff;
-            box-shadow: 0 4px 12px rgba(198, 156, 109, 0.20);
+            box-shadow: 0 4px 12px rgba(194, 65, 12, 0.20);
         }
 
         .tab-count {
@@ -218,8 +218,8 @@
             font-weight: 800;
             padding: 2px 7px;
             border-radius: 999px;
-            background: rgba(22, 34, 49, 0.08);
-            color: #111827;
+            background: rgba(17, 15, 16, 0.08);
+            color: #110f10;
         }
 
         .tab-btn.active .tab-count {
@@ -240,8 +240,8 @@
             position: relative;
             overflow: hidden;
             color: #ffffff;
-            border: 1px solid rgba(255, 255, 255, 0.24);
-            box-shadow: 0 14px 28px rgba(22, 34, 49, 0.20);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            box-shadow: 0 12px 26px rgba(17, 15, 16, 0.18);
             user-select: none;
             -webkit-user-select: none;
             padding: 14px 15px;
@@ -253,53 +253,24 @@
         }
 
         .kpi-card-refs {
-            background: radial-gradient(110% 90% at 85% 10%, rgba(229, 203, 174, 0.14) 0%, rgba(229, 203, 174, 0) 58%), linear-gradient(155deg, #1D2B3D 0%, #162231 100%);
+            background: radial-gradient(125% 95% at 85% 10%, rgba(194, 65, 12, 0.42) 0%, rgba(194, 65, 12, 0) 58%), linear-gradient(160deg, #272224 0%, #110f10 55%, #070607 100%);
         }
 
         .kpi-card-valeur {
-            background: radial-gradient(110% 90% at 18% 10%, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0) 58%), linear-gradient(155deg, #2C3D52 0%, #1B2838 100%);
-        }
-
-        .kpi-card-ca {
-            background: radial-gradient(110% 95% at 85% 10%, rgba(255, 255, 255, 0.35) 0%, rgba(255, 255, 255, 0) 55%), linear-gradient(150deg, #F3DFC8 0%, #E5CBAE 58%, #CFA982 100%);
-            border-color: rgba(255, 255, 255, 0.60);
-            color: #162231 !important;
-        }
-        .kpi-card-ca .text-white,
-        .kpi-card-ca .text-white\/75,
-        .kpi-card-ca .kpi-val,
-        .kpi-card-ca .kpi-lbl,
-        .kpi-card-ca .kpi-sub,
-        .kpi-card-ca .kpi-card-icon,
-        .kpi-card-ca .kpi-card-icon i {
-            color: #162231 !important;
-        }
-        .kpi-card-ca .kpi-step-badge {
-            background: rgba(22, 34, 49, 0.14) !important;
-            color: #162231 !important;
+            background: radial-gradient(120% 90% at 20% 10%, rgba(194, 65, 12, 0.48) 0%, rgba(194, 65, 12, 0) 60%), linear-gradient(160deg, #3b1606 0%, #1a0b04 60%, #0c0603 100%);
         }
 
         .kpi-card-marge {
-            background: radial-gradient(110% 90% at 85% 12%, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0) 58%), linear-gradient(155deg, #E7EBF1 0%, #D0D7E0 100%);
-            border-color: rgba(22, 34, 49, 0.12);
-            color: #162231 !important;
+            background: radial-gradient(125% 95% at 85% 12%, rgba(16, 185, 129, 0.44) 0%, rgba(16, 185, 129, 0) 58%), linear-gradient(160deg, #103328 0%, #0b1c17 60%, #07110e 100%);
         }
-        .kpi-card-marge .text-white,
-        .kpi-card-marge .text-white\/75,
-        .kpi-card-marge .kpi-val,
-        .kpi-card-marge .kpi-lbl,
-        .kpi-card-marge .kpi-sub,
-        .kpi-card-marge .kpi-card-icon,
-        .kpi-card-marge .kpi-card-icon i {
-            color: #162231 !important;
-        }
-        .kpi-card-marge .kpi-step-badge {
-            background: rgba(22, 34, 49, 0.12) !important;
-            color: #162231 !important;
+
+        .kpi-card-ca {
+            background: radial-gradient(110% 95% at 85% 10%, rgba(253, 186, 116, 0.35) 0%, rgba(194, 65, 12, 0) 55%), linear-gradient(155deg, #ea580c 0%, #c2410c 58%, #9a3412 100%);
+            border-color: #9a3412;
         }
 
         .kpi-card-alertes {
-            background: radial-gradient(110% 90% at 85% 12%, rgba(229, 203, 174, 0.14) 0%, rgba(229, 203, 174, 0) 58%), linear-gradient(155deg, #162231 0%, #0D151F 100%);
+            background: radial-gradient(125% 95% at 85% 12%, rgba(245, 158, 11, 0.46) 0%, rgba(245, 158, 11, 0) 58%), linear-gradient(160deg, #3a1d14 0%, #1d100d 60%, #110908 100%);
         }
 
         .kpi-card-art {
@@ -447,7 +418,7 @@
             margin: 0 -14px 12px;
         }
         html.growth-dark .toolbar {
-            background: #141414;
+            background: #18181b;
         }
 
         .search-wrap {
@@ -467,7 +438,7 @@
             background: #f5f6f8;
             font-size: 12.5px;
             font-weight: 600;
-            color: #111827;
+            color: #110f10;
             outline: none;
             transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
         }
@@ -478,8 +449,8 @@
 
         .search-wrap input:focus {
             background: #ffffff;
-            border-color: rgba(22, 34, 49, 0.36);
-            box-shadow: 0 4px 14px rgba(22, 34, 49, 0.06);
+            border-color: rgba(17, 15, 16, 0.36);
+            box-shadow: 0 4px 14px rgba(17, 15, 16, 0.06);
         }
 
         .growth-search-orb {
@@ -494,7 +465,7 @@
             cursor: pointer;
             display: block;
             z-index: 2;
-            filter: drop-shadow(0 3px 8px rgba(22, 34, 49, 0.25));
+            filter: drop-shadow(0 3px 8px rgba(201, 143, 0, 0.25));
             transition: transform 0.15s ease;
         }
 
@@ -522,7 +493,7 @@
         .fpill.active {
             background: var(--accent);
             border-color: var(--accent);
-            color: #ffffff;
+            color: #110f10;
         }
 
         .cards-grid {
@@ -539,7 +510,7 @@
             padding: 18px;
             box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
             padding: 14px 15px;
-            box-shadow: 0 4px 14px rgba(22, 34, 49, 0.04);
+            box-shadow: 0 4px 14px rgba(17, 15, 16, 0.04);
             display: flex;
             flex-direction: column;
             gap: 13px;
@@ -605,7 +576,7 @@
         }
 
         .status-en-cours {
-            background: #FFE6D9;
+            background: #ffedd5;
             color: #92400e;
             border: 1px solid #fde68a;
         }
@@ -695,7 +666,7 @@
 
         .date-chip.overdue {
             border-color: #fecaca;
-            background: #FBF6F0;
+            background: #fff7ed;
         }
 
         .date-chip.overdue strong {
@@ -777,6 +748,7 @@
         .btn-primary {
             flex: 1;
             background: var(--accent);
+            color: #110f10;
             color: #ffffff;
             border: none;
             border-radius: 10px;
@@ -803,7 +775,7 @@
             border-radius: 10px;
             padding: 10px 12px;
             background: #f5f6f8;
-            color: #111827;
+            color: #110f10;
             border: 1px solid #e5e7eb;
             border-radius: 9999px;
             padding: 9px 14px;
@@ -900,8 +872,8 @@
         .field-group input:focus,
         .field-group select:focus,
         .carnet-date-trigger:focus {
-            border-color: #111827;
-            box-shadow: 0 0 0 3px rgba(22, 34, 49, 0.08);
+            border-color: #110f10;
+            box-shadow: 0 0 0 3px rgba(17, 15, 16, 0.08);
         }
 
         .carnet-date-trigger {
@@ -912,7 +884,7 @@
             font-size: 13px;
             font-family: inherit;
             font-weight: 700;
-            color: #111827;
+            color: #110f10;
             background: #ffffff;
             display: flex;
             align-items: center;
@@ -938,7 +910,7 @@
         .carnet-cal-bg {
             position: fixed;
             inset: 0;
-            background: rgba(22, 34, 49, 0.45);
+            background: rgba(17, 15, 16, 0.45);
             backdrop-filter: blur(2px);
             display: none;
             align-items: center;
@@ -953,9 +925,9 @@
             background: #ffffff;
             border: 1px solid #e5e7eb;
             border-radius: 24px;
-            box-shadow: 0 22px 50px rgba(22, 34, 49, 0.24);
+            box-shadow: 0 22px 50px rgba(17, 15, 16, 0.24);
             padding: 16px;
-            color: #111827;
+            color: #110f10;
             animation: popIn 0.16s ease;
         }
 
@@ -983,14 +955,14 @@
             padding: 5px 8px;
             font-size: 11.5px;
             font-weight: 800;
-            color: #111827;
+            color: #110f10;
             font-family: inherit;
             cursor: pointer;
             outline: none;
         }
 
         .carnet-cal-sel:focus {
-            border-color: #111827;
+            border-color: #110f10;
         }
 
         .carnet-cal-arrow {
@@ -999,7 +971,7 @@
             border-radius: 9999px;
             border: none;
             background: #f5f6f8;
-            color: #111827;
+            color: #110f10;
             display: inline-flex;
             align-items: center;
             justify-content: center;
@@ -1009,7 +981,7 @@
         }
 
         .carnet-cal-arrow:hover {
-            background: #162231;
+            background: #110f10;
             color: #ffffff;
         }
 
@@ -1035,7 +1007,7 @@
             border-radius: 9px;
             font-size: 12px;
             font-weight: 600;
-            color: #111827;
+            color: #110f10;
             font-family: inherit;
             cursor: pointer;
             display: flex;
@@ -1054,13 +1026,13 @@
         }
 
         .carnet-cal-day.is-today {
-            box-shadow: inset 0 0 0 1.5px #C69C6D;
-            color: #C69C6D;
+            box-shadow: inset 0 0 0 1.5px #c2410c;
+            color: #c2410c;
             font-weight: 900;
         }
 
         .carnet-cal-day.is-selected {
-            background: #162231 !important;
+            background: #110f10 !important;
             color: #ffffff !important;
             font-weight: 900;
             box-shadow: none;
@@ -1079,7 +1051,7 @@
         .carnet-cal-pill-ghost {
             border: none;
             background: #f5f6f8;
-            color: #111827;
+            color: #110f10;
             font-size: 11px;
             font-weight: 700;
             padding: 6px 12px;
@@ -1094,7 +1066,7 @@
 
         .carnet-cal-pill-dark {
             border: none;
-            background: #162231;
+            background: #110f10;
             color: #ffffff;
             font-size: 11px;
             font-weight: 800;
@@ -1114,7 +1086,7 @@
             width: 100%;
             border: 1px solid #e5e7eb;
             background: #ffffff;
-            color: #111827;
+            color: #110f10;
             border-radius: 13px;
             padding: 10px 12px;
             font-family: inherit;
@@ -1129,13 +1101,13 @@
         }
 
         .carnet-mode-opt:hover {
-            background: #FBF6F0;
-            border-color: #FFD6C2;
+            background: #fff7ed;
+            border-color: #fed7aa;
         }
 
         .carnet-mode-opt.is-selected {
-            background: #162231;
-            border-color: #111827;
+            background: #110f10;
+            border-color: #110f10;
             color: #ffffff;
             font-weight: 800;
         }
@@ -1152,7 +1124,7 @@
             height: 26px;
             border-radius: 8px;
             background: #f5f6f8;
-            color: #C69C6D;
+            color: #c2410c;
             display: inline-flex;
             align-items: center;
             justify-content: center;
@@ -1162,7 +1134,7 @@
 
         .carnet-mode-opt.is-selected .carnet-mode-opt-ico {
             background: rgba(255, 255, 255, 0.14);
-            color: #C69C6D;
+            color: #ea580c;
         }
 
         .row-2 {
@@ -1236,35 +1208,35 @@
             transition: all 0.15s ease;
             background: #f5f6f8;
             border: 1px solid #e5e7eb;
-            color: #111827;
+            color: #110f10;
         }
 
         .carnet-bottom-pill:hover {
-            background: #FBF6F0;
+            background: #fff7ed;
         }
 
         .carnet-bottom-pill i {
-            color: #111827;
+            color: #9a3412;
             font-size: 12px;
             flex-shrink: 0;
         }
 
         .carnet-bottom-pill .tab-count {
-            background: rgba(22, 34, 49, 0.08);
-            color: #111827;
+            background: rgba(17, 15, 16, 0.08);
+            color: #110f10;
             padding: 1px 6px;
             font-size: 10px;
             flex-shrink: 0;
         }
 
         .carnet-bottom-pill.active {
-            background: #162231;
-            border-color: #111827;
+            background: #c2410c;
+            border-color: #9a3412;
             color: #ffffff;
         }
 
         .carnet-bottom-pill.active:hover {
-            background: #162231;
+            background: #9a3412;
         }
 
         .carnet-bottom-pill.active i {
@@ -1325,8 +1297,8 @@
         }
 
         html.growth-dark {
-            --bg-canvas: #141414;
-            --accent-soft: rgba(198, 156, 109, 0.18);
+            --bg-canvas: #18181b;
+            --accent-soft: rgba(194, 65, 12, 0.18);
             --accent-border: #27272a;
             --text-main: #f4f4f5;
             --text-muted: #a1a1aa;
@@ -1334,7 +1306,7 @@
         html.growth-dark,
         html.growth-dark body {
             color-scheme: dark;
-            background-color: #141414 !important;
+            background-color: #18181b !important;
             color: #f4f4f5 !important;
         }
         html.growth-dark .bg-white,
@@ -1348,13 +1320,13 @@
         html.growth-dark .carnet-cal-card,
         html.growth-dark .carnet-mode-card,
         html.growth-dark .fiche-card {
-            background-color: #141414 !important;
+            background-color: #18181b !important;
             color: #f4f4f5 !important;
             border-color: #27272a !important;
         }
         html.growth-dark .carnet-mobile-bottom-bar,
         html.growth-dark .bottom-switcher {
-            background-color: #141414 !important;
+            background-color: #18181b !important;
             color: #f4f4f5 !important;
             border-color: #27272a !important;
         }
@@ -1400,9 +1372,9 @@
         html.growth-dark .carnet-bottom-pill.active,
         html.growth-dark .pill-tab.active,
         html.growth-dark .filter-chip.active {
-            background-color: #162231 !important;
+            background-color: #c2410c !important;
             color: #ffffff !important;
-            border-color: #162231 !important;
+            border-color: #c2410c !important;
         }
         html.growth-dark.growth-style-neutre .fpill.active,
         html.growth-dark.growth-style-neutre .carnet-bottom-pill.active,
@@ -1428,7 +1400,6 @@
             color: #ffffff !important;
         }
 
-
     </style>
 </head>
 
@@ -1436,22 +1407,22 @@
     <header id="pmeSharedTopbar"
         style="position:sticky;top:0;z-index:50;background:#ffffff;border-bottom:1px solid #e5e7eb;padding:0 20px;height:64px;display:flex;align-items:center;justify-content:space-between;gap:12px;">
         <a id="sharedLogoHome" href="/dashboard"
-            style="display:flex;align-items:center;gap:10px;text-decoration:none;color:#111827;">
-            <img src="/static/grow_icon_official.png?v=16" alt="Growth"
+            style="display:flex;align-items:center;gap:10px;text-decoration:none;color:#110f10;">
+            <img src="/static/grow_icon_official.png?v=12" alt="Growth"
                 style="width:36px;height:36px;border-radius:10px;object-fit:contain;border:1px solid #e5e7eb;">
             <span style="font-size:17px;font-weight:900;letter-spacing:-0.3px;">Growth</span>
             <span class="shared-badge-pme"
-                style="background:#FBF6F0;color:#111827;font-size:10px;font-weight:800;padding:3px 9px;border-radius:999px;border:1px solid rgba(198, 156, 109,0.45);text-transform:uppercase;">Espace
+                style="background:#fff7ed;color:#9a3412;font-size:10px;font-weight:800;padding:3px 9px;border-radius:999px;border:1px solid rgba(194, 65, 12,0.45);text-transform:uppercase;">Espace
                 PME</span>
         </a>
         <div class="shared-desktop-tabs" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <a id="sharedNavJournal" href="/dashboard"
-                style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:9999px;font-size:12px;font-weight:700;text-decoration:none;background:#f5f6f8;color:#111827;border:1px solid #e5e7eb;">
-                <i class="fa-solid fa-book-journal-whills" style="color:#111827;"></i> Journal
+                style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:9999px;font-size:12px;font-weight:700;text-decoration:none;background:#f5f6f8;color:#110f10;border:1px solid #e5e7eb;">
+                <i class="fa-solid fa-book-journal-whills" style="color:#9a3412;"></i> Journal
             </a>
             <a id="sharedNavCarnets" href="/carnet-dettes"
-                style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:9999px;font-size:12px;font-weight:700;text-decoration:none;background:#162231;color:#ffffff;border:1px solid #162231;">
-                <i class="fa-solid fa-book-bookmark" style="color:#111827;"></i> Carnets
+                style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:9999px;font-size:12px;font-weight:700;text-decoration:none;background:#c2410c;color:#ffffff;border:1px solid #9a3412;">
+                <i class="fa-solid fa-book-bookmark" style="color:#110f10;"></i> Carnets
             </a>
         </div>
     </header>
@@ -1492,7 +1463,7 @@
             <div class="hero">
                 <div class="hero-header-row">
                     <div class="hero-title-line">
-                        <h1 class="hero-title" id="heroTitle">Crédits <span style="color:#111827;">Clients</span></h1>
+                        <h1 class="hero-title" id="heroTitle">Crédits <span style="color:#9a3412;">Clients</span></h1>
                         <div class="hero-actions">
                             <button type="button" class="btn-hero-cta" onclick="openFormModal(null)">
                                 <i class="fa-solid fa-plus"></i> <span id="btnNewLabel">Nouveau Crédit</span>
@@ -1521,16 +1492,16 @@
                 <section id="carnetKpiCarousel">
                     <div onclick="handleCarnetKpiTap(0)" class="growth-kpi-card kpi-card-refs">
                         <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
-                            <path d="M0,145 Q55,105 110,138 T200,118 L200,220 L0,220 Z" fill="rgba(198, 156, 109,0.16)" />
+                            <path d="M0,145 Q55,105 110,138 T200,118 L200,220 L0,220 Z" fill="rgba(194, 65, 12,0.16)" />
                             <path d="M0,175 Q70,142 135,168 T200,152 L200,220 L0,220 Z" fill="rgba(0,0,0,0.35)" />
                         </svg>
                         <div class="kpi-card-top">
-                            <span class="kpi-card-icon" style="color:#C69C6D;"><i
+                            <span class="kpi-card-icon" style="color:#c2410c;"><i
                                     class="fa-solid fa-folder-open"></i></span>
                             <span class="kpi-step-badge">1 / 5</span>
                         </div>
                         <div class="kpi-card-bottom">
-                            <div class="kpi-val" id="kpiOpenCount" style="color:#C69C6D;">0</div>
+                            <div class="kpi-val" id="kpiOpenCount" style="color:#c2410c;">0</div>
                             <div class="kpi-lbl">En cours</div>
                             <div class="kpi-sub"><span id="kpiTotalFiches">0</span> fiches au total</div>
                         </div>
@@ -1538,15 +1509,15 @@
 
                     <div onclick="handleCarnetKpiTap(1)" class="growth-kpi-card kpi-card-valeur">
                         <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
-                            <path d="M0,135 Q65,92 125,130 T200,108 L200,220 L0,220 Z" fill="rgba(255, 122, 61,0.18)" />
+                            <path d="M0,135 Q65,92 125,130 T200,108 L200,220 L0,220 Z" fill="rgba(234, 88, 12,0.18)" />
                             <path d="M0,172 Q75,138 145,164 T200,148 L200,220 L0,220 Z" fill="rgba(0,0,0,0.36)" />
                         </svg>
                         <div class="kpi-card-top">
-                            <span class="kpi-card-icon" style="color:#C69C6D;"><i class="fa-solid fa-wallet"></i></span>
+                            <span class="kpi-card-icon" style="color:#ea580c;"><i class="fa-solid fa-wallet"></i></span>
                             <span class="kpi-step-badge">2 / 5</span>
                         </div>
                         <div class="kpi-card-bottom">
-                            <div class="kpi-val" id="kpiTotalInit" style="color:#C69C6D;">0 F</div>
+                            <div class="kpi-val" id="kpiTotalInit" style="color:#ea580c;">0 F</div>
                             <div class="kpi-lbl">Montant total</div>
                             <div class="kpi-sub">Total engagé</div>
                         </div>
@@ -1555,13 +1526,13 @@
                     <div onclick="handleCarnetKpiTap(2)" class="growth-kpi-card kpi-card-ca">
                         <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
                             <path d="M0,130 Q60,88 125,126 T200,100 L200,220 L0,220 Z" fill="rgba(255,255,255,0.22)" />
-                            <path d="M0,170 Q75,140 140,165 T200,146 L200,220 L0,220 Z" fill="rgba(22, 34, 49,0.10)" />
+                            <path d="M0,170 Q75,140 140,165 T200,146 L200,220 L0,220 Z" fill="rgba(17,15,16,0.10)" />
                         </svg>
                         <div class="kpi-card-top">
                             <span class="kpi-card-icon"
                                 style="background:rgba(255,255,255,0.16);border-color:rgba(255,255,255,0.24);color:#ffffff;"><i
                                     class="fa-solid fa-hourglass-half"></i></span>
-                            <span class="kpi-step-badge">3 / 5</span>
+                            <span class="kpi-step-badge" style="background:#110f10;color:#c2410c;">3 / 5</span>
                         </div>
                         <div class="kpi-card-bottom">
                             <div class="kpi-val" id="kpiTotalReste" style="color:#ffffff;">0 F</div>
@@ -1593,12 +1564,12 @@
                             <path d="M0,174 Q75,140 142,166 T200,148 L200,220 L0,220 Z" fill="rgba(0,0,0,0.35)" />
                         </svg>
                         <div class="kpi-card-top">
-                            <span class="kpi-card-icon" style="color:#E5CBAE;"><i
+                            <span class="kpi-card-icon" style="color:#fb923c;"><i
                                     class="fa-solid fa-book-bookmark"></i></span>
                             <span class="kpi-step-badge">5 / 5</span>
                         </div>
                         <div class="kpi-card-bottom">
-                            <div class="kpi-val" id="kpiSoldeCount" style="color:#E5CBAE;">0</div>
+                            <div class="kpi-val" id="kpiSoldeCount" style="color:#fb923c;">0</div>
                             <div class="kpi-lbl">Clôturées</div>
                             <div class="kpi-sub" id="kpiRetardSub">0 en retard</div>
                         </div>
@@ -1617,9 +1588,9 @@
                             style="display:block; width:100%; height:100%; overflow:visible;">
                             <defs>
                                 <linearGradient id="carnetSearchOrbGrad" x1="15%" y1="5%" x2="85%" y2="95%">
-                                    <stop offset="0%" stop-color="#162231" />
-                                    <stop offset="55%" stop-color="#162231" />
-                                    <stop offset="100%" stop-color="#162231" />
+                                    <stop offset="0%" stop-color="#ea580c" />
+                                    <stop offset="55%" stop-color="#c2410c" />
+                                    <stop offset="100%" stop-color="#c2410c" />
                                 </linearGradient>
                             </defs>
                             <path
@@ -1783,7 +1754,7 @@
             </div>
             <div class="carnet-cal-weekdays">
                 <span>Lu</span><span>Ma</span><span>Me</span><span>Je</span><span>Ve</span><span>Sa</span>
-                <span style="color:#C69C6D;">Di</span>
+                <span style="color:#c2410c;">Di</span>
             </div>
             <div id="cdGrilleJours" class="carnet-cal-grid"></div>
             <div class="carnet-cal-ftr">
@@ -1910,8 +1881,8 @@
             if (mC) mC.classList.toggle('active', !isF);
             if (mF) mF.classList.toggle('active', isF);
             document.getElementById('heroTitle').innerHTML = isF
-                ? 'Dettes <span style="color:#111827;">Fournisseurs</span>'
-                : 'Crédits <span style="color:#111827;">Clients</span>';
+                ? 'Dettes <span style="color:#9a3412;">Fournisseurs</span>'
+                : 'Crédits <span style="color:#9a3412;">Clients</span>';
             document.getElementById('heroSub').textContent = isF
                 ? "Suivez facilement ce que vous devez à vos fournisseurs."
                 : "Suivez facilement qui vous doit de l'argent.";
@@ -2090,7 +2061,7 @@
                             </div>
                             <div>
                                 <div class="amt-cell-lbl">Reste</div>
-                                <div class="amt-cell-val" style="color:${isSolde ? '#166534' : '#C69C6D'};">${fmtDot(it.montant_restant_fcfa)} F</div>
+                                <div class="amt-cell-val" style="color:${isSolde ? '#166534' : '#dc2626'};">${fmtDot(it.montant_restant_fcfa)} F</div>
                             </div>
                         </div>
 
@@ -2324,13 +2295,18 @@
                 card.style.opacity = String(op);
                 card.style.filter = `brightness(${bri})`;
                 card.style.boxShadow = isCenter
-                    ? '0 20px 38px rgba(17, 24, 39, 0.22), 0 0 0 1.5px rgba(255, 255, 255, 0.36)'
-                    : '0 10px 22px rgba(17, 24, 39, 0.14)';
+                    ? '0 22px 42px rgba(17, 15, 16, 0.28), 0 0 0 2px #c2410c'
+                    : '0 10px 22px rgba(17, 15, 16, 0.18)';
 
                 const badge = card.querySelector('.kpi-step-badge');
                 if (badge) {
-                    badge.style.background = isCenter ? 'rgba(255, 255, 255, 0.24)' : 'rgba(255, 255, 255, 0.14)';
-                    badge.style.color = '#ffffff';
+                    if (card.classList.contains('kpi-card-ca')) {
+                        badge.style.background = '#110f10';
+                        badge.style.color = '#c2410c';
+                    } else {
+                        badge.style.background = isCenter ? '#c2410c' : 'rgba(255, 255, 255, 0.16)';
+                        badge.style.color = isCenter ? '#110f10' : '#ffffff';
+                    }
                 }
             });
         }
@@ -2536,7 +2512,7 @@
                                 <span class="carnet-mode-opt-ico"><i class="${m.icon}"></i></span>
                                 <span>${esc(m.label)}</span>
                             </span>
-                            ${sel ? '<i class="fa-solid fa-check" style="font-size:12px;color:#C69C6D;"></i>' : ''}
+                            ${sel ? '<i class="fa-solid fa-check" style="font-size:12px;color:#ea580c;"></i>' : ''}
                         </button>
                     `;
                 }).join('');
@@ -2599,9 +2575,9 @@
             <a id="mobLinkCarnets" href="/carnet-dettes"
                 style="display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;padding:3px 0;">
                 <span
-                    style="width:44px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:14px;background:#162231;color:#ffffff;"><i
+                    style="width:44px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:14px;background:#c2410c;color:#ffffff;"><i
                         class="fa-solid fa-book-bookmark"></i></span>
-                <span style="font-size:11px;color:#111827;font-weight:800;">Carnets</span>
+                <span style="font-size:11px;color:#9a3412;font-weight:800;">Carnets</span>
             </a>
         </div>
     </nav>

@@ -39,7 +39,7 @@
 
         html, body {
             background-color: #ffffff;
-            color: #162231;
+            color: #110f10;
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
             overflow-x: hidden;
         }
@@ -81,7 +81,7 @@
         </div>
 
         <select id="devicePresetSelect" onchange="fitPhoneProportionally()"
-            class="px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-xs font-bold text-[#162231] shadow-2xs cursor-pointer focus:outline-none focus:border-[#C69C6D]"
+            class="px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-xs font-bold text-[#110f10] shadow-2xs cursor-pointer focus:outline-none focus:border-[#c2410c]"
             title="Taille d'&eacute;cran">
             <option value="390x844">iPhone 15 (390&times;844)</option>
             <option value="375x667">iPhone SE (375&times;667)</option>
@@ -91,14 +91,14 @@
 
         <div class="inline-flex items-center gap-1.5 p-1 pl-3 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] shadow-2xs">
             <input id="phoneSwitchInput" type="text" value="{{ phone }}" placeholder="221788773827"
-                class="w-28 text-xs font-mono font-bold bg-transparent text-[#162231] focus:outline-none"
+                class="w-28 text-xs font-mono font-bold bg-transparent text-[#110f10] focus:outline-none"
                 onkeydown="if(event.key==='Enter'){applyPhoneSwitch();}">
             <button type="button" onclick="applyPhoneSwitch()"
-                class="px-2.5 py-1 rounded-full bg-[#C69C6D] hover:bg-[#162231] border border-[#162231] text-white text-[11px] font-extrabold transition cursor-pointer">
+                class="px-2.5 py-1 rounded-full bg-[#c2410c] hover:bg-[#9a3412] border border-[#9a3412] text-white text-[11px] font-extrabold transition cursor-pointer">
                 OK
             </button>
             <a id="openDirectLink" href="{{ iframe_url }}" target="_blank" rel="noopener"
-                class="w-7 h-7 rounded-full hover:bg-[#FBF6F0] text-[#5f5b5d] flex items-center justify-center transition"
+                class="w-7 h-7 rounded-full hover:bg-[#fff7ed] text-[#5f5b5d] flex items-center justify-center transition"
                 title="Ouvrir en plein &eacute;cran">
                 <i class="fa-solid fa-arrow-up-right-from-square text-[11px]"></i>
             </a>
@@ -139,9 +139,9 @@
                 const el = document.getElementById(id);
                 if (!el) return;
                 if (k === currentPage) {
-                    el.className = 'px-3.5 py-1 rounded-full text-xs font-extrabold bg-[#C69C6D] border border-[#162231] text-white transition cursor-pointer';
+                    el.className = 'px-3.5 py-1 rounded-full text-xs font-extrabold bg-[#c2410c] border border-[#9a3412] text-white transition cursor-pointer';
                 } else {
-                    el.className = 'px-3.5 py-1 rounded-full text-xs font-bold text-[#5f5b5d] hover:text-[#162231] hover:bg-[#FBF6F0] transition cursor-pointer';
+                    el.className = 'px-3.5 py-1 rounded-full text-xs font-bold text-[#5f5b5d] hover:text-[#110f10] hover:bg-[#fff7ed] transition cursor-pointer';
                 }
             });
         }

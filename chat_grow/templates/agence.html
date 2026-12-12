@@ -719,7 +719,7 @@
             font-size: 14px;
             padding: 2px;
         }
-        .gmail-star.starred { color: #E5CBAE; }
+        .gmail-star.starred { color: #f59e0b; }
         .gmail-sender {
             white-space: nowrap;
             overflow: hidden;
@@ -2080,11 +2080,11 @@
 
                             <div style="padding: 6px; border-top: 1px solid #f1f5f9; background: #fafafa;">
                                 <a href="javascript:void(0)" onclick="deconnecterCabinet(event)"
-                                    style="display: flex; align-items: center; gap: 10px; padding: 8px 12px; font-size: 11.5px; font-weight: 700; color: #C69C6D; text-decoration: none; border-radius: 8px; transition: background 0.15s; cursor: pointer;"
+                                    style="display: flex; align-items: center; gap: 10px; padding: 8px 12px; font-size: 11.5px; font-weight: 700; color: #dc2626; text-decoration: none; border-radius: 8px; transition: background 0.15s; cursor: pointer;"
                                     onmouseover="this.style.background='#fef2f2';"
                                     onmouseout="this.style.background='transparent';">
                                     <i class="fa-solid fa-arrow-right-from-bracket"
-                                        style="font-size: 12px; color: #C69C6D; width: 16px; text-align: center;"></i>
+                                        style="font-size: 12px; color: #dc2626; width: 16px; text-align: center;"></i>
                                     <span>Se déconnecter (Changer de compte)</span>
                                 </a>
                             </div>
@@ -2889,7 +2889,7 @@
                                         <div id="gmReadAttachBox" style="display: none; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px;">
                                             <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
                                                 <div style="display: flex; align-items: center; gap: 10px;">
-                                                    <i class="fa-solid fa-file-pdf" style="color: #C69C6D; font-size: 24px;"></i>
+                                                    <i class="fa-solid fa-file-pdf" style="color: #dc2626; font-size: 24px;"></i>
                                                     <div>
                                                         <div id="gmReadAttachName" style="font-size: 13px; font-weight: 800; color: #0f172a;">Bilan_SYSCOHADA.pdf</div>
                                                         <div style="font-size: 11px; color: #64748b;">Document généré à partir du journal certifié SYSCOHADA SMT</div>
@@ -3729,7 +3729,7 @@
                                         45 000 F</td>
                                     <td style="padding: 12px 16px; text-align: right; color: #94a3b8;">-</td>
                                     <td
-                                        style="padding: 12px 16px; text-align: right; font-family: monospace; font-weight: 800; color: #C69C6D;">
+                                        style="padding: 12px 16px; text-align: right; font-family: monospace; font-weight: 800; color: #dc2626;">
                                         -45 000 F</td>
                                 </tr>
                                 <tr style="border-bottom: 1px solid #f1f5f9;">
@@ -3746,7 +3746,7 @@
                                         style="padding: 12px 16px; text-align: right; font-family: monospace; font-weight: 700;">
                                         185 000 F</td>
                                     <td
-                                        style="padding: 12px 16px; text-align: right; font-family: monospace; font-weight: 800; color: #C69C6D;">
+                                        style="padding: 12px 16px; text-align: right; font-family: monospace; font-weight: 800; color: #dc2626;">
                                         -185 000 F</td>
                                 </tr>
                                 <tr style="border-bottom: 1px solid #f1f5f9;">
@@ -7527,7 +7527,7 @@
             const isPdf = cleanUrl.toLowerCase().split('?')[0].endsWith('.pdf');
 
             if (!isLiveUrl) {
-                const borderCol = isRequiredHighlight ? '#E5CBAE' : '#cbd5e1';
+                const borderCol = isRequiredHighlight ? '#f59e0b' : '#cbd5e1';
                 const bgCol = isRequiredHighlight ? '#fffbeb' : '#f8fafc';
                 const txtCol = isRequiredHighlight ? '#b45309' : '#64748b';
                 return `
@@ -7855,11 +7855,11 @@
                         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
                             <div style="font-size:12px;font-weight:800;color:#0f172a;">
                                 <i class="fa-solid fa-wallet" style="color:#168078;margin-right:6px;"></i>Trésorerie &amp; Conformité Piliers 2 &amp; 8 (5211 / 5212 / 5213 / 571 / 585 / 6318)
-                                ${tr.solde_585_transit ? `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#FBF6F0;color:#C69C6D;border:1px solid #FFD6C2;">585 en suspens : ${esc(_identiteFmtFcfa(tr.solde_585_transit))}</span>` : `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#ecfdf5;color:#047857;">585 Soldé (0 F)</span>`}
+                                ${tr.solde_585_transit ? `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;">585 en suspens : ${esc(_identiteFmtFcfa(tr.solde_585_transit))}</span>` : `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#ecfdf5;color:#047857;">585 Soldé (0 F)</span>`}
                                 ${tr.alerte_abs_455 ? `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">ALERTE JURIDIQUE ABS : 455 débiteur (${esc(_identiteFmtFcfa(tr.solde_455_net))})</span>` : ''}
                                 ${cashBad.length > 0 ? `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">${cashBad.length} dépense(s) cash &gt; 100k sans reçu (DGID)</span>` : ''}
                                 ${tr.alerte_cavalerie_585 ? `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">CAVALERIE 585 : Mouvements circulaires (${esc(tr.ratio_cavalerie_585_pct || 0)} %)</span>` : ''}
-                                ${Number(pme.nbFacturesSansNineaGt50k || 0) > 0 ? `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#FBF6F0;color:#C69C6D;border:1px solid #FFD6C2;">${Number(pme.nbFacturesSansNineaGt50k)} Facture(s) &gt; 50k sans NINEA fournisseur</span>` : ''}
+                                ${Number(pme.nbFacturesSansNineaGt50k || 0) > 0 ? `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;">${Number(pme.nbFacturesSansNineaGt50k)} Facture(s) &gt; 50k sans NINEA fournisseur</span>` : ''}
                                 ${(pme.auditAvance && Array.isArray(pme.auditAvance.alertes) && pme.auditAvance.alertes.length) ? `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">Anti-Fraude Avancé : ${esc(pme.auditAvance.alertes.join(' • '))}</span>` : ''}
                             </div>
                         </div>
@@ -7884,10 +7884,10 @@
                                 ${clos.map(ex => `<span>Ex. ${esc(ex.annee)} : <strong>${esc(_identiteFmtFcfa(ex.resultat_net || 0))}</strong></span>`).join('')}
                                 ${clos.length ? `<span>Report à nouveau (${esc((me && me.compte_report_12_global) || '121')}) : <strong>${esc(_identiteFmtFcfa(ran))}</strong></span>` : ''}
                                 ${(trPr && trPr.a_historique_pre_rccm) ? `<span style="padding:2px 8px;border-radius:99px;background:#f0fdf4;color:#166534;border:1px solid #bbf7d0;">Pré-RCCM exclu du Résultat (${Number(trPr.nb_tx_pre_rccm_exclues || 0)} op. annexe banque • Ouv. ${esc(trPr.contrepartie_solde_rccm || '104')})</span>` : ''}
-                                ${(trPr && Array.isArray(trPr.actes_societe_en_formation) && trPr.actes_societe_en_formation.length) ? `<span style="padding:2px 8px;border-radius:99px;background:#FBF6F0;color:#C69C6D;border:1px solid #FFD6C2;">${trPr.actes_societe_en_formation.length} Acte(s) société en formation à voter</span>` : ''}
+                                ${(trPr && Array.isArray(trPr.actes_societe_en_formation) && trPr.actes_societe_en_formation.length) ? `<span style="padding:2px 8px;border-radius:99px;background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;">${trPr.actes_societe_en_formation.length} Acte(s) société en formation à voter</span>` : ''}
                                 ${(cpPost && cpPost.statut === 'RELEVES_ANTERIEURS_REQUIS') ? `<span style="padding:2px 8px;border-radius:99px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">Décalage Post-RCCM : Relevés manquants (solde ouv. &gt; 0)</span>` : ''}
                                 ${(pme.preclotureJprov && pme.preclotureJprov.statut_global) ? `<span style="padding:2px 8px;border-radius:99px;background:${pme.preclotureJprov.statut_global === 'CERTIFIE_ONECCA' ? '#ecfdf5;color:#047857;border:1px solid #a7f3d0;' : '#fffbeb;color:#b45309;border:1px solid #fde68a;'}">${pme.preclotureJprov.statut_global === 'CERTIFIE_ONECCA' ? 'CERTIFIÉ ONECCA' : 'J-PROV • PROVISOIRE — NON CERTIFIÉ ONECCA'}</span>` : ''}
-                                ${(pme.controlePlafondSmt && pme.controlePlafondSmt.depasse_plafond) ? `<span style="padding:2px 8px;border-radius:99px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">SORTIE RÉEL NORMAL (${esc(pme.controlePlafondSmt.ratio_pct || 0)} % plafond SMT)</span>` : ((pme.controlePlafondSmt && pme.controlePlafondSmt.alerte_85_pct) ? `<span style="padding:2px 8px;border-radius:99px;background:#FBF6F0;color:#C69C6D;border:1px solid #FFD6C2;">Arbitrage Plafond SMT (${esc(pme.controlePlafondSmt.ratio_pct || 0)} %)</span>` : '')}
+                                ${(pme.controlePlafondSmt && pme.controlePlafondSmt.depasse_plafond) ? `<span style="padding:2px 8px;border-radius:99px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">SORTIE RÉEL NORMAL (${esc(pme.controlePlafondSmt.ratio_pct || 0)} % plafond SMT)</span>` : ((pme.controlePlafondSmt && pme.controlePlafondSmt.alerte_85_pct) ? `<span style="padding:2px 8px;border-radius:99px;background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;">Arbitrage Plafond SMT (${esc(pme.controlePlafondSmt.ratio_pct || 0)} %)</span>` : '')}
                             </div>`;
                         })()}
                     </div>`;
@@ -7905,7 +7905,7 @@
                                 <i class="fa-solid fa-handshake" style="color:#168078;margin-right:6px;"></i>Tiers, Avances &amp; Balance Âgée (411 / 416 / 4191 / 401 / 4091 / 421)
                                 <span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#f1f5f9;color:#475569;">${pme.assujettiTva ? 'Assujetti TVA (Réel)' : 'Régime CGU (0 TVA)'}</span>
                                 ${av60.length > 0 ? `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">Risque Cut-off / Minoration CA (${av60.length} avance 4191 &gt; 60j)</span>` : ''}
-                                ${dt416.length > 0 ? `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#FBF6F0;color:#C69C6D;border:1px solid #FFD6C2;">${dt416.length} client(s) douteux 416 (&gt; 90j) — Revue provision 491</span>` : ''}
+                                ${dt416.length > 0 ? `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;">${dt416.length} client(s) douteux 416 (&gt; 90j) — Revue provision 491</span>` : ''}
                             </div>
                         </div>
                         <div style="font-size:11.5px;color:#475569;display:flex;flex-wrap:wrap;gap:14px;margin-bottom:6px;">
@@ -7932,7 +7932,7 @@
                             <div style="font-size:12px;font-weight:800;color:#0f172a;">
                                 <i class="fa-solid fa-file-invoice-dollar" style="color:#168078;margin-right:6px;"></i>Charges, Paie Sénégal (VRS / IPRES / CSS) &amp; Passage Fiscal (Pilier 6)
                                 ${totReint > 0 ? `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;">Non déductible CGI à réintégrer : ${esc(_identiteFmtFcfa(totReint))} (${nonDed.length} op.)</span>` : `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#ecfdf5;color:#047857;">0 F non déductible</span>`}
-                                ${brs > 0 ? `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#FBF6F0;color:#C69C6D;border:1px solid #FFD6C2;">BRS 5 % estimé (447) : ${esc(_identiteFmtFcfa(brs))}</span>` : ''}
+                                ${brs > 0 ? `<span style="margin-left:6px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;">BRS 5 % estimé (447) : ${esc(_identiteFmtFcfa(brs))}</span>` : ''}
                             </div>
                         </div>
                         <div style="font-size:11.5px;color:#475569;display:flex;flex-wrap:wrap;gap:14px;">
@@ -8499,7 +8499,7 @@
                     : (m.libelle === 'Visa & Certification' ? '#dbeafe;color:#1d4ed8;'
                     : (m.libelle === 'Pièces manquantes' ? '#fef3c7;color:#b45309;' : '#e2e8f0;color:#334155;'));
                 const attachHtml = m.piece_jointe
-                    ? `<span class="gmail-attach-chip"><i class="fa-solid fa-file-pdf" style="color:#C69C6D;"></i><span>${_gmEsc(m.piece_jointe)}</span></span>`
+                    ? `<span class="gmail-attach-chip"><i class="fa-solid fa-file-pdf" style="color:#dc2626;"></i><span>${_gmEsc(m.piece_jointe)}</span></span>`
                     : '';
                 const safeId = String(m.id).replace(/'/g, "\\'");
                 return `
@@ -8618,7 +8618,7 @@
 
             const starBtn = document.getElementById('gmReadStarBtn');
             if (starBtn) {
-                starBtn.innerHTML = m.suivi ? '<i class="fa-solid fa-star" style="color:#E5CBAE;"></i>' : '<i class="fa-regular fa-star"></i>';
+                starBtn.innerHTML = m.suivi ? '<i class="fa-solid fa-star" style="color:#f59e0b;"></i>' : '<i class="fa-regular fa-star"></i>';
             }
 
             const attachBox = document.getElementById('gmReadAttachBox');
@@ -8658,7 +8658,7 @@
             toggleGmailStar(window.GMAIL_CURRENT_MSG.id);
             const starBtn = document.getElementById('gmReadStarBtn');
             if (starBtn) {
-                starBtn.innerHTML = window.GMAIL_CURRENT_MSG.suivi ? '<i class="fa-solid fa-star" style="color:#E5CBAE;"></i>' : '<i class="fa-regular fa-star"></i>';
+                starBtn.innerHTML = window.GMAIL_CURRENT_MSG.suivi ? '<i class="fa-solid fa-star" style="color:#f59e0b;"></i>' : '<i class="fa-regular fa-star"></i>';
             }
         }
 
@@ -9648,7 +9648,7 @@
                         </div>
                         <div>Contrôle arithmétique validé sur les ${d.totalEcritures} écritures comptabilisées du dossier.</div>
                    </div>`
-                : `<div style="background: #fffbeb; border: 1px solid #E5CBAE; border-radius: 6px; padding: 10px 14px; margin-top: 10px; font-size: 11px; color: #78350f; line-height: 1.55;">
+                : `<div style="background: #fffbeb; border: 1px solid #f59e0b; border-radius: 6px; padding: 10px 14px; margin-top: 10px; font-size: 11px; color: #78350f; line-height: 1.55;">
                         <div style="font-weight: 800; text-transform: uppercase; margin-bottom: 4px;">
                             <i class="fa-solid fa-triangle-exclamation"></i>
                             Écart d'ouverture / révision à ajuster par le cabinet : ${fmtNet(d.ecartBilan)}
