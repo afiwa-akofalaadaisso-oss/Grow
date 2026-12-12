@@ -11997,6 +11997,7 @@
                     fd.append('phone', ph);
                     fd.append('audio', blob, 'live_voice.' + ext);
                     fd.append('with_voice', '1');
+                    fd.append('fast_voice', '1');
                     fd.append('session_id', sid);
                     const chatResp = await fetch('/api/pme/chat/voice', { method: 'POST', body: fd });
                     const chatData = chatResp.ok ? await chatResp.json() : {};
@@ -12077,7 +12078,7 @@
                         silenceStart = 0;
                     } else if (speechDetected) {
                         if (!silenceStart) silenceStart = now;
-                        if (now - silenceStart > 850) {
+                        if (now - silenceStart > 650) {
                             _gvlStopRecorder();
                             return;
                         }

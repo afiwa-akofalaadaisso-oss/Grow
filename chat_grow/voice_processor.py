@@ -789,7 +789,7 @@ def generer_note_vocale_mms_wolof(texte: str) -> str | None:
     return None
 
 
-async def generer_note_vocale_audio(texte: str, langue: str = "fr", format_audio: str = "ogg") -> str:
+async def generer_note_vocale_audio(texte: str, langue: str = "fr", format_audio: str = "ogg", prefer_fast_tts: bool = False) -> str:
     """
     Génère une note vocale OGG OPUS (PTT) pour WhatsApp avec la voix officielle unique choisie :
     -> Ava (en-US-AvaMultilingualNeural) : Voix de femme de 25-30 ans, dynamique, chaleureuse, humaine.
@@ -829,7 +829,7 @@ async def generer_note_vocale_audio(texte: str, langue: str = "fr", format_audio
             est_message_wolof,
             synthetiser_via_tts_wolof_externe,
         )
-        if _get_wolof_tts_url() and (
+        if not prefer_fast_tts and _get_wolof_tts_url() and (
             langue == "wo"
             or est_message_wolof(phrase_orale)
         ):

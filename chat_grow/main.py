@@ -8563,6 +8563,7 @@ async def _executer_tour_chat_app(
     with_voice: bool = False,
     media_tuple: Optional[Tuple[Any, ...]] = None,
     user_attachments: Optional[List[Dict[str, Any]]] = None,
+    fast_voice: bool = False,
 ) -> Dict[str, Any]:
     """Traite un tour de chat (texte ou pièce jointe PDF/image) via le cerveau Growth en capturant tous les reçus/PDF générés."""
     from chat_grow.whatsapp_features import OUTBOUND_CHAT_MEDIA_CTX
@@ -8621,7 +8622,7 @@ async def _executer_tour_chat_app(
             from chat_grow.voice_processor import detecter_langue_texte
             from chat_grow.wolof_voice import est_message_wolof
             _lang_tts = "wo" if (detecter_langue_texte(tts_txt) == "wo" or est_message_wolof(tts_txt)) else "fr"
-            audio_fn = await generer_note_vocale_audio(tts_txt, langue=_lang_tts, format_audio="mp3")
+            audio_fn = await generer_note_vocale_audio(tts_txt, langue=_lang_tts, format_audio="mp3", prefer_fast_tts=fast_voice)
             if audio_fn:
                 audio_url = f"/static/audio/{os.path.basename(audio_fn)}"
         except Exception as e_v:
@@ -8747,17 +8748,19 @@ async def api_pme_chat_send_media(
 
 
 async def _transcrire_audio_app(media_bytes: bytes, mime: str) -> str:
-    """Transcrit une note vocale de l'application (ASR Wolof externe si configuré, sinon Gemini puis Whisper, + normalisation montants wolof)."""
+    """Transcrit une note vocale de l'application (Gemini multimodal prioritaire pour FR+Wolof rapide et fidèle, repli ASR Wolof externe/Whisper)."""
     from chat_grow.wolof_voice import normaliser_montants_wolof, transcrire_via_asr_wolof_externe
 
-    texte_transcrit = await asyncio.to_thread(transcrire_via_asr_wolof_externe, media_bytes, mime)
-    if not texte_transcrit and est_gemini_disponible():
+    texte_transcrit = ""
+    if est_gemini_disponible():
         try:
             gem_res = await analyser_audio_gemini(media_bytes, mime)
             if gem_res:
                 texte_transcrit = extraire_transcription(gem_res)
         except Exception as e_ga:
             print(f"[APP CHAT GEMINI AUDIO INFO] {e_ga}")
+    if not texte_transcrit:
+        texte_transcrit = await asyncio.to_thread(transcrire_via_asr_wolof_externe, media_bytes, mime)
     if not texte_transcrit:
         texte_transcrit = await transcrire_note_vocale(media_bytes, mime)
     cleaned = re.sub(r'^\s*transcription\s*:\s*', '', str(texte_transcrit or ""), flags=re.IGNORECASE).strip()
@@ -8811,6 +8814,7 @@ async def api_pme_chat_voice(
     audio: UploadFile = File(...),
     with_voice: str = Form("0"),
     session_id: str = Form("__new__"),
+    fast_voice: str = Form("0"),
 ):
     """Transcrit une note vocale envoyée depuis l'appli (toute page) et répond via le cerveau Growth."""
     clean_p = _normalize_pme_phone_chat(phone)
@@ -8827,7 +8831,13 @@ async def api_pme_chat_voice(
     if not texte_transcrit:
         return JSONResponse({"status": "error", "message": "Je n'ai pas entendu clairement votre note vocale. Réessayez plus près du micro."})
 
-    res = await _executer_tour_chat_app(clean_p, texte_transcrit, sid, with_voice=(str(with_voice).lower() in ("1", "true", "oui")))
+    res = await _executer_tour_chat_app(
+        clean_p,
+        texte_transcrit,
+        sid,
+        with_voice=(str(with_voice).lower() in ("1", "true", "oui")),
+        fast_voice=(str(fast_voice).lower() in ("1", "true", "oui")),
+    )
     res["transcription"] = texte_transcrit
     return res
 

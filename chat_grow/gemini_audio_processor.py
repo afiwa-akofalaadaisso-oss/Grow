@@ -151,7 +151,9 @@ async def analyser_audio_gemini(
         return None
 
     # Normalisation du MIME type
-    if "ogg" in mime_type or "opus" in mime_type:
+    if "webm" in mime_type:
+        gemini_mime = "audio/webm"
+    elif "ogg" in mime_type or "opus" in mime_type:
         gemini_mime = "audio/ogg"
     elif "mp3" in mime_type or "mpeg" in mime_type:
         gemini_mime = "audio/mpeg"
