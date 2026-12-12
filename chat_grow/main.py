@@ -8973,7 +8973,7 @@ async def api_pme_chat_voice_stream(
                             _q.put(None)
                             return
                         for ch in client.models.generate_content_stream(
-                            model="gemini-2.5-flash",
+                            model="gemini-3.5-flash-lite",
                             contents=texte_transcrit,
                             config=_gtypes.GenerateContentConfig(
                                 system_instruction=sys_fast,

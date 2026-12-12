@@ -343,7 +343,7 @@ async def run_pipecat_live_session(
                 def _producer():
                     try:
                         for ch in client.models.generate_content_stream(
-                            model="gemini-2.5-flash",
+                            model="gemini-3.5-flash-lite",
                             contents=user_text,
                             config=_gtypes.GenerateContentConfig(
                                 system_instruction=sys_prompt,

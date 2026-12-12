@@ -27,7 +27,7 @@ load_dotenv(override=True)
 
 # Liste ordonnee des modeles : flash-lite ultra-rapides en tete (0.7-3s) avec repli borne
 MODELS_PRIORITAIRES = [
-    "gemini-2.5-flash",
+    "gemini-3.5-flash-lite",
 ]
 
 _SYSTEM_PROMPT = """Tu es Grow, l'assistant comptable expert du secteur informel a Dakar (Senegal).
