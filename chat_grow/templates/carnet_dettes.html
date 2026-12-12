@@ -1303,6 +1303,7 @@
         html.growth-dark .card,
         html.growth-dark .empty-box,
         html.growth-dark .empty-state,
+        html.growth-dark .carnet-empty-card,
         html.growth-dark .debt-card,
         html.growth-dark .carnet-mobile-bottom-bar,
         html.growth-dark .bottom-switcher,
@@ -1339,9 +1340,14 @@
         }
         html.growth-dark .card-name,
         html.growth-dark .amt-cell-val,
+        html.growth-dark .carnet-empty-title,
+        html.growth-dark .carnet-bottom-pill:not(.active) .tab-count,
         html.growth-dark .empty-state div,
         html.growth-dark .empty-box div {
             color: #f4f4f5 !important;
+        }
+        html.growth-dark .carnet-bottom-pill:not(.active) .tab-count {
+            background-color: #2e2e34 !important;
         }
         html.growth-dark .card-motif,
         html.growth-dark .amt-cell-lbl {
@@ -1974,9 +1980,9 @@
             if (filtered.length === 0) {
                 const isF = ACTIVE_TAB === 'fournisseurs';
                 box.innerHTML = `
-                    <div style="grid-column:1/-1;background:rgba(255,255,255,0.9);border:1.5px dashed #cbd5e1;border-radius:18px;padding:42px 20px;text-align:center;">
+                    <div class="carnet-empty-card" style="grid-column:1/-1;background:rgba(255,255,255,0.9);border:1.5px dashed #cbd5e1;border-radius:18px;padding:42px 20px;text-align:center;">
                         <i class="fa-solid ${isF ? 'fa-truck-field' : 'fa-book-open'}" style="font-size:34px;color:#94a3b8;margin-bottom:10px;"></i>
-                        <div style="font-size:15px;font-weight:800;color:#0f172a;margin-bottom:6px;">
+                        <div class="carnet-empty-title" style="font-size:15px;font-weight:800;color:#0f172a;margin-bottom:6px;">
                             Aucune fiche ${STATUS_FILTER === 'solde' ? 'clôturée' : 'en cours'} dans ce carnet
                         </div>
                         <div style="font-size:12.5px;color:#64748b;margin-bottom:16px;">
