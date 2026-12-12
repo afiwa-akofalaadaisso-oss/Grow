@@ -185,7 +185,7 @@ async def analyser_audio_gemini(
                     model=model_name,
                     contents=[
                         audio_part,
-                        "Analyse cette note vocale commerciale dakaroise et retourne le JSON demande."
+                        "Transcris uniquement la voix principale proche du micro (ignore les voix lointaines et le bruit de fond) et retourne le JSON demande."
                     ],
                     config=config,
                 ),

@@ -12072,9 +12072,9 @@
                     _gvlTargetAmp = 0.08 + amp * 0.92;
 
                     const now = Date.now();
-                    if (rms > 0.028) {
+                    if (rms > 0.042) {
                         speechFrames++;
-                        if (speechFrames >= 6) speechDetected = true;
+                        if (speechFrames >= 7) speechDetected = true;
                         silenceStart = 0;
                     } else if (speechDetected) {
                         if (!silenceStart) silenceStart = now;
@@ -12118,7 +12118,18 @@
                 if (micIco) micIco.className = 'fa-solid fa-microphone text-lg';
 
                 try {
-                    _gvlStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    try {
+                        _gvlStream = await navigator.mediaDevices.getUserMedia({
+                            audio: {
+                                echoCancellation: true,
+                                noiseSuppression: true,
+                                autoGainControl: true,
+                                channelCount: 1,
+                            }
+                        });
+                    } catch (_) {
+                        _gvlStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    }
                     const AC = window.AudioContext || window.webkitAudioContext;
                     if (AC) {
                         _gvlAudioCtx = new AC();
