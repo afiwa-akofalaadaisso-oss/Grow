@@ -113,8 +113,6 @@
 
         header#pmeTopHeader {
             background: linear-gradient(180deg, rgba(38, 26, 102, 0.98) 0%, rgba(38, 26, 102, 0.82) 100%) !important;
-            -webkit-backdrop-filter: blur(10px);
-            backdrop-filter: blur(10px);
             border: none !important;
             box-shadow: none !important;
         }
@@ -882,7 +880,7 @@
 
         .pme-embed-h {
             position: fixed !important;
-            top: calc(53px + env(safe-area-inset-top));
+            top: calc(52px + env(safe-area-inset-top));
             left: 0;
             right: 0;
             bottom: calc(56px + max(8px, env(safe-area-inset-bottom)));
@@ -896,7 +894,7 @@
 
         @media (min-width: 640px) {
             .pme-embed-h {
-                top: calc(65px + env(safe-area-inset-top));
+                top: calc(64px + env(safe-area-inset-top));
                 bottom: calc(64px + max(10px, env(safe-area-inset-bottom)));
             }
         }
