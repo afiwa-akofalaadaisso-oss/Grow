@@ -339,9 +339,7 @@ def generer_point_flash_journee(nom_entreprise: str, txs_du_jour: list, treso_st
 
     return (
         f"POINT FLASH DE {heure_actuelle} - {nom_entreprise.upper()}\n\n"
-        f"Situation trésorerie en direct :\n"
-        f"• Wave = {_fmt_fcfa(wave_p)} FCFA\n"
-        f"• Orange Money (Max it) = {_fmt_fcfa(orange_p)} FCFA\n"
+        f"Situation trésorerie en direct (3 canaux officiels) :\n"
         f"• Wave Business = {_fmt_fcfa(wave_b)} FCFA\n"
         f"• Orange Business = {_fmt_fcfa(orange_b)} FCFA\n"
         f"• Espèces = {_fmt_fcfa(especes)} FCFA\n"

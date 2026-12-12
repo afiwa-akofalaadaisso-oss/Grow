@@ -16186,8 +16186,6 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         for lbl_p, val_p in (
             ("Wave Business", td["wave_business"]),
             ("Orange Business", td["orange_business"]),
-            ("Wave Personnel", td["wave"]),
-            ("Orange Money (Max it)", td["orange"]),
             ("Caisse Espèces (571)", td["especes"]),
         ):
             if val_p < 0:
@@ -16205,12 +16203,10 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             f"• Charges & Achats pro du jour : {_fmt_fcfa(charges_jour)} FCFA\n"
             f"• Popote & Prélèvements perso du jour : {_fmt_fcfa(popote_jour)} FCFA\n"
             f"• Flux net de la journée : {_fmt_fcfa(solde_net_jour)} FCFA\n\n"
-            "VENTILATION RÉELLE DES 5 POCHES DE TRÉSORERIE :\n"
+            "VENTILATION RÉELLE DES 3 CANAUX DE TRÉSORERIE :\n"
             f"1. Wave Business : {_fmt_fcfa(td['wave_business'])} FCFA\n"
             f"2. Orange Business : {_fmt_fcfa(td['orange_business'])} FCFA\n"
-            f"3. Wave Personnel : {_fmt_fcfa(td['wave'])} FCFA\n"
-            f"4. Orange Money (Max it) : {_fmt_fcfa(td['orange'])} FCFA\n"
-            f"5. Caisse Espèces (Compte 571) : {_fmt_fcfa(td['especes'])} FCFA\n"
+            f"3. Caisse Espèces (Compte 571) : {_fmt_fcfa(td['especes'])} FCFA\n"
             f"• Total Trésorerie disponible : {_fmt_fcfa(td['total_tresorerie'])} FCFA{note_neg}\n\n"
             "CONFORMITÉ BANQUES & DGID (CUMUL VENTES RÉELLES) :\n"
             f"• Recettes numériques encaissées (Wave / OM / Banque) : {_fmt_fcfa(part_numerique_cert)} FCFA\n"
@@ -25361,8 +25357,6 @@ Retourne STRICTEMENT un objet JSON valide suivant ce format :
                 def _fmt_f(v): return _fmt_fcfa(v)
                 synth_msg = (
                     f"Situation trésorerie en direct ({today_str}) :\n\n"
-                    f"• Wave = {_fmt_f(td['wave'])} FCFA\n"
-                    f"• Orange Money (Max it) = {_fmt_f(td['orange'])} FCFA\n"
                     f"• Wave Business = {_fmt_f(td['wave_business'])} FCFA\n"
                     f"• Orange Business = {_fmt_f(td['orange_business'])} FCFA\n"
                     f"• Espèces = {_fmt_f(td['especes'])} FCFA\n"

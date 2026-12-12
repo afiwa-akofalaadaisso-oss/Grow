@@ -354,8 +354,6 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
             if is_wolof:
                 return (
                     f"Sa kom-kom ak sa solde ci direct leegi :\n\n"
-                    f"• Wave = {_fmt_fcfa(wave)} FCFA\n"
-                    f"• Orange Money (Max it) = {_fmt_fcfa(orange)} FCFA\n"
                     f"• Wave Business = {_fmt_fcfa(wave_business)} FCFA\n"
                     f"• Orange Business = {_fmt_fcfa(orange_business)} FCFA\n"
                     f"• Espèces = {_fmt_fcfa(especes)} FCFA\n"
@@ -366,8 +364,6 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
                 )
             return (
                 "Situation trésorerie en direct :\n\n"
-                f"• Wave = {_fmt_fcfa(wave)} FCFA\n"
-                f"• Orange Money (Max it) = {_fmt_fcfa(orange)} FCFA\n"
                 f"• Wave Business = {_fmt_fcfa(wave_business)} FCFA\n"
                 f"• Orange Business = {_fmt_fcfa(orange_business)} FCFA\n"
                 f"• Espèces = {_fmt_fcfa(especes)} FCFA\n"
