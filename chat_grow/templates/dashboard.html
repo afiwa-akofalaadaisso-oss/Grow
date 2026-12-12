@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="theme-color" content="#ffffff">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Growth PME">
     <link id="pwaManifestLink" rel="manifest" href="/manifest.json">
     <link rel="apple-touch-icon" href="/static/grow_icon_squircle_hd.png?v=11">
@@ -18,6 +18,15 @@
     <script>
         (function () {
             try {
+                var tm = localStorage.getItem('growth_theme_mode') || 'light';
+                var ts = localStorage.getItem('growth_theme_style') || 'orange';
+                var useDk = (tm === 'dark') || (tm === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                if (useDk) {
+                    document.documentElement.classList.add('growth-dark');
+                    var tcM = document.querySelector('meta[name="theme-color"]');
+                    if (tcM) tcM.setAttribute('content', '#0d0d0f');
+                }
+                if (ts === 'neutre') document.documentElement.classList.add('growth-style-neutre');
                 document.documentElement.classList.add('pme-auth-locked');
                 var vp = (new URLSearchParams(window.location.search).get('view') || '').toLowerCase().trim();
                 var nonChat = ['journal', 'stock', 'carnets', 'etats', 'identite', 'parametres', 'notifications'];
