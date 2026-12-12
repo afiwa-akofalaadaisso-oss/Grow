@@ -97,6 +97,8 @@ async def run_pipecat_live_session(
         TTSStoppedFrame,
         UserStartedSpeakingFrame,
         UserStoppedSpeakingFrame,
+        VADUserStartedSpeakingFrame,
+        VADUserStoppedSpeakingFrame,
     )
     from pipecat.pipeline.pipeline import Pipeline
     from pipecat.pipeline.runner import PipelineRunner
@@ -150,7 +152,7 @@ async def run_pipecat_live_session(
         async def process_frame(self, frame: Frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
 
-            if isinstance(frame, UserStartedSpeakingFrame):
+            if isinstance(frame, (VADUserStartedSpeakingFrame, UserStartedSpeakingFrame)):
                 self._speaking = True
                 self._pcm_buf.clear()
                 await self.push_frame(frame, direction)
@@ -162,7 +164,7 @@ async def run_pipecat_live_session(
                 await self.push_frame(frame, direction)
                 return
 
-            if isinstance(frame, UserStoppedSpeakingFrame):
+            if isinstance(frame, (VADUserStoppedSpeakingFrame, UserStoppedSpeakingFrame)):
                 self._speaking = False
                 pcm = bytes(self._pcm_buf)
                 self._pcm_buf.clear()
