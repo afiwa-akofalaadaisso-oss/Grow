@@ -69,7 +69,6 @@ async def run_pipecat_live_session(
     session_id: str = "__new__",
 ) -> None:
     """Exécute une session vocale bidirectionnelle Pipecat sur WebSocket."""
-    await websocket.accept()
     sid = f"sess_{uuid.uuid4().hex[:8]}" if session_id in ("__new__", "new", "") else session_id
 
     from pipecat.audio.vad.silero import SileroVADAnalyzer
@@ -288,6 +287,7 @@ async def run_pipecat_live_session(
         ),
     )
 
-    await websocket.send_text(json.dumps({"type": "ready", "session_id": sid}))
+    if getattr(websocket.client_state, "name", "") == "CONNECTING":
+        await websocket.accept()
     runner = PipelineRunner(handle_sigint=False)
     await runner.run(task)

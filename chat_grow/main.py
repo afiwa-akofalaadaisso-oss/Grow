@@ -8843,14 +8843,20 @@ async def ws_live_voice(websocket: WebSocket, phone: str = "", session_id: str =
     """Pipeline vocal temps réel unifié Pipecat (Silero VAD + Gemini 2.5 Flash + GalsenAI/ElevenLabs)."""
     clean_p = _normalize_pme_phone_chat(phone)
     if not clean_p:
+        await websocket.accept()
+        await websocket.send_text(json.dumps({"type": "error", "message": "Compte WhatsApp requis."}))
         await websocket.close(code=4001)
         return
     try:
         from chat_grow.live_pipecat_agent import run_pipecat_live_session
         await run_pipecat_live_session(websocket, clean_p, session_id=session_id)
     except Exception as e_ws:
+        import traceback
+        traceback.print_exc()
         print(f"[PIPECAT WS INFO] {e_ws}")
         try:
+            if getattr(websocket.client_state, "name", "") == "CONNECTING":
+                await websocket.accept()
             await websocket.send_text(json.dumps({"type": "error", "message": str(e_ws)}))
             await websocket.close()
         except Exception:
