@@ -84,10 +84,10 @@ def _get_tts():
 
         device = "cuda:0" if torch.cuda.is_available() else "cpu"
         _tts_model = ParlerTTSForConditionalGeneration.from_pretrained(TTS_MODEL_ID).to(device)
-        _tts_tokenizer = AutoTokenizer.from_pretrained(TTS_MODEL_ID)
+        _tts_tokenizer = AutoTokenizer.from_pretrained(TTS_MODEL_ID, use_fast=False)
         desc_name = getattr(_tts_model.config.text_encoder, "_name_or_path", None) or TTS_MODEL_ID
         try:
-            _tts_desc_tokenizer = AutoTokenizer.from_pretrained(desc_name)
+            _tts_desc_tokenizer = AutoTokenizer.from_pretrained(desc_name, use_fast=False)
         except Exception:
             _tts_desc_tokenizer = _tts_tokenizer
     return _tts_model, _tts_tokenizer, _tts_desc_tokenizer
