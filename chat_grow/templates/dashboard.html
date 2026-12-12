@@ -11773,7 +11773,7 @@
         <div class="my-auto flex flex-col items-center text-center gap-7 max-w-sm mx-auto">
             <h2 id="gvlStateTitle" class="text-3xl font-black tracking-tight text-[#110f10]">Écoute...</h2>
 
-            <div id="gvlWaveWrap" class="flex items-center justify-center gap-3.5 h-20">
+            <div id="gvlWaveWrap" onclick="if(window._gvlForceSendTurn) window._gvlForceSendTurn();" class="flex items-center justify-center gap-3.5 h-20 cursor-pointer" title="Touchez pour envoyer tout de suite">
                 <span class="gvl-bar" id="gvlBar0" style="height: 28px;"></span>
                 <span class="gvl-bar" id="gvlBar1" style="height: 52px;"></span>
                 <span class="gvl-bar" id="gvlBar2" style="height: 36px;"></span>
@@ -11811,6 +11811,7 @@
             let _gvlChunks = [];
             let _gvlRaf = null;
             let _gvlPlayer = null;
+            let _gvlForceFlag = false;
 
             function _gvlGetPhone() {
                 try {
@@ -11847,7 +11848,13 @@
                 try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) { }
             }
 
-            function _gvlStopRecorder() {
+            window._gvlForceSendTurn = function () {
+                if (_gvlRecorder && _gvlRecorder.state === 'recording') {
+                    _gvlStopRecorder(true);
+                }
+            };
+            function _gvlStopRecorder(forceSend) {
+                if (forceSend) _gvlForceFlag = true;
                 if (_gvlRaf) { cancelAnimationFrame(_gvlRaf); _gvlRaf = null; }
                 if (_gvlRecorder && _gvlRecorder.state !== 'inactive') {
                     try { _gvlRecorder.stop(); } catch (_) { }
@@ -11919,8 +11926,11 @@
                     fd.append('audio', blob, 'live_voice.' + ext);
                     const trResp = await fetch('/api/pme/chat/transcribe', { method: 'POST', body: fd });
                     const trData = trResp.ok ? await trResp.json() : {};
-                    const userText = String(trData.text || '').trim();
-                    if (!userText || !_gvlActive) return;
+                    const userText = String(trData.transcription || trData.text || '').trim();
+                    if (!userText || !_gvlActive) {
+                        if (_gvlActive) _gvlSetUi('Pas entendu...', 'Parlez un peu plus près du micro', false);
+                        return;
+                    }
 
                     _gvlSetUi('Réflexion...', `« ${userText} »`, false);
                     const sid = (typeof window._getActiveAppChatSessionId === 'function' ? window._getActiveAppChatSessionId() : '__new__') || '__new__';
@@ -11971,7 +11981,8 @@
                     const bType = (_gvlRecorder && _gvlRecorder.mimeType) || 'audio/webm';
                     const blob = new Blob(_gvlChunks, { type: bType });
                     _gvlChunks = [];
-                    if (speechDetected && _gvlActive && !_gvlPaused) {
+                    if ((speechDetected || _gvlForceFlag) && _gvlActive && !_gvlPaused) {
+                        _gvlForceFlag = false;
                         await _gvlProcessBlob(blob);
                     }
                     if (_gvlActive && !_gvlPaused) {
