@@ -7282,9 +7282,25 @@ async def api_pme_eligibilite_finaliser(payload: Dict[str, Any]):
     ninea = str(payload.get("ninea") or "").strip()
     statut_jur = str(payload.get("statut_juridique") or "").strip() or "Entreprise Individuelle"
     try:
-        ca_annuel = float(payload.get("ca_annuel") or 0)
+        ca_mensuel = float(payload.get("ca_mensuel") or 0)
     except Exception:
-        ca_annuel = 0.0
+        ca_mensuel = 0.0
+    try:
+        ca_annuel = float(payload.get("ca_annuel") or (ca_mensuel * 12.0))
+    except Exception:
+        ca_annuel = ca_mensuel * 12.0
+    if ca_mensuel > 0 and ca_annuel <= 0:
+        ca_annuel = ca_mensuel * 12.0
+
+    def _num_val(v):
+        try:
+            return float(str(v or 0).replace(" ", "").strip() or 0)
+        except Exception:
+            return 0.0
+
+    solde_especes = _num_val(payload.get("solde_especes"))
+    solde_wave_business = _num_val(payload.get("solde_wave_business"))
+    solde_orange_business = _num_val(payload.get("solde_orange_business"))
     attestation_manquante = bool(payload.get("attestation_manquante"))
 
     is_societe = any(k in statut_jur.upper() for k in ("SAS", "SARL", "SA", "SUARL"))
@@ -7300,7 +7316,11 @@ async def api_pme_eligibilite_finaliser(payload: Dict[str, Any]):
     update_onboarding_state(clean_phone, "ninea", ninea)
     update_onboarding_state(clean_phone, "forme_juridique", statut_jur)
     update_onboarding_state(clean_phone, "regime_fiscal", regime)
+    update_onboarding_state(clean_phone, "ca_mensuel", ca_mensuel)
     update_onboarding_state(clean_phone, "ca_annuel", ca_annuel)
+    update_onboarding_state(clean_phone, "solde_initial_especes", solde_especes)
+    update_onboarding_state(clean_phone, "solde_initial_wave_business", solde_wave_business)
+    update_onboarding_state(clean_phone, "solde_initial_orange_business", solde_orange_business)
     update_onboarding_state(clean_phone, "attestation_manquante", attestation_manquante)
     update_onboarding_state(clean_phone, "etape", "TERMINE")
     update_onboarding_state(clean_phone, "statut", "COMPLET")
