@@ -7996,7 +7996,9 @@
             let _chatPreviewAudio = null;
             let _chatSending = false;
 
-            function _getActiveChatPhone() {
+            window._getActiveAppChatSessionId = function () { return typeof _activeAppChatSessionId !== 'undefined' ? _activeAppChatSessionId : '__new__'; };
+        window._setActiveAppChatSessionId = function (sid) { if (sid) _activeAppChatSessionId = sid; };
+        function _getActiveChatPhone() {
                 const urlPh = (new URLSearchParams(window.location.search).get('phone') || '').replace(/[^0-9]/g, '');
                 const hdrPh = (document.getElementById('pmeHeaderTel')?.textContent || '').replace(/[^0-9]/g, '');
                 let lsPh = '';
@@ -8575,7 +8577,8 @@
                 if (sEl) sEl.textContent = '';
             }
 
-            async function _chargerHistoriqueChatApp() {
+            window._getActiveChatPhone = _getActiveChatPhone;
+        window._chargerHistoriqueChatApp = async function _chargerHistoriqueChatApp() {
                 const ph = _getActiveChatPhone();
                 const nomHdr = document.getElementById('pmeHeaderNom')?.textContent || 'Votre Entreprise';
                 const pmeEl = document.getElementById('appChatPmeName');
@@ -11799,7 +11802,17 @@
             let _gvlRecorder = null;
             let _gvlChunks = [];
             let _gvlRaf = null;
-            let _gvlCurrentAudio = null;
+            let _gvlPlayer = null;
+
+            function _gvlGetPhone() {
+                try {
+                    if (typeof window._getActiveChatPhone === 'function') {
+                        const p = window._getActiveChatPhone();
+                        if (p) return p;
+                    }
+                    return (localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
+                } catch (_) { return ''; }
+            }
 
             function _gvlSetUi(title, sub, speaking) {
                 const tEl = document.getElementById('gvlStateTitle');
@@ -11820,9 +11833,8 @@
             }
 
             function _gvlStopPlayback() {
-                if (_gvlCurrentAudio) {
-                    try { _gvlCurrentAudio.pause(); _gvlCurrentAudio.src = ''; } catch (_) { }
-                    _gvlCurrentAudio = null;
+                if (_gvlPlayer) {
+                    try { _gvlPlayer.pause(); } catch (_) { }
                 }
                 try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) { }
             }
@@ -11839,22 +11851,26 @@
                     if (!_gvlActive) { resolve(); return; }
                     _gvlSetUi('Growth répond...', (fallbackText || '').slice(0, 110) || 'Lecture de la réponse vocale...', true);
                     if (audioUrl) {
-                        const aud = new Audio(audioUrl);
-                        _gvlCurrentAudio = aud;
+                        const aud = _gvlPlayer || new Audio();
+                        _gvlPlayer = aud;
                         let done = false;
                         const finish = () => {
                             if (done) return;
                             done = true;
-                            _gvlCurrentAudio = null;
+                            aud.onended = null;
+                            aud.onerror = null;
                             resolve();
                         };
                         aud.onended = finish;
                         aud.onerror = () => {
-                            _gvlCurrentAudio = null;
+                            aud.onended = null;
+                            aud.onerror = null;
                             _gvlSpeakFallback(fallbackText).then(finish);
                         };
+                        aud.src = audioUrl;
                         aud.play().catch(() => {
-                            _gvlCurrentAudio = null;
+                            aud.onended = null;
+                            aud.onerror = null;
                             _gvlSpeakFallback(fallbackText).then(finish);
                         });
                         return;
@@ -11880,11 +11896,11 @@
             }
 
             async function _gvlProcessBlob(blob) {
-                if (!_gvlActive || !blob || blob.size < 900) return;
+                if (!_gvlActive || !blob || blob.size < 700) return;
                 _gvlBusy = true;
-                _gvlSetUi('Réflexion...', 'Transcription et traitement en cours...', false);
+                _gvlSetUi('Réflexion...', 'Transcription en cours...', false);
                 try {
-                    const ph = (typeof _getActiveChatPhone === 'function' ? _getActiveChatPhone() : '') || '';
+                    const ph = _gvlGetPhone();
                     if (!ph) {
                         _gvlSetUi('Connexion requise', 'Connectez votre compte pour utiliser le mode vocal.', false);
                         return;
@@ -11899,7 +11915,7 @@
                     if (!userText || !_gvlActive) return;
 
                     _gvlSetUi('Réflexion...', `« ${userText} »`, false);
-                    const sid = window._activeAppChatSessionId || '__new__';
+                    const sid = (typeof window._getActiveAppChatSessionId === 'function' ? window._getActiveAppChatSessionId() : '__new__') || '__new__';
                     const chatResp = await fetch('/api/pme/chat/send', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
@@ -11911,15 +11927,16 @@
                         })
                     });
                     const chatData = chatResp.ok ? await chatResp.json() : {};
-                    if (chatData && chatData.session_id && (!window._activeAppChatSessionId || window._activeAppChatSessionId === '__new__')) {
-                        window._activeAppChatSessionId = chatData.session_id;
+                    if (chatData && chatData.session_id && typeof window._setActiveAppChatSessionId === 'function') {
+                        window._setActiveAppChatSessionId(chatData.session_id);
                     }
                     if (!_gvlActive) return;
-                    const replyTxt = String(chatData.reply || '').trim();
+                    const replyTxt = String(chatData.reply || chatData.message || '').trim();
                     const audioUrl = chatData.audio_url || '';
                     await _gvlSpeakResponse(audioUrl, replyTxt);
                 } catch (err) {
                     console.error('VoiceLive error:', err);
+                    _gvlSetUi('Réessayez', 'Erreur réseau, reprise de l’écoute...', false);
                 } finally {
                     _gvlBusy = false;
                 }
@@ -11931,8 +11948,10 @@
                 _gvlChunks = [];
                 let mime = '';
                 try {
-                    if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) mime = 'audio/webm;codecs=opus';
-                    else if (MediaRecorder.isTypeSupported('audio/mp4')) mime = 'audio/mp4';
+                    if (typeof MediaRecorder !== 'undefined') {
+                        if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) mime = 'audio/webm;codecs=opus';
+                        else if (MediaRecorder.isTypeSupported('audio/mp4')) mime = 'audio/mp4';
+                    }
                 } catch (_) { }
                 try {
                     _gvlRecorder = mime ? new MediaRecorder(_gvlStream, { mimeType: mime }) : new MediaRecorder(_gvlStream);
@@ -11971,7 +11990,7 @@
                         }
                         rms = Math.sqrt(sum / dataArr.length);
                     }
-                    const amp = Math.min(1, rms * 8.5);
+                    const amp = Math.min(1, rms * 9.5);
                     bars.forEach((b, idx) => {
                         if (!b) return;
                         const mult = [0.75, 1.15, 0.95, 0.65][idx];
@@ -11979,13 +11998,13 @@
                     });
 
                     const now = Date.now();
-                    if (rms > 0.022) {
+                    if (rms > 0.012) {
                         speechFrames++;
-                        if (speechFrames >= 3) speechDetected = true;
+                        if (speechFrames >= 2) speechDetected = true;
                         silenceStart = 0;
                     } else if (speechDetected) {
                         if (!silenceStart) silenceStart = now;
-                        if (now - silenceStart > 1350) {
+                        if (now - silenceStart > 1300) {
                             _gvlStopRecorder();
                             return;
                         }
@@ -12006,6 +12025,12 @@
                     alert("Le mode vocal en direct n'est pas supporté sur ce navigateur.");
                     return;
                 }
+                // Débloquer l'élément Audio dès le clic utilisateur (obligatoire sur iOS Safari)
+                try {
+                    if (!_gvlPlayer) _gvlPlayer = new Audio();
+                    _gvlPlayer.play().catch(() => { });
+                } catch (_) { }
+
                 const ov = document.getElementById('growthVoiceLiveOverlay');
                 if (!ov) return;
                 _gvlSyncDarkTheme();
@@ -12021,6 +12046,9 @@
                     const AC = window.AudioContext || window.webkitAudioContext;
                     if (AC) {
                         _gvlAudioCtx = new AC();
+                        if (_gvlAudioCtx.state === 'suspended') {
+                            try { await _gvlAudioCtx.resume(); } catch (_) { }
+                        }
                         const src = _gvlAudioCtx.createMediaStreamSource(_gvlStream);
                         _gvlAnalyser = _gvlAudioCtx.createAnalyser();
                         _gvlAnalyser.fftSize = 512;
@@ -12064,8 +12092,8 @@
                 }
                 const ov = document.getElementById('growthVoiceLiveOverlay');
                 if (ov) ov.classList.add('hidden');
-                if (typeof chargerHistoriqueChatApp === 'function') {
-                    chargerHistoriqueChatApp();
+                if (typeof window._chargerHistoriqueChatApp === 'function') {
+                    window._chargerHistoriqueChatApp();
                 }
             };
         })();
