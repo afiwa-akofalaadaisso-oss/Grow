@@ -11043,11 +11043,11 @@
                 if (!box) {
                     box = document.createElement('div');
                     box.id = 'growthWelcomeBackBanner';
-                    box.className = 'fixed top-16 left-1/2 -translate-x-1/2 z-[125] w-[calc(100%-28px)] max-w-sm rounded-2xl bg-[#110f10] text-white border border-[#c2410c] px-4 py-3 shadow-xl flex items-center gap-3 transition-opacity duration-300';
+                    box.className = 'fixed top-16 left-1/2 -translate-x-1/2 z-[125] w-[calc(100%-28px)] max-w-sm rounded-2xl bg-white/85 backdrop-blur-md text-[#110f10] border border-[#e5e7eb]/80 px-4 py-3 shadow-xl flex items-center gap-3 transition-opacity duration-300';
                     document.body.appendChild(box);
                 }
                 const label = nomEnt ? ` (${nomEnt})` : '';
-                box.innerHTML = `<span class="w-8 h-8 rounded-full bg-[#c2410c] flex items-center justify-center shrink-0 text-sm">&#128075;</span><div class="text-xs leading-snug"><div class="font-black text-[#fb923c]">Re-bienvenue${label} !</div><div class="text-white/90 font-medium">Vous nous avez manqué — toutes vos données sont intactes et prêtes.</div></div>`;
+                box.innerHTML = `<span class="w-8 h-8 rounded-full bg-[#fff7ed] border border-[#c2410c]/30 flex items-center justify-center shrink-0 text-sm">&#128075;</span><div class="text-xs leading-snug"><div class="font-black text-[#c2410c]">Re-bienvenue${label} !</div><div class="text-[#110f10]/85 font-medium">Vous nous avez manqué — toutes vos données sont intactes et prêtes.</div></div>`;
                 box.style.opacity = '1';
                 box.classList.remove('hidden');
                 setTimeout(() => {
