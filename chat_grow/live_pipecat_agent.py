@@ -1,0 +1,288 @@
+"""
+Agent vocal temps réel unifié (Pipecat + Silero VAD + Gemini 2.5 Flash + Aiguilleur TTS Wolof/Français).
+Exposé sur WebSocket /ws/live-voice dans main.py.
+"""
+
+import asyncio
+import json
+import os
+import re
+import subprocess
+import uuid
+from typing import Any, Dict, Optional
+
+from fastapi import WebSocket
+
+from chat_grow.voice_processor import (
+    detecter_langue_texte,
+    generer_note_vocale_audio,
+)
+from chat_grow.wolof_voice import (
+    est_message_wolof,
+    normaliser_montants_wolof,
+    synthetiser_via_tts_wolof_externe,
+)
+
+LIVE_SAMPLE_RATE_IN = 16000
+LIVE_SAMPLE_RATE_OUT = 24000
+
+
+def _decode_to_pcm16(raw_bytes: bytes, target_sr: int = LIVE_SAMPLE_RATE_OUT) -> bytes:
+    """Convertit WAV/MP3/OGG en PCM 16-bit mono uniforme pour le streaming WebSocket."""
+    if not raw_bytes:
+        return b""
+    try:
+        proc = subprocess.run(
+            [
+                "ffmpeg", "-v", "error", "-i", "pipe:0",
+                "-f", "s16le", "-acodec", "pcm_s16le",
+                "-ac", "1", "-ar", str(target_sr), "pipe:1",
+            ],
+            input=raw_bytes,
+            capture_output=True,
+            check=True,
+        )
+        return proc.stdout
+    except Exception as e:
+        print(f"[PIPECAT PCM DECODE INFO] {e}")
+        return b""
+
+
+def _build_locked_system_prompt(company_name: str) -> str:
+    return (
+        f"Tu es Growth, l'assistant comptable intelligent de {company_name or 'cette PME'} à Dakar (SYSCOHADA SMT).\n"
+        "[RÈGLE LINGUISTIQUE ABSOLUE]\n"
+        "1. Si l'utilisateur parle en wolof ou en franco-wolof (même 1 seul mot wolof comme bi, ci, laa, ñaata, amul, xaalis), "
+        "tu DOIS répondre UNIQUEMENT en wolof dakarois naturel et fluide (AUCUNE phrase en français).\n"
+        "2. ORTHOGRAPHE VOCALE WOLOF : Écris toujours le wolof avec l'orthographe standardisée (ë, é, à, ñ, ŋ — "
+        "ex: jërëjëf, mëna, xaalis, ñëw, ñaata, tey) pour que galsenai/wolof-tts le prononce parfaitement.\n"
+        "3. Si l'utilisateur parle 100 % en français, réponds en 100 % français naturel et professionnel.\n"
+        "4. FORMAT LIVE : Réponds en 1 à 2 phrases très courtes maximum. Commence immédiatement par l'information utile.\n"
+        "5. Pour toute opération ou question comptable/stock/caisse/carnet/reçu, appelle l'outil `executer_action_syscohada`."
+    )
+
+
+async def run_pipecat_live_session(
+    websocket: WebSocket,
+    phone: str,
+    session_id: str = "__new__",
+) -> None:
+    """Exécute une session vocale bidirectionnelle Pipecat sur WebSocket."""
+    await websocket.accept()
+    sid = f"sess_{uuid.uuid4().hex[:8]}" if session_id in ("__new__", "new", "") else session_id
+
+    from pipecat.audio.vad.silero import SileroVADAnalyzer
+    from pipecat.audio.vad.vad_analyzer import VADParams
+    from pipecat.frames.frames import (
+        Frame,
+        InputAudioRawFrame,
+        LLMFullResponseEndFrame,
+        OutputAudioRawFrame,
+        StartInterruptionFrame,
+        TextFrame,
+        TTSStartedFrame,
+        TTSStoppedFrame,
+    )
+    from pipecat.pipeline.pipeline import Pipeline
+    from pipecat.pipeline.runner import PipelineRunner
+    from pipecat.pipeline.task import PipelineParams, PipelineTask
+    from pipecat.processors.aggregators.openai_llm_context import OpenAILLMContext
+    from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
+    from pipecat.serializers.base_serializer import FrameSerializer, FrameSerializerType
+    from pipecat.services.google.llm import GoogleLLMService
+    from pipecat.transports.network.fastapi_websocket import (
+        FastAPIWebsocketParams,
+        FastAPIWebsocketTransport,
+    )
+
+    from chat_grow.main import _append_app_chat_session_messages, handle_incoming_message
+
+    class RawAudioFrameSerializer(FrameSerializer):
+        @property
+        def type(self) -> FrameSerializerType:
+            return FrameSerializerType.BINARY
+
+        async def serialize(self, frame: Frame) -> str | bytes | None:
+            if isinstance(frame, OutputAudioRawFrame):
+                return frame.audio
+            if isinstance(frame, StartInterruptionFrame):
+                return json.dumps({"type": "barge_in"})
+            if isinstance(frame, TTSStartedFrame):
+                return json.dumps({"type": "state", "state": "speaking"})
+            if isinstance(frame, TTSStoppedFrame):
+                return json.dumps({"type": "state", "state": "listening"})
+            return None
+
+        async def deserialize(self, data: str | bytes) -> Frame | None:
+            if isinstance(data, bytes) and len(data) > 0:
+                return InputAudioRawFrame(
+                    audio=data,
+                    sample_rate=LIVE_SAMPLE_RATE_IN,
+                    num_channels=1,
+                )
+            return None
+
+    class TTSRouterFrameProcessor(FrameProcessor):
+        """Aiguilleur vocal intelligent : Wolof -> GalsenAI (WOLOF_TTS_URL), Français -> ElevenLabs/Edge-TTS."""
+
+        def __init__(self):
+            super().__init__()
+            self._buf = ""
+            self._full_reply = ""
+            self._interrupted = False
+
+        async def _emit_sentence_audio(self, sentence: str) -> None:
+            clean_s = re.sub(r"[*_#`]", "", sentence or "").strip()
+            if not clean_s or self._interrupted:
+                return
+            lang = "wo" if (detecter_langue_texte(clean_s) == "wo" or est_message_wolof(clean_s)) else "fr"
+            raw_bytes: Optional[bytes] = None
+            if lang == "wo":
+                raw_bytes = await asyncio.to_thread(synthetiser_via_tts_wolof_externe, clean_s)
+            if not raw_bytes:
+                fn = await generer_note_vocale_audio(
+                    clean_s, langue=lang, format_audio="mp3", prefer_fast_tts=True
+                )
+                if fn and os.path.exists(fn):
+                    with open(fn, "rb") as f:
+                        raw_bytes = f.read()
+            if not raw_bytes or self._interrupted:
+                return
+            pcm = await asyncio.to_thread(_decode_to_pcm16, raw_bytes, LIVE_SAMPLE_RATE_OUT)
+            if pcm and not self._interrupted:
+                await self.push_frame(TTSStartedFrame())
+                # Découper en paquets de ~40ms (1920 octets à 24kHz mono 16-bit) pour permettre le barge-in instantané
+                chunk_sz = 3840
+                for i in range(0, len(pcm), chunk_sz):
+                    if self._interrupted:
+                        break
+                    await self.push_frame(
+                        OutputAudioRawFrame(
+                            audio=pcm[i : i + chunk_sz],
+                            sample_rate=LIVE_SAMPLE_RATE_OUT,
+                            num_channels=1,
+                        )
+                    )
+                await self.push_frame(TTSStoppedFrame())
+
+        async def process_frame(self, frame: Frame, direction: FrameDirection):
+            await super().process_frame(frame, direction)
+
+            if isinstance(frame, StartInterruptionFrame):
+                self._interrupted = True
+                self._buf = ""
+                await self.push_frame(frame, direction)
+                return
+
+            if isinstance(frame, TextFrame):
+                self._interrupted = False
+                self._buf += frame.text
+                self._full_reply += frame.text
+                m = re.search(r"[.?!]\s+", self._buf)
+                if m:
+                    seg = self._buf[: m.end()].strip()
+                    self._buf = self._buf[m.end() :]
+                    await self._emit_sentence_audio(seg)
+                return
+
+            if isinstance(frame, LLMFullResponseEndFrame):
+                rem = self._buf.strip()
+                self._buf = ""
+                if rem and not self._interrupted:
+                    await self._emit_sentence_audio(rem)
+                if self._full_reply.strip():
+                    asyncio.create_task(
+                        asyncio.to_thread(
+                            _append_app_chat_session_messages,
+                            phone,
+                            sid,
+                            "[Vocal Live]",
+                            self._full_reply.strip(),
+                            None,
+                            None,
+                            None,
+                        )
+                    )
+                self._full_reply = ""
+                await self.push_frame(frame, direction)
+                return
+
+            await self.push_frame(frame, direction)
+
+    transport = FastAPIWebsocketTransport(
+        websocket=websocket,
+        params=FastAPIWebsocketParams(
+            audio_in_enabled=True,
+            audio_out_enabled=True,
+            add_wav_header=False,
+            vad_analyzer=SileroVADAnalyzer(params=VADParams(stop_secs=0.6)),
+            serializer=RawAudioFrameSerializer(),
+        ),
+    )
+
+    api_key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
+    llm = GoogleLLMService(
+        api_key=api_key,
+        model="gemini-2.5-flash",
+    )
+
+    async def _syscohada_tool(function_name, tool_call_id, args, llm_svc, context, result_callback):
+        demande = normaliser_montants_wolof(str((args or {}).get("demande") or "").strip())
+        rep = await handle_incoming_message(
+            phone, demande, None, save_wa_history=False, app_session_id=sid
+        )
+        await result_callback({"reponse": str(rep or "")})
+
+    llm.register_function("executer_action_syscohada", _syscohada_tool)
+
+    tools = [
+        {
+            "function_declarations": [
+                {
+                    "name": "executer_action_syscohada",
+                    "description": "Exécute toute opération ou question comptable, vente, dépense, stock, caisse, carnet client/fournisseur ou reçu SYSCOHADA.",
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "demande": {
+                                "type": "STRING",
+                                "description": "La demande complète de l'utilisateur en français ou wolof.",
+                            }
+                        },
+                        "required": ["demande"],
+                    },
+                }
+            ]
+        }
+    ]
+
+    context = OpenAILLMContext(
+        messages=[{"role": "system", "content": _build_locked_system_prompt("Growth PME")}],
+        tools=tools,
+    )
+    context_aggregator = llm.create_context_aggregator(context)
+    tts_router = TTSRouterFrameProcessor()
+
+    pipeline = Pipeline(
+        [
+            transport.input(),
+            context_aggregator.user(),
+            llm,
+            tts_router,
+            transport.output(),
+            context_aggregator.assistant(),
+        ]
+    )
+
+    task = PipelineTask(
+        pipeline,
+        params=PipelineParams(
+            allow_interruptions=True,
+            audio_in_sample_rate=LIVE_SAMPLE_RATE_IN,
+            audio_out_sample_rate=LIVE_SAMPLE_RATE_OUT,
+        ),
+    )
+
+    await websocket.send_text(json.dumps({"type": "ready", "session_id": sid}))
+    runner = PipelineRunner(handle_sigint=False)
+    await runner.run(task)

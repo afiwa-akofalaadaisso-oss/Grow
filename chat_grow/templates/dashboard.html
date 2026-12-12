@@ -11806,12 +11806,11 @@
             let _gvlBusy = false;
             let _gvlStream = null;
             let _gvlAudioCtx = null;
-            let _gvlAnalyser = null;
-            let _gvlRecorder = null;
-            let _gvlChunks = [];
-            let _gvlRaf = null;
-            let _gvlPlayer = null;
-            let _gvlForceFlag = false;
+            let _gvlProcessor = null;
+            let _gvlWs = null;
+            let _gvlPlayCtx = null;
+            let _gvlNextPlayTime = 0;
+            let _gvlActiveSources = [];
             let _gvlSpeaking = false;
             let _gvlTargetAmp = 0.08;
             let _gvlSmoothAmp = 0.08;
@@ -11933,237 +11932,100 @@
             }
 
             function _gvlStopPlayback() {
-                if (_gvlPlayer) {
-                    try { _gvlPlayer.pause(); } catch (_) { }
+                while (_gvlActiveSources.length > 0) {
+                    const src = _gvlActiveSources.pop();
+                    try { src.stop(); } catch (_) { }
                 }
-                try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) { }
+                if (_gvlPlayCtx) _gvlNextPlayTime = _gvlPlayCtx.currentTime;
+                _gvlSpeaking = false;
             }
 
-            window._gvlForceSendTurn = function () {
-                if (_gvlRecorder && _gvlRecorder.state === 'recording') {
-                    _gvlStopRecorder(true);
-                }
-            };
-            function _gvlStopRecorder(forceSend) {
-                if (forceSend) _gvlForceFlag = true;
-                if (_gvlRaf) { cancelAnimationFrame(_gvlRaf); _gvlRaf = null; }
-                if (_gvlRecorder && _gvlRecorder.state !== 'inactive') {
-                    try { _gvlRecorder.stop(); } catch (_) { }
-                }
-            }
-
-            function _gvlSpeakResponse(audioUrl, fallbackText) {
-                return new Promise((resolve) => {
-                    if (!_gvlActive) { resolve(); return; }
-                    _gvlSetUi('Growth répond...', '', true);
-                    if (audioUrl) {
-                        const aud = _gvlPlayer || new Audio();
-                        _gvlPlayer = aud;
-                        let done = false;
-                        const finish = () => {
-                            if (done) return;
-                            done = true;
-                            aud.onended = null;
-                            aud.onerror = null;
-                            resolve();
-                        };
-                        aud.onended = finish;
-                        aud.onerror = () => {
-                            aud.onended = null;
-                            aud.onerror = null;
-                            _gvlSpeakFallback(fallbackText).then(finish);
-                        };
-                        aud.src = audioUrl;
-                        aud.play().catch(() => {
-                            aud.onended = null;
-                            aud.onerror = null;
-                            _gvlSpeakFallback(fallbackText).then(finish);
-                        });
-                        return;
-                    }
-                    _gvlSpeakFallback(fallbackText).then(resolve);
-                });
-            }
-
-            function _gvlSpeakFallback(txt) {
-                return new Promise((resolve) => {
-                    const clean = String(txt || '').replace(/[*_#`]/g, '').trim();
-                    if (!clean || !('speechSynthesis' in window) || !_gvlActive) { resolve(); return; }
-                    try {
-                        window.speechSynthesis.cancel();
-                        const u = new SpeechSynthesisUtterance(clean.slice(0, 480));
-                        u.lang = 'fr-FR';
-                        u.rate = 1.03;
-                        u.onend = () => resolve();
-                        u.onerror = () => resolve();
-                        window.speechSynthesis.speak(u);
-                    } catch (_) { resolve(); }
-                });
-            }
-
-            async function _gvlProcessBlob(blob) {
-                if (!_gvlActive || !blob || blob.size < 2500) return;
-                _gvlBusy = true;
-                _gvlSetUi('Réflexion...', '', false);
+            function _gvlPlayPcm24k(arrayBuffer) {
                 try {
-                    const ph = _gvlGetPhone();
-                    if (!ph) {
-                        _gvlSetUi('Connexion requise', 'Connectez votre compte pour utiliser le mode vocal.', false);
-                        return;
+                    if (!_gvlActive || !arrayBuffer || arrayBuffer.byteLength < 2) return;
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    if (!AC) return;
+                    if (!_gvlPlayCtx || _gvlPlayCtx.state === 'closed') _gvlPlayCtx = new AC();
+                    if (_gvlPlayCtx.state === 'suspended') _gvlPlayCtx.resume().catch(() => { });
+                    const int16 = new Int16Array(arrayBuffer);
+                    const float32 = new Float32Array(int16.length);
+                    for (let i = 0; i < int16.length; i++) {
+                        float32[i] = int16[i] / 32768;
                     }
-                    const ext = (blob.type || '').includes('mp4') ? 'mp4' : ((blob.type || '').includes('ogg') ? 'ogg' : 'webm');
-                    const sid = (typeof window._getActiveAppChatSessionId === 'function' ? window._getActiveAppChatSessionId() : '__new__') || '__new__';
-                    const fd = new FormData();
-                    fd.append('phone', ph);
-                    fd.append('audio', blob, 'live_voice.' + ext);
-                    fd.append('fast_voice', '1');
-                    fd.append('session_id', sid);
-
-                    const chatResp = await fetch('/api/pme/chat/voice-stream', { method: 'POST', body: fd });
-                    if (!chatResp.ok || !chatResp.body) {
-                        if (_gvlActive) _gvlSetUi('Réessayez', 'Erreur réseau, reprise de l’écoute...', false);
-                        return;
-                    }
-
-                    const audioQueue = [];
-                    let streamDone = false;
-                    let anyAudio = false;
-                    let fallbackReply = '';
-                    let playPromise = null;
-
-                    const playQueue = () => {
-                        if (playPromise) return playPromise;
-                        playPromise = new Promise(async (resolvePlay) => {
-                            while (_gvlActive && (audioQueue.length > 0 || !streamDone)) {
-                                if (audioQueue.length === 0) {
-                                    await new Promise(r => setTimeout(r, 40));
-                                    continue;
-                                }
-                                const item = audioQueue.shift();
-                                anyAudio = true;
-                                _gvlSetUi('Growth répond...', '', true);
-                                await _gvlSpeakResponse(`data:${item.mime};base64,${item.audio}`, '');
-                            }
-                            resolvePlay();
-                        });
-                        return playPromise;
+                    const buf = _gvlPlayCtx.createBuffer(1, float32.length, 24000);
+                    buf.getChannelData(0).set(float32);
+                    const src = _gvlPlayCtx.createBufferSource();
+                    src.buffer = buf;
+                    src.connect(_gvlPlayCtx.destination);
+                    const now = _gvlPlayCtx.currentTime;
+                    if (_gvlNextPlayTime < now) _gvlNextPlayTime = now + 0.02;
+                    src.start(_gvlNextPlayTime);
+                    _gvlNextPlayTime += buf.duration;
+                    _gvlActiveSources.push(src);
+                    src.onended = () => {
+                        const idx = _gvlActiveSources.indexOf(src);
+                        if (idx !== -1) _gvlActiveSources.splice(idx, 1);
                     };
-
-                    const reader = chatResp.body.getReader();
-                    const decoder = new TextDecoder();
-                    let partial = '';
-                    while (_gvlActive) {
-                        const { done, value } = await reader.read();
-                        if (done) break;
-                        partial += decoder.decode(value, { stream: true });
-                        const lines = partial.split('\n');
-                        partial = lines.pop() || '';
-                        for (const line of lines) {
-                            if (!line.trim()) continue;
-                            try {
-                                const msg = JSON.parse(line);
-                                if (msg.session_id && typeof window._setActiveAppChatSessionId === 'function') {
-                                    window._setActiveAppChatSessionId(msg.session_id);
-                                }
-                                if (msg.type === 'error') {
-                                    streamDone = true;
-                                    if (_gvlActive) _gvlSetUi('Pas entendu...', 'Parlez un peu plus près du micro', false);
-                                    return;
-                                }
-                                if (msg.type === 'audio' && msg.audio) {
-                                    audioQueue.push({ mime: msg.mime || 'audio/mpeg', audio: msg.audio });
-                                    playQueue();
-                                } else if (msg.type === 'done') {
-                                    fallbackReply = msg.reply || '';
-                                }
-                            } catch (_) { }
-                        }
-                    }
-                    streamDone = true;
-                    if (playPromise) await playPromise;
-                    if (!anyAudio && fallbackReply && _gvlActive) {
-                        await _gvlSpeakResponse('', fallbackReply);
-                    }
-                } catch (err) {
-                    console.error('VoiceLive error:', err);
-                    _gvlSetUi('Réessayez', 'Erreur réseau, reprise de l’écoute...', false);
-                } finally {
-                    _gvlBusy = false;
-                }
+                } catch (_) { }
             }
 
-            function _gvlStartListenTurn() {
-                if (!_gvlActive || _gvlPaused || _gvlBusy || !_gvlStream) return;
-                _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
-                _gvlChunks = [];
-                let mime = '';
-                try {
-                    if (typeof MediaRecorder !== 'undefined') {
-                        if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) mime = 'audio/webm;codecs=opus';
-                        else if (MediaRecorder.isTypeSupported('audio/mp4')) mime = 'audio/mp4';
+            function _gvlDownsampleTo16kInt16(float32, inRate) {
+                if (inRate === 16000) {
+                    const out = new Int16Array(float32.length);
+                    for (let i = 0; i < float32.length; i++) {
+                        const s = Math.max(-1, Math.min(1, float32[i]));
+                        out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
                     }
-                } catch (_) { }
-                try {
-                    _gvlRecorder = mime ? new MediaRecorder(_gvlStream, { mimeType: mime }) : new MediaRecorder(_gvlStream);
-                } catch (_) {
-                    _gvlRecorder = new MediaRecorder(_gvlStream);
+                    return out.buffer;
                 }
-                _gvlRecorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) _gvlChunks.push(ev.data); };
-                _gvlRecorder.onstop = async () => {
-                    const bType = (_gvlRecorder && _gvlRecorder.mimeType) || 'audio/webm';
-                    const blob = new Blob(_gvlChunks, { type: bType });
-                    _gvlChunks = [];
-                    if ((speechDetected || _gvlForceFlag) && _gvlActive && !_gvlPaused) {
-                        _gvlForceFlag = false;
-                        await _gvlProcessBlob(blob);
-                    }
-                    if (_gvlActive && !_gvlPaused) {
-                        setTimeout(_gvlStartListenTurn, 60);
-                    }
+                const ratio = inRate / 16000;
+                const newLen = Math.floor(float32.length / ratio);
+                const out = new Int16Array(newLen);
+                for (let i = 0; i < newLen; i++) {
+                    const idx = Math.floor(i * ratio);
+                    const s = Math.max(-1, Math.min(1, float32[idx]));
+                    out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+                }
+                return out.buffer;
+            }
+
+            function _gvlConnectWs(ph, sid) {
+                const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+                const wsUrl = `${proto}//${window.location.host}/ws/live-voice?phone=${encodeURIComponent(ph)}&session_id=${encodeURIComponent(sid)}`;
+                _gvlWs = new WebSocket(wsUrl);
+                _gvlWs.binaryType = 'arraybuffer';
+                _gvlWs.onopen = () => {
+                    if (_gvlActive) _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
                 };
-
-                let speechDetected = false;
-                let speechFrames = 0;
-                let silenceStart = 0;
-                const turnStartedAt = Date.now();
-                const dataArr = _gvlAnalyser ? new Uint8Array(_gvlAnalyser.fftSize) : null;
-
-                const tick = () => {
-                    if (!_gvlActive || _gvlPaused || !_gvlRecorder || _gvlRecorder.state !== 'recording') return;
-                    let rms = 0;
-                    if (_gvlAnalyser && dataArr) {
-                        _gvlAnalyser.getByteTimeDomainData(dataArr);
-                        let sum = 0;
-                        for (let i = 0; i < dataArr.length; i++) {
-                            const v = (dataArr[i] - 128) / 128;
-                            sum += v * v;
-                        }
-                        rms = Math.sqrt(sum / dataArr.length);
-                    }
-                    const amp = Math.min(1, rms * 9.5);
-                    _gvlTargetAmp = 0.08 + amp * 0.92;
-
-                    const now = Date.now();
-                    if (rms > 0.042) {
-                        speechFrames++;
-                        if (speechFrames >= 7) speechDetected = true;
-                        silenceStart = 0;
-                    } else if (speechDetected) {
-                        if (!silenceStart) silenceStart = now;
-                        if (now - silenceStart > 650) {
-                            _gvlStopRecorder();
-                            return;
-                        }
-                    }
-                    if (now - turnStartedAt > 25000) {
-                        _gvlStopRecorder();
+                _gvlWs.onmessage = (ev) => {
+                    if (!_gvlActive) return;
+                    if (ev.data instanceof ArrayBuffer) {
+                        _gvlSetUi('Growth répond...', '', true);
+                        _gvlPlayPcm24k(ev.data);
                         return;
                     }
-                    _gvlRaf = requestAnimationFrame(tick);
+                    try {
+                        const msg = JSON.parse(ev.data);
+                        if (msg.session_id && typeof window._setActiveAppChatSessionId === 'function') {
+                            window._setActiveAppChatSessionId(msg.session_id);
+                        }
+                        if (msg.type === 'barge_in') {
+                            _gvlStopPlayback();
+                            _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
+                        } else if (msg.type === 'state') {
+                            if (msg.state === 'speaking') _gvlSetUi('Growth répond...', '', true);
+                            else _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
+                        } else if (msg.type === 'error') {
+                            _gvlSetUi('Erreur', msg.message || 'Connexion vocale interrompue', false);
+                        }
+                    } catch (_) { }
                 };
-
-                _gvlRecorder.start(250);
-                _gvlRaf = requestAnimationFrame(tick);
+                _gvlWs.onerror = () => {
+                    if (_gvlActive) _gvlSetUi('Connexion perdue', 'Réessayez dans un instant', false);
+                };
+                _gvlWs.onclose = () => {
+                    if (_gvlActive) _gvlSetUi('Session terminée', '', false);
+                };
             }
 
             let _gvlSfxCtx = null;
@@ -12214,10 +12076,13 @@
                     return;
                 }
                 _gvlPlayChime(true);
-                // Débloquer l'élément Audio dès le clic utilisateur (obligatoire sur iOS Safari)
+                // Débloquer le contexte Audio de lecture dès le clic utilisateur (obligatoire sur iOS Safari)
                 try {
-                    if (!_gvlPlayer) _gvlPlayer = new Audio();
-                    _gvlPlayer.play().catch(() => { });
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    if (AC) {
+                        if (!_gvlPlayCtx || _gvlPlayCtx.state === 'closed') _gvlPlayCtx = new AC();
+                        if (_gvlPlayCtx.state === 'suspended') _gvlPlayCtx.resume().catch(() => { });
+                    }
                 } catch (_) { }
 
                 const ov = document.getElementById('growthVoiceLiveOverlay');
@@ -12232,6 +12097,13 @@
                 const micIco = document.getElementById('gvlMicIcon');
                 if (micIco) micIco.className = 'fa-solid fa-microphone text-lg';
 
+                const ph = _gvlGetPhone();
+                if (!ph) {
+                    _gvlSetUi('Connexion requise', 'Connectez votre compte pour utiliser le mode vocal.', false);
+                    return;
+                }
+                const sid = (typeof window._getActiveAppChatSessionId === 'function' ? window._getActiveAppChatSessionId() : '__new__') || '__new__';
+
                 try {
                     try {
                         _gvlStream = await navigator.mediaDevices.getUserMedia({
@@ -12245,6 +12117,8 @@
                     } catch (_) {
                         _gvlStream = await navigator.mediaDevices.getUserMedia({ audio: true });
                     }
+                    _gvlSetUi('Connexion...', 'Ouverture du canal vocal Pipecat...', false);
+                    _gvlConnectWs(ph, sid);
                     const AC = window.AudioContext || window.webkitAudioContext;
                     if (AC) {
                         _gvlAudioCtx = new AC();
@@ -12252,11 +12126,21 @@
                             try { await _gvlAudioCtx.resume(); } catch (_) { }
                         }
                         const src = _gvlAudioCtx.createMediaStreamSource(_gvlStream);
-                        _gvlAnalyser = _gvlAudioCtx.createAnalyser();
-                        _gvlAnalyser.fftSize = 512;
-                        src.connect(_gvlAnalyser);
+                        _gvlProcessor = _gvlAudioCtx.createScriptProcessor(2048, 1, 1);
+                        _gvlProcessor.onaudioprocess = (e) => {
+                            if (!_gvlActive || _gvlPaused) return;
+                            const input = e.inputBuffer.getChannelData(0);
+                            let sum = 0;
+                            for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
+                            const rms = Math.sqrt(sum / input.length);
+                            _gvlTargetAmp = 0.08 + Math.min(1, rms * 9.5) * 0.92;
+                            if (_gvlWs && _gvlWs.readyState === WebSocket.OPEN) {
+                                _gvlWs.send(_gvlDownsampleTo16kInt16(input, _gvlAudioCtx.sampleRate));
+                            }
+                        };
+                        src.connect(_gvlProcessor);
+                        _gvlProcessor.connect(_gvlAudioCtx.destination);
                     }
-                    _gvlStartListenTurn();
                 } catch (e) {
                     _gvlSetUi('Micro refusé', 'Autorisez l’accès au microphone pour parler avec Growth.', false);
                 }
@@ -12268,12 +12152,11 @@
                 _gvlPaused = !_gvlPaused;
                 const micIco = document.getElementById('gvlMicIcon');
                 if (_gvlPaused) {
-                    _gvlStopRecorder();
                     if (micIco) micIco.className = 'fa-solid fa-microphone-slash text-lg text-[#c2410c]';
                     _gvlSetUi('En pause', 'Appuyez sur le micro pour reprendre', false);
                 } else {
                     if (micIco) micIco.className = 'fa-solid fa-microphone text-lg';
-                    _gvlStartListenTurn();
+                    _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
                 }
             };
 
@@ -12285,7 +12168,14 @@
                 _gvlSpeaking = false;
                 if (_gvlOrbRaf) { cancelAnimationFrame(_gvlOrbRaf); _gvlOrbRaf = null; }
                 _gvlStopPlayback();
-                _gvlStopRecorder();
+                if (_gvlWs) {
+                    try { _gvlWs.close(); } catch (_) { }
+                    _gvlWs = null;
+                }
+                if (_gvlProcessor) {
+                    try { _gvlProcessor.disconnect(); } catch (_) { }
+                    _gvlProcessor = null;
+                }
                 if (_gvlStream) {
                     try { _gvlStream.getTracks().forEach(tr => tr.stop()); } catch (_) { }
                     _gvlStream = null;
@@ -12293,7 +12183,6 @@
                 if (_gvlAudioCtx) {
                     try { _gvlAudioCtx.close(); } catch (_) { }
                     _gvlAudioCtx = null;
-                    _gvlAnalyser = null;
                 }
                 const ov = document.getElementById('growthVoiceLiveOverlay');
                 if (ov) ov.classList.add('hidden');
