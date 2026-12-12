@@ -253,25 +253,25 @@
         }
 
         .kpi-card-refs {
-            background: radial-gradient(125% 95% at 85% 10%, rgba(239, 95, 24, 0.28) 0%, rgba(239, 95, 24, 0) 58%), linear-gradient(155deg, #261A66 0%, #19104A 100%);
+            background: radial-gradient(110% 90% at 85% 10%, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0) 58%), linear-gradient(155deg, #2D1F7A 0%, #1C124F 100%);
         }
 
         .kpi-card-valeur {
-            background: radial-gradient(120% 90% at 20% 10%, rgba(255, 122, 61, 0.30) 0%, rgba(239, 95, 24, 0) 60%), linear-gradient(155deg, #3A2A8C 0%, #261A66 100%);
-        }
-
-        .kpi-card-marge {
-            background: radial-gradient(125% 95% at 85% 12%, rgba(239, 95, 24, 0.22) 0%, rgba(239, 95, 24, 0) 58%), linear-gradient(155deg, #1E1454 0%, #130B38 100%);
+            background: radial-gradient(110% 90% at 18% 10%, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0) 58%), linear-gradient(155deg, #23232E 0%, #111118 100%);
         }
 
         .kpi-card-ca {
-            background: radial-gradient(110% 95% at 85% 10%, rgba(255, 255, 255, 0.24) 0%, rgba(239, 95, 24, 0) 55%), linear-gradient(150deg, #FF7A3D 0%, #EF5F18 58%, #D94E0C 100%);
-            border-color: rgba(255, 255, 255, 0.38);
+            background: radial-gradient(110% 95% at 85% 10%, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 55%), linear-gradient(150deg, #FF7433 0%, #EF5F18 58%, #D64B08 100%);
+            border-color: rgba(255, 255, 255, 0.35);
             color: #ffffff;
         }
 
+        .kpi-card-marge {
+            background: radial-gradient(110% 90% at 85% 12%, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0) 58%), linear-gradient(155deg, #0D5C46 0%, #07382B 100%);
+        }
+
         .kpi-card-alertes {
-            background: radial-gradient(125% 95% at 85% 12%, rgba(255, 122, 61, 0.32) 0%, rgba(239, 95, 24, 0) 58%), linear-gradient(155deg, #EF5F18 0%, #261A66 100%);
+            background: radial-gradient(110% 90% at 85% 12%, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0) 58%), linear-gradient(155deg, #1E3A8A 0%, #13255C 100%);
         }
 
         .kpi-card-art {
@@ -1525,7 +1525,7 @@
                             <span class="kpi-card-icon"
                                 style="background:rgba(255,255,255,0.16);border-color:rgba(255,255,255,0.24);color:#ffffff;"><i
                                     class="fa-solid fa-hourglass-half"></i></span>
-                            <span class="kpi-step-badge" style="background:#261A66;color:#EF5F18;">3 / 5</span>
+                            <span class="kpi-step-badge">3 / 5</span>
                         </div>
                         <div class="kpi-card-bottom">
                             <div class="kpi-val" id="kpiTotalReste" style="color:#ffffff;">0 F</div>
@@ -2288,18 +2288,13 @@
                 card.style.opacity = String(op);
                 card.style.filter = `brightness(${bri})`;
                 card.style.boxShadow = isCenter
-                    ? '0 22px 42px rgba(38, 26, 102, 0.28), 0 0 0 2px #EF5F18'
-                    : '0 10px 22px rgba(38, 26, 102, 0.18)';
+                    ? '0 20px 38px rgba(17, 24, 39, 0.22), 0 0 0 1.5px rgba(255, 255, 255, 0.36)'
+                    : '0 10px 22px rgba(17, 24, 39, 0.14)';
 
                 const badge = card.querySelector('.kpi-step-badge');
                 if (badge) {
-                    if (card.classList.contains('kpi-card-ca')) {
-                        badge.style.background = '#261A66';
-                        badge.style.color = '#EF5F18';
-                    } else {
-                        badge.style.background = isCenter ? '#EF5F18' : 'rgba(255, 255, 255, 0.16)';
-                        badge.style.color = isCenter ? '#261A66' : '#ffffff';
-                    }
+                    badge.style.background = isCenter ? 'rgba(255, 255, 255, 0.24)' : 'rgba(255, 255, 255, 0.14)';
+                    badge.style.color = '#ffffff';
                 }
             });
         }
