@@ -11776,8 +11776,8 @@
         <div class="my-auto flex flex-col items-center text-center gap-7 max-w-sm mx-auto">
             <h2 id="gvlStateTitle" class="text-3xl font-black tracking-tight text-[#110f10]">Écoute...</h2>
 
-            <div id="gvlWaveWrap" onclick="if(window._gvlForceSendTurn) window._gvlForceSendTurn();" class="flex items-center justify-center h-52 cursor-pointer" title="Touchez pour envoyer tout de suite">
-                <canvas id="gvlOrbCanvas" width="220" height="220" class="w-48 h-48"></canvas>
+            <div id="gvlWaveWrap" onclick="if(window._gvlForceSendTurn) window._gvlForceSendTurn();" class="flex items-center justify-center h-72 cursor-pointer" title="Touchez pour envoyer tout de suite">
+                <canvas id="gvlOrbCanvas" width="320" height="320" class="w-72 h-72"></canvas>
             </div>
 
             <p id="gvlSubtitle" class="text-sm font-medium text-[#5f5b5d] leading-relaxed min-h-[44px]">
@@ -11823,7 +11823,7 @@
                 const canvas = document.getElementById('gvlOrbCanvas');
                 if (!canvas) return;
                 const dpr = Math.min(window.devicePixelRatio || 1, 2);
-                const size = 230;
+                const size = 320;
                 if (canvas.width !== size * dpr) {
                     canvas.width = size * dpr;
                     canvas.height = size * dpr;
@@ -11831,7 +11831,7 @@
                 const ctx = canvas.getContext('2d');
                 // Grillage sphérique 3D de particules (Fibonacci lattice)
                 const pts = [];
-                const N = 780;
+                const N = 1050;
                 const golden = Math.PI * (3 - Math.sqrt(5));
                 for (let i = 0; i < N; i++) {
                     const y = 1 - (i / (N - 1)) * 2;
@@ -11860,12 +11860,12 @@
                     ctx.save();
                     ctx.scale(dpr, dpr);
                     ctx.clearRect(0, 0, size, size);
-                    const cx = size / 2, cy = size / 2, baseR = 64;
+                    const cx = size / 2, cy = size / 2, baseR = 96;
                     const rotY = _gvlPhase * 0.45;
                     const rotX = Math.sin(_gvlPhase * 0.32) * 0.35;
                     const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
                     const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
-                    const dispAmp = 4 + _gvlSmoothAmp * 18;
+                    const dispAmp = 6 + _gvlSmoothAmp * 26;
 
                     const proj = [];
                     for (let i = 0; i < N; i++) {
@@ -11887,7 +11887,7 @@
                         const d = proj[i];
                         const depth = (d.z + baseR + dispAmp) / (2 * (baseR + dispAmp));
                         const alpha = Math.max(0.14, Math.min(0.98, 0.18 + depth * 0.82));
-                        const radDot = 0.85 + depth * 1.35 + (d.w > 0 ? d.w * 0.25 : 0);
+                        const radDot = 1.0 + depth * 1.55 + (d.w > 0 ? d.w * 0.3 : 0);
                         // Palette orange foncé Growth (#9a3412 -> #c2410c -> #ea580c -> #fb923c)
                         const rCol = Math.round(154 + depth * 97);
                         const gCol = Math.round(52 + depth * 82);
