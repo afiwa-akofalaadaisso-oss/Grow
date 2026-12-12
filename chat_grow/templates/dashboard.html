@@ -1129,7 +1129,14 @@
 
             <!-- Carte Profil en haut (style Max it) -->
             <div class="bg-white rounded-3xl border border-[#e5e7eb] p-5 text-center shadow-2xs">
-                <img src="/static/grow_icon_official.png?v=12" alt="Growth" class="w-14 h-14 rounded-2xl object-contain mx-auto mb-2.5 shadow-sm">
+                <label class="relative inline-block mx-auto mb-2 cursor-pointer group" title="Ajouter ou modifier le logo de votre entreprise">
+                    <img id="paramEnterpriseLogoImg" src="/static/grow_icon_official.png?v=12" alt="Logo Entreprise" class="w-16 h-16 rounded-2xl object-cover mx-auto shadow-sm border border-[#e5e7eb] bg-white">
+                    <span class="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-[#c2410c] text-white flex items-center justify-center text-[10px] shadow border-2 border-white group-hover:scale-105 transition">
+                        <i class="fa-solid fa-camera"></i>
+                    </span>
+                    <input id="paramLogoUploadInp" type="file" accept="image/*" onchange="window._uploadParamLogo(this)" class="hidden">
+                </label>
+                <div id="paramLogoUploadStatus" class="text-[10.5px] font-bold text-[#5f5b5d] mb-2">Toucher le logo pour importer le vôtre</div>
                 <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-sm font-black text-[#110f10] mb-1">
                     <span id="paramAccountPhoneLbl">+221...</span>
                 </div>
@@ -4198,6 +4205,8 @@
             const paramPhEl = document.getElementById('paramAccountPhoneLbl');
             const rawTelP = String(pme.telephone || '').replace(/[^0-9]/g, '');
             if (paramPhEl && rawTelP) paramPhEl.textContent = '+' + rawTelP;
+            const paramLogoEl = document.getElementById('paramEnterpriseLogoImg');
+            if (paramLogoEl) paramLogoEl.src = pme.logo_url || '/static/grow_icon_official.png?v=12';
             const cleanTelNav = String(pme.telephone || '').replace(/[^0-9]/g, '');
             if (cleanTelNav) {
                 const navC = document.getElementById('pmeNavCarnetDettes');
@@ -7261,6 +7270,47 @@
 
         window.togglePmeSidebar = function () { };
         window.closePmeSidebar = function () { };
+
+        window._uploadParamLogo = async function (inp) {
+            const file = inp && inp.files && inp.files[0];
+            if (!file) return;
+            const imgEl = document.getElementById('paramEnterpriseLogoImg');
+            const stEl = document.getElementById('paramLogoUploadStatus');
+            const ph = (document.getElementById('pmeHeaderTel')?.textContent || localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
+            if (imgEl) {
+                try { imgEl.src = URL.createObjectURL(file); } catch (_) { }
+            }
+            if (stEl) {
+                stEl.className = 'text-[10.5px] font-bold text-[#c2410c] mb-2';
+                stEl.textContent = 'Enregistrement du logo...';
+            }
+            if (!ph) return;
+            const fd = new FormData();
+            fd.append('phone', ph);
+            fd.append('file', file);
+            try {
+                const r = await fetch('/api/pme/logo/upload', { method: 'POST', body: fd });
+                const d = await r.json();
+                if (d && d.status === 'success' && d.logo_url) {
+                    if (imgEl) imgEl.src = d.logo_url;
+                    if (typeof PME_DATABASE !== 'undefined' && currentPmeKey && PME_DATABASE[currentPmeKey]) {
+                        PME_DATABASE[currentPmeKey].logo_url = d.logo_url;
+                    }
+                    if (stEl) {
+                        stEl.className = 'text-[10.5px] font-bold text-emerald-700 mb-2';
+                        stEl.textContent = '✅ Logo enregistré !';
+                    }
+                } else if (stEl) {
+                    stEl.className = 'text-[10.5px] font-bold text-rose-600 mb-2';
+                    stEl.textContent = (d && d.message) || 'Erreur lors de l’envoi du logo.';
+                }
+            } catch (_) {
+                if (stEl) {
+                    stEl.className = 'text-[10.5px] font-bold text-rose-600 mb-2';
+                    stEl.textContent = 'Erreur réseau lors de l’envoi du logo.';
+                }
+            }
+        };
 
         function toggleParamPinForm() {
             const f = document.getElementById('paramPinChangeForm');
@@ -10361,8 +10411,86 @@
                     </div>
                 </div>
 
-                <!-- ÉTAPE 5 : CHIFFRE D'AFFAIRES MENSUEL ENVIRON & 3 SOLDES PRO (ESPÈCES, WAVE BUSINESS, ORANGE BUSINESS) -->
-                <div id="obWizStep5" class="hidden space-y-3">
+                <!-- ÉTAPE 5 : CNI / PASSEPORT GÉRANT (RECTO & VERSO) + CONTRÔLE ANTI-FRAUDE -->
+                <div id="obWizStep5" class="hidden space-y-3.5 text-center">
+                    <p class="text-xs text-[#5f5b5d] font-medium leading-relaxed">
+                        Prenez en photo votre <strong class="text-[#110f10]">CNI (Recto et Verso)</strong>. Notre module anti-fraude vérifie immédiatement la conformité.
+                    </p>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <label class="block p-3 rounded-2xl border-2 border-dashed border-[#c2410c]/45 bg-white text-center cursor-pointer hover:bg-[#fff7ed] transition shadow-2xs overflow-hidden">
+                            <div id="obWizCamPromptCniR" class="py-2">
+                                <span class="w-10 h-10 rounded-xl bg-[#fff7ed] text-[#c2410c] inline-flex items-center justify-center text-lg mb-1.5">
+                                    <i class="fa-solid fa-id-card"></i>
+                                </span>
+                                <div class="text-[11px] font-extrabold text-[#110f10]">CNI Recto *</div>
+                            </div>
+                            <div id="obWizPreviewWrapCniR" class="hidden space-y-1.5">
+                                <img id="obWizPreviewImgCniR" src="" alt="CNI Recto" class="w-full h-28 object-contain rounded-xl mx-auto border border-[#e5e7eb]">
+                                <div class="text-[10px] font-bold text-[#c2410c]"><i class="fa-solid fa-rotate-right mr-1"></i>Reprendre</div>
+                            </div>
+                            <input id="obWizPhotoCniR" type="file" accept="image/*" capture="environment" onchange="window._obWizVerifyKycDoc('cni_recto')" class="hidden">
+                        </label>
+
+                        <label class="block p-3 rounded-2xl border-2 border-dashed border-[#c2410c]/45 bg-white text-center cursor-pointer hover:bg-[#fff7ed] transition shadow-2xs overflow-hidden">
+                            <div id="obWizCamPromptCniV" class="py-2">
+                                <span class="w-10 h-10 rounded-xl bg-[#fff7ed] text-[#c2410c] inline-flex items-center justify-center text-lg mb-1.5">
+                                    <i class="fa-regular fa-id-card"></i>
+                                </span>
+                                <div class="text-[11px] font-extrabold text-[#110f10]">CNI Verso *</div>
+                            </div>
+                            <div id="obWizPreviewWrapCniV" class="hidden space-y-1.5">
+                                <img id="obWizPreviewImgCniV" src="" alt="CNI Verso" class="w-full h-28 object-contain rounded-xl mx-auto border border-[#e5e7eb]">
+                                <div class="text-[10px] font-bold text-[#c2410c]"><i class="fa-solid fa-rotate-right mr-1"></i>Reprendre</div>
+                            </div>
+                            <input id="obWizPhotoCniV" type="file" accept="image/*" capture="environment" onchange="window._obWizVerifyKycDoc('cni_verso')" class="hidden">
+                        </label>
+                    </div>
+                    <div id="obWizCniStatus" class="hidden rounded-2xl p-3 text-xs font-bold border"></div>
+                    <div class="pt-1 flex items-center justify-between">
+                        <button type="button" onclick="window._obWizBackFromCni()"
+                            class="w-14 h-14 rounded-2xl bg-white border border-[#e5e7eb] hover:bg-slate-50 active:scale-95 text-[#110f10] text-lg shadow-2xs flex items-center justify-center cursor-pointer transition" aria-label="Retour" title="Retour">
+                            <i class="fa-solid fa-arrow-left"></i>
+                        </button>
+                        <button type="button" onclick="window._obWizAfterCni()"
+                            class="w-14 h-14 rounded-2xl bg-[#c2410c] hover:bg-[#9a3412] active:scale-95 text-white text-lg shadow-lg flex items-center justify-center cursor-pointer transition" aria-label="Suivant">
+                            <i class="fa-solid fa-arrow-right"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- ÉTAPE 6 : SELFIE EN DIRECT & FACE MATCH ANTI-FRAUDE -->
+                <div id="obWizStep6" class="hidden space-y-4 text-center">
+                    <p class="text-xs text-[#5f5b5d] font-medium leading-relaxed">
+                        Prenez un <strong class="text-[#110f10]">selfie en direct</strong> pour vérifier que votre visage correspond bien à votre CNI (contrôle anti-fraude).
+                    </p>
+                    <label class="block w-full p-4 rounded-2xl border-2 border-dashed border-[#c2410c]/45 bg-white text-center cursor-pointer hover:bg-[#fff7ed] transition shadow-2xs overflow-hidden">
+                        <div id="obWizCamPromptSelfie" class="py-3">
+                            <span class="w-14 h-14 rounded-full bg-[#fff7ed] text-[#c2410c] inline-flex items-center justify-center text-2xl mb-2">
+                                <i class="fa-solid fa-face-smile"></i>
+                            </span>
+                            <div class="text-xs font-extrabold text-[#110f10]">Prendre mon selfie en direct</div>
+                        </div>
+                        <div id="obWizPreviewWrapSelfie" class="hidden space-y-2">
+                            <img id="obWizPreviewImgSelfie" src="" alt="Selfie" class="w-36 h-36 object-cover rounded-full mx-auto border-2 border-[#c2410c]">
+                            <div class="text-[11px] font-bold text-[#c2410c]"><i class="fa-solid fa-rotate-right mr-1"></i>Toucher pour reprendre le selfie</div>
+                        </div>
+                        <input id="obWizPhotoSelfie" type="file" accept="image/*" capture="user" onchange="window._obWizVerifyKycDoc('selfie')" class="hidden">
+                    </label>
+                    <div id="obWizSelfieStatus" class="hidden rounded-2xl p-3 text-xs font-bold border"></div>
+                    <div class="pt-1 flex items-center justify-between">
+                        <button type="button" onclick="window._obWizGoStep(5)"
+                            class="w-14 h-14 rounded-2xl bg-white border border-[#e5e7eb] hover:bg-slate-50 active:scale-95 text-[#110f10] text-lg shadow-2xs flex items-center justify-center cursor-pointer transition" aria-label="Retour" title="Retour">
+                            <i class="fa-solid fa-arrow-left"></i>
+                        </button>
+                        <button type="button" onclick="window._obWizAfterSelfie()"
+                            class="w-14 h-14 rounded-2xl bg-[#c2410c] hover:bg-[#9a3412] active:scale-95 text-white text-lg shadow-lg flex items-center justify-center cursor-pointer transition" aria-label="Suivant">
+                            <i class="fa-solid fa-arrow-right"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- ÉTAPE 7 : CHIFFRE D'AFFAIRES MENSUEL ENVIRON & 3 SOLDES PRO (ESPÈCES, WAVE BUSINESS, ORANGE BUSINESS) -->
+                <div id="obWizStep7" class="hidden space-y-3">
                     <div class="rounded-2xl bg-white px-3.5 py-3 shadow-2xs border border-[#e5e7eb] focus-within:border-[#c2410c] focus-within:ring-2 focus-within:ring-[#c2410c]/15 transition space-y-2">
                         <div class="flex items-center gap-3">
                             <span class="w-9 h-9 rounded-full bg-[#fff7ed] text-[#c2410c] flex items-center justify-center shrink-0 text-sm">
@@ -10451,7 +10579,7 @@
                 </div>
 
                 <!-- ÉTAPE 6 : PANCARTE EXPLOSIVE ÉLIGIBLE CGU / SMT -->
-                <div id="obWizStep6" class="hidden text-center space-y-5 py-2">
+                <div id="obWizStep8" class="hidden text-center space-y-5 py-2">
                     <div class="growth-pop-card rounded-3xl p-6 sm:p-7 bg-gradient-to-br from-[#dc2626] via-[#c2410c] to-[#f59e0b] text-white shadow-2xl border-2 border-amber-300/80 relative overflow-hidden">
                         <span class="growth-confetti-dot bg-amber-200" style="left:12%; animation-delay:0s;"></span>
                         <span class="growth-confetti-dot bg-white" style="left:28%; animation-delay:0.35s;"></span>
@@ -10712,7 +10840,7 @@
         // PARCOURS D'ÉLIGIBILITÉ PAS-À-PAS & VERROU ABONNEMENT
         // =========================================================
         (function () {
-            window._obWizState = { isSociete: false, attestationManquante: false, rccm: '', ninea: '', nom: '', nineaOk: false, rccmOk: false };
+            window._obWizState = { isSociete: false, attestationManquante: false, rccm: '', ninea: '', nom: '', nineaOk: false, rccmOk: false, cniRectoOk: false, cniVersoOk: false, selfieOk: false };
 
             function _getObPhone() {
                 let ph = String(window._growthAuthTempPhone || window._growthPendingPinCreatePhone || '').replace(/[^0-9]/g, '');
@@ -10723,11 +10851,11 @@
             }
 
             window._obWizGoStep = function (step) {
-                [1, 2, 3, 4, 5, 6].forEach(n => {
+                [1, 2, 3, 4, 5, 6, 7, 8].forEach(n => {
                     const el = document.getElementById('obWizStep' + n);
                     if (el) el.classList.toggle('hidden', n !== step);
                 });
-                const total = window._obWizState.isSociete ? 6 : 5;
+                const total = window._obWizState.isSociete ? 8 : 7;
                 const displayStep = (!window._obWizState.isSociete && step >= 5) ? (step - 1) : step;
                 const bdg = document.getElementById('obWizStepBadge');
                 const sub = document.getElementById('obWizSub');
@@ -10736,8 +10864,10 @@
                     2: 'Photo du NINEA & Vérification',
                     3: 'Photo du RCCM & Vérification',
                     4: 'Photo Attestation (Société)',
-                    5: 'Chiffre d’affaires & Soldes',
-                    6: 'Éligibilité validée !'
+                    5: 'CNI Gérant (Recto & Verso)',
+                    6: 'Selfie en direct & Face Match',
+                    7: 'Chiffre d’affaires & Soldes',
+                    8: 'Éligibilité validée !'
                 };
                 if (bdg) bdg.textContent = displayStep + ' / ' + total;
                 if (sub) sub.textContent = `Étape ${displayStep} sur ${total} • ${titles[step] || ''}`;
@@ -10753,8 +10883,12 @@
                 }
             };
 
-            window._obWizBackFromCa = function () {
+            window._obWizBackFromCni = function () {
                 window._obWizGoStep(window._obWizState && window._obWizState.isSociete ? 4 : 3);
+            };
+
+            window._obWizBackFromCa = function () {
+                window._obWizGoStep(6);
             };
 
             window._obWizNextStep1 = function () {
@@ -10875,6 +11009,81 @@
                 }
             };
 
+            window._obWizVerifyKycDoc = async function (docType) {
+                const ph = _getObPhone();
+                const map = {
+                    cni_recto: { inp: 'obWizPhotoCniR', st: 'obWizCniStatus', pr: 'obWizCamPromptCniR', wr: 'obWizPreviewWrapCniR', im: 'obWizPreviewImgCniR', lbl: 'CNI Recto' },
+                    cni_verso: { inp: 'obWizPhotoCniV', st: 'obWizCniStatus', pr: 'obWizCamPromptCniV', wr: 'obWizPreviewWrapCniV', im: 'obWizPreviewImgCniV', lbl: 'CNI Verso' },
+                    selfie:    { inp: 'obWizPhotoSelfie', st: 'obWizSelfieStatus', pr: 'obWizCamPromptSelfie', wr: 'obWizPreviewWrapSelfie', im: 'obWizPreviewImgSelfie', lbl: 'Selfie' },
+                }[docType];
+                const inp = document.getElementById(map.inp);
+                const stEl = document.getElementById(map.st);
+                const file = inp && inp.files && inp.files[0];
+                if (!ph || !file) return;
+                try {
+                    const prEl = document.getElementById(map.pr);
+                    const wrEl = document.getElementById(map.wr);
+                    const imEl = document.getElementById(map.im);
+                    if (imEl) imEl.src = URL.createObjectURL(file);
+                    if (prEl) prEl.classList.add('hidden');
+                    if (wrEl) wrEl.classList.remove('hidden');
+                } catch (_) { }
+                if (stEl) {
+                    stEl.className = 'rounded-2xl p-3 text-xs font-bold border bg-[#fff7ed] border-[#c2410c]/40 text-[#110f10]';
+                    stEl.textContent = `Contrôle anti-fraude ${map.lbl} en cours...`;
+                    stEl.classList.remove('hidden');
+                }
+                const fd = new FormData();
+                fd.append('phone', ph);
+                fd.append('doc_type', docType);
+                fd.append('file', file);
+                try {
+                    const r = await fetch('/api/pme/eligibilite/verifier-kyc', { method: 'POST', body: fd });
+                    const d = await r.json();
+                    const ok = !!d.conforme;
+                    if (docType === 'cni_recto') window._obWizState.cniRectoOk = ok;
+                    if (docType === 'cni_verso') window._obWizState.cniVersoOk = ok;
+                    if (docType === 'selfie') window._obWizState.selfieOk = ok;
+                    if (stEl) {
+                        stEl.className = ok
+                            ? 'rounded-2xl p-3 text-xs font-bold border bg-emerald-50 border-emerald-300 text-emerald-800'
+                            : 'rounded-2xl p-3 text-xs font-bold border bg-rose-50 border-rose-300 text-rose-800';
+                        stEl.textContent = d.message || (ok ? '✅ Conforme.' : '❌ Non conforme. Reprenez la photo.');
+                    }
+                } catch (_) {
+                    if (stEl) {
+                        stEl.className = 'rounded-2xl p-3 text-xs font-bold border bg-rose-50 border-rose-300 text-rose-800';
+                        stEl.textContent = '❌ Erreur réseau. Reprenez la photo.';
+                    }
+                }
+            };
+
+            window._obWizAfterCni = function () {
+                const stEl = document.getElementById('obWizCniStatus');
+                if (!window._obWizState.cniRectoOk || !window._obWizState.cniVersoOk) {
+                    if (stEl) {
+                        stEl.className = 'rounded-2xl p-3 text-xs font-bold border bg-rose-50 border-rose-300 text-rose-800';
+                        stEl.textContent = '❌ Prenez d\'abord des photos conformes de votre CNI Recto ET Verso pour continuer.';
+                        stEl.classList.remove('hidden');
+                    }
+                    return;
+                }
+                window._obWizGoStep(6);
+            };
+
+            window._obWizAfterSelfie = function () {
+                const stEl = document.getElementById('obWizSelfieStatus');
+                if (!window._obWizState.selfieOk) {
+                    if (stEl) {
+                        stEl.className = 'rounded-2xl p-3 text-xs font-bold border bg-rose-50 border-rose-300 text-rose-800';
+                        stEl.textContent = '❌ Prenez d\'abord un selfie conforme (Face Match validé) pour continuer.';
+                        stEl.classList.remove('hidden');
+                    }
+                    return;
+                }
+                window._obWizGoStep(7);
+            };
+
             window._obWizVerifyFinanceCap = async function (capType) {
                 const ph = _getObPhone();
                 const mapInp = { ca_wave: 'obWizCapCaWave', solde_wave_b: 'obWizCapWaveB', solde_om_b: 'obWizCapOmB' };
@@ -10947,9 +11156,9 @@
                     const d = await r.json();
                     const regEl = document.getElementById('obWizRegimeTitle');
                     if (regEl && d.regime) regEl.textContent = d.regime;
-                    window._obWizGoStep(6);
+                    window._obWizGoStep(8);
                 } catch (_) {
-                    window._obWizGoStep(6);
+                    window._obWizGoStep(8);
                 } finally {
                     if (btn) btn.disabled = false;
                 }

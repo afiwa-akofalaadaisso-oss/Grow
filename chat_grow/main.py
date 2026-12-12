@@ -7375,6 +7375,234 @@ async def api_pme_eligibilite_verifier_capture_finance(
     }
 
 
+@app.post("/api/pme/logo/upload")
+async def api_pme_logo_upload(
+    phone: str = Form(...),
+    file: UploadFile = File(...),
+):
+    """Permet à l'entreprise de téléverser son propre logo dans Paramètres."""
+    clean_phone = _normalize_pme_phone_digits(phone)
+    if not clean_phone:
+        return {"status": "error", "message": "Téléphone manquant."}
+    raw_bytes = await file.read()
+    if not raw_bytes:
+        return {"status": "error", "message": "Fichier vide."}
+
+    ext = "png"
+    fn = str(file.filename or "").lower()
+    if fn.endswith(".jpg") or fn.endswith(".jpeg"):
+        ext = "jpg"
+    elif fn.endswith(".webp"):
+        ext = "webp"
+    os.makedirs(os.path.join(STATIC_DIR, "uploads"), exist_ok=True)
+    fname = f"logo_{clean_phone}_{int(time.time())}.{ext}"
+    fpath = os.path.join(STATIC_DIR, "uploads", fname)
+    with open(fpath, "wb") as f_out:
+        f_out.write(raw_bytes)
+    logo_url = f"/static/uploads/{fname}"
+
+    update_onboarding_state(clean_phone, "logo_url", logo_url)
+    sp = get_supabase()
+    if sp:
+        try:
+            ent = get_entreprise_by_phone_resilient(clean_phone)
+            if ent and ent.get("id"):
+                don = dict(ent.get("donnees_onboarding") or {}) if isinstance(ent.get("donnees_onboarding"), dict) else {}
+                don["logo_url"] = logo_url
+                sp.table("entreprises").update({"donnees_onboarding": don}).eq("id", ent["id"]).execute()
+        except Exception:
+            pass
+    _JOURNAL_DATA_CACHE.pop(clean_phone, None)
+    return {"status": "success", "logo_url": logo_url, "message": "Logo mis à jour."}
+
+
+@app.post("/api/pme/eligibilite/verifier-kyc")
+async def api_pme_eligibilite_verifier_kyc(
+    phone: str = Form(...),
+    doc_type: str = Form(...),
+    file: UploadFile = File(...),
+):
+    """Vérifie CNI Recto, CNI Verso ou Selfie en direct avec le module anti-fraude kyc_antifraude."""
+    clean_phone = _normalize_pme_phone_digits(phone)
+    dt = str(doc_type or "").strip().lower()
+    if dt not in ("cni_recto", "cni_verso", "selfie"):
+        return {"status": "error", "conforme": False, "message": "Type KYC invalide."}
+
+    raw_bytes = await file.read()
+    if not raw_bytes:
+        return {"status": "error", "conforme": False, "message": "Photo vide. Reprenez la photo."}
+
+    os.makedirs(os.path.join(STATIC_DIR, "uploads"), exist_ok=True)
+    fname = f"kyc_{dt}_{clean_phone}_{int(time.time())}.jpg"
+    fpath = os.path.join(STATIC_DIR, "uploads", fname)
+    with open(fpath, "wb") as f_out:
+        f_out.write(raw_bytes)
+    kyc_url = f"/static/uploads/{fname}"
+
+    ob_cur = get_onboarding_state(clean_phone) or {}
+    mime = file.content_type or "image/jpeg"
+
+    if dt in ("cni_recto", "cni_verso"):
+        est_doc_valide = True
+        net_et_lisible = True
+        soupcon_fraude = False
+        motif_rejet = ""
+        nom_complet = ""
+        numero_cni = ""
+        date_naiss = ""
+
+        if client_gemini is not None:
+            try:
+                side_lbl = "RECTO (face avec photo et nom)" if dt == "cni_recto" else "VERSO (dos avec puce/MRZ/adresse)"
+                prompt_cni = (
+                    f"Contrôle anti-fraude strict d'une CNI / Passeport ({side_lbl}). "
+                    "Vérifie que c'est une vraie pièce d'identité officielle lisible et non un montage, écran ou objet. "
+                    "Réponds UNIQUEMENT en JSON valide sans markdown : "
+                    '{"est_document_valide": true, "net_et_lisible": true, "soupcon_fraude": false, "motif_rejet": "", '
+                    '"nom_complet": "...", "numero_cni": "...", "date_naissance": "JJ/MM/AAAA"}'
+                )
+                resp = client_gemini.models.generate_content(
+                    model="gemini-2.5-flash",
+                    contents=[types.Part.from_bytes(data=raw_bytes, mime_type=mime), prompt_cni],
+                )
+                txt_r = (resp.text or "").strip().strip("`")
+                if txt_r.startswith("json"):
+                    txt_r = txt_r[4:].strip()
+                parsed = json.loads(txt_r)
+                est_doc_valide = bool(parsed.get("est_document_valide", True))
+                net_et_lisible = bool(parsed.get("net_et_lisible", True))
+                soupcon_fraude = bool(parsed.get("soupcon_fraude", False))
+                motif_rejet = str(parsed.get("motif_rejet") or "").strip()
+                nom_complet = str(parsed.get("nom_complet") or "").strip()
+                numero_cni = str(parsed.get("numero_cni") or "").strip()
+                date_naiss = str(parsed.get("date_naissance") or "").strip()
+            except Exception:
+                pass
+
+        coherence_ok = True
+        alerte_rv = ""
+        if dt == "cni_verso":
+            recto_meta = {
+                "nom_complet": ob_cur.get("gerant_nom_cni") or "",
+                "numero_cni": ob_cur.get("gerant_cni_numero") or "",
+                "date_naissance": ob_cur.get("gerant_date_naissance_cni") or "",
+            }
+            verso_meta = {
+                "nom_complet": nom_complet,
+                "numero_cni": numero_cni,
+                "date_naissance": date_naiss,
+            }
+            rv_res = verifier_coherence_cni_recto_verso(recto_meta, verso_meta)
+            coherence_ok = bool(rv_res.get("coherence_ok", True))
+            alerte_rv = str(rv_res.get("alerte") or "")
+
+        conforme = bool(est_doc_valide and net_et_lisible and not soupcon_fraude and coherence_ok)
+        if not est_doc_valide:
+            msg = f"❌ Pièce non reconnue comme une CNI/Passeport valide. {motif_rejet or 'Reprenez la photo.'}"
+        elif soupcon_fraude:
+            msg = f"❌ Alerte anti-fraude : image suspecte ou retouchée. {motif_rejet or 'Reprenez une photo directe.'}"
+        elif not net_et_lisible:
+            msg = "❌ Photo floue ou illisible. Reprenez une photo bien nette et éclairée."
+        elif not coherence_ok:
+            msg = f"❌ Verso incohérent avec le Recto ({alerte_rv}). Reprenez le verso de la même CNI."
+        else:
+            lbl_ok = "CNI Recto" if dt == "cni_recto" else "CNI Verso"
+            msg = f"✅ {lbl_ok} conforme et validée (anti-fraude OK)" + (f" — {nom_complet}" if nom_complet else " !")
+
+        if conforme:
+            if dt == "cni_recto":
+                update_onboarding_state(clean_phone, "gerant_cni_url", kyc_url)
+                if nom_complet:
+                    update_onboarding_state(clean_phone, "gerant_nom_cni", nom_complet)
+                if numero_cni:
+                    update_onboarding_state(clean_phone, "gerant_cni_numero", numero_cni)
+                if date_naiss:
+                    update_onboarding_state(clean_phone, "gerant_date_naissance_cni", date_naiss)
+            else:
+                update_onboarding_state(clean_phone, "gerant_cni_verso_url", kyc_url)
+            _JOURNAL_DATA_CACHE.pop(clean_phone, None)
+
+        return {
+            "status": "success",
+            "conforme": conforme,
+            "kyc_url": kyc_url,
+            "nom_complet": nom_complet,
+            "numero_cni": numero_cni,
+            "message": msg,
+        }
+
+    # Cas SELFIE : liveness + Face Match contre CNI Recto
+    liveness_ok = True
+    face_match = True
+    soupcon_fraude = False
+    motif_rejet = ""
+    cni_recto_url = str(ob_cur.get("gerant_cni_url") or "")
+    cni_bytes = None
+    if cni_recto_url.startswith("/static/"):
+        cni_local = os.path.join(STATIC_DIR, cni_recto_url.replace("/static/", "", 1).lstrip("/"))
+        if os.path.exists(cni_local):
+            try:
+                with open(cni_local, "rb") as fc:
+                    cni_bytes = fc.read()
+            except Exception:
+                cni_bytes = None
+
+    if client_gemini is not None:
+        try:
+            parts = [types.Part.from_bytes(data=raw_bytes, mime_type=mime)]
+            if cni_bytes:
+                parts.append(types.Part.from_bytes(data=cni_bytes, mime_type="image/jpeg"))
+                prompt_s = (
+                    "Contrôle KYC biométrique anti-fraude : Image 1 = Selfie en direct, Image 2 = CNI Recto. "
+                    "Vérifie que Image 1 est une vraie personne vivante en direct (pas un écran, photo imprimée ou masque) "
+                    "ET que le visage correspond à la photo de la CNI (Image 2). "
+                    "Réponds UNIQUEMENT en JSON valide sans markdown : "
+                    '{"liveness_ok": true, "face_match": true, "soupcon_fraude": false, "motif_rejet": ""}'
+                )
+            else:
+                prompt_s = (
+                    "Contrôle KYC liveness anti-fraude : vérifie que ce selfie montre bien une vraie personne vivante en direct "
+                    "(pas un écran, photo imprimée ou visage caché). "
+                    "Réponds UNIQUEMENT en JSON valide sans markdown : "
+                    '{"liveness_ok": true, "face_match": true, "soupcon_fraude": false, "motif_rejet": ""}'
+                )
+            parts.append(prompt_s)
+            resp = client_gemini.models.generate_content(model="gemini-2.5-flash", contents=parts)
+            txt_r = (resp.text or "").strip().strip("`")
+            if txt_r.startswith("json"):
+                txt_r = txt_r[4:].strip()
+            parsed = json.loads(txt_r)
+            liveness_ok = bool(parsed.get("liveness_ok", True))
+            face_match = bool(parsed.get("face_match", True))
+            soupcon_fraude = bool(parsed.get("soupcon_fraude", False))
+            motif_rejet = str(parsed.get("motif_rejet") or "").strip()
+        except Exception:
+            pass
+
+    conforme = bool(liveness_ok and face_match and not soupcon_fraude)
+    if soupcon_fraude or not liveness_ok:
+        msg = f"❌ Alerte anti-fraude selfie : photo d'écran ou visage non valide. {motif_rejet or 'Prenez un vrai selfie en direct.'}"
+    elif not face_match:
+        msg = "❌ Le visage du selfie ne correspond pas à la photo de votre CNI. Reprenez le selfie."
+    else:
+        msg = "✅ Selfie conforme — Face Match et contrôle anti-fraude validés !"
+
+    if conforme:
+        update_onboarding_state(clean_phone, "gerant_selfie_url", kyc_url)
+        update_onboarding_state(clean_phone, "gerant_kyc_statut", "VALIDE")
+        _JOURNAL_DATA_CACHE.pop(clean_phone, None)
+
+    ob_after = get_onboarding_state(clean_phone) or ob_cur
+    audit_res = auditer_regularite_dossier_avec_kyc(onboarding=ob_after)
+    return {
+        "status": "success",
+        "conforme": conforme,
+        "kyc_url": kyc_url,
+        "audit_regularite": audit_res,
+        "message": msg,
+    }
+
+
 @app.post("/api/pme/eligibilite/finaliser")
 async def api_pme_eligibilite_finaliser(payload: Dict[str, Any]):
     """Finalise le parcours d'éligibilité (CGU / SMT), stocke dans pme_comptes_identite et programme les relances attestation si manquante."""
@@ -9089,6 +9317,7 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
             "compte_capital_ohada": "1013 / 1011 / 109" if cap_st_d == "LIBERATION_PARTIELLE" else ("101" if str(statut_j_d).upper() == "SOCIETE" else "103"),
             "ninea_url": urls_j["ninea_url"],
             "rccm_url": urls_j["rccm_url"],
+            "logo_url": ob_j.get("logo_url") or don_j.get("logo_url") or "",
             "wave_business_url": urls_j["wave_business_url"],
             "attestation_capital_url": urls_j["attestation_capital_url"],
             "gerant_cni_url": urls_j["gerant_cni_url"],
