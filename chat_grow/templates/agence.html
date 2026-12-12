@@ -2527,7 +2527,7 @@
                                         </div>
                                         <div style="font-size: 15px; font-weight: 800; color: #0f172a;">Aucune écriture comptable</div>
                                         <div style="font-size: 12px; color: #64748b; max-width: 440px; margin: 6px auto 0 auto; line-height: 1.5;">
-                                            En attente de connexion de votre première PME cliente. Dès que des ventes, achats ou reçus seront transmis sur WhatsApp (+221 78 195 40 86), les écritures horodatées et scellées apparaîtront ici.
+                                            En attente de connexion de votre première PME cliente. Dès que des ventes, achats ou reçus seront transmis dans l'application (+221 78 195 40 86), les écritures horodatées et scellées apparaîtront ici.
                                         </div>
                                     </td>
                                 </tr>
@@ -2735,7 +2735,7 @@
 
                             <div class="gmail-search-pill">
                                 <i class="fa-solid fa-magnifying-glass" style="color: #5f6368; font-size: 14px;"></i>
-                                <input type="text" id="gmailSearchInput" placeholder="Rechercher dans les messages (PME, bilan, visa, WhatsApp...)" oninput="renderMessagerieList()">
+                                <input type="text" id="gmailSearchInput" placeholder="Rechercher dans les messages (PME, bilan, visa, Application...)" oninput="renderMessagerieList()">
                                 <button type="button" onclick="clearGmailSearch()" id="gmailSearchClear" style="display: none; background: none; border: none; color: #5f6368; cursor: pointer;">
                                     <i class="fa-solid fa-xmark"></i>
                                 </button>
@@ -2877,7 +2877,7 @@
                                                         <span id="gmReadSender">Infini Tech</span>
                                                         <span id="gmReadPhone" style="font-weight: 500; color: #5f6368; font-size: 12px; margin-left: 6px;">+221...</span>
                                                     </div>
-                                                    <div style="font-size: 11.5px; color: #5f6368;">à Cabinet Comptable (via WhatsApp Growth)</div>
+                                                    <div style="font-size: 11.5px; color: #5f6368;">à Cabinet Comptable (via l'application Growth)</div>
                                                 </div>
                                             </div>
                                             <span id="gmReadDate" style="font-size: 12px; color: #5f6368; font-weight: 600;">01/12/2026 à 16:28</span>
@@ -2903,7 +2903,7 @@
                                                     </select>
                                                     <button type="button" id="gmBtnApproveVisa" onclick="approuverVisaDepuisMessagerie()"
                                                         style="padding: 8px 15px; background: #168078; color: #ffffff; border: none; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
-                                                        <i class="fa-solid fa-stamp"></i> Approuver &amp; Envoyer sur WhatsApp
+                                                        <i class="fa-solid fa-stamp"></i> Approuver &amp; Envoyer dans l'application
                                                     </button>
                                                 </div>
                                                 <div id="gmReadAuditActionBox" style="display: none; align-items: center; gap: 8px; flex-wrap: wrap;">
@@ -2918,7 +2918,7 @@
                                                     </select>
                                                     <button type="button" id="gmBtnApproveAudit" onclick="approuverAuditDepuisMessagerie()"
                                                         style="padding: 8px 15px; background: #0f172a; color: #ffffff; border: none; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
-                                                        <i class="fa-solid fa-key"></i> Générer &amp; Envoyer Lien Audit + PIN sur WhatsApp
+                                                        <i class="fa-solid fa-key"></i> Générer &amp; Envoyer Lien Audit + PIN dans l'application
                                                     </button>
                                                 </div>
                                             </div>
@@ -2927,14 +2927,14 @@
                                         <!-- Réponse rapide Gmail -> WhatsApp PME -->
                                         <div style="border: 1px solid #dadce0; border-radius: 12px; padding: 14px; background: #ffffff; margin-top: 6px;">
                                             <div style="font-size: 12px; font-weight: 700; color: #444746; margin-bottom: 8px;">
-                                                <i class="fa-solid fa-reply"></i> Répondre directement sur WhatsApp à <strong id="gmReplyToName">la PME</strong>
+                                                <i class="fa-solid fa-reply"></i> Répondre directement dans l'application à <strong id="gmReplyToName">la PME</strong>
                                             </div>
                                             <textarea id="gmReplyTextarea" rows="3" placeholder="Écrivez votre réponse au dirigeant (elle sera expédiée immédiatement sur son WhatsApp)..."
                                                 style="width: 100%; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; font-size: 13px; font-family: inherit; resize: vertical; outline: none;"></textarea>
                                             <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px;">
                                                 <button type="button" onclick="envoyerReponseMessagerie()"
                                                     style="padding: 9px 18px; background: #0b57d0; color: #ffffff; border: none; border-radius: 999px; font-size: 12.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 7px;">
-                                                    <i class="fa-solid fa-paper-plane"></i> Envoyer sur WhatsApp
+                                                    <i class="fa-solid fa-paper-plane"></i> Envoyer dans l'application
                                                 </button>
                                             </div>
                                         </div>
@@ -3065,7 +3065,7 @@
                                         </div>
                                         <div style="font-size: 15px; font-weight: 800; color: #0f172a;">Aucun dossier PME pour le moment</div>
                                         <div style="font-size: 12px; color: #64748b; max-width: 440px; margin: 6px auto 16px auto; line-height: 1.5;">
-                                            Votre cabinet est vierge et prêt. Dès qu'une PME commence son échange sur WhatsApp (+221 78 195 40 86) ou que vous l'enregistrez, son dossier complet s'affichera ici en direct.
+                                            Votre cabinet est vierge et prêt. Dès qu'une PME commence son échange dans l'application Growth ou que vous l'enregistrez, son dossier complet s'affichera ici en direct.
                                         </div>
                                         <button type="button" onclick="ouvrirModalAjouterPme()"
                                             style="background: #18181b; color: #ffffff; border: 1px solid #334155; padding: 8px 18px; border-radius: 9px; font-weight: 800; font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; transition: all 0.15s;">
@@ -4582,7 +4582,7 @@
                     <option value="Dossier Crédit">Dossier Crédit</option>
                 </select>
             </div>
-            <textarea id="gmComposeCorps" rows="7" placeholder="Écrivez votre message (il sera transmis directement sur le WhatsApp de la PME)..."
+            <textarea id="gmComposeCorps" rows="7" placeholder="Écrivez votre message (il sera transmis directement dans l'application de la PME)..."
                 style="width: 100%; border: none; outline: none; font-size: 13px; font-family: inherit; color: #1f1f1f; resize: vertical;"></textarea>
         </div>
         <div style="padding: 10px 16px 14px 16px; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #f1f5f9;">
@@ -5454,9 +5454,9 @@
                 const data = await res.json();
                 if (data.status === 'success') {
                     if (honoraires > 0) {
-                        showToast(`🎉 Dossier validé ! Lien de paiement Wave (${honoraires.toLocaleString('fr-FR')} FCFA) envoyé sur WhatsApp.`);
+                        showToast(`🎉 Dossier validé ! Lien de paiement Wave (${honoraires.toLocaleString('fr-FR')} FCFA) envoyé dans l'application.`);
                     } else {
-                        showToast(`🎉 Visa ${data.visa_reference} apposé ! Le Bilan PDF certifié a été envoyé sur WhatsApp.`);
+                        showToast(`🎉 Visa ${data.visa_reference} apposé ! Le Bilan PDF certifié a été envoyé dans l'application.`);
                     }
                     const banners = [document.getElementById('visaRequestsBannerTableau'), document.getElementById('visaRequestsBannerPme')];
                     banners.forEach(b => {
@@ -5468,8 +5468,8 @@
                             const desc = b.querySelector('.visa-banner-desc');
                             if (title) title.innerHTML = `✅ Bilan Visé avec Succès : <strong>${derniereDemandeVisaEnAttente.nom_entreprise}</strong>`;
                             if (desc) desc.innerHTML = (honoraires > 0)
-                                ? `Lien de paiement Wave (${honoraires.toLocaleString('fr-FR')} FCFA) transmis sur WhatsApp au ${derniereDemandeVisaEnAttente.telephone}`
-                                : `Réf: ${data.visa_reference} • Expédié sur WhatsApp au ${derniereDemandeVisaEnAttente.telephone}`;
+                                ? `Lien de paiement Wave (${honoraires.toLocaleString('fr-FR')} FCFA) transmis dans l'application au ${derniereDemandeVisaEnAttente.telephone}`
+                                : `Réf: ${data.visa_reference} • Expédié dans l'application au ${derniereDemandeVisaEnAttente.telephone}`;
                         }
                     });
                     setTimeout(() => chargerDemandesVisa(), 4000);
@@ -6500,7 +6500,7 @@
             }
         }
 
-        // Synchronisation automatique toutes les 15 secondes pour voir les nouvelles PME WhatsApp en direct
+        // Synchronisation automatique toutes les 15 secondes pour voir les nouvelles PME en direct
         setInterval(() => { chargerPmesCabinet(true); }, 15000);
 
         function afficherEtatVideCabinet() {
@@ -6540,7 +6540,7 @@
                             </div>
                             <div style="font-size: 15px; font-weight: 800; color: #0f172a;">Aucune écriture comptable</div>
                             <div style="font-size: 12px; color: #64748b; max-width: 440px; margin: 6px auto 0 auto; line-height: 1.5;">
-                                En attente de connexion de votre première PME cliente. Dès que des ventes, achats ou reçus seront transmis sur WhatsApp (+221 78 195 40 86), les écritures horodatées et scellées apparaîtront ici.
+                                En attente de connexion de votre première PME cliente. Dès que des ventes, achats ou reçus seront transmis dans l'application (+221 78 195 40 86), les écritures horodatées et scellées apparaîtront ici.
                             </div>
                         </td>
                     </tr>
@@ -6561,7 +6561,7 @@
                             </div>
                             <div style="font-size: 15px; font-weight: 800; color: #0f172a;">Aucun dossier PME pour le moment</div>
                             <div style="font-size: 12px; color: #64748b; max-width: 440px; margin: 6px auto 16px auto; line-height: 1.5;">
-                                Votre cabinet est vierge et prêt. Dès qu'une PME commence son échange sur WhatsApp (+221 78 195 40 86) ou que vous l'enregistrez, son dossier complet s'affichera ici en direct.
+                                Votre cabinet est vierge et prêt. Dès qu'une PME commence son échange dans l'application Growth ou que vous l'enregistrez, son dossier complet s'affichera ici en direct.
                             </div>
                             <button type="button" onclick="ouvrirModalAjouterPme()"
                                 style="background: #18181b; color: #ffffff; border: 1px solid #334155; padding: 8px 18px; border-radius: 9px; font-weight: 800; font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; transition: all 0.15s;">
@@ -7179,7 +7179,7 @@
                     origIcon.style.background = '#fffbeb'; origIcon.style.color = '#b45309';
                     origIcon.innerHTML = '<i class="fa-solid fa-camera"></i>';
                     origTitle.textContent = 'Dépense en espèces — En attente de justificatif';
-                    origSub.textContent = "Le client doit transmettre la photo du reçu, de la facture ou de l'objet acheté sur WhatsApp.";
+                    origSub.textContent = "Le client doit transmettre la photo du reçu, de la facture ou de l'objet acheté dans l'application.";
                 } else if (origCode === 'MOTIF_TRANSFERT') {
                     origIcon.style.background = '#eaf7f5'; origIcon.style.color = '#222222';
                     origIcon.innerHTML = '<i class="fa-solid fa-arrows-left-right"></i>';
@@ -7484,7 +7484,7 @@
         async function arbitrerIdentitePmeCabinet(phone, decision) {
             let motif = '';
             if (decision === 'REJETER') {
-                motif = window.prompt("Motif du rejet envoyé à la PME sur WhatsApp :", "Document ou selfie illisible, merci de renvoyer une photo nette.") || '';
+                motif = window.prompt("Motif du rejet envoyé à la PME dans l'application :", "Document ou selfie illisible, merci de renvoyer une photo nette.") || '';
                 if (!motif) return;
             }
             try {
@@ -7544,7 +7544,7 @@
                         </div>
                         <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:18px 8px;color:${txtCol};">
                             <i class="${esc(iconCls)}" style="font-size:28px;opacity:0.45;margin-bottom:8px;"></i>
-                            <div style="font-size:11.5px;font-weight:600;line-height:1.45;">${esc(missingMsg || 'Document non encore transmis sur WhatsApp.')}</div>
+                            <div style="font-size:11.5px;font-weight:600;line-height:1.45;">${esc(missingMsg || "Document non encore transmis dans l'application.")}</div>
                         </div>
                     </div>
                 `;
@@ -7731,7 +7731,7 @@
             if (pme.gerantCniVersoUrl) {
                 cardsHtml.push(_identiteDocCardHtml('CNI — Verso', 'Face arrière & MRZ / QR', pme.gerantCniVersoUrl, 'fa-regular fa-id-card', false, ''));
             }
-            cardsHtml.push(_identiteDocCardHtml('Selfie en direct (WhatsApp)', `Statut : ${kycSt}`, pme.gerantSelfieUrl, 'fa-solid fa-camera', false, 'Selfie en direct non encore envoyé.'));
+            cardsHtml.push(_identiteDocCardHtml('Selfie en direct (Application)', `Statut : ${kycSt}`, pme.gerantSelfieUrl, 'fa-solid fa-camera', false, 'Selfie en direct non encore envoyé.'));
 
             if (estSociete || pme.attestationCapitalUrl) {
                 cardsHtml.push(_identiteDocCardHtml(
@@ -8364,7 +8364,7 @@
         });
 
         // =========================================================================
-        // MESSAGERIE CABINET (STYLE GMAIL CONNECTÉ WHATSAPP & VISA BILAN)
+        // MESSAGERIE CABINET (STYLE GMAIL CONNECTÉ IN-APP & VISA BILAN)
         // =========================================================================
         window.CABINET_MESSAGES = [];
         window.GMAIL_ACTIVE_FOLDER = 'inbox';
@@ -8484,7 +8484,7 @@
                     <div style="text-align: center; padding: 56px 20px; color: #5f6368;">
                         <i class="fa-regular fa-envelope-open" style="font-size: 32px; color: #94a3b8; margin-bottom: 10px;"></i>
                         <div style="font-size: 14px; font-weight: 700; color: #1f1f1f;">Aucun message dans cette vue</div>
-                        <div style="font-size: 12px; margin-top: 4px;">Les demandes de Bilan &amp; Visa envoyées par vos PME sur WhatsApp apparaîtront automatiquement ici.</div>
+                        <div style="font-size: 12px; margin-top: 4px;">Les demandes de Bilan &amp; Visa envoyées par vos PME dans l'application apparaîtront automatiquement ici.</div>
                     </div>
                 `;
                 return;
@@ -8715,7 +8715,7 @@
                     body: JSON.stringify({ demande_id: m.visa_demande_id, honoraires_fcfa: hon })
                 });
                 const res = await resp.json();
-                alert(res.message || 'Visa apposé et envoyé sur WhatsApp !');
+                alert(res.message || "Visa apposé et envoyé dans l'application !");
                 m.statut_visa = res.statut_visa || 'APPROUVE';
                 document.getElementById('gmReadVisaActionBox').style.display = 'none';
                 await chargerMessagerieCabinet(false);
@@ -8723,7 +8723,7 @@
             } catch (e) {
                 alert('Erreur lors de la validation du visa.');
             } finally {
-                if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-stamp"></i> Approuver &amp; Envoyer sur WhatsApp'; }
+                if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-stamp"></i> Approuver &amp; Envoyer dans l\'application'; }
             }
         }
 
@@ -8747,7 +8747,7 @@
                 const res = await resp.json();
                 if (res.status === 'success') {
                     document.getElementById('gmReplyTextarea').value = '';
-                    alert(res.message || 'Réponse envoyée sur WhatsApp !');
+                    alert(res.message || "Réponse envoyée dans l'application !");
                     await chargerMessagerieCabinet(false);
                 } else {
                     alert(res.message || 'Erreur lors de l’envoi.');
@@ -11255,7 +11255,7 @@
             <form onsubmit="validerConnexion(event)" class="space-y-4">
                 <div>
                     <label class="block text-[11.5px] font-bold text-slate-700 mb-1.5 uppercase tracking-wider">Numéro
-                        WhatsApp ou Email *</label>
+                        Téléphone ou Email *</label>
                     <div class="relative flex items-center">
                         <span
                             class="absolute left-3.5 text-slate-400 pointer-events-none flex items-center justify-center">
@@ -11271,9 +11271,7 @@
                     <div class="flex items-center justify-between mb-1.5">
                         <label class="block text-[11.5px] font-bold text-slate-700 uppercase tracking-wider">Code PIN ou
                             Mot de passe *</label>
-                        <a href="https://wa.me/221788773827?text=Bonjour%20GROW,%20j'ai%20oublié%20mon%20code%20PIN"
-                            target="_blank" class="text-[11.5px] font-semibold text-[#168078] hover:underline">Code
-                            oublié ?</a>
+                        <span class="text-xs font-bold text-[#5f5b5d]">Code PIN oublié ? Contactez le support dans l'application Growth.</span>
                     </div>
                     <div class="relative flex items-center">
                         <span
@@ -11597,7 +11595,7 @@
 
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 18px;">
                     <div>
-                        <label style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 5px;">Téléphone WhatsApp</label>
+                        <label style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 5px;">Téléphone</label>
                         <input type="text" id="addPmeTel" placeholder="Ex: +221 77 123 45 67" style="width: 100%; padding: 9px 12px; border: 1.5px solid #e2e8f0; border-radius: 9px; font-size: 12.5px; outline: none; box-sizing: border-box;">
                     </div>
                     <div>
@@ -11679,7 +11677,7 @@
                     </div>
                     <label style="display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: #0f172a; margin-top: 18px; cursor: pointer;">
                         <input type="checkbox" id="auditSendWaCheck" checked style="width: 16px; height: 16px; accent-color: #168078;">
-                        Envoyer Lien + PIN sur WhatsApp PME
+                        Envoyer Lien + PIN dans l'application PME
                     </label>
                 </div>
 
@@ -11818,7 +11816,7 @@
                 document.getElementById('auditResultPin').textContent = lk.pin;
                 document.getElementById('auditResultExp').textContent = 'Expire le ' + lk.expires_fr;
                 document.getElementById('auditResultTitle').textContent = data.wa_sent
-                    ? 'Lien sécurisé généré et envoyé sur WhatsApp à la PME !'
+                    ? "Lien sécurisé généré et envoyé dans l'application à la PME !"
                     : 'Lien sécurisé généré (prêt à copier) !';
                 document.getElementById('auditResultBox').style.display = 'block';
                 await chargerLiensAuditPme();
@@ -11867,7 +11865,7 @@
                     return;
                 }
                 const lk = data.link;
-                alert('Lien d\'Audit Temporaire envoyé sur WhatsApp à ' + (m.pme_nom || 'la PME') + ' !\n\nLien : ' + lk.url + '\nCode PIN : ' + lk.pin + '\nValable jusqu\'au : ' + lk.expires_fr);
+                alert('Lien d\'Audit Temporaire envoyé dans l\'application à ' + (m.pme_nom || 'la PME') + ' !\n\nLien : ' + lk.url + '\nCode PIN : ' + lk.pin + '\nValable jusqu\'au : ' + lk.expires_fr);
                 m.statut_visa = 'APPROUVE';
                 const ab = document.getElementById('gmReadAuditActionBox');
                 if (ab) ab.style.display = 'none';
@@ -11875,7 +11873,7 @@
             } catch (e) {
                 alert('Erreur réseau lors de l\'envoi du lien d\'audit.');
             } finally {
-                if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-key"></i> Générer &amp; Envoyer Lien Audit + PIN sur WhatsApp'; }
+                if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-key"></i> Générer &amp; Envoyer Lien Audit + PIN dans l\'application'; }
             }
         }
     </script>

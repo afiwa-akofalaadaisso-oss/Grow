@@ -1108,7 +1108,7 @@
         function exportInventaireAnnuel(fmt) {
             const ph = _resolveStockPhoneDigits();
             if (!ph) {
-                showBanner("Numéro WhatsApp requis pour exporter l'inventaire.", "error");
+                showBanner("Numéro de téléphone requis pour exporter l'inventaire.", "error");
                 return;
             }
             const ext = (fmt === 'xlsx' || fmt === 'excel') ? 'xlsx' : 'pdf';

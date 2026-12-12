@@ -427,10 +427,10 @@
             if (btnLabel) btnLabel.textContent = 'Payer 2 500 F avec Wave';
         }
 
-        // Formatage aéré et naturel du numéro WhatsApp
+        // Formatage aéré et naturel du numéro de téléphone
         function formaterTelephone(raw) {
             if (!raw || raw === '221788773827' || raw === '+221788773827') {
-                return 'Votre compte WhatsApp';
+                return 'Votre compte Growth';
             }
             const clean = raw.replace(/\D/g, '');
             if (clean.length === 12 && clean.startsWith('221')) {

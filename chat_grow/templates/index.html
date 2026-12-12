@@ -209,7 +209,7 @@
                             <i class="fa-brands fa-whatsapp"></i>
                         </span>
                         <div>
-                            <div style="font-size: 13px; font-weight: 800;">Espace PME (WhatsApp)</div>
+                            <div style="font-size: 13px; font-weight: 800;">Espace PME (Application)</div>
                             <div style="font-size: 11px; color: #64748b;">Caisse, Wave/OM, reçus &amp; carnet 411/401</div>
                         </div>
                     </a>
@@ -589,7 +589,7 @@
                                         <div class="font-extrabold text-[#222222] text-xs truncate">Photos de Reçus
                                             &amp; Vocaux Wolof</div>
                                         <div class="text-slate-500 text-[10.5px] truncate">Capture instantanée sur le
-                                            terrain par WhatsApp</div>
+                                            terrain dans l'application</div>
                                     </div>
                                 </div>
                             </div>
@@ -814,7 +814,7 @@
                                 class="fa-solid fa-circle-check text-[#222222] text-xs"></i> Salaires, acomptes employés
                             &amp; créances clients</li>
                         <li class="flex items-center gap-2"><i
-                                class="fa-solid fa-circle-check text-[#222222] text-xs"></i> Envoi direct par WhatsApp
+                                class="fa-solid fa-circle-check text-[#222222] text-xs"></i> Envoi direct dans l'application
                             (vocal wolof, photo de ticket, PDF)</li>
                     </ul>
                     <div class="pt-4 border-t border-slate-100">
@@ -922,7 +922,7 @@
                         class="w-10 h-10 rounded-xl bg-[#a0d9d2] text-[#222222] flex items-center justify-center font-black shadow-sm">
                         <i class="fa-brands fa-whatsapp text-lg"></i>
                     </div>
-                    <h4 class="text-base font-extrabold text-[#222222]">Audio Wolof &amp; WhatsApp</h4>
+                    <h4 class="text-base font-extrabold text-[#222222]">Audio Wolof &amp; IA In-App</h4>
                     <p class="text-xs text-slate-600 leading-relaxed">
                         Le commerçant envoie un vocal en wolof ou une photo de ticket. L'IA extrait automatiquement la
                         date, le montant et la nature de la dépense.
@@ -1035,7 +1035,7 @@
 
                         <!-- Cadre du Code QR Haute Définition Noir -->
                         <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200/80 inline-block mb-3.5">
-                            <img src="/static/qr_code_whatsapp.png?v=black_3" alt="Code QR WhatsApp Growth"
+                            <img src="/static/qr_code_whatsapp.png?v=black_3" alt="Code QR Application Growth"
                                 class="w-48 h-48 mx-auto object-contain block rounded-lg" />
                         </div>
 
@@ -1044,10 +1044,10 @@
                             L'Agent Growth gère vos données et preuves en direct
                         </p>
 
-                        <a href="https://wa.me/221781954086?text=Bonjour%20Grow" target="_blank"
+                        <a href="/dashboard" target="_blank"
                             class="w-full inline-flex items-center justify-center gap-2 bg-[#25D366] hover:bg-[#20ba59] text-white py-3 px-4 rounded-xl font-extrabold text-xs transition shadow-md shadow-emerald-600/30">
                             <i class="fa-brands fa-whatsapp text-sm"></i>
-                            <span>Discuter avec Growth sur WhatsApp</span>
+                            <span>Ouvrir l'application Growth</span>
                         </a>
                     </div>
                 </div>
@@ -1362,7 +1362,7 @@
                     </div>
                     <h3 class="text-lg font-black text-slate-900 tracking-tight">Code de sécurité</h3>
                     <p class="text-xs text-slate-500 font-medium mt-1">
-                        Envoyé par WhatsApp au <span id="pmeIdentiteTel" class="font-bold text-slate-800"></span>
+                        Envoyé dans l'application au <span id="pmeIdentiteTel" class="font-bold text-slate-800"></span>
                     </p>
                     <div class="mt-2">
                         <span id="pmeIdentiteNom"
@@ -1708,7 +1708,7 @@
 
             currentPmePhone = digits;
             btn.disabled = true;
-            btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin text-xs"></i> <span>Vérification chez Growth & envoi WhatsApp...</span>`;
+            btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin text-xs"></i> <span>Vérification chez Growth & vérification...</span>`;
 
             try {
                 const response = await fetch('/api/pme/demander-otp', {
@@ -1729,7 +1729,7 @@
                     if (vPhone) vPhone.style.display = 'none';
                     if (vCode) vCode.style.display = 'block';
                     btn.disabled = false;
-                    btn.innerHTML = `<i class="fa-brands fa-whatsapp text-sm text-[#222222]"></i> <span>Vérifier &amp; Recevoir le Code WhatsApp</span> <i class="fa-solid fa-arrow-right text-xs text-[#222222]"></i>`;
+                    btn.innerHTML = `<i class="fa-brands fa-whatsapp text-sm text-[#222222]"></i> <span>Vérifier &amp; Recevoir le Code</span> <i class="fa-solid fa-arrow-right text-xs text-[#222222]"></i>`;
                     setTimeout(() => {
                         const inpCode = document.getElementById('inputOtpCode');
                         if (inpCode) {
@@ -1741,13 +1741,13 @@
                     txtErr.textContent = res.message || "Ce numéro de téléphone n'est associé à aucune PME enregistrée. Accès strictement refusé.";
                     alertErr.classList.remove('hidden');
                     btn.disabled = false;
-                    btn.innerHTML = `<i class="fa-brands fa-whatsapp text-sm text-[#222222]"></i> <span>Vérifier &amp; Recevoir le Code WhatsApp</span> <i class="fa-solid fa-arrow-right text-xs text-[#222222]"></i>`;
+                    btn.innerHTML = `<i class="fa-brands fa-whatsapp text-sm text-[#222222]"></i> <span>Vérifier &amp; Recevoir le Code</span> <i class="fa-solid fa-arrow-right text-xs text-[#222222]"></i>`;
                 }
             } catch (err) {
                 txtErr.textContent = "Erreur de connexion avec le serveur.";
                 alertErr.classList.remove('hidden');
                 btn.disabled = false;
-                btn.innerHTML = `<i class="fa-brands fa-whatsapp text-sm text-[#222222]"></i> <span>Vérifier &amp; Recevoir le Code WhatsApp</span> <i class="fa-solid fa-arrow-right text-xs text-[#222222]"></i>`;
+                btn.innerHTML = `<i class="fa-brands fa-whatsapp text-sm text-[#222222]"></i> <span>Vérifier &amp; Recevoir le Code</span> <i class="fa-solid fa-arrow-right text-xs text-[#222222]"></i>`;
             }
         }
 
@@ -1763,7 +1763,7 @@
             const code = inputCode.value.trim().replace(/\s+/g, '');
 
             if (!code || code.length < 6) {
-                txtErr.textContent = "Veuillez entrer le code à 6 chiffres reçu sur WhatsApp.";
+                txtErr.textContent = "Veuillez entrer le code à 6 chiffres reçu dans l'application.";
                 alertErr.classList.remove('hidden');
                 return;
             }
@@ -1814,7 +1814,7 @@
                 });
                 const res = await response.json();
                 if (res.status === 'success') {
-                    if (btn) btn.textContent = 'Code renvoyé sur WhatsApp !';
+                    if (btn) btn.textContent = 'Code renvoyé dans l\'application !';
                     setTimeout(() => { if (btn) btn.textContent = 'Renvoyer le code'; }, 4000);
                 } else {
                     if (btn) btn.textContent = 'Erreur renvoi';
