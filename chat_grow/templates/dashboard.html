@@ -1258,21 +1258,32 @@
         }
 
         @keyframes gvlSpeakPulse {
-            0%, 100% { transform: scaleY(0.42); }
-            50% { transform: scaleY(1); }
+            0%, 100% {
+                transform: scale(0.95);
+                box-shadow: 0 0 22px rgba(234, 88, 12, 0.42), inset 0 0 16px rgba(234, 88, 12, 0.30);
+            }
+            50% {
+                transform: scale(1.12);
+                box-shadow: 0 0 42px rgba(234, 88, 12, 0.78), inset 0 0 26px rgba(234, 88, 12, 0.55);
+            }
         }
-        .gvl-bar {
-            width: 14px;
-            height: 62px;
+        .gvl-orb {
+            width: 132px;
+            height: 132px;
             border-radius: 9999px;
-            background: linear-gradient(180deg, #ea580c 0%, #c2410c 100%);
-            transform-origin: center center;
-            transition: height 90ms ease, transform 140ms ease;
+            background: radial-gradient(
+                circle,
+                #110f10 0%,
+                #141111 49%,
+                rgba(194, 65, 12, 0.35) 60%,
+                #d9480f 70%,
+                #ea580c 84%,
+                #c2410c 100%
+            );
+            box-shadow: 0 0 26px rgba(234, 88, 12, 0.48), inset 0 0 18px rgba(234, 88, 12, 0.35);
+            transition: transform 90ms ease, box-shadow 120ms ease;
         }
-        .gvl-speaking .gvl-bar:nth-child(1) { animation: gvlSpeakPulse 0.72s ease-in-out infinite 0.00s; }
-        .gvl-speaking .gvl-bar:nth-child(2) { animation: gvlSpeakPulse 0.72s ease-in-out infinite 0.14s; }
-        .gvl-speaking .gvl-bar:nth-child(3) { animation: gvlSpeakPulse 0.72s ease-in-out infinite 0.28s; }
-        .gvl-speaking .gvl-bar:nth-child(4) { animation: gvlSpeakPulse 0.72s ease-in-out infinite 0.42s; }
+        .gvl-speaking .gvl-orb { animation: gvlSpeakPulse 0.9s ease-in-out infinite; }
 
         .growth-rec-bar {
             background: #ffffff;
@@ -11773,11 +11784,8 @@
         <div class="my-auto flex flex-col items-center text-center gap-7 max-w-sm mx-auto">
             <h2 id="gvlStateTitle" class="text-3xl font-black tracking-tight text-[#110f10]">Écoute...</h2>
 
-            <div id="gvlWaveWrap" onclick="if(window._gvlForceSendTurn) window._gvlForceSendTurn();" class="flex items-center justify-center gap-3.5 h-20 cursor-pointer" title="Touchez pour envoyer tout de suite">
-                <span class="gvl-bar" id="gvlBar0" style="height: 28px;"></span>
-                <span class="gvl-bar" id="gvlBar1" style="height: 52px;"></span>
-                <span class="gvl-bar" id="gvlBar2" style="height: 36px;"></span>
-                <span class="gvl-bar" id="gvlBar3" style="height: 22px;"></span>
+            <div id="gvlWaveWrap" onclick="if(window._gvlForceSendTurn) window._gvlForceSendTurn();" class="flex items-center justify-center h-36 cursor-pointer" title="Touchez pour envoyer tout de suite">
+                <div class="gvl-orb" id="gvlOrb"></div>
             </div>
 
             <p id="gvlSubtitle" class="text-sm font-medium text-[#5f5b5d] leading-relaxed min-h-[44px]">
@@ -11830,6 +11838,8 @@
                 if (tEl && title != null) tEl.textContent = title;
                 if (sEl && sub != null) sEl.textContent = sub;
                 if (wEl) wEl.classList.toggle('gvl-speaking', Boolean(speaking));
+                const orbEl = document.getElementById('gvlOrb');
+                if (orbEl && speaking) { orbEl.style.transform = ''; orbEl.style.boxShadow = ''; }
             }
 
             function _gvlSyncDarkTheme() {
@@ -11983,7 +11993,7 @@
                 let silenceStart = 0;
                 const turnStartedAt = Date.now();
                 const dataArr = _gvlAnalyser ? new Uint8Array(_gvlAnalyser.fftSize) : null;
-                const bars = [0, 1, 2, 3].map(i => document.getElementById('gvlBar' + i));
+                const orbEl = document.getElementById('gvlOrb');
 
                 const tick = () => {
                     if (!_gvlActive || _gvlPaused || !_gvlRecorder || _gvlRecorder.state !== 'recording') return;
@@ -11998,11 +12008,13 @@
                         rms = Math.sqrt(sum / dataArr.length);
                     }
                     const amp = Math.min(1, rms * 9.5);
-                    bars.forEach((b, idx) => {
-                        if (!b) return;
-                        const mult = [0.75, 1.15, 0.95, 0.65][idx];
-                        b.style.height = Math.round(18 + amp * 52 * mult) + 'px';
-                    });
+                    if (orbEl) {
+                        const sc = (1 + amp * 0.22).toFixed(3);
+                        const glow = Math.round(24 + amp * 28);
+                        const alpha = (0.44 + amp * 0.42).toFixed(2);
+                        orbEl.style.transform = `scale(${sc})`;
+                        orbEl.style.boxShadow = `0 0 ${glow}px rgba(234, 88, 12, ${alpha}), inset 0 0 ${Math.round(16 + amp * 14)}px rgba(234, 88, 12, ${(0.32 + amp * 0.28).toFixed(2)})`;
+                    }
 
                     const now = Date.now();
                     if (rms > 0.012) {
