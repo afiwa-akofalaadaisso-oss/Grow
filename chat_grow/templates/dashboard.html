@@ -1158,20 +1158,26 @@
                         </div>
                         <i class="fa-solid fa-chevron-right text-[11px] text-slate-400"></i>
                     </button>
-                    <form id="paramPinChangeForm" onsubmit="soumettreChangementPinParam(event)" class="hidden px-4 py-3 bg-[#faf8f5] grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        <input type="password" id="paramOldPin" maxlength="4" inputmode="numeric" required placeholder="Ancien PIN (4 chiffres)"
-                            class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-[#110f10]">
-                        <input type="password" id="paramNewPin" maxlength="4" inputmode="numeric" required placeholder="Nouveau PIN (4 chiffres)"
-                            class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-[#110f10]">
-                        <button type="submit" class="px-4 py-2 rounded-xl bg-[#c2410c] text-white text-xs font-extrabold cursor-pointer">Enregistrer</button>
-                        <div id="paramPinMsg" class="hidden sm:col-span-3 text-xs font-bold"></div>
+                    <form id="paramPinChangeForm" onsubmit="soumettreChangementPinParam(event)" class="hidden px-4 py-3 bg-[#faf8f5] space-y-2.5">
+                        <div id="paramPinStep1" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <input type="password" id="paramOldPin" maxlength="4" inputmode="numeric" placeholder="Ancien code secret (4 chiffres)"
+                                class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-[#110f10] bg-white">
+                            <button type="button" id="paramBtnVerifyOldPin" onclick="verifierAncienPinParam()"
+                                class="px-4 py-2 rounded-xl bg-[#110f10] text-white text-xs font-extrabold cursor-pointer">Vérifier l'ancien code</button>
+                        </div>
+                        <div id="paramPinStep2" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <input type="password" id="paramNewPin" maxlength="4" inputmode="numeric" placeholder="Nouveau code secret (4 chiffres)"
+                                class="sm:col-span-2 px-3 py-2 rounded-xl border border-emerald-400 text-xs font-bold text-[#110f10] bg-white">
+                            <button type="submit" class="px-4 py-2 rounded-xl bg-[#c2410c] text-white text-xs font-extrabold cursor-pointer">Enregistrer</button>
+                        </div>
+                        <div id="paramPinMsg" class="hidden text-xs font-bold"></div>
                     </form>
 
-                    <button type="button" onclick="ouvrirModalChangerTelephone()"
+                    <button type="button" onclick="ouvrirModalChangerCompteRccmNinea()"
                         class="w-full px-4 py-3.5 flex items-center justify-between hover:bg-[#faf8f5] transition text-left cursor-pointer">
                         <div class="flex items-center gap-3">
                             <i class="fa-solid fa-arrow-right-arrow-left text-[#5f5b5d] w-5 text-center"></i>
-                            <span class="text-xs font-bold text-[#110f10]">Changer de compte / numéro</span>
+                            <span class="text-xs font-bold text-[#110f10]">Changer de compte (RCCM &amp; NINEA)</span>
                         </div>
                         <i class="fa-solid fa-chevron-right text-[11px] text-slate-400"></i>
                     </button>
@@ -1302,6 +1308,43 @@
                 </div>
             </div>
         </section>
+
+        <!-- MODAL CHANGEMENT DE COMPTE PAR RCCM & NINEA -->
+        <div id="paramSwitchAccountModal" class="hidden fixed inset-0 z-[9998] bg-[#110f10]/70 backdrop-blur-xs flex items-center justify-center p-4">
+            <div class="w-full max-w-md bg-white rounded-3xl p-5 sm:p-6 shadow-2xl border border-[#e5e7eb] space-y-4">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-9 h-9 rounded-xl bg-[#fff7ed] text-[#c2410c] flex items-center justify-center text-sm">
+                            <i class="fa-solid fa-building"></i>
+                        </span>
+                        <div>
+                            <h3 class="text-sm font-black text-[#110f10]">Changer de compte</h3>
+                            <p class="text-[11px] text-[#5f5b5d]">Entrez le RCCM et le NINEA exacts de l'entreprise</p>
+                        </div>
+                    </div>
+                    <button type="button" onclick="fermerModalChangerCompteRccmNinea()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center cursor-pointer">
+                        <i class="fa-solid fa-xmark text-xs"></i>
+                    </button>
+                </div>
+                <form onsubmit="soumettreBasculeCompteRccmNinea(event)" class="space-y-3">
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase tracking-wider text-[#5f5b5d] mb-1">Numéro RCCM *</label>
+                        <input id="switchAccRccm" type="text" required placeholder="SN XXX XXXX X XXXXX"
+                            class="w-full px-3.5 py-2.5 rounded-2xl border border-[#e5e7eb] text-sm font-extrabold uppercase text-[#110f10] focus:outline-none focus:border-[#c2410c]">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase tracking-wider text-[#5f5b5d] mb-1">Numéro NINEA *</label>
+                        <input id="switchAccNinea" type="text" required placeholder="XXXXXXXXX (9 chiffres)"
+                            class="w-full px-3.5 py-2.5 rounded-2xl border border-[#e5e7eb] text-sm font-extrabold uppercase text-[#110f10] focus:outline-none focus:border-[#c2410c]">
+                    </div>
+                    <div id="switchAccErr" class="hidden rounded-xl p-2.5 text-xs font-bold bg-rose-50 border border-rose-200 text-rose-700"></div>
+                    <button type="submit" id="switchAccSubmitBtn"
+                        class="w-full py-3 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-black cursor-pointer shadow-md">
+                        Accéder à ce compte
+                    </button>
+                </form>
+            </div>
+        </div>
 
         <!-- ========================================================================= -->
         <!-- VUE CENTRE DE NOTIFICATIONS (STOCK, DETTES/ÉCHÉANCES, POINTS FLASH, PUSH) -->
@@ -7312,9 +7355,25 @@
             }
         };
 
+        window._paramOldPinVerified = false;
+
         function toggleParamPinForm() {
             const f = document.getElementById('paramPinChangeForm');
-            if (f) f.classList.toggle('hidden');
+            if (!f) return;
+            f.classList.toggle('hidden');
+            if (!f.classList.contains('hidden')) {
+                window._paramOldPinVerified = false;
+                const s1 = document.getElementById('paramPinStep1');
+                const s2 = document.getElementById('paramPinStep2');
+                const oEl = document.getElementById('paramOldPin');
+                const nEl = document.getElementById('paramNewPin');
+                const mEl = document.getElementById('paramPinMsg');
+                if (s1) s1.classList.remove('hidden');
+                if (s2) s2.classList.add('hidden');
+                if (oEl) { oEl.value = ''; oEl.disabled = false; }
+                if (nEl) nEl.value = '';
+                if (mEl) mEl.classList.add('hidden');
+            }
         }
 
         function ouvrirAbonnementDepuisParam() {
@@ -7322,13 +7381,74 @@
             window.open('/abonnement?phone=' + encodeURIComponent(ph), '_blank');
         }
 
+        async function verifierAncienPinParam() {
+            const ph = (document.getElementById('pmeHeaderTel')?.textContent || localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
+            const oldPin = (document.getElementById('paramOldPin')?.value || '').trim();
+            const msgEl = document.getElementById('paramPinMsg');
+            const btn = document.getElementById('paramBtnVerifyOldPin');
+            if (!ph || !/^\d{4}$/.test(oldPin)) {
+                if (msgEl) {
+                    msgEl.className = 'text-xs font-bold text-rose-700';
+                    msgEl.textContent = 'Entrez votre ancien code secret à 4 chiffres.';
+                    msgEl.classList.remove('hidden');
+                }
+                return;
+            }
+            if (btn) btn.disabled = true;
+            try {
+                const r = await fetch('/api/pme/pin/verifier', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ telephone: ph, pin: oldPin })
+                });
+                const d = await r.json();
+                if (d && d.status === 'success') {
+                    window._paramOldPinVerified = true;
+                    const s1 = document.getElementById('paramPinStep1');
+                    const s2 = document.getElementById('paramPinStep2');
+                    if (s1) s1.classList.add('hidden');
+                    if (s2) s2.classList.remove('hidden');
+                    if (msgEl) {
+                        msgEl.className = 'text-xs font-bold text-emerald-700';
+                        msgEl.textContent = '✅ Ancien code validé. Saisissez maintenant votre nouveau code secret.';
+                        msgEl.classList.remove('hidden');
+                    }
+                    const nEl = document.getElementById('paramNewPin');
+                    if (nEl) nEl.focus();
+                } else if (msgEl) {
+                    msgEl.className = 'text-xs font-bold text-rose-700';
+                    msgEl.textContent = (d && d.message) || 'Ancien code secret incorrect.';
+                    msgEl.classList.remove('hidden');
+                }
+            } catch (_) {
+                if (msgEl) {
+                    msgEl.className = 'text-xs font-bold text-rose-700';
+                    msgEl.textContent = 'Erreur réseau lors de la vérification.';
+                    msgEl.classList.remove('hidden');
+                }
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
         async function soumettreChangementPinParam(e) {
             e.preventDefault();
+            if (!window._paramOldPinVerified) {
+                await verifierAncienPinParam();
+                return;
+            }
             const ph = (document.getElementById('pmeHeaderTel')?.textContent || localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
             const oldPin = (document.getElementById('paramOldPin')?.value || '').trim();
             const newPin = (document.getElementById('paramNewPin')?.value || '').trim();
             const msgEl = document.getElementById('paramPinMsg');
-            if (!ph) return;
+            if (!ph || !/^\d{4}$/.test(newPin)) {
+                if (msgEl) {
+                    msgEl.className = 'text-xs font-bold text-rose-700';
+                    msgEl.textContent = 'Le nouveau code secret doit contenir exactement 4 chiffres.';
+                    msgEl.classList.remove('hidden');
+                }
+                return;
+            }
             try {
                 const r = await fetch('/api/pme/pin/changer', {
                     method: 'POST',
@@ -7339,16 +7459,74 @@
                 if (msgEl) {
                     msgEl.classList.remove('hidden');
                     msgEl.className = d.status === 'success'
-                        ? 'sm:col-span-3 text-xs font-bold text-emerald-700'
-                        : 'sm:col-span-3 text-xs font-bold text-rose-700';
+                        ? 'text-xs font-bold text-emerald-700'
+                        : 'text-xs font-bold text-rose-700';
                     msgEl.textContent = d.message || (d.status === 'success' ? 'Code secret mis à jour.' : 'Erreur.');
                 }
                 if (d.status === 'success') {
+                    window._paramOldPinVerified = false;
                     document.getElementById('paramOldPin').value = '';
                     document.getElementById('paramNewPin').value = '';
+                    const s1 = document.getElementById('paramPinStep1');
+                    const s2 = document.getElementById('paramPinStep2');
+                    if (s1) s1.classList.remove('hidden');
+                    if (s2) s2.classList.add('hidden');
                 }
             } catch (_) { }
         }
+
+        window.ouvrirModalChangerCompteRccmNinea = function () {
+            const m = document.getElementById('paramSwitchAccountModal');
+            const err = document.getElementById('switchAccErr');
+            if (err) err.classList.add('hidden');
+            if (m) m.classList.remove('hidden');
+        };
+
+        window.fermerModalChangerCompteRccmNinea = function () {
+            const m = document.getElementById('paramSwitchAccountModal');
+            if (m) m.classList.add('hidden');
+        };
+
+        window.soumettreBasculeCompteRccmNinea = async function (e) {
+            e.preventDefault();
+            const rccm = (document.getElementById('switchAccRccm')?.value || '').trim().toUpperCase();
+            const ninea = (document.getElementById('switchAccNinea')?.value || '').trim().toUpperCase();
+            const err = document.getElementById('switchAccErr');
+            const btn = document.getElementById('switchAccSubmitBtn');
+            if (err) err.classList.add('hidden');
+            if (btn) btn.disabled = true;
+            try {
+                const r = await fetch('/api/pme/compte/basculer-identite', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ rccm, ninea })
+                });
+                const d = await r.json();
+                if (!d || !d.found || !d.phone) {
+                    if (err) {
+                        err.textContent = (d && d.message) || 'Aucune entreprise trouvée avec ce RCCM et ce NINEA.';
+                        err.classList.remove('hidden');
+                    }
+                    return;
+                }
+                fermerModalChangerCompteRccmNinea();
+                try { localStorage.setItem('growth_pme_phone', d.phone); } catch (_) { }
+                window._growthPinUnlockedThisLoad = false;
+                document.documentElement.classList.add('pme-auth-locked');
+                if (d.has_pin && typeof ouvrirModalPinPourNumero === 'function') {
+                    ouvrirModalPinPourNumero(d.phone, false);
+                } else if (typeof ouvrirCreationPinApresEligibilite === 'function') {
+                    ouvrirCreationPinApresEligibilite(d.phone, d.nom_entreprise || '');
+                }
+            } catch (_) {
+                if (err) {
+                    err.textContent = 'Erreur réseau. Réessayez.';
+                    err.classList.remove('hidden');
+                }
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        };
 
         window.switchPmeTopView = function (view, viewOpts) {
             if (view === 'parametres') view = 'identite';

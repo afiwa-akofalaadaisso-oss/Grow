@@ -7164,6 +7164,91 @@ async def api_pme_pin_verifier(request: Request, payload: Dict[str, Any]):
     }
 
 
+@app.post("/api/pme/compte/basculer-identite")
+async def api_pme_compte_basculer_identite(payload: Dict[str, Any]):
+    """Permet de changer de compte en saisissant exactement le RCCM et le NINEA (le téléphone reste un simple contact)."""
+    rccm_raw = str(payload.get("rccm") or "").strip()
+    ninea_raw = str(payload.get("ninea") or "").strip()
+    rccm_n = _norm_doc_code(rccm_raw)
+    ninea_n = _norm_doc_code(ninea_raw)
+    if not rccm_n or not ninea_n:
+        return {"status": "error", "found": False, "message": "Veuillez saisir votre numéro RCCM et votre numéro NINEA."}
+
+    found_phone = ""
+    found_nom = ""
+
+    # 1. Recherche exacte dans entreprises
+    ent = _find_entreprise_by_identite_exacte(rccm_raw, ninea_raw)
+    if ent:
+        found_phone = _normalize_pme_phone_digits(ent.get("telephone_whatsapp") or "")
+        found_nom = str(ent.get("nom_entreprise") or "").strip()
+
+    # 2. Recherche exacte dans pme_comptes_identite (SQLite puis Supabase)
+    if not found_phone:
+        try:
+            _ensure_pme_comptes_identite_sqlite()
+            from chat_grow.database import get_sqlite_conn
+            conn = get_sqlite_conn()
+            rows = conn.execute("SELECT telephone, nom_entreprise, rccm, ninea FROM pme_comptes_identite").fetchall()
+            conn.close()
+            for r in rows:
+                d_r = dict(r)
+                if _norm_doc_code(d_r.get("rccm") or "") == rccm_n and _norm_doc_code(d_r.get("ninea") or "") == ninea_n:
+                    found_phone = _normalize_pme_phone_digits(d_r.get("telephone") or "")
+                    found_nom = str(d_r.get("nom_entreprise") or "").strip()
+                    break
+        except Exception:
+            pass
+
+    if not found_phone:
+        sp = get_supabase()
+        if sp:
+            try:
+                sp_rows = sp.table("pme_comptes_identite").select("telephone,nom_entreprise,rccm,ninea").execute().data or []
+                for d_r in sp_rows:
+                    if _norm_doc_code(d_r.get("rccm") or "") == rccm_n and _norm_doc_code(d_r.get("ninea") or "") == ninea_n:
+                        found_phone = _normalize_pme_phone_digits(d_r.get("telephone") or "")
+                        found_nom = str(d_r.get("nom_entreprise") or "").strip()
+                        break
+            except Exception:
+                pass
+
+    # 3. Recherche exacte dans onboarding_states.json
+    if not found_phone:
+        try:
+            states_path = os.path.join(os.path.dirname(__file__), "onboarding_states.json")
+            if os.path.exists(states_path):
+                with open(states_path, "r", encoding="utf-8") as f:
+                    st_all = json.load(f)
+                for tel_k, ob_v in (st_all or {}).items():
+                    if not isinstance(ob_v, dict):
+                        continue
+                    ob_rccm = _norm_doc_code(ob_v.get("rccm") or ob_v.get("registre_commerce") or "")
+                    ob_ninea = _norm_doc_code(ob_v.get("ninea") or "")
+                    if ob_rccm == rccm_n and ob_ninea == ninea_n:
+                        found_phone = _normalize_pme_phone_digits(tel_k)
+                        found_nom = str(ob_v.get("nom_entreprise") or "").strip()
+                        break
+        except Exception:
+            pass
+
+    if not found_phone:
+        return {
+            "status": "error",
+            "found": False,
+            "message": "Aucune entreprise trouvée avec ce RCCM et ce NINEA. Vérifiez vos numéros.",
+        }
+
+    rec = _find_pme_pin_record(found_phone)
+    return {
+        "status": "success",
+        "found": True,
+        "phone": found_phone,
+        "nom_entreprise": found_nom or rec.get("nom_entreprise") or "Votre Entreprise",
+        "has_pin": bool(rec.get("has_pin")),
+    }
+
+
 @app.post("/api/pme/eligibilite/verifier-doc")
 async def api_pme_eligibilite_verifier_doc(
     phone: str = Form(...),
