@@ -1,15 +1,17 @@
 """
-Agent vocal temps réel unifié (Pipecat + Silero VAD + Gemini 2.5 Flash + Aiguilleur TTS Wolof/Français).
+Agent vocal temps réel unifié (Pipecat 1.18 + Silero VAD + STT parallèle + Gemini 2.5 Flash + Aiguilleur TTS Wolof/Français).
 Exposé sur WebSocket /ws/live-voice dans main.py.
 """
 
 import asyncio
+import io
 import json
 import os
 import re
 import subprocess
 import uuid
-from typing import Any, Dict, Optional
+import wave
+from typing import Optional
 
 from fastapi import WebSocket
 
@@ -26,6 +28,16 @@ from chat_grow.wolof_voice import (
 
 LIVE_SAMPLE_RATE_IN = 16000
 LIVE_SAMPLE_RATE_OUT = 24000
+
+
+def _pcm16_to_wav(pcm_bytes: bytes, sample_rate: int = LIVE_SAMPLE_RATE_IN) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(pcm_bytes)
+    return buf.getvalue()
 
 
 def _decode_to_pcm16(raw_bytes: bytes, target_sr: int = LIVE_SAMPLE_RATE_OUT) -> bytes:
@@ -76,26 +88,34 @@ async def run_pipecat_live_session(
     from pipecat.frames.frames import (
         Frame,
         InputAudioRawFrame,
+        InterruptionFrame,
         LLMFullResponseEndFrame,
         OutputAudioRawFrame,
-        StartInterruptionFrame,
         TextFrame,
+        TranscriptionFrame,
         TTSStartedFrame,
         TTSStoppedFrame,
+        UserStartedSpeakingFrame,
+        UserStoppedSpeakingFrame,
     )
     from pipecat.pipeline.pipeline import Pipeline
     from pipecat.pipeline.runner import PipelineRunner
     from pipecat.pipeline.task import PipelineParams, PipelineTask
-    from pipecat.processors.aggregators.openai_llm_context import OpenAILLMContext
+    from pipecat.processors.aggregators.llm_context import LLMContext
+    from pipecat.processors.aggregators.llm_response_universal import LLMContextAggregatorPair
     from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
     from pipecat.serializers.base_serializer import FrameSerializer, FrameSerializerType
     from pipecat.services.google.llm import GoogleLLMService
-    from pipecat.transports.network.fastapi_websocket import (
+    from pipecat.transports.websocket.fastapi import (
         FastAPIWebsocketParams,
         FastAPIWebsocketTransport,
     )
 
-    from chat_grow.main import _append_app_chat_session_messages, handle_incoming_message
+    from chat_grow.main import (
+        _append_app_chat_session_messages,
+        _transcrire_audio_app,
+        handle_incoming_message,
+    )
 
     class RawAudioFrameSerializer(FrameSerializer):
         @property
@@ -105,7 +125,7 @@ async def run_pipecat_live_session(
         async def serialize(self, frame: Frame) -> str | bytes | None:
             if isinstance(frame, OutputAudioRawFrame):
                 return frame.audio
-            if isinstance(frame, StartInterruptionFrame):
+            if isinstance(frame, InterruptionFrame):
                 return json.dumps({"type": "barge_in"})
             if isinstance(frame, TTSStartedFrame):
                 return json.dumps({"type": "state", "state": "speaking"})
@@ -122,11 +142,55 @@ async def run_pipecat_live_session(
                 )
             return None
 
-    class TTSRouterFrameProcessor(FrameProcessor):
-        """Aiguilleur vocal intelligent : Wolof -> GalsenAI (WOLOF_TTS_URL), Français -> ElevenLabs/Edge-TTS."""
+    class GrowthSTTFrameProcessor(FrameProcessor):
+        """Capture la parole délimitée par Silero VAD et lance la transcription parallèle FR+Wolof."""
 
         def __init__(self):
             super().__init__()
+            self._speaking = False
+            self._pcm_buf = bytearray()
+            self._last_user_text = ""
+
+        async def process_frame(self, frame: Frame, direction: FrameDirection):
+            await super().process_frame(frame, direction)
+
+            if isinstance(frame, UserStartedSpeakingFrame):
+                self._speaking = True
+                self._pcm_buf.clear()
+                await self.push_frame(frame, direction)
+                return
+
+            if isinstance(frame, InputAudioRawFrame):
+                if self._speaking:
+                    self._pcm_buf.extend(frame.audio)
+                await self.push_frame(frame, direction)
+                return
+
+            if isinstance(frame, UserStoppedSpeakingFrame):
+                self._speaking = False
+                pcm = bytes(self._pcm_buf)
+                self._pcm_buf.clear()
+                await self.push_frame(frame, direction)
+                if len(pcm) >= 6400:  # >= 0.2s à 16kHz mono 16-bit
+                    wav_bytes = _pcm16_to_wav(pcm, LIVE_SAMPLE_RATE_IN)
+                    txt = await _transcrire_audio_app(wav_bytes, "audio/wav")
+                    print(f"[PIPECAT STT] ({phone}) : {txt!r}")
+                    if txt:
+                        self._last_user_text = txt
+                        await self.push_frame(
+                            TranscriptionFrame(text=txt, user_id=phone, timestamp=""),
+                            FrameDirection.DOWNSTREAM,
+                        )
+                return
+
+            await self.push_frame(frame, direction)
+
+    class TTSRouterFrameProcessor(FrameProcessor):
+        """Aiguilleur vocal intelligent : Wolof -> GalsenAI (WOLOF_TTS_URL + cache), Français -> ElevenLabs/Edge-TTS."""
+
+        def __init__(self, stt_proc: GrowthSTTFrameProcessor):
+            super().__init__()
+            self._stt_proc = stt_proc
             self._buf = ""
             self._full_reply = ""
             self._interrupted = False
@@ -155,7 +219,6 @@ async def run_pipecat_live_session(
             pcm = await asyncio.to_thread(_decode_to_pcm16, raw_bytes, LIVE_SAMPLE_RATE_OUT)
             if pcm and not self._interrupted:
                 await self.push_frame(TTSStartedFrame())
-                # Découper en paquets de ~40ms (1920 octets à 24kHz mono 16-bit) pour permettre le barge-in instantané
                 chunk_sz = 3840
                 for i in range(0, len(pcm), chunk_sz):
                     if self._interrupted:
@@ -172,7 +235,7 @@ async def run_pipecat_live_session(
         async def process_frame(self, frame: Frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
 
-            if isinstance(frame, StartInterruptionFrame):
+            if isinstance(frame, InterruptionFrame):
                 self._interrupted = True
                 self._buf = ""
                 await self.push_frame(frame, direction)
@@ -195,12 +258,13 @@ async def run_pipecat_live_session(
                 if rem and not self._interrupted:
                     await self._emit_sentence_audio(rem)
                 if self._full_reply.strip():
+                    u_txt = self._stt_proc._last_user_text or "[Vocal Live]"
                     asyncio.create_task(
                         asyncio.to_thread(
                             _append_app_chat_session_messages,
                             phone,
                             sid,
-                            "[Vocal Live]",
+                            u_txt,
                             self._full_reply.strip(),
                             None,
                             None,
@@ -225,20 +289,6 @@ async def run_pipecat_live_session(
     )
 
     api_key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
-    llm = GoogleLLMService(
-        api_key=api_key,
-        model="gemini-2.5-flash",
-    )
-
-    async def _syscohada_tool(function_name, tool_call_id, args, llm_svc, context, result_callback):
-        demande = normaliser_montants_wolof(str((args or {}).get("demande") or "").strip())
-        rep = await handle_incoming_message(
-            phone, demande, None, save_wa_history=False, app_session_id=sid
-        )
-        await result_callback({"reponse": str(rep or "")})
-
-    llm.register_function("executer_action_syscohada", _syscohada_tool)
-
     tools = [
         {
             "function_declarations": [
@@ -260,16 +310,33 @@ async def run_pipecat_live_session(
         }
     ]
 
-    context = OpenAILLMContext(
-        messages=[{"role": "system", "content": _build_locked_system_prompt("Growth PME")}],
+    llm = GoogleLLMService(
+        api_key=api_key,
+        model="gemini-2.5-flash",
+        system_instruction=_build_locked_system_prompt("Growth PME"),
         tools=tools,
     )
-    context_aggregator = llm.create_context_aggregator(context)
-    tts_router = TTSRouterFrameProcessor()
+
+    async def _syscohada_tool(function_name, tool_call_id, args, llm_svc, context, result_callback):
+        demande = normaliser_montants_wolof(str((args or {}).get("demande") or "").strip())
+        rep = await handle_incoming_message(
+            phone, demande, None, save_wa_history=False, app_session_id=sid
+        )
+        await result_callback({"reponse": str(rep or "")})
+
+    llm.register_function("executer_action_syscohada", _syscohada_tool)
+
+    context = LLMContext(
+        messages=[{"role": "system", "content": _build_locked_system_prompt("Growth PME")}],
+    )
+    context_aggregator = LLMContextAggregatorPair(context)
+    stt_proc = GrowthSTTFrameProcessor()
+    tts_router = TTSRouterFrameProcessor(stt_proc)
 
     pipeline = Pipeline(
         [
             transport.input(),
+            stt_proc,
             context_aggregator.user(),
             llm,
             tts_router,
@@ -287,7 +354,5 @@ async def run_pipecat_live_session(
         ),
     )
 
-    if getattr(websocket.client_state, "name", "") == "CONNECTING":
-        await websocket.accept()
     runner = PipelineRunner(handle_sigint=False)
     await runner.run(task)
