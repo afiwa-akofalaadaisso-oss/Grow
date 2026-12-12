@@ -176,6 +176,11 @@
         html.growth-dark .bg-\[\#f8fafc\],
         html.growth-dark .bg-slate-50,
         html.growth-dark .bg-slate-100,
+        html.growth-dark #btnAppChatVoiceLive {
+            background-color: #202024 !important;
+            border-color: #27272a !important;
+            color: #f4f4f5 !important;
+        }
         html.growth-dark .growth-chat-composer {
             background-color: #202024 !important;
             color: #f4f4f5 !important;
@@ -9923,7 +9928,7 @@
 
                 <!-- Barre de saisie bas (style pilule compacte centrée style ChatGPT + bouton jaune #c2410c) -->
                 <div id="appChatComposerWrap"
-                    class="pointer-events-auto w-full max-w-[356px] px-4 shrink-0 bg-transparent">
+                    class="pointer-events-auto w-full max-w-[392px] px-3.5 shrink-0 bg-transparent">
                     <div id="appChatPrefillHint" class="hidden px-3 pb-1.5 text-[11px] font-semibold text-[#c2410c]">
                     </div>
                     <div id="appChatAttachPreview" class="hidden px-1 pb-2 flex items-center"></div>
@@ -9957,7 +9962,8 @@
                         </button>
                     </div>
 
-                    <div id="appChatNormalForm" class="growth-chat-composer">
+                    <div class="flex items-center gap-2 w-full">
+                    <div id="appChatNormalForm" class="growth-chat-composer flex-1 min-w-0">
                         <button type="button" id="btnAppChatPlus" onclick="toggleAppChatChips()"
                             class="w-8 h-8 rounded-full bg-white hover:bg-[#f8fafc] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
                             title="Afficher tout le menu Growth">
@@ -9984,22 +9990,24 @@
                             <i class="fa-solid fa-microphone text-[13px]"></i>
                         </button>
 
-                        <button type="button" id="btnAppChatVoiceLive" onclick="ouvrirModeVocalLive()"
-                            class="w-8 h-8 rounded-full bg-[#fff7ed] hover:bg-[#ffedd5] border border-[#c2410c]/25 text-[#c2410c] flex items-center justify-center shrink-0 cursor-pointer transition"
-                            title="Mode Vocal Live (mains libres 100 % vocal)">
-                            <svg viewBox="0 0 20 20" width="15" height="15" fill="currentColor" aria-hidden="true">
-                                <rect x="2" y="7" width="2.6" height="6" rx="1.3"/>
-                                <rect x="6.5" y="3.5" width="2.6" height="13" rx="1.3"/>
-                                <rect x="11" y="5.5" width="2.6" height="9" rx="1.3"/>
-                                <rect x="15.5" y="8" width="2.6" height="4" rx="1.3"/>
-                            </svg>
-                        </button>
-
                         <button type="button" id="btnSendAppChat" onclick="soumettreMessageChatApp(event)"
                             class="w-8 h-8 rounded-full bg-[#c2410c] hover:bg-[#9a3412] active:scale-95 text-white flex items-center justify-center shrink-0 cursor-pointer transition"
                             title="Envoyer le message">
                             <i class="fa-solid fa-arrow-up text-xs font-black"></i>
                         </button>
+                    </div>
+
+                    <button type="button" id="btnAppChatVoiceLive" onclick="ouvrirModeVocalLive()"
+                        class="w-10 h-10 rounded-full bg-white hover:bg-[#f8fafc] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shadow-2xs shrink-0 cursor-pointer transition active:scale-95"
+                        title="Mode Vocal Live (mains libres 100 % vocal)">
+                        <svg viewBox="0 0 20 20" width="17" height="17" fill="currentColor" aria-hidden="true">
+                            <rect x="2" y="8" width="2.2" height="4" rx="1.1"/>
+                            <rect x="5.6" y="5" width="2.2" height="10" rx="1.1"/>
+                            <rect x="9.2" y="2.5" width="2.2" height="15" rx="1.1"/>
+                            <rect x="12.8" y="5.5" width="2.2" height="9" rx="1.1"/>
+                            <rect x="16.4" y="8" width="2.2" height="4" rx="1.1"/>
+                        </svg>
+                    </button>
                     </div>
                 </div>
             </div>
