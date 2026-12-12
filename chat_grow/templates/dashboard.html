@@ -9081,8 +9081,8 @@
                 const winRefH = vv ? Math.round(vv.height + vv.offsetTop) : winH;
                 const circleFromBottom = (circleRect && circleRect.height > 20 && circleRect.top > 0)
                     ? Math.max(0, Math.round(winRefH - circleRect.top))
-                    : (navH + 16);
-                const safeNavPad = Math.max(navH + 22, circleFromBottom + 10, 88);
+                    : (navH + 12);
+                const safeNavPad = Math.max(navH + 4, circleFromBottom + 2);
                 mod.style.paddingBottom = kbOpen ? '8px' : `${safeNavPad}px`;
                 const histV = document.getElementById('appChatHistoryView');
                 if (histV) histV.style.paddingBottom = kbOpen ? '8px' : `${safeNavPad}px`;
