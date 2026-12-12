@@ -8,7 +8,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Growth PME">
     <link id="pwaManifestLink" rel="manifest" href="/manifest.json">
-    <link rel="apple-touch-icon" href="/static/grow_icon_squircle_hd.png?v=11">
+    <link rel="apple-touch-icon" href="/static/grow_icon_squircle_hd.png?v=13">
     <meta name="viewport"
         content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
     <title>Journal des Écritures PME &bull; Growth SYSCOHADA</title>
@@ -404,7 +404,7 @@
         rel="stylesheet">
     <!-- FontAwesome Pro Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="icon" type="image/png" href="/static/grow_icon_squircle.png?v=11">
+    <link rel="icon" type="image/png" href="/static/grow_icon_squircle.png?v=13">
 
     <style>
         /* Élimination totale et invisible de toutes les barres de défilement (Windows, Mac, Chrome, Edge, Firefox) */
@@ -1336,7 +1336,7 @@
             <div class="bg-white rounded-3xl border border-[#e5e7eb] p-5 text-center shadow-2xs">
                 <label class="relative inline-block mx-auto mb-2 cursor-pointer group"
                     title="Ajouter ou modifier le logo de votre entreprise">
-                    <img id="paramEnterpriseLogoImg" src="/static/grow_icon_official.png?v=12" alt="Logo Entreprise"
+                    <img id="paramEnterpriseLogoImg" src="/static/grow_icon_official.png?v=13" alt="Logo Entreprise"
                         class="w-16 h-16 rounded-2xl object-cover mx-auto shadow-sm border border-[#e5e7eb] bg-white">
                     <span
                         class="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-[#0050F6] text-white flex items-center justify-center text-[10px] shadow border-2 border-white group-hover:scale-105 transition">
@@ -2378,7 +2378,7 @@
     <div id="growthSplashScreen"
         class="fixed inset-0 z-[130] bg-white flex flex-col items-center justify-center transition-opacity duration-300">
         <div class="flex items-center gap-3.5 animate-in fade-in zoom-in-95 duration-300">
-            <img src="/static/grow_icon_official.png?v=12" alt="Growth"
+            <img src="/static/grow_icon_official.png?v=13" alt="Growth"
                 class="w-16 h-16 rounded-2xl object-contain shadow-xs">
             <span class="text-3xl font-black tracking-tight text-[#110f10]">Growth</span>
         </div>
@@ -2397,7 +2397,7 @@
 
             <!-- En-tête épuré façon Wave -->
             <div class="text-center mb-5 mt-2">
-                <img src="/static/grow_icon_official.png?v=12" alt="Growth"
+                <img src="/static/grow_icon_official.png?v=13" alt="Growth"
                     class="w-16 h-16 rounded-2xl object-contain mx-auto mb-4">
                 <h3 id="phoneOtpTitle" class="text-xl font-extrabold text-[#110f10] tracking-tight">Connexion à Growth
                 </h3>
@@ -4512,7 +4512,7 @@
             const paramLogoEl = document.getElementById('paramEnterpriseLogoImg');
             let cachedLogo = '';
             try { if (rawTelP) cachedLogo = localStorage.getItem('growth_pme_logo_' + rawTelP) || ''; } catch (_) { }
-            const finalLogoSrc = pme.logo_url || cachedLogo || '/static/grow_icon_official.png?v=12';
+            const finalLogoSrc = pme.logo_url || cachedLogo || '/static/grow_icon_official.png?v=13';
             if (paramLogoEl) paramLogoEl.src = finalLogoSrc;
             if (pme.logo_url && rawTelP) {
                 try { localStorage.setItem('growth_pme_logo_' + rawTelP, pme.logo_url); } catch (_) { }
@@ -8073,7 +8073,7 @@
         <div class="bg-white rounded-3xl max-w-md w-full p-5 sm:p-6 border border-slate-200 shadow-2xl space-y-4">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div class="flex items-center gap-2.5">
-                    <img src="/static/grow_icon_squircle_hd.png?v=11" alt="Growth PME"
+                    <img src="/static/grow_icon_squircle_hd.png?v=13" alt="Growth PME"
                         class="w-10 h-10 rounded-2xl shadow-2xs">
                     <div>
                         <div class="text-sm font-black text-slate-900">Installer Growth PME</div>
@@ -10016,7 +10016,7 @@
             <div class="px-4 pt-2 pb-2 space-y-2.5 shrink-0">
                 <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2 min-w-0">
-                        <img src="/static/grow_icon_official.png?v=11" alt="Growth"
+                        <img src="/static/grow_icon_official.png?v=13" alt="Growth"
                             class="w-7 h-7 rounded-lg object-contain border border-[#e5e7eb]">
                         <span class="text-[19px] font-black tracking-tight text-[#110f10] truncate">Growth</span>
                     </div>
@@ -10240,7 +10240,7 @@
     <div id="growthWavePushBanner" onclick="ouvrirDepuisBannerPush()"
         class="hidden fixed top-2.5 left-1/2 -translate-x-1/2 z-[120] w-[calc(100%-24px)] max-w-sm bg-[#110f10] text-white rounded-2xl p-3 border border-[#0050F6]/75 shadow-[0_18px_48px_rgba(17,15,16,0.34)] cursor-pointer transition-all duration-200">
         <div class="flex items-start gap-2.5">
-            <img src="/static/grow_icon_squircle_hd.png?v=11" alt="Growth"
+            <img src="/static/grow_icon_squircle_hd.png?v=13" alt="Growth"
                 class="w-9 h-9 rounded-xl object-contain shrink-0 border border-white/15 bg-black">
             <div class="min-w-0 flex-1">
                 <div class="flex items-center justify-between gap-2">
@@ -10330,8 +10330,8 @@
                     if (reg && typeof reg.showNotification === 'function') {
                         await reg.showNotification(item.title || 'Growth PME', {
                             body: (item.body || '').slice(0, 180),
-                            icon: '/static/grow_icon_squircle_hd.png?v=12',
-                            badge: '/static/grow_icon_squircle.png?v=12',
+                            icon: '/static/grow_icon_squircle_hd.png?v=13',
+                            badge: '/static/grow_icon_squircle.png?v=13',
                             tag: 'growth-' + (item.id || Date.now()),
                             renotify: true,
                             vibrate: [160, 80, 160],
@@ -10768,7 +10768,7 @@
                 <span id="obWizStepBadge"
                     class="absolute right-0 top-5 px-2.5 py-1 rounded-full bg-[#EFF6FF] border border-[#0050F6]/40 text-[#0050F6] text-[11px] font-black">1
                     / 5</span>
-                <img src="/static/grow_icon_official.png?v=12" alt="Growth"
+                <img src="/static/grow_icon_official.png?v=13" alt="Growth"
                     class="w-12 h-12 rounded-2xl object-contain mb-2">
                 <div class="text-base font-black text-[#110f10]">Éligibilité Growth</div>
                 <div id="obWizSub" class="text-[11.5px] font-semibold text-[#5f5b5d] mt-0.5">Étape 1 sur 5 &bull; RCCM
@@ -11171,7 +11171,7 @@
                 <!-- ÉTAPE 6 : PANCARTE EXPLOSIVE ÉLIGIBLE CGU / SMT -->
                 <div id="obWizStep8" class="hidden text-center space-y-5 py-2">
                     <div
-                        class="growth-pop-card rounded-3xl p-6 sm:p-7 bg-gradient-to-br from-[#dc2626] via-[#0050F6] to-[#f59e0b] text-white shadow-2xl border-2 border-amber-300/80 relative overflow-hidden">
+                        class="growth-pop-card rounded-3xl p-6 sm:p-7 bg-gradient-to-br from-[#0050F6] via-[#0050F6] to-[#58A3FF] text-white shadow-2xl border-2 border-amber-300/80 relative overflow-hidden">
                         <span class="growth-confetti-dot bg-amber-200" style="left:12%; animation-delay:0s;"></span>
                         <span class="growth-confetti-dot bg-white" style="left:28%; animation-delay:0.35s;"></span>
                         <span class="growth-confetti-dot bg-rose-200" style="left:46%; animation-delay:0.15s;"></span>
