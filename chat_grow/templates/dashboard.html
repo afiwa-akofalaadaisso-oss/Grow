@@ -12166,11 +12166,54 @@
                 _gvlRaf = requestAnimationFrame(tick);
             }
 
+            let _gvlSfxCtx = null;
+
+            function _gvlPlayChime(isOpen) {
+                try {
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    if (!AC) return;
+                    if (!_gvlSfxCtx || _gvlSfxCtx.state === 'closed') _gvlSfxCtx = new AC();
+                    if (_gvlSfxCtx.state === 'suspended') _gvlSfxCtx.resume().catch(() => { });
+                    const ctx = _gvlSfxCtx;
+                    const now = ctx.currentTime;
+                    const notes = isOpen ? [349.23, 440.00, 523.25, 783.99] : [783.99, 523.25, 440.00, 349.23];
+                    const step = isOpen ? 0.035 : 0.030;
+                    const cutoff = isOpen ? 1200 : 950;
+                    const peakGain = isOpen ? 0.08 : 0.06;
+                    const dur = isOpen ? 0.55 : 0.40;
+                    notes.forEach((freq, idx) => {
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        const filter = ctx.createBiquadFilter();
+                        osc.type = 'sine';
+                        const t0 = now + idx * step;
+                        if (isOpen) {
+                            osc.frequency.setValueAtTime(freq * 0.92, t0);
+                            osc.frequency.exponentialRampToValueAtTime(freq, t0 + 0.08);
+                        } else {
+                            osc.frequency.setValueAtTime(freq, t0);
+                            osc.frequency.exponentialRampToValueAtTime(freq * 0.90, t0 + 0.12);
+                        }
+                        filter.type = 'lowpass';
+                        filter.frequency.setValueAtTime(cutoff, t0);
+                        gain.gain.setValueAtTime(0.0001, t0);
+                        gain.gain.linearRampToValueAtTime(peakGain / (idx + 1), t0 + (isOpen ? 0.04 : 0.025));
+                        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+                        osc.connect(filter);
+                        filter.connect(gain);
+                        gain.connect(ctx.destination);
+                        osc.start(t0);
+                        osc.stop(t0 + dur + 0.05);
+                    });
+                } catch (_) { }
+            }
+
             window.ouvrirModeVocalLive = async function () {
                 if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
                     alert("Le mode vocal en direct n'est pas supporté sur ce navigateur.");
                     return;
                 }
+                _gvlPlayChime(true);
                 // Débloquer l'élément Audio dès le clic utilisateur (obligatoire sur iOS Safari)
                 try {
                     if (!_gvlPlayer) _gvlPlayer = new Audio();
@@ -12235,6 +12278,7 @@
             };
 
             window.fermerModeVocalLive = function () {
+                _gvlPlayChime(false);
                 _gvlActive = false;
                 _gvlPaused = false;
                 _gvlBusy = false;
