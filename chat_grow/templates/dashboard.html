@@ -269,9 +269,9 @@
         }
 
         html.growth-dark .filter-pill.active {
-            background-color: #EF5F18 !important;
+            background-color: #261A66 !important;
             color: #ffffff !important;
-            border-color: #EF5F18 !important;
+            border-color: #261A66 !important;
         }
 
         html.growth-dark.growth-style-neutre .filter-pill.active {
@@ -814,11 +814,11 @@
         }
 
         .filter-pill.active {
-            background: #EF5F18;
+            background: #261A66;
             color: #ffffff;
-            border-color: #111827;
+            border-color: #261A66;
             font-weight: 800;
-            box-shadow: 0 2px 8px rgba(239, 95, 24, 0.28);
+            box-shadow: 0 2px 8px rgba(38, 26, 102, 0.28);
         }
 
         /* Masquer visuellement toutes les barres de défilement (le scroll reste actif) */
@@ -1943,7 +1943,7 @@
                         <!-- Bouton Export / Téléchargement Journal avec Popover Pro Sobre -->
                         <div class="relative w-full md:w-auto text-left" id="exportJournalDropdownWrapper">
                             <button type="button" onclick="toggleExportJournalMenu(event)" id="btnExportJournal"
-                                class="w-full md:w-auto px-3 sm:px-4 py-2 rounded-full bg-[#EF5F18] hover:bg-[#261A66] active:bg-[#7c2d12] text-white text-xs font-extrabold transition flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#261A66]">
+                                class="w-full md:w-auto px-3 sm:px-4 py-2 rounded-full bg-[#261A66] hover:bg-[#1A1147] active:bg-[#140B38] text-white text-xs font-extrabold transition flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs border border-[#261A66]">
                                 <i class="fa-solid fa-arrow-down-to-bracket text-white text-xs"></i>
                                 <span>Exporter</span>
                                 <i class="fa-solid fa-chevron-down text-[10px] text-white/90"></i>
@@ -4762,7 +4762,7 @@
                     }
                     for (let p = startPage; p <= endPage; p++) {
                         const isActive = p === ecrituresCurrentPage;
-                        numsHtml += `<button type="button" onclick="allerPageEcritures(${p})" class="w-7 h-7 rounded-lg text-xs font-bold ${isActive ? 'bg-[#EF5F18] text-white font-black border border-[#EF5F18] shadow-xs' : 'bg-white border border-slate-200 text-slate-700 hover:bg-[#FFF5F0]'} transition cursor-pointer">${p}</button>`;
+                        numsHtml += `<button type="button" onclick="allerPageEcritures(${p})" class="w-7 h-7 rounded-lg text-xs font-bold ${isActive ? 'bg-[#261A66] text-white font-black border border-[#EF5F18] shadow-xs' : 'bg-white border border-slate-200 text-slate-700 hover:bg-[#FFF5F0]'} transition cursor-pointer">${p}</button>`;
                     }
                     numsContainer.innerHTML = numsHtml;
                 }
