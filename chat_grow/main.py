@@ -8664,19 +8664,16 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
         except Exception as e_ob:
             print(f"[JOURNAL PME ONBOARDING ERROR] {e_ob}")
 
-    # 3. Fallback PME neutre si aucun numéro fourni ou compte vierge
+    # 3. Fallback PME neutre si aucun numéro fourni ou compte vierge (ne jamais afficher une autre entreprise)
     if not matched_ent:
-        if all_ents:
-            matched_ent = all_ents[0]
-        else:
-            matched_ent = {
-                "id": "ent_nouvelle",
-                "nom_entreprise": "Votre Entreprise",
-                "telephone_whatsapp": "Votre compte WhatsApp",
-                "ninea": "En cours d'attribution",
-                "activite": "Commerce Général",
-                "adresse": "Dakar, Sénégal"
-            }
+        matched_ent = {
+            "id": f"ent_{clean_phone[-9:]}" if clean_phone else "ent_nouvelle",
+            "nom_entreprise": "Votre Entreprise",
+            "telephone_whatsapp": clean_phone or "Votre compte WhatsApp",
+            "ninea": "En cours d'attribution",
+            "activite": "Commerce Général",
+            "adresse": "Dakar, Sénégal"
+        }
 
     ent_id = matched_ent.get("id")
     tel_pme_pre = matched_ent.get("telephone_whatsapp") or clean_phone

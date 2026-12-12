@@ -4160,7 +4160,19 @@
             if (matchedKey) {
                 currentPmeKey = matchedKey;
             } else {
-                currentPmeKey = 'diop';
+                const emptyKey = 'pme_' + (clean.slice(-9) || 'custom');
+                PME_DATABASE[emptyKey] = {
+                    nom: 'Votre Entreprise',
+                    telephone: clean,
+                    ninea: 'En cours d\'attribution',
+                    activite: 'Commerce Général',
+                    adresse: 'Dakar, Sénégal',
+                    ca_jour: 0,
+                    depenses: 0,
+                    solde: 0,
+                    ecritures: []
+                };
+                currentPmeKey = emptyKey;
             }
 
             chargerPme(currentPmeKey);
