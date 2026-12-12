@@ -698,6 +698,7 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
     mots_score = [
         "mon score", "score crédit", "score credit", "score bancaire", "score bankability",
         "bankability", "mon dossier bancaire", "combien je peux emprunter", "combien puis je emprunter",
+        "capacité d'emprunt", "capacite d'emprunt", "capacité d’emprunt", "capacité emprunt", "capacite emprunt",
         "éligibilité prêt", "eligibilite pret", "pret cofina", "pret baobab", "pret der",
         "demande de pret", "demande de prêt"
     ]
