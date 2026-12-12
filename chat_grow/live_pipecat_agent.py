@@ -224,6 +224,7 @@ async def run_pipecat_live_session(
             if not raw_bytes or self._interrupted:
                 return
             pcm = await asyncio.to_thread(_decode_to_pcm16, raw_bytes, LIVE_SAMPLE_RATE_OUT)
+            await self.push_frame(OutputTransportMessageFrame(message={"type": "tts_pcm", "lang": lang, "bytes": len(pcm)}))
             if pcm and not self._interrupted:
                 await self.push_frame(TTSStartedFrame())
                 chunk_sz = 3840
@@ -316,6 +317,7 @@ async def run_pipecat_live_session(
                 user_text = self._stt_proc._last_user_text.strip()
                 if not user_text:
                     return
+                await self.push_frame(OutputTransportMessageFrame(message={"type": "llm_start", "q": user_text}))
                 is_biz = bool(re.search(
                     r"\b(?:jaay|j[ëe]nd|jend|fey|fay|xaalis|xalis|kassa|caisse|stock|vente|achat|d[ée]pense|bilan|re[çc]u|facture|client|fournisseur|carnet|journal|cr[ée]dit|dette|bor|fcfa|junni|d[ëe]r[ëe]m|wave|orange|inventaire|marge|emprunt)\b|\d{3,}",
                     user_text.lower(),
@@ -354,15 +356,22 @@ async def run_pipecat_live_session(
                                 q.put(t)
                     except Exception as _eg:
                         print(f"[PIPECAT LLM ERR] {_eg}")
+                        q.put(("ERR", str(_eg)))
                     finally:
                         q.put(None)
 
-                asyncio.get_event_loop().run_in_executor(None, _producer)
+                asyncio.get_running_loop().run_in_executor(None, _producer)
+                full_t = []
                 while True:
                     piece = await asyncio.to_thread(q.get)
                     if piece is None or self._interrupted:
                         break
+                    if isinstance(piece, tuple) and piece[0] == "ERR":
+                        await self.push_frame(OutputTransportMessageFrame(message={"type": "error", "message": piece[1]}))
+                        break
+                    full_t.append(piece)
                     await self.push_frame(TextFrame(text=piece), FrameDirection.DOWNSTREAM)
+                await self.push_frame(OutputTransportMessageFrame(message={"type": "llm_end", "text": "".join(full_t)}))
                 if not self._interrupted:
                     await self.push_frame(LLMFullResponseEndFrame(), FrameDirection.DOWNSTREAM)
                 return
