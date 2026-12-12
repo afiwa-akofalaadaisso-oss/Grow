@@ -8026,11 +8026,20 @@
                     let s = _escChat(line);
                     s = s.replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold text-[#110f10]">$1</strong>');
                     s = s.replace(/^([A-ZÀ-Ÿ0-9][^:\n]{1,36}\s*:)\s+(.+)$/, '<strong class="font-semibold text-[#110f10]">$1</strong> $2');
+                    // Empêcher la coupure des montants (ex: 32 000 FCFA) sur deux lignes
+                    s = s.replace(/\b(\d{1,3}(?:[ \u00A0]\d{3})+)(?:\s+(FCFA|F))?\b/g, (m, num, cur) => {
+                        const nb = num.replace(/ /g, '&nbsp;');
+                        return cur ? `${nb}&nbsp;${cur}` : nb;
+                    });
                     return s;
                 }
 
                 function _formatChatReplyHtml(rawTxt) {
-                    const lines = String(rawTxt || '').replace(/\r\n/g, '\n').split('\n');
+                    // Réparer les coupures de nombres sur deux lignes (ex: "32 00\n0" -> "32 000")
+                    const normalized = String(rawTxt || '')
+                        .replace(/\r\n/g, '\n')
+                        .replace(/(\d)\s*\n\s*(\d)/g, '$1$2');
+                    const lines = normalized.split('\n');
                     let out = [];
                     let listItems = [];
                     let paraLines = [];
@@ -8043,7 +8052,7 @@
                     };
                     const flushPara = () => {
                         if (paraLines.length) {
-                            out.push(`<p class="mb-3 last:mb-0">${paraLines.join('<br>')}</p>`);
+                            out.push(`<p class="mb-3 last:mb-0">${paraLines.join(' ')}</p>`);
                             paraLines = [];
                         }
                     };
