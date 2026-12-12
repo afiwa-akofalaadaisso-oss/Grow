@@ -3,5 +3,6 @@ uvicorn>=0.30.0
 python-multipart>=0.0.9
 torch>=2.2.0
 transformers>=4.41.0
-coqui-tts>=0.24.0
+accelerate>=0.30.0
+parler-tts @ git+https://github.com/huggingface/parler-tts.git
 soundfile>=0.12.1

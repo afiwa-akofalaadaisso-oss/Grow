@@ -1,15 +1,18 @@
 """
-Microservice GPU Wolof (ASR + TTS GalsenAI) prêt à déployer sur RunPod / Google Colab / HuggingFace Spaces.
+Microservice GPU Wolof (ASR + TTS GalsenAI publics) prêt à déployer sur Google Colab / RunPod / HF Spaces.
 Endpoints exposés pour Growth PME :
-- POST /asr : transcrit un audio (webm/ogg/mp4/wav) via un modèle ASR Wolof (Whisper fine-tuné GalsenAI)
-- POST /tts : synthétise une voix wolof naturelle via galsenai/xTTS-v2-wolof
+- POST /asr : transcrit un audio (webm/ogg/mp4/wav) via galsenai/whisper-large-v3-wo
+- POST /tts : synthétise une voix wolof naturelle via galsenai/wolof-tts (Parler-TTS)
 """
 
+import asyncio
 import io
 import os
 import tempfile
+import traceback
 from typing import Optional
 
+import soundfile as sf
 import torch
 from fastapi import FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.responses import Response
@@ -18,12 +21,17 @@ from pydantic import BaseModel
 app = FastAPI(title="Growth Wolof GPU Voice Server (GalsenAI)")
 
 API_KEY = (os.getenv("WOLOF_API_KEY") or "").strip()
-ASR_MODEL_ID = os.getenv("WOLOF_ASR_MODEL", "galsenai/wolof-asr-whisper-small")
-TTS_MODEL_ID = os.getenv("WOLOF_TTS_MODEL", "galsenai/xTTS-v2-wolof")
-SPEAKER_WAV = os.getenv("WOLOF_SPEAKER_WAV", "").strip()
+ASR_MODEL_ID = os.getenv("WOLOF_ASR_MODEL", "galsenai/whisper-large-v3-wo")
+TTS_MODEL_ID = os.getenv("WOLOF_TTS_MODEL", "galsenai/wolof-tts")
+TTS_VOICE_DESC = os.getenv(
+    "WOLOF_TTS_DESCRIPTION",
+    "A clear, natural Senegalese voice speaking at a moderate pace with very good audio quality and no background noise.",
+)
 
 _asr_pipe = None
 _tts_model = None
+_tts_tokenizer = None
+_tts_desc_tokenizer = None
 
 
 def _check_auth(auth_header: Optional[str]) -> None:
@@ -38,18 +46,31 @@ def _get_asr():
     global _asr_pipe
     if _asr_pipe is None:
         from transformers import pipeline
-        device = 0 if torch.cuda.is_available() else -1
-        _asr_pipe = pipeline("automatic-speech-recognition", model=ASR_MODEL_ID, device=device)
+        has_cuda = torch.cuda.is_available()
+        _asr_pipe = pipeline(
+            "automatic-speech-recognition",
+            model=ASR_MODEL_ID,
+            device=0 if has_cuda else -1,
+            torch_dtype=torch.float16 if has_cuda else torch.float32,
+        )
     return _asr_pipe
 
 
 def _get_tts():
-    global _tts_model
+    global _tts_model, _tts_tokenizer, _tts_desc_tokenizer
     if _tts_model is None:
-        from TTS.api import TTS
-        device = "cuda" if torch.cuda.is_available() else "cpu"
-        _tts_model = TTS(TTS_MODEL_ID).to(device)
-    return _tts_model
+        from parler_tts import ParlerTTSForConditionalGeneration
+        from transformers import AutoTokenizer
+
+        device = "cuda:0" if torch.cuda.is_available() else "cpu"
+        _tts_model = ParlerTTSForConditionalGeneration.from_pretrained(TTS_MODEL_ID).to(device)
+        _tts_tokenizer = AutoTokenizer.from_pretrained(TTS_MODEL_ID)
+        desc_name = getattr(_tts_model.config.text_encoder, "_name_or_path", None) or TTS_MODEL_ID
+        try:
+            _tts_desc_tokenizer = AutoTokenizer.from_pretrained(desc_name)
+        except Exception:
+            _tts_desc_tokenizer = _tts_tokenizer
+    return _tts_model, _tts_tokenizer, _tts_desc_tokenizer
 
 
 class TtsRequest(BaseModel):
@@ -59,13 +80,15 @@ class TtsRequest(BaseModel):
 
 @app.on_event("startup")
 async def _preload_models_bg():
-    import asyncio
     async def _warm():
         try:
             await asyncio.to_thread(_get_asr)
             await asyncio.to_thread(_get_tts)
+            print("[WARMUP] ASR & TTS GalsenAI prets sur GPU.", flush=True)
         except Exception as _e:
-            print(f"[WARMUP INFO] {_e}")
+            print(f"[WARMUP INFO] {_e}", flush=True)
+            traceback.print_exc()
+
     asyncio.create_task(_warm())
 
 
@@ -74,6 +97,8 @@ def health():
     return {
         "status": "ok",
         "cuda": torch.cuda.is_available(),
+        "asr_loaded": _asr_pipe is not None,
+        "tts_loaded": _tts_model is not None,
         "asr_model": ASR_MODEL_ID,
         "tts_model": TTS_MODEL_ID,
     }
@@ -90,10 +115,13 @@ async def asr(audio: UploadFile = File(...), authorization: Optional[str] = Head
         tmp.write(raw)
         tmp_path = tmp.name
     try:
-        pipe = _get_asr()
-        res = pipe(tmp_path)
+        pipe = await asyncio.to_thread(_get_asr)
+        res = await asyncio.to_thread(pipe, tmp_path)
         text = str((res or {}).get("text") or "").strip()
         return {"text": text}
+    except Exception as e:
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
     finally:
         try:
             os.remove(tmp_path)
@@ -107,19 +135,21 @@ async def tts(req: TtsRequest, authorization: Optional[str] = Header(None)):
     txt = str(req.text or "").strip()
     if not txt:
         raise HTTPException(status_code=400, detail="Empty text")
-    model = _get_tts()
-    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
-        out_path = tmp.name
     try:
-        kwargs = {"text": txt, "file_path": out_path, "language": req.language or "wo"}
-        if SPEAKER_WAV and os.path.exists(SPEAKER_WAV):
-            kwargs["speaker_wav"] = SPEAKER_WAV
-        model.tts_to_file(**kwargs)
-        with open(out_path, "rb") as f:
-            wav_bytes = f.read()
+        def _synth() -> bytes:
+            model, tok, desc_tok = _get_tts()
+            device = next(model.parameters()).device
+            input_ids = desc_tok(TTS_VOICE_DESC, return_tensors="pt").input_ids.to(device)
+            prompt_ids = tok(txt, return_tensors="pt").input_ids.to(device)
+            with torch.no_grad():
+                generation = model.generate(input_ids=input_ids, prompt_input_ids=prompt_ids)
+            audio_arr = generation.cpu().numpy().squeeze()
+            buf = io.BytesIO()
+            sf.write(buf, audio_arr, model.config.sampling_rate, format="WAV")
+            return buf.getvalue()
+
+        wav_bytes = await asyncio.to_thread(_synth)
         return Response(content=wav_bytes, media_type="audio/wav")
-    finally:
-        try:
-            os.remove(out_path)
-        except OSError:
-            pass
+    except Exception as e:
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
