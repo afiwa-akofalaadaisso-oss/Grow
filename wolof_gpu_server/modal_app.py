@@ -46,15 +46,16 @@ def _download_models():
 image = (
     modal.Image.debian_slim(python_version="3.11")
     .apt_install("git", "ffmpeg", "libsndfile1")
-    .pip_install(
-        "fastapi[standard]>=0.115.0",
-        "python-multipart>=0.0.9",
-        "torch>=2.3.0",
+    .uv_pip_install(
+        "fastapi[standard]==0.115.6",
+        "python-multipart==0.0.17",
+        "torch==2.5.1",
+        "torchaudio==2.5.1",
         "transformers==4.46.1",
-        "accelerate>=0.30.0",
-        "soundfile>=0.12.1",
-        "numpy>=1.26.0",
-        "sentencepiece>=0.2.0",
+        "accelerate==1.1.1",
+        "soundfile==0.12.1",
+        "numpy==1.26.4",
+        "sentencepiece==0.2.0",
         "parler-tts @ git+https://github.com/huggingface/parler-tts.git",
     )
     .env(
