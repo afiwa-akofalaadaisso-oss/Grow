@@ -8211,7 +8211,7 @@
                     };
                     const flushPara = () => {
                         if (paraLines.length) {
-                            out.push(`<p class="mb-3 last:mb-0">${paraLines.join(' ')}</p>`);
+                            out.push(`<p class="mb-3 last:mb-0">${paraLines.join('<br>')}</p>`);
                             paraLines = [];
                         }
                     };
