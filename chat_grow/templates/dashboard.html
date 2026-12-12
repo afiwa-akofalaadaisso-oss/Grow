@@ -12016,22 +12016,74 @@
                     const fd = new FormData();
                     fd.append('phone', ph);
                     fd.append('audio', blob, 'live_voice.' + ext);
-                    fd.append('with_voice', '1');
                     fd.append('fast_voice', '1');
                     fd.append('session_id', sid);
-                    const chatResp = await fetch('/api/pme/chat/voice', { method: 'POST', body: fd });
-                    const chatData = chatResp.ok ? await chatResp.json() : {};
-                    if (chatData && chatData.status === 'error') {
-                        if (_gvlActive) _gvlSetUi('Pas entendu...', 'Parlez un peu plus près du micro', false);
+
+                    const chatResp = await fetch('/api/pme/chat/voice-stream', { method: 'POST', body: fd });
+                    if (!chatResp.ok || !chatResp.body) {
+                        if (_gvlActive) _gvlSetUi('Réessayez', 'Erreur réseau, reprise de l’écoute...', false);
                         return;
                     }
-                    if (chatData && chatData.session_id && typeof window._setActiveAppChatSessionId === 'function') {
-                        window._setActiveAppChatSessionId(chatData.session_id);
+
+                    const audioQueue = [];
+                    let streamDone = false;
+                    let anyAudio = false;
+                    let fallbackReply = '';
+                    let playPromise = null;
+
+                    const playQueue = () => {
+                        if (playPromise) return playPromise;
+                        playPromise = new Promise(async (resolvePlay) => {
+                            while (_gvlActive && (audioQueue.length > 0 || !streamDone)) {
+                                if (audioQueue.length === 0) {
+                                    await new Promise(r => setTimeout(r, 40));
+                                    continue;
+                                }
+                                const item = audioQueue.shift();
+                                anyAudio = true;
+                                _gvlSetUi('Growth répond...', '', true);
+                                await _gvlSpeakResponse(`data:${item.mime};base64,${item.audio}`, '');
+                            }
+                            resolvePlay();
+                        });
+                        return playPromise;
+                    };
+
+                    const reader = chatResp.body.getReader();
+                    const decoder = new TextDecoder();
+                    let partial = '';
+                    while (_gvlActive) {
+                        const { done, value } = await reader.read();
+                        if (done) break;
+                        partial += decoder.decode(value, { stream: true });
+                        const lines = partial.split('\n');
+                        partial = lines.pop() || '';
+                        for (const line of lines) {
+                            if (!line.trim()) continue;
+                            try {
+                                const msg = JSON.parse(line);
+                                if (msg.session_id && typeof window._setActiveAppChatSessionId === 'function') {
+                                    window._setActiveAppChatSessionId(msg.session_id);
+                                }
+                                if (msg.type === 'error') {
+                                    streamDone = true;
+                                    if (_gvlActive) _gvlSetUi('Pas entendu...', 'Parlez un peu plus près du micro', false);
+                                    return;
+                                }
+                                if (msg.type === 'audio' && msg.audio) {
+                                    audioQueue.push({ mime: msg.mime || 'audio/mpeg', audio: msg.audio });
+                                    playQueue();
+                                } else if (msg.type === 'done') {
+                                    fallbackReply = msg.reply || '';
+                                }
+                            } catch (_) { }
+                        }
                     }
-                    if (!_gvlActive) return;
-                    const replyTxt = String(chatData.reply || chatData.message || '').trim();
-                    const audioUrl = chatData.audio_url || '';
-                    await _gvlSpeakResponse(audioUrl, replyTxt);
+                    streamDone = true;
+                    if (playPromise) await playPromise;
+                    if (!anyAudio && fallbackReply && _gvlActive) {
+                        await _gvlSpeakResponse('', fallbackReply);
+                    }
                 } catch (err) {
                     console.error('VoiceLive error:', err);
                     _gvlSetUi('Réessayez', 'Erreur réseau, reprise de l’écoute...', false);

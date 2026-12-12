@@ -8844,6 +8844,81 @@ async def api_pme_chat_voice(
     return res
 
 
+@app.post("/api/pme/chat/voice-stream")
+async def api_pme_chat_voice_stream(
+    phone: str = Form(...),
+    audio: UploadFile = File(...),
+    session_id: str = Form("__new__"),
+    fast_voice: str = Form("1"),
+):
+    """Streaming NDJSON phrase par phrase : joue la 1re phrase dès qu'elle est prête."""
+    import base64
+    from fastapi.responses import StreamingResponse
+    from chat_grow.voice_processor import detecter_langue_texte
+    from chat_grow.wolof_voice import est_message_wolof
+
+    clean_p = _normalize_pme_phone_chat(phone)
+    sid = str(session_id or "__new__").strip() or "__new__"
+    media_bytes = await audio.read()
+    mime = (audio.content_type or "audio/webm").split(";")[0].strip()
+    use_fast = (str(fast_voice).lower() in ("1", "true", "oui"))
+
+    async def _gen():
+        if not clean_p:
+            yield json.dumps({"type": "error", "message": "Compte WhatsApp requis."}) + "\n"
+            return
+        if not media_bytes or len(media_bytes) < 200:
+            yield json.dumps({"type": "error", "message": "Audio trop court ou vide."}) + "\n"
+            return
+
+        texte_transcrit = await _transcrire_audio_app(media_bytes, mime)
+        if not texte_transcrit:
+            yield json.dumps({"type": "error", "message": "Silence ou audio non compris."}) + "\n"
+            return
+
+        res = await _executer_tour_chat_app(clean_p, texte_transcrit, sid, with_voice=False)
+        reply_txt = str(res.get("reply") or "").strip()
+        out_sid = res.get("session_id") or sid
+        if not reply_txt:
+            yield json.dumps({"type": "done", "session_id": out_sid, "reply": ""}) + "\n"
+            return
+
+        tts_txt = re.sub(r"https?://\S+", "dans l'application Growth", reply_txt)
+        _lang_tts = "wo" if (detecter_langue_texte(tts_txt) == "wo" or est_message_wolof(tts_txt)) else "fr"
+
+        # Découper en courtes phrases (., ?, !) pour lancer l'audio dès la 1re phrase
+        raw_parts = [p.strip() for p in re.split(r"(?<=[.?!])\s+", tts_txt) if p and p.strip()]
+        phrases = []
+        for p in raw_parts:
+            if phrases and len(phrases[-1]) + len(p) < 55:
+                phrases[-1] = f"{phrases[-1]} {p}"
+            else:
+                phrases.append(p)
+        phrases = phrases[:3]
+
+        for ph_seg in phrases:
+            try:
+                audio_fn = await generer_note_vocale_audio(
+                    ph_seg, langue=_lang_tts, format_audio="mp3", prefer_fast_tts=use_fast
+                )
+                if audio_fn and os.path.exists(audio_fn):
+                    with open(audio_fn, "rb") as _af:
+                        raw_aud = _af.read()
+                    aud_mime = "audio/wav" if raw_aud[:4] == b"RIFF" else "audio/mpeg"
+                    yield json.dumps({
+                        "type": "audio",
+                        "session_id": out_sid,
+                        "mime": aud_mime,
+                        "audio": base64.b64encode(raw_aud).decode("ascii"),
+                    }) + "\n"
+            except Exception as _e_seg:
+                print(f"[VOICE STREAM SEG INFO] {_e_seg}")
+
+        yield json.dumps({"type": "done", "session_id": out_sid, "reply": reply_txt}) + "\n"
+
+    return StreamingResponse(_gen(), media_type="application/x-ndjson")
+
+
 @app.post("/api/pme/chat/tts")
 async def api_pme_chat_tts(payload: Dict[str, Any]):
     """Génère à la demande l'audio d'une réponse du chat quand l'utilisateur clique sur l'icône Haut-parleur."""
