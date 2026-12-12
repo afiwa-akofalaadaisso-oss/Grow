@@ -109,10 +109,31 @@
             color: #f4f4f5 !important;
         }
 
-        html.growth-dark header {
-            background-color: #0d0d0f !important;
-            color: #f4f4f5 !important;
-            border-color: #1f1f23 !important;
+        header#pmeTopHeader {
+            background: linear-gradient(180deg, #c2410c 0%, #9a3412 100%) !important;
+            border: none !important;
+            box-shadow: none !important;
+        }
+        html.growth-style-neutre header#pmeTopHeader {
+            background: linear-gradient(180deg, #27272a 0%, #18181b 100%) !important;
+        }
+        #growthTopGradientBackdrop {
+            background: linear-gradient(180deg, #9a3412 0%, rgba(194, 65, 12, 0.28) 48%, rgba(255, 255, 255, 0) 100%);
+        }
+        html.growth-dark #growthTopGradientBackdrop {
+            background: linear-gradient(180deg, #9a3412 0%, #431407 42%, #0d0d0f 100%);
+        }
+        html.growth-style-neutre #growthTopGradientBackdrop {
+            background: linear-gradient(180deg, #18181b 0%, rgba(39, 39, 42, 0.28) 48%, rgba(255, 255, 255, 0) 100%);
+        }
+        html.growth-dark.growth-style-neutre #growthTopGradientBackdrop {
+            background: linear-gradient(180deg, #18181b 0%, #111114 45%, #0d0d0f 100%);
+        }
+        html.growth-dark #pmeJournalMain,
+        html.growth-dark #pmeIdentiteWrap,
+        html.growth-dark #pmeNotifsWrap,
+        html.growth-dark #pmeEtatsWrap {
+            background-color: transparent !important;
         }
 
         html.growth-dark #pmeBottomNavBar,
@@ -1230,7 +1251,8 @@
     <!-- ========================================================================= -->
     <!-- BARRE SUPÉRIEURE (HEADER DE LA PME) : RESPONSIVE SUR MOBILE & PC          -->
     <!-- ========================================================================= -->
-    <header class="bg-white fixed top-0 inset-x-0 z-30"
+    <div id="growthTopGradientBackdrop" class="pointer-events-none fixed top-[52px] sm:top-[64px] inset-x-0 h-[130px] z-[5]"></div>
+    <header id="pmeTopHeader" class="fixed top-0 inset-x-0 z-30"
         style="padding-top: env(safe-area-inset-top, 0px);">
         <div class="w-full px-4 sm:px-6">
             <div class="flex items-center justify-between h-[52px] sm:h-16 gap-3">
@@ -1238,7 +1260,7 @@
                 <!-- Gauche : Bouton Paramètres (style Max it) -->
                 <button type="button" id="btnOpenPmeParametres"
                     onclick="switchPmeTopView(window._activePmeTopView === 'identite' ? (window._activeNonChatView || 'stock') : 'identite')"
-                    class="w-10 h-10 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] flex items-center justify-center transition cursor-pointer shrink-0"
+                    class="w-10 h-10 rounded-full bg-white/85 backdrop-blur-md border border-white/40 hover:bg-white text-[#110f10] flex items-center justify-center transition shadow-xs cursor-pointer shrink-0"
                     title="Paramètres &amp; Identité Entreprise" aria-label="Paramètres">
                     <i class="fa-solid fa-gear text-base"></i>
                 </button>
@@ -1246,9 +1268,9 @@
                 <!-- Centre : Nom de l'entreprise de l'utilisateur -->
                 <div class="flex items-center justify-center min-w-0 flex-1">
                     <div id="pmeIdentityBadge"
-                        class="inline-flex items-center gap-2 bg-[#f5f6f8] border border-[#e5e7eb] px-4 py-1.5 rounded-full max-w-[230px] sm:max-w-[320px]">
+                        class="inline-flex items-center gap-2 bg-white/25 backdrop-blur-md border border-white/30 px-4 py-1.5 rounded-full max-w-[230px] sm:max-w-[320px]">
                         <span id="pmeAvatarInitials" class="hidden">IT</span>
-                        <span class="text-xs sm:text-sm font-black text-[#110f10] truncate" id="pmeHeaderNom">Votre Entreprise</span>
+                        <span class="text-xs sm:text-sm font-black text-white truncate drop-shadow-2xs" id="pmeHeaderNom">Votre Entreprise</span>
                         <span id="pmeHeaderTel" class="hidden"></span>
                     </div>
                 </div>
@@ -1259,11 +1281,11 @@
                 <!-- Droite : Bouton Notifications -->
                 <button type="button" id="btnOpenPmeNotifs"
                     onclick="switchPmeTopView(window._activePmeTopView === 'notifications' ? (window._activeNonChatView || 'stock') : 'notifications')"
-                    class="relative w-10 h-10 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] flex items-center justify-center transition cursor-pointer shrink-0"
+                    class="relative w-10 h-10 rounded-full bg-white/85 backdrop-blur-md border border-white/40 hover:bg-white text-[#110f10] flex items-center justify-center transition shadow-xs cursor-pointer shrink-0"
                     title="Notifications (Stock, Dettes, Échéances &amp; Points Flash)" aria-label="Notifications">
                     <i class="fa-solid fa-bell text-base"></i>
                     <span id="pmeNotifBadge"
-                        class="hidden absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#c2410c] text-white border border-white text-[9px] font-black leading-[14px] text-center">0</span>
+                        class="hidden absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#110f10] text-white border border-white text-[9px] font-black leading-[14px] text-center">0</span>
                 </button>
 
             </div>
@@ -7770,25 +7792,6 @@
             } finally {
                 if (btn) btn.disabled = false;
             }
-        };
-
-        window._focusActiveViewSearch = function () {
-            const v = window._activePmeTopView || 'stock';
-            if (v === 'stock' || v === 'carnets') {
-                try {
-                    const fr = document.getElementById('pmeEmbeddedFrame');
-                    const doc = fr && (fr.contentDocument || (fr.contentWindow && fr.contentWindow.document));
-                    const inp = doc && doc.querySelector('input[type="search"], input[type="text"], #stockSearchInput, #searchInput');
-                    if (inp) { inp.focus(); inp.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
-                } catch (_) { }
-            }
-            if (v !== 'journal') {
-                window.switchPmeTopView('journal');
-            }
-            setTimeout(() => {
-                const jInp = document.getElementById('journalSearchInput');
-                if (jInp) { jInp.focus(); jInp.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-            }, 80);
         };
 
         window.switchPmeTopView = function (view, viewOpts) {
