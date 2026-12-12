@@ -822,6 +822,26 @@ async def generer_note_vocale_audio(texte: str, langue: str = "fr", format_audio
     filename = f"grow_voice_ava_{uuid.uuid4().hex[:8]}.mp3"
     filepath = os.path.join(audio_dir, filename)
 
+    # 3.0 Priorité absolue si configuré : Serveur TTS Wolof externe (GalsenAI xTTS-v2-wolof / Awa)
+    try:
+        from chat_grow.wolof_voice import (
+            _get_wolof_tts_url,
+            est_message_wolof,
+            synthetiser_via_tts_wolof_externe,
+        )
+        if _get_wolof_tts_url() and (
+            langue == "wo"
+            or os.getenv("WOLOF_TTS_ALWAYS", "").strip() == "1"
+            or est_message_wolof(phrase_orale)
+        ):
+            wo_bytes = await asyncio.to_thread(synthetiser_via_tts_wolof_externe, phrase_orale)
+            if wo_bytes:
+                with open(filepath, "wb") as _fw:
+                    _fw.write(wo_bytes)
+                return filepath
+    except Exception as _e_wo_tts:
+        print(f"[WOLOF TTS FALLBACK] {_e_wo_tts}")
+
     # 3.bis Priorité absolue : Voix humaine ElevenLabs (session HTTP persistante + format léger -> conversion OGG en thread)
     el_api_key = (os.getenv("ELEVENLABS_API_KEY") or "").strip()
     el_voice_id = (os.getenv("ELEVENLABS_VOICE_ID") or "2mKBTbY0l488i1XZBHuM").strip()

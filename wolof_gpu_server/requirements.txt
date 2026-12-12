@@ -1,0 +1,7 @@
+fastapi>=0.111.0
+uvicorn>=0.30.0
+python-multipart>=0.0.9
+torch>=2.2.0
+transformers>=4.41.0
+coqui-tts>=0.24.0
+soundfile>=0.12.1

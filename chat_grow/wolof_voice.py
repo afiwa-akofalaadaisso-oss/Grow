@@ -76,20 +76,28 @@ def normaliser_montants_wolof(texte: str) -> str:
     return s
 
 
+def _get_wolof_asr_url() -> str:
+    return (os.getenv("GROWTH_WOLOF_ASR_URL") or os.getenv("WOLOF_ASR_URL") or "").strip()
+
+
+def _get_wolof_tts_url() -> str:
+    return (os.getenv("GROWTH_WOLOF_TTS_URL") or os.getenv("WOLOF_TTS_URL") or "").strip()
+
+
 def transcrire_via_asr_wolof_externe(media_bytes: bytes, mime: str = "audio/webm") -> Optional[str]:
-    """Appelle un endpoint ASR Wolof externe si configuré (GROWTH_WOLOF_ASR_URL)."""
-    url = (os.getenv("GROWTH_WOLOF_ASR_URL") or "").strip()
+    """Appelle un endpoint ASR Wolof externe si configuré (GROWTH_WOLOF_ASR_URL / WOLOF_ASR_URL)."""
+    url = _get_wolof_asr_url()
     if not url or not media_bytes:
         return None
-    api_key = (os.getenv("GROWTH_WOLOF_ASR_KEY") or "").strip()
+    api_key = (os.getenv("GROWTH_WOLOF_ASR_KEY") or os.getenv("WOLOF_API_KEY") or "").strip()
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     try:
-        ext = "ogg" if "ogg" in (mime or "").lower() else "webm"
+        ext = "ogg" if "ogg" in (mime or "").lower() else ("mp4" if "mp4" in (mime or "").lower() else "webm")
         resp = requests.post(
             url,
             headers=headers,
             files={"audio": (f"voice.{ext}", media_bytes, mime or "audio/webm")},
-            timeout=15,
+            timeout=20,
         )
         if resp.ok:
             data = resp.json()
@@ -102,21 +110,28 @@ def transcrire_via_asr_wolof_externe(media_bytes: bytes, mime: str = "audio/webm
 
 
 def synthetiser_via_tts_wolof_externe(texte: str) -> Optional[bytes]:
-    """Appelle un endpoint TTS Wolof externe si configuré (GROWTH_WOLOF_TTS_URL)."""
-    url = (os.getenv("GROWTH_WOLOF_TTS_URL") or "").strip()
+    """Appelle un endpoint TTS Wolof externe si configuré (GROWTH_WOLOF_TTS_URL / WOLOF_TTS_URL)."""
+    url = _get_wolof_tts_url()
     if not url or not str(texte or "").strip():
         return None
-    api_key = (os.getenv("GROWTH_WOLOF_TTS_KEY") or "").strip()
+    api_key = (os.getenv("GROWTH_WOLOF_TTS_KEY") or os.getenv("WOLOF_API_KEY") or "").strip()
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     try:
         resp = requests.post(
             url,
             headers=headers,
             json={"text": str(texte), "language": "wo"},
-            timeout=18,
+            timeout=25,
         )
-        if resp.ok and resp.content and len(resp.content) > 200:
-            return resp.content
+        if resp.ok:
+            ctype = (resp.headers.get("content-type") or "").lower()
+            if "application/json" in ctype:
+                import base64
+                b64 = (resp.json() or {}).get("audio_base64") or ""
+                if b64:
+                    return base64.b64decode(b64)
+            elif resp.content and len(resp.content) > 200:
+                return resp.content
     except Exception as e_tts:
         print(f"[WOLOF TTS INFO] {e_tts}")
     return None
@@ -128,6 +143,6 @@ def statut_module_wolof() -> Dict[str, Any]:
         "moteur_compta": "SYSCOHADA déterministe Growth",
         "comprehension_wolof_gemini": True,
         "normalisation_montants_wolof": True,
-        "asr_externe_configure": bool((os.getenv("GROWTH_WOLOF_ASR_URL") or "").strip()),
-        "tts_externe_configure": bool((os.getenv("GROWTH_WOLOF_TTS_URL") or "").strip()),
+        "asr_externe_configure": bool(_get_wolof_asr_url()),
+        "tts_externe_configure": bool(_get_wolof_tts_url()),
     }
