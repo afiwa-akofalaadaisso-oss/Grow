@@ -266,7 +266,8 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
         "combien sur wave", "combien j'ai sur wave", "combien jai sur wave", "mon wave",
         "solde om", "solde orange", "solde caisse", "sama wave", "compte wave", "argent wave",
         "ana sama solde", "ana sama xalis", "ana sama xaalis", "wax ma solde",
-        "solde bi", "kom-kom bi", "kom kom", "xaalis bi", "solde", "mes comptes", "tresorerie", "trésorerie"
+        "solde bi", "kom-kom bi", "kom kom", "xaalis bi", "solde", "mes comptes", "tresorerie", "trésorerie",
+        "tiroir-caisse", "tiroir caisse", "controle de mon tiroir", "contrôle de mon tiroir", "controle caisse", "contrôle caisse"
     ]
     # Garde stricte : ne JAMAIS détourner un message de correction, de pièce justificative ou de solde initial
     mots_exclusion_solde = [
@@ -624,9 +625,89 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
         except Exception as e:
             print(f"Erreur consultation dettes : {e}")
 
+    # 3b. Analyse de Marge & Rentabilité des articles en stock
+    mots_marge = ["marge", "rentabilité", "rentabilite"]
+    if any(k in clean for k in mots_marge) and any(w in clean for w in ["stock", "article", "produit", "catalogue", "analyse", "calcul"]):
+        try:
+            ob_state = {}
+            if sp and entreprise_id:
+                ent = sp.table("entreprises").select("donnees_onboarding").eq("id", entreprise_id).execute().data
+                if ent and isinstance(ent[0].get("donnees_onboarding"), dict):
+                    ob_state = ent[0]["donnees_onboarding"]
+            from chat_grow.stock_catalogue import charger_catalogue_stock, calculer_totaux_catalogue
+            articles, _, _ = charger_catalogue_stock(ob_state)
+            if not articles:
+                return (
+                    "ANALYSE MARGE & RENTABILITÉ\n\n"
+                    "Aucun article n'est encore enregistré dans votre inventaire Stock.\n"
+                    "Ajoutez vos produits dans l'onglet Stock (prix d'achat et prix de vente) pour calculer votre marge."
+                )
+            tot = calculer_totaux_catalogue(articles)
+            val_achat = int(round(float(tot.get("valeur_achat_fcfa") or 0)))
+            val_vente = int(round(float(tot.get("ca_potentiel_fcfa") or 0)))
+            marge_tot = int(round(float(tot.get("marge_potentielle_fcfa") or max(0, val_vente - val_achat))))
+            pct_marge = round((marge_tot / val_vente) * 100, 1) if val_vente > 0 else 0.0
+            lignes_top = []
+            for a in articles[:5]:
+                nom_a = str(a.get("produit") or "Article").strip()
+                pa = float(a.get("prix_achat_unitaire") or 0)
+                pv = float(a.get("prix_vente_unitaire") or 0)
+                if pv > 0 and pa >= 0:
+                    m_u = int(round(pv - pa))
+                    p_u = round(((pv - pa) / pv) * 100, 1)
+                    lignes_top.append(f"• {nom_a} : marge {'+' if m_u >= 0 else ''}{_fmt_fcfa(m_u)} FCFA/u ({p_u}%)")
+            top_txt = ("\n\nDétail par article :\n" + "\n".join(lignes_top)) if lignes_top else ""
+            return (
+                f"ANALYSE MARGE & RENTABILITÉ STOCK ({datetime.now().strftime('%d/%m/%Y')})\n\n"
+                f"• Références en stock : {len(articles)}\n"
+                f"• Coût d'achat total : {_fmt_fcfa(val_achat)} FCFA\n"
+                f"• CA potentiel (vente) : {_fmt_fcfa(val_vente)} FCFA\n"
+                f"• Marge brute potentielle : {_fmt_fcfa(marge_tot)} FCFA ({pct_marge}%)"
+                f"{top_txt}"
+            )
+        except Exception as e:
+            print(f"Erreur analyse marge : {e}")
+
+    # 3c. Consultation des Immobilisations & Amortissements
+    mots_immo = ["immobilisations", "immobilisation", "amortissements", "amortissement", "immos actuelles"]
+    if any(k in clean for k in mots_immo) and not any(w in clean for w in ["enregistrer", "acheter", "ajoute", "nouvelle", "nouveau"]):
+        try:
+            immos = []
+            if sp and entreprise_id:
+                immos = sp.table("immobilisations").select("*").eq("entreprise_id", entreprise_id).execute().data or []
+            if not immos:
+                return (
+                    f"IMMOBILISATIONS & AMORTISSEMENTS ({datetime.now().strftime('%d/%m/%Y')})\n\n"
+                    "Aucun bien immobilisé n'est encore enregistré pour votre entreprise.\n"
+                    "Utilisez « Nouvelle Immobilisation » dans le menu ou dans l'onglet États pour déclarer vos équipements."
+                )
+            tot_brut = 0
+            tot_amort = 0
+            lignes = []
+            for im in immos[:8]:
+                nom_i = str(im.get("designation") or im.get("libelle") or im.get("nom") or "Bien").strip()
+                brut = int(round(float(im.get("valeur_acquisition_fcfa") or im.get("montant_fcfa") or 0)))
+                amort = int(round(float(im.get("amortissement_cumule_fcfa") or im.get("dotation_annuelle_fcfa") or 0)))
+                vnc = max(0, brut - amort)
+                tot_brut += brut
+                tot_amort += amort
+                lignes.append(f"• {nom_i} : Brut {_fmt_fcfa(brut)} F | Amort. {_fmt_fcfa(amort)} F | VNC {_fmt_fcfa(vnc)} F")
+            tot_vnc = max(0, tot_brut - tot_amort)
+            return (
+                f"IMMOBILISATIONS & AMORTISSEMENTS ({datetime.now().strftime('%d/%m/%Y')})\n\n"
+                f"• Biens enregistrés : {len(immos)}\n"
+                f"• Valeur brute totale : {_fmt_fcfa(tot_brut)} FCFA\n"
+                f"• Amortissements cumulés : {_fmt_fcfa(tot_amort)} FCFA\n"
+                f"• Valeur Nette Comptable (VNC) : {_fmt_fcfa(tot_vnc)} FCFA\n\n"
+                + "\n".join(lignes)
+            )
+        except Exception as e:
+            print(f"Erreur consultation immobilisations : {e}")
+
     # 4. Consultation de la Valeur et de l'État du Stock (Français & Wolof)
     mots_stock = [
-        "mon stock", "valeur de mon stock", "valeur du stock", "état du stock", "etat du stock",
+        "mon stock", "mes stocks", "stock actuel", "stocks actuels", "stocks restants",
+        "valeur de mon stock", "valeur du stock", "état du stock", "etat du stock",
         "combien de stock", "combien j'ai de stock", "combien jai de stock", "sama stock",
         "stock restant", "stock disponible", "niveau de stock"
     ]

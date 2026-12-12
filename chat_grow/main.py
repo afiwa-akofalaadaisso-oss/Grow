@@ -8572,6 +8572,8 @@ async def _executer_tour_chat_app(
             clean_reply = f"Voici votre document prêt à ouvrir ou télécharger : {outbound_files[0].get('filename') or 'Document'}."
         else:
             clean_reply = f"Voici vos {len(outbound_files)} documents prêts à ouvrir ou télécharger."
+    elif not clean_reply:
+        clean_reply = "Je n'ai pas pu traiter cette demande automatiquement. Reformulez votre question ou utilisez le Menu Growth (+)."
 
     if is_main_wa:
         u_wa_txt = user_msg or (", ".join(a.get("filename") or "Pièce jointe" for a in (user_attachments or [])))
