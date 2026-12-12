@@ -1979,7 +1979,7 @@
                     <!-- Rangée 1 : Champ de recherche en direct -->
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div class="growth-search-shell max-w-xl">
-                            <input type="text" id="journalSearchInput" oninput="filtrerEcritures()"
+                            <input type="search" id="journalSearchInput" enterkeyhint="search" autocomplete="off" oninput="filtrerEcritures()" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"
                                 placeholder="Rechercher par libellé, compte SYSCOHADA, montant, client, fournisseur..."
                                 class="growth-search-track">
                             <button type="button" id="btnClearJournalSearch" onclick="effacerRechercheJournal()"
@@ -4565,6 +4565,25 @@
         }
 
         // Filtrage en direct avec gestion du bouton Effacer et du badge
+        function _growthNormSearch(s) {
+            return String(s || '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase()
+                .trim();
+        }
+        function _growthMatchSearch(haystack, rawQuery) {
+            const qNorm = _growthNormSearch(rawQuery);
+            if (!qNorm) return true;
+            const hayNorm = _growthNormSearch(haystack);
+            const hayCompact = hayNorm.replace(/[\s.,]+/g, '');
+            const tokens = qNorm.split(/\s+/).filter(Boolean);
+            return tokens.every(tok => {
+                if (hayNorm.includes(tok)) return true;
+                const tokNum = tok.replace(/[.,]/g, '');
+                return tokNum.length >= 2 && /^\d+$/.test(tokNum) && hayCompact.includes(tokNum);
+            });
+        }
         function filtrerEcritures() {
             const inputEl = document.getElementById('journalSearchInput');
             const clearBtn = document.getElementById('btnClearJournalSearch');
@@ -4678,11 +4697,11 @@
                 });
             }
 
-            // Filtrage par texte de recherche
+            // Filtrage par texte de recherche (tolérant accents & multi-mots)
             if (currentSearchQuery) {
                 allList = allList.filter(ec => {
-                    const text = `${ec.libelle} ${ec.compte} ${ec.tiers || ''} ${ec.debit} ${ec.credit} ${ec.date} ${ec.heure || ''}`.toLowerCase();
-                    return text.includes(currentSearchQuery);
+                    const text = `${ec.libelle} ${ec.compte} ${ec.tiers || ''} ${ec.debit} ${ec.credit} ${ec.date} ${ec.heure || ''}`;
+                    return _growthMatchSearch(text, currentSearchQuery);
                 });
             }
 

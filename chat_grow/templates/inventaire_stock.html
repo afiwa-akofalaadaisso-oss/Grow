@@ -517,8 +517,15 @@
                 <div id="toolbarActions" class="space-y-2 sm:space-y-2.5">
                     <div class="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
                         <div class="growth-search-shell flex-1 min-w-0">
-                            <input id="searchInput" type="text" oninput="renderTable()"
-                                placeholder="Rechercher produit ou catégorie..." class="growth-search-track">
+                            <input id="searchInput" type="search" enterkeyhint="search" autocomplete="off"
+                                oninput="renderTable()"
+                                onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"
+                                placeholder="Rechercher produit, catégorie, prix..." class="growth-search-track">
+                            <button type="button" id="btnClearStockSearch" onclick="clearStockSearch()"
+                                class="hidden absolute right-14 bottom-[9px] text-[#5f5b5d] hover:text-[#110f10] cursor-pointer z-[2]"
+                                aria-label="Effacer la recherche" title="Effacer">
+                                <i class="fa-solid fa-circle-xmark text-sm"></i>
+                            </button>
                             <button type="button" onclick="document.getElementById('searchInput').focus()"
                                 class="growth-search-orb" aria-label="Rechercher">
                                 <svg viewBox="0 0 60 52" width="52" height="44"
@@ -1444,15 +1451,44 @@
             renderLowStockCards(alertRows);
         }
 
+        function _growthNormSearch(s) {
+            return String(s || '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase()
+                .trim();
+        }
+        function _growthMatchSearch(haystack, rawQuery) {
+            const qNorm = _growthNormSearch(rawQuery);
+            if (!qNorm) return true;
+            const hayNorm = _growthNormSearch(haystack);
+            const hayCompact = hayNorm.replace(/[\s.,]+/g, '');
+            const tokens = qNorm.split(/\s+/).filter(Boolean);
+            return tokens.every(tok => {
+                if (hayNorm.includes(tok)) return true;
+                const tokNum = tok.replace(/[.,]/g, '');
+                return tokNum.length >= 2 && /^\d+$/.test(tokNum) && hayCompact.includes(tokNum);
+            });
+        }
+        function clearStockSearch() {
+            const inp = document.getElementById('searchInput');
+            if (inp) { inp.value = ''; inp.focus(); }
+            renderTable();
+        }
+
         function renderTable() {
             const tbody = document.getElementById('stockTableBody');
-            const filter = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
+            const filterRaw = (document.getElementById('searchInput')?.value || '').trim();
+            const clr = document.getElementById('btnClearStockSearch');
+            if (clr) clr.classList.toggle('hidden', filterRaw.length === 0);
             let html = '';
+            let visibleCount = 0;
             rowsData.forEach((r, idx) => {
-                if (filter) {
-                    const hay = `${r.produit || ''} ${r.categorie || ''} ${r.unite || ''}`.toLowerCase();
-                    if (!hay.includes(filter)) return;
+                if (filterRaw) {
+                    const hay = `${r.produit || ''} ${r.categorie || ''} ${r.unite || ''} ${r.prix_achat_unitaire || ''} ${r.prix_vente_unitaire || ''} ${r.quantite || ''}`;
+                    if (!_growthMatchSearch(hay, filterRaw)) return;
                 }
+                visibleCount++;
                 const alertSt = getRowAlertState(r);
                 if (filterAlertesOnly && alertSt !== 'RUPTURE' && alertSt !== 'FAIBLE') return;
 
@@ -1593,6 +1629,12 @@
                     </td>
                 </tr>`;
             });
+            if (!visibleCount && filterRaw) {
+                html = `<tr><td colspan="9" class="py-10 px-4 text-center">
+                    <div class="text-xs font-bold text-[#5f5b5d]">Aucun produit trouvé pour « ${esc(filterRaw)} »</div>
+                    <button type="button" onclick="clearStockSearch()" class="mt-2.5 px-3.5 py-1.5 rounded-full bg-[#110f10] text-white text-[11px] font-bold cursor-pointer">Effacer la recherche</button>
+                </td></tr>`;
+            }
             tbody.innerHTML = html || `<tr><td colspan="10" class="py-8 text-center text-[#5f5b5d]">Aucun article trouvé pour ce filtre.</td></tr>`;
         }
 

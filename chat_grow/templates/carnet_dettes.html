@@ -432,7 +432,7 @@
         .search-wrap input {
             width: 100%;
             height: 36px;
-            padding: 0 56px 0 18px;
+            padding: 0 76px 0 18px;
             border: 1px solid #e5e7eb;
             border-radius: 999px;
             background: #f5f6f8;
@@ -1580,8 +1580,15 @@
 
             <div class="toolbar">
                 <div class="search-wrap">
-                    <input type="text" id="carnetSearch" placeholder="Rechercher un nom ou un montant..."
-                        oninput="renderCards()">
+                    <input type="search" id="carnetSearch" enterkeyhint="search" autocomplete="off"
+                        placeholder="Rechercher un nom, motif ou montant..."
+                        oninput="renderCards()"
+                        onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}">
+                    <button type="button" id="btnClearCarnetSearch" onclick="clearCarnetSearch()"
+                        style="display:none;position:absolute;right:54px;bottom:9px;background:transparent;border:none;color:#5f5b5d;cursor:pointer;z-index:3;padding:2px;"
+                        aria-label="Effacer la recherche" title="Effacer">
+                        <i class="fa-solid fa-circle-xmark" style="font-size:14px;"></i>
+                    </button>
                     <button type="button" onclick="document.getElementById('carnetSearch').focus()"
                         class="growth-search-orb" aria-label="Rechercher">
                         <svg viewBox="0 0 60 52" width="52" height="44"
@@ -1942,6 +1949,30 @@
             }
         });
 
+        function _growthNormSearch(s) {
+            return String(s || '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase()
+                .trim();
+        }
+        function _growthMatchSearch(haystack, rawQuery) {
+            const qNorm = _growthNormSearch(rawQuery);
+            if (!qNorm) return true;
+            const hayNorm = _growthNormSearch(haystack);
+            const hayCompact = hayNorm.replace(/[\s.,]+/g, '');
+            const tokens = qNorm.split(/\s+/).filter(Boolean);
+            return tokens.every(tok => {
+                if (hayNorm.includes(tok)) return true;
+                const tokNum = tok.replace(/[.,]/g, '');
+                return tokNum.length >= 2 && /^\d+$/.test(tokNum) && hayCompact.includes(tokNum);
+            });
+        }
+        function clearCarnetSearch() {
+            const el = document.getElementById('carnetSearch');
+            if (el) { el.value = ''; el.focus(); }
+            renderCards();
+        }
         function renderCards() {
             const clients = ALL_ITEMS.filter(x => x.type !== 'DETTE_FOURNISSEUR');
             const fourn = ALL_ITEMS.filter(x => x.type === 'DETTE_FOURNISSEUR');
@@ -1977,17 +2008,16 @@
             document.getElementById('kpiTotalReste').textContent = fmtDot(totReste) + ' F';
             document.getElementById('kpiSoldeCount').textContent = String(nbSolde);
 
-            const q = (document.getElementById('carnetSearch').value || '').trim().toLowerCase();
-            const qDigits = q.replace(/[^0-9]/g, '');
+            const qRaw = (document.getElementById('carnetSearch').value || '').trim();
+            const clrBtn = document.getElementById('btnClearCarnetSearch');
+            if (clrBtn) clrBtn.style.display = qRaw.length ? 'inline-flex' : 'none';
 
             const filtered = scoped.filter(x => {
                 if (STATUS_FILTER === 'open' && x.statut === 'SOLDE') return false;
                 if (STATUS_FILTER === 'solde' && x.statut !== 'SOLDE') return false;
-                if (q) {
-                    const hay = `${x.tiers_nom} ${x.motif || ''} ${x.montant_initial_fcfa} ${x.montant_restant_fcfa}`.toLowerCase();
-                    const okTxt = hay.includes(q);
-                    const okNum = qDigits.length >= 2 && (String(x.montant_initial_fcfa).includes(qDigits) || String(x.montant_restant_fcfa).includes(qDigits));
-                    if (!okTxt && !okNum) return false;
+                if (qRaw) {
+                    const hay = `${x.tiers_nom || ''} ${x.motif || ''} ${x.tiers_tel || ''} ${x.montant_initial_fcfa} ${x.montant_restant_fcfa}`;
+                    if (!_growthMatchSearch(hay, qRaw)) return false;
                 }
                 return true;
             });
