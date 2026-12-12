@@ -1215,8 +1215,12 @@
             order: 4;
         }
 
-        .growth-chat-composer #btnSendAppChat {
+        .growth-chat-composer #btnAppChatVoiceLive {
             order: 5;
+        }
+
+        .growth-chat-composer #btnSendAppChat {
+            order: 6;
         }
 
         .growth-chat-composer.is-expanded #appChatInput {
@@ -1240,9 +1244,30 @@
             order: 4;
         }
 
-        .growth-chat-composer.is-expanded #btnSendAppChat {
+        .growth-chat-composer.is-expanded #btnAppChatVoiceLive {
             order: 5;
         }
+
+        .growth-chat-composer.is-expanded #btnSendAppChat {
+            order: 6;
+        }
+
+        @keyframes gvlSpeakPulse {
+            0%, 100% { transform: scaleY(0.42); }
+            50% { transform: scaleY(1); }
+        }
+        .gvl-bar {
+            width: 14px;
+            height: 62px;
+            border-radius: 9999px;
+            background: linear-gradient(180deg, #ea580c 0%, #c2410c 100%);
+            transform-origin: center center;
+            transition: height 90ms ease, transform 140ms ease;
+        }
+        .gvl-speaking .gvl-bar:nth-child(1) { animation: gvlSpeakPulse 0.72s ease-in-out infinite 0.00s; }
+        .gvl-speaking .gvl-bar:nth-child(2) { animation: gvlSpeakPulse 0.72s ease-in-out infinite 0.14s; }
+        .gvl-speaking .gvl-bar:nth-child(3) { animation: gvlSpeakPulse 0.72s ease-in-out infinite 0.28s; }
+        .gvl-speaking .gvl-bar:nth-child(4) { animation: gvlSpeakPulse 0.72s ease-in-out infinite 0.42s; }
 
         .growth-rec-bar {
             background: #ffffff;
@@ -9956,6 +9981,17 @@
                             <i class="fa-solid fa-microphone text-[13px]"></i>
                         </button>
 
+                        <button type="button" id="btnAppChatVoiceLive" onclick="ouvrirModeVocalLive()"
+                            class="w-8 h-8 rounded-full bg-[#fff7ed] hover:bg-[#ffedd5] border border-[#c2410c]/25 text-[#c2410c] flex items-center justify-center shrink-0 cursor-pointer transition"
+                            title="Mode Vocal Live (mains libres 100 % vocal)">
+                            <svg viewBox="0 0 20 20" width="15" height="15" fill="currentColor" aria-hidden="true">
+                                <rect x="2" y="7" width="2.6" height="6" rx="1.3"/>
+                                <rect x="6.5" y="3.5" width="2.6" height="13" rx="1.3"/>
+                                <rect x="11" y="5.5" width="2.6" height="9" rx="1.3"/>
+                                <rect x="15.5" y="8" width="2.6" height="4" rx="1.3"/>
+                            </svg>
+                        </button>
+
                         <button type="button" id="btnSendAppChat" onclick="soumettreMessageChatApp(event)"
                             class="w-8 h-8 rounded-full bg-[#c2410c] hover:bg-[#9a3412] active:scale-95 text-white flex items-center justify-center shrink-0 cursor-pointer transition"
                             title="Envoyer le message">
@@ -11707,6 +11743,331 @@
                     }
                 }, 900);
             });
+        })();
+    </script>
+    <!-- MODE VOCAL LIVE MAINS LIBRES 100 % VOCAL (HISTORIQUE ÉCRIT CONSERVÉ EN ARRIÈRE-PLAN) -->
+    <div id="growthVoiceLiveOverlay"
+        class="hidden fixed inset-0 z-[150] bg-white flex flex-col justify-between px-6 py-6 select-none"
+        style="padding-top: max(20px, env(safe-area-inset-top)); padding-bottom: max(28px, env(safe-area-inset-bottom));">
+        <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <img src="/static/grow_icon_squircle.png" alt="Growth" class="w-7 h-7 rounded-lg object-contain">
+                <span class="text-xs font-extrabold tracking-tight text-[#110f10]">Growth Vocal Live</span>
+            </div>
+            <span class="text-[10.5px] font-bold px-2.5 py-1 rounded-full bg-[#fff7ed] text-[#c2410c] border border-[#c2410c]/20">
+                Historique écrit actif
+            </span>
+        </div>
+
+        <div class="my-auto flex flex-col items-center text-center gap-7 max-w-sm mx-auto">
+            <h2 id="gvlStateTitle" class="text-3xl font-black tracking-tight text-[#110f10]">Écoute...</h2>
+
+            <div id="gvlWaveWrap" class="flex items-center justify-center gap-3.5 h-20">
+                <span class="gvl-bar" id="gvlBar0" style="height: 28px;"></span>
+                <span class="gvl-bar" id="gvlBar1" style="height: 52px;"></span>
+                <span class="gvl-bar" id="gvlBar2" style="height: 36px;"></span>
+                <span class="gvl-bar" id="gvlBar3" style="height: 22px;"></span>
+            </div>
+
+            <p id="gvlSubtitle" class="text-sm font-medium text-[#5f5b5d] leading-relaxed min-h-[44px]">
+                Parlez maintenant pour poursuivre la conversation
+            </p>
+        </div>
+
+        <div class="flex items-center justify-center gap-5">
+            <button type="button" id="gvlBtnMic" onclick="togglePauseModeVocalLive()"
+                class="w-14 h-14 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shadow-xs cursor-pointer transition active:scale-95"
+                title="Mettre en pause / Reprendre le micro">
+                <i id="gvlMicIcon" class="fa-solid fa-microphone text-lg"></i>
+            </button>
+            <button type="button" id="gvlBtnClose" onclick="fermerModeVocalLive()"
+                class="w-14 h-14 rounded-full bg-[#110f10] text-white flex items-center justify-center shadow-md cursor-pointer transition active:scale-95"
+                title="Terminer et voir l'historique écrit">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            let _gvlActive = false;
+            let _gvlPaused = false;
+            let _gvlBusy = false;
+            let _gvlStream = null;
+            let _gvlAudioCtx = null;
+            let _gvlAnalyser = null;
+            let _gvlRecorder = null;
+            let _gvlChunks = [];
+            let _gvlRaf = null;
+            let _gvlCurrentAudio = null;
+
+            function _gvlSetUi(title, sub, speaking) {
+                const tEl = document.getElementById('gvlStateTitle');
+                const sEl = document.getElementById('gvlSubtitle');
+                const wEl = document.getElementById('gvlWaveWrap');
+                if (tEl && title != null) tEl.textContent = title;
+                if (sEl && sub != null) sEl.textContent = sub;
+                if (wEl) wEl.classList.toggle('gvl-speaking', Boolean(speaking));
+            }
+
+            function _gvlSyncDarkTheme() {
+                const ov = document.getElementById('growthVoiceLiveOverlay');
+                if (!ov) return;
+                const isDark = document.documentElement.classList.contains('growth-dark');
+                ov.style.backgroundColor = isDark ? '#18181b' : '#ffffff';
+                const tEl = document.getElementById('gvlStateTitle');
+                if (tEl) tEl.style.color = isDark ? '#f4f4f5' : '#110f10';
+            }
+
+            function _gvlStopPlayback() {
+                if (_gvlCurrentAudio) {
+                    try { _gvlCurrentAudio.pause(); _gvlCurrentAudio.src = ''; } catch (_) { }
+                    _gvlCurrentAudio = null;
+                }
+                try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) { }
+            }
+
+            function _gvlStopRecorder() {
+                if (_gvlRaf) { cancelAnimationFrame(_gvlRaf); _gvlRaf = null; }
+                if (_gvlRecorder && _gvlRecorder.state !== 'inactive') {
+                    try { _gvlRecorder.stop(); } catch (_) { }
+                }
+            }
+
+            function _gvlSpeakResponse(audioUrl, fallbackText) {
+                return new Promise((resolve) => {
+                    if (!_gvlActive) { resolve(); return; }
+                    _gvlSetUi('Growth répond...', (fallbackText || '').slice(0, 110) || 'Lecture de la réponse vocale...', true);
+                    if (audioUrl) {
+                        const aud = new Audio(audioUrl);
+                        _gvlCurrentAudio = aud;
+                        let done = false;
+                        const finish = () => {
+                            if (done) return;
+                            done = true;
+                            _gvlCurrentAudio = null;
+                            resolve();
+                        };
+                        aud.onended = finish;
+                        aud.onerror = () => {
+                            _gvlCurrentAudio = null;
+                            _gvlSpeakFallback(fallbackText).then(finish);
+                        };
+                        aud.play().catch(() => {
+                            _gvlCurrentAudio = null;
+                            _gvlSpeakFallback(fallbackText).then(finish);
+                        });
+                        return;
+                    }
+                    _gvlSpeakFallback(fallbackText).then(resolve);
+                });
+            }
+
+            function _gvlSpeakFallback(txt) {
+                return new Promise((resolve) => {
+                    const clean = String(txt || '').replace(/[*_#`]/g, '').trim();
+                    if (!clean || !('speechSynthesis' in window) || !_gvlActive) { resolve(); return; }
+                    try {
+                        window.speechSynthesis.cancel();
+                        const u = new SpeechSynthesisUtterance(clean.slice(0, 480));
+                        u.lang = 'fr-FR';
+                        u.rate = 1.03;
+                        u.onend = () => resolve();
+                        u.onerror = () => resolve();
+                        window.speechSynthesis.speak(u);
+                    } catch (_) { resolve(); }
+                });
+            }
+
+            async function _gvlProcessBlob(blob) {
+                if (!_gvlActive || !blob || blob.size < 900) return;
+                _gvlBusy = true;
+                _gvlSetUi('Réflexion...', 'Transcription et traitement en cours...', false);
+                try {
+                    const ph = (typeof _getActiveChatPhone === 'function' ? _getActiveChatPhone() : '') || '';
+                    if (!ph) {
+                        _gvlSetUi('Connexion requise', 'Connectez votre compte pour utiliser le mode vocal.', false);
+                        return;
+                    }
+                    const ext = (blob.type || '').includes('mp4') ? 'mp4' : ((blob.type || '').includes('ogg') ? 'ogg' : 'webm');
+                    const fd = new FormData();
+                    fd.append('phone', ph);
+                    fd.append('audio', blob, 'live_voice.' + ext);
+                    const trResp = await fetch('/api/pme/chat/transcribe', { method: 'POST', body: fd });
+                    const trData = trResp.ok ? await trResp.json() : {};
+                    const userText = String(trData.text || '').trim();
+                    if (!userText || !_gvlActive) return;
+
+                    _gvlSetUi('Réflexion...', `« ${userText} »`, false);
+                    const sid = window._activeAppChatSessionId || '__new__';
+                    const chatResp = await fetch('/api/pme/chat/send', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            phone: ph,
+                            message: userText,
+                            session_id: sid,
+                            with_voice: true
+                        })
+                    });
+                    const chatData = chatResp.ok ? await chatResp.json() : {};
+                    if (chatData && chatData.session_id && (!window._activeAppChatSessionId || window._activeAppChatSessionId === '__new__')) {
+                        window._activeAppChatSessionId = chatData.session_id;
+                    }
+                    if (!_gvlActive) return;
+                    const replyTxt = String(chatData.reply || '').trim();
+                    const audioUrl = chatData.audio_url || '';
+                    await _gvlSpeakResponse(audioUrl, replyTxt);
+                } catch (err) {
+                    console.error('VoiceLive error:', err);
+                } finally {
+                    _gvlBusy = false;
+                }
+            }
+
+            function _gvlStartListenTurn() {
+                if (!_gvlActive || _gvlPaused || _gvlBusy || !_gvlStream) return;
+                _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
+                _gvlChunks = [];
+                let mime = '';
+                try {
+                    if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) mime = 'audio/webm;codecs=opus';
+                    else if (MediaRecorder.isTypeSupported('audio/mp4')) mime = 'audio/mp4';
+                } catch (_) { }
+                try {
+                    _gvlRecorder = mime ? new MediaRecorder(_gvlStream, { mimeType: mime }) : new MediaRecorder(_gvlStream);
+                } catch (_) {
+                    _gvlRecorder = new MediaRecorder(_gvlStream);
+                }
+                _gvlRecorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) _gvlChunks.push(ev.data); };
+                _gvlRecorder.onstop = async () => {
+                    const bType = (_gvlRecorder && _gvlRecorder.mimeType) || 'audio/webm';
+                    const blob = new Blob(_gvlChunks, { type: bType });
+                    _gvlChunks = [];
+                    if (speechDetected && _gvlActive && !_gvlPaused) {
+                        await _gvlProcessBlob(blob);
+                    }
+                    if (_gvlActive && !_gvlPaused) {
+                        setTimeout(_gvlStartListenTurn, 160);
+                    }
+                };
+
+                let speechDetected = false;
+                let speechFrames = 0;
+                let silenceStart = 0;
+                const turnStartedAt = Date.now();
+                const dataArr = _gvlAnalyser ? new Uint8Array(_gvlAnalyser.fftSize) : null;
+                const bars = [0, 1, 2, 3].map(i => document.getElementById('gvlBar' + i));
+
+                const tick = () => {
+                    if (!_gvlActive || _gvlPaused || !_gvlRecorder || _gvlRecorder.state !== 'recording') return;
+                    let rms = 0;
+                    if (_gvlAnalyser && dataArr) {
+                        _gvlAnalyser.getByteTimeDomainData(dataArr);
+                        let sum = 0;
+                        for (let i = 0; i < dataArr.length; i++) {
+                            const v = (dataArr[i] - 128) / 128;
+                            sum += v * v;
+                        }
+                        rms = Math.sqrt(sum / dataArr.length);
+                    }
+                    const amp = Math.min(1, rms * 8.5);
+                    bars.forEach((b, idx) => {
+                        if (!b) return;
+                        const mult = [0.75, 1.15, 0.95, 0.65][idx];
+                        b.style.height = Math.round(18 + amp * 52 * mult) + 'px';
+                    });
+
+                    const now = Date.now();
+                    if (rms > 0.022) {
+                        speechFrames++;
+                        if (speechFrames >= 3) speechDetected = true;
+                        silenceStart = 0;
+                    } else if (speechDetected) {
+                        if (!silenceStart) silenceStart = now;
+                        if (now - silenceStart > 1350) {
+                            _gvlStopRecorder();
+                            return;
+                        }
+                    }
+                    if (now - turnStartedAt > 25000) {
+                        _gvlStopRecorder();
+                        return;
+                    }
+                    _gvlRaf = requestAnimationFrame(tick);
+                };
+
+                _gvlRecorder.start(250);
+                _gvlRaf = requestAnimationFrame(tick);
+            }
+
+            window.ouvrirModeVocalLive = async function () {
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    alert("Le mode vocal en direct n'est pas supporté sur ce navigateur.");
+                    return;
+                }
+                const ov = document.getElementById('growthVoiceLiveOverlay');
+                if (!ov) return;
+                _gvlSyncDarkTheme();
+                ov.classList.remove('hidden');
+                _gvlActive = true;
+                _gvlPaused = false;
+                _gvlBusy = false;
+                const micIco = document.getElementById('gvlMicIcon');
+                if (micIco) micIco.className = 'fa-solid fa-microphone text-lg';
+
+                try {
+                    _gvlStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    if (AC) {
+                        _gvlAudioCtx = new AC();
+                        const src = _gvlAudioCtx.createMediaStreamSource(_gvlStream);
+                        _gvlAnalyser = _gvlAudioCtx.createAnalyser();
+                        _gvlAnalyser.fftSize = 512;
+                        src.connect(_gvlAnalyser);
+                    }
+                    _gvlStartListenTurn();
+                } catch (e) {
+                    _gvlSetUi('Micro refusé', 'Autorisez l’accès au microphone pour parler avec Growth.', false);
+                }
+            };
+
+            window.togglePauseModeVocalLive = function () {
+                if (!_gvlActive) return;
+                _gvlStopPlayback();
+                _gvlPaused = !_gvlPaused;
+                const micIco = document.getElementById('gvlMicIcon');
+                if (_gvlPaused) {
+                    _gvlStopRecorder();
+                    if (micIco) micIco.className = 'fa-solid fa-microphone-slash text-lg text-[#c2410c]';
+                    _gvlSetUi('En pause', 'Appuyez sur le micro pour reprendre', false);
+                } else {
+                    if (micIco) micIco.className = 'fa-solid fa-microphone text-lg';
+                    _gvlStartListenTurn();
+                }
+            };
+
+            window.fermerModeVocalLive = function () {
+                _gvlActive = false;
+                _gvlPaused = false;
+                _gvlBusy = false;
+                _gvlStopPlayback();
+                _gvlStopRecorder();
+                if (_gvlStream) {
+                    try { _gvlStream.getTracks().forEach(tr => tr.stop()); } catch (_) { }
+                    _gvlStream = null;
+                }
+                if (_gvlAudioCtx) {
+                    try { _gvlAudioCtx.close(); } catch (_) { }
+                    _gvlAudioCtx = null;
+                    _gvlAnalyser = null;
+                }
+                const ov = document.getElementById('growthVoiceLiveOverlay');
+                if (ov) ov.classList.add('hidden');
+                if (typeof chargerHistoriqueChatApp === 'function') {
+                    chargerHistoriqueChatApp();
+                }
+            };
         })();
     </script>
 </body>
