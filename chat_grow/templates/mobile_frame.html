@@ -39,7 +39,7 @@
 
         html, body {
             background-color: #ffffff;
-            color: #261A66;
+            color: #1A1A2E;
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
             overflow-x: hidden;
         }
@@ -81,7 +81,7 @@
         </div>
 
         <select id="devicePresetSelect" onchange="fitPhoneProportionally()"
-            class="px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-xs font-bold text-[#261A66] shadow-2xs cursor-pointer focus:outline-none focus:border-[#EF5F18]"
+            class="px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-xs font-bold text-[#1A1A2E] shadow-2xs cursor-pointer focus:outline-none focus:border-[#F97316]"
             title="Taille d'&eacute;cran">
             <option value="390x844">iPhone 15 (390&times;844)</option>
             <option value="375x667">iPhone SE (375&times;667)</option>
@@ -91,10 +91,10 @@
 
         <div class="inline-flex items-center gap-1.5 p-1 pl-3 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] shadow-2xs">
             <input id="phoneSwitchInput" type="text" value="{{ phone }}" placeholder="221788773827"
-                class="w-28 text-xs font-mono font-bold bg-transparent text-[#261A66] focus:outline-none"
+                class="w-28 text-xs font-mono font-bold bg-transparent text-[#1A1A2E] focus:outline-none"
                 onkeydown="if(event.key==='Enter'){applyPhoneSwitch();}">
             <button type="button" onclick="applyPhoneSwitch()"
-                class="px-2.5 py-1 rounded-full bg-[#EF5F18] hover:bg-[#261A66] border border-[#261A66] text-white text-[11px] font-extrabold transition cursor-pointer">
+                class="px-2.5 py-1 rounded-full bg-[#F97316] hover:bg-[#1A1A2E] border border-[#1A1A2E] text-white text-[11px] font-extrabold transition cursor-pointer">
                 OK
             </button>
             <a id="openDirectLink" href="{{ iframe_url }}" target="_blank" rel="noopener"
@@ -139,9 +139,9 @@
                 const el = document.getElementById(id);
                 if (!el) return;
                 if (k === currentPage) {
-                    el.className = 'px-3.5 py-1 rounded-full text-xs font-extrabold bg-[#EF5F18] border border-[#261A66] text-white transition cursor-pointer';
+                    el.className = 'px-3.5 py-1 rounded-full text-xs font-extrabold bg-[#F97316] border border-[#1A1A2E] text-white transition cursor-pointer';
                 } else {
-                    el.className = 'px-3.5 py-1 rounded-full text-xs font-bold text-[#5f5b5d] hover:text-[#261A66] hover:bg-[#FFF5F0] transition cursor-pointer';
+                    el.className = 'px-3.5 py-1 rounded-full text-xs font-bold text-[#5f5b5d] hover:text-[#1A1A2E] hover:bg-[#FFF5F0] transition cursor-pointer';
                 }
             });
         }
