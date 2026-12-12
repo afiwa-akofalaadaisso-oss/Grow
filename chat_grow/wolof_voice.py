@@ -90,7 +90,9 @@ def transcrire_via_asr_wolof_externe(media_bytes: bytes, mime: str = "audio/webm
     if not url or not media_bytes:
         return None
     api_key = (os.getenv("GROWTH_WOLOF_ASR_KEY") or os.getenv("WOLOF_API_KEY") or "").strip()
-    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    headers = {"ngrok-skip-browser-warning": "1"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
     try:
         ext = "ogg" if "ogg" in (mime or "").lower() else ("mp4" if "mp4" in (mime or "").lower() else "webm")
         resp = requests.post(
@@ -115,7 +117,9 @@ def synthetiser_via_tts_wolof_externe(texte: str) -> Optional[bytes]:
     if not url or not str(texte or "").strip():
         return None
     api_key = (os.getenv("GROWTH_WOLOF_TTS_KEY") or os.getenv("WOLOF_API_KEY") or "").strip()
-    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    headers = {"ngrok-skip-browser-warning": "1"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
     try:
         resp = requests.post(
             url,
