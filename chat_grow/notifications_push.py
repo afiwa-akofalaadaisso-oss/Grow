@@ -307,21 +307,6 @@ def enregistrer_abonnement_push(
                     update_ob_fn(other_ph, KEY_PUSH_SUBS, filtered)
     except Exception:
         pass
-    return len(subs)
-
-
-def supprimer_abonnement_push(
-    clean_phone: str,
-    endpoint: str,
-    get_ob_fn: Callable[[str], dict],
-    update_ob_fn: Callable[[str, str, Any], Any],
-) -> int:
-    clean_p = _clean_phone(clean_phone)
-    if not clean_p:
-        return 0
-    ob = get_ob_fn(clean_p) or {}
-    subs = [s for s in (ob.get(KEY_PUSH_SUBS) or []) if isinstance(s, dict) and s.get("endpoint") != endpoint]
-    update_ob_fn(clean_p, KEY_PUSH_SUBS, subs)
     # Détacher ce même endpoint de tout autre ancien compte sur cet appareil (évite les push d'anciens comptes)
     try:
         states_path = os.path.join(os.path.dirname(__file__), "onboarding_states.json")
@@ -337,6 +322,21 @@ def supprimer_abonnement_push(
                     update_ob_fn(other_ph, KEY_PUSH_SUBS, filtered)
     except Exception:
         pass
+    return len(subs)
+
+
+def supprimer_abonnement_push(
+    clean_phone: str,
+    endpoint: str,
+    get_ob_fn: Callable[[str], dict],
+    update_ob_fn: Callable[[str, str, Any], Any],
+) -> int:
+    clean_p = _clean_phone(clean_phone)
+    if not clean_p:
+        return 0
+    ob = get_ob_fn(clean_p) or {}
+    subs = [s for s in (ob.get(KEY_PUSH_SUBS) or []) if isinstance(s, dict) and s.get("endpoint") != endpoint]
+    update_ob_fn(clean_p, KEY_PUSH_SUBS, subs)
     return len(subs)
 
 
@@ -358,18 +358,36 @@ def enregistrer_notification_locale(
     now_iso = now_dt.isoformat(timespec="seconds")
     now_ts = time.time()
 
+    read_ids = set(str(x) for x in (ob.get(KEY_NOTIFS_READ_IDS) or []) if x)
+    new_cat = str(notif.get("category") or "ALERTES").upper()
+    new_title = str(notif.get("title") or "Notification Growth").strip()
+    new_slug = f"{new_cat}:{_slug(new_title)}"
+
     if dedup_key:
         for old in logs[:25]:
             if old.get("dedup_key") == dedup_key:
                 old_ts = float(old.get("ts") or 0)
-                if (now_ts - old_ts) < dedup_seconds:
+                if (now_ts - old_ts) < dedup_seconds or str(old.get("id") or "") in read_ids:
                     return None
+
+    # Si une notification identique (même catégorie + titre) a déjà été vue/lue, ne pas la renvoyer
+    for old in logs:
+        old_slug = f"{str(old.get('category') or 'ALERTES').upper()}:{_slug(str(old.get('title') or ''))}"
+        if old_slug == new_slug and str(old.get("id") or "") in read_ids:
+            return None
+
+    # Remplacer toute ancienne occurrence identique au lieu d'empiler des doublons
+    logs = [
+        old for old in logs
+        if f"{str(old.get('category') or 'ALERTES').upper()}:{_slug(str(old.get('title') or ''))}" != new_slug
+        and (not dedup_key or old.get("dedup_key") != dedup_key)
+    ]
 
     item = {
         "id": str(notif.get("id") or f"ntf_{uuid.uuid4().hex[:10]}"),
-        "category": str(notif.get("category") or "ALERTES").upper(),
+        "category": new_cat,
         "severity": str(notif.get("severity") or "INFO").upper(),
-        "title": str(notif.get("title") or "Notification Growth").strip(),
+        "title": new_title,
         "body": str(notif.get("body") or "").strip(),
         "created_at": str(notif.get("created_at") or now_iso),
         "ts": now_ts,
@@ -689,6 +707,11 @@ def collecter_notifications_pme(
                 )
             )
         )
+        # Stock & Dettes sont gérés en direct par les sections 1 et 2 : ne pas réafficher d'anciens logs résolus ou doublons
+        if norm_cat == "STOCK" and stock_articles is not None:
+            continue
+        if norm_cat == "DETTES" and dettes_rows is not None:
+            continue
         seen_ids.add(lid)
         items.append({
             "id": lid,
@@ -796,6 +819,15 @@ def collecter_notifications_pme(
                     "label": "Envoyer dans Chat",
                 },
             })
+
+    # Dédoublonnage strict : une seule notification par (catégorie, sujet)
+    dedup_by_subject: Dict[str, Dict[str, Any]] = {}
+    for it in items:
+        subj_key = f"{it.get('category', 'PAIEMENT')}:{_slug(str(it.get('title') or ''))}"
+        prev = dedup_by_subject.get(subj_key)
+        if prev is None or float(it.get("ts") or 0) > float(prev.get("ts") or 0):
+            dedup_by_subject[subj_key] = it
+    items = list(dedup_by_subject.values())
 
     # Tri : critiques en premier, puis chronologique décroissant
     sev_rank = {"CRITICAL": 0, "WARNING": 1, "INFO": 2}
