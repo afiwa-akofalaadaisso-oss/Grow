@@ -8377,7 +8377,7 @@ async def api_pme_chat_sessions(phone: str = ""):
     out_sessions: List[Dict[str, Any]] = [
         {
             "id": "whatsapp_main",
-            "title": "Discussion WhatsApp & Live",
+            "title": "Discussion Principale",
             "preview": "",
             "updated_at": (last_wa.get("date") or "")[:16] if isinstance(last_wa, dict) else "",
             "count": len(clean_hist),
@@ -8489,7 +8489,7 @@ async def api_pme_chat_history(phone: str = "", limit: int = 40, session_id: str
         "status": "success",
         "phone": clean_p,
         "session_id": "whatsapp_main",
-        "session_title": "Discussion WhatsApp & Live",
+        "session_title": "Discussion Principale",
         "nom_entreprise": nom_ent,
         "messages": _clean_chat_history_rows(hist or []),
     }, headers=_NO_STORE_HEADERS)
@@ -8641,7 +8641,7 @@ async def _executer_tour_chat_app(
         "status": "success",
         "phone": clean_p,
         "session_id": sid,
-        "session_title": (sess_saved or {}).get("title") or ("Discussion WhatsApp & Live" if is_main_wa else "Nouvelle discussion"),
+        "session_title": (sess_saved or {}).get("title") or ("Discussion Principale" if is_main_wa else "Nouvelle discussion"),
         "reply": clean_reply,
         "audio_url": audio_url,
         "attachments": outbound_files,
