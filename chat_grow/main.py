@@ -7486,7 +7486,12 @@ async def api_pme_logo_upload(
     fpath = os.path.join(STATIC_DIR, "uploads", fname)
     with open(fpath, "wb") as f_out:
         f_out.write(raw_bytes)
-    logo_url = f"/static/uploads/{fname}"
+    import base64
+    mime_map = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
+    if len(raw_bytes) <= 500_000:
+        logo_url = f"data:{mime_map.get(ext, 'image/png')};base64,{base64.b64encode(raw_bytes).decode('ascii')}"
+    else:
+        logo_url = f"/static/uploads/{fname}"
 
     update_onboarding_state(clean_phone, "logo_url", logo_url)
     sp = get_supabase()
@@ -9830,6 +9835,27 @@ async def api_pme_notifications(phone: str = ""):
         return JSONResponse({"ok": True, "unread_count": 0, "counts_by_cat": {"ALL": 0, "STOCK": 0, "DETTES": 0, "RAPPEL": 0, "FLASH": 0, "PAIEMENT": 0}, "items": [], "push_subscriptions_count": 0}, headers=_NO_STORE_HEADERS)
     data = await asyncio.to_thread(_charger_notifications_pme_sync, digits)
     return JSONResponse(data, headers=_NO_STORE_HEADERS)
+
+
+@app.post("/api/pme/notifications/log-client")
+async def api_pme_notifications_log_client(request: Request):
+    body = await request.json()
+    clean_p = _normalize_pme_phone_digits(body.get("phone") or "")
+    if not clean_p:
+        return {"ok": False}
+    cat = str(body.get("category") or "FLASH").upper()
+    title = str(body.get("title") or "Notification Growth").strip()
+    msg_body = str(body.get("body") or "").strip()
+    saved = await asyncio.to_thread(
+        enregistrer_notification_locale,
+        clean_p,
+        {"category": cat, "severity": "INFO", "title": title, "body": msg_body},
+        get_onboarding_state,
+        update_onboarding_state,
+        f"client_{cat}_{int(time.time())}",
+        5,
+    )
+    return {"ok": True, "saved": saved}
 
 
 @app.post("/api/pme/notifications/mark-read")

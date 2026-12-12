@@ -4307,7 +4307,13 @@
             const rawTelP = String(pme.telephone || '').replace(/[^0-9]/g, '');
             if (paramPhEl && rawTelP) paramPhEl.textContent = '+' + rawTelP;
             const paramLogoEl = document.getElementById('paramEnterpriseLogoImg');
-            if (paramLogoEl) paramLogoEl.src = pme.logo_url || '/static/grow_icon_official.png?v=12';
+            let cachedLogo = '';
+            try { if (rawTelP) cachedLogo = localStorage.getItem('growth_pme_logo_' + rawTelP) || ''; } catch (_) { }
+            const finalLogoSrc = pme.logo_url || cachedLogo || '/static/grow_icon_official.png?v=12';
+            if (paramLogoEl) paramLogoEl.src = finalLogoSrc;
+            if (pme.logo_url && rawTelP) {
+                try { localStorage.setItem('growth_pme_logo_' + rawTelP, pme.logo_url); } catch (_) { }
+            }
             const cleanTelNav = String(pme.telephone || '').replace(/[^0-9]/g, '');
             if (cleanTelNav) {
                 const navC = document.getElementById('pmeNavCarnetDettes');
@@ -7387,7 +7393,19 @@
             const stEl = document.getElementById('paramLogoUploadStatus');
             const ph = (document.getElementById('pmeHeaderTel')?.textContent || localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
             if (imgEl) {
-                try { imgEl.src = URL.createObjectURL(file); } catch (_) { }
+                try {
+                    const fr = new FileReader();
+                    fr.onload = () => {
+                        const resUrl = String(fr.result || '');
+                        if (resUrl) {
+                            imgEl.src = resUrl;
+                            if (ph) { try { localStorage.setItem('growth_pme_logo_' + ph, resUrl); } catch (_) { } }
+                        }
+                    };
+                    fr.readAsDataURL(file);
+                } catch (_) {
+                    try { imgEl.src = URL.createObjectURL(file); } catch (__) { }
+                }
             }
             if (stEl) {
                 stEl.className = 'text-[10.5px] font-bold text-[#c2410c] mb-2';
@@ -7402,6 +7420,7 @@
                 const d = await r.json();
                 if (d && d.status === 'success' && d.logo_url) {
                     if (imgEl) imgEl.src = d.logo_url;
+                    try { if (ph) localStorage.setItem('growth_pme_logo_' + ph, d.logo_url); } catch (_) { }
                     if (typeof PME_DATABASE !== 'undefined' && currentPmeKey && PME_DATABASE[currentPmeKey]) {
                         PME_DATABASE[currentPmeKey].logo_url = d.logo_url;
                     }
@@ -10418,6 +10437,16 @@
                         const origIdx = items.indexOf(it);
                         const ci = catIcon[it.category] || { ico: 'fa-solid fa-bell', color: 'text-white' };
                         const rowBg = !it.is_read ? 'bg-[#f8f7f5] hover:bg-[#f3f1ed]' : 'bg-white hover:bg-[#fafafa]';
+                        let dateBadge = '';
+                        try {
+                            const tsMs = (Number(it.ts || 0) > 1e9) ? Number(it.ts) * 1000 : new Date(it.created_at || 0).getTime();
+                            if (!isNaN(tsMs) && tsMs > 0) {
+                                const dtObj = new Date(tsMs);
+                                const jourDate = dtObj.toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
+                                const heureStr = dtObj.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+                                dateBadge = `${jourDate} • ${heureStr}`;
+                            }
+                        } catch (_) { }
                         return `
                             <div onclick="ouvrirNotificationAction(${origIdx})"
                                 class="${rowBg} px-3.5 sm:px-4 py-3.5 flex items-center gap-3.5 cursor-pointer transition">
@@ -10427,6 +10456,7 @@
                                 <div class="min-w-0 flex-1">
                                     <div class="text-[13px] font-bold text-[#110f10] leading-snug truncate">${_escNotif(it.title)}</div>
                                     <div class="text-[12px] text-[#5f5b5d] leading-snug line-clamp-2 mt-0.5">${_escNotif(it.body)}</div>
+                                    ${dateBadge ? `<div class="text-[10.5px] font-bold text-[#9a3412] mt-1"><i class="fa-regular fa-clock mr-1"></i>${_escNotif(dateBadge)}</div>` : ''}
                                 </div>
                                 ${!it.is_read ? '<span class="w-2.5 h-2.5 rounded-full bg-[#c2410c] shrink-0"></span>' : ''}
                             </div>
@@ -11097,6 +11127,21 @@
                     box.style.opacity = '0';
                     setTimeout(() => box.classList.add('hidden'), 320);
                 }, 4800);
+                const ph = (document.getElementById('pmeHeaderTel')?.textContent || localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
+                if (ph) {
+                    fetch('/api/pme/notifications/log-client', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            phone: ph,
+                            category: 'FLASH',
+                            title: `Reconnexion${label} • Points Flash`,
+                            body: 'Vous vous êtes reconnecté — toutes vos données sont intactes et prêtes.'
+                        })
+                    }).then(() => {
+                        if (typeof chargerNotificationsPme === 'function') chargerNotificationsPme(window._activePmeTopView === 'notifications', false);
+                    }).catch(() => { });
+                }
             } catch (_) { }
         }
 
