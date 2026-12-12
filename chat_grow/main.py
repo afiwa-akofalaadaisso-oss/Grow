@@ -337,7 +337,7 @@ async def security_headers_middleware(request: Request, call_next):
     response.headers["X-XSS-Protection"] = "1; mode=block"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains; preload"
-    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(self), geolocation=()"
     if "server" in response.headers:
         del response.headers["server"]
     return response
@@ -8841,12 +8841,19 @@ async def api_pme_chat_transcribe(
 @app.websocket("/ws/live-voice")
 async def ws_live_voice(websocket: WebSocket, phone: str = "", session_id: str = "__new__"):
     """Pipeline vocal temps réel unifié Pipecat (Silero VAD + Gemini 2.5 Flash + GalsenAI/ElevenLabs)."""
+    await websocket.accept()
     clean_p = _normalize_pme_phone_chat(phone)
     if not clean_p:
-        await websocket.accept()
         await websocket.send_text(json.dumps({"type": "error", "message": "Compte WhatsApp requis."}))
         await websocket.close(code=4001)
         return
+
+    # Empêche un double accept() si FastAPIWebsocketTransport tente de ré-accepter la connexion
+    _orig_accept = websocket.accept
+    async def _noop_accept(*args, **kwargs):
+        return None
+    websocket.accept = _noop_accept  # type: ignore[method-assign]
+
     try:
         from chat_grow.live_pipecat_agent import run_pipecat_live_session
         await run_pipecat_live_session(websocket, clean_p, session_id=session_id)
@@ -8855,12 +8862,12 @@ async def ws_live_voice(websocket: WebSocket, phone: str = "", session_id: str =
         traceback.print_exc()
         print(f"[PIPECAT WS INFO] {e_ws}")
         try:
-            if getattr(websocket.client_state, "name", "") == "CONNECTING":
-                await websocket.accept()
             await websocket.send_text(json.dumps({"type": "error", "message": str(e_ws)}))
             await websocket.close()
         except Exception:
             pass
+    finally:
+        websocket.accept = _orig_accept  # type: ignore[method-assign]
 
 
 @app.post("/api/pme/chat/voice")
