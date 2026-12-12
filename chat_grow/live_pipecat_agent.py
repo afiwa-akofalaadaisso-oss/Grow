@@ -89,6 +89,7 @@ async def run_pipecat_live_session(
         Frame,
         InputAudioRawFrame,
         InterruptionFrame,
+        LLMContextFrame,
         LLMFullResponseEndFrame,
         OutputAudioRawFrame,
         TextFrame,
@@ -144,8 +145,9 @@ async def run_pipecat_live_session(
     class GrowthSTTFrameProcessor(FrameProcessor):
         """Capture la parole délimitée par Silero VAD et lance la transcription parallèle FR+Wolof."""
 
-        def __init__(self):
+        def __init__(self, llm_context: LLMContext):
             super().__init__()
+            self._context = llm_context
             self._speaking = False
             self._pcm_buf = bytearray()
             self._last_user_text = ""
@@ -176,8 +178,9 @@ async def run_pipecat_live_session(
                     print(f"[PIPECAT STT] ({phone}) : {txt!r}")
                     if txt:
                         self._last_user_text = txt
+                        self._context.add_message({"role": "user", "content": txt})
                         await self.push_frame(
-                            TranscriptionFrame(text=txt, user_id=phone, timestamp=""),
+                            LLMContextFrame(context=self._context),
                             FrameDirection.DOWNSTREAM,
                         )
                 return
@@ -329,7 +332,7 @@ async def run_pipecat_live_session(
         messages=[{"role": "system", "content": _build_locked_system_prompt("Growth PME")}],
     )
     context_aggregator = LLMContextAggregatorPair(context)
-    stt_proc = GrowthSTTFrameProcessor()
+    stt_proc = GrowthSTTFrameProcessor(context)
     tts_router = TTSRouterFrameProcessor(stt_proc)
 
     pipeline = Pipeline(
@@ -337,7 +340,6 @@ async def run_pipecat_live_session(
             transport.input(),
             vad_proc,
             stt_proc,
-            context_aggregator.user(),
             llm,
             tts_router,
             transport.output(),
