@@ -57,6 +57,18 @@ class TtsRequest(BaseModel):
     language: str = "wo"
 
 
+@app.on_event("startup")
+async def _preload_models_bg():
+    import asyncio
+    async def _warm():
+        try:
+            await asyncio.to_thread(_get_asr)
+            await asyncio.to_thread(_get_tts)
+        except Exception as _e:
+            print(f"[WARMUP INFO] {_e}")
+    asyncio.create_task(_warm())
+
+
 @app.get("/health")
 def health():
     return {

@@ -11986,7 +11986,7 @@
                         await _gvlProcessBlob(blob);
                     }
                     if (_gvlActive && !_gvlPaused) {
-                        setTimeout(_gvlStartListenTurn, 160);
+                        setTimeout(_gvlStartListenTurn, 60);
                     }
                 };
 
@@ -12023,7 +12023,7 @@
                         silenceStart = 0;
                     } else if (speechDetected) {
                         if (!silenceStart) silenceStart = now;
-                        if (now - silenceStart > 1300) {
+                        if (now - silenceStart > 850) {
                             _gvlStopRecorder();
                             return;
                         }
