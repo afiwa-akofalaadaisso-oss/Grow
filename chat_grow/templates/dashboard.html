@@ -10241,11 +10241,17 @@
                     <p class="text-xs text-[#5f5b5d] font-medium leading-relaxed">
                         Prenez en photo votre <strong class="text-[#110f10]">NINEA</strong>. Growth le compare au numéro saisi (<span id="obWizNineaRef" class="font-black text-[#c2410c]"></span>) et l'archive dans votre Identité.
                     </p>
-                    <label class="block w-full py-7 rounded-2xl border-2 border-dashed border-[#c2410c]/45 bg-white text-center cursor-pointer hover:bg-[#fff7ed] transition shadow-2xs">
-                        <span class="w-12 h-12 rounded-2xl bg-[#fff7ed] text-[#c2410c] inline-flex items-center justify-center text-xl mb-2">
-                            <i class="fa-solid fa-camera"></i>
-                        </span>
-                        <div class="text-xs font-extrabold text-[#110f10]">Prendre en photo votre NINEA</div>
+                    <label class="block w-full p-4 rounded-2xl border-2 border-dashed border-[#c2410c]/45 bg-white text-center cursor-pointer hover:bg-[#fff7ed] transition shadow-2xs overflow-hidden">
+                        <div id="obWizCamPromptNinea" class="py-3">
+                            <span class="w-12 h-12 rounded-2xl bg-[#fff7ed] text-[#c2410c] inline-flex items-center justify-center text-xl mb-2">
+                                <i class="fa-solid fa-camera"></i>
+                            </span>
+                            <div class="text-xs font-extrabold text-[#110f10]">Prendre en photo votre NINEA</div>
+                        </div>
+                        <div id="obWizPreviewWrapNinea" class="hidden space-y-2">
+                            <img id="obWizPreviewImgNinea" src="" alt="NINEA" class="w-full max-h-48 object-contain rounded-xl mx-auto border border-[#e5e7eb]">
+                            <div class="text-[11px] font-bold text-[#c2410c]"><i class="fa-solid fa-rotate-right mr-1"></i>Toucher pour reprendre la photo</div>
+                        </div>
                         <input id="obWizPhotoNinea" type="file" accept="image/*" capture="environment" onchange="window._obWizVerifyDoc('ninea')" class="hidden">
                     </label>
                     <div id="obWizNineaStatus" class="hidden rounded-2xl p-3 text-xs font-bold border"></div>
@@ -10263,11 +10269,17 @@
                     <p class="text-xs text-[#5f5b5d] font-medium leading-relaxed">
                         Prenez en photo votre <strong class="text-[#110f10]">RCCM</strong> pour valider votre immatriculation et votre forme juridique.
                     </p>
-                    <label class="block w-full py-7 rounded-2xl border-2 border-dashed border-[#c2410c]/45 bg-white text-center cursor-pointer hover:bg-[#fff7ed] transition shadow-2xs">
-                        <span class="w-12 h-12 rounded-2xl bg-[#fff7ed] text-[#c2410c] inline-flex items-center justify-center text-xl mb-2">
-                            <i class="fa-solid fa-camera"></i>
-                        </span>
-                        <div class="text-xs font-extrabold text-[#110f10]">Prendre en photo votre RCCM</div>
+                    <label class="block w-full p-4 rounded-2xl border-2 border-dashed border-[#c2410c]/45 bg-white text-center cursor-pointer hover:bg-[#fff7ed] transition shadow-2xs overflow-hidden">
+                        <div id="obWizCamPromptRccm" class="py-3">
+                            <span class="w-12 h-12 rounded-2xl bg-[#fff7ed] text-[#c2410c] inline-flex items-center justify-center text-xl mb-2">
+                                <i class="fa-solid fa-camera"></i>
+                            </span>
+                            <div class="text-xs font-extrabold text-[#110f10]">Prendre en photo votre RCCM</div>
+                        </div>
+                        <div id="obWizPreviewWrapRccm" class="hidden space-y-2">
+                            <img id="obWizPreviewImgRccm" src="" alt="RCCM" class="w-full max-h-48 object-contain rounded-xl mx-auto border border-[#e5e7eb]">
+                            <div class="text-[11px] font-bold text-[#c2410c]"><i class="fa-solid fa-rotate-right mr-1"></i>Toucher pour reprendre la photo</div>
+                        </div>
                         <input id="obWizPhotoRccm" type="file" accept="image/*" capture="environment" onchange="window._obWizVerifyDoc('rccm')" class="hidden">
                     </label>
                     <div id="obWizRccmStatus" class="hidden rounded-2xl p-3 text-xs font-bold border"></div>
@@ -10285,11 +10297,17 @@
                     <p class="text-xs text-[#5f5b5d] font-medium leading-relaxed">
                         <strong class="text-[#110f10]">Société détectée (SAS / SARL / SA)</strong> : prenez en photo votre attestation légale. Sinon, vous pouvez passer (rappel par notification).
                     </p>
-                    <label class="block w-full py-7 rounded-2xl border-2 border-dashed border-[#c2410c]/45 bg-white text-center cursor-pointer hover:bg-[#fff7ed] transition shadow-2xs">
-                        <span class="w-12 h-12 rounded-2xl bg-[#fff7ed] text-[#c2410c] inline-flex items-center justify-center text-xl mb-2">
-                            <i class="fa-solid fa-camera"></i>
-                        </span>
-                        <div class="text-xs font-extrabold text-[#110f10]">Prendre en photo l'attestation</div>
+                    <label class="block w-full p-4 rounded-2xl border-2 border-dashed border-[#c2410c]/45 bg-white text-center cursor-pointer hover:bg-[#fff7ed] transition shadow-2xs overflow-hidden">
+                        <div id="obWizCamPromptAttest" class="py-3">
+                            <span class="w-12 h-12 rounded-2xl bg-[#fff7ed] text-[#c2410c] inline-flex items-center justify-center text-xl mb-2">
+                                <i class="fa-solid fa-camera"></i>
+                            </span>
+                            <div class="text-xs font-extrabold text-[#110f10]">Prendre en photo l'attestation</div>
+                        </div>
+                        <div id="obWizPreviewWrapAttest" class="hidden space-y-2">
+                            <img id="obWizPreviewImgAttest" src="" alt="Attestation" class="w-full max-h-48 object-contain rounded-xl mx-auto border border-[#e5e7eb]">
+                            <div class="text-[11px] font-bold text-[#c2410c]"><i class="fa-solid fa-rotate-right mr-1"></i>Toucher pour reprendre la photo</div>
+                        </div>
                         <input id="obWizPhotoAttest" type="file" accept="image/*" capture="environment" onchange="window._obWizVerifyDoc('attestation')" class="hidden">
                     </label>
                     <div id="obWizAttestStatus" class="hidden rounded-2xl p-3 text-xs font-bold border"></div>
@@ -10681,7 +10699,22 @@
                 const inp = document.getElementById(mapInp[docType]);
                 const stEl = document.getElementById(mapSt[docType]);
                 const file = inp && inp.files && inp.files[0];
-                if (!ph || !file) return;
+                if (!file) return;
+
+                // Afficher immédiatement l'aperçu de la photo prise dans le rectangle
+                const suffixMap = { ninea: 'Ninea', rccm: 'Rccm', attestation: 'Attest' };
+                const suf = suffixMap[docType];
+                if (suf) {
+                    const prm = document.getElementById('obWizCamPrompt' + suf);
+                    const pWrap = document.getElementById('obWizPreviewWrap' + suf);
+                    const pImg = document.getElementById('obWizPreviewImg' + suf);
+                    try {
+                        if (pImg) pImg.src = URL.createObjectURL(file);
+                        if (prm) prm.classList.add('hidden');
+                        if (pWrap) pWrap.classList.remove('hidden');
+                    } catch (_) { }
+                }
+                if (!ph) return;
 
                 if (stEl) {
                     stEl.className = 'rounded-2xl p-3 text-xs font-bold border bg-[#fff7ed] border-[#c2410c]/40 text-[#110f10]';
