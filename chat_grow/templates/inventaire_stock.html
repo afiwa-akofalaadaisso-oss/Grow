@@ -539,7 +539,7 @@
                                 <span>Enregistrer le tableau</span>
                             </button>
                             <button type="button" id="btnValidateBilanDesktop" onclick="saveCatalogue(true)"
-                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#EF5F18] hover:bg-[#261A66] border border-[#261A66] text-white text-xs font-extrabold transition shadow-2xs cursor-pointer">
+                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#261A66] hover:bg-[#1A1147] border border-[#261A66] text-white text-xs font-extrabold transition shadow-2xs cursor-pointer">
                                 <i class="fa-solid fa-check-double"></i>
                                 <span>Valider &amp; Mettre au Bilan</span>
                             </button>
@@ -655,7 +655,7 @@
                     <div class="text-xs font-extrabold text-[#111827] whitespace-nowrap truncate">Journal des mouvements
                     </div>
                     <button type="button" onclick="switchView('tableau')"
-                        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EF5F18] hover:bg-[#261A66] border border-[#261A66] text-white text-xs font-extrabold whitespace-nowrap shrink-0 transition cursor-pointer">
+                        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#261A66] hover:bg-[#1A1147] border border-[#261A66] text-white text-xs font-extrabold whitespace-nowrap shrink-0 transition cursor-pointer">
                         <i class="fa-solid fa-arrow-left text-[11px]"></i>
                         <span>Catalogue</span>
                     </button>
@@ -695,7 +695,7 @@
                     </div>
                     <div class="flex flex-wrap items-center gap-1.5 shrink-0">
                         <button type="button" onclick="exportInventaireAnnuel('pdf')"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#EF5F18] hover:bg-[#261A66] text-white text-[11px] font-extrabold transition cursor-pointer">
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#261A66] hover:bg-[#1A1147] text-white text-[11px] font-extrabold transition cursor-pointer">
                             <i class="fa-solid fa-file-pdf"></i>
                             <span>PDF</span>
                         </button>
@@ -715,7 +715,7 @@
                 <div class="overflow-x-auto bg-white">
                     <table class="w-full text-left border-collapse min-w-[920px] text-[11px]">
                         <thead>
-                            <tr class="bg-[#EF5F18] text-white font-extrabold uppercase tracking-wider text-[10px]">
+                            <tr class="bg-[#261A66] text-white font-extrabold uppercase tracking-wider text-[10px]">
                                 <th class="py-2.5 px-2.5 text-center">Réf</th>
                                 <th class="py-2.5 px-2.5">Désignation</th>
                                 <th class="py-2.5 px-2 text-center">Unité</th>
@@ -748,7 +748,7 @@
             <span>Enregistrer</span>
         </button>
         <button type="button" id="btnValidateBilanMobile" onclick="saveCatalogue(true)"
-            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-[#EF5F18] hover:bg-[#261A66] border border-[#261A66] text-white text-xs font-extrabold cursor-pointer">
+            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-[#261A66] hover:bg-[#1A1147] border border-[#261A66] text-white text-xs font-extrabold cursor-pointer">
             <i class="fa-solid fa-check-double"></i>
             <span>Valider Bilan</span>
         </button>
@@ -1033,7 +1033,7 @@
                 bodyEl.innerHTML = `
                     ${isPdf ? `<iframe src="${blobUrl}" class="w-full h-[48vh] rounded-xl border border-[#e5e7eb] bg-[#f5f6f8]"></iframe>` : `<div class="rounded-xl bg-[#FFF5F0] border border-[#e5e7eb] p-4 text-center text-xs font-bold text-[#111827]"><i class="fa-solid fa-file-excel text-[#15803d] text-2xl mb-1.5 block"></i>Fichier prêt : ${esc(fn)}</div>`}
                     <div class="flex flex-col gap-2 pt-1">
-                        <button type="button" id="iosExpShareBtn" class="w-full py-3 rounded-full bg-[#EF5F18] hover:bg-[#261A66] text-white text-xs font-black flex items-center justify-center gap-2 cursor-pointer">
+                        <button type="button" id="iosExpShareBtn" class="w-full py-3 rounded-full bg-[#261A66] hover:bg-[#1A1147] text-white text-xs font-black flex items-center justify-center gap-2 cursor-pointer">
                             <i class="fa-solid fa-arrow-up-from-bracket"></i>
                             <span>Enregistrer / Partager sur iPhone</span>
                         </button>
@@ -1056,7 +1056,7 @@
             }).catch(() => {
                 bodyEl.innerHTML = `
                     <div class="py-4 text-center text-xs font-bold text-rose-700">Impossible de préparer le fichier automatiquement.</div>
-                    <a href="${url}" target="_blank" rel="noopener" class="w-full py-3 rounded-full bg-[#EF5F18] text-white text-xs font-black flex items-center justify-center gap-2">Ouvrir le lien direct</a>
+                    <a href="${url}" target="_blank" rel="noopener" class="w-full py-3 rounded-full bg-[#261A66] text-white text-xs font-black flex items-center justify-center gap-2">Ouvrir le lien direct</a>
                 `;
             });
         }
@@ -1495,7 +1495,7 @@
                 const alertBadgeHtml = alertSt === 'RUPTURE'
                     ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[9.5px] font-extrabold mt-1">Rupture</span>`
                     : (alertSt === 'FAIBLE' ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-[#FFE6D9] text-[#111827] text-[9.5px] font-extrabold mt-1">Stock faible</span>` : '');
-                const pillColor = alertSt === 'RUPTURE' ? 'bg-rose-500 text-white' : (alertSt === 'FAIBLE' ? 'bg-[#EF5F18] text-white' : 'bg-[#EF5F18] border border-[#261A66] text-white');
+                const pillColor = alertSt === 'RUPTURE' ? 'bg-rose-500 text-white' : (alertSt === 'FAIBLE' ? 'bg-[#261A66] text-white' : 'bg-[#EF5F18] border border-[#261A66] text-white');
 
                 html += `
                 <tr id="stockRow_${idx}" class="grid grid-cols-12 gap-1.5 sm:gap-2 md:gap-0 md:table-row items-start md:items-center ${rowBgCls}">
@@ -1595,12 +1595,12 @@
                 return;
             }
             const badgeMap = {
-                INITIAL: 'bg-[#EF5F18] text-white border-[#261A66]',
-                ENTREE: 'bg-[#EF5F18] text-white border-[#261A66]',
+                INITIAL: 'bg-[#261A66] text-white border-[#261A66]',
+                ENTREE: 'bg-[#261A66] text-white border-[#261A66]',
                 VENTE_SORTIE: 'bg-white text-[#111827] border-[#e5e7eb]',
                 CORRECTION: 'bg-white text-[#111827] border-[#e5e7eb]',
                 SUPPRESSION: 'bg-white text-[#111827] border-[#e5e7eb]',
-                VALIDATION_BILAN: 'bg-[#EF5F18] text-white border-[#261A66]'
+                VALIDATION_BILAN: 'bg-[#261A66] text-white border-[#261A66]'
             };
             tbody.innerHTML = histData.map(h => {
                 const delta = Number(h.quantite_delta || 0);

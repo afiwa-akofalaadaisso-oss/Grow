@@ -1385,7 +1385,7 @@
                                 placeholder="Nouveau code secret (4 chiffres)"
                                 class="sm:col-span-2 px-3 py-2 rounded-xl border border-emerald-400 text-xs font-bold text-[#111827] bg-white">
                             <button type="submit"
-                                class="px-4 py-2 rounded-xl bg-[#EF5F18] text-white text-xs font-extrabold cursor-pointer">Enregistrer</button>
+                                class="px-4 py-2 rounded-xl bg-[#261A66] hover:bg-[#1A1147] text-white text-xs font-extrabold cursor-pointer">Enregistrer</button>
                         </div>
                         <div id="paramPinMsg" class="hidden text-xs font-bold"></div>
                     </form>
@@ -1581,7 +1581,7 @@
                         class="hidden rounded-xl p-2.5 text-xs font-bold bg-rose-50 border border-rose-200 text-rose-700">
                     </div>
                     <button type="submit" id="switchAccSubmitBtn"
-                        class="w-full py-3 rounded-full bg-[#EF5F18] hover:bg-[#261A66] text-white text-xs font-black cursor-pointer shadow-md">
+                        class="w-full py-3 rounded-full bg-[#261A66] hover:bg-[#1A1147] text-white text-xs font-black cursor-pointer shadow-md">
                         Accéder à ce compte
                     </button>
                 </form>
@@ -2100,7 +2100,7 @@
                 <div class="text-sm font-bold text-slate-700">Aucune écriture ne correspond à vos critères</div>
                 <p class="text-xs text-slate-500 mt-1">Essayez un autre mot-clé ou réinitialisez les filtres.</p>
                 <button type="button" onclick="reinitialiserFiltres()"
-                    class="mt-3 px-3.5 py-2 rounded-full bg-[#EF5F18] hover:bg-[#261A66] text-white text-xs font-bold border border-[#261A66] transition shadow-xs">
+                    class="mt-3 px-3.5 py-2 rounded-full bg-[#261A66] hover:bg-[#1A1147] text-white text-xs font-bold border border-[#261A66] transition shadow-xs">
                     Réinitialiser les filtres
                 </button>
             </div>
@@ -2327,7 +2327,7 @@
                     Annuler
                 </button>
                 <button type="button" id="btnSaveImmo" onclick="enregistrerImmoManuelle()"
-                    class="w-full py-2.5 rounded-full bg-[#EF5F18] hover:bg-[#261A66] text-white font-extrabold text-xs transition shadow-xs cursor-pointer">
+                    class="w-full py-2.5 rounded-full bg-[#261A66] hover:bg-[#1A1147] text-white font-extrabold text-xs transition shadow-xs cursor-pointer">
                     <i class="fa-solid fa-check mr-1"></i> Enregistrer
                 </button>
             </div>
@@ -4788,7 +4788,7 @@
                                 Aucune écriture enregistrée pour le moment. Envoyez votre première vente ou dépense par message vocal ou texte dans le chat Growth.
                             </p>
                             <div class="mt-4">
-                                <button type="button" onclick="switchPmeTopView('chat')" class="inline-flex items-center gap-2 bg-[#EF5F18] hover:bg-[#261A66] text-white px-4 py-2 rounded-full text-xs font-extrabold transition shadow-xs cursor-pointer">
+                                <button type="button" onclick="switchPmeTopView('chat')" class="inline-flex items-center gap-2 bg-[#261A66] hover:bg-[#1A1147] text-white px-4 py-2 rounded-full text-xs font-extrabold transition shadow-xs cursor-pointer">
                                     <i class="fa-solid fa-comments text-sm"></i>
                                     <span>Écrire dans le chat</span>
                                 </button>
@@ -4806,7 +4806,7 @@
                             Aucune opération enregistrée pour le moment. Envoyez votre première vente ou dépense par message vocal ou texte dans le chat Growth.
                         </p>
                         <div class="mt-4">
-                            <button type="button" onclick="switchPmeTopView('chat')" class="inline-flex items-center gap-2 bg-[#EF5F18] hover:bg-[#261A66] text-white px-4 py-2 rounded-full text-xs font-extrabold transition shadow-xs cursor-pointer">
+                            <button type="button" onclick="switchPmeTopView('chat')" class="inline-flex items-center gap-2 bg-[#261A66] hover:bg-[#1A1147] text-white px-4 py-2 rounded-full text-xs font-extrabold transition shadow-xs cursor-pointer">
                                 <i class="fa-solid fa-comments text-sm"></i>
                                 <span>Écrire dans le chat</span>
                             </button>
@@ -7253,7 +7253,7 @@
                             <span>Immobilisations &amp; Amortissements (${immoList.length})</span>
                         </div>
                         <button type="button" id="btnOpenAddImmo" onclick="ouvrirModalImmo()"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#EF5F18] hover:bg-[#261A66] text-white text-[11px] font-extrabold transition shadow-2xs cursor-pointer shrink-0">
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#261A66] hover:bg-[#1A1147] text-white text-[11px] font-extrabold transition shadow-2xs cursor-pointer shrink-0">
                             <i class="fa-solid fa-plus"></i>
                             <span>Ajouter un bien</span>
                         </button>
@@ -8418,7 +8418,7 @@
                                     <i class="fa-solid fa-up-right-from-square text-[9px] mr-1"></i>Ouvrir
                                 </a>
                                 <a href="${safeUrl}" download="${safeName}"
-                                    class="flex-1 text-center px-2.5 py-1.5 rounded-full bg-[#EF5F18] hover:bg-[#261A66] text-white text-[11px] font-bold transition">
+                                    class="flex-1 text-center px-2.5 py-1.5 rounded-full bg-[#261A66] hover:bg-[#1A1147] text-white text-[11px] font-bold transition">
                                     <i class="fa-solid fa-download text-[9px] mr-1"></i>Télécharger
                                 </a>
                             </div>
@@ -8485,7 +8485,7 @@
                                     <button type="button" onclick="document.getElementById('appChatCorrBox-${idx}').classList.add('hidden')"
                                         class="px-3 py-1.5 rounded-full text-xs font-bold text-slate-500 hover:text-[#111827] cursor-pointer">Fermer</button>
                                     <button type="button" onclick="envoyerCorrectionChatApp(${idx})"
-                                        class="px-3.5 py-1.5 rounded-full bg-[#EF5F18] hover:bg-[#261A66] text-white text-xs font-black cursor-pointer">Corriger</button>
+                                        class="px-3.5 py-1.5 rounded-full bg-[#261A66] hover:bg-[#1A1147] text-white text-xs font-black cursor-pointer">Corriger</button>
                                 </div>
                             </div>
                         </div>
@@ -9588,7 +9588,7 @@
                 if (lbl) lbl.textContent = _chatVoiceReplyEnabled ? 'Vocal ON' : 'Écrit seul';
                 if (btn) {
                     btn.className = _chatVoiceReplyEnabled
-                        ? 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#EF5F18] hover:bg-[#261A66] text-white text-[10.5px] font-black shadow-[0_0_16px_rgba(239, 95, 24,0.35)] cursor-pointer transition'
+                        ? 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#261A66] hover:bg-[#1A1147] text-white text-[10.5px] font-black shadow-[0_0_16px_rgba(239, 95, 24,0.35)] cursor-pointer transition'
                         : 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#f8fafc] border border-[#e5e7eb] text-[#111827] text-[10.5px] font-black cursor-pointer transition';
                 }
             };
@@ -10044,7 +10044,7 @@
 
             <div class="px-4 pt-1 pb-0 flex items-center justify-start gap-2 shrink-0 bg-white">
                 <button type="button" onclick="creerNouvellePageChatApp()"
-                    class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#EF5F18] hover:bg-[#261A66] active:scale-95 text-white text-xs font-black shadow-[0_4px_16px_rgba(239, 95, 24,0.38)] cursor-pointer transition">
+                    class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#261A66] hover:bg-[#1A1147] active:scale-95 text-white text-xs font-black shadow-[0_4px_16px_rgba(239, 95, 24,0.38)] cursor-pointer transition">
                     <i class="fa-solid fa-pen-to-square text-xs"></i>
                     <span>Nouvelle discussion</span>
                 </button>
@@ -10169,7 +10169,7 @@
                         </button>
 
                         <button type="button" id="btnSendAppChatRec" onclick="sendVocalChatApp()"
-                            class="w-8 h-8 rounded-full bg-[#EF5F18] hover:bg-[#261A66] active:scale-95 text-white flex items-center justify-center shadow-[0_4px_14px_rgba(239, 95, 24,0.42)] shrink-0 cursor-pointer transition"
+                            class="w-8 h-8 rounded-full bg-[#261A66] hover:bg-[#1A1147] active:scale-95 text-white flex items-center justify-center shadow-[0_4px_14px_rgba(239, 95, 24,0.42)] shrink-0 cursor-pointer transition"
                             aria-label="Transcrire la note vocale" title="Transcrire avant envoi">
                             <i class="fa-solid fa-check text-xs font-black"></i>
                         </button>
@@ -10203,7 +10203,7 @@
                         </button>
 
                         <button type="button" id="btnSendAppChat" onclick="soumettreMessageChatApp(event)"
-                            class="w-8 h-8 rounded-full bg-[#EF5F18] hover:bg-[#261A66] active:scale-95 text-white flex items-center justify-center shrink-0 cursor-pointer transition"
+                            class="w-8 h-8 rounded-full bg-[#261A66] hover:bg-[#1A1147] active:scale-95 text-white flex items-center justify-center shrink-0 cursor-pointer transition"
                             title="Envoyer le message">
                             <i class="fa-solid fa-arrow-up text-xs font-black"></i>
                         </button>
@@ -10224,7 +10224,7 @@
                 <span>Retour à la discussion</span>
             </button>
             <a id="appChatLightboxDownload" href="#" download="image.png"
-                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#EF5F18] hover:bg-[#261A66] text-white text-xs font-extrabold transition shadow-lg">
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#261A66] hover:bg-[#1A1147] text-white text-xs font-extrabold transition shadow-lg">
                 <i class="fa-solid fa-download text-xs"></i>
                 <span>Enregistrer</span>
             </a>
@@ -10824,7 +10824,7 @@
                             <i class="fa-solid fa-arrow-left"></i>
                         </button>
                         <button type="button" onclick="window._obWizNextStep1()"
-                            class="w-14 h-14 rounded-2xl bg-[#EF5F18] hover:bg-[#261A66] active:scale-95 text-white text-lg shadow-lg flex items-center justify-center cursor-pointer transition"
+                            class="w-14 h-14 rounded-2xl bg-[#261A66] hover:bg-[#1A1147] active:scale-95 text-white text-lg shadow-lg flex items-center justify-center cursor-pointer transition"
                             aria-label="Suivant" title="Suivant">
                             <i class="fa-solid fa-arrow-right"></i>
                         </button>
@@ -10862,7 +10862,7 @@
                             class="w-14 h-14 rounded-2xl bg-white border border-[#e5e7eb] hover:bg-slate-50 active:scale-95 text-[#111827] text-lg shadow-2xs flex items-center justify-center cursor-pointer transition"
                             aria-label="Retour" title="Retour"><i class="fa-solid fa-arrow-left"></i></button>
                         <button type="button" id="obWizBtnNineaNext" onclick="window._obWizAfterNinea()"
-                            class="w-14 h-14 rounded-2xl bg-[#EF5F18] hover:bg-[#261A66] active:scale-95 text-white text-lg shadow-lg flex items-center justify-center cursor-pointer transition"
+                            class="w-14 h-14 rounded-2xl bg-[#261A66] hover:bg-[#1A1147] active:scale-95 text-white text-lg shadow-lg flex items-center justify-center cursor-pointer transition"
                             aria-label="Suivant">
                             <i class="fa-solid fa-arrow-right"></i>
                         </button>
@@ -10899,7 +10899,7 @@
                             class="w-14 h-14 rounded-2xl bg-white border border-[#e5e7eb] hover:bg-slate-50 active:scale-95 text-[#111827] text-lg shadow-2xs flex items-center justify-center cursor-pointer transition"
                             aria-label="Retour" title="Retour"><i class="fa-solid fa-arrow-left"></i></button>
                         <button type="button" onclick="window._obWizAfterRccm()"
-                            class="w-14 h-14 rounded-2xl bg-[#EF5F18] hover:bg-[#261A66] active:scale-95 text-white text-lg shadow-lg flex items-center justify-center cursor-pointer transition"
+                            class="w-14 h-14 rounded-2xl bg-[#261A66] hover:bg-[#1A1147] active:scale-95 text-white text-lg shadow-lg flex items-center justify-center cursor-pointer transition"
                             aria-label="Suivant">
                             <i class="fa-solid fa-arrow-right"></i>
                         </button>
@@ -10941,7 +10941,7 @@
                             class="text-xs font-bold text-[#EF5F18] hover:text-[#111827] underline cursor-pointer">Passer
                             pour le moment</button>
                         <button type="button" onclick="window._obWizGoStep(5)"
-                            class="w-14 h-14 rounded-2xl bg-[#EF5F18] hover:bg-[#261A66] active:scale-95 text-white text-lg shadow-lg flex items-center justify-center cursor-pointer transition"
+                            class="w-14 h-14 rounded-2xl bg-[#261A66] hover:bg-[#1A1147] active:scale-95 text-white text-lg shadow-lg flex items-center justify-center cursor-pointer transition"
                             aria-label="Suivant">
                             <i class="fa-solid fa-arrow-right"></i>
                         </button>
@@ -11001,7 +11001,7 @@
                             <i class="fa-solid fa-arrow-left"></i>
                         </button>
                         <button type="button" onclick="window._obWizAfterCni()"
-                            class="w-14 h-14 rounded-2xl bg-[#EF5F18] hover:bg-[#261A66] active:scale-95 text-white text-lg shadow-lg flex items-center justify-center cursor-pointer transition"
+                            class="w-14 h-14 rounded-2xl bg-[#261A66] hover:bg-[#1A1147] active:scale-95 text-white text-lg shadow-lg flex items-center justify-center cursor-pointer transition"
                             aria-label="Suivant">
                             <i class="fa-solid fa-arrow-right"></i>
                         </button>
@@ -11040,7 +11040,7 @@
                             <i class="fa-solid fa-arrow-left"></i>
                         </button>
                         <button type="button" onclick="window._obWizAfterSelfie()"
-                            class="w-14 h-14 rounded-2xl bg-[#EF5F18] hover:bg-[#261A66] active:scale-95 text-white text-lg shadow-lg flex items-center justify-center cursor-pointer transition"
+                            class="w-14 h-14 rounded-2xl bg-[#261A66] hover:bg-[#1A1147] active:scale-95 text-white text-lg shadow-lg flex items-center justify-center cursor-pointer transition"
                             aria-label="Suivant">
                             <i class="fa-solid fa-arrow-right"></i>
                         </button>
@@ -11161,7 +11161,7 @@
                             <i class="fa-solid fa-arrow-left"></i>
                         </button>
                         <button type="button" id="obWizBtnCaSubmit" onclick="window._obWizFinishCa()"
-                            class="w-14 h-14 rounded-2xl bg-[#EF5F18] hover:bg-[#261A66] active:scale-95 text-white text-lg shadow-lg flex items-center justify-center cursor-pointer transition"
+                            class="w-14 h-14 rounded-2xl bg-[#261A66] hover:bg-[#1A1147] active:scale-95 text-white text-lg shadow-lg flex items-center justify-center cursor-pointer transition"
                             aria-label="Vérifier mon éligibilité" title="Vérifier mon éligibilité">
                             <i class="fa-solid fa-arrow-right"></i>
                         </button>
