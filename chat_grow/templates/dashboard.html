@@ -6965,9 +6965,17 @@
                         </div>
                         <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
                             <div class="bg-white rounded-xl p-3 border border-slate-100">
-                                <div class="text-[10.5px] font-bold text-slate-500">Chiffre d'affaires</div>
                                 <div class="text-[10.5px] font-bold text-slate-500">Chiffre d'affaires (instant t)</div>
                                 <div class="font-black text-slate-900 mt-0.5">${esc(_pmeFmtFcfa(casc.chiffre_affaires || 0))}</div>
+                                <div class="text-[9.5px] text-slate-400 mt-0.5">Hors avances/acomptes • Créances 411 incluses</div>
+                            </div>
+                            <div class="bg-white rounded-xl p-3 border border-slate-100">
+                                <div class="text-[10.5px] font-bold text-slate-500">Avances / Acomptes exclus (4191)</div>
+                                <div class="font-black text-[#c2410c] mt-0.5">${esc(_pmeFmtFcfa(casc.avances_acomptes_exclus_4191 || 0))}</div>
+                            </div>
+                            <div class="bg-white rounded-xl p-3 border border-slate-100">
+                                <div class="text-[10.5px] font-bold text-slate-500">Charges &amp; Dettes (6xx + 401)</div>
+                                <div class="font-black text-slate-900 mt-0.5">${esc(_pmeFmtFcfa((Number(casc.total_charges_exploitation || 0) + Number(casc.dettes_fournisseurs_401 || 0))))}</div>
                             </div>
                             <div class="bg-white rounded-xl p-3 border border-slate-100">
                                 <div class="text-[10.5px] font-bold text-slate-500">Valeur Ajoutée</div>

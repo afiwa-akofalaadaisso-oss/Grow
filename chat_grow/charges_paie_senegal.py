@@ -299,15 +299,17 @@ def generer_etats_charges_paie_pilier6(
     employes: Optional[List[Dict[str, Any]]] = None,
     dotations_681: int = 0,
     numero_employeur_ipres: str = "",
+    etats_tiers: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Produit l'état Pilier 6 pour le Cabinet & les exports :
-      - Cascade Compte de Résultat (CA -> Marge Brute -> Valeur Ajoutée -> EBE -> Résultat d'exploitation -> Résultat Net)
+      - Cascade Compte de Résultat (CA à l'instant t hors avances & acomptes, intégrant créances/dettes/charges)
       - Charges non déductibles à réintégrer (647 amendes, etc.)
       - Cumul BRS 5 % (447) à déclarer
       - Alertes conformité sociale (IPRES/CSS)
     """
     ventes = 0
+    avances_tx = 0
     achats_consommes_et_var = 0
     var_603 = 0
     frais_gen_605_638 = 0
@@ -329,6 +331,12 @@ def generer_etats_charges_paie_pilier6(
         lib = str(tx.get("libelle") or "")
         norm = _norm_p6(lib)
 
+        # Exclure avances & acomptes clients (4191) du Chiffre d'affaires
+        if cpt.startswith(("419", "409")) or any(k in norm for k in ("avance recue", "avance client", "acompte client", "acompte recu")):
+            if flux == "ENTREE":
+                avances_tx += mnt
+            continue
+
         if cpt.startswith(("701", "702", "706", "707")) or (cpt.startswith("7") and not cpt.startswith("758")):
             ventes += mnt if flux == "ENTREE" else -mnt
         elif cpt.startswith(("601", "602")):
@@ -349,22 +357,38 @@ def generer_etats_charges_paie_pilier6(
             if cpt.startswith(("622", "632", "637")):
                 brs_5pct_total += int(round(mnt * TAUX_BRS_SENEGAL))
 
-    marge_commerciale = ventes - (achats_consommes_et_var - var_603)
+    tiers_d = etats_tiers if isinstance(etats_tiers, dict) else {}
+    creances_411 = int((tiers_d.get("actif_circulant") or {}).get("total_clients_brut") or 0)
+    avances_4191 = int((tiers_d.get("passif_circulant") or {}).get("avances_clients_4191") or 0) or avances_tx
+    dettes_401 = int((tiers_d.get("passif_circulant") or {}).get("dettes_fournisseurs_401") or 0)
+
+    # CA à l'instant t : ventes encaissées (hors avances 4191) + créances clients (411)
+    ca_instant_t = max(0, ventes + creances_411)
+    total_charges_exploit = (achats_consommes_et_var - var_603) + frais_gen_605_638 + impots_641 + salaires_661 + charges_soc_664 + int(round(float(dotations_681 or 0)))
+
+    marge_commerciale = ca_instant_t - (achats_consommes_et_var - var_603)
     valeur_ajoutee = marge_commerciale - frais_gen_605_638
     ebe = valeur_ajoutee - impots_641 - (salaires_661 + charges_soc_664)
     resultat_exploitation = ebe - int(round(float(dotations_681 or 0)))
+    resultat_net_instant_t = resultat_exploitation - dettes_401
 
     total_non_ded = sum(x["montant_fcfa"] for x in non_deductibles)
     eff_chk = verifier_conformite_effectifs_ipres(employes or [], numero_employeur_ipres_css=numero_employeur_ipres)
 
     return {
         "cascade_resultat": {
-            "chiffre_affaires": ventes,
+            "chiffre_affaires": ca_instant_t,
+            "ventes_encaissees": ventes,
+            "creances_clients_411": creances_411,
+            "avances_acomptes_exclus_4191": avances_4191,
+            "dettes_fournisseurs_401": dettes_401,
+            "total_charges_exploitation": total_charges_exploit,
             "marge_commerciale": marge_commerciale,
             "valeur_ajoutee": valeur_ajoutee,
             "ebe": ebe,
             "dotations_681": int(round(float(dotations_681 or 0))),
             "resultat_exploitation": resultat_exploitation,
+            "resultat_net_instant_t": resultat_net_instant_t,
         },
         "charges_non_deductibles": non_deductibles,
         "total_a_reintegrer_fiscal": total_non_ded,

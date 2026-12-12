@@ -9435,16 +9435,17 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
             "achats_sans_facture_fcfa": int(ob_j.get("achats_sans_facture_fcfa") or 0),
             "tresorerie_detail_smt": calculer_soldes_canaux_smt(raw_txs),
             "billetage_dernier": ob_j.get("billetage_dernier") or None,
-            "etats_tiers_smt": calculer_etats_tiers_et_balance_agee(
+            "etats_tiers_smt": (etats_tiers_j := calculer_etats_tiers_et_balance_agee(
                 dc_rows_j,
                 transactions=raw_txs,
                 avances_commandes=list(ob_j.get("avances_commandes_registre") or []),
-            ),
+            )),
             "assujetti_tva": bool(ob_j.get("assujetti_tva")),
             "etats_pilier6_charges_paie": generer_etats_charges_paie_pilier6(
                 raw_txs,
                 dotations_681=int(tbl_amort_j.get("total_dotation_exercice") or 0),
                 numero_employeur_ipres=str(ob_j.get("numero_ipres_css") or ""),
+                etats_tiers=etats_tiers_j,
             ),
             "gerant_kyc_statut": str(matched_ent.get("gerant_kyc_statut") or ob_j.get("gerant_kyc_statut") or "NON_VERIFIE").upper(),
             "fraude_statut": str(matched_ent.get("fraude_statut") or ob_j.get("fraude_statut") or "PROPRE").upper(),

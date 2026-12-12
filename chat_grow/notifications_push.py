@@ -292,6 +292,21 @@ def enregistrer_abonnement_push(
     if len(subs) > 12:
         subs = subs[-12:]
     update_ob_fn(clean_p, KEY_PUSH_SUBS, subs)
+    # Détacher ce même endpoint de tout autre ancien compte sur cet appareil (évite les push d'anciens comptes)
+    try:
+        states_path = os.path.join(os.path.dirname(__file__), "onboarding_states.json")
+        if os.path.exists(states_path):
+            with open(states_path, "r", encoding="utf-8") as f_st:
+                all_st = json.load(f_st)
+            for other_ph, other_ob in (all_st or {}).items():
+                if _clean_phone(other_ph) == clean_p or not isinstance(other_ob, dict):
+                    continue
+                other_subs = other_ob.get(KEY_PUSH_SUBS)
+                if isinstance(other_subs, list) and any(isinstance(s, dict) and s.get("endpoint") == endpoint for s in other_subs):
+                    filtered = [s for s in other_subs if not (isinstance(s, dict) and s.get("endpoint") == endpoint)]
+                    update_ob_fn(other_ph, KEY_PUSH_SUBS, filtered)
+    except Exception:
+        pass
     return len(subs)
 
 
@@ -307,6 +322,21 @@ def supprimer_abonnement_push(
     ob = get_ob_fn(clean_p) or {}
     subs = [s for s in (ob.get(KEY_PUSH_SUBS) or []) if isinstance(s, dict) and s.get("endpoint") != endpoint]
     update_ob_fn(clean_p, KEY_PUSH_SUBS, subs)
+    # Détacher ce même endpoint de tout autre ancien compte sur cet appareil (évite les push d'anciens comptes)
+    try:
+        states_path = os.path.join(os.path.dirname(__file__), "onboarding_states.json")
+        if os.path.exists(states_path):
+            with open(states_path, "r", encoding="utf-8") as f_st:
+                all_st = json.load(f_st)
+            for other_ph, other_ob in (all_st or {}).items():
+                if _clean_phone(other_ph) == clean_p or not isinstance(other_ob, dict):
+                    continue
+                other_subs = other_ob.get(KEY_PUSH_SUBS)
+                if isinstance(other_subs, list) and any(isinstance(s, dict) and s.get("endpoint") == endpoint for s in other_subs):
+                    filtered = [s for s in other_subs if not (isinstance(s, dict) and s.get("endpoint") == endpoint)]
+                    update_ob_fn(other_ph, KEY_PUSH_SUBS, filtered)
+    except Exception:
+        pass
     return len(subs)
 
 
@@ -646,6 +676,8 @@ def collecter_notifications_pme(
         lid = str(lg.get("id") or "")
         if not lid or lid in seen_ids:
             continue
+        if "(Simulation)" in str(lg.get("title") or "") and not lg.get("is_test"):
+            continue
         cat = str(lg.get("category") or "ALERTES").upper()
         c_at = str(lg.get("created_at") or "")
         if cat in ("FLASH", "POINT_FLASH") and c_at.startswith(today_iso):
@@ -833,6 +865,8 @@ async def pousser_nouvelles_alertes_live(
             continue
         nid = str(it.get("id") or "")
         if not nid:
+            continue
+        if "(Simulation)" in str(it.get("title") or ""):
             continue
         last_ts = pushed_recent.get(nid)
         # Relance des notifications non vues toutes les 3 heures (10800s)
