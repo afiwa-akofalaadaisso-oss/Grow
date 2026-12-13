@@ -8804,37 +8804,28 @@ async def _transcrire_audio_app(media_bytes: bytes, mime: str) -> str:
             return ""
 
     texte_transcrit = ""
-    if _get_wolof_asr_url():
-        gem_task = asyncio.create_task(_run_gemini())
-        colab_task = asyncio.create_task(_run_colab())
+    gem_txt = ""
+    try:
+        gem_txt = str(await asyncio.wait_for(_run_gemini(), timeout=4.5) or "").strip()
+    except Exception:
         gem_txt = ""
+
+    # IMPORTANT COÛT MODAL : N'appeler Modal Whisper Wolof QUE si l'audio est réellement en wolof (ou si Gemini échoue).
+    # Avant, Modal était lancé en parallèle sur CHAQUE vocal français, réveillant le GPU T4 (~90s facturées à chaque fois) pour rien !
+    _is_wo_or_empty = (
+        (not gem_txt)
+        or (detecter_langue_texte(gem_txt) == "wo")
+        or est_message_wolof(gem_txt)
+    )
+    if _is_wo_or_empty and _get_wolof_asr_url():
+        wo_txt = ""
         try:
-            gem_txt = str(await asyncio.wait_for(gem_task, timeout=4.5) or "").strip()
+            wo_txt = str(await asyncio.wait_for(_run_colab(), timeout=4.0) or "").strip()
         except Exception:
-            gem_txt = ""
-
-        # Si Gemini renvoie un texte wolof / franco-wolof ou est vide, utiliser Modal Whisper Wolof (max 2.5s)
-        _is_wo_or_empty = (
-            (not gem_txt)
-            or (detecter_langue_texte(gem_txt) == "wo")
-            or est_message_wolof(gem_txt)
-        )
-        if _is_wo_or_empty:
             wo_txt = ""
-            try:
-                wo_txt = str(await asyncio.wait_for(asyncio.shield(colab_task), timeout=2.5) or "").strip()
-            except Exception:
-                wo_txt = ""
-            texte_transcrit = wo_txt or gem_txt
-        else:
-            # Français clair détecté par Gemini : réponse immédiate sans corrompre par Whisper Wolof-only
-            texte_transcrit = gem_txt
-
-        if not colab_task.done():
-            # Laisser Modal finir son warm-up en arrière-plan sans bloquer
-            colab_task.add_done_callback(lambda t: t.exception() if not t.cancelled() else None)
+        texte_transcrit = wo_txt or gem_txt
     else:
-        texte_transcrit = await _run_gemini()
+        texte_transcrit = gem_txt
 
     if not texte_transcrit:
         texte_transcrit = await transcrire_note_vocale(media_bytes, mime)
