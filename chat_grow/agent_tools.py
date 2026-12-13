@@ -512,7 +512,8 @@ def _build_declarations() -> List[Any]:
                     parameters=types.Schema(
                         type=O,
                         properties={
-                            "action": types.Schema(type=S, description="AJOUTER_LIGNES, CORRIGER_LIGNE, SUPPRIMER_LIGNE ou ENVOYER_LIEN_TABLEAU"),
+                            "action": types.Schema(type=S, description="AJOUTER_LIGNES, CORRIGER_LIGNE, SUPPRIMER_LIGNE, ENVOYER_LIEN_TABLEAU ou SAUVEGARDER_MODELE_STOCK (pour enregistrer l'architecture de stock perso de l'utilisateur comme son nouveau mode par défaut)."),
+                            "modele_stock": types.Schema(type=O, description="Pour SAUVEGARDER_MODELE_STOCK : {'unite_defaut':'sac', 'mode_vente_defaut':'DETAIL', 'unite_detail_defaut':'kg', 'champs_metier':['Pointure','Couleur']}."),
                             "operation_type": types.Schema(type=S, description="INITIAL (stock déjà en boutique) ou ENTREE (réapprovisionnement / nouvel achat)."),
                             "items": types.Schema(
                                 type=A,
@@ -2171,6 +2172,24 @@ async def executer_agent_growth(
             t_url = build_inventaire_stock_url(clean_p)
             src_s = "WHATSAPP_VOCAL" if (media_tuple and media_tuple[0] == "AUDIO") else "WHATSAPP_ECRIT"
 
+            if act_s == "SAUVEGARDER_MODELE_STOCK":
+                from chat_grow.stock_catalogue import (
+                    KEY_MODELE_STOCK,
+                    auditer_aptitude_gestion_stock,
+                    charger_catalogue_stock,
+                    normaliser_modele_stock,
+                )
+                arts_m, _, _ = charger_catalogue_stock(ob_cur)
+                sugg = auditer_aptitude_gestion_stock(arts_m).get("suggestion_modele") or {}
+                raw_m = args.get("modele_stock") if isinstance(args.get("modele_stock"), dict) else {}
+                mod_final = normaliser_modele_stock({**sugg, **raw_m, "actif": True})
+                callbacks["update_onboarding_state"](clean_p, KEY_MODELE_STOCK, mod_final)
+                return {
+                    "status": "ok",
+                    "profil_stock_modele": mod_final,
+                    "message": "Architecture de stock enregistrée comme votre mode par défaut pour tous vos prochains produits.",
+                }
+
             if act_s == "ENVOYER_LIEN_TABLEAU":
                 required_followups["stock_app_hint"] = True
                 if callbacks.get("send_stock_cta"):
@@ -2353,8 +2372,22 @@ async def executer_agent_growth(
                     required_followups["relance_justificatif"] = (
                         f"📎 Justificatif obligatoire : envoyez ici la photo ou le PDF de la facture/reçu pour chaque nouvel achat de stock ({noms_j}) un par un afin de valider définitivement l'écriture."
                     )
-            from chat_grow.stock_catalogue import preparer_file_questions_stock
+            from chat_grow.stock_catalogue import (
+                auditer_aptitude_gestion_stock,
+                charger_catalogue_stock,
+                charger_modele_stock_utilisateur,
+                preparer_file_questions_stock,
+            )
             ob_fresh_q = callbacks["get_onboarding_state"](clean_p) or {}
+            arts_after, _, _ = charger_catalogue_stock(ob_fresh_q)
+            audit_apt = auditer_aptitude_gestion_stock(arts_after)
+            mod_cur = charger_modele_stock_utilisateur(ob_fresh_q)
+            res_add["audit_aptitude"] = audit_apt
+            if audit_apt.get("pret") and not mod_cur.get("actif"):
+                res_add["proposer_modele_perso"] = {
+                    "suggere": audit_apt.get("suggestion_modele"),
+                    "instruction": "Tout est complet pour gérer automatiquement ses ventes, marges et déductions de stock. Demande-lui s'il souhaite garder cette architecture de stock comme son mode par défaut pour ses prochains produits.",
+                }
             touched_ids = [x["id"] for x in ((res_add.get("enregistres") or []) + (res_add.get("mis_a_jour") or [])) if x.get("id")]
             state_q = preparer_file_questions_stock(
                 clean_phone=clean_p,
@@ -2627,6 +2660,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
      * Extrais TOUS les articles en une seule passe (`action="AJOUTER_LIGNES"`), distingue `operation_type="INITIAL"` (stock existant en boutique, inscrit en 311 Inventaire hors caisse) vs `operation_type="ENTREE"` (nouvel achat / réapprovisionnement : passe aussi `source_paiement` Wave/OM/Espèces/Banque/CREDIT pour l'inscrire au Journal !), et distingue carton/sac/bidon vs unité dans `unite`.
      * RÈGLE D'OR PRIX : NE DEVINE JAMAIS un prix d'achat unitaire manquant (omets le champ pour ces articles : l'outil renverra `manquants` pour que tu redemandes précisément ce qui manque). Si `quantite > 1` et que le commerçant donne un montant sans préciser si c'est le prix d'1 unité/sac ou le prix total du lot, mets `prix_achat_portee="NON_PRECISE"` pour que Grow lui pose la question ! ET N'INVENTE JAMAIS un prix de vente (`prix_vente_unitaire` reste absent sauf si le commerçant l'a explicitement dit !).
      * CARTES MÉTIER ADAPTATIVES : Exige TOUJOURS les champs obligatoires par défaut (`produit`, `quantite`, `unite`, `prix_achat_unitaire`, mode de vente/prix). En PLUS, si le commerçant mentionne des détails propres à son métier (pointure, taille, couleur, date d'expiration, lot, marque, référence, métrage, tas, rayon...), enregistre-les dans `attributs_metier` afin que ses cartes Stock affichent automatiquement ses propres champs sur-mesure.
+     * AUDIT D'APTITUDE & MODE PAR DÉFAUT PERSO : Vérifie toujours `audit_aptitude` retourné par `gerer_catalogue_stock`. S'il manque une donnée critique (`audit_aptitude.manquants` non vide : prix d'achat, contenance d'1 lot, ou prix de vente) pour que Growth puisse déduire le stock et calculer bénéfices/pertes automatiquement, dis exactement au commerçant ce qu'il te manque. Si `proposer_modele_perso` est présent, propose-lui de garder cette architecture de stock comme SON mode par défaut ; s'il dit oui, appelle `gerer_catalogue_stock(action="SAUVEGARDER_MODELE_STOCK")`.
      * Growth est une APPLICATION mobile (jamais un « site web ») : ne colle JAMAIS de lien URL brut dans tes réponses stock ; dis simplement au commerçant qu'il peut suivre tout en temps réel sur l'application Growth, ou poser directement ses questions ici dans le chat.
      * Si `gerer_catalogue_stock` retourne `questions_en_attente` (par ex. produit en sac, carton, paquet, bidon, kilo ou litre sans mode de vente précisé, ou prix d'achat manquant) : NE POSE PAS toutes les questions d'un coup ! Annonce EXACTEMENT le nombre de questions (`questions_en_attente.total`) et demande d'abord à l'utilisateur s'il est prêt avant de commencer.
      * Quand `Question Stock en attente` est actif dans CONTEXTE LIVE et que l'utilisateur répond (« oui / je suis prêt », demande « combien de questions il reste / ce qui reste », ou donne sa réponse sur entier vs détail / contenance / unité / prix) -> appelle `repondre_question_stock` (`PRET`, `REPONDRE`, `STATUT` ou `ANNULER`), puis pose STRICTEMENT UNE SEULE QUESTION à la fois (celle retournée dans `question_texte`, en utilisant EXCLUSIVEMENT les compteurs exacts `numero`, `total`, `questions_restantes` et `liste_restante` retournés par Python, jamais un chiffre calculé de tête !). IMPORTANT : dès que le commerçant dit qu'il vend au détail (ex. « je vends par litre », « au gramme », « au kilo », « à la pièce »), passe OBLIGATOIREMENT `mode_vente="DETAIL"` (et `unite_detail` si précisé), JAMAIS `ENTIER`, et ne mets `prix_vente_detail` que s'il a explicitement donné ce prix (sinon laisse-le vide pour que Python lui demande à combien il vend cette petite unité !). Adapte toujours les unités suggérées à la nature réelle du produit (jamais « litre » pour un solide/poudre comme la farine, le riz ou le sucre ; jamais « gramme » pour un liquide comme l'huile).

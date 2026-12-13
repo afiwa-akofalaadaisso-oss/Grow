@@ -601,6 +601,7 @@
 
                 <!-- Message feedback -->
                 <div id="statusBanner" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-bold"></div>
+                <div id="stockModelBar" class="hidden rounded-2xl px-3 py-2 bg-[#fff7ed] border border-[#fed7aa] flex flex-wrap items-center justify-between gap-2 text-[11px]"></div>
             </section>
 
             <!-- VUE TABLEAU INFINI : CARTES BLANC PUR (MOBILE) + TABLEAU BLANC PUR (PC) -->
@@ -1201,19 +1202,88 @@
             }
         }
 
+        let shopStockTemplate = { actif: false };
+
+        function renderStockModelBar() {
+            const bar = document.getElementById('stockModelBar');
+            if (!bar) return;
+            const nonEmpty = rowsData.filter(r => String(r.produit || '').trim());
+            const missingHints = [];
+            nonEmpty.forEach(r => {
+                const pa = numOrNull(r.prix_achat_unitaire);
+                const pv = numOrNull(r.prix_vente_unitaire);
+                const pvd = numOrNull(r.prix_vente_detail);
+                if (pa === null || pa <= 0) missingHints.push(`${r.produit} (prix d'achat)`);
+                else if (r.mode_vente === 'DETAIL' && (!pvd || pvd <= 0)) missingHints.push(`${r.produit} (prix pesée)`);
+                else if ((!pv || pv <= 0) && (!pvd || pvd <= 0)) missingHints.push(`${r.produit} (prix vente)`);
+            });
+            const hasCustom = shopStockTemplate && shopStockTemplate.actif;
+            const customFields = getShopCustomFields();
+            const hasPeseeRow = nonEmpty.some(r => r.mode_vente === 'DETAIL');
+            if (!hasCustom && missingHints.length === 0 && !hasPeseeRow && customFields.length === 0) {
+                bar.classList.add('hidden');
+                return;
+            }
+            bar.classList.remove('hidden');
+            const leftHtml = missingHints.length > 0
+                ? `<div class="text-[#9a3412] font-bold"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Pour calculer bénéfices &amp; déduire le stock auto, complétez : <span class="font-extrabold">${esc(missingHints.slice(0, 3).join(', '))}${missingHints.length > 3 ? '…' : ''}</span></div>`
+                : (hasCustom
+                    ? `<div class="text-[#110f10] font-bold"><i class="fa-solid fa-wand-magic-sparkles text-[#c2410c] mr-1"></i>Mon mode actif : <span class="text-[#9a3412]">${esc(shopStockTemplate.unite_defaut || 'unité')}${shopStockTemplate.mode_vente_defaut === 'DETAIL' ? ' · Pesée (' + esc(shopStockTemplate.unite_detail_defaut || 'kg') + ')' : ''}${(shopStockTemplate.champs_metier && shopStockTemplate.champs_metier.length) ? ' · ' + esc(shopStockTemplate.champs_metier.join(', ')) : ''}</span></div>`
+                    : `<div class="text-[#110f10] font-bold"><i class="fa-solid fa-wand-magic-sparkles text-[#c2410c] mr-1"></i>Architecture prête pour vos ventes &amp; marges auto.</div>`);
+            const rightHtml = hasCustom
+                ? `<button type="button" onclick="saveShopStockTemplate(true)" class="px-2.5 py-1 rounded-full bg-white border border-[#e5e7eb] text-[#5f5b5d] hover:text-rose-700 text-[10px] font-extrabold cursor-pointer shrink-0">Revenir par défaut</button>`
+                : `<button type="button" onclick="saveShopStockTemplate(false)" class="px-2.5 py-1 rounded-full bg-[#110f10] hover:bg-[#272224] text-white text-[10px] font-extrabold cursor-pointer shrink-0"><i class="fa-solid fa-bookmark mr-1 text-[#ea580c]"></i>Garder comme mon mode</button>`;
+            bar.innerHTML = `${leftHtml}${rightHtml}`;
+        }
+
+        async function saveShopStockTemplate(reset = false) {
+            const ph = _getCleanPhone();
+            if (!ph) return;
+            const nonEmpty = rowsData.filter(r => String(r.produit || '').trim());
+            const lastR = nonEmpty[nonEmpty.length - 1] || rowsData[0] || {};
+            const modele = {
+                actif: !reset,
+                unite_defaut: lastR.unite || 'unité',
+                mode_vente_defaut: nonEmpty.some(r => r.mode_vente === 'DETAIL') ? 'DETAIL' : 'ENTIER',
+                unite_detail_defaut: lastR.unite_detail || 'kg',
+                quantite_base_detail_defaut: numOrNull(lastR.quantite_base_detail),
+                champs_metier: getShopCustomFields(),
+            };
+            try {
+                const resp = await fetch('/api/stock-catalogue/profil-modele', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone: ph, reset, modele })
+                });
+                const res = await resp.json();
+                if (resp.ok && res.profil_stock_modele) {
+                    shopStockTemplate = res.profil_stock_modele;
+                    renderStockModelBar();
+                    showBanner(reset ? 'Mode Stock par défaut rétabli.' : 'Votre architecture de stock personnelle est activée pour tous vos prochains produits !', 'success');
+                }
+            } catch (_) { }
+        }
+
         function addRows(count = 1) {
+            const useCustom = shopStockTemplate && shopStockTemplate.actif;
+            const defAttrs = {};
+            if (useCustom && Array.isArray(shopStockTemplate.champs_metier)) {
+                shopStockTemplate.champs_metier.forEach(k => { if (k) defAttrs[k] = ''; });
+            }
             for (let i = 0; i < count; i++) {
                 rowsData.push({
                     id: genRowId(),
                     produit: '',
                     categorie: '',
                     quantite: '',
-                    unite: 'unité',
+                    unite: useCustom ? (shopStockTemplate.unite_defaut || 'unité') : 'unité',
                     prix_achat_unitaire: '',
                     prix_vente_unitaire: '',
-                    mode_vente: 'NON_PRECISE',
+                    mode_vente: useCustom ? (shopStockTemplate.mode_vente_defaut || 'NON_PRECISE') : 'NON_PRECISE',
+                    unite_detail: useCustom && shopStockTemplate.mode_vente_defaut === 'DETAIL' ? (shopStockTemplate.unite_detail_defaut || 'kg') : null,
+                    quantite_base_detail: useCustom && shopStockTemplate.quantite_base_detail_defaut ? shopStockTemplate.quantite_base_detail_defaut : '',
                     seuil_alerte: 3,
-                    attributs_metier: {}
+                    attributs_metier: { ...defAttrs }
                 });
             }
             renderTable();
@@ -1616,6 +1686,7 @@
             const hdrBadge = document.getElementById('hdrLinesBadge');
             if (hdrBadge) hdrBadge.textContent = `${totalLines} ligne${totalLines > 1 ? 's' : ''}`;
             renderLowStockCards(alertRows);
+            renderStockModelBar();
         }
 
         function _growthNormSearch(s) {
@@ -1929,6 +2000,9 @@
                     headers: { 'Cache-Control': 'no-cache, no-store, must-revalidate', 'Pragma': 'no-cache' }
                 });
                 const data = await resp.json();
+                if (data.profil_stock_modele && typeof data.profil_stock_modele === 'object') {
+                    shopStockTemplate = data.profil_stock_modele;
+                }
                 document.getElementById('hdrEntreprise').textContent = (data.nom_entreprise || 'Mon Entreprise') + ' • Stock';
                 document.getElementById('hdrPhone').textContent = PHONE;
                 rowsData = (Array.isArray(data.articles) ? data.articles : []).map(a => ({

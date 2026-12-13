@@ -143,6 +143,106 @@ def _normaliser_attributs_metier(raw_attrs: Any, base_attrs: Optional[Dict[str, 
     return out
 
 
+KEY_MODELE_STOCK = "profil_stock_modele"
+
+
+def normaliser_modele_stock(raw_mod: Any) -> Dict[str, Any]:
+    """Normalise l'architecture de stock personnalisée d'un commerçant (son mode par défaut)."""
+    m = raw_mod if isinstance(raw_mod, dict) else {}
+    champs = []
+    if isinstance(m.get("champs_metier"), list):
+        for c in m["champs_metier"]:
+            cs = str(c or "").strip()[:40]
+            if cs and cs not in champs:
+                champs.append(cs)
+            if len(champs) >= 12:
+                break
+    mv = str(m.get("mode_vente_defaut") or "NON_PRECISE").upper().strip()
+    if mv not in {"ENTIER", "DETAIL", "NON_PRECISE"}:
+        mv = "NON_PRECISE"
+    return {
+        "actif": bool(m.get("actif")),
+        "unite_defaut": normaliser_unite(m.get("unite_defaut") or "unité"),
+        "mode_vente_defaut": mv,
+        "unite_detail_defaut": normaliser_unite(m.get("unite_detail_defaut")) if m.get("unite_detail_defaut") else "kg",
+        "quantite_base_detail_defaut": _clean_float_display(_parse_nombre(m.get("quantite_base_detail_defaut"))) if _parse_nombre(m.get("quantite_base_detail_defaut")) else None,
+        "champs_metier": champs,
+    }
+
+
+def charger_modele_stock_utilisateur(ob_state: Dict[str, Any]) -> Dict[str, Any]:
+    st = ob_state if isinstance(ob_state, dict) else {}
+    return normaliser_modele_stock(st.get(KEY_MODELE_STOCK))
+
+
+def auditer_aptitude_gestion_stock(articles: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """
+    Vérifie si Growth possède toutes les informations nécessaires sur ce catalogue pour :
+    - déduire / augmenter le stock sans erreur,
+    - calculer le bénéfice, la marge et les pertes,
+    - suivre le stock restant exact.
+    Retourne aussi une suggestion d'architecture par défaut adaptée au métier de cet utilisateur.
+    """
+    manquants: List[Dict[str, Any]] = []
+    unit_counts: Dict[str, int] = {}
+    detail_count = 0
+    detail_units: Dict[str, int] = {}
+    champs_metier: List[str] = []
+
+    for art in articles or []:
+        if not isinstance(art, dict) or not str(art.get("produit") or "").strip():
+            continue
+        nom = str(art.get("produit") or "").strip()
+        u = normaliser_unite(art.get("unite") or "unité")
+        unit_counts[u] = unit_counts.get(u, 0) + 1
+        mv = str(art.get("mode_vente") or "NON_PRECISE").upper().strip()
+        if mv == "DETAIL":
+            detail_count += 1
+            ud = normaliser_unite(art.get("unite_detail")) if art.get("unite_detail") else "kg"
+            detail_units[ud] = detail_units.get(ud, 0) + 1
+        am = art.get("attributs_metier")
+        if isinstance(am, dict):
+            for k in am.keys():
+                ks = str(k or "").strip()[:40]
+                if ks and ks not in champs_metier:
+                    champs_metier.append(ks)
+
+        raisons: List[str] = []
+        pa = _parse_nombre(art.get("prix_achat_unitaire"))
+        pv = _parse_nombre(art.get("prix_vente_unitaire"))
+        pvd = _parse_nombre(art.get("prix_vente_detail"))
+        if pa is None or pa <= 0:
+            raisons.append("prix d'achat (nécessaire pour calculer bénéfices et pertes)")
+        if mv == "DETAIL":
+            c_val, c_unit = _inferer_contenance(art)
+            if u in UNITES_FRACTIONNABLES and u not in {"kg", "litre"} and (not c_val or not c_unit):
+                raisons.append(f"contenance d'1 {u} (nécessaire pour déduire le stock sur chaque pesée/détail)")
+            if not pvd or pvd <= 0:
+                raisons.append("prix de vente par pesée/détail")
+        elif (pv is None or pv <= 0) and (pvd is None or pvd <= 0):
+            raisons.append("prix de vente (lot ou pesée) pour calculer la marge")
+
+        if raisons:
+            manquants.append({"produit": nom, "raisons": raisons})
+
+    top_unit = max(unit_counts.items(), key=lambda kv: kv[1])[0] if unit_counts else "unité"
+    top_det_unit = max(detail_units.items(), key=lambda kv: kv[1])[0] if detail_units else "kg"
+    suggestion = {
+        "actif": True,
+        "unite_defaut": top_unit,
+        "mode_vente_defaut": "DETAIL" if detail_count > 0 else "ENTIER",
+        "unite_detail_defaut": top_det_unit,
+        "champs_metier": champs_metier[:12],
+    }
+    return {
+        "pret": len(manquants) == 0 and len(articles or []) > 0,
+        "nb_articles": len([a for a in (articles or []) if isinstance(a, dict) and str(a.get("produit") or "").strip()]),
+        "nb_incomplets": len(manquants),
+        "manquants": manquants[:10],
+        "suggestion_modele": suggestion,
+    }
+
+
 def normaliser_unite(unite: Any) -> str:
     raw = str(unite or "").strip().lower()
     if not raw:

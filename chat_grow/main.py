@@ -2761,11 +2761,16 @@ async def serve_inventaire_stock(request: Request, phone: str = None, embed: str
 
 @app.get("/api/stock-catalogue")
 async def api_get_stock_catalogue(phone: str = ""):
-    from chat_grow.stock_catalogue import calculer_totaux_catalogue, charger_catalogue_stock
+    from chat_grow.stock_catalogue import (
+        auditer_aptitude_gestion_stock,
+        calculer_totaux_catalogue,
+        charger_catalogue_stock,
+        charger_modele_stock_utilisateur,
+    )
 
     clean_p = re.sub(r"\D", "", str(phone or ""))
     if not clean_p:
-        return {"nom_entreprise": "Mon Entreprise", "articles": [], "historique": [], "totaux": {}}
+        return {"nom_entreprise": "Mon Entreprise", "articles": [], "historique": [], "totaux": {}, "profil_stock_modele": {"actif": False}}
     sp = get_supabase()
     if sp:
         ent, ob_st = await asyncio.gather(
@@ -2782,7 +2787,26 @@ async def api_get_stock_catalogue(phone: str = ""):
         "historique": historique,
         "meta": meta,
         "totaux": calculer_totaux_catalogue(articles),
+        "profil_stock_modele": charger_modele_stock_utilisateur(ob_st),
+        "audit_aptitude": auditer_aptitude_gestion_stock(articles),
     }, headers=_NO_STORE_HEADERS)
+
+
+@app.post("/api/stock-catalogue/profil-modele")
+async def api_save_stock_profil_modele(request: Request):
+    """Enregistre ou réinitialise l'architecture de stock par défaut propre à ce commerçant."""
+    from chat_grow.stock_catalogue import KEY_MODELE_STOCK, normaliser_modele_stock
+
+    body = await request.json()
+    clean_p = re.sub(r"\D", "", str(body.get("phone") or ""))
+    if not clean_p:
+        return JSONResponse({"error": "Numéro WhatsApp requis."}, status_code=400)
+    if body.get("reset"):
+        mod = normaliser_modele_stock({"actif": False})
+    else:
+        mod = normaliser_modele_stock({**(body.get("modele") or {}), "actif": True})
+    await asyncio.to_thread(update_onboarding_state, clean_p, KEY_MODELE_STOCK, mod)
+    return JSONResponse({"status": "ok", "profil_stock_modele": mod}, headers=_NO_STORE_HEADERS)
 
 
 @app.post("/api/stock-catalogue/save")
