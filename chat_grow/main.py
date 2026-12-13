@@ -8860,6 +8860,22 @@ async def api_wolof_test_phrase(payload: Dict[str, Any]):
     }
 
 
+def _estimer_duree_audio_sec(media_bytes: bytes, mime: str = "") -> float:
+    """Estime précisément la durée d'un audio (WAV exact, sinon estimation conservatrice pour webm/ogg/mp3)."""
+    if not media_bytes:
+        return 0.0
+    try:
+        if len(media_bytes) > 44 and media_bytes[:4] == b"RIFF" and media_bytes[8:12] == b"WAVE":
+            import wave, io as _io
+            with wave.open(_io.BytesIO(media_bytes), "rb") as wf:
+                fr = wf.getframerate() or 16000
+                return round(max(0.5, wf.getnframes() / float(fr)), 2)
+    except Exception:
+        pass
+    # WebM/Opus/OGG mobile (~32 kbps = ~4000 octets/s)
+    return round(max(1.0, min(180.0, len(media_bytes) / 4000.0)), 2)
+
+
 @app.post("/api/pme/chat/transcribe")
 async def api_pme_chat_transcribe(
     phone: str = Form(...),
@@ -8876,7 +8892,9 @@ async def api_pme_chat_transcribe(
     texte_transcrit = await _transcrire_audio_app(media_bytes, mime)
     if not texte_transcrit:
         return JSONResponse({"status": "error", "message": "Je n'ai pas entendu clairement votre note vocale. Réessayez plus près du micro."})
-    return {"status": "success", "transcription": texte_transcrit}
+    from chat_grow.database import consommer_quota_vocal_mensuel
+    q_upd = await asyncio.to_thread(consommer_quota_vocal_mensuel, clean_p, _estimer_duree_audio_sec(media_bytes, mime), 1500)
+    return {"status": "success", "transcription": texte_transcrit, "quota": q_upd}
 
 
 @app.websocket("/ws/live-voice")
@@ -8941,6 +8959,9 @@ async def api_pme_chat_voice(
     if not texte_transcrit:
         return JSONResponse({"status": "error", "message": "Je n'ai pas entendu clairement votre note vocale. Réessayez plus près du micro."})
 
+    from chat_grow.database import consommer_quota_vocal_mensuel
+    q_upd = await asyncio.to_thread(consommer_quota_vocal_mensuel, clean_p, _estimer_duree_audio_sec(media_bytes, mime), 1500)
+
     res = await _executer_tour_chat_app(
         clean_p,
         texte_transcrit,
@@ -8948,6 +8969,8 @@ async def api_pme_chat_voice(
         with_voice=(str(with_voice).lower() in ("1", "true", "oui")),
         fast_voice=(str(fast_voice).lower() in ("1", "true", "oui")),
     )
+    if isinstance(res, dict):
+        res["quota"] = q_upd
     res["transcription"] = texte_transcrit
     return res
 

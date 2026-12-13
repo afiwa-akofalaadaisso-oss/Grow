@@ -2284,10 +2284,84 @@ def obtenir_comptable_par_id(comptable_id: str) -> Optional[Dict[str, Any]]:
         return None
 
 
+def _normalize_quota_phone(telephone: str) -> str:
+    digits = re.sub(r"\D", "", str(telephone or ""))
+    return digits if digits else "default"
+
+
+def _fetch_quota_supabase(ph: str, mois: str) -> Optional[Dict[str, Any]]:
+    if ph == "default":
+        return None
+    try:
+        sp = get_supabase_client()
+        if not sp:
+            return None
+        tail = ph[-9:] if len(ph) >= 9 else ph
+        res = (
+            sp.table("entreprises")
+            .select("id, donnees_onboarding")
+            .ilike("telephone_whatsapp", f"%{tail}%")
+            .limit(1)
+            .execute()
+        )
+        if not (res.data and len(res.data) > 0):
+            return None
+        donnees = res.data[0].get("donnees_onboarding") or {}
+        if not isinstance(donnees, dict):
+            return None
+        vmq = donnees.get("voice_monthly_quotas") or {}
+        rec = vmq.get(mois)
+        if isinstance(rec, dict):
+            return {
+                "quota_total": int(rec.get("quota_total", 1500)),
+                "used": int(rec.get("used", 0)),
+                "buffer_seconds": float(rec.get("buffer_seconds", 0.0)),
+            }
+    except Exception:
+        pass
+    return None
+
+
+def _push_quota_supabase(ph: str, mois: str, quota_total: int, used: int, buffer_seconds: float) -> None:
+    if ph == "default":
+        return
+    try:
+        sp = get_supabase_client()
+        if not sp:
+            return
+        tail = ph[-9:] if len(ph) >= 9 else ph
+        res = (
+            sp.table("entreprises")
+            .select("id, donnees_onboarding")
+            .ilike("telephone_whatsapp", f"%{tail}%")
+            .limit(1)
+            .execute()
+        )
+        if not (res.data and len(res.data) > 0):
+            return
+        ent_id = res.data[0]["id"]
+        donnees = res.data[0].get("donnees_onboarding") or {}
+        if not isinstance(donnees, dict):
+            donnees = {}
+        vmq = donnees.get("voice_monthly_quotas") or {}
+        if not isinstance(vmq, dict):
+            vmq = {}
+        vmq[mois] = {
+            "quota_total": int(quota_total),
+            "used": int(used),
+            "buffer_seconds": round(float(buffer_seconds), 2),
+            "updated_at": datetime.utcnow().isoformat(),
+        }
+        donnees["voice_monthly_quotas"] = vmq
+        sp.table("entreprises").update({"donnees_onboarding": donnees}).eq("id", ent_id).execute()
+    except Exception:
+        pass
+
+
 def obtenir_quota_vocal_mensuel(telephone: str, default_quota: int = 1500) -> Dict[str, Any]:
-    """Retourne le quota mensuel de vocaux Live (défaut : 1500/mois, 1 vocal = max 1 min utilisateur)."""
+    """Retourne le quota mensuel de vocaux (défaut : 1500/mois, 1 vocal = 60s cumulées), synchronisé SQLite + Supabase."""
     mois = datetime.utcnow().strftime("%Y-%m")
-    ph = str(telephone or "").strip() or "default"
+    ph = _normalize_quota_phone(telephone)
     conn = get_sqlite_conn()
     try:
         cur = conn.cursor()
@@ -2314,15 +2388,34 @@ def obtenir_quota_vocal_mensuel(telephone: str, default_quota: int = 1500) -> Di
         )
         row = cur.fetchone()
         if not row:
-            now_iso = datetime.utcnow().isoformat()
-            cur.execute(
-                "INSERT INTO voice_monthly_quotas (telephone, mois, quota_total, used_count, buffer_seconds, updated_at) VALUES (?, ?, ?, 0, 0.0, ?)",
-                (ph, mois, int(default_quota), now_iso),
-            )
-            conn.commit()
             q_tot, used, buf_sec = int(default_quota), 0, 0.0
         else:
             q_tot, used, buf_sec = int(row["quota_total"]), int(row["used_count"]), float(row["buffer_seconds"] or 0.0)
+
+        # Hydrater depuis Supabase si Supabase a une progression plus avancée (ex: après redéploiement Render)
+        sb_rec = _fetch_quota_supabase(ph, mois)
+        if sb_rec:
+            loc_total_s = used * 60.0 + buf_sec
+            sb_total_s = sb_rec["used"] * 60.0 + sb_rec["buffer_seconds"]
+            if sb_total_s > loc_total_s or (not row):
+                q_tot = sb_rec["quota_total"]
+                used = sb_rec["used"]
+                buf_sec = sb_rec["buffer_seconds"]
+
+        now_iso = datetime.utcnow().isoformat()
+        if not row:
+            cur.execute(
+                "INSERT INTO voice_monthly_quotas (telephone, mois, quota_total, used_count, buffer_seconds, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (ph, mois, q_tot, used, buf_sec, now_iso),
+            )
+            conn.commit()
+        elif sb_rec and (sb_rec["used"] * 60.0 + sb_rec["buffer_seconds"]) > (int(row["used_count"]) * 60.0 + float(row["buffer_seconds"] or 0.0)):
+            cur.execute(
+                "UPDATE voice_monthly_quotas SET quota_total = ?, used_count = ?, buffer_seconds = ?, updated_at = ? WHERE telephone = ? AND mois = ?",
+                (q_tot, used, buf_sec, now_iso, ph, mois),
+            )
+            conn.commit()
+
         return {
             "mois": mois,
             "quota_total": q_tot,
@@ -2335,36 +2428,31 @@ def obtenir_quota_vocal_mensuel(telephone: str, default_quota: int = 1500) -> Di
 
 
 def consommer_quota_vocal_mensuel(telephone: str, duree_secondes: float = 0.0, default_quota: int = 1500) -> Dict[str, Any]:
-    """Cumule les secondes parlées : retire -1 vocal seulement chaque fois que 60s sont atteintes et garde le reste."""
+    """Cumule les secondes parlées : retire -1 vocal chaque fois que 60s sont atteintes, garde le reste, et persiste dans SQLite + Supabase."""
     info = obtenir_quota_vocal_mensuel(telephone, default_quota=default_quota)
     mois = info["mois"]
-    ph = str(telephone or "").strip() or "default"
+    ph = _normalize_quota_phone(telephone)
     total_sec = float(info.get("buffer_seconds") or 0.0) + max(0.0, float(duree_secondes or 0.0))
     deducted = int(total_sec // 60.0)
     new_buf = round(total_sec % 60.0, 2)
+    q_tot = int(info["quota_total"])
+    new_used = int(info["used"]) + deducted
     conn = get_sqlite_conn()
     try:
         cur = conn.cursor()
         now_iso = datetime.utcnow().isoformat()
         cur.execute(
-            "UPDATE voice_monthly_quotas SET used_count = used_count + ?, buffer_seconds = ?, updated_at = ? WHERE telephone = ? AND mois = ?",
-            (deducted, new_buf, now_iso, ph, mois),
+            "UPDATE voice_monthly_quotas SET used_count = ?, buffer_seconds = ?, updated_at = ? WHERE telephone = ? AND mois = ?",
+            (new_used, new_buf, now_iso, ph, mois),
         )
         conn.commit()
-        cur.execute(
-            "SELECT quota_total, used_count, COALESCE(buffer_seconds, 0.0) AS buffer_seconds FROM voice_monthly_quotas WHERE telephone = ? AND mois = ?",
-            (ph, mois),
-        )
-        row = cur.fetchone()
-        q_tot = int(row["quota_total"]) if row else info["quota_total"]
-        used = int(row["used_count"]) if row else info["used"] + deducted
-        buf_sec = float(row["buffer_seconds"] or 0.0) if row else new_buf
+        _push_quota_supabase(ph, mois, q_tot, new_used, new_buf)
         return {
             "mois": mois,
             "quota_total": q_tot,
-            "used": used,
-            "remaining": max(0, q_tot - used),
-            "buffer_seconds": round(buf_sec, 1),
+            "used": new_used,
+            "remaining": max(0, q_tot - new_used),
+            "buffer_seconds": round(new_buf, 1),
             "deducted": deducted,
         }
     finally:
