@@ -1626,7 +1626,7 @@
         });
 
         function recomputeKpis() {
-            let refs = 0, qTot = 0, valAchat = 0, caLot = 0, coutLot = 0, caPesee = 0, coutPesee = 0, nbPv = 0, hasDual = false, alertes = 0;
+            let refs = 0, qTot = 0, valAchat = 0, caLot = 0, coutLot = 0, caPesee = 0, coutPesee = 0, nbPv = 0, nbLot = 0, nbPesee = 0, nbPerte = 0, hasDual = false, alertes = 0;
             const alertRows = [];
             rowsData.forEach((r, idx) => {
                 if (!String(r.produit || '').trim()) return;
@@ -1641,9 +1641,12 @@
                     alertes++;
                     alertRows.push({ row: r, idx, state: st });
                 }
-                const { pvPeseeParLot } = computeRowMarge(r);
+                const { pvPeseeParLot, margeEntier, margePesee } = computeRowMarge(r);
                 const hasL = pv !== null && pv > 0;
                 const hasP = pvPeseeParLot !== null && pvPeseeParLot > 0;
+                if (hasL) nbLot++;
+                if (hasP) nbPesee++;
+                if ((margeEntier !== null && margeEntier < 0) || (margePesee !== null && margePesee < 0)) nbPerte++;
                 if (hasL && hasP) hasDual = true;
                 if (hasL || hasP) {
                     nbPv++;
@@ -1653,14 +1656,21 @@
                     coutPesee += q * pa;
                 }
             });
+            const showBothModes = hasDual || (nbLot > 0 && nbPesee > 0);
             document.getElementById('kpiRefs').textContent = refs;
-            document.getElementById('kpiQteTotale').textContent = Number.isInteger(qTot) ? qTot : parseFloat(qTot.toFixed(4));
+            const qDisp = Number.isInteger(qTot) ? qTot : parseFloat(qTot.toFixed(4));
+            const qteEl = document.getElementById('kpiQteTotale');
+            if (qteEl) {
+                if (nbLot > 0 && nbPesee > 0) qteEl.textContent = `${qDisp} (${nbLot} lot · ${nbPesee} pesée)`;
+                else if (nbPesee > 0) qteEl.textContent = `${qDisp} (${nbPesee} en pesée)`;
+                else qteEl.textContent = qDisp;
+            }
             document.getElementById('kpiValeurAchat').textContent = fmtFcfa(valAchat);
             const caEl = document.getElementById('kpiCaPotentiel');
             const caNoteEl = document.getElementById('kpiCaNote');
             const mEl = document.getElementById('kpiMarge');
             const mPctEl = document.getElementById('kpiMargePct');
-            if (nbPv > 0 && hasDual) {
+            if (nbPv > 0 && showBothModes) {
                 caEl.innerHTML = `<div class="text-xs sm:text-sm leading-snug space-y-0.5"><div class="text-white font-black">Lot : ${fmtFcfa(caLot)}</div><div class="text-[#fef08a] font-black">Pesée : ${fmtFcfa(caPesee)}</div></div>`;
                 caNoteEl.textContent = `${nbPv}/${refs} tarifés (Lot & Pesée)`;
                 const mL = caLot - coutLot, mP = caPesee - coutPesee;
@@ -1669,19 +1679,30 @@
                 mEl.innerHTML = `<div class="text-xs sm:text-sm leading-snug space-y-0.5"><div class="text-white font-black">Lot : ${mL >= 0 ? '+' : ''}${fmtFcfa(mL)} (${pL}%)</div><div class="text-[#fef08a] font-black">Pesée : ${mP >= 0 ? '+' : ''}${fmtFcfa(mP)} (${pP}%)</div></div>`;
                 mPctEl.textContent = 'Selon mode de vente';
             } else if (nbPv > 0) {
-                caEl.textContent = fmtFcfa(caLot);
-                caNoteEl.textContent = `${nbPv}/${refs} article(s) tarifés`;
-                const m = caLot - coutLot;
-                const pct = caLot > 0 ? ((m / caLot) * 100).toFixed(1) : '0.0';
-                mEl.textContent = fmtFcfa(m);
-                mPctEl.textContent = `${pct}% sur tarifés`;
+                const isPeseeOnly = nbPesee > 0 && nbLot === 0;
+                const caUse = isPeseeOnly ? caPesee : caLot;
+                const coutUse = isPeseeOnly ? coutPesee : coutLot;
+                caEl.textContent = fmtFcfa(caUse);
+                caNoteEl.textContent = `${nbPv}/${refs} tarifés (${isPeseeOnly ? 'Pesée' : 'Lot'})`;
+                const m = caUse - coutUse;
+                const pct = caUse > 0 ? ((m / caUse) * 100).toFixed(1) : '0.0';
+                mEl.textContent = (m >= 0 ? '+' : '') + fmtFcfa(m);
+                mPctEl.textContent = `${pct}% (${isPeseeOnly ? 'Pesée' : 'Lot'})`;
             } else {
                 caEl.textContent = '—';
                 caNoteEl.textContent = 'Selon prix saisis';
                 mEl.textContent = '—';
                 mPctEl.textContent = 'Prix vente optionnel';
             }
-            document.getElementById('kpiAlertes').textContent = alertes;
+            const totalAlertes = alertes + nbPerte;
+            document.getElementById('kpiAlertes').textContent = totalAlertes;
+            const alDetEl = document.getElementById('kpiAlertesDetail');
+            if (alDetEl) {
+                if (nbPerte > 0 && alertes > 0) alDetEl.textContent = `${alertes} stock · ${nbPerte} vente à perte`;
+                else if (nbPerte > 0) alDetEl.textContent = `${nbPerte} marge négative (perte)`;
+                else if (alertes > 0) alDetEl.textContent = `${alertes} rupture / faible`;
+                else alDetEl.textContent = 'Dans Notifications ↗';
+            }
             const totalLines = rowsData.length;
             const hdrBadge = document.getElementById('hdrLinesBadge');
             if (hdrBadge) hdrBadge.textContent = `${totalLines} ligne${totalLines > 1 ? 's' : ''}`;

@@ -483,16 +483,21 @@ def calculer_totaux_catalogue(articles: List[Dict[str, Any]]) -> Dict[str, Any]:
     nb_refs = len(actifs)
     qte_totale = 0.0
     valeur_achat_totale = 0.0
-    ca_potentiel_total = 0.0
-    cout_sur_articles_tarifes = 0.0
+    ca_lot_total = 0.0
+    cout_lot_tarifes = 0.0
+    ca_pesee_total = 0.0
+    cout_pesee_tarifes = 0.0
     nb_avec_pv = 0
+    nb_lot = 0
+    nb_pesee = 0
+    nb_perte = 0
     nb_rupture = 0
     nb_faible = 0
 
     for a in actifs:
         q = max(0.0, float(a.get("quantite") or 0.0))
         pa = max(0.0, float(a.get("prix_achat_unitaire") or 0.0))
-        pv = a.get("prix_vente_unitaire")
+        pv = _parse_nombre(a.get("prix_vente_unitaire"))
         seuil = float(a.get("seuil_alerte") if a.get("seuil_alerte") is not None else 3)
         qte_totale += q
         valeur_achat_totale += q * pa
@@ -500,23 +505,52 @@ def calculer_totaux_catalogue(articles: List[Dict[str, Any]]) -> Dict[str, Any]:
             nb_rupture += 1
         elif q <= seuil:
             nb_faible += 1
-        if pv is not None and float(pv) > 0:
-            nb_avec_pv += 1
-            ca_potentiel_total += q * float(pv)
-            cout_sur_articles_tarifes += q * pa
 
-    marge_prev = ca_potentiel_total - cout_sur_articles_tarifes if nb_avec_pv > 0 else None
-    taux_marge = (round((marge_prev / ca_potentiel_total) * 100.0, 1) if (marge_prev is not None and ca_potentiel_total > 0) else None)
+        has_l = pv is not None and pv > 0
+        pv_pesee_lot = None
+        if str(a.get("mode_vente") or "").upper() == "DETAIL":
+            rent = calculer_rentabilite_detail(a)
+            nb_det = rent.get("nb_details_par_unite_stock")
+            pv_det = rent.get("prix_vente_detail")
+            q_base = rent.get("quantite_base_detail") or 1.0
+            if nb_det and pv_det and q_base > 0:
+                pv_pesee_lot = (float(nb_det) / float(q_base)) * float(pv_det)
+        has_p = pv_pesee_lot is not None and pv_pesee_lot > 0
+        if has_l:
+            nb_lot += 1
+            if pa > 0 and pv < pa:
+                nb_perte += 1
+        if has_p:
+            nb_pesee += 1
+            if pa > 0 and pv_pesee_lot < pa:
+                nb_perte += 1
+        if has_l or has_p:
+            nb_avec_pv += 1
+            ca_lot_total += q * (float(pv) if has_l else float(pv_pesee_lot))
+            cout_lot_tarifes += q * pa
+            ca_pesee_total += q * (float(pv_pesee_lot) if has_p else float(pv))
+            cout_pesee_tarifes += q * pa
+
+    marge_lot = ca_lot_total - cout_lot_tarifes if nb_avec_pv > 0 else None
+    taux_lot = (round((marge_lot / ca_lot_total) * 100.0, 1) if (marge_lot is not None and ca_lot_total > 0) else None)
+    marge_pesee = ca_pesee_total - cout_pesee_tarifes if nb_avec_pv > 0 else None
+    taux_pesee = (round((marge_pesee / ca_pesee_total) * 100.0, 1) if (marge_pesee is not None and ca_pesee_total > 0) else None)
 
     return {
         "nb_references": nb_refs,
         "quantite_totale": _clean_float_display(qte_totale),
         "valeur_achat_totale_fcfa": int(round(valeur_achat_totale)),
-        "ca_potentiel_fcfa": int(round(ca_potentiel_total)) if nb_avec_pv > 0 else None,
-        "marge_previsionnelle_fcfa": int(round(marge_prev)) if marge_prev is not None else None,
-        "taux_marge_pct": taux_marge,
+        "ca_potentiel_fcfa": int(round(ca_lot_total)) if nb_avec_pv > 0 else None,
+        "ca_potentiel_pesee_fcfa": int(round(ca_pesee_total)) if (nb_avec_pv > 0 and nb_pesee > 0) else None,
+        "marge_previsionnelle_fcfa": int(round(marge_lot)) if marge_lot is not None else None,
+        "marge_previsionnelle_pesee_fcfa": int(round(marge_pesee)) if (marge_pesee is not None and nb_pesee > 0) else None,
+        "taux_marge_pct": taux_lot,
+        "taux_marge_pesee_pct": taux_pesee if nb_pesee > 0 else None,
         "nb_avec_prix_vente": nb_avec_pv,
         "nb_sans_prix_vente": max(0, nb_refs - nb_avec_pv),
+        "nb_lot": nb_lot,
+        "nb_pesee": nb_pesee,
+        "nb_perte": nb_perte,
         "nb_rupture": nb_rupture,
         "nb_stock_faible": nb_faible,
     }
