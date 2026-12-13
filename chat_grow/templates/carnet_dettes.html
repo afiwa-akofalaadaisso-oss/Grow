@@ -132,9 +132,9 @@
         }
 
         .btn-hero-cta {
-            background: #c2410c;
+            background: linear-gradient(135deg, #2b1b0e 0%, #4b2f17 100%);
             color: #ffffff;
-            border: 1px solid #9a3412;
+            border: 1px solid #3b2411;
             padding: 4px 12px;
             border-radius: 9999px;
             font-size: 11px;
@@ -143,13 +143,13 @@
             display: inline-flex;
             align-items: center;
             gap: 6px;
-            box-shadow: 0 1px 2px rgba(17, 15, 16, 0.08);
-            transition: background 0.15s, transform 0.15s;
+            box-shadow: 0 2px 6px rgba(43, 27, 14, 0.22);
+            transition: filter 0.15s, transform 0.15s;
             white-space: nowrap;
         }
 
         .btn-hero-cta:hover {
-            background: #9a3412;
+            filter: brightness(1.12);
             transform: translateY(-1px);
         }
 
@@ -531,41 +531,57 @@
         }
 
         .card-head {
+            position: relative;
+            overflow: hidden;
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 10px;
-            background: radial-gradient(120% 90% at 88% 10%, rgba(194, 102, 24, 0.45) 0%, rgba(194, 102, 24, 0) 60%), linear-gradient(135deg, #3b1c03 0%, #633106 55%, #82420a 100%);
-            padding: 14px 16px 24px;
+            background: linear-gradient(135deg, #2b1b0e 0%, #432a14 55%, #5b391b 100%);
+            padding: 11px 14px 20px;
             color: #ffffff;
+        }
+
+        .card-head-wave {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .card-head > *:not(.card-head-wave) {
+            position: relative;
+            z-index: 1;
         }
 
         .card-body-sheet {
             background: #ffffff;
-            border-radius: 18px 18px 0 0;
-            margin-top: -12px;
-            padding: 14px 15px 14px;
+            border-radius: 16px 16px 0 0;
+            margin-top: -11px;
+            padding: 10px 13px 11px;
             display: flex;
             flex-direction: column;
-            gap: 10px;
+            gap: 7px;
             position: relative;
             z-index: 2;
         }
 
         .avatar-circle {
-            width: 38px;
-            height: 38px;
-            border-radius: 12px;
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
             background: #ffffff;
-            color: #c2410c;
+            color: #4b2f17;
             border: none;
             display: flex;
             align-items: center;
             justify-content: center;
             font-weight: 900;
-            font-size: 14px;
+            font-size: 13px;
             flex-shrink: 0;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
         }
 
         .card-name {
@@ -648,7 +664,7 @@
 
         .prog-fill {
             height: 100%;
-            background: linear-gradient(90deg, #432004 0%, #8a460b 100%);
+            background: linear-gradient(90deg, #2b1b0e 0%, #5b391b 100%);
             border-radius: 999px;
             transition: width 0.35s ease;
         }
@@ -787,23 +803,23 @@
         }
 
         .card-footer .btn-primary {
-            background: #fff3e6 !important;
-            color: #7c3a06 !important;
-            border: 1px solid #fed7aa !important;
+            background: #f5ede6 !important;
+            color: #3b2411 !important;
+            border: 1px solid #dfd0c1 !important;
             border-radius: 9999px;
-            padding: 9px 12px;
-            font-size: 12px;
+            padding: 7px 11px;
+            font-size: 11.5px;
             font-weight: 800;
         }
 
         .card-footer .btn-secondary {
             flex: 1;
-            background: linear-gradient(135deg, #3b1c03 0%, #783a08 100%);
+            background: linear-gradient(135deg, #2b1b0e 0%, #4b2f17 100%);
             color: #ffffff;
             border: none;
             border-radius: 9999px;
-            padding: 9px 14px;
-            font-size: 12px;
+            padding: 7px 12px;
+            font-size: 11.5px;
             font-weight: 800;
             cursor: pointer;
             display: inline-flex;
@@ -2144,6 +2160,10 @@
                 return `
                     <div id="card-${esc(it.id)}" class="debt-card ${isSolde ? 'solde' : ''} ${focusCls}">
                         <div class="card-head">
+                            <svg class="card-head-wave" viewBox="0 0 360 110" preserveAspectRatio="none" aria-hidden="true">
+                                <path d="M120 110 C190 55, 250 15, 360 0 L360 110 Z" fill="rgba(255,255,255,0.09)"/>
+                                <path d="M180 110 C245 78, 300 68, 360 80 L360 110 Z" fill="rgba(255,255,255,0.14)"/>
+                            </svg>
                             <div style="display:flex;gap:10px;align-items:center;min-width:0;">
                                 <div class="avatar-circle">${esc(initLetters)}</div>
                                 <div style="min-width:0;">
