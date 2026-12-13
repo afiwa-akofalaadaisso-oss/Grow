@@ -1290,11 +1290,11 @@
                     else if (rawU === 'ml' || rawU === 'cl') row.unite_detail = rawU;
                     else row.unite_detail = 'kg';
                 }
-                if (!numOrNull(row.quantite_base_detail)) row.quantite_base_detail = 1;
+                if (!numOrNull(row.quantite_base_detail)) row.quantite_base_detail = '';
             }
             renderTable();
             if (row.mode_vente === 'DETAIL') {
-                setTimeout(() => document.getElementById(`pvdInput_${idx}`)?.focus(), 40);
+                setTimeout(() => document.getElementById(`qbdInput_${idx}`)?.focus(), 40);
             }
         }
 
@@ -1647,13 +1647,22 @@
                             oninput="onCellInput(${idx}, 'prix_vente_unitaire', this.value)"
                             onkeydown="if(event.key==='Enter'){event.preventDefault(); if(${idx} === rowsData.length - 1){addRows(1);} const nextEl=document.getElementById('cellProd_${idx + 1}'); if(nextEl) nextEl.focus();}">
                         ${r.mode_vente === 'DETAIL' ? `
-                        <div class="mt-1.5 p-2 rounded-xl bg-[#fff7ed] border border-[#fed7aa] space-y-1.5 text-[10px] w-full min-w-0 overflow-hidden">
+                        <div class="mt-1.5 p-2 rounded-xl bg-[#fff7ed] border border-[#fed7aa] space-y-2 text-[10px] w-full min-w-0 overflow-hidden">
                             <div class="min-w-0">
-                                <div class="font-bold text-[#9a3412] mb-0.5">Contenance / lot</div>
+                                <div class="font-bold text-[#9a3412] mb-0.5">Contenance d'1 ${esc(uCur)}</div>
                                 <div class="flex items-center gap-1 min-w-0">
-                                    <input type="number" step="any" min="0" class="min-w-0 flex-1 px-1.5 py-1 rounded-md border border-[#fdba74] bg-white text-right font-bold text-[#110f10] text-[11px] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" placeholder="50"
+                                    <input type="number" step="any" min="0" class="min-w-0 flex-1 px-1.5 py-1 rounded-md border border-[#fdba74] bg-white text-right font-bold text-[#110f10] text-[11px] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" placeholder="Ex: 50"
                                         value="${r.contenance_par_unite === '' || r.contenance_par_unite === null || r.contenance_par_unite === undefined ? '' : esc(r.contenance_par_unite)}"
                                         oninput="onCellInput(${idx}, 'contenance_par_unite', this.value)">
+                                    <span class="shrink-0 px-1.5 py-1 rounded-md border border-[#fdba74] bg-white font-bold text-[#110f10] text-[10.5px]">${esc(cUnit || r.unite_detail || 'kg')}</span>
+                                </div>
+                            </div>
+                            <div class="min-w-0">
+                                <div class="font-bold text-[#9a3412] mb-0.5">Je vends par (poids / mesure)</div>
+                                <div class="flex items-center gap-1 min-w-0">
+                                    <input id="qbdInput_${idx}" type="number" step="any" min="0.01" class="min-w-0 flex-1 px-1.5 py-1 rounded-md border border-[#fdba74] bg-white text-right font-bold text-[#110f10] text-[11px] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" placeholder="Ex: 1 ou 250"
+                                        value="${r.quantite_base_detail === '' || r.quantite_base_detail === null || r.quantite_base_detail === undefined ? '' : esc(r.quantite_base_detail)}"
+                                        oninput="onCellInput(${idx}, 'quantite_base_detail', this.value)">
                                     <select class="shrink-0 px-1.5 py-1 rounded-md border border-[#fdba74] bg-white font-bold text-[#110f10] text-[10.5px]"
                                         onchange="onCellInput(${idx}, 'unite_detail', this.value); renderTable();">
                                         ${['kg', 'g', 'litre', 'ml', 'cl', 'pièce', 'unité'].map(du => `<option value="${du}" ${(r.unite_detail || cUnit || 'kg') === du ? 'selected' : ''}>${du}</option>`).join('')}
@@ -1661,16 +1670,12 @@
                                 </div>
                             </div>
                             <div class="min-w-0">
-                                <div class="font-bold text-[#9a3412] mb-0.5">Prix pesée (F / qté)</div>
+                                <div class="font-bold text-[#9a3412] mb-0.5">Prix pour ce poids (FCFA)</div>
                                 <div class="flex items-center gap-1 min-w-0">
-                                    <input id="pvdInput_${idx}" type="number" step="any" min="0" class="min-w-0 flex-1 px-1.5 py-1 rounded-md border border-[#fdba74] bg-white text-right font-extrabold text-[#110f10] text-[11px] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" placeholder="500"
+                                    <input id="pvdInput_${idx}" type="number" step="any" min="0" class="min-w-0 flex-1 px-1.5 py-1 rounded-md border border-[#fdba74] bg-white text-right font-extrabold text-[#110f10] text-[11px] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" placeholder="Ex: 500"
                                         value="${r.prix_vente_detail === '' || r.prix_vente_detail === null || r.prix_vente_detail === undefined ? '' : esc(r.prix_vente_detail)}"
                                         oninput="onCellInput(${idx}, 'prix_vente_detail', this.value)">
-                                    <span class="text-[#5f5b5d] font-bold shrink-0">/</span>
-                                    <input type="number" step="any" min="0.01" class="w-9 shrink-0 px-1 py-1 rounded-md border border-[#fdba74] bg-white text-center font-bold text-[#110f10] text-[11px] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" placeholder="1"
-                                        value="${r.quantite_base_detail === '' || r.quantite_base_detail === null || r.quantite_base_detail === undefined ? 1 : esc(r.quantite_base_detail)}"
-                                        oninput="onCellInput(${idx}, 'quantite_base_detail', this.value)">
-                                    <span class="font-extrabold text-[#110f10] shrink-0">${esc(r.unite_detail || cUnit || 'kg')}</span>
+                                    <span class="font-extrabold text-[#110f10] shrink-0">F</span>
                                 </div>
                             </div>
                         </div>` : ''}
