@@ -8772,17 +8772,28 @@ async def api_pme_chat_send_media(
 
 
 async def _transcrire_audio_app(media_bytes: bytes, mime: str) -> str:
-    """Transcrit une note vocale en parallèle (Gemini rapide FR+WO vs Modal Whisper Wolof) :
-    - Si Gemini détecte du français clair (~1s), on le renvoie immédiatement (évite que whisper-large-v3-wo ne transforme le français en charabia wolof et évite 6s d'attente).
-    - Si le message est en wolof / franco-wolof (ou si Gemini est vide), on prend Modal whisper-large-v3-wo (max 2.5s) qui tourne déjà en parallèle.
+    """Transcrit une note vocale ultra-rapidement (Groq Whisper ~0.3s + Gemini FR/WO + Modal Wolof si chaud) :
+    - Français : Groq Whisper répond en ~0.3s sans attendre Gemini ni Modal (0 $ Modal).
+    - Wolof / franco-wolof : si Modal est chaud, utilise GalsenAI whisper-large-v3-wo (~1.5s) ; si Modal est froid, répond tout de suite via Gemini/Groq et réchauffe Modal en arrière-plan pour le tour suivant.
     """
     from chat_grow.wolof_voice import (
         _get_wolof_asr_url,
         est_message_wolof,
+        modal_est_chaud,
         normaliser_montants_wolof,
+        prechauffer_modal_wolof_sync,
         transcrire_via_asr_wolof_externe,
     )
     from chat_grow.voice_processor import detecter_langue_texte
+
+    async def _run_groq() -> str:
+        if not (os.getenv("GROQ_API_KEY") or "").strip():
+            return ""
+        try:
+            return str(await transcrire_note_vocale(media_bytes, mime) or "").strip()
+        except Exception as e_gr:
+            print(f"[APP CHAT GROQ AUDIO INFO] {e_gr}")
+            return ""
 
     async def _run_gemini() -> str:
         if not est_gemini_disponible():
@@ -8804,30 +8815,58 @@ async def _transcrire_audio_app(media_bytes: bytes, mime: str) -> str:
             return ""
 
     texte_transcrit = ""
-    gem_txt = ""
-    try:
-        gem_txt = str(await asyncio.wait_for(_run_gemini(), timeout=4.5) or "").strip()
-    except Exception:
-        gem_txt = ""
+    base_txt = ""
+    has_groq = bool((os.getenv("GROQ_API_KEY") or "").strip())
+    if has_groq:
+        groq_task = asyncio.create_task(_run_groq())
+        gem_task = asyncio.create_task(_run_gemini())
+        groq_txt = ""
+        try:
+            groq_txt = str(await asyncio.wait_for(groq_task, timeout=2.2) or "").strip()
+        except Exception:
+            groq_txt = ""
+        # Si Groq donne un français clair et propre (~0.3s), retour immédiat sans attendre Gemini !
+        _groq_is_wo = bool(groq_txt) and (detecter_langue_texte(groq_txt) == "wo" or est_message_wolof(groq_txt))
+        _groq_junk = (not groq_txt) or bool(re.search(r'[\u3000-\u9fff\uac00-\ud7af\u0400-\u04ff]', groq_txt)) or bool(
+            re.fullmatch(r'[\s\W]*(?:sous-titres.*|merci\.?|amara\.org.*)', groq_txt, flags=re.IGNORECASE)
+        )
+        if groq_txt and (not _groq_is_wo) and (not _groq_junk):
+            gem_task.cancel()
+            base_txt = groq_txt
+        else:
+            try:
+                gem_txt = str(await asyncio.wait_for(gem_task, timeout=3.5) or "").strip()
+            except Exception:
+                gem_txt = ""
+            base_txt = gem_txt or groq_txt
+    else:
+        try:
+            base_txt = str(await asyncio.wait_for(_run_gemini(), timeout=4.0) or "").strip()
+        except Exception:
+            base_txt = ""
 
-    # IMPORTANT COÛT MODAL : N'appeler Modal Whisper Wolof QUE si l'audio est réellement en wolof (ou si Gemini échoue).
-    # Avant, Modal était lancé en parallèle sur CHAQUE vocal français, réveillant le GPU T4 (~90s facturées à chaque fois) pour rien !
     _is_wo_or_empty = (
-        (not gem_txt)
-        or (detecter_langue_texte(gem_txt) == "wo")
-        or est_message_wolof(gem_txt)
+        (not base_txt)
+        or (detecter_langue_texte(base_txt) == "wo")
+        or est_message_wolof(base_txt)
     )
     if _is_wo_or_empty and _get_wolof_asr_url():
-        wo_txt = ""
-        try:
-            wo_txt = str(await asyncio.wait_for(_run_colab(), timeout=4.0) or "").strip()
-        except Exception:
+        if modal_est_chaud():
             wo_txt = ""
-        texte_transcrit = wo_txt or gem_txt
+            try:
+                wo_txt = str(await asyncio.wait_for(_run_colab(), timeout=3.0) or "").strip()
+            except Exception:
+                wo_txt = ""
+            texte_transcrit = wo_txt or base_txt
+        else:
+            # Modal est froid : ne pas bloquer 4s, réchauffer en arrière-plan uniquement pour ce vrai tour wolof
+            _w_t = asyncio.create_task(asyncio.to_thread(prechauffer_modal_wolof_sync))
+            _w_t.add_done_callback(lambda t: t.exception() if not t.cancelled() else None)
+            texte_transcrit = base_txt
     else:
-        texte_transcrit = gem_txt
+        texte_transcrit = base_txt
 
-    if not texte_transcrit:
+    if not texte_transcrit and not has_groq:
         texte_transcrit = await transcrire_note_vocale(media_bytes, mime)
     cleaned = re.sub(r'^\s*transcription\s*:\s*', '', str(texte_transcrit or ""), flags=re.IGNORECASE).strip()
     cleaned = re.sub(r'^\d{1,2}:\d{2}\s*[-–—]\s*', '', cleaned).strip()

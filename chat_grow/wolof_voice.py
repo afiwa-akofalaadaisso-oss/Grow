@@ -9,9 +9,38 @@ Adaptateur modulaire Wolof (ASR / Normalisation montants / TTS) pour Growth PME.
 
 import os
 import re
+import time
 from typing import Any, Dict, Optional
 
 import requests
+
+_MODAL_LAST_OK_TS: float = 0.0
+
+
+def modal_est_chaud(max_age_sec: float = 28.0) -> bool:
+    """Indique si le conteneur GPU Modal a répondu récemment (fenêtre scaledown=30s) sans le réveiller."""
+    return (time.time() - _MODAL_LAST_OK_TS) < float(max_age_sec)
+
+
+def marquer_modal_chaud() -> None:
+    global _MODAL_LAST_OK_TS
+    _MODAL_LAST_OK_TS = time.time()
+
+
+def prechauffer_modal_wolof_sync() -> bool:
+    """Réveille Modal UNIQUEMENT quand un vrai message wolof arrive (appelé en arrière-plan)."""
+    url = _get_wolof_tts_url() or _get_wolof_asr_url()
+    if not url or not url.startswith("http"):
+        return False
+    try:
+        base = url.rsplit("/", 1)[0]
+        resp = _WOLOF_HTTP_SESSION.get(f"{base}/health", timeout=75)
+        if resp.ok:
+            marquer_modal_chaud()
+            return True
+    except Exception:
+        pass
+    return False
 
 _WOLOF_MARKERS = frozenset({
     "dama", "jënd", "jend", "jaay", "xaalis", "xalis", "kassa",
@@ -107,6 +136,7 @@ def transcrire_via_asr_wolof_externe(media_bytes: bytes, mime: str = "audio/webm
             timeout=75,
         )
         if resp.ok:
+            marquer_modal_chaud()
             data = resp.json()
             txt = str(data.get("text") or data.get("transcription") or "").strip()
             if txt:
@@ -133,6 +163,7 @@ def synthetiser_via_tts_wolof_externe(texte: str) -> Optional[bytes]:
             timeout=75,
         )
         if resp.ok:
+            marquer_modal_chaud()
             ctype = (resp.headers.get("content-type") or "").lower()
             if "application/json" in ctype:
                 import base64

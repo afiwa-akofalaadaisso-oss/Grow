@@ -22,9 +22,13 @@ from chat_grow.voice_processor import (
 )
 from chat_grow.wolof_voice import (
     est_message_wolof,
+    modal_est_chaud,
     normaliser_montants_wolof,
+    prechauffer_modal_wolof_sync,
     synthetiser_via_tts_wolof_externe,
 )
+
+_GREETING_PCM_CACHE: Dict[str, bytes] = {}
 
 LIVE_SAMPLE_RATE_IN = 16000
 LIVE_SAMPLE_RATE_OUT = 24000
@@ -252,6 +256,21 @@ async def run_pipecat_live_session(
                     else "fr"
                 )
             lang = self._turn_lang
+            _cache_key = f"{lang}:{clean_s}"
+            pcm_cached = _GREETING_PCM_CACHE.get(_cache_key)
+            if pcm_cached:
+                await self.push_frame(OutputTransportMessageFrame(message={"type": "tts_pcm", "lang": lang, "bytes": len(pcm_cached)}))
+                if not self._interrupted:
+                    await self.push_frame(TTSStartedFrame())
+                    chunk_sz = 3840
+                    for i in range(0, len(pcm_cached), chunk_sz):
+                        if self._interrupted:
+                            break
+                        await self.push_frame(
+                            OutputAudioRawFrame(audio=pcm_cached[i : i + chunk_sz], sample_rate=LIVE_SAMPLE_RATE_OUT, num_channels=1)
+                        )
+                    await self.push_frame(TTSStoppedFrame())
+                return
             raw_bytes: Optional[bytes] = None
             use_modal = (
                 lang == "wo"
@@ -261,18 +280,22 @@ async def run_pipecat_live_session(
             if use_modal:
                 raw_bytes = WOLOF_AUDIO_CACHE.get(clean_s)
                 if not raw_bytes:
-                    try:
-                        # Ne jamais bloquer le Live si Modal démarre à froid : 3.5s max puis secours ElevenLabs immédiat
-                        tts_task = asyncio.create_task(asyncio.to_thread(synthetiser_via_tts_wolof_externe, clean_s))
-                        raw_bytes = await asyncio.wait_for(asyncio.shield(tts_task), timeout=3.5)
-                    except Exception:
+                    if modal_est_chaud():
+                        try:
+                            tts_task = asyncio.create_task(asyncio.to_thread(synthetiser_via_tts_wolof_externe, clean_s))
+                            raw_bytes = await asyncio.wait_for(asyncio.shield(tts_task), timeout=3.5)
+                        except Exception:
+                            raw_bytes = None
+                        if raw_bytes:
+                            WOLOF_AUDIO_CACHE.put(clean_s, raw_bytes)
+                    else:
+                        # Modal froid : réchauffer en arrière-plan pour le prochain tour wolof et répondre tout de suite via ElevenLabs (0s d'attente morte)
+                        _wt = asyncio.create_task(asyncio.to_thread(prechauffer_modal_wolof_sync))
+                        _wt.add_done_callback(lambda t: t.exception() if not t.cancelled() else None)
                         raw_bytes = None
-                    if raw_bytes:
-                        WOLOF_AUDIO_CACHE.put(clean_s, raw_bytes)
                 if raw_bytes:
                     self._turn_engine = "modal"
                 else:
-                    # Modal trop lent/indisponible sur ce tour : verrouiller le secours pour TOUTE la réponse
                     self._turn_engine = "fallback"
             if not raw_bytes:
                 self._turn_engine = self._turn_engine or "fallback"
@@ -289,6 +312,8 @@ async def run_pipecat_live_session(
             if not raw_bytes or self._interrupted:
                 return
             pcm = await asyncio.to_thread(_decode_to_pcm16, raw_bytes, LIVE_SAMPLE_RATE_OUT)
+            if pcm and len(clean_s) <= 80 and len(_GREETING_PCM_CACHE) < 32:
+                _GREETING_PCM_CACHE[_cache_key] = pcm
             await self.push_frame(OutputTransportMessageFrame(message={"type": "tts_pcm", "lang": lang, "bytes": len(pcm)}))
             if pcm and not self._interrupted:
                 await self.push_frame(TTSStartedFrame())
@@ -388,13 +413,35 @@ async def run_pipecat_live_session(
                 # Fast-path UNIQUEMENT pour les salutations/remerciements purs (<= 6 mots sans demande métier).
                 # Tout le reste passe par handle_incoming_message pour appliquer 100 % des règles Growth (Stock, Carnets, Journal, SYSCOHADA, interdiction bilan/liasse).
                 _t_norm = re.sub(r"[^\w\sàâäéèêëîïôöùûüçñŋ'-]", "", user_text.lower()).strip()
-                is_pure_greeting = bool(re.fullmatch(
-                    r"(?:bonjour|bonsoir|salut|coucou|hello|hi|ça va|comment vas[- ]tu|merci(?:\s+beaucoup)?|au revoir|ok|d'accord|"
-                    r"(?:as[- ]?)?salaa?m(?:\s+al[ae][iy]k[ou]+m)?|waa?l[ae][iy]k[ou]+m(?:\s+salaa?m)?|"
-                    r"na\s*nga\s*def|naga\s*def|mangi\s*fi(?:\s+rekk)?|sant\s+y[àa]lla|alhamdulil+a+h[ai]*|"
-                    r"naka\s+(?:suba\s+si|ligg[ée]ey\s+bi)|j[ëe]r[ëe]j[ëe]f|waaw|ba\s+beneen\s+yoon)(?:\s+(?:growth|grow))?",
-                    _t_norm,
-                ))
+                _t_norm = re.sub(r"\s+", " ", _t_norm)
+                # Fast-path INSTANTANÉ (0.00s LLM) pour salutations / politesses pures
+                _instant_reply: Optional[str] = None
+                if re.fullmatch(r"(?:bonjour|salut|coucou|hello|hi)(?:\s+(?:growth|grow|ça va|comment vas[- ]tu))?", _t_norm):
+                    _instant_reply = "Bonjour ! Je t'écoute, comment puis-je t'aider aujourd'hui ?"
+                elif re.fullmatch(r"bonsoir(?:\s+(?:growth|grow|ça va))?", _t_norm):
+                    _instant_reply = "Bonsoir ! Je t'écoute, comment puis-je t'aider ?"
+                elif re.fullmatch(r"(?:ça va|comment vas[- ]tu|comment tu vas)(?:\s+(?:growth|grow))?", _t_norm):
+                    _instant_reply = "Je vais très bien, merci ! Et toi, comment avance ton activité ?"
+                elif re.fullmatch(r"(?:merci(?:\s+beaucoup)?|ok|d'accord)(?:\s+(?:growth|grow))?", _t_norm):
+                    _instant_reply = "Avec plaisir ! Je reste à ton écoute."
+                elif re.fullmatch(r"(?:as[- ]?)?salaa?m(?:ou)?(?:\s+al[ae][iy]?k[ou]+m)?(?:\s+(?:growth|grow))?", _t_norm):
+                    _instant_reply = "Waalaykum salaam ! Nanga def ? Naka liggéey bi ?"
+                elif re.fullmatch(r"waa?l[ae][iy]?k[ou]+m(?:\s+salaa?m)?(?:\s+(?:growth|grow))?", _t_norm):
+                    _instant_reply = "Mangi fi rekk, sant Yàlla ! Naka liggéey bi ?"
+                elif re.fullmatch(r"(?:na\s*nga\s*def|naga\s*def|nagadev|naka\s+(?:suba\s+si|ligg[ée]ey\s+bi))(?:\s+(?:growth|grow))?", _t_norm):
+                    _instant_reply = "Mangi fi rekk, sant Yàlla ! Lan laa la mëna dimbali tey ?"
+                elif re.fullmatch(r"(?:mangi\s+fi(?:\s+rekk)?|sant\s+y[àa]lla|alhamdulil+a+h[ai]*)(?:\s+(?:growth|grow))?", _t_norm):
+                    _instant_reply = "Alhamdulilaahi ! Lan laa la mëna dimbali tey ?"
+                elif re.fullmatch(r"(?:j[ëe]r[ëe]j[ëe]f|waaw|ba\s+beneen\s+yoon)(?:\s+(?:growth|grow))?", _t_norm):
+                    _instant_reply = "Amul solo, jërëjëf ! Ba beneen yoon."
+
+                if _instant_reply:
+                    await self.push_frame(OutputTransportMessageFrame(message={"type": "llm_end", "text": _instant_reply}))
+                    await self.push_frame(TextFrame(text=_instant_reply), FrameDirection.DOWNSTREAM)
+                    await self.push_frame(LLMFullResponseEndFrame(), FrameDirection.DOWNSTREAM)
+                    return
+
+                is_pure_greeting = False
                 if not is_pure_greeting:
                     try:
                         rep = await asyncio.wait_for(
