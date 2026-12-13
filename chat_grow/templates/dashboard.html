@@ -2294,6 +2294,96 @@
     <!-- ========================================================================= -->
     <!-- MODALE AJOUT IMMOBILISATION (PILIER 5 SYSCOHADA / DGID AUTO)              -->
     <!-- ========================================================================= -->
+    <!-- MODALE SAISIE RAPIDE : CHARGE D'EXPLOITATION OU AVANCE/ACOMPTE -->
+    <div id="quickOpModal" onclick="if (event.target === this) fermerModalSaisieRapide()"
+        class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3.5">
+        <div onclick="event.stopPropagation()"
+            class="bg-white border border-[#e5e7eb] rounded-[24px] max-w-md w-full shadow-[0_24px_60px_rgba(17,15,16,0.22)] overflow-hidden flex flex-col max-h-[90dvh]">
+            <div class="flex items-center justify-between px-5 py-3.5 border-b border-[#f1f5f9] shrink-0">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="w-8 h-8 rounded-xl bg-[#c2410c] text-white flex items-center justify-center shrink-0">
+                        <i id="quickOpIcon" class="fa-solid fa-file-invoice-dollar text-xs"></i>
+                    </span>
+                    <div class="min-w-0">
+                        <h3 id="quickOpTitle" class="text-sm font-black text-[#110f10] leading-tight truncate">Saisie rapide</h3>
+                        <p id="quickOpSub" class="text-[10.5px] font-semibold text-[#5f5b5d] truncate">Comptabilisation SYSCOHADA directe</p>
+                    </div>
+                </div>
+                <button type="button" onclick="fermerModalSaisieRapide()"
+                    class="w-8 h-8 rounded-full bg-[#f5f6f8] hover:bg-slate-200 text-[#5f5b5d] flex items-center justify-center cursor-pointer shrink-0">
+                    <i class="fa-solid fa-xmark text-sm"></i>
+                </button>
+            </div>
+            <div class="p-4 sm:p-5 space-y-3.5 overflow-y-auto">
+                <div class="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#f5f6f8] border border-[#e5e7eb]">
+                    <button type="button" id="quickOpTabCharge" onclick="setQuickOpKind('charge')"
+                        class="py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer bg-[#110f10] text-white">Charge (6xx)</button>
+                    <button type="button" id="quickOpTabAvance" onclick="setQuickOpKind('avance')"
+                        class="py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer text-[#5f5b5d]">Avance / Acompte</button>
+                </div>
+
+                <div id="quickOpChargeFields" class="space-y-3">
+                    <div>
+                        <label class="block text-[11px] font-extrabold text-[#110f10] mb-1">Type de charge</label>
+                        <div class="flex flex-wrap gap-1.5" id="quickOpChargeCats">
+                            ${['Loyer', 'Électricité / Eau', 'Transport', 'Salaire', 'Internet / Tél', 'Autre charge'].map((c, idx) =>
+                                `<button type="button" onclick="pickQuickOpCat(this, '${c}')" class="px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition ${idx === 0 ? 'bg-[#c2410c] border-[#9a3412] text-white' : 'bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10]'}">${c}</button>`
+                            ).join('')}
+                        </div>
+                        <input type="hidden" id="quickOpChargeCat" value="Loyer">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-extrabold text-[#110f10] mb-1">Détail (optionnel)</label>
+                        <input id="quickOpLibelle" type="text" placeholder="Ex: Loyer boutique décembre"
+                            class="w-full px-3 py-2 rounded-xl border border-[#e5e7eb] bg-[#f8f9fa] text-xs font-semibold text-[#110f10] focus:outline-none focus:border-[#c2410c]">
+                    </div>
+                </div>
+
+                <div id="quickOpAvanceFields" class="hidden space-y-3">
+                    <div>
+                        <label class="block text-[11px] font-extrabold text-[#110f10] mb-1">Sens de l'opération</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button type="button" id="quickOpAvClient" onclick="pickQuickOpAvType('client')"
+                                class="py-2 px-2 rounded-xl text-[11px] font-extrabold border bg-[#c2410c] border-[#9a3412] text-white cursor-pointer">Avance reçue client (4191)</button>
+                            <button type="button" id="quickOpAvFourn" onclick="pickQuickOpAvType('fournisseur')"
+                                class="py-2 px-2 rounded-xl text-[11px] font-extrabold border bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10] cursor-pointer">Acompte fournisseur (4091)</button>
+                        </div>
+                        <input type="hidden" id="quickOpAvType" value="client">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-extrabold text-[#110f10] mb-1">Nom du client ou fournisseur <span class="text-[#c2410c]">*</span></label>
+                        <input id="quickOpTiers" type="text" placeholder="Ex: Moussa Diop"
+                            class="w-full px-3 py-2 rounded-xl border border-[#e5e7eb] bg-[#f8f9fa] text-xs font-semibold text-[#110f10] focus:outline-none focus:border-[#c2410c]">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-extrabold text-[#110f10] mb-1">Montant (FCFA) <span class="text-[#c2410c]">*</span></label>
+                    <input id="quickOpMontant" type="number" min="1" step="any" placeholder="Ex: 50000"
+                        class="w-full px-3 py-2 rounded-xl border border-[#e5e7eb] bg-[#f8f9fa] text-sm font-black text-[#110f10] focus:outline-none focus:border-[#c2410c]">
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-extrabold text-[#110f10] mb-1">Moyen de paiement</label>
+                    <div class="grid grid-cols-4 gap-1.5" id="quickOpPayModes">
+                        <button type="button" onclick="pickQuickOpPay(this, 'Espèces')" class="py-1.5 rounded-xl text-[10.5px] font-extrabold border bg-[#110f10] border-[#110f10] text-white cursor-pointer">Espèces</button>
+                        <button type="button" onclick="pickQuickOpPay(this, 'Wave')" class="py-1.5 rounded-xl text-[10.5px] font-extrabold border bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10] cursor-pointer">Wave</button>
+                        <button type="button" onclick="pickQuickOpPay(this, 'Orange Money')" class="py-1.5 rounded-xl text-[10.5px] font-extrabold border bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10] cursor-pointer">Orange</button>
+                        <button type="button" onclick="pickQuickOpPay(this, 'Banque')" class="py-1.5 rounded-xl text-[10.5px] font-extrabold border bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10] cursor-pointer">Banque</button>
+                    </div>
+                    <input type="hidden" id="quickOpPay" value="Espèces">
+                </div>
+
+                <div id="quickOpError" class="hidden text-[11.5px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></div>
+
+                <button type="button" id="btnSaveQuickOp" onclick="enregistrerOperationRapide()"
+                    class="w-full py-2.5 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-black shadow-sm transition cursor-pointer">
+                    <i class="fa-solid fa-check mr-1"></i> Enregistrer l'écriture
+                </button>
+            </div>
+        </div>
+    </div>
+
     <div id="immoAddModal" onclick="if (event.target === this) fermerModalImmo()"
         class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3.5">
         <div onclick="event.stopPropagation()"
@@ -7013,8 +7103,18 @@
                 </div>`;
 
             box.innerHTML = `
-                ${tier1Cards.length ? mkCarouselRow('etatsCarousel1', 'Trésorerie &amp; Tiers', tier1Cards) : ''}
-                ${tier2Cards.length ? mkCarouselRow('etatsCarousel2', 'Exploitation, EBE &amp; Stock', tier2Cards) : ''}
+                ${tier1Cards.length ? mkCarouselRow(
+                    'etatsCarousel1',
+                    'Trésorerie &amp; Tiers',
+                    tier1Cards,
+                    `<button type="button" onclick="ouvrirModalSaisieRapide('avance')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#110f10] hover:bg-[#272224] text-white text-[10px] font-extrabold transition cursor-pointer"><i class="fa-solid fa-plus"></i><span>Avance</span></button>`
+                ) : ''}
+                ${tier2Cards.length ? mkCarouselRow(
+                    'etatsCarousel2',
+                    'Exploitation, EBE &amp; Stock',
+                    tier2Cards,
+                    `<button type="button" onclick="ouvrirModalSaisieRapide('charge')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-[10px] font-extrabold transition cursor-pointer"><i class="fa-solid fa-plus"></i><span>Charge</span></button>`
+                ) : ''}
                 <div id="etatsImmoCard">
                     ${mkCarouselRow(
                         'etatsCarousel3',
@@ -7250,6 +7350,119 @@
                 if (err) { err.textContent = 'Erreur réseau lors de l’enregistrement.'; err.classList.remove('hidden'); }
             } finally {
                 if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-check mr-1"></i> Enregistrer'; }
+            }
+        }
+
+        let _quickOpKind = 'charge';
+        function setQuickOpKind(kind) {
+            _quickOpKind = kind === 'avance' ? 'avance' : 'charge';
+            const tCh = document.getElementById('quickOpTabCharge');
+            const tAv = document.getElementById('quickOpTabAvance');
+            const fCh = document.getElementById('quickOpChargeFields');
+            const fAv = document.getElementById('quickOpAvanceFields');
+            const title = document.getElementById('quickOpTitle');
+            const sub = document.getElementById('quickOpSub');
+            if (_quickOpKind === 'avance') {
+                if (tAv) tAv.className = 'py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer bg-[#110f10] text-white';
+                if (tCh) tCh.className = 'py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer text-[#5f5b5d]';
+                if (fAv) fAv.classList.remove('hidden');
+                if (fCh) fCh.classList.add('hidden');
+                if (title) title.textContent = 'Avance / Acompte (4191 / 4091)';
+                if (sub) sub.textContent = 'Exclu du CA instant t • Suivi Carnet automatique';
+            } else {
+                if (tCh) tCh.className = 'py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer bg-[#110f10] text-white';
+                if (tAv) tAv.className = 'py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer text-[#5f5b5d]';
+                if (fCh) fCh.classList.remove('hidden');
+                if (fAv) fAv.classList.add('hidden');
+                if (title) title.textContent = "Charge d'exploitation (6xx)";
+                if (sub) sub.textContent = 'Loyer, électricité, transport, salaire...';
+            }
+        }
+        function ouvrirModalSaisieRapide(kind) {
+            const err = document.getElementById('quickOpError');
+            const mnt = document.getElementById('quickOpMontant');
+            const lib = document.getElementById('quickOpLibelle');
+            const trs = document.getElementById('quickOpTiers');
+            if (err) { err.textContent = ''; err.classList.add('hidden'); }
+            if (mnt) mnt.value = '';
+            if (lib) lib.value = '';
+            if (trs) trs.value = '';
+            setQuickOpKind(kind || 'charge');
+            const m = document.getElementById('quickOpModal');
+            if (m) m.classList.remove('hidden');
+        }
+        function fermerModalSaisieRapide() {
+            const m = document.getElementById('quickOpModal');
+            if (m) m.classList.add('hidden');
+        }
+        function pickQuickOpCat(btn, val) {
+            const inp = document.getElementById('quickOpChargeCat');
+            if (inp) inp.value = val;
+            document.querySelectorAll('#quickOpChargeCats button').forEach(b => {
+                b.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10]';
+            });
+            if (btn) btn.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition bg-[#c2410c] border-[#9a3412] text-white';
+        }
+        function pickQuickOpAvType(t) {
+            const inp = document.getElementById('quickOpAvType');
+            if (inp) inp.value = t;
+            const cBtn = document.getElementById('quickOpAvClient');
+            const fBtn = document.getElementById('quickOpAvFourn');
+            if (t === 'fournisseur') {
+                if (fBtn) fBtn.className = 'py-2 px-2 rounded-xl text-[11px] font-extrabold border bg-[#c2410c] border-[#9a3412] text-white cursor-pointer';
+                if (cBtn) cBtn.className = 'py-2 px-2 rounded-xl text-[11px] font-extrabold border bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10] cursor-pointer';
+            } else {
+                if (cBtn) cBtn.className = 'py-2 px-2 rounded-xl text-[11px] font-extrabold border bg-[#c2410c] border-[#9a3412] text-white cursor-pointer';
+                if (fBtn) fBtn.className = 'py-2 px-2 rounded-xl text-[11px] font-extrabold border bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10] cursor-pointer';
+            }
+        }
+        function pickQuickOpPay(btn, mode) {
+            const inp = document.getElementById('quickOpPay');
+            if (inp) inp.value = mode;
+            document.querySelectorAll('#quickOpPayModes button').forEach(b => {
+                b.className = 'py-1.5 rounded-xl text-[10.5px] font-extrabold border bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10] cursor-pointer';
+            });
+            if (btn) btn.className = 'py-1.5 rounded-xl text-[10.5px] font-extrabold border bg-[#110f10] border-[#110f10] text-white cursor-pointer';
+        }
+        async function enregistrerOperationRapide() {
+            const err = document.getElementById('quickOpError');
+            const btn = document.getElementById('btnSaveQuickOp');
+            const phone = _resolveActivePmePhone();
+            const montant_fcfa = parseFloat(document.getElementById('quickOpMontant')?.value || '0') || 0;
+            const mode_paiement = document.getElementById('quickOpPay')?.value || 'Espèces';
+            const categorie = document.getElementById('quickOpChargeCat')?.value || 'Charge';
+            const libelle = (document.getElementById('quickOpLibelle')?.value || '').trim();
+            const sous_type = document.getElementById('quickOpAvType')?.value || 'client';
+            const tiers_nom = (document.getElementById('quickOpTiers')?.value || '').trim();
+            if (!phone || montant_fcfa <= 0 || (_quickOpKind === 'avance' && !tiers_nom)) {
+                if (err) {
+                    err.textContent = _quickOpKind === 'avance'
+                        ? 'Indiquez le nom du client/fournisseur et un montant > 0 FCFA.'
+                        : 'Indiquez un montant supérieur à 0 FCFA.';
+                    err.classList.remove('hidden');
+                }
+                return;
+            }
+            if (err) err.classList.add('hidden');
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Enregistrement...'; }
+            try {
+                const resp = await fetch('/api/pme/operation-rapide', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone, kind: _quickOpKind, sous_type, tiers_nom, categorie, libelle, montant_fcfa, mode_paiement })
+                });
+                const res = await resp.json();
+                if (!resp.ok || res.status !== 'success') {
+                    if (err) { err.textContent = res.message || "Erreur lors de l'enregistrement."; err.classList.remove('hidden'); }
+                    return;
+                }
+                fermerModalSaisieRapide();
+                if (typeof connecterParTelephone === 'function') await connecterParTelephone(phone);
+                if (typeof renderPmeEtatsDashboard === 'function') renderPmeEtatsDashboard();
+            } catch (e) {
+                if (err) { err.textContent = "Erreur réseau lors de l'enregistrement."; err.classList.remove('hidden'); }
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-check mr-1"></i> Enregistrer l\'écriture'; }
             }
         }
 

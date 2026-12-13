@@ -9864,6 +9864,42 @@ async def api_pme_immobilisations_delete(payload: Dict[str, Any]):
     return {"status": "success", "tableau": calc_up}
 
 
+@app.post("/api/pme/operation-rapide")
+async def api_pme_operation_rapide(payload: Dict[str, Any]):
+    """Enregistre rapidement une Charge d'exploitation (6xx) ou une Avance/Acompte (4191/4091) depuis l'onglet États."""
+    clean_p = re.sub(r"\D", "", str(payload.get("phone") or ""))
+    if not clean_p:
+        return JSONResponse({"status": "error", "message": "Numéro de téléphone requis."}, status_code=400)
+    kind = str(payload.get("kind") or "charge").strip().lower()
+    try:
+        montant = int(round(float(payload.get("montant_fcfa") or 0)))
+    except Exception:
+        montant = 0
+    if montant <= 0:
+        return JSONResponse({"status": "error", "message": "Le montant doit être supérieur à 0 FCFA."}, status_code=400)
+
+    mode_p = str(payload.get("mode_paiement") or "Espèces").strip()[:40]
+    if kind == "avance":
+        sous_type = str(payload.get("sous_type") or "client").strip().lower()
+        tiers = str(payload.get("tiers_nom") or "").strip()[:80]
+        if not tiers:
+            return JSONResponse({"status": "error", "message": "Indiquez le nom du client ou fournisseur."}, status_code=400)
+        if sous_type == "fournisseur":
+            msg_txt = f"J'ai versé un acompte fournisseur de {montant} FCFA à {tiers} par {mode_p}."
+        else:
+            msg_txt = f"J'ai reçu une avance client de {montant} FCFA de {tiers} par {mode_p}."
+    else:
+        cat = str(payload.get("categorie") or "Charge").strip()[:60]
+        lib = str(payload.get("libelle") or "").strip()[:120]
+        desc = f"{cat} - {lib}" if lib else cat
+        msg_txt = f"J'ai payé une charge de {desc} d'un montant de {montant} FCFA par {mode_p}."
+
+    rep = await handle_incoming_message(clean_p, msg_txt, None, save_wa_history=False)
+    ent_cur = get_entreprise_by_phone_resilient(clean_p) or {}
+    invalidate_dashboard_cache(phone=clean_p, entreprise_id=ent_cur.get("id"))
+    return {"status": "success", "reply": rep}
+
+
 # ==============================================================================
 # CENTRE DE NOTIFICATIONS & PUSH ÉCRAN TÉLÉPHONE (VAPID WEB PUSH)
 # ==============================================================================
