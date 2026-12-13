@@ -7346,6 +7346,9 @@
                 fermerModalImmo();
                 if (typeof connecterParTelephone === 'function') await connecterParTelephone(phone);
                 if (typeof renderPmeEtatsDashboard === 'function') renderPmeEtatsDashboard();
+                if (typeof window.notifierOperationGrowth === 'function') {
+                    window.notifierOperationGrowth('Immobilisation ajoutée', `${designation} (${valeur_achat_fcfa.toLocaleString('fr-FR')} FCFA)`, 'FLASH');
+                }
             } catch (e) {
                 if (err) { err.textContent = 'Erreur réseau lors de l’enregistrement.'; err.classList.remove('hidden'); }
             } finally {
@@ -7459,6 +7462,11 @@
                 fermerModalSaisieRapide();
                 if (typeof connecterParTelephone === 'function') await connecterParTelephone(phone);
                 if (typeof renderPmeEtatsDashboard === 'function') renderPmeEtatsDashboard();
+                if (typeof window.notifierOperationGrowth === 'function') {
+                    const ttl = _quickOpKind === 'avance' ? 'Avance / Acompte enregistré' : 'Charge enregistrée';
+                    const det = _quickOpKind === 'avance' ? `${tiers_nom} · ${montant_fcfa.toLocaleString('fr-FR')} FCFA` : `${categorie} · ${montant_fcfa.toLocaleString('fr-FR')} FCFA`;
+                    window.notifierOperationGrowth(ttl, det, _quickOpKind === 'avance' ? 'DETTES' : 'FLASH');
+                }
             } catch (e) {
                 if (err) { err.textContent = "Erreur réseau lors de l'enregistrement."; err.classList.remove('hidden'); }
             } finally {
@@ -10736,9 +10744,35 @@
                 } catch (_) { }
             };
 
+            window.notifierOperationGrowth = async function (title, body, category = 'FLASH') {
+                const ph = _getNotifPhone();
+                if (!ph) return;
+                try {
+                    await fetch('/api/pme/notifications/log-client', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ phone: ph, category, title, body })
+                    });
+                    if (typeof window.chargerNotificationsPme === 'function') {
+                        window.chargerNotificationsPme(window._activePmeTopView === 'notifications', true);
+                    }
+                } catch (_) { }
+            };
+
+            let _journalSyncTimer = null;
             window.addEventListener('message', (ev) => {
-                if (ev.data && ev.data.type === 'GROWTH_REFRESH_NOTIFS') {
+                if (!ev.data) return;
+                if (ev.data.type === 'GROWTH_REFRESH_NOTIFS') {
                     window.chargerNotificationsPme(window._activePmeTopView === 'notifications', true);
+                }
+                if (ev.data.type === 'GROWTH_REFRESH_JOURNAL') {
+                    const ph = _getNotifPhone();
+                    if (ph && typeof connecterParTelephone === 'function') {
+                        clearTimeout(_journalSyncTimer);
+                        _journalSyncTimer = setTimeout(() => {
+                            connecterParTelephone(ph).catch(() => { });
+                        }, 150);
+                    }
                 }
             });
 
@@ -12159,7 +12193,16 @@
                             _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
                         } else if (msg.type === 'state') {
                             if (msg.state === 'speaking') _gvlSetUi('Growth répond...', '', true);
-                            else _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
+                            else {
+                                _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
+                                const phSync = _getLivePhone();
+                                if (phSync && typeof connecterParTelephone === 'function') {
+                                    connecterParTelephone(phSync).catch(() => { });
+                                }
+                                if (typeof window.chargerNotificationsPme === 'function') {
+                                    window.chargerNotificationsPme(false, true);
+                                }
+                            }
                         } else if (msg.type === 'quota') {
                             const el = document.getElementById('gvlQuotaText');
                             if (el && typeof msg.remaining === 'number' && typeof msg.quota_total === 'number') {
