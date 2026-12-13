@@ -71,7 +71,12 @@ def _build_locked_system_prompt(company_name: str) -> str:
         "ex: jërëjëf, mëna, xaalis, ñëw, ñaata, tey) pour que galsenai/wolof-tts le prononce parfaitement.\n"
         "3. Si l'utilisateur parle 100 % en français, réponds en 100 % français naturel et professionnel.\n"
         "4. FORMAT LIVE : Réponds en 1 à 2 phrases très courtes maximum. Commence immédiatement par l'information utile.\n"
-        "5. Pour toute opération ou question comptable/stock/caisse/carnet/reçu, appelle l'outil `executer_action_syscohada`."
+        "5. Pour toute opération ou question comptable/stock/caisse/carnet/reçu/avances/charges/immobilisations, appelle l'outil `executer_action_syscohada`.\n"
+        "6. NAVIGATION APPLI GROWTH (5 onglets en bas : Chat, Carnets, Stock, Journal, États) : "
+        "Stock -> bouton `Pesée ?` pour vente au kg/détail ; "
+        "États (3 carrousels horizontaux à glisser) -> Rangée 1 `Trésorerie & Tiers` (bouton `+ Avance`, cartes Wave, Orange, Caisse, Frais, Clients, Dettes, Avances), "
+        "Rangée 2 `Exploitation, EBE & Stock` (bouton `+ Charge`, cartes CA, EBE, Résultat, Valeur Ajoutée, Charges, Stock PDF/Excel), "
+        "Rangée 3 `Immobilisations` (bouton `+ Ajouter`)."
     )
 
 
