@@ -1324,6 +1324,66 @@
             return 'OK';
         }
 
+        function _convertirUniteMarge(val, uFrom, uTo) {
+            const norm = (u) => {
+                const s = String(u || '').toLowerCase().trim();
+                if (s === 'kilo' || s === 'kilos' || s === 'kg') return 'kg';
+                if (s === 'g' || s === 'gr' || s === 'gramme' || s === 'grammes') return 'g';
+                if (s === 'l' || s === 'litre' || s === 'litres') return 'litre';
+                if (s === 'ml') return 'ml';
+                if (s === 'cl') return 'cl';
+                return s;
+            };
+            const f = norm(uFrom), t = norm(uTo);
+            if (!f || !t) return null;
+            if (f === t) return val;
+            const mass = { g: 1, kg: 1000 };
+            if (mass[f] && mass[t]) return (val * mass[f]) / mass[t];
+            const vol = { ml: 1, cl: 10, litre: 1000 };
+            if (vol[f] && vol[t]) return (val * vol[f]) / vol[t];
+            return null;
+        }
+
+        function computeRowMarge(r) {
+            const pa = numOrNull(r.prix_achat_unitaire);
+            const pv = numOrNull(r.prix_vente_unitaire);
+            const pvd = numOrNull(r.prix_vente_detail);
+            const qBase = numOrNull(r.quantite_base_detail) || 1;
+            const margeEntier = (pv !== null && pv > 0 && pa !== null) ? (pv - pa) : null;
+
+            let pvPeseeParLot = null;
+            let margePesee = null;
+            if (r.mode_vente === 'DETAIL' && pvd !== null && pvd > 0 && qBase > 0) {
+                const contM = `${r.produit || ''} ${r.conditionnement_detail || ''}`.match(/(\d+(?:[.,]\d+)?)\s*(kg|kilos?|g|gr|grammes?|l|litres?|ml|cl)\b/i);
+                const cVal = numOrNull(r.contenance_par_unite) || (contM ? numOrNull(contM[1]) : null);
+                const cUnit = (contM ? contM[2] : null) || r.unite_detail || r.unite;
+                const uDet = r.unite_detail || cUnit;
+                let totalDetDansLot = null;
+                const directConv = _convertirUniteMarge(1, r.unite, uDet);
+                if (directConv !== null) {
+                    totalDetDansLot = directConv;
+                } else if (cVal && cVal > 0 && cUnit) {
+                    totalDetDansLot = _convertirUniteMarge(cVal, cUnit, uDet);
+                }
+                if (totalDetDansLot && totalDetDansLot > 0) {
+                    pvPeseeParLot = (totalDetDansLot / qBase) * pvd;
+                    if (pa !== null) margePesee = pvPeseeParLot - pa;
+                }
+            }
+            return { margeEntier, margePesee, pvPeseeParLot };
+        }
+
+        function formatMargeCellHtml(r) {
+            const { margeEntier, margePesee } = computeRowMarge(r);
+            const fmtM = (d) => `<span class="font-bold ${d >= 0 ? 'text-[#9a3412]' : 'text-red-600'}">${d >= 0 ? '+' : ''}${fmtFcfa(d)}</span>`;
+            if (margeEntier !== null && margePesee !== null) {
+                return `<div class="flex flex-col items-end leading-tight text-[10.5px]"><span>Lot: ${fmtM(margeEntier)}</span><span>Pesée: ${fmtM(margePesee)}</span></div>`;
+            }
+            if (margeEntier !== null) return fmtM(margeEntier);
+            if (margePesee !== null) return `<div class="flex flex-col items-end leading-tight"><span>${fmtM(margePesee)}</span><span class="text-[9.5px] font-semibold text-[#5f5b5d]">Pesée</span></div>`;
+            return '<span class="text-[#5f5b5d]">—</span>';
+        }
+
         function updateRowComputedCells(idx) {
             const row = rowsData[idx];
             if (!row) return;
@@ -1376,14 +1436,8 @@
                 valCell.textContent = (pa !== null && q >= 0) ? fmtFcfa(q * pa) : '—';
             }
             if (margeCell) {
-                if (pv !== null && pv > 0 && pa !== null) {
-                    const diff = pv - pa;
-                    margeCell.textContent = (diff >= 0 ? '+' : '') + fmtFcfa(diff);
-                    margeCell.className = 'font-bold whitespace-nowrap ' + (diff >= 0 ? 'text-[#9a3412]' : 'text-red-600');
-                } else {
-                    margeCell.textContent = '—';
-                    margeCell.className = 'text-[#5f5b5d] whitespace-nowrap';
-                }
+                margeCell.innerHTML = formatMargeCellHtml(row);
+                margeCell.className = 'whitespace-nowrap';
             }
         }
 
@@ -1453,9 +1507,11 @@
                     alertes++;
                     alertRows.push({ row: r, idx, state: st });
                 }
-                if (pv !== null && pv > 0) {
+                const { pvPeseeParLot } = computeRowMarge(r);
+                const pvEff = (pv !== null && pv > 0) ? pv : pvPeseeParLot;
+                if (pvEff !== null && pvEff > 0) {
                     nbPv++;
-                    caPot += q * pv;
+                    caPot += q * pvEff;
                     coutCa += q * pa;
                 }
             });
@@ -1526,12 +1582,7 @@
                 const pa = numOrNull(r.prix_achat_unitaire);
                 const pv = numOrNull(r.prix_vente_unitaire);
                 const valTxt = (q !== null && pa !== null) ? fmtFcfa(q * pa) : '—';
-                let margeTxt = '—', margeCls = 'text-slate-400';
-                if (pv !== null && pv > 0 && pa !== null) {
-                    const d = pv - pa;
-                    margeTxt = (d >= 0 ? '+' : '') + fmtFcfa(d);
-                    margeCls = d >= 0 ? 'text-[#9a3412] font-bold' : 'text-red-600 font-bold';
-                }
+                const margeHtml = formatMargeCellHtml(r);
                 const uCur = String(r.unite || 'unité');
                 const opts = UNIT_OPTIONS.includes(uCur) ? UNIT_OPTIONS : [uCur, ...UNIT_OPTIONS];
                 let detailHint = '';
@@ -1686,7 +1737,7 @@
                     </td>
                     <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-2 bg-[#fff7ed]/60 border border-[#e5e7eb] md:bg-transparent md:border-0 rounded-xl py-1.5 px-2.5 flex items-center justify-between md:table-cell md:text-right text-[11px] sm:text-xs whitespace-nowrap order-10 md:order-none">
                         <span class="md:hidden text-[10px] font-semibold text-[#5f5b5d]">Marge</span>
-                        <span id="rowMarge_${idx}" class="${margeCls}">${margeTxt}</span>
+                        <span id="rowMarge_${idx}" class="whitespace-nowrap">${margeHtml}</span>
                     </td>
                     <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-2 text-right md:text-center order-2 md:order-none md:table-cell">
                         <div class="inline-flex items-center justify-end gap-1.5">
