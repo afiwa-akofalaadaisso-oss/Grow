@@ -2326,9 +2326,12 @@
                     <div>
                         <label class="block text-[11px] font-extrabold text-[#110f10] mb-1">Type de charge</label>
                         <div class="flex flex-wrap gap-1.5" id="quickOpChargeCats">
-                            ${['Loyer', 'Électricité / Eau', 'Transport', 'Salaire', 'Internet / Tél', 'Autre charge'].map((c, idx) =>
-                                `<button type="button" onclick="pickQuickOpCat(this, '${c}')" class="px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition ${idx === 0 ? 'bg-[#c2410c] border-[#9a3412] text-white' : 'bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10]'}">${c}</button>`
-                            ).join('')}
+                            <button type="button" onclick="pickQuickOpCat(this, 'Loyer')" class="px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition bg-[#c2410c] border-[#9a3412] text-white">Loyer</button>
+                            <button type="button" onclick="pickQuickOpCat(this, 'Électricité / Eau')" class="px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10]">Électricité / Eau</button>
+                            <button type="button" onclick="pickQuickOpCat(this, 'Transport')" class="px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10]">Transport</button>
+                            <button type="button" onclick="pickQuickOpCat(this, 'Salaire')" class="px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10]">Salaire</button>
+                            <button type="button" onclick="pickQuickOpCat(this, 'Internet / Tél')" class="px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10]">Internet / Tél</button>
+                            <button type="button" onclick="pickQuickOpCat(this, 'Autre charge')" class="px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10]">Autre charge</button>
                         </div>
                         <input type="hidden" id="quickOpChargeCat" value="Loyer">
                     </div>
@@ -8956,6 +8959,27 @@
                         }, 1400);
                     }
                 } catch (e) { }
+            }
+
+            let _chatPrevBodyOverflow = '';
+            let _chatPrevHtmlOverflow = '';
+            let _chatPrevBodyBg = '';
+            let _chatPrevHtmlBg = '';
+
+            let _chatInputFocused = false;
+
+            function _setChatBgInert(isOpen) {
+                const bgSelectors = ['header', '#pmeJournalMain', '#pmeEmbeddedViewWrap', '#pmeIdentiteWrap', '#pmeNotifsWrap', '#pmeEtatsWrap'];
+                bgSelectors.forEach(sel => {
+                    const el = document.querySelector(sel);
+                    if (!el) return;
+                    try {
+                        el.inert = Boolean(isOpen);
+                        el.classList.toggle('pme-hidden-by-chat', Boolean(isOpen));
+                    } catch (e) { }
+                });
+                const curtain = document.getElementById('appChatWhiteCurtain');
+                if (curtain) curtain.classList.toggle('hidden', !isOpen);
             }
 
             function _syncChatModalViewport() {
