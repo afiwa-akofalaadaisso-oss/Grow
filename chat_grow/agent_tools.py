@@ -33,6 +33,54 @@ _CACHED_AGENT_CLIENTS: Dict[str, Any] = {}
 _CACHED_TOOL_DECLARATIONS: Any = None
 
 
+def _build_live_app_map() -> str:
+    """Scanne dynamiquement les templates de l'app (dashboard, inventaire_stock, carnet_dettes) au démarrage pour que Growth connaisse toujours les menus, boutons et modales les plus récents."""
+    cached = getattr(_build_live_app_map, "_cached", None)
+    if cached is not None:
+        return cached
+    try:
+        tpl_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates")
+        parts: List[str] = []
+        dash_p = os.path.join(tpl_dir, "dashboard.html")
+        if os.path.isfile(dash_p):
+            with open(dash_p, "r", encoding="utf-8", errors="ignore") as f:
+                dash_src = f.read()
+            tabs = re.findall(r'onclick="switchPmeTopView\(\'([^\']+)\'\)"[^>]*>.*?<span[^>]*class="[^"]*mob-tab-lbl[^"]*"[^>]*>([^<]+)</span>', dash_src, flags=re.S)
+            if tabs:
+                seen = []
+                for k, lbl in tabs:
+                    item = f"{lbl.strip()} ({k.strip()})"
+                    if item not in seen:
+                        seen.append(item)
+                parts.append("- Onglets détectés dans dashboard.html : " + ", ".join(seen))
+            modals = re.findall(r'<div id="([a-zA-Z0-9_]*Modal[a-zA-Z0-9_]*)"[^>]*>.*?<h3[^>]*>([^<]+)</h3>', dash_src, flags=re.S)
+            if modals:
+                m_list = list(dict.fromkeys(re.sub(r"\s+", " ", t).strip() for _, t in modals if t.strip()))
+                parts.append("- Modales d'action détectées : " + ", ".join(m_list[:15]))
+            carousels = re.findall(r"mkCarouselRow\(\s*'[^']+',\s*'([^']+)'", dash_src)
+            if carousels:
+                parts.append("- Carrousels États détectés : " + " | ".join(carousels))
+        inv_p = os.path.join(tpl_dir, "inventaire_stock.html")
+        if os.path.isfile(inv_p):
+            with open(inv_p, "r", encoding="utf-8", errors="ignore") as f:
+                inv_src = f.read()
+            has_pesee = "toggleVenteDetailMode" in inv_src
+            has_dual_marge = "computeRowMarge" in inv_src
+            parts.append(
+                f"- Stock (inventaire_stock.html) : saisie lignes, bascule Unit./Total lot, "
+                f"{'bouton Pesée ? (poids + prix au détail), ' if has_pesee else ''}"
+                f"{'calcul marge Lot + Pesée, ' if has_dual_marge else ''}export PDF/Excel."
+            )
+        carnet_p = os.path.join(tpl_dir, "carnet_dettes.html")
+        if os.path.isfile(carnet_p):
+            parts.append("- Carnets (carnet_dettes.html) : cartes Clients (Encaisser / Modifier) et Fournisseurs (Payer / Modifier), tranches, bouton +.")
+        res = "\n".join(parts)
+    except Exception:
+        res = ""
+    _build_live_app_map._cached = res
+    return res
+
+
 def _get_cached_genai_client(api_key: str):
     if api_key in _CACHED_AGENT_CLIENTS:
         return _CACHED_AGENT_CLIENTS[api_key]
@@ -2554,6 +2602,9 @@ Lorsque l'utilisateur demande « où entrer... », « comment trouver... », « 
    - Rangée 2 `Exploitation, EBE & Stock` (bouton `+ Charge` à droite) : cartes Chiffre d'affaires → EBE → Résultat d'exploitation → Valeur Ajoutée → Charges & Dettes → Avances exclues → Dotations (681) → Stock (avec boutons PDF / Excel / Stock) → Marge brute. Pour enregistrer une charge (loyer, électricité, transport, salaire...) à l'écrit : aller dans `États`, rangée `Exploitation, EBE & Stock`, appuyer sur `+ Charge`.
    - Rangée 3 `Immobilisations` (bouton `+ Ajouter` à droite) : carte synthèse Immobilisations puis chaque équipement enregistré. Pour ajouter une immobilisation à l'écrit : aller dans `États`, rangée `Immobilisations`, appuyer sur `+ Ajouter`.
 Si l'utilisateur demande ses chiffres (ex. « quelles sont mes avances ? », « quel est mon solde Wave ? », « quelles sont mes charges ? », « quelles sont mes immobilisations ? »), utilise tes outils (`consulter_situation_financiere`, `explorer_donnees_pme`) pour lui donner les vrais montants exacts EN PLUS de lui indiquer où les consulter s'il le souhaite.
+
+SCAN DYNAMIQUE DES FICHIERS INTERFACE ACTUELS (MIS À JOUR AUTOMATIQUEMENT À CHAQUE DÉPLOIEMENT) :
+{_build_live_app_map()}
 
 RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
 1. COMPRENDS NATURELLEMENT l'intention complète en t'appuyant sur l'historique (y compris les références implicites comme "le reçu que je t'avais demandé", "tu as fait la modification ?", "oui", "reviens à l'ancienne version", ou un complément donné au message suivant).

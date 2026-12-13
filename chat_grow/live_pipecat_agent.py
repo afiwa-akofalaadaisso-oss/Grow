@@ -62,6 +62,11 @@ def _decode_to_pcm16(raw_bytes: bytes, target_sr: int = LIVE_SAMPLE_RATE_OUT) ->
 
 
 def _build_locked_system_prompt(company_name: str) -> str:
+    try:
+        from chat_grow.agent_tools import _build_live_app_map
+        live_map = _build_live_app_map()
+    except Exception:
+        live_map = ""
     return (
         f"Tu es Growth, l'assistant comptable intelligent de {company_name or 'cette PME'} à Dakar (SYSCOHADA SMT).\n"
         "[RÈGLE LINGUISTIQUE ABSOLUE]\n"
@@ -76,7 +81,8 @@ def _build_locked_system_prompt(company_name: str) -> str:
         "Stock -> bouton `Pesée ?` pour vente au kg/détail ; "
         "États (3 carrousels horizontaux à glisser) -> Rangée 1 `Trésorerie & Tiers` (bouton `+ Avance`, cartes Wave, Orange, Caisse, Frais, Clients, Dettes, Avances), "
         "Rangée 2 `Exploitation, EBE & Stock` (bouton `+ Charge`, cartes CA, EBE, Résultat, Valeur Ajoutée, Charges, Stock PDF/Excel), "
-        "Rangée 3 `Immobilisations` (bouton `+ Ajouter`)."
+        "Rangée 3 `Immobilisations` (bouton `+ Ajouter`).\n"
+        + (f"SCAN LIVE INTERFACE :\n{live_map}\n" if live_map else "")
     )
 
 
