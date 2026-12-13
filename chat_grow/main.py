@@ -8858,7 +8858,14 @@ async def ws_live_voice(websocket: WebSocket, phone: str = "", session_id: str =
     _orig_accept = websocket.accept
     async def _noop_accept(*args, **kwargs):
         return None
-    websocket.accept = _noop_accept  # type: ignore[method-assign]
+    websocket.accept = _noop_accept
+
+    try:
+        from chat_grow.database import obtenir_quota_vocal_mensuel
+        q_init = await asyncio.to_thread(obtenir_quota_vocal_mensuel, clean_p, 1500)
+        await websocket.send_text(json.dumps({"type": "quota", **q_init}))
+    except Exception:
+        pass  # type: ignore[method-assign]
 
     try:
         from chat_grow.live_pipecat_agent import run_pipecat_live_session
