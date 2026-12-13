@@ -232,14 +232,33 @@ async def run_pipecat_live_session(
             self._buf = ""
             self._full_reply = ""
             self._interrupted = False
+            self._turn_lang: Optional[str] = None
+            self._turn_engine: Optional[str] = None  # "modal" ou "fallback" verrouillé pour toute la réponse
+
+        def _reset_turn_voice(self) -> None:
+            self._turn_lang = None
+            self._turn_engine = None
 
         async def _emit_sentence_audio(self, sentence: str) -> None:
             clean_s = re.sub(r"[*_#`]", "", sentence or "").strip()
             if not clean_s or self._interrupted:
                 return
-            lang = "wo" if (detecter_langue_texte(clean_s) == "wo" or est_message_wolof(clean_s)) else "fr"
+            # Verrouiller LA MÊME langue et LE MÊME moteur vocal pour toute la réponse (jamais 2 voix mélangées)
+            if self._turn_lang is None:
+                ref_txt = f"{self._full_reply} {self._stt_proc._last_user_text}".strip()
+                self._turn_lang = (
+                    "wo"
+                    if (detecter_langue_texte(clean_s) == "wo" or est_message_wolof(clean_s) or est_message_wolof(ref_txt))
+                    else "fr"
+                )
+            lang = self._turn_lang
             raw_bytes: Optional[bytes] = None
-            if lang == "wo" and os.getenv("ELEVENLABS_WOLOF_FIRST", "").strip() != "1":
+            use_modal = (
+                lang == "wo"
+                and os.getenv("ELEVENLABS_WOLOF_FIRST", "").strip() != "1"
+                and self._turn_engine != "fallback"
+            )
+            if use_modal:
                 raw_bytes = WOLOF_AUDIO_CACHE.get(clean_s)
                 if not raw_bytes:
                     try:
@@ -250,7 +269,13 @@ async def run_pipecat_live_session(
                         raw_bytes = None
                     if raw_bytes:
                         WOLOF_AUDIO_CACHE.put(clean_s, raw_bytes)
+                if raw_bytes:
+                    self._turn_engine = "modal"
+                else:
+                    # Modal trop lent/indisponible sur ce tour : verrouiller le secours pour TOUTE la réponse
+                    self._turn_engine = "fallback"
             if not raw_bytes:
+                self._turn_engine = self._turn_engine or "fallback"
                 fn = await generer_note_vocale_audio(
                     clean_s, langue=lang, format_audio="mp3", prefer_fast_tts=True
                 )
@@ -282,6 +307,7 @@ async def run_pipecat_live_session(
             if isinstance(frame, InterruptionFrame):
                 self._interrupted = True
                 self._buf = ""
+                self._reset_turn_voice()
                 await self.push_frame(frame, direction)
                 return
 
@@ -316,6 +342,7 @@ async def run_pipecat_live_session(
                         )
                     )
                 self._full_reply = ""
+                self._reset_turn_voice()
                 await self.push_frame(frame, direction)
                 return
 
