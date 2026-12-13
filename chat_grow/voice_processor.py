@@ -899,7 +899,13 @@ class WolofAudioCache:
 WOLOF_AUDIO_CACHE = WolofAudioCache()
 
 
-async def generer_note_vocale_audio(texte: str, langue: str = "fr", format_audio: str = "ogg", prefer_fast_tts: bool = False) -> str:
+async def generer_note_vocale_audio(
+    texte: str,
+    langue: str = "fr",
+    format_audio: str = "ogg",
+    prefer_fast_tts: bool = False,
+    skip_external_wolof_tts: bool = False,
+) -> str:
     """
     Génère une note vocale OGG OPUS (PTT) pour WhatsApp avec la voix officielle unique choisie :
     -> Ava (en-US-AvaMultilingualNeural) : Voix de femme de 25-30 ans, dynamique, chaleureuse, humaine.
@@ -939,13 +945,21 @@ async def generer_note_vocale_audio(texte: str, langue: str = "fr", format_audio
             est_message_wolof,
             synthetiser_via_tts_wolof_externe,
         )
-        if (not prefer_fast_tts or langue == "wo") and os.getenv("ELEVENLABS_WOLOF_FIRST", "").strip() != "1" and _get_wolof_tts_url() and (
-            langue == "wo"
-            or est_message_wolof(phrase_orale)
+        if (
+            (not skip_external_wolof_tts)
+            and os.getenv("ELEVENLABS_WOLOF_FIRST", "").strip() != "1"
+            and _get_wolof_tts_url()
+            and (langue == "wo" or est_message_wolof(phrase_orale))
         ):
             wo_bytes = WOLOF_AUDIO_CACHE.get(phrase_orale)
             if not wo_bytes:
-                wo_bytes = await asyncio.to_thread(synthetiser_via_tts_wolof_externe, phrase_orale)
+                _wo_timeout = 3.5 if prefer_fast_tts else 8.0
+                _wo_task = asyncio.create_task(asyncio.to_thread(synthetiser_via_tts_wolof_externe, phrase_orale))
+                try:
+                    wo_bytes = await asyncio.wait_for(asyncio.shield(_wo_task), timeout=_wo_timeout)
+                except Exception:
+                    wo_bytes = None
+                    _wo_task.add_done_callback(lambda t: t.exception() if not t.cancelled() else None)
                 if wo_bytes:
                     WOLOF_AUDIO_CACHE.put(phrase_orale, wo_bytes)
             if wo_bytes:
@@ -1180,6 +1194,7 @@ def detecter_langue_texte(texte: str) -> str:
         "salaam", "salam", "aleykum", "aleekum", "alaykum", "waalaikum", "waalaikoum", "waalikoum",
         "naga", "nagadev", "nago", "moy", "lane", "ndakh", "kagn", "niata", "dëgg",
         "xool", "japp", "mangui", "yalla", "yàlla", "alhamdulillah", "alhamdulilaahi", "sant",
+        "bor", "dërëm", "derem", "junni", "juni", "téeméer", "temer", "kassa", "naa", "fey", "fay",
     }
     mots = set(re.findall(r"[a-zàâäéèêëîïôöùûüçñŋ]+", t_lower))
     if mots.intersection(wolof_markers):

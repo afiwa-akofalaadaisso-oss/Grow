@@ -13,21 +13,22 @@ from typing import Any, Dict, Optional
 
 import requests
 
-_WOLOF_MARKERS = (
-    "dama", "jënd", "jend", "jaay", "jay", "xaalis", "xalis", "kassa",
-    "bor", "fey", "fay", "naka", "tey", "fan", "ñaata", "naata",
-    "waaw", "deedet", "déedéet", "jërëjëf", "jerejef", "sama", "sa ",
+_WOLOF_MARKERS = frozenset({
+    "dama", "jënd", "jend", "jaay", "xaalis", "xalis", "kassa",
+    "bor", "fey", "fay", "naka", "tey", "ñaata", "naata", "niata",
+    "waaw", "deedet", "déedéet", "jërëjëf", "jerejef", "sama", "suma", "sunu",
     "dugg", "genn", "génn", "junni", "juni", "téeméer", "temer", "dërëm", "derem",
-)
+    "nanga", "mangi", "mangui", "ndax", "ndakh", "amul", "bëgg", "mëna", "ñëw",
+    "démb", "rekk", "ceeb", "diwlin", "suukar", "bindal", "dimbali", "liggéey",
+})
 
 
 def est_message_wolof(texte: str) -> bool:
-    """Détecte si un texte contient du wolof commercial ou courant."""
-    t = f" {str(texte or '').lower()} "
-    if not t.strip():
+    """Détecte si un texte contient du wolof commercial ou courant (mots entiers uniquement, zéro faux positif FR)."""
+    mots = set(re.findall(r"[a-zàâäéèêëîïôöùûüçñŋ]+", str(texte or "").lower()))
+    if not mots:
         return False
-    hits = sum(1 for m in _WOLOF_MARKERS if m in t)
-    return hits >= 1
+    return bool(mots.intersection(_WOLOF_MARKERS))
 
 
 def normaliser_montants_wolof(texte: str) -> str:

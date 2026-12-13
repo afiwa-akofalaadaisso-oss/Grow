@@ -277,7 +277,11 @@ async def run_pipecat_live_session(
             if not raw_bytes:
                 self._turn_engine = self._turn_engine or "fallback"
                 fn = await generer_note_vocale_audio(
-                    clean_s, langue=lang, format_audio="mp3", prefer_fast_tts=True
+                    clean_s,
+                    langue=lang,
+                    format_audio="mp3",
+                    prefer_fast_tts=True,
+                    skip_external_wolof_tts=True,
                 )
                 if fn and os.path.exists(fn):
                     with open(fn, "rb") as f:
