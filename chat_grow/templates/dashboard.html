@@ -1670,13 +1670,12 @@
         <!-- VUE SITUATION FINANCIÈRE & ÉTATS SYSCOHADA (TRÉSO, TIERS, EBE, IMMO)     -->
         <!-- ========================================================================= -->
         <section id="pmeEtatsWrap"
-            class="hidden flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-8 pt-[calc(62px+env(safe-area-inset-top))] sm:pt-[calc(76px+env(safe-area-inset-top))] pb-28 relative z-10">
-            <div class="mb-4">
-                <h1 class="text-xl sm:text-2xl font-black text-[#110f10] tracking-tight leading-tight">Situation &amp;
-                    <span class="text-[#9a3412]">États</span>
+            class="hidden flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-8 pt-[calc(54px+env(safe-area-inset-top))] sm:pt-[calc(70px+env(safe-area-inset-top))] pb-24 relative z-10">
+            <div class="mb-2.5 flex items-baseline justify-between gap-2">
+                <h1 class="text-lg sm:text-2xl font-black text-[#110f10] tracking-tight leading-tight">Situation &amp;
+                    <span class="text-[#c2410c]">États</span>
                 </h1>
-                <p class="text-[11px] sm:text-[11.5px] font-medium text-[#5f5b5d] truncate mt-0.5">Trésorerie par
-                    poche, encours tiers &amp; EBE &bull; Norme SYSCOHADA</p>
+                <span class="text-[10.5px] font-bold text-[#5f5b5d] shrink-0">SYSCOHADA</span>
             </div>
             <div id="pmeEtatsBody"></div>
         </section>
@@ -6911,104 +6910,117 @@
             const dot681 = Number(casc.dotations_681 || pme.amortissement_exercice_fcfa || 0);
 
             const phoneClean = String(pme.telephone_whatsapp || document.getElementById('pmeHeaderTel')?.textContent || '').replace(/[^0-9]/g, '');
-            const mkCard = (label, valHtml, sub, iconCls, accent = false, extraHtml = '') => `
-                <div class="snap-start shrink-0 w-[220px] sm:w-[245px] bg-white border ${accent ? 'border-[#c2410c]/50' : 'border-[#e5e7eb]'} rounded-2xl p-4 shadow-[0_6px_18px_rgba(17,15,16,0.05)] flex flex-col justify-between gap-2.5">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="text-[11px] font-extrabold text-[#5f5b5d] uppercase tracking-wide truncate">${label}</span>
-                        <span class="w-7 h-7 rounded-xl ${accent ? 'bg-[#c2410c] text-white' : 'bg-[#fff7ed] text-[#9a3412] border border-[#fed7aa]'} flex items-center justify-center shrink-0 text-xs">
+            const mkCard = (label, valHtml, sub, iconCls, theme = 'light', extraHtml = '') => {
+                const isDark = theme === 'dark';
+                const isOrange = theme === 'orange';
+                const cardCls = isDark
+                    ? 'bg-gradient-to-br from-[#110f10] to-[#272224] border-[#110f10] text-white shadow-[0_8px_20px_rgba(17,15,16,0.16)]'
+                    : (isOrange
+                        ? 'bg-gradient-to-br from-[#c2410c] to-[#9a3412] border-[#9a3412] text-white shadow-[0_8px_20px_rgba(194,65,12,0.22)]'
+                        : 'bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10] shadow-[0_2px_10px_rgba(17,15,16,0.04)]');
+                const lblCls = (isDark || isOrange) ? 'text-white/80' : 'text-[#5f5b5d]';
+                const iconWrapCls = isDark
+                    ? 'bg-[#c2410c] text-white'
+                    : (isOrange
+                        ? 'bg-white/20 text-white'
+                        : 'bg-white text-[#c2410c] border border-[#e5e7eb]');
+                const subCls = (isDark || isOrange) ? 'text-white/75' : 'text-[#5f5b5d]';
+                return `
+                <div class="snap-start shrink-0 w-[182px] sm:w-[225px] border rounded-2xl p-3 flex flex-col justify-between gap-1.5 ${cardCls}">
+                    <div class="flex items-center justify-between gap-1.5">
+                        <span class="text-[10px] font-extrabold uppercase tracking-wider truncate ${lblCls}">${label}</span>
+                        <span class="w-6 h-6 rounded-lg flex items-center justify-center shrink-0 text-[11px] ${iconWrapCls}">
                             <i class="${iconCls}"></i>
                         </span>
                     </div>
-                    <div class="text-lg sm:text-xl font-black tracking-tight ${accent ? 'text-[#9a3412]' : 'text-[#110f10]'} truncate">${valHtml}</div>
-                    ${sub ? `<div class="text-[10.5px] font-medium text-[#5f5b5d] truncate">${sub}</div>` : ''}
+                    <div class="text-[16px] sm:text-lg font-black tracking-tight truncate leading-tight">${valHtml}</div>
+                    ${sub ? `<div class="text-[10px] font-medium truncate ${subCls}">${sub}</div>` : ''}
                     ${extraHtml}
                 </div>`;
+            };
 
             const tier1Cards = [];
             if (hasTreso) {
-                tier1Cards.push(mkCard('Wave Business (5212)', esc(_pmeFmtFcfa(t.wave_5212 || 0)), 'Trésorerie Mobile Money', 'fa-solid fa-wallet', true));
-                tier1Cards.push(mkCard('Orange Business (5213)', esc(_pmeFmtFcfa(t.orange_5213 || 0)), 'Trésorerie Orange Money', 'fa-solid fa-mobile-screen-button', false));
-                tier1Cards.push(mkCard('Caisse Espèces (571)', `<span class="${(Number(t.caisse_571 || 0) < 0) ? 'text-rose-700' : ''}">${esc(_pmeFmtFcfa(t.caisse_571 || 0))}</span>`, 'Solde caisse physique', 'fa-solid fa-coins', false));
-                tier1Cards.push(mkCard('Frais Mobile Money (6318)', esc(_pmeFmtFcfa(t.frais_6318_total || 0)), 'Commissions cumulées', 'fa-solid fa-percent', false));
+                tier1Cards.push(mkCard('Wave Business', esc(_pmeFmtFcfa(t.wave_5212 || 0)), 'Compte 5212', 'fa-solid fa-wallet', 'dark'));
+                tier1Cards.push(mkCard('Orange Business', esc(_pmeFmtFcfa(t.orange_5213 || 0)), 'Compte 5213', 'fa-solid fa-mobile-screen-button', 'light'));
+                tier1Cards.push(mkCard('Caisse Espèces', `<span class="${(Number(t.caisse_571 || 0) < 0) ? 'text-rose-600' : ''}">${esc(_pmeFmtFcfa(t.caisse_571 || 0))}</span>`, 'Compte 571', 'fa-solid fa-coins', 'light'));
+                tier1Cards.push(mkCard('Frais Mobile', esc(_pmeFmtFcfa(t.frais_6318_total || 0)), 'Compte 6318', 'fa-solid fa-percent', 'light'));
             }
             if (hasTiers) {
-                tier1Cards.push(mkCard('À recevoir (411/416)', esc(_pmeFmtFcfa((tiers.actif_circulant || {}).total_clients_brut || 0)), 'Créances clients', 'fa-solid fa-hand-holding-dollar', true,
-                    `<button type="button" onclick="switchPmeTopView('carnets')" class="mt-0.5 inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-xl bg-[#fff7ed] border border-[#fed7aa] text-[#c2410c] text-[10.5px] font-extrabold hover:bg-[#ffedd5] transition cursor-pointer w-fit"><i class="fa-solid fa-address-book"></i> Carnet 411/401</button>`));
-                tier1Cards.push(mkCard('Dettes (401)', esc(_pmeFmtFcfa((tiers.passif_circulant || {}).dettes_fournisseurs_401 || 0)), 'Fournisseurs à payer', 'fa-solid fa-file-invoice', false));
-                tier1Cards.push(mkCard('Avances reçues (4191)', esc(_pmeFmtFcfa((tiers.passif_circulant || {}).avances_clients_4191 || 0)), 'Acomptes clients', 'fa-solid fa-handshake', false));
+                tier1Cards.push(mkCard('Clients (411)', esc(_pmeFmtFcfa((tiers.actif_circulant || {}).total_clients_brut || 0)), 'À recevoir', 'fa-solid fa-hand-holding-dollar', 'light',
+                    `<button type="button" onclick="switchPmeTopView('carnets')" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-[#e5e7eb] text-[#c2410c] text-[9.5px] font-extrabold hover:bg-[#fff7ed] transition cursor-pointer w-fit"><i class="fa-solid fa-address-book"></i> Carnet</button>`));
+                tier1Cards.push(mkCard('Dettes (401)', esc(_pmeFmtFcfa((tiers.passif_circulant || {}).dettes_fournisseurs_401 || 0)), 'Fournisseurs', 'fa-solid fa-file-invoice', 'light'));
+                tier1Cards.push(mkCard('Avances (4191)', esc(_pmeFmtFcfa((tiers.passif_circulant || {}).avances_clients_4191 || 0)), 'Acomptes clients', 'fa-solid fa-handshake', 'light'));
             }
 
             const tier2Cards = [];
             if (hasP6) {
-                tier2Cards.push(mkCard("Chiffre d'affaires", esc(_pmeFmtFcfa(casc.chiffre_affaires || 0)), 'Hors avances • 411 incluses', 'fa-solid fa-chart-line', true));
-                tier2Cards.push(mkCard('EBE', esc(_pmeFmtFcfa(casc.ebe || 0)), 'Excédent Brut Exploitation', 'fa-solid fa-fire', true));
-                tier2Cards.push(mkCard("Résultat d'exploit.", `<span class="${(Number(casc.resultat_exploitation || 0) < 0) ? 'text-rose-700' : 'text-[#c2410c]'}">${esc(_pmeFmtFcfa(casc.resultat_exploitation || 0))}</span>`, 'Après dotations 681', 'fa-solid fa-scale-balanced', false));
-                tier2Cards.push(mkCard('Valeur Ajoutée', esc(_pmeFmtFcfa(casc.valeur_ajoutee || 0)), 'Richesse créée', 'fa-solid fa-seedling', false));
-                tier2Cards.push(mkCard('Charges & Dettes', esc(_pmeFmtFcfa((Number(casc.total_charges_exploitation || 0) + Number(casc.dettes_fournisseurs_401 || 0)))), 'Comptes 6xx + 401', 'fa-solid fa-receipt', false));
-                tier2Cards.push(mkCard('Avances exclues (4191)', esc(_pmeFmtFcfa(casc.avances_acomptes_exclus_4191 || 0)), 'Hors CA instant t', 'fa-solid fa-shield-halved', false));
-                tier2Cards.push(mkCard('Dotations (681)', esc(_pmeFmtFcfa(dot681)), 'Amortissements exercice', 'fa-solid fa-clock-rotate-left', false));
+                tier2Cards.push(mkCard("Chiffre d'affaires", esc(_pmeFmtFcfa(casc.chiffre_affaires || 0)), 'Hors avances • 411 incl.', 'fa-solid fa-chart-line', 'orange'));
+                tier2Cards.push(mkCard('EBE', esc(_pmeFmtFcfa(casc.ebe || 0)), 'Excédent Brut Exploit.', 'fa-solid fa-fire', 'light'));
+                tier2Cards.push(mkCard("Résultat exploit.", `<span class="${(Number(casc.resultat_exploitation || 0) < 0) ? 'text-rose-600' : 'text-[#c2410c]'}">${esc(_pmeFmtFcfa(casc.resultat_exploitation || 0))}</span>`, 'Après dotations 681', 'fa-solid fa-scale-balanced', 'light'));
+                tier2Cards.push(mkCard('Valeur Ajoutée', esc(_pmeFmtFcfa(casc.valeur_ajoutee || 0)), 'Richesse créée', 'fa-solid fa-seedling', 'light'));
+                tier2Cards.push(mkCard('Charges & Dettes', esc(_pmeFmtFcfa((Number(casc.total_charges_exploitation || 0) + Number(casc.dettes_fournisseurs_401 || 0)))), '6xx + 401', 'fa-solid fa-receipt', 'light'));
+                tier2Cards.push(mkCard('Avances exclues', esc(_pmeFmtFcfa(casc.avances_acomptes_exclus_4191 || 0)), 'Compte 4191', 'fa-solid fa-shield-halved', 'light'));
+                tier2Cards.push(mkCard('Dotations (681)', esc(_pmeFmtFcfa(dot681)), 'Amortissements', 'fa-solid fa-clock-rotate-left', 'light'));
                 if (Number(p6.total_a_reintegrer_fiscal || 0) > 0) {
-                    tier2Cards.push(mkCard('Non déductible CGI', `<span class="text-rose-700">${esc(_pmeFmtFcfa(p6.total_a_reintegrer_fiscal))}</span>`, 'À réintégrer fiscalement', 'fa-solid fa-triangle-exclamation', false));
+                    tier2Cards.push(mkCard('Non déductible', `<span class="text-rose-600">${esc(_pmeFmtFcfa(p6.total_a_reintegrer_fiscal))}</span>`, 'Réintégration CGI', 'fa-solid fa-triangle-exclamation', 'light'));
                 }
             }
             if (hasStock) {
                 const stockActions = `
-                    <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
-                        <a href="/api/stock-catalogue/inventaire-annuel/export?phone=${encodeURIComponent(phoneClean)}&format=pdf" download="Inventaire_Annuel_Growth.pdf" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#110f10] text-white text-[10px] font-extrabold hover:bg-[#221e20] transition cursor-pointer"><i class="fa-solid fa-file-pdf text-[#ea580c]"></i> PDF</a>
-                        <a href="/api/stock-catalogue/inventaire-annuel/export?phone=${encodeURIComponent(phoneClean)}&format=xlsx" download="Inventaire_Annuel_Growth.xlsx" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#fff7ed] border border-[#e5e7eb] text-[#110f10] text-[10px] font-extrabold hover:bg-[#ffedd5] transition cursor-pointer"><i class="fa-solid fa-file-excel text-[#15803d]"></i> Excel</a>
-                        <button type="button" onclick="switchPmeTopView('stock')" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#fff7ed] border border-[#fed7aa] text-[#c2410c] text-[10px] font-extrabold hover:bg-[#ffedd5] transition cursor-pointer"><i class="fa-solid fa-table"></i> Stock</button>
+                    <div class="flex items-center gap-1">
+                        <a href="/api/stock-catalogue/inventaire-annuel/export?phone=${encodeURIComponent(phoneClean)}&format=pdf" download="Inventaire_Annuel_Growth.pdf" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#110f10] text-white text-[9.5px] font-extrabold cursor-pointer">PDF</a>
+                        <a href="/api/stock-catalogue/inventaire-annuel/export?phone=${encodeURIComponent(phoneClean)}&format=xlsx" download="Inventaire_Annuel_Growth.xlsx" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-[#e5e7eb] text-[#110f10] text-[9.5px] font-extrabold cursor-pointer">Excel</a>
+                        <button type="button" onclick="switchPmeTopView('stock')" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-[#e5e7eb] text-[#c2410c] text-[9.5px] font-extrabold cursor-pointer">Stock</button>
                     </div>`;
-                tier2Cards.push(mkCard('Stock déclaré (311)', esc(_pmeFmtFcfa(pme.valeur_stock_fcfa)), 'Valeur inventaire actif', 'fa-solid fa-boxes-stacked', true, stockActions));
-                tier2Cards.push(mkCard('Marge brute (6031)', Number(pme.marge_commerciale_fcfa || 0) !== 0 ? `${esc(_pmeFmtFcfa(pme.marge_commerciale_fcfa))}` : '—', Number(pme.marge_commerciale_fcfa || 0) !== 0 ? `Taux : ${Number(pme.taux_marge_pct || 0).toFixed(1)}%` : 'En attente de ventes', 'fa-solid fa-chart-pie', false));
+                tier2Cards.push(mkCard('Stock (311)', esc(_pmeFmtFcfa(pme.valeur_stock_fcfa)), 'Inventaire actif', 'fa-solid fa-boxes-stacked', 'light', stockActions));
+                tier2Cards.push(mkCard('Marge brute', Number(pme.marge_commerciale_fcfa || 0) !== 0 ? `${esc(_pmeFmtFcfa(pme.marge_commerciale_fcfa))}` : '—', Number(pme.marge_commerciale_fcfa || 0) !== 0 ? `Taux ${Number(pme.taux_marge_pct || 0).toFixed(1)}%` : 'En attente ventes', 'fa-solid fa-chart-pie', 'light'));
             }
 
             const tier3Cards = [
-                mkCard('Immobilisations (Brut)', esc(_pmeFmtFcfa(pme.immobilisations_brut_total || 0)), `${immoList.length} bien(s) • Dot. ${esc(_pmeFmtFcfa(pme.amortissement_exercice_fcfa || 0))}`, 'fa-solid fa-cubes', true,
-                    `<div class="text-[11px] font-extrabold text-[#110f10]">VNC Nette : <span class="text-[#c2410c]">${esc(_pmeFmtFcfa(pme.immobilisations_vnc_total || 0))}</span></div>`)
+                mkCard('Immobilisations', esc(_pmeFmtFcfa(pme.immobilisations_brut_total || 0)), `VNC ${esc(_pmeFmtFcfa(pme.immobilisations_vnc_total || 0))} • ${immoList.length} bien(s)`, 'fa-solid fa-cubes', 'dark')
             ];
             immoList.forEach(it => {
                 const canDel = it.id && !String(it.id).startsWith('tx_') && String(it.origine || '').toUpperCase() === 'MANUEL_PME';
-                const durTxt = Number(it.duree_ans || 0) > 0 ? `${it.duree_ans} ans (${Number(it.taux_pct || 0).toFixed(0)}%)` : 'Non amort.';
-                const delBtn = canDel ? `<button type="button" onclick="supprimerImmoManuelle('${esc(it.id)}')" title="Supprimer ce bien" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#f5f6f8] hover:bg-rose-50 text-slate-500 hover:text-rose-700 text-[10px] font-bold cursor-pointer transition w-fit"><i class="fa-regular fa-trash-can"></i> Supprimer</button>` : '';
+                const durTxt = Number(it.duree_ans || 0) > 0 ? `${it.duree_ans} ans` : 'Non amort.';
+                const delBtn = canDel ? `<button type="button" onclick="supprimerImmoManuelle('${esc(it.id)}')" title="Supprimer" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-[#e5e7eb] text-slate-500 hover:text-rose-700 text-[9.5px] font-bold cursor-pointer w-fit"><i class="fa-regular fa-trash-can"></i> Suppr.</button>` : '';
                 tier3Cards.push(mkCard(
-                    `${esc(it.designation)} (${esc(it.compte)})`,
+                    `${esc(it.designation)}`,
                     esc(_pmeFmtFcfa(it.vnc)),
                     `Brut ${esc(_pmeFmtFcfa(it.valeur_brute))} • ${durTxt}`,
                     'fa-solid fa-cube',
-                    false,
-                    `${it.date_acquisition ? `<div class="text-[10px] text-slate-400 font-semibold">Acq. ${esc(it.date_acquisition)}</div>` : ''}${delBtn}`
+                    'light',
+                    delBtn
                 ));
             });
 
-            const mkCarouselRow = (rowId, title, badgeTxt, cards, rightExtra = '') => `
-                <div class="mb-5">
-                    <div class="flex items-center justify-between gap-2 mb-2.5">
-                        <div class="flex items-center gap-2 min-w-0">
-                            <span class="w-2 h-5 rounded-full bg-[#c2410c] shrink-0"></span>
-                            <h2 class="text-xs sm:text-sm font-black text-[#110f10] truncate">${title}</h2>
-                            <span class="px-2 py-0.5 rounded-full bg-[#fff7ed] border border-[#fed7aa] text-[#9a3412] text-[10px] font-extrabold shrink-0">${badgeTxt}</span>
+            const mkCarouselRow = (rowId, title, cards, rightExtra = '') => `
+                <div class="mb-2.5">
+                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                            <span class="w-1.5 h-3.5 rounded-full bg-[#c2410c] shrink-0"></span>
+                            <h2 class="text-[11.5px] sm:text-xs font-black text-[#110f10] truncate">${title}</h2>
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
                             ${rightExtra}
-                            <button type="button" onclick="document.getElementById('${rowId}').scrollBy({left:-260,behavior:'smooth'})" class="hidden sm:inline-flex w-7 h-7 rounded-full bg-white border border-[#e5e7eb] hover:border-[#c2410c] text-[#110f10] items-center justify-center cursor-pointer transition" title="Précédent"><i class="fa-solid fa-chevron-left text-[10px]"></i></button>
-                            <button type="button" onclick="document.getElementById('${rowId}').scrollBy({left:260,behavior:'smooth'})" class="hidden sm:inline-flex w-7 h-7 rounded-full bg-white border border-[#e5e7eb] hover:border-[#c2410c] text-[#110f10] items-center justify-center cursor-pointer transition" title="Suivant"><i class="fa-solid fa-chevron-right text-[10px]"></i></button>
+                            <button type="button" onclick="document.getElementById('${rowId}').scrollBy({left:-210,behavior:'smooth'})" class="hidden sm:inline-flex w-6 h-6 rounded-full bg-white border border-[#e5e7eb] hover:border-[#c2410c] text-[#110f10] items-center justify-center cursor-pointer transition"><i class="fa-solid fa-chevron-left text-[9px]"></i></button>
+                            <button type="button" onclick="document.getElementById('${rowId}').scrollBy({left:210,behavior:'smooth'})" class="hidden sm:inline-flex w-6 h-6 rounded-full bg-white border border-[#e5e7eb] hover:border-[#c2410c] text-[#110f10] items-center justify-center cursor-pointer transition"><i class="fa-solid fa-chevron-right text-[9px]"></i></button>
                         </div>
                     </div>
-                    <div id="${rowId}" class="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    <div id="${rowId}" class="flex gap-2.5 overflow-x-auto snap-x snap-mandatory pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                         ${cards.join('')}
                     </div>
                 </div>`;
 
             box.innerHTML = `
-                ${tier1Cards.length ? mkCarouselRow('etatsCarousel1', 'Étage 1 · Trésorerie &amp; Tiers', `${tier1Cards.length} cartes`, tier1Cards) : ''}
-                ${tier2Cards.length ? mkCarouselRow('etatsCarousel2', 'Étage 2 · Exploitation, EBE &amp; Stock', `${tier2Cards.length} cartes`, tier2Cards) : ''}
+                ${tier1Cards.length ? mkCarouselRow('etatsCarousel1', 'Trésorerie &amp; Tiers', tier1Cards) : ''}
+                ${tier2Cards.length ? mkCarouselRow('etatsCarousel2', 'Exploitation, EBE &amp; Stock', tier2Cards) : ''}
                 <div id="etatsImmoCard">
                     ${mkCarouselRow(
                         'etatsCarousel3',
-                        'Étage 3 · Immobilisations &amp; Amortissements',
-                        `${immoList.length} bien(s)`,
+                        `Immobilisations (${immoList.length})`,
                         tier3Cards,
-                        `<button type="button" id="btnOpenAddImmo" onclick="ouvrirModalImmo()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-[10.5px] font-extrabold transition shadow-2xs cursor-pointer"><i class="fa-solid fa-plus"></i><span>Ajouter</span></button>`
+                        `<button type="button" id="btnOpenAddImmo" onclick="ouvrirModalImmo()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-[10px] font-extrabold transition cursor-pointer"><i class="fa-solid fa-plus"></i><span>Ajouter</span></button>`
                     )}
                 </div>
             `;
