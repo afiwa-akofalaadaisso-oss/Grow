@@ -97,12 +97,13 @@ def transcrire_via_asr_wolof_externe(media_bytes: bytes, mime: str = "audio/webm
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
     try:
-        ext = "ogg" if "ogg" in (mime or "").lower() else ("mp4" if "mp4" in (mime or "").lower() else "webm")
+        m_low = (mime or "").lower()
+        ext = "wav" if "wav" in m_low else ("ogg" if "ogg" in m_low else ("mp4" if "mp4" in m_low else "webm"))
         resp = _WOLOF_HTTP_SESSION.post(
             url,
             headers=headers,
             files={"audio": (f"voice.{ext}", media_bytes, mime or "audio/webm")},
-            timeout=20,
+            timeout=75,
         )
         if resp.ok:
             data = resp.json()
@@ -128,7 +129,7 @@ def synthetiser_via_tts_wolof_externe(texte: str) -> Optional[bytes]:
             url,
             headers=headers,
             json={"text": str(texte)[:180], "language": "wo"},
-            timeout=15,
+            timeout=75,
         )
         if resp.ok:
             ctype = (resp.headers.get("content-type") or "").lower()

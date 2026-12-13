@@ -8770,24 +8770,27 @@ async def _transcrire_audio_app(media_bytes: bytes, mime: str) -> str:
             print(f"[APP CHAT COLAB ASR INFO] {e_ca}")
             return ""
 
-    tasks = [asyncio.create_task(_run_gemini())]
-    if _get_wolof_asr_url():
-        tasks.append(asyncio.create_task(_run_colab()))
-
     texte_transcrit = ""
-    pending = set(tasks)
-    while pending and not texte_transcrit:
-        done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
-        for t in done:
+    if _get_wolof_asr_url():
+        gem_task = asyncio.create_task(_run_gemini())
+        colab_task = asyncio.create_task(_run_colab())
+        try:
+            # Prioriser Whisper Wolof (Modal/Colab) jusqu'à 6s pour éviter les hallucinations wolof de Gemini
+            texte_transcrit = str(await asyncio.wait_for(asyncio.shield(colab_task), timeout=6.0) or "").strip()
+        except Exception:
+            texte_transcrit = ""
+        if not texte_transcrit:
             try:
-                cand = str(t.result() or "").strip()
-                if cand:
-                    texte_transcrit = cand
-                    break
+                texte_transcrit = str(await gem_task or "").strip()
             except Exception:
-                pass
-    for p in pending:
-        p.cancel()
+                texte_transcrit = ""
+        else:
+            gem_task.cancel()
+        if not colab_task.done():
+            # Laisser Modal finir son warm-up en arrière-plan pour le tour suivant
+            colab_task.add_done_callback(lambda t: t.exception() if not t.cancelled() else None)
+    else:
+        texte_transcrit = await _run_gemini()
 
     if not texte_transcrit:
         texte_transcrit = await transcrire_note_vocale(media_bytes, mime)

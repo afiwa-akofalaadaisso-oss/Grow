@@ -83,6 +83,18 @@ async def run_pipecat_live_session(
     """Exécute une session vocale bidirectionnelle Pipecat sur WebSocket."""
     sid = f"sess_{uuid.uuid4().hex[:8]}" if session_id in ("__new__", "new", "") else session_id
 
+    # Pré-chauffer Modal GPU dès l'ouverture du bouton Live (sans bloquer la connexion WS)
+    async def _prewarm_modal():
+        try:
+            import urllib.request
+            u = (os.getenv("GROWTH_WOLOF_TTS_URL") or os.getenv("WOLOF_TTS_URL") or os.getenv("WOLOF_ASR_URL") or "").strip()
+            if u.startswith("http"):
+                base = u.rsplit("/", 1)[0]
+                await asyncio.to_thread(lambda: urllib.request.urlopen(f"{base}/health", timeout=75).read())
+        except Exception:
+            pass
+    asyncio.create_task(_prewarm_modal())
+
     from pipecat.audio.vad.silero import SileroVADAnalyzer
     from pipecat.audio.vad.vad_analyzer import VADParams
     from pipecat.frames.frames import (
