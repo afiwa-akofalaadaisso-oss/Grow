@@ -12024,7 +12024,16 @@
                         } else if (msg.type === 'quota') {
                             const el = document.getElementById('gvlQuotaText');
                             if (el && typeof msg.remaining === 'number' && typeof msg.quota_total === 'number') {
-                                el.textContent = `${msg.remaining.toLocaleString('fr-FR')} / ${msg.quota_total.toLocaleString('fr-FR')} vocaux`;
+                                const bufS = Math.floor(Number(msg.buffer_seconds || 0));
+                                const baseTxt = `${msg.remaining.toLocaleString('fr-FR')} / ${msg.quota_total.toLocaleString('fr-FR')} vocaux`;
+                                el.textContent = bufS > 0 ? `${baseTxt} · ${bufS}s/60s` : baseTxt;
+                                if (Number(msg.deducted || 0) > 0) {
+                                    const badge = document.getElementById('gvlQuotaBadge');
+                                    if (badge) {
+                                        badge.classList.add('ring-2', 'ring-orange-500');
+                                        setTimeout(() => badge.classList.remove('ring-2', 'ring-orange-500'), 900);
+                                    }
+                                }
                             }
                         } else if (msg.type === 'error') {
                             _gvlSetUi('Erreur', msg.message || 'Connexion vocale interrompue', false);

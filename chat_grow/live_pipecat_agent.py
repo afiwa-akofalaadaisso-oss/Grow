@@ -189,7 +189,6 @@ async def run_pipecat_live_session(
                 await self.push_frame(OutputTransportMessageFrame(message={"type": "vad", "event": "stop", "bytes": len(pcm)}))
                 await self.push_frame(frame, direction)
                 if len(pcm) >= 6400:  # >= 0.2s à 16kHz mono 16-bit
-                    import math
                     from chat_grow.database import (
                         consommer_quota_vocal_mensuel,
                         obtenir_quota_vocal_mensuel,
@@ -208,8 +207,8 @@ async def run_pipecat_live_session(
                     print(f"[PIPECAT STT] ({phone}) : {txt!r}")
                     await self.push_frame(OutputTransportMessageFrame(message={"type": "stt", "text": txt}))
                     if txt:
-                        unites = max(1, math.ceil((len(pcm) / 32000.0) / 60.0))
-                        q_upd = await asyncio.to_thread(consommer_quota_vocal_mensuel, phone, unites, 1500)
+                        duree_sec = len(pcm) / 32000.0
+                        q_upd = await asyncio.to_thread(consommer_quota_vocal_mensuel, phone, duree_sec, 1500)
                         await self.push_frame(OutputTransportMessageFrame(message={"type": "quota", **q_upd}))
                         self._last_user_text = txt
                         self._context.add_message({"role": "user", "content": txt})

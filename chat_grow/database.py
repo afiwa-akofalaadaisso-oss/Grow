@@ -429,17 +429,22 @@ def init_local_sqlite():
     """)
     cur.execute("CREATE INDEX IF NOT EXISTS idx_abo_phone ON abonnements_growth(telephone, id DESC)")
 
-    # Quota mensuel vocal Live par utilisateur (1500 vocaux/mois par défaut, 1 vocal = max 1 min)
+    # Quota mensuel vocal Live par utilisateur (1500 vocaux/mois par défaut, 1 vocal = 60s cumulées)
     cur.execute("""
     CREATE TABLE IF NOT EXISTS voice_monthly_quotas (
         telephone TEXT NOT NULL,
         mois TEXT NOT NULL,
         quota_total INTEGER NOT NULL DEFAULT 1500,
         used_count INTEGER NOT NULL DEFAULT 0,
+        buffer_seconds REAL NOT NULL DEFAULT 0.0,
         updated_at TEXT NOT NULL,
         PRIMARY KEY (telephone, mois)
     )
     """)
+    try:
+        cur.execute("ALTER TABLE voice_monthly_quotas ADD COLUMN buffer_seconds REAL NOT NULL DEFAULT 0.0")
+    except Exception:
+        pass
 
     # Table des sorties et dépenses de la plateforme Growth (Pourquoi c'est sorti / Caisse Créateur)
     cur.execute("""
@@ -2293,63 +2298,74 @@ def obtenir_quota_vocal_mensuel(telephone: str, default_quota: int = 1500) -> Di
                 mois TEXT NOT NULL,
                 quota_total INTEGER NOT NULL DEFAULT 1500,
                 used_count INTEGER NOT NULL DEFAULT 0,
+                buffer_seconds REAL NOT NULL DEFAULT 0.0,
                 updated_at TEXT NOT NULL,
                 PRIMARY KEY (telephone, mois)
             )
             """
         )
+        try:
+            cur.execute("ALTER TABLE voice_monthly_quotas ADD COLUMN buffer_seconds REAL NOT NULL DEFAULT 0.0")
+        except Exception:
+            pass
         cur.execute(
-            "SELECT quota_total, used_count FROM voice_monthly_quotas WHERE telephone = ? AND mois = ?",
+            "SELECT quota_total, used_count, COALESCE(buffer_seconds, 0.0) AS buffer_seconds FROM voice_monthly_quotas WHERE telephone = ? AND mois = ?",
             (ph, mois),
         )
         row = cur.fetchone()
         if not row:
             now_iso = datetime.utcnow().isoformat()
             cur.execute(
-                "INSERT INTO voice_monthly_quotas (telephone, mois, quota_total, used_count, updated_at) VALUES (?, ?, ?, 0, ?)",
+                "INSERT INTO voice_monthly_quotas (telephone, mois, quota_total, used_count, buffer_seconds, updated_at) VALUES (?, ?, ?, 0, 0.0, ?)",
                 (ph, mois, int(default_quota), now_iso),
             )
             conn.commit()
-            q_tot, used = int(default_quota), 0
+            q_tot, used, buf_sec = int(default_quota), 0, 0.0
         else:
-            q_tot, used = int(row["quota_total"]), int(row["used_count"])
+            q_tot, used, buf_sec = int(row["quota_total"]), int(row["used_count"]), float(row["buffer_seconds"] or 0.0)
         return {
             "mois": mois,
             "quota_total": q_tot,
             "used": used,
             "remaining": max(0, q_tot - used),
+            "buffer_seconds": round(buf_sec, 1),
         }
     finally:
         conn.close()
 
 
-def consommer_quota_vocal_mensuel(telephone: str, unites: int = 1, default_quota: int = 1500) -> Dict[str, Any]:
-    """Décrémente le quota mensuel de vocaux Live de `unites` (1 par tranche de 1 min utilisateur)."""
+def consommer_quota_vocal_mensuel(telephone: str, duree_secondes: float = 0.0, default_quota: int = 1500) -> Dict[str, Any]:
+    """Cumule les secondes parlées : retire -1 vocal seulement chaque fois que 60s sont atteintes et garde le reste."""
     info = obtenir_quota_vocal_mensuel(telephone, default_quota=default_quota)
     mois = info["mois"]
     ph = str(telephone or "").strip() or "default"
-    inc = max(1, int(unites or 1))
+    total_sec = float(info.get("buffer_seconds") or 0.0) + max(0.0, float(duree_secondes or 0.0))
+    deducted = int(total_sec // 60.0)
+    new_buf = round(total_sec % 60.0, 2)
     conn = get_sqlite_conn()
     try:
         cur = conn.cursor()
         now_iso = datetime.utcnow().isoformat()
         cur.execute(
-            "UPDATE voice_monthly_quotas SET used_count = used_count + ?, updated_at = ? WHERE telephone = ? AND mois = ?",
-            (inc, now_iso, ph, mois),
+            "UPDATE voice_monthly_quotas SET used_count = used_count + ?, buffer_seconds = ?, updated_at = ? WHERE telephone = ? AND mois = ?",
+            (deducted, new_buf, now_iso, ph, mois),
         )
         conn.commit()
         cur.execute(
-            "SELECT quota_total, used_count FROM voice_monthly_quotas WHERE telephone = ? AND mois = ?",
+            "SELECT quota_total, used_count, COALESCE(buffer_seconds, 0.0) AS buffer_seconds FROM voice_monthly_quotas WHERE telephone = ? AND mois = ?",
             (ph, mois),
         )
         row = cur.fetchone()
         q_tot = int(row["quota_total"]) if row else info["quota_total"]
-        used = int(row["used_count"]) if row else info["used"] + inc
+        used = int(row["used_count"]) if row else info["used"] + deducted
+        buf_sec = float(row["buffer_seconds"] or 0.0) if row else new_buf
         return {
             "mois": mois,
             "quota_total": q_tot,
             "used": used,
             "remaining": max(0, q_tot - used),
+            "buffer_seconds": round(buf_sec, 1),
+            "deducted": deducted,
         }
     finally:
         conn.close()
