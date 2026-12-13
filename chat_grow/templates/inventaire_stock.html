@@ -1271,6 +1271,33 @@
             setTimeout(() => document.getElementById(`achatInput_${idx}`)?.focus(), 40);
         }
 
+        function toggleVenteDetailMode(idx) {
+            const row = rowsData[idx];
+            if (!row) return;
+            if (row.mode_vente === 'DETAIL') {
+                row.mode_vente = 'ENTIER';
+            } else {
+                row.mode_vente = 'DETAIL';
+                const contM = `${row.produit || ''} ${row.conditionnement_detail || ''}`.match(/(\d+(?:[.,]\d+)?)\s*(kg|kilos?|g|gr|grammes?|l|litres?|ml|cl)\b/i);
+                if (!numOrNull(row.contenance_par_unite) && contM) {
+                    row.contenance_par_unite = numOrNull(contM[1]);
+                }
+                if (!row.unite_detail) {
+                    const rawU = contM ? contM[2].toLowerCase() : String(row.unite || '').toLowerCase();
+                    if (rawU.startsWith('kilo') || rawU === 'kg') row.unite_detail = 'kg';
+                    else if (rawU === 'g' || rawU === 'gr' || rawU.startsWith('gramme')) row.unite_detail = 'g';
+                    else if (rawU === 'l' || rawU.startsWith('litre')) row.unite_detail = 'litre';
+                    else if (rawU === 'ml' || rawU === 'cl') row.unite_detail = rawU;
+                    else row.unite_detail = 'kg';
+                }
+                if (!numOrNull(row.quantite_base_detail)) row.quantite_base_detail = 1;
+            }
+            renderTable();
+            if (row.mode_vente === 'DETAIL') {
+                setTimeout(() => document.getElementById(`pvdInput_${idx}`)?.focus(), 40);
+            }
+        }
+
         function onCellInput(idx, field, value) {
             if (!rowsData[idx]) return;
             rowsData[idx][field] = value;
@@ -1607,11 +1634,46 @@
                         <div id="achatHint_${idx}" class="text-[9.5px] font-semibold text-[#5f5b5d] mt-0.5 truncate">${pa !== null && q > 0 ? (r._achatMode === 'TOTAL' ? `= ${fmtFcfa(pa)} / ${esc(uCur)}` : (q > 1 ? `Total lot : ${fmtFcfa(q * pa)}` : `Prix pour 1 ${esc(uCur)}`)) : (r._achatMode === 'TOTAL' ? 'Divisé automatiquement par la qté' : `Prix pour 1 ${esc(uCur)}`)}</div>
                     </td>
                     <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-1.5 order-7 md:order-none md:table-cell">
-                        <span class="min-h-[22px] flex items-center md:hidden text-[11px] font-bold text-[#5f5b5d] mb-1">Vente (F)</span>
-                        <input type="number" step="any" min="0" class="input-cell md:text-right" placeholder="Vente"
+                        <div class="min-h-[22px] flex items-center justify-between gap-1 mb-1">
+                            <span class="text-[11px] font-bold text-[#5f5b5d] truncate">Vente / ${esc(uCur)}</span>
+                            <button type="button" onclick="toggleVenteDetailMode(${idx})"
+                                class="px-1.5 py-0.5 rounded-full text-[9.5px] font-extrabold border transition cursor-pointer shrink-0 ${r.mode_vente === 'DETAIL' ? 'bg-[#c2410c] border-[#9a3412] text-white' : 'bg-[#f5f6f8] border-[#e5e7eb] text-[#5f5b5d] hover:text-[#110f10]'}"
+                                title="Activer si vous vendez aussi ce produit par pesée ou au détail (ex: 1 kg à 500 F)">
+                                ${r.mode_vente === 'DETAIL' ? 'Pesée: Oui' : 'Pesée ?'}
+                            </button>
+                        </div>
+                        <input type="number" step="any" min="0" class="input-cell md:text-right" placeholder="Prix ${esc(uCur)} (optionnel)"
                             value="${r.prix_vente_unitaire === '' || r.prix_vente_unitaire === null || r.prix_vente_unitaire === undefined ? '' : esc(r.prix_vente_unitaire)}"
                             oninput="onCellInput(${idx}, 'prix_vente_unitaire', this.value)"
                             onkeydown="if(event.key==='Enter'){event.preventDefault(); if(${idx} === rowsData.length - 1){addRows(1);} const nextEl=document.getElementById('cellProd_${idx + 1}'); if(nextEl) nextEl.focus();}">
+                        ${r.mode_vente === 'DETAIL' ? `
+                        <div class="mt-1.5 p-2 rounded-xl bg-[#fff7ed] border border-[#fed7aa] space-y-1.5 text-[10.5px]">
+                            <div class="flex items-center justify-between gap-1">
+                                <span class="font-bold text-[#9a3412] shrink-0">Contenance :</span>
+                                <div class="flex items-center gap-1">
+                                    <input type="number" step="any" min="0" class="w-14 px-1.5 py-0.5 rounded border border-[#fdba74] bg-white text-right font-bold text-[#110f10] text-[11px]" placeholder="50"
+                                        value="${r.contenance_par_unite === '' || r.contenance_par_unite === null || r.contenance_par_unite === undefined ? '' : esc(r.contenance_par_unite)}"
+                                        oninput="onCellInput(${idx}, 'contenance_par_unite', this.value)">
+                                    <select class="px-1 py-0.5 rounded border border-[#fdba74] bg-white font-semibold text-[#110f10] text-[10.5px]"
+                                        onchange="onCellInput(${idx}, 'unite_detail', this.value); renderTable();">
+                                        ${['kg', 'g', 'litre', 'ml', 'cl', 'pièce', 'unité'].map(du => `<option value="${du}" ${(r.unite_detail || cUnit || 'kg') === du ? 'selected' : ''}>${du}</option>`).join('')}
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="flex items-center justify-between gap-1">
+                                <span class="font-bold text-[#9a3412] shrink-0">Prix pesée :</span>
+                                <div class="flex items-center gap-1">
+                                    <input id="pvdInput_${idx}" type="number" step="any" min="0" class="w-16 px-1.5 py-0.5 rounded border border-[#fdba74] bg-white text-right font-extrabold text-[#110f10] text-[11px]" placeholder="500"
+                                        value="${r.prix_vente_detail === '' || r.prix_vente_detail === null || r.prix_vente_detail === undefined ? '' : esc(r.prix_vente_detail)}"
+                                        oninput="onCellInput(${idx}, 'prix_vente_detail', this.value)">
+                                    <span class="text-[#5f5b5d] font-bold">F /</span>
+                                    <input type="number" step="any" min="0.01" class="w-10 px-1 py-0.5 rounded border border-[#fdba74] bg-white text-right font-bold text-[#110f10] text-[11px]" placeholder="1"
+                                        value="${r.quantite_base_detail === '' || r.quantite_base_detail === null || r.quantite_base_detail === undefined ? 1 : esc(r.quantite_base_detail)}"
+                                        oninput="onCellInput(${idx}, 'quantite_base_detail', this.value)">
+                                    <span class="font-bold text-[#110f10]">${esc(r.unite_detail || cUnit || 'kg')}</span>
+                                </div>
+                            </div>
+                        </div>` : ''}
                     </td>
                     <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-2 bg-[#fff7ed]/60 border border-[#e5e7eb] md:bg-transparent md:border-0 rounded-xl py-1.5 px-2.5 flex items-center justify-between md:table-cell md:text-right font-extrabold text-[11px] sm:text-xs text-[#110f10] whitespace-nowrap order-9 md:order-none">
                         <span class="md:hidden text-[10px] font-semibold text-[#5f5b5d]">Valeur</span>
@@ -1743,10 +1805,10 @@
                     prix_achat_unitaire: pa,
                     prix_vente_unitaire: (pv !== null && pv > 0) ? pv : null,
                     mode_vente: r.mode_vente || 'NON_PRECISE',
-                    contenance_par_unite: r.contenance_par_unite ?? null,
-                    unite_detail: r.unite_detail ?? null,
-                    prix_vente_detail: r.prix_vente_detail ?? null,
-                    quantite_base_detail: r.quantite_base_detail ?? 1,
+                    contenance_par_unite: numOrNull(r.contenance_par_unite),
+                    unite_detail: r.unite_detail ? String(r.unite_detail).trim() : null,
+                    prix_vente_detail: numOrNull(r.prix_vente_detail),
+                    quantite_base_detail: numOrNull(r.quantite_base_detail) || 1,
                     seuil_alerte: r.seuil_alerte ?? 3,
                     conditionnement_detail: r.conditionnement_detail || ''
                 });
