@@ -318,11 +318,17 @@ async def run_pipecat_live_session(
                 if not user_text:
                     return
                 await self.push_frame(OutputTransportMessageFrame(message={"type": "llm_start", "q": user_text}))
-                is_biz = bool(re.search(
-                    r"\b(?:jaay|j[ëe]nd|jend|fey|fay|xaalis|xalis|kassa|caisse|stock|vente|achat|d[ée]pense|bilan|re[çc]u|facture|client|fournisseur|carnet|journal|cr[ée]dit|dette|bor|fcfa|junni|d[ëe]r[ëe]m|wave|orange|inventaire|marge|emprunt)\b|\d{3,}",
-                    user_text.lower(),
+                # Fast-path UNIQUEMENT pour les salutations/remerciements purs (<= 6 mots sans demande métier).
+                # Tout le reste passe par handle_incoming_message pour appliquer 100 % des règles Growth (Stock, Carnets, Journal, SYSCOHADA, interdiction bilan/liasse).
+                _t_norm = re.sub(r"[^\w\sàâäéèêëîïôöùûüçñŋ'-]", "", user_text.lower()).strip()
+                is_pure_greeting = bool(re.fullmatch(
+                    r"(?:bonjour|bonsoir|salut|coucou|hello|hi|ça va|comment vas[- ]tu|merci(?:\s+beaucoup)?|au revoir|ok|d'accord|"
+                    r"(?:as[- ]?)?salaa?m(?:\s+al[ae][iy]k[ou]+m)?|waa?l[ae][iy]k[ou]+m(?:\s+salaa?m)?|"
+                    r"na\s*nga\s*def|naga\s*def|mangi\s*fi(?:\s+rekk)?|sant\s+y[àa]lla|alhamdulil+a+h[ai]*|"
+                    r"naka\s+(?:suba\s+si|ligg[ée]ey\s+bi)|j[ëe]r[ëe]j[ëe]f|waaw|ba\s+beneen\s+yoon)(?:\s+(?:growth|grow))?",
+                    _t_norm,
                 ))
-                if is_biz:
+                if not is_pure_greeting:
                     rep = await handle_incoming_message(
                         phone, user_text, None, save_wa_history=False, app_session_id=sid
                     )
