@@ -2849,11 +2849,15 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
 
             for model_name in MODELS_AGENT_PRIORITAIRES:
                 try:
+                    _tb_kw: Dict[str, Any] = {}
+                    if "3.1-flash" in model_name:
+                        _tb_kw["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
                     cfg = types.GenerateContentConfig(
                         system_instruction=sys_prompt,
                         tools=tools,
                         temperature=0.15,
                         max_output_tokens=4096,
+                        **_tb_kw,
                     )
                     local_contents = list(contents)
                     _forced_retry_done = False

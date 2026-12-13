@@ -251,9 +251,9 @@ async def run_pipecat_live_session(
                 raw_bytes = WOLOF_AUDIO_CACHE.get(clean_s)
                 if not raw_bytes:
                     try:
-                        # Ne jamais bloquer le Live 65s si Modal démarre à froid : 6s max puis secours ElevenLabs immédiat
+                        # Ne jamais bloquer le Live si Modal démarre à froid : 3.5s max puis secours ElevenLabs immédiat
                         tts_task = asyncio.create_task(asyncio.to_thread(synthetiser_via_tts_wolof_externe, clean_s))
-                        raw_bytes = await asyncio.wait_for(asyncio.shield(tts_task), timeout=6.0)
+                        raw_bytes = await asyncio.wait_for(asyncio.shield(tts_task), timeout=3.5)
                     except Exception:
                         raw_bytes = None
                     if raw_bytes:
@@ -338,7 +338,7 @@ async def run_pipecat_live_session(
             serializer=RawAudioFrameSerializer(),
         ),
     )
-    vad_proc = VADProcessor(vad_analyzer=SileroVADAnalyzer(params=VADParams(stop_secs=0.6)))
+    vad_proc = VADProcessor(vad_analyzer=SileroVADAnalyzer(params=VADParams(stop_secs=0.5)))
 
     class GrowthLLMFrameProcessor(FrameProcessor):
         """Streame la réponse Gemini 2.5 Flash (ou exécute SYSCOHADA si question métier) avec support barge-in."""
@@ -384,7 +384,10 @@ async def run_pipecat_live_session(
                         print(f"[PIPECAT LLM ERR] {e_hm}")
                         rep = "Excuse-moi, je n'ai pas bien saisi. Peux-tu répéter ?"
                     if rep and not self._interrupted:
-                        await self.push_frame(TextFrame(text=str(rep)), FrameDirection.DOWNSTREAM)
+                        rep_clean = re.sub(r"\n\n📎\s*Justificatifs?.*", "", str(rep), flags=re.S).strip()
+                        rep_clean = re.sub(r"https?://\S+", "dans l'application", rep_clean).strip()
+                        await self.push_frame(OutputTransportMessageFrame(message={"type": "llm_end", "text": rep_clean}))
+                        await self.push_frame(TextFrame(text=rep_clean), FrameDirection.DOWNSTREAM)
                         await self.push_frame(LLMFullResponseEndFrame(), FrameDirection.DOWNSTREAM)
                     return
 

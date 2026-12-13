@@ -8772,8 +8772,17 @@ async def api_pme_chat_send_media(
 
 
 async def _transcrire_audio_app(media_bytes: bytes, mime: str) -> str:
-    """Transcrit une note vocale en parallèle (Gemini 2.5 Flash 4s max vs Colab ASR Wolof) : prend la première transcription valide."""
-    from chat_grow.wolof_voice import _get_wolof_asr_url, normaliser_montants_wolof, transcrire_via_asr_wolof_externe
+    """Transcrit une note vocale en parallèle (Gemini rapide FR+WO vs Modal Whisper Wolof) :
+    - Si Gemini détecte du français clair (~1s), on le renvoie immédiatement (évite que whisper-large-v3-wo ne transforme le français en charabia wolof et évite 6s d'attente).
+    - Si le message est en wolof / franco-wolof (ou si Gemini est vide), on prend Modal whisper-large-v3-wo (max 2.5s) qui tourne déjà en parallèle.
+    """
+    from chat_grow.wolof_voice import (
+        _get_wolof_asr_url,
+        est_message_wolof,
+        normaliser_montants_wolof,
+        transcrire_via_asr_wolof_externe,
+    )
+    from chat_grow.voice_processor import detecter_langue_texte
 
     async def _run_gemini() -> str:
         if not est_gemini_disponible():
@@ -8798,20 +8807,31 @@ async def _transcrire_audio_app(media_bytes: bytes, mime: str) -> str:
     if _get_wolof_asr_url():
         gem_task = asyncio.create_task(_run_gemini())
         colab_task = asyncio.create_task(_run_colab())
+        gem_txt = ""
         try:
-            # Prioriser Whisper Wolof (Modal/Colab) jusqu'à 6s pour éviter les hallucinations wolof de Gemini
-            texte_transcrit = str(await asyncio.wait_for(asyncio.shield(colab_task), timeout=6.0) or "").strip()
+            gem_txt = str(await asyncio.wait_for(gem_task, timeout=4.5) or "").strip()
         except Exception:
-            texte_transcrit = ""
-        if not texte_transcrit:
+            gem_txt = ""
+
+        # Si Gemini renvoie un texte wolof / franco-wolof ou est vide, utiliser Modal Whisper Wolof (max 2.5s)
+        _is_wo_or_empty = (
+            (not gem_txt)
+            or (detecter_langue_texte(gem_txt) == "wo")
+            or est_message_wolof(gem_txt)
+        )
+        if _is_wo_or_empty:
+            wo_txt = ""
             try:
-                texte_transcrit = str(await gem_task or "").strip()
+                wo_txt = str(await asyncio.wait_for(asyncio.shield(colab_task), timeout=2.5) or "").strip()
             except Exception:
-                texte_transcrit = ""
+                wo_txt = ""
+            texte_transcrit = wo_txt or gem_txt
         else:
-            gem_task.cancel()
+            # Français clair détecté par Gemini : réponse immédiate sans corrompre par Whisper Wolof-only
+            texte_transcrit = gem_txt
+
         if not colab_task.done():
-            # Laisser Modal finir son warm-up en arrière-plan pour le tour suivant
+            # Laisser Modal finir son warm-up en arrière-plan sans bloquer
             colab_task.add_done_callback(lambda t: t.exception() if not t.cancelled() else None)
     else:
         texte_transcrit = await _run_gemini()
