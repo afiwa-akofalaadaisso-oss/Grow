@@ -29,6 +29,7 @@ app = FastAPI(title="Growth Wolof GPU Voice Server (GalsenAI)")
 API_KEY = (os.getenv("WOLOF_API_KEY") or "").strip()
 ASR_MODEL_ID = os.getenv("WOLOF_ASR_MODEL", "galsenai/whisper-large-v3-wo")
 TTS_MODEL_ID = os.getenv("WOLOF_TTS_MODEL", "galsenai/wolof-tts")
+XTTS_DIR = (os.getenv("WOLOF_XTTS_DIR") or "").strip()
 TTS_VOICE_DESC = os.getenv(
     "WOLOF_TTS_DESCRIPTION",
     "A clear, natural Senegalese voice speaking at a moderate pace with very good audio quality and no background noise.",
@@ -39,6 +40,8 @@ _asr_processor = None
 _tts_model = None
 _tts_tokenizer = None
 _tts_desc_inputs = None
+_xtts_model = None
+_xtts_latents = None
 
 
 def _check_auth(auth_header: Optional[str]) -> None:
@@ -84,7 +87,68 @@ def _get_asr():
     return _asr_model, _asr_processor
 
 
+def _find_xtts_file(root: str, candidates: list) -> Optional[str]:
+    for dirpath, _, filenames in os.walk(root):
+        for c in candidates:
+            if c in filenames:
+                return os.path.join(dirpath, c)
+    return None
+
+
+def _get_xtts():
+    global _xtts_model, _xtts_latents
+    if _xtts_model is None and XTTS_DIR and os.path.isdir(XTTS_DIR):
+        from TTS.tts.configs.xtts_config import XttsConfig
+        from TTS.tts.models.xtts import Xtts
+
+        cfg_path = _find_xtts_file(XTTS_DIR, ["config.json"])
+        ckpt_path = _find_xtts_file(XTTS_DIR, ["model.pth", "best_model.pth"])
+        vocab_path = _find_xtts_file(XTTS_DIR, ["vocab.json"])
+        spk_path = _find_xtts_file(XTTS_DIR, ["speakers_xtts.pth"])
+        if not cfg_path or not ckpt_path:
+            raise FileNotFoundError(f"xTTS config.json/model.pth introuvable dans {XTTS_DIR}")
+
+        config = XttsConfig()
+        config.load_json(cfg_path)
+        model = Xtts.init_from_config(config)
+        model.load_checkpoint(
+            config,
+            checkpoint_path=ckpt_path,
+            vocab_path=vocab_path,
+            speaker_file_path=spk_path,
+            use_deepspeed=False,
+        )
+        device = "cuda:0" if torch.cuda.is_available() else "cpu"
+        model.to(device)
+        model.eval()
+
+        ref_wav = None
+        for dirpath, _, filenames in os.walk(XTTS_DIR):
+            for fn in filenames:
+                if fn.lower().endswith(".wav"):
+                    ref_wav = os.path.join(dirpath, fn)
+                    break
+            if ref_wav:
+                break
+        if not ref_wav:
+            # Crée un court échantillon neutre si aucun .wav n'est fourni dans l'archive
+            ref_wav = os.path.join(XTTS_DIR, "_default_ref.wav")
+            sf.write(ref_wav, np.zeros(24000, dtype=np.float32), 24000)
+
+        gpt_cond_latent, speaker_embedding = model.get_conditioning_latents(
+            audio_path=[ref_wav],
+            gpt_cond_len=model.config.gpt_cond_len,
+            max_ref_length=model.config.max_ref_len,
+            sound_norm_refs=model.config.sound_norm_refs,
+        )
+        _xtts_model = model
+        _xtts_latents = (gpt_cond_latent, speaker_embedding)
+    return _xtts_model, _xtts_latents
+
+
 def _get_tts():
+    if XTTS_DIR and os.path.isdir(XTTS_DIR):
+        return _get_xtts()
     global _tts_model, _tts_tokenizer, _tts_desc_inputs
     if _tts_model is None:
         from parler_tts import ParlerTTSForConditionalGeneration
@@ -137,9 +201,9 @@ def health():
         "status": "ok",
         "cuda": torch.cuda.is_available(),
         "asr_loaded": _asr_model is not None,
-        "tts_loaded": _tts_model is not None,
+        "tts_loaded": (_xtts_model is not None) or (_tts_model is not None),
         "asr_model": ASR_MODEL_ID,
-        "tts_model": TTS_MODEL_ID,
+        "tts_model": "galsenai/xTTS-v2-wolof" if _xtts_model is not None else TTS_MODEL_ID,
     }
 
 
@@ -178,6 +242,30 @@ async def tts(req: TtsRequest, authorization: Optional[str] = Header(None)):
         raise HTTPException(status_code=400, detail="Empty text")
     try:
         def _synth() -> bytes:
+            if XTTS_DIR and os.path.isdir(XTTS_DIR):
+                xtts_m, latents = _get_xtts()
+                gpt_cond_latent, speaker_embedding = latents
+                short_txt = txt[:180].rsplit(" ", 1)[0] if len(txt) > 180 else txt
+                with torch.inference_mode():
+                    chunks = xtts_m.inference_stream(
+                        text=short_txt,
+                        language="en",
+                        gpt_cond_latent=gpt_cond_latent,
+                        speaker_embedding=speaker_embedding,
+                        stream_chunk_size=20,
+                        temperature=0.7,
+                        speed=1.05,
+                        enable_text_splitting=True,
+                    )
+                    wav_parts = [ch.detach().float().cpu().numpy().squeeze() for ch in chunks]
+                audio_arr = np.concatenate(wav_parts) if wav_parts else np.zeros(2400, dtype=np.float32)
+                peak = float(np.max(np.abs(audio_arr))) if audio_arr.size else 0.0
+                if peak > 1e-6:
+                    audio_arr = np.clip((audio_arr / peak) * 0.92, -1.0, 1.0)
+                buf = io.BytesIO()
+                sf.write(buf, audio_arr, 24000, format="WAV")
+                return buf.getvalue()
+
             model, tok, desc_inputs = _get_tts()
             device = next(model.parameters()).device
             short_txt = txt[:130].rsplit(" ", 1)[0] if len(txt) > 130 else txt
