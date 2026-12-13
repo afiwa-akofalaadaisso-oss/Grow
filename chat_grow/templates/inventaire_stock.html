@@ -1661,12 +1661,12 @@
             const mEl = document.getElementById('kpiMarge');
             const mPctEl = document.getElementById('kpiMargePct');
             if (nbPv > 0 && hasDual) {
-                caEl.innerHTML = `<div class="text-xs sm:text-sm leading-tight"><div>Lot : ${fmtFcfa(caLot)}</div><div class="text-[#c2410c]">Pesée : ${fmtFcfa(caPesee)}</div></div>`;
-                caNoteEl.textContent = `${nbPv}/${refs} tarifés (2 scénarios)`;
+                caEl.innerHTML = `<div class="text-xs sm:text-sm leading-snug space-y-0.5"><div class="text-white font-black">Lot : ${fmtFcfa(caLot)}</div><div class="text-[#fef08a] font-black">Pesée : ${fmtFcfa(caPesee)}</div></div>`;
+                caNoteEl.textContent = `${nbPv}/${refs} tarifés (Lot & Pesée)`;
                 const mL = caLot - coutLot, mP = caPesee - coutPesee;
                 const pL = caLot > 0 ? ((mL / caLot) * 100).toFixed(0) : '0';
                 const pP = caPesee > 0 ? ((mP / caPesee) * 100).toFixed(0) : '0';
-                mEl.innerHTML = `<div class="text-xs sm:text-sm leading-tight"><div>Lot : ${fmtFcfa(mL)} (${pL}%)</div><div class="text-[#c2410c]">Pesée : ${fmtFcfa(mP)} (${pP}%)</div></div>`;
+                mEl.innerHTML = `<div class="text-xs sm:text-sm leading-snug space-y-0.5"><div class="text-white font-black">Lot : ${mL >= 0 ? '+' : ''}${fmtFcfa(mL)} (${pL}%)</div><div class="text-[#fef08a] font-black">Pesée : ${mP >= 0 ? '+' : ''}${fmtFcfa(mP)} (${pP}%)</div></div>`;
                 mPctEl.textContent = 'Selon mode de vente';
             } else if (nbPv > 0) {
                 caEl.textContent = fmtFcfa(caLot);
