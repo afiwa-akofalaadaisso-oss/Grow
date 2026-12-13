@@ -8955,24 +8955,6 @@
                             try { chargerNotificationsPme(window._activePmeTopView === 'notifications', true); } catch (e2) { }
                         }, 1400);
                     }
-                } catch (e) { }
-            }
-
-            let _chatPrevBodyOverflow = '';
-            let _chatPrevHtmlOverflow = '';
-            let _chatPrevBodyBg = '';
-            let _chatPrevHtmlBg = '';
-
-            let _chatInputFocused = false;
-
-            function _setChatBgInert(isOpen) {
-                const bgSelectors = ['header', '#pmeJournalMain', '#pmeEmbeddedViewWrap', '#pmeIdentiteWrap', '#pmeNotifsWrap', '#pmeEtatsWrap'];
-                bgSelectors.forEach(sel => {
-                    const el = document.querySelector(sel);
-                    if (!el) return;
-                    try {
-                        el.inert = Boolean(isOpen);
-                        el.classList.toggle('pme-hidden-by-chat', Boolean(isOpen));
                     } catch (e) { }
                 });
                 const curtain = document.getElementById('appChatWhiteCurtain');
@@ -12191,6 +12173,8 @@
                         if (msg.type === 'barge_in') {
                             _gvlStopPlayback();
                             _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
+                        } else if (msg.type === 'llm_start') {
+                            _gvlSetUi('Réflexion...', 'Growth prépare sa réponse...', false);
                         } else if (msg.type === 'state') {
                             if (msg.state === 'speaking') _gvlSetUi('Growth répond...', '', true);
                             else {

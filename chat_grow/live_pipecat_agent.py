@@ -250,7 +250,12 @@ async def run_pipecat_live_session(
             if lang == "wo" and os.getenv("ELEVENLABS_WOLOF_FIRST", "").strip() != "1":
                 raw_bytes = WOLOF_AUDIO_CACHE.get(clean_s)
                 if not raw_bytes:
-                    raw_bytes = await asyncio.to_thread(synthetiser_via_tts_wolof_externe, clean_s)
+                    try:
+                        # Ne jamais bloquer le Live 65s si Modal démarre à froid : 6s max puis secours ElevenLabs immédiat
+                        tts_task = asyncio.create_task(asyncio.to_thread(synthetiser_via_tts_wolof_externe, clean_s))
+                        raw_bytes = await asyncio.wait_for(asyncio.shield(tts_task), timeout=6.0)
+                    except Exception:
+                        raw_bytes = None
                     if raw_bytes:
                         WOLOF_AUDIO_CACHE.put(clean_s, raw_bytes)
             if not raw_bytes:
@@ -368,9 +373,16 @@ async def run_pipecat_live_session(
                     _t_norm,
                 ))
                 if not is_pure_greeting:
-                    rep = await handle_incoming_message(
-                        phone, user_text, None, save_wa_history=False, app_session_id=sid
-                    )
+                    try:
+                        rep = await asyncio.wait_for(
+                            handle_incoming_message(
+                                phone, user_text, None, save_wa_history=False, app_session_id=sid
+                            ),
+                            timeout=20.0,
+                        )
+                    except Exception as e_hm:
+                        print(f"[PIPECAT LLM ERR] {e_hm}")
+                        rep = "Excuse-moi, je n'ai pas bien saisi. Peux-tu répéter ?"
                     if rep and not self._interrupted:
                         await self.push_frame(TextFrame(text=str(rep)), FrameDirection.DOWNSTREAM)
                         await self.push_frame(LLMFullResponseEndFrame(), FrameDirection.DOWNSTREAM)
