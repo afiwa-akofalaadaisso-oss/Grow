@@ -1177,6 +1177,9 @@ def detecter_langue_texte(texte: str) -> str:
         "jërëjëf", "jerejef", "waaw", "déedéet", "deedet", "xaalis", "xalis", "tey", "suba", "démb",
         "ceeb", "diwlin", "suukar", "meew", "saabu", "naka", "ana", "bindal", "dimbali", "liggéey",
         "rekk", "kom-kom", "lebal",
+        "salaam", "salam", "aleykum", "aleekum", "alaykum", "waalaikum", "waalaikoum", "waalikoum",
+        "naga", "nagadev", "nago", "moy", "lane", "ndakh", "kagn", "niata", "dëgg",
+        "xool", "japp", "mangui", "yalla", "yàlla", "alhamdulillah", "alhamdulilaahi", "sant",
     }
     mots = set(re.findall(r"[a-zàâäéèêëîïôöùûüçñŋ]+", t_lower))
     if mots.intersection(wolof_markers):
