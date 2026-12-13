@@ -39,6 +39,14 @@ def _download_models():
             ["git", "clone", "--depth", "1", "https://github.com/Galsenaicommunity/Wolof-TTS.git", WOLOF_TTS_REPO],
             check=True,
         )
+    import importlib
+    sys.path_importer_cache.pop(XTTS_LIB_DIR, None)
+    importlib.invalidate_caches()
+    if XTTS_LIB_DIR not in sys.path:
+        sys.path.insert(0, XTTS_LIB_DIR)
+    from TTS.tts.configs.xtts_config import XttsConfig  # noqa: F401
+    from TTS.tts.models.xtts import Xtts  # noqa: F401
+
     os.makedirs(XTTS_DIR, exist_ok=True)
     zip_path = "/tmp/galsenai-xtts-wo.zip"
     gdown.download(id=XTTS_GDRIVE_ID, output=zip_path, quiet=False)
@@ -69,6 +77,23 @@ image = (
         "gruut==2.4.0",
         "trainer==0.0.36",
         "coqpit==0.0.17",
+        "librosa==0.10.2.post1",
+        "einops==0.8.0",
+        "anyascii==0.3.2",
+        "inflect==7.4.0",
+        "pyyaml==6.0.2",
+        "tqdm==4.67.1",
+        "pypinyin==0.53.0",
+        "hangul-romanize==0.1.0",
+        "jamo==0.4.1",
+        "jieba==0.42.1",
+        "g2pkk==0.1.2",
+        "nltk==3.9.1",
+        "spacy==3.8.2",
+        "pysbd==0.3.4",
+        "mutagen==1.47.0",
+        "pandas==2.2.3",
+        "matplotlib==3.9.2",
     )
     .env(
         {
@@ -86,9 +111,14 @@ image = (
 app = modal.App("growth-wolof-voice")
 
 
-def _find_xtts_file(root: str, candidates: list) -> Optional[str]:
-    for dirpath, _, filenames in os.walk(root):
+def _find_xtts_file(root: str, candidates: list, preferred_dir: Optional[str] = None) -> Optional[str]:
+    if preferred_dir:
         for c in candidates:
+            p = os.path.join(preferred_dir, c)
+            if os.path.isfile(p):
+                return p
+    for c in candidates:
+        for dirpath, _, filenames in os.walk(root):
             if c in filenames:
                 return os.path.join(dirpath, c)
     return None
@@ -134,13 +164,64 @@ class WolofVoiceService:
             ).to(self.device)
         self.asr_model.eval()
 
-        cfg_path = _find_xtts_file(XTTS_DIR, ["config.json"])
-        ckpt_path = _find_xtts_file(XTTS_DIR, ["model.pth", "best_model.pth"])
-        vocab_path = _find_xtts_file(XTTS_DIR, ["vocab.json"])
-        spk_path = _find_xtts_file(XTTS_DIR, ["speakers_xtts.pth"])
+        from TTS.tts.layers.xtts.tokenizer import VoiceBpeTokenizer
+
+        pth_files = []
+        vocab_files = []
+        cfg_files = []
+        spk_files = []
+        for dirpath, _, filenames in os.walk(XTTS_DIR):
+            if "__MACOSX" in dirpath:
+                continue
+            for fn in filenames:
+                if fn.startswith("._"):
+                    continue
+                fp = os.path.join(dirpath, fn)
+                if fn.endswith(".pth") and "speaker" not in fn.lower() and fn not in ("dvae.pth", "mel_stats.pth"):
+                    pth_files.append(fp)
+                elif fn == "vocab.json":
+                    vocab_files.append(fp)
+                elif fn == "config.json":
+                    cfg_files.append(fp)
+                elif fn == "speakers_xtts.pth":
+                    spk_files.append(fp)
+        print(f"[XTTS] pth={pth_files} vocab={vocab_files} cfg={cfg_files} spk={spk_files}", flush=True)
+
+        # Prioriser best_model*.pth (modele fine-tune Wolof) avant model.pth
+        pth_files.sort(
+            key=lambda p: (
+                0 if os.path.basename(p).startswith("best_model") else 1 if os.path.basename(p) == "model.pth" else 2,
+                p,
+            )
+        )
+        ckpt_path = pth_files[0] if pth_files else None
+        ckpt_dir = os.path.dirname(ckpt_path) if ckpt_path else None
+        cfg_path = _find_xtts_file(XTTS_DIR, ["config.json"], preferred_dir=ckpt_dir)
+        spk_path = _find_xtts_file(XTTS_DIR, ["speakers_xtts.pth"], preferred_dir=ckpt_dir)
+
+        # Verifier la taille des tokens dans le checkpoint et choisir le vocab.json correspondant
+        ckpt_raw = torch.load(ckpt_path, map_location="cpu")
+        ckpt_state = ckpt_raw.get("model", ckpt_raw) if isinstance(ckpt_raw, dict) else {}
+        ckpt_tokens = int(ckpt_state["gpt.text_embedding.weight"].shape[0]) if "gpt.text_embedding.weight" in ckpt_state else None
+        del ckpt_raw, ckpt_state
+
+        vocab_path = _find_xtts_file(XTTS_DIR, ["vocab.json"], preferred_dir=ckpt_dir)
+        if ckpt_tokens and vocab_files:
+            for vf in vocab_files:
+                try:
+                    n_tok = VoiceBpeTokenizer(vocab_file=vf).get_number_tokens()
+                    print(f"[XTTS] vocab {vf} -> {n_tok} tokens (ckpt={ckpt_tokens})", flush=True)
+                    if n_tok == ckpt_tokens:
+                        vocab_path = vf
+                        break
+                except Exception as e:
+                    print(f"[XTTS] vocab err {vf}: {e}", flush=True)
 
         config = XttsConfig()
         config.load_json(cfg_path)
+        if ckpt_tokens:
+            config.model_args.gpt_number_text_tokens = ckpt_tokens
+
         self.xtts_model = Xtts.init_from_config(config)
         self.xtts_model.load_checkpoint(
             config,
@@ -148,13 +229,74 @@ class WolofVoiceService:
             vocab_path=vocab_path,
             speaker_file_path=spk_path,
             use_deepspeed=False,
+            strict=False,
         )
         self.xtts_model.to(self.device)
         self.xtts_model.eval()
 
+        # Patch transformers 4.46+ pour Coqui XTTS stream_generator
+        import transformers.pytorch_utils as _tpu
+        from transformers.generation import utils as _tgu
+        from transformers.generation.logits_process import (
+            LogitsProcessorList,
+            TemperatureLogitsWarper,
+            TopKLogitsWarper,
+            TopPLogitsWarper,
+        )
+        from TTS.tts.layers.xtts.stream_generator import StreamGenerationConfig
+
+        _orig_isin = _tpu.isin_mps_friendly
+
+        def _safe_isin(elements, test_elements, *args, **kwargs):
+            if not isinstance(elements, torch.Tensor):
+                elements = torch.tensor(elements)
+            if not isinstance(test_elements, torch.Tensor):
+                test_elements = torch.tensor(test_elements, device=elements.device)
+            return _orig_isin(elements, test_elements, *args, **kwargs)
+
+        _tpu.isin_mps_friendly = _safe_isin
+        _tgu.isin_mps_friendly = _safe_isin
+        if hasattr(self.xtts_model, "gpt") and hasattr(self.xtts_model.gpt, "gpt_inference"):
+            gpt_inf = self.xtts_model.gpt.gpt_inference
+            fn = getattr(gpt_inf, "_prepare_attention_mask_for_generation", None)
+            if fn is not None and hasattr(fn, "__globals__"):
+                fn.__globals__["isin_mps_friendly"] = _safe_isin
+            if not hasattr(gpt_inf, "_get_logits_warper"):
+                def _get_logits_warper(self_inf, generation_config, *args, **kwargs):
+                    warpers = LogitsProcessorList()
+                    temp = getattr(generation_config, "temperature", 1.0)
+                    if temp is not None and temp != 1.0:
+                        warpers.append(TemperatureLogitsWarper(temp))
+                    top_k = getattr(generation_config, "top_k", 50)
+                    if top_k is not None and top_k != 0:
+                        warpers.append(TopKLogitsWarper(top_k=top_k))
+                    top_p = getattr(generation_config, "top_p", 1.0)
+                    if top_p is not None and top_p < 1.0:
+                        warpers.append(TopPLogitsWarper(top_p=top_p))
+                    return warpers
+                type(gpt_inf)._get_logits_warper = _get_logits_warper
+            _orig_update = type(gpt_inf)._update_model_kwargs_for_generation
+
+            def _safe_update_kwargs(self_inf, outputs, model_kwargs, is_encoder_decoder=False, num_new_tokens=1, **kw):
+                if "cache_position" not in model_kwargs:
+                    seq_len = model_kwargs["attention_mask"].shape[1] if "attention_mask" in model_kwargs else 1
+                    dev = outputs.logits.device if hasattr(outputs, "logits") else torch.device(self_inf.device)
+                    model_kwargs["cache_position"] = torch.tensor([max(0, seq_len - 1)], device=dev)
+                return _orig_update(self_inf, outputs, model_kwargs, is_encoder_decoder=is_encoder_decoder, num_new_tokens=num_new_tokens, **kw)
+
+            type(gpt_inf)._update_model_kwargs_for_generation = _safe_update_kwargs
+        if not hasattr(StreamGenerationConfig, "_eos_token_tensor"):
+            StreamGenerationConfig._eos_token_tensor = None
+        if not hasattr(StreamGenerationConfig, "_pad_token_tensor"):
+            StreamGenerationConfig._pad_token_tensor = None
+
         ref_wav = None
         for dirpath, _, filenames in os.walk(XTTS_DIR):
+            if "__MACOSX" in dirpath:
+                continue
             for fn in filenames:
+                if fn.startswith("._"):
+                    continue
                 if fn.lower().endswith(".wav"):
                     ref_wav = os.path.join(dirpath, fn)
                     break
