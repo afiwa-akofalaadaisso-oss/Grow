@@ -1350,6 +1350,7 @@
                 if (s === 'l' || s === 'litre' || s === 'litres') return 'litre';
                 if (s === 'ml') return 'ml';
                 if (s === 'cl') return 'cl';
+                if (s === 'piece' || s === 'pièce' || s === 'pieces' || s === 'pièces' || s === 'unite' || s === 'unité' || s === 'pcs' || s === 'pc') return 'pièce';
                 return s;
             };
             const f = norm(uFrom), t = norm(uTo);
@@ -1510,7 +1511,7 @@
         });
 
         function recomputeKpis() {
-            let refs = 0, qTot = 0, valAchat = 0, caPot = 0, coutCa = 0, nbPv = 0, alertes = 0;
+            let refs = 0, qTot = 0, valAchat = 0, caLot = 0, coutLot = 0, caPesee = 0, coutPesee = 0, nbPv = 0, hasDual = false, alertes = 0;
             const alertRows = [];
             rowsData.forEach((r, idx) => {
                 if (!String(r.produit || '').trim()) return;
@@ -1526,26 +1527,44 @@
                     alertRows.push({ row: r, idx, state: st });
                 }
                 const { pvPeseeParLot } = computeRowMarge(r);
-                const pvEff = (pv !== null && pv > 0) ? pv : pvPeseeParLot;
-                if (pvEff !== null && pvEff > 0) {
+                const hasL = pv !== null && pv > 0;
+                const hasP = pvPeseeParLot !== null && pvPeseeParLot > 0;
+                if (hasL && hasP) hasDual = true;
+                if (hasL || hasP) {
                     nbPv++;
-                    caPot += q * pvEff;
-                    coutCa += q * pa;
+                    caLot += q * (hasL ? pv : pvPeseeParLot);
+                    coutLot += q * pa;
+                    caPesee += q * (hasP ? pvPeseeParLot : pv);
+                    coutPesee += q * pa;
                 }
             });
             document.getElementById('kpiRefs').textContent = refs;
             document.getElementById('kpiQteTotale').textContent = Number.isInteger(qTot) ? qTot : parseFloat(qTot.toFixed(4));
             document.getElementById('kpiValeurAchat').textContent = fmtFcfa(valAchat);
-            document.getElementById('kpiCaPotentiel').textContent = nbPv > 0 ? fmtFcfa(caPot) : '—';
-            document.getElementById('kpiCaNote').textContent = nbPv > 0 ? `${nbPv}/${refs} article(s) tarifés` : 'Selon prix saisis';
-            if (nbPv > 0) {
-                const m = caPot - coutCa;
-                const pct = caPot > 0 ? ((m / caPot) * 100).toFixed(1) : '0.0';
-                document.getElementById('kpiMarge').textContent = fmtFcfa(m);
-                document.getElementById('kpiMargePct').textContent = `${pct}% sur tarifés`;
+            const caEl = document.getElementById('kpiCaPotentiel');
+            const caNoteEl = document.getElementById('kpiCaNote');
+            const mEl = document.getElementById('kpiMarge');
+            const mPctEl = document.getElementById('kpiMargePct');
+            if (nbPv > 0 && hasDual) {
+                caEl.innerHTML = `<div class="text-xs sm:text-sm leading-tight"><div>Lot : ${fmtFcfa(caLot)}</div><div class="text-[#c2410c]">Pesée : ${fmtFcfa(caPesee)}</div></div>`;
+                caNoteEl.textContent = `${nbPv}/${refs} tarifés (2 scénarios)`;
+                const mL = caLot - coutLot, mP = caPesee - coutPesee;
+                const pL = caLot > 0 ? ((mL / caLot) * 100).toFixed(0) : '0';
+                const pP = caPesee > 0 ? ((mP / caPesee) * 100).toFixed(0) : '0';
+                mEl.innerHTML = `<div class="text-xs sm:text-sm leading-tight"><div>Lot : ${fmtFcfa(mL)} (${pL}%)</div><div class="text-[#c2410c]">Pesée : ${fmtFcfa(mP)} (${pP}%)</div></div>`;
+                mPctEl.textContent = 'Selon mode de vente';
+            } else if (nbPv > 0) {
+                caEl.textContent = fmtFcfa(caLot);
+                caNoteEl.textContent = `${nbPv}/${refs} article(s) tarifés`;
+                const m = caLot - coutLot;
+                const pct = caLot > 0 ? ((m / caLot) * 100).toFixed(1) : '0.0';
+                mEl.textContent = fmtFcfa(m);
+                mPctEl.textContent = `${pct}% sur tarifés`;
             } else {
-                document.getElementById('kpiMarge').textContent = '—';
-                document.getElementById('kpiMargePct').textContent = 'Prix vente optionnel';
+                caEl.textContent = '—';
+                caNoteEl.textContent = 'Selon prix saisis';
+                mEl.textContent = '—';
+                mPctEl.textContent = 'Prix vente optionnel';
             }
             document.getElementById('kpiAlertes').textContent = alertes;
             const totalLines = rowsData.length;
@@ -1727,14 +1746,14 @@
                                 </div>
                             </div>
                             <div class="min-w-0">
-                                <div class="font-bold text-[#9a3412] mb-0.5">Je vends par (poids / mesure)</div>
+                                <div class="font-bold text-[#9a3412] mb-0.5">Je vends par (poids / qté / tas)</div>
                                 <div class="flex items-center gap-1 min-w-0">
-                                    <input id="qbdInput_${idx}" type="number" step="any" min="0.01" class="min-w-0 flex-1 px-1.5 py-1 rounded-md border border-[#fdba74] bg-white text-right font-bold text-[#110f10] text-[11px] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" placeholder="Ex: 1 ou 250"
+                                    <input id="qbdInput_${idx}" type="number" step="any" min="0.01" class="min-w-0 flex-1 px-1.5 py-1 rounded-md border border-[#fdba74] bg-white text-right font-bold text-[#110f10] text-[11px] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" placeholder="Ex: 1, 2, 250"
                                         value="${r.quantite_base_detail === '' || r.quantite_base_detail === null || r.quantite_base_detail === undefined ? '' : esc(r.quantite_base_detail)}"
                                         oninput="onCellInput(${idx}, 'quantite_base_detail', this.value)">
                                     <select class="shrink-0 px-1.5 py-1 rounded-md border border-[#fdba74] bg-white font-bold text-[#110f10] text-[10.5px]"
                                         onchange="onCellInput(${idx}, 'unite_detail', this.value); renderTable();">
-                                        ${['kg', 'g', 'litre', 'ml', 'cl', 'pièce', 'unité'].map(du => `<option value="${du}" ${(r.unite_detail || cUnit || 'kg') === du ? 'selected' : ''}>${du}</option>`).join('')}
+                                        ${['kg', 'g', 'litre', 'ml', 'cl', 'pièce', 'unité', 'tas', 'paquet'].map(du => `<option value="${du}" ${(r.unite_detail || cUnit || 'kg') === du ? 'selected' : ''}>${du}</option>`).join('')}
                                     </select>
                                 </div>
                             </div>
