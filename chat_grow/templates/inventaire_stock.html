@@ -1212,7 +1212,8 @@
                     prix_achat_unitaire: '',
                     prix_vente_unitaire: '',
                     mode_vente: 'NON_PRECISE',
-                    seuil_alerte: 3
+                    seuil_alerte: 3,
+                    attributs_metier: {}
                 });
             }
             renderTable();
@@ -1314,6 +1315,50 @@
             if (row.mode_vente === 'DETAIL') {
                 setTimeout(() => document.getElementById(`qbdInput_${idx}`)?.focus(), 40);
             }
+        }
+
+        function getShopCustomFields() {
+            const keys = new Set();
+            rowsData.forEach(r => {
+                const am = r && r.attributs_metier;
+                if (am && typeof am === 'object') {
+                    Object.keys(am).forEach(k => {
+                        const ks = String(k || '').trim();
+                        if (ks) keys.add(ks);
+                    });
+                }
+            });
+            return Array.from(keys);
+        }
+
+        function setCustomAttr(idx, key, val) {
+            const row = rowsData[idx];
+            if (!row) return;
+            if (!row.attributs_metier || typeof row.attributs_metier !== 'object') row.attributs_metier = {};
+            const k = String(key || '').trim();
+            if (!k) return;
+            const v = String(val || '').trim();
+            if (v) row.attributs_metier[k] = v;
+            else delete row.attributs_metier[k];
+            invalidRowIndices.delete(idx);
+        }
+
+        function addCustomAttrPrompt(idx) {
+            const row = rowsData[idx];
+            if (!row) return;
+            const key = (window.prompt('Nom du champ métier (ex: Pointure, Couleur, Expiration, Métrage) :') || '').trim();
+            if (!key) return;
+            const val = (window.prompt(`Valeur pour « ${key} » :`) || '').trim();
+            if (!row.attributs_metier || typeof row.attributs_metier !== 'object') row.attributs_metier = {};
+            row.attributs_metier[key] = val || '—';
+            renderTable();
+        }
+
+        function removeCustomAttr(idx, key) {
+            const row = rowsData[idx];
+            if (!row || !row.attributs_metier) return;
+            delete row.attributs_metier[key];
+            renderTable();
         }
 
         function onCellInput(idx, field, value) {
@@ -1605,9 +1650,13 @@
             if (clr) clr.classList.toggle('hidden', filterRaw.length === 0);
             let html = '';
             let visibleCount = 0;
+            const shopCustomFields = getShopCustomFields();
             rowsData.forEach((r, idx) => {
                 if (filterRaw) {
-                    const hay = `${r.produit || ''} ${r.categorie || ''} ${r.unite || ''} ${r.prix_achat_unitaire || ''} ${r.prix_vente_unitaire || ''} ${r.quantite || ''}`;
+                    const attrHay = (r.attributs_metier && typeof r.attributs_metier === 'object')
+                        ? Object.entries(r.attributs_metier).map(([k, v]) => `${k} ${v}`).join(' ')
+                        : '';
+                    const hay = `${r.produit || ''} ${r.categorie || ''} ${r.unite || ''} ${r.prix_achat_unitaire || ''} ${r.prix_vente_unitaire || ''} ${r.quantite || ''} ${attrHay}`;
                     if (!_growthMatchSearch(hay, filterRaw)) return;
                 }
                 visibleCount++;
@@ -1658,6 +1707,23 @@
                     : (alertSt === 'FAIBLE' ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-[#ffedd5] text-[#9a3412] text-[9.5px] font-extrabold mt-1">Stock faible</span>` : '');
                 const pillColor = alertSt === 'RUPTURE' ? 'bg-rose-500 text-white' : (alertSt === 'FAIBLE' ? 'bg-[#ea580c] text-white' : 'bg-[#c2410c] border border-[#9a3412] text-white');
 
+                const rowAttrs = (r.attributs_metier && typeof r.attributs_metier === 'object') ? r.attributs_metier : {};
+                const allFieldKeys = Array.from(new Set([...Object.keys(rowAttrs), ...shopCustomFields]));
+                const customAttrsHtml = `
+                    <div class="mt-1.5 flex flex-wrap items-center gap-1">
+                        ${allFieldKeys.map(k => {
+                            const v = rowAttrs[k] || '';
+                            return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-[#f8f9fa] border border-[#e5e7eb] text-[10px]">
+                                <span class="font-bold text-[#9a3412]">${esc(k)}:</span>
+                                <input type="text" class="w-14 bg-transparent text-[#110f10] font-semibold focus:outline-none border-b border-transparent focus:border-[#c2410c]" placeholder="..." value="${esc(v)}" oninput="setCustomAttr(${idx}, '${esc(k).replace(/'/g, "\\'")}', this.value)">
+                                ${v ? `<button type="button" onclick="removeCustomAttr(${idx}, '${esc(k).replace(/'/g, "\\'")}')" class="text-slate-400 hover:text-rose-600 font-bold cursor-pointer" title="Retirer">×</button>` : ''}
+                            </span>`;
+                        }).join('')}
+                        <button type="button" onclick="addCustomAttrPrompt(${idx})" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-white border border-dashed border-[#d1d5db] hover:border-[#c2410c] text-[9.5px] font-bold text-[#5f5b5d] hover:text-[#c2410c] cursor-pointer transition" title="Ajouter un champ personnalisé pour ce métier">
+                            <i class="fa-solid fa-plus text-[8px]"></i> Champ métier
+                        </button>
+                    </div>`;
+
                 html += `
                 <tr id="stockRow_${idx}" class="grid grid-cols-12 gap-1.5 sm:gap-2 md:gap-0 md:table-row items-start md:items-center ${rowBgCls}">
                     <!-- Carte compacte mobile style blanc crème (cachée sur desktop md:hidden et quand ouverte) -->
@@ -1688,6 +1754,7 @@
                         <input id="cellProd_${idx}" type="text" class="input-cell font-semibold" placeholder="Ex: Riz parfumé 25 kg"
                             value="${esc(r.produit)}" oninput="onCellInput(${idx}, 'produit', this.value)">
                         <div class="flex flex-wrap items-center gap-1.5"><span id="rowAlertBadge_${idx}">${alertBadgeHtml}</span>${detailHint}</div>
+                        ${customAttrsHtml}
                     </td>
                     <td class="${mobHideCls} col-span-12 min-w-0 md:py-2 md:px-1.5 order-8 md:order-none md:table-cell">
                         <span class="block md:hidden text-[11px] font-bold text-[#5f5b5d] mb-1">Catégorie</span>
@@ -1852,6 +1919,7 @@
                     prix_vente_detail: a.prix_vente_detail ?? null,
                     quantite_base_detail: a.quantite_base_detail ?? 1,
                     seuil_alerte: a.seuil_alerte ?? 3,
+                    attributs_metier: (a.attributs_metier && typeof a.attributs_metier === 'object') ? a.attributs_metier : {},
                     conditionnement_detail: a.conditionnement_detail || ''
                 }));
                 histData = Array.isArray(data.historique) ? data.historique : [];
@@ -1903,6 +1971,7 @@
                     prix_vente_detail: numOrNull(r.prix_vente_detail),
                     quantite_base_detail: numOrNull(r.quantite_base_detail) || 1,
                     seuil_alerte: r.seuil_alerte ?? 3,
+                    attributs_metier: (r.attributs_metier && typeof r.attributs_metier === 'object') ? r.attributs_metier : {},
                     conditionnement_detail: r.conditionnement_detail || ''
                 });
             });
@@ -1949,6 +2018,7 @@
                         prix_vente_detail: a.prix_vente_detail ?? null,
                         quantite_base_detail: a.quantite_base_detail ?? 1,
                         seuil_alerte: a.seuil_alerte ?? 3,
+                        attributs_metier: (a.attributs_metier && typeof a.attributs_metier === 'object') ? a.attributs_metier : {},
                         conditionnement_detail: a.conditionnement_detail || ''
                     }));
                 }
@@ -2008,7 +2078,8 @@
                     prix_achat_unitaire: pa === '' ? '' : (numOrNull(pa) ?? ''),
                     prix_vente_unitaire: (numOrNull(pv) && numOrNull(pv) > 0) ? numOrNull(pv) : '',
                     mode_vente: 'NON_PRECISE',
-                    seuil_alerte: 3
+                    seuil_alerte: 3,
+                    attributs_metier: {}
                 });
                 added++;
             });

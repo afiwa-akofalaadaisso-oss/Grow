@@ -113,6 +113,36 @@ def _norm_texte(val: Any) -> str:
     return re.sub(r"\s+", " ", raw).strip()
 
 
+def _normaliser_attributs_metier(raw_attrs: Any, base_attrs: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+    """Normalise les champs métier dynamiques propres à l'utilisateur (ex: Pointure, Couleur, Expiration, Métrage)."""
+    out: Dict[str, str] = {}
+    if isinstance(base_attrs, dict):
+        for k, v in base_attrs.items():
+            ks = str(k or "").strip()[:40]
+            vs = str(v or "").strip()[:100]
+            if ks and vs:
+                out[ks] = vs
+    src = raw_attrs
+    if isinstance(src, str) and src.strip().startswith("{"):
+        try:
+            src = json.loads(src)
+        except Exception:
+            src = None
+    if isinstance(src, dict):
+        for k, v in src.items():
+            ks = str(k or "").strip()[:40]
+            if not ks:
+                continue
+            vs = str(v or "").strip()[:100]
+            if vs:
+                out[ks] = vs
+            elif ks in out:
+                del out[ks]
+            if len(out) >= 12:
+                break
+    return out
+
+
 def normaliser_unite(unite: Any) -> str:
     raw = str(unite or "").strip().lower()
     if not raw:
@@ -569,6 +599,10 @@ def ajouter_ou_maj_articles_stock(
                 "prix_achat_unitaire": _clean_float_display(pa),
                 "prix_vente_unitaire": _clean_float_display(pv) if (pv is not None and pv > 0) else None,
                 "seuil_alerte": _clean_float_display(_parse_nombre(raw.get("seuil_alerte")) if raw.get("seuil_alerte") is not None else (prev.get("seuil_alerte") if prev else 3)),
+                "attributs_metier": _normaliser_attributs_metier(
+                    raw.get("attributs_metier"),
+                    prev.get("attributs_metier") if (prev and "attributs_metier" not in raw) else None,
+                ),
                 "type_dernier_ajout": op_type,
                 "statut": "ACTIF",
                 "created_at": (prev.get("created_at") if prev else _now_iso()),
@@ -715,6 +749,11 @@ def ajouter_ou_maj_articles_stock(
                 match_art["prix_vente_detail"] = _clean_float_display(_parse_nombre(raw.get("prix_vente_detail")))
             if _parse_nombre(raw.get("quantite_base_detail")):
                 match_art["quantite_base_detail"] = _clean_float_display(_parse_nombre(raw.get("quantite_base_detail")))
+            if isinstance(raw.get("attributs_metier"), dict):
+                match_art["attributs_metier"] = _normaliser_attributs_metier(
+                    raw.get("attributs_metier"),
+                    match_art.get("attributs_metier"),
+                )
             match_art["type_dernier_ajout"] = op_type
             match_art["updated_at"] = _now_iso()
             _ajouter_mouvement(historique, op_type, match_art, q_avant, float(match_art["quantite"]), source, note=note_mvt)
@@ -755,6 +794,7 @@ def ajouter_ou_maj_articles_stock(
                 "prix_achat_saisi_brut": _clean_float_display(pa) if pa_ambigue else None,
                 "prix_vente_unitaire": pv_clean,
                 "seuil_alerte": _clean_float_display(_parse_nombre(raw.get("seuil_alerte")) or 3),
+                "attributs_metier": _normaliser_attributs_metier(raw.get("attributs_metier")),
                 "type_dernier_ajout": op_type,
                 "statut": "ACTIF",
                 "created_at": _now_iso(),
