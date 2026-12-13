@@ -863,14 +863,32 @@
 
         function showBanner(msg, type = 'success') {
             const el = document.getElementById('statusBanner');
+            if (type === 'success') {
+                // Au lieu d'afficher une bannière verte inline, envoyer une vraie notification Growth + rafraîchir le Journal
+                if (el) el.classList.add('hidden');
+                const ph = _getCleanPhone();
+                if (ph) {
+                    fetch('/api/pme/notifications/log-client', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ phone: ph, category: 'STOCK', title: 'Stock & Inventaire', body: msg })
+                    }).then(() => {
+                        try {
+                            if (window.parent && window.parent !== window) {
+                                window.parent.postMessage({ type: 'GROWTH_REFRESH_NOTIFS' }, '*');
+                                window.parent.postMessage({ type: 'GROWTH_REFRESH_JOURNAL' }, '*');
+                            }
+                        } catch (_) { }
+                    }).catch(() => { });
+                }
+                return;
+            }
             if (!el) return;
             el.className = 'rounded-xl px-3.5 py-2.5 text-xs font-bold ';
             if (type === 'error') {
                 el.className += 'bg-red-50 border border-red-200 text-red-700';
             } else if (type === 'warn') {
                 el.className += 'bg-[#fff7ed] border border-[#fed7aa] text-[#9a3412]';
-            } else {
-                el.className += 'bg-emerald-50 border border-emerald-200 text-emerald-800';
             }
             el.textContent = msg;
             el.classList.remove('hidden');
@@ -1936,8 +1954,8 @@
                 );
                 if (IS_EMBED && window.parent) {
                     try {
-                        if (typeof window.parent.chargerDonneesDashboard === 'function') window.parent.chargerDonneesDashboard();
                         window.parent.postMessage({ type: 'GROWTH_REFRESH_NOTIFS' }, '*');
+                        window.parent.postMessage({ type: 'GROWTH_REFRESH_JOURNAL' }, '*');
                     } catch (e) { }
                 }
             } catch (e) {

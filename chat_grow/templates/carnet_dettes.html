@@ -2285,7 +2285,7 @@
                 closeFormModal();
                 showToast(res.journal_inscrit ? 'Fiche soldée, clôturée et inscrite dans le Journal !' : 'Fiche enregistrée dans le carnet.');
                 await loadCarnet();
-                try { if (window.parent && window.parent !== window) window.parent.postMessage({ type: 'GROWTH_REFRESH_NOTIFS' }, '*'); } catch (_) { }
+                try { if (window.parent && window.parent !== window) { window.parent.postMessage({ type: 'GROWTH_REFRESH_NOTIFS' }, '*'); window.parent.postMessage({ type: 'GROWTH_REFRESH_JOURNAL' }, '*'); } } catch (_) { }
             } catch (e) {
                 showToast('Erreur réseau lors de la sauvegarde.');
             } finally {
@@ -2342,7 +2342,7 @@
                     ? 'Dette entièrement soldée, clôturée et inscrite au Journal comptable !'
                     : `Paiement de ${fmtDot(montant)} FCFA enregistré. Reste : ${fmtDot(res.montant_restant_fcfa)} FCFA.`);
                 await loadCarnet();
-                try { if (window.parent && window.parent !== window) window.parent.postMessage({ type: 'GROWTH_REFRESH_NOTIFS' }, '*'); } catch (_) { }
+                try { if (window.parent && window.parent !== window) { window.parent.postMessage({ type: 'GROWTH_REFRESH_NOTIFS' }, '*'); window.parent.postMessage({ type: 'GROWTH_REFRESH_JOURNAL' }, '*'); } } catch (_) { }
             } catch (e) {
                 showToast('Erreur réseau lors du paiement.');
             } finally {
