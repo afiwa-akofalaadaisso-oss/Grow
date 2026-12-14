@@ -13219,10 +13219,13 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
     # 0.03a RÉPONSE DU COMMERÇANT SUR DOUBLON POTENTIEL ("C'est la même" vs "C'est une autre")
     pending_dup = st_flow.get("pending_doublon_op")
     if pending_dup and user_text and not media_tuple:
-        if user_txt_lower in ["dup_same", "c'est la même", "cest la meme", "c'est la meme", "la même", "la meme", "même", "meme", "oui", "déjà fait", "deja fait", "annule", "annuler"]:
+        if user_txt_lower in ["dup_same", "c'est la même", "cest la meme", "c'est la meme", "la même", "la meme", "même", "meme", "déjà fait", "deja fait", "annule", "annuler", "ne compte pas"]:
             update_onboarding_state(clean_p, "pending_doublon_op", None)
-            return "Parfait, je ne crée pas de doublon ! L'opération reste enregistrée une seule fois dans votre journal."
-        if user_txt_lower in ["dup_new", "c'est une autre", "cest une autre", "une autre", "autre", "un autre", "c'est un autre", "cest un autre", "nouvelle", "nouveau", "non", "non c'est un autre", "non c'est une autre"]:
+            return "D'accord, je ne la compte pas deux fois. Elle reste enregistrée une seule fois dans le journal."
+        if (
+            user_txt_lower in ["dup_new", "c'est une autre", "cest une autre", "une autre", "autre", "un autre", "c'est un autre", "cest un autre", "nouvelle", "nouveau", "c'est une nouvelle", "une nouvelle", "oui c'est une nouvelle", "oui nouvelle", "autre client", "un autre client", "non", "non c'est un autre", "non c'est une autre"]
+            or any(k in user_txt_lower for k in ("nouvelle", "autre client", "pas la meme", "pas la même", "deuxieme", "deuxième"))
+        ):
             update_onboarding_state(clean_p, "pending_doublon_op", None)
             op_dup = dict(pending_dup.get("op_loc") or {})
             op_dup["allow_duplicate"] = True

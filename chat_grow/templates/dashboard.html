@@ -12419,6 +12419,16 @@
                 <i class="fa-solid fa-wave-square text-[10px] text-[#e85d04]"></i>
                 <span id="gvlQuotaText">1 500 / 1 500 vocaux</span>
             </span>
+            <button type="button" id="gvlPointFlashBtn"
+                onclick="window._gvlOpenPointFlash && window._gvlOpenPointFlash()"
+                class="hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-300 text-emerald-800 text-[10.5px] font-extrabold shadow-xs cursor-pointer active:scale-95 transition"
+                title="Voir le détail de la dernière opération enregistrée">
+                <span class="relative flex h-2 w-2">
+                    <span id="gvlPointFlashPing" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                    <span id="gvlPointFlashDot" class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                </span>
+                <span id="gvlPointFlashLabel">+0 F</span>
+            </button>
             <button type="button" onclick="reduireModeVocalLive()"
                 class="w-9 h-9 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#5f5b5d] flex items-center justify-center cursor-pointer active:scale-95 transition"
                 title="Réduire en mini-barre vocale">
@@ -13948,9 +13958,53 @@
                 return;
             }
 
+            window._gvlOpenPointFlash = function () {
+                if (!_gvlLastUiAction) return;
+                _gvlShowProofTicket(_gvlLastUiAction);
+            };
+
+            function _gvlUpdatePointFlash(msg) {
+                const btn = document.getElementById('gvlPointFlashBtn');
+                const ping = document.getElementById('gvlPointFlashPing');
+                const dot = document.getElementById('gvlPointFlashDot');
+                const lbl = document.getElementById('gvlPointFlashLabel');
+                if (!btn || !msg) return;
+                const actType = String(msg.action_type || 'vente').toLowerCase();
+                const isPos = (actType === 'vente' || actType === 'stock_update');
+                const isDette = (actType === 'dette' || actType === 'carnet' || msg.target_tab === 'carnets');
+                btn.classList.remove(
+                    'hidden',
+                    'bg-emerald-50', 'border-emerald-300', 'text-emerald-800',
+                    'bg-rose-50', 'border-rose-300', 'text-rose-800',
+                    'bg-amber-50', 'border-amber-300', 'text-amber-800'
+                );
+                if (ping) ping.classList.remove('bg-emerald-400', 'bg-rose-400', 'bg-amber-400');
+                if (dot) dot.classList.remove('bg-emerald-500', 'bg-rose-500', 'bg-amber-500');
+                if (isDette) {
+                    btn.classList.add('bg-amber-50', 'border-amber-300', 'text-amber-800');
+                    if (ping) ping.classList.add('bg-amber-400');
+                    if (dot) dot.classList.add('bg-amber-500');
+                } else if (isPos) {
+                    btn.classList.add('bg-emerald-50', 'border-emerald-300', 'text-emerald-800');
+                    if (ping) ping.classList.add('bg-emerald-400');
+                    if (dot) dot.classList.add('bg-emerald-500');
+                } else {
+                    btn.classList.add('bg-rose-50', 'border-rose-300', 'text-rose-800');
+                    if (ping) ping.classList.add('bg-rose-400');
+                    if (dot) dot.classList.add('bg-rose-500');
+                }
+                const amt = Number(msg.amount || 0);
+                if (lbl) {
+                    lbl.textContent = amt > 0
+                        ? `${isPos ? '+' : '-'}${amt.toLocaleString('fr-FR')} F`
+                        : (msg.target_tab || 'Détail');
+                }
+            }
+
             function _gvlHandleUiAction(msg) {
-                // Effet chorégraphie désactivé : actualisation silencieuse en arrière-plan + Carte de Preuve Instantanée (#gvlProofTicket).
+                // Effet chorégraphie désactivé : actualisation silencieuse en arrière-plan + Point Flash + Carte de Preuve Instantanée (#gvlProofTicket).
                 _gvlLastUiAction = msg;
+                _gvlUpdatePointFlash(msg);
                 const tab = String(msg.target_tab || 'journal').toLowerCase();
                 if (tab === 'stock' || tab === 'carnets') {
                     const fr = document.getElementById('pmeEmbeddedFrame');

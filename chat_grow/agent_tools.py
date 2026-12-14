@@ -2332,9 +2332,9 @@ async def executer_agent_growth(
                     await callbacks["push_stock_alerts"](clean_p, _al_lines)
             if not _al_lines and (not msg_fin or "ressemble à une écriture" in str(msg_fin)):
                 return {
-                    "status": "duplicate_blocked",
+                    "status": "duplicate_confirm_needed",
                     "skip_second_llm_turn": True,
-                    "fast_reply": "Attention, j'ai déjà noté cette opération il y a un instant, je ne la compte pas deux fois.",
+                    "fast_reply": f"J'ai déjà cette même opération de {_fmt_fcfa(mnt)} F dans le journal. C'est une nouvelle opération ou c'est la même ?",
                 }
             last_tool_direct_msg = msg_fin
             _is_clean_ok = bool(
