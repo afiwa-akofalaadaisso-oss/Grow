@@ -880,32 +880,37 @@ async def run_pipecat_live_session(
             self._turn_lang: Optional[str] = None
             self._warned_turn: bool = False
             self._tts_active: bool = False
+            self._step_tts_lock: asyncio.Lock = asyncio.Lock()
             self._bc_idx: Dict[str, int] = {"fr": 0, "wo": 0}
             self._active_user_text: str = ""
 
         async def emit_live_step_voice(self, lang: str = "fr", step_key: str = "") -> float:
             """Joue à voix haute l'étape métier en cours depuis la RAM (voix Bakumba) sans chevauchement."""
-            if self._interrupted or self._tts_active or self._voice_engine == "soleil_fr" or not step_key:
+            if self._interrupted or self._voice_engine == "soleil_fr" or not step_key:
                 return 0.0
             use_lang = "wo" if lang == "wo" else "fr"
             chosen_pcm = _tts_cache_get(f"step:{use_lang}:{step_key}") or b""
             if not chosen_pcm:
                 return 0.0
-            self._tts_active = True
-            await self.push_frame(TTSStartedFrame())
-            pcm_with_pause = chosen_pcm + (b"\x00" * 4800)
-            chunk_sz = 4800
-            for i in range(0, len(pcm_with_pause), chunk_sz):
+            async with self._step_tts_lock:
                 if self._interrupted:
-                    break
-                await self.push_frame(
-                    OutputAudioRawFrame(
-                        audio=pcm_with_pause[i : i + chunk_sz],
-                        sample_rate=LIVE_SAMPLE_RATE_OUT,
-                        num_channels=1,
+                    return 0.0
+                if not self._tts_active:
+                    self._tts_active = True
+                    await self.push_frame(TTSStartedFrame())
+                pcm_with_pause = chosen_pcm + (b"\x00" * 4800)
+                chunk_sz = 4800
+                for i in range(0, len(pcm_with_pause), chunk_sz):
+                    if self._interrupted:
+                        break
+                    await self.push_frame(
+                        OutputAudioRawFrame(
+                            audio=pcm_with_pause[i : i + chunk_sz],
+                            sample_rate=LIVE_SAMPLE_RATE_OUT,
+                            num_channels=1,
+                        )
                     )
-                )
-            return len(pcm_with_pause) / (LIVE_SAMPLE_RATE_OUT * 2)
+                return len(pcm_with_pause) / (LIVE_SAMPLE_RATE_OUT * 2)
 
         async def emit_backchannel(self, lang: str = "fr", intent: str = "general", followup_step: int = 0) -> float:
             """Joue une courte phrase d'attente contextuelle (step=0) ou 1 relance sobre (step=1) depuis la RAM."""
@@ -916,22 +921,25 @@ async def run_pipecat_live_session(
             chosen_pcm = _tts_cache_get(key) or _tts_cache_get(f"bc:{use_lang}:general") or b""
             if not chosen_pcm:
                 return 0.0
-            if not self._tts_active:
-                self._tts_active = True
-                await self.push_frame(TTSStartedFrame())
-            pcm_with_pause = chosen_pcm + (b"\x00" * 6720)
-            chunk_sz = 4800
-            for i in range(0, len(pcm_with_pause), chunk_sz):
+            async with self._step_tts_lock:
                 if self._interrupted:
                     return 0.0
-                await self.push_frame(
-                    OutputAudioRawFrame(
-                        audio=pcm_with_pause[i : i + chunk_sz],
-                        sample_rate=LIVE_SAMPLE_RATE_OUT,
-                        num_channels=1,
+                if not self._tts_active:
+                    self._tts_active = True
+                    await self.push_frame(TTSStartedFrame())
+                pcm_with_pause = chosen_pcm + (b"\x00" * 6720)
+                chunk_sz = 4800
+                for i in range(0, len(pcm_with_pause), chunk_sz):
+                    if self._interrupted:
+                        return 0.0
+                    await self.push_frame(
+                        OutputAudioRawFrame(
+                            audio=pcm_with_pause[i : i + chunk_sz],
+                            sample_rate=LIVE_SAMPLE_RATE_OUT,
+                            num_channels=1,
+                        )
                     )
-                )
-            return len(pcm_with_pause) / float(LIVE_SAMPLE_RATE_OUT * 2)
+                return len(pcm_with_pause) / float(LIVE_SAMPLE_RATE_OUT * 2)
 
         async def emit_complete_reply(self, full_text: str) -> None:
             """Streame une réponse déjà complète en 1 SEUL appel ElevenLabs continu (zéro coupure entre phrases !)."""
@@ -1481,8 +1489,10 @@ async def run_pipecat_live_session(
                             await self.push_frame(OutputTransportMessageFrame(message=ev_dict))
                             if isinstance(ev_dict, dict) and ev_dict.get("type") == "live_step" and self._tts_router is not None:
                                 try:
-                                    if ev_dict.get("speak_text") and not self._tts_router._tts_active:
-                                        await self._tts_router._emit_sentence_audio(str(ev_dict["speak_text"]))
+                                    if ev_dict.get("speak_text"):
+                                        async with self._tts_router._step_tts_lock:
+                                            if not self._interrupted:
+                                                await self._tts_router._emit_sentence_audio(str(ev_dict["speak_text"]))
                                     elif ev_dict.get("step_key"):
                                         _step_lang = "wo" if (detecter_langue_texte(user_text) == "wo" or est_message_wolof(user_text)) else "fr"
                                         await self._tts_router.emit_live_step_voice(_step_lang, str(ev_dict["step_key"]))
