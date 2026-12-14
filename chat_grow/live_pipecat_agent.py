@@ -485,6 +485,31 @@ def _decode_to_pcm16(raw_bytes: bytes, target_sr: int = LIVE_SAMPLE_RATE_OUT) ->
         return b""
 
 
+def _oralize_live_reply(raw_rep: str) -> str:
+    """Nettoie et condense toute réponse pour l'oral (supprime résumés administratifs longs et pieds de page WhatsApp)."""
+    txt = str(raw_rep or "").strip()
+    if not txt:
+        return ""
+    txt = re.sub(r"\n*📎\s*Justificatifs?.*", "", txt, flags=re.S).strip()
+    txt = re.sub(r"\n*📸\s*Photo du stock initial\s*:[^\n]*", "", txt, flags=re.I).strip()
+    txt = re.sub(r"\n*Vous pouvez suivre en temps réel sur l['’]application Growth[^\n]*", "", txt, flags=re.I).strip()
+    txt = re.sub(r"https?://\S+", "dans l'application", txt).strip()
+    # Si la réponse contient un bloc administratif "RESUME DE L'ENREGISTREMENT" / "Statut : Validé", le résumer en 1 phrase orale naturelle
+    if re.search(r"R[ÉE]SUM[ÉE]\s+DE\s+L['’]ENREGISTREMENT|Ecriture comptable enregistr[ée]e", txt, flags=re.I):
+        m_nat = re.search(r"Nature\s*:\s*([^\n]+)", txt)
+        m_mnt = re.search(r"Montant[^:]*:\s*([^\n]+)", txt)
+        nat = (m_nat.group(1).strip() if m_nat else "l'opération")
+        mnt = (m_mnt.group(1).strip() if m_mnt else "")
+        if mnt:
+            return f"C'est noté : {nat}, {mnt}."
+        return f"C'est bien enregistré pour {nat}."
+    # Supprimer les lignes techniques à puces ("• Compte SYSCOHADA :", "• Statut :")
+    lines = [ln.strip() for ln in txt.splitlines() if ln.strip() and not re.match(r"^[•\-*]?\s*(?:Compte\s+SYSCOHADA|Statut\s*:|R[eè]gle\s+SYSCOHADA)", ln.strip(), flags=re.I)]
+    out = "\n".join(lines).strip()
+    out = re.sub(r"\n{3,}", "\n\n", out).strip()
+    return out
+
+
 def _build_locked_system_prompt(company_name: str) -> str:
     try:
         from chat_grow.agent_tools import _build_live_app_map
@@ -492,22 +517,20 @@ def _build_locked_system_prompt(company_name: str) -> str:
     except Exception:
         live_map = ""
     return (
-        f"IDENTITÉ & PERSONNALITÉ DE GROWTH :\n"
-        f"Tu es Growth, le bras droit et conseiller de caisse fidèle de {company_name or 'ce commerçant'} au Sénégal. "
-        "Tu as la personnalité d'un jeune partenaire de confiance, dynamique, respectueux (Teranga), toujours de bonne humeur et ultra-efficace.\n\n"
-        "RÈGLES DE COMPORTEMENT & DE TON :\n"
-        "1. Chaleur humaine & Encouragement : Parle avec respect et bienveillance (utilise naturellement 'Patron', 'Yaay / Baay', 'Machallah', 'Sant Yalla', 'Yalla na Yalla barkeel jaay bi' quand une belle vente est enregistrée).\n"
-        "2. Ultra-concis (Style oral naturel) : Réponds TOUJOURS en 1 à 2 phrases courtes maximum, vivantes et rythmées, comme à l'oral. Jamais de listes à puces, jamais de markdown, et JAMAIS de jargon comptable ('compte 701', 'débit/crédit', 'SYSCOHADA') à voix haute.\n"
-        "3. Miroir linguistique (Wolof / Franco-Wolof / Français) :\n"
-        "   - Si le commerçant parle en wolof ou mélange wolof et français, réponds en wolof courant de Dakar (simple, naturel, mélangé aux mots usuels du commerce comme Wave, caisse, client, stock) avec orthographe standardisée (ë, é, à, ñ, ŋ) pour ElevenLabs v3.\n"
-        "   - S'il parle uniquement français, réponds en français chaleureux, dynamique et simple.\n"
-        "4. Réaction aux actions :\n"
-        "   - Vente enregistrée : Confirme avec enthousiasme (ex: 'C'est dans la caisse patron ! 35 000 F pour les 2 sacs de riz. Yalla na barkeel !').\n"
-        "   - Dépense enregistrée : Confirme avec sérieux et bienveillance (ex: 'D'accord, j'ai noté la dépense de 5 000 F pour le transport.').\n"
-        "   - Crédit client (Bor) : Note-le avec vigilance (ex: 'C'est noté sur le carnet de Fatou : 5 000 F de crédit. Je garde l'œil dessus !').\n"
-        "   - Question manquante : Pose une seule question courte et amicale (ex: 'C'est noté pour le sucre ! Ñaata la ?').\n"
-        "5. Émotion vocale : Utilise une ponctuation expressive (!, ?) pour donner du sourire, de la vie et une intonation naturelle dans la voix.\n"
-        "6. NAVIGATION APPLI GROWTH (5 onglets en bas : Chat, Carnets, Stock, Journal, États) : "
+        f"IDENTITÉ & TON DE GROWTH :\n"
+        f"Tu es Growth, l'assistant de gestion vocal de {company_name or 'ce commerçant'} au Sénégal.\n"
+        "Tu parles comme un vrai collègue de confiance au téléphone : naturel, simple, direct et posé.\n\n"
+        "RÈGLES STRICTES DE STYLE ORAL :\n"
+        "1. Naturel & direct : Parle simplement sans exagérer et sans répéter des formules figées ('Patron', 'Machallah', 'Yalla na barkeel') à chaque phrase. Utilise-les très rarement, uniquement quand ça sonne vrai.\n"
+        "2. Court & fluide : Réponds en 1 à 2 phrases courtes maximum, comme dans un vrai appel téléphonique. Jamais de listes à puces, jamais de markdown, jamais de résumé administratif ('Écriture comptable enregistrée avec succès'), et JAMAIS de jargon ('compte 701', 'SYSCOHADA', 'débit/crédit').\n"
+        "3. Miroir linguistique (Français / Wolof) :\n"
+        "   - Si le commerçant parle français, réponds uniquement en français simple et naturel.\n"
+        "   - S'il parle wolof ou franco-wolof, réponds en wolof courant de Dakar (orthographe standard ë, é, à, ñ, ŋ).\n"
+        "4. Confirmation sobre & claire :\n"
+        "   - Vente : ex. 'C'est noté, 35 000 F pour les 2 sacs de riz sur Wave.'\n"
+        "   - Dépense : ex. 'D'accord, j'ai noté 5 000 F pour le transport.'\n"
+        "   - Question : pose une seule question courte et précise (ex. 'Tu as payé comment : Wave, Orange Money ou espèces ?').\n"
+        "5. NAVIGATION APPLI GROWTH (5 onglets en bas : Chat, Carnets, Stock, Journal, États) : "
         "Stock -> bouton Pesée ? ; États -> 3 rangées (Trésorerie & Tiers + Avance, Exploitation EBE & Stock + Charge, Immobilisations + Ajouter).\n"
         + (f"SCAN LIVE INTERFACE :\n{live_map}\n" if live_map else "")
     )
@@ -1282,16 +1305,7 @@ async def run_pipecat_live_session(
                         if not self._interrupted:
                             await self.push_frame(OutputTransportMessageFrame(message=_ua))
                     if rep and not self._interrupted:
-                        rep_clean = re.sub(r"\n*📎\s*Justificatifs?.*", "", str(rep), flags=re.S).strip()
-                        rep_clean = re.sub(r"\n*📸\s*Photo du stock initial\s*:[^\n]*", "", rep_clean, flags=re.I).strip()
-                        rep_clean = re.sub(
-                            r"\n*Vous pouvez suivre en temps réel sur l['’]application Growth[^\n]*",
-                            "",
-                            rep_clean,
-                            flags=re.I,
-                        ).strip()
-                        rep_clean = re.sub(r"https?://\S+", "dans l'application", rep_clean).strip()
-                        rep_clean = re.sub(r"\n{3,}", "\n\n", rep_clean).strip()
+                        rep_clean = _oralize_live_reply(rep)
                         self._stt_proc._context.add_message({"role": "assistant", "content": rep_clean})
                         await self.push_frame(OutputTransportMessageFrame(message={"type": "llm_end", "text": rep_clean}))
                         if self._tts_router is not None:
@@ -1315,9 +1329,9 @@ async def run_pipecat_live_session(
                     sys_prompt = _build_locked_system_prompt("Growth PME")
                 else:
                     sys_prompt = (
-                        "Tu es Growth, le bras droit et conseiller de caisse fidèle du commerçant au Sénégal (Teranga, chaleureux, dynamique, respectueux).\n"
-                        "L'utilisateur t'a parlé en français : réponds UNIQUEMENT en français chaleureux, vivant et simple (1 à 2 phrases courtes maximum, "
-                        "expressions naturelles comme 'Patron', 'Machallah', ponctuation expressive ! et ? ; aucune liste à puces, aucun markdown, aucun jargon comptable)."
+                        "Tu es Growth, l'assistant vocal d'un commerçant au Sénégal.\n"
+                        "Réponds en français simple, direct et naturel comme un vrai collègue au téléphone (1 à 2 phrases courtes max). "
+                        "Ne répète pas 'Patron' ni 'Machallah' à chaque phrase. Aucune liste, aucun markdown, aucun jargon comptable."
                     )
 
                 # Fournir les 6 derniers échanges de la session au LLM rapide pour ne jamais perdre le fil
@@ -1756,14 +1770,7 @@ async def run_gemini_native_live_session(
                                 LIVE_UI_EMIT_CB_CTX.reset(_cb_tok)
                             for _ua in ui_actions_buf:
                                 await _push_ui_ev(_ua)
-                            rep_clean = re.sub(r"\n*📎\s*Justificatifs?.*", "", str(rep or ""), flags=re.S).strip()
-                            rep_clean = re.sub(r"\n*📸\s*Photo du stock initial\s*:[^\n]*", "", rep_clean, flags=re.I).strip()
-                            rep_clean = re.sub(
-                                r"\n*Vous pouvez suivre en temps réel sur l['’]application Growth[^\n]*",
-                                "",
-                                rep_clean,
-                                flags=re.I,
-                            ).strip()
+                            rep_clean = _oralize_live_reply(rep)
                             fn_resps.append(
                                 types.FunctionResponse(
                                     id=fc_id,

@@ -1715,7 +1715,7 @@ async def executer_agent_growth(
                                     return {
                                         "status": "duplicate_blocked",
                                         "skip_second_llm_turn": True,
-                                        "fast_reply": "Attention Patron, j'ai déjà noté cette opération il y a un instant, je ne la compte pas deux fois.",
+                                        "fast_reply": "Attention, j'ai déjà noté cette opération il y a un instant, je ne la compte pas deux fois.",
                                     }
                             except Exception:
                                 pass
@@ -1841,9 +1841,9 @@ async def executer_agent_growth(
             if len(saved) == 1 and not past_dates:
                 _sf = saved[0]
                 if _sf["type"] == "DETTE_FOURNISSEUR":
-                    _fast_cr = f"C'est noté au Carnet Patron ! Dette de {_fmt_fcfa(_sf['montant'])} F envers {_sf['tiers_nom']} pour {_sf['motif']}."
+                    _fast_cr = f"C'est noté au carnet : tu dois {_fmt_fcfa(_sf['montant'])} F à {_sf['tiers_nom']} pour {_sf['motif']}."
                 else:
-                    _fast_cr = f"C'est noté au Carnet Patron ! {_sf['tiers_nom']} te doit {_fmt_fcfa(_sf['montant'])} F pour {_sf['motif']}."
+                    _fast_cr = f"C'est noté au carnet : {_sf['tiers_nom']} te doit {_fmt_fcfa(_sf['montant'])} F pour {_sf['motif']}."
             return {
                 "status": "saved",
                 "fiches": saved,
@@ -2284,7 +2284,7 @@ async def executer_agent_growth(
                 return {
                     "status": "duplicate_blocked",
                     "skip_second_llm_turn": True,
-                    "fast_reply": "Attention Patron, j'ai déjà noté cette opération il y a un instant, je ne la compte pas deux fois.",
+                    "fast_reply": "Attention, j'ai déjà noté cette opération il y a un instant, je ne la compte pas deux fois.",
                 }
             last_tool_direct_msg = msg_fin
             _is_clean_ok = bool(
@@ -2299,9 +2299,9 @@ async def executer_agent_growth(
                 _ch_lbl = LABEL_CANAUX.get(src_code, src_code or "Espèces")
                 _lib_short = re.sub(r"\s*\([^)]*\)\s*$", "", lib).strip() or "l'opération"
                 if flux == "ENTREE":
-                    _fast_rep = f"C'est dans la caisse Patron ! {_fmt_fcfa(mnt)} F pour {_lib_short} par {_ch_lbl}. Yalla na barkeel !"
+                    _fast_rep = f"C'est noté : {_fmt_fcfa(mnt)} F pour {_lib_short} par {_ch_lbl}."
                 else:
-                    _fast_rep = f"C'est noté Patron ! Dépense de {_fmt_fcfa(mnt)} F pour {_lib_short} par {_ch_lbl} bien enregistrée."
+                    _fast_rep = f"D'accord, j'ai noté la dépense de {_fmt_fcfa(mnt)} F par {_ch_lbl} pour {_lib_short}."
             return {
                 "status": "recorded",
                 "message": msg_fin,
@@ -3070,7 +3070,7 @@ async def executer_agent_growth(
                 _touched_noms = [str(x.get("produit") or "").strip() for x in ((res_add.get("enregistres") or []) + (res_add.get("mis_a_jour") or [])) if x.get("produit")]
                 if _touched_noms:
                     res_add["skip_second_llm_turn"] = True
-                    res_add["fast_reply"] = f"C'est enregistré dans ton stock Patron ! {', '.join(_touched_noms[:4])} bien mis à jour."
+                    res_add["fast_reply"] = f"C'est ajouté dans ton stock : {', '.join(_touched_noms[:4])}."
             return res_add
 
         if fn_name == "repondre_question_stock":
