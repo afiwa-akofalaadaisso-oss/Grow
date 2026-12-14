@@ -973,9 +973,8 @@ async def generer_note_vocale_audio(
     # En wolof : utilise ELEVENLABS_WOLOF_VOICE_ID (ex: voix clonée sénégalaise ou accent africain) + eleven_v3 sur le texte wolof standardisé
     el_api_key = (os.getenv("ELEVENLABS_API_KEY") or "").strip()
     is_wolof_el = (langue == "wo") or est_message_wolof(phrase_orale)
-    el_voice_id = (
-        (os.getenv("ELEVENLABS_WOLOF_VOICE_ID") or "").strip() if is_wolof_el else ""
-    ) or (os.getenv("ELEVENLABS_VOICE_ID") or "2mKBTbY0l488i1XZBHuM").strip()
+    # Voix unique officielle Growth : Bakumba partout (FR + Wolof)
+    el_voice_id = (os.getenv("ELEVENLABS_WOLOF_VOICE_ID") or "cEjGxRhK5rId1bacJPJr").strip()
     el_model_id = (
         (os.getenv("ELEVENLABS_WOLOF_MODEL_ID") or "eleven_v3").strip()
         if is_wolof_el

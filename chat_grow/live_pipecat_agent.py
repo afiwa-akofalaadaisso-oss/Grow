@@ -293,12 +293,12 @@ async def run_pipecat_live_session(
                 await self._emit_tts_warning()
                 return b""
 
+            # Voix unique officielle Growth : Bakumba partout (FR + Wolof)
+            voice_id = (os.getenv("ELEVENLABS_WOLOF_VOICE_ID") or "cEjGxRhK5rId1bacJPJr").strip()
             if lang == "wo":
-                voice_id = (os.getenv("ELEVENLABS_WOLOF_VOICE_ID") or "cEjGxRhK5rId1bacJPJr").strip()
                 model_id = (os.getenv("ELEVENLABS_WOLOF_MODEL_ID") or "eleven_v3").strip()
                 query_pcm = "output_format=pcm_24000"
             else:
-                voice_id = (os.getenv("ELEVENLABS_VOICE_ID") or "2mKBTbY0l488i1XZBHuM").strip()
                 model_id = "eleven_flash_v2_5"
                 query_pcm = "output_format=pcm_24000&optimize_streaming_latency=4"
 
