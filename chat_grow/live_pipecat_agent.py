@@ -649,6 +649,28 @@ async def run_pipecat_live_session(
                     pass
             return None
 
+    _INCOMPLETE_TAIL_WORDS = frozenset({
+        "de", "du", "des", "à", "au", "aux", "par", "pour", "avec", "et", "ou",
+        "mais", "donc", "que", "qui", "si", "sur", "dans", "en", "chez", "vers",
+        "ak", "ci", "ngir", "ndax",
+    })
+
+    def _is_incomplete_turn_text(txt: str) -> bool:
+        """Turn Detector sémantique léger (0 Mo RAM) : détecte une phrase laissée en suspens."""
+        s = (txt or "").strip()
+        if not s:
+            return False
+        if s.endswith(("...", "…", ",")):
+            return True
+        if s.endswith((".", "!", "?")):
+            return False
+        clean = re.sub(r"[^\w\s'’-]", " ", s.lower()).strip()
+        words = clean.split()
+        if not words:
+            return False
+        last_w = words[-1].split("'")[-1]
+        return last_w in _INCOMPLETE_TAIL_WORDS
+
     class GrowthSTTFrameProcessor(FrameProcessor):
         """Capture la parole délimitée par Silero VAD (ou envoi manuel force_send) et lance la transcription FR+Wolof."""
 
@@ -661,6 +683,9 @@ async def run_pipecat_live_session(
             self._pcm_buf = bytearray()
             self._recent_pcm = bytearray()  # tampon glissant 10s pour l'envoi manuel en environnement très bruyant
             self._last_user_text = ""
+            self._pending_turn_text = ""
+            self._pending_turn_dur = 0.0
+            self._turn_hold_task: Optional[asyncio.Task] = None
             self._quota_cache: Optional[dict] = None
             # Hydrater le quota en arrière-plan 1 seule fois (0 ms sur chaque tour vocal)
             async def _warm_quota():
@@ -678,6 +703,9 @@ async def run_pipecat_live_session(
             await super().process_frame(frame, direction)
 
             if isinstance(frame, (VADUserStartedSpeakingFrame, UserStartedSpeakingFrame)):
+                if self._turn_hold_task and not self._turn_hold_task.done():
+                    self._turn_hold_task.cancel()
+                    self._turn_hold_task = None
                 self._speaking = True
                 # Pré-roll 0.35s (11200 octets) pour ne JAMAIS couper la première syllabe ("Bonj...", "Sal...")
                 pre_roll = bytes(self._recent_pcm[-11200:]) if self._recent_pcm else b""
@@ -747,14 +775,46 @@ async def run_pipecat_live_session(
                     await self.push_frame(OutputTransportMessageFrame(message={"type": "stt", "text": txt}))
                     if txt:
                         duree_sec = len(pcm) / 32000.0
-                        self._last_user_text = txt
-                        self._context.add_message({"role": "user", "content": txt})
+                        combined_txt = f"{self._pending_turn_text} {txt}".strip() if self._pending_turn_text else txt
+                        total_dur = self._pending_turn_dur + duree_sec
+                        if not used_manual_recent and not self._pending_turn_text and _is_incomplete_turn_text(combined_txt):
+                            self._pending_turn_text = combined_txt
+                            self._pending_turn_dur = total_dur
+
+                            async def _flush_held_turn():
+                                try:
+                                    await asyncio.sleep(0.65)
+                                    held_txt = self._pending_turn_text.strip()
+                                    held_dur = self._pending_turn_dur
+                                    self._pending_turn_text = ""
+                                    self._pending_turn_dur = 0.0
+                                    if held_txt:
+                                        self._last_user_text = held_txt
+                                        self._context.add_message({"role": "user", "content": held_txt})
+                                        await self.push_frame(LLMContextFrame(context=self._context), FrameDirection.DOWNSTREAM)
+                                        try:
+                                            from chat_grow.database import consommer_quota_vocal_mensuel
+                                            q_upd = await asyncio.to_thread(consommer_quota_vocal_mensuel, phone, held_dur, 1500)
+                                            self._quota_cache = q_upd
+                                            await self.push_frame(OutputTransportMessageFrame(message={"type": "quota", **q_upd}))
+                                        except Exception:
+                                            pass
+                                except asyncio.CancelledError:
+                                    pass
+
+                            self._turn_hold_task = asyncio.create_task(_flush_held_turn())
+                            return
+
+                        self._pending_turn_text = ""
+                        self._pending_turn_dur = 0.0
+                        self._last_user_text = combined_txt
+                        self._context.add_message({"role": "user", "content": combined_txt})
                         # Déclencher le LLM IMMÉDIATEMENT (0 ms d'attente DB), persister le quota en arrière-plan
                         await self.push_frame(
                             LLMContextFrame(context=self._context),
                             FrameDirection.DOWNSTREAM,
                         )
-                        async def _bg_consume_quota(_dur: float = duree_sec):
+                        async def _bg_consume_quota(_dur: float = total_dur):
                             try:
                                 from chat_grow.database import consommer_quota_vocal_mensuel
                                 q_upd = await asyncio.to_thread(consommer_quota_vocal_mensuel, phone, _dur, 1500)
@@ -1219,6 +1279,7 @@ async def run_pipecat_live_session(
                 elif isinstance(frame, TTSStartedFrame):
                     await self._lk.send_text(json.dumps({"type": "state", "state": "speaking"}))
                 elif isinstance(frame, TTSStoppedFrame):
+                    await self._lk.flush_audio()
                     await self._lk.send_text(json.dumps({"type": "state", "state": "listening"}))
                 await self.push_frame(frame, direction)
 
@@ -1566,6 +1627,25 @@ class _LiveKitWsAdapter:
                 samples_per_channel=480,
             )
             await self._audio_source.capture_frame(af)
+
+    async def flush_audio(self):
+        """Complète et envoie les derniers octets (< 20 ms) de fin de phrase pour éviter toute syllabe avalée."""
+        if self._closed or not self._pcm_rem:
+            return
+        from livekit import rtc
+        frame_bytes = 960
+        rem = len(self._pcm_rem)
+        if rem < frame_bytes:
+            self._pcm_rem.extend(b"\x00" * (frame_bytes - rem))
+        blk = bytes(self._pcm_rem[:frame_bytes])
+        self._pcm_rem.clear()
+        af = rtc.AudioFrame(
+            data=blk,
+            sample_rate=LIVE_SAMPLE_RATE_OUT,
+            num_channels=1,
+            samples_per_channel=480,
+        )
+        await self._audio_source.capture_frame(af)
 
     async def receive(self) -> dict:
         if self._closed:
@@ -1976,6 +2056,25 @@ class _LiveKitWsAdapter:
             )
             await self._audio_source.capture_frame(af)
 
+    async def flush_audio(self):
+        """Complète et envoie les derniers octets (< 20 ms) de fin de phrase pour éviter toute syllabe avalée."""
+        if self._closed or not self._pcm_rem:
+            return
+        from livekit import rtc
+        frame_bytes = 960
+        rem = len(self._pcm_rem)
+        if rem < frame_bytes:
+            self._pcm_rem.extend(b"\x00" * (frame_bytes - rem))
+        blk = bytes(self._pcm_rem[:frame_bytes])
+        self._pcm_rem.clear()
+        af = rtc.AudioFrame(
+            data=blk,
+            sample_rate=LIVE_SAMPLE_RATE_OUT,
+            num_channels=1,
+            samples_per_channel=480,
+        )
+        await self._audio_source.capture_frame(af)
+
     async def receive(self) -> dict:
         if self._closed:
             return {"type": "websocket.disconnect"}
@@ -2169,6 +2268,25 @@ class _LiveKitWsAdapter:
                 samples_per_channel=480,
             )
             await self._audio_source.capture_frame(af)
+
+    async def flush_audio(self):
+        """Complète et envoie les derniers octets (< 20 ms) de fin de phrase pour éviter toute syllabe avalée."""
+        if self._closed or not self._pcm_rem:
+            return
+        from livekit import rtc
+        frame_bytes = 960
+        rem = len(self._pcm_rem)
+        if rem < frame_bytes:
+            self._pcm_rem.extend(b"\x00" * (frame_bytes - rem))
+        blk = bytes(self._pcm_rem[:frame_bytes])
+        self._pcm_rem.clear()
+        af = rtc.AudioFrame(
+            data=blk,
+            sample_rate=LIVE_SAMPLE_RATE_OUT,
+            num_channels=1,
+            samples_per_channel=480,
+        )
+        await self._audio_source.capture_frame(af)
 
     async def receive(self) -> dict:
         if self._closed:

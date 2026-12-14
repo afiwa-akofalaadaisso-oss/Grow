@@ -16,6 +16,7 @@
     <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin>
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <script src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/@livekit/krisp-noise-filter@0.3/dist/krisp-noise-filter.umd.min.js" defer></script>
     <script>
         (function () {
             try {
@@ -12510,12 +12511,29 @@
                     }
                     lastFrameTs = now || performance.now();
                     _gvlPhase += _gvlSpeaking ? 0.048 : (_gvlBusy ? 0.028 : 0.018);
+                    let _lkLocLvl = 0, _lkRemLvl = 0;
+                    if (_gvlLkRoom) {
+                        try {
+                            _lkLocLvl = (_gvlLkRoom.localParticipant && _gvlLkRoom.localParticipant.audioLevel) || 0;
+                            if (_gvlLkRoom.remoteParticipants) {
+                                _gvlLkRoom.remoteParticipants.forEach((rp) => {
+                                    if (rp && (rp.audioLevel || 0) > _lkRemLvl) _lkRemLvl = rp.audioLevel || 0;
+                                });
+                            }
+                        } catch (_) { }
+                    }
                     if (_gvlSpeaking) {
-                        _gvlTargetAmp = 0.48 + 0.36 * Math.abs(Math.sin(_gvlPhase * 2.4)) + 0.14 * Math.sin(_gvlPhase * 5.1);
+                        _gvlTargetAmp = (_lkRemLvl > 0.01)
+                            ? Math.min(1.0, 0.28 + _lkRemLvl * 1.55)
+                            : (0.48 + 0.36 * Math.abs(Math.sin(_gvlPhase * 2.4)) + 0.14 * Math.sin(_gvlPhase * 5.1));
                     } else if (_gvlBusy) {
                         _gvlTargetAmp = 0.22 + 0.08 * Math.sin(_gvlPhase * 1.8);
                     } else if (_gvlPaused) {
                         _gvlTargetAmp = 0.04;
+                    } else if (_lkLocLvl > 0.01) {
+                        _gvlTargetAmp = Math.min(0.88, 0.14 + _lkLocLvl * 1.45);
+                    } else {
+                        _gvlTargetAmp = 0.12;
                     }
                     _gvlSmoothAmp += (_gvlTargetAmp - _gvlSmoothAmp) * 0.16;
 
@@ -13206,6 +13224,17 @@
                     });
                     await room.connect(d.url, d.token);
                     await room.localParticipant.setMicrophoneEnabled(true);
+                    try {
+                        const knf = window.LivekitKrispNoiseFilter;
+                        if (knf && typeof knf.isKrispNoiseFilterSupported === 'function' && knf.isKrispNoiseFilterSupported()) {
+                            const micPub = room.localParticipant.getTrackPublication(LK.Track.Source.Microphone);
+                            if (micPub && micPub.track && typeof micPub.track.setProcessor === 'function') {
+                                await micPub.track.setProcessor(knf.KrispNoiseFilter());
+                            }
+                        }
+                    } catch (eKrisp) {
+                        console.debug('[LIVEKIT KRISP SKIP]', eKrisp);
+                    }
                     _gvlSetConnStatus('connected');
                     if (_gvlActive) _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
                     return true;
