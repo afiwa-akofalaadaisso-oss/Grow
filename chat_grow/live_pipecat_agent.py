@@ -561,6 +561,9 @@ async def run_pipecat_live_session(
                     )
                 )
                 if _needs_syscohada:
+                    from chat_grow.agent_tools import LIVE_UI_ACTIONS_CTX
+                    ui_actions_buf: list = []
+                    _ui_tok = LIVE_UI_ACTIONS_CTX.set(ui_actions_buf)
                     try:
                         rep = await asyncio.wait_for(
                             handle_incoming_message(
@@ -571,6 +574,11 @@ async def run_pipecat_live_session(
                     except Exception as e_hm:
                         print(f"[PIPECAT LLM ERR] {e_hm}")
                         rep = "Excuse-moi, je n'ai pas bien saisi. Peux-tu répéter ?"
+                    finally:
+                        LIVE_UI_ACTIONS_CTX.reset(_ui_tok)
+                    for _ua in ui_actions_buf:
+                        if not self._interrupted:
+                            await self.push_frame(OutputTransportMessageFrame(message=_ua))
                     if rep and not self._interrupted:
                         rep_clean = re.sub(r"\n\n📎\s*Justificatifs?.*", "", str(rep), flags=re.S).strip()
                         rep_clean = re.sub(r"https?://\S+", "dans l'application", rep_clean).strip()

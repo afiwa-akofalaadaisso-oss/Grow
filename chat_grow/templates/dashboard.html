@@ -11927,15 +11927,107 @@
         })();
     </script>
     <!-- MODE VOCAL LIVE MAINS LIBRES 100 % VOCAL (HISTORIQUE ÉCRIT CONSERVÉ EN ARRIÈRE-PLAN) -->
+    <style>
+        @keyframes gvlEqBar {
+            0%, 100% { transform: scaleY(0.28); }
+            50% { transform: scaleY(1); }
+        }
+        .gvl-eq-bar {
+            width: 3px;
+            border-radius: 9999px;
+            background: #fb923c;
+            transform-origin: center;
+            animation: gvlEqBar 0.75s ease-in-out infinite;
+        }
+        .gvl-eq-bar.paused {
+            animation: none !important;
+            transform: scaleY(0.3);
+            opacity: 0.45;
+        }
+        @keyframes gvlFlashIn {
+            0% { opacity: 0; transform: translate(-50%, -18px) scale(0.94); }
+            100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+        }
+        .gvl-flash-anim { animation: gvlFlashIn 0.28s cubic-bezier(.22,1,.36,1) both; }
+        .gvl-row-hl-in {
+            box-shadow: 0 0 0 3px #10b981, 0 10px 28px rgba(16,185,129,0.28) !important;
+            background-color: rgba(16,185,129,0.10) !important;
+            transition: all 0.35s ease;
+        }
+        .gvl-row-hl-out {
+            box-shadow: 0 0 0 3px #f43f5e, 0 10px 28px rgba(244,63,94,0.28) !important;
+            background-color: rgba(244,63,94,0.10) !important;
+            transition: all 0.35s ease;
+        }
+    </style>
+
+    <!-- MINI-BARRE VOCALE FLOTTANTE (PiP) PENDANT LA NAVIGATION AUTOMATIQUE -->
+    <div id="growthVoiceLiveMiniBar"
+        onclick="restaurerModeVocalLive()"
+        class="hidden fixed left-3 right-3 z-[155] max-w-md mx-auto bg-[#110f10]/95 backdrop-blur-md border border-white/15 text-white rounded-2xl px-3.5 py-2.5 shadow-[0_14px_38px_rgba(0,0,0,0.42)] flex items-center justify-between gap-3 cursor-pointer select-none"
+        style="bottom: calc(82px + env(safe-area-inset-bottom, 0px));">
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+            <div id="gvlMiniWave" class="w-9 h-9 rounded-xl bg-white/10 border border-white/10 flex items-center justify-center gap-[3px] shrink-0">
+                <span class="gvl-eq-bar h-3.5" style="animation-delay:0s;"></span>
+                <span class="gvl-eq-bar h-5" style="animation-delay:0.15s;"></span>
+                <span class="gvl-eq-bar h-4" style="animation-delay:0.3s;"></span>
+                <span class="gvl-eq-bar h-2.5" style="animation-delay:0.45s;"></span>
+            </div>
+            <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+                    <p id="gvlMiniTitle" class="text-[12px] font-extrabold text-white truncate leading-tight">Growth Live · Écoute...</p>
+                </div>
+                <p id="gvlMiniSub" class="text-[10.5px] font-medium text-white/65 truncate leading-tight mt-0.5">Touchez pour agrandir ou parlez directement</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0" onclick="event.stopPropagation()">
+            <button type="button" onclick="togglePauseModeVocalLive()"
+                class="w-9 h-9 rounded-full bg-white/12 hover:bg-white/20 text-white flex items-center justify-center transition active:scale-95 cursor-pointer"
+                title="Pause / Reprendre le micro">
+                <i id="gvlMiniMicIcon" class="fa-solid fa-microphone text-xs"></i>
+            </button>
+            <button type="button" onclick="fermerModeVocalLive()"
+                class="w-9 h-9 rounded-full bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center transition active:scale-95 cursor-pointer"
+                title="Arrêter le Mode Live">
+                <i class="fa-solid fa-stop text-xs"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- FLASH VISUEL ACTION IA + BOUTON ANNULER 5s -->
+    <div id="gvlActionFlashBanner"
+        class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-[165] w-[92vw] max-w-md rounded-2xl border px-4 py-3.5 text-white shadow-2xl backdrop-blur-md gvl-flash-anim">
+        <div class="flex items-center justify-between gap-3">
+            <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5 mb-0.5">
+                    <span id="gvlFlashBadge" class="inline-flex items-center px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-extrabold uppercase tracking-wider">Journal</span>
+                    <span id="gvlFlashItem" class="text-xs font-bold text-white/95 truncate">Opération enregistrée</span>
+                </div>
+                <p id="gvlFlashAmount" class="text-2xl sm:text-3xl font-black tracking-tight leading-none text-white">+0 FCFA</p>
+            </div>
+            <button type="button" id="gvlFlashUndoBtn" onclick="annulerDerniereActionLive()"
+                class="shrink-0 px-3 py-2 rounded-xl bg-white text-[#110f10] text-xs font-black shadow-md hover:bg-white/90 active:scale-95 transition cursor-pointer">
+                ↩️ Annuler
+            </button>
+        </div>
+    </div>
+
     <div id="growthVoiceLiveOverlay"
         class="hidden fixed inset-0 z-[150] bg-white flex flex-col justify-between px-6 py-6 select-none"
         style="padding-top: max(20px, env(safe-area-inset-top)); padding-bottom: max(28px, env(safe-area-inset-bottom));">
-        <div class="flex items-center justify-center pt-1">
+        <div class="flex items-center justify-between pt-1">
+            <span class="w-9"></span>
             <span id="gvlQuotaBadge"
                 class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[11px] font-semibold text-[#5f5b5d]">
                 <i class="fa-solid fa-wave-square text-[10px] text-[#e85d04]"></i>
                 <span id="gvlQuotaText">1 500 / 1 500 vocaux</span>
             </span>
+            <button type="button" onclick="reduireModeVocalLive()"
+                class="w-9 h-9 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#5f5b5d] flex items-center justify-center cursor-pointer active:scale-95 transition"
+                title="Réduire en mini-barre vocale">
+                <i class="fa-solid fa-chevron-down text-xs"></i>
+            </button>
         </div>
 
         <div class="my-auto flex flex-col items-center text-center gap-7 max-w-sm mx-auto">
@@ -11968,6 +12060,10 @@
         (function () {
             let _gvlActive = false;
             let _gvlPaused = false;
+            let _gvlMinimized = false;
+            let _gvlLastUiAction = null;
+            let _gvlFlashTimer = null;
+            let _gvlUndoTimer = null;
             let _gvlBusy = false;
             let _gvlStream = null;
             let _gvlAudioCtx = null;
@@ -12083,6 +12179,12 @@
                 const wEl = document.getElementById('gvlWaveWrap');
                 if (tEl && title != null) tEl.textContent = title;
                 if (sEl && sub != null) sEl.textContent = sub;
+                if (_gvlMinimized) {
+                    const mt = document.getElementById('gvlMiniTitle');
+                    const ms = document.getElementById('gvlMiniSub');
+                    if (mt && title != null) mt.textContent = 'Growth Live · ' + title;
+                    if (ms && sub) ms.textContent = sub;
+                }
                 _gvlSpeaking = Boolean(speaking);
                 if (wEl) wEl.classList.toggle('gvl-speaking', _gvlSpeaking);
             }
@@ -12205,6 +12307,8 @@
                                     }
                                 }
                             }
+                        } else if (msg.type === 'ui_action') {
+                            _gvlHandleUiAction(msg);
                         } else if (msg.type === 'tts_warning') {
                             const warnTxt = msg.message || "Synthèse vocale indisponible (quota atteint), réponse affichée à l'écran.";
                             let toast = document.getElementById('gvlTtsWarnToast');
@@ -12295,6 +12399,9 @@
                 const ov = document.getElementById('growthVoiceLiveOverlay');
                 if (!ov) return;
                 _gvlSyncDarkTheme();
+                _gvlMinimized = false;
+                const mini = document.getElementById('growthVoiceLiveMiniBar');
+                if (mini) mini.classList.add('hidden');
                 ov.classList.remove('hidden');
                 _gvlActive = true;
                 _gvlPaused = false;
@@ -12358,12 +12465,219 @@
                 _gvlStopPlayback();
                 _gvlPaused = !_gvlPaused;
                 const micIco = document.getElementById('gvlMicIcon');
+                const miniMicIco = document.getElementById('gvlMiniMicIcon');
+                const miniBars = document.querySelectorAll('#gvlMiniWave .gvl-eq-bar');
                 if (_gvlPaused) {
                     if (micIco) micIco.className = 'fa-solid fa-microphone-slash text-lg text-[#c2410c]';
+                    if (miniMicIco) miniMicIco.className = 'fa-solid fa-microphone-slash text-xs text-amber-400';
+                    miniBars.forEach(b => b.classList.add('paused'));
                     _gvlSetUi('En pause', 'Appuyez sur le micro pour reprendre', false);
                 } else {
                     if (micIco) micIco.className = 'fa-solid fa-microphone text-lg';
+                    if (miniMicIco) miniMicIco.className = 'fa-solid fa-microphone text-xs';
+                    miniBars.forEach(b => b.classList.remove('paused'));
                     _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
+                }
+            };
+
+            function _gvlSyncMiniBarUi(titleTxt, subTxt) {
+                const mt = document.getElementById('gvlMiniTitle');
+                const ms = document.getElementById('gvlMiniSub');
+                if (mt && titleTxt) mt.textContent = 'Growth Live · ' + titleTxt;
+                if (ms && subTxt) ms.textContent = subTxt;
+            }
+
+            window.reduireModeVocalLive = function () {
+                if (!_gvlActive) return;
+                _gvlMinimized = true;
+                const ov = document.getElementById('growthVoiceLiveOverlay');
+                const mini = document.getElementById('growthVoiceLiveMiniBar');
+                if (ov) ov.classList.add('hidden');
+                if (mini) mini.classList.remove('hidden');
+                const curTitle = (document.getElementById('gvlStateTitle') || {}).textContent || 'Écoute...';
+                _gvlSyncMiniBarUi(curTitle, 'Micro actif · Touchez pour agrandir');
+            };
+
+            window.restaurerModeVocalLive = function () {
+                if (!_gvlActive) return;
+                _gvlMinimized = false;
+                const ov = document.getElementById('growthVoiceLiveOverlay');
+                const mini = document.getElementById('growthVoiceLiveMiniBar');
+                if (mini) mini.classList.add('hidden');
+                if (ov) ov.classList.remove('hidden');
+                _gvlStartOrbAnim();
+            };
+
+            function _gvlScrollAndHighlight(tab, recordId, itemName, isPositive) {
+                const hlClass = isPositive ? 'gvl-row-hl-in' : 'gvl-row-hl-out';
+                const applyHl = (el) => {
+                    if (!el) return false;
+                    try {
+                        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        el.classList.add(hlClass);
+                        setTimeout(() => el.classList.remove(hlClass), 4000);
+                        return true;
+                    } catch (_) { return false; }
+                };
+                if (tab === 'journal' || tab === 'etats') {
+                    const root = document.getElementById(tab === 'journal' ? 'pmeJournalMain' : 'pmeEtatsWrap');
+                    if (!root) return;
+                    const qName = String(itemName || '').trim().toLowerCase();
+                    const qId = String(recordId || '').trim();
+                    let target = null;
+                    if (qId) {
+                        target = root.querySelector(`[data-tx-id="${qId}"], [data-id="${qId}"], #tx-${qId}`);
+                    }
+                    if (!target && qName) {
+                        const candidates = root.querySelectorAll('tr, .tx-card, .kpi-card, [data-card-key], li, article');
+                        for (const c of candidates) {
+                            if ((c.textContent || '').toLowerCase().includes(qName)) {
+                                target = c;
+                                break;
+                            }
+                        }
+                    }
+                    if (!target) {
+                        target = root.querySelector('tbody tr, .tx-card, .kpi-card') || root;
+                    }
+                    applyHl(target);
+                } else if (tab === 'stock' || tab === 'carnets') {
+                    const fr = document.getElementById('pmeEmbeddedFrame');
+                    if (fr && fr.contentWindow) {
+                        try {
+                            fr.contentWindow.postMessage({
+                                type: 'GROWTH_HIGHLIGHT_ITEM',
+                                record_id: recordId || '',
+                                item_name: itemName || '',
+                                is_positive: Boolean(isPositive),
+                            }, '*');
+                        } catch (_) { }
+                    }
+                }
+            }
+
+            function _gvlShowActionFlash(msg) {
+                const banner = document.getElementById('gvlActionFlashBanner');
+                const badgeEl = document.getElementById('gvlFlashBadge');
+                const itemEl = document.getElementById('gvlFlashItem');
+                const amtEl = document.getElementById('gvlFlashAmount');
+                const undoBtn = document.getElementById('gvlFlashUndoBtn');
+                if (!banner) return;
+
+                const actType = String(msg.action_type || 'vente').toLowerCase();
+                const isPositive = (actType === 'vente' || actType === 'stock_update');
+                const tabLabels = { journal: 'Journal', stock: 'Stock', carnets: 'Carnets', etats: 'États' };
+                const tabLbl = tabLabels[msg.target_tab] || 'Growth';
+                const amt = Number(msg.amount || 0);
+                const sign = isPositive ? '+' : '-';
+
+                banner.classList.remove(
+                    'hidden', 'bg-emerald-600', 'border-emerald-300/60', 'bg-rose-600', 'border-rose-300/60'
+                );
+                if (isPositive) {
+                    banner.classList.add('bg-emerald-600', 'border-emerald-300/60');
+                } else {
+                    banner.classList.add('bg-rose-600', 'border-rose-300/60');
+                }
+                if (badgeEl) badgeEl.textContent = tabLbl;
+                if (itemEl) itemEl.textContent = msg.item_name || 'Opération mise à jour';
+                if (amtEl) {
+                    amtEl.textContent = amt > 0 ? `${sign}${amt.toLocaleString('fr-FR')} FCFA` : (msg.item_name || 'Mis à jour');
+                }
+                if (undoBtn) {
+                    undoBtn.classList.remove('hidden');
+                    undoBtn.disabled = false;
+                    undoBtn.textContent = '↩️ Annuler';
+                }
+
+                clearTimeout(_gvlFlashTimer);
+                clearTimeout(_gvlUndoTimer);
+                // Flash visuel fort pendant 4s, puis bouton Annuler disponible jusqu'à 5s
+                _gvlFlashTimer = setTimeout(() => {
+                    banner.style.opacity = '0.92';
+                }, 4000);
+                _gvlUndoTimer = setTimeout(() => {
+                    banner.classList.add('hidden');
+                    banner.style.opacity = '1';
+                }, 5000);
+            }
+
+            function _gvlHandleUiAction(msg) {
+                _gvlLastUiAction = msg;
+                const tab = String(msg.target_tab || 'journal').toLowerCase();
+                const validTabs = ['journal', 'stock', 'carnets', 'etats'];
+                const targetTab = validTabs.includes(tab) ? tab : 'journal';
+                const isPositive = (msg.action_type === 'vente' || msg.action_type === 'stock_update');
+
+                // 1) Réduire le Live en mini-barre flottante (micro & audio restent 100% actifs)
+                if (_gvlActive && !_gvlMinimized) {
+                    window.reduireModeVocalLive();
+                }
+                _gvlSyncMiniBarUi('Action effectuée', `${msg.item_name || targetTab} · Micro actif`);
+
+                // 2) Fermer le modal Chat écrit s'il couvrait l'écran et naviguer vers target_tab
+                try {
+                    if (typeof window.closeGrowthAppChatModal === 'function') {
+                        window.closeGrowthAppChatModal();
+                    }
+                } catch (_) { }
+                if (targetTab === 'stock' || targetTab === 'carnets') {
+                    const fr = document.getElementById('pmeEmbeddedFrame');
+                    if (fr) fr.removeAttribute('data-loaded-url');
+                }
+                if (typeof window.switchPmeTopView === 'function') {
+                    window.switchPmeTopView(targetTab);
+                }
+
+                // 3) Recharger les données en direct et scroller vers l'élément
+                const ph = _gvlGetPhone();
+                if (ph && typeof connecterParTelephone === 'function') {
+                    Promise.resolve(connecterParTelephone(ph)).finally(() => {
+                        setTimeout(() => _gvlScrollAndHighlight(targetTab, msg.record_id, msg.item_name, isPositive), 350);
+                    });
+                } else {
+                    setTimeout(() => _gvlScrollAndHighlight(targetTab, msg.record_id, msg.item_name, isPositive), 450);
+                }
+
+                // 4) Flash visuel fort émeraude/corail + bouton Annuler 5s
+                _gvlShowActionFlash(msg);
+            }
+
+            window.annulerDerniereActionLive = async function () {
+                const act = _gvlLastUiAction;
+                const undoBtn = document.getElementById('gvlFlashUndoBtn');
+                const banner = document.getElementById('gvlActionFlashBanner');
+                if (!act) return;
+                clearTimeout(_gvlUndoTimer);
+                if (undoBtn) {
+                    undoBtn.disabled = true;
+                    undoBtn.textContent = 'Annulation...';
+                }
+                try {
+                    const ph = _gvlGetPhone();
+                    const sid = (typeof window._getActiveAppChatSessionId === 'function' ? window._getActiveAppChatSessionId() : '__new__') || '__new__';
+                    const idPart = act.record_id ? ` (ID ${act.record_id})` : '';
+                    const undoPrompt = `Annule immédiatement la dernière opération enregistrée : ${act.item_name || act.action_type}${idPart}.`;
+                    await fetch('/api/pme/chat/send', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ phone: ph, message: undoPrompt, session_id: sid }),
+                    });
+                    if (ph && typeof connecterParTelephone === 'function') {
+                        await connecterParTelephone(ph);
+                    }
+                    if (act.target_tab === 'stock' || act.target_tab === 'carnets') {
+                        const fr = document.getElementById('pmeEmbeddedFrame');
+                        if (fr) fr.removeAttribute('data-loaded-url');
+                        if (typeof window.switchPmeTopView === 'function') window.switchPmeTopView(act.target_tab);
+                    }
+                    if (undoBtn) undoBtn.textContent = '✅ Annulé';
+                    setTimeout(() => { if (banner) banner.classList.add('hidden'); }, 1400);
+                } catch (_) {
+                    if (undoBtn) {
+                        undoBtn.disabled = false;
+                        undoBtn.textContent = '↩️ Réessayer';
+                    }
                 }
             };
 
@@ -12393,6 +12707,9 @@
                 }
                 const ov = document.getElementById('growthVoiceLiveOverlay');
                 if (ov) ov.classList.add('hidden');
+                const mini = document.getElementById('growthVoiceLiveMiniBar');
+                if (mini) mini.classList.add('hidden');
+                _gvlMinimized = false;
                 if (typeof window._chargerHistoriqueChatApp === 'function') {
                     window._chargerHistoriqueChatApp();
                 }

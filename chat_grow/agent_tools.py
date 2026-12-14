@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextvars
 import hashlib
 import io
 import json
@@ -31,6 +32,118 @@ MODELS_AGENT_PRIORITAIRES = (
 
 _CACHED_AGENT_CLIENTS: Dict[str, Any] = {}
 _CACHED_TOOL_DECLARATIONS: Any = None
+LIVE_UI_ACTIONS_CTX: contextvars.ContextVar[Optional[List[Dict[str, Any]]]] = contextvars.ContextVar(
+    "live_ui_actions_ctx", default=None
+)
+
+
+def _record_live_ui_action(fn_name: str, args: Dict[str, Any], tool_res: Any) -> None:
+    """Enregistre un événement ui_action pour piloter visuellement le dashboard en Mode Live."""
+    buf = LIVE_UI_ACTIONS_CTX.get()
+    if buf is None or not isinstance(tool_res, dict):
+        return
+    st = str(tool_res.get("status") or "").lower()
+    if tool_res.get("error") or st in ("error", "failed", "not_found", "rejected"):
+        return
+
+    target_tab = ""
+    action_type = ""
+    amount = 0.0
+    item_name = ""
+    record_id = ""
+
+    def _num(v: Any) -> float:
+        try:
+            return float(v or 0)
+        except Exception:
+            return 0.0
+
+    if fn_name == "enregistrer_operation_tresorerie":
+        target_tab = "journal"
+        flux = str(args.get("type_flux") or args.get("sens") or tool_res.get("type_flux") or "").upper()
+        action_type = "vente" if any(k in flux for k in ("ENTREE", "RECETTE", "VENTE", "ENCAISS", "APPORT")) else "depense"
+        amount = _num(tool_res.get("montant_fcfa") or args.get("montant_fcfa") or args.get("montant"))
+        item_name = str(tool_res.get("libelle") or args.get("libelle") or args.get("motif") or ("Vente" if action_type == "vente" else "Dépense")).strip()
+        record_id = str(tool_res.get("transaction_id") or tool_res.get("tx_id") or tool_res.get("id") or "").strip()
+    elif fn_name == "generer_et_envoyer_recu_client":
+        target_tab = "journal"
+        action_type = "vente"
+        amount = _num(tool_res.get("montant_fcfa") or args.get("montant_fcfa") or args.get("montant"))
+        item_name = str(args.get("client_nom") or args.get("libelle") or tool_res.get("libelle") or "Reçu client").strip()
+        record_id = str(tool_res.get("transaction_id") or tool_res.get("recu_id") or tool_res.get("id") or "").strip()
+    elif fn_name == "corriger_ou_annuler_operation":
+        target_tab = "journal"
+        action_type = "depense"
+        amount = _num(tool_res.get("montant_fcfa") or args.get("nouveau_montant_fcfa") or 0)
+        item_name = str(tool_res.get("libelle") or args.get("libelle") or "Opération modifiée").strip()
+        record_id = str(tool_res.get("transaction_id") or args.get("transaction_id") or tool_res.get("id") or "").strip()
+    elif fn_name in ("gerer_catalogue_stock", "repondre_question_stock"):
+        target_tab = "stock"
+        action_type = "stock_update"
+        art = tool_res.get("article") if isinstance(tool_res.get("article"), dict) else {}
+        amount = _num(
+            art.get("valeur_stock_fcfa")
+            or art.get("prix_vente_fcfa")
+            or art.get("prix_achat_fcfa")
+            or args.get("prix_vente_fcfa")
+            or args.get("prix_achat_fcfa")
+            or tool_res.get("valeur_totale_fcfa")
+        )
+        item_name = str(
+            art.get("nom")
+            or args.get("nom_produit")
+            or args.get("nom")
+            or args.get("produit")
+            or args.get("question")
+            or "Stock"
+        ).strip()
+        record_id = str(art.get("id") or tool_res.get("article_id") or tool_res.get("id") or "").strip()
+    elif fn_name in ("enregistrer_creances_ou_dettes", "enregistrer_remboursement_carnet", "modifier_ou_annuler_creance"):
+        target_tab = "carnets"
+        action_type = "dette"
+        amount = _num(
+            tool_res.get("montant_fcfa")
+            or tool_res.get("montant_paye_fcfa")
+            or args.get("montant_fcfa")
+            or args.get("montant")
+        )
+        item_name = str(
+            tool_res.get("tiers_nom")
+            or args.get("tiers_nom")
+            or args.get("nom_tiers")
+            or args.get("client")
+            or args.get("fournisseur")
+            or "Carnet"
+        ).strip()
+        record_id = str(tool_res.get("ligne_id") or tool_res.get("id") or args.get("ligne_id") or "").strip()
+    elif fn_name in ("consulter_situation_financiere", "enregistrer_immobilisation", "explorer_donnees_pme"):
+        target_tab = "etats"
+        action_type = "depense" if fn_name == "enregistrer_immobilisation" else "vente"
+        amount = _num(
+            tool_res.get("total_tresorerie_fcfa")
+            or tool_res.get("montant_fcfa")
+            or tool_res.get("valeur_achat_fcfa")
+            or args.get("valeur_achat_fcfa")
+            or args.get("montant_fcfa")
+        )
+        item_name = str(
+            args.get("designation")
+            or args.get("scope")
+            or tool_res.get("scope")
+            or "Situation & États"
+        ).strip()
+        record_id = str(tool_res.get("immobilisation_id") or tool_res.get("id") or "").strip()
+    else:
+        return
+
+    buf.append({
+        "type": "ui_action",
+        "target_tab": target_tab,
+        "action_type": action_type,
+        "amount": int(round(amount)) if amount else 0,
+        "item_name": item_name[:80],
+        "record_id": record_id,
+    })
 
 
 def _build_live_app_map() -> str:
@@ -2979,6 +3092,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                                 except Exception:
                                     pass
                             tool_res = await _run_tool(fc_name, fc_args)
+                            _record_live_ui_action(fc_name, fc_args, tool_res)
                             fn_resp_parts.append(
                                 types.Part.from_function_response(
                                     name=fc_name,
@@ -3101,6 +3215,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                             except Exception:
                                 pass
                         res_tu = await _run_tool(tu_name, tu_args)
+                        _record_live_ui_action(tu_name, tu_args, res_tu)
                         tool_results_cl.append({
                             "type": "tool_result",
                             "tool_use_id": tu.get("id"),
