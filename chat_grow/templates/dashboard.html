@@ -12421,6 +12421,8 @@
             let _gvlBusy = false;
             let _gvlStream = null;
             let _gvlAudioCtx = null;
+            let _gvlMicSrc = null;
+            let _gvlMicSink = null;
             let _gvlProcessor = null;
             let _gvlWs = null;
             let _gvlPlayCtx = null;
@@ -13067,6 +13069,8 @@
                         if (_gvlActive && _gvlWs === ws && ws.readyState === WebSocket.OPEN) {
                             try { ws.send(JSON.stringify({ type: 'ping' })); } catch (_) { }
                         }
+                        try { if (_gvlAudioCtx && _gvlAudioCtx.state === 'suspended') _gvlAudioCtx.resume().catch(() => { }); } catch (_) { }
+                        try { if (_gvlPlayCtx && _gvlPlayCtx.state === 'suspended') _gvlPlayCtx.resume().catch(() => { }); } catch (_) { }
                     }, 10000);
                 };
                 ws.onmessage = (ev) => {
@@ -13293,7 +13297,7 @@
                         if (_gvlAudioCtx.state === 'suspended') {
                             try { await _gvlAudioCtx.resume(); } catch (_) { }
                         }
-                        const src = _gvlAudioCtx.createMediaStreamSource(_gvlStream);
+                        _gvlMicSrc = _gvlAudioCtx.createMediaStreamSource(_gvlStream);
                         _gvlProcessor = _gvlAudioCtx.createScriptProcessor(2048, 1, 1);
                         _gvlProcessor.onaudioprocess = (e) => {
                             if (!_gvlActive || _gvlPaused) return;
@@ -13320,8 +13324,11 @@
                                 _gvlWs.send(_gvlDownsampleTo16kInt16(input, _gvlAudioCtx.sampleRate));
                             }
                         };
-                        src.connect(_gvlProcessor);
-                        _gvlProcessor.connect(_gvlAudioCtx.destination);
+                        _gvlMicSink = _gvlAudioCtx.createGain();
+                        _gvlMicSink.gain.value = 0;
+                        _gvlMicSrc.connect(_gvlProcessor);
+                        _gvlProcessor.connect(_gvlMicSink);
+                        _gvlMicSink.connect(_gvlAudioCtx.destination);
                     }
                 } catch (e) {
                     _gvlSetUi('Micro refusé', 'Autorisez l’accès au microphone pour parler avec Growth.', false);
@@ -13401,6 +13408,12 @@
                 const mini = document.getElementById('growthVoiceLiveMiniBar');
                 if (ov) ov.classList.add('hidden');
                 if (mini) mini.classList.remove('hidden');
+                // Garantir que le micro et le haut-parleur restent actifs après réduction en carré flottant / chargement iframe
+                try { if (_gvlAudioCtx && _gvlAudioCtx.state === 'suspended') _gvlAudioCtx.resume().catch(() => { }); } catch (_) { }
+                try { if (_gvlPlayCtx && _gvlPlayCtx.state === 'suspended') _gvlPlayCtx.resume().catch(() => { }); } catch (_) { }
+                setTimeout(() => {
+                    try { if (_gvlActive && _gvlAudioCtx && _gvlAudioCtx.state === 'suspended') _gvlAudioCtx.resume().catch(() => { }); } catch (_) { }
+                }, 400);
                 const curTitle = (document.getElementById('gvlStateTitle') || {}).textContent || 'Écoute...';
                 _gvlSyncMiniBarUi(curTitle, 'Micro actif · Touchez pour agrandir');
             };
@@ -13870,6 +13883,14 @@
                 if (_gvlStream) {
                     try { _gvlStream.getTracks().forEach(tr => tr.stop()); } catch (_) { }
                     _gvlStream = null;
+                }
+                if (_gvlMicSrc) {
+                    try { _gvlMicSrc.disconnect(); } catch (_) { }
+                    _gvlMicSrc = null;
+                }
+                if (_gvlMicSink) {
+                    try { _gvlMicSink.disconnect(); } catch (_) { }
+                    _gvlMicSink = null;
                 }
                 if (_gvlAudioCtx) {
                     try { _gvlAudioCtx.close(); } catch (_) { }
