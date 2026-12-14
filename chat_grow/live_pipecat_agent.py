@@ -28,6 +28,84 @@ from chat_grow.wolof_voice import (
 
 _GREETING_PCM_CACHE: Dict[str, bytes] = {}
 _EL_LIVE_CLIENT: Optional[httpx.AsyncClient] = None
+_BACKCHANNEL_WARMING: bool = False
+_BACKCHANNEL_PHRASES: Dict[str, list] = {
+    "fr": [
+        "Un instant Patron, je vérifie ça tout de suite.",
+        "J'arrive Patron, je regarde ça pour toi.",
+        "D'accord Patron, je m'en occupe tout de suite.",
+        "Très bien Patron, un petit instant.",
+    ],
+    "wo": [
+        "Waaw Patron, mangi koy xool léegi.",
+        "Baax na Patron, mangi ci.",
+    ],
+}
+
+
+async def _prewarm_backchannel_cache() -> None:
+    """Pré-génère 1 seule fois en RAM (voix Bakumba) les courtes phrases d'attente humaines (~0 ms à l'exécution)."""
+    global _BACKCHANNEL_WARMING
+    if _BACKCHANNEL_WARMING:
+        return
+    el_api_key = (os.getenv("ELEVENLABS_API_KEY") or "").strip()
+    if not el_api_key:
+        return
+    _BACKCHANNEL_WARMING = True
+    try:
+        voice_id = (os.getenv("ELEVENLABS_WOLOF_VOICE_ID") or "cEjGxRhK5rId1bacJPJr").strip()
+        client = _get_el_live_client()
+        headers = {"xi-api-key": el_api_key, "Content-Type": "application/json"}
+        for lang, phrases in _BACKCHANNEL_PHRASES.items():
+            model_id = (
+                (os.getenv("ELEVENLABS_WOLOF_MODEL_ID") or "eleven_v3").strip()
+                if lang == "wo"
+                else "eleven_flash_v2_5"
+            )
+            query_pcm = "output_format=pcm_24000" if lang == "wo" else "output_format=pcm_24000&optimize_streaming_latency=2"
+            for phrase in phrases:
+                key = f"bc:{lang}:{phrase}"
+                if _GREETING_PCM_CACHE.get(key):
+                    continue
+                payload = {
+                    "text": phrase,
+                    "model_id": model_id,
+                    "voice_settings": {
+                        "stability": 0.45,
+                        "similarity_boost": 0.78,
+                        "style": 0.35,
+                        "use_speaker_boost": True,
+                    },
+                }
+                pcm_data = b""
+                try:
+                    r = await client.post(
+                        f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}/stream?{query_pcm}",
+                        headers=headers,
+                        json=payload,
+                    )
+                    if r.status_code == 200 and r.content:
+                        pcm_data = r.content
+                except Exception:
+                    pcm_data = b""
+                if not pcm_data:
+                    try:
+                        r2 = await client.post(
+                            f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}/stream?output_format=mp3_22050_32",
+                            headers=headers,
+                            json=payload,
+                        )
+                        if r2.status_code == 200 and r2.content:
+                            pcm_data = await asyncio.to_thread(_decode_to_pcm16, r2.content, LIVE_SAMPLE_RATE_OUT)
+                    except Exception:
+                        pcm_data = b""
+                if pcm_data:
+                    if len(pcm_data) % 2 == 1:
+                        pcm_data += b"\x00"
+                    _GREETING_PCM_CACHE[key] = pcm_data
+    except Exception as e_warm:
+        print(f"[PIPECAT BACKCHANNEL WARM INFO] {e_warm}")
+        _BACKCHANNEL_WARMING = False
 
 
 def _get_el_live_client() -> httpx.AsyncClient:
@@ -284,6 +362,42 @@ async def run_pipecat_live_session(
             self._turn_lang: Optional[str] = None
             self._warned_turn: bool = False
             self._tts_active: bool = False
+            self._bc_idx: Dict[str, int] = {"fr": 0, "wo": 0}
+
+        async def emit_backchannel(self, lang: str = "fr") -> bool:
+            """Joue immédiatement (<5 ms) une courte phrase d'attente humaine en cache RAM pendant la réflexion 8 Piliers."""
+            if self._interrupted:
+                return False
+            use_lang = "wo" if lang == "wo" else "fr"
+            phrases = _BACKCHANNEL_PHRASES.get(use_lang) or _BACKCHANNEL_PHRASES["fr"]
+            idx = self._bc_idx.get(use_lang, 0)
+            chosen_pcm = b""
+            for offset in range(len(phrases)):
+                p = phrases[(idx + offset) % len(phrases)]
+                pcm = _GREETING_PCM_CACHE.get(f"bc:{use_lang}:{p}")
+                if pcm:
+                    chosen_pcm = pcm
+                    self._bc_idx[use_lang] = (idx + offset + 1) % len(phrases)
+                    break
+            if not chosen_pcm:
+                return False
+            if not self._tts_active:
+                self._tts_active = True
+                await self.push_frame(TTSStartedFrame())
+            # 140 ms de pause respiratoire douce après la phrase d'attente avant l'enchaînement de la vraie réponse
+            pcm_with_pause = chosen_pcm + (b"\x00" * 6720)
+            chunk_sz = 4800
+            for i in range(0, len(pcm_with_pause), chunk_sz):
+                if self._interrupted:
+                    return False
+                await self.push_frame(
+                    OutputAudioRawFrame(
+                        audio=pcm_with_pause[i : i + chunk_sz],
+                        sample_rate=LIVE_SAMPLE_RATE_OUT,
+                        num_channels=1,
+                    )
+                )
+            return True
 
         def _reset_turn_voice(self) -> None:
             self._turn_lang = None
@@ -558,6 +672,7 @@ async def run_pipecat_live_session(
             self._stt_proc = stt_proc
             self._interrupted = False
             self._in_business_flow = False
+            self._tts_router: Optional[TTSRouterFrameProcessor] = None
 
         async def process_frame(self, frame: Frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
@@ -622,6 +737,14 @@ async def run_pipecat_live_session(
                 )
                 if _needs_syscohada:
                     self._in_business_flow = True
+                    # Parler IMMEDIATEMENT ("Un instant Patron, je vérifie ça...") pendant que les 8 Piliers réfléchissent & naviguent
+                    _bc_sent = False
+                    if self._tts_router is not None and not self._interrupted:
+                        _bc_lang = "wo" if (detecter_langue_texte(user_text) == "wo" or est_message_wolof(user_text)) else "fr"
+                        try:
+                            _bc_sent = await self._tts_router.emit_backchannel(_bc_lang)
+                        except Exception:
+                            _bc_sent = False
                     from chat_grow.agent_tools import LIVE_UI_ACTIONS_CTX, LIVE_UI_EMIT_CB_CTX
                     ui_actions_buf: list = []
                     async def _push_ui_preview_now(ev_dict: dict):
@@ -659,6 +782,8 @@ async def run_pipecat_live_session(
                         self._stt_proc._context.add_message({"role": "assistant", "content": rep_clean})
                         await self.push_frame(OutputTransportMessageFrame(message={"type": "llm_end", "text": rep_clean}))
                         await self.push_frame(TextFrame(text=rep_clean), FrameDirection.DOWNSTREAM)
+                        await self.push_frame(LLMFullResponseEndFrame(), FrameDirection.DOWNSTREAM)
+                    elif _bc_sent and not self._interrupted:
                         await self.push_frame(LLMFullResponseEndFrame(), FrameDirection.DOWNSTREAM)
                     return
 
@@ -741,6 +866,8 @@ async def run_pipecat_live_session(
     stt_proc = GrowthSTTFrameProcessor(context)
     llm_proc = GrowthLLMFrameProcessor(stt_proc)
     tts_router = TTSRouterFrameProcessor(stt_proc)
+    llm_proc._tts_router = tts_router
+    asyncio.create_task(_prewarm_backchannel_cache())
 
     pipeline = Pipeline(
         [
