@@ -17,8 +17,15 @@ import requests
 _MODAL_LAST_OK_TS: float = 0.0
 
 
+def is_modal_wolof_enabled() -> bool:
+    """Interrupteur de sécurité coûts GPU Modal (désactivé par défaut : ENABLE_MODAL_WOLOF=false)."""
+    return os.getenv("ENABLE_MODAL_WOLOF", "false").strip().lower() in ("1", "true", "oui", "yes")
+
+
 def modal_est_chaud(max_age_sec: float = 28.0) -> bool:
-    """Indique si le conteneur GPU Modal a répondu récemment (fenêtre scaledown=30s) sans le réveiller."""
+    """Indique si le conteneur GPU Modal a répondu récemment sans le réveiller."""
+    if not is_modal_wolof_enabled():
+        return False
     return (time.time() - _MODAL_LAST_OK_TS) < float(max_age_sec)
 
 
@@ -28,7 +35,9 @@ def marquer_modal_chaud() -> None:
 
 
 def prechauffer_modal_wolof_sync() -> bool:
-    """Réveille Modal UNIQUEMENT quand un vrai message wolof arrive (appelé en arrière-plan)."""
+    """Réveille Modal UNIQUEMENT si ENABLE_MODAL_WOLOF=true et qu'un vrai message wolof arrive."""
+    if not is_modal_wolof_enabled():
+        return False
     url = _get_wolof_tts_url() or _get_wolof_asr_url()
     if not url or not url.startswith("http"):
         return False
@@ -107,10 +116,14 @@ def normaliser_montants_wolof(texte: str) -> str:
 
 
 def _get_wolof_asr_url() -> str:
+    if not is_modal_wolof_enabled():
+        return ""
     return (os.getenv("GROWTH_WOLOF_ASR_URL") or os.getenv("WOLOF_ASR_URL") or "").strip()
 
 
 def _get_wolof_tts_url() -> str:
+    if not is_modal_wolof_enabled():
+        return ""
     return (os.getenv("GROWTH_WOLOF_TTS_URL") or os.getenv("WOLOF_TTS_URL") or "").strip()
 
 

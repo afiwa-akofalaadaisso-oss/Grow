@@ -11,24 +11,33 @@ import re
 import subprocess
 import uuid
 import wave
-from typing import Optional
+from typing import Dict, Optional
 
+import httpx
 from fastapi import WebSocket
 
 from chat_grow.voice_processor import (
-    WOLOF_AUDIO_CACHE,
+    adapter_texte_pour_oral,
     detecter_langue_texte,
-    generer_note_vocale_audio,
+    extraire_phrase_orale,
 )
 from chat_grow.wolof_voice import (
     est_message_wolof,
-    modal_est_chaud,
     normaliser_montants_wolof,
-    prechauffer_modal_wolof_sync,
-    synthetiser_via_tts_wolof_externe,
 )
 
 _GREETING_PCM_CACHE: Dict[str, bytes] = {}
+_EL_LIVE_CLIENT: Optional[httpx.AsyncClient] = None
+
+
+def _get_el_live_client() -> httpx.AsyncClient:
+    global _EL_LIVE_CLIENT
+    if _EL_LIVE_CLIENT is None or _EL_LIVE_CLIENT.is_closed:
+        _EL_LIVE_CLIENT = httpx.AsyncClient(
+            timeout=httpx.Timeout(connect=4.0, read=15.0, write=5.0, pool=5.0),
+            limits=httpx.Limits(max_keepalive_connections=6, max_connections=12),
+        )
+    return _EL_LIVE_CLIENT
 
 LIVE_SAMPLE_RATE_IN = 16000
 LIVE_SAMPLE_RATE_OUT = 24000
@@ -77,9 +86,11 @@ def _build_locked_system_prompt(company_name: str) -> str:
         "1. Si l'utilisateur parle en wolof ou en franco-wolof (même 1 seul mot wolof comme bi, ci, laa, ñaata, amul, xaalis), "
         "tu DOIS répondre UNIQUEMENT en wolof dakarois naturel et fluide (AUCUNE phrase en français).\n"
         "2. ORTHOGRAPHE VOCALE WOLOF : Écris toujours le wolof avec l'orthographe standardisée (ë, é, à, ñ, ŋ — "
-        "ex: jërëjëf, mëna, xaalis, ñëw, ñaata, tey) pour que galsenai/wolof-tts le prononce parfaitement.\n"
+        "ex: jërëjëf, mëna, xaalis, ñëw, ñaata, tey) pour qu'ElevenLabs v3 le prononce parfaitement.\n"
         "3. Si l'utilisateur parle 100 % en français, réponds en 100 % français naturel et professionnel.\n"
-        "4. FORMAT LIVE : Réponds en 1 à 2 phrases très courtes maximum. Commence immédiatement par l'information utile.\n"
+        "4. STYLE VOCAL LIVE : Réponds toujours par des phrases courtes (1 à 2 phrases maximum), chaleureuses, "
+        "naturelles, expressives et adaptées à un commerçant sénégalais. Parle comme un vrai conseiller à l'oral "
+        "(aucune liste à puces, aucun markdown, aucun astérisque). Commence immédiatement par l'information utile.\n"
         "5. Pour toute opération ou question comptable/stock/caisse/carnet/reçu/avances/charges/immobilisations, appelle l'outil `executer_action_syscohada`.\n"
         "6. NAVIGATION APPLI GROWTH (5 onglets en bas : Chat, Carnets, Stock, Journal, États) : "
         "Stock -> bouton `Pesée ?` pour vente au kg/détail ; "
@@ -228,7 +239,7 @@ async def run_pipecat_live_session(
             await self.push_frame(frame, direction)
 
     class TTSRouterFrameProcessor(FrameProcessor):
-        """Aiguilleur vocal intelligent : Wolof -> GalsenAI (WOLOF_TTS_URL + cache), Français -> ElevenLabs/Edge-TTS."""
+        """Aiguilleur vocal Live temps réel 100 % ElevenLabs streaming (FR: eleven_flash_v2_5 ~75ms, WO: eleven_v3)."""
 
         def __init__(self, stt_proc: GrowthSTTFrameProcessor):
             super().__init__()
@@ -237,17 +248,135 @@ async def run_pipecat_live_session(
             self._full_reply = ""
             self._interrupted = False
             self._turn_lang: Optional[str] = None
-            self._turn_engine: Optional[str] = None  # "modal" ou "fallback" verrouillé pour toute la réponse
 
         def _reset_turn_voice(self) -> None:
             self._turn_lang = None
-            self._turn_engine = None
+
+        async def _stream_elevenlabs_pcm(self, text_to_speak: str, lang: str) -> bytes:
+            """Streame l'audio ElevenLabs directement en PCM 24kHz vers le WebSocket dès les premiers octets."""
+            el_api_key = (os.getenv("ELEVENLABS_API_KEY") or "").strip()
+            if not el_api_key:
+                print("[PIPECAT ELEVENLABS] ELEVENLABS_API_KEY manquante.")
+                return b""
+
+            if lang == "wo":
+                voice_id = (os.getenv("ELEVENLABS_WOLOF_VOICE_ID") or "cEjGxRhK5rId1bacJPJr").strip()
+                model_id = (os.getenv("ELEVENLABS_WOLOF_MODEL_ID") or "eleven_v3").strip()
+                query_pcm = "output_format=pcm_24000"
+            else:
+                voice_id = (os.getenv("ELEVENLABS_VOICE_ID") or "2mKBTbY0l488i1XZBHuM").strip()
+                model_id = "eleven_flash_v2_5"
+                query_pcm = "output_format=pcm_24000&optimize_streaming_latency=4"
+
+            headers = {
+                "xi-api-key": el_api_key,
+                "Content-Type": "application/json",
+            }
+            payload = {
+                "text": text_to_speak,
+                "model_id": model_id,
+                "voice_settings": {
+                    "stability": 0.45 if lang == "wo" else 0.42,
+                    "similarity_boost": 0.78,
+                    "style": 0.25,
+                    "use_speaker_boost": True,
+                },
+            }
+
+            client = _get_el_live_client()
+            pcm_collected = bytearray()
+            chunk_sz = 3840
+            started = False
+
+            # 1) Tentative streaming natif PCM 24kHz (zéro ffmpeg, démarrage audio dès les premiers octets)
+            url_pcm = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}/stream?{query_pcm}"
+            try:
+                async with client.stream("POST", url_pcm, headers=headers, json=payload) as resp:
+                    if resp.status_code == 200:
+                        pending = bytearray()
+                        async for raw_chunk in resp.aiter_bytes(chunk_size=chunk_sz):
+                            if self._interrupted:
+                                break
+                            if not raw_chunk:
+                                continue
+                            if not started:
+                                started = True
+                                await self.push_frame(TTSStartedFrame())
+                            pcm_collected.extend(raw_chunk)
+                            pending.extend(raw_chunk)
+                            while len(pending) >= chunk_sz and not self._interrupted:
+                                out_blk = bytes(pending[:chunk_sz])
+                                del pending[:chunk_sz]
+                                await self.push_frame(
+                                    OutputAudioRawFrame(
+                                        audio=out_blk,
+                                        sample_rate=LIVE_SAMPLE_RATE_OUT,
+                                        num_channels=1,
+                                    )
+                                )
+                        if pending and not self._interrupted:
+                            # Compléter à un nombre pair d'octets (PCM 16-bit)
+                            if len(pending) % 2 == 1:
+                                pending.append(0)
+                            await self.push_frame(
+                                OutputAudioRawFrame(
+                                    audio=bytes(pending),
+                                    sample_rate=LIVE_SAMPLE_RATE_OUT,
+                                    num_channels=1,
+                                )
+                            )
+                        if started:
+                            await self.push_frame(TTSStoppedFrame())
+                            await self.push_frame(
+                                OutputTransportMessageFrame(
+                                    message={"type": "tts_pcm", "lang": lang, "engine": f"elevenlabs:{model_id}", "bytes": len(pcm_collected)}
+                                )
+                            )
+                        return bytes(pcm_collected)
+                    else:
+                        err_body = (await resp.aread()).decode("utf-8", errors="ignore")[:220]
+                        print(f"[PIPECAT ELEVENLABS PCM {resp.status_code}] {err_body}")
+            except Exception as e_el_pcm:
+                print(f"[PIPECAT ELEVENLABS PCM ERR] {e_el_pcm}")
+
+            # 2) Repli ElevenLabs MP3 -> PCM 24kHz (si le forfait ElevenLabs n'autorise pas pcm_24000)
+            if self._interrupted:
+                return b""
+            url_mp3 = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}/stream?output_format=mp3_22050_32"
+            try:
+                resp_mp3 = await client.post(url_mp3, headers=headers, json=payload)
+                if resp_mp3.status_code == 200 and resp_mp3.content:
+                    pcm = await asyncio.to_thread(_decode_to_pcm16, resp_mp3.content, LIVE_SAMPLE_RATE_OUT)
+                    if pcm and not self._interrupted:
+                        await self.push_frame(
+                            OutputTransportMessageFrame(
+                                message={"type": "tts_pcm", "lang": lang, "engine": f"elevenlabs:{model_id}:mp3", "bytes": len(pcm)}
+                            )
+                        )
+                        await self.push_frame(TTSStartedFrame())
+                        for i in range(0, len(pcm), chunk_sz):
+                            if self._interrupted:
+                                break
+                            await self.push_frame(
+                                OutputAudioRawFrame(
+                                    audio=pcm[i : i + chunk_sz],
+                                    sample_rate=LIVE_SAMPLE_RATE_OUT,
+                                    num_channels=1,
+                                )
+                            )
+                        await self.push_frame(TTSStoppedFrame())
+                    return pcm
+                else:
+                    print(f"[PIPECAT ELEVENLABS MP3 {resp_mp3.status_code}] {resp_mp3.text[:220]}")
+            except Exception as e_el_mp3:
+                print(f"[PIPECAT ELEVENLABS MP3 ERR] {e_el_mp3}")
+            return b""
 
         async def _emit_sentence_audio(self, sentence: str) -> None:
-            clean_s = re.sub(r"[*_#`]", "", sentence or "").strip()
+            clean_s = re.sub(r"[*_#`•]", "", sentence or "").strip()
             if not clean_s or self._interrupted:
                 return
-            # Verrouiller LA MÊME langue et LE MÊME moteur vocal pour toute la réponse (jamais 2 voix mélangées)
+            # Verrouiller LA MÊME langue pour toute la réponse (jamais 2 voix mélangées)
             if self._turn_lang is None:
                 ref_txt = f"{self._full_reply} {self._stt_proc._last_user_text}".strip()
                 self._turn_lang = (
@@ -256,7 +385,14 @@ async def run_pipecat_live_session(
                     else "fr"
                 )
             lang = self._turn_lang
-            _cache_key = f"{lang}:{clean_s}"
+            speak_txt = extraire_phrase_orale(clean_s, langue=lang) or clean_s
+            if lang != "wo":
+                speak_txt = adapter_texte_pour_oral(speak_txt, langue=lang)
+            speak_txt = re.sub(r"[\"«»_~^*#`]", "", speak_txt).strip()
+            if not speak_txt:
+                return
+
+            _cache_key = f"{lang}:{speak_txt}"
             pcm_cached = _GREETING_PCM_CACHE.get(_cache_key)
             if pcm_cached:
                 await self.push_frame(OutputTransportMessageFrame(message={"type": "tts_pcm", "lang": lang, "bytes": len(pcm_cached)}))
@@ -271,64 +407,10 @@ async def run_pipecat_live_session(
                         )
                     await self.push_frame(TTSStoppedFrame())
                 return
-            raw_bytes: Optional[bytes] = None
-            use_modal = (
-                lang == "wo"
-                and os.getenv("ELEVENLABS_WOLOF_FIRST", "").strip() != "1"
-                and self._turn_engine != "fallback"
-            )
-            if use_modal:
-                raw_bytes = WOLOF_AUDIO_CACHE.get(clean_s)
-                if not raw_bytes:
-                    if modal_est_chaud():
-                        try:
-                            tts_task = asyncio.create_task(asyncio.to_thread(synthetiser_via_tts_wolof_externe, clean_s))
-                            raw_bytes = await asyncio.wait_for(asyncio.shield(tts_task), timeout=3.5)
-                        except Exception:
-                            raw_bytes = None
-                        if raw_bytes:
-                            WOLOF_AUDIO_CACHE.put(clean_s, raw_bytes)
-                    else:
-                        # Modal froid : réchauffer en arrière-plan pour le prochain tour wolof et répondre tout de suite via ElevenLabs (0s d'attente morte)
-                        _wt = asyncio.create_task(asyncio.to_thread(prechauffer_modal_wolof_sync))
-                        _wt.add_done_callback(lambda t: t.exception() if not t.cancelled() else None)
-                        raw_bytes = None
-                if raw_bytes:
-                    self._turn_engine = "modal"
-                else:
-                    self._turn_engine = "fallback"
-            if not raw_bytes:
-                self._turn_engine = self._turn_engine or "fallback"
-                fn = await generer_note_vocale_audio(
-                    clean_s,
-                    langue=lang,
-                    format_audio="mp3",
-                    prefer_fast_tts=True,
-                    skip_external_wolof_tts=True,
-                )
-                if fn and os.path.exists(fn):
-                    with open(fn, "rb") as f:
-                        raw_bytes = f.read()
-            if not raw_bytes or self._interrupted:
-                return
-            pcm = await asyncio.to_thread(_decode_to_pcm16, raw_bytes, LIVE_SAMPLE_RATE_OUT)
-            if pcm and len(clean_s) <= 80 and len(_GREETING_PCM_CACHE) < 32:
+
+            pcm = await self._stream_elevenlabs_pcm(speak_txt, lang)
+            if pcm and len(speak_txt) <= 90 and len(_GREETING_PCM_CACHE) < 32:
                 _GREETING_PCM_CACHE[_cache_key] = pcm
-            await self.push_frame(OutputTransportMessageFrame(message={"type": "tts_pcm", "lang": lang, "bytes": len(pcm)}))
-            if pcm and not self._interrupted:
-                await self.push_frame(TTSStartedFrame())
-                chunk_sz = 3840
-                for i in range(0, len(pcm), chunk_sz):
-                    if self._interrupted:
-                        break
-                    await self.push_frame(
-                        OutputAudioRawFrame(
-                            audio=pcm[i : i + chunk_sz],
-                            sample_rate=LIVE_SAMPLE_RATE_OUT,
-                            num_channels=1,
-                        )
-                    )
-                await self.push_frame(TTSStoppedFrame())
 
         async def process_frame(self, frame: Frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
@@ -344,8 +426,10 @@ async def run_pipecat_live_session(
                 self._interrupted = False
                 self._buf += frame.text
                 self._full_reply += frame.text
-                m = re.search(r"[.?!]\s+", self._buf)
-                if m:
+                while True:
+                    m = re.search(r"[.?!]\s+", self._buf)
+                    if not m:
+                        break
                     seg = self._buf[: m.end()].strip()
                     self._buf = self._buf[m.end() :]
                     await self._emit_sentence_audio(seg)
@@ -386,7 +470,7 @@ async def run_pipecat_live_session(
             serializer=RawAudioFrameSerializer(),
         ),
     )
-    vad_proc = VADProcessor(vad_analyzer=SileroVADAnalyzer(params=VADParams(stop_secs=0.5)))
+    vad_proc = VADProcessor(vad_analyzer=SileroVADAnalyzer(params=VADParams(stop_secs=0.35)))
 
     class GrowthLLMFrameProcessor(FrameProcessor):
         """Streame la réponse Gemini 2.5 Flash (ou exécute SYSCOHADA si question métier) avec support barge-in."""
@@ -441,8 +525,22 @@ async def run_pipecat_live_session(
                     await self.push_frame(LLMFullResponseEndFrame(), FrameDirection.DOWNSTREAM)
                     return
 
-                is_pure_greeting = False
-                if not is_pure_greeting:
+                # Déterminer si la requête nécessite l'accès comptable/DB (SYSCOHADA, stock, carnets, caisse, reçus)
+                # Sinon, streamer directement gemini-3.5-flash-lite phrase par phrase vers ElevenLabs (< 1s)
+                _needs_syscohada = bool(
+                    re.search(
+                        r"\d|"
+                        r"\b(?:vendu|vente|jaay|achet|jënd|jend|dépens|depens|payé|paye|fey|fay|encaiss|reçu|recu|facture|devis|"
+                        r"caisse|kassa|wave|orange|banque|trésor|tresor|solde|xaalis|xalis|combien|ñaata|naata|niata|"
+                        r"stock|inventaire|produit|sac|kilo|kg|pesée|pesee|marge|bénéfice|benefice|perte|ceeb|diwlin|suukar|"
+                        r"carnet|crédit|credit|dette|bor|client|fournisseur|avance|acompte|charge|loyer|salaire|immo|amortis|"
+                        r"journal|état|etat|ebe|chiffre|ca|bilan|liasse|résultat|resultat|compte|écriture|ecriture|"
+                        r"enregistr|supprim|modifi|annul|ajoute|créer|creer|menu|onglet|carte|bouton)\b",
+                        _t_norm,
+                        flags=re.IGNORECASE,
+                    )
+                )
+                if _needs_syscohada:
                     try:
                         rep = await asyncio.wait_for(
                             handle_incoming_message(
@@ -469,14 +567,15 @@ async def run_pipecat_live_session(
                 from google.genai import types as _gtypes
                 q = _qmod.Queue()
                 lang_msg = detecter_langue_texte(user_text)
-                if lang_msg == "wo":
+                if lang_msg == "wo" or est_message_wolof(user_text):
                     sys_prompt = _build_locked_system_prompt("Growth PME")
                 else:
                     sys_prompt = (
                         "Tu es Growth, l'assistant comptable intelligent d'une PME à Dakar (SYSCOHADA SMT).\n"
-                        "[MODE FRANÇAIS STRICT]\n"
-                        "L'utilisateur t'a parlé en français. Réponds UNIQUEMENT en français naturel, "
-                        "chaleureux et très court (1 à 2 phrases maximum, aucun mot wolof)."
+                        "[MODE FRANÇAIS STRICT & STYLE VOCAL]\n"
+                        "L'utilisateur t'a parlé en français. Réponds UNIQUEMENT en français naturel, chaleureux, "
+                        "expressif et adapté à un commerçant sénégalais, en 1 à 2 phrases très courtes maximum "
+                        "(aucun mot wolof, aucune liste à puces, aucun markdown)."
                     )
 
                 def _producer():

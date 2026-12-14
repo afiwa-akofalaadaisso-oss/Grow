@@ -127,22 +127,15 @@ def _find_xtts_file(root: str, candidates: list, preferred_dir: Optional[str] = 
 @app.cls(
     image=image,
     gpu="T4",
-    scaledown_window=30,
+    scaledown_window=10,
     max_containers=5,
 )
 @modal.concurrent(max_inputs=4)
 class WolofVoiceService:
     @modal.enter()
     def load_models(self):
-        import numpy as np
-        import soundfile as sf
         import torch
         from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
-
-        if XTTS_LIB_DIR not in sys.path:
-            sys.path.insert(0, XTTS_LIB_DIR)
-        from TTS.tts.configs.xtts_config import XttsConfig
-        from TTS.tts.models.xtts import Xtts
 
         if torch.cuda.is_available():
             torch.backends.cuda.matmul.allow_tf32 = True
@@ -153,6 +146,8 @@ class WolofVoiceService:
             self.device = "cpu"
             self.dtype = torch.float32
 
+        # Mode économique ASR-only : on ne charge que galsenai/whisper-large-v3-wo (/asr).
+        # xTTS-v2-wolof est désactivé (le TTS Live passe par ElevenLabs streaming).
         self.asr_processor = AutoProcessor.from_pretrained(ASR_PROCESSOR_ID)
         try:
             self.asr_model = AutoModelForSpeechSeq2Seq.from_pretrained(
@@ -163,155 +158,7 @@ class WolofVoiceService:
                 ASR_MODEL_ID, torch_dtype=self.dtype
             ).to(self.device)
         self.asr_model.eval()
-
-        from TTS.tts.layers.xtts.tokenizer import VoiceBpeTokenizer
-
-        pth_files = []
-        vocab_files = []
-        cfg_files = []
-        spk_files = []
-        for dirpath, _, filenames in os.walk(XTTS_DIR):
-            if "__MACOSX" in dirpath:
-                continue
-            for fn in filenames:
-                if fn.startswith("._"):
-                    continue
-                fp = os.path.join(dirpath, fn)
-                if fn.endswith(".pth") and "speaker" not in fn.lower() and fn not in ("dvae.pth", "mel_stats.pth"):
-                    pth_files.append(fp)
-                elif fn == "vocab.json":
-                    vocab_files.append(fp)
-                elif fn == "config.json":
-                    cfg_files.append(fp)
-                elif fn == "speakers_xtts.pth":
-                    spk_files.append(fp)
-        print(f"[XTTS] pth={pth_files} vocab={vocab_files} cfg={cfg_files} spk={spk_files}", flush=True)
-
-        # Prioriser best_model*.pth (modele fine-tune Wolof) avant model.pth
-        pth_files.sort(
-            key=lambda p: (
-                0 if os.path.basename(p).startswith("best_model") else 1 if os.path.basename(p) == "model.pth" else 2,
-                p,
-            )
-        )
-        ckpt_path = pth_files[0] if pth_files else None
-        ckpt_dir = os.path.dirname(ckpt_path) if ckpt_path else None
-        cfg_path = _find_xtts_file(XTTS_DIR, ["config.json"], preferred_dir=ckpt_dir)
-        spk_path = _find_xtts_file(XTTS_DIR, ["speakers_xtts.pth"], preferred_dir=ckpt_dir)
-
-        # Verifier la taille des tokens dans le checkpoint et choisir le vocab.json correspondant
-        ckpt_raw = torch.load(ckpt_path, map_location="cpu")
-        ckpt_state = ckpt_raw.get("model", ckpt_raw) if isinstance(ckpt_raw, dict) else {}
-        ckpt_tokens = int(ckpt_state["gpt.text_embedding.weight"].shape[0]) if "gpt.text_embedding.weight" in ckpt_state else None
-        del ckpt_raw, ckpt_state
-
-        vocab_path = _find_xtts_file(XTTS_DIR, ["vocab.json"], preferred_dir=ckpt_dir)
-        if ckpt_tokens and vocab_files:
-            for vf in vocab_files:
-                try:
-                    n_tok = VoiceBpeTokenizer(vocab_file=vf).get_number_tokens()
-                    print(f"[XTTS] vocab {vf} -> {n_tok} tokens (ckpt={ckpt_tokens})", flush=True)
-                    if n_tok == ckpt_tokens:
-                        vocab_path = vf
-                        break
-                except Exception as e:
-                    print(f"[XTTS] vocab err {vf}: {e}", flush=True)
-
-        config = XttsConfig()
-        config.load_json(cfg_path)
-        if ckpt_tokens:
-            config.model_args.gpt_number_text_tokens = ckpt_tokens
-
-        self.xtts_model = Xtts.init_from_config(config)
-        self.xtts_model.load_checkpoint(
-            config,
-            checkpoint_path=ckpt_path,
-            vocab_path=vocab_path,
-            speaker_file_path=spk_path,
-            use_deepspeed=False,
-            strict=False,
-        )
-        self.xtts_model.to(self.device)
-        self.xtts_model.eval()
-
-        # Patch transformers 4.46+ pour Coqui XTTS stream_generator
-        import transformers.pytorch_utils as _tpu
-        from transformers.generation import utils as _tgu
-        from transformers.generation.logits_process import (
-            LogitsProcessorList,
-            TemperatureLogitsWarper,
-            TopKLogitsWarper,
-            TopPLogitsWarper,
-        )
-        from TTS.tts.layers.xtts.stream_generator import StreamGenerationConfig
-
-        _orig_isin = _tpu.isin_mps_friendly
-
-        def _safe_isin(elements, test_elements, *args, **kwargs):
-            if not isinstance(elements, torch.Tensor):
-                elements = torch.tensor(elements)
-            if not isinstance(test_elements, torch.Tensor):
-                test_elements = torch.tensor(test_elements, device=elements.device)
-            return _orig_isin(elements, test_elements, *args, **kwargs)
-
-        _tpu.isin_mps_friendly = _safe_isin
-        _tgu.isin_mps_friendly = _safe_isin
-        if hasattr(self.xtts_model, "gpt") and hasattr(self.xtts_model.gpt, "gpt_inference"):
-            gpt_inf = self.xtts_model.gpt.gpt_inference
-            fn = getattr(gpt_inf, "_prepare_attention_mask_for_generation", None)
-            if fn is not None and hasattr(fn, "__globals__"):
-                fn.__globals__["isin_mps_friendly"] = _safe_isin
-            if not hasattr(gpt_inf, "_get_logits_warper"):
-                def _get_logits_warper(self_inf, generation_config, *args, **kwargs):
-                    warpers = LogitsProcessorList()
-                    temp = getattr(generation_config, "temperature", 1.0)
-                    if temp is not None and temp != 1.0:
-                        warpers.append(TemperatureLogitsWarper(temp))
-                    top_k = getattr(generation_config, "top_k", 50)
-                    if top_k is not None and top_k != 0:
-                        warpers.append(TopKLogitsWarper(top_k=top_k))
-                    top_p = getattr(generation_config, "top_p", 1.0)
-                    if top_p is not None and top_p < 1.0:
-                        warpers.append(TopPLogitsWarper(top_p=top_p))
-                    return warpers
-                type(gpt_inf)._get_logits_warper = _get_logits_warper
-            _orig_update = type(gpt_inf)._update_model_kwargs_for_generation
-
-            def _safe_update_kwargs(self_inf, outputs, model_kwargs, is_encoder_decoder=False, num_new_tokens=1, **kw):
-                if "cache_position" not in model_kwargs:
-                    seq_len = model_kwargs["attention_mask"].shape[1] if "attention_mask" in model_kwargs else 1
-                    dev = outputs.logits.device if hasattr(outputs, "logits") else torch.device(self_inf.device)
-                    model_kwargs["cache_position"] = torch.tensor([max(0, seq_len - 1)], device=dev)
-                return _orig_update(self_inf, outputs, model_kwargs, is_encoder_decoder=is_encoder_decoder, num_new_tokens=num_new_tokens, **kw)
-
-            type(gpt_inf)._update_model_kwargs_for_generation = _safe_update_kwargs
-        if not hasattr(StreamGenerationConfig, "_eos_token_tensor"):
-            StreamGenerationConfig._eos_token_tensor = None
-        if not hasattr(StreamGenerationConfig, "_pad_token_tensor"):
-            StreamGenerationConfig._pad_token_tensor = None
-
-        ref_wav = None
-        for dirpath, _, filenames in os.walk(XTTS_DIR):
-            if "__MACOSX" in dirpath:
-                continue
-            for fn in filenames:
-                if fn.startswith("._"):
-                    continue
-                if fn.lower().endswith(".wav"):
-                    ref_wav = os.path.join(dirpath, fn)
-                    break
-            if ref_wav:
-                break
-        if not ref_wav:
-            ref_wav = os.path.join(XTTS_DIR, "_default_ref.wav")
-            sf.write(ref_wav, np.zeros(24000, dtype=np.float32), 24000)
-
-        self.gpt_cond_latent, self.speaker_embedding = self.xtts_model.get_conditioning_latents(
-            audio_path=[ref_wav],
-            gpt_cond_len=self.xtts_model.config.gpt_cond_len,
-            max_ref_length=self.xtts_model.config.max_ref_len,
-            sound_norm_refs=self.xtts_model.config.sound_norm_refs,
-        )
+        self.xtts_model = None
 
     def _transcribe_sync(self, raw: bytes) -> str:
         import numpy as np
@@ -392,7 +239,8 @@ class WolofVoiceService:
                 "provider": "modal",
                 "gpu": "T4",
                 "asr_model": ASR_MODEL_ID,
-                "tts_model": "galsenai/xTTS-v2-wolof",
+                "tts_model": "disabled (ElevenLabs streaming)",
+                "scaledown_window": 10,
             }
 
         @api.post("/asr")
@@ -407,10 +255,6 @@ class WolofVoiceService:
         @api.post("/tts")
         async def tts(req: TtsRequest, authorization: Optional[str] = Header(None)):
             _check_auth(authorization)
-            txt = str(req.text or "").strip()
-            if not txt:
-                raise HTTPException(status_code=400, detail="Empty text")
-            wav_bytes = await asyncio.to_thread(self._synth_sync, txt)
-            return Response(content=wav_bytes, media_type="audio/wav")
+            raise HTTPException(status_code=503, detail="Modal xTTS disabled; use ElevenLabs streaming")
 
         return api
