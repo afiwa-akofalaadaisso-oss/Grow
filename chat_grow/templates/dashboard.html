@@ -12373,7 +12373,8 @@
 
     <!-- CARTE DE PREUVE INSTANTANÉE WAVE-STYLE (#gvlProofTicket) -->
     <div id="gvlProofTicket"
-        class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-[170] w-[92vw] max-w-md rounded-2xl bg-[#110f10]/95 border-2 border-emerald-500/80 px-4 py-3.5 text-white shadow-2xl backdrop-blur-md transition-all duration-300 translate-y-4 opacity-0"
+        class="hidden fixed left-1/2 -translate-x-1/2 z-[220] w-[92vw] max-w-md rounded-2xl bg-[#110f10]/95 border-2 border-emerald-500/80 px-4 py-3.5 text-white shadow-2xl backdrop-blur-md transition-all duration-300 translate-y-4 opacity-0"
+        style="bottom: calc(env(safe-area-inset-bottom, 0px) + 104px);"
         ontouchstart="if(window._gvlProofPause)window._gvlProofPause(true)"
         ontouchend="if(window._gvlProofPause)window._gvlProofPause(false)"
         onmouseenter="if(window._gvlProofPause)window._gvlProofPause(true)"
@@ -13879,14 +13880,14 @@
                 else if (low.includes('stock')) picto = '📦';
                 document.getElementById('gvlProofPicto').textContent = picto;
                 document.getElementById('gvlProofItem').textContent = itemStr;
-                document.getElementById('gvlProofCanal').textContent = String(msg.canal || msg.source_paiement || (msg.target_tab || 'Journal')).replace(/_/g, ' ');
+                document.getElementById('gvlProofCanal').textContent = String(msg.channel || msg.canal || msg.source_paiement || (msg.target_tab || 'Journal')).replace(/_/g, ' ');
 
                 const mntNum = Number(msg.amount || 0);
                 const mntFmt = mntNum > 0 ? `${isDep ? '-' : '+'}${Math.round(mntNum).toLocaleString('fr-FR')} FCFA` : 'Enregistré';
                 document.getElementById('gvlProofAmount').textContent = mntFmt;
 
                 const impEl = document.getElementById('gvlProofImpact');
-                const impTxt = msg.stock_summary || msg.impact || (msg.target_tab === 'stock' ? '📦 Stock mis à jour' : '');
+                const impTxt = msg.stock_impact || msg.stock_summary || msg.impact || (msg.target_tab === 'stock' ? '📦 Stock mis à jour' : '');
                 if (impEl) {
                     if (impTxt) { impEl.textContent = impTxt; impEl.classList.remove('hidden'); }
                     else { impEl.classList.add('hidden'); }
@@ -13896,18 +13897,20 @@
                 const recuBtn = document.getElementById('gvlProofRecuBtn');
                 if (recuBtn) { recuBtn.disabled = false; recuBtn.textContent = '📄 Reçu'; }
 
+                clearTimeout(window._gvlProofTimer);
+                clearTimeout(window._gvlProofHideCssTimer);
                 tk.classList.remove('hidden');
                 requestAnimationFrame(() => {
                     tk.classList.remove('translate-y-4', 'opacity-0');
                 });
-                clearTimeout(window._gvlProofTimer);
                 window._gvlProofPaused = false;
                 const scheduleHide = () => {
                     clearTimeout(window._gvlProofTimer);
+                    clearTimeout(window._gvlProofHideCssTimer);
                     window._gvlProofTimer = setTimeout(() => {
                         if (window._gvlProofPaused) return;
                         tk.classList.add('translate-y-4', 'opacity-0');
-                        setTimeout(() => tk.classList.add('hidden'), 300);
+                        window._gvlProofHideCssTimer = setTimeout(() => tk.classList.add('hidden'), 300);
                     }, 6000);
                 };
                 window._gvlProofPause = (p) => {
