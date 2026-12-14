@@ -635,11 +635,11 @@ def _build_declarations() -> List[Any]:
                                     properties={
                                         "type": types.Schema(type=S, description="CREANCE_CLIENT ou DETTE_FOURNISSEUR"),
                                         "tiers_nom": types.Schema(type=S, description="Nom réel du client ou fournisseur"),
-                                        "montant_fcfa": types.Schema(type=I, description="Montant entier en FCFA"),
+                                        "montant_fcfa": types.Schema(type=I, description="Montant entier en FCFA. Optionnel si c'est une vente à crédit d'un produit en stock dont le prix est déjà enregistré."),
                                         "motif": types.Schema(type=S, description="Article, objet ou nature exacte prononcée par l'utilisateur. Laisse VIDE si l'utilisateur n'a pas dit pour quel objet (NE JAMAIS inventer 'prestation', 'service', 'article', 'produit' ou 'objet')."),
                                         "date_echeance": types.Schema(type=S, description="Date limite YYYY-MM-DD uniquement si précisée par l'utilisateur"),
                                     },
-                                    required=["type", "tiers_nom", "montant_fcfa"],
+                                    required=["type", "tiers_nom"],
                                 ),
                             ),
                         },
@@ -2129,10 +2129,12 @@ async def executer_agent_growth(
                                 if isinstance(av, dict) and str(av.get("produit") or "").strip():
                                     to_check.append((str(av["produit"]).strip(), float(av.get("quantite") or 1)))
                         else:
-                            # Extraire un éventuel nom de produit du libellé ("Vente d'un sac de riz")
+                            # Extraire un éventuel nom de produit et sa quantité du libellé ("Vente de 2 sacs de riz")
                             lib_toks = _tok_prod(lib)
                             if lib_toks:
-                                to_check.append((lib, 1.0))
+                                _m_q = re.search(r"\b(\d+(?:[.,]\d+)?)\s*(?:sac|sacs|carton|cartons|bidon|bidons|kg|kilo|kilos|g|l|litre|litres|pi[eè]ce|pi[eè]ces|unit[eé]|unit[eé]s)?\b", _norm_accents(lib))
+                                _q_lib = float(_m_q.group(1).replace(",", ".")) if _m_q else 1.0
+                                to_check.append((lib, _q_lib))
 
                         noms_dispo = [f"{it.get('produit')} ({it.get('quantite', 0)} {it.get('unite', 'u')})" for it in stk_items[:8] if it.get("produit")]
                         user_confirmed_hors_stock = bool(re.search(r"\b(?:hors\s+stock|pas\s+dans\s+le\s+stock|quand\s+m[eê]me|confirme)\b", _norm_accents(user_text or "")))
@@ -3343,7 +3345,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
    - Enregistrer 1 ou plusieurs créances/dettes -> `enregistrer_creances_ou_dettes` (NE mets JAMAIS un mot inventé comme 'prestation', 'service', 'article', 'produit' ou 'objet' dans `motif` : laisse `motif` vide si l'utilisateur ne l'a pas précisé ; si l'outil retourne `question_echeance` ou `relance_justificatif`, intègre TOUJOURS ces deux précisions en fin de réponse pour fixer la date de rappel et demander le justificatif !)
    - Remboursement/acompte -> `enregistrer_remboursement_carnet` (y compris en réponse texte à `Relance échéance en cours`, ex. « oui par Wave » ou « il a donné 10 000 espèces »)
    - Fixer une échéance / clôturer un suivi (« pas de date », « pas de pièce », « pas de date ni de justificatif », « pas encore » sur un rappel) / modifier ou annuler une créance/dette -> `modifier_ou_annuler_creance` (`FIXER_ECHEANCE`, `PAS_DE_DATE`, `PAS_DE_JUSTIFICATIF` ou `CLOTURER_SUIVIS` avec `cloturer_echeance`, `cloturer_justificatif`, `cloturer_relance_dette`)
-   - Vente/dépense/avance/virement encaissé ou payé -> `enregistrer_operation_tresorerie` (si des articles sont vendus même au détail en grammes/kg/ml/pièce ex. « 500 g de riz parfumé 25 kg » ou « 2 kg de sucre », passe toujours `articles_vendus` avec `quantite` et `unite` exacts : Python convertit automatiquement les grammes/kilos en fraction de sac/bidon !). NE JAMAIS utiliser pour une immobilisation ou un apport matériel initial !
+   - Vente/dépense/avance/virement encaissé ou payé -> `enregistrer_operation_tresorerie` (si des articles sont vendus même au détail en grammes/kg/ml/pièce ex. « 500 g de riz parfumé 25 kg » ou « 2 kg de sucre », passe toujours `articles_vendus` avec `quantite` et `unite` exacts : Python convertit automatiquement les grammes/kilos en fraction de sac/bidon !). Si le commerçant vend un produit déjà en stock sans dire le prix, NE demande JAMAIS le prix de vente : appelle directement l'outil avec `articles_vendus`, Python utilise le prix du stock. NE JAMAIS utiliser pour une immobilisation ou un apport matériel initial !
    - Enregistrer une immobilisation (moto, véhicule, machine, frigo, ordinateur, mobilier, équipement initial de départ OU nouvel achat durable) -> `enregistrer_immobilisation` (mets `est_initiale=true` si c'est une immobilisation initiale / antérieure de départ sans débiter la caisse, `est_initiale=false` si nouvel achat ; NE JAMAIS inventer `date_acquisition` ni mettre aujourd'hui par défaut : laisse `date_acquisition` vide si l'utilisateur ne l'a pas précisée afin que l'outil lui demande la date exacte d'achat pour calculer la durée et l'amortissement automatiquement !).
    - Corriger ou annuler une opération déjà enregistrée lorsque l'utilisateur signale une erreur ("j'ai fait une erreur", "tu t'es trompé", "c'était X pas Y", "annule ça", "corrige la 2e", "supprime l'avance de Moussa") -> `corriger_ou_annuler_operation` en passant `tx_index` / `tx_id` ou `cible_libelle` (NE crée JAMAIS un doublon avec `enregistrer_operation_tresorerie` !). Si une erreur concerne un reçu à crédit transformé en devis, appelle `corriger_ou_annuler_operation` (`type_correction="ANNULER"`, `annuler_aussi_creance_liee=true`) puis `generer_et_envoyer_recu_client` (`type_document="DEVIS"`).
    - ERREUR VAGUE SANS PRÉCISION (réflexe ChatGPT) : si l'utilisateur dit simplement qu'il y a une erreur ("tu as fait une erreur", "il y a une faute") SANS indiquer ni quelle opération ni quoi changer, NE modifie RIEN à l'aveugle ! Affiche brièvement les 2 à 5 dernières opérations/reçus (#1, #2...) depuis CONTEXTE LIVE (montant, libellé, canal) et demande quelle ligne corriger ou annuler.

@@ -550,6 +550,7 @@ def _build_locked_system_prompt(company_name: str) -> str:
         "   - Vente : ex. 'C'est noté, 35 000 F pour les 2 sacs de riz sur Wave.'\n"
         "   - Dépense : ex. 'D'accord, j'ai noté 5 000 F pour le transport.'\n"
         "   - Question : pose une seule question courte et précise (ex. 'Tu as payé comment : Wave, Orange Money ou espèces ?').\n"
+        "   - Vente d'un produit en stock : NE demande JAMAIS le prix de vente quand le produit est dans le stock ; appelle directement l'outil avec l'article et la quantité, le prix est lu automatiquement dans le stock.\n"
         "5. NAVIGATION APPLI GROWTH (5 onglets en bas : Chat, Carnets, Stock, Journal, États) : "
         "Stock -> bouton Pesée ? ; États -> 3 rangées (Trésorerie & Tiers + Avance, Exploitation EBE & Stock + Charge, Immobilisations + Ajouter).\n"
         + (f"SCAN LIVE INTERFACE :\n{live_map}\n" if live_map else "")

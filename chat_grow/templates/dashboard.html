@@ -13747,70 +13747,20 @@
             }
 
             function _gvlHandleUiPreview(msg) {
-                const tab = String(msg.target_tab || 'journal').toLowerCase();
-                const validTabs = ['journal', 'stock', 'carnets', 'etats'];
-                const targetTab = validTabs.includes(tab) ? tab : 'journal';
-
-                if (_gvlActive && !_gvlMinimized) {
-                    window.reduireModeVocalLive();
-                }
-                _gvlSyncMiniBarUi('Validation...', msg.item_name || targetTab);
-
-                try {
-                    if (typeof window.closeGrowthAppChatModal === 'function') {
-                        window.closeGrowthAppChatModal();
-                    }
-                } catch (_) { }
-                if (typeof window.switchPmeTopView === 'function') {
-                    window.switchPmeTopView(targetTab);
-                }
-                _gvlInsertGhostPreview(targetTab, msg);
-                if (Array.isArray(msg.steps) && msg.steps.length && window.GrowthScreenPilot) {
-                    window.GrowthScreenPilot.run(msg.steps, { targetTab, isPreview: true });
-                }
+                // Effet chorégraphie désactivé : on reste sur l'écran vocal sans curseur ni bascule d'onglet.
+                return;
             }
 
             function _gvlHandleUiAction(msg) {
-                _gvlClearGhostPreview();
+                // Effet chorégraphie désactivé : actualisation silencieuse des données en arrière-plan uniquement.
                 _gvlLastUiAction = msg;
-                const tab = String(msg.target_tab || 'journal').toLowerCase();
-                const validTabs = ['journal', 'stock', 'carnets', 'etats'];
-                const targetTab = validTabs.includes(tab) ? tab : 'journal';
-                const isPositive = (msg.action_type === 'vente' || msg.action_type === 'stock_update');
-
-                if (_gvlActive && !_gvlMinimized) {
-                    window.reduireModeVocalLive();
-                }
-                _gvlSyncMiniBarUi('Action effectuée', `${msg.item_name || targetTab} · Micro actif`);
-
-                try {
-                    if (typeof window.closeGrowthAppChatModal === 'function') {
-                        window.closeGrowthAppChatModal();
-                    }
-                } catch (_) { }
-                if (targetTab === 'stock' || targetTab === 'carnets') {
-                    const fr = document.getElementById('pmeEmbeddedFrame');
-                    if (fr) fr.removeAttribute('data-loaded-url');
-                }
-                if (typeof window.switchPmeTopView === 'function') {
-                    window.switchPmeTopView(targetTab);
-                }
-
-                const runSteps = () => {
-                    if (Array.isArray(msg.steps) && msg.steps.length && window.GrowthScreenPilot) {
-                        window.GrowthScreenPilot.run(msg.steps, { targetTab, isPreview: false });
-                    } else {
-                        _gvlScrollAndHighlight(targetTab, msg.record_id, msg.item_name, isPositive);
-                    }
-                };
                 const ph = _gvlGetPhone();
                 if (ph && typeof connecterParTelephone === 'function') {
-                    Promise.resolve(connecterParTelephone(ph)).finally(() => setTimeout(runSteps, 320));
-                } else {
-                    setTimeout(runSteps, 420);
+                    Promise.resolve(connecterParTelephone(ph)).catch(() => { });
                 }
-
-                _gvlShowActionFlash(msg);
+                if (typeof window.chargerNotificationsPme === 'function') {
+                    try { window.chargerNotificationsPme(false, true); } catch (_) { }
+                }
             }
 
             window.GrowthScreenPilot = (function () {
