@@ -1966,10 +1966,10 @@ async def run_gemini_native_live_session(
                         continue
                     it = getattr(sc, "input_transcription", None)
                     if it and getattr(it, "text", None):
-                        u_buf.append(str(it.text).strip())
+                        u_buf.append(str(it.text))
                     ot = getattr(sc, "output_transcription", None)
                     if ot and getattr(ot, "text", None):
-                        g_buf.append(str(ot.text).strip())
+                        g_buf.append(str(ot.text))
                     mt = getattr(sc, "model_turn", None)
                     if mt and getattr(mt, "parts", None):
                         for p in mt.parts:
@@ -1980,10 +1980,15 @@ async def run_gemini_native_live_session(
                                     await websocket.send_text(json.dumps({"type": "state", "state": "speaking"}))
                                 await websocket.send_bytes(idata.data)
                     if getattr(sc, "turn_complete", False):
-                        u_txt = " ".join(u_buf).strip()
-                        g_txt = " ".join(g_buf).strip()
+                        u_txt = re.sub(r"\s+", " ", "".join(u_buf)).strip()
+                        g_txt = re.sub(r"\s+", " ", "".join(g_buf)).strip()
                         u_buf.clear()
                         g_buf.clear()
+                        if hasattr(websocket, "flush_audio"):
+                            try:
+                                await websocket.flush_audio()
+                            except Exception:
+                                pass
                         if u_txt:
                             await websocket.send_text(json.dumps({"type": "stt", "text": u_txt}))
                         if g_txt:
