@@ -12463,7 +12463,8 @@
                 const ctx = canvas.getContext('2d');
                 // Grillage sphérique 3D de particules (Fibonacci lattice)
                 const pts = [];
-                const N = 1050;
+                const isMobOrb = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+                const N = isMobOrb ? 420 : 1050;
                 const golden = Math.PI * (3 - Math.sqrt(5));
                 for (let i = 0; i < N; i++) {
                     const y = 1 - (i / (N - 1)) * 2;
@@ -12477,8 +12478,14 @@
                         theta: theta,
                     });
                 }
-                const render = () => {
+                let lastFrameTs = 0;
+                const render = (now) => {
                     if (!_gvlActive) { _gvlOrbRaf = null; return; }
+                    if (isMobOrb && (now - lastFrameTs) < 32) {
+                        _gvlOrbRaf = requestAnimationFrame(render);
+                        return;
+                    }
+                    lastFrameTs = now || performance.now();
                     _gvlPhase += _gvlSpeaking ? 0.048 : (_gvlBusy ? 0.028 : 0.018);
                     if (_gvlSpeaking) {
                         _gvlTargetAmp = 0.48 + 0.36 * Math.abs(Math.sin(_gvlPhase * 2.4)) + 0.14 * Math.sin(_gvlPhase * 5.1);
@@ -13246,11 +13253,28 @@
                 } catch (_) { }
             }
 
+            let _gvlWakeLock = null;
+            async function _gvlAcquireWakeLock() {
+                try {
+                    if ('wakeLock' in navigator && !_gvlWakeLock) {
+                        _gvlWakeLock = await navigator.wakeLock.request('screen');
+                        _gvlWakeLock.addEventListener('release', () => { _gvlWakeLock = null; });
+                    }
+                } catch (_) { }
+            }
+            function _gvlReleaseWakeLock() {
+                try { if (_gvlWakeLock) { _gvlWakeLock.release(); _gvlWakeLock = null; } } catch (_) { }
+            }
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible' && _gvlActive) _gvlAcquireWakeLock();
+            });
+
             window.ouvrirModeVocalLive = async function () {
                 if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
                     alert("Le mode vocal en direct n'est pas supporté sur ce navigateur.");
                     return;
                 }
+                _gvlAcquireWakeLock();
                 _gvlPlayChime(true);
                 // Débloquer le contexte Audio de lecture continu dès le clic utilisateur (obligatoire sur iOS Safari)
                 try {
@@ -13870,6 +13894,7 @@
             };
 
             window.fermerModeVocalLive = function () {
+                _gvlReleaseWakeLock();
                 _gvlPlayChime(false);
                 _gvlActive = false;
                 _gvlPaused = false;
