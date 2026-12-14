@@ -12380,6 +12380,29 @@
                 return false;
             }
 
+            function _gvlConnectOutputBoost(ctx, node) {
+                try {
+                    const gain = ctx.createGain();
+                    gain.gain.value = 1.75; // +4.9 dB : voix forte et claire sur haut-parleur smartphone
+                    if (typeof ctx.createDynamicsCompressor === 'function') {
+                        const comp = ctx.createDynamicsCompressor();
+                        comp.threshold.value = -3;
+                        comp.knee.value = 6;
+                        comp.ratio.value = 12;
+                        comp.attack.value = 0.002;
+                        comp.release.value = 0.08;
+                        node.connect(gain);
+                        gain.connect(comp);
+                        comp.connect(ctx.destination);
+                    } else {
+                        node.connect(gain);
+                        gain.connect(ctx.destination);
+                    }
+                } catch (_) {
+                    node.connect(ctx.destination);
+                }
+            }
+
             function _gvlInitScriptFallback(ctx) {
                 const node = ctx.createScriptProcessor(2048, 0, 1);
                 const step = 24000 / ctx.sampleRate;
@@ -12454,7 +12477,7 @@
                         if (consumed > 0) _gvlFbBuffered = Math.max(0, _gvlFbBuffered - consumed);
                     }
                 };
-                node.connect(ctx.destination);
+                _gvlConnectOutputBoost(ctx, node);
                 _gvlPlayerNode = node;
                 _gvlPlayerKind = 'script';
                 _gvlPlayerReady = true;
@@ -12617,7 +12640,7 @@
                             node.port.onmessage = (e) => {
                                 if (e.data && e.data.type === 'drained') _gvlOnPlayerDrained();
                             };
-                            node.connect(ctx.destination);
+                            _gvlConnectOutputBoost(ctx, node);
                             _gvlPlayerNode = node;
                             _gvlPlayerKind = 'worklet';
                             _gvlPlayerReady = true;
