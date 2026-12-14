@@ -169,24 +169,35 @@ class _GeminiLiveSTTStream:
     async def finish_turn(self, timeout: float = 1.6) -> str:
         if self._closed or not self._ready.is_set():
             return ""
+        # 1) Récupérer d'abord les fragments déjà émis par Gemini pendant les pauses naturelles (0.6s-1.0s)
+        parts = []
+        while not self._tx_q.empty():
+            try:
+                pre = self._tx_q.get_nowait()
+                if pre:
+                    parts.append(pre)
+            except Exception:
+                break
+        # 2) Signaler la fin réelle du tour (audio_stream_end) et attendre le dernier fragment ("...par Wave")
         try:
             await self._audio_q.put("__END__")
         except Exception:
-            return ""
-        parts = []
+            return normaliser_montants_wolof(" ".join(parts).strip()) if parts else ""
+        post_wait = 0.75 if parts else timeout
         try:
-            first = await asyncio.wait_for(self._tx_q.get(), timeout=timeout)
-            if first:
-                parts.append(first)
-            # Récupérer d'éventuels morceaux supplémentaires arrivés dans les 50 ms
+            post = await asyncio.wait_for(self._tx_q.get(), timeout=post_wait)
+            if post:
+                parts.append(post)
             while True:
                 try:
-                    nxt = await asyncio.wait_for(self._tx_q.get(), timeout=0.05)
+                    nxt = await asyncio.wait_for(self._tx_q.get(), timeout=0.08)
                     if nxt:
                         parts.append(nxt)
                 except asyncio.TimeoutError:
                     break
         except asyncio.TimeoutError:
+            pass
+        if not parts:
             return ""
         raw = " ".join(parts).strip()
         if not raw or len(re.sub(r"[\s\W]+", "", raw)) < 2:
@@ -901,7 +912,7 @@ async def run_pipecat_live_session(
             params=VADParams(
                 confidence=0.60,
                 start_secs=0.20,
-                stop_secs=0.85,
+                stop_secs=1.05,
                 min_volume=0.20,
             )
         )

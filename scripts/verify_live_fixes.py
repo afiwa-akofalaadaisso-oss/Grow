@@ -88,7 +88,7 @@ def main() -> int:
     check("async def transcrire_audio_gemini_rapide(" in gem_py, "transcrire_audio_gemini_rapide() présente")
     check("transcrire_audio_gemini_rapide(media_bytes, mime)" in main_py, "_transcrire_audio_app() utilise le STT rapide")
     check("self._quota_cache" in live_py and "_bg_consume_quota" in live_py, "Quota en RAM (0 ms) + persistance asynchrone")
-    check("stop_secs=0.85" in live_py, "VAD stop_secs=0.85s (ne coupe pas la parole)")
+    check("stop_secs=1.05" in live_py, "VAD stop_secs=1.05s (tolère les pauses jusqu'à 1.0s)")
     check("first_chunk_sz = 2400" in live_py, "1er chunk TTS 50 ms (2400 octets)")
 
     print("\n=== Résultat ===")
