@@ -1691,6 +1691,29 @@ async def executer_agent_growth(
                                     "Demander confirmation au commerçant avant d'enregistrer cette vente à crédit."
                                 ],
                             }
+                        from chat_grow.stock_catalogue import verifier_garde_fou_stock_vente
+                        _chk_cr = verifier_garde_fou_stock_vente(
+                            ob_state=ob_cr_s,
+                            texte_ou_description=f"{user_text or ''} {mot_c}",
+                        )
+                        if _chk_cr.get("status") == "STOCK_INSUFFISANT":
+                            dispo_c = f"{_chk_cr.get('disponible')} {_chk_cr.get('unite')}"
+                            if _chk_cr.get("eq_dispo"):
+                                dispo_c += f" (soit {_chk_cr.get('eq_dispo')})"
+                            return {
+                                "status": "stock_insufficient_blocked",
+                                "message": (
+                                    f"Garde-fou stock (Carnet) : stock insuffisant pour {_chk_cr.get('produit')}. "
+                                    f"Il reste uniquement {dispo_c} en stock, impossible de vendre à crédit {_chk_cr.get('eq_vente')}."
+                                ),
+                            }
+                        if _chk_cr.get("status") == "UNITE_SANS_EQUIVALENCE":
+                            return {
+                                "status": "missing_fields",
+                                "missing": [
+                                    f"combien de {_chk_cr.get('unite_vente')} contient 1 {_chk_cr.get('unite_stock')} de {_chk_cr.get('produit')} (pour déduire exactement du stock)"
+                                ],
+                            }
                         if int(f.get("montant_fcfa") or 0) <= 0:
                             _pv_c = float(matched_c.get("prix_vente_unitaire") or matched_c.get("prix_vente_fcfa") or 0)
                             if _pv_c > 0:
@@ -2312,6 +2335,34 @@ async def executer_agent_growth(
                                     }
                 except Exception as e_ag:
                     print(f"[ADVANCE 4191 GUARD INFO] {e_ag}")
+
+            # GARDE-FOU AVANCE FOURNISSEUR (4091) lors d'un achat/dépense (601/SORTIE)
+            if flux == "SORTIE" and cpt.startswith("6") and sp and ent_id and not re.search(r"\b(?:nouveau|nouvelle|autre|ind[ée]pendant|hors\s+avance|confirme)\b", _norm_accents(user_text or "")):
+                try:
+                    av4091 = (
+                        sp.table("transactions")
+                        .select("libelle,montant_fcfa,date_operation")
+                        .eq("entreprise_id", ent_id)
+                        .eq("compte_syscohada", "4091")
+                        .order("date_operation", desc=True)
+                        .limit(5)
+                        .execute()
+                    )
+                    if av4091 and av4091.data:
+                        _u_toks_4091 = set(_tok_v(f"{lib} {user_text or ''}")) - {"achat", "depense", "paiement", "fournisseur", "wave", "orange", "especes"}
+                        for _r4091 in av4091.data:
+                            _av_lib4091 = str(_r4091.get("libelle") or "")
+                            _av_toks4091 = set(_tok_v(_av_lib4091))
+                            if _u_toks_4091 and (_u_toks_4091 & _av_toks4091):
+                                return {
+                                    "status": "missing_fields",
+                                    "missing": [
+                                        f"avance fournisseur détectée : '{_av_lib4091}' ({_fmt_fcfa(int(round(float(_r4091.get('montant_fcfa') or 0))))} FCFA). "
+                                        "Demander au commerçant s'il s'agit de la réception de cette avance (à solder) ou d'un nouvel achat."
+                                    ],
+                                }
+                except Exception as e_ag4:
+                    print(f"[ADVANCE 4091 GUARD INFO] {e_ag4}")
 
             if (flux == "ENTREE" or cpt.startswith("7")) and cpt.startswith("7"):
                 try:

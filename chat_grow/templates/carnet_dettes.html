@@ -2034,8 +2034,15 @@
         }
 
         window.addEventListener('message', (ev) => {
-            if (ev.data && ev.data.type === 'GROWTH_FOCUS_CARNET') {
-                focusCarnetItem(ev.data.focus_id || '', ev.data.tab || '');
+            if (!ev.data) return;
+            if (ev.data.type === 'GROWTH_REFRESH_CARNET') {
+                loadCarnet();
+                return;
+            }
+            if (ev.data.type === 'GROWTH_FOCUS_CARNET') {
+                loadCarnet().then(() => {
+                    focusCarnetItem(ev.data.focus_id || '', ev.data.tab || '');
+                });
             }
         });
 
