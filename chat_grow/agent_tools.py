@@ -1150,7 +1150,7 @@ async def executer_agent_growth(
     tools_executed: List[str] = []
     required_followups: Dict[str, str] = {}
 
-    def _emit_live_step(label: str, step_key: str = "", speak_text: str = ""):
+    async def _emit_live_step(label: str, step_key: str = "", speak_text: str = ""):
         try:
             cb = LIVE_UI_EMIT_CB_CTX.get()
             if cb and (label or speak_text):
@@ -1161,7 +1161,8 @@ async def executer_agent_growth(
                     ev_obj["speak_text"] = str(speak_text)
                 res_cb = cb(ev_obj)
                 if asyncio.iscoroutine(res_cb):
-                    asyncio.ensure_future(res_cb)
+                    await res_cb
+                await asyncio.sleep(0)
         except Exception:
             pass
 
@@ -1619,7 +1620,7 @@ async def executer_agent_growth(
             }
 
         if fn_name == "enregistrer_creances_ou_dettes":
-            _emit_live_step("J'entre dans votre stock et vos carnets pour vérifier…", "carnet")
+            await _emit_live_step("J'entre dans votre stock et vos carnets pour vérifier…", "carnet")
             fiches = args.get("fiches") or []
             if not fiches:
                 return {"status": "error", "error": "Aucune fiche fournie."}
@@ -1788,7 +1789,7 @@ async def executer_agent_growth(
                     print(f"[CARNET ANTI-DOUBLON INFO] {e_dc_dup}")
 
             for f in fiches:
-                _emit_live_step("J'enregistre dans votre carnet et votre journal…", "journal")
+                await _emit_live_step("J'enregistre dans votre carnet et votre journal…", "journal")
                 typ = "DETTE_FOURNISSEUR" if str(f.get("type") or "").upper() == "DETTE_FOURNISSEUR" else "CREANCE_CLIENT"
                 t_nm = str(f["tiers_nom"]).strip()
                 mnt = int(f["montant_fcfa"])
@@ -1921,7 +1922,7 @@ async def executer_agent_growth(
             }
 
         if fn_name == "enregistrer_remboursement_carnet":
-            _emit_live_step("Je retrouve la fiche dans vos carnets…", "carnet")
+            await _emit_live_step("Je retrouve la fiche dans vos carnets…", "carnet")
             t_nm = str(args.get("tiers_nom") or "").strip()
             t_q = _norm_accents(t_nm)
             typ_c = str(args.get("type_cible") or "").upper()
@@ -1999,7 +2000,7 @@ async def executer_agent_growth(
                         ],
                     }
 
-            _emit_live_step("J'enregistre le remboursement et je mets à jour votre caisse…", "journal")
+            await _emit_live_step("J'enregistre le remboursement et je mets à jour votre caisse…", "journal")
             surplus = max(0, mnt_pay - rest_cur)
             res_pay = callbacks["appliquer_paiement_carnet"](sp, ent_id, target["id"], min(mnt_pay, rest_cur), src_code)
             if surplus > 0 and target.get("type") == "CREANCE_CLIENT":
@@ -2384,7 +2385,7 @@ async def executer_agent_growth(
                     print(f"[ADVANCE 4091 GUARD INFO] {e_ag4}")
 
             if (flux == "ENTREE" or cpt.startswith("7")) and cpt.startswith("7"):
-                _emit_live_step("J'entre dans votre stock pour vérifier…", "stock")
+                await _emit_live_step("J'entre dans votre stock pour vérifier…", "stock")
                 try:
                     from chat_grow.stock_catalogue import verifier_garde_fou_stock_vente
                     ob_gf = callbacks["get_onboarding_state"](clean_p) or {}
@@ -2415,7 +2416,7 @@ async def executer_agent_growth(
                 except Exception:
                     pass
             else:
-                _emit_live_step("Je vérifie vos avances et j'enregistre dans votre journal…", "avance")
+                await _emit_live_step("Je vérifie vos avances et j'enregistre dans votre journal…", "avance")
             op_loc = {
                 "libelle": lib,
                 "libelle_base": lib,
@@ -2432,19 +2433,19 @@ async def executer_agent_growth(
             if (flux == "ENTREE" or cpt.startswith("7")) and cpt.startswith("7"):
                 _m_stk_ln = re.search(r"📦 Stock mis à jour\s*:\s*([^\n]+)", str(msg_fin or ""))
                 if _m_stk_ln:
-                    _emit_live_step(
+                    await _emit_live_step(
                         f"Stock mis à jour : {_m_stk_ln.group(1).strip()}",
                         "journal",
                         speak_text=f"Ok, {_m_stk_ln.group(1).strip()}. Ça fait un total de {_fmt_fcfa(mnt)} francs que j'enregistre dans ta caisse {_canal_lbl}.",
                     )
                 else:
-                    _emit_live_step(
+                    await _emit_live_step(
                         f"Enregistré : {_fmt_fcfa(mnt)} FCFA ({_canal_lbl})",
                         "journal",
                         speak_text=f"Ça fait un total de {_fmt_fcfa(mnt)} francs que j'enregistre dans ta caisse {_canal_lbl}.",
                     )
             else:
-                _emit_live_step("C'est enregistré, je prépare le récapitulatif…", "recap")
+                await _emit_live_step("C'est enregistré, je prépare le récapitulatif…", "recap")
             _al_lines = [ln.strip() for ln in str(msg_fin or "").splitlines() if "⚠️ Stock" in ln]
             if _al_lines:
                 required_followups["alertes_stock"] = "\n".join(_al_lines)

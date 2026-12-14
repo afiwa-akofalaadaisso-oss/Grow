@@ -13796,12 +13796,12 @@
                     alert("Le mode vocal en direct n'est pas supporté sur ce navigateur.");
                     return;
                 }
-                _gvlAcquireWakeLock();
-                _gvlPlayChime(true);
                 // Débloquer le contexte Audio de lecture continu dès le clic utilisateur (obligatoire sur iOS Safari)
                 try {
                     _gvlEnsurePlayer();
                 } catch (_) { }
+                _gvlAcquireWakeLock();
+                _gvlPlayChime(true);
 
                 const ov = document.getElementById('growthVoiceLiveOverlay');
                 if (!ov) return;

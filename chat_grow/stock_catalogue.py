@@ -1155,7 +1155,7 @@ def verifier_garde_fou_stock_vente(
         if texte_norm:
             tries = sorted(articles, key=lambda a: len(a.get("nom_normalise") or ""), reverse=True)
             for art in tries:
-                a_norm = art.get("nom_normalise") or ""
+                a_norm = art.get("nom_normalise") or _norm_texte(art.get("produit"))
                 toks = _tokens_produit(a_norm)
                 if not toks:
                     continue
