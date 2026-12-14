@@ -891,6 +891,16 @@ async def run_pipecat_live_session(
             use_lang = "wo" if lang == "wo" else "fr"
             chosen_pcm = _tts_cache_get(f"step:{use_lang}:{step_key}") or b""
             if not chosen_pcm:
+                _fallback_step = {
+                    "stock": "J'entre dans votre stock pour vérifier.",
+                    "avance": "Je vérifie vos avances et j'enregistre au journal.",
+                    "journal": "J'enregistre l'opération et je calcule le total.",
+                    "carnet": "J'entre dans votre carnet.",
+                    "recap": "C'est enregistré.",
+                }.get(step_key, "")
+                if _fallback_step:
+                    await self._emit_sentence_audio(_fallback_step)
+                    return 0.8
                 return 0.0
             async with self._step_tts_lock:
                 if self._interrupted:
@@ -1673,6 +1683,7 @@ async def run_gemini_native_live_session(
     from google.genai import types
     from chat_grow.main import _append_app_chat_session_messages, handle_incoming_message
     from chat_grow.agent_tools import LIVE_UI_ACTIONS_CTX, LIVE_UI_EMIT_CB_CTX
+    asyncio.create_task(_prewarm_backchannel_cache())
 
     _past_nat = await asyncio.to_thread(_load_live_session_history, phone, sid, 8)
     _hist_nat_block = ""
@@ -1781,12 +1792,25 @@ async def run_gemini_native_live_session(
                                 try:
                                     await websocket.send_text(json.dumps({"type": "vad", "event": "stop", "bytes": 16000}))
                                     await websocket.send_text(json.dumps({"type": "llm_start", "q": demande}))
+                                    _ack_pcm = _tts_cache_get("bc:fr:general") or b""
+                                    if _ack_pcm and not speaking:
+                                        speaking = True
+                                        await websocket.send_text(json.dumps({"type": "state", "state": "speaking"}))
+                                        await websocket.send_bytes(_ack_pcm)
                                 except Exception:
                                     pass
                                 ui_actions_buf: list = []
                                 async def _push_ui_ev(ev_dict: dict):
+                                    nonlocal speaking
                                     try:
                                         await websocket.send_text(json.dumps(ev_dict))
+                                        if isinstance(ev_dict, dict) and ev_dict.get("type") == "live_step" and ev_dict.get("step_key"):
+                                            _st_pcm = _tts_cache_get(f"step:fr:{ev_dict['step_key']}") or b""
+                                            if _st_pcm:
+                                                if not speaking:
+                                                    speaking = True
+                                                    await websocket.send_text(json.dumps({"type": "state", "state": "speaking"}))
+                                                await websocket.send_bytes(_st_pcm)
                                     except Exception:
                                         pass
                                 _ui_tok = LIVE_UI_ACTIONS_CTX.set(ui_actions_buf)
