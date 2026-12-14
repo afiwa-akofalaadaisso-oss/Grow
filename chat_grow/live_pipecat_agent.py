@@ -78,12 +78,12 @@ _BACKCHANNEL_WARMING: bool = False
 _GEMINI_WARMED: bool = False
 _BACKCHANNEL_BY_INTENT: Dict[str, Dict[str, str]] = {
     "fr": {
-        "stock": "J'ouvre le stock.",
-        "vente": "Je passe ça en caisse.",
-        "depense": "Je note la sortie.",
-        "caisse": "Je fais le point.",
-        "carnet": "J'ouvre le carnet.",
-        "general": "Je m'en occupe.",
+        "stock": "Bien reçu, j'entre dans votre stock.",
+        "vente": "Bien reçu, j'entre dans votre stock.",
+        "depense": "Bien reçu, je vérifie vos avances.",
+        "caisse": "Bien reçu, je fais le point.",
+        "carnet": "Bien reçu, j'ouvre votre carnet.",
+        "general": "Bien reçu, je m'en occupe.",
     },
     "wo": {
         "stock": "Mangi ubbi sa stock.",
@@ -401,6 +401,25 @@ async def _prewarm_backchannel_cache() -> None:
         for lang, intent_map in _BACKCHANNEL_BY_INTENT.items():
             for intent, phrase in intent_map.items():
                 items_to_warm.append((f"bc:{lang}:{intent}", lang, phrase))
+        _live_step_phrases = {
+            "fr": {
+                "stock": "J'entre dans votre stock pour vérifier.",
+                "avance": "Je vérifie vos avances et j'enregistre au journal.",
+                "journal": "J'enregistre l'opération et je calcule le total.",
+                "carnet": "J'entre dans votre carnet.",
+                "recap": "C'est enregistré.",
+            },
+            "wo": {
+                "stock": "Mangi dugg ci sa stock ngir seet.",
+                "avance": "Mangi seet sa avances yi te bind ko ci journal bi.",
+                "journal": "Mangi bind opération bi te xayma total bi.",
+                "carnet": "Mangi dugg ci sa carnet.",
+                "recap": "Bind nañu ko.",
+            },
+        }
+        for lang, step_map in _live_step_phrases.items():
+            for s_key, phrase in step_map.items():
+                items_to_warm.append((f"step:{lang}:{s_key}", lang, phrase))
         for lang, phrase in _BACKCHANNEL_FOLLOWUP.items():
             items_to_warm.append((f"bcf:{lang}", lang, phrase))
         async def _warm_one(key: str, lang: str, phrase: str) -> None:
@@ -863,6 +882,30 @@ async def run_pipecat_live_session(
             self._tts_active: bool = False
             self._bc_idx: Dict[str, int] = {"fr": 0, "wo": 0}
             self._active_user_text: str = ""
+
+        async def emit_live_step_voice(self, lang: str = "fr", step_key: str = "") -> float:
+            """Joue à voix haute l'étape métier en cours depuis la RAM (voix Bakumba) sans chevauchement."""
+            if self._interrupted or self._tts_active or self._voice_engine == "soleil_fr" or not step_key:
+                return 0.0
+            use_lang = "wo" if lang == "wo" else "fr"
+            chosen_pcm = _tts_cache_get(f"step:{use_lang}:{step_key}") or b""
+            if not chosen_pcm:
+                return 0.0
+            self._tts_active = True
+            await self.push_frame(TTSStartedFrame())
+            pcm_with_pause = chosen_pcm + (b"\x00" * 4800)
+            chunk_sz = 4800
+            for i in range(0, len(pcm_with_pause), chunk_sz):
+                if self._interrupted:
+                    break
+                await self.push_frame(
+                    OutputAudioRawFrame(
+                        audio=pcm_with_pause[i : i + chunk_sz],
+                        sample_rate=LIVE_SAMPLE_RATE_OUT,
+                        num_channels=1,
+                    )
+                )
+            return len(pcm_with_pause) / (LIVE_SAMPLE_RATE_OUT * 2)
 
         async def emit_backchannel(self, lang: str = "fr", intent: str = "general", followup_step: int = 0) -> float:
             """Joue une courte phrase d'attente contextuelle (step=0) ou 1 relance sobre (step=1) depuis la RAM."""
@@ -1436,6 +1479,12 @@ async def run_pipecat_live_session(
                     async def _push_ui_preview_now(ev_dict: dict):
                         if not self._interrupted:
                             await self.push_frame(OutputTransportMessageFrame(message=ev_dict))
+                            if isinstance(ev_dict, dict) and ev_dict.get("type") == "live_step" and ev_dict.get("step_key") and self._tts_router is not None:
+                                try:
+                                    _step_lang = "wo" if (detecter_langue_texte(user_text) == "wo" or est_message_wolof(user_text)) else "fr"
+                                    await self._tts_router.emit_live_step_voice(_step_lang, str(ev_dict["step_key"]))
+                                except Exception:
+                                    pass
                     _ui_tok = LIVE_UI_ACTIONS_CTX.set(ui_actions_buf)
                     _cb_tok = LIVE_UI_EMIT_CB_CTX.set(_push_ui_preview_now)
                     try:
