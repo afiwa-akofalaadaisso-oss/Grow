@@ -13388,7 +13388,13 @@
                 try { if (_gvlWakeLock) { _gvlWakeLock.release(); _gvlWakeLock = null; } } catch (_) { }
             }
             document.addEventListener('visibilitychange', () => {
-                if (document.visibilityState === 'visible' && _gvlActive) _gvlAcquireWakeLock();
+                if (document.visibilityState === 'visible' && _gvlActive) {
+                    _gvlAcquireWakeLock();
+                    try { if (_gvlPlayCtx && _gvlPlayCtx.state === 'suspended') _gvlPlayCtx.resume().catch(() => { }); } catch (_) { }
+                    if (_gvlLkRoom && !_gvlPaused) {
+                        try { _gvlLkRoom.localParticipant.setMicrophoneEnabled(true); } catch (_) { }
+                    }
+                }
             });
 
             window.ouvrirModeVocalLive = async function () {
