@@ -69,6 +69,153 @@ def _detect_backchannel_intent(user_text: str) -> str:
     return "general"
 
 
+class _GeminiLiveSTTStream:
+    """Flux bidirectionnel WebSocket persistant vers gemini-3.5-transcribe-live :
+    analyse l'audio PCM 16 kHz EN CONTINU pendant que l'utilisateur parle (~360 ms après fin de phrase),
+    avec reconnexion automatique et repli transparent vers _transcrire_audio_app."""
+
+    def __init__(self):
+        self._audio_q: asyncio.Queue = asyncio.Queue(maxsize=200)
+        self._tx_q: asyncio.Queue = asyncio.Queue()
+        self._ready = asyncio.Event()
+        self._closed = False
+        self._runner_task: Optional[asyncio.Task] = None
+        self._sess = None
+        self._end_turn_event = asyncio.Event()
+
+    def start(self) -> None:
+        if self._runner_task is None or self._runner_task.done():
+            self._closed = False
+            self._runner_task = asyncio.create_task(self._loop())
+
+    async def _loop(self) -> None:
+        api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
+        if not api_key:
+            return
+        from google import genai
+        from google.genai import types
+
+        while not self._closed:
+            try:
+                cli = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
+                cfg = types.LiveConnectConfig(
+                    response_modalities=["TEXT"],
+                    input_audio_transcription=types.AudioTranscriptionConfig(),
+                )
+                async with cli.aio.live.connect(model="gemini-3.5-transcribe-live", config=cfg) as sess:
+                    self._sess = sess
+                    self._ready.set()
+
+                    async def _reader():
+                        try:
+                            async for resp in sess.receive():
+                                sc = getattr(resp, "server_content", None)
+                                if sc:
+                                    it = getattr(sc, "input_transcription", None)
+                                    txt_piece = getattr(it, "text", None) if it else None
+                                    if txt_piece and str(txt_piece).strip():
+                                        await self._tx_q.put(str(txt_piece).strip())
+                        except Exception:
+                            pass
+
+                    async def _writer():
+                        while not self._closed:
+                            item = await self._audio_q.get()
+                            if item is None:
+                                break
+                            if item == "__END__":
+                                await sess.send_realtime_input(audio_stream_end=True)
+                                continue
+                            await sess.send_realtime_input(
+                                audio=types.Blob(data=item, mime_type="audio/pcm;rate=16000")
+                            )
+
+                    rtask = asyncio.create_task(_reader())
+                    wtask = asyncio.create_task(_writer())
+                    done, pending = await asyncio.wait(
+                        {rtask, wtask}, return_when=asyncio.FIRST_COMPLETED
+                    )
+                    for pt in pending:
+                        pt.cancel()
+                        try:
+                            await pt
+                        except Exception:
+                            pass
+            except asyncio.CancelledError:
+                break
+            except Exception as e_ls:
+                print(f"[GEMINI LIVE STT RECONNECT] {e_ls}")
+            finally:
+                self._sess = None
+                self._ready.clear()
+            if not self._closed:
+                await asyncio.sleep(0.5)
+
+    def send_audio(self, pcm_bytes: bytes) -> None:
+        if self._closed or not pcm_bytes or not self._ready.is_set():
+            return
+        try:
+            self._audio_q.put_nowait(pcm_bytes)
+        except asyncio.QueueFull:
+            pass
+
+    def drain_stale(self) -> None:
+        while not self._tx_q.empty():
+            try:
+                self._tx_q.get_nowait()
+            except Exception:
+                break
+
+    async def finish_turn(self, timeout: float = 1.6) -> str:
+        if self._closed or not self._ready.is_set():
+            return ""
+        try:
+            await self._audio_q.put("__END__")
+        except Exception:
+            return ""
+        parts = []
+        try:
+            first = await asyncio.wait_for(self._tx_q.get(), timeout=timeout)
+            if first:
+                parts.append(first)
+            # Récupérer d'éventuels morceaux supplémentaires arrivés dans les 50 ms
+            while True:
+                try:
+                    nxt = await asyncio.wait_for(self._tx_q.get(), timeout=0.05)
+                    if nxt:
+                        parts.append(nxt)
+                except asyncio.TimeoutError:
+                    break
+        except asyncio.TimeoutError:
+            return ""
+        raw = " ".join(parts).strip()
+        if not raw or len(re.sub(r"[\s\W]+", "", raw)) < 2:
+            return ""
+        if re.search(r"[\u3000-\u9fff\uac00-\ud7af\u0400-\u04ff]", raw):
+            return ""
+        if re.fullmatch(
+            r"[\s\W]*(?:h+u*m+|m+h+|e+u+h+|u+h+|a+h+|o+h+|bruit|silence|thank\s+you\.?)[\s\W]*",
+            raw,
+            flags=re.IGNORECASE,
+        ):
+            return ""
+        return normaliser_montants_wolof(raw)
+
+    async def close(self) -> None:
+        self._closed = True
+        self._ready.clear()
+        try:
+            self._audio_q.put_nowait(None)
+        except Exception:
+            pass
+        if self._runner_task and not self._runner_task.done():
+            self._runner_task.cancel()
+            try:
+                await self._runner_task
+            except Exception:
+                pass
+
+
 async def _prewarm_live_session(phone: str) -> None:
     """Préchauffe en arrière-plan dès l'ouverture du Live : Gemini HTTP/2, outils SYSCOHADA, cache PME, ElevenLabs."""
     global _GEMINI_WARMED
@@ -329,9 +476,10 @@ async def run_pipecat_live_session(
     class GrowthSTTFrameProcessor(FrameProcessor):
         """Capture la parole délimitée par Silero VAD (ou envoi manuel force_send) et lance la transcription FR+Wolof."""
 
-        def __init__(self, llm_context: LLMContext):
+        def __init__(self, llm_context: LLMContext, live_stt: Optional[_GeminiLiveSTTStream] = None):
             super().__init__()
             self._context = llm_context
+            self._live_stt = live_stt
             self._speaking = False
             self._pcm_buf = bytearray()
             self._recent_pcm = bytearray()  # tampon glissant 10s pour l'envoi manuel en environnement très bruyant
@@ -357,6 +505,10 @@ async def run_pipecat_live_session(
                 # Pré-roll 0.35s (11200 octets) pour ne JAMAIS couper la première syllabe ("Bonj...", "Sal...")
                 pre_roll = bytes(self._recent_pcm[-11200:]) if self._recent_pcm else b""
                 self._pcm_buf = bytearray(pre_roll)
+                if self._live_stt is not None:
+                    self._live_stt.drain_stale()
+                    if pre_roll:
+                        self._live_stt.send_audio(pre_roll)
                 await self.push_frame(OutputTransportMessageFrame(message={"type": "vad", "event": "start"}))
                 await self.push_frame(frame, direction)
                 return
@@ -367,6 +519,8 @@ async def run_pipecat_live_session(
                     del self._recent_pcm[: len(self._recent_pcm) - 320000]
                 if self._speaking:
                     self._pcm_buf.extend(frame.audio)
+                    if self._live_stt is not None:
+                        self._live_stt.send_audio(frame.audio)
                 await self.push_frame(frame, direction)
                 return
 
@@ -374,9 +528,11 @@ async def run_pipecat_live_session(
                 self._speaking = False
                 pcm = bytes(self._pcm_buf)
                 self._pcm_buf.clear()
+                used_manual_recent = False
                 # Envoi manuel (UserStoppedSpeakingFrame) si le VAD n'a pas déclenché dans un marché très bruyant
                 if len(pcm) < 6400 and isinstance(frame, UserStoppedSpeakingFrame) and len(self._recent_pcm) >= 6400:
                     pcm = bytes(self._recent_pcm[-256000:])  # jusqu'aux 8 dernières secondes
+                    used_manual_recent = True
                 self._recent_pcm.clear()
                 await self.push_frame(OutputTransportMessageFrame(message={"type": "vad", "event": "stop", "bytes": len(pcm)}))
                 await self.push_frame(frame, direction)
@@ -390,9 +546,17 @@ async def run_pipecat_live_session(
                             )
                         )
                         return
-                    wav_bytes = _pcm16_to_wav(pcm, LIVE_SAMPLE_RATE_IN)
-                    txt = await _transcrire_audio_app(wav_bytes, "audio/wav")
-                    print(f"[PIPECAT STT] ({phone}) : {txt!r}")
+                    # 1) Priorité : transcription en continu déjà calculée pendant que vous parliez (~0.35s)
+                    txt = ""
+                    if self._live_stt is not None and not used_manual_recent:
+                        txt = await self._live_stt.finish_turn(timeout=1.5)
+                        if txt:
+                            print(f"[GEMINI LIVE STT] ({phone}) : {txt!r}")
+                    # 2) Secours automatique si Live STT vide/déconnecté ou envoi manuel
+                    if not txt:
+                        wav_bytes = _pcm16_to_wav(pcm, LIVE_SAMPLE_RATE_IN)
+                        txt = await _transcrire_audio_app(wav_bytes, "audio/wav")
+                        print(f"[PIPECAT STT FALLBACK] ({phone}) : {txt!r}")
                     await self.push_frame(OutputTransportMessageFrame(message={"type": "stt", "text": txt}))
                     if txt:
                         duree_sec = len(pcm) / 32000.0
@@ -986,7 +1150,9 @@ async def run_pipecat_live_session(
     context = LLMContext(
         messages=[{"role": "system", "content": _build_locked_system_prompt("Growth PME")}],
     )
-    stt_proc = GrowthSTTFrameProcessor(context)
+    live_stt_stream = _GeminiLiveSTTStream()
+    live_stt_stream.start()
+    stt_proc = GrowthSTTFrameProcessor(context, live_stt=live_stt_stream)
     llm_proc = GrowthLLMFrameProcessor(stt_proc)
     tts_router = TTSRouterFrameProcessor(stt_proc)
     llm_proc._tts_router = tts_router
@@ -1013,4 +1179,7 @@ async def run_pipecat_live_session(
     )
 
     runner = PipelineRunner(handle_sigint=False)
-    await runner.run(task)
+    try:
+        await runner.run(task)
+    finally:
+        await live_stt_stream.close()
