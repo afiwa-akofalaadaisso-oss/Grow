@@ -12719,6 +12719,28 @@
             window._gvlGetUnlockedAudioCtx = function () {
                 return (_gvlActive && _gvlPlayCtx && _gvlPlayCtx.state !== 'closed') ? _gvlPlayCtx : null;
             };
+            function _gvlStopStepSpeech() {
+                try {
+                    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+                } catch (_) { }
+            }
+            function _gvlSpeakStep(txt) {
+                try {
+                    if (!_gvlActive || _gvlPaused || _gvlSpeaking) return;
+                    if (!('speechSynthesis' in window)) return;
+                    const clean = String(txt || '').replace(/[*_#`•📦↩️📄]+/g, ' ').replace(/\s+/g, ' ').trim();
+                    if (!clean) return;
+                    window.speechSynthesis.cancel();
+                    const u = new SpeechSynthesisUtterance(clean.slice(0, 220));
+                    u.lang = 'fr-FR';
+                    u.rate = 1.08;
+                    u.volume = 1.0;
+                    const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+                    const frVoice = voices.find((v) => /^fr/i.test(v.lang || '')) || null;
+                    if (frVoice) u.voice = frVoice;
+                    window.speechSynthesis.speak(u);
+                } catch (_) { }
+            }
             let _gvlPlayerNode = null;
             let _gvlPlayerKind = ''; // 'worklet' | 'script'
             let _gvlPlayerReady = false;
@@ -13377,6 +13399,7 @@
                 }
                 if (msg.type === 'barge_in') {
                     clearTimeout(_gvlSfxFallbackTimer);
+                    _gvlStopStepSpeech();
                     if (typeof window._stopVocalWaitingSound === 'function') window._stopVocalWaitingSound();
                     _gvlStopPlayback();
                     _gvlClearGhostPreview();
@@ -13396,9 +13419,11 @@
                     }
                 } else if (msg.type === 'llm_start') {
                     _gvlBusy = true;
-                    _gvlSetUi('Réflexion...', 'Bien reçu, je vérifie vos comptes…', false);
-                } else if (msg.type === 'live_step' && msg.label) {
-                    _gvlSetUi('En cours…', String(msg.label), false);
+                    _gvlSetUi('Réflexion...', 'Bien reçu Patron, je vérifie vos comptes…', false);
+                } else if (msg.type === 'live_step' && (msg.label || msg.speak_text)) {
+                    const _stepLbl = String(msg.label || msg.speak_text);
+                    _gvlSetUi('En cours…', _stepLbl, false);
+                    _gvlSpeakStep(msg.speak_text || _stepLbl);
                 } else if (msg.type === 'llm_end') {
                     _gvlBusy = false;
                     setTimeout(() => {
@@ -13412,6 +13437,7 @@
                 } else if (msg.type === 'state') {
                     if (msg.state === 'speaking') {
                         clearTimeout(_gvlSfxFallbackTimer);
+                        _gvlStopStepSpeech();
                         _gvlPendingListeningDone = false;
                         if (!_gvlReadySfxPlayedForTurn) {
                             _gvlReadySfxPlayedForTurn = true;
@@ -13703,6 +13729,13 @@
                 try {
                     if (isOpen && typeof window._unlockVocalChimeAudio === 'function') {
                         window._unlockVocalChimeAudio();
+                    }
+                    if (isOpen && 'speechSynthesis' in window) {
+                        try {
+                            const u0 = new SpeechSynthesisUtterance('');
+                            u0.volume = 0;
+                            window.speechSynthesis.speak(u0);
+                        } catch (_) { }
                     }
                     const AC = window.AudioContext || window.webkitAudioContext;
                     if (!AC) return;
@@ -14508,6 +14541,7 @@
                 clearTimeout(_gvlReconnectTimer);
                 _gvlReconnectAttempts = 0;
                 if (_gvlOrbRaf) { cancelAnimationFrame(_gvlOrbRaf); _gvlOrbRaf = null; }
+                _gvlStopStepSpeech();
                 if (typeof window._stopVocalWaitingSound === 'function') window._stopVocalWaitingSound();
                 _gvlStopPlayback();
                 if (_gvlLkRoom) {
