@@ -12232,20 +12232,30 @@
                     if (!_gvlActive || !arrayBuffer || arrayBuffer.byteLength < 2) return;
                     const AC = window.AudioContext || window.webkitAudioContext;
                     if (!AC) return;
-                    if (!_gvlPlayCtx || _gvlPlayCtx.state === 'closed') _gvlPlayCtx = new AC();
+                    if (!_gvlPlayCtx || _gvlPlayCtx.state === 'closed') {
+                        try { _gvlPlayCtx = new AC({ sampleRate: 24000 }); } catch (_) { _gvlPlayCtx = new AC(); }
+                    }
                     if (_gvlPlayCtx.state === 'suspended') _gvlPlayCtx.resume().catch(() => { });
-                    const int16 = new Int16Array(arrayBuffer);
+                    const usableBytes = arrayBuffer.byteLength - (arrayBuffer.byteLength % 2);
+                    if (usableBytes < 2) return;
+                    const int16 = new Int16Array(arrayBuffer, 0, usableBytes / 2);
                     const float32 = new Float32Array(int16.length);
                     for (let i = 0; i < int16.length; i++) {
-                        float32[i] = int16[i] / 32768;
+                        float32[i] = Math.max(-1, Math.min(1, int16[i] / 32768));
+                    }
+                    const now = _gvlPlayCtx.currentTime;
+                    const isFreshStart = (_gvlNextPlayTime < now + 0.005);
+                    if (isFreshStart) {
+                        // Tampon anti-jitter 120ms + micro-fondu d'attaque 1.5ms pour supprimer tout craquement
+                        _gvlNextPlayTime = now + 0.12;
+                        const fadeN = Math.min(36, float32.length);
+                        for (let i = 0; i < fadeN; i++) float32[i] *= (i / fadeN);
                     }
                     const buf = _gvlPlayCtx.createBuffer(1, float32.length, 24000);
                     buf.getChannelData(0).set(float32);
                     const src = _gvlPlayCtx.createBufferSource();
                     src.buffer = buf;
                     src.connect(_gvlPlayCtx.destination);
-                    const now = _gvlPlayCtx.currentTime;
-                    if (_gvlNextPlayTime < now) _gvlNextPlayTime = now + 0.02;
                     src.start(_gvlNextPlayTime);
                     _gvlNextPlayTime += buf.duration;
                     _gvlActiveSources.push(src);

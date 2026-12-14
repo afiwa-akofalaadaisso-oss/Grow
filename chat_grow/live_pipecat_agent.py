@@ -318,7 +318,7 @@ async def run_pipecat_live_session(
 
             client = _get_el_live_client()
             pcm_collected = bytearray()
-            chunk_sz = 3840
+            chunk_sz = 9600  # 200 ms à 24 kHz 16-bit mono : streaming fluide sans micro-coupures ni craquements
             started = False
 
             # 1) Tentative streaming natif PCM 24kHz (zéro ffmpeg, démarrage audio dès les premiers octets)
@@ -435,7 +435,7 @@ async def run_pipecat_live_session(
                 await self.push_frame(OutputTransportMessageFrame(message={"type": "tts_pcm", "lang": lang, "bytes": len(pcm_cached)}))
                 if not self._interrupted:
                     await self.push_frame(TTSStartedFrame())
-                    chunk_sz = 3840
+                    chunk_sz = 9600
                     for i in range(0, len(pcm_cached), chunk_sz):
                         if self._interrupted:
                             break
