@@ -511,10 +511,10 @@ async def run_pipecat_live_session(
     vad_proc = VADProcessor(
         vad_analyzer=SileroVADAnalyzer(
             params=VADParams(
-                confidence=0.65,
+                confidence=0.55,
                 start_secs=0.1,
-                stop_secs=0.4,
-                min_volume=0.45,
+                stop_secs=0.45,
+                min_volume=0.15,
             )
         )
     )
