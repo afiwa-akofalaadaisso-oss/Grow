@@ -2516,6 +2516,27 @@ async def executer_agent_growth(
             items_s = args.get("items") if isinstance(args.get("items"), list) else []
             if not items_s:
                 return {"status": "PRECISION_REQUISE", "message": "Aucun article exploitable détecté."}
+            # GARDE-FOU ANTI-HALLUCINATION DE PRIX : si l'utilisateur n'a prononcé aucun montant/prix
+            # dans son message ni dans ses 4 derniers tours (ex: "5 sacs de farine" + "peser"),
+            # supprimer tout prix_achat_unitaire / prix_vente_unitaire / prix_vente_detail inventé par le LLM.
+            _u_hist_parts = [str(user_text or "")]
+            if isinstance(chat_history_turns, list):
+                for _ht in chat_history_turns[-8:]:
+                    if isinstance(_ht, dict) and str(_ht.get("role") or "").lower() in ("user", "client", "commercant"):
+                        _u_hist_parts.append(str(_ht.get("text") or ""))
+            _u_hist_parts.append(_extract_user_spoken_corpus(user_text, history_50))
+            _u_spoken_norm = _norm_accents(" ".join(_u_hist_parts))
+            _has_spoken_price = bool(
+                re.search(r"\b\d{3,}\b", _u_spoken_norm)
+                or re.search(r"\b(?:mille|junni|derem|fcfa|cfa|francs?|\d+\s*(?:f|k)\b)", _u_spoken_norm)
+            )
+            if not _has_spoken_price and not media_tuple:
+                for _it_g in items_s:
+                    if isinstance(_it_g, dict):
+                        for _pk in ("prix_achat_unitaire", "prix_vente_unitaire", "prix_vente_detail"):
+                            if _it_g.get(_pk) not in (None, "", 0, 0.0):
+                                print(f"[STOCK GUARD] Prix inventé supprimé ({_pk}={_it_g.get(_pk)}) pour {_it_g.get('produit')!r}")
+                                _it_g[_pk] = None
             op_s = str(args.get("operation_type") or "INITIAL").upper().strip()
 
             # Nouvel achat / réapprovisionnement (`ENTREE`) -> doit passer en écriture comptable (601 ou dette 401) dans le Journal !

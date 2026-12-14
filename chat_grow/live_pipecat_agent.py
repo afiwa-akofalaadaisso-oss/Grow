@@ -557,6 +557,7 @@ async def run_pipecat_live_session(
             super().__init__()
             self._stt_proc = stt_proc
             self._interrupted = False
+            self._in_business_flow = False
 
         async def process_frame(self, frame: Frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
@@ -604,21 +605,23 @@ async def run_pipecat_live_session(
                     return
 
                 # Déterminer si la requête nécessite l'accès comptable/DB (SYSCOHADA, stock, carnets, caisse, reçus)
-                # Sinon, streamer directement gemini-3.5-flash-lite phrase par phrase vers ElevenLabs (< 1s)
+                # Sinon, streamer directement gemini-3.1-flash-lite phrase par phrase vers ElevenLabs (< 1s)
                 _needs_syscohada = bool(
-                    re.search(
+                    self._in_business_flow
+                    or re.search(
                         r"\d|"
-                        r"\b(?:vendu|vente|jaay|achet|jënd|jend|dépens|depens|payé|paye|fey|fay|encaiss|reçu|recu|facture|devis|"
-                        r"caisse|kassa|wave|orange|banque|trésor|tresor|solde|xaalis|xalis|combien|ñaata|naata|niata|"
-                        r"stock|inventaire|produit|sac|kilo|kg|pesée|pesee|marge|bénéfice|benefice|perte|ceeb|diwlin|suukar|"
-                        r"carnet|crédit|credit|dette|bor|client|fournisseur|avance|acompte|charge|loyer|salaire|immo|amortis|"
+                        r"\b(?:vend(?:s|re|u|e|ent)?|vente|jaay|achet\w*|jënd|jend|dépens\w*|depens\w*|pay(?:é|e|er)|fey|fay|encaiss\w*|reçu|recu|facture|devis|"
+                        r"caisse|kassa|wave|orange|banque|trésor\w*|tresor\w*|solde|xaalis|xalis|combien|ñaata|naata|niata|"
+                        r"stock|inventaire|produit|article|sac|carton|kilo|kg|pes(?:er|ée|ee|e)|poids|balance|prix|co[uû]t|fcfa|franc|marge|bénéfice|benefice|perte|ceeb|diwlin|suukar|farine|"
+                        r"carnet|crédit|credit|dette|bor|client|fournisseur|avance|acompte|charge|loyer|salaire|immo|amortis\w*|"
                         r"journal|état|etat|ebe|chiffre|ca|bilan|liasse|résultat|resultat|compte|écriture|ecriture|"
-                        r"enregistr|supprim|modifi|annul|ajoute|créer|creer|menu|onglet|carte|bouton)\b",
+                        r"enregistr\w*|supprim\w*|modifi\w*|annul\w*|ajout\w*|créer|creer|menu|onglet|carte|bouton)\b",
                         _t_norm,
                         flags=re.IGNORECASE,
                     )
                 )
                 if _needs_syscohada:
+                    self._in_business_flow = True
                     from chat_grow.agent_tools import LIVE_UI_ACTIONS_CTX, LIVE_UI_EMIT_CB_CTX
                     ui_actions_buf: list = []
                     async def _push_ui_preview_now(ev_dict: dict):
@@ -643,8 +646,17 @@ async def run_pipecat_live_session(
                         if not self._interrupted:
                             await self.push_frame(OutputTransportMessageFrame(message=_ua))
                     if rep and not self._interrupted:
-                        rep_clean = re.sub(r"\n\n📎\s*Justificatifs?.*", "", str(rep), flags=re.S).strip()
+                        rep_clean = re.sub(r"\n*📎\s*Justificatifs?.*", "", str(rep), flags=re.S).strip()
+                        rep_clean = re.sub(r"\n*📸\s*Photo du stock initial\s*:[^\n]*", "", rep_clean, flags=re.I).strip()
+                        rep_clean = re.sub(
+                            r"\n*Vous pouvez suivre en temps réel sur l['’]application Growth[^\n]*",
+                            "",
+                            rep_clean,
+                            flags=re.I,
+                        ).strip()
                         rep_clean = re.sub(r"https?://\S+", "dans l'application", rep_clean).strip()
+                        rep_clean = re.sub(r"\n{3,}", "\n\n", rep_clean).strip()
+                        self._stt_proc._context.add_message({"role": "assistant", "content": rep_clean})
                         await self.push_frame(OutputTransportMessageFrame(message={"type": "llm_end", "text": rep_clean}))
                         await self.push_frame(TextFrame(text=rep_clean), FrameDirection.DOWNSTREAM)
                         await self.push_frame(LLMFullResponseEndFrame(), FrameDirection.DOWNSTREAM)
@@ -667,11 +679,25 @@ async def run_pipecat_live_session(
                         "expressions naturelles comme 'Patron', 'Machallah', ponctuation expressive ! et ? ; aucune liste à puces, aucun markdown, aucun jargon comptable)."
                     )
 
+                # Fournir les 6 derniers échanges de la session au LLM rapide pour ne jamais perdre le fil
+                _recent_msgs = [
+                    m for m in (getattr(self._stt_proc._context, "messages", None) or [])
+                    if isinstance(m, dict) and m.get("role") in ("user", "assistant") and str(m.get("content") or "").strip()
+                ][-6:]
+                if len(_recent_msgs) > 1:
+                    _conv_lines = [
+                        ("Utilisateur" if m["role"] == "user" else "Growth") + " : " + str(m["content"]).strip()
+                        for m in _recent_msgs
+                    ]
+                    _llm_input = "\n".join(_conv_lines) + "\nGrowth :"
+                else:
+                    _llm_input = user_text
+
                 def _producer():
                     try:
                         for ch in client.models.generate_content_stream(
                             model="gemini-3.1-flash-lite",
-                            contents=user_text,
+                            contents=_llm_input,
                             config=_gtypes.GenerateContentConfig(
                                 system_instruction=sys_prompt,
                                 temperature=0.35,
@@ -699,7 +725,10 @@ async def run_pipecat_live_session(
                         break
                     full_t.append(piece)
                     await self.push_frame(TextFrame(text=piece), FrameDirection.DOWNSTREAM)
-                await self.push_frame(OutputTransportMessageFrame(message={"type": "llm_end", "text": "".join(full_t)}))
+                _full_reply = "".join(full_t).strip()
+                if _full_reply:
+                    self._stt_proc._context.add_message({"role": "assistant", "content": _full_reply})
+                await self.push_frame(OutputTransportMessageFrame(message={"type": "llm_end", "text": _full_reply}))
                 if not self._interrupted:
                     await self.push_frame(LLMFullResponseEndFrame(), FrameDirection.DOWNSTREAM)
                 return
