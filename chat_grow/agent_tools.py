@@ -1635,6 +1635,50 @@ async def executer_agent_growth(
             if incomplets:
                 return {"status": "missing_fields", "details": incomplets}
 
+            # GARDE-FOU STOCK AVANT ÉCRITURE D'UNE VENTE À CRÉDIT (CREANCE_CLIENT 411) :
+            # Vérifier que le produit vendu à crédit existe dans le stock du commerçant (sauf confirmation hors stock)
+            try:
+                from chat_grow.stock_catalogue import charger_catalogue_stock
+                ob_cr = callbacks["get_onboarding_state"](clean_p) or {}
+                stk_cr, _, _ = charger_catalogue_stock(ob_cr)
+                user_ok_hs = bool(re.search(r"\b(?:hors\s+stock|pas\s+dans\s+le\s+stock|quand\s+m[eê]me|confirme)\b", _norm_accents(user_text or "")))
+                if stk_cr and not user_ok_hs and not media_tuple:
+                    stop_cr = {"de", "du", "des", "le", "la", "les", "un", "une", "sac", "sacs", "carton", "cartons", "bidon", "bidons", "kilo", "kilos", "kg", "litre", "litres", "vente", "credit", "creance", "achat", "pour", "avec"}
+                    def _tok_cr(sv: str) -> set:
+                        return {w for w in re.findall(r"[a-z0-9]{2,}", _norm_accents(sv or "")) if w not in stop_cr and not w.isdigit()}
+                    noms_cr = [f"{it.get('produit')} ({it.get('quantite', 0)} {it.get('unite', 'u')})" for it in stk_cr[:8] if it.get("produit")]
+                    for f in fiches:
+                        if str(f.get("type") or "").upper() == "DETTE_FOURNISSEUR":
+                            continue
+                        mot_c = str(f.get("motif") or "").strip()
+                        m_toks = _tok_cr(mot_c)
+                        if not m_toks:
+                            continue
+                        matched_c = None
+                        for it in stk_cr:
+                            if m_toks & _tok_cr(str(it.get("produit") or "")):
+                                matched_c = it
+                                break
+                        if not matched_c:
+                            print(f"[CREDIT STOCK GUARD] Produit {mot_c!r} absent du stock -> bloqué avant Carnet 411")
+                            return {
+                                "status": "missing_fields",
+                                "missing": [
+                                    f"le produit '{mot_c}' n'existe pas dans votre stock actuel ({', '.join(noms_cr)}). "
+                                    "Demander au commerçant de confirmer s'il s'agit d'un produit du stock ou d'une vente hors stock avant d'enregistrer au Carnet."
+                                ],
+                            }
+                        if float(matched_c.get("quantite") or 0) <= 0:
+                            return {
+                                "status": "missing_fields",
+                                "missing": [
+                                    f"le produit '{matched_c.get('produit')}' est en rupture (0 en stock). "
+                                    "Demander confirmation au commerçant avant d'enregistrer cette vente à crédit."
+                                ],
+                            }
+            except Exception as e_csg:
+                print(f"[CREDIT STOCK GUARD INFO] {e_csg}")
+
             saved, no_date_ids, no_date_noms = [], [], []
             for f in fiches:
                 typ = "DETTE_FOURNISSEUR" if str(f.get("type") or "").upper() == "DETTE_FOURNISSEUR" else "CREANCE_CLIENT"
@@ -1804,6 +1848,32 @@ async def executer_agent_growth(
             src_code = _normaliser_source_paiement(args.get("mode_paiement"))
             if not src_code or src_code == "CREDIT":
                 return {"status": "missing_fields", "missing": ["le mode de paiement exact (Wave, Orange Money, Espèces ou Banque)"]}
+            # GARDE-FOU ANTI-ESPECES DEVINÉ SUR REMBOURSEMENT CARNET
+            if src_code == "ESPECES" and not media_tuple:
+                _explicit_esp_r = bool(
+                    re.search(
+                        r"\b(?:especes?|cash|liquide|billet|billets|en\s+main|main\s+propre|en\s+caisse|dans\s+la\s+caisse|par\s+caisse|ci\s+loxo)\b",
+                        spoken_remb,
+                    )
+                )
+                if not _explicit_esp_r:
+                    print(f"[REMBOURSEMENT GUARD] ESPECES deviné sans mention utilisateur -> bloqué ({user_text!r})")
+                    return {
+                        "status": "missing_fields",
+                        "missing": ["le mode de paiement exact du remboursement (Espèces, Wave, Orange Money ou Banque) — demander au commerçant avant d'enregistrer"],
+                    }
+            # GARDE-FOU TROP-PERÇU / MONTANT > RESTE DÛ (ex: 65 000 au lieu de 6 500)
+            if mnt_pay > rest_cur and rest_cur > 0:
+                _ok_surplus = bool(re.search(r"\b(?:avance|trop[- ]?percu|surplus|garde\s+le\s+reste|confirme)\b", spoken_remb))
+                if not _ok_surplus:
+                    print(f"[REMBOURSEMENT GUARD] Montant {mnt_pay} > reste dû {rest_cur} pour {target.get('tiers_nom')!r} -> confirmation requise")
+                    return {
+                        "status": "missing_fields",
+                        "missing": [
+                            f"vérification montant : {target.get('tiers_nom')} ne doit que {_fmt_fcfa(rest_cur)} FCFA "
+                            f"(montant saisi : {_fmt_fcfa(mnt_pay)} FCFA). Demander au commerçant s'il confirme le trop-perçu en avance ou s'il y a une erreur de montant."
+                        ],
+                    }
 
             surplus = max(0, mnt_pay - rest_cur)
             res_pay = callbacks["appliquer_paiement_carnet"](sp, ent_id, target["id"], min(mnt_pay, rest_cur), src_code)
