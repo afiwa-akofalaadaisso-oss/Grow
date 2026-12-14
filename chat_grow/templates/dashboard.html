@@ -12727,7 +12727,7 @@
             }
             function _gvlSpeakStep(txt, lang) {
                 try {
-                    if (!_gvlActive || _gvlPaused || _gvlSpeaking) return;
+                    if (!_gvlActive || _gvlPaused) return;
                     if (!('speechSynthesis' in window)) return;
                     const clean = String(txt || '').replace(/[*_#`•📦↩️📄]+/g, ' ').replace(/\s+/g, ' ').trim();
                     if (!clean) return;
@@ -13427,9 +13427,11 @@
                     }
                 } else if (msg.type === 'llm_start') {
                     _gvlBusy = true;
+                    _gvlReadySfxPlayedForTurn = false;
                     if (msg.lang) _gvlLastLang = (msg.lang === 'wo') ? 'wo' : 'fr';
                     _gvlSetUi('Réflexion...', _gvlLastLang === 'wo' ? 'Jàpp naa ko Patron, mangi seet sa compte yi…' : 'Bien reçu Patron, je vérifie vos comptes…', false);
                 } else if (msg.type === 'live_step' && (msg.label || msg.speak_text)) {
+                    _gvlReadySfxPlayedForTurn = false;
                     if (msg.lang) _gvlLastLang = (msg.lang === 'wo') ? 'wo' : 'fr';
                     const _stepLbl = String(msg.label || msg.speak_text);
                     _gvlSetUi('En cours…', _stepLbl, false);
@@ -13447,7 +13449,6 @@
                 } else if (msg.type === 'state') {
                     if (msg.state === 'speaking') {
                         clearTimeout(_gvlSfxFallbackTimer);
-                        _gvlStopStepSpeech();
                         _gvlPendingListeningDone = false;
                         if (!_gvlReadySfxPlayedForTurn) {
                             _gvlReadySfxPlayedForTurn = true;
@@ -13619,6 +13620,12 @@
                 ws.onmessage = (ev) => {
                     if (!_gvlActive || _gvlWs !== ws) return;
                     if (ev.data instanceof ArrayBuffer) {
+                        clearTimeout(_gvlSfxFallbackTimer);
+                        _gvlStopStepSpeech();
+                        if (!_gvlReadySfxPlayedForTurn) {
+                            _gvlReadySfxPlayedForTurn = true;
+                            _playAppleFeedbackSound('ready');
+                        }
                         _gvlSetUi('Growth répond...', '', true);
                         _gvlPlayPcm24k(ev.data);
                         return;
