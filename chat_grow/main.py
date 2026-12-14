@@ -8985,7 +8985,7 @@ async def api_pme_chat_transcribe(
 
 
 @app.post("/api/livekit/token")
-async def api_livekit_token(payload: Dict[str, Any]):
+async def api_livekit_token(request: Request, payload: Dict[str, Any]):
     """Génère un jeton LiveKit WebRTC pour le téléphone et démarre l'agent Growth dans la room."""
     lk_url = (os.getenv("LIVEKIT_URL") or "").strip()
     lk_key = (os.getenv("LIVEKIT_API_KEY") or "").strip()
@@ -8996,6 +8996,11 @@ async def api_livekit_token(payload: Dict[str, Any]):
     clean_p = _normalize_pme_phone_chat(str(payload.get("phone") or ""))
     if not clean_p:
         return {"status": "error", "message": "Compte WhatsApp requis."}
+
+    tok = (request.headers.get("X-Growth-Token") or request.query_params.get("token") or "").strip()
+    strict_lk = (os.getenv("GROWTH_STRICT_TOKEN_AUTH") or "0").strip() == "1"
+    if (tok and not _verify_pme_session_token(tok, clean_p)) or (strict_lk and not _verify_pme_session_token(tok, clean_p)):
+        return JSONResponse(status_code=403, content={"status": "error", "message": "Session non autorisée pour ce compte."})
 
     sid = str(payload.get("session_id") or "__new__").strip() or "__new__"
     voice_engine = str(payload.get("voice_engine") or "bakumba").strip()
