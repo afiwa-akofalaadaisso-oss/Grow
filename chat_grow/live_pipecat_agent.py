@@ -4,6 +4,8 @@ Exposé sur WebSocket /ws/live-voice dans main.py.
 """
 
 import asyncio
+import gc
+import hashlib
 import io
 import json
 import os
@@ -27,6 +29,49 @@ from chat_grow.wolof_voice import (
 )
 
 _GREETING_PCM_CACHE: Dict[str, bytes] = {}
+_TTS_DISK_CACHE_DIR = os.path.join(os.path.dirname(__file__), ".tts_pcm_cache")
+_TTS_RAM_CACHE_MAX = 200
+
+
+def _tts_cache_get(cache_key: str) -> bytes:
+    """Lit un clip PCM Bakumba depuis la RAM, sinon depuis le cache disque persistant (0 crédit ElevenLabs)."""
+    pcm = _GREETING_PCM_CACHE.get(cache_key)
+    if pcm:
+        return pcm
+    try:
+        h = hashlib.sha1(cache_key.encode("utf-8")).hexdigest()
+        fp = os.path.join(_TTS_DISK_CACHE_DIR, f"{h}.pcm")
+        if os.path.isfile(fp):
+            with open(fp, "rb") as f:
+                data = f.read()
+            if data:
+                if len(_GREETING_PCM_CACHE) < _TTS_RAM_CACHE_MAX:
+                    _GREETING_PCM_CACHE[cache_key] = data
+                return data
+    except Exception:
+        pass
+    return b""
+
+
+def _tts_cache_put(cache_key: str, pcm_data: bytes) -> None:
+    """Enregistre un clip PCM Bakumba en RAM (max 200) et sur disque persistant."""
+    if not pcm_data:
+        return
+    if len(_GREETING_PCM_CACHE) >= _TTS_RAM_CACHE_MAX:
+        try:
+            _GREETING_PCM_CACHE.pop(next(iter(_GREETING_PCM_CACHE)))
+        except Exception:
+            pass
+    _GREETING_PCM_CACHE[cache_key] = pcm_data
+    try:
+        os.makedirs(_TTS_DISK_CACHE_DIR, exist_ok=True)
+        h = hashlib.sha1(cache_key.encode("utf-8")).hexdigest()
+        fp = os.path.join(_TTS_DISK_CACHE_DIR, f"{h}.pcm")
+        if not os.path.exists(fp):
+            with open(fp, "wb") as f:
+                f.write(pcm_data)
+    except Exception:
+        pass
 _EL_LIVE_CLIENT: Optional[httpx.AsyncClient] = None
 _BACKCHANNEL_WARMING: bool = False
 _GEMINI_WARMED: bool = False
@@ -283,7 +328,7 @@ async def _prewarm_backchannel_cache() -> None:
         for lang, phrase in _BACKCHANNEL_FOLLOWUP.items():
             items_to_warm.append((f"bcf:{lang}", lang, phrase))
         for key, lang, phrase in items_to_warm:
-            if _GREETING_PCM_CACHE.get(key):
+            if _tts_cache_get(key):
                 continue
             model_id = (
                 (os.getenv("ELEVENLABS_WOLOF_MODEL_ID") or "eleven_v3").strip()
@@ -326,7 +371,7 @@ async def _prewarm_backchannel_cache() -> None:
             if pcm_data:
                 if len(pcm_data) % 2 == 1:
                     pcm_data += b"\x00"
-                _GREETING_PCM_CACHE[key] = pcm_data
+                _tts_cache_put(key, pcm_data)
     except Exception as e_warm:
         print(f"[PIPECAT BACKCHANNEL WARM INFO] {e_warm}")
         _BACKCHANNEL_WARMING = False
@@ -612,7 +657,7 @@ async def run_pipecat_live_session(
                 return 0.0
             use_lang = "wo" if lang == "wo" else "fr"
             key = f"bc:{use_lang}:{intent}" if followup_step == 0 else f"bcf:{use_lang}"
-            chosen_pcm = _GREETING_PCM_CACHE.get(key) or _GREETING_PCM_CACHE.get(f"bc:{use_lang}:general") or b""
+            chosen_pcm = _tts_cache_get(key) or _tts_cache_get(f"bc:{use_lang}:general") or b""
             if not chosen_pcm:
                 return 0.0
             if not self._tts_active:
@@ -825,7 +870,7 @@ async def run_pipecat_live_session(
                 return
 
             _cache_key = f"{lang}:{speak_txt}"
-            pcm_cached = _GREETING_PCM_CACHE.get(_cache_key)
+            pcm_cached = _tts_cache_get(_cache_key)
             if pcm_cached:
                 await self.push_frame(OutputTransportMessageFrame(message={"type": "tts_pcm", "lang": lang, "bytes": len(pcm_cached)}))
                 if not self._interrupted:
@@ -842,8 +887,8 @@ async def run_pipecat_live_session(
                 return
 
             pcm = await self._stream_elevenlabs_pcm(speak_txt, lang)
-            if pcm and len(speak_txt) <= 90 and len(_GREETING_PCM_CACHE) < 32:
-                _GREETING_PCM_CACHE[_cache_key] = pcm
+            if pcm and len(speak_txt) <= 140:
+                _tts_cache_put(_cache_key, pcm)
 
         async def process_frame(self, frame: Frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
@@ -1194,3 +1239,4 @@ async def run_pipecat_live_session(
         await runner.run(task)
     finally:
         await live_stt_stream.close()
+        gc.collect()

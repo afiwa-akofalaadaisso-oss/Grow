@@ -6853,6 +6853,64 @@ def _verify_pme_pin(pin: str, stored_hash: str) -> bool:
         return False
 
 
+def _get_pme_token_secret() -> bytes:
+    sec = (
+        os.getenv("GROWTH_SESSION_SECRET")
+        or os.getenv("SUPABASE_KEY")
+        or os.getenv("GEMINI_API_KEY")
+        or "growth-pme-hmac-fallback-2026"
+    )
+    return str(sec).encode("utf-8")
+
+
+def _sign_pme_session_token(phone: str, ttl_seconds: int = 86400 * 30) -> str:
+    """Signe un jeton de session HMAC-SHA256 lié au numéro PME vérifié par code PIN."""
+    import base64
+    import hmac
+    clean_p = _normalize_pme_phone_digits(phone)
+    exp = int(time.time()) + int(ttl_seconds)
+    msg = f"{clean_p}:{exp}".encode("utf-8")
+    sig = hmac.new(_get_pme_token_secret(), msg, hashlib.sha256).hexdigest()[:32]
+    raw = f"{clean_p}:{exp}:{sig}".encode("utf-8")
+    return base64.urlsafe_b64encode(raw).decode("ascii")
+
+
+def _verify_pme_session_token(token: str, expected_phone: str) -> bool:
+    """Vérifie qu'un jeton signé HMAC-SHA256 est valide, non expiré, et appartient bien à expected_phone."""
+    import base64
+    import hmac
+    if not token or not expected_phone:
+        return False
+    try:
+        raw = base64.urlsafe_b64decode(str(token).strip().encode("ascii")).decode("utf-8")
+        tok_phone, exp_s, sig = raw.split(":", 2)
+        if int(exp_s) < int(time.time()):
+            return False
+        if _normalize_pme_phone_digits(tok_phone) != _normalize_pme_phone_digits(expected_phone):
+            return False
+        expected_sig = hmac.new(
+            _get_pme_token_secret(), f"{tok_phone}:{exp_s}".encode("utf-8"), hashlib.sha256
+        ).hexdigest()[:32]
+        return hmac.compare_digest(sig, expected_sig)
+    except Exception:
+        return False
+
+
+@app.middleware("http")
+async def _pme_tenant_isolation_middleware(request: Request, call_next):
+    """Isolation multi-commerçants : bloque toute tentative d'usurpation d'un autre téléphone via X-Growth-Token."""
+    path = request.url.path or ""
+    if path.startswith("/api/pme/"):
+        tok = (request.headers.get("X-Growth-Token") or request.query_params.get("token") or "").strip()
+        q_phone = (request.query_params.get("phone") or "").strip()
+        strict = (os.getenv("GROWTH_STRICT_TOKEN_AUTH") or "0").strip() == "1"
+        if tok and q_phone and not _verify_pme_session_token(tok, q_phone):
+            return JSONResponse(status_code=403, content={"status": "error", "message": "Accès refusé (session invalide pour ce compte)."})
+        if strict and q_phone and not path.startswith("/api/pme/pin") and not _verify_pme_session_token(tok, q_phone):
+            return JSONResponse(status_code=401, content={"status": "error", "message": "Authentification PIN requise."})
+    return await call_next(request)
+
+
 def _ensure_pme_comptes_identite_sqlite():
     conn = None
     try:
@@ -7212,6 +7270,7 @@ async def api_pme_pin_verifier(request: Request, payload: Dict[str, Any]):
         "status": "success",
         "phone": clean_phone,
         "nom_entreprise": rec["nom_entreprise"],
+        "session_token": _sign_pme_session_token(clean_phone),
         "message": "Connexion réussie.",
     }
 
@@ -8926,13 +8985,18 @@ async def api_pme_chat_transcribe(
 
 
 @app.websocket("/ws/live-voice")
-async def ws_live_voice(websocket: WebSocket, phone: str = "", session_id: str = "__new__"):
-    """Pipeline vocal temps réel unifié Pipecat (Silero VAD + Gemini 2.5 Flash + GalsenAI/ElevenLabs)."""
+async def ws_live_voice(websocket: WebSocket, phone: str = "", session_id: str = "__new__", token: str = ""):
+    """Pipeline vocal temps réel unifié Pipecat (Silero VAD + Gemini Live STT + 8 Piliers + Voix Bakumba)."""
     await websocket.accept()
     clean_p = _normalize_pme_phone_chat(phone)
     if not clean_p:
         await websocket.send_text(json.dumps({"type": "error", "message": "Compte WhatsApp requis."}))
         await websocket.close(code=4001)
+        return
+    strict_ws = (os.getenv("GROWTH_STRICT_TOKEN_AUTH") or "0").strip() == "1"
+    if (token and not _verify_pme_session_token(token, clean_p)) or (strict_ws and not _verify_pme_session_token(token, clean_p)):
+        await websocket.send_text(json.dumps({"type": "error", "message": "Session non autorisée pour ce compte."}))
+        await websocket.close(code=4003)
         return
 
     # Empêche un double accept() si FastAPIWebsocketTransport tente de ré-accepter la connexion

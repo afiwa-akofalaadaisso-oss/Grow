@@ -1735,6 +1735,74 @@
             renderTable();
         }
 
+        function _stockProductEmoji(nom) {
+            const s = String(nom || '').toLowerCase();
+            if (/riz|ceeb|mil|ma[iï]s|c[eé]r[eé]al/.test(s)) return '🌾';
+            if (/huile|diwlin/.test(s)) return '🫗';
+            if (/sucre|suukar|bonbon/.test(s)) return '🍬';
+            if (/farine|pain|bl[eé]/.test(s)) return '🥖';
+            if (/jus|eau|boisson|bissap|soda|bo[iî]te/.test(s)) return '🧃';
+            if (/lait|yaourt|beurre|fromage/.test(s)) return '🥛';
+            if (/savon|lessive|javel|d[eé]tergent/.test(s)) return '🧼';
+            if (/oignon|pomme|tomate|l[eé]gume|fruit/.test(s)) return '🧅';
+            if (/poisson|viande|poulet|oeuf|œuf/.test(s)) return '🍗';
+            if (/tissu|habit|chaussure|v[eê]tement|boubou/.test(s)) return '👕';
+            if (/t[eé]l[eé]phone|chargeur|[eé]couteur|c[aâ]ble/.test(s)) return '📱';
+            return '📦';
+        }
+
+        window._stkRowAudio = null;
+        window.ecouterProduitStock = async function (idx, btnEl) {
+            const r = rowsData[idx];
+            if (!r) return;
+            const nom = r.produit || 'ce produit';
+            const q = numOrNull(r.quantite) ?? 0;
+            const u = r.unite || 'unité';
+            const pa = numOrNull(r.prix_achat_unitaire);
+            const pv = numOrNull(r.prix_vente_unitaire);
+            let txt = `${nom} : ${q} ${u} en stock.`;
+            if (pa !== null) txt += ` Prix d'achat ${Math.round(pa)} francs.`;
+            if (pv !== null) txt += ` Prix de vente ${Math.round(pv)} francs.`;
+            if (window.parent && typeof window.parent.ecouterTexteGrowth === 'function') {
+                return window.parent.ecouterTexteGrowth(txt, btnEl);
+            }
+            const origHtml = btnEl ? btnEl.innerHTML : '';
+            const restore = () => { if (btnEl) btnEl.innerHTML = origHtml || '<i class="fa-solid fa-volume-high text-[11px]"></i>'; };
+            try { if (window._stkRowAudio) { window._stkRowAudio.pause(); window._stkRowAudio = null; } } catch (_) { }
+            if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-[11px]"></i>';
+            try {
+                const ph = (new URLSearchParams(window.location.search).get('phone') || '').trim();
+                const resp = await fetch('/api/pme/chat/tts', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone: ph, text: txt })
+                });
+                const d = await resp.json();
+                if (d && d.status === 'success' && d.audio_url) {
+                    const a = new Audio(d.audio_url);
+                    window._stkRowAudio = a;
+                    if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-stop text-[11px]"></i>';
+                    a.onended = restore;
+                    a.onerror = restore;
+                    await a.play();
+                    return;
+                }
+            } catch (_) { }
+            try {
+                if ('speechSynthesis' in window) {
+                    window.speechSynthesis.cancel();
+                    const ut = new SpeechSynthesisUtterance(txt);
+                    ut.lang = 'fr-FR';
+                    if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-stop text-[11px]"></i>';
+                    ut.onend = restore;
+                    ut.onerror = restore;
+                    window.speechSynthesis.speak(ut);
+                    return;
+                }
+            } catch (_) { }
+            restore();
+        };
+
         function renderTable() {
             const tbody = document.getElementById('stockTableBody');
             const filterRaw = (document.getElementById('searchInput')?.value || '').trim();
@@ -1822,11 +1890,14 @@
                     <td class="col-span-12 ${isMobOpen ? 'hidden' : 'md:hidden'}">
                         <div class="flex items-center justify-between gap-2.5">
                             <div class="min-w-0 cursor-pointer flex-1" onclick="toggleMobileRowExpand(${idx})">
-                                <div class="text-xs font-extrabold text-[#110f10] truncate">${esc(r.produit || ('Produit #' + (idx + 1)))}</div>
+                                <div class="text-xs font-extrabold text-[#110f10] truncate">${_stockProductEmoji(r.produit)} ${esc(r.produit || ('Produit #' + (idx + 1)))}</div>
                                 <div id="mobSummary_${idx}" class="text-[11px] text-[#5f5b5d] truncate">${q ?? 0} ${esc(uCur)} en stock${pa !== null ? ' &bull; ' + fmtFcfa(pa) : ''}</div>
                                 <div class="flex flex-wrap items-center gap-1">${alertBadgeHtml}${detailHint}</div>
                             </div>
-                            <div class="flex items-center gap-2 shrink-0">
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <button type="button" onclick="event.stopPropagation(); ecouterProduitStock(${idx}, this)" class="w-7 h-7 rounded-lg bg-[#fff7ed] border border-[#fed7aa] text-[#c2410c] flex items-center justify-center cursor-pointer active:scale-95 transition" title="Écouter ce produit">
+                                    <i class="fa-solid fa-volume-high text-[11px]"></i>
+                                </button>
                                 <span class="px-2 py-0.5 rounded-full ${pillColor} text-[11px] font-black">${q ?? 0}</span>
                                 <button type="button" onclick="toggleMobileRowExpand(${idx})" class="w-7 h-7 rounded-lg hover:bg-[#fff7ed] text-[#5f5b5d] flex items-center justify-center cursor-pointer" title="Modifier cette ligne">
                                     <i class="fa-solid fa-ellipsis-vertical text-xs"></i>

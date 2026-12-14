@@ -2063,6 +2063,61 @@
             if (el) { el.value = ''; el.focus(); }
             renderCards();
         }
+        window._carnetRowAudio = null;
+        window.ecouterFicheCarnet = async function (id, btnEl) {
+            const it = (typeof ALL_ITEMS !== 'undefined' ? ALL_ITEMS : []).find(x => String(x.id) === String(id));
+            if (!it) return;
+            const nom = it.tiers_nom || 'ce tiers';
+            const reste = Math.round(Number(it.montant_restant_fcfa || 0));
+            const isF = String(it.type_tiers || '').toUpperCase() === 'DETTE_FOURNISSEUR';
+            let txt = '';
+            if (reste <= 0) {
+                txt = isF ? `Ta dette envers ${nom} est totalement soldée.` : `Le crédit de ${nom} est totalement soldé.`;
+            } else {
+                txt = isF
+                    ? `Tu dois ${reste} francs à ${nom}${it.motif ? ' pour ' + it.motif : ''}.`
+                    : `${nom} te doit ${reste} francs${it.motif ? ' pour ' + it.motif : ''}.`;
+            }
+            if (window.parent && typeof window.parent.ecouterTexteGrowth === 'function') {
+                return window.parent.ecouterTexteGrowth(txt, btnEl);
+            }
+            const origHtml = btnEl ? btnEl.innerHTML : '';
+            const restore = () => { if (btnEl) btnEl.innerHTML = origHtml || '<i class="fa-solid fa-volume-high" style="font-size:11px;"></i>'; };
+            try { if (window._carnetRowAudio) { window._carnetRowAudio.pause(); window._carnetRowAudio = null; } } catch (_) { }
+            if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="font-size:11px;"></i>';
+            try {
+                const ph = (new URLSearchParams(window.location.search).get('phone') || '').trim();
+                const resp = await fetch('/api/pme/chat/tts', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone: ph, text: txt })
+                });
+                const d = await resp.json();
+                if (d && d.status === 'success' && d.audio_url) {
+                    const a = new Audio(d.audio_url);
+                    window._carnetRowAudio = a;
+                    if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-stop" style="font-size:11px;"></i>';
+                    a.onended = restore;
+                    a.onerror = restore;
+                    await a.play();
+                    return;
+                }
+            } catch (_) { }
+            try {
+                if ('speechSynthesis' in window) {
+                    window.speechSynthesis.cancel();
+                    const ut = new SpeechSynthesisUtterance(txt);
+                    ut.lang = 'fr-FR';
+                    if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-stop" style="font-size:11px;"></i>';
+                    ut.onend = restore;
+                    ut.onerror = restore;
+                    window.speechSynthesis.speak(ut);
+                    return;
+                }
+            } catch (_) { }
+            restore();
+        };
+
         function renderCards() {
             const clients = ALL_ITEMS.filter(x => x.type !== 'DETTE_FOURNISSEUR');
             const fourn = ALL_ITEMS.filter(x => x.type === 'DETTE_FOURNISSEUR');
@@ -2171,7 +2226,12 @@
                                     <div class="card-motif">${esc(it.motif || (isFTab ? 'Fourniture' : 'Crédit marchandise'))}</div>
                                 </div>
                             </div>
-                            <span class="status-badge ${badgeCls}">${badgeTxt}</span>
+                            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+                                <button type="button" onclick="event.stopPropagation(); ecouterFicheCarnet('${esc(it.id)}', this)" style="width:28px;height:28px;border-radius:999px;background:rgba(255,255,255,0.22);color:#fff;border:1px solid rgba(255,255,255,0.35);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;" title="Écouter cette fiche">
+                                    <i class="fa-solid fa-volume-high" style="font-size:11px;"></i>
+                                </button>
+                                <span class="status-badge ${badgeCls}">${badgeTxt}</span>
+                            </div>
                         </div>
 
                         <div class="card-body-sheet">
