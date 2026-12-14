@@ -11961,36 +11961,43 @@
         }
     </style>
 
-    <!-- MINI-BARRE VOCALE FLOTTANTE (PiP) PENDANT LA NAVIGATION AUTOMATIQUE -->
+    <!-- CARRÉ FLOTTANT "APPEL LIVE" (PiP DÉPLAÇABLE EN HAUT D'ÉCRAN) -->
     <div id="growthVoiceLiveMiniBar"
-        onclick="restaurerModeVocalLive()"
-        class="hidden fixed left-3 right-3 z-[155] max-w-md mx-auto bg-[#110f10]/95 backdrop-blur-md border border-white/15 text-white rounded-2xl px-3.5 py-2.5 shadow-[0_14px_38px_rgba(0,0,0,0.42)] flex items-center justify-between gap-3 cursor-pointer select-none"
-        style="bottom: calc(82px + env(safe-area-inset-bottom, 0px));">
-        <div class="flex items-center gap-3 min-w-0 flex-1">
-            <div id="gvlMiniWave" class="w-9 h-9 rounded-xl bg-white/10 border border-white/10 flex items-center justify-center gap-[3px] shrink-0">
-                <span class="gvl-eq-bar h-3.5" style="animation-delay:0s;"></span>
+        class="hidden fixed z-[158] w-[108px] h-[108px] bg-[#110f10]/95 backdrop-blur-md border border-white/20 text-white rounded-[24px] p-2.5 shadow-[0_16px_40px_rgba(0,0,0,0.45)] flex flex-col justify-between select-none cursor-grab active:cursor-grabbing"
+        style="top: calc(14px + env(safe-area-inset-top, 0px)); right: 14px; touch-action: none;">
+        <div class="flex items-center justify-between gap-1">
+            <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-white/10 text-[9px] font-black tracking-wider uppercase text-white/90">
+                <span id="gvlMiniConnDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" title="Connecté"></span>
+                <span>LIVE</span>
+            </span>
+            <button type="button" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation(); fermerModeVocalLive();"
+                class="w-6 h-6 rounded-full bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center transition active:scale-90 cursor-pointer shrink-0"
+                title="Raccrocher le Live">
+                <i class="fa-solid fa-phone-slash text-[9px]"></i>
+            </button>
+        </div>
+
+        <div class="flex flex-col items-center justify-center gap-1 my-auto">
+            <div id="gvlMiniWave" class="flex items-center justify-center gap-[3px] h-6">
+                <span class="gvl-eq-bar h-3" style="animation-delay:0s;"></span>
                 <span class="gvl-eq-bar h-5" style="animation-delay:0.15s;"></span>
                 <span class="gvl-eq-bar h-4" style="animation-delay:0.3s;"></span>
                 <span class="gvl-eq-bar h-2.5" style="animation-delay:0.45s;"></span>
             </div>
-            <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-1.5">
-                    <span id="gvlMiniConnDot" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0" title="Connecté"></span>
-                    <p id="gvlMiniTitle" class="text-[12px] font-extrabold text-white truncate leading-tight">Growth Live · Écoute...</p>
-                </div>
-                <p id="gvlMiniSub" class="text-[10.5px] font-medium text-white/65 truncate leading-tight mt-0.5">Touchez pour agrandir ou parlez directement</p>
-            </div>
+            <p id="gvlMiniTitle" class="text-[10.5px] font-extrabold text-white truncate max-w-full leading-tight text-center">Écoute...</p>
+            <p id="gvlMiniSub" class="hidden"></p>
         </div>
-        <div class="flex items-center gap-2 shrink-0" onclick="event.stopPropagation()">
-            <button type="button" onclick="togglePauseModeVocalLive()"
-                class="w-9 h-9 rounded-full bg-white/12 hover:bg-white/20 text-white flex items-center justify-center transition active:scale-95 cursor-pointer"
+
+        <div class="flex items-center justify-between gap-1">
+            <button type="button" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation(); togglePauseModeVocalLive();"
+                class="flex-1 h-6 rounded-full bg-white/12 hover:bg-white/20 text-white flex items-center justify-center gap-1 text-[9.5px] font-bold transition active:scale-95 cursor-pointer"
                 title="Pause / Reprendre le micro">
-                <i id="gvlMiniMicIcon" class="fa-solid fa-microphone text-xs"></i>
+                <i id="gvlMiniMicIcon" class="fa-solid fa-microphone text-[10px]"></i>
             </button>
-            <button type="button" onclick="fermerModeVocalLive()"
-                class="w-9 h-9 rounded-full bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center transition active:scale-95 cursor-pointer"
-                title="Arrêter le Mode Live">
-                <i class="fa-solid fa-stop text-xs"></i>
+            <button type="button" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation(); restaurerModeVocalLive();"
+                class="w-6 h-6 rounded-full bg-white/12 hover:bg-white/20 text-white flex items-center justify-center transition active:scale-95 cursor-pointer shrink-0"
+                title="Agrandir le Live">
+                <i class="fa-solid fa-expand text-[9px]"></i>
             </button>
         </div>
     </div>
@@ -12195,7 +12202,7 @@
                 if (_gvlMinimized) {
                     const mt = document.getElementById('gvlMiniTitle');
                     const ms = document.getElementById('gvlMiniSub');
-                    if (mt && title != null) mt.textContent = 'Growth Live · ' + title;
+                    if (mt && title != null) mt.textContent = title;
                     if (ms && sub) ms.textContent = sub;
                 }
                 _gvlSpeaking = Boolean(speaking);
@@ -12544,9 +12551,52 @@
             function _gvlSyncMiniBarUi(titleTxt, subTxt) {
                 const mt = document.getElementById('gvlMiniTitle');
                 const ms = document.getElementById('gvlMiniSub');
-                if (mt && titleTxt) mt.textContent = 'Growth Live · ' + titleTxt;
+                if (mt && titleTxt) mt.textContent = titleTxt;
                 if (ms && subTxt) ms.textContent = subTxt;
             }
+
+            (function _gvlInitMiniBarDrag() {
+                const el = document.getElementById('growthVoiceLiveMiniBar');
+                if (!el) return;
+                let dragging = false, moved = false, startX = 0, startY = 0, origLeft = 0, origTop = 0;
+                el.addEventListener('pointerdown', (e) => {
+                    if (e.target && e.target.closest('button')) return;
+                    dragging = true;
+                    moved = false;
+                    const rect = el.getBoundingClientRect();
+                    startX = e.clientX;
+                    startY = e.clientY;
+                    origLeft = rect.left;
+                    origTop = rect.top;
+                    el.style.right = 'auto';
+                    el.style.bottom = 'auto';
+                    el.style.left = origLeft + 'px';
+                    el.style.top = origTop + 'px';
+                    try { el.setPointerCapture(e.pointerId); } catch (_) { }
+                });
+                el.addEventListener('pointermove', (e) => {
+                    if (!dragging) return;
+                    const dx = e.clientX - startX;
+                    const dy = e.clientY - startY;
+                    if (Math.abs(dx) > 6 || Math.abs(dy) > 6) moved = true;
+                    const maxX = Math.max(8, window.innerWidth - el.offsetWidth - 8);
+                    const maxY = Math.max(8, window.innerHeight - el.offsetHeight - 8);
+                    const nx = Math.min(maxX, Math.max(8, origLeft + dx));
+                    const ny = Math.min(maxY, Math.max(8, origTop + dy));
+                    el.style.left = nx + 'px';
+                    el.style.top = ny + 'px';
+                });
+                const endDrag = (e) => {
+                    if (!dragging) return;
+                    dragging = false;
+                    try { el.releasePointerCapture(e.pointerId); } catch (_) { }
+                    if (!moved) {
+                        window.restaurerModeVocalLive();
+                    }
+                };
+                el.addEventListener('pointerup', endDrag);
+                el.addEventListener('pointercancel', endDrag);
+            })();
 
             window.reduireModeVocalLive = function () {
                 if (!_gvlActive) return;
