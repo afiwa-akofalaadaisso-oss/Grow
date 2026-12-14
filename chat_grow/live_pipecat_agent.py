@@ -636,12 +636,13 @@ async def run_pipecat_live_session(
                 def _producer():
                     try:
                         for ch in client.models.generate_content_stream(
-                            model="gemini-3.5-flash-lite",
+                            model="gemini-3.1-flash-lite",
                             contents=user_text,
                             config=_gtypes.GenerateContentConfig(
                                 system_instruction=sys_prompt,
                                 temperature=0.35,
                                 max_output_tokens=180,
+                                thinking_config=_gtypes.ThinkingConfig(thinking_budget=0),
                             ),
                         ):
                             t = getattr(ch, "text", None) or ""

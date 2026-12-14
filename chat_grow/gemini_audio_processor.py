@@ -25,8 +25,9 @@ from dotenv import load_dotenv
 
 load_dotenv(override=True)
 
-# Liste ordonnee des modeles : flash-lite ultra-rapides en tete (0.7-3s) avec repli borne
+# Liste ordonnee des modeles : 3.1-flash-lite (thinking_budget=0, ~0.4-0.8s) en tete, 3.5-flash-lite en secours
 MODELS_PRIORITAIRES = [
+    "gemini-3.1-flash-lite",
     "gemini-3.5-flash-lite",
 ]
 
@@ -183,6 +184,15 @@ async def analyser_audio_gemini(
         try:
             print(f"[GEMINI AUDIO] Tentative avec le modele {model_name}...")
             t_lim_audio = 4.0
+            _cfg_kw = dict(
+                system_instruction=_SYSTEM_PROMPT,
+                temperature=0.1,
+                max_output_tokens=1024,
+                response_mime_type="application/json",
+            )
+            if "3.1-flash" in model_name:
+                _cfg_kw["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+            model_cfg = types.GenerateContentConfig(**_cfg_kw)
             response = await _asyncio_ga.wait_for(
                 _asyncio_ga.to_thread(
                     client.models.generate_content,
@@ -191,7 +201,7 @@ async def analyser_audio_gemini(
                         audio_part,
                         "Transcris uniquement la voix principale proche du micro (ignore les voix lointaines et le bruit de fond) et retourne le JSON demande."
                     ],
-                    config=config,
+                    config=model_cfg,
                 ),
                 timeout=t_lim_audio,
             )

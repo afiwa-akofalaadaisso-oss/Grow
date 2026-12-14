@@ -26,8 +26,8 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 
 MODELS_AGENT_PRIORITAIRES = (
-    "gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite",
+    "gemini-3.5-flash-lite",
 )
 
 _CACHED_AGENT_CLIENTS: Dict[str, Any] = {}
