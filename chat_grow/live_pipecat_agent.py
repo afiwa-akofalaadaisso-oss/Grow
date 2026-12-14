@@ -360,10 +360,23 @@ async def _prewarm_live_session(phone: str) -> None:
             from chat_grow.database import get_onboarding_state, obtenir_entreprise_par_telephone
             await asyncio.to_thread(obtenir_entreprise_par_telephone, phone)
             await asyncio.to_thread(get_onboarding_state, phone)
+            await asyncio.to_thread(__import__, "chat_grow.agent_tools")
+            await asyncio.to_thread(__import__, "chat_grow.stock_catalogue")
+            await asyncio.to_thread(__import__, "chat_grow.expert_assistant")
         except Exception:
             pass
 
-    await asyncio.gather(_warm_gemini(), _warm_tools_and_pme(), _prewarm_backchannel_cache(), return_exceptions=True)
+    async def _warm_elevenlabs_tls():
+        try:
+            el_key = (os.getenv("ELEVENLABS_API_KEY") or "").strip()
+            if not el_key:
+                return
+            client = _get_el_live_client()
+            await client.get("https://api.elevenlabs.io/v1/user", headers={"xi-api-key": el_key}, timeout=2.5)
+        except Exception:
+            pass
+
+    await asyncio.gather(_warm_gemini(), _warm_tools_and_pme(), _warm_elevenlabs_tls(), _prewarm_backchannel_cache(), return_exceptions=True)
 
 
 async def _prewarm_backchannel_cache() -> None:
@@ -1534,6 +1547,9 @@ async def run_pipecat_live_session(
 
             await self.push_frame(frame, direction)
 
+    live_stt_stream = _GeminiLiveSTTStream()
+    live_stt_stream.start()
+    asyncio.create_task(_prewarm_live_session(phone))
     _init_msgs = [{"role": "system", "content": _build_locked_system_prompt("Growth PME")}]
     _past_msgs = await asyncio.to_thread(_load_live_session_history, phone, sid, 10)
     if _past_msgs:
@@ -1543,13 +1559,10 @@ async def run_pipecat_live_session(
         await websocket.send_text(json.dumps({"type": "session", "session_id": sid}))
     except Exception:
         pass
-    live_stt_stream = _GeminiLiveSTTStream()
-    live_stt_stream.start()
     stt_proc = GrowthSTTFrameProcessor(context, live_stt=live_stt_stream)
     llm_proc = GrowthLLMFrameProcessor(stt_proc)
     tts_router = TTSRouterFrameProcessor(stt_proc, voice_engine=voice_engine)
     llm_proc._tts_router = tts_router
-    asyncio.create_task(_prewarm_live_session(phone))
 
     pipeline = Pipeline(
         [

@@ -9002,7 +9002,9 @@ async def api_livekit_token(payload: Dict[str, Any]):
     room_name = f"growth-{clean_p[-9:]}-{uuid.uuid4().hex[:6]}"
 
     from livekit import api as lk_api
-    from chat_grow.live_pipecat_agent import _ACTIVE_LIVEKIT_ROOMS, run_livekit_agent_room
+    from chat_grow.live_pipecat_agent import _ACTIVE_LIVEKIT_ROOMS, _prewarm_live_session, run_livekit_agent_room
+
+    asyncio.create_task(_prewarm_live_session(clean_p))
 
     user_tok = (
         lk_api.AccessToken(lk_key, lk_sec)
