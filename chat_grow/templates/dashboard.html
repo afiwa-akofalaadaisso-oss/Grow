@@ -12725,6 +12725,16 @@
                     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
                 } catch (_) { }
             }
+            function _gvlPlayB64Pcm24k(b64) {
+                try {
+                    if (!b64 || !_gvlActive) return false;
+                    const bin = atob(b64);
+                    const u8 = new Uint8Array(bin.length);
+                    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+                    _gvlPlayPcm24k(u8.buffer);
+                    return true;
+                } catch (_) { return false; }
+            }
             function _gvlSpeakStep(txt, lang) {
                 try {
                     if (!_gvlActive || _gvlPaused) return;
@@ -13430,12 +13440,15 @@
                     _gvlReadySfxPlayedForTurn = false;
                     if (msg.lang) _gvlLastLang = (msg.lang === 'wo') ? 'wo' : 'fr';
                     _gvlSetUi('Réflexion...', _gvlLastLang === 'wo' ? 'Jàpp naa ko Patron, mangi seet sa compte yi…' : 'Bien reçu Patron, je vérifie vos comptes…', false);
+                    if (msg.audio_b64) _gvlPlayB64Pcm24k(msg.audio_b64);
                 } else if (msg.type === 'live_step' && (msg.label || msg.speak_text)) {
                     _gvlReadySfxPlayedForTurn = false;
                     if (msg.lang) _gvlLastLang = (msg.lang === 'wo') ? 'wo' : 'fr';
                     const _stepLbl = String(msg.label || msg.speak_text);
                     _gvlSetUi('En cours…', _stepLbl, false);
-                    _gvlSpeakStep(msg.speak_text || _stepLbl, _gvlLastLang);
+                    if (!(msg.audio_b64 && _gvlPlayB64Pcm24k(msg.audio_b64))) {
+                        _gvlSpeakStep(msg.speak_text || _stepLbl, _gvlLastLang);
+                    }
                 } else if (msg.type === 'llm_end') {
                     _gvlBusy = false;
                     setTimeout(() => {
