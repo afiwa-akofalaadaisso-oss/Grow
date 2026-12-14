@@ -20,5 +20,7 @@ tzdata==2026.6
 reportlab>=4.0.0
 pymupdf>=1.24.0
 weasyprint>=62.0
-pipecat-ai[google,elevenlabs,silero,websocket]>=1.18.0
+pipecat-ai[google,elevenlabs,silero,websocket,livekit]>=1.18.0
+livekit>=1.0.0
+livekit-api>=1.0.0
 

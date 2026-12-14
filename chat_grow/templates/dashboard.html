@@ -15,6 +15,7 @@
     <!-- Tailwind CSS CDN -->
     <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin>
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <script src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js" defer></script>
     <script>
         (function () {
             try {
@@ -12425,6 +12426,8 @@
             let _gvlMicSink = null;
             let _gvlProcessor = null;
             let _gvlWs = null;
+            let _gvlLkRoom = null;
+            let _gvlLkAudioEls = [];
             let _gvlPlayCtx = null;
             let _gvlPlayerNode = null;
             let _gvlPlayerKind = ''; // 'worklet' | 'script'
@@ -13033,6 +13036,16 @@
 
             window._gvlForceSendTurn = function () {
                 if (!_gvlActive || _gvlPaused) return;
+                if (_gvlLkRoom && _gvlLkRoom.localParticipant) {
+                    try {
+                        _gvlLkRoom.localParticipant.publishData(
+                            new TextEncoder().encode(JSON.stringify({ type: 'force_send' })),
+                            { reliable: true }
+                        );
+                        _gvlSetUi('Envoi...', 'Analyse de votre parole en cours...', false);
+                        return;
+                    } catch (_) { }
+                }
                 if (_gvlWs && _gvlWs.readyState === WebSocket.OPEN) {
                     try {
                         _gvlWs.send(JSON.stringify({ type: 'force_send' }));
@@ -13040,6 +13053,148 @@
                     } catch (_) { }
                 }
             };
+
+            function _gvlHandleServerJson(msg) {
+                if (!msg || typeof msg !== 'object') return;
+                if (msg.type === 'pong') return;
+                if (msg.session_id) {
+                    _gvlConnSid = msg.session_id;
+                    if (typeof window._setActiveAppChatSessionId === 'function') {
+                        window._setActiveAppChatSessionId(msg.session_id);
+                    }
+                }
+                if (msg.type === 'barge_in') {
+                    _gvlStopPlayback();
+                    _gvlClearGhostPreview();
+                    _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
+                } else if (msg.type === 'vad' && msg.event === 'stop' && Number(msg.bytes || 0) >= 6400) {
+                    _gvlBusy = true;
+                    _gvlSetUi('Analyse de ta voix...', 'Compréhension en cours...', false);
+                    const miniEl = document.getElementById('growthVoiceLiveMiniBar');
+                    if (miniEl && !miniEl.classList.contains('hidden')) {
+                        miniEl.classList.add('ring-2', 'ring-orange-400');
+                        setTimeout(() => miniEl.classList.remove('ring-2', 'ring-orange-400'), 900);
+                    }
+                } else if (msg.type === 'llm_start') {
+                    _gvlBusy = true;
+                    _gvlSetUi('Réflexion...', 'Growth prépare sa réponse...', false);
+                } else if (msg.type === 'llm_end') {
+                    _gvlBusy = false;
+                    setTimeout(() => {
+                        const fb = document.getElementById('gvlActionFlashBanner');
+                        if (!fb || fb.classList.contains('hidden')) {
+                            _gvlClearGhostPreview();
+                        }
+                    }, 350);
+                } else if (msg.type === 'ui_preview') {
+                    _gvlHandleUiPreview(msg);
+                } else if (msg.type === 'state') {
+                    if (msg.state === 'speaking') {
+                        _gvlPendingListeningDone = false;
+                        _gvlSetUi('Growth répond...', '', true);
+                    } else {
+                        if (!_gvlLkRoom && (_gvlAudioPlaying || _gvlPendingChunks.length > 0)) {
+                            _gvlPendingListeningDone = true;
+                            _gvlFlushPlayback();
+                        } else {
+                            _gvlFinishListeningTransition();
+                        }
+                    }
+                } else if (msg.type === 'quota') {
+                    const el = document.getElementById('gvlQuotaText');
+                    if (el && typeof msg.remaining === 'number' && typeof msg.quota_total === 'number') {
+                        const bufS = Math.floor(Number(msg.buffer_seconds || 0));
+                        const baseTxt = `${msg.remaining.toLocaleString('fr-FR')} / ${msg.quota_total.toLocaleString('fr-FR')} vocaux`;
+                        el.textContent = bufS > 0 ? `${baseTxt} · ${bufS}s/60s` : baseTxt;
+                        if (Number(msg.deducted || 0) > 0) {
+                            const badge = document.getElementById('gvlQuotaBadge');
+                            if (badge) {
+                                badge.classList.add('ring-2', 'ring-orange-500');
+                                setTimeout(() => badge.classList.remove('ring-2', 'ring-orange-500'), 900);
+                            }
+                        }
+                    }
+                } else if (msg.type === 'ui_action') {
+                    _gvlHandleUiAction(msg);
+                } else if (msg.type === 'tts_warning') {
+                    const warnTxt = msg.message || "Synthèse vocale indisponible (quota atteint), réponse affichée à l'écran.";
+                    let toast = document.getElementById('gvlTtsWarnToast');
+                    if (!toast) {
+                        toast = document.createElement('div');
+                        toast.id = 'gvlTtsWarnToast';
+                        toast.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-[120] max-w-[90vw] px-3.5 py-2 rounded-full bg-amber-950/90 border border-amber-400/40 text-amber-100 text-[11.5px] font-semibold shadow-lg backdrop-blur-md transition-opacity duration-300';
+                        document.body.appendChild(toast);
+                    }
+                    toast.textContent = '🔇 ' + warnTxt;
+                    toast.style.opacity = '1';
+                    toast.classList.remove('hidden');
+                    clearTimeout(window._gvlWarnTimer);
+                    window._gvlWarnTimer = setTimeout(() => {
+                        toast.style.opacity = '0';
+                        setTimeout(() => toast.classList.add('hidden'), 320);
+                    }, 5500);
+                } else if (msg.type === 'error') {
+                    _gvlSetUi('Erreur', msg.message || 'Connexion vocale interrompue', false);
+                }
+            }
+
+            async function _gvlConnectLiveKit(ph, sid) {
+                if (!window.LivekitClient) return false;
+                try {
+                    _gvlSetConnStatus('connecting');
+                    const liveEng = (() => { try { return localStorage.getItem('growth_live_voice_engine') || 'bakumba'; } catch (_) { return 'bakumba'; } })();
+                    const resp = await fetch('/api/livekit/token', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ phone: ph, session_id: sid, voice_engine: liveEng })
+                    });
+                    const d = await resp.json();
+                    if (!d || d.status !== 'ok' || !d.token || !d.url) return false;
+                    const LK = window.LivekitClient;
+                    const room = new LK.Room({
+                        adaptiveStream: true,
+                        dynacast: true,
+                        audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+                    });
+                    _gvlLkRoom = room;
+                    room.on(LK.RoomEvent.TrackSubscribed, (track) => {
+                        if (track && track.kind === 'audio') {
+                            const el = track.attach();
+                            el.autoplay = true;
+                            el.volume = 1.0;
+                            el.style.display = 'none';
+                            document.body.appendChild(el);
+                            _gvlLkAudioEls.push(el);
+                            try { el.play().catch(() => { }); } catch (_) { }
+                        }
+                    });
+                    room.on(LK.RoomEvent.DataReceived, (payload) => {
+                        if (!_gvlActive) return;
+                        try {
+                            const msg = JSON.parse(new TextDecoder().decode(payload));
+                            _gvlHandleServerJson(msg);
+                        } catch (_) { }
+                    });
+                    room.on(LK.RoomEvent.Reconnecting, () => {
+                        if (_gvlActive) { _gvlSetConnStatus('reconnecting'); _gvlSetUi('Reconnexion...', 'Reprise WebRTC...', false); }
+                    });
+                    room.on(LK.RoomEvent.Reconnected, () => {
+                        if (_gvlActive) { _gvlSetConnStatus('connected'); _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false); }
+                    });
+                    room.on(LK.RoomEvent.Disconnected, () => {
+                        if (_gvlActive && _gvlLkRoom === room) _gvlSetConnStatus('reconnecting');
+                    });
+                    await room.connect(d.url, d.token);
+                    await room.localParticipant.setMicrophoneEnabled(true);
+                    _gvlSetConnStatus('connected');
+                    if (_gvlActive) _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
+                    return true;
+                } catch (eLk) {
+                    console.warn('[LIVEKIT FALLBACK WS]', eLk);
+                    if (_gvlLkRoom) { try { _gvlLkRoom.disconnect(); } catch (_) { } _gvlLkRoom = null; }
+                    return false;
+                }
+            }
 
             function _gvlConnectWs(ph, sid) {
                 _gvlConnPhone = ph;
@@ -13092,89 +13247,7 @@
                     }
                     try {
                         const msg = JSON.parse(ev.data);
-                        if (msg.type === 'pong') return;
-                        if (msg.session_id) {
-                            _gvlConnSid = msg.session_id;
-                            if (typeof window._setActiveAppChatSessionId === 'function') {
-                                window._setActiveAppChatSessionId(msg.session_id);
-                            }
-                        }
-                        if (msg.type === 'barge_in') {
-                            _gvlStopPlayback();
-                            _gvlClearGhostPreview();
-                            _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
-                        } else if (msg.type === 'vad' && msg.event === 'stop' && Number(msg.bytes || 0) >= 6400) {
-                            // Temps 1 : impulsion visuelle immédiate dès la fin de parole
-                            _gvlBusy = true;
-                            _gvlSetUi('Analyse de ta voix...', 'Compréhension en cours...', false);
-                            const miniEl = document.getElementById('growthVoiceLiveMiniBar');
-                            if (miniEl && !miniEl.classList.contains('hidden')) {
-                                miniEl.classList.add('ring-2', 'ring-orange-400');
-                                setTimeout(() => miniEl.classList.remove('ring-2', 'ring-orange-400'), 900);
-                            }
-                        } else if (msg.type === 'llm_start') {
-                            _gvlBusy = true;
-                            _gvlSetUi('Réflexion...', 'Growth prépare sa réponse...', false);
-                        } else if (msg.type === 'llm_end') {
-                            _gvlBusy = false;
-                            setTimeout(() => {
-                                const fb = document.getElementById('gvlActionFlashBanner');
-                                if (!fb || fb.classList.contains('hidden')) {
-                                    _gvlClearGhostPreview();
-                                }
-                            }, 350);
-                        } else if (msg.type === 'ui_preview') {
-                            // Temps 2 : pré-navigation immédiate + carte fantôme animée pendant l'écriture Supabase
-                            _gvlHandleUiPreview(msg);
-                        } else if (msg.type === 'state') {
-                            if (msg.state === 'speaking') {
-                                _gvlPendingListeningDone = false;
-                                _gvlSetUi('Growth répond...', '', true);
-                            } else {
-                                // Attendre la fin réelle de lecture du buffer audio avant de passer en "Écoute..." et rafraîchir le DOM
-                                if (_gvlAudioPlaying || _gvlPendingChunks.length > 0) {
-                                    _gvlPendingListeningDone = true;
-                                    _gvlFlushPlayback();
-                                } else {
-                                    _gvlFinishListeningTransition();
-                                }
-                            }
-                        } else if (msg.type === 'quota') {
-                            const el = document.getElementById('gvlQuotaText');
-                            if (el && typeof msg.remaining === 'number' && typeof msg.quota_total === 'number') {
-                                const bufS = Math.floor(Number(msg.buffer_seconds || 0));
-                                const baseTxt = `${msg.remaining.toLocaleString('fr-FR')} / ${msg.quota_total.toLocaleString('fr-FR')} vocaux`;
-                                el.textContent = bufS > 0 ? `${baseTxt} · ${bufS}s/60s` : baseTxt;
-                                if (Number(msg.deducted || 0) > 0) {
-                                    const badge = document.getElementById('gvlQuotaBadge');
-                                    if (badge) {
-                                        badge.classList.add('ring-2', 'ring-orange-500');
-                                        setTimeout(() => badge.classList.remove('ring-2', 'ring-orange-500'), 900);
-                                    }
-                                }
-                            }
-                        } else if (msg.type === 'ui_action') {
-                            _gvlHandleUiAction(msg);
-                        } else if (msg.type === 'tts_warning') {
-                            const warnTxt = msg.message || "Synthèse vocale indisponible (quota atteint), réponse affichée à l'écran.";
-                            let toast = document.getElementById('gvlTtsWarnToast');
-                            if (!toast) {
-                                toast = document.createElement('div');
-                                toast.id = 'gvlTtsWarnToast';
-                                toast.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-[120] max-w-[90vw] px-3.5 py-2 rounded-full bg-amber-950/90 border border-amber-400/40 text-amber-100 text-[11.5px] font-semibold shadow-lg backdrop-blur-md transition-opacity duration-300';
-                                document.body.appendChild(toast);
-                            }
-                            toast.textContent = '🔇 ' + warnTxt;
-                            toast.style.opacity = '1';
-                            toast.classList.remove('hidden');
-                            clearTimeout(window._gvlWarnTimer);
-                            window._gvlWarnTimer = setTimeout(() => {
-                                toast.style.opacity = '0';
-                                setTimeout(() => toast.classList.add('hidden'), 320);
-                            }, 5500);
-                        } else if (msg.type === 'error') {
-                            _gvlSetUi('Erreur', msg.message || 'Connexion vocale interrompue', false);
-                        }
+                        _gvlHandleServerJson(msg);
                     } catch (_) { }
                 };
                 ws.onerror = (err) => {
@@ -13307,6 +13380,9 @@
                 const sid = (typeof window._getActiveAppChatSessionId === 'function' ? window._getActiveAppChatSessionId() : '__new__') || '__new__';
 
                 try {
+                    _gvlSetUi('Connexion...', 'Ouverture du canal vocal WebRTC...', false);
+                    const lkOk = await _gvlConnectLiveKit(ph, sid);
+                    if (lkOk) return;
                     try {
                         _gvlStream = await navigator.mediaDevices.getUserMedia({
                             audio: {
@@ -13373,6 +13449,9 @@
                 if (!_gvlActive) return;
                 _gvlStopPlayback();
                 _gvlPaused = !_gvlPaused;
+                if (_gvlLkRoom && _gvlLkRoom.localParticipant) {
+                    try { _gvlLkRoom.localParticipant.setMicrophoneEnabled(!_gvlPaused); } catch (_) { }
+                }
                 const micIco = document.getElementById('gvlMicIcon');
                 const miniMicIco = document.getElementById('gvlMiniMicIcon');
                 const miniBars = document.querySelectorAll('#gvlMiniWave .gvl-eq-bar');
@@ -13907,6 +13986,14 @@
                 _gvlReconnectAttempts = 0;
                 if (_gvlOrbRaf) { cancelAnimationFrame(_gvlOrbRaf); _gvlOrbRaf = null; }
                 _gvlStopPlayback();
+                if (_gvlLkRoom) {
+                    try { _gvlLkRoom.disconnect(); } catch (_) { }
+                    _gvlLkRoom = null;
+                }
+                if (_gvlLkAudioEls && _gvlLkAudioEls.length) {
+                    _gvlLkAudioEls.forEach(el => { try { el.pause(); el.srcObject = null; el.remove(); } catch (_) { } });
+                    _gvlLkAudioEls = [];
+                }
                 if (_gvlWs) {
                     try { _gvlWs.close(); } catch (_) { }
                     _gvlWs = null;

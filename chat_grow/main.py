@@ -8984,6 +8984,44 @@ async def api_pme_chat_transcribe(
     return {"status": "success", "transcription": texte_transcrit, "quota": q_upd}
 
 
+@app.post("/api/livekit/token")
+async def api_livekit_token(payload: Dict[str, Any]):
+    """Génère un jeton LiveKit WebRTC pour le téléphone et démarre l'agent Growth dans la room."""
+    lk_url = (os.getenv("LIVEKIT_URL") or "").strip()
+    lk_key = (os.getenv("LIVEKIT_API_KEY") or "").strip()
+    lk_sec = (os.getenv("LIVEKIT_API_SECRET") or "").strip()
+    if not (lk_url and lk_key and lk_sec):
+        return {"status": "disabled", "message": "LiveKit non configuré."}
+
+    clean_p = _normalize_pme_phone_chat(str(payload.get("phone") or ""))
+    if not clean_p:
+        return {"status": "error", "message": "Compte WhatsApp requis."}
+
+    sid = str(payload.get("session_id") or "__new__").strip() or "__new__"
+    voice_engine = str(payload.get("voice_engine") or "bakumba").strip()
+    room_name = f"growth-{clean_p[-9:]}-{uuid.uuid4().hex[:6]}"
+
+    from livekit import api as lk_api
+    from chat_grow.live_pipecat_agent import _ACTIVE_LIVEKIT_ROOMS, run_livekit_agent_room
+
+    user_tok = (
+        lk_api.AccessToken(lk_key, lk_sec)
+        .with_identity(f"merchant-{clean_p[-9:]}")
+        .with_grants(lk_api.VideoGrants(room_join=True, room=room_name, can_publish=True, can_subscribe=True, can_publish_data=True))
+        .to_jwt()
+    )
+    task = asyncio.create_task(
+        run_livekit_agent_room(room_name, clean_p, session_id=sid, voice_engine=voice_engine)
+    )
+    _ACTIVE_LIVEKIT_ROOMS[room_name] = task
+    return {
+        "status": "ok",
+        "url": lk_url,
+        "token": user_tok,
+        "room": room_name,
+    }
+
+
 @app.websocket("/ws/live-voice")
 async def ws_live_voice(
     websocket: WebSocket,
