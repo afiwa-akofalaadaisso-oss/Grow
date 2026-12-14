@@ -12636,7 +12636,7 @@
                         _gvlStream = await navigator.mediaDevices.getUserMedia({ audio: true });
                     }
                     _gvlSetUi('Connexion...', 'Ouverture du canal vocal Pipecat...', false);
-                    lConnectWs(ph, sid);
+                    _gvlConnectWs(ph, sid);
                     const AC = window.AudioContext || window.webkitAudioContext;
                     if (AC) {
                         _gvlAudioCtx = new AC();
