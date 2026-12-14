@@ -1729,8 +1729,11 @@ async def executer_agent_growth(
                             if callbacks.get("send_stock_alert_voice"):
                                 callbacks["send_stock_alert_voice"](clean_p, res_stk_c["alertes"])
                         stock_creance_info = res_stk_c
-                except Exception:
-                    pass
+                except Exception as e_stk_c:
+                    print(f"[STOCK VENTE CREDIT WARN] Déduction stock échouée pour {clean_p}: {e_stk_c}")
+                    required_followups["alertes_stock"] = (
+                        "Note : la créance est bien enregistrée au Carnet, mais la déduction automatique du stock n'a pas pu s'appliquer. Vérifiez l'onglet Stock."
+                    )
             callbacks["invalidate_dashboard_cache"](entreprise_id=ent_id)
             from chat_grow.expert_assistant import generer_relance_justificatif_produit_ou_service
             rel_txt = generer_relance_justificatif_produit_ou_service(

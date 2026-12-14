@@ -9713,12 +9713,113 @@
                         _renderAppChatMessages(_currentAppChatList, false);
                     }
                 } catch (err) {
-                    _currentAppChatList.push({ role: 'growth', text: "Connexion interrompue. Veuillez réessayer." });
+                    if (!fileToSend && msg) {
+                        _enqueueGrowthOfflineOp({ phone: ph, message: msg, session_id: _activeAppChatSessionId || '__new__' });
+                        _currentAppChatList.push({
+                            role: 'growth',
+                            text: "📶 Connexion coupée : votre opération est sauvegardée localement sur le téléphone et sera enregistrée automatiquement dès le retour d'Internet."
+                        });
+                    } else {
+                        _currentAppChatList.push({ role: 'growth', text: "Connexion interrompue. Veuillez réessayer." });
+                    }
                     _renderAppChatMessages(_currentAppChatList, false);
                 } finally {
                     _chatSending = false;
                 }
             };
+
+            // === FILE D'ATTENTE HORS-LIGNE (MODE MARCHÉ SANS 4G) ===
+            const _OFFLINE_Q_KEY = 'growth_offline_chat_queue_v1';
+            let _offlineFlushing = false;
+
+            function _readGrowthOfflineQueue() {
+                try {
+                    const raw = localStorage.getItem(_OFFLINE_Q_KEY);
+                    const arr = raw ? JSON.parse(raw) : [];
+                    return Array.isArray(arr) ? arr : [];
+                } catch (_) { return []; }
+            }
+
+            function _saveGrowthOfflineQueue(arr) {
+                try { localStorage.setItem(_OFFLINE_Q_KEY, JSON.stringify(arr || [])); } catch (_) { }
+                _renderGrowthOfflineBanner();
+            }
+
+            function _enqueueGrowthOfflineOp(op) {
+                const q = _readGrowthOfflineQueue();
+                q.push({ id: 'oq_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), ...op, ts: Date.now() });
+                _saveGrowthOfflineQueue(q.slice(-30));
+            }
+
+            function _renderGrowthOfflineBanner() {
+                const q = _readGrowthOfflineQueue();
+                let bar = document.getElementById('growthOfflineBanner');
+                const show = (!navigator.onLine) || q.length > 0;
+                if (!show) {
+                    if (bar) bar.remove();
+                    return;
+                }
+                if (!bar) {
+                    bar = document.createElement('div');
+                    bar.id = 'growthOfflineBanner';
+                    bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;background:#c2410c;color:#fff;font-size:12px;font-weight:700;text-align:center;padding:6px 12px;box-shadow:0 2px 8px rgba(0,0,0,0.2);';
+                    document.body.appendChild(bar);
+                }
+                if (!navigator.onLine) {
+                    bar.textContent = q.length > 0
+                        ? `📶 Hors-ligne · ${q.length} opération(s) sauvegardée(s) — synchro auto au retour d'Internet`
+                        : "📶 Mode hors-ligne · Vos saisies seront sauvegardées et synchronisées dès le retour de la 4G";
+                } else {
+                    bar.textContent = `🔄 Connexion rétablie · Synchronisation de ${q.length} opération(s) en attente...`;
+                }
+            }
+
+            async function _flushGrowthOfflineQueue() {
+                if (_offlineFlushing || !navigator.onLine) return;
+                const q = _readGrowthOfflineQueue();
+                if (!q.length) { _renderGrowthOfflineBanner(); return; }
+                _offlineFlushing = true;
+                _renderGrowthOfflineBanner();
+                const remaining = [];
+                let syncedCount = 0;
+                for (let i = 0; i < q.length; i++) {
+                    const item = q[i];
+                    try {
+                        const r = await fetch('/api/pme/chat/send', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                phone: item.phone,
+                                message: item.message,
+                                with_voice: false,
+                                session_id: item.session_id || '__new__'
+                            })
+                        });
+                        const d = await r.json();
+                        if (d && d.status === 'success') {
+                            syncedCount++;
+                            if (typeof _currentAppChatList !== 'undefined' && Array.isArray(_currentAppChatList)) {
+                                _currentAppChatList.push({ role: 'growth', text: "✅ Synchronisé (hors-ligne) : " + (d.reply || 'Opération enregistrée.') });
+                            }
+                        } else {
+                            remaining.push(item);
+                        }
+                    } catch (_) {
+                        remaining.push(...q.slice(i));
+                        break;
+                    }
+                }
+                _saveGrowthOfflineQueue(remaining);
+                _offlineFlushing = false;
+                if (syncedCount > 0) {
+                    try { _renderAppChatMessages(_currentAppChatList, false); } catch (_) { }
+                    try { _refreshActiveAppDataAfterChat(); } catch (_) { }
+                }
+            }
+
+            window.addEventListener('online', () => { _renderGrowthOfflineBanner(); _flushGrowthOfflineQueue(); });
+            window.addEventListener('offline', () => { _renderGrowthOfflineBanner(); });
+            setTimeout(() => { _renderGrowthOfflineBanner(); if (navigator.onLine) _flushGrowthOfflineQueue(); }, 1800);
 
             function _setRecBarVisible(show) {
                 const nf = document.getElementById('appChatNormalForm');

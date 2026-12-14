@@ -79,23 +79,50 @@ def normaliser_montants_wolof(texte: str) -> str:
     if not s.strip():
         return s
 
-    # Expressions simples : "ñaari junni", "ñetti junni", "juroomi junni", etc.
+    # 1) Dizaines de milliers et centaines de milliers en wolof AVANT "fukki junni" (évite ñaar-fukki -> ñaar-10000)
     mots_nb = {
         "benn": 1, "ben": 1,
         "ñaar": 2, "ñaari": 2, "naar": 2, "naari": 2,
         "ñett": 3, "ñetti": 3, "nett": 3, "netti": 3,
-        "ñeent": 4, "ñeenti": 4, "nent": 4, "nenti": 4,
-        "juróom": 5, "juroom": 5, "juroomi": 5,
+        "ñeent": 4, "ñeenti": 4, "ñent": 4, "ñenti": 4, "nent": 4, "nenti": 4,
+        "juróom": 5, "juróomi": 5, "juroom": 5, "juroomi": 5,
         "fukk": 10, "fukki": 10,
     }
+    _dizaines_junni = [
+        (r"\bjur[oó]om[\s-]+(?:ñ|n)ee?nt[\s-]+fukki?\s+junn?i\b", 90000),
+        (r"\bjur[oó]om[\s-]+(?:ñ|n)ett[\s-]+fukki?\s+junn?i\b", 80000),
+        (r"\bjur[oó]om[\s-]+(?:ñ|n)aar[\s-]+fukki?\s+junn?i\b", 70000),
+        (r"\bjur[oó]om[\s-]+benn?[\s-]+fukki?\s+junn?i\b", 60000),
+        (r"\bjur[oó]om[\s-]+fukki?\s+junn?i\b", 50000),
+        (r"\b(?:ñ|n)ee?nt[\s-]+fukki?\s+junn?i\b", 40000),
+        (r"\b(?:(?:ñ|n)ett[\s-]+fukki?|fanweeri?)\s+junn?i\b", 30000),
+        (r"\b(?:ñ|n)aar[\s-]+fukki?\s+junn?i\b", 20000),
+        (r"\b(?:t[eé]em[eé]eri?|temeri?)\s+junn?i\b", 100000),
+    ]
+    for pat_dj, val_dj in _dizaines_junni:
+        s = re.sub(pat_dj, f"{val_dj} FCFA", s, flags=re.IGNORECASE)
 
+    # 2) Centaines de dërëm en toutes lettres (ex: "juroom teemeeri derem" = 500 x 5 = 2500 FCFA)
+    def _rep_teemeer_derem(m: re.Match) -> str:
+        mult_w = (m.group(1) or "").strip().lower()
+        mult = mots_nb.get(mult_w, 1) if mult_w else 1
+        return f"{mult * 100 * 5} FCFA"
+
+    s = re.sub(
+        r"\b(?:(benn|ben|ñaari?|naari?|ñetti?|netti?|ñee?nti?|nenti?|jur[oó]omi?)\s+)?(?:t[eé]em[eé]eri?|temeri?)\s+d[eë]r[eë]m\b",
+        _rep_teemeer_derem,
+        s,
+        flags=re.IGNORECASE,
+    )
+
+    # 3) Expressions simples : "ñaari junni", "ñetti junni", "juroomi junni", "fukki junni"
     def _rep_mot_junni(m: re.Match) -> str:
         w = m.group(1).lower()
         val = mots_nb.get(w, 0)
         return f"{val * 1000} FCFA" if val > 0 else m.group(0)
 
     s = re.sub(
-        r"\b(benn|ben|ñaari?|naari?|ñetti?|netti?|ñeenti?|nenti?|jur[oó]omi?|fukki?)\s+junn?i\b",
+        r"\b(benn|ben|ñaari?|naari?|ñetti?|netti?|ñee?nti?|nenti?|jur[oó]omi?|fukki?)\s+junn?i\b",
         _rep_mot_junni,
         s,
         flags=re.IGNORECASE,
@@ -109,6 +136,13 @@ def normaliser_montants_wolof(texte: str) -> str:
     s = re.sub(
         r"\b(\d+)\s+d[eë]r[eë]m\b",
         lambda m: f"{int(m.group(1)) * 5} FCFA",
+        s,
+        flags=re.IGNORECASE,
+    )
+    # 4) Français courant du marché : "15 mille" -> "15000 FCFA"
+    s = re.sub(
+        r"\b(\d{1,4})\s+mille\b(?:\s*(?:francs?|fcfa|f\b))?",
+        lambda m: f"{int(m.group(1)) * 1000} FCFA",
         s,
         flags=re.IGNORECASE,
     )
