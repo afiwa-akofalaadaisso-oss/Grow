@@ -11975,7 +11975,7 @@
             </div>
             <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-1.5">
-                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+                    <span id="gvlMiniConnDot" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0" title="Connecté"></span>
                     <p id="gvlMiniTitle" class="text-[12px] font-extrabold text-white truncate leading-tight">Growth Live · Écoute...</p>
                 </div>
                 <p id="gvlMiniSub" class="text-[10.5px] font-medium text-white/65 truncate leading-tight mt-0.5">Touchez pour agrandir ou parlez directement</p>
@@ -12017,7 +12017,10 @@
         class="hidden fixed inset-0 z-[150] bg-white flex flex-col justify-between px-6 py-6 select-none"
         style="padding-top: max(20px, env(safe-area-inset-top)); padding-bottom: max(28px, env(safe-area-inset-bottom));">
         <div class="flex items-center justify-between pt-1">
-            <span class="w-9"></span>
+            <span id="gvlConnPill" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[10.5px] font-bold text-[#5f5b5d]">
+                <span id="gvlConnDot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                <span id="gvlConnLabel">Connexion...</span>
+            </span>
             <span id="gvlQuotaBadge"
                 class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[11px] font-semibold text-[#5f5b5d]">
                 <i class="fa-solid fa-wave-square text-[10px] text-[#e85d04]"></i>
@@ -12042,11 +12045,17 @@
             </p>
         </div>
 
-        <div class="flex items-center justify-center gap-5">
+        <div class="flex items-center justify-center gap-4">
             <button type="button" id="gvlBtnMic" onclick="togglePauseModeVocalLive()"
                 class="w-14 h-14 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shadow-xs cursor-pointer transition active:scale-95"
                 title="Mettre en pause / Reprendre le micro">
                 <i id="gvlMicIcon" class="fa-solid fa-microphone text-lg"></i>
+            </button>
+            <button type="button" id="gvlBtnSend" onclick="window._gvlForceSendTurn && window._gvlForceSendTurn()"
+                class="h-14 px-5 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white font-extrabold text-xs inline-flex items-center gap-2 shadow-md cursor-pointer transition active:scale-95"
+                title="Envoyer / Fin de parole (utile en milieu bruyant)">
+                <i class="fa-solid fa-paper-plane text-sm"></i>
+                <span>Envoyer</span>
             </button>
             <button type="button" id="gvlBtnClose" onclick="fermerModeVocalLive()"
                 class="w-14 h-14 rounded-full bg-[#110f10] text-white flex items-center justify-center shadow-md cursor-pointer transition active:scale-95"
@@ -12064,6 +12073,10 @@
             let _gvlLastUiAction = null;
             let _gvlFlashTimer = null;
             let _gvlUndoTimer = null;
+            let _gvlReconnectTimer = null;
+            let _gvlReconnectAttempts = 0;
+            let _gvlConnPhone = '';
+            let _gvlConnSid = '__new__';
             let _gvlBusy = false;
             let _gvlStream = null;
             let _gvlAudioCtx = null;
@@ -12256,12 +12269,43 @@
                 return out.buffer;
             }
 
+            function _gvlSetConnStatus(state) {
+                const dot = document.getElementById('gvlConnDot');
+                const lbl = document.getElementById('gvlConnLabel');
+                const mDot = document.getElementById('gvlMiniConnDot');
+                if (state === 'connected') {
+                    if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+                    if (lbl) lbl.textContent = 'Connecté';
+                    if (mDot) { mDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0'; mDot.title = 'Connecté'; }
+                } else {
+                    if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse';
+                    if (lbl) lbl.textContent = 'Reconnexion...';
+                    if (mDot) { mDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0'; mDot.title = 'Reconnexion...'; }
+                }
+            }
+
+            window._gvlForceSendTurn = function () {
+                if (!_gvlActive || _gvlPaused) return;
+                if (_gvlWs && _gvlWs.readyState === WebSocket.OPEN) {
+                    try {
+                        _gvlWs.send(JSON.stringify({ type: 'force_send' }));
+                        _gvlSetUi('Envoi...', 'Analyse de votre parole en cours...', false);
+                    } catch (_) { }
+                }
+            };
+
             function _gvlConnectWs(ph, sid) {
+                _gvlConnPhone = ph;
+                _gvlConnSid = sid;
+                clearTimeout(_gvlReconnectTimer);
+                _gvlSetConnStatus('reconnecting');
                 const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
                 const wsUrl = `${proto}//${window.location.host}/ws/live-voice?phone=${encodeURIComponent(ph)}&session_id=${encodeURIComponent(sid)}`;
                 _gvlWs = new WebSocket(wsUrl);
                 _gvlWs.binaryType = 'arraybuffer';
                 _gvlWs.onopen = () => {
+                    _gvlReconnectAttempts = 0;
+                    _gvlSetConnStatus('connected');
                     if (_gvlActive) _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
                 };
                 _gvlWs.onmessage = (ev) => {
@@ -12332,10 +12376,27 @@
                     } catch (_) { }
                 };
                 _gvlWs.onerror = () => {
-                    if (_gvlActive) _gvlSetUi('Connexion perdue', 'Réessayez dans un instant', false);
+                    if (_gvlActive) {
+                        _gvlSetConnStatus('reconnecting');
+                        _gvlSetUi('Reconnexion...', 'Micro-coupure réseau détectée...', false);
+                    }
                 };
                 _gvlWs.onclose = () => {
-                    if (_gvlActive) _gvlSetUi('Session terminée', '', false);
+                    if (!_gvlActive) return;
+                    _gvlSetConnStatus('reconnecting');
+                    if (_gvlReconnectAttempts < 8) {
+                        _gvlReconnectAttempts += 1;
+                        const delayMs = Math.min(5000, 1000 * _gvlReconnectAttempts);
+                        _gvlSetUi('Reconnexion...', `Reprise automatique (${_gvlReconnectAttempts}/8)...`, false);
+                        clearTimeout(_gvlReconnectTimer);
+                        _gvlReconnectTimer = setTimeout(() => {
+                            if (_gvlActive && _gvlConnPhone) {
+                                _gvlConnectWs(_gvlConnPhone, _gvlConnSid);
+                            }
+                        }, delayMs);
+                    } else {
+                        _gvlSetUi('Connexion perdue', 'Appuyez sur Fermer puis relancez le Live', false);
+                    }
                 };
             }
 
@@ -12687,6 +12748,8 @@
                 _gvlPaused = false;
                 _gvlBusy = false;
                 _gvlSpeaking = false;
+                clearTimeout(_gvlReconnectTimer);
+                _gvlReconnectAttempts = 0;
                 if (_gvlOrbRaf) { cancelAnimationFrame(_gvlOrbRaf); _gvlOrbRaf = null; }
                 _gvlStopPlayback();
                 if (_gvlWs) {

@@ -172,16 +172,24 @@ async def run_pipecat_live_session(
                     sample_rate=LIVE_SAMPLE_RATE_IN,
                     num_channels=1,
                 )
+            if isinstance(data, str) and data.strip():
+                try:
+                    ev = json.loads(data)
+                    if isinstance(ev, dict) and ev.get("type") in ("force_send", "end_turn"):
+                        return UserStoppedSpeakingFrame()
+                except Exception:
+                    pass
             return None
 
     class GrowthSTTFrameProcessor(FrameProcessor):
-        """Capture la parole délimitée par Silero VAD et lance la transcription parallèle FR+Wolof."""
+        """Capture la parole délimitée par Silero VAD (ou envoi manuel force_send) et lance la transcription FR+Wolof."""
 
         def __init__(self, llm_context: LLMContext):
             super().__init__()
             self._context = llm_context
             self._speaking = False
             self._pcm_buf = bytearray()
+            self._recent_pcm = bytearray()  # tampon glissant 10s pour l'envoi manuel en environnement très bruyant
             self._last_user_text = ""
 
         async def process_frame(self, frame: Frame, direction: FrameDirection):
@@ -195,6 +203,9 @@ async def run_pipecat_live_session(
                 return
 
             if isinstance(frame, InputAudioRawFrame):
+                self._recent_pcm.extend(frame.audio)
+                if len(self._recent_pcm) > 320000:  # ~10s max à 16kHz 16-bit mono
+                    del self._recent_pcm[: len(self._recent_pcm) - 320000]
                 if self._speaking:
                     self._pcm_buf.extend(frame.audio)
                 await self.push_frame(frame, direction)
@@ -204,6 +215,10 @@ async def run_pipecat_live_session(
                 self._speaking = False
                 pcm = bytes(self._pcm_buf)
                 self._pcm_buf.clear()
+                # Envoi manuel (UserStoppedSpeakingFrame) si le VAD n'a pas déclenché dans un marché très bruyant
+                if len(pcm) < 6400 and isinstance(frame, UserStoppedSpeakingFrame) and len(self._recent_pcm) >= 6400:
+                    pcm = bytes(self._recent_pcm[-256000:])  # jusqu'aux 8 dernières secondes
+                self._recent_pcm.clear()
                 await self.push_frame(OutputTransportMessageFrame(message={"type": "vad", "event": "stop", "bytes": len(pcm)}))
                 await self.push_frame(frame, direction)
                 if len(pcm) >= 6400:  # >= 0.2s à 16kHz mono 16-bit
@@ -490,7 +505,16 @@ async def run_pipecat_live_session(
             serializer=RawAudioFrameSerializer(),
         ),
     )
-    vad_proc = VADProcessor(vad_analyzer=SileroVADAnalyzer(params=VADParams(stop_secs=0.35)))
+    vad_proc = VADProcessor(
+        vad_analyzer=SileroVADAnalyzer(
+            params=VADParams(
+                confidence=0.75,
+                start_secs=0.2,
+                stop_secs=0.35,
+                min_volume=0.65,
+            )
+        )
+    )
 
     class GrowthLLMFrameProcessor(FrameProcessor):
         """Streame la réponse Gemini 2.5 Flash (ou exécute SYSCOHADA si question métier) avec support barge-in."""
