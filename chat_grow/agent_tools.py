@@ -1680,6 +1680,50 @@ async def executer_agent_growth(
                 print(f"[CREDIT STOCK GUARD INFO] {e_csg}")
 
             saved, no_date_ids, no_date_noms = [], [], []
+            # GARDE-FOU #3 : Anti-doublon Carnet (< 2 min) sur (tiers_nom + montant + type)
+            _allow_dup_c = bool(re.search(r"\b(?:deuxi[eè]me|une\s+autre|nouvelle|confirme|doublon\s+ok)\b", _norm_accents(user_text or "")))
+            if sp and ent_id and not _allow_dup_c:
+                try:
+                    from datetime import datetime, timezone
+                    rec_dc = (
+                        sp.table("dettes_creances")
+                        .select("id,type,tiers_nom,montant_initial_fcfa,created_at")
+                        .eq("entreprise_id", ent_id)
+                        .order("created_at", desc=True)
+                        .limit(10)
+                        .execute()
+                    )
+                    now_utc = datetime.now(timezone.utc)
+                    for f_chk in fiches:
+                        typ_chk = "DETTE_FOURNISSEUR" if str(f_chk.get("type") or "").upper() == "DETTE_FOURNISSEUR" else "CREANCE_CLIENT"
+                        nm_chk = _norm_accents(f_chk.get("tiers_nom") or "")
+                        mnt_chk = int(f_chk.get("montant_fcfa") or 0)
+                        for r_dc in (rec_dc.data or []):
+                            if str(r_dc.get("type") or "") != typ_chk:
+                                continue
+                            if _norm_accents(r_dc.get("tiers_nom") or "") != nm_chk:
+                                continue
+                            if int(round(float(r_dc.get("montant_initial_fcfa") or 0))) != mnt_chk:
+                                continue
+                            c_at = str(r_dc.get("created_at") or "").replace("Z", "+00:00")
+                            try:
+                                dt_c = datetime.fromisoformat(c_at)
+                                if dt_c.tzinfo is None:
+                                    dt_c = dt_c.replace(tzinfo=timezone.utc)
+                                if abs((now_utc - dt_c).total_seconds()) <= 120:
+                                    print(f"[CARNET ANTI-DOUBLON] Fiche identique < 2 min pour {f_chk.get('tiers_nom')!r} ({mnt_chk} F) -> bloqué")
+                                    return {
+                                        "status": "missing_fields",
+                                        "missing": [
+                                            f"doublon potentiel : une fiche identique pour {f_chk.get('tiers_nom')} de {_fmt_fcfa(mnt_chk)} FCFA "
+                                            "vient déjà d'être enregistrée il y a moins de 2 minutes. Demander au commerçant si c'est la même ou une deuxième opération."
+                                        ],
+                                    }
+                            except Exception:
+                                pass
+                except Exception as e_dc_dup:
+                    print(f"[CARNET ANTI-DOUBLON INFO] {e_dc_dup}")
+
             for f in fiches:
                 typ = "DETTE_FOURNISSEUR" if str(f.get("type") or "").upper() == "DETTE_FOURNISSEUR" else "CREANCE_CLIENT"
                 t_nm = str(f["tiers_nom"]).strip()
@@ -2134,6 +2178,78 @@ async def executer_agent_growth(
                 except Exception as e_sg:
                     print(f"[STOCK SALE GUARD INFO] {e_sg}")
 
+            # GARDE-FOU #4 : Anti-montant inventé sur dépenses, avances (4191/4091) et autres opérations hors vente 701
+            if cpt != "701" and not media_tuple:
+                _u_m_parts = [str(user_text or "")]
+                if isinstance(chat_history_turns, list):
+                    for _ht in chat_history_turns[-6:]:
+                        if isinstance(_ht, dict) and str(_ht.get("role") or "").lower() in ("user", "client", "commercant"):
+                            _u_m_parts.append(str(_ht.get("text") or ""))
+                _u_m_parts.append(_extract_user_spoken_corpus(user_text, history_50))
+                _u_m_norm = _norm_accents(" ".join(_u_m_parts))
+                if not re.search(r"\b\d{2,}\b|\b(?:mille|junni|derem|fcfa|francs?)\b", _u_m_norm):
+                    print(f"[AMOUNT GUARD] Montant {mnt} F non prononcé pour compte {cpt} -> bloqué")
+                    return {
+                        "status": "missing_fields",
+                        "missing": ["le montant exact en FCFA (le commerçant n'a pas encore donné le montant)"],
+                    }
+
+            # GARDE-FOU #1 : Solde de caisse / canal insuffisant avant une SORTIE (ex: caisse 571 ne peut jamais être négative)
+            _ok_overdraft = bool(re.search(r"\b(?:quand\s+m[eê]me|confirme|argent\s+personnel|poche|apport|d[eé]couvert)\b", _norm_accents(user_text or "")))
+            if flux == "SORTIE" and src_code in ("ESPECES", "WAVE", "WAVE_BUSINESS", "ORANGE_MONEY", "ORANGE_BUSINESS", "BANQUE") and cpt not in ("654",) and ent_id and not _ok_overdraft:
+                try:
+                    get_tx_s = _get_tx_helper()
+                    txs_bal = get_tx_s(str(ent_id)) or []
+                    if txs_bal:
+                        solde_ch = 0
+                        for _tb in txs_bal:
+                            if str(_tb.get("source_paiement") or "").upper() != src_code:
+                                continue
+                            _tm = int(round(float(_tb.get("montant_fcfa") or 0)))
+                            if str(_tb.get("type_flux") or "").upper() == "ENTREE":
+                                solde_ch += _tm
+                            else:
+                                solde_ch -= _tm
+                        if mnt > solde_ch:
+                            ch_lbl = LABEL_CANAUX.get(src_code, src_code)
+                            print(f"[BALANCE GUARD] Solde {ch_lbl} insuffisant ({solde_ch} F < {mnt} F) -> bloqué")
+                            return {
+                                "status": "missing_fields",
+                                "missing": [
+                                    f"solde {ch_lbl} insuffisant : vous avez {_fmt_fcfa(max(0, solde_ch))} FCFA disponibles en {ch_lbl} "
+                                    f"pour une dépense de {_fmt_fcfa(mnt)} FCFA. Demander au commerçant s'il y a une erreur de montant, "
+                                    "un autre mode de paiement, ou si c'est payé sur ses fonds personnels."
+                                ],
+                            }
+                except Exception as e_bg:
+                    print(f"[BALANCE GUARD INFO] {e_bg}")
+
+            # GARDE-FOU #2 : Vérifier les avances clients en cours (4191) avant d'enregistrer une vente pleine (701)
+            _ok_no_av = bool(re.search(r"\b(?:nouvelle\s+vente|en\s+plus|hors\s+avance|confirme|sans\s+avance)\b", _norm_accents(user_text or "")))
+            if cpt == "701" and flux == "ENTREE" and ent_id and not _ok_no_av:
+                try:
+                    get_tx_a = _get_tx_helper()
+                    txs_av = get_tx_a(str(ent_id)) or []
+                    u_av_norm = _norm_accents(f"{user_text or ''} {lib}")
+                    u_av_toks = {w for w in re.findall(r"[a-z]{3,}", u_av_norm) if w not in ("vente", "vendu", "client", "avance", "wave", "orange", "money", "especes", "espece", "francs", "fcfa", "farine", "riz", "sucre", "huile", "jus", "sac", "sacs", "bidon", "bidons", "carton", "cartons", "pour", "avec", "chez")}
+                    if u_av_toks:
+                        for _ta in txs_av[:50]:
+                            if str(_ta.get("compte_syscohada") or "") == "4191" and str(_ta.get("type_flux") or "").upper() == "ENTREE":
+                                av_lib = str(_ta.get("libelle") or "")
+                                av_toks = {w for w in re.findall(r"[a-z]{3,}", _norm_accents(av_lib)) if w not in ("avance", "client", "commande", "acompte", "pour", "avec")}
+                                if u_av_toks & av_toks:
+                                    av_mnt = int(round(float(_ta.get("montant_fcfa") or 0)))
+                                    print(f"[ADVANCE 4191 GUARD] Avance en cours détectée ({av_lib!r}, {av_mnt} F) -> confirmation requise")
+                                    return {
+                                        "status": "missing_fields",
+                                        "missing": [
+                                            f"avance client détectée : '{av_lib}' ({_fmt_fcfa(av_mnt)} FCFA). "
+                                            "Demander au commerçant s'il s'agit de la livraison de cette avance (à déduire) ou d'une toute nouvelle vente."
+                                        ],
+                                    }
+                except Exception as e_ag:
+                    print(f"[ADVANCE 4191 GUARD INFO] {e_ag}")
+
             op_loc = {
                 "libelle": lib,
                 "libelle_base": lib,
@@ -2342,6 +2458,7 @@ async def executer_agent_growth(
             if not target_tx and 1 <= tx_idx <= len(txs_all):
                 target_tx = txs_all[tx_idx - 1]
             if not target_tx:
+                matched_txs = []
                 for tx_c in txs_all:
                     lib_tx = _norm_accents(tx_c.get("libelle") or "")
                     mnt_tx = int(round(float(tx_c.get("montant_fcfa") or 0)))
@@ -2352,8 +2469,25 @@ async def executer_agent_growth(
                             continue
                     if anc_mnt > 0 and mnt_tx != anc_mnt:
                         continue
-                    target_tx = tx_c
-                    break
+                    matched_txs.append(tx_c)
+                # GARDE-FOU #5 : Si annulation ambiguë (>= 2 écritures identiques sans tx_id/tx_index), demander précision !
+                if typ_c == "ANNULER" and len(matched_txs) > 1 and cible_q not in ("dernier", "derniere", "last"):
+                    return {
+                        "status": "needs_clarification",
+                        "matching_operations": [
+                            {
+                                "index": txs_all.index(mt) + 1,
+                                "date": mt.get("date_operation"),
+                                "libelle": mt.get("libelle"),
+                                "montant_fcfa": int(round(float(mt.get("montant_fcfa") or 0))),
+                                "mode": mt.get("source_paiement"),
+                            }
+                            for mt in matched_txs[:5]
+                        ],
+                        "instruction": "Plusieurs écritures correspondent : liste-les brièvement (#index, date, libellé, montant) et demande au commerçant laquelle exactement annuler.",
+                    }
+                if matched_txs:
+                    target_tx = matched_txs[0]
             if not target_tx and txs_all and (not cible_q or cible_q in ("dernier", "derniere", "last", "operation", "vente", "depense")):
                 target_tx = txs_all[0]
 
