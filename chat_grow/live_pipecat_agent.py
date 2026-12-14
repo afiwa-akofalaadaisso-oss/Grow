@@ -536,6 +536,7 @@ async def run_pipecat_live_session(
             super().__init__()
             self._context = llm_context
             self._live_stt = live_stt
+            self._live_stt_turn_ok = False
             self._speaking = False
             self._pcm_buf = bytearray()
             self._recent_pcm = bytearray()  # tampon glissant 10s pour l'envoi manuel en environnement très bruyant
@@ -561,7 +562,8 @@ async def run_pipecat_live_session(
                 # Pré-roll 0.35s (11200 octets) pour ne JAMAIS couper la première syllabe ("Bonj...", "Sal...")
                 pre_roll = bytes(self._recent_pcm[-11200:]) if self._recent_pcm else b""
                 self._pcm_buf = bytearray(pre_roll)
-                if self._live_stt is not None:
+                self._live_stt_turn_ok = bool(self._live_stt is not None and self._live_stt._ready.is_set())
+                if self._live_stt_turn_ok:
                     self._live_stt.drain_stale()
                     if pre_roll:
                         self._live_stt.send_audio(pre_roll)
@@ -575,8 +577,11 @@ async def run_pipecat_live_session(
                     del self._recent_pcm[: len(self._recent_pcm) - 320000]
                 if self._speaking:
                     self._pcm_buf.extend(frame.audio)
-                    if self._live_stt is not None:
-                        self._live_stt.send_audio(frame.audio)
+                    if self._live_stt_turn_ok and self._live_stt is not None:
+                        if self._live_stt._ready.is_set():
+                            self._live_stt.send_audio(frame.audio)
+                        else:
+                            self._live_stt_turn_ok = False
                 await self.push_frame(frame, direction)
                 return
 
@@ -602,13 +607,13 @@ async def run_pipecat_live_session(
                             )
                         )
                         return
-                    # 1) Priorité : transcription en continu déjà calculée pendant que vous parliez (~0.35s)
+                    # 1) Priorité : transcription en continu UNIQUEMENT si le flux était prêt dès la 1re syllabe
                     txt = ""
-                    if self._live_stt is not None and not used_manual_recent:
-                        txt = await self._live_stt.finish_turn(timeout=1.5)
+                    if self._live_stt_turn_ok and self._live_stt is not None and not used_manual_recent:
+                        txt = await self._live_stt.finish_turn(timeout=0.95)
                         if txt:
                             print(f"[GEMINI LIVE STT] ({phone}) : {txt!r}")
-                    # 2) Secours automatique si Live STT vide/déconnecté ou envoi manuel
+                    # 2) Secours immédiat (~0.35s) si Live STT non prêt / vide / envoi manuel (phrase 100% complète)
                     if not txt:
                         wav_bytes = _pcm16_to_wav(pcm, LIVE_SAMPLE_RATE_IN)
                         txt = await _transcrire_audio_app(wav_bytes, "audio/wav")
@@ -1090,11 +1095,11 @@ async def run_pipecat_live_session(
                             handle_incoming_message(
                                 phone, user_text, None, save_wa_history=False, app_session_id=sid
                             ),
-                            timeout=20.0,
+                            timeout=35.0,
                         )
                     except Exception as e_hm:
-                        print(f"[PIPECAT LLM ERR] {e_hm}")
-                        rep = "Excuse-moi, je n'ai pas bien saisi. Peux-tu répéter ?"
+                        print(f"[PIPECAT LLM ERR] ({type(e_hm).__name__}) {e_hm}")
+                        rep = "Excuse-moi, ça a pris un peu plus de temps que prévu. Peux-tu répéter ?"
                     finally:
                         _bc_done.set()
                         if _bc_task is not None and not _bc_task.done():
