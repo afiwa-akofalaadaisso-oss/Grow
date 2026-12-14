@@ -3,6 +3,7 @@ Agent vocal temps réel unifié (Pipecat 1.18 + Silero VAD + STT parallèle + Ge
 Exposé sur WebSocket /ws/live-voice dans main.py.
 """
 
+import array
 import asyncio
 import gc
 import hashlib
@@ -114,6 +115,66 @@ def _detect_backchannel_intent(user_text: str) -> str:
     return "general"
 
 
+_VALID_SINGLE_WORDS = frozenset({
+    "oui", "non", "ok", "okay", "merci", "bonjour", "bonsoir", "salut", "coucou", "allô", "allo",
+    "waaw", "waw", "déedéet", "deedeet", "jërëjëf", "jerejef", "sant", "stock", "caisse", "kassa",
+    "wave", "orange", "cash", "espèces", "especes", "crédit", "credit", "carnet", "journal", "bilan",
+    "demain", "aujourd'hui", "hier", "annuler", "supprimer", "valider", "confirmer", "fermer",
+    "stop", "arrête", "arrete", "d'accord", "parfait", "exact", "exactement", "voilà", "voila",
+})
+
+
+def _pcm16_rms(pcm_bytes: bytes) -> float:
+    """Calcule l'énergie RMS moyenne (échelle int16 0..32768) d'un tampon PCM 16-bit mono."""
+    if not pcm_bytes or len(pcm_bytes) < 4:
+        return 0.0
+    n = len(pcm_bytes) // 2
+    samples = array.array("h")
+    samples.frombytes(pcm_bytes[: n * 2])
+    if not samples:
+        return 0.0
+    # Sous-échantillonnage x4 pour calculer en < 0.05 ms
+    sq = 0.0
+    cnt = 0
+    for i in range(0, len(samples), 4):
+        v = samples[i]
+        sq += v * v
+        cnt += 1
+    return (sq / max(1, cnt)) ** 0.5
+
+
+def _clean_live_stt_text(raw: str) -> str:
+    """Filtre anti-hallucinations & anti-charabia sur toute transcription Live."""
+    txt = str(raw or "").strip()
+    if not txt:
+        return ""
+    if len(re.sub(r"[\s\W]+", "", txt)) < 2:
+        return ""
+    # Rejeter les caractères parasites hors alphabet latin/arabe (CJK, coréen, cyrillique, etc.)
+    if re.search(r"[\u3000-\u9fff\uac00-\ud7af\u0400-\u04ff\u0900-\u0d7f\u0e00-\u0e7f]", txt):
+        return ""
+    # Rejeter les répétitions de syllabes absurdes (ex: "Zypilililil", "lalalala", "babababa")
+    if re.search(r"([a-zA-Zàâäéèêëîïôöùûüçñŋ]{2,})\1{2,}", txt, flags=re.IGNORECASE):
+        print(f"[LIVE STT ANTI-GIBBERISH] Rejeté (syllabes répétées) : {txt!r}")
+        return ""
+    # Rejeter les bruits / interjections / hallucinations Whisper/Gemini classiques
+    if re.fullmatch(
+        r"[\s\W]*(?:h+u*m+|m+h+|e+u+h+|u+h+|a+h+|o+h+|bruit|silence|sous-titres.*|thank\s+you\.?|thanks\s+for\s+watching\.?|amara\.org.*)[\s\W]*",
+        txt,
+        flags=re.IGNORECASE,
+    ):
+        return ""
+    # Exiger au moins 2 vrais mots reconnaissables, sauf si mot unique connu (Oui/Non/Bonjour/Stock/chiffre)
+    words = re.findall(r"[a-zA-Zàâäéèêëîïôöùûüçñŋ0-9']+", txt)
+    real_words = [w for w in words if len(w) >= 2 or w.isdigit()]
+    if len(real_words) < 2:
+        w0 = (real_words[0].lower() if real_words else "")
+        if not (w0 in _VALID_SINGLE_WORDS or any(ch.isdigit() for ch in w0)):
+            print(f"[LIVE STT ANTI-NOISE] Rejeté (< 2 mots) : {txt!r}")
+            return ""
+    return normaliser_montants_wolof(txt)
+
+
 class _GeminiLiveSTTStream:
     """Flux bidirectionnel WebSocket persistant vers gemini-3.5-transcribe-live :
     analyse l'audio PCM 16 kHz EN CONTINU pendant que l'utilisateur parle (~360 ms après fin de phrase),
@@ -146,6 +207,17 @@ class _GeminiLiveSTTStream:
                 cfg = types.LiveConnectConfig(
                     response_modalities=["TEXT"],
                     input_audio_transcription=types.AudioTranscriptionConfig(),
+                    system_instruction=types.Content(
+                        parts=[
+                            types.Part.from_text(
+                                text=(
+                                    "Transcris uniquement la parole humaine claire en français ou en wolof. "
+                                    "Si l'audio ne contient que du bruit de fond, un souffle, un frottement ou des sons inintelligibles, "
+                                    "renvoie une chaîne vide."
+                                )
+                            )
+                        ]
+                    ),
                 )
                 async with cli.aio.live.connect(model="gemini-3.5-transcribe-live", config=cfg) as sess:
                     self._sess = sess
@@ -244,18 +316,7 @@ class _GeminiLiveSTTStream:
             pass
         if not parts:
             return ""
-        raw = " ".join(parts).strip()
-        if not raw or len(re.sub(r"[\s\W]+", "", raw)) < 2:
-            return ""
-        if re.search(r"[\u3000-\u9fff\uac00-\ud7af\u0400-\u04ff]", raw):
-            return ""
-        if re.fullmatch(
-            r"[\s\W]*(?:h+u*m+|m+h+|e+u+h+|u+h+|a+h+|o+h+|bruit|silence|thank\s+you\.?)[\s\W]*",
-            raw,
-            flags=re.IGNORECASE,
-        ):
-            return ""
-        return normaliser_montants_wolof(raw)
+        return _clean_live_stt_text(" ".join(parts).strip())
 
     async def close(self) -> None:
         self._closed = True
@@ -597,7 +658,12 @@ async def run_pipecat_live_session(
                 self._recent_pcm.clear()
                 await self.push_frame(OutputTransportMessageFrame(message={"type": "vad", "event": "stop", "bytes": len(pcm)}))
                 await self.push_frame(frame, direction)
-                if len(pcm) >= 6400:  # >= 0.2s à 16kHz mono 16-bit
+                # Filtre anti-bruit : ignorer tout segment < 0.45s (14400 octets à 16kHz) ou énergie RMS trop faible
+                rms_val = _pcm16_rms(pcm)
+                if len(pcm) < 14400 or rms_val < 260.0:
+                    print(f"[LIVE ANTI-NOISE] Segment ignoré (len={len(pcm)}B, rms={rms_val:.0f})")
+                    return
+                if len(pcm) >= 14400:  # >= 0.45s à 16kHz mono 16-bit
                     # Vérification quota 0 ms en RAM (plus d'aller-retour bloquant Supabase avant STT/LLM)
                     if self._quota_cache is not None and self._quota_cache.get("remaining", 1) <= 0:
                         await self.push_frame(OutputTransportMessageFrame(message={"type": "quota", **self._quota_cache}))
@@ -616,8 +682,9 @@ async def run_pipecat_live_session(
                     # 2) Secours immédiat (~0.35s) si Live STT non prêt / vide / envoi manuel (phrase 100% complète)
                     if not txt:
                         wav_bytes = _pcm16_to_wav(pcm, LIVE_SAMPLE_RATE_IN)
-                        txt = await _transcrire_audio_app(wav_bytes, "audio/wav")
-                        print(f"[PIPECAT STT FALLBACK] ({phone}) : {txt!r}")
+                        txt = _clean_live_stt_text(await _transcrire_audio_app(wav_bytes, "audio/wav"))
+                        if txt:
+                            print(f"[PIPECAT STT FALLBACK] ({phone}) : {txt!r}")
                     await self.push_frame(OutputTransportMessageFrame(message={"type": "stt", "text": txt}))
                     if txt:
                         duree_sec = len(pcm) / 32000.0
@@ -960,10 +1027,10 @@ async def run_pipecat_live_session(
     vad_proc = VADProcessor(
         vad_analyzer=SileroVADAnalyzer(
             params=VADParams(
-                confidence=0.60,
-                start_secs=0.20,
+                confidence=0.72,
+                start_secs=0.25,
                 stop_secs=1.05,
-                min_volume=0.20,
+                min_volume=0.35,
             )
         )
     )
@@ -1270,7 +1337,8 @@ async def run_gemini_native_live_session(
         + "\n\nRÈGLE OUTIL OBLIGATOIRE : Pour TOUTE opération métier ou question sur les chiffres "
         "(vente, dépense, achat, stock, carnet, crédit, dette, caisse, solde, reçu, facture, client, fournisseur, bilan), "
         "tu DOIS appeler l'outil `executer_action_growth(demande=...)` avec la demande exacte du commerçant AVANT de répondre. "
-        "Ne jamais inventer un chiffre, un solde ou un prix. Pour les salutations ou discussions simples, réponds directement avec chaleur."
+        "Ne jamais inventer un chiffre, un solde ou un prix. Pour les salutations ou discussions simples, réponds directement avec chaleur. "
+        "SILENCE & BRUIT : Si tu entends uniquement du bruit ambiant, un souffle, un frottement ou des sons inintelligibles sans parole humaine claire en français ou en wolof, reste totalement silencieux et ne réponds rien."
     )
 
     tool_decl = types.Tool(
