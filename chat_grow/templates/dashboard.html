@@ -13093,8 +13093,11 @@
                     try {
                         const msg = JSON.parse(ev.data);
                         if (msg.type === 'pong') return;
-                        if (msg.session_id && typeof window._setActiveAppChatSessionId === 'function') {
-                            window._setActiveAppChatSessionId(msg.session_id);
+                        if (msg.session_id) {
+                            _gvlConnSid = msg.session_id;
+                            if (typeof window._setActiveAppChatSessionId === 'function') {
+                                window._setActiveAppChatSessionId(msg.session_id);
+                            }
                         }
                         if (msg.type === 'barge_in') {
                             _gvlStopPlayback();

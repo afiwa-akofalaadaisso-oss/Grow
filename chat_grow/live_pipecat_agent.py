@@ -513,6 +513,29 @@ def _build_locked_system_prompt(company_name: str) -> str:
     )
 
 
+def _load_live_session_history(phone: str, sid: str, limit: int = 10) -> list:
+    """Charge les derniers échanges de la session Live depuis app_chat_sessions pour garder la mémoire après reconnexion."""
+    if not phone or not sid or sid in ("__new__", "new", "whatsapp_main"):
+        return []
+    try:
+        from chat_grow.main import get_onboarding_state
+        st = get_onboarding_state(phone) or {}
+        for s in (st.get("app_chat_sessions") or []):
+            if isinstance(s, dict) and s.get("id") == sid:
+                out = []
+                for m in (s.get("messages") or [])[-limit:]:
+                    if not isinstance(m, dict):
+                        continue
+                    role = "assistant" if str(m.get("role") or "").lower() in ("growth", "assistant", "model") else "user"
+                    txt = str(m.get("text") or "").strip()
+                    if txt:
+                        out.append({"role": role, "content": txt})
+                return out
+    except Exception:
+        pass
+    return []
+
+
 async def run_pipecat_live_session(
     websocket: WebSocket,
     phone: str,
@@ -1278,9 +1301,15 @@ async def run_pipecat_live_session(
 
             await self.push_frame(frame, direction)
 
-    context = LLMContext(
-        messages=[{"role": "system", "content": _build_locked_system_prompt("Growth PME")}],
-    )
+    _init_msgs = [{"role": "system", "content": _build_locked_system_prompt("Growth PME")}]
+    _past_msgs = await asyncio.to_thread(_load_live_session_history, phone, sid, 10)
+    if _past_msgs:
+        _init_msgs.extend(_past_msgs)
+    context = LLMContext(messages=_init_msgs)
+    try:
+        await websocket.send_text(json.dumps({"type": "session", "session_id": sid}))
+    except Exception:
+        pass
     live_stt_stream = _GeminiLiveSTTStream()
     live_stt_stream.start()
     stt_proc = GrowthSTTFrameProcessor(context, live_stt=live_stt_stream)
@@ -1335,6 +1364,12 @@ async def run_gemini_native_live_session(
     from chat_grow.main import _append_app_chat_session_messages, handle_incoming_message
     from chat_grow.agent_tools import LIVE_UI_ACTIONS_CTX, LIVE_UI_EMIT_CB_CTX
 
+    _past_nat = await asyncio.to_thread(_load_live_session_history, phone, sid, 8)
+    _hist_nat_block = ""
+    if _past_nat:
+        _hist_lines = [("Commerçant" if m["role"] == "user" else "Growth") + " : " + m["content"] for m in _past_nat]
+        _hist_nat_block = "\n\nCONTEXTE RÉCENT DE LA CONVERSATION :\n" + "\n".join(_hist_lines)
+
     sys_inst = (
         _build_locked_system_prompt("Growth PME")
         + "\n\nRÈGLE OUTIL OBLIGATOIRE : Pour TOUTE opération métier ou question sur les chiffres "
@@ -1342,6 +1377,7 @@ async def run_gemini_native_live_session(
         "tu DOIS appeler l'outil `executer_action_growth(demande=...)` avec la demande exacte du commerçant AVANT de répondre. "
         "Ne jamais inventer un chiffre, un solde ou un prix. Pour les salutations ou discussions simples, réponds directement avec chaleur. "
         "SILENCE & BRUIT : Si tu entends uniquement du bruit ambiant, un souffle, un frottement ou des sons inintelligibles sans parole humaine claire en français ou en wolof, reste totalement silencieux et ne réponds rien."
+        + _hist_nat_block
     )
 
     tool_decl = types.Tool(
@@ -1386,6 +1422,7 @@ async def run_gemini_native_live_session(
 
     try:
         async with cli.aio.live.connect(model="gemini-3.1-flash-live-preview", config=cfg) as sess:
+            await websocket.send_text(json.dumps({"type": "session", "session_id": sid}))
             await websocket.send_text(json.dumps({"type": "engine", "engine": "gemini_native"}))
 
             async def _ws_to_gemini():
