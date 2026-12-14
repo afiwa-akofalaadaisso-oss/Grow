@@ -12570,7 +12570,10 @@
 
             function _gvlFinishListeningTransition() {
                 if (!_gvlActive) return;
+                clearTimeout(window._gvlDrainWatchdog);
+                _gvlAudioPlaying = false;
                 _gvlPendingListeningDone = false;
+                _gvlBargeFrames = 0;
                 _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
                 const phSync = _gvlGetPhone();
                 if (phSync && typeof connecterParTelephone === 'function') {
@@ -12582,6 +12585,7 @@
             }
 
             function _gvlOnPlayerDrained() {
+                clearTimeout(window._gvlDrainWatchdog);
                 _gvlAudioPlaying = false;
                 _gvlLastAudioEndTs = performance.now();
                 if (_gvlPendingListeningDone) {
@@ -12901,6 +12905,13 @@
             }
 
             function _gvlFlushPlayback() {
+                clearTimeout(window._gvlDrainWatchdog);
+                // Garde-fou anti-blocage micro : si 'drained' tarde > 3s sans nouvel audio, débloquer le micro automatiquement
+                window._gvlDrainWatchdog = setTimeout(() => {
+                    if (_gvlActive && _gvlAudioPlaying) {
+                        _gvlOnPlayerDrained();
+                    }
+                }, 3000);
                 if (!_gvlPlayerReady || !_gvlPlayerNode) {
                     if (_gvlPendingChunks.length === 0) _gvlOnPlayerDrained();
                     return;
@@ -12941,6 +12952,7 @@
             function _gvlPlayPcm24k(arrayBuffer) {
                 try {
                     if (!_gvlActive || !arrayBuffer || arrayBuffer.byteLength < 1) return;
+                    clearTimeout(window._gvlDrainWatchdog);
                     if (_gvlPlayCtx && _gvlPlayCtx.state === 'suspended') {
                         _gvlPlayCtx.resume().catch(() => { });
                     }
@@ -12996,6 +13008,10 @@
                     if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
                     if (lbl) lbl.textContent = 'Connecté';
                     if (mDot) { mDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0'; mDot.title = 'Connecté'; }
+                } else if (state === 'connecting') {
+                    if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse';
+                    if (lbl) lbl.textContent = 'Connexion...';
+                    if (mDot) { mDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0'; mDot.title = 'Connexion...'; }
                 } else {
                     if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse';
                     if (lbl) lbl.textContent = 'Reconnexion...';
@@ -13017,7 +13033,8 @@
                 _gvlConnPhone = ph;
                 _gvlConnSid = sid;
                 clearTimeout(_gvlReconnectTimer);
-                _gvlSetConnStatus('reconnecting');
+                clearInterval(window._gvlPingTimer);
+                _gvlSetConnStatus(_gvlReconnectAttempts > 0 ? 'reconnecting' : 'connecting');
                 const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
                 const pmeTok = (() => { try { return localStorage.getItem('growth_pme_session_token') || ''; } catch (_) { return ''; } })();
                 const liveEng = (() => { try { return localStorage.getItem('growth_live_voice_engine') || 'bakumba'; } catch (_) { return 'bakumba'; } })();
@@ -13026,8 +13043,16 @@
                 _gvlWs.binaryType = 'arraybuffer';
                 _gvlWs.onopen = () => {
                     _gvlReconnectAttempts = 0;
+                    _gvlStopPlayback(); // Réinitialise proprement le micro (jamais bloqué après reconnexion)
                     _gvlSetConnStatus('connected');
                     if (_gvlActive) _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
+                    // Ping keepalive toutes les 15s pour empêcher Render/4G de fermer le WebSocket sur silence
+                    clearInterval(window._gvlPingTimer);
+                    window._gvlPingTimer = setInterval(() => {
+                        if (_gvlActive && _gvlWs && _gvlWs.readyState === WebSocket.OPEN) {
+                            try { _gvlWs.send(JSON.stringify({ type: 'ping' })); } catch (_) { }
+                        }
+                    }, 15000);
                 };
                 _gvlWs.onmessage = (ev) => {
                     if (!_gvlActive) return;
@@ -13125,8 +13150,13 @@
                         _gvlSetUi('Reconnexion...', 'Micro-coupure réseau détectée...', false);
                     }
                 };
-                _gvlWs.onclose = () => {
+                _gvlWs.onclose = (ev) => {
+                    clearInterval(window._gvlPingTimer);
                     if (!_gvlActive) return;
+                    if (ev && ev.code === 4003) {
+                        _gvlSetUi('Session expirée', 'Reconnectez votre code PIN puis relancez le Live.', false);
+                        return;
+                    }
                     _gvlSetConnStatus('reconnecting');
                     if (_gvlReconnectAttempts < 8) {
                         _gvlReconnectAttempts += 1;
