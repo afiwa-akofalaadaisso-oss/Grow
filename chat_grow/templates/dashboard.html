@@ -8941,23 +8941,6 @@
 
             function _refreshActiveAppDataAfterChat() {
                 try {
-                    const ph = _getActiveChatPhone();
-                    if (ph && typeof connecterParTelephone === 'function') {
-                        connecterParTelephone(ph);
-                    }
-                    const fr = document.getElementById('pmeEmbeddedFrame');
-                    if (fr) {
-                        fr.removeAttribute('data-loaded-url');
-                    }
-                    if (window._activePmeTopView && window._activePmeTopView !== 'chat' && window._activePmeTopView !== 'journal') {
-                        switchPmeTopView(window._activePmeTopView);
-                    }
-                    if (typeof chargerNotificationsPme === 'function') {
-                        chargerNotificationsPme(window._activePmeTopView === 'notifications', true);
-                        setTimeout(() => {
-                            try { chargerNotificationsPme(window._activePmeTopView === 'notifications', true); } catch (e2) { }
-                        }, 1400);
-                    }
                 } catch (e) { }
             }
 
@@ -12222,6 +12205,23 @@
                                     }
                                 }
                             }
+                        } else if (msg.type === 'tts_warning') {
+                            const warnTxt = msg.message || "Synthèse vocale indisponible (quota atteint), réponse affichée à l'écran.";
+                            let toast = document.getElementById('gvlTtsWarnToast');
+                            if (!toast) {
+                                toast = document.createElement('div');
+                                toast.id = 'gvlTtsWarnToast';
+                                toast.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-[120] max-w-[90vw] px-3.5 py-2 rounded-full bg-amber-950/90 border border-amber-400/40 text-amber-100 text-[11.5px] font-semibold shadow-lg backdrop-blur-md transition-opacity duration-300';
+                                document.body.appendChild(toast);
+                            }
+                            toast.textContent = '🔇 ' + warnTxt;
+                            toast.style.opacity = '1';
+                            toast.classList.remove('hidden');
+                            clearTimeout(window._gvlWarnTimer);
+                            window._gvlWarnTimer = setTimeout(() => {
+                                toast.style.opacity = '0';
+                                setTimeout(() => toast.classList.add('hidden'), 320);
+                            }, 5500);
                         } else if (msg.type === 'error') {
                             _gvlSetUi('Erreur', msg.message || 'Connexion vocale interrompue', false);
                         }

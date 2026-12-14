@@ -248,15 +248,31 @@ async def run_pipecat_live_session(
             self._full_reply = ""
             self._interrupted = False
             self._turn_lang: Optional[str] = None
+            self._warned_turn: bool = False
 
         def _reset_turn_voice(self) -> None:
             self._turn_lang = None
+            self._warned_turn = False
+
+        async def _emit_tts_warning(self) -> None:
+            if self._warned_turn or self._interrupted:
+                return
+            self._warned_turn = True
+            await self.push_frame(
+                OutputTransportMessageFrame(
+                    message={
+                        "type": "tts_warning",
+                        "message": "Synthèse vocale indisponible (quota atteint), réponse affichée à l'écran.",
+                    }
+                )
+            )
 
         async def _stream_elevenlabs_pcm(self, text_to_speak: str, lang: str) -> bytes:
             """Streame l'audio ElevenLabs directement en PCM 24kHz vers le WebSocket dès les premiers octets."""
             el_api_key = (os.getenv("ELEVENLABS_API_KEY") or "").strip()
             if not el_api_key:
                 print("[PIPECAT ELEVENLABS] ELEVENLABS_API_KEY manquante.")
+                await self._emit_tts_warning()
                 return b""
 
             if lang == "wo":
@@ -336,6 +352,9 @@ async def run_pipecat_live_session(
                     else:
                         err_body = (await resp.aread()).decode("utf-8", errors="ignore")[:220]
                         print(f"[PIPECAT ELEVENLABS PCM {resp.status_code}] {err_body}")
+                        if resp.status_code in (401, 429):
+                            await self._emit_tts_warning()
+                            return b""
             except Exception as e_el_pcm:
                 print(f"[PIPECAT ELEVENLABS PCM ERR] {e_el_pcm}")
 
@@ -370,6 +389,7 @@ async def run_pipecat_live_session(
                     print(f"[PIPECAT ELEVENLABS MP3 {resp_mp3.status_code}] {resp_mp3.text[:220]}")
             except Exception as e_el_mp3:
                 print(f"[PIPECAT ELEVENLABS MP3 ERR] {e_el_mp3}")
+            await self._emit_tts_warning()
             return b""
 
         async def _emit_sentence_audio(self, sentence: str) -> None:
