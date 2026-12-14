@@ -2831,74 +2831,7 @@
                 setTimeout(runHl, 200);
             }
         });
-        (function _initCarnetScreenPilot() {
-            let _runId = 0, _hideTimer = null;
-            const _sleep = (ms) => new Promise(r => setTimeout(r, ms));
-            function _ensureCursor() {
-                let c = document.getElementById('gspIframeCursor');
-                if (!c) {
-                    const st = document.createElement('style');
-                    st.textContent = `#gspIframeCursor{position:fixed;top:0;left:0;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:9999px;border:3px solid #ea580c;background:rgba(255,255,255,.88);box-shadow:0 0 20px rgba(234,88,12,.72);pointer-events:none;z-index:9999;opacity:0;transition:transform .35s cubic-bezier(.22,1,.36,1),opacity .25s ease;display:flex;align-items:center;justify-content:center}#gspIframeCursor::after{content:'';width:7px;height:7px;border-radius:9999px;background:#ea580c}@keyframes gspRip{0%{transform:scale(.7);opacity:.9}100%{transform:scale(2.3);opacity:0}}.gsp-rip{position:fixed;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:9999px;border:2.5px solid #ea580c;pointer-events:none;z-index:9998;animation:gspRip .55s ease forwards}.gsp-halo{box-shadow:0 0 0 3px rgba(234,88,12,.85),0 0 16px rgba(234,88,12,.35)!important}`;
-                    document.head.appendChild(st);
-                    c = document.createElement('div');
-                    c.id = 'gspIframeCursor';
-                    document.body.appendChild(c);
-                }
-                return c;
-            }
-            function _moveToEl(el) {
-                if (!el) return;
-                const c = _ensureCursor();
-                const r = el.getBoundingClientRect();
-                clearTimeout(_hideTimer);
-                c.style.opacity = '1';
-                c.style.transform = `translate3d(${Math.round(r.left + r.width / 2)}px,${Math.round(r.top + r.height / 2)}px,0)`;
-                return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-            }
-            function _rip(pt) {
-                if (!pt) return;
-                const d = document.createElement('div');
-                d.className = 'gsp-rip';
-                d.style.left = Math.round(pt.x) + 'px';
-                d.style.top = Math.round(pt.y) + 'px';
-                document.body.appendChild(d);
-                setTimeout(() => d.remove(), 600);
-            }
-            window.addEventListener('message', async (ev) => {
-                const d = ev && ev.data;
-                if (!d || d.type !== 'GROWTH_PILOT_STEPS' || !Array.isArray(d.steps)) return;
-                const myRun = ++_runId;
-                for (const s of d.steps) {
-                    if (_runId !== myRun || !s) break;
-                    if (s.action === 'scroll_to_client' && s.name) {
-                        const q = String(s.name).toLowerCase();
-                        const cards = document.querySelectorAll('.dette-card, .carnet-card, article, tr, [data-tiers]');
-                        let target = null;
-                        for (const c of cards) {
-                            if ((c.textContent || '').toLowerCase().includes(q)) { target = c; break; }
-                        }
-                        if (target) {
-                            target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
-                            await _sleep(300);
-                            _rip(_moveToEl(target));
-                        }
-                    } else if (s.action === 'pulse_click' && s.selector) {
-                        const btn = document.querySelector(s.selector);
-                        if (btn) {
-                            btn.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
-                            await _sleep(240);
-                            _rip(_moveToEl(btn));
-                            btn.classList.add('gsp-halo');
-                            setTimeout(() => btn.classList.remove('gsp-halo'), 450);
-                        }
-                    } else if (s.action === 'highlight_row') {
-                        window.postMessage({ type: 'GROWTH_HIGHLIGHT_ITEM', record_id: s.record_id, item_name: s.name, is_positive: s.color === 'green' }, '*');
-                    }
-                    await _sleep(180);
-                }
-                _hideTimer = setTimeout(() => { const c = document.getElementById('gspIframeCursor'); if (c) c.style.opacity = '0'; }, 1200);
-            });
-        })();
+
     </script>
 
 </body>

@@ -307,12 +307,25 @@ def _record_live_ui_action(fn_name: str, args: Dict[str, Any], tool_res: Any) ->
         return
 
     amt_int = int(round(amount)) if amount else 0
+    _ch_raw = _normaliser_source_paiement(args.get("source_paiement"))
+    _ch_lbl = LABEL_CANAUX.get(_ch_raw, _ch_raw or "")
+    _stk_imp = ""
+    _stk_d = tool_res.get("stock_deduit") or tool_res.get("stock_mis_a_jour")
+    if isinstance(_stk_d, dict):
+        _mvts = _stk_d.get("mouvements") or []
+        if _mvts and isinstance(_mvts[0], dict):
+            _m0 = _mvts[0]
+            _qr = _m0.get("quantite_apres")
+            if _qr is not None:
+                _stk_imp = f"Stock mis à jour : {_qr} {_m0.get('unite') or ''} restant(s)".strip()
     buf.append({
         "type": "ui_action",
         "target_tab": target_tab,
         "action_type": action_type,
         "amount": amt_int,
         "item_name": item_name[:80],
+        "channel": _ch_lbl,
+        "stock_impact": _stk_imp,
         "record_id": record_id,
         "steps": _build_pilot_steps(fn_name, args, tool_res, target_tab, action_type, amt_int, item_name[:80], record_id),
     })
@@ -2319,9 +2332,15 @@ async def executer_agent_growth(
                     _fast_rep = f"C'est noté : {_fmt_fcfa(mnt)} F pour {_lib_short} par {_ch_lbl}."
                 else:
                     _fast_rep = f"D'accord, j'ai noté la dépense de {_fmt_fcfa(mnt)} F par {_ch_lbl} pour {_lib_short}."
+            elif msg_fin and _al_lines and flux == "ENTREE" and "⚠️" not in str(msg_fin):
+                _ch_lbl = LABEL_CANAUX.get(src_code, src_code or "Espèces")
+                _lib_short = re.sub(r"\s*\([^)]*\)\s*$", "", lib).strip() or "l'opération"
+                _al_short = " ".join(str(x).replace("⚠️", "").strip() for x in _al_lines[:1])
+                _fast_rep = f"C'est noté : {_fmt_fcfa(mnt)} F pour {_lib_short} par {_ch_lbl}. {_al_short}".strip()
             return {
                 "status": "recorded",
                 "message": msg_fin,
+                "stock_deduit": res_stk if "res_stk" in locals() else None,
                 "skip_second_llm_turn": bool(_fast_rep),
                 "fast_reply": _fast_rep,
             }
@@ -3345,6 +3364,11 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
    - Enregistrer 1 ou plusieurs créances/dettes -> `enregistrer_creances_ou_dettes` (NE mets JAMAIS un mot inventé comme 'prestation', 'service', 'article', 'produit' ou 'objet' dans `motif` : laisse `motif` vide si l'utilisateur ne l'a pas précisé ; si l'outil retourne `question_echeance` ou `relance_justificatif`, intègre TOUJOURS ces deux précisions en fin de réponse pour fixer la date de rappel et demander le justificatif !)
    - Remboursement/acompte -> `enregistrer_remboursement_carnet` (y compris en réponse texte à `Relance échéance en cours`, ex. « oui par Wave » ou « il a donné 10 000 espèces »)
    - Fixer une échéance / clôturer un suivi (« pas de date », « pas de pièce », « pas de date ni de justificatif », « pas encore » sur un rappel) / modifier ou annuler une créance/dette -> `modifier_ou_annuler_creance` (`FIXER_ECHEANCE`, `PAS_DE_DATE`, `PAS_DE_JUSTIFICATIF` ou `CLOTURER_SUIVIS` avec `cloturer_echeance`, `cloturer_justificatif`, `cloturer_relance_dette`)
+   - LEÇON PILIER 7 (VENTES & ENCAISSEMENTS PRO : ESPÈCES OU COMPTE PERSO) :
+     * Avant d'écrire, vérifie Nature (701 vente produit ou 706 service), Montant FCFA (ou prix lu dans le Stock si le produit y est) et Mode d'encaissement (571 Espèces/Caisse, Wave/OM Business, ou 104/455 Wave Perso / OM Perso).
+     * Ne bloque JAMAIS une vente courante si le nom du client ou la photo justificative manque : date du jour par défaut et référence pièce PC-... générée automatiquement.
+     * Chaque vente encaissée met automatiquement à jour : Journal (701/706), Stock (déduction auto), Situation & États (Recettes, CA, Marge/EBE, Trésorerie, Écart = 0), Carnets (411 si client) et Pièce probatoire.
+   - LEÇON PILIER 7 (ENCAISSEMENTS & VENTES) : Pour toute vente encaissée (Espèces 571, Wave/OM Business 521/531, ou Wave/OM Perso 104/455), vérifie Nature (701/706) + Montant (ou prix lu dans le Stock) + Mode d'encaissement, sans jamais bloquer si le nom du client ou la photo manque sur une vente courante ; la chaîne met automatiquement à jour Journal (PC-...), Stock, États (CA, EBE, Balance=0), Carnets (411) et Reçu.
    - Vente/dépense/avance/virement encaissé ou payé -> `enregistrer_operation_tresorerie` (si des articles sont vendus même au détail en grammes/kg/ml/pièce ex. « 500 g de riz parfumé 25 kg » ou « 2 kg de sucre », passe toujours `articles_vendus` avec `quantite` et `unite` exacts : Python convertit automatiquement les grammes/kilos en fraction de sac/bidon !). Si le commerçant vend un produit déjà en stock sans dire le prix, NE demande JAMAIS le prix de vente : appelle directement l'outil avec `articles_vendus`, Python utilise le prix du stock. NE JAMAIS utiliser pour une immobilisation ou un apport matériel initial !
    - Enregistrer une immobilisation (moto, véhicule, machine, frigo, ordinateur, mobilier, équipement initial de départ OU nouvel achat durable) -> `enregistrer_immobilisation` (mets `est_initiale=true` si c'est une immobilisation initiale / antérieure de départ sans débiter la caisse, `est_initiale=false` si nouvel achat ; NE JAMAIS inventer `date_acquisition` ni mettre aujourd'hui par défaut : laisse `date_acquisition` vide si l'utilisateur ne l'a pas précisée afin que l'outil lui demande la date exacte d'achat pour calculer la durée et l'amortissement automatiquement !).
    - Corriger ou annuler une opération déjà enregistrée lorsque l'utilisateur signale une erreur ("j'ai fait une erreur", "tu t'es trompé", "c'était X pas Y", "annule ça", "corrige la 2e", "supprime l'avance de Moussa") -> `corriger_ou_annuler_operation` en passant `tx_index` / `tx_id` ou `cible_libelle` (NE crée JAMAIS un doublon avec `enregistrer_operation_tresorerie` !). Si une erreur concerne un reçu à crédit transformé en devis, appelle `corriger_ou_annuler_operation` (`type_correction="ANNULER"`, `annuler_aussi_creance_liee=true`) puis `generer_et_envoyer_recu_client` (`type_document="DEVIS"`).

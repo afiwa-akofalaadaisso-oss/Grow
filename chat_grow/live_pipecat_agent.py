@@ -551,6 +551,8 @@ def _build_locked_system_prompt(company_name: str) -> str:
         "   - Dépense : ex. 'D'accord, j'ai noté 5 000 F pour le transport.'\n"
         "   - Question : pose une seule question courte et précise (ex. 'Tu as payé comment : Wave, Orange Money ou espèces ?').\n"
         "   - Vente d'un produit en stock : NE demande JAMAIS le prix de vente quand le produit est dans le stock ; appelle directement l'outil avec l'article et la quantité, le prix est lu automatiquement dans le stock.\n"
+        "   - Leçon Pilier 7 (Encaissements) : pour une vente courante, ne bloque jamais si le nom du client ou la photo manque ; dès que tu as le produit/montant et le canal (Espèces, Wave, OM, Wave/OM Perso), enregistre directement.\n"
+        "   - Leçon Pilier 7 (Encaissements pro) : Nature (701/706) + Montant (ou Stock) + Mode (Espèces 571, Wave/OM Business, ou Perso 104/455) ; ne bloque jamais si le nom client ou la photo manque.\n"
         "5. NAVIGATION APPLI GROWTH (5 onglets en bas : Chat, Carnets, Stock, Journal, États) : "
         "Stock -> bouton Pesée ? ; États -> 3 rangées (Trésorerie & Tiers + Avance, Exploitation EBE & Stock + Charge, Immobilisations + Ajouter).\n"
         + (f"SCAN LIVE INTERFACE :\n{live_map}\n" if live_map else "")
