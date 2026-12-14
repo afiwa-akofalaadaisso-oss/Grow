@@ -4959,23 +4959,94 @@ async def update_heure_rappel(payload: dict):
 
 @app.post("/api/enregistrer-transaction")
 async def api_enregistrer_transaction(payload: dict = Body(...)):
-    """Enregistre une transaction manuelle (vente ou dépense) avec résilience totale (SQLite immédiat + Supabase)."""
+    """Enregistre une transaction manuelle (vente ou dépense) avec résilience totale (SQLite immédiat + Supabase) + garde-fou stock."""
     ent_id = payload.get("entreprise_id")
     montant = payload.get("montant_fcfa", 0)
     libelle = payload.get("libelle", "Opération")
-    type_flux = payload.get("type_flux", "ENTREE")
+    type_flux = str(payload.get("type_flux", "ENTREE") or "ENTREE").upper()
     source = payload.get("source_paiement", "ESPECES")
-    compte = payload.get("compte_syscohada", "701" if type_flux == "ENTREE" else "601")
+    compte = str(payload.get("compte_syscohada", "701" if type_flux == "ENTREE" else "601") or "").strip()
 
     if not ent_id or montant <= 0:
         return {"status": "error", "message": "Données invalides"}
 
+    sp = get_supabase()
+    clean_p = re.sub(r"\D", "", str(payload.get("phone") or payload.get("telephone_whatsapp") or ""))
+    if not clean_p and sp and ent_id:
+        try:
+            r_ent = sp.table("entreprises").select("telephone_whatsapp").eq("id", ent_id).limit(1).execute()
+            if r_ent and r_ent.data:
+                clean_p = re.sub(r"\D", "", str(r_ent.data[0].get("telephone_whatsapp") or ""))
+        except Exception:
+            pass
+
+    est_vente_j = (type_flux == "ENTREE" or compte.startswith("7")) and compte.startswith("7")
+    ob_stk_j = None
+    arts_v_j = payload.get("articles_vendus") if isinstance(payload.get("articles_vendus"), list) else None
+    if est_vente_j and clean_p:
+        try:
+            from chat_grow.stock_catalogue import verifier_garde_fou_stock_vente
+            ob_stk_j = get_onboarding_state(clean_p, force_db=True) or {}
+            chk_gf = verifier_garde_fou_stock_vente(
+                ob_state=ob_stk_j,
+                texte_ou_description=str(libelle or ""),
+                articles_vendus=arts_v_j,
+            )
+            if chk_gf.get("status") == "STOCK_INSUFFISANT":
+                dispo_txt = f"{chk_gf.get('disponible')} {chk_gf.get('unite')}"
+                if chk_gf.get("eq_dispo"):
+                    dispo_txt += f" (soit {chk_gf.get('eq_dispo')})"
+                return JSONResponse(
+                    {
+                        "status": "error",
+                        "code": "STOCK_INSUFFISANT",
+                        "message": (
+                            f"Garde-fou stock : stock insuffisant pour {chk_gf.get('produit')}. "
+                            f"Il reste uniquement {dispo_txt} en stock, impossible de vendre {chk_gf.get('eq_vente')}."
+                        ),
+                    },
+                    status_code=400,
+                )
+            if chk_gf.get("status") == "UNITE_SANS_EQUIVALENCE":
+                return JSONResponse(
+                    {
+                        "status": "error",
+                        "code": "UNITE_SANS_EQUIVALENCE",
+                        "message": (
+                            f"Garde-fou stock : précisez d'abord combien de {chk_gf.get('unite_vente')} "
+                            f"contient 1 {chk_gf.get('unite_stock')} de {chk_gf.get('produit')}."
+                        ),
+                    },
+                    status_code=400,
+                )
+        except Exception as e_gf_j:
+            print(f"Info garde-fou stock journal: {e_gf_j}")
+
     try:
         # Enregistrement ultra-résilient : SQLite local immédiat (0ms) + sync Supabase
         res = save_transaction_resilient(payload)
+        res_stk = None
+        if est_vente_j and clean_p:
+            try:
+                from chat_grow.stock_catalogue import deduire_stock_sur_vente_texte
+                ob_stk_j = ob_stk_j if ob_stk_j is not None else (get_onboarding_state(clean_p, force_db=True) or {})
+                res_stk = deduire_stock_sur_vente_texte(
+                    clean_phone=clean_p,
+                    ob_state=ob_stk_j,
+                    texte_ou_description=str(libelle or ""),
+                    update_ob_fn=update_onboarding_state,
+                    articles_vendus=arts_v_j,
+                    source="JOURNAL_VENTE",
+                )
+                if res_stk.get("status") == "OK_DEDUIT" and sp:
+                    _sync_etats_structurels_stock_fcfa(
+                        sp, ent_id, int((res_stk.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0)
+                    )
+            except Exception as e_stk_j:
+                print(f"Info déduction stock journal: {e_stk_j}")
         # Invalidation du cache dashboard pour affichage immédiat
         invalidate_dashboard_cache(entreprise_id=ent_id)
-        return {"status": "success", "data": res.get("data", [])}
+        return {"status": "success", "data": res.get("data", []), "stock": res_stk}
     except Exception as e:
         print(f"Erreur enregistrement transaction résiliente: {e}")
         return {"status": "error", "message": str(e)}
@@ -12870,9 +12941,10 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             from chat_grow.stock_catalogue import deduire_stock_sur_vente_texte
             clean_p_stk = re.sub(r"\D", "", str(sender_phone or ""))
             if clean_p_stk:
+                ob_stk_fresh = get_onboarding_state(clean_p_stk, force_db=True) or ob_loc_f
                 res_stk = deduire_stock_sur_vente_texte(
                     clean_phone=clean_p_stk,
-                    ob_state=ob_loc_f,
+                    ob_state=ob_stk_fresh,
                     texte_ou_description=f"{user_text or ''} {lib_base}",
                     update_ob_fn=update_onboarding_state,
                     articles_vendus=op_loc.get("articles_vendus") if isinstance(op_loc, dict) else None,

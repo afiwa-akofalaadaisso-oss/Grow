@@ -8156,6 +8156,9 @@
                 try {
                     if (targetView === 'stock' && viewOpts && viewOpts.produit) {
                         frameEl.contentWindow.postMessage({ type: 'GROWTH_FOCUS_STOCK', produit: viewOpts.produit }, '*');
+                    } else if (targetView === 'stock') {
+                        frameEl.contentWindow.postMessage({ type: 'GROWTH_REFRESH_STOCK' }, '*');
+                        frameEl.contentWindow.scrollTo(0, 0);
                     } else if (targetView === 'carnets' && viewOpts && (viewOpts.focus_id || viewOpts.tab)) {
                         frameEl.contentWindow.postMessage({ type: 'GROWTH_FOCUS_CARNET', focus_id: viewOpts.focus_id || '', tab: viewOpts.tab || '' }, '*');
                     } else {
@@ -9117,6 +9120,13 @@
 
             function _refreshActiveAppDataAfterChat() {
                 try {
+                    const fr = document.getElementById('pmeEmbeddedFrame');
+                    if (fr) {
+                        fr.removeAttribute('data-loaded-url');
+                        if (fr.contentWindow && (fr.getAttribute('data-base-url') || '').startsWith('/inventaire-stock')) {
+                            try { fr.contentWindow.postMessage({ type: 'GROWTH_REFRESH_STOCK' }, '*'); } catch (_) { }
+                        }
+                    }
                 } catch (e) { }
             }
 
@@ -9447,6 +9457,190 @@
                 if (typeof window._playWheelTickSound === 'function') {
                     window._playWheelTickSound();
                 }
+            };
+
+            function _isGrowthSoundEnabled() {
+                try { return localStorage.getItem('growth_ui_sounds') !== 'off'; } catch (_) { return true; }
+            }
+
+            const _VOCAL_CHIME_URL = '/static/audio/vocal_waiting_chime.wav';
+            let _vocalChimeBuffer = null;
+            let _vocalChimeLoadPromise = null;
+            let _vocalChimeHtmlAudio = null;
+            let _vocalWaitSource = null;
+            let _vocalWaitPulseTimer = null;
+            let _vocalWaitStartTimer = null;
+            let _vocalWaitSafetyTimer = null;
+            let _vocalHtmlUnlocked = false;
+
+            function _getVocalChimeHtmlAudio() {
+                if (!_vocalChimeHtmlAudio) {
+                    _vocalChimeHtmlAudio = new Audio(_VOCAL_CHIME_URL);
+                    _vocalChimeHtmlAudio.preload = 'auto';
+                    _vocalChimeHtmlAudio.setAttribute('playsinline', '');
+                    _vocalChimeHtmlAudio.setAttribute('webkit-playsinline', '');
+                }
+                return _vocalChimeHtmlAudio;
+            }
+
+            function _preloadVocalChimeBuffer() {
+                if (_vocalChimeBuffer) return Promise.resolve(_vocalChimeBuffer);
+                if (_vocalChimeLoadPromise) return _vocalChimeLoadPromise;
+                _vocalChimeLoadPromise = (async () => {
+                    try {
+                        const ctx = _getWheelAudioCtx();
+                        if (!ctx) return null;
+                        const resp = await fetch(_VOCAL_CHIME_URL);
+                        if (!resp.ok) return null;
+                        const arrBuf = await resp.arrayBuffer();
+                        _vocalChimeBuffer = await ctx.decodeAudioData(arrBuf);
+                        return _vocalChimeBuffer;
+                    } catch (e) {
+                        return null;
+                    }
+                })();
+                return _vocalChimeLoadPromise;
+            }
+
+            function _unlockVocalChimeAudio() {
+                try { if (typeof _unlockWheelAudio === 'function') _unlockWheelAudio(false); } catch (e) { }
+                try { _preloadVocalChimeBuffer(); } catch (e) { }
+                _vocalHtmlUnlocked = true;
+            }
+
+            function _playOrbBreathingPulse() {
+                try {
+                    if (!_isGrowthSoundEnabled()) return;
+                    const ctx = _getWheelAudioCtx();
+                    if (!ctx) return;
+                    const _emitPulse = () => {
+                        try {
+                            const t0 = ctx.currentTime;
+                            const dur = 0.82;
+                            [392.0, 587.33].forEach((freq, idx) => {
+                                const osc = ctx.createOscillator();
+                                const gain = ctx.createGain();
+                                osc.type = 'sine';
+                                osc.frequency.setValueAtTime(freq, t0);
+                                osc.frequency.exponentialRampToValueAtTime(freq * 1.03, t0 + 0.25);
+                                osc.frequency.exponentialRampToValueAtTime(freq, t0 + dur);
+                                const peak = idx === 0 ? 0.28 : 0.14;
+                                gain.gain.setValueAtTime(0.0001, t0);
+                                gain.gain.linearRampToValueAtTime(peak, t0 + 0.20);
+                                gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+                                osc.connect(gain);
+                                gain.connect(ctx.destination);
+                                osc.start(t0);
+                                osc.stop(t0 + dur + 0.02);
+                            });
+                        } catch (e2) { }
+                    };
+                    if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
+                        ctx.resume().then(_emitPulse).catch(() => { });
+                    } else {
+                        _emitPulse();
+                    }
+                } catch (e) { }
+            }
+
+            window._stopVocalWaitingSound = function () {
+                if (_vocalWaitStartTimer) {
+                    clearTimeout(_vocalWaitStartTimer);
+                    _vocalWaitStartTimer = null;
+                }
+                if (_vocalWaitPulseTimer) {
+                    clearInterval(_vocalWaitPulseTimer);
+                    _vocalWaitPulseTimer = null;
+                }
+                if (_vocalWaitSafetyTimer) {
+                    clearTimeout(_vocalWaitSafetyTimer);
+                    _vocalWaitSafetyTimer = null;
+                }
+                if (_vocalWaitSource) {
+                    try { _vocalWaitSource.stop(0); } catch (e) { }
+                    try { _vocalWaitSource.disconnect(); } catch (e) { }
+                    _vocalWaitSource = null;
+                }
+                if (_vocalChimeHtmlAudio) {
+                    try {
+                        _vocalChimeHtmlAudio.pause();
+                        _vocalChimeHtmlAudio.loop = false;
+                        _vocalChimeHtmlAudio.currentTime = 0;
+                    } catch (e) { }
+                }
+            };
+
+            function _playVocalChimeAudio(loop, volumeLevel) {
+                try {
+                    const ctx = _getWheelAudioCtx();
+                    if (ctx && _vocalChimeBuffer) {
+                        const _emitBuf = () => {
+                            try {
+                                if (_vocalChimeHtmlAudio) {
+                                    try { _vocalChimeHtmlAudio.pause(); _vocalChimeHtmlAudio.loop = false; } catch (e) { }
+                                }
+                                const src = ctx.createBufferSource();
+                                const gain = ctx.createGain();
+                                src.buffer = _vocalChimeBuffer;
+                                src.loop = Boolean(loop);
+                                gain.gain.setValueAtTime(Math.max(0, Math.min(1, volumeLevel)), ctx.currentTime);
+                                src.connect(gain);
+                                gain.connect(ctx.destination);
+                                src.start(0);
+                                if (loop) _vocalWaitSource = src;
+                            } catch (e2) { }
+                        };
+                        if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
+                            ctx.resume().then(_emitBuf).catch(() => { });
+                        } else {
+                            _emitBuf();
+                        }
+                        return true;
+                    }
+                } catch (e) { }
+                try {
+                    const a = _getVocalChimeHtmlAudio();
+                    a.pause();
+                    a.loop = Boolean(loop);
+                    a.volume = Math.max(0, Math.min(1, volumeLevel));
+                    a.currentTime = 0;
+                    const pr = a.play();
+                    if (pr && typeof pr.catch === 'function') pr.catch(() => { });
+                    return true;
+                } catch (e2) { }
+                return false;
+            }
+
+            window._startVocalWaitingSound = function () {
+                window._stopVocalWaitingSound();
+                if (!_isGrowthSoundEnabled()) return;
+                _unlockVocalChimeAudio();
+                // Temps 1 : son de fin de parole / envoi joué une fois (45 % volume)
+                _playVocalChimeAudio(false, 0.45);
+                // Temps 2 : pulsation douce « Orbe Growth » en boucle entre les 2 temps
+                _vocalWaitStartTimer = setTimeout(() => {
+                    _vocalWaitStartTimer = null;
+                    if (!_chatSending || !_isGrowthSoundEnabled()) return;
+                    _playOrbBreathingPulse();
+                    _vocalWaitPulseTimer = setInterval(() => {
+                        if (!_isGrowthSoundEnabled()) {
+                            window._stopVocalWaitingSound();
+                            return;
+                        }
+                        _playOrbBreathingPulse();
+                    }, 950);
+                }, 500);
+                // Sécurité anti-boucle infinie
+                _vocalWaitSafetyTimer = setTimeout(() => {
+                    window._stopVocalWaitingSound();
+                }, 60000);
+            };
+
+            window._playGrowthResponseSound = function () {
+                window._stopVocalWaitingSound();
+                if (!_isGrowthSoundEnabled()) return;
+                // Temps 3 : quand Growth commence à répondre, même son à 100 % de son volume
+                _playVocalChimeAudio(false, 1.0);
             };
 
             (function bindBottomNavTapSounds() {
@@ -9782,6 +9976,10 @@
                 if (!msg && !fileToSend) return;
 
                 _chatSending = true;
+                if (typeof _unlockVocalChimeAudio === 'function') _unlockVocalChimeAudio();
+                if (!_vocalWaitPulseTimer && !_vocalWaitStartTimer && typeof window._startVocalWaitingSound === 'function') {
+                    window._startVocalWaitingSound();
+                }
                 _setChatMenuVisible(false);
                 const hintEl = document.getElementById('appChatPrefillHint');
                 if (hintEl) hintEl.classList.add('hidden');
@@ -9841,13 +10039,16 @@
                             audio_url: data.audio_url || null,
                             attachments: Array.isArray(data.attachments) ? data.attachments : []
                         });
+                        if (typeof window._playGrowthResponseSound === 'function') window._playGrowthResponseSound();
                         _renderAppChatMessages(_currentAppChatList, false);
                         _refreshActiveAppDataAfterChat();
                     } else {
+                        if (typeof window._playGrowthResponseSound === 'function') window._playGrowthResponseSound();
                         _currentAppChatList.push({ role: 'growth', text: (data && data.message) || "Erreur temporaire. Réessayez." });
                         _renderAppChatMessages(_currentAppChatList, false);
                     }
                 } catch (err) {
+                    if (typeof window._playGrowthResponseSound === 'function') window._playGrowthResponseSound();
                     if (!fileToSend && msg) {
                         _enqueueGrowthOfflineOp({ phone: ph, message: msg, session_id: _activeAppChatSessionId || '__new__' });
                         _currentAppChatList.push({
@@ -9999,6 +10200,11 @@
                 _chatAnalyser = null;
             }
 
+            let _chatRecStartedAt = 0;
+            let _chatHasSpoken = false;
+            let _chatLastVoiceAt = 0;
+            let _chatAutoStopped = false;
+
             function _startWaveAnimation() {
                 _buildRecWaveDots();
                 const wrap = document.getElementById('appChatRecWave');
@@ -10014,8 +10220,24 @@
                         freqBins = new Uint8Array(_chatAnalyser.frequencyBinCount);
                         _chatAnalyser.getByteFrequencyData(freqBins);
                         let sum = 0;
-                        for (let j = 0; j < Math.min(20, freqBins.length); j++) sum += freqBins[j];
-                        energy = Math.min(1, (sum / (Math.min(20, freqBins.length) * 140)) + 0.14);
+                        let maxBin = 0;
+                        const binCount = Math.min(20, freqBins.length);
+                        for (let j = 0; j < binCount; j++) {
+                            sum += freqBins[j];
+                            if (freqBins[j] > maxBin) maxBin = freqBins[j];
+                        }
+                        const avgBin = binCount > 0 ? (sum / binCount) : 0;
+                        energy = Math.min(1, (sum / (Math.max(1, binCount) * 140)) + 0.14);
+                        const nowRec = Date.now();
+                        if (avgBin >= 18 || maxBin >= 34) {
+                            _chatHasSpoken = true;
+                            _chatLastVoiceAt = nowRec;
+                        } else if (_chatHasSpoken && !_chatAutoStopped && (nowRec - _chatRecStartedAt) >= 1000 && (nowRec - _chatLastVoiceAt) >= 1800) {
+                            if (_chatMediaRecorder && _chatMediaRecorder.state === 'recording') {
+                                _chatAutoStopped = true;
+                                sendVocalChatApp();
+                            }
+                        }
                     } else {
                         energy = 0.35 + 0.35 * Math.abs(Math.sin(phase));
                     }
@@ -10041,6 +10263,7 @@
                 const micBtn = document.getElementById('btnAppChatMic');
                 const prevPlaceholder = inp ? inp.placeholder : 'Écrivez votre question...';
                 _chatSending = true;
+                if (typeof window._startVocalWaitingSound === 'function') window._startVocalWaitingSound();
                 if (inp) {
                     inp.disabled = true;
                     inp.placeholder = 'Transcription en cours...';
@@ -10057,16 +10280,19 @@
                             const cur = (inp.value || '').trim();
                             inp.value = cur ? `${cur} ${d.transcription}` : d.transcription;
                             if (typeof window.autoResizeChatInput === 'function') window.autoResizeChatInput(inp);
-                            _suppressNextFocusMenu = true;
                             inp.disabled = false;
-                            inp.focus();
-                            try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) { }
+                            if (inp.placeholder === 'Transcription en cours...') inp.placeholder = prevPlaceholder;
                         }
+                        if (micBtn) micBtn.classList.remove('opacity-50', 'animate-pulse');
+                        _chatSending = false;
+                        await window.soumettreMessageChatApp(new Event('submit'));
                     } else {
+                        if (typeof window._stopVocalWaitingSound === 'function') window._stopVocalWaitingSound();
                         if (inp) inp.placeholder = (d && d.message) || 'Note vocale non comprise. Réessayez.';
                         setTimeout(() => { if (inp) inp.placeholder = prevPlaceholder; }, 2200);
                     }
                 } catch (err) {
+                    if (typeof window._stopVocalWaitingSound === 'function') window._stopVocalWaitingSound();
                     if (inp) inp.placeholder = 'Erreur de transcription. Réessayez.';
                     setTimeout(() => { if (inp) inp.placeholder = prevPlaceholder; }, 2200);
                 } finally {
@@ -10080,6 +10306,7 @@
             }
 
             window.cancelVocalChatApp = function () {
+                if (typeof window._stopVocalWaitingSound === 'function') window._stopVocalWaitingSound();
                 _chatRecAction = 'cancel';
                 _chatRecordedBlob = null;
                 if (_chatPreviewAudio) {
@@ -10095,6 +10322,7 @@
             };
 
             window.stopOrPreviewVocalChatApp = async function () {
+                if (typeof _unlockVocalChimeAudio === 'function') _unlockVocalChimeAudio();
                 if (_chatMediaRecorder && _chatMediaRecorder.state === 'recording') {
                     _chatRecAction = 'send';
                     try { _chatMediaRecorder.stop(); } catch (e) { }
@@ -10110,6 +10338,7 @@
             };
 
             window.sendVocalChatApp = async function () {
+                if (typeof _unlockVocalChimeAudio === 'function') _unlockVocalChimeAudio();
                 if (_chatPreviewAudio) {
                     try { _chatPreviewAudio.pause(); } catch (e) { }
                     _chatPreviewAudio = null;
@@ -10129,6 +10358,7 @@
             };
 
             window.toggleEnregistrementVocalChatApp = async function () {
+                if (typeof _unlockVocalChimeAudio === 'function') _unlockVocalChimeAudio();
                 if (_chatMediaRecorder && _chatMediaRecorder.state === 'recording') {
                     await sendVocalChatApp();
                     return;
@@ -10190,6 +10420,10 @@
                         await _uploadVocalBlob(blob);
                     };
 
+                    _chatRecStartedAt = Date.now();
+                    _chatLastVoiceAt = _chatRecStartedAt;
+                    _chatHasSpoken = false;
+                    _chatAutoStopped = false;
                     _chatMediaRecorder.start();
                     _setChatMenuVisible(false);
                     _setRecBarVisible(true);
@@ -11640,6 +11874,8 @@
             _syncUiSoundsToggleUi();
             if (curOff && typeof window._playSoftUiTapSound === 'function') {
                 window._playSoftUiTapSound();
+            } else if (!curOff && typeof window._stopVocalWaitingSound === 'function') {
+                window._stopVocalWaitingSound();
             }
         }
 

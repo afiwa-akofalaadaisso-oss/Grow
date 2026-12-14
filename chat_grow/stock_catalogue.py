@@ -1118,6 +1118,85 @@ def _extraire_quantite_avant_mention(texte_norm: str, pos_debut: int, unite_art:
     return q, (normaliser_unite(u_raw) if u_raw else None)
 
 
+def verifier_garde_fou_stock_vente(
+    ob_state: Dict[str, Any],
+    texte_ou_description: str = "",
+    articles_vendus: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """
+    Garde-fou avant toute vente : vérifie si un article du catalogue est vendu au-delà du stock disponible
+    ou dans une unité sans équivalence définie (ex: vente en kg sur un sac sans poids paramétré).
+    """
+    articles, _, _ = charger_catalogue_stock(ob_state)
+    if not articles:
+        return {"status": "OK"}
+
+    items_a_verifier: List[Tuple[Dict[str, Any], float, Optional[str]]] = []
+    if articles_vendus:
+        for item in articles_vendus:
+            nom = str(item.get("produit") or "").strip()
+            if not nom:
+                continue
+            u_item = item.get("unite")
+            art, _, _ = _trouver_correspondance_article(articles, nom, u_item)
+            if not art:
+                continue
+            q_brut = _parse_nombre(item.get("quantite"))
+            mnt_v = _parse_nombre(item.get("montant_vente_fcfa"))
+            if (q_brut is None or q_brut <= 0) and mnt_v and mnt_v > 0 and art.get("prix_vente_detail"):
+                q_brut = (float(mnt_v) / float(art["prix_vente_detail"])) * float(art.get("quantite_base_detail") or 1.0)
+                u_item = art.get("unite_detail") or u_item or art.get("unite")
+            if q_brut is None or q_brut <= 0:
+                q_brut = 1.0
+            items_a_verifier.append((art, float(q_brut), u_item))
+    elif texte_ou_description:
+        sans_prix = re.sub(r"\b\d[\d\s\.]*(?:fcfa|cfa|francs|fr|f)\b", " ", str(texte_ou_description), flags=re.IGNORECASE)
+        texte_norm = _norm_texte(sans_prix)
+        if texte_norm:
+            tries = sorted(articles, key=lambda a: len(a.get("nom_normalise") or ""), reverse=True)
+            for art in tries:
+                a_norm = art.get("nom_normalise") or ""
+                toks = _tokens_produit(a_norm)
+                if not toks:
+                    continue
+                pos_trouve = texte_norm.find(a_norm)
+                if pos_trouve < 0:
+                    alpha_toks = [t for t in toks if not t.isdigit() and t not in {"kg", "g", "gr", "litre", "l", "ml", "cl"}]
+                    if alpha_toks and all(re.search(rf"\b{re.escape(t)}\b", texte_norm) for t in alpha_toks):
+                        same_c = sum(1 for o in articles if all(at in _tokens_produit(o.get("nom_normalise") or "") for at in alpha_toks))
+                        if same_c == 1:
+                            m0 = re.search(rf"\b{re.escape(alpha_toks[0])}\b", texte_norm)
+                            pos_trouve = m0.start() if m0 else 0
+                if pos_trouve < 0:
+                    continue
+                q_brut, u_m = _extraire_quantite_avant_mention(texte_norm, pos_trouve, art.get("unite", "unité"), default_qte=None)
+                if q_brut is not None:
+                    items_a_verifier.append((art, float(q_brut), u_m))
+
+    for art, q_brut, u_v in items_a_verifier:
+        delta_stk, eq_lbl, conv_ok = _convertir_quantite_vers_unite_stock(art, q_brut, u_v)
+        if not conv_ok and u_v:
+            return {
+                "status": "UNITE_SANS_EQUIVALENCE",
+                "produit": art.get("produit"),
+                "unite_stock": art.get("unite") or "unité",
+                "unite_vente": normaliser_unite(u_v),
+                "quantite_vente": _clean_float_display(q_brut),
+            }
+        q_avant = float(art.get("quantite") or 0.0)
+        if q_avant <= 0 or q_avant + 1e-6 < float(delta_stk):
+            return {
+                "status": "STOCK_INSUFFISANT",
+                "produit": art.get("produit"),
+                "disponible": _clean_float_display(q_avant),
+                "demande": _clean_float_display(delta_stk),
+                "unite": art.get("unite") or "unité",
+                "eq_vente": eq_lbl,
+                "eq_dispo": _formater_equivalent_stock(art),
+            }
+    return {"status": "OK"}
+
+
 def deduire_stock_sur_vente_texte(
     clean_phone: str,
     ob_state: Dict[str, Any],

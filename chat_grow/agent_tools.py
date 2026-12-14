@@ -720,7 +720,7 @@ def _build_declarations() -> List[Any]:
                             "article": types.Schema(type=S, description="Article/objet concerné (requis pour avances 4191/4091)."),
                             "articles_vendus": types.Schema(
                                 type=A,
-                                description="Optionnel : liste des articles vendus avec quantités exactes si mentionnés (pour déduire automatiquement du stock).",
+                                description="OBLIGATOIRE pour toute vente de marchandises (701) : liste des articles vendus avec quantités exactes et unités (même si dites dans un message précédent), pour le garde-fou stock et la déduction automatique.",
                                 items=types.Schema(
                                     type=O,
                                     properties={
@@ -2313,6 +2313,36 @@ async def executer_agent_growth(
                 except Exception as e_ag:
                     print(f"[ADVANCE 4191 GUARD INFO] {e_ag}")
 
+            if (flux == "ENTREE" or cpt.startswith("7")) and cpt.startswith("7"):
+                try:
+                    from chat_grow.stock_catalogue import verifier_garde_fou_stock_vente
+                    ob_gf = callbacks["get_onboarding_state"](clean_p) or {}
+                    chk_gf = verifier_garde_fou_stock_vente(
+                        ob_state=ob_gf,
+                        texte_ou_description=f"{user_text or ''} {lib}",
+                        articles_vendus=articles_v,
+                    )
+                    if chk_gf.get("status") == "STOCK_INSUFFISANT":
+                        dispo_txt = f"{chk_gf.get('disponible')} {chk_gf.get('unite')}"
+                        if chk_gf.get("eq_dispo"):
+                            dispo_txt += f" (soit {chk_gf.get('eq_dispo')})"
+                        return {
+                            "status": "stock_insufficient_blocked",
+                            "message": (
+                                f"Garde-fou stock : stock insuffisant pour {chk_gf.get('produit')}. "
+                                f"Il reste uniquement {dispo_txt} en stock, impossible de vendre {chk_gf.get('eq_vente')}. "
+                                "Vérifiez votre stock actuel ou réapprovisionnez avant d'enregistrer cette vente."
+                            ),
+                        }
+                    if chk_gf.get("status") == "UNITE_SANS_EQUIVALENCE":
+                        return {
+                            "status": "missing_fields",
+                            "missing": [
+                                f"combien de {chk_gf.get('unite_vente')} contient 1 {chk_gf.get('unite_stock')} de {chk_gf.get('produit')} (pour déduire exactement du stock)"
+                            ],
+                        }
+                except Exception:
+                    pass
             op_loc = {
                 "libelle": lib,
                 "libelle_base": lib,

@@ -1617,11 +1617,18 @@
         }
 
         window.addEventListener('message', (ev) => {
-            if (ev.data && ev.data.type === 'GROWTH_FOCUS_STOCK') {
+            if (!ev.data) return;
+            if (ev.data.type === 'GROWTH_REFRESH_STOCK') {
+                loadCatalogue();
+                return;
+            }
+            if (ev.data.type === 'GROWTH_FOCUS_STOCK') {
                 FOCUS_PRODUIT = String(ev.data.produit || '').trim();
-                if (FOCUS_PRODUIT && rowsData.length) {
-                    focusProductByName(FOCUS_PRODUIT);
-                }
+                loadCatalogue().then(() => {
+                    if (FOCUS_PRODUIT && rowsData.length) {
+                        focusProductByName(FOCUS_PRODUIT);
+                    }
+                });
             }
         });
 
