@@ -309,15 +309,16 @@ def _record_live_ui_action(fn_name: str, args: Dict[str, Any], tool_res: Any) ->
     amt_int = int(round(amount)) if amount else 0
     _ch_raw = _normaliser_source_paiement(args.get("source_paiement"))
     _ch_lbl = LABEL_CANAUX.get(_ch_raw, _ch_raw or "")
-    _stk_imp = ""
-    _stk_d = tool_res.get("stock_deduit") or tool_res.get("stock_mis_a_jour")
-    if isinstance(_stk_d, dict):
-        _mvts = _stk_d.get("mouvements") or []
-        if _mvts and isinstance(_mvts[0], dict):
-            _m0 = _mvts[0]
-            _qr = _m0.get("quantite_apres")
-            if _qr is not None:
-                _stk_imp = f"Stock mis à jour : {_qr} {_m0.get('unite') or ''} restant(s)".strip()
+    _stk_imp = str(tool_res.get("stock_impact") or "").strip()
+    if not _stk_imp:
+        _stk_d = tool_res.get("stock_deduit") or tool_res.get("stock_mis_a_jour")
+        if isinstance(_stk_d, dict):
+            _mvts = _stk_d.get("mouvements") or []
+            if _mvts and isinstance(_mvts[0], dict):
+                _m0 = _mvts[0]
+                _qr = _m0.get("reste") if _m0.get("reste") is not None else _m0.get("quantite_apres")
+                if _qr is not None:
+                    _stk_imp = f"Stock mis à jour : {_qr} {_m0.get('unite') or ''} restant(s)".strip()
     buf.append({
         "type": "ui_action",
         "target_tab": target_tab,
@@ -1635,7 +1636,7 @@ async def executer_agent_growth(
                 manq_f = []
                 if not t_nm or t_nm.lower() in ("client", "fournisseur", "tiers", "null", "none"):
                     manq_f.append("le nom")
-                if mnt <= 0:
+                if mnt <= 0 and (not mot or str(f.get("type") or "").upper() == "DETTE_FOURNISSEUR"):
                     manq_f.append("le montant en FCFA")
                 if not mot:
                     manq_f.append("l'article ou l'objet" if str(f.get("type")).upper() != "DETTE_FOURNISSEUR" else "la nature de l'achat")
@@ -1690,6 +1691,17 @@ async def executer_agent_growth(
                                     "Demander confirmation au commerçant avant d'enregistrer cette vente à crédit."
                                 ],
                             }
+                        if int(f.get("montant_fcfa") or 0) <= 0:
+                            _pv_c = float(matched_c.get("prix_vente_unitaire") or matched_c.get("prix_vente_fcfa") or 0)
+                            if _pv_c > 0:
+                                _m_qc = re.search(r"\b(\d+(?:[.,]\d+)?)\b", _norm_accents(mot_c))
+                                _q_c = float(_m_qc.group(1).replace(",", ".")) if _m_qc else 1.0
+                                f["montant_fcfa"] = int(round(_q_c * _pv_c))
+                            else:
+                                return {
+                                    "status": "missing_fields",
+                                    "details": [f"{f.get('tiers_nom') or 'Cette fiche'} : il manque le montant en FCFA"],
+                                }
             except Exception as e_csg:
                 print(f"[CREDIT STOCK GUARD INFO] {e_csg}")
 
@@ -2066,7 +2078,7 @@ async def executer_agent_growth(
         if fn_name == "enregistrer_operation_tresorerie":
             cpt = str(args.get("compte_syscohada") or "701").strip()
             mnt = int(args.get("montant_fcfa") or 0)
-            if mnt <= 0:
+            if mnt <= 0 and not (cpt == "701" and args.get("articles_vendus")):
                 return {"status": "missing_fields", "missing": ["le montant en FCFA"]}
             lib = str(args.get("libelle") or "Opération").strip()
             _u_imp_chk = _norm_accents(f"{lib} {user_text or ''}")
@@ -2132,7 +2144,15 @@ async def executer_agent_growth(
                     stk_items, _, _ = charger_catalogue_stock(ob_v)
                     if stk_items:
                         def _tok_prod(s_val: str) -> set:
-                            stop_w = {"de", "du", "des", "le", "la", "les", "un", "une", "sac", "sacs", "carton", "cartons", "bidon", "bidons", "kilo", "kilos", "kg", "litre", "litres", "vente", "vendu", "client", "par", "wave", "orange", "money", "especes", "espece", "cash", "fcfa"}
+                            stop_w = {
+                                "de", "du", "des", "le", "la", "les", "un", "une", "sac", "sacs",
+                                "carton", "cartons", "bidon", "bidons", "kilo", "kilos", "kg",
+                                "litre", "litres", "vente", "vendu", "client", "par", "wave",
+                                "orange", "money", "especes", "espece", "cash", "fcfa",
+                                "marchandise", "marchandises", "produit", "produits",
+                                "article", "articles", "divers", "perso", "business",
+                                "boutique", "magasin", "encaisse", "encaisses", "mon", "ma",
+                            }
                             return {w for w in re.findall(r"[a-z0-9]{2,}", _norm_accents(s_val or "")) if w not in stop_w and not w.isdigit()}
 
                         # Vérifier les articles_vendus (ou le libellé si articles_vendus absent)
@@ -2325,11 +2345,31 @@ async def executer_agent_growth(
                 and "bloquant" not in str(msg_fin).lower()
             )
             _fast_rep = ""
+            _low_stk_suffix = ""
+            _stk_impact_ui = ""
+            if cpt == "701" and flux == "ENTREE" and articles_v and _is_clean_ok:
+                try:
+                    from chat_grow.stock_catalogue import charger_catalogue_stock
+                    _arts_now, _, _ = charger_catalogue_stock(callbacks["get_onboarding_state"](clean_p) or {})
+                    _av_names = [_norm_accents(str(a.get("produit") or "")) for a in articles_v if isinstance(a, dict) and a.get("produit")]
+                    for _a_chk in _arts_now:
+                        _p_chk_n = _norm_accents(str(_a_chk.get("produit") or ""))
+                        if any((avn in _p_chk_n or _p_chk_n in avn) for avn in _av_names if avn):
+                            _qa = float(_a_chk.get("quantite") or 0)
+                            _qa_s = str(int(_qa)) if _qa.is_integer() else str(round(_qa, 2))
+                            _u_s = _a_chk.get("unite") or "unité(s)"
+                            if not _stk_impact_ui:
+                                _stk_impact_ui = f"Stock mis à jour : {_qa_s} {_u_s} restant(s)"
+                            _sa = float(_a_chk.get("seuil_alerte") or 2)
+                            if _qa <= _sa and not _low_stk_suffix:
+                                _low_stk_suffix = f" Attention, il ne reste plus que {_qa_s} {_u_s} de {_a_chk.get('produit')} en stock."
+                except Exception:
+                    pass
             if _is_clean_ok:
                 _ch_lbl = LABEL_CANAUX.get(src_code, src_code or "Espèces")
                 _lib_short = re.sub(r"\s*\([^)]*\)\s*$", "", lib).strip() or "l'opération"
                 if flux == "ENTREE":
-                    _fast_rep = f"C'est noté : {_fmt_fcfa(mnt)} F pour {_lib_short} par {_ch_lbl}."
+                    _fast_rep = f"C'est noté : {_fmt_fcfa(mnt)} F pour {_lib_short} par {_ch_lbl}.{_low_stk_suffix}".strip()
                 else:
                     _fast_rep = f"D'accord, j'ai noté la dépense de {_fmt_fcfa(mnt)} F par {_ch_lbl} pour {_lib_short}."
             elif msg_fin and _al_lines and flux == "ENTREE" and "⚠️" not in str(msg_fin):
@@ -2340,7 +2380,7 @@ async def executer_agent_growth(
             return {
                 "status": "recorded",
                 "message": msg_fin,
-                "stock_deduit": res_stk if "res_stk" in locals() else None,
+                "stock_impact": _stk_impact_ui,
                 "skip_second_llm_turn": bool(_fast_rep),
                 "fast_reply": _fast_rep,
             }
