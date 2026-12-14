@@ -96,6 +96,7 @@
         html.growth-dark #journalStickyToolbar {
             background-color: #18181b !important;
         }
+
         html.growth-dark #pmeJournalMain,
         html.growth-dark #pmeIdentiteWrap,
         html.growth-dark #pmeNotifsWrap,
@@ -108,9 +109,11 @@
         html.growth-dark #appChatSessionsList .bg-\[\#f3f4f6\] {
             background-color: #27272a !important;
         }
+
         html.growth-dark #appChatSessionsList .hover\:bg-\[\#f8fafc\]:hover {
             background-color: #202024 !important;
         }
+
         html.growth-dark #appChatHistoryPane,
         html.growth-dark #appChatChipsBar,
         html.growth-dark #growthSplashScreen,
@@ -125,12 +128,15 @@
             border: none !important;
             box-shadow: none !important;
         }
+
         html.growth-dark header#pmeTopHeader {
             background: #18181b !important;
         }
+
         #growthTopGradientBackdrop {
             display: none !important;
         }
+
         header#pmeTopHeader #btnOpenPmeParametres,
         header#pmeTopHeader #btnOpenPmeNotifs,
         header#pmeTopHeader #pmeIdentityBadge {
@@ -138,11 +144,13 @@
             border-color: #e5e7eb !important;
             color: #110f10 !important;
         }
+
         header#pmeTopHeader #pmeHeaderNom,
         header#pmeTopHeader #btnOpenPmeParametres i,
         header#pmeTopHeader #btnOpenPmeNotifs i {
             color: #110f10 !important;
         }
+
         html.growth-dark header#pmeTopHeader #btnOpenPmeParametres,
         html.growth-dark header#pmeTopHeader #btnOpenPmeNotifs,
         html.growth-dark header#pmeTopHeader #pmeIdentityBadge {
@@ -150,11 +158,13 @@
             border-color: #27272a !important;
             color: #f4f4f5 !important;
         }
+
         html.growth-dark header#pmeTopHeader #pmeHeaderNom,
         html.growth-dark header#pmeTopHeader #btnOpenPmeParametres i,
         html.growth-dark header#pmeTopHeader #btnOpenPmeNotifs i {
             color: #f4f4f5 !important;
         }
+
         html.growth-dark #pmeJournalMain,
         html.growth-dark #pmeIdentiteWrap,
         html.growth-dark #pmeNotifsWrap,
@@ -181,6 +191,7 @@
             border-color: #27272a !important;
             color: #f4f4f5 !important;
         }
+
         html.growth-dark .growth-chat-composer {
             background-color: #202024 !important;
             color: #f4f4f5 !important;
@@ -1258,32 +1269,37 @@
         }
 
         @keyframes gvlSpeakPulse {
-            0%, 100% {
+
+            0%,
+            100% {
                 transform: scale(0.95);
                 box-shadow: 0 0 22px rgba(234, 88, 12, 0.42), inset 0 0 16px rgba(234, 88, 12, 0.30);
             }
+
             50% {
                 transform: scale(1.12);
                 box-shadow: 0 0 42px rgba(234, 88, 12, 0.78), inset 0 0 26px rgba(234, 88, 12, 0.55);
             }
         }
+
         .gvl-orb {
             width: 132px;
             height: 132px;
             border-radius: 9999px;
-            background: radial-gradient(
-                circle,
-                #110f10 0%,
-                #141111 49%,
-                rgba(194, 65, 12, 0.35) 60%,
-                #d9480f 70%,
-                #ea580c 84%,
-                #c2410c 100%
-            );
+            background: radial-gradient(circle,
+                    #110f10 0%,
+                    #141111 49%,
+                    rgba(194, 65, 12, 0.35) 60%,
+                    #d9480f 70%,
+                    #ea580c 84%,
+                    #c2410c 100%);
             box-shadow: 0 0 26px rgba(234, 88, 12, 0.48), inset 0 0 18px rgba(234, 88, 12, 0.35);
             transition: transform 90ms ease, box-shadow 120ms ease;
         }
-        .gvl-speaking .gvl-orb { animation: gvlSpeakPulse 0.9s ease-in-out infinite; }
+
+        .gvl-speaking .gvl-orb {
+            animation: gvlSpeakPulse 0.9s ease-in-out infinite;
+        }
 
         .growth-rec-bar {
             background: #ffffff;
@@ -1325,9 +1341,9 @@
     <!-- ========================================================================= -->
     <!-- BARRE SUPÉRIEURE (HEADER DE LA PME) : RESPONSIVE SUR MOBILE & PC          -->
     <!-- ========================================================================= -->
-    <div id="growthTopGradientBackdrop" class="pointer-events-none absolute top-0 inset-x-0 h-[175px] sm:h-[195px] z-[5]"></div>
-    <header id="pmeTopHeader" class="fixed top-0 inset-x-0 z-30"
-        style="padding-top: env(safe-area-inset-top, 0px);">
+    <div id="growthTopGradientBackdrop"
+        class="pointer-events-none absolute top-0 inset-x-0 h-[175px] sm:h-[195px] z-[5]"></div>
+    <header id="pmeTopHeader" class="fixed top-0 inset-x-0 z-30" style="padding-top: env(safe-area-inset-top, 0px);">
         <div class="w-full px-4 sm:px-6">
             <div class="flex items-center justify-between h-[46px] sm:h-14 gap-2.5">
 
@@ -1344,7 +1360,8 @@
                     <div id="pmeIdentityBadge"
                         class="inline-flex items-center gap-2 bg-white/25 backdrop-blur-md border border-white/30 px-4 py-1.5 rounded-full max-w-[230px] sm:max-w-[320px]">
                         <span id="pmeAvatarInitials" class="hidden">IT</span>
-                        <span class="text-xs sm:text-sm font-black text-white truncate drop-shadow-2xs" id="pmeHeaderNom">Votre Entreprise</span>
+                        <span class="text-xs sm:text-sm font-black text-white truncate drop-shadow-2xs"
+                            id="pmeHeaderNom">Votre Entreprise</span>
                         <span id="pmeHeaderTel" class="hidden"></span>
                     </div>
                 </div>
@@ -2022,91 +2039,92 @@
             </div>
 
             <!-- BARRE DE RECHERCHE & FILTRES RAPIDES PAR COMPTES SYSCOHADA -->
-            <div id="journalStickyToolbar" class="sticky top-[calc(46px+env(safe-area-inset-top))] sm:top-[calc(56px+env(safe-area-inset-top))] z-20 bg-white -mx-4 px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 pt-2 pb-2.5 mb-3 flex flex-col gap-3">
+            <div id="journalStickyToolbar"
+                class="sticky top-[calc(46px+env(safe-area-inset-top))] sm:top-[calc(56px+env(safe-area-inset-top))] z-20 bg-white -mx-4 px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 pt-2 pb-2.5 mb-3 flex flex-col gap-3">
 
-                    <!-- Rangée 1 : Champ de recherche en direct -->
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <div class="growth-search-shell max-w-xl">
-                            <input type="search" id="journalSearchInput" enterkeyhint="search" autocomplete="off" oninput="filtrerEcritures()" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"
-                                placeholder="Rechercher par libellé, compte SYSCOHADA, montant, client, fournisseur..."
-                                class="growth-search-track">
-                            <button type="button" id="btnClearJournalSearch" onclick="effacerRechercheJournal()"
-                                class="hidden absolute right-14 bottom-[9px] text-[#5f5b5d] hover:text-[#110f10] cursor-pointer z-[2]"
-                                title="Effacer la recherche">
-                                <i class="fa-solid fa-circle-xmark text-sm"></i>
-                            </button>
-                            <button type="button" onclick="document.getElementById('journalSearchInput').focus()"
-                                class="growth-search-orb" aria-label="Rechercher dans le journal">
-                                <svg viewBox="0 0 60 52" width="52" height="44"
-                                    style="display:block; width:100%; height:100%; overflow:visible;">
-                                    <defs>
-                                        <linearGradient id="dashSearchOrbGrad" x1="15%" y1="5%" x2="85%" y2="95%">
-                                            <stop offset="0%" stop-color="#ea580c" />
-                                            <stop offset="55%" stop-color="#c2410c" />
-                                            <stop offset="100%" stop-color="#c2410c" />
-                                        </linearGradient>
-                                    </defs>
-                                    <path
-                                        d="M2,51.8 C11,51.8 16,46.8 16.6,39.5 C17.3,33.5 12,29.5 12,22.8 C12,10 22,1.5 36,1.5 C50,1.5 59,12.5 59,26.8 C59,41 50,51.8 36,51.8 L2,51.8 Z"
-                                        fill="url(#dashSearchOrbGrad)" />
-                                    <circle cx="34.5" cy="25.5" r="7.2" fill="none" stroke="#ffffff"
-                                        stroke-width="2.5" />
-                                    <path d="M40 31 L45.2 36.2" stroke="#ffffff" stroke-width="2.7"
-                                        stroke-linecap="round" />
-                                </svg>
-                            </button>
-                        </div>
-
-                        <!-- Badge d'état de la recherche -->
-                        <div id="searchMatchBadge"
-                            class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#fff7ed] border border-[#e5e7eb] text-[11px] text-[#5f5b5d] font-semibold shrink-0">
-                            <span class="inline-block w-2 h-2 rounded-full bg-[#c2410c]"></span>
-                            <span id="searchMatchCount">Filtrage actif</span>
-                        </div>
+                <!-- Rangée 1 : Champ de recherche en direct -->
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="growth-search-shell max-w-xl">
+                        <input type="search" id="journalSearchInput" enterkeyhint="search" autocomplete="off"
+                            oninput="filtrerEcritures()"
+                            onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"
+                            placeholder="Rechercher par libellé, compte SYSCOHADA, montant, client, fournisseur..."
+                            class="growth-search-track">
+                        <button type="button" id="btnClearJournalSearch" onclick="effacerRechercheJournal()"
+                            class="hidden absolute right-14 bottom-[9px] text-[#5f5b5d] hover:text-[#110f10] cursor-pointer z-[2]"
+                            title="Effacer la recherche">
+                            <i class="fa-solid fa-circle-xmark text-sm"></i>
+                        </button>
+                        <button type="button" onclick="document.getElementById('journalSearchInput').focus()"
+                            class="growth-search-orb" aria-label="Rechercher dans le journal">
+                            <svg viewBox="0 0 60 52" width="52" height="44"
+                                style="display:block; width:100%; height:100%; overflow:visible;">
+                                <defs>
+                                    <linearGradient id="dashSearchOrbGrad" x1="15%" y1="5%" x2="85%" y2="95%">
+                                        <stop offset="0%" stop-color="#ea580c" />
+                                        <stop offset="55%" stop-color="#c2410c" />
+                                        <stop offset="100%" stop-color="#c2410c" />
+                                    </linearGradient>
+                                </defs>
+                                <path
+                                    d="M2,51.8 C11,51.8 16,46.8 16.6,39.5 C17.3,33.5 12,29.5 12,22.8 C12,10 22,1.5 36,1.5 C50,1.5 59,12.5 59,26.8 C59,41 50,51.8 36,51.8 L2,51.8 Z"
+                                    fill="url(#dashSearchOrbGrad)" />
+                                <circle cx="34.5" cy="25.5" r="7.2" fill="none" stroke="#ffffff" stroke-width="2.5" />
+                                <path d="M40 31 L45.2 36.2" stroke="#ffffff" stroke-width="2.7"
+                                    stroke-linecap="round" />
+                            </svg>
+                        </button>
                     </div>
 
-                    <!-- Rangée 2 : Filtres Rapides (scroll mobile + wrap lisible desktop sans coupure) -->
-                    <div class="flex items-center md:flex-wrap gap-1.5 overflow-x-auto md:overflow-visible pb-1 md:pb-0 scrollbar-none w-full"
-                        id="filterPillsContainer" style="-webkit-overflow-scrolling: touch;">
-                        <button type="button" class="filter-pill active"
-                            onclick="filtrerParCompte('', this)">Tous</button>
-                        <button type="button" class="filter-pill" onclick="filtrerParCompte('701', this)">Ventes
-                            (701)</button>
-                        <button type="button" class="filter-pill" onclick="filtrerParCompte('601', this)">Achats
-                            (601)</button>
-                        <button type="button" class="filter-pill" onclick="filtrerParCompte('wave', this)">Wave</button>
-                        <button type="button" class="filter-pill" onclick="filtrerParCompte('orange', this)">Orange
-                            Money</button>
-                        <button type="button" class="filter-pill" onclick="filtrerParCompte('571', this)">Espèces /
-                            Caisse
-                            (571)</button>
-                        <button type="button" class="filter-pill" onclick="filtrerParCompte('521', this)">Banque
-                            (521)</button>
-                        <button type="button" class="filter-pill" onclick="filtrerParCompte('624', this)">Transport
-                            &
-                            Courses (624)</button>
-                        <button type="button" class="filter-pill" onclick="filtrerParCompte('605', this)">Énergie &
-                            Factures
-                            (605)</button>
-                        <button type="button" class="filter-pill" onclick="filtrerParCompte('622', this)">Loyer &
-                            Charges
-                            (622)</button>
-                        <button type="button" class="filter-pill" onclick="filtrerParCompte('661', this)">Salaires &
-                            Paie
-                            (661)</button>
-                        <button type="button" class="filter-pill" onclick="filtrerParCompte('632', this)">Commissions
-                            (632)</button>
-                        <button type="button" class="filter-pill" onclick="filtrerParCompte('411', this)">Crédits
-                            Clients
-                            (411)</button>
-                        <button type="button" class="filter-pill" onclick="filtrerParCompte('401', this)">Fournisseurs &
-                            Dettes (401)</button>
-                        <button type="button" class="filter-pill" onclick="filtrerParCompte('241', this)">Matériel &
-                            Immo
-                            (241)</button>
+                    <!-- Badge d'état de la recherche -->
+                    <div id="searchMatchBadge"
+                        class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#fff7ed] border border-[#e5e7eb] text-[11px] text-[#5f5b5d] font-semibold shrink-0">
+                        <span class="inline-block w-2 h-2 rounded-full bg-[#c2410c]"></span>
+                        <span id="searchMatchCount">Filtrage actif</span>
                     </div>
-
                 </div>
+
+                <!-- Rangée 2 : Filtres Rapides (scroll mobile + wrap lisible desktop sans coupure) -->
+                <div class="flex items-center md:flex-wrap gap-1.5 overflow-x-auto md:overflow-visible pb-1 md:pb-0 scrollbar-none w-full"
+                    id="filterPillsContainer" style="-webkit-overflow-scrolling: touch;">
+                    <button type="button" class="filter-pill active" onclick="filtrerParCompte('', this)">Tous</button>
+                    <button type="button" class="filter-pill" onclick="filtrerParCompte('701', this)">Ventes
+                        (701)</button>
+                    <button type="button" class="filter-pill" onclick="filtrerParCompte('601', this)">Achats
+                        (601)</button>
+                    <button type="button" class="filter-pill" onclick="filtrerParCompte('wave', this)">Wave</button>
+                    <button type="button" class="filter-pill" onclick="filtrerParCompte('orange', this)">Orange
+                        Money</button>
+                    <button type="button" class="filter-pill" onclick="filtrerParCompte('571', this)">Espèces /
+                        Caisse
+                        (571)</button>
+                    <button type="button" class="filter-pill" onclick="filtrerParCompte('521', this)">Banque
+                        (521)</button>
+                    <button type="button" class="filter-pill" onclick="filtrerParCompte('624', this)">Transport
+                        &
+                        Courses (624)</button>
+                    <button type="button" class="filter-pill" onclick="filtrerParCompte('605', this)">Énergie &
+                        Factures
+                        (605)</button>
+                    <button type="button" class="filter-pill" onclick="filtrerParCompte('622', this)">Loyer &
+                        Charges
+                        (622)</button>
+                    <button type="button" class="filter-pill" onclick="filtrerParCompte('661', this)">Salaires &
+                        Paie
+                        (661)</button>
+                    <button type="button" class="filter-pill" onclick="filtrerParCompte('632', this)">Commissions
+                        (632)</button>
+                    <button type="button" class="filter-pill" onclick="filtrerParCompte('411', this)">Crédits
+                        Clients
+                        (411)</button>
+                    <button type="button" class="filter-pill" onclick="filtrerParCompte('401', this)">Fournisseurs &
+                        Dettes (401)</button>
+                    <button type="button" class="filter-pill" onclick="filtrerParCompte('241', this)">Matériel &
+                        Immo
+                        (241)</button>
+                </div>
+
+            </div>
 
 
             <!-- ========================================================================= -->
@@ -2305,8 +2323,10 @@
                         <i id="quickOpIcon" class="fa-solid fa-file-invoice-dollar text-xs"></i>
                     </span>
                     <div class="min-w-0">
-                        <h3 id="quickOpTitle" class="text-sm font-black text-[#110f10] leading-tight truncate">Saisie rapide</h3>
-                        <p id="quickOpSub" class="text-[10.5px] font-semibold text-[#5f5b5d] truncate">Comptabilisation SYSCOHADA directe</p>
+                        <h3 id="quickOpTitle" class="text-sm font-black text-[#110f10] leading-tight truncate">Saisie
+                            rapide</h3>
+                        <p id="quickOpSub" class="text-[10.5px] font-semibold text-[#5f5b5d] truncate">Comptabilisation
+                            SYSCOHADA directe</p>
                     </div>
                 </div>
                 <button type="button" onclick="fermerModalSaisieRapide()"
@@ -2317,21 +2337,32 @@
             <div class="p-4 sm:p-5 space-y-3.5 overflow-y-auto">
                 <div class="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#f5f6f8] border border-[#e5e7eb]">
                     <button type="button" id="quickOpTabCharge" onclick="setQuickOpKind('charge')"
-                        class="py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer bg-[#110f10] text-white">Charge (6xx)</button>
+                        class="py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer bg-[#110f10] text-white">Charge
+                        (6xx)</button>
                     <button type="button" id="quickOpTabAvance" onclick="setQuickOpKind('avance')"
-                        class="py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer text-[#5f5b5d]">Avance / Acompte</button>
+                        class="py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer text-[#5f5b5d]">Avance
+                        / Acompte</button>
                 </div>
 
                 <div id="quickOpChargeFields" class="space-y-3">
                     <div>
                         <label class="block text-[11px] font-extrabold text-[#110f10] mb-1">Type de charge</label>
                         <div class="flex flex-wrap gap-1.5" id="quickOpChargeCats">
-                            <button type="button" onclick="pickQuickOpCat(this, 'Loyer')" class="px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition bg-[#c2410c] border-[#9a3412] text-white">Loyer</button>
-                            <button type="button" onclick="pickQuickOpCat(this, 'Électricité / Eau')" class="px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10]">Électricité / Eau</button>
-                            <button type="button" onclick="pickQuickOpCat(this, 'Transport')" class="px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10]">Transport</button>
-                            <button type="button" onclick="pickQuickOpCat(this, 'Salaire')" class="px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10]">Salaire</button>
-                            <button type="button" onclick="pickQuickOpCat(this, 'Internet / Tél')" class="px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10]">Internet / Tél</button>
-                            <button type="button" onclick="pickQuickOpCat(this, 'Autre charge')" class="px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10]">Autre charge</button>
+                            <button type="button" onclick="pickQuickOpCat(this, 'Loyer')"
+                                class="px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition bg-[#c2410c] border-[#9a3412] text-white">Loyer</button>
+                            <button type="button" onclick="pickQuickOpCat(this, 'Électricité / Eau')"
+                                class="px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10]">Électricité
+                                / Eau</button>
+                            <button type="button" onclick="pickQuickOpCat(this, 'Transport')"
+                                class="px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10]">Transport</button>
+                            <button type="button" onclick="pickQuickOpCat(this, 'Salaire')"
+                                class="px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10]">Salaire</button>
+                            <button type="button" onclick="pickQuickOpCat(this, 'Internet / Tél')"
+                                class="px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10]">Internet
+                                / Tél</button>
+                            <button type="button" onclick="pickQuickOpCat(this, 'Autre charge')"
+                                class="px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10]">Autre
+                                charge</button>
                         </div>
                         <input type="hidden" id="quickOpChargeCat" value="Loyer">
                     </div>
@@ -2347,21 +2378,25 @@
                         <label class="block text-[11px] font-extrabold text-[#110f10] mb-1">Sens de l'opération</label>
                         <div class="grid grid-cols-2 gap-2">
                             <button type="button" id="quickOpAvClient" onclick="pickQuickOpAvType('client')"
-                                class="py-2 px-2 rounded-xl text-[11px] font-extrabold border bg-[#c2410c] border-[#9a3412] text-white cursor-pointer">Avance reçue client (4191)</button>
+                                class="py-2 px-2 rounded-xl text-[11px] font-extrabold border bg-[#c2410c] border-[#9a3412] text-white cursor-pointer">Avance
+                                reçue client (4191)</button>
                             <button type="button" id="quickOpAvFourn" onclick="pickQuickOpAvType('fournisseur')"
-                                class="py-2 px-2 rounded-xl text-[11px] font-extrabold border bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10] cursor-pointer">Acompte fournisseur (4091)</button>
+                                class="py-2 px-2 rounded-xl text-[11px] font-extrabold border bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10] cursor-pointer">Acompte
+                                fournisseur (4091)</button>
                         </div>
                         <input type="hidden" id="quickOpAvType" value="client">
                     </div>
                     <div>
-                        <label class="block text-[11px] font-extrabold text-[#110f10] mb-1">Nom du client ou fournisseur <span class="text-[#c2410c]">*</span></label>
+                        <label class="block text-[11px] font-extrabold text-[#110f10] mb-1">Nom du client ou fournisseur
+                            <span class="text-[#c2410c]">*</span></label>
                         <input id="quickOpTiers" type="text" placeholder="Ex: Moussa Diop"
                             class="w-full px-3 py-2 rounded-xl border border-[#e5e7eb] bg-[#f8f9fa] text-xs font-semibold text-[#110f10] focus:outline-none focus:border-[#c2410c]">
                     </div>
                 </div>
 
                 <div>
-                    <label class="block text-[11px] font-extrabold text-[#110f10] mb-1">Montant (FCFA) <span class="text-[#c2410c]">*</span></label>
+                    <label class="block text-[11px] font-extrabold text-[#110f10] mb-1">Montant (FCFA) <span
+                            class="text-[#c2410c]">*</span></label>
                     <input id="quickOpMontant" type="number" min="1" step="any" placeholder="Ex: 50000"
                         class="w-full px-3 py-2 rounded-xl border border-[#e5e7eb] bg-[#f8f9fa] text-sm font-black text-[#110f10] focus:outline-none focus:border-[#c2410c]">
                 </div>
@@ -2369,15 +2404,21 @@
                 <div>
                     <label class="block text-[11px] font-extrabold text-[#110f10] mb-1">Moyen de paiement</label>
                     <div class="grid grid-cols-4 gap-1.5" id="quickOpPayModes">
-                        <button type="button" onclick="pickQuickOpPay(this, 'Espèces')" class="py-1.5 rounded-xl text-[10.5px] font-extrabold border bg-[#110f10] border-[#110f10] text-white cursor-pointer">Espèces</button>
-                        <button type="button" onclick="pickQuickOpPay(this, 'Wave')" class="py-1.5 rounded-xl text-[10.5px] font-extrabold border bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10] cursor-pointer">Wave</button>
-                        <button type="button" onclick="pickQuickOpPay(this, 'Orange Money')" class="py-1.5 rounded-xl text-[10.5px] font-extrabold border bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10] cursor-pointer">Orange</button>
-                        <button type="button" onclick="pickQuickOpPay(this, 'Banque')" class="py-1.5 rounded-xl text-[10.5px] font-extrabold border bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10] cursor-pointer">Banque</button>
+                        <button type="button" onclick="pickQuickOpPay(this, 'Espèces')"
+                            class="py-1.5 rounded-xl text-[10.5px] font-extrabold border bg-[#110f10] border-[#110f10] text-white cursor-pointer">Espèces</button>
+                        <button type="button" onclick="pickQuickOpPay(this, 'Wave')"
+                            class="py-1.5 rounded-xl text-[10.5px] font-extrabold border bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10] cursor-pointer">Wave</button>
+                        <button type="button" onclick="pickQuickOpPay(this, 'Orange Money')"
+                            class="py-1.5 rounded-xl text-[10.5px] font-extrabold border bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10] cursor-pointer">Orange</button>
+                        <button type="button" onclick="pickQuickOpPay(this, 'Banque')"
+                            class="py-1.5 rounded-xl text-[10.5px] font-extrabold border bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10] cursor-pointer">Banque</button>
                     </div>
                     <input type="hidden" id="quickOpPay" value="Espèces">
                 </div>
 
-                <div id="quickOpError" class="hidden text-[11.5px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></div>
+                <div id="quickOpError"
+                    class="hidden text-[11.5px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                </div>
 
                 <button type="button" id="btnSaveQuickOp" onclick="enregistrerOperationRapide()"
                     class="w-full py-2.5 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-black shadow-sm transition cursor-pointer">
@@ -7107,24 +7148,24 @@
 
             box.innerHTML = `
                 ${tier1Cards.length ? mkCarouselRow(
-                    'etatsCarousel1',
-                    'Trésorerie &amp; Tiers',
-                    tier1Cards,
-                    `<button type="button" onclick="ouvrirModalSaisieRapide('avance')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#110f10] hover:bg-[#272224] text-white text-[10px] font-extrabold transition cursor-pointer"><i class="fa-solid fa-plus"></i><span>Avance</span></button>`
-                ) : ''}
+                'etatsCarousel1',
+                'Trésorerie &amp; Tiers',
+                tier1Cards,
+                `<button type="button" onclick="ouvrirModalSaisieRapide('avance')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#110f10] hover:bg-[#272224] text-white text-[10px] font-extrabold transition cursor-pointer"><i class="fa-solid fa-plus"></i><span>Avance</span></button>`
+            ) : ''}
                 ${tier2Cards.length ? mkCarouselRow(
-                    'etatsCarousel2',
-                    'Exploitation, EBE &amp; Stock',
-                    tier2Cards,
-                    `<button type="button" onclick="ouvrirModalSaisieRapide('charge')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-[10px] font-extrabold transition cursor-pointer"><i class="fa-solid fa-plus"></i><span>Charge</span></button>`
-                ) : ''}
+                'etatsCarousel2',
+                'Exploitation, EBE &amp; Stock',
+                tier2Cards,
+                `<button type="button" onclick="ouvrirModalSaisieRapide('charge')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-[10px] font-extrabold transition cursor-pointer"><i class="fa-solid fa-plus"></i><span>Charge</span></button>`
+            ) : ''}
                 <div id="etatsImmoCard">
                     ${mkCarouselRow(
-                        'etatsCarousel3',
-                        `Immobilisations (${immoList.length})`,
-                        tier3Cards,
-                        `<button type="button" id="btnOpenAddImmo" onclick="ouvrirModalImmo()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-[10px] font-extrabold transition cursor-pointer"><i class="fa-solid fa-plus"></i><span>Ajouter</span></button>`
-                    )}
+                'etatsCarousel3',
+                `Immobilisations (${immoList.length})`,
+                tier3Cards,
+                `<button type="button" id="btnOpenAddImmo" onclick="ouvrirModalImmo()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-[10px] font-extrabold transition cursor-pointer"><i class="fa-solid fa-plus"></i><span>Ajouter</span></button>`
+            )}
                 </div>
             `;
         };
@@ -8163,8 +8204,8 @@
             let _chatSending = false;
 
             window._getActiveAppChatSessionId = function () { return typeof _activeAppChatSessionId !== 'undefined' ? _activeAppChatSessionId : '__new__'; };
-        window._setActiveAppChatSessionId = function (sid) { if (sid) _activeAppChatSessionId = sid; };
-        function _getActiveChatPhone() {
+            window._setActiveAppChatSessionId = function (sid) { if (sid) _activeAppChatSessionId = sid; };
+            function _getActiveChatPhone() {
                 const urlPh = (new URLSearchParams(window.location.search).get('phone') || '').replace(/[^0-9]/g, '');
                 const hdrPh = (document.getElementById('pmeHeaderTel')?.textContent || '').replace(/[^0-9]/g, '');
                 let lsPh = '';
@@ -8744,7 +8785,7 @@
             }
 
             window._getActiveChatPhone = _getActiveChatPhone;
-        window._chargerHistoriqueChatApp = async function _chargerHistoriqueChatApp() {
+            window._chargerHistoriqueChatApp = async function _chargerHistoriqueChatApp() {
                 const ph = _getActiveChatPhone();
                 const nomHdr = document.getElementById('pmeHeaderNom')?.textContent || 'Votre Entreprise';
                 const pmeEl = document.getElementById('appChatPmeName');
@@ -10107,51 +10148,51 @@
                     </div>
 
                     <div class="flex items-center gap-2 w-full">
-                    <div id="appChatNormalForm" class="growth-chat-composer flex-1 min-w-0">
-                        <button type="button" id="btnAppChatPlus" onclick="toggleAppChatChips()"
-                            class="w-8 h-8 rounded-full bg-white hover:bg-[#f8fafc] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
-                            title="Afficher tout le menu Growth">
-                            <i id="icoAppChatPlus" class="fa-solid fa-plus text-xs"></i>
+                        <div id="appChatNormalForm" class="growth-chat-composer flex-1 min-w-0">
+                            <button type="button" id="btnAppChatPlus" onclick="toggleAppChatChips()"
+                                class="w-8 h-8 rounded-full bg-white hover:bg-[#f8fafc] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
+                                title="Afficher tout le menu Growth">
+                                <i id="icoAppChatPlus" class="fa-solid fa-plus text-xs"></i>
+                            </button>
+
+                            <textarea id="appChatInput" rows="1" autocomplete="off" enterkeyhint="send"
+                                onfocus="onChatInputFocus()" onblur="onChatInputBlur()" onclick="onChatInputFocus()"
+                                oninput="autoResizeChatInput(this)"
+                                onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();soumettreMessageChatApp(event);}"
+                                placeholder="Écrivez votre question..."
+                                class="bg-transparent border-0 text-[16px] font-normal text-[#110f10] placeholder-slate-400 focus:outline-none"></textarea>
+
+                            <button type="button" id="btnAppChatAttach"
+                                onclick="document.getElementById('appChatFileInput')?.click()"
+                                class="w-7 h-7 rounded-full bg-transparent hover:bg-[#fff7ed] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
+                                title="Envoyer un reçu, image ou PDF">
+                                <i class="fa-solid fa-paperclip text-[13px]"></i>
+                            </button>
+
+                            <button type="button" id="btnAppChatMic" onclick="toggleEnregistrementVocalChatApp()"
+                                class="w-8 h-8 rounded-full bg-transparent hover:bg-[#fff7ed] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
+                                title="Dicter une note vocale">
+                                <i class="fa-solid fa-microphone text-[13px]"></i>
+                            </button>
+
+                            <button type="button" id="btnSendAppChat" onclick="soumettreMessageChatApp(event)"
+                                class="w-8 h-8 rounded-full bg-[#c2410c] hover:bg-[#9a3412] active:scale-95 text-white flex items-center justify-center shrink-0 cursor-pointer transition"
+                                title="Envoyer le message">
+                                <i class="fa-solid fa-arrow-up text-xs font-black"></i>
+                            </button>
+                        </div>
+
+                        <button type="button" id="btnAppChatVoiceLive" onclick="ouvrirModeVocalLive()"
+                            class="w-10 h-10 rounded-full bg-white hover:bg-[#f8fafc] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shadow-2xs shrink-0 cursor-pointer transition active:scale-95"
+                            title="Mode Vocal Live (mains libres 100 % vocal)">
+                            <svg viewBox="0 0 20 20" width="17" height="17" fill="currentColor" aria-hidden="true">
+                                <rect x="2" y="8" width="2.2" height="4" rx="1.1" />
+                                <rect x="5.6" y="5" width="2.2" height="10" rx="1.1" />
+                                <rect x="9.2" y="2.5" width="2.2" height="15" rx="1.1" />
+                                <rect x="12.8" y="5.5" width="2.2" height="9" rx="1.1" />
+                                <rect x="16.4" y="8" width="2.2" height="4" rx="1.1" />
+                            </svg>
                         </button>
-
-                        <textarea id="appChatInput" rows="1" autocomplete="off" enterkeyhint="send"
-                            onfocus="onChatInputFocus()" onblur="onChatInputBlur()" onclick="onChatInputFocus()"
-                            oninput="autoResizeChatInput(this)"
-                            onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();soumettreMessageChatApp(event);}"
-                            placeholder="Écrivez votre question..."
-                            class="bg-transparent border-0 text-[16px] font-normal text-[#110f10] placeholder-slate-400 focus:outline-none"></textarea>
-
-                        <button type="button" id="btnAppChatAttach"
-                            onclick="document.getElementById('appChatFileInput')?.click()"
-                            class="w-7 h-7 rounded-full bg-transparent hover:bg-[#fff7ed] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
-                            title="Envoyer un reçu, image ou PDF">
-                            <i class="fa-solid fa-paperclip text-[13px]"></i>
-                        </button>
-
-                        <button type="button" id="btnAppChatMic" onclick="toggleEnregistrementVocalChatApp()"
-                            class="w-8 h-8 rounded-full bg-transparent hover:bg-[#fff7ed] text-[#110f10] flex items-center justify-center shrink-0 cursor-pointer transition"
-                            title="Dicter une note vocale">
-                            <i class="fa-solid fa-microphone text-[13px]"></i>
-                        </button>
-
-                        <button type="button" id="btnSendAppChat" onclick="soumettreMessageChatApp(event)"
-                            class="w-8 h-8 rounded-full bg-[#c2410c] hover:bg-[#9a3412] active:scale-95 text-white flex items-center justify-center shrink-0 cursor-pointer transition"
-                            title="Envoyer le message">
-                            <i class="fa-solid fa-arrow-up text-xs font-black"></i>
-                        </button>
-                    </div>
-
-                    <button type="button" id="btnAppChatVoiceLive" onclick="ouvrirModeVocalLive()"
-                        class="w-10 h-10 rounded-full bg-white hover:bg-[#f8fafc] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shadow-2xs shrink-0 cursor-pointer transition active:scale-95"
-                        title="Mode Vocal Live (mains libres 100 % vocal)">
-                        <svg viewBox="0 0 20 20" width="17" height="17" fill="currentColor" aria-hidden="true">
-                            <rect x="2" y="8" width="2.2" height="4" rx="1.1"/>
-                            <rect x="5.6" y="5" width="2.2" height="10" rx="1.1"/>
-                            <rect x="9.2" y="2.5" width="2.2" height="15" rx="1.1"/>
-                            <rect x="12.8" y="5.5" width="2.2" height="9" rx="1.1"/>
-                            <rect x="16.4" y="8" width="2.2" height="4" rx="1.1"/>
-                        </svg>
-                    </button>
                     </div>
                 </div>
             </div>
@@ -11929,9 +11970,17 @@
     <!-- MODE VOCAL LIVE MAINS LIBRES 100 % VOCAL (HISTORIQUE ÉCRIT CONSERVÉ EN ARRIÈRE-PLAN) -->
     <style>
         @keyframes gvlEqBar {
-            0%, 100% { transform: scaleY(0.28); }
-            50% { transform: scaleY(1); }
+
+            0%,
+            100% {
+                transform: scaleY(0.28);
+            }
+
+            50% {
+                transform: scaleY(1);
+            }
         }
+
         .gvl-eq-bar {
             width: 3px;
             border-radius: 9999px;
@@ -11939,65 +11988,75 @@
             transform-origin: center;
             animation: gvlEqBar 0.75s ease-in-out infinite;
         }
+
         .gvl-eq-bar.paused {
             animation: none !important;
             transform: scaleY(0.3);
             opacity: 0.45;
         }
+
         @keyframes gvlFlashIn {
-            0% { opacity: 0; transform: translate(-50%, -18px) scale(0.94); }
-            100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+            0% {
+                opacity: 0;
+                transform: translate(-50%, -18px) scale(0.94);
+            }
+
+            100% {
+                opacity: 1;
+                transform: translate(-50%, 0) scale(1);
+            }
         }
-        .gvl-flash-anim { animation: gvlFlashIn 0.28s cubic-bezier(.22,1,.36,1) both; }
+
+        .gvl-flash-anim {
+            animation: gvlFlashIn 0.28s cubic-bezier(.22, 1, .36, 1) both;
+        }
+
         .gvl-row-hl-in {
-            box-shadow: 0 0 0 3px #10b981, 0 10px 28px rgba(16,185,129,0.28) !important;
-            background-color: rgba(16,185,129,0.10) !important;
+            box-shadow: 0 0 0 3px #10b981, 0 10px 28px rgba(16, 185, 129, 0.28) !important;
+            background-color: rgba(16, 185, 129, 0.10) !important;
             transition: all 0.35s ease;
         }
+
         .gvl-row-hl-out {
-            box-shadow: 0 0 0 3px #f43f5e, 0 10px 28px rgba(244,63,94,0.28) !important;
-            background-color: rgba(244,63,94,0.10) !important;
+            box-shadow: 0 0 0 3px #f43f5e, 0 10px 28px rgba(244, 63, 94, 0.28) !important;
+            background-color: rgba(244, 63, 94, 0.10) !important;
             transition: all 0.35s ease;
         }
     </style>
 
-    <!-- CARRÉ FLOTTANT "APPEL LIVE" (PiP DÉPLAÇABLE EN HAUT D'ÉCRAN) -->
-    <div id="growthVoiceLiveMiniBar"
-        class="hidden fixed z-[158] w-[108px] h-[108px] bg-[#110f10]/95 backdrop-blur-md border border-white/20 text-white rounded-[24px] p-2.5 shadow-[0_16px_40px_rgba(0,0,0,0.45)] flex flex-col justify-between select-none cursor-grab active:cursor-grabbing"
-        style="top: calc(14px + env(safe-area-inset-top, 0px)); right: 14px; touch-action: none;">
-        <div class="flex items-center justify-between gap-1">
-            <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-white/10 text-[9px] font-black tracking-wider uppercase text-white/90">
-                <span id="gvlMiniConnDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" title="Connecté"></span>
-                <span>LIVE</span>
-            </span>
-            <button type="button" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation(); fermerModeVocalLive();"
-                class="w-6 h-6 rounded-full bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center transition active:scale-90 cursor-pointer shrink-0"
-                title="Raccrocher le Live">
-                <i class="fa-solid fa-phone-slash text-[9px]"></i>
-            </button>
-        </div>
-
-        <div class="flex flex-col items-center justify-center gap-1 my-auto">
-            <div id="gvlMiniWave" class="flex items-center justify-center gap-[3px] h-6">
-                <span class="gvl-eq-bar h-3" style="animation-delay:0s;"></span>
+    <!-- MINI-BARRE VOCALE FLOTTANTE (PiP) PENDANT LA NAVIGATION AUTOMATIQUE -->
+    <div id="growthVoiceLiveMiniBar" onclick="restaurerModeVocalLive()"
+        class="hidden fixed left-3 right-3 z-[155] max-w-md mx-auto bg-[#110f10]/95 backdrop-blur-md border border-white/15 text-white rounded-2xl px-3.5 py-2.5 shadow-[0_14px_38px_rgba(0,0,0,0.42)] flex items-center justify-between gap-3 cursor-pointer select-none"
+        style="bottom: calc(82px + env(safe-area-inset-bottom, 0px));">
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+            <div id="gvlMiniWave"
+                class="w-9 h-9 rounded-xl bg-white/10 border border-white/10 flex items-center justify-center gap-[3px] shrink-0">
+                <span class="gvl-eq-bar h-3.5" style="animation-delay:0s;"></span>
                 <span class="gvl-eq-bar h-5" style="animation-delay:0.15s;"></span>
                 <span class="gvl-eq-bar h-4" style="animation-delay:0.3s;"></span>
                 <span class="gvl-eq-bar h-2.5" style="animation-delay:0.45s;"></span>
             </div>
-            <p id="gvlMiniTitle" class="text-[10.5px] font-extrabold text-white truncate max-w-full leading-tight text-center">Écoute...</p>
-            <p id="gvlMiniSub" class="hidden"></p>
+            <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5">
+                    <span id="gvlMiniConnDot" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"
+                        title="Connecté"></span>
+                    <p id="gvlMiniTitle" class="text-[12px] font-extrabold text-white truncate leading-tight">Growth
+                        Live · Écoute...</p>
+                </div>
+                <p id="gvlMiniSub" class="text-[10.5px] font-medium text-white/65 truncate leading-tight mt-0.5">Touchez
+                    pour agrandir ou parlez directement</p>
+            </div>
         </div>
-
-        <div class="flex items-center justify-between gap-1">
-            <button type="button" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation(); togglePauseModeVocalLive();"
-                class="flex-1 h-6 rounded-full bg-white/12 hover:bg-white/20 text-white flex items-center justify-center gap-1 text-[9.5px] font-bold transition active:scale-95 cursor-pointer"
+        <div class="flex items-center gap-2 shrink-0" onclick="event.stopPropagation()">
+            <button type="button" onclick="togglePauseModeVocalLive()"
+                class="w-9 h-9 rounded-full bg-white/12 hover:bg-white/20 text-white flex items-center justify-center transition active:scale-95 cursor-pointer"
                 title="Pause / Reprendre le micro">
-                <i id="gvlMiniMicIcon" class="fa-solid fa-microphone text-[10px]"></i>
+                <i id="gvlMiniMicIcon" class="fa-solid fa-microphone text-xs"></i>
             </button>
-            <button type="button" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation(); restaurerModeVocalLive();"
-                class="w-6 h-6 rounded-full bg-white/12 hover:bg-white/20 text-white flex items-center justify-center transition active:scale-95 cursor-pointer shrink-0"
-                title="Agrandir le Live">
-                <i class="fa-solid fa-expand text-[9px]"></i>
+            <button type="button" onclick="fermerModeVocalLive()"
+                class="w-9 h-9 rounded-full bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center transition active:scale-95 cursor-pointer"
+                title="Arrêter le Mode Live">
+                <i class="fa-solid fa-stop text-xs"></i>
             </button>
         </div>
     </div>
@@ -12008,10 +12067,13 @@
         <div class="flex items-center justify-between gap-3">
             <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-1.5 mb-0.5">
-                    <span id="gvlFlashBadge" class="inline-flex items-center px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-extrabold uppercase tracking-wider">Journal</span>
-                    <span id="gvlFlashItem" class="text-xs font-bold text-white/95 truncate">Opération enregistrée</span>
+                    <span id="gvlFlashBadge"
+                        class="inline-flex items-center px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-extrabold uppercase tracking-wider">Journal</span>
+                    <span id="gvlFlashItem" class="text-xs font-bold text-white/95 truncate">Opération
+                        enregistrée</span>
                 </div>
-                <p id="gvlFlashAmount" class="text-2xl sm:text-3xl font-black tracking-tight leading-none text-white">+0 FCFA</p>
+                <p id="gvlFlashAmount" class="text-2xl sm:text-3xl font-black tracking-tight leading-none text-white">+0
+                    FCFA</p>
             </div>
             <button type="button" id="gvlFlashUndoBtn" onclick="annulerDerniereActionLive()"
                 class="shrink-0 px-3 py-2 rounded-xl bg-white text-[#110f10] text-xs font-black shadow-md hover:bg-white/90 active:scale-95 transition cursor-pointer">
@@ -12024,7 +12086,8 @@
         class="hidden fixed inset-0 z-[150] bg-white flex flex-col justify-between px-6 py-6 select-none"
         style="padding-top: max(20px, env(safe-area-inset-top)); padding-bottom: max(28px, env(safe-area-inset-bottom));">
         <div class="flex items-center justify-between pt-1">
-            <span id="gvlConnPill" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[10.5px] font-bold text-[#5f5b5d]">
+            <span id="gvlConnPill"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[10.5px] font-bold text-[#5f5b5d]">
                 <span id="gvlConnDot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
                 <span id="gvlConnLabel">Connexion...</span>
             </span>
@@ -12043,7 +12106,8 @@
         <div class="my-auto flex flex-col items-center text-center gap-7 max-w-sm mx-auto">
             <h2 id="gvlStateTitle" class="text-3xl font-black tracking-tight text-[#110f10]">Écoute...</h2>
 
-            <div id="gvlWaveWrap" onclick="if(window._gvlForceSendTurn) window._gvlForceSendTurn();" class="flex items-center justify-center h-72 cursor-pointer" title="Touchez pour envoyer tout de suite">
+            <div id="gvlWaveWrap" onclick="if(window._gvlForceSendTurn) window._gvlForceSendTurn();"
+                class="flex items-center justify-center h-72 cursor-pointer" title="Touchez pour envoyer tout de suite">
                 <canvas id="gvlOrbCanvas" width="320" height="320" class="w-72 h-72"></canvas>
             </div>
 
@@ -12142,8 +12206,7 @@
                     ctx.clearRect(0, 0, size, size);
                     const cx = size / 2, cy = size / 2, baseR = 96;
                     const rotY = _gvlPhase * 0.45;
-                    const rotX = Math.sin(_gvlPhase * 0.32) * 0.35;
-                    const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+                    const rotX = Math.sin(_gvlPhase * 0.32) * 0.35; ath.cos(rotY), sinY = Math.sin(rotY);
                     const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
                     const dispAmp = 6 + _gvlSmoothAmp * 26;
 
@@ -12151,7 +12214,7 @@
                     for (let i = 0; i < N; i++) {
                         const p = pts[i];
                         const wave = Math.sin(p.x * 3.2 + _gvlPhase * 1.6) * Math.cos(p.y * 3.0 - _gvlPhase * 1.2)
-                                   + 0.5 * Math.sin(p.z * 4.1 + _gvlPhase * 2.1);
+                            + 0.5 * Math.sin(p.z * 4.1 + _gvlPhase * 2.1);
                         const rad = baseR + wave * dispAmp;
                         let x = p.x * rad, y = p.y * rad, z = p.z * rad;
                         // Rotation Y puis X
@@ -12202,7 +12265,7 @@
                 if (_gvlMinimized) {
                     const mt = document.getElementById('gvlMiniTitle');
                     const ms = document.getElementById('gvlMiniSub');
-                    if (mt && title != null) mt.textContent = title;
+                    if (mt && title != null) mt.textContent = 'Growth Live · ' + title;
                     if (ms && sub) ms.textContent = sub;
                 }
                 _gvlSpeaking = Boolean(speaking);
@@ -12232,30 +12295,20 @@
                     if (!_gvlActive || !arrayBuffer || arrayBuffer.byteLength < 2) return;
                     const AC = window.AudioContext || window.webkitAudioContext;
                     if (!AC) return;
-                    if (!_gvlPlayCtx || _gvlPlayCtx.state === 'closed') {
-                        try { _gvlPlayCtx = new AC({ sampleRate: 24000 }); } catch (_) { _gvlPlayCtx = new AC(); }
-                    }
+                    if (!_gvlPlayCtx || _gvlPlayCtx.state === 'closed') _gvlPlayCtx = new AC();
                     if (_gvlPlayCtx.state === 'suspended') _gvlPlayCtx.resume().catch(() => { });
-                    const usableBytes = arrayBuffer.byteLength - (arrayBuffer.byteLength % 2);
-                    if (usableBytes < 2) return;
-                    const int16 = new Int16Array(arrayBuffer, 0, usableBytes / 2);
+                    const int16 = new Int16Array(arrayBuffer);
                     const float32 = new Float32Array(int16.length);
                     for (let i = 0; i < int16.length; i++) {
-                        float32[i] = Math.max(-1, Math.min(1, int16[i] / 32768));
-                    }
-                    const now = _gvlPlayCtx.currentTime;
-                    const isFreshStart = (_gvlNextPlayTime < now + 0.005);
-                    if (isFreshStart) {
-                        // Tampon anti-jitter 120ms + micro-fondu d'attaque 1.5ms pour supprimer tout craquement
-                        _gvlNextPlayTime = now + 0.12;
-                        const fadeN = Math.min(36, float32.length);
-                        for (let i = 0; i < fadeN; i++) float32[i] *= (i / fadeN);
+                        float32[i] = int16[i] / 32768;
                     }
                     const buf = _gvlPlayCtx.createBuffer(1, float32.length, 24000);
                     buf.getChannelData(0).set(float32);
                     const src = _gvlPlayCtx.createBufferSource();
                     src.buffer = buf;
                     src.connect(_gvlPlayCtx.destination);
+                    const now = _gvlPlayCtx.currentTime;
+                    if (_gvlNextPlayTime < now) _gvlNextPlayTime = now + 0.02;
                     src.start(_gvlNextPlayTime);
                     _gvlNextPlayTime += buf.duration;
                     _gvlActiveSources.push(src);
@@ -12339,9 +12392,31 @@
                         }
                         if (msg.type === 'barge_in') {
                             _gvlStopPlayback();
+                            _gvlClearGhostPreview();
                             _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
+                        } else if (msg.type === 'vad' && msg.event === 'stop' && Number(msg.bytes || 0) >= 6400) {
+                            // Temps 1 : impulsion visuelle immédiate dès la fin de parole
+                            _gvlBusy = true;
+                            _gvlSetUi('Analyse de ta voix...', 'Compréhension en cours...', false);
+                            const miniEl = document.getElementById('growthVoiceLiveMiniBar');
+                            if (miniEl && !miniEl.classList.contains('hidden')) {
+                                miniEl.classList.add('ring-2', 'ring-orange-400');
+                                setTimeout(() => miniEl.classList.remove('ring-2', 'ring-orange-400'), 900);
+                            }
                         } else if (msg.type === 'llm_start') {
+                            _gvlBusy = true;
                             _gvlSetUi('Réflexion...', 'Growth prépare sa réponse...', false);
+                        } else if (msg.type === 'llm_end') {
+                            _gvlBusy = false;
+                            setTimeout(() => {
+                                const fb = document.getElementById('gvlActionFlashBanner');
+                                if (!fb || fb.classList.contains('hidden')) {
+                                    _gvlClearGhostPreview();
+                                }
+                            }, 350);
+                        } else if (msg.type === 'ui_preview') {
+                            // Temps 2 : pré-navigation immédiate + carte fantôme animée pendant l'écriture Supabase
+                            _gvlHandleUiPreview(msg);
                         } else if (msg.type === 'state') {
                             if (msg.state === 'speaking') _gvlSetUi('Growth répond...', '', true);
                             else {
@@ -12510,7 +12585,7 @@
                         _gvlStream = await navigator.mediaDevices.getUserMedia({ audio: true });
                     }
                     _gvlSetUi('Connexion...', 'Ouverture du canal vocal Pipecat...', false);
-                    _gvlConnectWs(ph, sid);
+                    lConnectWs(ph, sid);
                     const AC = window.AudioContext || window.webkitAudioContext;
                     if (AC) {
                         _gvlAudioCtx = new AC();
@@ -12561,52 +12636,9 @@
             function _gvlSyncMiniBarUi(titleTxt, subTxt) {
                 const mt = document.getElementById('gvlMiniTitle');
                 const ms = document.getElementById('gvlMiniSub');
-                if (mt && titleTxt) mt.textContent = titleTxt;
+                if (mt && titleTxt) mt.textContent = 'Growth Live · ' + titleTxt;
                 if (ms && subTxt) ms.textContent = subTxt;
             }
-
-            (function _gvlInitMiniBarDrag() {
-                const el = document.getElementById('growthVoiceLiveMiniBar');
-                if (!el) return;
-                let dragging = false, moved = false, startX = 0, startY = 0, origLeft = 0, origTop = 0;
-                el.addEventListener('pointerdown', (e) => {
-                    if (e.target && e.target.closest('button')) return;
-                    dragging = true;
-                    moved = false;
-                    const rect = el.getBoundingClientRect();
-                    startX = e.clientX;
-                    startY = e.clientY;
-                    origLeft = rect.left;
-                    origTop = rect.top;
-                    el.style.right = 'auto';
-                    el.style.bottom = 'auto';
-                    el.style.left = origLeft + 'px';
-                    el.style.top = origTop + 'px';
-                    try { el.setPointerCapture(e.pointerId); } catch (_) { }
-                });
-                el.addEventListener('pointermove', (e) => {
-                    if (!dragging) return;
-                    const dx = e.clientX - startX;
-                    const dy = e.clientY - startY;
-                    if (Math.abs(dx) > 6 || Math.abs(dy) > 6) moved = true;
-                    const maxX = Math.max(8, window.innerWidth - el.offsetWidth - 8);
-                    const maxY = Math.max(8, window.innerHeight - el.offsetHeight - 8);
-                    const nx = Math.min(maxX, Math.max(8, origLeft + dx));
-                    const ny = Math.min(maxY, Math.max(8, origTop + dy));
-                    el.style.left = nx + 'px';
-                    el.style.top = ny + 'px';
-                });
-                const endDrag = (e) => {
-                    if (!dragging) return;
-                    dragging = false;
-                    try { el.releasePointerCapture(e.pointerId); } catch (_) { }
-                    if (!moved) {
-                        window.restaurerModeVocalLive();
-                    }
-                };
-                el.addEventListener('pointerup', endDrag);
-                el.addEventListener('pointercancel', endDrag);
-            })();
 
             window.reduireModeVocalLive = function () {
                 if (!_gvlActive) return;
@@ -12723,7 +12755,88 @@
                 }, 5000);
             }
 
+            function _gvlClearGhostPreview() {
+                const old = document.getElementById('gvlGhostPreviewCard');
+                if (old && old.parentNode) old.parentNode.removeChild(old);
+            }
+
+            function _gvlInsertGhostPreview(targetTab, msg) {
+                _gvlClearGhostPreview();
+                const actType = String(msg.action_type || 'vente').toLowerCase();
+                const isPos = (actType === 'vente' || actType === 'stock_update');
+                const iconMap = {
+                    vente: 'fa-arrow-trend-up',
+                    depense: 'fa-receipt',
+                    stock_update: 'fa-boxes-stacked',
+                    dette: 'fa-handshake',
+                };
+                const ico = iconMap[actType] || 'fa-bolt';
+                const amt = Number(msg.amount || 0);
+                const amtTxt = amt > 0 ? `${isPos ? '+' : '-'}${amt.toLocaleString('fr-FR')} FCFA` : 'Calcul en cours...';
+                const itemTxt = String(msg.item_name || 'Opération en cours').replace(/[<>&"]/g, '');
+
+                const card = document.createElement('div');
+                card.id = 'gvlGhostPreviewCard';
+                card.className = `mx-3 my-2.5 rounded-2xl border-2 p-3.5 shadow-md animate-pulse ${
+                    isPos
+                        ? 'bg-emerald-50/95 border-emerald-400 text-emerald-950'
+                        : 'bg-rose-50/95 border-rose-400 text-rose-950'
+                }`;
+                card.innerHTML = `
+                    <div class="flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                            <span class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isPos ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}">
+                                <i class="fa-solid ${ico} text-sm"></i>
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center gap-1.5">
+                                    <i class="fa-solid fa-spinner fa-spin text-[11px] ${isPos ? 'text-emerald-600' : 'text-rose-600'}"></i>
+                                    <span class="text-[11px] font-extrabold uppercase tracking-wider ${isPos ? 'text-emerald-700' : 'text-rose-700'}">Validation en cours...</span>
+                                </div>
+                                <p class="text-sm font-black truncate mt-0.5">${itemTxt}</p>
+                            </div>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <p class="text-base font-black ${isPos ? 'text-emerald-700' : 'text-rose-700'}">${amtTxt}</p>
+                            <div class="h-2 w-16 rounded-full mt-1 ml-auto ${isPos ? 'bg-emerald-200' : 'bg-rose-200'}"></div>
+                        </div>
+                    </div>
+                `;
+
+                const hostId = (targetTab === 'journal')
+                    ? 'pmeJournalMain'
+                    : (targetTab === 'etats' ? 'pmeEtatsWrap' : 'pmeEmbeddedViewWrap');
+                const host = document.getElementById(hostId);
+                if (host) {
+                    host.prepend(card);
+                    try { host.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) { }
+                    try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) { }
+                }
+            }
+
+            function _gvlHandleUiPreview(msg) {
+                const tab = String(msg.target_tab || 'journal').toLowerCase();
+                const validTabs = ['journal', 'stock', 'carnets', 'etats'];
+                const targetTab = validTabs.includes(tab) ? tab : 'journal';
+
+                if (_gvlActive && !_gvlMinimized) {
+                    window.reduireModeVocalLive();
+                }
+                _gvlSyncMiniBarUi('Validation...', msg.item_name || targetTab);
+
+                try {
+                    if (typeof window.closeGrowthAppChatModal === 'function') {
+                        window.closeGrowthAppChatModal();
+                    }
+                } catch (_) { }
+                if (typeof window.switchPmeTopView === 'function') {
+                    window.switchPmeTopView(targetTab);
+                }
+                _gvlInsertGhostPreview(targetTab, msg);
+            }
+
             function _gvlHandleUiAction(msg) {
+                _gvlClearGhostPreview();
                 _gvlLastUiAction = msg;
                 const tab = String(msg.target_tab || 'journal').toLowerCase();
                 const validTabs = ['journal', 'stock', 'carnets', 'etats'];
@@ -12832,6 +12945,7 @@
                 if (ov) ov.classList.add('hidden');
                 const mini = document.getElementById('growthVoiceLiveMiniBar');
                 if (mini) mini.classList.add('hidden');
+                _gvlClearGhostPreview();
                 _gvlMinimized = false;
                 if (typeof window._chargerHistoriqueChatApp === 'function') {
                     window._chargerHistoriqueChatApp();

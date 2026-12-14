@@ -35,6 +35,75 @@ _CACHED_TOOL_DECLARATIONS: Any = None
 LIVE_UI_ACTIONS_CTX: contextvars.ContextVar[Optional[List[Dict[str, Any]]]] = contextvars.ContextVar(
     "live_ui_actions_ctx", default=None
 )
+LIVE_UI_EMIT_CB_CTX: contextvars.ContextVar[Optional[Callable[[Dict[str, Any]], Any]]] = contextvars.ContextVar(
+    "live_ui_emit_cb_ctx", default=None
+)
+
+
+def _emit_live_ui_preview(fn_name: str, args: Dict[str, Any]) -> None:
+    """Envoie immédiatement un événement ui_preview sur le WebSocket Live AVANT l'écriture Supabase."""
+    cb = LIVE_UI_EMIT_CB_CTX.get()
+    if not callable(cb):
+        return
+
+    def _num(v: Any) -> float:
+        try:
+            return float(v or 0)
+        except Exception:
+            return 0.0
+
+    target_tab = ""
+    action_type = ""
+    amount = 0.0
+    item_name = ""
+
+    if fn_name == "enregistrer_operation_tresorerie":
+        target_tab = "journal"
+        flux = str(args.get("type_flux") or args.get("sens") or "").upper()
+        action_type = "vente" if any(k in flux for k in ("ENTREE", "RECETTE", "VENTE", "ENCAISS", "APPORT")) else "depense"
+        amount = _num(args.get("montant_fcfa") or args.get("montant"))
+        item_name = str(args.get("libelle") or args.get("motif") or ("Vente" if action_type == "vente" else "Dépense")).strip()
+    elif fn_name == "generer_et_envoyer_recu_client":
+        target_tab = "journal"
+        action_type = "vente"
+        amount = _num(args.get("montant_fcfa") or args.get("montant"))
+        item_name = str(args.get("client_nom") or args.get("libelle") or "Reçu client").strip()
+    elif fn_name == "corriger_ou_annuler_operation":
+        target_tab = "journal"
+        action_type = "depense"
+        amount = _num(args.get("nouveau_montant_fcfa") or 0)
+        item_name = str(args.get("libelle") or "Mise à jour opération").strip()
+    elif fn_name in ("gerer_catalogue_stock", "repondre_question_stock"):
+        target_tab = "stock"
+        action_type = "stock_update"
+        amount = _num(args.get("prix_vente_fcfa") or args.get("prix_achat_fcfa") or 0)
+        item_name = str(args.get("nom_produit") or args.get("nom") or args.get("produit") or "Stock").strip()
+    elif fn_name in ("enregistrer_creances_ou_dettes", "enregistrer_remboursement_carnet", "modifier_ou_annuler_creance"):
+        target_tab = "carnets"
+        action_type = "dette"
+        amount = _num(args.get("montant_fcfa") or args.get("montant") or 0)
+        item_name = str(args.get("tiers_nom") or args.get("nom_tiers") or args.get("client") or args.get("fournisseur") or "Carnet").strip()
+    elif fn_name in ("consulter_situation_financiere", "enregistrer_immobilisation", "explorer_donnees_pme"):
+        target_tab = "etats"
+        action_type = "depense" if fn_name == "enregistrer_immobilisation" else "vente"
+        amount = _num(args.get("valeur_achat_fcfa") or args.get("montant_fcfa") or 0)
+        item_name = str(args.get("designation") or args.get("scope") or "Situation & États").strip()
+    else:
+        return
+
+    ev = {
+        "type": "ui_preview",
+        "target_tab": target_tab,
+        "action_type": action_type,
+        "item_name": item_name[:80],
+        "amount": int(round(amount)) if amount else 0,
+    }
+    try:
+        res = cb(ev)
+        if asyncio.iscoroutine(res) or asyncio.isfuture(res):
+            asyncio.create_task(res)
+    except Exception:
+        pass
 
 
 def _record_live_ui_action(fn_name: str, args: Dict[str, Any], tool_res: Any) -> None:
@@ -3125,6 +3194,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                                     _cb_detail(TOOL_LABELS_LIVE.get(fc_name, "Traitement comptable en cours..."))
                                 except Exception:
                                     pass
+                            _emit_live_ui_preview(fc_name, fc_args)
                             tool_res = await _run_tool(fc_name, fc_args)
                             _record_live_ui_action(fc_name, fc_args, tool_res)
                             fn_resp_parts.append(
@@ -3248,6 +3318,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                                 _cb_det(TOOL_LABELS_LIVE.get(tu_name, "Traitement comptable en cours..."))
                             except Exception:
                                 pass
+                        _emit_live_ui_preview(tu_name, tu_args)
                         res_tu = await _run_tool(tu_name, tu_args)
                         _record_live_ui_action(tu_name, tu_args, res_tu)
                         tool_results_cl.append({

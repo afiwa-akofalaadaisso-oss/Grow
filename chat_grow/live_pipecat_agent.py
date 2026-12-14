@@ -589,9 +589,13 @@ async def run_pipecat_live_session(
                     )
                 )
                 if _needs_syscohada:
-                    from chat_grow.agent_tools import LIVE_UI_ACTIONS_CTX
+                    from chat_grow.agent_tools import LIVE_UI_ACTIONS_CTX, LIVE_UI_EMIT_CB_CTX
                     ui_actions_buf: list = []
+                    async def _push_ui_preview_now(ev_dict: dict):
+                        if not self._interrupted:
+                            await self.push_frame(OutputTransportMessageFrame(message=ev_dict))
                     _ui_tok = LIVE_UI_ACTIONS_CTX.set(ui_actions_buf)
+                    _cb_tok = LIVE_UI_EMIT_CB_CTX.set(_push_ui_preview_now)
                     try:
                         rep = await asyncio.wait_for(
                             handle_incoming_message(
@@ -604,6 +608,7 @@ async def run_pipecat_live_session(
                         rep = "Excuse-moi, je n'ai pas bien saisi. Peux-tu répéter ?"
                     finally:
                         LIVE_UI_ACTIONS_CTX.reset(_ui_tok)
+                        LIVE_UI_EMIT_CB_CTX.reset(_cb_tok)
                     for _ua in ui_actions_buf:
                         if not self._interrupted:
                             await self.push_frame(OutputTransportMessageFrame(message=_ua))
