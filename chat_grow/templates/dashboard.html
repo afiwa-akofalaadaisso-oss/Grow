@@ -12329,7 +12329,7 @@
                             if (msg.state === 'speaking') _gvlSetUi('Growth répond...', '', true);
                             else {
                                 _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
-                                const phSync = _getLivePhone();
+                                const phSync = _gvlGetPhone();
                                 if (phSync && typeof connecterParTelephone === 'function') {
                                     connecterParTelephone(phSync).catch(() => { });
                                 }

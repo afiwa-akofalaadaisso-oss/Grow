@@ -197,7 +197,9 @@ async def run_pipecat_live_session(
 
             if isinstance(frame, (VADUserStartedSpeakingFrame, UserStartedSpeakingFrame)):
                 self._speaking = True
-                self._pcm_buf.clear()
+                # Pré-roll 0.35s (11200 octets) pour ne JAMAIS couper la première syllabe ("Bonj...", "Sal...")
+                pre_roll = bytes(self._recent_pcm[-11200:]) if self._recent_pcm else b""
+                self._pcm_buf = bytearray(pre_roll)
                 await self.push_frame(OutputTransportMessageFrame(message={"type": "vad", "event": "start"}))
                 await self.push_frame(frame, direction)
                 return
@@ -491,6 +493,7 @@ async def run_pipecat_live_session(
                     )
                 self._full_reply = ""
                 self._reset_turn_voice()
+                await self.push_frame(OutputTransportMessageFrame(message={"type": "state", "state": "listening"}))
                 await self.push_frame(frame, direction)
                 return
 
@@ -508,10 +511,10 @@ async def run_pipecat_live_session(
     vad_proc = VADProcessor(
         vad_analyzer=SileroVADAnalyzer(
             params=VADParams(
-                confidence=0.75,
-                start_secs=0.2,
-                stop_secs=0.35,
-                min_volume=0.65,
+                confidence=0.65,
+                start_secs=0.1,
+                stop_secs=0.4,
+                min_volume=0.45,
             )
         )
     )
