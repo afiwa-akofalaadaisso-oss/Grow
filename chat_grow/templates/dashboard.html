@@ -12597,9 +12597,12 @@
                 }
             }
 
+            const _gvlIsMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+
             function _gvlIsPlaybackActive() {
                 if (_gvlAudioPlaying) return true;
-                if (_gvlLastAudioEndTs > 0 && (performance.now() - _gvlLastAudioEndTs) < 320) return true;
+                const tailMs = _gvlIsMobile ? 480 : 320;
+                if (_gvlLastAudioEndTs > 0 && (performance.now() - _gvlLastAudioEndTs) < tailMs) return true;
                 return false;
             }
 
@@ -13298,16 +13301,20 @@
                             try { await _gvlAudioCtx.resume(); } catch (_) { }
                         }
                         _gvlMicSrc = _gvlAudioCtx.createMediaStreamSource(_gvlStream);
-                        _gvlProcessor = _gvlAudioCtx.createScriptProcessor(2048, 1, 1);
+                        // Sur vrai smartphone (4G + CPU mobile) : bloc 4096 (~85ms) = 2x moins de paquets 4G et 2x moins de charge CPU
+                        _gvlProcessor = _gvlAudioCtx.createScriptProcessor(_gvlIsMobile ? 4096 : 2048, 1, 1);
                         _gvlProcessor.onaudioprocess = (e) => {
                             if (!_gvlActive || _gvlPaused) return;
                             const input = e.inputBuffer.getChannelData(0);
                             let sum = 0;
                             for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
                             const rms = Math.sqrt(sum / input.length);
-                            // Anti-écho logiciel : pendant que Growth parle (+ 320ms de garde), ne pas envoyer l'écho du haut-parleur
-                            // qui ferait sauter/couper la voix via barge-in. Autoriser l'interruption uniquement si voix forte soutenue.
+                            // Anti-écho strict sur vrai smartphone : le haut-parleur (+4.9dB) est à 5 cm du micro -> bloquer 100% pendant lecture
                             if (_gvlIsPlaybackActive()) {
+                                if (_gvlIsMobile) {
+                                    _gvlBargeFrames = 0;
+                                    return;
+                                }
                                 if (rms > 0.115) {
                                     _gvlBargeFrames += 1;
                                 } else {
