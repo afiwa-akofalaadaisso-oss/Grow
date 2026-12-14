@@ -1979,6 +1979,91 @@ async def executer_agent_growth(
 
             flux = str(args.get("type_flux") or "SORTIE").upper()
             lib = str(args.get("libelle") or "Opération").strip()
+            articles_v = args.get("articles_vendus") if isinstance(args.get("articles_vendus"), list) else None
+
+            # GARDE-FOU STRICT STOCK + MONTANT AVANT ÉCRITURE AU JOURNAL (VENTES 701) :
+            # Ne JAMAIS enregistrer une vente d'un produit inexistant dans le stock ou en quantité supérieure au stock
+            # sans demander confirmation explicite au commerçant !
+            if cpt == "701" and flux == "ENTREE" and not media_tuple:
+                try:
+                    from chat_grow.stock_catalogue import charger_catalogue_stock
+                    ob_v = callbacks["get_onboarding_state"](clean_p) or {}
+                    stk_items, _, _ = charger_catalogue_stock(ob_v)
+                    if stk_items:
+                        def _tok_prod(s_val: str) -> set:
+                            stop_w = {"de", "du", "des", "le", "la", "les", "un", "une", "sac", "sacs", "carton", "cartons", "bidon", "bidons", "kilo", "kilos", "kg", "litre", "litres", "vente", "vendu", "client", "par", "wave", "orange", "money", "especes", "espece", "cash", "fcfa"}
+                            return {w for w in re.findall(r"[a-z0-9]{2,}", _norm_accents(s_val or "")) if w not in stop_w and not w.isdigit()}
+
+                        # Vérifier les articles_vendus (ou le libellé si articles_vendus absent)
+                        to_check = []
+                        if articles_v:
+                            for av in articles_v:
+                                if isinstance(av, dict) and str(av.get("produit") or "").strip():
+                                    to_check.append((str(av["produit"]).strip(), float(av.get("quantite") or 1)))
+                        else:
+                            # Extraire un éventuel nom de produit du libellé ("Vente d'un sac de riz")
+                            lib_toks = _tok_prod(lib)
+                            if lib_toks:
+                                to_check.append((lib, 1.0))
+
+                        noms_dispo = [f"{it.get('produit')} ({it.get('quantite', 0)} {it.get('unite', 'u')})" for it in stk_items[:8] if it.get("produit")]
+                        user_confirmed_hors_stock = bool(re.search(r"\b(?:hors\s+stock|pas\s+dans\s+le\s+stock|quand\s+m[eê]me|confirme)\b", _norm_accents(user_text or "")))
+                        calc_total_from_stock = 0.0
+                        all_matched_with_pv = True
+
+                        for p_nom, p_q in to_check:
+                            p_toks = _tok_prod(p_nom)
+                            if not p_toks:
+                                continue
+                            matched_it = None
+                            for it in stk_items:
+                                it_toks = _tok_prod(str(it.get("produit") or ""))
+                                if p_toks & it_toks:
+                                    matched_it = it
+                                    break
+                            if not matched_it:
+                                if not user_confirmed_hors_stock:
+                                    print(f"[STOCK SALE GUARD] Produit {p_nom!r} absent du stock -> bloqué avant Journal")
+                                    return {
+                                        "status": "missing_fields",
+                                        "missing": [
+                                            f"le produit '{p_nom}' n'existe pas dans votre stock actuel ({', '.join(noms_dispo)}). "
+                                            "Demander au commerçant s'il s'agit d'un produit de son stock ou d'une vente hors stock avant d'enregistrer."
+                                        ],
+                                    }
+                                all_matched_with_pv = False
+                            else:
+                                q_disp = float(matched_it.get("quantite") or 0)
+                                if p_q > q_disp and not user_confirmed_hors_stock:
+                                    print(f"[STOCK SALE GUARD] Stock insuffisant pour {matched_it.get('produit')!r}: demandé={p_q}, dispo={q_disp}")
+                                    return {
+                                        "status": "missing_fields",
+                                        "missing": [
+                                            f"stock insuffisant pour '{matched_it.get('produit')}' : vous n'avez que {int(q_disp) if q_disp.is_integer() else q_disp} "
+                                            f"{matched_it.get('unite') or 'unité(s)'} en stock (demande : {int(p_q) if p_q.is_integer() else p_q}). "
+                                            "Demander confirmation au commerçant avant d'enregistrer."
+                                        ],
+                                    }
+                                pv_u = float(matched_it.get("prix_vente_unitaire") or 0)
+                                if pv_u > 0:
+                                    calc_total_from_stock += p_q * pv_u
+                                else:
+                                    all_matched_with_pv = False
+
+                        # Si le commerçant n'a pas dicté de montant explicite dans ses derniers tours, utiliser le prix officiel du stock
+                        _u_amt_norm = _norm_accents(f"{user_text or ''} {_extract_user_spoken_corpus(user_text, history_50)}")
+                        _user_spoke_amt = bool(re.search(r"\b\d{3,}\b|\b(?:mille|junni|derem|fcfa|francs?)\b", _u_amt_norm))
+                        if not _user_spoke_amt:
+                            if all_matched_with_pv and calc_total_from_stock > 0:
+                                mnt = int(round(calc_total_from_stock))
+                            else:
+                                return {
+                                    "status": "missing_fields",
+                                    "missing": ["le montant exact de la vente en FCFA"],
+                                }
+                except Exception as e_sg:
+                    print(f"[STOCK SALE GUARD INFO] {e_sg}")
+
             op_loc = {
                 "libelle": lib,
                 "libelle_base": lib,
@@ -1988,7 +2073,7 @@ async def executer_agent_growth(
                 "source_paiement": src_code or "ESPECES",
                 "source_mentionnee": True,
                 "besoin_justificatif": (src_code == "ESPECES" and flux == "SORTIE" and cpt not in ("104", "108", "585", "654")),
-                "articles_vendus": args.get("articles_vendus") if isinstance(args.get("articles_vendus"), list) else None,
+                "articles_vendus": articles_v,
             }
             msg_fin = callbacks["finaliser_operation_locale"](clean_p, user_text, op_loc, lang_msg)
             _al_lines = [ln.strip() for ln in str(msg_fin or "").splitlines() if "⚠️ Stock" in ln]
