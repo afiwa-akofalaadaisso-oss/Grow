@@ -8815,33 +8815,19 @@ async def _transcrire_audio_app(media_bytes: bytes, mime: str) -> str:
             return ""
 
     texte_transcrit = ""
+    # PRIORITÉ ABSOLUE : Gemini Audio (gemini-3.5-flash-lite, ~1.2s) qui comprend nativement
+    # le wolof dakarois, le franco-wolof et le français sénégalais sans transformer le wolof
+    # en charabia pseudo-français/anglais (contrairement à Groq whisper-large-v3-turbo).
     base_txt = ""
-    has_groq = bool((os.getenv("GROQ_API_KEY") or "").strip())
-    if has_groq:
-        groq_task = asyncio.create_task(_run_groq())
-        gem_task = asyncio.create_task(_run_gemini())
-        groq_txt = ""
+    try:
+        base_txt = str(await asyncio.wait_for(_run_gemini(), timeout=4.5) or "").strip()
+    except Exception:
+        base_txt = ""
+
+    # Secours Groq Whisper uniquement si Gemini Audio est indisponible ou vide
+    if not base_txt:
         try:
-            groq_txt = str(await asyncio.wait_for(groq_task, timeout=2.2) or "").strip()
-        except Exception:
-            groq_txt = ""
-        # Si Groq donne un français clair et propre (~0.3s), retour immédiat sans attendre Gemini !
-        _groq_is_wo = bool(groq_txt) and (detecter_langue_texte(groq_txt) == "wo" or est_message_wolof(groq_txt))
-        _groq_junk = (not groq_txt) or bool(re.search(r'[\u3000-\u9fff\uac00-\ud7af\u0400-\u04ff]', groq_txt)) or bool(
-            re.fullmatch(r'[\s\W]*(?:sous-titres.*|merci\.?|amara\.org.*)', groq_txt, flags=re.IGNORECASE)
-        )
-        if groq_txt and (not _groq_is_wo) and (not _groq_junk):
-            gem_task.cancel()
-            base_txt = groq_txt
-        else:
-            try:
-                gem_txt = str(await asyncio.wait_for(gem_task, timeout=3.5) or "").strip()
-            except Exception:
-                gem_txt = ""
-            base_txt = gem_txt or groq_txt
-    else:
-        try:
-            base_txt = str(await asyncio.wait_for(_run_gemini(), timeout=4.0) or "").strip()
+            base_txt = str(await asyncio.wait_for(_run_groq(), timeout=3.0) or "").strip()
         except Exception:
             base_txt = ""
 
@@ -8859,20 +8845,23 @@ async def _transcrire_audio_app(media_bytes: bytes, mime: str) -> str:
                 wo_txt = ""
             texte_transcrit = wo_txt or base_txt
         else:
-            # Modal est froid : ne pas bloquer 4s, réchauffer en arrière-plan uniquement pour ce vrai tour wolof
             _w_t = asyncio.create_task(asyncio.to_thread(prechauffer_modal_wolof_sync))
             _w_t.add_done_callback(lambda t: t.exception() if not t.cancelled() else None)
             texte_transcrit = base_txt
     else:
         texte_transcrit = base_txt
 
-    if not texte_transcrit and not has_groq:
-        texte_transcrit = await transcrire_note_vocale(media_bytes, mime)
     cleaned = re.sub(r'^\s*transcription\s*:\s*', '', str(texte_transcrit or ""), flags=re.IGNORECASE).strip()
     cleaned = re.sub(r'^\d{1,2}:\d{2}\s*[-–—]\s*', '', cleaned).strip()
     if re.search(r'[\u3000-\u9fff\uac00-\ud7af\u0400-\u04ff]', cleaned):
         return ""
-    if re.fullmatch(r'[\s\W]*(?:h+u*m+|m+h+|e+u+h+|u+h+|a+h+|o+h+|bruit|silence|sous-titres.*)[\s\W]*', cleaned, flags=re.IGNORECASE):
+    if re.fullmatch(
+        r'[\s\W]*(?:h+u*m+|m+h+|e+u+h+|u+h+|a+h+|o+h+|bruit|silence|sous-titres.*|thank\s+you\.?|thanks\s+for\s+watching\.?|amara\.org.*|4k\.?)[\s\W]*',
+        cleaned,
+        flags=re.IGNORECASE,
+    ):
+        return ""
+    if len(re.sub(r'[\s\W]+', '', cleaned)) < 2:
         return ""
     return normaliser_montants_wolof(cleaned)
 
