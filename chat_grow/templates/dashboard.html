@@ -12383,7 +12383,7 @@
             function _gvlInitScriptFallback(ctx) {
                 const node = ctx.createScriptProcessor(2048, 0, 1);
                 const step = 24000 / ctx.sampleRate;
-                const prebuf = 4320; // 180 ms à 24 kHz
+                const prebuf = 2400; // 100 ms à 24 kHz (démarrage rapide + zéro craquement)
                 const rampStep = 1 / Math.max(1, Math.round(ctx.sampleRate * 0.006));
                 node.onaudioprocess = (ev) => {
                     const out = ev.outputBuffer.getChannelData(0);
@@ -12493,7 +12493,7 @@
                                         this.gain = 0;
                                         this.lastSample = 0;
                                         this.step = 24000 / sampleRate;
-                                        this.prebuf = 4320; // 180 ms à 24 kHz
+                                        this.prebuf = 2400; // 100 ms à 24 kHz (démarrage rapide + zéro craquement)
                                         this.rampStep = 1 / Math.max(1, Math.round(sampleRate * 0.006));
                                         this.port.onmessage = (e) => {
                                             const d = e.data;

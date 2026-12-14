@@ -8799,8 +8799,8 @@ async def _transcrire_audio_app(media_bytes: bytes, mime: str) -> str:
         if not est_gemini_disponible():
             return ""
         try:
-            gem_res = await analyser_audio_gemini(media_bytes, mime)
-            return extraire_transcription(gem_res) if gem_res else ""
+            from chat_grow.gemini_audio_processor import transcrire_audio_gemini_rapide
+            return str(await transcrire_audio_gemini_rapide(media_bytes, mime) or "").strip()
         except Exception as e_ga:
             print(f"[APP CHAT GEMINI AUDIO INFO] {e_ga}")
             return ""

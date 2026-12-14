@@ -192,6 +192,18 @@ async def run_pipecat_live_session(
             self._pcm_buf = bytearray()
             self._recent_pcm = bytearray()  # tampon glissant 10s pour l'envoi manuel en environnement très bruyant
             self._last_user_text = ""
+            self._quota_cache: Optional[dict] = None
+            # Hydrater le quota en arrière-plan 1 seule fois (0 ms sur chaque tour vocal)
+            async def _warm_quota():
+                try:
+                    from chat_grow.database import obtenir_quota_vocal_mensuel
+                    self._quota_cache = await asyncio.to_thread(obtenir_quota_vocal_mensuel, phone, 1500)
+                except Exception:
+                    pass
+            try:
+                asyncio.create_task(_warm_quota())
+            except Exception:
+                pass
 
         async def process_frame(self, frame: Frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
@@ -225,13 +237,9 @@ async def run_pipecat_live_session(
                 await self.push_frame(OutputTransportMessageFrame(message={"type": "vad", "event": "stop", "bytes": len(pcm)}))
                 await self.push_frame(frame, direction)
                 if len(pcm) >= 6400:  # >= 0.2s à 16kHz mono 16-bit
-                    from chat_grow.database import (
-                        consommer_quota_vocal_mensuel,
-                        obtenir_quota_vocal_mensuel,
-                    )
-                    q_cur = await asyncio.to_thread(obtenir_quota_vocal_mensuel, phone, 1500)
-                    if q_cur.get("remaining", 0) <= 0:
-                        await self.push_frame(OutputTransportMessageFrame(message={"type": "quota", **q_cur}))
+                    # Vérification quota 0 ms en RAM (plus d'aller-retour bloquant Supabase avant STT/LLM)
+                    if self._quota_cache is not None and self._quota_cache.get("remaining", 1) <= 0:
+                        await self.push_frame(OutputTransportMessageFrame(message={"type": "quota", **self._quota_cache}))
                         await self.push_frame(
                             OutputTransportMessageFrame(
                                 message={"type": "error", "message": "Quota mensuel de vocaux épuisé."}
@@ -244,14 +252,22 @@ async def run_pipecat_live_session(
                     await self.push_frame(OutputTransportMessageFrame(message={"type": "stt", "text": txt}))
                     if txt:
                         duree_sec = len(pcm) / 32000.0
-                        q_upd = await asyncio.to_thread(consommer_quota_vocal_mensuel, phone, duree_sec, 1500)
-                        await self.push_frame(OutputTransportMessageFrame(message={"type": "quota", **q_upd}))
                         self._last_user_text = txt
                         self._context.add_message({"role": "user", "content": txt})
+                        # Déclencher le LLM IMMÉDIATEMENT (0 ms d'attente DB), persister le quota en arrière-plan
                         await self.push_frame(
                             LLMContextFrame(context=self._context),
                             FrameDirection.DOWNSTREAM,
                         )
+                        async def _bg_consume_quota(_dur: float = duree_sec):
+                            try:
+                                from chat_grow.database import consommer_quota_vocal_mensuel
+                                q_upd = await asyncio.to_thread(consommer_quota_vocal_mensuel, phone, _dur, 1500)
+                                self._quota_cache = q_upd
+                                await self.push_frame(OutputTransportMessageFrame(message={"type": "quota", **q_upd}))
+                            except Exception:
+                                pass
+                        asyncio.create_task(_bg_consume_quota())
                 return
 
             await self.push_frame(frame, direction)
@@ -321,7 +337,8 @@ async def run_pipecat_live_session(
 
             client = _get_el_live_client()
             pcm_collected = bytearray()
-            chunk_sz = 9600  # 200 ms à 24 kHz 16-bit mono : streaming fluide sans micro-coupures ni craquements
+            first_chunk_sz = 2400  # 50 ms à 24 kHz 16-bit mono : démarrage audio ultra-rapide
+            chunk_sz = 4800  # 100 ms ensuite (le ring-buffer AudioWorklet lisse parfaitement)
             started = False
 
             # 1) Tentative streaming natif PCM 24kHz (zéro ffmpeg, démarrage audio dès les premiers octets)
@@ -330,7 +347,8 @@ async def run_pipecat_live_session(
                 async with client.stream("POST", url_pcm, headers=headers, json=payload) as resp:
                     if resp.status_code == 200:
                         pending = bytearray()
-                        async for raw_chunk in resp.aiter_bytes(chunk_size=chunk_sz):
+                        sent_first = False
+                        async for raw_chunk in resp.aiter_bytes(chunk_size=first_chunk_sz):
                             if self._interrupted:
                                 break
                             if not raw_chunk:
@@ -342,9 +360,12 @@ async def run_pipecat_live_session(
                                     await self.push_frame(TTSStartedFrame())
                             pcm_collected.extend(raw_chunk)
                             pending.extend(raw_chunk)
-                            while len(pending) >= chunk_sz and not self._interrupted:
-                                out_blk = bytes(pending[:chunk_sz])
-                                del pending[:chunk_sz]
+                            cur_target = first_chunk_sz if not sent_first else chunk_sz
+                            while len(pending) >= cur_target and not self._interrupted:
+                                out_blk = bytes(pending[:cur_target])
+                                del pending[:cur_target]
+                                sent_first = True
+                                cur_target = chunk_sz
                                 await self.push_frame(
                                     OutputAudioRawFrame(
                                         audio=out_blk,
@@ -471,6 +492,8 @@ async def run_pipecat_live_session(
                 self._full_reply += frame.text
                 while True:
                     m = re.search(r"[.?!]\s+", self._buf)
+                    if not m and (not self._tts_active) and len(self._buf) >= 26:
+                        m = re.search(r"[,;:]\s+", self._buf)
                     if not m:
                         break
                     seg = self._buf[: m.end()].strip()
@@ -520,8 +543,8 @@ async def run_pipecat_live_session(
         vad_analyzer=SileroVADAnalyzer(
             params=VADParams(
                 confidence=0.65,
-                start_secs=0.22,
-                stop_secs=0.55,
+                start_secs=0.18,
+                stop_secs=0.35,
                 min_volume=0.22,
             )
         )

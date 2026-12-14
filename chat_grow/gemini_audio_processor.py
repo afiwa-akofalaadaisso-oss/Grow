@@ -143,6 +143,66 @@ def get_gemini_client():
         return None
 
 
+_FAST_STT_PROMPT = (
+    "Transcris mot pour mot uniquement la voix principale proche du micro (français, wolof dakarois ou mélange franco-wolof).\n"
+    "Règles : 'nanga def/nagadev' -> 'Nanga def' ; 'salaam aleekum' -> 'Salaam aleekum' ; 'moy lan' -> 'Moy lan'.\n"
+    "Ne traduis JAMAIS. Retourne UNIQUEMENT le texte brut parlé, sans JSON, sans préfixe, sans horodatage.\n"
+    "Si silence, souffle ou bruit sans parole claire, retourne une chaîne vide."
+)
+
+
+async def transcrire_audio_gemini_rapide(
+    audio_bytes: bytes,
+    mime_type: str = "audio/wav",
+) -> str:
+    """Transcription brute ultra-rapide (~0.25-0.38s) via gemini-3.1-flash-lite (thinking_budget=0, texte brut sans JSON)."""
+    client = get_gemini_client()
+    if not client or not audio_bytes:
+        return ""
+    if "webm" in mime_type:
+        gemini_mime = "audio/webm"
+    elif "ogg" in mime_type or "opus" in mime_type:
+        gemini_mime = "audio/ogg"
+    elif "mp3" in mime_type or "mpeg" in mime_type:
+        gemini_mime = "audio/mpeg"
+    elif "wav" in mime_type:
+        gemini_mime = "audio/wav"
+    elif "m4a" in mime_type or "mp4" in mime_type:
+        gemini_mime = "audio/mp4"
+    else:
+        gemini_mime = "audio/wav"
+
+    from google.genai import types
+    import asyncio as _asyncio_ga
+
+    audio_part = types.Part.from_bytes(data=audio_bytes, mime_type=gemini_mime)
+    for model_name in MODELS_PRIORITAIRES:
+        try:
+            _cfg_kw = dict(
+                system_instruction=_FAST_STT_PROMPT,
+                temperature=0.0,
+                max_output_tokens=72,
+            )
+            if "3.1-flash" in model_name:
+                _cfg_kw["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+            resp = await _asyncio_ga.wait_for(
+                _asyncio_ga.to_thread(
+                    client.models.generate_content,
+                    model=model_name,
+                    contents=[audio_part, "Transcris."],
+                    config=types.GenerateContentConfig(**_cfg_kw),
+                ),
+                timeout=2.5,
+            )
+            txt = (getattr(resp, "text", None) or "").strip()
+            txt = re.sub(r'^["\'`]+|["\'`]+$', '', txt).strip()
+            return txt
+        except Exception as e_fast:
+            print(f"[GEMINI FAST STT ({model_name})] {e_fast}")
+            continue
+    return ""
+
+
 async def analyser_audio_gemini(
     audio_bytes: bytes,
     mime_type: str = "audio/ogg"
