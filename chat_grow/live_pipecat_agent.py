@@ -78,20 +78,20 @@ _BACKCHANNEL_WARMING: bool = False
 _GEMINI_WARMED: bool = False
 _BACKCHANNEL_BY_INTENT: Dict[str, Dict[str, str]] = {
     "fr": {
-        "stock": "Bien reçu, j'entre dans votre stock.",
-        "vente": "Bien reçu, j'entre dans votre stock.",
-        "depense": "Bien reçu, je vérifie vos avances.",
-        "caisse": "Bien reçu, je fais le point.",
-        "carnet": "Bien reçu, j'ouvre votre carnet.",
-        "general": "Bien reçu, je m'en occupe.",
+        "stock": "Bien reçu Patron.",
+        "vente": "Bien reçu Patron.",
+        "depense": "Bien reçu Patron.",
+        "caisse": "Bien reçu Patron.",
+        "carnet": "Bien reçu Patron.",
+        "general": "Bien reçu Patron.",
     },
     "wo": {
-        "stock": "Mangi ubbi sa stock.",
-        "vente": "Mangi koy dugal ci kassa.",
-        "depense": "Mangi bind dépense bi.",
-        "caisse": "Mangi xool sa kassa.",
-        "carnet": "Mangi ubbi sa carnet.",
-        "general": "Mangi ci.",
+        "stock": "Jàpp naa ko, Patron.",
+        "vente": "Jàpp naa ko, Patron.",
+        "depense": "Jàpp naa ko, Patron.",
+        "caisse": "Jàpp naa ko, Patron.",
+        "carnet": "Jàpp naa ko, Patron.",
+        "general": "Jàpp naa ko, Patron.",
     },
 }
 _BACKCHANNEL_FOLLOWUP: Dict[str, str] = {}
@@ -1479,10 +1479,13 @@ async def run_pipecat_live_session(
                     async def _push_ui_preview_now(ev_dict: dict):
                         if not self._interrupted:
                             await self.push_frame(OutputTransportMessageFrame(message=ev_dict))
-                            if isinstance(ev_dict, dict) and ev_dict.get("type") == "live_step" and ev_dict.get("step_key") and self._tts_router is not None:
+                            if isinstance(ev_dict, dict) and ev_dict.get("type") == "live_step" and self._tts_router is not None:
                                 try:
-                                    _step_lang = "wo" if (detecter_langue_texte(user_text) == "wo" or est_message_wolof(user_text)) else "fr"
-                                    await self._tts_router.emit_live_step_voice(_step_lang, str(ev_dict["step_key"]))
+                                    if ev_dict.get("speak_text") and not self._tts_router._tts_active:
+                                        await self._tts_router._emit_sentence_audio(str(ev_dict["speak_text"]))
+                                    elif ev_dict.get("step_key"):
+                                        _step_lang = "wo" if (detecter_langue_texte(user_text) == "wo" or est_message_wolof(user_text)) else "fr"
+                                        await self._tts_router.emit_live_step_voice(_step_lang, str(ev_dict["step_key"]))
                                 except Exception:
                                     pass
                     _ui_tok = LIVE_UI_ACTIONS_CTX.set(ui_actions_buf)

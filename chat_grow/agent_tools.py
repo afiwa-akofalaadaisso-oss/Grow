@@ -1150,13 +1150,15 @@ async def executer_agent_growth(
     tools_executed: List[str] = []
     required_followups: Dict[str, str] = {}
 
-    def _emit_live_step(label: str, step_key: str = ""):
+    def _emit_live_step(label: str, step_key: str = "", speak_text: str = ""):
         try:
             cb = LIVE_UI_EMIT_CB_CTX.get()
-            if cb and label:
-                ev_obj = {"type": "live_step", "label": str(label)}
+            if cb and (label or speak_text):
+                ev_obj = {"type": "live_step", "label": str(label or speak_text)}
                 if step_key:
                     ev_obj["step_key"] = str(step_key)
+                if speak_text:
+                    ev_obj["speak_text"] = str(speak_text)
                 res_cb = cb(ev_obj)
                 if asyncio.iscoroutine(res_cb):
                     asyncio.ensure_future(res_cb)
@@ -2426,7 +2428,23 @@ async def executer_agent_growth(
                 "articles_vendus": articles_v,
             }
             msg_fin = callbacks["finaliser_operation_locale"](clean_p, user_text, op_loc, lang_msg)
-            _emit_live_step("C'est enregistré, je prépare le récapitulatif…", "recap")
+            _canal_lbl = LABEL_CANAUX.get(src_code or "ESPECES", src_code or "Espèces")
+            if (flux == "ENTREE" or cpt.startswith("7")) and cpt.startswith("7"):
+                _m_stk_ln = re.search(r"📦 Stock mis à jour\s*:\s*([^\n]+)", str(msg_fin or ""))
+                if _m_stk_ln:
+                    _emit_live_step(
+                        f"Stock mis à jour : {_m_stk_ln.group(1).strip()}",
+                        "journal",
+                        speak_text=f"Ok, {_m_stk_ln.group(1).strip()}. Ça fait un total de {_fmt_fcfa(mnt)} francs que j'enregistre dans ta caisse {_canal_lbl}.",
+                    )
+                else:
+                    _emit_live_step(
+                        f"Enregistré : {_fmt_fcfa(mnt)} FCFA ({_canal_lbl})",
+                        "journal",
+                        speak_text=f"Ça fait un total de {_fmt_fcfa(mnt)} francs que j'enregistre dans ta caisse {_canal_lbl}.",
+                    )
+            else:
+                _emit_live_step("C'est enregistré, je prépare le récapitulatif…", "recap")
             _al_lines = [ln.strip() for ln in str(msg_fin or "").splitlines() if "⚠️ Stock" in ln]
             if _al_lines:
                 required_followups["alertes_stock"] = "\n".join(_al_lines)

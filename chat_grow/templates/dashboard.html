@@ -9370,6 +9370,12 @@
             }
 
             function _getWheelAudioCtx() {
+                try {
+                    if (typeof window._gvlGetUnlockedAudioCtx === 'function') {
+                        const liveCtx = window._gvlGetUnlockedAudioCtx();
+                        if (liveCtx && liveCtx.state !== 'closed') return liveCtx;
+                    }
+                } catch (_) { }
                 if (!_wheelAudioCtx) {
                     const AC = window.AudioContext || window.webkitAudioContext;
                     if (AC) _wheelAudioCtx = new AC();
@@ -12733,6 +12739,10 @@
             let _gvlLkRoom = null;
             let _gvlLkAudioEls = [];
             let _gvlPlayCtx = null;
+            let _gvlSfxFallbackTimer = null;
+            window._gvlGetUnlockedAudioCtx = function () {
+                return (_gvlActive && _gvlPlayCtx && _gvlPlayCtx.state !== 'closed') ? _gvlPlayCtx : null;
+            };
             let _gvlPlayerNode = null;
             let _gvlPlayerKind = ''; // 'worklet' | 'script'
             let _gvlPlayerReady = false;
@@ -13358,14 +13368,16 @@
             window._gvlForceSendTurn = function () {
                 if (!_gvlActive || _gvlPaused) return;
                 _gvlReadySfxPlayedForTurn = false;
-                _playAppleFeedbackSound('thinking');
+                clearTimeout(_gvlSfxFallbackTimer);
+                _gvlSfxFallbackTimer = setTimeout(() => {
+                    if (_gvlActive && !_gvlPaused && !_gvlSpeaking) _playAppleFeedbackSound('thinking');
+                }, 300);
                 if (_gvlLkRoom && _gvlLkRoom.localParticipant) {
                     try {
                         _gvlLkRoom.localParticipant.publishData(
                             new TextEncoder().encode(JSON.stringify({ type: 'force_send' })),
                             { reliable: true }
                         );
-                        _playAppleFeedbackSound('thinking');
                         _gvlSetUi('Envoi...', 'Analyse de votre parole en cours...', false);
                         return;
                     } catch (_) { }
@@ -13373,7 +13385,6 @@
                 if (_gvlWs && _gvlWs.readyState === WebSocket.OPEN) {
                     try {
                         _gvlWs.send(JSON.stringify({ type: 'force_send' }));
-                        _playAppleFeedbackSound('thinking');
                         _gvlSetUi('Envoi...', 'Analyse de votre parole en cours...', false);
                     } catch (_) { }
                 }
@@ -13389,6 +13400,7 @@
                     }
                 }
                 if (msg.type === 'barge_in') {
+                    clearTimeout(_gvlSfxFallbackTimer);
                     if (typeof window._stopVocalWaitingSound === 'function') window._stopVocalWaitingSound();
                     _gvlStopPlayback();
                     _gvlClearGhostPreview();
@@ -13396,7 +13408,10 @@
                 } else if (msg.type === 'vad' && msg.event === 'stop' && Number(msg.bytes || 0) >= 6400) {
                     _gvlBusy = true;
                     _gvlReadySfxPlayedForTurn = false;
-                    _playAppleFeedbackSound('thinking');
+                    clearTimeout(_gvlSfxFallbackTimer);
+                    _gvlSfxFallbackTimer = setTimeout(() => {
+                        if (_gvlActive && !_gvlPaused && !_gvlSpeaking) _playAppleFeedbackSound('thinking');
+                    }, 300);
                     _gvlSetUi('Analyse de ta voix...', 'Compréhension en cours...', false);
                     const miniEl = document.getElementById('growthVoiceLiveMiniBar');
                     if (miniEl && !miniEl.classList.contains('hidden')) {
@@ -13420,6 +13435,7 @@
                     _gvlHandleUiPreview(msg);
                 } else if (msg.type === 'state') {
                     if (msg.state === 'speaking') {
+                        clearTimeout(_gvlSfxFallbackTimer);
                         _gvlPendingListeningDone = false;
                         if (!_gvlReadySfxPlayedForTurn) {
                             _gvlReadySfxPlayedForTurn = true;
@@ -13661,9 +13677,12 @@
 
                     const AC = window.AudioContext || window.webkitAudioContext;
                     if (!AC) return;
-                    if (!_gvlSfxCtx || _gvlSfxCtx.state === 'closed') _gvlSfxCtx = new AC();
-                    if (_gvlSfxCtx.state === 'suspended') _gvlSfxCtx.resume().catch(() => { });
-                    const ctx = _gvlSfxCtx;
+                    let ctx = (_gvlPlayCtx && _gvlPlayCtx.state !== 'closed') ? _gvlPlayCtx : _gvlSfxCtx;
+                    if (!ctx || ctx.state === 'closed') {
+                        _gvlSfxCtx = new AC();
+                        ctx = _gvlSfxCtx;
+                    }
+                    if (ctx.state === 'suspended') ctx.resume().catch(() => { });
                     const now = ctx.currentTime;
 
                     if (kind === 'thinking') {
@@ -13711,9 +13730,12 @@
                     }
                     const AC = window.AudioContext || window.webkitAudioContext;
                     if (!AC) return;
-                    if (!_gvlSfxCtx || _gvlSfxCtx.state === 'closed') _gvlSfxCtx = new AC();
-                    if (_gvlSfxCtx.state === 'suspended') _gvlSfxCtx.resume().catch(() => { });
-                    const ctx = _gvlSfxCtx;
+                    let ctx = (_gvlPlayCtx && _gvlPlayCtx.state !== 'closed') ? _gvlPlayCtx : _gvlSfxCtx;
+                    if (!ctx || ctx.state === 'closed') {
+                        _gvlSfxCtx = new AC();
+                        ctx = _gvlSfxCtx;
+                    }
+                    if (ctx.state === 'suspended') ctx.resume().catch(() => { });
                     const now = ctx.currentTime;
                     const notes = isOpen ? [349.23, 440.00, 523.25, 783.99] : [783.99, 523.25, 440.00, 349.23];
                     const step = isOpen ? 0.035 : 0.030;
