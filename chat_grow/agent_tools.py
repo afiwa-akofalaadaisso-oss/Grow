@@ -40,6 +40,85 @@ LIVE_UI_EMIT_CB_CTX: contextvars.ContextVar[Optional[Callable[[Dict[str, Any]], 
 )
 
 
+def _build_pilot_steps(
+    fn_name: str,
+    args: Dict[str, Any],
+    tool_res: Optional[Dict[str, Any]],
+    target_tab: str,
+    action_type: str,
+    amount: int,
+    item_name: str,
+    record_id: str = "",
+) -> List[Dict[str, Any]]:
+    """Construit la séquence visuelle GrowthScreenPilot pour TOUTES les zones de l'application."""
+    steps: List[Dict[str, Any]] = [{"action": "open_tab", "tab": target_tab}]
+    res = tool_res if isinstance(tool_res, dict) else {}
+
+    if target_tab == "stock":
+        if fn_name == "gerer_catalogue_stock":
+            art = res.get("article") if isinstance(res.get("article"), dict) else {}
+            nom_p = str(art.get("nom") or args.get("nom_produit") or args.get("nom") or args.get("produit") or item_name or "").strip()
+            qte = art.get("quantite") if art.get("quantite") is not None else args.get("quantite")
+            pa = art.get("prix_achat_fcfa") if art.get("prix_achat_fcfa") is not None else args.get("prix_achat_fcfa")
+            pv = art.get("prix_vente_fcfa") if art.get("prix_vente_fcfa") is not None else args.get("prix_vente_fcfa")
+            cont = art.get("contenance_lot") or args.get("contenance_lot")
+            ppes = art.get("prix_pesee_fcfa") or args.get("prix_pesee_fcfa")
+            steps.append({"action": "scroll_to", "selector": "#stockTableBody, #stockCardsWrap, #formStock"})
+            if nom_p:
+                steps.append({"action": "type_field", "field": "nom", "value": nom_p[:40]})
+            if qte is not None and str(qte) != "":
+                steps.append({"action": "type_field", "field": "quantite", "value": str(qte)})
+            if pa is not None and str(pa) != "":
+                steps.append({"action": "type_field", "field": "prix_achat", "value": str(int(round(float(pa))))})
+            if pv is not None and str(pv) != "":
+                steps.append({"action": "type_field", "field": "prix_vente", "value": str(int(round(float(pv))))})
+            if cont:
+                steps.append({"action": "type_field", "field": "contenance", "value": str(cont)})
+            if ppes:
+                steps.append({"action": "type_field", "field": "prix_pesee", "value": str(int(round(float(ppes))))})
+            steps.append({"action": "pulse_click", "selector": "#btnEnregistrerStock, #btnSaveStock, button[onclick*='save'], button[onclick*='enregistrer']"})
+            steps.append({"action": "highlight_row", "record_id": record_id, "name": nom_p, "amount": amount, "color": "green"})
+        else:
+            steps.append({"action": "scroll_card", "card_key": "ca_potentiel"})
+            if item_name:
+                steps.append({"action": "highlight_row", "record_id": record_id, "name": item_name, "amount": amount, "color": "green"})
+    elif target_tab == "journal":
+        steps.append({"action": "scroll_top"})
+        color = "green" if action_type == "vente" else "red"
+        steps.append({"action": "highlight_row", "record_id": record_id, "name": item_name, "amount": amount, "color": color})
+    elif target_tab == "carnets":
+        if item_name:
+            steps.append({"action": "scroll_to_client", "name": item_name})
+        if fn_name == "enregistrer_remboursement_carnet":
+            steps.append({"action": "pulse_click", "selector": "button[onclick*='openPayModal'], button[onclick*='Encaisser']"})
+            steps.append({"action": "highlight_row", "record_id": record_id, "name": item_name, "amount": amount, "color": "green"})
+        else:
+            steps.append({"action": "highlight_row", "record_id": record_id, "name": item_name, "amount": amount, "color": "red"})
+    elif target_tab == "etats":
+        scope_low = f"{args.get('scope') or ''} {args.get('designation') or ''} {item_name}".lower()
+        card_key = "wave_business"
+        if any(k in scope_low for k in ("orange", "om")):
+            card_key = "orange_business"
+        elif any(k in scope_low for k in ("caisse", "esp", "espece", "kassa")):
+            card_key = "caisse"
+        elif any(k in scope_low for k in ("avance", "acompte", "4191", "4091")):
+            card_key = "avances"
+        elif any(k in scope_low for k in ("ebe", "excédent", "excedent")):
+            card_key = "ebe"
+        elif any(k in scope_low for k in ("chiffre", "ca ", "revenu", "vente")):
+            card_key = "ca"
+        elif any(k in scope_low for k in ("charge", "loyer", "salaire", "electric", "transport")):
+            card_key = "charges"
+        elif any(k in scope_low for k in ("immo", "matériel", "materiel", "équipement", "equipement", "frigo", "machine")) or fn_name == "enregistrer_immobilisation":
+            card_key = "immobilisations"
+        elif any(k in scope_low for k in ("stock", "inventaire", "marge")):
+            card_key = "stock"
+        steps.append({"action": "scroll_card", "card_key": card_key})
+        if fn_name == "enregistrer_immobilisation":
+            steps.append({"action": "pulse_click", "selector": "button[onclick*='ouvrirModalImmo'], button[onclick*='Immo']"})
+    return steps
+
+
 def _emit_live_ui_preview(fn_name: str, args: Dict[str, Any]) -> None:
     """Envoie immédiatement un événement ui_preview sur le WebSocket Live AVANT l'écriture Supabase."""
     cb = LIVE_UI_EMIT_CB_CTX.get()
@@ -91,12 +170,14 @@ def _emit_live_ui_preview(fn_name: str, args: Dict[str, Any]) -> None:
     else:
         return
 
+    amt_int = int(round(amount)) if amount else 0
     ev = {
         "type": "ui_preview",
         "target_tab": target_tab,
         "action_type": action_type,
         "item_name": item_name[:80],
-        "amount": int(round(amount)) if amount else 0,
+        "amount": amt_int,
+        "steps": _build_pilot_steps(fn_name, args, None, target_tab, action_type, amt_int, item_name[:80], ""),
     }
     try:
         res = cb(ev)
@@ -225,13 +306,15 @@ def _record_live_ui_action(fn_name: str, args: Dict[str, Any], tool_res: Any) ->
     else:
         return
 
+    amt_int = int(round(amount)) if amount else 0
     buf.append({
         "type": "ui_action",
         "target_tab": target_tab,
         "action_type": action_type,
-        "amount": int(round(amount)) if amount else 0,
+        "amount": amt_int,
         "item_name": item_name[:80],
         "record_id": record_id,
+        "steps": _build_pilot_steps(fn_name, args, tool_res, target_tab, action_type, amt_int, item_name[:80], record_id),
     })
 
 

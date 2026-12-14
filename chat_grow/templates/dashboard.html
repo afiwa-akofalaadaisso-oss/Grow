@@ -12022,7 +12022,58 @@
             background-color: rgba(244, 63, 94, 0.10) !important;
             transition: all 0.35s ease;
         }
+        #gspGhostCursor {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 30px;
+            height: 30px;
+            margin-left: -15px;
+            margin-top: -15px;
+            border-radius: 9999px;
+            border: 3px solid #ea580c;
+            background: rgba(255, 255, 255, 0.85);
+            box-shadow: 0 0 22px rgba(234, 88, 12, 0.72), inset 0 0 6px rgba(255, 255, 255, 0.95);
+            pointer-events: none;
+            z-index: 220;
+            opacity: 0;
+            transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        #gspGhostCursor::after {
+            content: '';
+            width: 8px;
+            height: 8px;
+            border-radius: 9999px;
+            background: #ea580c;
+        }
+        @keyframes gspRippleAnim {
+            0% { transform: scale(0.7); opacity: 0.9; }
+            100% { transform: scale(2.4); opacity: 0; }
+        }
+        .gsp-ripple-ring {
+            position: fixed;
+            width: 32px;
+            height: 32px;
+            margin-left: -16px;
+            margin-top: -16px;
+            border-radius: 9999px;
+            border: 2.5px solid #ea580c;
+            pointer-events: none;
+            z-index: 219;
+            animation: gspRippleAnim 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        .gsp-typing-halo {
+            box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.85), 0 0 18px rgba(234, 88, 12, 0.35) !important;
+            border-color: #ea580c !important;
+            transition: all 0.2s ease;
+        }
     </style>
+
+    <!-- CURSEUR FANTÔME LUMINEUX GROWTH SCREEN PILOT -->
+    <div id="gspGhostCursor" aria-hidden="true"></div>
 
     <!-- MINI-BARRE VOCALE FLOTTANTE (PiP) PENDANT LA NAVIGATION AUTOMATIQUE -->
     <div id="growthVoiceLiveMiniBar" onclick="restaurerModeVocalLive()"
@@ -12833,6 +12884,9 @@
                     window.switchPmeTopView(targetTab);
                 }
                 _gvlInsertGhostPreview(targetTab, msg);
+                if (Array.isArray(msg.steps) && msg.steps.length && window.GrowthScreenPilot) {
+                    window.GrowthScreenPilot.run(msg.steps, { targetTab, isPreview: true });
+                }
             }
 
             function _gvlHandleUiAction(msg) {
@@ -12843,13 +12897,11 @@
                 const targetTab = validTabs.includes(tab) ? tab : 'journal';
                 const isPositive = (msg.action_type === 'vente' || msg.action_type === 'stock_update');
 
-                // 1) Réduire le Live en mini-barre flottante (micro & audio restent 100% actifs)
                 if (_gvlActive && !_gvlMinimized) {
                     window.reduireModeVocalLive();
                 }
                 _gvlSyncMiniBarUi('Action effectuée', `${msg.item_name || targetTab} · Micro actif`);
 
-                // 2) Fermer le modal Chat écrit s'il couvrait l'écran et naviguer vers target_tab
                 try {
                     if (typeof window.closeGrowthAppChatModal === 'function') {
                         window.closeGrowthAppChatModal();
@@ -12863,19 +12915,198 @@
                     window.switchPmeTopView(targetTab);
                 }
 
-                // 3) Recharger les données en direct et scroller vers l'élément
+                const runSteps = () => {
+                    if (Array.isArray(msg.steps) && msg.steps.length && window.GrowthScreenPilot) {
+                        window.GrowthScreenPilot.run(msg.steps, { targetTab, isPreview: false });
+                    } else {
+                        _gvlScrollAndHighlight(targetTab, msg.record_id, msg.item_name, isPositive);
+                    }
+                };
                 const ph = _gvlGetPhone();
                 if (ph && typeof connecterParTelephone === 'function') {
-                    Promise.resolve(connecterParTelephone(ph)).finally(() => {
-                        setTimeout(() => _gvlScrollAndHighlight(targetTab, msg.record_id, msg.item_name, isPositive), 350);
-                    });
+                    Promise.resolve(connecterParTelephone(ph)).finally(() => setTimeout(runSteps, 320));
                 } else {
-                    setTimeout(() => _gvlScrollAndHighlight(targetTab, msg.record_id, msg.item_name, isPositive), 450);
+                    setTimeout(runSteps, 420);
                 }
 
-                // 4) Flash visuel fort émeraude/corail + bouton Annuler 5s
                 _gvlShowActionFlash(msg);
             }
+
+            window.GrowthScreenPilot = (function () {
+                let _runId = 0;
+                let _hideTimer = null;
+                const _sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+                function _getCursor() { return document.getElementById('gspGhostCursor'); }
+                function _moveTo(x, y) {
+                    const cur = _getCursor();
+                    if (!cur) return;
+                    clearTimeout(_hideTimer);
+                    cur.style.opacity = '1';
+                    cur.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
+                }
+                function _moveToEl(el) {
+                    if (!el) return;
+                    const r = el.getBoundingClientRect();
+                    _moveTo(r.left + r.width / 2, r.top + r.height / 2);
+                }
+                function _rippleAt(x, y) {
+                    const ring = document.createElement('div');
+                    ring.className = 'gsp-ripple-ring';
+                    ring.style.left = Math.round(x) + 'px';
+                    ring.style.top = Math.round(y) + 'px';
+                    document.body.appendChild(ring);
+                    setTimeout(() => { if (ring.parentNode) ring.parentNode.removeChild(ring); }, 600);
+                }
+                function _scheduleHide(ms = 1200) {
+                    clearTimeout(_hideTimer);
+                    _hideTimer = setTimeout(() => {
+                        const cur = _getCursor();
+                        if (cur) cur.style.opacity = '0';
+                    }, ms);
+                }
+                function _findEtatCard(cardKey) {
+                    const wrap = document.getElementById('pmeEtatsWrap');
+                    if (!wrap) return null;
+                    const keyMap = {
+                        wave_business: ['wave business', 'wave'],
+                        orange_business: ['orange business', 'orange'],
+                        caisse: ['caisse', 'espèces', 'especes'],
+                        avances: ['avance', 'acompte', '4191'],
+                        ca: ["chiffre d'affaires", 'chiffre'],
+                        ebe: ['ebe', 'excédent'],
+                        charges: ['charges', 'exploitation'],
+                        stock: ['stock'],
+                        immobilisations: ['immobilisation'],
+                    };
+                    const needles = keyMap[String(cardKey || '').toLowerCase()] || [String(cardKey || '').toLowerCase()];
+                    const cards = wrap.querySelectorAll('.etats-kpi-card, .kpi-card, [data-card-key], .shrink-0');
+                    for (const c of cards) {
+                        const txt = (c.textContent || '').toLowerCase();
+                        if (needles.some(n => n && txt.includes(n))) return c;
+                    }
+                    return cards[0] || wrap;
+                }
+                async function _typeInto(el, val, myRun) {
+                    if (!el) return;
+                    const s = String(val || '');
+                    el.classList.add('gsp-typing-halo');
+                    try { el.focus(); } catch (_) { }
+                    if ('value' in el) el.value = '';
+                    for (let i = 0; i < s.length; i++) {
+                        if (_runId !== myRun) break;
+                        if ('value' in el) {
+                            el.value += s[i];
+                            el.dispatchEvent(new Event('input', { bubbles: true }));
+                        }
+                        await _sleep(40);
+                    }
+                    setTimeout(() => el.classList.remove('gsp-typing-halo'), 900);
+                }
+                function _forwardToIframe(steps) {
+                    const fr = document.getElementById('pmeEmbeddedFrame');
+                    if (!fr) return;
+                    const sendNow = () => {
+                        try {
+                            if (fr.contentWindow) {
+                                fr.contentWindow.postMessage({ type: 'GROWTH_PILOT_STEPS', steps }, '*');
+                            }
+                        } catch (_) { }
+                    };
+                    sendNow();
+                    fr.addEventListener('load', () => setTimeout(sendNow, 260), { once: true });
+                }
+
+                async function run(steps, opts = {}) {
+                    if (!Array.isArray(steps) || !steps.length) return;
+                    const myRun = ++_runId;
+                    const targetTab = String(opts.targetTab || '').toLowerCase();
+
+                    if (targetTab === 'stock' || targetTab === 'carnets') {
+                        const navBtn = document.querySelector(`[onclick*="switchPmeTopView('${targetTab}')"]`);
+                        if (navBtn) {
+                            _moveToEl(navBtn);
+                            await _sleep(220);
+                            const r = navBtn.getBoundingClientRect();
+                            _rippleAt(r.left + r.width / 2, r.top + r.height / 2);
+                        }
+                        _scheduleHide(700);
+                        const subSteps = steps.filter(s => s && s.action !== 'open_tab');
+                        if (subSteps.length) _forwardToIframe(subSteps);
+                        return;
+                    }
+
+                    for (const step of steps) {
+                        if (_runId !== myRun || !step) break;
+                        const act = String(step.action || '');
+                        if (act === 'open_tab' && step.tab) {
+                            const btn = document.querySelector(`[onclick*="switchPmeTopView('${step.tab}')"]`);
+                            if (btn) {
+                                _moveToEl(btn);
+                                await _sleep(260);
+                                const r = btn.getBoundingClientRect();
+                                _rippleAt(r.left + r.width / 2, r.top + r.height / 2);
+                            }
+                        } else if (act === 'scroll_top') {
+                            try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) { }
+                            await _sleep(240);
+                        } else if (act === 'scroll_to' && step.selector) {
+                            const el = document.querySelector(step.selector);
+                            if (el) {
+                                el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+                                await _sleep(320);
+                                _moveToEl(el);
+                            }
+                        } else if (act === 'scroll_card') {
+                            const card = _findEtatCard(step.card_key);
+                            if (card) {
+                                card.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+                                await _sleep(360);
+                                _moveToEl(card);
+                                const r = card.getBoundingClientRect();
+                                _rippleAt(r.left + r.width / 2, r.top + r.height / 2);
+                                card.classList.add('gvl-row-hl-in');
+                                setTimeout(() => card.classList.remove('gvl-row-hl-in'), 4000);
+                            }
+                        } else if (act === 'type_field' && step.field) {
+                            const el = document.querySelector(`[name="${step.field}"], #${step.field}, [data-field="${step.field}"]`);
+                            if (el) {
+                                el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+                                await _sleep(260);
+                                _moveToEl(el);
+                                await _typeInto(el, step.value, myRun);
+                            }
+                        } else if (act === 'pulse_click' && step.selector) {
+                            const btn = document.querySelector(step.selector);
+                            if (btn) {
+                                btn.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+                                await _sleep(260);
+                                _moveToEl(btn);
+                                const r = btn.getBoundingClientRect();
+                                _rippleAt(r.left + r.width / 2, r.top + r.height / 2);
+                                btn.classList.add('scale-95', 'ring-2', 'ring-orange-500');
+                                setTimeout(() => btn.classList.remove('scale-95', 'ring-2', 'ring-orange-500'), 420);
+                                await _sleep(260);
+                            }
+                        } else if (act === 'highlight_row') {
+                            const isPos = String(step.color || 'green') !== 'red';
+                            _gvlScrollAndHighlight(targetTab || 'journal', step.record_id, step.name, isPos);
+                            const root = document.getElementById(targetTab === 'etats' ? 'pmeEtatsWrap' : 'pmeJournalMain');
+                            const row = root && (root.querySelector('.gvl-row-hl-in, .gvl-row-hl-out') || root.querySelector('tbody tr, .tx-card'));
+                            if (row) {
+                                await _sleep(280);
+                                _moveToEl(row);
+                                const r = row.getBoundingClientRect();
+                                _rippleAt(r.left + r.width / 2, r.top + r.height / 2);
+                            }
+                        }
+                        await _sleep(180);
+                    }
+                    _scheduleHide(1200);
+                }
+
+                return { run };
+            })();
 
             window.annulerDerniereActionLive = async function () {
                 const act = _gvlLastUiAction;
