@@ -3689,7 +3689,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                             and str(tool_res.get("fast_reply") or "").strip()
                             and lang_msg != "wo"
                         ):
-                            return _append_required_followups(str(tool_res["fast_reply"]).strip())
+                            return _completer_reponse_avec_suivis(str(tool_res["fast_reply"]).strip())
                         local_contents.append(types.Content(role="user", parts=fn_resp_parts))
                 except Exception as e_mod:
                     print(f"[AGENT GROWTH] Erreur modèle {model_name} : {type(e_mod).__name__}: {e_mod}")

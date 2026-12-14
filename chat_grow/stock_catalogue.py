@@ -13,6 +13,7 @@ Règles strictes métier :
 from __future__ import annotations
 
 import difflib
+import json
 import os
 import re
 import unicodedata
@@ -267,7 +268,11 @@ def _parse_nombre(val: Any) -> Optional[float]:
         return None
     s = s.replace("\u00a0", "").replace(" ", "").replace("FCFA", "").replace("fcfa", "").replace("CFA", "").replace("cfa", "")
     s = re.sub(r"[Ff]$", "", s)
-    s = s.replace(",", ".")
+    # Traiter les points suivis d'exactement 3 chiffres (ex: 18.000, 1.500.000) comme séparateurs de milliers
+    if re.fullmatch(r"-?\d{1,3}(?:\.\d{3})+", s):
+        s = s.replace(".", "")
+    else:
+        s = s.replace(",", ".")
     if not re.match(r"^-?\d+(\.\d+)?$", s):
         m = re.search(r"-?\d+(?:\.\d+)?", s)
         if not m:
@@ -1153,14 +1158,14 @@ def deduire_stock_sur_vente_texte(
                 u_item = art.get("unite_detail") or u_item or art.get("unite")
             if q_brut is None or q_brut <= 0:
                 q_brut = 1.0
-            delta_stk, eq_lbl, conv_ok = _convertir_quantite_vers_unite_stock(art, q_brut, item.get("unite"))
+            delta_stk, eq_lbl, conv_ok = _convertir_quantite_vers_unite_stock(art, q_brut, u_item)
             q_avant = float(art.get("quantite") or 0.0)
             q_apres = max(0.0, q_avant - float(delta_stk))
             art["quantite"] = _clean_float_display(q_apres)
             art["updated_at"] = _now_iso()
             note = f"Vente (-{eq_lbl})"
-            if not conv_ok and item.get("unite"):
-                alertes.append(f"⚠️ Unité '{item.get('unite')}' vendue pour {art['produit']} sans équivalence paramétrée par {art.get('unite')}.")
+            if not conv_ok and u_item:
+                alertes.append(f"⚠️ Unité '{u_item}' vendue pour {art['produit']} sans équivalence paramétrée par {art.get('unite')}.")
             if q_avant < delta_stk:
                 note += f" [Stock insuffisant: avait {q_avant}]"
                 alertes.append(f"⚠️ Stock épuisé pour {art['produit']} (il ne restait que {q_avant} {art.get('unite')}).")
@@ -1227,7 +1232,12 @@ def deduire_stock_sur_vente_texte(
             q_brut, u_mentionnee = _extraire_quantite_avant_mention(texte_norm, pos_trouve, art.get("unite", "unité"), default_qte=None)
             if q_brut is None:
                 # Tentative vente par montant sur le détail (ex: "500 F de riz" si prix_vente_detail renseigné)
-                m_mnt = re.search(r"(\d+(?:\.\d+)?)\s*(?:fcfa|cfa|francs|fr|f)\s*(?:de|d|du|des)?\s*$", _norm_texte(raw_t)[max(0, _norm_texte(raw_t).find(a_norm.split()[0]) - 35):_norm_texte(raw_t).find(a_norm.split()[0])])
+                _t_raw_norm = _norm_texte(raw_t)
+                _slice_end = pos_trouve if pos_trouve >= 0 else _t_raw_norm.find(a_norm.split()[0])
+                m_mnt = (
+                    re.search(r"(\d+(?:\.\d+)?)\s*(?:fcfa|cfa|francs|fr|f)\s*(?:de|d|du|des)?\s*$", _t_raw_norm[max(0, _slice_end - 35):_slice_end])
+                    if _slice_end > 0 else None
+                )
                 if m_mnt and art.get("prix_vente_detail"):
                     mnt_v = _parse_nombre(m_mnt.group(1))
                     if mnt_v and mnt_v > 0:
