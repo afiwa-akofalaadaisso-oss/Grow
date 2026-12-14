@@ -13034,28 +13034,43 @@
                 _gvlConnSid = sid;
                 clearTimeout(_gvlReconnectTimer);
                 clearInterval(window._gvlPingTimer);
+                // Fermer proprement toute ancienne instance WebSocket avant d'en ouvrir une nouvelle (évite les boucles)
+                if (_gvlWs) {
+                    try {
+                        _gvlWs.onopen = null;
+                        _gvlWs.onmessage = null;
+                        _gvlWs.onerror = null;
+                        _gvlWs.onclose = null;
+                        if (_gvlWs.readyState === WebSocket.OPEN || _gvlWs.readyState === WebSocket.CONNECTING) {
+                            _gvlWs.close(1000, 'reconnect');
+                        }
+                    } catch (_) { }
+                    _gvlWs = null;
+                }
                 _gvlSetConnStatus(_gvlReconnectAttempts > 0 ? 'reconnecting' : 'connecting');
                 const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
                 const pmeTok = (() => { try { return localStorage.getItem('growth_pme_session_token') || ''; } catch (_) { return ''; } })();
                 const liveEng = (() => { try { return localStorage.getItem('growth_live_voice_engine') || 'bakumba'; } catch (_) { return 'bakumba'; } })();
                 const wsUrl = `${proto}//${window.location.host}/ws/live-voice?phone=${encodeURIComponent(ph)}&session_id=${encodeURIComponent(sid)}&voice_engine=${encodeURIComponent(liveEng)}${pmeTok ? '&token=' + encodeURIComponent(pmeTok) : ''}`;
-                _gvlWs = new WebSocket(wsUrl);
-                _gvlWs.binaryType = 'arraybuffer';
-                _gvlWs.onopen = () => {
+                const ws = new WebSocket(wsUrl);
+                _gvlWs = ws;
+                ws.binaryType = 'arraybuffer';
+                ws.onopen = () => {
+                    if (_gvlWs !== ws) return;
                     _gvlReconnectAttempts = 0;
                     _gvlStopPlayback(); // Réinitialise proprement le micro (jamais bloqué après reconnexion)
                     _gvlSetConnStatus('connected');
                     if (_gvlActive) _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
-                    // Ping keepalive toutes les 15s pour empêcher Render/4G de fermer le WebSocket sur silence
+                    // Ping keepalive toutes les 10s (même micro muet / anti-écho) pour maintenir Render & 4G actifs
                     clearInterval(window._gvlPingTimer);
                     window._gvlPingTimer = setInterval(() => {
-                        if (_gvlActive && _gvlWs && _gvlWs.readyState === WebSocket.OPEN) {
-                            try { _gvlWs.send(JSON.stringify({ type: 'ping' })); } catch (_) { }
+                        if (_gvlActive && _gvlWs === ws && ws.readyState === WebSocket.OPEN) {
+                            try { ws.send(JSON.stringify({ type: 'ping' })); } catch (_) { }
                         }
-                    }, 15000);
+                    }, 10000);
                 };
-                _gvlWs.onmessage = (ev) => {
-                    if (!_gvlActive) return;
+                ws.onmessage = (ev) => {
+                    if (!_gvlActive || _gvlWs !== ws) return;
                     if (ev.data instanceof ArrayBuffer) {
                         _gvlSetUi('Growth répond...', '', true);
                         _gvlPlayPcm24k(ev.data);
@@ -13063,6 +13078,7 @@
                     }
                     try {
                         const msg = JSON.parse(ev.data);
+                        if (msg.type === 'pong') return;
                         if (msg.session_id && typeof window._setActiveAppChatSessionId === 'function') {
                             window._setActiveAppChatSessionId(msg.session_id);
                         }
@@ -13144,24 +13160,31 @@
                         }
                     } catch (_) { }
                 };
-                _gvlWs.onerror = () => {
+                ws.onerror = (err) => {
+                    if (_gvlWs !== ws) return;
+                    console.warn('[GROWTH LIVE WS ERROR]', err);
                     if (_gvlActive) {
                         _gvlSetConnStatus('reconnecting');
                         _gvlSetUi('Reconnexion...', 'Micro-coupure réseau détectée...', false);
                     }
                 };
-                _gvlWs.onclose = (ev) => {
+                ws.onclose = (ev) => {
+                    if (_gvlWs !== ws) return;
                     clearInterval(window._gvlPingTimer);
+                    const code = ev ? ev.code : 0;
+                    const reason = (ev && ev.reason) ? ev.reason : '';
+                    console.warn(`[GROWTH LIVE WS CLOSED] code=${code} reason=${reason || '(none)'}`);
                     if (!_gvlActive) return;
-                    if (ev && ev.code === 4003) {
-                        _gvlSetUi('Session expirée', 'Reconnectez votre code PIN puis relancez le Live.', false);
+                    if (code === 4003 || code === 4001) {
+                        _gvlSetUi('Session expirée', `Code ${code} : reconnectez votre code PIN puis relancez le Live.`, false);
                         return;
                     }
                     _gvlSetConnStatus('reconnecting');
-                    if (_gvlReconnectAttempts < 8) {
+                    if (_gvlReconnectAttempts < 6) {
                         _gvlReconnectAttempts += 1;
-                        const delayMs = Math.min(5000, 1000 * _gvlReconnectAttempts);
-                        _gvlSetUi('Reconnexion...', `Reprise automatique (${_gvlReconnectAttempts}/8)...`, false);
+                        // Backoff exponentiel : 1s, 2s, 4s, 8s, 8s, 8s
+                        const delayMs = Math.min(8000, 1000 * Math.pow(2, _gvlReconnectAttempts - 1));
+                        _gvlSetUi('Reconnexion...', `Reprise auto dans ${Math.round(delayMs / 1000)}s (code ${code}, ${_gvlReconnectAttempts}/6)...`, false);
                         clearTimeout(_gvlReconnectTimer);
                         _gvlReconnectTimer = setTimeout(() => {
                             if (_gvlActive && _gvlConnPhone) {
@@ -13169,7 +13192,7 @@
                             }
                         }, delayMs);
                     } else {
-                        _gvlSetUi('Connexion perdue', 'Appuyez sur Fermer puis relancez le Live', false);
+                        _gvlSetUi('Connexion perdue', `Code ${code} — Appuyez sur Fermer puis relancez le Live`, false);
                     }
                 };
             }

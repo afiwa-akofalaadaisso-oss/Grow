@@ -584,8 +584,15 @@ async def run_pipecat_live_session(
             if isinstance(data, str) and data.strip():
                 try:
                     ev = json.loads(data)
-                    if isinstance(ev, dict) and ev.get("type") in ("force_send", "end_turn"):
-                        return UserStoppedSpeakingFrame()
+                    if isinstance(ev, dict):
+                        if ev.get("type") == "ping":
+                            try:
+                                await websocket.send_text('{"type":"pong"}')
+                            except Exception:
+                                pass
+                            return None
+                        if ev.get("type") in ("force_send", "end_turn"):
+                            return UserStoppedSpeakingFrame()
                 except Exception:
                     pass
             return None
@@ -1401,8 +1408,14 @@ async def run_gemini_native_live_session(
                     if raw_t:
                         try:
                             ev = json.loads(raw_t)
-                            if isinstance(ev, dict) and ev.get("type") in ("force_send", "end_turn"):
-                                await sess.send_realtime_input(audio_stream_end=True)
+                            if isinstance(ev, dict):
+                                if ev.get("type") == "ping":
+                                    try:
+                                        await websocket.send_text('{"type":"pong"}')
+                                    except Exception:
+                                        pass
+                                elif ev.get("type") in ("force_send", "end_turn"):
+                                    await sess.send_realtime_input(audio_stream_end=True)
                         except Exception:
                             pass
 
