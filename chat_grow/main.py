@@ -8985,8 +8985,14 @@ async def api_pme_chat_transcribe(
 
 
 @app.websocket("/ws/live-voice")
-async def ws_live_voice(websocket: WebSocket, phone: str = "", session_id: str = "__new__", token: str = ""):
-    """Pipeline vocal temps réel unifié Pipecat (Silero VAD + Gemini Live STT + 8 Piliers + Voix Bakumba)."""
+async def ws_live_voice(
+    websocket: WebSocket,
+    phone: str = "",
+    session_id: str = "__new__",
+    token: str = "",
+    voice_engine: str = "bakumba",
+):
+    """Pipeline vocal temps réel unifié (Bakumba ElevenLabs ou Gemini Live natif ultra-rapide)."""
     await websocket.accept()
     clean_p = _normalize_pme_phone_chat(phone)
     if not clean_p:
@@ -9013,8 +9019,11 @@ async def ws_live_voice(websocket: WebSocket, phone: str = "", session_id: str =
         pass  # type: ignore[method-assign]
 
     try:
-        from chat_grow.live_pipecat_agent import run_pipecat_live_session
-        await run_pipecat_live_session(websocket, clean_p, session_id=session_id)
+        from chat_grow.live_pipecat_agent import run_gemini_native_live_session, run_pipecat_live_session
+        if (voice_engine or "").strip().lower() == "gemini_native":
+            await run_gemini_native_live_session(websocket, clean_p, session_id=session_id)
+        else:
+            await run_pipecat_live_session(websocket, clean_p, session_id=session_id)
     except Exception as e_ws:
         import traceback
         traceback.print_exc()

@@ -1567,6 +1567,22 @@
                                 style="transform: translateX(20px);"></span>
                         </button>
                     </div>
+
+                    <div class="px-4 py-3.5 flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3">
+                            <i class="fa-solid fa-bolt text-[#c2410c] w-5 text-center"></i>
+                            <div>
+                                <div class="text-xs font-bold text-[#110f10]">Mode vocal Ultra-Rapide</div>
+                                <div id="liveEngineStatusSub" class="text-[10.5px] text-[#5f5b5d]">Voix Bakumba (ElevenLabs · Wolof &amp; FR)</div>
+                            </div>
+                        </div>
+                        <button type="button" id="btnToggleLiveEngine" onclick="toggleGrowthLiveEngine()"
+                            class="w-12 h-7 rounded-full bg-slate-300 relative transition-colors cursor-pointer p-0.5">
+                            <span id="liveEngineKnob"
+                                class="block w-6 h-6 rounded-full bg-white shadow transition-transform"
+                                style="transform: translateX(0px);"></span>
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -5193,6 +5209,31 @@
         };
 
         // === ENVOI AUTOMATIQUE DU JETON PIN SIGNÉ SUR /api/pme/* ===
+        function _syncLiveEngineSwitchUi() {
+            let eng = 'bakumba';
+            try { eng = localStorage.getItem('growth_live_voice_engine') || 'bakumba'; } catch (_) { }
+            const isFast = (eng === 'gemini_native');
+            const btn = document.getElementById('btnToggleLiveEngine');
+            const knob = document.getElementById('liveEngineKnob');
+            const sub = document.getElementById('liveEngineStatusSub');
+            if (btn) {
+                btn.classList.toggle('bg-[#c2410c]', isFast);
+                btn.classList.toggle('bg-slate-300', !isFast);
+            }
+            if (knob) knob.style.transform = isFast ? 'translateX(20px)' : 'translateX(0px)';
+            if (sub) sub.textContent = isFast
+                ? 'Gemini Live natif (ultra-rapide · ~0,4 s · 0 coupure)'
+                : 'Voix Bakumba (ElevenLabs · Wolof & FR)';
+        }
+        window.toggleGrowthLiveEngine = function () {
+            let cur = 'bakumba';
+            try { cur = localStorage.getItem('growth_live_voice_engine') || 'bakumba'; } catch (_) { }
+            const next = (cur === 'gemini_native') ? 'bakumba' : 'gemini_native';
+            try { localStorage.setItem('growth_live_voice_engine', next); } catch (_) { }
+            _syncLiveEngineSwitchUi();
+        };
+        document.addEventListener('DOMContentLoaded', _syncLiveEngineSwitchUi);
+        setTimeout(_syncLiveEngineSwitchUi, 400);
         (function () {
             if (window._growthAuthFetchWrapped) return;
             window._growthAuthFetchWrapped = true;
@@ -12979,7 +13020,8 @@
                 _gvlSetConnStatus('reconnecting');
                 const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
                 const pmeTok = (() => { try { return localStorage.getItem('growth_pme_session_token') || ''; } catch (_) { return ''; } })();
-                const wsUrl = `${proto}//${window.location.host}/ws/live-voice?phone=${encodeURIComponent(ph)}&session_id=${encodeURIComponent(sid)}${pmeTok ? '&token=' + encodeURIComponent(pmeTok) : ''}`;
+                const liveEng = (() => { try { return localStorage.getItem('growth_live_voice_engine') || 'bakumba'; } catch (_) { return 'bakumba'; } })();
+                const wsUrl = `${proto}//${window.location.host}/ws/live-voice?phone=${encodeURIComponent(ph)}&session_id=${encodeURIComponent(sid)}&voice_engine=${encodeURIComponent(liveEng)}${pmeTok ? '&token=' + encodeURIComponent(pmeTok) : ''}`;
                 _gvlWs = new WebSocket(wsUrl);
                 _gvlWs.binaryType = 'arraybuffer';
                 _gvlWs.onopen = () => {

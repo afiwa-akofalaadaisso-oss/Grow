@@ -1245,3 +1245,210 @@ async def run_pipecat_live_session(
     finally:
         await live_stt_stream.close()
         gc.collect()
+
+
+async def run_gemini_native_live_session(
+    websocket: WebSocket,
+    phone: str,
+    session_id: str = "__new__",
+) -> None:
+    """Mode Ultra-Rapide (Gemini Live Audio-to-Audio natif, ~0.4s, zéro saut ElevenLabs)
+    connecté aux 8 Piliers SYSCOHADA via l'outil executer_action_growth."""
+    sid = f"sess_{uuid.uuid4().hex[:8]}" if session_id in ("__new__", "new", "") else session_id
+    api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
+    if not api_key:
+        await run_pipecat_live_session(websocket, phone, session_id=sid)
+        return
+
+    from google import genai
+    from google.genai import types
+    from chat_grow.main import _append_app_chat_session_messages, handle_incoming_message
+    from chat_grow.agent_tools import LIVE_UI_ACTIONS_CTX, LIVE_UI_EMIT_CB_CTX
+
+    sys_inst = (
+        _build_locked_system_prompt("Growth PME")
+        + "\n\nRÈGLE OUTIL OBLIGATOIRE : Pour TOUTE opération métier ou question sur les chiffres "
+        "(vente, dépense, achat, stock, carnet, crédit, dette, caisse, solde, reçu, facture, client, fournisseur, bilan), "
+        "tu DOIS appeler l'outil `executer_action_growth(demande=...)` avec la demande exacte du commerçant AVANT de répondre. "
+        "Ne jamais inventer un chiffre, un solde ou un prix. Pour les salutations ou discussions simples, réponds directement avec chaleur."
+    )
+
+    tool_decl = types.Tool(
+        function_declarations=[
+            types.FunctionDeclaration(
+                name="executer_action_growth",
+                description=(
+                    "Exécute toute action métier ou comptable Growth (8 Piliers SYSCOHADA : stock, ventes, "
+                    "dépenses, caisse, carnets clients/fournisseurs 411/401, reçus, consultations de soldes)."
+                ),
+                parameters=types.Schema(
+                    type=types.Type.OBJECT,
+                    properties={
+                        "demande": types.Schema(
+                            type=types.Type.STRING,
+                            description="La demande exacte et complète du commerçant.",
+                        )
+                    },
+                    required=["demande"],
+                ),
+            )
+        ]
+    )
+
+    cfg = types.LiveConnectConfig(
+        response_modalities=["AUDIO"],
+        speech_config=types.SpeechConfig(
+            voice_config=types.VoiceConfig(
+                prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Orus")
+            )
+        ),
+        system_instruction=types.Content(parts=[types.Part.from_text(text=sys_inst)]),
+        input_audio_transcription=types.AudioTranscriptionConfig(),
+        output_audio_transcription=types.AudioTranscriptionConfig(),
+        tools=[tool_decl],
+    )
+
+    cli = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
+    speaking = False
+    u_buf: list = []
+    g_buf: list = []
+
+    try:
+        async with cli.aio.live.connect(model="gemini-3.1-flash-live-preview", config=cfg) as sess:
+            await websocket.send_text(json.dumps({"type": "engine", "engine": "gemini_native"}))
+
+            async def _ws_to_gemini():
+                while True:
+                    msg = await websocket.receive()
+                    m_type = msg.get("type")
+                    if m_type == "websocket.disconnect":
+                        break
+                    raw_b = msg.get("bytes")
+                    if raw_b:
+                        await sess.send_realtime_input(
+                            audio=types.Blob(data=raw_b, mime_type="audio/pcm;rate=16000")
+                        )
+                        continue
+                    raw_t = msg.get("text")
+                    if raw_t:
+                        try:
+                            ev = json.loads(raw_t)
+                            if isinstance(ev, dict) and ev.get("type") in ("force_send", "end_turn"):
+                                await sess.send_realtime_input(audio_stream_end=True)
+                        except Exception:
+                            pass
+
+            async def _gemini_to_ws():
+                nonlocal speaking
+                async for resp in sess.receive():
+                    # 1) Appels d'outils 8 Piliers SYSCOHADA
+                    tc = getattr(resp, "tool_call", None)
+                    if tc and getattr(tc, "function_calls", None):
+                        fn_resps = []
+                        for fc in tc.function_calls:
+                            fc_name = getattr(fc, "name", "")
+                            fc_id = getattr(fc, "id", "")
+                            fc_args = getattr(fc, "args", None) or {}
+                            demande = str(fc_args.get("demande") or " ".join(u_buf) or "").strip()
+                            ui_actions_buf: list = []
+                            async def _push_ui_ev(ev_dict: dict):
+                                try:
+                                    await websocket.send_text(json.dumps(ev_dict))
+                                except Exception:
+                                    pass
+                            _ui_tok = LIVE_UI_ACTIONS_CTX.set(ui_actions_buf)
+                            _cb_tok = LIVE_UI_EMIT_CB_CTX.set(_push_ui_ev)
+                            try:
+                                rep = await asyncio.wait_for(
+                                    handle_incoming_message(
+                                        phone, demande, None, save_wa_history=False, app_session_id=sid
+                                    ),
+                                    timeout=35.0,
+                                )
+                            except Exception as e_hm:
+                                print(f"[GEMINI NATIVE TOOL ERR] {e_hm}")
+                                rep = "Excuse-moi, je n'ai pas pu finaliser cette opération. Peux-tu répéter ?"
+                            finally:
+                                LIVE_UI_ACTIONS_CTX.reset(_ui_tok)
+                                LIVE_UI_EMIT_CB_CTX.reset(_cb_tok)
+                            for _ua in ui_actions_buf:
+                                await _push_ui_ev(_ua)
+                            rep_clean = re.sub(r"\n*📎\s*Justificatifs?.*", "", str(rep or ""), flags=re.S).strip()
+                            rep_clean = re.sub(r"\n*📸\s*Photo du stock initial\s*:[^\n]*", "", rep_clean, flags=re.I).strip()
+                            rep_clean = re.sub(
+                                r"\n*Vous pouvez suivre en temps réel sur l['’]application Growth[^\n]*",
+                                "",
+                                rep_clean,
+                                flags=re.I,
+                            ).strip()
+                            fn_resps.append(
+                                types.FunctionResponse(
+                                    id=fc_id,
+                                    name=fc_name,
+                                    response={"resultat": rep_clean or "OK"},
+                                )
+                            )
+                        await sess.send_tool_response(function_responses=fn_resps)
+                        continue
+
+                    sc = getattr(resp, "server_content", None)
+                    if not sc:
+                        continue
+                    if getattr(sc, "interrupted", False):
+                        speaking = False
+                        await websocket.send_text(json.dumps({"type": "barge_in"}))
+                        continue
+                    it = getattr(sc, "input_transcription", None)
+                    if it and getattr(it, "text", None):
+                        u_buf.append(str(it.text).strip())
+                    ot = getattr(sc, "output_transcription", None)
+                    if ot and getattr(ot, "text", None):
+                        g_buf.append(str(ot.text).strip())
+                    mt = getattr(sc, "model_turn", None)
+                    if mt and getattr(mt, "parts", None):
+                        for p in mt.parts:
+                            idata = getattr(p, "inline_data", None)
+                            if idata and getattr(idata, "data", None):
+                                if not speaking:
+                                    speaking = True
+                                    await websocket.send_text(json.dumps({"type": "state", "state": "speaking"}))
+                                await websocket.send_bytes(idata.data)
+                    if getattr(sc, "turn_complete", False):
+                        u_txt = " ".join(u_buf).strip()
+                        g_txt = " ".join(g_buf).strip()
+                        u_buf.clear()
+                        g_buf.clear()
+                        if u_txt:
+                            await websocket.send_text(json.dumps({"type": "stt", "text": u_txt}))
+                        if g_txt:
+                            await websocket.send_text(json.dumps({"type": "llm_end", "text": g_txt}))
+                        if speaking:
+                            speaking = False
+                            await websocket.send_text(json.dumps({"type": "state", "state": "listening"}))
+                        if u_txt or g_txt:
+                            asyncio.create_task(
+                                asyncio.to_thread(
+                                    _append_app_chat_session_messages,
+                                    phone,
+                                    sid,
+                                    u_txt or "[Vocal Live]",
+                                    g_txt or "[Réponse vocale]",
+                                    None,
+                                    None,
+                                    None,
+                                )
+                            )
+
+            t_in = asyncio.create_task(_ws_to_gemini())
+            t_out = asyncio.create_task(_gemini_to_ws())
+            done, pending = await asyncio.wait({t_in, t_out}, return_when=asyncio.FIRST_COMPLETED)
+            for pt in pending:
+                pt.cancel()
+                try:
+                    await pt
+                except Exception:
+                    pass
+    except Exception as e_gn:
+        print(f"[GEMINI NATIVE LIVE ERR] {e_gn}")
+    finally:
+        gc.collect()
