@@ -385,9 +385,9 @@ async def _prewarm_backchannel_cache() -> None:
                 items_to_warm.append((f"bc:{lang}:{intent}", lang, phrase))
         for lang, phrase in _BACKCHANNEL_FOLLOWUP.items():
             items_to_warm.append((f"bcf:{lang}", lang, phrase))
-        for key, lang, phrase in items_to_warm:
+        async def _warm_one(key: str, lang: str, phrase: str) -> None:
             if _tts_cache_get(key):
-                continue
+                return
             model_id = (
                 (os.getenv("ELEVENLABS_WOLOF_MODEL_ID") or "eleven_v3").strip()
                 if lang == "wo"
@@ -430,6 +430,12 @@ async def _prewarm_backchannel_cache() -> None:
                 if len(pcm_data) % 2 == 1:
                     pcm_data += b"\x00"
                 _tts_cache_put(key, pcm_data)
+
+        # Préchauffer les 6 phrases FR en PARALLÈLE (~0.5s total) avant les phrases Wolof
+        fr_items = [(k, l, p) for (k, l, p) in items_to_warm if l == "fr"]
+        wo_items = [(k, l, p) for (k, l, p) in items_to_warm if l != "fr"]
+        await asyncio.gather(*(_warm_one(k, l, p) for (k, l, p) in fr_items), return_exceptions=True)
+        await asyncio.gather(*(_warm_one(k, l, p) for (k, l, p) in wo_items), return_exceptions=True)
     except Exception as e_warm:
         print(f"[PIPECAT BACKCHANNEL WARM INFO] {e_warm}")
         _BACKCHANNEL_WARMING = False
@@ -1131,9 +1137,9 @@ async def run_pipecat_live_session(
                         async def _cover_wait_time():
                             nonlocal _bc_sent
                             try:
-                                # Attendre 1.20 s : si la réponse arrive vite, aucune phrase d'attente
+                                # Attendre 0.50 s : dès que le traitement métier prend > 0.5s, dire la phrase Option A
                                 try:
-                                    await asyncio.wait_for(_bc_done.wait(), timeout=1.20)
+                                    await asyncio.wait_for(_bc_done.wait(), timeout=0.50)
                                     return
                                 except asyncio.TimeoutError:
                                     pass
