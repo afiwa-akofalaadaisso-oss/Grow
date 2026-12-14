@@ -12075,39 +12075,41 @@
     <!-- CURSEUR FANTÔME LUMINEUX GROWTH SCREEN PILOT -->
     <div id="gspGhostCursor" aria-hidden="true"></div>
 
-    <!-- MINI-BARRE VOCALE FLOTTANTE (PiP) PENDANT LA NAVIGATION AUTOMATIQUE -->
-    <div id="growthVoiceLiveMiniBar" onclick="restaurerModeVocalLive()"
-        class="hidden fixed left-3 right-3 z-[155] max-w-md mx-auto bg-[#110f10]/95 backdrop-blur-md border border-white/15 text-white rounded-2xl px-3.5 py-2.5 shadow-[0_14px_38px_rgba(0,0,0,0.42)] flex items-center justify-between gap-3 cursor-pointer select-none"
-        style="bottom: calc(82px + env(safe-area-inset-bottom, 0px));">
-        <div class="flex items-center gap-3 min-w-0 flex-1">
-            <div id="gvlMiniWave"
-                class="w-9 h-9 rounded-xl bg-white/10 border border-white/10 flex items-center justify-center gap-[3px] shrink-0">
-                <span class="gvl-eq-bar h-3.5" style="animation-delay:0s;"></span>
+    <!-- CARRÉ FLOTTANT "APPEL LIVE" (PiP DÉPLAÇABLE EN HAUT D'ÉCRAN) -->
+    <div id="growthVoiceLiveMiniBar"
+        class="hidden fixed z-[158] w-[108px] h-[108px] bg-[#110f10]/95 backdrop-blur-md border border-white/20 text-white rounded-[24px] p-2.5 shadow-[0_16px_40px_rgba(0,0,0,0.45)] flex flex-col justify-between select-none cursor-grab active:cursor-grabbing"
+        style="top: calc(14px + env(safe-area-inset-top, 0px)); right: 14px; touch-action: none;">
+        <div class="flex items-center justify-between gap-1">
+            <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-white/10 text-[9px] font-black tracking-wider uppercase text-white/90">
+                <span id="gvlMiniConnDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" title="Connecté"></span>
+                <span>LIVE</span>
+            </span>
+            <button type="button" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation(); fermerModeVocalLive();"
+                class="w-6 h-6 rounded-full bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center transition active:scale-90 cursor-pointer shrink-0"
+                title="Raccrocher le Live">
+                <i class="fa-solid fa-phone-slash text-[9px]"></i>
+            </button>
+        </div>
+        <div class="flex flex-col items-center justify-center gap-1 my-auto">
+            <div id="gvlMiniWave" class="flex items-center justify-center gap-[3px] h-6">
+                <span class="gvl-eq-bar h-3" style="animation-delay:0s;"></span>
                 <span class="gvl-eq-bar h-5" style="animation-delay:0.15s;"></span>
                 <span class="gvl-eq-bar h-4" style="animation-delay:0.3s;"></span>
                 <span class="gvl-eq-bar h-2.5" style="animation-delay:0.45s;"></span>
             </div>
-            <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-1.5">
-                    <span id="gvlMiniConnDot" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"
-                        title="Connecté"></span>
-                    <p id="gvlMiniTitle" class="text-[12px] font-extrabold text-white truncate leading-tight">Growth
-                        Live · Écoute...</p>
-                </div>
-                <p id="gvlMiniSub" class="text-[10.5px] font-medium text-white/65 truncate leading-tight mt-0.5">Touchez
-                    pour agrandir ou parlez directement</p>
-            </div>
+            <p id="gvlMiniTitle" class="text-[10.5px] font-extrabold text-white truncate max-w-full leading-tight text-center">Écoute...</p>
+            <p id="gvlMiniSub" class="hidden"></p>
         </div>
-        <div class="flex items-center gap-2 shrink-0" onclick="event.stopPropagation()">
-            <button type="button" onclick="togglePauseModeVocalLive()"
-                class="w-9 h-9 rounded-full bg-white/12 hover:bg-white/20 text-white flex items-center justify-center transition active:scale-95 cursor-pointer"
+        <div class="flex items-center justify-between gap-1">
+            <button type="button" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation(); togglePauseModeVocalLive();"
+                class="flex-1 h-6 rounded-full bg-white/12 hover:bg-white/20 text-white flex items-center justify-center gap-1 text-[9.5px] font-bold transition active:scale-95 cursor-pointer"
                 title="Pause / Reprendre le micro">
-                <i id="gvlMiniMicIcon" class="fa-solid fa-microphone text-xs"></i>
+                <i id="gvlMiniMicIcon" class="fa-solid fa-microphone text-[10px]"></i>
             </button>
-            <button type="button" onclick="fermerModeVocalLive()"
-                class="w-9 h-9 rounded-full bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center transition active:scale-95 cursor-pointer"
-                title="Arrêter le Mode Live">
-                <i class="fa-solid fa-stop text-xs"></i>
+            <button type="button" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation(); restaurerModeVocalLive();"
+                class="w-6 h-6 rounded-full bg-white/12 hover:bg-white/20 text-white flex items-center justify-center transition active:scale-95 cursor-pointer shrink-0"
+                title="Agrandir le Live">
+                <i class="fa-solid fa-expand text-[9px]"></i>
             </button>
         </div>
     </div>
@@ -12205,8 +12207,24 @@
             let _gvlProcessor = null;
             let _gvlWs = null;
             let _gvlPlayCtx = null;
-            let _gvlNextPlayTime = 0;
-            let _gvlActiveSources = [];
+            let _gvlPlayerNode = null;
+            let _gvlPlayerKind = ''; // 'worklet' | 'script'
+            let _gvlPlayerReady = false;
+            let _gvlPlayerInitPromise = null;
+            let _gvlPendingChunks = [];
+            let _gvlOddByte = null;
+            let _gvlAudioPlaying = false;
+            let _gvlLastAudioEndTs = 0;
+            let _gvlPendingListeningDone = false;
+            let _gvlBargeFrames = 0;
+            // Fallback ScriptProcessor ring buffer state
+            let _gvlFbQueue = [];
+            let _gvlFbHeadIdx = 0;
+            let _gvlFbReadPos = 0;
+            let _gvlFbBuffered = 0;
+            let _gvlFbPlaying = false;
+            let _gvlFbFlushing = false;
+            let _gvlFbGain = 0;
             let _gvlSpeaking = false;
             let _gvlTargetAmp = 0.08;
             let _gvlSmoothAmp = 0.08;
@@ -12219,7 +12237,7 @@
                 if (!canvas) return;
                 const dpr = Math.min(window.devicePixelRatio || 1, 2);
                 const size = 320;
-                if (canvas.width !== size * dpr) {
+                if (canvas.width !== size * dpr || canvas.height !== size * dpr) {
                     canvas.width = size * dpr;
                     canvas.height = size * dpr;
                 }
@@ -12257,7 +12275,8 @@
                     ctx.clearRect(0, 0, size, size);
                     const cx = size / 2, cy = size / 2, baseR = 96;
                     const rotY = _gvlPhase * 0.45;
-                    const rotX = Math.sin(_gvlPhase * 0.32) * 0.35; ath.cos(rotY), sinY = Math.sin(rotY);
+                    const rotX = Math.sin(_gvlPhase * 0.32) * 0.35;
+                    const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
                     const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
                     const dispAmp = 6 + _gvlSmoothAmp * 26;
 
@@ -12281,7 +12300,7 @@
                         const d = proj[i];
                         const depth = (d.z + baseR + dispAmp) / (2 * (baseR + dispAmp));
                         const alpha = Math.max(0.14, Math.min(0.98, 0.18 + depth * 0.82));
-                        const radDot = 1.0 + depth * 1.55 + (d.w > 0 ? d.w * 0.3 : 0);
+                        const radDot = Math.max(0.6, 1.0 + depth * 1.55 + (d.w > 0 ? d.w * 0.3 : 0));
                         // Palette orange foncé Growth (#9a3412 -> #c2410c -> #ea580c -> #fb923c)
                         const rCol = Math.round(154 + depth * 97);
                         const gCol = Math.round(52 + depth * 82);
@@ -12332,41 +12351,376 @@
                 if (tEl) tEl.style.color = isDark ? '#f4f4f5' : '#110f10';
             }
 
-            function _gvlStopPlayback() {
-                while (_gvlActiveSources.length > 0) {
-                    const src = _gvlActiveSources.pop();
-                    try { src.stop(); } catch (_) { }
+            function _gvlFinishListeningTransition() {
+                if (!_gvlActive) return;
+                _gvlPendingListeningDone = false;
+                _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
+                const phSync = _gvlGetPhone();
+                if (phSync && typeof connecterParTelephone === 'function') {
+                    connecterParTelephone(phSync).catch(() => { });
                 }
-                if (_gvlPlayCtx) _gvlNextPlayTime = _gvlPlayCtx.currentTime;
+                if (typeof window.chargerNotificationsPme === 'function') {
+                    window.chargerNotificationsPme(false, true);
+                }
+            }
+
+            function _gvlOnPlayerDrained() {
+                _gvlAudioPlaying = false;
+                _gvlLastAudioEndTs = performance.now();
+                if (_gvlPendingListeningDone) {
+                    _gvlFinishListeningTransition();
+                } else {
+                    _gvlSpeaking = false;
+                }
+            }
+
+            function _gvlIsPlaybackActive() {
+                if (_gvlAudioPlaying) return true;
+                if (_gvlLastAudioEndTs > 0 && (performance.now() - _gvlLastAudioEndTs) < 320) return true;
+                return false;
+            }
+
+            function _gvlInitScriptFallback(ctx) {
+                const node = ctx.createScriptProcessor(2048, 0, 1);
+                const step = 24000 / ctx.sampleRate;
+                const prebuf = 4320; // 180 ms à 24 kHz
+                const rampStep = 1 / Math.max(1, Math.round(ctx.sampleRate * 0.006));
+                node.onaudioprocess = (ev) => {
+                    const out = ev.outputBuffer.getChannelData(0);
+                    if (!_gvlActive) {
+                        out.fill(0);
+                        return;
+                    }
+                    if (!_gvlFbPlaying) {
+                        if (_gvlFbBuffered >= prebuf || (_gvlFbFlushing && _gvlFbBuffered > 0)) {
+                            _gvlFbPlaying = true;
+                        } else {
+                            out.fill(0);
+                            return;
+                        }
+                    }
+                    for (let i = 0; i < out.length; i++) {
+                        if (_gvlFbBuffered <= 1 && !_gvlFbFlushing) {
+                            // Underrun : fondu doux vers 0 pour zéro "tic"
+                            _gvlFbGain = Math.max(0, _gvlFbGain - rampStep);
+                            out[i] = 0;
+                            if (_gvlFbGain <= 0.0001) {
+                                _gvlFbPlaying = false;
+                                for (let j = i + 1; j < out.length; j++) out[j] = 0;
+                                break;
+                            }
+                            continue;
+                        }
+                        if (_gvlFbBuffered <= 0) {
+                            _gvlFbGain = Math.max(0, _gvlFbGain - rampStep);
+                            out[i] = 0;
+                            if (_gvlFbGain <= 0.0001 && _gvlFbPlaying) {
+                                _gvlFbPlaying = false;
+                                _gvlFbFlushing = false;
+                                setTimeout(_gvlOnPlayerDrained, 0);
+                            }
+                            continue;
+                        }
+                        let cur = _gvlFbQueue[_gvlFbHeadIdx];
+                        while (cur && _gvlFbReadPos >= cur.length) {
+                            _gvlFbReadPos -= cur.length;
+                            _gvlFbHeadIdx++;
+                            if (_gvlFbHeadIdx > 32) {
+                                _gvlFbQueue.splice(0, _gvlFbHeadIdx);
+                                _gvlFbHeadIdx = 0;
+                            }
+                            cur = _gvlFbQueue[_gvlFbHeadIdx];
+                        }
+                        if (!cur) {
+                            _gvlFbBuffered = 0;
+                            out[i] = 0;
+                            continue;
+                        }
+                        const idx0 = Math.floor(_gvlFbReadPos);
+                        const frac = _gvlFbReadPos - idx0;
+                        const s0 = cur[idx0] || 0;
+                        let s1 = s0;
+                        if (idx0 + 1 < cur.length) {
+                            s1 = cur[idx0 + 1];
+                        } else if (_gvlFbQueue[_gvlFbHeadIdx + 1] && _gvlFbQueue[_gvlFbHeadIdx + 1].length > 0) {
+                            s1 = _gvlFbQueue[_gvlFbHeadIdx + 1][0];
+                        }
+                        const sample = s0 + (s1 - s0) * frac;
+                        if (_gvlFbGain < 1) _gvlFbGain = Math.min(1, _gvlFbGain + rampStep);
+                        out[i] = sample * _gvlFbGain;
+                        const prevFloor = idx0;
+                        _gvlFbReadPos += step;
+                        const consumed = Math.floor(_gvlFbReadPos) - prevFloor;
+                        if (consumed > 0) _gvlFbBuffered = Math.max(0, _gvlFbBuffered - consumed);
+                    }
+                };
+                node.connect(ctx.destination);
+                _gvlPlayerNode = node;
+                _gvlPlayerKind = 'script';
+                _gvlPlayerReady = true;
+            }
+
+            async function _gvlEnsurePlayer() {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (!AC) return;
+                if (!_gvlPlayCtx || _gvlPlayCtx.state === 'closed') {
+                    try { _gvlPlayCtx = new AC({ sampleRate: 24000 }); } catch (_) { _gvlPlayCtx = new AC(); }
+                    _gvlPlayerReady = false;
+                    _gvlPlayerNode = null;
+                    _gvlPlayerInitPromise = null;
+                }
+                if (_gvlPlayCtx.state === 'suspended') {
+                    _gvlPlayCtx.resume().catch(() => { });
+                }
+                if (_gvlPlayerReady && _gvlPlayerNode) return;
+                if (_gvlPlayerInitPromise) return _gvlPlayerInitPromise;
+
+                _gvlPlayerInitPromise = (async () => {
+                    const ctx = _gvlPlayCtx;
+                    if (ctx.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
+                        try {
+                            const workletSrc = `
+                                class GrowthPcmPlayerProcessor extends AudioWorkletProcessor {
+                                    constructor() {
+                                        super();
+                                        this.q = [];
+                                        this.head = 0;
+                                        this.readPos = 0;
+                                        this.buffered = 0;
+                                        this.playing = false;
+                                        this.flushing = false;
+                                        this.clearing = false;
+                                        this.gain = 0;
+                                        this.lastSample = 0;
+                                        this.step = 24000 / sampleRate;
+                                        this.prebuf = 4320; // 180 ms à 24 kHz
+                                        this.rampStep = 1 / Math.max(1, Math.round(sampleRate * 0.006));
+                                        this.port.onmessage = (e) => {
+                                            const d = e.data;
+                                            if (!d) return;
+                                            if (d.type === 'push' && d.samples && d.samples.length) {
+                                                this.clearing = false;
+                                                this.flushing = false;
+                                                this.q.push(d.samples);
+                                                this.buffered += d.samples.length;
+                                            } else if (d.type === 'flush') {
+                                                this.flushing = true;
+                                                if (!this.playing && this.buffered === 0) {
+                                                    this.flushing = false;
+                                                    this.port.postMessage({ type: 'drained' });
+                                                }
+                                            } else if (d.type === 'clear') {
+                                                this.q = [];
+                                                this.head = 0;
+                                                this.readPos = 0;
+                                                this.buffered = 0;
+                                                this.flushing = false;
+                                                this.clearing = true;
+                                            }
+                                        };
+                                    }
+                                    process(inputs, outputs) {
+                                        const out = outputs[0] && outputs[0][0];
+                                        if (!out) return true;
+                                        if (this.clearing) {
+                                            for (let i = 0; i < out.length; i++) {
+                                                this.gain = Math.max(0, this.gain - this.rampStep);
+                                                out[i] = this.lastSample * this.gain;
+                                            }
+                                            if (this.gain <= 0.0001) {
+                                                this.clearing = false;
+                                                this.playing = false;
+                                                this.lastSample = 0;
+                                            }
+                                            return true;
+                                        }
+                                        if (!this.playing) {
+                                            if (this.buffered >= this.prebuf || (this.flushing && this.buffered > 0)) {
+                                                this.playing = true;
+                                            } else {
+                                                out.fill(0);
+                                                return true;
+                                            }
+                                        }
+                                        for (let i = 0; i < out.length; i++) {
+                                            if (this.buffered <= 1 && !this.flushing) {
+                                                this.gain = Math.max(0, this.gain - this.rampStep);
+                                                out[i] = this.lastSample * this.gain;
+                                                if (this.gain <= 0.0001) {
+                                                    this.playing = false;
+                                                    this.lastSample = 0;
+                                                    for (let j = i + 1; j < out.length; j++) out[j] = 0;
+                                                    break;
+                                                }
+                                                continue;
+                                            }
+                                            if (this.buffered <= 0) {
+                                                this.gain = Math.max(0, this.gain - this.rampStep);
+                                                out[i] = this.lastSample * this.gain;
+                                                if (this.gain <= 0.0001 && this.playing) {
+                                                    this.playing = false;
+                                                    this.flushing = false;
+                                                    this.lastSample = 0;
+                                                    this.port.postMessage({ type: 'drained' });
+                                                }
+                                                continue;
+                                            }
+                                            let cur = this.q[this.head];
+                                            while (cur && this.readPos >= cur.length) {
+                                                this.readPos -= cur.length;
+                                                this.head++;
+                                                if (this.head > 32) {
+                                                    this.q.splice(0, this.head);
+                                                    this.head = 0;
+                                                }
+                                                cur = this.q[this.head];
+                                            }
+                                            if (!cur) {
+                                                this.buffered = 0;
+                                                out[i] = 0;
+                                                continue;
+                                            }
+                                            const idx0 = Math.floor(this.readPos);
+                                            const frac = this.readPos - idx0;
+                                            const s0 = cur[idx0] || 0;
+                                            let s1 = s0;
+                                            if (idx0 + 1 < cur.length) {
+                                                s1 = cur[idx0 + 1];
+                                            } else if (this.q[this.head + 1] && this.q[this.head + 1].length > 0) {
+                                                s1 = this.q[this.head + 1][0];
+                                            }
+                                            const sample = s0 + (s1 - s0) * frac;
+                                            if (this.gain < 1) this.gain = Math.min(1, this.gain + this.rampStep);
+                                            this.lastSample = sample;
+                                            out[i] = sample * this.gain;
+                                            this.readPos += this.step;
+                                            const consumed = Math.floor(this.readPos) - idx0;
+                                            if (consumed > 0) this.buffered = Math.max(0, this.buffered - consumed);
+                                        }
+                                        return true;
+                                    }
+                                }
+                                registerProcessor('growth-pcm-player', GrowthPcmPlayerProcessor);
+                            `;
+                            const blob = new Blob([workletSrc], { type: 'application/javascript' });
+                            const url = URL.createObjectURL(blob);
+                            try {
+                                await ctx.audioWorklet.addModule(url);
+                            } finally {
+                                URL.revokeObjectURL(url);
+                            }
+                            const node = new AudioWorkletNode(ctx, 'growth-pcm-player', {
+                                numberOfInputs: 0,
+                                numberOfOutputs: 1,
+                                outputChannelCount: [1],
+                            });
+                            node.port.onmessage = (e) => {
+                                if (e.data && e.data.type === 'drained') _gvlOnPlayerDrained();
+                            };
+                            node.connect(ctx.destination);
+                            _gvlPlayerNode = node;
+                            _gvlPlayerKind = 'worklet';
+                            _gvlPlayerReady = true;
+                        } catch (_) {
+                            _gvlInitScriptFallback(ctx);
+                        }
+                    } else {
+                        _gvlInitScriptFallback(ctx);
+                    }
+                    // Vider les éventuels chunks reçus pendant l'initialisation
+                    while (_gvlPendingChunks.length > 0) {
+                        const f32 = _gvlPendingChunks.shift();
+                        _gvlPushFloat32ToPlayer(f32);
+                    }
+                    if (_gvlPendingListeningDone) {
+                        _gvlFlushPlayback();
+                    }
+                })();
+                return _gvlPlayerInitPromise;
+            }
+
+            function _gvlPushFloat32ToPlayer(float32) {
+                if (!float32 || float32.length === 0) return;
+                _gvlAudioPlaying = true;
+                if (!_gvlPlayerReady || !_gvlPlayerNode) {
+                    _gvlPendingChunks.push(float32);
+                    _gvlEnsurePlayer();
+                    return;
+                }
+                if (_gvlPlayerKind === 'worklet') {
+                    _gvlPlayerNode.port.postMessage({ type: 'push', samples: float32 }, [float32.buffer]);
+                } else {
+                    _gvlFbFlushing = false;
+                    _gvlFbQueue.push(float32);
+                    _gvlFbBuffered += float32.length;
+                }
+            }
+
+            function _gvlFlushPlayback() {
+                if (!_gvlPlayerReady || !_gvlPlayerNode) {
+                    if (_gvlPendingChunks.length === 0) _gvlOnPlayerDrained();
+                    return;
+                }
+                if (_gvlPlayerKind === 'worklet') {
+                    _gvlPlayerNode.port.postMessage({ type: 'flush' });
+                } else {
+                    _gvlFbFlushing = true;
+                    if (!_gvlFbPlaying && _gvlFbBuffered === 0) {
+                        _gvlFbFlushing = false;
+                        _gvlOnPlayerDrained();
+                    }
+                }
+            }
+
+            function _gvlStopPlayback() {
+                _gvlPendingChunks = [];
+                _gvlOddByte = null;
+                _gvlPendingListeningDone = false;
+                _gvlAudioPlaying = false;
                 _gvlSpeaking = false;
+                _gvlBargeFrames = 0;
+                if (_gvlPlayerReady && _gvlPlayerNode) {
+                    if (_gvlPlayerKind === 'worklet') {
+                        try { _gvlPlayerNode.port.postMessage({ type: 'clear' }); } catch (_) { }
+                    } else {
+                        _gvlFbQueue = [];
+                        _gvlFbHeadIdx = 0;
+                        _gvlFbReadPos = 0;
+                        _gvlFbBuffered = 0;
+                        _gvlFbPlaying = false;
+                        _gvlFbFlushing = false;
+                        _gvlFbGain = 0;
+                    }
+                }
             }
 
             function _gvlPlayPcm24k(arrayBuffer) {
                 try {
-                    if (!_gvlActive || !arrayBuffer || arrayBuffer.byteLength < 2) return;
-                    const AC = window.AudioContext || window.webkitAudioContext;
-                    if (!AC) return;
-                    if (!_gvlPlayCtx || _gvlPlayCtx.state === 'closed') _gvlPlayCtx = new AC();
-                    if (_gvlPlayCtx.state === 'suspended') _gvlPlayCtx.resume().catch(() => { });
-                    const int16 = new Int16Array(arrayBuffer);
-                    const float32 = new Float32Array(int16.length);
-                    for (let i = 0; i < int16.length; i++) {
-                        float32[i] = int16[i] / 32768;
+                    if (!_gvlActive || !arrayBuffer || arrayBuffer.byteLength < 1) return;
+                    if (_gvlPlayCtx && _gvlPlayCtx.state === 'suspended') {
+                        _gvlPlayCtx.resume().catch(() => { });
                     }
-                    const buf = _gvlPlayCtx.createBuffer(1, float32.length, 24000);
-                    buf.getChannelData(0).set(float32);
-                    const src = _gvlPlayCtx.createBufferSource();
-                    src.buffer = buf;
-                    src.connect(_gvlPlayCtx.destination);
-                    const now = _gvlPlayCtx.currentTime;
-                    if (_gvlNextPlayTime < now) _gvlNextPlayTime = now + 0.02;
-                    src.start(_gvlNextPlayTime);
-                    _gvlNextPlayTime += buf.duration;
-                    _gvlActiveSources.push(src);
-                    src.onended = () => {
-                        const idx = _gvlActiveSources.indexOf(src);
-                        if (idx !== -1) _gvlActiveSources.splice(idx, 1);
-                    };
+                    let u8 = new Uint8Array(arrayBuffer);
+                    if (_gvlOddByte !== null) {
+                        const merged = new Uint8Array(u8.length + 1);
+                        merged[0] = _gvlOddByte;
+                        merged.set(u8, 1);
+                        u8 = merged;
+                        _gvlOddByte = null;
+                    }
+                    if (u8.length % 2 === 1) {
+                        _gvlOddByte = u8[u8.length - 1];
+                        u8 = u8.subarray(0, u8.length - 1);
+                    }
+                    if (u8.length < 2) return;
+                    const sampleCount = u8.length >> 1;
+                    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+                    const float32 = new Float32Array(sampleCount);
+                    for (let i = 0; i < sampleCount; i++) {
+                        const s = dv.getInt16(i * 2, true) / 32768;
+                        float32[i] = s > 1 ? 1 : (s < -1 ? -1 : s);
+                    }
+                    _gvlPushFloat32ToPlayer(float32);
                 } catch (_) { }
             }
 
@@ -12469,15 +12823,16 @@
                             // Temps 2 : pré-navigation immédiate + carte fantôme animée pendant l'écriture Supabase
                             _gvlHandleUiPreview(msg);
                         } else if (msg.type === 'state') {
-                            if (msg.state === 'speaking') _gvlSetUi('Growth répond...', '', true);
-                            else {
-                                _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
-                                const phSync = _gvlGetPhone();
-                                if (phSync && typeof connecterParTelephone === 'function') {
-                                    connecterParTelephone(phSync).catch(() => { });
-                                }
-                                if (typeof window.chargerNotificationsPme === 'function') {
-                                    window.chargerNotificationsPme(false, true);
+                            if (msg.state === 'speaking') {
+                                _gvlPendingListeningDone = false;
+                                _gvlSetUi('Growth répond...', '', true);
+                            } else {
+                                // Attendre la fin réelle de lecture du buffer audio avant de passer en "Écoute..." et rafraîchir le DOM
+                                if (_gvlAudioPlaying || _gvlPendingChunks.length > 0) {
+                                    _gvlPendingListeningDone = true;
+                                    _gvlFlushPlayback();
+                                } else {
+                                    _gvlFinishListeningTransition();
                                 }
                             }
                         } else if (msg.type === 'quota') {
@@ -12591,13 +12946,9 @@
                     return;
                 }
                 _gvlPlayChime(true);
-                // Débloquer le contexte Audio de lecture dès le clic utilisateur (obligatoire sur iOS Safari)
+                // Débloquer le contexte Audio de lecture continu dès le clic utilisateur (obligatoire sur iOS Safari)
                 try {
-                    const AC = window.AudioContext || window.webkitAudioContext;
-                    if (AC) {
-                        if (!_gvlPlayCtx || _gvlPlayCtx.state === 'closed') _gvlPlayCtx = new AC();
-                        if (_gvlPlayCtx.state === 'suspended') _gvlPlayCtx.resume().catch(() => { });
-                    }
+                    _gvlEnsurePlayer();
                 } catch (_) { }
 
                 const ov = document.getElementById('growthVoiceLiveOverlay');
@@ -12651,7 +13002,21 @@
                             let sum = 0;
                             for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
                             const rms = Math.sqrt(sum / input.length);
-                            _gvlTargetAmp = 0.08 + Math.min(1, rms * 9.5) * 0.92;
+                            // Anti-écho logiciel : pendant que Growth parle (+ 320ms de garde), ne pas envoyer l'écho du haut-parleur
+                            // qui ferait sauter/couper la voix via barge-in. Autoriser l'interruption uniquement si voix forte soutenue.
+                            if (_gvlIsPlaybackActive()) {
+                                if (rms > 0.115) {
+                                    _gvlBargeFrames += 1;
+                                } else {
+                                    _gvlBargeFrames = 0;
+                                }
+                                if (_gvlBargeFrames < 6) {
+                                    return;
+                                }
+                            } else {
+                                _gvlBargeFrames = 0;
+                                _gvlTargetAmp = 0.08 + Math.min(1, rms * 9.5) * 0.92;
+                            }
                             if (_gvlWs && _gvlWs.readyState === WebSocket.OPEN) {
                                 _gvlWs.send(_gvlDownsampleTo16kInt16(input, _gvlAudioCtx.sampleRate));
                             }
@@ -12687,9 +13052,48 @@
             function _gvlSyncMiniBarUi(titleTxt, subTxt) {
                 const mt = document.getElementById('gvlMiniTitle');
                 const ms = document.getElementById('gvlMiniSub');
-                if (mt && titleTxt) mt.textContent = 'Growth Live · ' + titleTxt;
+                if (mt && titleTxt) mt.textContent = titleTxt;
                 if (ms && subTxt) ms.textContent = subTxt;
             }
+
+            (function _gvlInitMiniBarDrag() {
+                const el = document.getElementById('growthVoiceLiveMiniBar');
+                if (!el) return;
+                let dragging = false, moved = false, startX = 0, startY = 0, origLeft = 0, origTop = 0;
+                el.addEventListener('pointerdown', (e) => {
+                    if (e.target && e.target.closest('button')) return;
+                    dragging = true;
+                    moved = false;
+                    const rect = el.getBoundingClientRect();
+                    startX = e.clientX;
+                    startY = e.clientY;
+                    origLeft = rect.left;
+                    origTop = rect.top;
+                    el.style.right = 'auto';
+                    el.style.bottom = 'auto';
+                    el.style.left = origLeft + 'px';
+                    el.style.top = origTop + 'px';
+                    try { el.setPointerCapture(e.pointerId); } catch (_) { }
+                });
+                el.addEventListener('pointermove', (e) => {
+                    if (!dragging) return;
+                    const dx = e.clientX - startX;
+                    const dy = e.clientY - startY;
+                    if (Math.abs(dx) > 6 || Math.abs(dy) > 6) moved = true;
+                    const maxX = Math.max(8, window.innerWidth - el.offsetWidth - 8);
+                    const maxY = Math.max(8, window.innerHeight - el.offsetHeight - 8);
+                    el.style.left = Math.min(maxX, Math.max(8, origLeft + dx)) + 'px';
+                    el.style.top = Math.min(maxY, Math.max(8, origTop + dy)) + 'px';
+                });
+                const endDrag = (e) => {
+                    if (!dragging) return;
+                    dragging = false;
+                    try { el.releasePointerCapture(e.pointerId); } catch (_) { }
+                    if (!moved) window.restaurerModeVocalLive();
+                };
+                el.addEventListener('pointerup', endDrag);
+                el.addEventListener('pointercancel', endDrag);
+            })();
 
             window.reduireModeVocalLive = function () {
                 if (!_gvlActive) return;

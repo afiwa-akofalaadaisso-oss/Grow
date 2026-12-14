@@ -267,10 +267,12 @@ async def run_pipecat_live_session(
             self._interrupted = False
             self._turn_lang: Optional[str] = None
             self._warned_turn: bool = False
+            self._tts_active: bool = False
 
         def _reset_turn_voice(self) -> None:
             self._turn_lang = None
             self._warned_turn = False
+            self._tts_active = False
 
         async def _emit_tts_warning(self) -> None:
             if self._warned_turn or self._interrupted:
@@ -300,7 +302,7 @@ async def run_pipecat_live_session(
                 query_pcm = "output_format=pcm_24000"
             else:
                 model_id = "eleven_flash_v2_5"
-                query_pcm = "output_format=pcm_24000&optimize_streaming_latency=4"
+                query_pcm = "output_format=pcm_24000&optimize_streaming_latency=2"
 
             headers = {
                 "xi-api-key": el_api_key,
@@ -335,7 +337,9 @@ async def run_pipecat_live_session(
                                 continue
                             if not started:
                                 started = True
-                                await self.push_frame(TTSStartedFrame())
+                                if not self._tts_active:
+                                    self._tts_active = True
+                                    await self.push_frame(TTSStartedFrame())
                             pcm_collected.extend(raw_chunk)
                             pending.extend(raw_chunk)
                             while len(pending) >= chunk_sz and not self._interrupted:
@@ -360,7 +364,6 @@ async def run_pipecat_live_session(
                                 )
                             )
                         if started:
-                            await self.push_frame(TTSStoppedFrame())
                             await self.push_frame(
                                 OutputTransportMessageFrame(
                                     message={"type": "tts_pcm", "lang": lang, "engine": f"elevenlabs:{model_id}", "bytes": len(pcm_collected)}
@@ -390,7 +393,9 @@ async def run_pipecat_live_session(
                                 message={"type": "tts_pcm", "lang": lang, "engine": f"elevenlabs:{model_id}:mp3", "bytes": len(pcm)}
                             )
                         )
-                        await self.push_frame(TTSStartedFrame())
+                        if not self._tts_active:
+                            self._tts_active = True
+                            await self.push_frame(TTSStartedFrame())
                         for i in range(0, len(pcm), chunk_sz):
                             if self._interrupted:
                                 break
@@ -401,7 +406,6 @@ async def run_pipecat_live_session(
                                     num_channels=1,
                                 )
                             )
-                        await self.push_frame(TTSStoppedFrame())
                     return pcm
                 else:
                     print(f"[PIPECAT ELEVENLABS MP3 {resp_mp3.status_code}] {resp_mp3.text[:220]}")
@@ -435,7 +439,9 @@ async def run_pipecat_live_session(
             if pcm_cached:
                 await self.push_frame(OutputTransportMessageFrame(message={"type": "tts_pcm", "lang": lang, "bytes": len(pcm_cached)}))
                 if not self._interrupted:
-                    await self.push_frame(TTSStartedFrame())
+                    if not self._tts_active:
+                        self._tts_active = True
+                        await self.push_frame(TTSStartedFrame())
                     chunk_sz = 9600
                     for i in range(0, len(pcm_cached), chunk_sz):
                         if self._interrupted:
@@ -443,7 +449,6 @@ async def run_pipecat_live_session(
                         await self.push_frame(
                             OutputAudioRawFrame(audio=pcm_cached[i : i + chunk_sz], sample_rate=LIVE_SAMPLE_RATE_OUT, num_channels=1)
                         )
-                    await self.push_frame(TTSStoppedFrame())
                 return
 
             pcm = await self._stream_elevenlabs_pcm(speak_txt, lang)
@@ -493,6 +498,8 @@ async def run_pipecat_live_session(
                         )
                     )
                 self._full_reply = ""
+                if self._tts_active and not self._interrupted:
+                    await self.push_frame(TTSStoppedFrame())
                 self._reset_turn_voice()
                 await self.push_frame(OutputTransportMessageFrame(message={"type": "state", "state": "listening"}))
                 await self.push_frame(frame, direction)
@@ -512,10 +519,10 @@ async def run_pipecat_live_session(
     vad_proc = VADProcessor(
         vad_analyzer=SileroVADAnalyzer(
             params=VADParams(
-                confidence=0.55,
-                start_secs=0.1,
-                stop_secs=0.45,
-                min_volume=0.15,
+                confidence=0.65,
+                start_secs=0.22,
+                stop_secs=0.55,
+                min_volume=0.22,
             )
         )
     )
