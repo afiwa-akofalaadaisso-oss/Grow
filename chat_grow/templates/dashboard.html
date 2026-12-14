@@ -13077,6 +13077,7 @@
                             new TextEncoder().encode(JSON.stringify({ type: 'force_send' })),
                             { reliable: true }
                         );
+                        _playAppleFeedbackSound('thinking');
                         _gvlSetUi('Envoi...', 'Analyse de votre parole en cours...', false);
                         return;
                     } catch (_) { }
@@ -13084,6 +13085,7 @@
                 if (_gvlWs && _gvlWs.readyState === WebSocket.OPEN) {
                     try {
                         _gvlWs.send(JSON.stringify({ type: 'force_send' }));
+                        _playAppleFeedbackSound('thinking');
                         _gvlSetUi('Envoi...', 'Analyse de votre parole en cours...', false);
                     } catch (_) { }
                 }
@@ -13104,6 +13106,8 @@
                     _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
                 } else if (msg.type === 'vad' && msg.event === 'stop' && Number(msg.bytes || 0) >= 6400) {
                     _gvlBusy = true;
+                    _gvlReadySfxPlayedForTurn = false;
+                    _playAppleFeedbackSound('thinking');
                     _gvlSetUi('Analyse de ta voix...', 'Compréhension en cours...', false);
                     const miniEl = document.getElementById('growthVoiceLiveMiniBar');
                     if (miniEl && !miniEl.classList.contains('hidden')) {
@@ -13126,8 +13130,13 @@
                 } else if (msg.type === 'state') {
                     if (msg.state === 'speaking') {
                         _gvlPendingListeningDone = false;
+                        if (!_gvlReadySfxPlayedForTurn) {
+                            _gvlReadySfxPlayedForTurn = true;
+                            _playAppleFeedbackSound('ready');
+                        }
                         _gvlSetUi('Growth répond...', '', true);
                     } else {
+                        _gvlReadySfxPlayedForTurn = false;
                         if (!_gvlLkRoom && (_gvlAudioPlaying || _gvlPendingChunks.length > 0)) {
                             _gvlPendingListeningDone = true;
                             _gvlFlushPlayback();
@@ -13150,6 +13159,10 @@
                         }
                     }
                 } else if (msg.type === 'ui_action') {
+                    if (!_gvlReadySfxPlayedForTurn) {
+                        _gvlReadySfxPlayedForTurn = true;
+                        _playAppleFeedbackSound('ready');
+                    }
                     _gvlHandleUiAction(msg);
                 } else if (msg.type === 'tts_warning') {
                     const warnTxt = msg.message || "Synthèse vocale indisponible (quota atteint), réponse affichée à l'écran.";
@@ -13334,6 +13347,61 @@
             }
 
             let _gvlSfxCtx = null;
+            let _gvlReadySfxPlayedForTurn = false;
+            const _gvlLastAppleSfxTs = { thinking: 0, ready: 0 };
+
+            function _playAppleFeedbackSound(type) {
+                try {
+                    if (localStorage.getItem('growth_ui_sounds') === 'off') return;
+                    const kind = (type === 'ready') ? 'ready' : 'thinking';
+                    const tNowMs = performance.now();
+                    if ((tNowMs - (_gvlLastAppleSfxTs[kind] || 0)) < 350) return;
+                    _gvlLastAppleSfxTs[kind] = tNowMs;
+
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    if (!AC) return;
+                    if (!_gvlSfxCtx || _gvlSfxCtx.state === 'closed') _gvlSfxCtx = new AC();
+                    if (_gvlSfxCtx.state === 'suspended') _gvlSfxCtx.resume().catch(() => { });
+                    const ctx = _gvlSfxCtx;
+                    const now = ctx.currentTime;
+
+                    if (kind === 'thinking') {
+                        // Double tintement cristallin style Siri : 587 Hz (60 ms) -> 880 Hz (90 ms)
+                        const notes = [
+                            { freq: 587, start: 0.0, dur: 0.060 },
+                            { freq: 880, start: 0.065, dur: 0.090 }
+                        ];
+                        notes.forEach((n) => {
+                            const osc = ctx.createOscillator();
+                            const gain = ctx.createGain();
+                            osc.type = 'sine';
+                            const t0 = now + n.start;
+                            osc.frequency.setValueAtTime(n.freq, t0);
+                            gain.gain.setValueAtTime(0.0001, t0);
+                            gain.gain.linearRampToValueAtTime(0.08, t0 + 0.012);
+                            gain.gain.exponentialRampToValueAtTime(0.0001, t0 + n.dur);
+                            osc.connect(gain);
+                            gain.connect(ctx.destination);
+                            osc.start(t0);
+                            osc.stop(t0 + n.dur + 0.02);
+                        });
+                    } else {
+                        // Micro-note ascendante feutrée : 659 Hz -> 987 Hz sur 70 ms
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(659, now);
+                        osc.frequency.exponentialRampToValueAtTime(987, now + 0.070);
+                        gain.gain.setValueAtTime(0.0001, now);
+                        gain.gain.linearRampToValueAtTime(0.06, now + 0.012);
+                        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.070);
+                        osc.connect(gain);
+                        gain.connect(ctx.destination);
+                        osc.start(now);
+                        osc.stop(now + 0.090);
+                    }
+                } catch (_) { }
+            }
 
             function _gvlPlayChime(isOpen) {
                 try {
