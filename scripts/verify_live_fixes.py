@@ -77,7 +77,7 @@ def main() -> int:
     print("\n=== 4. Audio continu anti-tic & anti-écho ===")
     check("registerProcessor('growth-pcm-player'" in html, "Lecteur PCM continu AudioWorklet présent")
     check("_gvlInitScriptFallback" in html, "Fallback ScriptProcessor continu présent")
-    check("this.prebuf = 2400;" in html, "Pré-tampon 100 ms (2400 samples) configuré")
+    check("this.basePrebuf = 4800;" in html, "Pré-tampon adaptatif 200-400 ms (4800 samples) configuré")
     check("_gvlIsPlaybackActive()" in html, "Anti-écho micro pendant lecture actif")
     check("_gvlFinishListeningTransition()" in html, "Attente fin réelle du buffer audio avant transition Écoute")
     check("optimize_streaming_latency=2" in live_py, "ElevenLabs optimize_streaming_latency=2 (propre)")

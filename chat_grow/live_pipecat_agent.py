@@ -29,35 +29,84 @@ from chat_grow.wolof_voice import (
 _GREETING_PCM_CACHE: Dict[str, bytes] = {}
 _EL_LIVE_CLIENT: Optional[httpx.AsyncClient] = None
 _BACKCHANNEL_WARMING: bool = False
-_BACKCHANNEL_PHRASES: Dict[str, list] = {
-    "fr": [
-        "Un instant Patron, je vérifie ça tout de suite.",
-        "J'arrive Patron, je regarde ça pour toi.",
-        "D'accord Patron, je m'en occupe tout de suite.",
-        "Très bien Patron, un petit instant.",
-    ],
-    "wo": [
-        "Waaw Patron, mangi koy xool léegi.",
-        "Baax na Patron, mangi ci.",
-    ],
+_GEMINI_WARMED: bool = False
+_BACKCHANNEL_BY_INTENT: Dict[str, Dict[str, str]] = {
+    "fr": {
+        "stock": "Je regarde ton stock.",
+        "vente": "Je note la vente.",
+        "depense": "Je note la dépense.",
+        "caisse": "Je vérifie ta caisse.",
+        "carnet": "J'ouvre ton carnet.",
+        "general": "Je regarde ça.",
+    },
+    "wo": {
+        "stock": "Mangi xool sa stock.",
+        "vente": "Mangi bind jaay bi.",
+        "depense": "Mangi bind dépense bi.",
+        "caisse": "Mangi xool sa kassa.",
+        "carnet": "Mangi ubbi sa carnet.",
+        "general": "Mangi koy xool.",
+    },
 }
-_BACKCHANNEL_FOLLOWUPS: Dict[str, list] = {
-    "fr": [
-        "Je finalise ça.",
-        "C'est presque bon Patron.",
-        "Encore une petite seconde.",
-        "J'y suis presque.",
-    ],
-    "wo": [
-        "Mangi koy def léegi.",
-        "Tuuti rekk Patron.",
-        "Mu ngi paré léegi.",
-    ],
+_BACKCHANNEL_FOLLOWUP: Dict[str, str] = {
+    "fr": "Encore une petite seconde.",
+    "wo": "Tuuti rekk.",
 }
+
+
+def _detect_backchannel_intent(user_text: str) -> str:
+    low = (user_text or "").lower()
+    if re.search(r"\b(?:stock|inventaire|sac|carton|kilo|kg|pes|produit|article|farine|riz|ceeb|huile|suukar)\b", low):
+        return "stock"
+    if re.search(r"\b(?:vend|vente|jaay|reçu|recu|facture|devis|encaiss)\b", low):
+        return "vente"
+    if re.search(r"\b(?:dépens|depens|achet|jënd|jend|pay|fey|fay|charge|loyer|salaire|senelec|fournisseur)\b", low):
+        return "depense"
+    if re.search(r"\b(?:caisse|kassa|solde|combien|ñaata|naata|wave|orange|banque|trésor|tresor|bénéfice|benefice|marge|chiffre|ca|bilan)\b", low):
+        return "caisse"
+    if re.search(r"\b(?:carnet|crédit|credit|dette|bor|client|avance|acompte)\b", low):
+        return "carnet"
+    return "general"
+
+
+async def _prewarm_live_session(phone: str) -> None:
+    """Préchauffe en arrière-plan dès l'ouverture du Live : Gemini HTTP/2, outils SYSCOHADA, cache PME, ElevenLabs."""
+    global _GEMINI_WARMED
+    async def _warm_gemini():
+        global _GEMINI_WARMED
+        if _GEMINI_WARMED:
+            return
+        try:
+            from chat_grow.gemini_audio_processor import get_gemini_client
+            from google.genai import types as _wt
+            cli = get_gemini_client()
+            if cli:
+                await asyncio.to_thread(
+                    cli.models.generate_content,
+                    model="gemini-3.1-flash-lite",
+                    contents="ok",
+                    config=_wt.GenerateContentConfig(
+                        max_output_tokens=1,
+                        thinking_config=_wt.ThinkingConfig(thinking_budget=0),
+                    ),
+                )
+                _GEMINI_WARMED = True
+        except Exception:
+            pass
+
+    async def _warm_tools_and_pme():
+        try:
+            from chat_grow.database import get_onboarding_state, obtenir_entreprise_par_telephone
+            await asyncio.to_thread(obtenir_entreprise_par_telephone, phone)
+            await asyncio.to_thread(get_onboarding_state, phone)
+        except Exception:
+            pass
+
+    await asyncio.gather(_warm_gemini(), _warm_tools_and_pme(), _prewarm_backchannel_cache(), return_exceptions=True)
 
 
 async def _prewarm_backchannel_cache() -> None:
-    """Pré-génère 1 seule fois en RAM (voix Bakumba) les phrases d'attente et relances (~0 ms à l'exécution)."""
+    """Pré-génère 1 seule fois en RAM (voix Bakumba) les courtes phrases d'attente contextuelles (~0 ms à l'exécution)."""
     global _BACKCHANNEL_WARMING
     if _BACKCHANNEL_WARMING:
         return
@@ -69,54 +118,57 @@ async def _prewarm_backchannel_cache() -> None:
         voice_id = (os.getenv("ELEVENLABS_WOLOF_VOICE_ID") or "cEjGxRhK5rId1bacJPJr").strip()
         client = _get_el_live_client()
         headers = {"xi-api-key": el_api_key, "Content-Type": "application/json"}
-        for prefix, bank in (("bc", _BACKCHANNEL_PHRASES), ("bcf", _BACKCHANNEL_FOLLOWUPS)):
-            for lang, phrases in bank.items():
-                model_id = (
-                    (os.getenv("ELEVENLABS_WOLOF_MODEL_ID") or "eleven_v3").strip()
-                    if lang == "wo"
-                    else "eleven_flash_v2_5"
+        items_to_warm = []
+        for lang, intent_map in _BACKCHANNEL_BY_INTENT.items():
+            for intent, phrase in intent_map.items():
+                items_to_warm.append((f"bc:{lang}:{intent}", lang, phrase))
+        for lang, phrase in _BACKCHANNEL_FOLLOWUP.items():
+            items_to_warm.append((f"bcf:{lang}", lang, phrase))
+        for key, lang, phrase in items_to_warm:
+            if _GREETING_PCM_CACHE.get(key):
+                continue
+            model_id = (
+                (os.getenv("ELEVENLABS_WOLOF_MODEL_ID") or "eleven_v3").strip()
+                if lang == "wo"
+                else "eleven_flash_v2_5"
+            )
+            query_pcm = "output_format=pcm_24000" if lang == "wo" else "output_format=pcm_24000&optimize_streaming_latency=2"
+            payload = {
+                "text": phrase,
+                "model_id": model_id,
+                "voice_settings": {
+                    "stability": 0.45,
+                    "similarity_boost": 0.78,
+                    "style": 0.35,
+                    "use_speaker_boost": True,
+                },
+            }
+            pcm_data = b""
+            try:
+                r = await client.post(
+                    f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}/stream?{query_pcm}",
+                    headers=headers,
+                    json=payload,
                 )
-                query_pcm = "output_format=pcm_24000" if lang == "wo" else "output_format=pcm_24000&optimize_streaming_latency=2"
-                for phrase in phrases:
-                    key = f"{prefix}:{lang}:{phrase}"
-                    if _GREETING_PCM_CACHE.get(key):
-                        continue
-                    payload = {
-                        "text": phrase,
-                        "model_id": model_id,
-                        "voice_settings": {
-                            "stability": 0.45,
-                            "similarity_boost": 0.78,
-                            "style": 0.35,
-                            "use_speaker_boost": True,
-                        },
-                    }
+                if r.status_code == 200 and r.content:
+                    pcm_data = r.content
+            except Exception:
+                pcm_data = b""
+            if not pcm_data:
+                try:
+                    r2 = await client.post(
+                        f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}/stream?output_format=mp3_22050_32",
+                        headers=headers,
+                        json=payload,
+                    )
+                    if r2.status_code == 200 and r2.content:
+                        pcm_data = await asyncio.to_thread(_decode_to_pcm16, r2.content, LIVE_SAMPLE_RATE_OUT)
+                except Exception:
                     pcm_data = b""
-                    try:
-                        r = await client.post(
-                            f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}/stream?{query_pcm}",
-                            headers=headers,
-                            json=payload,
-                        )
-                        if r.status_code == 200 and r.content:
-                            pcm_data = r.content
-                    except Exception:
-                        pcm_data = b""
-                    if not pcm_data:
-                        try:
-                            r2 = await client.post(
-                                f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}/stream?output_format=mp3_22050_32",
-                                headers=headers,
-                                json=payload,
-                            )
-                            if r2.status_code == 200 and r2.content:
-                                pcm_data = await asyncio.to_thread(_decode_to_pcm16, r2.content, LIVE_SAMPLE_RATE_OUT)
-                        except Exception:
-                            pcm_data = b""
-                    if pcm_data:
-                        if len(pcm_data) % 2 == 1:
-                            pcm_data += b"\x00"
-                        _GREETING_PCM_CACHE[key] = pcm_data
+            if pcm_data:
+                if len(pcm_data) % 2 == 1:
+                    pcm_data += b"\x00"
+                _GREETING_PCM_CACHE[key] = pcm_data
     except Exception as e_warm:
         print(f"[PIPECAT BACKCHANNEL WARM INFO] {e_warm}")
         _BACKCHANNEL_WARMING = False
@@ -378,35 +430,18 @@ async def run_pipecat_live_session(
             self._tts_active: bool = False
             self._bc_idx: Dict[str, int] = {"fr": 0, "wo": 0}
 
-        async def emit_backchannel(self, lang: str = "fr", followup_step: int = 0) -> float:
-            """Joue immédiatement (<5 ms) une phrase d'attente (step=0) ou une relance courte (step>=1) en cache RAM.
-            Retourne la durée réelle en secondes du clip envoyé (0.0 si rien envoyé)."""
+        async def emit_backchannel(self, lang: str = "fr", intent: str = "general", followup_step: int = 0) -> float:
+            """Joue une courte phrase d'attente contextuelle (step=0) ou 1 relance sobre (step=1) depuis la RAM."""
             if self._interrupted:
                 return 0.0
             use_lang = "wo" if lang == "wo" else "fr"
-            if followup_step == 0:
-                prefix = "bc"
-                phrases = _BACKCHANNEL_PHRASES.get(use_lang) or _BACKCHANNEL_PHRASES["fr"]
-                idx = self._bc_idx.get(use_lang, 0)
-            else:
-                prefix = "bcf"
-                phrases = _BACKCHANNEL_FOLLOWUPS.get(use_lang) or _BACKCHANNEL_FOLLOWUPS["fr"]
-                idx = (followup_step - 1) % len(phrases)
-            chosen_pcm = b""
-            for offset in range(len(phrases)):
-                p = phrases[(idx + offset) % len(phrases)]
-                pcm = _GREETING_PCM_CACHE.get(f"{prefix}:{use_lang}:{p}")
-                if pcm:
-                    chosen_pcm = pcm
-                    if followup_step == 0:
-                        self._bc_idx[use_lang] = (idx + offset + 1) % len(phrases)
-                    break
+            key = f"bc:{use_lang}:{intent}" if followup_step == 0 else f"bcf:{use_lang}"
+            chosen_pcm = _GREETING_PCM_CACHE.get(key) or _GREETING_PCM_CACHE.get(f"bc:{use_lang}:general") or b""
             if not chosen_pcm:
                 return 0.0
             if not self._tts_active:
                 self._tts_active = True
                 await self.push_frame(TTSStartedFrame())
-            # 140 ms de pause respiratoire douce après la phrase d'attente avant la suite
             pcm_with_pause = chosen_pcm + (b"\x00" * 6720)
             chunk_sz = 4800
             for i in range(0, len(pcm_with_pause), chunk_sz):
@@ -420,6 +455,28 @@ async def run_pipecat_live_session(
                     )
                 )
             return len(pcm_with_pause) / float(LIVE_SAMPLE_RATE_OUT * 2)
+
+        async def emit_complete_reply(self, full_text: str) -> None:
+            """Streame une réponse déjà complète en 1 SEUL appel ElevenLabs continu (zéro coupure entre phrases !)."""
+            self._interrupted = False
+            txt = (full_text or "").strip()
+            if not txt:
+                return
+            self._full_reply += txt
+            # Un seul flux continu jusqu'à 420 caractères (élimine les blancs de 400-600 ms entre 2 phrases)
+            if len(txt) <= 420:
+                await self._emit_sentence_audio(txt)
+            else:
+                parts = re.split(r"(?<=[.?!])\s+", txt)
+                chunk_txt = ""
+                for p in parts:
+                    if len(chunk_txt) + len(p) + 1 > 380 and chunk_txt:
+                        await self._emit_sentence_audio(chunk_txt)
+                        chunk_txt = p
+                    else:
+                        chunk_txt = (chunk_txt + " " + p).strip()
+                if chunk_txt and not self._interrupted:
+                    await self._emit_sentence_audio(chunk_txt)
 
         def _reset_turn_voice(self) -> None:
             self._turn_lang = None
@@ -628,8 +685,6 @@ async def run_pipecat_live_session(
                 self._full_reply += frame.text
                 while True:
                     m = re.search(r"[.?!]\s+", self._buf)
-                    if not m and (not self._tts_active) and len(self._buf) >= 26:
-                        m = re.search(r"[,;:]\s+", self._buf)
                     if not m:
                         break
                     seg = self._buf[: m.end()].strip()
@@ -759,25 +814,31 @@ async def run_pipecat_live_session(
                 )
                 if _needs_syscohada:
                     self._in_business_flow = True
-                    # Parler IMMEDIATEMENT et couvrir TOUT le temps d'attente variable sans jamais laisser de blanc
+                    # Phrase d'attente CONTEXTUELLE uniquement si le traitement dépasse 0.60 s (évite de parler pour rien)
                     _bc_sent = False
                     _bc_done = asyncio.Event()
                     _bc_task = None
                     if self._tts_router is not None and not self._interrupted:
                         _bc_lang = "wo" if (detecter_langue_texte(user_text) == "wo" or est_message_wolof(user_text)) else "fr"
+                        _bc_intent = _detect_backchannel_intent(user_text)
                         async def _cover_wait_time():
                             nonlocal _bc_sent
                             try:
-                                for step in range(5):  # 1 phrase initiale + jusqu'à 4 courtes relances naturelles
+                                # Attendre 0.60 s : si la réponse arrive vite, inutile d'intercaler une phrase d'attente
+                                try:
+                                    await asyncio.wait_for(_bc_done.wait(), timeout=0.60)
+                                    return
+                                except asyncio.TimeoutError:
+                                    pass
+                                for step in range(2):  # 1 phrase contextuelle + 1 seule relance sobre max si > 2.6 s
                                     if _bc_done.is_set() or self._interrupted:
                                         break
-                                    dur_s = await self._tts_router.emit_backchannel(_bc_lang, followup_step=step)
+                                    dur_s = await self._tts_router.emit_backchannel(_bc_lang, intent=_bc_intent, followup_step=step)
                                     if dur_s <= 0.0:
                                         break
                                     _bc_sent = True
-                                    # Attendre la fin du clip en cours (-150 ms) ou s'arrêter dès que la réponse est prête
                                     try:
-                                        await asyncio.wait_for(_bc_done.wait(), timeout=max(0.35, dur_s - 0.15))
+                                        await asyncio.wait_for(_bc_done.wait(), timeout=max(0.8, dur_s + 0.6))
                                         break
                                     except asyncio.TimeoutError:
                                         continue
@@ -786,7 +847,6 @@ async def run_pipecat_live_session(
                             except Exception:
                                 pass
                         _bc_task = asyncio.create_task(_cover_wait_time())
-                        await asyncio.sleep(0)  # déclenche immédiatement la 1re phrase avant handle_incoming_message
                     from chat_grow.agent_tools import LIVE_UI_ACTIONS_CTX, LIVE_UI_EMIT_CB_CTX
                     ui_actions_buf: list = []
                     async def _push_ui_preview_now(ev_dict: dict):
@@ -830,7 +890,10 @@ async def run_pipecat_live_session(
                         rep_clean = re.sub(r"\n{3,}", "\n\n", rep_clean).strip()
                         self._stt_proc._context.add_message({"role": "assistant", "content": rep_clean})
                         await self.push_frame(OutputTransportMessageFrame(message={"type": "llm_end", "text": rep_clean}))
-                        await self.push_frame(TextFrame(text=rep_clean), FrameDirection.DOWNSTREAM)
+                        if self._tts_router is not None:
+                            await self._tts_router.emit_complete_reply(rep_clean)
+                        else:
+                            await self.push_frame(TextFrame(text=rep_clean), FrameDirection.DOWNSTREAM)
                         await self.push_frame(LLMFullResponseEndFrame(), FrameDirection.DOWNSTREAM)
                     elif _bc_sent and not self._interrupted:
                         await self.push_frame(LLMFullResponseEndFrame(), FrameDirection.DOWNSTREAM)
@@ -916,7 +979,7 @@ async def run_pipecat_live_session(
     llm_proc = GrowthLLMFrameProcessor(stt_proc)
     tts_router = TTSRouterFrameProcessor(stt_proc)
     llm_proc._tts_router = tts_router
-    asyncio.create_task(_prewarm_backchannel_cache())
+    asyncio.create_task(_prewarm_live_session(phone))
 
     pipeline = Pipeline(
         [

@@ -12406,7 +12406,7 @@
             function _gvlInitScriptFallback(ctx) {
                 const node = ctx.createScriptProcessor(2048, 0, 1);
                 const step = 24000 / ctx.sampleRate;
-                const prebuf = 2400; // 100 ms à 24 kHz (démarrage rapide + zéro craquement)
+                let prebuf = 4800; // 200 ms adaptatif à 24 kHz (anti-coupure 4G)
                 const rampStep = 1 / Math.max(1, Math.round(ctx.sampleRate * 0.006));
                 node.onaudioprocess = (ev) => {
                     const out = ev.outputBuffer.getChannelData(0);
@@ -12429,6 +12429,7 @@
                             out[i] = 0;
                             if (_gvlFbGain <= 0.0001) {
                                 _gvlFbPlaying = false;
+                                prebuf = Math.min(9600, prebuf + 2400); // adapte le tampon si 4G instable
                                 for (let j = i + 1; j < out.length; j++) out[j] = 0;
                                 break;
                             }
@@ -12516,7 +12517,8 @@
                                         this.gain = 0;
                                         this.lastSample = 0;
                                         this.step = 24000 / sampleRate;
-                                        this.prebuf = 2400; // 100 ms à 24 kHz (démarrage rapide + zéro craquement)
+                                        this.basePrebuf = 4800; // 200 ms à 24 kHz (anti-coupure 4G)
+                                        this.prebuf = this.basePrebuf;
                                         this.rampStep = 1 / Math.max(1, Math.round(sampleRate * 0.006));
                                         this.port.onmessage = (e) => {
                                             const d = e.data;
@@ -12539,6 +12541,7 @@
                                                 this.buffered = 0;
                                                 this.flushing = false;
                                                 this.clearing = true;
+                                                this.prebuf = this.basePrebuf;
                                             }
                                         };
                                     }
@@ -12572,6 +12575,7 @@
                                                 if (this.gain <= 0.0001) {
                                                     this.playing = false;
                                                     this.lastSample = 0;
+                                                    this.prebuf = Math.min(9600, this.prebuf + 2400); // adapte le tampon si 4G instable
                                                     for (let j = i + 1; j < out.length; j++) out[j] = 0;
                                                     break;
                                                 }
