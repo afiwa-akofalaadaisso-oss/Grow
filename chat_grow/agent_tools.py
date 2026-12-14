@@ -1946,6 +1946,28 @@ async def executer_agent_growth(
             src_code = _normaliser_source_paiement(args.get("source_paiement"))
             if (not src_code or src_code == "CREDIT") and cpt != "654":
                 return {"status": "missing_fields", "missing": ["le mode de paiement exact (Wave, Orange Money, Espèces ou Banque)"]}
+            # GARDE-FOU ANTI-ESPECES PAR DEFAUT : si le LLM a deviné "ESPECES" alors que l'utilisateur
+            # n'a mentionné AUCUN mode de paiement dans son message ou ses derniers tours, exiger la précision AVANT d'écrire !
+            if src_code == "ESPECES" and cpt != "654" and not media_tuple:
+                _pay_parts = [str(user_text or "")]
+                if isinstance(chat_history_turns, list):
+                    for _ht in chat_history_turns[-6:]:
+                        if isinstance(_ht, dict) and str(_ht.get("role") or "").lower() in ("user", "client", "commercant"):
+                            _pay_parts.append(str(_ht.get("text") or ""))
+                _pay_parts.append(_extract_user_spoken_corpus(user_text, history_50))
+                _pay_norm = _norm_accents(" ".join(_pay_parts))
+                _explicit_espece = bool(
+                    re.search(
+                        r"\b(?:especes?|cash|liquide|billet|billets|en\s+main|main\s+propre|en\s+caisse|dans\s+la\s+caisse|par\s+caisse|ci\s+loxo|xaalis\s+ci\s+loxo)\b",
+                        _pay_norm,
+                    )
+                )
+                if not _explicit_espece:
+                    print(f"[PAYMENT GUARD] ESPECES deviné sans mention utilisateur -> bloqué ({user_text!r})")
+                    return {
+                        "status": "missing_fields",
+                        "missing": ["le mode de paiement exact (Espèces, Wave, Orange Money ou Banque) — demander au commerçant avant d'enregistrer"],
+                    }
             if cpt in ("4191", "4091"):
                 manq_av = []
                 if not str(args.get("tiers_nom") or "").strip():
