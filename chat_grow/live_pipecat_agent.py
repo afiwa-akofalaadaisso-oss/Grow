@@ -1048,15 +1048,90 @@ async def run_pipecat_live_session(
 
             await self.push_frame(frame, direction)
 
-    transport = FastAPIWebsocketTransport(
-        websocket=websocket,
-        params=FastAPIWebsocketParams(
-            audio_in_enabled=True,
-            audio_out_enabled=True,
-            add_wav_header=False,
-            serializer=RawAudioFrameSerializer(),
-        ),
-    )
+    is_livekit = isinstance(websocket, _LiveKitWsAdapter)
+    if is_livekit:
+        from pipecat.frames.frames import EndFrame, StartFrame
+
+        class _LiveKitInputProcessor(FrameProcessor):
+            def __init__(self, lk_adapter: _LiveKitWsAdapter):
+                super().__init__()
+                self._lk = lk_adapter
+                self._pump_task: Optional[asyncio.Task] = None
+
+            async def _pump(self):
+                try:
+                    while not self._lk._closed:
+                        msg = await self._lk.receive()
+                        if msg.get("type") == "websocket.disconnect":
+                            await self.push_frame(EndFrame())
+                            break
+                        b = msg.get("bytes")
+                        if b:
+                            await self.push_frame(
+                                InputAudioRawFrame(
+                                    audio=b,
+                                    sample_rate=LIVE_SAMPLE_RATE_IN,
+                                    num_channels=1,
+                                )
+                            )
+                            continue
+                        t = msg.get("text")
+                        if t and str(t).strip():
+                            try:
+                                ev = json.loads(t)
+                                if isinstance(ev, dict):
+                                    if ev.get("type") == "ping":
+                                        await self._lk.send_text('{"type":"pong"}')
+                                    elif ev.get("type") in ("force_send", "end_turn"):
+                                        await self.push_frame(UserStoppedSpeakingFrame())
+                            except Exception:
+                                pass
+                except asyncio.CancelledError:
+                    pass
+                except Exception as e_lk_in:
+                    print(f"[LIVEKIT INPUT ERR] {e_lk_in}")
+
+            async def process_frame(self, frame: Frame, direction: FrameDirection):
+                await super().process_frame(frame, direction)
+                await self.push_frame(frame, direction)
+                if isinstance(frame, StartFrame) and self._pump_task is None:
+                    self._pump_task = asyncio.create_task(self._pump())
+                elif isinstance(frame, EndFrame) and self._pump_task and not self._pump_task.done():
+                    self._pump_task.cancel()
+
+        class _LiveKitOutputProcessor(FrameProcessor):
+            def __init__(self, lk_adapter: _LiveKitWsAdapter):
+                super().__init__()
+                self._lk = lk_adapter
+
+            async def process_frame(self, frame: Frame, direction: FrameDirection):
+                await super().process_frame(frame, direction)
+                if isinstance(frame, OutputAudioRawFrame):
+                    await self._lk.send_bytes(frame.audio)
+                elif isinstance(frame, OutputTransportMessageFrame):
+                    await self._lk.send_text(json.dumps(frame.message))
+                elif isinstance(frame, InterruptionFrame):
+                    await self._lk.send_text(json.dumps({"type": "barge_in"}))
+                elif isinstance(frame, TTSStartedFrame):
+                    await self._lk.send_text(json.dumps({"type": "state", "state": "speaking"}))
+                elif isinstance(frame, TTSStoppedFrame):
+                    await self._lk.send_text(json.dumps({"type": "state", "state": "listening"}))
+                await self.push_frame(frame, direction)
+
+        in_proc = _LiveKitInputProcessor(websocket)
+        out_proc = _LiveKitOutputProcessor(websocket)
+    else:
+        transport = FastAPIWebsocketTransport(
+            websocket=websocket,
+            params=FastAPIWebsocketParams(
+                audio_in_enabled=True,
+                audio_out_enabled=True,
+                add_wav_header=False,
+                serializer=RawAudioFrameSerializer(),
+            ),
+        )
+        in_proc = transport.input()
+        out_proc = transport.output()
     vad_proc = VADProcessor(
         vad_analyzer=SileroVADAnalyzer(
             params=VADParams(
@@ -1320,12 +1395,12 @@ async def run_pipecat_live_session(
 
     pipeline = Pipeline(
         [
-            transport.input(),
+            in_proc,
             vad_proc,
             stt_proc,
             llm_proc,
             tts_router,
-            transport.output(),
+            out_proc,
         ]
     )
 
@@ -1343,6 +1418,200 @@ async def run_pipecat_live_session(
         await runner.run(task)
     finally:
         await live_stt_stream.close()
+        gc.collect()
+
+
+class _LiveKitWsAdapter:
+    """Adapte une Room LiveKit WebRTC (audio Opus 16k/24k + DataChannel fiable)
+    à l'interface WebSocket attendue par Pipecat & Gemini Live natif — zéro duplication métier."""
+
+    def __init__(self, room, audio_source):
+        from starlette.websockets import WebSocketState
+        self._room = room
+        self._audio_source = audio_source
+        self._in_q: asyncio.Queue = asyncio.Queue(maxsize=400)
+        self._closed = False
+        self._pcm_rem = bytearray()
+        self.client_state = WebSocketState.CONNECTED
+
+    async def accept(self, *args, **kwargs):
+        return None
+
+    async def send_text(self, data: str):
+        if self._closed:
+            return
+        if '"barge_in"' in str(data):
+            try:
+                self._audio_source.clear_queue()
+                self._pcm_rem.clear()
+            except Exception:
+                pass
+        try:
+            await self._room.local_participant.publish_data(
+                str(data).encode("utf-8"), reliable=True
+            )
+        except Exception:
+            pass
+
+    async def send_bytes(self, data: bytes):
+        if self._closed or not data:
+            return
+        from livekit import rtc
+        self._pcm_rem.extend(data)
+        frame_bytes = 960  # 20 ms à 24 kHz 16-bit mono (480 samples)
+        while len(self._pcm_rem) >= frame_bytes and not self._closed:
+            blk = bytes(self._pcm_rem[:frame_bytes])
+            del self._pcm_rem[:frame_bytes]
+            af = rtc.AudioFrame(
+                data=blk,
+                sample_rate=LIVE_SAMPLE_RATE_OUT,
+                num_channels=1,
+                samples_per_channel=480,
+            )
+            await self._audio_source.capture_frame(af)
+
+    async def receive(self) -> dict:
+        if self._closed:
+            return {"type": "websocket.disconnect"}
+        item = await self._in_q.get()
+        if item is None:
+            self._closed = True
+            return {"type": "websocket.disconnect"}
+        if isinstance(item, bytes):
+            return {"type": "websocket.receive", "bytes": item}
+        return {"type": "websocket.receive", "text": str(item)}
+
+    async def iter_bytes(self):
+        while not self._closed:
+            msg = await self.receive()
+            if msg.get("type") == "websocket.disconnect":
+                break
+            if msg.get("bytes"):
+                yield msg["bytes"]
+
+    async def iter_text(self):
+        while not self._closed:
+            msg = await self.receive()
+            if msg.get("type") == "websocket.disconnect":
+                break
+            if msg.get("text"):
+                yield msg["text"]
+
+    async def close(self, code: int = 1000):
+        self._closed = True
+        try:
+            self._in_q.put_nowait(None)
+        except Exception:
+            pass
+
+
+_ACTIVE_LIVEKIT_ROOMS: Dict[str, asyncio.Task] = {}
+
+
+async def run_livekit_agent_room(
+    room_name: str,
+    phone: str,
+    session_id: str = "__new__",
+    voice_engine: str = "bakumba",
+) -> None:
+    """Connecte l'agent Growth dans une Room LiveKit Cloud WebRTC (audio full-duplex + AEC matériel)."""
+    lk_url = (os.getenv("LIVEKIT_URL") or "").strip()
+    lk_key = (os.getenv("LIVEKIT_API_KEY") or "").strip()
+    lk_sec = (os.getenv("LIVEKIT_API_SECRET") or "").strip()
+    if not (lk_url and lk_key and lk_sec):
+        return
+
+    from livekit import api as lk_api, rtc
+    from chat_grow.database import obtenir_quota_vocal_mensuel
+
+    agent_tok = (
+        lk_api.AccessToken(lk_key, lk_sec)
+        .with_identity(f"growth-agent-{uuid.uuid4().hex[:6]}")
+        .with_grants(lk_api.VideoGrants(room_join=True, room=room_name, can_publish=True, can_subscribe=True))
+        .to_jwt()
+    )
+    room = rtc.Room()
+    audio_source = rtc.AudioSource(LIVE_SAMPLE_RATE_OUT, 1)
+    adapter = _LiveKitWsAdapter(room, audio_source)
+    stream_tasks: list = []
+
+    def _enqueue(item):
+        if adapter._closed:
+            return
+        try:
+            adapter._in_q.put_nowait(item)
+        except asyncio.QueueFull:
+            pass
+
+    @room.on("track_subscribed")
+    def _on_track_sub(track, publication, participant):
+        if track.kind == rtc.TrackKind.KIND_AUDIO:
+            async def _pump_audio():
+                try:
+                    # Envoyer session + quota dès que l'audio du commerçant est abonné
+                    try:
+                        q_init = await asyncio.to_thread(obtenir_quota_vocal_mensuel, phone, 1500)
+                        await adapter.send_text(json.dumps({"type": "quota", **q_init}))
+                    except Exception:
+                        pass
+                    astream = rtc.AudioStream(track, sample_rate=LIVE_SAMPLE_RATE_IN, num_channels=1)
+                    async for ev in astream:
+                        if adapter._closed:
+                            break
+                        _enqueue(bytes(ev.frame.data))
+                except Exception as e_pa:
+                    print(f"[LIVEKIT PUMP ERR] {e_pa}")
+            stream_tasks.append(asyncio.create_task(_pump_audio()))
+
+    @room.on("data_received")
+    def _on_data(data_pkt):
+        try:
+            raw = bytes(getattr(data_pkt, "data", data_pkt) or b"").decode("utf-8", errors="ignore")
+            if raw.strip():
+                _enqueue(raw)
+        except Exception:
+            pass
+
+    @room.on("participant_disconnected")
+    def _on_part_left(participant):
+        if len(room.remote_participants) == 0:
+            _enqueue(None)
+
+    @room.on("disconnected")
+    def _on_disc():
+        _enqueue(None)
+
+    try:
+        await room.connect(lk_url, agent_tok)
+        local_track = rtc.LocalAudioTrack.create_audio_track("growth-voice", audio_source)
+        await room.local_participant.publish_track(
+            local_track,
+            rtc.TrackPublishOptions(source=rtc.TrackSource.SOURCE_MICROPHONE),
+        )
+        # Envoyer le quota initial dès que le commerçant est présent (ou après court délai)
+        try:
+            q_init = await asyncio.to_thread(obtenir_quota_vocal_mensuel, phone, 1500)
+            await adapter.send_text(json.dumps({"type": "quota", **q_init}))
+        except Exception:
+            pass
+
+        # Lancer le moteur choisi (Bakumba Pipecat ou Gemini Live natif) sur l'adaptateur LiveKit
+        if (voice_engine or "").strip().lower() == "gemini_native":
+            await run_gemini_native_live_session(adapter, phone, session_id=session_id)
+        else:
+            await run_pipecat_live_session(adapter, phone, session_id=session_id)
+    except Exception as e_lk:
+        print(f"[LIVEKIT AGENT ERR] {e_lk}")
+    finally:
+        await adapter.close()
+        for t in stream_tasks:
+            if not t.done():
+                t.cancel()
+        try:
+            await room.disconnect()
+        except Exception:
+            pass
+        _ACTIVE_LIVEKIT_ROOMS.pop(room_name, None)
         gc.collect()
 
 
@@ -1695,13 +1964,213 @@ async def run_livekit_agent_room(
         if track.kind == rtc.TrackKind.KIND_AUDIO:
             async def _pump_audio():
                 try:
+                    # Envoyer session + quota dès que l'audio du commerçant est abonné
+                    try:
+                        q_init = await asyncio.to_thread(obtenir_quota_vocal_mensuel, phone, 1500)
+                        await adapter.send_text(json.dumps({"type": "quota", **q_init}))
+                    except Exception:
+                        pass
                     astream = rtc.AudioStream(track, sample_rate=LIVE_SAMPLE_RATE_IN, num_channels=1)
                     async for ev in astream:
                         if adapter._closed:
                             break
                         _enqueue(bytes(ev.frame.data))
-                except Exception:
-                    pass
+                except Exception as e_pa:
+                    print(f"[LIVEKIT PUMP ERR] {e_pa}")
+            stream_tasks.append(asyncio.create_task(_pump_audio()))
+
+    @room.on("data_received")
+    def _on_data(data_pkt):
+        try:
+            raw = bytes(getattr(data_pkt, "data", data_pkt) or b"").decode("utf-8", errors="ignore")
+            if raw.strip():
+                _enqueue(raw)
+        except Exception:
+            pass
+
+    @room.on("participant_disconnected")
+    def _on_part_left(participant):
+        if len(room.remote_participants) == 0:
+            _enqueue(None)
+
+    @room.on("disconnected")
+    def _on_disc():
+        _enqueue(None)
+
+    try:
+        await room.connect(lk_url, agent_tok)
+        local_track = rtc.LocalAudioTrack.create_audio_track("growth-voice", audio_source)
+        await room.local_participant.publish_track(
+            local_track,
+            rtc.TrackPublishOptions(source=rtc.TrackSource.SOURCE_MICROPHONE),
+        )
+        # Envoyer le quota initial dès que le commerçant est présent (ou après court délai)
+        try:
+            q_init = await asyncio.to_thread(obtenir_quota_vocal_mensuel, phone, 1500)
+            await adapter.send_text(json.dumps({"type": "quota", **q_init}))
+        except Exception:
+            pass
+
+        # Lancer le moteur choisi (Bakumba Pipecat ou Gemini Live natif) sur l'adaptateur LiveKit
+        if (voice_engine or "").strip().lower() == "gemini_native":
+            await run_gemini_native_live_session(adapter, phone, session_id=session_id)
+        else:
+            await run_pipecat_live_session(adapter, phone, session_id=session_id)
+    except Exception as e_lk:
+        print(f"[LIVEKIT AGENT ERR] {e_lk}")
+    finally:
+        await adapter.close()
+        for t in stream_tasks:
+            if not t.done():
+                t.cancel()
+        try:
+            await room.disconnect()
+        except Exception:
+            pass
+        _ACTIVE_LIVEKIT_ROOMS.pop(room_name, None)
+        gc.collect()
+
+
+class _LiveKitWsAdapter:
+    """Adapte une Room LiveKit WebRTC (audio Opus 16k/24k + DataChannel fiable)
+    à l'interface WebSocket attendue par Pipecat & Gemini Live natif — zéro duplication métier."""
+
+    def __init__(self, room, audio_source):
+        from starlette.websockets import WebSocketState
+        self._room = room
+        self._audio_source = audio_source
+        self._in_q: asyncio.Queue = asyncio.Queue(maxsize=400)
+        self._closed = False
+        self._pcm_rem = bytearray()
+        self.client_state = WebSocketState.CONNECTED
+
+    async def accept(self, *args, **kwargs):
+        return None
+
+    async def send_text(self, data: str):
+        if self._closed:
+            return
+        if '"barge_in"' in str(data):
+            try:
+                self._audio_source.clear_queue()
+                self._pcm_rem.clear()
+            except Exception:
+                pass
+        try:
+            await self._room.local_participant.publish_data(
+                str(data).encode("utf-8"), reliable=True
+            )
+        except Exception:
+            pass
+
+    async def send_bytes(self, data: bytes):
+        if self._closed or not data:
+            return
+        from livekit import rtc
+        self._pcm_rem.extend(data)
+        frame_bytes = 960  # 20 ms à 24 kHz 16-bit mono (480 samples)
+        while len(self._pcm_rem) >= frame_bytes and not self._closed:
+            blk = bytes(self._pcm_rem[:frame_bytes])
+            del self._pcm_rem[:frame_bytes]
+            af = rtc.AudioFrame(
+                data=blk,
+                sample_rate=LIVE_SAMPLE_RATE_OUT,
+                num_channels=1,
+                samples_per_channel=480,
+            )
+            await self._audio_source.capture_frame(af)
+
+    async def receive(self) -> dict:
+        if self._closed:
+            return {"type": "websocket.disconnect"}
+        item = await self._in_q.get()
+        if item is None:
+            self._closed = True
+            return {"type": "websocket.disconnect"}
+        if isinstance(item, bytes):
+            return {"type": "websocket.receive", "bytes": item}
+        return {"type": "websocket.receive", "text": str(item)}
+
+    async def iter_bytes(self):
+        while not self._closed:
+            msg = await self.receive()
+            if msg.get("type") == "websocket.disconnect":
+                break
+            if msg.get("bytes"):
+                yield msg["bytes"]
+
+    async def iter_text(self):
+        while not self._closed:
+            msg = await self.receive()
+            if msg.get("type") == "websocket.disconnect":
+                break
+            if msg.get("text"):
+                yield msg["text"]
+
+    async def close(self, code: int = 1000):
+        self._closed = True
+        try:
+            self._in_q.put_nowait(None)
+        except Exception:
+            pass
+
+
+_ACTIVE_LIVEKIT_ROOMS: Dict[str, asyncio.Task] = {}
+
+
+async def run_livekit_agent_room(
+    room_name: str,
+    phone: str,
+    session_id: str = "__new__",
+    voice_engine: str = "bakumba",
+) -> None:
+    """Connecte l'agent Growth dans une Room LiveKit Cloud WebRTC (audio full-duplex + AEC matériel)."""
+    lk_url = (os.getenv("LIVEKIT_URL") or "").strip()
+    lk_key = (os.getenv("LIVEKIT_API_KEY") or "").strip()
+    lk_sec = (os.getenv("LIVEKIT_API_SECRET") or "").strip()
+    if not (lk_url and lk_key and lk_sec):
+        return
+
+    from livekit import api as lk_api, rtc
+    from chat_grow.database import obtenir_quota_vocal_mensuel
+
+    agent_tok = (
+        lk_api.AccessToken(lk_key, lk_sec)
+        .with_identity(f"growth-agent-{uuid.uuid4().hex[:6]}")
+        .with_grants(lk_api.VideoGrants(room_join=True, room=room_name, can_publish=True, can_subscribe=True))
+        .to_jwt()
+    )
+    room = rtc.Room()
+    audio_source = rtc.AudioSource(LIVE_SAMPLE_RATE_OUT, 1)
+    adapter = _LiveKitWsAdapter(room, audio_source)
+    stream_tasks: list = []
+
+    def _enqueue(item):
+        if adapter._closed:
+            return
+        try:
+            adapter._in_q.put_nowait(item)
+        except asyncio.QueueFull:
+            pass
+
+    @room.on("track_subscribed")
+    def _on_track_sub(track, publication, participant):
+        if track.kind == rtc.TrackKind.KIND_AUDIO:
+            async def _pump_audio():
+                try:
+                    # Envoyer session + quota dès que l'audio du commerçant est abonné
+                    try:
+                        q_init = await asyncio.to_thread(obtenir_quota_vocal_mensuel, phone, 1500)
+                        await adapter.send_text(json.dumps({"type": "quota", **q_init}))
+                    except Exception:
+                        pass
+                    astream = rtc.AudioStream(track, sample_rate=LIVE_SAMPLE_RATE_IN, num_channels=1)
+                    async for ev in astream:
+                        if adapter._closed:
+                            break
+                        _enqueue(bytes(ev.frame.data))
+                except Exception as e_pa:
+                    print(f"[LIVEKIT PUMP ERR] {e_pa}")
             stream_tasks.append(asyncio.create_task(_pump_audio()))
 
     @room.on("data_received")
