@@ -1686,6 +1686,7 @@ async def run_gemini_native_live_session(
         "(vente, dépense, achat, stock, carnet, crédit, dette, caisse, solde, reçu, facture, client, fournisseur, bilan), "
         "tu DOIS appeler l'outil `executer_action_growth(demande=...)` avec la demande exacte du commerçant AVANT de répondre. "
         "Ne jamais inventer un chiffre, un solde ou un prix. Pour les salutations ou discussions simples, réponds directement avec chaleur. "
+        "ACCUSÉ & COMMENTAIRE EN DIRECT : Dès que le commerçant te confie une opération métier, dis immédiatement 'Bien reçu Patron.' à voix haute avant ou en même temps que l'appel à `executer_action_growth`, puis dès que tu reçois le résultat, commente naturellement les vraies valeurs (stock vérifié/déduit, total enregistré en caisse, carnet mis à jour) sans aucun terme de code. "
         "SILENCE & BRUIT : Si tu entends uniquement du bruit ambiant, un souffle, un frottement ou des sons inintelligibles sans parole humaine claire en français ou en wolof, reste totalement silencieux et ne réponds rien."
         + _hist_nat_block
     )
@@ -1777,6 +1778,11 @@ async def run_gemini_native_live_session(
                                 fc_id = getattr(fc, "id", "")
                                 fc_args = getattr(fc, "args", None) or {}
                                 demande = str(fc_args.get("demande") or " ".join(u_buf) or "").strip()
+                                try:
+                                    await websocket.send_text(json.dumps({"type": "vad", "event": "stop", "bytes": 16000}))
+                                    await websocket.send_text(json.dumps({"type": "llm_start", "q": demande}))
+                                except Exception:
+                                    pass
                                 ui_actions_buf: list = []
                                 async def _push_ui_ev(ev_dict: dict):
                                     try:
