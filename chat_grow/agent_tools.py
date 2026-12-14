@@ -43,7 +43,15 @@ def _record_live_ui_action(fn_name: str, args: Dict[str, Any], tool_res: Any) ->
     if buf is None or not isinstance(tool_res, dict):
         return
     st = str(tool_res.get("status") or "").lower()
-    if tool_res.get("error") or st in ("error", "failed", "not_found", "rejected"):
+    if tool_res.get("error") or st in (
+        "error",
+        "failed",
+        "not_found",
+        "rejected",
+        "precision_requise",
+        "missing_fields",
+        "needs_clarification",
+    ):
         return
 
     target_tab = ""
@@ -101,21 +109,33 @@ def _record_live_ui_action(fn_name: str, args: Dict[str, Any], tool_res: Any) ->
     elif fn_name in ("enregistrer_creances_ou_dettes", "enregistrer_remboursement_carnet", "modifier_ou_annuler_creance"):
         target_tab = "carnets"
         action_type = "dette"
+        fiches = tool_res.get("fiches") if isinstance(tool_res.get("fiches"), list) else []
+        f0 = fiches[0] if (fiches and isinstance(fiches[0], dict)) else {}
         amount = _num(
-            tool_res.get("montant_fcfa")
+            f0.get("montant_initial_fcfa")
+            or f0.get("montant_fcfa")
+            or tool_res.get("montant_fcfa")
             or tool_res.get("montant_paye_fcfa")
             or args.get("montant_fcfa")
             or args.get("montant")
         )
         item_name = str(
-            tool_res.get("tiers_nom")
+            f0.get("tiers_nom")
+            or tool_res.get("tiers_nom")
             or args.get("tiers_nom")
             or args.get("nom_tiers")
             or args.get("client")
             or args.get("fournisseur")
             or "Carnet"
         ).strip()
-        record_id = str(tool_res.get("ligne_id") or tool_res.get("id") or args.get("ligne_id") or "").strip()
+        record_id = str(
+            f0.get("id")
+            or f0.get("ligne_id")
+            or tool_res.get("ligne_id")
+            or tool_res.get("id")
+            or args.get("ligne_id")
+            or ""
+        ).strip()
     elif fn_name in ("consulter_situation_financiere", "enregistrer_immobilisation", "explorer_donnees_pme"):
         target_tab = "etats"
         action_type = "depense" if fn_name == "enregistrer_immobilisation" else "vente"

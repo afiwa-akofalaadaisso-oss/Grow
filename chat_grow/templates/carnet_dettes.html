@@ -2735,6 +2735,42 @@
                 if (a2) a2.href = '/carnet-dettes' + q;
             }
         })();
+        window.addEventListener('message', (ev) => {
+            const d = ev && ev.data;
+            if (!d || d.type !== 'GROWTH_HIGHLIGHT_ITEM') return;
+            const qId = String(d.record_id || '').trim();
+            const qName = String(d.item_name || '').trim().toLowerCase();
+            const color = d.is_positive === true ? '#10b981' : '#f43f5e';
+            const bgTint = d.is_positive === true ? 'rgba(16,185,129,0.12)' : 'rgba(244,63,94,0.12)';
+            const runHl = () => {
+                let target = qId ? document.querySelector(`[data-fiche-id="${qId}"], [data-id="${qId}"]`) : null;
+                if (!target && qName) {
+                    const cards = document.querySelectorAll('.dette-card, .carnet-card, article, tr, [data-tiers]');
+                    for (const c of cards) {
+                        if ((c.textContent || '').toLowerCase().includes(qName)) { target = c; break; }
+                    }
+                }
+                if (!target) target = document.querySelector('.dette-card, .carnet-card, article');
+                if (!target) return;
+                try {
+                    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    const prevShadow = target.style.boxShadow;
+                    const prevBg = target.style.backgroundColor;
+                    target.style.transition = 'all 0.35s ease';
+                    target.style.boxShadow = `0 0 0 3px ${color}, 0 12px 28px ${bgTint}`;
+                    target.style.backgroundColor = bgTint;
+                    setTimeout(() => {
+                        target.style.boxShadow = prevShadow;
+                        target.style.backgroundColor = prevBg;
+                    }, 4000);
+                } catch (_) { }
+            };
+            if (typeof chargerCarnet === 'function') {
+                Promise.resolve(chargerCarnet()).finally(() => setTimeout(runHl, 250));
+            } else {
+                setTimeout(runHl, 200);
+            }
+        });
     </script>
 
 </body>
