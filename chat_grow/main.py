@@ -23,6 +23,9 @@ from datetime import datetime, timedelta, timezone
 import zoneinfo
 import httpx
 import anthropic
+import logging
+
+logger = logging.getLogger("growth")
 from fastapi import FastAPI, Request, HTTPException, Query, Body, File, UploadFile, Form, WebSocket
 from fastapi.responses import PlainTextResponse, HTMLResponse, FileResponse, RedirectResponse, Response, JSONResponse
 from archive_legale import (
@@ -51,6 +54,7 @@ from voice_processor import (
 )
 
 from gemini_audio_processor import (
+    get_gemini_client,
     analyser_audio_gemini,
     extraire_transcription,
     extraire_langue,
@@ -110,6 +114,7 @@ from database import (
     rechercher_doublons_identite_resilient,
 )
 from kyc_antifraude import (
+    normaliser_identifiant_alphanum,
     detecter_societe_deguisee,
     valider_piece_officielle_stricte,
     controler_coherence_inter_pieces,
@@ -500,31 +505,6 @@ def get_public_base_url() -> str:
     if base and "trycloudflare" not in base:
         return base
     return "https://grow-2epo.onrender.com"
-
-
-def is_paiement_keyword(text: str) -> bool:
-    """Détecte de façon robuste toute affirmation de paiement d'abonnement (accents, apostrophes courbes, fautes)."""
-    if not text:
-        return False
-    import unicodedata
-    t = text.lower().replace(chr(8217), "'").replace(chr(96), "'").strip()
-    norm = ''.join(c for c in unicodedata.normalize('NFD', t) if unicodedata.category(c) != 'Mn')
-    
-    phrases = [
-        "j'ai paye", "jai paye", "j'ai payer", "jai payer", "je viens de payer",
-        "c'est paye", "c'est payer", "deja paye", "deja payer",
-        "paiement effectue", "paiement confirme", "abonnement paye",
-        "j'ai regle", "jai regle", "voici mon recu de paiement", "recu de paiement", "recu paiement",
-        "fey naa", "feynaa", "fey na", "feyna", "dama fey", "fey nako",
-        "i paid", "i have paid", "already paid", "payment done", "just paid"
-    ]
-    if any(p in norm for p in phrases):
-        return True
-
-    if norm in ["paye", "payer", "paiement", "c'est bon", "c'est fait", "abonne", "fey", "paid"]:
-        return True
-
-    return False
 
 
 def is_entreprise_deja_configuree(sender_phone: str) -> bool:
@@ -2242,7 +2222,9 @@ async def api_autoengine_audit(request: Request):
 
 
 @app.get("/api/autoengine/leads")
-async def api_autoengine_leads():
+async def api_autoengine_leads(request: Request):
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès non autorisé au Cockpit Créateur.")
     """Consulte la liste complète et unifiée de TOUTES les entrées réelles de la plateforme :
     1. Demandes d'audit IA AutoEngine (autoengine_leads.json)
     2. Cabinets Comptables inscrits (comptables_registry.json)
@@ -3328,6 +3310,7 @@ async def send_whatsapp_flow_paie(to_phone: str, employes: list) -> bool:
     flow_id = os.getenv("WHATSAPP_FLOW_PAIE_ID", "").strip()
     if not flow_id:
         return False
+    from chat_grow.whatsapp_features import get_whatsapp_credentials
     token, phone_id = get_whatsapp_credentials()
     if not token or not phone_id:
         return False
@@ -4170,6 +4153,13 @@ async def process_payment_notification(payload: dict, query_params: dict = None,
         matched_whatsapp = None
 
         # 1. Recherche par Account ID / Merchant ID (ex: M_sn_...)
+        description = str(
+            data_obj.get("description")
+            or payload.get("description")
+            or data_obj.get("reason")
+            or payload.get("reason")
+            or ""
+        )
         if operator_account_id:
             # Traitement prioritaire : si c'est le compte marchand officiel de Growth (règlement d'abonnement client)
             if operator_account_id == "M_sn_YgEkibrMRghV" or "abonnement" in str(description).lower() or "copilote" in str(description).lower() or str(query_params.get("for_subscription") or "").lower() in ["1", "true"]:
@@ -7389,6 +7379,12 @@ async def api_pme_eligibilite_verifier_doc(
     soupcon_fraude = False
     motif_rejet = ""
 
+    client_gemini = get_gemini_client()
+    try:
+        from google.genai import types
+    except Exception:
+        types = None
+        client_gemini = None
     if client_gemini is not None and raw_bytes:
         try:
             mime = file.content_type or "image/jpeg"
@@ -7517,6 +7513,12 @@ async def api_pme_eligibilite_verifier_capture_finance(
     motif = ""
     attendu_canal = "Orange Business / Max it" if ct == "solde_om_b" else "Wave Business"
 
+    client_gemini = get_gemini_client()
+    try:
+        from google.genai import types
+    except Exception:
+        types = None
+        client_gemini = None
     if client_gemini is not None and raw_bytes:
         try:
             mime = file.content_type or "image/jpeg"
@@ -7654,6 +7656,12 @@ async def api_pme_eligibilite_verifier_kyc(
         numero_cni = ""
         date_naiss = ""
 
+        client_gemini = get_gemini_client()
+        try:
+            from google.genai import types
+        except Exception:
+            types = None
+            client_gemini = None
         if client_gemini is not None:
             try:
                 side_lbl = "RECTO (face avec photo et nom)" if dt == "cni_recto" else "VERSO (dos avec puce/MRZ/adresse)"
@@ -7750,6 +7758,12 @@ async def api_pme_eligibilite_verifier_kyc(
             except Exception:
                 cni_bytes = None
 
+    client_gemini = get_gemini_client()
+    try:
+        from google.genai import types
+    except Exception:
+        types = None
+        client_gemini = None
     if client_gemini is not None:
         try:
             parts = [types.Part.from_bytes(data=raw_bytes, mime_type=mime)]
@@ -7871,14 +7885,20 @@ async def api_pme_eligibilite_finaliser(payload: Dict[str, Any]):
         "onboarding_termine": True,
     })
 
-    if attestation_manquante and "save_pme_notification" in globals():
+    if attestation_manquante:
         try:
-            save_pme_notification(
+            enregistrer_notification_locale(
                 clean_phone,
-                category="RAPPEL",
-                title="Attestation légale à photographier",
-                body="Votre société (SAS/SARL) a passé cette étape. Prenez votre attestation en photo dans Paramètres > Identité pour finaliser votre dossier.",
-                action={"view": "identite"},
+                {
+                    "category": "RAPPEL",
+                    "title": "Attestation légale à photographier",
+                    "body": "Votre société (SAS/SARL) a passé cette étape. Prenez votre attestation en photo dans Paramètres > Identité pour finaliser votre dossier.",
+                    "action": {"view": "identite"},
+                },
+                get_onboarding_state,
+                update_onboarding_state,
+                dedup_key="attestation_manquante",
+                dedup_seconds=86400,
             )
         except Exception:
             pass
@@ -8238,9 +8258,14 @@ async def api_pme_onboarding_chiffre_affaires(payload: Dict[str, Any]):
         },
     )
     try:
-        activer_essai_7_jours_pme(clean_phone)
-    except Exception:
-        pass
+        _st_trial = get_onboarding_state(clean_phone) or {}
+        if not _st_trial.get("abonnement_valide"):
+            activer_essai_gratuit_7_jours(
+                clean_phone,
+                str(_st_trial.get("nom_entreprise") or payload.get("nom_entreprise") or "Votre PME"),
+            )
+    except Exception as e_trial:
+        logger.warning(f"Activation essai 7j non effectuée : {e_trial}")
 
     return {
         "status": "success",
@@ -9374,8 +9399,10 @@ async def api_pme_chat_feedback_list(phone: str = "", moderation_status: str = "
 
 
 @app.get("/api/admin/chat-feedback")
-async def api_admin_chat_feedback_list(moderation_status: str = "PENDING_REVIEW", phone: str = "", limit: int = 80):
+async def api_admin_chat_feedback_list(request: Request, moderation_status: str = "PENDING_REVIEW", phone: str = "", limit: int = 80):
     """File de modération administrateur des corrections envoyées via 👎 avant apprentissage."""
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès non autorisé au Cockpit Créateur.")
     from chat_grow.agent_learning import lister_feedback_chat
 
     clean_p = _normalize_pme_phone_chat(phone) if phone else ""
@@ -9782,7 +9809,7 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
             if not ligne_releve:
                 from chat_grow.pdf_line_cropper import encoder_ligne_releve_json
                 flx_d = str(tx.get("type_flux") or "ENTREE").upper()
-                mnt_signed_d = str(int(round(mnt))) if flx_d == "ENTREE" else str(-int(round(mnt)))
+                mnt_signed_d = str(int(round(montant))) if flx_d == "ENTREE" else str(-int(round(montant)))
                 if "WAVE" in src_code:
                     type_tx_d = "merchant_payment" if flx_d == "ENTREE" else ("merchant_sweep" if str(tx.get("compte_syscohada") or "").startswith("585") else "payout")
                 else:
@@ -10264,9 +10291,10 @@ async def api_pme_push_toggle(request: Request):
     body = await request.json()
     clean_p = _normalize_pme_phone_digits(body.get("phone") or "")
     enabled = bool(body.get("enabled", True))
-    if clean_p:
-        update_onboarding_state(clean_p, "pme_push_enabled", enabled)
-    return {"ok": True, "enabled": enabled}
+    if not clean_p:
+        return JSONResponse({"ok": False, "error": "phone requis"}, status_code=400)
+    await asyncio.to_thread(update_onboarding_state, clean_p, "pme_push_enabled", enabled)
+    return {"ok": True, "enabled": enabled, "push_enabled": enabled}
 
 
 @app.post("/api/pme/push/subscribe")
@@ -10292,17 +10320,6 @@ async def api_pme_push_unsubscribe(request: Request):
     endpoint = str(body.get("endpoint") or "").strip()
     nb = await asyncio.to_thread(supprimer_abonnement_push, clean_p, endpoint, get_onboarding_state, update_onboarding_state)
     return {"ok": True, "subscriptions_count": nb}
-
-
-@app.post("/api/pme/push/toggle")
-async def api_pme_push_toggle(request: Request):
-    body = await request.json()
-    clean_p = _normalize_pme_phone_digits(body.get("phone") or "")
-    enabled = bool(body.get("enabled", True))
-    if not clean_p:
-        return JSONResponse({"ok": False, "error": "phone requis"}, status_code=400)
-    await asyncio.to_thread(update_onboarding_state, clean_p, "pme_push_enabled", enabled)
-    return {"ok": True, "push_enabled": enabled}
 
 
 @app.post("/api/pme/push/test")
@@ -13480,28 +13497,6 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
             update_onboarding_state(clean_p, "dernier_tiers_qualifie", None)
             return "👌 C'est noté ! Je continuerai de vous demander confirmation à chaque opération."
 
-    # Cas C : Traitement de la saisie personnalisée si l'utilisateur a choisi "Autre"
-    ref_en_attente = st_flow.get("en_attente_autre_nature_ref")
-    if ref_en_attente and user_text and not is_menu_req and not is_competence_req:
-        update_onboarding_state(clean_p, "en_attente_autre_nature_ref", None)
-        texte_autre = user_text.strip().title()
-        if sp_db:
-            try:
-                res_tx = sp_db.table("transactions").select("*").ilike("libelle", f"%{ref_en_attente}%").limit(1).execute()
-                if not (res_tx and res_tx.data):
-                    res_tx = sp_db.table("transactions").select("*").order("id", desc=True).limit(1).execute()
-                if res_tx and res_tx.data:
-                    row_tx = res_tx.data[0]
-                    nouveau_lib = f"Paiement Wave - {texte_autre} (Réf: {ref_en_attente})"
-                    sp_db.table("transactions").update({
-                        "libelle": nouveau_lib,
-                        "compte_syscohada": "658"
-                    }).eq("id", row_tx["id"]).execute()
-                    invalidate_dashboard_cache()
-            except Exception as e_ot:
-                print(f"Info maj autre nature: {e_ot}")
-        return f"✅ Transaction mise à jour avec succès : *« {texte_autre} »* (Compte 658 Charges diverses) !"
-
     # A) COMPÉTENCES DU COPILOTE & MENU DÉROULANT INTERACTIF (Interactive List)
     patterns_competences = [
         "competence", "compétence", "competences", "compétences",
@@ -13530,6 +13525,29 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         or user_text.strip().lower() in ["menu", "#menu", "aide", "help", "options"]
         or any(k in user_txt_lower for k in ["menu principal", "afficher le menu", "donne moi le menu", "voir le menu", "ouvrir le menu"])
     )
+
+    # Cas C : Traitement de la saisie personnalisée si l'utilisateur a choisi "Autre"
+    ref_en_attente = st_flow.get("en_attente_autre_nature_ref")
+    if ref_en_attente and user_text and not is_menu_req and not is_competence_req:
+        update_onboarding_state(clean_p, "en_attente_autre_nature_ref", None)
+        texte_autre = user_text.strip().title()
+        if sp_db:
+            try:
+                res_tx = sp_db.table("transactions").select("*").ilike("libelle", f"%{ref_en_attente}%").limit(1).execute()
+                if not (res_tx and res_tx.data):
+                    res_tx = sp_db.table("transactions").select("*").order("id", desc=True).limit(1).execute()
+                if res_tx and res_tx.data:
+                    row_tx = res_tx.data[0]
+                    nouveau_lib = f"Paiement Wave - {texte_autre} (Réf: {ref_en_attente})"
+                    sp_db.table("transactions").update({
+                        "libelle": nouveau_lib,
+                        "compte_syscohada": "658"
+                    }).eq("id", row_tx["id"]).execute()
+                    invalidate_dashboard_cache()
+            except Exception as e_ot:
+                print(f"Info maj autre nature: {e_ot}")
+        return f"✅ Transaction mise à jour avec succès : *« {texte_autre} »* (Compte 658 Charges diverses) !"
+
 
 
     if is_competence_req:

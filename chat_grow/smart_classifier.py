@@ -3,6 +3,14 @@ import os
 import re
 from datetime import datetime
 
+
+def _fmt_fcfa(v) -> str:
+    """Formate un montant FCFA avec des points comme séparateurs de milliers (ex: 650.000)."""
+    try:
+        return f"{int(round(float(v))):,}".replace(",", ".")
+    except Exception:
+        return str(v)
+
 MEMOIRE_FILE = os.path.join(os.path.dirname(__file__), "fournisseurs_memoire.json")
 
 # Dictionnaire national des enseignes, services publics et utilités au Sénégal

@@ -60,7 +60,12 @@ def _setup_isolated_test_account():
             except Exception:
                 pass
     if not ent_id:
-        ent_id = creer_entreprise_locale(TEST_PHONE, TEST_COMPANY)
+        from chat_grow.database import save_or_update_entreprise_resilient
+        _ent_loc = save_or_update_entreprise_resilient({
+            "nom_entreprise": TEST_COMPANY,
+            "telephone_whatsapp": TEST_PHONE,
+        }) or {}
+        ent_id = _ent_loc.get("id")
 
     _upsert_pme_compte_identite(TEST_PHONE, {
         "nom_entreprise": TEST_COMPANY,
