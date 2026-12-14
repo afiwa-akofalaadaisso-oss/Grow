@@ -12382,11 +12382,17 @@ def build_choix_operateur_operation_list(op_loc: dict, lang_user: str = "fr"):
     return ("Mode de paiement", body, "Choisir l'opérateur", sections, "Growth • Paiement exact")
 
 
-def _detecter_doublon_recent(sp, ent_id: str, montant_fcfa: int, type_flux: str) -> Optional[dict]:
+def _detecter_doublon_recent(
+    sp,
+    ent_id: str,
+    montant_fcfa: int,
+    type_flux: str,
+    source_paiement: str = "",
+    libelle: str = "",
+) -> Optional[dict]:
     """
-    Vérifie si une opération de même montant exact et de même sens (ENTREE/SORTIE)
-    a déjà été enregistrée au cours des 24 dernières heures pour cette entreprise
-    (afin de demander 'C'est la même' / 'C'est une autre' au lieu de créer un doublon).
+    Vérifie si une opération identique (même montant, même sens, et même canal/libellé si précisés)
+    a déjà été enregistrée récemment pour cette entreprise.
     """
     if not sp or not ent_id or int(montant_fcfa or 0) <= 0:
         return None
@@ -12397,6 +12403,8 @@ def _detecter_doublon_recent(sp, ent_id: str, montant_fcfa: int, type_flux: str)
         now_utc = datetime.now(timezone.utc)
         target_m = int(round(float(montant_fcfa)))
         target_f = str(type_flux or "SORTIE").upper()
+        target_src = str(source_paiement or "").upper().strip()
+        target_lib = re.sub(r"\s*\([^)]*\)\s*$", "", str(libelle or "")).lower().strip()
         for r in rows:
             cpt_r = str(r.get("compte_syscohada") or "")
             if cpt_r.startswith(("585", "521", "571")):
@@ -12405,6 +12413,12 @@ def _detecter_doublon_recent(sp, ent_id: str, montant_fcfa: int, type_flux: str)
                 continue
             if str(r.get("type_flux") or "").upper() != target_f:
                 continue
+            if target_src and str(r.get("source_paiement") or "").upper().strip() != target_src:
+                continue
+            if target_lib:
+                r_lib = re.sub(r"\s*\([^)]*\)\s*$", "", str(r.get("libelle") or "")).lower().strip()
+                if r_lib and r_lib != target_lib:
+                    continue
             cr = str(r.get("created_at") or "").strip()
             if cr:
                 try:
@@ -12555,7 +12569,7 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
 
     # GARDE ANTI-DOUBLON INTELLIGENT (Écrit / Vocal / Flux déjà capté) :
     if ent_id and cpt_loc != "585" and not op_loc.get("allow_duplicate"):
-        dup_row = _detecter_doublon_recent(sp, ent_id, mnt_loc, flux_loc)
+        dup_row = _detecter_doublon_recent(sp, ent_id, mnt_loc, flux_loc, source_paiement=src_loc, libelle=lib_final)
         if dup_row:
             clean_dup_p = re.sub(r"\D", "", str(sender_phone or ""))
             update_onboarding_state(clean_dup_p, "pending_doublon_op", {
