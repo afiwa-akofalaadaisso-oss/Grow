@@ -1421,13 +1421,7 @@ async def run_pipecat_live_session(
                         async def _cover_wait_time():
                             nonlocal _bc_sent
                             try:
-                                # Attendre 0.50 s : dès que le traitement métier prend > 0.5s, dire la phrase Option A
-                                try:
-                                    await asyncio.wait_for(_bc_done.wait(), timeout=0.50)
-                                    return
-                                except asyncio.TimeoutError:
-                                    pass
-                                # 1 seule phrase courte Option A (zéro relance répétitive)
+                                # Répondre immédiatement "Bien reçu" dès la fin de la parole (0 ms d'attente)
                                 if not _bc_done.is_set() and not self._interrupted:
                                     dur_s = await self._tts_router.emit_backchannel(_bc_lang, intent=_bc_intent, followup_step=0)
                                     if dur_s > 0.0:

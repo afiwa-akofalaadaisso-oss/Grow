@@ -13405,7 +13405,9 @@
                     }
                 } else if (msg.type === 'llm_start') {
                     _gvlBusy = true;
-                    _gvlSetUi('Réflexion...', 'Growth prépare sa réponse...', false);
+                    _gvlSetUi('Réflexion...', 'Bien reçu, je vérifie vos comptes…', false);
+                } else if (msg.type === 'live_step' && msg.label) {
+                    _gvlSetUi('En cours…', String(msg.label), false);
                 } else if (msg.type === 'llm_end') {
                     _gvlBusy = false;
                     setTimeout(() => {
@@ -13704,6 +13706,9 @@
 
             function _gvlPlayChime(isOpen) {
                 try {
+                    if (isOpen && typeof window._unlockVocalChimeAudio === 'function') {
+                        window._unlockVocalChimeAudio();
+                    }
                     const AC = window.AudioContext || window.webkitAudioContext;
                     if (!AC) return;
                     if (!_gvlSfxCtx || _gvlSfxCtx.state === 'closed') _gvlSfxCtx = new AC();
