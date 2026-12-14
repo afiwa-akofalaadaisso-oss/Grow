@@ -1713,8 +1713,16 @@ async def _prewarm_gemini_step_pcm_cache(api_key: str) -> None:
             except Exception:
                 pass
 
-        await asyncio.gather(*(asyncio.to_thread(_synth_one, k, p) for k, p in items[:6]), return_exceptions=True)
-        await asyncio.gather(*(asyncio.to_thread(_synth_one, k, p) for k, p in items[6:]), return_exceptions=True)
+        sem = asyncio.Semaphore(2)
+
+        async def _synth_async(k: str, phrase: str) -> None:
+            if _tts_cache_get(k):
+                return
+            async with sem:
+                await asyncio.to_thread(_synth_one, k, phrase)
+
+        await asyncio.gather(*(_synth_async(k, p) for k, p in items[:6]), return_exceptions=True)
+        await asyncio.gather(*(_synth_async(k, p) for k, p in items[6:]), return_exceptions=True)
     except Exception:
         pass
 
