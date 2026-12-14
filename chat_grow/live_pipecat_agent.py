@@ -1666,6 +1666,59 @@ async def run_pipecat_live_session(
         gc.collect()
 
 
+async def _prewarm_gemini_step_pcm_cache(api_key: str) -> None:
+    """Pré-génère en RAM les courtes phrases d'étapes (24 kHz PCM16, voix Orus 100% Gemini) pour lecture 0 ms sur iPhone/Android."""
+    if not api_key or _tts_cache_get("gemini_orus:fr:ack"):
+        return
+    try:
+        from google import genai
+        from google.genai import types
+        cli = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
+        items = [
+            ("gemini_orus:fr:ack", "Bien reçu Patron."),
+            ("gemini_orus:fr:stock", "J'entre dans votre stock pour vérifier."),
+            ("gemini_orus:fr:avance", "Je vérifie vos avances et j'enregistre au journal."),
+            ("gemini_orus:fr:journal", "J'enregistre l'opération et je calcule le total."),
+            ("gemini_orus:fr:carnet", "J'entre dans votre carnet."),
+            ("gemini_orus:fr:recap", "C'est enregistré."),
+            ("gemini_orus:wo:ack", "Jàpp naa ko Patron."),
+            ("gemini_orus:wo:stock", "Mangi dugg ci sa stock ngir seet."),
+            ("gemini_orus:wo:avance", "Mangi seet sa avances yi te bind ko ci journal bi."),
+            ("gemini_orus:wo:journal", "Mangi bind opération bi ci sa caisse."),
+            ("gemini_orus:wo:carnet", "Mangi dugg ci sa carnet."),
+            ("gemini_orus:wo:recap", "Bind nañu ko."),
+        ]
+
+        def _synth_one(k: str, phrase: str) -> None:
+            if _tts_cache_get(k):
+                return
+            try:
+                r = cli.models.generate_content(
+                    model="gemini-2.5-flash-preview-tts",
+                    contents=f"Dis naturellement : {phrase}",
+                    config=types.GenerateContentConfig(
+                        response_modalities=["AUDIO"],
+                        speech_config=types.SpeechConfig(
+                            voice_config=types.VoiceConfig(
+                                prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Orus")
+                            )
+                        ),
+                    ),
+                )
+                pcm = r.candidates[0].content.parts[0].inline_data.data
+                if pcm:
+                    if len(pcm) % 2 == 1:
+                        pcm += b"\x00"
+                    _tts_cache_put(k, pcm)
+            except Exception:
+                pass
+
+        await asyncio.gather(*(asyncio.to_thread(_synth_one, k, p) for k, p in items[:6]), return_exceptions=True)
+        await asyncio.gather(*(asyncio.to_thread(_synth_one, k, p) for k, p in items[6:]), return_exceptions=True)
+    except Exception:
+        pass
+
+
 async def run_gemini_native_live_session(
     websocket: WebSocket,
     phone: str,
@@ -1683,6 +1736,7 @@ async def run_gemini_native_live_session(
     from google.genai import types
     from chat_grow.main import _append_app_chat_session_messages, handle_incoming_message
     from chat_grow.agent_tools import LIVE_UI_ACTIONS_CTX, LIVE_UI_EMIT_CB_CTX
+    asyncio.create_task(_prewarm_gemini_step_pcm_cache(api_key))
 
     _past_nat = await asyncio.to_thread(_load_live_session_history, phone, sid, 8)
     _hist_nat_block = ""
@@ -1792,12 +1846,26 @@ async def run_gemini_native_live_session(
                                 try:
                                     await websocket.send_text(json.dumps({"type": "vad", "event": "stop", "bytes": 16000}))
                                     await websocket.send_text(json.dumps({"type": "llm_start", "q": demande, "lang": _lang_live}))
+                                    _ack_pcm = _tts_cache_get(f"gemini_orus:{_lang_live}:ack") or b""
+                                    if _ack_pcm and not speaking:
+                                        speaking = True
+                                        await websocket.send_text(json.dumps({"type": "state", "state": "speaking"}))
+                                        await websocket.send_bytes(_ack_pcm)
                                 except Exception:
                                     pass
                                 ui_actions_buf: list = []
                                 async def _push_ui_ev(ev_dict: dict):
+                                    nonlocal speaking
                                     try:
                                         await websocket.send_text(json.dumps(ev_dict))
+                                        if isinstance(ev_dict, dict) and ev_dict.get("type") == "live_step" and ev_dict.get("step_key"):
+                                            _st_l = "wo" if str(ev_dict.get("lang") or _lang_live) == "wo" else "fr"
+                                            _st_pcm = _tts_cache_get(f"gemini_orus:{_st_l}:{ev_dict['step_key']}") or b""
+                                            if _st_pcm:
+                                                if not speaking:
+                                                    speaking = True
+                                                    await websocket.send_text(json.dumps({"type": "state", "state": "speaking"}))
+                                                await websocket.send_bytes(_st_pcm)
                                     except Exception:
                                         pass
                                 _ui_tok = LIVE_UI_ACTIONS_CTX.set(ui_actions_buf)
