@@ -78,26 +78,23 @@ _BACKCHANNEL_WARMING: bool = False
 _GEMINI_WARMED: bool = False
 _BACKCHANNEL_BY_INTENT: Dict[str, Dict[str, str]] = {
     "fr": {
-        "stock": "Je regarde ton stock.",
-        "vente": "Je note la vente.",
-        "depense": "Je note la dépense.",
-        "caisse": "Je vérifie ta caisse.",
-        "carnet": "J'ouvre ton carnet.",
-        "general": "Je regarde ça.",
+        "stock": "J'ouvre le stock.",
+        "vente": "Je passe ça en caisse.",
+        "depense": "Je note la sortie.",
+        "caisse": "Je fais le point.",
+        "carnet": "J'ouvre le carnet.",
+        "general": "Je m'en occupe.",
     },
     "wo": {
-        "stock": "Mangi xool sa stock.",
-        "vente": "Mangi bind jaay bi.",
+        "stock": "Mangi ubbi sa stock.",
+        "vente": "Mangi koy dugal ci kassa.",
         "depense": "Mangi bind dépense bi.",
         "caisse": "Mangi xool sa kassa.",
         "carnet": "Mangi ubbi sa carnet.",
-        "general": "Mangi koy xool.",
+        "general": "Mangi ci.",
     },
 }
-_BACKCHANNEL_FOLLOWUP: Dict[str, str] = {
-    "fr": "Encore une petite seconde.",
-    "wo": "Tuuti rekk.",
-}
+_BACKCHANNEL_FOLLOWUP: Dict[str, str] = {}
 
 
 def _detect_backchannel_intent(user_text: str) -> str:
@@ -1134,24 +1131,17 @@ async def run_pipecat_live_session(
                         async def _cover_wait_time():
                             nonlocal _bc_sent
                             try:
-                                # Attendre 0.60 s : si la réponse arrive vite, inutile d'intercaler une phrase d'attente
+                                # Attendre 1.20 s : si la réponse arrive vite, aucune phrase d'attente
                                 try:
-                                    await asyncio.wait_for(_bc_done.wait(), timeout=0.60)
+                                    await asyncio.wait_for(_bc_done.wait(), timeout=1.20)
                                     return
                                 except asyncio.TimeoutError:
                                     pass
-                                for step in range(2):  # 1 phrase contextuelle + 1 seule relance sobre max si > 2.6 s
-                                    if _bc_done.is_set() or self._interrupted:
-                                        break
-                                    dur_s = await self._tts_router.emit_backchannel(_bc_lang, intent=_bc_intent, followup_step=step)
-                                    if dur_s <= 0.0:
-                                        break
-                                    _bc_sent = True
-                                    try:
-                                        await asyncio.wait_for(_bc_done.wait(), timeout=max(0.8, dur_s + 0.6))
-                                        break
-                                    except asyncio.TimeoutError:
-                                        continue
+                                # 1 seule phrase courte Option A (zéro relance répétitive)
+                                if not _bc_done.is_set() and not self._interrupted:
+                                    dur_s = await self._tts_router.emit_backchannel(_bc_lang, intent=_bc_intent, followup_step=0)
+                                    if dur_s > 0.0:
+                                        _bc_sent = True
                             except asyncio.CancelledError:
                                 pass
                             except Exception:
