@@ -1788,9 +1788,10 @@ async def run_gemini_native_live_session(
                                 fc_id = getattr(fc, "id", "")
                                 fc_args = getattr(fc, "args", None) or {}
                                 demande = str(fc_args.get("demande") or " ".join(u_buf) or "").strip()
+                                _lang_live = "wo" if (detecter_langue_texte(demande) == "wo" or est_message_wolof(demande)) else "fr"
                                 try:
                                     await websocket.send_text(json.dumps({"type": "vad", "event": "stop", "bytes": 16000}))
-                                    await websocket.send_text(json.dumps({"type": "llm_start", "q": demande}))
+                                    await websocket.send_text(json.dumps({"type": "llm_start", "q": demande, "lang": _lang_live}))
                                 except Exception:
                                     pass
                                 ui_actions_buf: list = []

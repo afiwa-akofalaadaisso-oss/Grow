@@ -12716,6 +12716,7 @@
             let _gvlLkAudioEls = [];
             let _gvlPlayCtx = null;
             let _gvlSfxFallbackTimer = null;
+            let _gvlLastLang = 'fr';
             window._gvlGetUnlockedAudioCtx = function () {
                 return (_gvlActive && _gvlPlayCtx && _gvlPlayCtx.state !== 'closed') ? _gvlPlayCtx : null;
             };
@@ -12724,7 +12725,7 @@
                     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
                 } catch (_) { }
             }
-            function _gvlSpeakStep(txt) {
+            function _gvlSpeakStep(txt, lang) {
                 try {
                     if (!_gvlActive || _gvlPaused || _gvlSpeaking) return;
                     if (!('speechSynthesis' in window)) return;
@@ -12732,12 +12733,19 @@
                     if (!clean) return;
                     window.speechSynthesis.cancel();
                     const u = new SpeechSynthesisUtterance(clean.slice(0, 220));
-                    u.lang = 'fr-FR';
+                    const useLang = (lang === 'wo' || _gvlLastLang === 'wo') ? 'wo' : 'fr';
+                    const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+                    const woVoice = useLang === 'wo' ? (voices.find((v) => /^wo/i.test(v.lang || '')) || null) : null;
+                    const frVoice = voices.find((v) => /^fr/i.test(v.lang || '')) || null;
+                    if (woVoice) {
+                        u.voice = woVoice;
+                        u.lang = woVoice.lang || 'wo-SN';
+                    } else {
+                        if (frVoice) u.voice = frVoice;
+                        u.lang = 'fr-FR';
+                    }
                     u.rate = 1.08;
                     u.volume = 1.0;
-                    const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
-                    const frVoice = voices.find((v) => /^fr/i.test(v.lang || '')) || null;
-                    if (frVoice) u.voice = frVoice;
                     window.speechSynthesis.speak(u);
                 } catch (_) { }
             }
@@ -13419,11 +13427,13 @@
                     }
                 } else if (msg.type === 'llm_start') {
                     _gvlBusy = true;
-                    _gvlSetUi('Réflexion...', 'Bien reçu Patron, je vérifie vos comptes…', false);
+                    if (msg.lang) _gvlLastLang = (msg.lang === 'wo') ? 'wo' : 'fr';
+                    _gvlSetUi('Réflexion...', _gvlLastLang === 'wo' ? 'Jàpp naa ko Patron, mangi seet sa compte yi…' : 'Bien reçu Patron, je vérifie vos comptes…', false);
                 } else if (msg.type === 'live_step' && (msg.label || msg.speak_text)) {
+                    if (msg.lang) _gvlLastLang = (msg.lang === 'wo') ? 'wo' : 'fr';
                     const _stepLbl = String(msg.label || msg.speak_text);
                     _gvlSetUi('En cours…', _stepLbl, false);
-                    _gvlSpeakStep(msg.speak_text || _stepLbl);
+                    _gvlSpeakStep(msg.speak_text || _stepLbl, _gvlLastLang);
                 } else if (msg.type === 'llm_end') {
                     _gvlBusy = false;
                     setTimeout(() => {

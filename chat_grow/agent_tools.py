@@ -1154,7 +1154,16 @@ async def executer_agent_growth(
         try:
             cb = LIVE_UI_EMIT_CB_CTX.get()
             if cb and (label or speak_text):
-                ev_obj = {"type": "live_step", "label": str(label or speak_text)}
+                _is_wo = str(lang_msg or "").lower().startswith("wo")
+                _wo_map = {
+                    "stock": "Mangi dugg ci sa stock ngir seet…",
+                    "avance": "Mangi seet sa avances yi te bind ko ci journal bi…",
+                    "journal": "Mangi bind opération bi ci sa caisse…",
+                    "carnet": "Mangi dugg ci sa carnet…",
+                    "recap": "Bind nañu ko, mangi waajal récap bi…",
+                }
+                _lbl_out = (_wo_map.get(step_key) if (_is_wo and step_key in _wo_map and not speak_text) else None) or str(label or speak_text)
+                ev_obj = {"type": "live_step", "label": _lbl_out, "lang": ("wo" if _is_wo else "fr")}
                 if step_key:
                     ev_obj["step_key"] = str(step_key)
                 if speak_text:
@@ -2432,17 +2441,28 @@ async def executer_agent_growth(
             _canal_lbl = LABEL_CANAUX.get(src_code or "ESPECES", src_code or "Espèces")
             if (flux == "ENTREE" or cpt.startswith("7")) and cpt.startswith("7"):
                 _m_stk_ln = re.search(r"📦 Stock mis à jour\s*:\s*([^\n]+)", str(msg_fin or ""))
+                _is_wo_msg = str(lang_msg or "").lower().startswith("wo")
                 if _m_stk_ln:
+                    _spk_txt = (
+                        f"Baax na, {_m_stk_ln.group(1).strip()}. Total bi {_fmt_fcfa(mnt)} francs la, dugal naa ko ci sa caisse {_canal_lbl}."
+                        if _is_wo_msg
+                        else f"Ok, {_m_stk_ln.group(1).strip()}. Ça fait un total de {_fmt_fcfa(mnt)} francs que j'enregistre dans ta caisse {_canal_lbl}."
+                    )
                     await _emit_live_step(
                         f"Stock mis à jour : {_m_stk_ln.group(1).strip()}",
                         "journal",
-                        speak_text=f"Ok, {_m_stk_ln.group(1).strip()}. Ça fait un total de {_fmt_fcfa(mnt)} francs que j'enregistre dans ta caisse {_canal_lbl}.",
+                        speak_text=_spk_txt,
                     )
                 else:
+                    _spk_txt = (
+                        f"Total bi {_fmt_fcfa(mnt)} francs la, dugal naa ko ci sa caisse {_canal_lbl}."
+                        if _is_wo_msg
+                        else f"Ça fait un total de {_fmt_fcfa(mnt)} francs que j'enregistre dans ta caisse {_canal_lbl}."
+                    )
                     await _emit_live_step(
                         f"Enregistré : {_fmt_fcfa(mnt)} FCFA ({_canal_lbl})",
                         "journal",
-                        speak_text=f"Ça fait un total de {_fmt_fcfa(mnt)} francs que j'enregistre dans ta caisse {_canal_lbl}.",
+                        speak_text=_spk_txt,
                     )
             else:
                 await _emit_live_step("C'est enregistré, je prépare le récapitulatif…", "recap")
