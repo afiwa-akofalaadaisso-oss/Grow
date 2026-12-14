@@ -565,6 +565,7 @@ async def run_pipecat_live_session(
     websocket: WebSocket,
     phone: str,
     session_id: str = "__new__",
+    voice_engine: str = "bakumba",
 ) -> None:
     """Exécute une session vocale bidirectionnelle Pipecat sur WebSocket."""
     sid = f"sess_{uuid.uuid4().hex[:8]}" if session_id in ("__new__", "new", "") else session_id
@@ -769,9 +770,10 @@ async def run_pipecat_live_session(
     class TTSRouterFrameProcessor(FrameProcessor):
         """Aiguilleur vocal Live temps réel 100 % ElevenLabs streaming (FR: eleven_flash_v2_5 ~75ms, WO: eleven_v3)."""
 
-        def __init__(self, stt_proc: GrowthSTTFrameProcessor):
+        def __init__(self, stt_proc: GrowthSTTFrameProcessor, voice_engine: str = "bakumba"):
             super().__init__()
             self._stt_proc = stt_proc
+            self._voice_engine = (voice_engine or "bakumba").strip().lower()
             self._buf = ""
             self._full_reply = ""
             self._interrupted = False
@@ -783,7 +785,7 @@ async def run_pipecat_live_session(
 
         async def emit_backchannel(self, lang: str = "fr", intent: str = "general", followup_step: int = 0) -> float:
             """Joue une courte phrase d'attente contextuelle (step=0) ou 1 relance sobre (step=1) depuis la RAM."""
-            if self._interrupted:
+            if self._interrupted or self._voice_engine == "soleil_fr":
                 return 0.0
             use_lang = "wo" if lang == "wo" else "fr"
             key = f"bc:{use_lang}:{intent}" if followup_step == 0 else f"bcf:{use_lang}"
@@ -979,6 +981,79 @@ async def run_pipecat_live_session(
             await self._emit_tts_warning()
             return b""
 
+        async def _stream_soleil_pcm(self, text_to_speak: str) -> bytes:
+            """Synthèse vocale française Soleil (Azure Speech si configuré, sinon Edge-TTS fr-FR-YvetteNeural gratuit)."""
+            if self._interrupted:
+                return b""
+            chunk_sz = 4800
+            pcm = b""
+            az_key = (os.getenv("AZURE_SPEECH_KEY") or "").strip()
+            az_reg = (os.getenv("AZURE_SPEECH_REGION") or "").strip()
+            az_voice = (os.getenv("AZURE_SOLEIL_VOICE") or "fr-FR-Soleil").strip()
+            if az_key and az_reg:
+                try:
+                    import html as _html
+                    ssml = (
+                        "<speak version='1.0' xml:lang='fr-FR'>"
+                        f"<voice xml:lang='fr-FR' name='{_html.escape(az_voice)}'>{_html.escape(text_to_speak)}</voice>"
+                        "</speak>"
+                    )
+                    client = await _get_el_http_client()
+                    resp = await client.post(
+                        f"https://{az_reg}.tts.speech.microsoft.com/cognitiveservices/v1",
+                        headers={
+                            "Ocp-Apim-Subscription-Key": az_key,
+                            "Content-Type": "application/ssml+xml",
+                            "X-Microsoft-OutputFormat": "raw-24khz-16bit-mono-pcm",
+                            "User-Agent": "GrowthLive",
+                        },
+                        content=ssml.encode("utf-8"),
+                    )
+                    if resp.status_code == 200 and resp.content:
+                        pcm = resp.content
+                except Exception as e_az:
+                    print(f"[PIPECAT SOLEIL AZURE ERR] {e_az}")
+
+            if not pcm and not self._interrupted:
+                try:
+                    import edge_tts
+                    edge_voice = (os.getenv("EDGE_SOLEIL_VOICE") or "fr-FR-YvetteNeural").strip()
+                    comm = edge_tts.Communicate(text_to_speak, edge_voice)
+                    mp3_buf = bytearray()
+                    async for chunk in comm.stream():
+                        if self._interrupted:
+                            return b""
+                        if chunk.get("type") == "audio" and chunk.get("data"):
+                            mp3_buf.extend(chunk["data"])
+                    if mp3_buf:
+                        pcm = await asyncio.to_thread(_decode_to_pcm16, bytes(mp3_buf), LIVE_SAMPLE_RATE_OUT)
+                except Exception as e_edge:
+                    print(f"[PIPECAT SOLEIL EDGE ERR] {e_edge}")
+
+            if pcm and not self._interrupted:
+                await self.push_frame(
+                    OutputTransportMessageFrame(
+                        message={"type": "tts_pcm", "lang": "fr", "engine": "soleil_fr", "bytes": len(pcm)}
+                    )
+                )
+                if not self._tts_active:
+                    self._tts_active = True
+                    await self.push_frame(TTSStartedFrame())
+                for i in range(0, len(pcm), chunk_sz):
+                    if self._interrupted:
+                        break
+                    await self.push_frame(
+                        OutputAudioRawFrame(
+                            audio=pcm[i : i + chunk_sz],
+                            sample_rate=LIVE_SAMPLE_RATE_OUT,
+                            num_channels=1,
+                        )
+                    )
+                return pcm
+            if not self._interrupted:
+                await self._emit_tts_warning()
+            return b""
+
         async def _emit_sentence_audio(self, sentence: str) -> None:
             clean_s = re.sub(r"[*_#`•]", "", sentence or "").strip()
             if not clean_s or self._interrupted:
@@ -999,7 +1074,8 @@ async def run_pipecat_live_session(
             if not speak_txt:
                 return
 
-            _cache_key = f"{lang}:{speak_txt}"
+            _cache_prefix = "soleil" if self._voice_engine == "soleil_fr" else lang
+            _cache_key = f"{_cache_prefix}:{speak_txt}"
             pcm_cached = _tts_cache_get(_cache_key)
             if pcm_cached:
                 await self.push_frame(OutputTransportMessageFrame(message={"type": "tts_pcm", "lang": lang, "bytes": len(pcm_cached)}))
@@ -1016,7 +1092,10 @@ async def run_pipecat_live_session(
                         )
                 return
 
-            pcm = await self._stream_elevenlabs_pcm(speak_txt, lang)
+            if self._voice_engine == "soleil_fr":
+                pcm = await self._stream_soleil_pcm(speak_txt)
+            else:
+                pcm = await self._stream_elevenlabs_pcm(speak_txt, lang)
             if pcm and len(speak_txt) <= 140:
                 _tts_cache_put(_cache_key, pcm)
 
@@ -1407,7 +1486,7 @@ async def run_pipecat_live_session(
     live_stt_stream.start()
     stt_proc = GrowthSTTFrameProcessor(context, live_stt=live_stt_stream)
     llm_proc = GrowthLLMFrameProcessor(stt_proc)
-    tts_router = TTSRouterFrameProcessor(stt_proc)
+    tts_router = TTSRouterFrameProcessor(stt_proc, voice_engine=voice_engine)
     llm_proc._tts_router = tts_router
     asyncio.create_task(_prewarm_live_session(phone))
 
@@ -1617,7 +1696,7 @@ async def run_livekit_agent_room(
         if (voice_engine or "").strip().lower() == "gemini_native":
             await run_gemini_native_live_session(adapter, phone, session_id=session_id)
         else:
-            await run_pipecat_live_session(adapter, phone, session_id=session_id)
+            await run_pipecat_live_session(adapter, phone, session_id=session_id, voice_engine=voice_engine)
     except Exception as e_lk:
         print(f"[LIVEKIT AGENT ERR] {e_lk}")
     finally:
@@ -2026,7 +2105,7 @@ async def run_livekit_agent_room(
         if (voice_engine or "").strip().lower() == "gemini_native":
             await run_gemini_native_live_session(adapter, phone, session_id=session_id)
         else:
-            await run_pipecat_live_session(adapter, phone, session_id=session_id)
+            await run_pipecat_live_session(adapter, phone, session_id=session_id, voice_engine=voice_engine)
     except Exception as e_lk:
         print(f"[LIVEKIT AGENT ERR] {e_lk}")
     finally:
@@ -2220,7 +2299,7 @@ async def run_livekit_agent_room(
         if (voice_engine or "").strip().lower() == "gemini_native":
             await run_gemini_native_live_session(adapter, phone, session_id=session_id)
         else:
-            await run_pipecat_live_session(adapter, phone, session_id=session_id)
+            await run_pipecat_live_session(adapter, phone, session_id=session_id, voice_engine=voice_engine)
     except Exception as e_lk:
         print(f"[LIVEKIT AGENT ERR] {e_lk}")
     finally:

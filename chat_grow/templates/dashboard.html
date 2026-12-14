@@ -1569,20 +1569,28 @@
                         </button>
                     </div>
 
-                    <div class="px-4 py-3.5 flex items-center justify-between gap-3">
+                    <div class="px-4 py-3.5 space-y-2.5">
                         <div class="flex items-center gap-3">
                             <i class="fa-solid fa-bolt text-[#c2410c] w-5 text-center"></i>
                             <div>
-                                <div class="text-xs font-bold text-[#110f10]">Mode vocal Ultra-Rapide</div>
+                                <div class="text-xs font-bold text-[#110f10]">Voix du Mode Live</div>
                                 <div id="liveEngineStatusSub" class="text-[10.5px] text-[#5f5b5d]">Voix Bakumba (ElevenLabs · Wolof &amp; FR)</div>
                             </div>
                         </div>
-                        <button type="button" id="btnToggleLiveEngine" onclick="toggleGrowthLiveEngine()"
-                            class="w-12 h-7 rounded-full bg-slate-300 relative transition-colors cursor-pointer p-0.5">
-                            <span id="liveEngineKnob"
-                                class="block w-6 h-6 rounded-full bg-white shadow transition-transform"
-                                style="transform: translateX(0px);"></span>
-                        </button>
+                        <div class="grid grid-cols-3 gap-1.5" role="group" aria-label="Choix de la voix Live">
+                            <button type="button" id="btnLiveEng_bakumba" onclick="setGrowthLiveEngine('bakumba')"
+                                class="px-2 py-2 rounded-xl text-[11px] font-bold border transition-all text-center cursor-pointer">
+                                Bakumba
+                            </button>
+                            <button type="button" id="btnLiveEng_gemini_native" onclick="setGrowthLiveEngine('gemini_native')"
+                                class="px-2 py-2 rounded-xl text-[11px] font-bold border transition-all text-center cursor-pointer">
+                                Gemini Live
+                            </button>
+                            <button type="button" id="btnLiveEng_soleil_fr" onclick="setGrowthLiveEngine('soleil_fr')"
+                                class="px-2 py-2 rounded-xl text-[11px] font-bold border transition-all text-center cursor-pointer">
+                                Soleil (FR)
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -5213,25 +5221,37 @@
         function _syncLiveEngineSwitchUi() {
             let eng = 'bakumba';
             try { eng = localStorage.getItem('growth_live_voice_engine') || 'bakumba'; } catch (_) { }
-            const isFast = (eng === 'gemini_native');
-            const btn = document.getElementById('btnToggleLiveEngine');
-            const knob = document.getElementById('liveEngineKnob');
+            if (!['bakumba', 'gemini_native', 'soleil_fr'].includes(eng)) eng = 'bakumba';
+            ['bakumba', 'gemini_native', 'soleil_fr'].forEach((k) => {
+                const b = document.getElementById('btnLiveEng_' + k);
+                if (!b) return;
+                const active = (k === eng);
+                b.className = active
+                    ? 'px-2 py-2 rounded-xl text-[11px] font-bold border border-[#c2410c] bg-[#c2410c] text-white shadow-xs transition-all text-center cursor-pointer'
+                    : 'px-2 py-2 rounded-xl text-[11px] font-bold border border-[#e5e7eb] bg-[#f8fafc] text-[#334155] hover:border-[#cbd5e1] transition-all text-center cursor-pointer';
+            });
             const sub = document.getElementById('liveEngineStatusSub');
-            if (btn) {
-                btn.classList.toggle('bg-[#c2410c]', isFast);
-                btn.classList.toggle('bg-slate-300', !isFast);
+            if (sub) {
+                if (eng === 'gemini_native') {
+                    sub.textContent = 'Gemini Live natif (Orus · ultra-rapide · ~0,4 s)';
+                } else if (eng === 'soleil_fr') {
+                    sub.textContent = 'Voix Soleil (FR fluide · 0 crédit ElevenLabs)';
+                } else {
+                    sub.textContent = 'Voix Bakumba (ElevenLabs · Wolof & FR)';
+                }
             }
-            if (knob) knob.style.transform = isFast ? 'translateX(20px)' : 'translateX(0px)';
-            if (sub) sub.textContent = isFast
-                ? 'Gemini Live natif (ultra-rapide · ~0,4 s · 0 coupure)'
-                : 'Voix Bakumba (ElevenLabs · Wolof & FR)';
         }
+        window.setGrowthLiveEngine = function (eng) {
+            const valid = ['bakumba', 'gemini_native', 'soleil_fr'].includes(eng) ? eng : 'bakumba';
+            try { localStorage.setItem('growth_live_voice_engine', valid); } catch (_) { }
+            _syncLiveEngineSwitchUi();
+        };
         window.toggleGrowthLiveEngine = function () {
             let cur = 'bakumba';
             try { cur = localStorage.getItem('growth_live_voice_engine') || 'bakumba'; } catch (_) { }
-            const next = (cur === 'gemini_native') ? 'bakumba' : 'gemini_native';
-            try { localStorage.setItem('growth_live_voice_engine', next); } catch (_) { }
-            _syncLiveEngineSwitchUi();
+            const order = ['bakumba', 'gemini_native', 'soleil_fr'];
+            const next = order[(order.indexOf(cur) + 1) % order.length];
+            window.setGrowthLiveEngine(next);
         };
         document.addEventListener('DOMContentLoaded', _syncLiveEngineSwitchUi);
         setTimeout(_syncLiveEngineSwitchUi, 400);

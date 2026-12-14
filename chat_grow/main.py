@@ -9061,7 +9061,7 @@ async def ws_live_voice(
         if (voice_engine or "").strip().lower() == "gemini_native":
             await run_gemini_native_live_session(websocket, clean_p, session_id=session_id)
         else:
-            await run_pipecat_live_session(websocket, clean_p, session_id=session_id)
+            await run_pipecat_live_session(websocket, clean_p, session_id=session_id, voice_engine=voice_engine)
     except Exception as e_ws:
         import traceback
         traceback.print_exc()
