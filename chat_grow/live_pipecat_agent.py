@@ -429,6 +429,7 @@ async def run_pipecat_live_session(
             self._warned_turn: bool = False
             self._tts_active: bool = False
             self._bc_idx: Dict[str, int] = {"fr": 0, "wo": 0}
+            self._active_user_text: str = ""
 
         async def emit_backchannel(self, lang: str = "fr", intent: str = "general", followup_step: int = 0) -> float:
             """Joue une courte phrase d'attente contextuelle (step=0) ou 1 relance sobre (step=1) depuis la RAM."""
@@ -698,7 +699,8 @@ async def run_pipecat_live_session(
                 if rem and not self._interrupted:
                     await self._emit_sentence_audio(rem)
                 if self._full_reply.strip():
-                    u_txt = self._stt_proc._last_user_text or "[Vocal Live]"
+                    u_txt = self._active_user_text or self._stt_proc._last_user_text or "[Vocal Live]"
+                    self._active_user_text = ""
                     asyncio.create_task(
                         asyncio.to_thread(
                             _append_app_chat_session_messages,
@@ -761,9 +763,18 @@ async def run_pipecat_live_session(
 
             if isinstance(frame, LLMContextFrame):
                 self._interrupted = False
-                user_text = self._stt_proc._last_user_text.strip()
+                # Lire le texte exact de CE tour depuis le contexte (évite toute écrasement si un 2e VAD arrive)
+                _ctx_msgs = getattr(frame.context, "messages", None) or []
+                _turn_txt = ""
+                for _cm in reversed(_ctx_msgs):
+                    if isinstance(_cm, dict) and _cm.get("role") == "user" and str(_cm.get("content") or "").strip():
+                        _turn_txt = str(_cm["content"]).strip()
+                        break
+                user_text = _turn_txt or self._stt_proc._last_user_text.strip()
                 if not user_text:
                     return
+                if self._tts_router is not None:
+                    self._tts_router._active_user_text = user_text
                 await self.push_frame(OutputTransportMessageFrame(message={"type": "llm_start", "q": user_text}))
                 # Fast-path UNIQUEMENT pour les salutations/remerciements purs (<= 6 mots sans demande métier).
                 # Tout le reste passe par handle_incoming_message pour appliquer 100 % des règles Growth (Stock, Carnets, Journal, SYSCOHADA, interdiction bilan/liasse).
