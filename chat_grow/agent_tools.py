@@ -1713,11 +1713,9 @@ async def executer_agent_growth(
                                 if abs((now_utc - dt_c).total_seconds()) <= 120:
                                     print(f"[CARNET ANTI-DOUBLON] Fiche identique < 2 min pour {f_chk.get('tiers_nom')!r} ({mnt_chk} F) -> bloqué")
                                     return {
-                                        "status": "missing_fields",
-                                        "missing": [
-                                            f"doublon potentiel : une fiche identique pour {f_chk.get('tiers_nom')} de {_fmt_fcfa(mnt_chk)} FCFA "
-                                            "vient déjà d'être enregistrée il y a moins de 2 minutes. Demander au commerçant si c'est la même ou une deuxième opération."
-                                        ],
+                                        "status": "duplicate_blocked",
+                                        "skip_second_llm_turn": True,
+                                        "fast_reply": "Attention Patron, j'ai déjà noté cette opération il y a un instant, je ne la compte pas deux fois.",
                                     }
                             except Exception:
                                 pass
@@ -1839,7 +1837,22 @@ async def executer_agent_growth(
                 required_followups["relance_justificatif"] = str(rel_txt).strip()
             if past_warn:
                 required_followups["question_echeance"] = str(past_warn).strip()
-            return {"status": "saved", "fiches": saved, "stock_mis_a_jour": stock_creance_info, "relance_justificatif": rel_txt, "question_echeance": past_warn}
+            _fast_cr = ""
+            if len(saved) == 1 and not past_dates:
+                _sf = saved[0]
+                if _sf["type"] == "DETTE_FOURNISSEUR":
+                    _fast_cr = f"C'est noté au Carnet Patron ! Dette de {_fmt_fcfa(_sf['montant'])} F envers {_sf['tiers_nom']} pour {_sf['motif']}."
+                else:
+                    _fast_cr = f"C'est noté au Carnet Patron ! {_sf['tiers_nom']} te doit {_fmt_fcfa(_sf['montant'])} F pour {_sf['motif']}."
+            return {
+                "status": "saved",
+                "fiches": saved,
+                "stock_mis_a_jour": stock_creance_info,
+                "relance_justificatif": rel_txt,
+                "question_echeance": past_warn,
+                "skip_second_llm_turn": bool(_fast_cr),
+                "fast_reply": _fast_cr,
+            }
 
         if fn_name == "enregistrer_remboursement_carnet":
             t_nm = str(args.get("tiers_nom") or "").strip()
@@ -2267,8 +2280,34 @@ async def executer_agent_growth(
                 required_followups["alertes_stock"] = "\n".join(_al_lines)
                 if callbacks.get("push_stock_alerts"):
                     await callbacks["push_stock_alerts"](clean_p, _al_lines)
+            if not _al_lines and (not msg_fin or "ressemble à une écriture" in str(msg_fin)):
+                return {
+                    "status": "duplicate_blocked",
+                    "skip_second_llm_turn": True,
+                    "fast_reply": "Attention Patron, j'ai déjà noté cette opération il y a un instant, je ne la compte pas deux fois.",
+                }
             last_tool_direct_msg = msg_fin
-            return {"status": "recorded", "message": msg_fin}
+            _is_clean_ok = bool(
+                msg_fin
+                and not _al_lines
+                and "⚠️" not in str(msg_fin)
+                and "NON VALIDÉE" not in str(msg_fin)
+                and "bloquant" not in str(msg_fin).lower()
+            )
+            _fast_rep = ""
+            if _is_clean_ok:
+                _ch_lbl = LABEL_CANAUX.get(src_code, src_code or "Espèces")
+                _lib_short = re.sub(r"\s*\([^)]*\)\s*$", "", lib).strip() or "l'opération"
+                if flux == "ENTREE":
+                    _fast_rep = f"C'est dans la caisse Patron ! {_fmt_fcfa(mnt)} F pour {_lib_short} par {_ch_lbl}. Yalla na barkeel !"
+                else:
+                    _fast_rep = f"C'est noté Patron ! Dépense de {_fmt_fcfa(mnt)} F pour {_lib_short} par {_ch_lbl} bien enregistrée."
+            return {
+                "status": "recorded",
+                "message": msg_fin,
+                "skip_second_llm_turn": bool(_fast_rep),
+                "fast_reply": _fast_rep,
+            }
 
         if fn_name == "enregistrer_immobilisation":
             des_im = str(args.get("designation") or "").strip()[:120]
@@ -3027,6 +3066,11 @@ async def executer_agent_growth(
                         f"sur ces produits et demande-lui s'il est prêt avant de poser la question 1."
                     ),
                 }
+            elif res_add.get("status") == "OK_AJOUTE" and not res_add.get("proposer_modele_perso"):
+                _touched_noms = [str(x.get("produit") or "").strip() for x in ((res_add.get("enregistres") or []) + (res_add.get("mis_a_jour") or [])) if x.get("produit")]
+                if _touched_noms:
+                    res_add["skip_second_llm_turn"] = True
+                    res_add["fast_reply"] = f"C'est enregistré dans ton stock Patron ! {', '.join(_touched_noms[:4])} bien mis à jour."
             return res_add
 
         if fn_name == "repondre_question_stock":
@@ -3623,6 +3667,14 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                             )
                         if last_tool_direct_msg and len(fn_calls) == 1 and fn_calls[0].name in ("activer_reponse_texte_unique",):
                             return last_tool_direct_msg
+                        if (
+                            len(fn_calls) == 1
+                            and isinstance(tool_res, dict)
+                            and tool_res.get("skip_second_llm_turn")
+                            and str(tool_res.get("fast_reply") or "").strip()
+                            and lang_msg != "wo"
+                        ):
+                            return _append_required_followups(str(tool_res["fast_reply"]).strip())
                         local_contents.append(types.Content(role="user", parts=fn_resp_parts))
                 except Exception as e_mod:
                     print(f"[AGENT GROWTH] Erreur modèle {model_name} : {type(e_mod).__name__}: {e_mod}")
