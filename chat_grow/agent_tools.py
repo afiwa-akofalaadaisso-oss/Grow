@@ -691,6 +691,7 @@ def _build_declarations() -> List[Any]:
                     description=(
                         "Enregistre une vente encaissée (701/706), un achat/dépense payée (601/605/622/624/661), une avance commande (4191/4091), "
                         "un virement interne (585), une perte de stock (654) ou un prélèvement personnel (104/455). "
+                        "Pour une vente d'un produit déjà en stock (ex: 'J'ai vendu 2 sacs de riz par Wave'), NE redemande JAMAIS le prix de vente : appelle directement l'outil avec `articles_vendus`, Python utilise automatiquement le prix de vente du stock. "
                         "Ne JAMAIS appeler si le moyen de paiement n'est pas explicite ou s'il s'agit d'une question/devis/intention future."
                     ),
                     parameters=types.Schema(
@@ -699,7 +700,7 @@ def _build_declarations() -> List[Any]:
                             "type_flux": types.Schema(type=S, description="ENTREE, SORTIE, VIREMENT_INTERNE ou PERTE_STOCK"),
                             "compte_syscohada": types.Schema(type=S, description="701 (vente marchandises), 706 (service), 601 (achat stock), 605 (carburant/eau/élec), 622 (loyer), 624 (transport), 4191 (avance client), 4091 (avance fournisseur), 585 (virement interne), 654 (perte stock), 104 (perso)"),
                             "libelle": types.Schema(type=S, description="Libellé clair de l'opération."),
-                            "montant_fcfa": types.Schema(type=I, description="Montant exact en FCFA."),
+                            "montant_fcfa": types.Schema(type=I, description="Montant exact en FCFA. Pour une vente (701) d'un produit en stock où le commerçant n'a pas dit le prix, mets 0 ou omets-le : Python le calcule depuis le stock."),
                             "source_paiement": types.Schema(type=S, description="WAVE, WAVE_BUSINESS, ORANGE_MONEY, ORANGE_BUSINESS, ESPECES ou BANQUE si explicitement dit par l'utilisateur."),
                             "tiers_nom": types.Schema(type=S, description="Nom du client ou fournisseur (requis pour avances 4191/4091)."),
                             "article": types.Schema(type=S, description="Article/objet concerné (requis pour avances 4191/4091)."),
@@ -718,7 +719,7 @@ def _build_declarations() -> List[Any]:
                                 ),
                             ),
                         },
-                        required=["type_flux", "compte_syscohada", "libelle", "montant_fcfa"],
+                        required=["type_flux", "compte_syscohada", "libelle"],
                     ),
                 ),
                 types.FunctionDeclaration(
@@ -2171,16 +2172,30 @@ async def executer_agent_growth(
                                             "Demander confirmation au commerçant avant d'enregistrer."
                                         ],
                                     }
-                                pv_u = float(matched_it.get("prix_vente_unitaire") or 0)
-                                if pv_u > 0:
+                                pv_u = float(matched_it.get("prix_vente_unitaire") or matched_it.get("prix_vente_fcfa") or 0)
+                                pv_det = float(matched_it.get("prix_vente_detail") or 0)
+                                qb_det = float(matched_it.get("quantite_base_detail") or 1) or 1.0
+                                u_av = ""
+                                if articles_v:
+                                    for _av in articles_v:
+                                        if isinstance(_av, dict) and str(_av.get("produit") or "").strip().lower() == p_nom.lower():
+                                            u_av = _norm_accents(str(_av.get("unite") or ""))
+                                            break
+                                u_stk = _norm_accents(str(matched_it.get("unite") or ""))
+                                u_det_stk = _norm_accents(str(matched_it.get("unite_detail") or ""))
+                                if pv_det > 0 and u_av and u_av != u_stk and (not u_det_stk or u_av == u_det_stk or u_av in ("g", "kg", "l", "ml", "piece", "unite")):
+                                    calc_total_from_stock += (p_q / qb_det) * pv_det
+                                elif pv_u > 0:
                                     calc_total_from_stock += p_q * pv_u
+                                elif pv_det > 0:
+                                    calc_total_from_stock += (p_q / qb_det) * pv_det
                                 else:
                                     all_matched_with_pv = False
 
-                        # Si le commerçant n'a pas dicté de montant explicite dans ses derniers tours, utiliser le prix officiel du stock
+                        # Si le commerçant n'a pas dicté de montant explicite dans ses derniers tours (ou montant=0), utiliser le prix officiel du stock
                         _u_amt_norm = _norm_accents(f"{user_text or ''} {_extract_user_spoken_corpus(user_text, history_50)}")
                         _user_spoke_amt = bool(re.search(r"\b\d{3,}\b|\b(?:mille|junni|derem|fcfa|francs?)\b", _u_amt_norm))
-                        if not _user_spoke_amt:
+                        if not _user_spoke_amt or mnt <= 0:
                             if all_matched_with_pv and calc_total_from_stock > 0:
                                 mnt = int(round(calc_total_from_stock))
                             else:

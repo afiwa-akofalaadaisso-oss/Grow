@@ -1326,17 +1326,26 @@ def consulter_stock_catalogue(
     }
 
 
-def formater_resume_stock_contexte(ob_state: Dict[str, Any], limite: int = 12) -> str:
+def formater_resume_stock_contexte(ob_state: Dict[str, Any], limite: int = 30) -> str:
     """Produit un résumé compact à injecter dans le contexte du LLM."""
     articles, _, _ = charger_catalogue_stock(ob_state)
     if not articles:
         return "Aucun article enregistré dans le catalogue stock."
     totaux = calculer_totaux_catalogue(articles)
+    def _fmt_pv_ctx(a: Dict[str, Any]) -> str:
+        parts = []
+        if a.get("prix_vente_unitaire"):
+            parts.append(f"vente {a['prix_vente_unitaire']} F")
+        if a.get("prix_vente_detail"):
+            qb = a.get("quantite_base_detail") or 1
+            ud = a.get("unite_detail") or "détail"
+            parts.append(f"détail {a['prix_vente_detail']} F/{qb} {ud}")
+        return (" / " + " | ".join(parts)) if parts else ""
     lignes = [
         f"{a['produit']}: {a['quantite']} {a.get('unite', 'u')}"
         + (f" ({_formater_equivalent_stock(a)})" if _formater_equivalent_stock(a) else "")
         + f" @ achat {a['prix_achat_unitaire']} F"
-        + (f" / vente {a['prix_vente_unitaire']} F" if a.get("prix_vente_unitaire") else "")
+        + _fmt_pv_ctx(a)
         for a in articles[:limite]
     ]
     if len(articles) > limite:
