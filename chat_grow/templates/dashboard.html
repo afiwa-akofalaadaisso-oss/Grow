@@ -9507,6 +9507,7 @@
                 try { _preloadVocalChimeBuffer(); } catch (e) { }
                 _vocalHtmlUnlocked = true;
             }
+            window._unlockVocalChimeAudio = _unlockVocalChimeAudio;
 
             function _playOrbBreathingPulse() {
                 try {
@@ -9611,19 +9612,20 @@
                 return false;
             }
 
-            window._startVocalWaitingSound = function () {
+            window._startVocalWaitingSound = function (isActiveFn) {
                 window._stopVocalWaitingSound();
                 if (!_isGrowthSoundEnabled()) return;
                 _unlockVocalChimeAudio();
+                const stillActive = (typeof isActiveFn === 'function') ? isActiveFn : () => Boolean(_chatSending);
                 // Temps 1 : son de fin de parole / envoi joué une fois (45 % volume)
                 _playVocalChimeAudio(false, 0.45);
                 // Temps 2 : pulsation douce « Orbe Growth » en boucle entre les 2 temps
                 _vocalWaitStartTimer = setTimeout(() => {
                     _vocalWaitStartTimer = null;
-                    if (!_chatSending || !_isGrowthSoundEnabled()) return;
+                    if (!stillActive() || !_isGrowthSoundEnabled()) return;
                     _playOrbBreathingPulse();
                     _vocalWaitPulseTimer = setInterval(() => {
-                        if (!_isGrowthSoundEnabled()) {
+                        if (!stillActive() || !_isGrowthSoundEnabled()) {
                             window._stopVocalWaitingSound();
                             return;
                         }
@@ -13384,6 +13386,7 @@
                     }
                 }
                 if (msg.type === 'barge_in') {
+                    if (typeof window._stopVocalWaitingSound === 'function') window._stopVocalWaitingSound();
                     _gvlStopPlayback();
                     _gvlClearGhostPreview();
                     _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
@@ -13640,6 +13643,16 @@
                     const tNowMs = performance.now();
                     if ((tNowMs - (_gvlLastAppleSfxTs[kind] || 0)) < 350) return;
                     _gvlLastAppleSfxTs[kind] = tNowMs;
+
+                    if (kind === 'thinking') {
+                        if (typeof window._startVocalWaitingSound === 'function') {
+                            window._startVocalWaitingSound(() => _gvlActive && !_gvlPaused && !_gvlSpeaking);
+                            return;
+                        }
+                    } else if (typeof window._playGrowthResponseSound === 'function') {
+                        window._playGrowthResponseSound();
+                        return;
+                    }
 
                     const AC = window.AudioContext || window.webkitAudioContext;
                     if (!AC) return;
@@ -14489,6 +14502,7 @@
                 clearTimeout(_gvlReconnectTimer);
                 _gvlReconnectAttempts = 0;
                 if (_gvlOrbRaf) { cancelAnimationFrame(_gvlOrbRaf); _gvlOrbRaf = null; }
+                if (typeof window._stopVocalWaitingSound === 'function') window._stopVocalWaitingSound();
                 _gvlStopPlayback();
                 if (_gvlLkRoom) {
                     try { _gvlLkRoom.disconnect(); } catch (_) { }
