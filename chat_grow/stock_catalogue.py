@@ -1249,7 +1249,7 @@ def deduire_stock_sur_vente_texte(
                 alertes.append(f"⚠️ Stock épuisé pour {art['produit']} (avait {q_avant} {art.get('unite')}).")
             elif q_apres <= float(art.get("seuil_alerte") or 3):
                 alertes.append(f"⚠️ Stock faible pour {art['produit']} : reste {art['quantite']} {art.get('unite')}.")
-            _ajouter_mouvement(historique, "VENTE_SORTIE", art, q_avant, q_apres, source, note=note, montant_vente_fcfa=mnt_vente_item)
+            _ajouter_mouvement(historique, "VENTE_SORTIE", art, q_avant, q_apres, source, note=note, montant_vente_fcfa=None)
             eq_reste = _formater_equivalent_stock(art)
             mouvements_effectues.append({
                 "produit": art["produit"],
