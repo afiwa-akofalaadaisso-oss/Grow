@@ -998,7 +998,7 @@ async def run_pipecat_live_session(
                         f"<voice xml:lang='fr-FR' name='{_html.escape(az_voice)}'>{_html.escape(text_to_speak)}</voice>"
                         "</speak>"
                     )
-                    client = await _get_el_http_client()
+                    client = _get_el_live_client()
                     resp = await client.post(
                         f"https://{az_reg}.tts.speech.microsoft.com/cognitiveservices/v1",
                         headers={
