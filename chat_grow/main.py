@@ -9160,11 +9160,8 @@ async def ws_live_voice(
         pass  # type: ignore[method-assign]
 
     try:
-        from chat_grow.live_pipecat_agent import run_gemini_native_live_session, run_pipecat_live_session
-        if (voice_engine or "").strip().lower() == "gemini_native":
-            await run_gemini_native_live_session(websocket, clean_p, session_id=session_id)
-        else:
-            await run_pipecat_live_session(websocket, clean_p, session_id=session_id, voice_engine=voice_engine)
+        from chat_grow.live_pipecat_agent import run_gemini_native_live_session
+        await run_gemini_native_live_session(websocket, clean_p, session_id=session_id)
     except Exception as e_ws:
         import traceback
         traceback.print_exc()

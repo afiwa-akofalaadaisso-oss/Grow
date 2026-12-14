@@ -1574,21 +1574,13 @@
                             <i class="fa-solid fa-bolt text-[#c2410c] w-5 text-center"></i>
                             <div>
                                 <div class="text-xs font-bold text-[#110f10]">Voix du Mode Live</div>
-                                <div id="liveEngineStatusSub" class="text-[10.5px] text-[#5f5b5d]">Voix Bakumba (ElevenLabs · Wolof &amp; FR)</div>
+                                <div id="liveEngineStatusSub" class="text-[10.5px] text-[#5f5b5d]">Gemini Live natif (actif uniquement)</div>
                             </div>
                         </div>
-                        <div class="grid grid-cols-3 gap-1.5" role="group" aria-label="Choix de la voix Live">
-                            <button type="button" id="btnLiveEng_bakumba" onclick="setGrowthLiveEngine('bakumba')"
-                                class="px-2 py-2 rounded-xl text-[11px] font-bold border transition-all text-center cursor-pointer">
-                                Bakumba
-                            </button>
+                        <div class="grid grid-cols-1 gap-1.5" role="group" aria-label="Choix de la voix Live">
                             <button type="button" id="btnLiveEng_gemini_native" onclick="setGrowthLiveEngine('gemini_native')"
-                                class="px-2 py-2 rounded-xl text-[11px] font-bold border transition-all text-center cursor-pointer">
-                                Gemini Live
-                            </button>
-                            <button type="button" id="btnLiveEng_soleil_fr" onclick="setGrowthLiveEngine('soleil_fr')"
-                                class="px-2 py-2 rounded-xl text-[11px] font-bold border transition-all text-center cursor-pointer">
-                                Soleil (FR)
+                                class="px-2 py-2 rounded-xl text-[11px] font-bold border border-[#c2410c] bg-[#c2410c] text-white shadow-xs transition-all text-center cursor-pointer">
+                                Gemini Live (seul moteur actif)
                             </button>
                         </div>
                     </div>
@@ -5219,39 +5211,23 @@
 
         // === ENVOI AUTOMATIQUE DU JETON PIN SIGNÉ SUR /api/pme/* ===
         function _syncLiveEngineSwitchUi() {
-            let eng = 'bakumba';
-            try { eng = localStorage.getItem('growth_live_voice_engine') || 'bakumba'; } catch (_) { }
-            if (!['bakumba', 'gemini_native', 'soleil_fr'].includes(eng)) eng = 'bakumba';
-            ['bakumba', 'gemini_native', 'soleil_fr'].forEach((k) => {
-                const b = document.getElementById('btnLiveEng_' + k);
-                if (!b) return;
-                const active = (k === eng);
-                b.className = active
-                    ? 'px-2 py-2 rounded-xl text-[11px] font-bold border border-[#c2410c] bg-[#c2410c] text-white shadow-xs transition-all text-center cursor-pointer'
-                    : 'px-2 py-2 rounded-xl text-[11px] font-bold border border-[#e5e7eb] bg-[#f8fafc] text-[#334155] hover:border-[#cbd5e1] transition-all text-center cursor-pointer';
-            });
+            const eng = 'gemini_native';
+            try { localStorage.setItem('growth_live_voice_engine', eng); } catch (_) { }
+            const b = document.getElementById('btnLiveEng_gemini_native');
+            if (b) {
+                b.className = 'px-2 py-2 rounded-xl text-[11px] font-bold border border-[#c2410c] bg-[#c2410c] text-white shadow-xs transition-all text-center cursor-pointer';
+            }
             const sub = document.getElementById('liveEngineStatusSub');
             if (sub) {
-                if (eng === 'gemini_native') {
-                    sub.textContent = 'Gemini Live natif (Orus · ultra-rapide · ~0,4 s)';
-                } else if (eng === 'soleil_fr') {
-                    sub.textContent = 'Voix Soleil (FR fluide · 0 crédit ElevenLabs)';
-                } else {
-                    sub.textContent = 'Voix Bakumba (ElevenLabs · Wolof & FR)';
-                }
+                sub.textContent = 'Gemini Live natif (Orus · ultra-rapide · seul moteur actif)';
             }
         }
-        window.setGrowthLiveEngine = function (eng) {
-            const valid = ['bakumba', 'gemini_native', 'soleil_fr'].includes(eng) ? eng : 'bakumba';
-            try { localStorage.setItem('growth_live_voice_engine', valid); } catch (_) { }
+        window.setGrowthLiveEngine = function () {
+            try { localStorage.setItem('growth_live_voice_engine', 'gemini_native'); } catch (_) { }
             _syncLiveEngineSwitchUi();
         };
         window.toggleGrowthLiveEngine = function () {
-            let cur = 'bakumba';
-            try { cur = localStorage.getItem('growth_live_voice_engine') || 'bakumba'; } catch (_) { }
-            const order = ['bakumba', 'gemini_native', 'soleil_fr'];
-            const next = order[(order.indexOf(cur) + 1) % order.length];
-            window.setGrowthLiveEngine(next);
+            window.setGrowthLiveEngine('gemini_native');
         };
         document.addEventListener('DOMContentLoaded', _syncLiveEngineSwitchUi);
         setTimeout(_syncLiveEngineSwitchUi, 400);
@@ -13497,7 +13473,7 @@
                 if (!window.LivekitClient) return false;
                 try {
                     _gvlSetConnStatus('connecting');
-                    const liveEng = (() => { try { return localStorage.getItem('growth_live_voice_engine') || 'bakumba'; } catch (_) { return 'bakumba'; } })();
+                    const liveEng = 'gemini_native';
                     const resp = await fetch('/api/livekit/token', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
@@ -13583,7 +13559,7 @@
                 _gvlSetConnStatus(_gvlReconnectAttempts > 0 ? 'reconnecting' : 'connecting');
                 const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
                 const pmeTok = (() => { try { return localStorage.getItem('growth_pme_session_token') || ''; } catch (_) { return ''; } })();
-                const liveEng = (() => { try { return localStorage.getItem('growth_live_voice_engine') || 'bakumba'; } catch (_) { return 'bakumba'; } })();
+                const liveEng = 'gemini_native';
                 const wsUrl = `${proto}//${window.location.host}/ws/live-voice?phone=${encodeURIComponent(ph)}&session_id=${encodeURIComponent(sid)}&voice_engine=${encodeURIComponent(liveEng)}${pmeTok ? '&token=' + encodeURIComponent(pmeTok) : ''}`;
                 const ws = new WebSocket(wsUrl);
                 _gvlWs = ws;
