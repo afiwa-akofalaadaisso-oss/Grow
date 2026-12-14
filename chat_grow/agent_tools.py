@@ -2129,6 +2129,8 @@ async def executer_agent_growth(
 
         if fn_name == "enregistrer_operation_tresorerie":
             cpt = str(args.get("compte_syscohada") or "701").strip()
+            if cpt.startswith("7"):
+                await _emit_live_step("J'entre dans votre stock pour vérifier…", "stock")
             mnt = int(args.get("montant_fcfa") or 0)
             if mnt <= 0 and not (cpt == "701" and args.get("articles_vendus")):
                 return {"status": "missing_fields", "missing": ["le montant en FCFA"]}
@@ -2394,7 +2396,6 @@ async def executer_agent_growth(
                     print(f"[ADVANCE 4091 GUARD INFO] {e_ag4}")
 
             if (flux == "ENTREE" or cpt.startswith("7")) and cpt.startswith("7"):
-                await _emit_live_step("J'entre dans votre stock pour vérifier…", "stock")
                 try:
                     from chat_grow.stock_catalogue import verifier_garde_fou_stock_vente
                     ob_gf = callbacks["get_onboarding_state"](clean_p) or {}
