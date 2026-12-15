@@ -2825,6 +2825,7 @@ class _LiveKitWsAdapter:
         self._out_q: asyncio.Queue = asyncio.Queue()
         self._closed = False
         self._pcm_rem = bytearray()
+        self._last_pcm_sample = 0
         self._send_lock = asyncio.Lock()
         self._gen_id = 0
         self._pump_task: Optional[asyncio.Task] = None
@@ -2872,9 +2873,9 @@ class _LiveKitWsAdapter:
                         break
                     af = rtc.AudioFrame(
                         data=b_i,
-                        sample_rate=LIVE_SAMPLE_RATE_OUT,
+                        sample_rate=48000,
                         num_channels=1,
-                        samples_per_channel=480,
+                        samples_per_channel=960,
                     )
                     await self._audio_source.capture_frame(af)
                     # Cadencement régulier (~19 ms / trame de 20 ms) : évite les rafales WebRTC qui font sauter le milieu
@@ -2899,6 +2900,7 @@ class _LiveKitWsAdapter:
             async with self._send_lock:
                 self._gen_id += 1
                 self._pcm_rem.clear()
+                self._last_pcm_sample = 0
                 while not self._out_q.empty():
                     try:
                         self._out_q.get_nowait()
@@ -2921,8 +2923,20 @@ class _LiveKitWsAdapter:
         self._ensure_pump()
         async with self._send_lock:
             gen = self._gen_id
-            self._pcm_rem.extend(data)
-            frame_bytes = 960  # 20 ms à 24 kHz 16-bit mono (480 samples)
+            # Rééchantillonnage 24 kHz -> 48 kHz natif iPhone/Opus (interpolation linéaire)
+            n_even = len(data) - (len(data) % 2)
+            if n_even > 0:
+                import numpy as np
+                s = np.frombuffer(data[:n_even], dtype="<i2").astype(np.int32)
+                prev = np.empty_like(s)
+                prev[0] = self._last_pcm_sample
+                prev[1:] = s[:-1]
+                up = np.empty(s.size * 2, dtype="<i2")
+                up[0::2] = ((prev + s) >> 1).astype(np.int16)
+                up[1::2] = s.astype(np.int16)
+                self._last_pcm_sample = int(s[-1])
+                self._pcm_rem.extend(up.tobytes())
+            frame_bytes = 1920  # 20 ms à 48 kHz 16-bit mono (960 samples)
             while len(self._pcm_rem) >= frame_bytes and not self._closed:
                 blk = bytes(self._pcm_rem[:frame_bytes])
                 del self._pcm_rem[:frame_bytes]
@@ -2933,11 +2947,12 @@ class _LiveKitWsAdapter:
         if self._closed:
             return
         async with self._send_lock:
+            self._last_pcm_sample = 0
             if not self._pcm_rem:
                 return
             self._ensure_pump()
             gen = self._gen_id
-            frame_bytes = 960
+            frame_bytes = 1920
             rem = len(self._pcm_rem)
             if rem < frame_bytes:
                 self._pcm_rem.extend(b"\x00" * (frame_bytes - rem))
@@ -3016,7 +3031,7 @@ async def run_livekit_agent_room(
             .to_jwt()
         )
         room = rtc.Room()
-        audio_source = rtc.AudioSource(LIVE_SAMPLE_RATE_OUT, 1, queue_size_ms=1000)
+        audio_source = rtc.AudioSource(48000, 1, queue_size_ms=1000)
         adapter = _LiveKitWsAdapter(room, audio_source)
         stream_tasks: list = []
         active_pump_task: Optional[asyncio.Task] = None

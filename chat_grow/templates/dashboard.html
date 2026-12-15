@@ -14119,7 +14119,7 @@
                                 const el = track.attach();
                                 el.autoplay = true;
                                 el.playsInline = true;
-                                el.setAttribute('playsinline', '');
+                                el.setAttribute('playsinline', 'true');
                                 el.muted = false;
                                 el.volume = _gvlActive ? 1.0 : 0.0;
                                 el.style.display = 'none';
@@ -14458,7 +14458,8 @@
                     }
                 } catch (_) { }
                 _gvlAcquireWakeLock();
-                _gvlPlayChime(true);
+                const _gvlIsIos = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+                if (!_gvlIsIos) _gvlPlayChime(true);
 
                 const ov = document.getElementById('growthVoiceLiveOverlay');
                 if (!ov) return;
