@@ -9160,12 +9160,15 @@ async def ws_live_voice(
         return None
     websocket.accept = _noop_accept
 
-    try:
-        from chat_grow.database import obtenir_quota_vocal_mensuel
-        q_init = await asyncio.to_thread(obtenir_quota_vocal_mensuel, clean_p, 1500)
-        await websocket.send_text(json.dumps({"type": "quota", **q_init}))
-    except Exception:
-        pass  # type: ignore[method-assign]
+    async def _send_quota_bg():
+        try:
+            from chat_grow.database import obtenir_quota_vocal_mensuel
+            q_init = await asyncio.to_thread(obtenir_quota_vocal_mensuel, clean_p, 1500)
+            await websocket.send_text(json.dumps({"type": "quota", **q_init}))
+        except Exception:
+            pass  # type: ignore[method-assign]
+
+    quota_task = asyncio.create_task(_send_quota_bg())
 
     try:
         from chat_grow.live_pipecat_agent import run_gemini_native_live_session
@@ -9180,6 +9183,8 @@ async def ws_live_voice(
         except Exception:
             pass
     finally:
+        if not quota_task.done():
+            quota_task.cancel()
         websocket.accept = _orig_accept  # type: ignore[method-assign]
 
 
@@ -12588,7 +12593,8 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
     ent = get_or_create_entreprise(sp, sender_phone) if sp else {}
     ent_id = ent.get("id")
     ob_loc_f = get_onboarding_state(sender_phone) or {}
-    treso_live_f = _calculer_treso_live_pme(sp, ent_id, sender_phone)
+    _need_treso_f = (src_loc in ["ESPECES", "CASH", "CAISSE"] and (flux_loc == "SORTIE" or cpt_loc == "585")) or is_perso_104
+    treso_live_f = _calculer_treso_live_pme(sp, ent_id, sender_phone) if _need_treso_f else {}
 
     # Règle d'or #1 (571 >= 0) : Interdiction stricte d'une caisse espèces négative
     if src_loc in ["ESPECES", "CASH", "CAISSE"] and (flux_loc == "SORTIE" or cpt_loc == "585"):
@@ -12954,7 +12960,12 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
                     source="VENTE_TRESORERIE",
                 )
                 if res_stk.get("status") == "OK_DEDUIT":
-                    _sync_etats_structurels_stock_fcfa(sp, ent_id, int((res_stk.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0))
+                    _val_stk_sync = int((res_stk.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0)
+                    threading.Thread(
+                        target=_sync_etats_structurels_stock_fcfa,
+                        args=(sp, ent_id, _val_stk_sync),
+                        daemon=True,
+                    ).start()
                     mv_parts = [
                         f"{m['produit']} (-{m.get('equivalence_vente') or str(m['quantite_vendue']) + ' ' + str(m['unite'])}, reste {m['reste']} {m['unite']}"
                         + (f" ≈ {m['reste_equivalent']}" if m.get("reste_equivalent") else "") + ")"
