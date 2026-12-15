@@ -2027,6 +2027,13 @@ async def run_gemini_native_live_session(
     except Exception:
         pass
 
+    _lang_pref = str((_ob_init or {}).get("langue_preferee") or "fr").lower().strip()
+    _lang_rule_block = (
+        "\n\nLANGUE PERMANENTE CONFIGURÉE : WOLOF. Réponds et parle TOUJOURS en wolof naturel et fluide du Sénégal (sauf si le commerçant demande explicitement de parler français)."
+        if _lang_pref in ("wo", "wolof")
+        else "\n\nLANGUE PERMANENTE CONFIGURÉE : FRANÇAIS. Réponds et parle TOUJOURS en français clair et naturel (sauf si le commerçant demande explicitement de parler wolof)."
+    )
+
     sys_inst = (
         _build_locked_system_prompt("Growth PME")
         + "\n\nRÈGLE OUTIL OBLIGATOIRE : Pour TOUTE opération métier ou question sur les chiffres "
@@ -2063,6 +2070,7 @@ async def run_gemini_native_live_session(
         + _stock_snap_block
         + _immo_snap_block
         + _notif_snap_block
+        + _lang_rule_block
         + _hist_nat_block
     )
 
@@ -2408,7 +2416,8 @@ async def run_gemini_native_live_session(
                                         fc_id = getattr(fc_obj, "id", "")
                                         fc_args = getattr(fc_obj, "args", None) or {}
                                         demande = str(fc_args.get("demande") or fc_args.get("libelle") or fc_args.get("produit") or " ".join(u_buf) or "").strip()
-                                        _lang_live = "wo" if (detecter_langue_texte(demande) == "wo" or est_message_wolof(demande)) else "fr"
+                                        _lang_pref_cur = str(((live_ob_cache.get("state") or {}).get("langue_preferee")) or _lang_pref).lower()
+                                        _lang_live = "wo" if (_lang_pref_cur in ("wo", "wolof") or detecter_langue_texte(demande) == "wo" or est_message_wolof(demande)) else "fr"
                                         try:
                                             await websocket.send_text(json.dumps({"type": "vad", "event": "stop", "bytes": 16000}))
                                             await websocket.send_text(json.dumps({"type": "llm_start", "q": demande, "lang": _lang_live}))

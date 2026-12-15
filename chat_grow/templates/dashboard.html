@@ -1608,6 +1608,22 @@
                         </div>
                     </div>
 
+                    <div class="px-4 py-3.5 flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3">
+                            <i class="fa-solid fa-language text-[#c2410c] w-5 text-center"></i>
+                            <div>
+                                <div class="text-xs font-bold text-[#110f10]">Langue de Growth</div>
+                                <div id="langueGrowthSub" class="text-[10.5px] text-[#5f5b5d]">Langue permanente de l'assistant</div>
+                            </div>
+                        </div>
+                        <div class="inline-flex items-center rounded-xl bg-[#f5f6f8] p-0.5 border border-[#e5e7eb] shrink-0">
+                            <button type="button" id="btnLangueGrowthFr" onclick="setLangueGrowthPref('fr')"
+                                class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#110f10] text-white transition cursor-pointer">Français</button>
+                            <button type="button" id="btnLangueGrowthWo" onclick="setLangueGrowthPref('wo')"
+                                class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-[#5f5b5d] transition cursor-pointer">Wolof</button>
+                        </div>
+                    </div>
+
                     <div class="px-4 py-3.5 space-y-2.5">
                         <div class="flex items-center gap-3">
                             <i class="fa-solid fa-bolt text-[#c2410c] w-5 text-center"></i>
@@ -12060,8 +12076,51 @@
             } catch (_) { }
         }
 
+        let _growthLangPref = localStorage.getItem('growth_langue_preferee') === 'wo' ? 'wo' : 'fr';
+        function _syncLangueGrowthUi() {
+            const btnFr = document.getElementById('btnLangueGrowthFr');
+            const btnWo = document.getElementById('btnLangueGrowthWo');
+            const sub = document.getElementById('langueGrowthSub');
+            if (btnFr) btnFr.className = _growthLangPref === 'fr'
+                ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#110f10] text-white transition cursor-pointer'
+                : 'px-2.5 py-1 rounded-lg text-[11px] font-bold text-[#5f5b5d] transition cursor-pointer';
+            if (btnWo) btnWo.className = _growthLangPref === 'wo'
+                ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#c2410c] text-white transition cursor-pointer'
+                : 'px-2.5 py-1 rounded-lg text-[11px] font-bold text-[#5f5b5d] transition cursor-pointer';
+            if (sub) sub.textContent = _growthLangPref === 'wo' ? 'Wolof activé en permanence' : 'Français activé en permanence';
+        }
+        async function loadLangueGrowthSettings() {
+            _syncLangueGrowthUi();
+            const ph = (typeof window._getActiveChatPhone === 'function' ? window._getActiveChatPhone() : '') || (localStorage.getItem('growth_pme_phone') || '');
+            if (!ph) return;
+            try {
+                const r = await fetch(`/api/pme/langue?phone=${encodeURIComponent(ph)}&_t=${Date.now()}`, { cache: 'no-store' });
+                const d = await r.json();
+                if (d && d.ok && (d.langue === 'fr' || d.langue === 'wo')) {
+                    _growthLangPref = d.langue;
+                    localStorage.setItem('growth_langue_preferee', _growthLangPref);
+                    _syncLangueGrowthUi();
+                }
+            } catch (_) { }
+        }
+        async function setLangueGrowthPref(val) {
+            _growthLangPref = (val === 'wo') ? 'wo' : 'fr';
+            localStorage.setItem('growth_langue_preferee', _growthLangPref);
+            _syncLangueGrowthUi();
+            const ph = (typeof window._getActiveChatPhone === 'function' ? window._getActiveChatPhone() : '') || (localStorage.getItem('growth_pme_phone') || '');
+            if (!ph) return;
+            try {
+                await fetch('/api/pme/langue', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone: ph, langue: _growthLangPref }),
+                });
+            } catch (_) { }
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
             setTimeout(loadFraisMarchandSettings, 1400);
+            setTimeout(loadLangueGrowthSettings, 1450);
             (function _initHeroDottedOrb() {
                 const c = document.getElementById('appChatOrb');
                 if (!c || c.tagName !== 'CANVAS') return;

@@ -10567,6 +10567,27 @@ async def api_save_frais_marchand(request: Request):
     return {"ok": True, **cfg}
 
 
+@app.get("/api/pme/langue")
+async def api_get_langue_pme(phone: str = ""):
+    clean_p = _normalize_pme_phone_digits(phone)
+    if not clean_p:
+        return {"ok": True, "langue": "fr"}
+    ob = await asyncio.to_thread(get_onboarding_state, clean_p) or {}
+    lang = str(ob.get("langue_preferee") or "fr").lower().strip()
+    return {"ok": True, "langue": "wo" if lang in ("wo", "wolof") else "fr"}
+
+
+@app.post("/api/pme/langue")
+async def api_save_langue_pme(request: Request):
+    body = await request.json()
+    clean_p = _normalize_pme_phone_digits(body.get("phone") or "")
+    raw_l = str(body.get("langue") or "fr").lower().strip()
+    lang_val = "wo" if raw_l in ("wo", "wolof") else "fr"
+    if clean_p:
+        await asyncio.to_thread(update_onboarding_state, clean_p, "langue_preferee", lang_val)
+    return {"ok": True, "langue": lang_val}
+
+
 def _analyser_justificatif_depense_vision(file_bytes: bytes, mime_type: str, expected_amount: int = 0, expected_libelle: str = "") -> Dict[str, Any]:
     """Analyse Vision anti-fraude d'un justificatif de dépense (ticket, reçu, facture, capture) :
     vérifie authenticité, date du jour et cohérence du montant."""
