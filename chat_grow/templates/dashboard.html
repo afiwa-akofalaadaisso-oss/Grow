@@ -13370,6 +13370,12 @@
             function _gvlHandleServerJson(msg) {
                 if (!msg || typeof msg !== 'object') return;
                 if (msg.type === 'pong') return;
+                if (msg.type === 'engine' || msg.type === 'session') {
+                    _gvlBusy = false;
+                    if (_gvlActive && !_gvlSpeaking && !_gvlPaused) {
+                        _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
+                    }
+                }
                 if (msg.session_id) {
                     _gvlConnSid = msg.session_id;
                     if (typeof window._setActiveAppChatSessionId === 'function') {
@@ -13531,7 +13537,7 @@
                         console.debug('[LIVEKIT KRISP SKIP]', eKrisp);
                     }
                     _gvlSetConnStatus('connected');
-                    if (_gvlActive) _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
+                    if (_gvlActive) _gvlSetUi('Connexion...', 'Préparation de l’écoute…', false);
                     return true;
                 } catch (eLk) {
                     console.warn('[LIVEKIT FALLBACK WS]', eLk);
@@ -13571,7 +13577,7 @@
                     _gvlReconnectAttempts = 0;
                     _gvlStopPlayback(); // Réinitialise proprement le micro (jamais bloqué après reconnexion)
                     _gvlSetConnStatus('connected');
-                    if (_gvlActive) _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
+                    if (_gvlActive) _gvlSetUi('Connexion...', 'Préparation de l’écoute…', false);
                     // Ping keepalive toutes les 10s (même micro muet / anti-écho) pour maintenir Render & 4G actifs
                     clearInterval(window._gvlPingTimer);
                     window._gvlPingTimer = setInterval(() => {
