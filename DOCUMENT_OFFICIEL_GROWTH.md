@@ -10,7 +10,7 @@
 - **Impact automatique** :
   - **Journal (`701` · Entrée)** : enregistrement de la vente au montant brut payé par le client.
   - **Stock** : vérification du stock disponible et mise à jour automatique des quantités.
-  - **Trésorerie** : augmentation du solde du canal concerné (`Espèces`, `Wave`, `Wave Business`, `Orange Money`, `OM Business`, `Banque`).
+  - **Trésorerie (Caisse principale Growth)** : augmentation du solde du canal concerné (`Espèces`, `Wave Business`, `OM Business` — pas de Wave perso ni Orange perso en caisse principale).
   - **Point Flash & Reçu** : affichage de la confirmation avec possibilité de générer/envoyer le reçu client ou d'annuler en direct (`5 s`).
 
 ---
@@ -75,6 +75,8 @@ Pour que les soldes réels de chaque canal (`Wave`, `Wave Business`, `Orange Mon
 - **Vitesse RAM (`0 ms`) & Carte Point Flash** :
   - Lecture et calcul en RAM (`_live_ob_cache`, `_live_tx_cache`) + écriture en base en arrière-plan.
   - Carte Point Flash dédiée **🏢 Immobilisation** affichant compte, durée, dotation `681` et VNC, avec bouton **Immobilisations →** ouvrant directement **États > Immobilisations** (`#etatsImmoCard`).
+
+  
 - **Rappels automatiques & Mémoire Live des Notifications (`0 ms`)** :
   - Toute opération des 8 piliers (charges `6xx`, achats/stock `601`, immobilisations `2xx`, carnets/tiers `4xx`, virements/retraits `585`, prélèvements `104`, hors encaissements/ventes `7xx`, commissions auto `631` et patrimoine initial) sans justificatif génère automatiquement une notification de rappel dans **Rappels** avec le libellé, le montant, le mode de paiement et la date.
   - Cliquer sur la notification ouvre directement le détail complet de l'opération + l'envoi photo/PDF.

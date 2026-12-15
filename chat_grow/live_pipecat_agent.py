@@ -2740,9 +2740,9 @@ async def run_gemini_native_live_session(
                                                                 "WAVE_BUSINESS": "WAVE_BUSINESS",
                                                                 "ORANGE_BUSINESS": "ORANGE_BUSINESS",
                                                                 "OM_BUSINESS": "ORANGE_BUSINESS",
-                                                                "WAVE": "WAVE",
-                                                                "ORANGE_MONEY": "ORANGE_MONEY",
-                                                                "OM": "ORANGE_MONEY",
+                                                                "WAVE": "WAVE_BUSINESS",
+                                                                "ORANGE_MONEY": "ORANGE_BUSINESS",
+                                                                "OM": "ORANGE_BUSINESS",
                                                                 "BANQUE": "BANQUE",
                                                                 "ESPECES": "ESPECES",
                                                                 "CASH": "ESPECES",
@@ -2753,13 +2753,13 @@ async def run_gemini_native_live_session(
                                                                 depuis_tg = False
                                                             if not is_init_eff and depuis_tg is None:
                                                                 rep = (
-                                                                    f"Pour {des_i} de {mnt_i} francs, as-tu payé depuis ta trésorerie actuelle sur Growth "
-                                                                    "(Espèces, Wave, Orange Money ou Banque), ou depuis une caisse extérieure ?"
+                                                                    f"Pour {des_i} de {mnt_i} francs, as-tu payé depuis ta caisse principale Growth "
+                                                                    "(Espèces, Wave Business ou OM Business), ou depuis une caisse extérieure ?"
                                                                 )
                                                             elif not is_init_eff and depuis_tg is True and src_i not in (
-                                                                "ESPECES", "WAVE", "WAVE_BUSINESS", "ORANGE_MONEY", "ORANGE_BUSINESS", "BANQUE"
+                                                                "ESPECES", "WAVE_BUSINESS", "ORANGE_BUSINESS", "BANQUE"
                                                             ):
-                                                                rep = "Depuis quel canal Growth as-tu payé : Espèces, Wave, Wave Business, Orange Money, OM Business ou Banque ?"
+                                                                rep = "Depuis quel canal de ta caisse principale Growth as-tu payé : Espèces, Wave Business ou OM Business ?"
                                                             else:
                                                                 can_proceed = True
                                                                 if not is_init_eff and depuis_tg is True:
