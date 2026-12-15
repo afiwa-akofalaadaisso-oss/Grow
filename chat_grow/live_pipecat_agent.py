@@ -1890,19 +1890,19 @@ async def run_gemini_native_live_session(
                                 try:
                                     await websocket.send_text(json.dumps({"type": "vad", "event": "stop", "bytes": 16000}))
                                     _ack_pcm = _tts_cache_get(f"gemini_orus:{_lang_live}:ack") or b""
-                                    _llm_ev = {"type": "llm_start", "q": demande, "lang": _lang_live}
-                                    if _ack_pcm:
-                                        _llm_ev["audio_b64"] = base64.b64encode(_ack_pcm).decode("ascii")
+                                    _llm_ev = {"type": "llm_start", "q": demande, "lang": _lang_live, "has_step_audio": bool(_ack_pcm)}
                                     await websocket.send_text(json.dumps(_llm_ev))
+                                    if _ack_pcm:
+                                        await websocket.send_bytes(_ack_pcm)
                                 except Exception:
                                     pass
                                 ui_actions_buf: list = []
                                 async def _push_ui_ev(ev_dict: dict):
                                     try:
                                         ev_out = dict(ev_dict) if isinstance(ev_dict, dict) else {"type": "info"}
+                                        _st_pcm = b""
                                         if ev_out.get("type") == "live_step":
                                             _st_l = "wo" if str(ev_out.get("lang") or _lang_live) == "wo" else "fr"
-                                            _st_pcm = b""
                                             if ev_out.get("speak_text"):
                                                 _st_pcm = await asyncio.to_thread(_synth_gemini_orus_pcm_sync, api_key, str(ev_out["speak_text"]))
                                             if not _st_pcm and ev_out.get("step_key"):
@@ -1910,8 +1910,10 @@ async def run_gemini_native_live_session(
                                             if not _st_pcm and (ev_out.get("label") or ev_out.get("speak_text")):
                                                 _st_pcm = await asyncio.to_thread(_synth_gemini_orus_pcm_sync, api_key, str(ev_out.get("speak_text") or ev_out.get("label")))
                                             if _st_pcm:
-                                                ev_out["audio_b64"] = base64.b64encode(_st_pcm).decode("ascii")
+                                                ev_out["has_step_audio"] = True
                                         await websocket.send_text(json.dumps(ev_out))
+                                        if _st_pcm:
+                                            await websocket.send_bytes(_st_pcm)
                                     except Exception:
                                         pass
                                 _ui_tok = LIVE_UI_ACTIONS_CTX.set(ui_actions_buf)
@@ -1940,6 +1942,10 @@ async def run_gemini_native_live_session(
                                     )
                                 )
                             await sess.send_tool_response(function_responses=fn_resps)
+                            try:
+                                await websocket.send_text(json.dumps({"type": "step_audio_done"}))
+                            except Exception:
+                                pass
                             continue
 
                         sc = getattr(resp, "server_content", None)

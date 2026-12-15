@@ -12717,6 +12717,7 @@
             let _gvlPlayCtx = null;
             let _gvlSfxFallbackTimer = null;
             let _gvlLastLang = 'fr';
+            let _gvlExpectStepAudio = false;
             window._gvlGetUnlockedAudioCtx = function () {
                 return (_gvlActive && _gvlPlayCtx && _gvlPlayCtx.state !== 'closed') ? _gvlPlayCtx : null;
             };
@@ -13416,6 +13417,7 @@
                     }
                 }
                 if (msg.type === 'barge_in') {
+                    _gvlExpectStepAudio = false;
                     clearTimeout(_gvlSfxFallbackTimer);
                     _gvlStopStepSpeech();
                     if (typeof window._stopVocalWaitingSound === 'function') window._stopVocalWaitingSound();
@@ -13438,18 +13440,19 @@
                 } else if (msg.type === 'llm_start') {
                     _gvlBusy = true;
                     _gvlReadySfxPlayedForTurn = false;
+                    _gvlExpectStepAudio = Boolean(msg.has_step_audio);
                     if (msg.lang) _gvlLastLang = (msg.lang === 'wo') ? 'wo' : 'fr';
                     _gvlSetUi('Réflexion...', _gvlLastLang === 'wo' ? 'Jàpp naa ko Patron, mangi seet sa compte yi…' : 'Bien reçu Patron, je vérifie vos comptes…', false);
-                    if (msg.audio_b64) _gvlPlayB64Pcm24k(msg.audio_b64);
                 } else if (msg.type === 'live_step' && (msg.label || msg.speak_text)) {
                     _gvlReadySfxPlayedForTurn = false;
+                    _gvlExpectStepAudio = Boolean(msg.has_step_audio);
                     if (msg.lang) _gvlLastLang = (msg.lang === 'wo') ? 'wo' : 'fr';
                     const _stepLbl = String(msg.label || msg.speak_text);
                     _gvlSetUi('En cours…', _stepLbl, false);
-                    if (!(msg.audio_b64 && _gvlPlayB64Pcm24k(msg.audio_b64))) {
-                        _gvlSpeakStep(msg.speak_text || _stepLbl, _gvlLastLang);
-                    }
+                } else if (msg.type === 'step_audio_done') {
+                    _gvlExpectStepAudio = false;
                 } else if (msg.type === 'llm_end') {
+                    _gvlExpectStepAudio = false;
                     _gvlBusy = false;
                     setTimeout(() => {
                         const fb = document.getElementById('gvlActionFlashBanner');
@@ -13635,6 +13638,10 @@
                     if (ev.data instanceof ArrayBuffer) {
                         clearTimeout(_gvlSfxFallbackTimer);
                         _gvlStopStepSpeech();
+                        if (_gvlExpectStepAudio) {
+                            _gvlPlayPcm24k(ev.data);
+                            return;
+                        }
                         if (!_gvlReadySfxPlayedForTurn) {
                             _gvlReadySfxPlayedForTurn = true;
                             _playAppleFeedbackSound('ready');
