@@ -6123,6 +6123,7 @@
                     window._growthAuthTempPhone = cleanFinal;
                     try { localStorage.setItem('growth_pme_phone', cleanFinal); } catch (eLs) { }
                     window._growthPinUnlockedThisLoad = true;
+                    setTimeout(() => { if (typeof window._gvlPreconnectStandby === 'function') window._gvlPreconnectStandby(cleanFinal); }, 900);
                     try {
                         const u = new URL(window.location.href);
                         u.searchParams.set('phone', cleanFinal);
@@ -11938,6 +11939,7 @@
                 });
                 if (assertion) {
                     window._growthPinUnlockedThisLoad = true;
+                    setTimeout(() => { if (typeof window._gvlPreconnectStandby === 'function') window._gvlPreconnectStandby(); }, 900);
                     document.documentElement.classList.remove('pme-auth-locked');
                     fermerModalTelephoneLogin();
                     if (typeof switchPmeTopView === 'function') {
@@ -13477,10 +13479,10 @@
                 }
             }
 
-            async function _gvlConnectLiveKit(ph, sid) {
+            async function _gvlConnectLiveKit(ph, sid, standbyMuted = false) {
                 if (!window.LivekitClient) return false;
                 try {
-                    _gvlSetConnStatus('connecting');
+                    if (!standbyMuted) _gvlSetConnStatus('connecting');
                     const liveEng = 'gemini_native';
                     const resp = await fetch('/api/livekit/token', {
                         method: 'POST',
@@ -13521,10 +13523,13 @@
                         if (_gvlActive) { _gvlSetConnStatus('connected'); _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false); }
                     });
                     room.on(LK.RoomEvent.Disconnected, () => {
-                        if (_gvlActive && _gvlLkRoom === room) _gvlSetConnStatus('reconnecting');
+                        if (_gvlLkRoom === room) {
+                            _gvlLkRoom = null;
+                            if (_gvlActive) _gvlSetConnStatus('reconnecting');
+                        }
                     });
                     await room.connect(d.url, d.token);
-                    await room.localParticipant.setMicrophoneEnabled(true);
+                    await room.localParticipant.setMicrophoneEnabled(!standbyMuted);
                     try {
                         const knf = await import('https://cdn.jsdelivr.net/npm/@livekit/krisp-noise-filter@0.4.6/+esm');
                         if (knf && typeof knf.isKrispNoiseFilterSupported === 'function' && knf.isKrispNoiseFilterSupported()) {
@@ -13545,6 +13550,19 @@
                     return false;
                 }
             }
+
+            let _gvlPreconnectBusy = false;
+            window._gvlPreconnectStandby = async function (phOverride) {
+                if (_gvlActive || _gvlLkRoom || _gvlPreconnectBusy || !window.LivekitClient) return;
+                const ph = String(phOverride || _gvlGetPhone() || '').replace(/[^0-9]/g, '');
+                if (!ph) return;
+                _gvlPreconnectBusy = true;
+                try {
+                    const sid = (typeof window._getActiveAppChatSessionId === 'function' ? window._getActiveAppChatSessionId() : '__new__') || '__new__';
+                    await _gvlConnectLiveKit(ph, sid, true);
+                } catch (_) { }
+                finally { _gvlPreconnectBusy = false; }
+            };
 
             function _gvlConnectWs(ph, sid) {
                 _gvlConnPhone = ph;
