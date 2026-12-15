@@ -2108,10 +2108,10 @@ async def run_gemini_native_live_session(
             kw["realtime_input_config"] = types.RealtimeInputConfig(
                 automatic_activity_detection=types.AutomaticActivityDetection(
                     disabled=False,
-                    start_of_speech_sensitivity=types.StartSensitivity.START_SENSITIVITY_HIGH,
+                    start_of_speech_sensitivity=types.StartSensitivity.START_SENSITIVITY_LOW,
                     end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_HIGH,
-                    prefix_padding_ms=100,
-                    silence_duration_ms=220,
+                    prefix_padding_ms=120,
+                    silence_duration_ms=420,
                 )
             )
             if handle:
@@ -3024,10 +3024,16 @@ async def run_livekit_agent_room(
             async def _pump_audio():
                 try:
                     astream = rtc.AudioStream(track, sample_rate=LIVE_SAMPLE_RATE_IN, num_channels=1)
+                    in_buf = bytearray()
                     async for ev in astream:
                         if adapter._closed:
                             break
-                        _enqueue(bytes(ev.frame.data))
+                        in_buf.extend(bytes(ev.frame.data))
+                        if len(in_buf) >= 1280:  # 40 ms à 16 kHz PCM16 mono
+                            _enqueue(bytes(in_buf))
+                            in_buf.clear()
+                    if in_buf and not adapter._closed:
+                        _enqueue(bytes(in_buf))
                 except asyncio.CancelledError:
                     pass
                 except Exception as e_pa:

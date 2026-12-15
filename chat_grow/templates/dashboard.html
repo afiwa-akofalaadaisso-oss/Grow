@@ -14099,6 +14099,10 @@
                             try { _gvlLkRoom.disconnect(); } catch (_) { }
                             _gvlLkRoom = null;
                         }
+                        if (_gvlLkAudioEls && _gvlLkAudioEls.length) {
+                            _gvlLkAudioEls.forEach(el => { try { el.pause(); el.srcObject = null; el.remove(); } catch (_) { } });
+                            _gvlLkAudioEls = [];
+                        }
                         _gvlLkReady = false;
                         _gvlLkPreconnectKey = targetKey;
                         if (!isPreconnect) _gvlSetConnStatus('connecting');
@@ -14132,6 +14136,17 @@
                                     try { room.startAudio().catch(() => { }); } catch (_) { }
                                     try { el.play().catch(() => { }); } catch (_) { }
                                 }
+                            }
+                        });
+                        room.on(LK.RoomEvent.TrackUnsubscribed, (track) => {
+                            if (track && track.kind === 'audio') {
+                                try {
+                                    const detached = track.detach();
+                                    detached.forEach(el => {
+                                        try { el.pause(); el.srcObject = null; el.remove(); } catch (_) { }
+                                        _gvlLkAudioEls = _gvlLkAudioEls.filter(x => x !== el);
+                                    });
+                                } catch (_) { }
                             }
                         });
                         room.on(LK.RoomEvent.DataReceived, (payload) => {
