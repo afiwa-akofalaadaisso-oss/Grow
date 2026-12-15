@@ -2761,9 +2761,9 @@ async def run_gemini_native_live_session(
                                                             ):
                                                                 rep = "Depuis quel canal Growth as-tu payé : Espèces, Wave, Wave Business, Orange Money, OM Business ou Banque ?"
                                                             else:
-                                                                ob_i, txs_i = await _get_live_ob_and_txs()
                                                                 can_proceed = True
                                                                 if not is_init_eff and depuis_tg is True:
+                                                                    ob_i, txs_i = await _get_live_ob_and_txs()
                                                                     soldes_i = calculer_soldes_canaux_smt(txs_i)
                                                                     bal_map_i = {
                                                                         "ESPECES": float(soldes_i.get("caisse_571", 0)),
@@ -2780,6 +2780,8 @@ async def run_gemini_native_live_session(
                                                                             f"Ton solde {src_i.replace('_', ' ')} sur Growth est de {dispo_i} francs, "
                                                                             f"c'est insuffisant pour {mnt_i} francs. Est-ce que ça vient d'une caisse extérieure ?"
                                                                         )
+                                                                else:
+                                                                    ob_i = live_ob_cache.get("state") or {}
                                                                 if can_proceed:
                                                                     await _push_ui_ev({"type": "live_step", "label": f"Enregistrement immobilisation ({des_i})…", "lang": _lang_live})
                                                                     cpt_im = str(fiche_i.get("compte") or "2442")
