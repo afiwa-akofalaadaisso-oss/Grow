@@ -13161,7 +13161,7 @@
                 // Grillage sphérique 3D de particules (Fibonacci lattice)
                 const pts = [];
                 const isMobOrb = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
-                const N = isMobOrb ? 420 : 1050;
+                const N = 1050;
                 const golden = Math.PI * (3 - Math.sqrt(5));
                 for (let i = 0; i < N; i++) {
                     const y = 1 - (i / (N - 1)) * 2;
@@ -13213,7 +13213,7 @@
                     ctx.save();
                     ctx.scale(dpr, dpr);
                     ctx.clearRect(0, 0, size, size);
-                    const cx = size / 2, cy = size / 2, baseR = 96;
+                    const cx = size / 2, cy = size / 2, baseR = 114;
                     const rotY = _gvlPhase * 0.45;
                     const rotX = Math.sin(_gvlPhase * 0.32) * 0.35;
                     const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
@@ -13240,7 +13240,7 @@
                         const d = proj[i];
                         const depth = (d.z + baseR + dispAmp) / (2 * (baseR + dispAmp));
                         const alpha = Math.max(0.14, Math.min(0.98, 0.18 + depth * 0.82));
-                        const radDot = Math.max(0.6, 1.0 + depth * 1.55 + (d.w > 0 ? d.w * 0.3 : 0));
+                        const radDot = Math.max(0.8, 1.25 + depth * 1.75 + (d.w > 0 ? d.w * 0.35 : 0));
                         // Palette orange foncé Growth (#9a3412 -> #c2410c -> #ea580c -> #fb923c)
                         const rCol = Math.round(154 + depth * 97);
                         const gCol = Math.round(52 + depth * 82);
