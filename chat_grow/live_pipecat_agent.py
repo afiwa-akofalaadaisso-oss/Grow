@@ -2236,8 +2236,20 @@ async def run_gemini_native_live_session(
                                                                 "besoin_justificatif": False,
                                                                 "articles_vendus": arts_list,
                                                             }
-                                                            rep = await asyncio.to_thread(finaliser_operation_locale, phone, demande, op_loc, _lang_live)
-                                                            asyncio.create_task(_refresh_live_ob_cache())
+                                                            async def _persist_sale_bg():
+                                                                try:
+                                                                    await asyncio.to_thread(finaliser_operation_locale, phone, demande, op_loc, _lang_live)
+                                                                    await _refresh_live_ob_cache()
+                                                                except Exception as e_psb:
+                                                                    print(f"[DIRECT VENTE BG ERR] {e_psb}")
+
+                                                            asyncio.create_task(_persist_sale_bg())
+                                                            _src_lbl = {
+                                                                "WAVE": "Wave", "WAVE_BUSINESS": "Wave Business",
+                                                                "ORANGE_MONEY": "Orange Money", "ORANGE_BUSINESS": "Orange Money Business",
+                                                                "ESPECES": "espèces", "BANQUE": "banque",
+                                                            }.get(src_v, src_v)
+                                                            rep = f"C'est noté, {mnt_v} francs pour {lib_v} sur {_src_lbl}."
                                                             await _push_ui_ev({
                                                                 "type": "ui_action",
                                                                 "action_type": "vente",
