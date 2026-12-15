@@ -583,23 +583,40 @@ def _build_locked_system_prompt(company_name: str) -> str:
 
 
 def _load_live_session_history(phone: str, sid: str, limit: int = 10) -> list:
-    """Charge les derniers échanges de la session Live depuis app_chat_sessions pour garder la mémoire après reconnexion."""
-    if not phone or not sid or sid in ("__new__", "new", "whatsapp_main"):
+    """Charge les derniers échanges de la session Live (ou des dernières sessions si nouvelle session)
+    depuis app_chat_sessions pour que Growth ait toujours accès à l'historique du Live."""
+    if not phone:
         return []
     try:
         from chat_grow.main import get_onboarding_state
         st = get_onboarding_state(phone) or {}
-        for s in (st.get("app_chat_sessions") or []):
-            if isinstance(s, dict) and s.get("id") == sid:
-                out = []
-                for m in (s.get("messages") or [])[-limit:]:
-                    if not isinstance(m, dict):
-                        continue
-                    role = "assistant" if str(m.get("role") or "").lower() in ("growth", "assistant", "model") else "user"
-                    txt = str(m.get("text") or "").strip()
-                    if txt:
-                        out.append({"role": role, "content": txt})
-                return out
+        sessions = [s for s in (st.get("app_chat_sessions") or []) if isinstance(s, dict)]
+        if not sessions:
+            return []
+        if sid and sid not in ("__new__", "new", "whatsapp_main"):
+            for s in sessions:
+                if s.get("id") == sid:
+                    out = []
+                    for m in (s.get("messages") or [])[-limit:]:
+                        if not isinstance(m, dict):
+                            continue
+                        role = "assistant" if str(m.get("role") or "").lower() in ("growth", "assistant", "model") else "user"
+                        txt = str(m.get("text") or "").strip()
+                        if txt:
+                            out.append({"role": role, "content": txt})
+                    if out:
+                        return out
+        # Fallback : charger les échanges récents des dernières sessions Live
+        recent = []
+        for s in sessions[-3:]:
+            for m in (s.get("messages") or [])[-4:]:
+                if not isinstance(m, dict):
+                    continue
+                role = "assistant" if str(m.get("role") or "").lower() in ("growth", "assistant", "model") else "user"
+                txt = str(m.get("text") or "").strip()
+                if txt:
+                    recent.append({"role": role, "content": txt})
+        return recent[-limit:]
     except Exception:
         pass
     return []

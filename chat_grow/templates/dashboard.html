@@ -13203,12 +13203,10 @@
             }
 
             window._gvlOpenHistory = function () {
-                if (typeof window.reduireModeVocalLive === 'function' && _gvlActive) {
-                    window.reduireModeVocalLive();
-                } else {
-                    const ov = document.getElementById('growthVoiceLiveOverlay');
-                    if (ov) ov.classList.add('hidden');
-                }
+                const ov = document.getElementById('growthVoiceLiveOverlay');
+                if (ov) ov.classList.add('hidden');
+                const mini = document.getElementById('growthVoiceLiveMiniBar');
+                if (mini) mini.classList.add('hidden');
                 if (typeof switchPmeTopView === 'function') {
                     switchPmeTopView('chat', { historyOnly: true });
                 } else if (typeof ouvrirChatGrowthApp === 'function') {
