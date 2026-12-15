@@ -12932,36 +12932,40 @@
         class="hidden fixed inset-0 z-[150] bg-white flex flex-col justify-between px-6 py-6 select-none"
         style="padding-top: max(20px, env(safe-area-inset-top)); padding-bottom: max(28px, env(safe-area-inset-bottom));">
         <div class="flex items-center justify-between gap-2 pt-1">
-            <button type="button" onclick="window._gvlOpenHistory && window._gvlOpenHistory()"
-                class="w-9 h-9 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center cursor-pointer active:scale-95 transition shrink-0"
-                aria-label="Menu historique et discussions" title="Historique des discussions">
-                <i class="fa-solid fa-bars text-xs"></i>
-            </button>
-            <span id="gvlConnPill"
-                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[10.5px] font-bold text-[#5f5b5d]">
-                <span id="gvlConnDot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
-                <span id="gvlConnLabel">Connexion...</span>
-            </span>
-            <span id="gvlQuotaBadge"
-                class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[11px] font-semibold text-[#5f5b5d]">
-                <i class="fa-solid fa-wave-square text-[10px] text-[#e85d04]"></i>
-                <span id="gvlQuotaText">1 500 / 1 500 vocaux</span>
-            </span>
-            <button type="button" id="gvlPointFlashBtn"
-                onclick="window._gvlOpenPointFlash && window._gvlOpenPointFlash()"
-                class="hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-300 text-emerald-800 text-[10.5px] font-extrabold shadow-xs cursor-pointer active:scale-95 transition"
-                title="Voir le détail de la dernière opération enregistrée">
-                <span class="relative flex h-2 w-2">
-                    <span id="gvlPointFlashPing" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                    <span id="gvlPointFlashDot" class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+            <div class="flex items-center gap-2 min-w-0">
+                <button type="button" onclick="window._gvlOpenHistory && window._gvlOpenHistory()"
+                    class="w-9 h-9 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center cursor-pointer active:scale-95 transition shrink-0"
+                    aria-label="Menu historique et discussions" title="Historique des discussions">
+                    <i class="fa-solid fa-bars text-xs"></i>
+                </button>
+                <span id="gvlConnPill"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[10.5px] font-bold text-[#5f5b5d] shrink-0">
+                    <span id="gvlConnDot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                    <span id="gvlConnLabel">Connexion...</span>
                 </span>
-                <span id="gvlPointFlashLabel">+0 F</span>
-            </button>
-            <button type="button" onclick="reduireModeVocalLive()"
-                class="w-9 h-9 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#5f5b5d] flex items-center justify-center cursor-pointer active:scale-95 transition"
-                title="Réduire en mini-barre vocale">
-                <i class="fa-solid fa-chevron-down text-xs"></i>
-            </button>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <span id="gvlQuotaBadge"
+                    class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[11px] font-semibold text-[#5f5b5d]">
+                    <i class="fa-solid fa-wave-square text-[10px] text-[#e85d04]"></i>
+                    <span id="gvlQuotaText">1 500 / 1 500 vocaux</span>
+                </span>
+                <button type="button" id="gvlPointFlashBtn"
+                    onclick="window._gvlOpenPointFlash && window._gvlOpenPointFlash()"
+                    class="hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-300 text-emerald-800 text-[10.5px] font-extrabold shadow-xs cursor-pointer active:scale-95 transition"
+                    title="Voir le détail de la dernière opération enregistrée">
+                    <span class="relative flex h-2 w-2">
+                        <span id="gvlPointFlashPing" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                        <span id="gvlPointFlashDot" class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                    </span>
+                    <span id="gvlPointFlashLabel">+0 F</span>
+                </button>
+                <button type="button" onclick="reduireModeVocalLive()"
+                    class="w-9 h-9 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#5f5b5d] flex items-center justify-center cursor-pointer active:scale-95 transition"
+                    title="Réduire en mini-barre vocale">
+                    <i class="fa-solid fa-chevron-down text-xs"></i>
+                </button>
+            </div>
         </div>
 
         <div class="my-auto flex flex-col items-center text-center gap-7 max-w-sm mx-auto">
