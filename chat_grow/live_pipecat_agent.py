@@ -2023,6 +2023,7 @@ async def run_gemini_native_live_session(
         "- `enregistrer_transfert_direct` pour enregistrer un virement interne (585 : Wave/OM vers Banque) ou un retrait d'espèces (Wave/OM vers Caisse espèces) avec frais éventuels (631).\n"
         "- `enregistrer_immobilisation_direct` pour enregistrer une immobilisation SYSCOHADA révisé (nouvel achat ou bien antérieur acquis avant Growth) avec calcul d'amortissement et dotation (681).\n"
         "- `consulter_immobilisations_direct` pour consulter instantanément en RAM (0 ms) la liste des immobilisations, leurs amortissements, dotations 681 et VNC.\n"
+        "- `consulter_charges_direct` pour consulter instantanément en RAM (0 ms) les charges d'exploitation et dépenses du jour ou du mois en cours.\n"
         "- `consulter_notifications_direct` pour consulter instantanément en RAM (0 ms) toutes les notifications (non lues/en attente ET déjà lues/validées) quand le commerçant demande des détails sur une notification précise.\n"
         "- `configurer_canal_ou_solde_direct` pour créer un nouvel espace de trésorerie (ex: Mixx by Yas, Free Money, Djamo, Banque, Carte, Chèque) ou enregistrer un solde initial/existant sur n'importe quel compte (« j'avais X F dans tel compte »).\n"
         "- `executer_action_growth` uniquement pour les autres opérations complexes (remboursement, avance, reçu PDF, bilan complet, correction).\n"
@@ -2168,6 +2169,18 @@ async def run_gemini_native_live_session(
                                 "compte_syscohada": types.Schema(type=types.Type.STRING, description="Compte Classe 2 optionnel (213, 22, 231, 234, 241, 2441, 2442, 2444, 245, 275)."),
                             },
                             required=["designation"],
+                        ),
+                        **_nb_kw,
+                    ),
+                    types.FunctionDeclaration(
+                        name="consulter_charges_direct",
+                        description="Consulte instantanément en RAM (0 ms) les charges d'exploitation et dépenses (6xx) du mois en cours, d'aujourd'hui ou par nature.",
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "periode": types.Schema(type=types.Type.STRING, description="MOIS (défaut), AUJOURD_HUI ou TOUT."),
+                                "filtre": types.Schema(type=types.Type.STRING, description="Optionnel : mot-clé (ex: transport, loyer, électricité)."),
+                            },
                         ),
                         **_nb_kw,
                     ),
@@ -2983,6 +2996,46 @@ async def run_gemini_native_live_session(
                                                     )
                                             except Exception as e_cim:
                                                 print(f"[DIRECT CONSULT IMMO ERR] {e_cim}")
+                                                rep = ""
+
+                                        elif fc_name == "consulter_charges_direct":
+                                            try:
+                                                from datetime import datetime as _dt_ch
+                                                txs_ch = live_ob_cache.get("txs")
+                                                if not txs_ch:
+                                                    _, txs_ch = await _get_live_ob_and_txs()
+                                                per_ch = str(fc_args.get("periode") or "MOIS").upper().strip()
+                                                flt_ch = str(fc_args.get("filtre") or "").strip().lower()
+                                                now_ch = _dt_ch.now()
+                                                pfx_ch = now_ch.strftime("%Y-%m-%d") if per_ch == "AUJOURD_HUI" else (now_ch.strftime("%Y-%m") if per_ch == "MOIS" else "")
+                                                charges_out = []
+                                                for tx in (txs_ch or []):
+                                                    if not isinstance(tx, dict):
+                                                        continue
+                                                    if str(tx.get("type_flux") or "").upper() != "SORTIE":
+                                                        continue
+                                                    cpt_c = str(tx.get("compte_syscohada") or "").strip()
+                                                    if not cpt_c.startswith("6"):
+                                                        continue
+                                                    dt_c = str(tx.get("date_operation") or tx.get("created_at") or "")[:10]
+                                                    if pfx_ch and not dt_c.startswith(pfx_ch):
+                                                        continue
+                                                    lib_c = str(tx.get("libelle") or "Charge").strip()
+                                                    if flt_ch and flt_ch not in lib_c.lower() and flt_ch not in cpt_c:
+                                                        continue
+                                                    mnt_c = int(round(float(tx.get("montant_fcfa") or 0)))
+                                                    if mnt_c > 0:
+                                                        src_c = str(tx.get("source_paiement") or "").replace("_", " ")
+                                                        charges_out.append((lib_c, mnt_c, src_c, dt_c))
+                                                if not charges_out:
+                                                    rep = "Aucune charge d'exploitation enregistrée sur cette période."
+                                                else:
+                                                    tot_ch = sum(x[1] for x in charges_out)
+                                                    det_ch = [f"{lb} : {mn} F ({sr})" for lb, mn, sr, _ in charges_out[:8]]
+                                                    per_lbl = "aujourd'hui" if per_ch == "AUJOURD_HUI" else ("ce mois-ci" if per_ch == "MOIS" else "au total")
+                                                    rep = f"Total des charges {per_lbl} : {tot_ch} francs sur {len(charges_out)} opération(s). " + " | ".join(det_ch)
+                                            except Exception as e_ch:
+                                                print(f"[DIRECT CHARGES ERR] {e_ch}")
                                                 rep = ""
 
                                         elif fc_name == "consulter_notifications_direct":

@@ -33,6 +33,7 @@ def test_pillars_tools_and_fees_locked():
         "enregistrer_transfert_direct",
         "enregistrer_immobilisation_direct",
         "consulter_immobilisations_direct",
+        "consulter_charges_direct",
         "consulter_notifications_direct",
         "configurer_canal_ou_solde_direct",
         "enregistrer_carnet_direct",
