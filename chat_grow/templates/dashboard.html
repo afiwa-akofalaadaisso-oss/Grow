@@ -12910,22 +12910,10 @@
                 Voir →
             </button>
         </div>
-        <div id="gvlProofJustifBar" class="hidden mt-2 pt-2 border-t border-white/10 flex items-center gap-2">
-            <input id="gvlJustifCamInput" type="file" accept="image/*" capture="environment" class="hidden"
-                onchange="window._gvlUploadJustificatif && window._gvlUploadJustificatif(this)">
-            <input id="gvlJustifFileInput" type="file" accept="image/*,application/pdf" class="hidden"
-                onchange="window._gvlUploadJustificatif && window._gvlUploadJustificatif(this)">
-            <button type="button" id="gvlProofCamBtn"
-                onclick="if(window._gvlProofPause)window._gvlProofPause(true); document.getElementById('gvlJustifCamInput').click();"
-                class="flex-1 py-2 px-2.5 rounded-xl bg-[#e85d04] hover:bg-[#d95204] text-white text-[11px] font-black active:scale-95 transition cursor-pointer">
-                📷 Prendre photo
-            </button>
-            <button type="button" id="gvlProofUploadBtn"
-                onclick="if(window._gvlProofPause)window._gvlProofPause(true); document.getElementById('gvlJustifFileInput').click();"
-                class="flex-1 py-2 px-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold active:scale-95 transition cursor-pointer">
-                🖼️ Importer photo
-            </button>
-        </div>
+        <input id="gvlJustifCamInput" type="file" accept="image/*" capture="environment" class="hidden"
+            onchange="window._gvlUploadJustificatif && window._gvlUploadJustificatif(this)">
+        <input id="gvlJustifFileInput" type="file" accept="image/*,application/pdf" class="hidden"
+            onchange="window._gvlUploadJustificatif && window._gvlUploadJustificatif(this)">
     </div>
 
     <div id="growthVoiceLiveOverlay"
@@ -14875,14 +14863,7 @@
                     recuBtn.classList.toggle('hidden', isDep);
                 }
                 const justifBar = document.getElementById('gvlProofJustifBar');
-                const camBtn = document.getElementById('gvlProofCamBtn');
-                const upBtn = document.getElementById('gvlProofUploadBtn');
-                if (justifBar) {
-                    const needJ = isDep || Boolean(msg.require_justificatif);
-                    justifBar.classList.toggle('hidden', !needJ);
-                    if (camBtn) { camBtn.disabled = false; camBtn.textContent = '📷 Prendre photo'; }
-                    if (upBtn) { upBtn.disabled = false; upBtn.textContent = '🖼️ Importer photo'; }
-                }
+                if (justifBar) justifBar.classList.add('hidden');
 
                 clearTimeout(window._gvlProofTimer);
                 clearTimeout(window._gvlProofHideCssTimer);
