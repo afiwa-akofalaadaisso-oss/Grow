@@ -2840,6 +2840,8 @@ class _LiveKitWsAdapter:
 
     async def _audio_pump(self):
         from livekit import rtc
+        loop = asyncio.get_running_loop()
+        next_frame_t = 0.0
         while not self._closed:
             try:
                 item = await self._out_q.get()
@@ -2847,6 +2849,7 @@ class _LiveKitWsAdapter:
                     break
                 gen, blk = item
                 if gen != self._gen_id or self._closed:
+                    next_frame_t = 0.0
                     continue
                 # Pré-tampon anti-craquement (60 ms) quand le flux audio repart à froid
                 batch = [(gen, blk)]
@@ -2860,9 +2863,13 @@ class _LiveKitWsAdapter:
                             batch.append(nxt)
                         except asyncio.TimeoutError:
                             break
+                    next_frame_t = loop.time()
+                elif next_frame_t == 0.0:
+                    next_frame_t = loop.time()
                 for g_i, b_i in batch:
                     if g_i != self._gen_id or self._closed:
-                        continue
+                        next_frame_t = 0.0
+                        break
                     af = rtc.AudioFrame(
                         data=b_i,
                         sample_rate=LIVE_SAMPLE_RATE_OUT,
@@ -2870,6 +2877,13 @@ class _LiveKitWsAdapter:
                         samples_per_channel=480,
                     )
                     await self._audio_source.capture_frame(af)
+                    # Cadencement régulier (~19 ms / trame de 20 ms) : évite les rafales WebRTC qui font sauter le milieu
+                    next_frame_t += 0.019
+                    delay = next_frame_t - loop.time()
+                    if delay > 0.002:
+                        await asyncio.sleep(min(delay, 0.025))
+                    elif delay < -0.15:
+                        next_frame_t = loop.time()
             except asyncio.CancelledError:
                 break
             except Exception as e_ap:
@@ -3002,7 +3016,7 @@ async def run_livekit_agent_room(
             .to_jwt()
         )
         room = rtc.Room()
-        audio_source = rtc.AudioSource(LIVE_SAMPLE_RATE_OUT, 1, queue_size_ms=4000)
+        audio_source = rtc.AudioSource(LIVE_SAMPLE_RATE_OUT, 1, queue_size_ms=1000)
         adapter = _LiveKitWsAdapter(room, audio_source)
         stream_tasks: list = []
         active_pump_task: Optional[asyncio.Task] = None
