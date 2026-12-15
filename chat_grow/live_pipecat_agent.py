@@ -1840,6 +1840,7 @@ async def run_gemini_native_live_session(
         system_instruction=types.Content(parts=[types.Part.from_text(text=sys_inst)]),
         input_audio_transcription=types.AudioTranscriptionConfig(),
         output_audio_transcription=types.AudioTranscriptionConfig(),
+        thinking_config=types.ThinkingConfig(thinking_budget=0),
         tools=[tool_decl],
     )
 

@@ -2398,8 +2398,9 @@ async def executer_agent_growth(
             if (flux == "ENTREE" or cpt.startswith("7")) and cpt.startswith("7"):
                 try:
                     from chat_grow.stock_catalogue import verifier_garde_fou_stock_vente
-                    ob_gf = callbacks["get_onboarding_state"](clean_p) or {}
-                    chk_gf = verifier_garde_fou_stock_vente(
+                    ob_gf = await asyncio.to_thread(callbacks["get_onboarding_state"], clean_p) or {}
+                    chk_gf = await asyncio.to_thread(
+                        verifier_garde_fou_stock_vente,
                         ob_state=ob_gf,
                         texte_ou_description=f"{user_text or ''} {lib}",
                         articles_vendus=articles_v,
@@ -2438,7 +2439,7 @@ async def executer_agent_growth(
                 "besoin_justificatif": (src_code == "ESPECES" and flux == "SORTIE" and cpt not in ("104", "108", "585", "654")),
                 "articles_vendus": articles_v,
             }
-            msg_fin = callbacks["finaliser_operation_locale"](clean_p, user_text, op_loc, lang_msg)
+            msg_fin = await asyncio.to_thread(callbacks["finaliser_operation_locale"], clean_p, user_text, op_loc, lang_msg)
             _canal_lbl = LABEL_CANAUX.get(src_code or "ESPECES", src_code or "Espèces")
             if (flux == "ENTREE" or cpt.startswith("7")) and cpt.startswith("7"):
                 _m_stk_ln = re.search(r"📦 Stock mis à jour\s*:\s*([^\n]+)", str(msg_fin or ""))
@@ -2581,7 +2582,7 @@ async def executer_agent_growth(
                     "source_mentionnee": True,
                     "besoin_justificatif": (src_im == "ESPECES"),
                 }
-                msg_fin_im = callbacks["finaliser_operation_locale"](clean_p, user_text, op_im_loc, lang_msg)
+                msg_fin_im = await asyncio.to_thread(callbacks["finaliser_operation_locale"], clean_p, user_text, op_im_loc, lang_msg)
                 low_fin_im = _norm_accents(msg_fin_im)
                 if any(k in low_fin_im for k in ("bloquee", "negatif", "negative", "insuffisant", "manquant constate")):
                     msg_blk = (
@@ -3170,7 +3171,8 @@ async def executer_agent_growth(
                             )
                             msg_journal_entree = f"Dette fournisseur ({fourn_nom}) de {_fmt_fcfa(mnt_entree_i)} FCFA ajoutée au Carnet & Journal."
                     else:
-                        msg_fin_ent = callbacks["finaliser_operation_locale"](
+                        msg_fin_ent = await asyncio.to_thread(
+                            callbacks["finaliser_operation_locale"],
                             clean_p,
                             user_text,
                             {
@@ -3751,7 +3753,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
             for model_name in MODELS_AGENT_PRIORITAIRES:
                 try:
                     _tb_kw: Dict[str, Any] = {}
-                    if "3.1-flash" in model_name:
+                    if "3.1-flash" in model_name or "2.5-flash" in model_name:
                         _tb_kw["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
                     cfg = types.GenerateContentConfig(
                         system_instruction=sys_prompt,
@@ -3777,6 +3779,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                                 ),
                                 temperature=0.1,
                                 max_output_tokens=4096,
+                                **_tb_kw,
                             )
                         elif _forced_stock_q_done and not any(t in ("repondre_question_stock", "gerer_catalogue_stock") for t in tools_executed):
                             step_cfg = types.GenerateContentConfig(
@@ -3790,6 +3793,7 @@ RÈGLES ABSOLUES DE COMPORTEMENT (STYLE CHATGPT AVEC OUTILS) :
                                 ),
                                 temperature=0.1,
                                 max_output_tokens=4096,
+                                **_tb_kw,
                             )
                         resp = await asyncio.wait_for(
                             asyncio.to_thread(
