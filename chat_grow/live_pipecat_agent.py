@@ -2074,22 +2074,17 @@ async def run_gemini_native_live_session(
                                     for _ua in ui_actions_buf:
                                         await _push_ui_ev(_ua)
 
-                                rep_clean = _oralize_live_reply(rep)
-                                try:
-                                    await sess.send_tool_response(
-                                        function_responses=[
-                                            types.FunctionResponse(
-                                                id=fc_id,
-                                                name=fc_name,
-                                                response={"resultat": rep_clean or "OK"},
-                                            )
-                                        ]
-                                    )
-                                except Exception as e_tr:
-                                    print(f"[GEMINI NATIVE TOOL RESP ERR] {e_tr}")
+                                return types.FunctionResponse(
+                                    id=fc_id,
+                                    name=fc_name,
+                                    response={"resultat": _oralize_live_reply(rep) or "OK"},
+                                )
 
-                            for fc in tc.function_calls:
-                                asyncio.create_task(_run_fc_nonblocking(fc))
+                            fn_resps = await asyncio.gather(*(_run_fc_nonblocking(fc) for fc in tc.function_calls))
+                            try:
+                                await sess.send_tool_response(function_responses=list(fn_resps))
+                            except Exception as e_tr:
+                                print(f"[GEMINI NATIVE TOOL RESP ERR] {e_tr}")
                             continue
 
                         sc = getattr(resp, "server_content", None)
