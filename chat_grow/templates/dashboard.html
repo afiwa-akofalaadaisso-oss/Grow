@@ -8923,18 +8923,6 @@
                     _chatMsgAudioIdx = idx;
                     if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-stop text-[13px] text-[#c2410c]"></i>';
                     player.onended = () => {
-                        if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-volume-high text-[13px]"></i>';
-                    };
-                    player.onerror = () => {
-                        _speakWebFallback(txt, btnEl);
-                    };
-                    player.src = url;
-                    player.load();
-                    const pPlay = player.play();
-                    if (pPlay && typeof pPlay.catch === 'function') {
-                        pPlay.catch(() => { _speakWebFallback(txt, btnEl); });
-                    }
-                } catch (e2) {
                     if (!_speakWebFallback(txt, btnEl) && btnEl) {
                         btnEl.innerHTML = '<i class="fa-solid fa-volume-high text-[13px]"></i>';
                     }
@@ -12989,11 +12977,11 @@
             </p>
         </div>
 
-        <div id="gvlReminderMenu" class="w-full max-w-md mx-auto mb-2 px-1">
+        <div id="gvlReminderMenu" class="w-full max-w-md md:max-w-5xl mx-auto mb-3 px-2 md:px-8">
             <div class="text-[10px] font-extrabold uppercase tracking-wider text-[#9a3412] text-center mb-1.5">
                 À ne pas oublier de préciser :
             </div>
-            <div class="flex flex-wrap items-center justify-center gap-1.5">
+            <div class="flex flex-wrap items-center justify-center md:justify-between gap-1.5 md:gap-3">
                 <button type="button" onclick="window._gvlShowTip('Charges : précisez la nature, le montant FCFA, le mode de paiement, et si pris sur Growth ou caisse extérieure.')"
                     class="px-2.5 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[10.5px] font-bold text-[#110f10] hover:bg-[#fff7ed] hover:border-[#fed7aa] active:scale-95 transition cursor-pointer">
                     🧾 Charges
@@ -13017,21 +13005,21 @@
             </div>
         </div>
 
-        <div class="flex items-center justify-center gap-4">
+        <div class="w-full max-w-md md:max-w-5xl mx-auto flex items-center justify-center md:justify-between gap-4 md:px-8">
             <button type="button" id="gvlBtnMic" onclick="togglePauseModeVocalLive()"
-                class="w-14 h-14 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shadow-xs cursor-pointer transition active:scale-95"
+                class="w-14 h-14 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shadow-xs cursor-pointer transition active:scale-95 shrink-0"
                 title="Mettre en pause / Reprendre le micro">
                 <i id="gvlMicIcon" class="fa-solid fa-microphone text-lg"></i>
             </button>
             <button type="button" id="gvlBtnSend" onclick="window._gvlForceSendTurn && window._gvlForceSendTurn()"
-                class="h-14 px-5 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white font-extrabold text-xs inline-flex items-center gap-2 shadow-md cursor-pointer transition active:scale-95"
+                class="h-14 px-5 md:flex-1 md:max-w-xl md:justify-center rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white font-extrabold text-xs inline-flex items-center gap-2 shadow-md cursor-pointer transition active:scale-95"
                 title="Envoyer / Fin de parole (utile en milieu bruyant)">
                 <i class="fa-solid fa-paper-plane text-sm"></i>
                 <span>Envoyer</span>
             </button>
             <button type="button" id="gvlBtnClose" onclick="fermerModeVocalLive()"
-                class="w-14 h-14 rounded-full bg-[#110f10] text-white flex items-center justify-center shadow-md cursor-pointer transition active:scale-95"
-                title="Terminer et voir l'historique écrit">
+                class="w-14 h-14 rounded-full bg-[#110f10] text-white flex items-center justify-center shadow-md cursor-pointer transition active:scale-95 shrink-0"
+                title="Terminer">
                 <i class="fa-solid fa-xmark text-lg"></i>
             </button>
         </div>
