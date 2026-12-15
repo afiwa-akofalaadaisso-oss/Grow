@@ -13480,65 +13480,147 @@
                 }
             }
 
-            async function _gvlConnectLiveKit(ph, sid) {
+            let _gvlLkReady = false;
+            let _gvlLkConnectingPromise = null;
+            let _gvlLkPreconnectKey = '';
+
+            async function _gvlConnectLiveKit(ph, sid, opts) {
                 if (!window.LivekitClient) return false;
-                try {
-                    _gvlSetConnStatus('connecting');
-                    const liveEng = 'gemini_native';
-                    const resp = await fetch('/api/livekit/token', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ phone: ph, session_id: sid, voice_engine: liveEng })
-                    });
-                    const d = await resp.json();
-                    if (!d || d.status !== 'ok' || !d.token || !d.url) return false;
-                    const LK = window.LivekitClient;
-                    const room = new LK.Room({
-                        adaptiveStream: false,
-                        dynacast: false,
-                        audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-                    });
-                    _gvlLkRoom = room;
-                    room.on(LK.RoomEvent.TrackSubscribed, (track) => {
-                        if (track && track.kind === 'audio') {
-                            const el = track.attach();
-                            el.autoplay = true;
-                            el.volume = 1.0;
-                            el.style.display = 'none';
-                            document.body.appendChild(el);
-                            _gvlLkAudioEls.push(el);
-                            try { room.startAudio().catch(() => { }); } catch (_) { }
-                            try { el.play().catch(() => { }); } catch (_) { }
+                const isPreconnect = !!(opts && opts.preconnect);
+                const targetKey = `${ph}|${sid || '__new__'}`;
+                // Si déjà connecté en veille (pré-connexion ou session précédente), réveil instantané (< 0.3s)
+                if (_gvlLkRoom && _gvlLkRoom.state === 'connected' && _gvlLkPreconnectKey === targetKey) {
+                    if (!isPreconnect) {
+                        try { await _gvlLkRoom.startAudio(); } catch (_) { }
+                        if (_gvlLkAudioEls && _gvlLkAudioEls.length) {
+                            _gvlLkAudioEls.forEach(el => { try { el.volume = 1.0; el.play().catch(() => { }); } catch (_) { } });
                         }
-                    });
-                    room.on(LK.RoomEvent.DataReceived, (payload) => {
-                        if (!_gvlActive) return;
-                        try {
-                            const msg = JSON.parse(new TextDecoder().decode(payload));
-                            _gvlHandleServerJson(msg);
-                        } catch (_) { }
-                    });
-                    room.on(LK.RoomEvent.Reconnecting, () => {
-                        if (_gvlActive) { _gvlSetConnStatus('reconnecting'); _gvlSetUi('Reconnexion...', 'Reprise WebRTC...', false); }
-                    });
-                    room.on(LK.RoomEvent.Reconnected, () => {
-                        if (_gvlActive) { _gvlSetConnStatus('connected'); _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false); }
-                    });
-                    room.on(LK.RoomEvent.Disconnected, () => {
-                        if (_gvlActive && _gvlLkRoom === room) _gvlSetConnStatus('reconnecting');
-                    });
-                    await room.connect(d.url, d.token);
-                    try { await room.startAudio(); } catch (_) { }
-                    await room.localParticipant.setMicrophoneEnabled(true);
-                    _gvlSetConnStatus('connected');
-                    if (_gvlActive) _gvlSetUi('Connexion...', 'Préparation de l’écoute…', false);
+                        await _gvlLkRoom.localParticipant.setMicrophoneEnabled(true);
+                        _gvlSetConnStatus('connected');
+                        _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
+                    }
                     return true;
-                } catch (eLk) {
-                    console.warn('[LIVEKIT FALLBACK WS]', eLk);
-                    if (_gvlLkRoom) { try { _gvlLkRoom.disconnect(); } catch (_) { } _gvlLkRoom = null; }
-                    return false;
                 }
+                if (_gvlLkConnectingPromise) {
+                    try {
+                        const res = await _gvlLkConnectingPromise;
+                        if (res && _gvlLkRoom && _gvlLkRoom.state === 'connected' && !isPreconnect) {
+                            try { await _gvlLkRoom.startAudio(); } catch (_) { }
+                            await _gvlLkRoom.localParticipant.setMicrophoneEnabled(true);
+                            _gvlSetConnStatus('connected');
+                            _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
+                        }
+                        return res;
+                    } catch (_) { }
+                }
+                _gvlLkConnectingPromise = (async () => {
+                    try {
+                        if (_gvlLkRoom) {
+                            try { _gvlLkRoom.disconnect(); } catch (_) { }
+                            _gvlLkRoom = null;
+                        }
+                        _gvlLkReady = false;
+                        _gvlLkPreconnectKey = targetKey;
+                        if (!isPreconnect) _gvlSetConnStatus('connecting');
+                        const liveEng = 'gemini_native';
+                        const resp = await fetch('/api/livekit/token', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ phone: ph, session_id: sid, voice_engine: liveEng })
+                        });
+                        const d = await resp.json();
+                        if (!d || d.status !== 'ok' || !d.token || !d.url) return false;
+                        const LK = window.LivekitClient;
+                        const room = new LK.Room({
+                            adaptiveStream: false,
+                            dynacast: false,
+                            audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+                        });
+                        _gvlLkRoom = room;
+                        room.on(LK.RoomEvent.TrackSubscribed, (track) => {
+                            if (track && track.kind === 'audio') {
+                                const el = track.attach();
+                                el.autoplay = true;
+                                el.volume = _gvlActive ? 1.0 : 0.0;
+                                el.style.display = 'none';
+                                document.body.appendChild(el);
+                                _gvlLkAudioEls.push(el);
+                                if (_gvlActive) {
+                                    try { room.startAudio().catch(() => { }); } catch (_) { }
+                                    try { el.play().catch(() => { }); } catch (_) { }
+                                }
+                            }
+                        });
+                        room.on(LK.RoomEvent.DataReceived, (payload) => {
+                            try {
+                                const msg = JSON.parse(new TextDecoder().decode(payload));
+                                if (msg && (msg.type === 'engine' || msg.type === 'session')) {
+                                    _gvlLkReady = true;
+                                }
+                                if (!_gvlActive) {
+                                    if (msg && msg.type === 'quota') _gvlHandleServerJson(msg);
+                                    return;
+                                }
+                                _gvlHandleServerJson(msg);
+                            } catch (_) { }
+                        });
+                        room.on(LK.RoomEvent.Reconnecting, () => {
+                            if (_gvlActive) { _gvlSetConnStatus('reconnecting'); _gvlSetUi('Reconnexion...', 'Reprise WebRTC...', false); }
+                        });
+                        room.on(LK.RoomEvent.Reconnected, () => {
+                            if (_gvlActive) { _gvlSetConnStatus('connected'); _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false); }
+                        });
+                        room.on(LK.RoomEvent.Disconnected, () => {
+                            _gvlLkReady = false;
+                            if (_gvlLkRoom === room) _gvlLkRoom = null;
+                            if (_gvlActive) _gvlSetConnStatus('reconnecting');
+                        });
+                        await room.connect(d.url, d.token);
+                        if (!isPreconnect) {
+                            try { await room.startAudio(); } catch (_) { }
+                            await room.localParticipant.setMicrophoneEnabled(true);
+                            _gvlSetConnStatus('connected');
+                            if (_gvlActive) {
+                                if (_gvlLkReady) {
+                                    _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
+                                } else {
+                                    _gvlSetUi('Connexion...', 'Préparation de l’écoute…', false);
+                                }
+                            }
+                        }
+                        return true;
+                    } catch (eLk) {
+                        console.warn('[LIVEKIT FALLBACK WS]', eLk);
+                        if (_gvlLkRoom) { try { _gvlLkRoom.disconnect(); } catch (_) { } _gvlLkRoom = null; }
+                        _gvlLkReady = false;
+                        return false;
+                    } finally {
+                        _gvlLkConnectingPromise = null;
+                    }
+                })();
+                return await _gvlLkConnectingPromise;
             }
+
+            // Pré-connexion silencieuse après ouverture/PIN : room WebRTC + Gemini Live prêts en arrière-plan (micro coupé)
+            (function _scheduleLiveKitPreconnect() {
+                let tries = 0;
+                const tryPreconnect = () => {
+                    tries += 1;
+                    const ph = _gvlGetPhone();
+                    if (ph && window.LivekitClient) {
+                        if (!_gvlLkRoom && !_gvlLkConnectingPromise && !_gvlActive) {
+                            const sid = (typeof window._getActiveAppChatSessionId === 'function' ? window._getActiveAppChatSessionId() : '__new__') || '__new__';
+                            _gvlConnectLiveKit(ph, sid, { preconnect: true }).catch(() => { });
+                        }
+                        return;
+                    }
+                    if (tries < 15) setTimeout(tryPreconnect, 1500);
+                };
+                setTimeout(tryPreconnect, 1200);
+                window.addEventListener('pagehide', () => {
+                    if (_gvlLkRoom) { try { _gvlLkRoom.disconnect(); } catch (_) { } _gvlLkRoom = null; }
+                });
+            })();
 
             function _gvlConnectWs(ph, sid) {
                 _gvlConnPhone = ph;
@@ -14517,13 +14599,19 @@
                 if (_gvlOrbRaf) { cancelAnimationFrame(_gvlOrbRaf); _gvlOrbRaf = null; }
                 if (typeof window._stopVocalWaitingSound === 'function') window._stopVocalWaitingSound();
                 _gvlStopPlayback();
-                if (_gvlLkRoom) {
+                if (_gvlLkRoom && _gvlLkRoom.state === 'connected') {
+                    // Veille instantanée : couper le micro et le son mais garder la room WebRTC ouverte
+                    try { _gvlLkRoom.localParticipant.setMicrophoneEnabled(false); } catch (_) { }
+                    if (_gvlLkAudioEls && _gvlLkAudioEls.length) {
+                        _gvlLkAudioEls.forEach(el => { try { el.volume = 0.0; } catch (_) { } });
+                    }
+                } else if (_gvlLkRoom) {
                     try { _gvlLkRoom.disconnect(); } catch (_) { }
                     _gvlLkRoom = null;
-                }
-                if (_gvlLkAudioEls && _gvlLkAudioEls.length) {
-                    _gvlLkAudioEls.forEach(el => { try { el.pause(); el.srcObject = null; el.remove(); } catch (_) { } });
-                    _gvlLkAudioEls = [];
+                    if (_gvlLkAudioEls && _gvlLkAudioEls.length) {
+                        _gvlLkAudioEls.forEach(el => { try { el.pause(); el.srcObject = null; el.remove(); } catch (_) { } });
+                        _gvlLkAudioEls = [];
+                    }
                 }
                 if (_gvlWs) {
                     try { _gvlWs.close(); } catch (_) { }
