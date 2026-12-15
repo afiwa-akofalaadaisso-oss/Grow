@@ -13967,6 +13967,10 @@
                 } else if (msg.type === 'llm_start') {
                     _gvlBusy = true;
                     _gvlReadySfxPlayedForTurn = false;
+                    clearTimeout(_gvlSfxFallbackTimer);
+                    _gvlSfxFallbackTimer = setTimeout(() => {
+                        if (_gvlActive && !_gvlPaused && !_gvlSpeaking) _playAppleFeedbackSound('thinking');
+                    }, 300);
                     _gvlSetUi('Réflexion...', 'Growth prépare sa réponse...', false);
                 } else if (msg.type === 'live_step' && (msg.label || msg.speak_text)) {
                     _gvlSetUi('En cours…', String(msg.label || msg.speak_text), false);
