@@ -14934,11 +14934,7 @@
                         const hasAlerts = Array.isArray(upData.alerts) && upData.alerts.length > 0;
                         if (camBtn) camBtn.textContent = hasAlerts ? '⚠️ Alerte détectée' : '✅ Photo vérifiée';
                         if (upBtn) upBtn.textContent = hasAlerts ? '⚠️ Vérifier' : '✅ Archivée';
-                        if (hasAlerts) {
-                            _gvlSetUi('Alerte justificatif', upData.alerts.join(' · '), false);
-                        } else {
-                            _gvlSetUi('Justificatif vérifié', 'Pièce justificative conforme et archivée.', false);
-                        }
+                        _gvlSetUi('Vérification…', 'Orus analyse votre pièce justificative…', false);
                         const liveJustifPayload = JSON.stringify({
                             type: 'justificatif_uploaded',
                             libelle: lbl,
