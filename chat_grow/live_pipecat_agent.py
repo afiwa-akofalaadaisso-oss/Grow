@@ -1801,9 +1801,12 @@ async def run_gemini_native_live_session(
         _build_locked_system_prompt("Growth PME")
         + "\n\nRÈGLE OUTIL OBLIGATOIRE : Pour TOUTE opération métier ou question sur les chiffres "
         "(vente, dépense, achat, stock, carnet, crédit, dette, caisse, solde, reçu, facture, client, fournisseur, bilan), "
-        "tu DOIS appeler l'outil `executer_action_growth(demande=...)` avec la demande exacte du commerçant AVANT de répondre. "
+        "tu DOIS appeler l'outil adapté AVANT de donner un chiffre définitif :\n"
+        "- `verifier_stock_direct` pour vérifier rapidement la disponibilité, le prix ou le reste d'un produit en stock.\n"
+        "- `enregistrer_vente_direct` pour enregistrer directement une vente encaissée (Espèces, Wave, Orange Money, Banque) avec déduction de stock.\n"
+        "- `executer_action_growth` pour toute autre opération (dépense, achat, carnet client/fournisseur, remboursement, avance, reçu PDF, bilan, correction).\n"
         "Ne jamais inventer un chiffre, un solde ou un prix. Pour les salutations ou discussions simples, réponds directement avec chaleur. "
-        "ACCUSÉ & COMMENTAIRE EN DIRECT : Dès que le commerçant te confie une opération métier, dis immédiatement 'Bien reçu Patron.' à voix haute avant ou en même temps que l'appel à `executer_action_growth`, puis dès que tu reçois le résultat, commente naturellement les vraies valeurs (stock vérifié/déduit, total enregistré en caisse, carnet mis à jour) sans aucun terme de code. "
+        "MODE NON-BLOQUANT EN DIRECT : Ces outils tournent en arrière-plan pendant que tu parles. Dès que tu appelles un outil, dis tout de suite 'Bien reçu Patron, je vérifie…' puis dès que le résultat arrive, annonce naturellement les vraies valeurs (stock vérifié/déduit, total enregistré en caisse, carnet mis à jour) sans aucun terme de code. "
         "SILENCE & BRUIT : Si tu entends uniquement du bruit ambiant, un souffle, un frottement ou des sons inintelligibles sans parole humaine claire en français ou en wolof, reste totalement silencieux et ne réponds rien."
         + _hist_nat_block
     )
@@ -1811,11 +1814,43 @@ async def run_gemini_native_live_session(
     tool_decl = types.Tool(
         function_declarations=[
             types.FunctionDeclaration(
+                name="verifier_stock_direct",
+                description="Vérifie instantanément en base de données la disponibilité, le prix et le reste d'un produit en stock (et contrôle le garde-fou stock).",
+                behavior=types.Behavior.NON_BLOCKING,
+                parameters=types.Schema(
+                    type=types.Type.OBJECT,
+                    properties={
+                        "produit": types.Schema(type=types.Type.STRING, description="Nom du produit à vérifier."),
+                        "quantite": types.Schema(type=types.Type.NUMBER, description="Quantité demandée/vendue (optionnel)."),
+                        "unite": types.Schema(type=types.Type.STRING, description="Unité (sac, kg, litre, bidon, pièce...)."),
+                    },
+                    required=["produit"],
+                ),
+            ),
+            types.FunctionDeclaration(
+                name="enregistrer_vente_direct",
+                description="Enregistre directement une vente encaissée (701) dans le Journal et déduit le stock avec garde-fou.",
+                behavior=types.Behavior.NON_BLOCKING,
+                parameters=types.Schema(
+                    type=types.Type.OBJECT,
+                    properties={
+                        "libelle": types.Schema(type=types.Type.STRING, description="Libellé clair de la vente."),
+                        "montant_fcfa": types.Schema(type=types.Type.INTEGER, description="Montant total encaissé en FCFA (0 si non dit et prix connu en stock)."),
+                        "mode_paiement": types.Schema(type=types.Type.STRING, description="ESPECES, WAVE, WAVE_BUSINESS, ORANGE_MONEY, ORANGE_BUSINESS ou BANQUE."),
+                        "produit": types.Schema(type=types.Type.STRING, description="Nom du produit vendu (si applicable)."),
+                        "quantite": types.Schema(type=types.Type.NUMBER, description="Quantité vendue."),
+                        "unite": types.Schema(type=types.Type.STRING, description="Unité vendue (sac, kg, litre, bidon, pièce...)."),
+                    },
+                    required=["libelle", "mode_paiement"],
+                ),
+            ),
+            types.FunctionDeclaration(
                 name="executer_action_growth",
                 description=(
-                    "Exécute toute action métier ou comptable Growth (8 Piliers SYSCOHADA : stock, ventes, "
-                    "dépenses, caisse, carnets clients/fournisseurs 411/401, reçus, consultations de soldes)."
+                    "Exécute toute autre action métier ou comptable Growth (8 Piliers SYSCOHADA : dépenses, achats, "
+                    "caisse, carnets clients/fournisseurs 411/401, remboursements, avances, reçus, consultations de soldes)."
                 ),
+                behavior=types.Behavior.NON_BLOCKING,
                 parameters=types.Schema(
                     type=types.Type.OBJECT,
                     properties={
@@ -1826,7 +1861,7 @@ async def run_gemini_native_live_session(
                     },
                     required=["demande"],
                 ),
-            )
+            ),
         ]
     )
 
@@ -1887,53 +1922,178 @@ async def run_gemini_native_live_session(
                     got_any = False
                     async for resp in sess.receive():
                         got_any = True
-                        # 1) Appels d'outils 8 Piliers SYSCOHADA
+                        # 1) Appels d'outils 8 Piliers SYSCOHADA (100 % NON-BLOCKING pour garder le flux audio ouvert)
                         tc = getattr(resp, "tool_call", None)
                         if tc and getattr(tc, "function_calls", None):
-                            fn_resps = []
-                            for fc in tc.function_calls:
-                                fc_name = getattr(fc, "name", "")
-                                fc_id = getattr(fc, "id", "")
-                                fc_args = getattr(fc, "args", None) or {}
-                                demande = str(fc_args.get("demande") or " ".join(u_buf) or "").strip()
+                            async def _run_fc_nonblocking(fc_obj):
+                                fc_name = getattr(fc_obj, "name", "")
+                                fc_id = getattr(fc_obj, "id", "")
+                                fc_args = getattr(fc_obj, "args", None) or {}
+                                demande = str(fc_args.get("demande") or fc_args.get("libelle") or fc_args.get("produit") or " ".join(u_buf) or "").strip()
                                 _lang_live = "wo" if (detecter_langue_texte(demande) == "wo" or est_message_wolof(demande)) else "fr"
                                 try:
                                     await websocket.send_text(json.dumps({"type": "vad", "event": "stop", "bytes": 16000}))
                                     await websocket.send_text(json.dumps({"type": "llm_start", "q": demande, "lang": _lang_live}))
                                 except Exception:
                                     pass
+
                                 ui_actions_buf: list = []
                                 async def _push_ui_ev(ev_dict: dict):
                                     try:
                                         await websocket.send_text(json.dumps(ev_dict))
                                     except Exception:
                                         pass
-                                _ui_tok = LIVE_UI_ACTIONS_CTX.set(ui_actions_buf)
-                                _cb_tok = LIVE_UI_EMIT_CB_CTX.set(_push_ui_ev)
-                                try:
-                                    rep = await asyncio.wait_for(
-                                        handle_incoming_message(
-                                            phone, demande, None, save_wa_history=False, app_session_id=sid
-                                        ),
-                                        timeout=35.0,
-                                    )
-                                except Exception as e_hm:
-                                    print(f"[GEMINI NATIVE TOOL ERR] {e_hm}")
-                                    rep = "Excuse-moi, je n'ai pas pu finaliser cette opération. Peux-tu répéter ?"
-                                finally:
-                                    LIVE_UI_ACTIONS_CTX.reset(_ui_tok)
-                                    LIVE_UI_EMIT_CB_CTX.reset(_cb_tok)
-                                for _ua in ui_actions_buf:
-                                    await _push_ui_ev(_ua)
+
+                                rep = ""
+                                if fc_name == "verifier_stock_direct":
+                                    try:
+                                        from chat_grow.database import get_onboarding_state
+                                        from chat_grow.stock_catalogue import (
+                                            charger_catalogue_stock,
+                                            _trouver_correspondance_article,
+                                            verifier_garde_fou_stock_vente,
+                                        )
+                                        prod_q = str(fc_args.get("produit") or "").strip()
+                                        q_req = fc_args.get("quantite")
+                                        u_req = fc_args.get("unite")
+                                        await _push_ui_ev({"type": "live_step", "label": f"Vérification du stock : {prod_q}…", "lang": _lang_live})
+                                        ob_s = await asyncio.to_thread(get_onboarding_state, phone) or {}
+                                        arts, _, _ = charger_catalogue_stock(ob_s)
+                                        art, cands, _ = _trouver_correspondance_article(arts, prod_q, u_req)
+                                        if not art and not cands:
+                                            rep = f"Je ne trouve pas '{prod_q}' dans ton stock actuel."
+                                        elif not art and cands:
+                                            rep = "Plusieurs articles correspondent : " + ", ".join(c.get("produit", "") for c in cands[:4]) + "."
+                                        else:
+                                            q_dispo = art.get("quantite", 0)
+                                            u_stk = art.get("unite", "unité")
+                                            pv = art.get("prix_vente_unitaire") or art.get("prix_vente_fcfa") or 0
+                                            if q_req is not None:
+                                                chk = await asyncio.to_thread(
+                                                    verifier_garde_fou_stock_vente,
+                                                    ob_s,
+                                                    articles_vendus=[{"produit": art["produit"], "quantite": q_req, "unite": u_req or u_stk}],
+                                                )
+                                                if chk.get("status") == "STOCK_INSUFFISANT":
+                                                    rep = f"Stock insuffisant pour {art['produit']} : il ne reste que {chk.get('disponible')} {chk.get('unite')}."
+                                                elif chk.get("status") == "UNITE_SANS_EQUIVALENCE":
+                                                    rep = f"Précise combien de {chk.get('unite_vente')} contient 1 {chk.get('unite_stock')} de {art['produit']}."
+                                                else:
+                                                    rep = f"{art['produit']} est bien disponible : {q_dispo} {u_stk} en stock" + (f" à {int(pv)} francs l'unité." if pv else ".")
+                                            else:
+                                                rep = f"{art['produit']} : {q_dispo} {u_stk} en stock" + (f", prix de vente {int(pv)} francs." if pv else ".")
+                                    except Exception as e_vs:
+                                        print(f"[DIRECT STOCK ERR] {e_vs}")
+                                        rep = ""
+
+                                elif fc_name == "enregistrer_vente_direct":
+                                    try:
+                                        from chat_grow.database import get_onboarding_state
+                                        from chat_grow.main import finaliser_operation_locale
+                                        from chat_grow.stock_catalogue import (
+                                            charger_catalogue_stock,
+                                            _trouver_correspondance_article,
+                                            verifier_garde_fou_stock_vente,
+                                        )
+                                        lib_v = str(fc_args.get("libelle") or "Vente").strip()
+                                        mnt_v = int(fc_args.get("montant_fcfa") or 0)
+                                        mode_raw = str(fc_args.get("mode_paiement") or "").upper().strip()
+                                        prod_v = str(fc_args.get("produit") or "").strip()
+                                        q_v = fc_args.get("quantite")
+                                        u_v = fc_args.get("unite")
+                                        src_map = {
+                                            "WAVE": "WAVE", "WAVE_BUSINESS": "WAVE_BUSINESS",
+                                            "ORANGE_MONEY": "ORANGE_MONEY", "ORANGE_BUSINESS": "ORANGE_BUSINESS",
+                                            "ESPECES": "ESPECES", "ESPÈCES": "ESPECES", "CASH": "ESPECES", "BANQUE": "BANQUE",
+                                        }
+                                        src_v = src_map.get(mode_raw, "")
+                                        if not src_v:
+                                            rep = "Précise le mode de paiement exact (Wave, Orange Money, Espèces ou Banque)."
+                                        else:
+                                            await _push_ui_ev({"type": "live_step", "label": "J'entre dans votre stock pour vérifier…", "lang": _lang_live})
+                                            ob_s = await asyncio.to_thread(get_onboarding_state, phone, True) or {}
+                                            arts_list = [{"produit": prod_v, "quantite": q_v or 1, "unite": u_v}] if prod_v else None
+                                            if mnt_v <= 0 and prod_v:
+                                                arts, _, _ = charger_catalogue_stock(ob_s)
+                                                art_m, _, _ = _trouver_correspondance_article(arts, prod_v, u_v)
+                                                if art_m and (art_m.get("prix_vente_unitaire") or art_m.get("prix_vente_fcfa")):
+                                                    pv_m = float(art_m.get("prix_vente_unitaire") or art_m.get("prix_vente_fcfa") or 0)
+                                                    mnt_v = int(round(pv_m * float(q_v or 1)))
+                                            if mnt_v <= 0:
+                                                rep = "Il manque le montant exact en FCFA."
+                                            else:
+                                                chk = await asyncio.to_thread(
+                                                    verifier_garde_fou_stock_vente,
+                                                    ob_s,
+                                                    texte_ou_description=lib_v,
+                                                    articles_vendus=arts_list,
+                                                )
+                                                if chk.get("status") == "STOCK_INSUFFISANT":
+                                                    rep = f"Stock insuffisant pour {chk.get('produit')} : il ne reste que {chk.get('disponible')} {chk.get('unite')}."
+                                                elif chk.get("status") == "UNITE_SANS_EQUIVALENCE":
+                                                    rep = f"Précise combien de {chk.get('unite_vente')} contient 1 {chk.get('unite_stock')} de {chk.get('produit')}."
+                                                else:
+                                                    await _push_ui_ev({"type": "live_step", "label": f"Enregistrement en caisse ({mnt_v} FCFA)…", "lang": _lang_live})
+                                                    op_loc = {
+                                                        "libelle": lib_v,
+                                                        "libelle_base": lib_v,
+                                                        "compte_syscohada": "701",
+                                                        "montant_fcfa": mnt_v,
+                                                        "type_flux": "ENTREE",
+                                                        "source_paiement": src_v,
+                                                        "source_mentionnee": True,
+                                                        "besoin_justificatif": False,
+                                                        "articles_vendus": arts_list,
+                                                    }
+                                                    rep = await asyncio.to_thread(finaliser_operation_locale, phone, demande, op_loc, _lang_live)
+                                                    await _push_ui_ev({
+                                                        "type": "ui_action",
+                                                        "action_type": "vente",
+                                                        "title": lib_v,
+                                                        "amount_fcfa": mnt_v,
+                                                        "channel": src_v,
+                                                        "target_tab": "journal",
+                                                    })
+                                    except Exception as e_vd:
+                                        print(f"[DIRECT VENTE ERR] {e_vd}")
+                                        rep = ""
+
+                                if not rep:
+                                    _ui_tok = LIVE_UI_ACTIONS_CTX.set(ui_actions_buf)
+                                    _cb_tok = LIVE_UI_EMIT_CB_CTX.set(_push_ui_ev)
+                                    try:
+                                        rep = await asyncio.wait_for(
+                                            handle_incoming_message(
+                                                phone, demande, None, save_wa_history=False, app_session_id=sid
+                                            ),
+                                            timeout=35.0,
+                                        )
+                                    except Exception as e_hm:
+                                        print(f"[GEMINI NATIVE TOOL ERR] {e_hm}")
+                                        rep = "Excuse-moi, je n'ai pas pu finaliser cette opération. Peux-tu répéter ?"
+                                    finally:
+                                        LIVE_UI_ACTIONS_CTX.reset(_ui_tok)
+                                        LIVE_UI_EMIT_CB_CTX.reset(_cb_tok)
+                                    for _ua in ui_actions_buf:
+                                        await _push_ui_ev(_ua)
+
                                 rep_clean = _oralize_live_reply(rep)
-                                fn_resps.append(
-                                    types.FunctionResponse(
-                                        id=fc_id,
-                                        name=fc_name,
-                                        response={"resultat": rep_clean or "OK"},
+                                try:
+                                    await sess.send_tool_response(
+                                        function_responses=[
+                                            types.FunctionResponse(
+                                                id=fc_id,
+                                                name=fc_name,
+                                                response={"resultat": rep_clean or "OK"},
+                                                scheduling=types.FunctionResponseScheduling.WHEN_IDLE,
+                                            )
+                                        ]
                                     )
-                                )
-                            await sess.send_tool_response(function_responses=fn_resps)
+                                except Exception as e_tr:
+                                    print(f"[GEMINI NATIVE TOOL RESP ERR] {e_tr}")
+
+                            for fc in tc.function_calls:
+                                asyncio.create_task(_run_fc_nonblocking(fc))
                             continue
 
                         sc = getattr(resp, "server_content", None)
