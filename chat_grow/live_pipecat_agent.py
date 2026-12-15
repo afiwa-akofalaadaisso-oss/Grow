@@ -2710,6 +2710,7 @@ async def run_livekit_agent_room(
         audio_source = rtc.AudioSource(LIVE_SAMPLE_RATE_OUT, 1, queue_size_ms=4000)
         adapter = _LiveKitWsAdapter(room, audio_source)
         stream_tasks: list = []
+        active_pump_task: Optional[asyncio.Task] = None
     except Exception as e_init:
         _LIVEKIT_ROOM_STATUS[room_name] = {"step": "init_error", "error": f"{type(e_init).__name__}: {e_init}", "ts": time.time()}
         print(f"[LIVEKIT INIT ERR] {e_init}")
@@ -2733,11 +2734,15 @@ async def run_livekit_agent_room(
 
     @room.on("track_subscribed")
     def _on_track_sub(track, publication, participant):
+        nonlocal active_pump_task
         if track.kind == rtc.TrackKind.KIND_AUDIO:
             if adapter._gemini_ready_sid:
                 async def _resend_ready_track():
                     await adapter.send_text(json.dumps({"type": "engine", "engine": "gemini_native"}))
                 stream_tasks.append(asyncio.create_task(_resend_ready_track()))
+            if active_pump_task and not active_pump_task.done():
+                active_pump_task.cancel()
+
             async def _pump_audio():
                 try:
                     astream = rtc.AudioStream(track, sample_rate=LIVE_SAMPLE_RATE_IN, num_channels=1)
@@ -2745,9 +2750,12 @@ async def run_livekit_agent_room(
                         if adapter._closed:
                             break
                         _enqueue(bytes(ev.frame.data))
+                except asyncio.CancelledError:
+                    pass
                 except Exception as e_pa:
                     print(f"[LIVEKIT PUMP ERR] {e_pa}")
-            stream_tasks.append(asyncio.create_task(_pump_audio()))
+            active_pump_task = asyncio.create_task(_pump_audio())
+            stream_tasks.append(active_pump_task)
 
     @room.on("data_received")
     def _on_data(data_pkt):

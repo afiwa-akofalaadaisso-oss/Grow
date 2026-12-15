@@ -13965,12 +13965,33 @@
                 }
             };
 
+            function _gvlSetLkMicMuted(muted) {
+                if (!_gvlLkRoom || !_gvlLkRoom.localParticipant || !window.LivekitClient) return;
+                try {
+                    const LK = window.LivekitClient;
+                    const micPub = _gvlLkRoom.localParticipant.getTrackPublication(LK.Track.Source.Microphone);
+                    if (micPub && micPub.track && typeof micPub.track.mute === 'function' && typeof micPub.track.unmute === 'function') {
+                        if (muted) {
+                            micPub.track.mute();
+                        } else {
+                            micPub.track.unmute();
+                        }
+                        return;
+                    }
+                    _gvlLkRoom.localParticipant.setMicrophoneEnabled(!muted);
+                } catch (_) { }
+            }
+
             window.togglePauseModeVocalLive = function () {
                 if (!_gvlActive) return;
                 _gvlStopPlayback();
                 _gvlPaused = !_gvlPaused;
-                if (_gvlLkRoom && _gvlLkRoom.localParticipant) {
-                    try { _gvlLkRoom.localParticipant.setMicrophoneEnabled(!_gvlPaused); } catch (_) { }
+                _gvlSetLkMicMuted(_gvlPaused);
+                if (!_gvlPaused && _gvlLkRoom) {
+                    try { if (typeof _gvlLkRoom.startAudio === 'function') _gvlLkRoom.startAudio().catch(() => { }); } catch (_) { }
+                    if (_gvlLkAudioEls && _gvlLkAudioEls.length) {
+                        _gvlLkAudioEls.forEach(el => { try { el.muted = false; el.volume = 1.0; el.play().catch(() => { }); } catch (_) { } });
+                    }
                 }
                 const micIco = document.getElementById('gvlMicIcon');
                 const miniMicIco = document.getElementById('gvlMiniMicIcon');
@@ -14044,8 +14065,22 @@
                 // Garantir que le micro et le haut-parleur restent actifs après réduction en carré flottant / chargement iframe
                 try { if (_gvlAudioCtx && _gvlAudioCtx.state === 'suspended') _gvlAudioCtx.resume().catch(() => { }); } catch (_) { }
                 try { if (_gvlPlayCtx && _gvlPlayCtx.state === 'suspended') _gvlPlayCtx.resume().catch(() => { }); } catch (_) { }
+                if (_gvlLkRoom) {
+                    try { if (typeof _gvlLkRoom.startAudio === 'function') _gvlLkRoom.startAudio().catch(() => { }); } catch (_) { }
+                    if (_gvlLkAudioEls && _gvlLkAudioEls.length) {
+                        _gvlLkAudioEls.forEach(el => { try { el.muted = false; el.volume = 1.0; el.play().catch(() => { }); } catch (_) { } });
+                    }
+                    if (!_gvlPaused) _gvlSetLkMicMuted(false);
+                }
                 setTimeout(() => {
                     try { if (_gvlActive && _gvlAudioCtx && _gvlAudioCtx.state === 'suspended') _gvlAudioCtx.resume().catch(() => { }); } catch (_) { }
+                    if (_gvlActive && _gvlLkRoom) {
+                        try { if (typeof _gvlLkRoom.startAudio === 'function') _gvlLkRoom.startAudio().catch(() => { }); } catch (_) { }
+                        if (_gvlLkAudioEls && _gvlLkAudioEls.length) {
+                            _gvlLkAudioEls.forEach(el => { try { el.muted = false; el.volume = 1.0; if (el.paused) el.play().catch(() => { }); } catch (_) { } });
+                        }
+                        if (!_gvlPaused) _gvlSetLkMicMuted(false);
+                    }
                 }, 400);
                 const curTitle = (document.getElementById('gvlStateTitle') || {}).textContent || 'Écoute...';
                 _gvlSyncMiniBarUi(curTitle, 'Micro actif · Touchez pour agrandir');
