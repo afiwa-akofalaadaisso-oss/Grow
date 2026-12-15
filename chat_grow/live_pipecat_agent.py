@@ -1777,19 +1777,26 @@ async def _prewarm_gemini_step_pcm_cache(api_key: str) -> None:
 
 
 _SMT_CHARGES_DICT = (
-    ("622", ("loyer", "location", "bail", "boutique", "magasin", "local")),
-    ("612", ("transport", "livraison", "coursier", "jakarta", "taxi", "demenagement", "fret", "voyage", "deplacement")),
-    ("624", ("entretien", "reparation", "réparation", "garage", "mecanicien", "plombier", "electricien", "climatisation", "maintenance")),
+    ("602", ("matiere premiere", "matière première", "intrant", "ingredient", "ingrédient", "farine atelier", "tissu atelier")),
+    ("622", ("loyer", "location", "bail", "boutique", "magasin", "local", "entrepot", "entrepôt")),
+    ("621", ("sous-traitance", "sous traitance", "imprimerie", "faconnage", "façonnage")),
+    ("612", ("transport", "livraison", "coursier", "jakarta", "taxi", "demenagement", "fret", "voyage", "deplacement", "peage", "péage")),
+    ("624", ("entretien", "reparation", "réparation", "garage", "mecanicien", "plombier", "electricien", "climatisation", "maintenance", "nettoyage")),
+    ("626", ("poste", "colis", "dhl", "expedition", "expédition", "envoi")),
     ("628", ("internet", "wifi", "wi-fi", "telephone", "téléphone", "sonatel", "fibre", "recharge", "credit appel", "telecom")),
-    ("605", ("electricite", "électricité", "senelec", "woyofal", "eau", "sde", "sen'eau", "seneau", "carburant", "essence", "gasoil", "gazoil", "fourniture", "papier", "emballage", "sachet")),
+    ("605", ("electricite", "électricité", "senelec", "woyofal", "eau", "sde", "sen'eau", "seneau", "gaz", "butane", "charbon", "carburant", "essence", "gasoil", "gazoil", "fourniture", "papier", "emballage", "sachet", "detergent", "détergent")),
+    ("664", ("ipres", "css", "ipm", "cotisation sociale", "charge sociale")),
     ("661", ("salaire", "paie", "prime", "employe", "employé", "ouvrier", "manoeuvre", "gardien")),
-    ("641", ("impot", "impôt", "patente", "taxe", "dgid", "mairie", "municipal")),
+    ("647", ("amende", "contravention", "penalite", "pénalité")),
+    ("641", ("impot", "impôt", "patente", "taxe", "dgid", "mairie", "municipal", "tva")),
     ("646", ("timbre", "enregistrement", "greffe")),
+    ("631", ("frais wave", "frais orange", "frais om", "frais transfert", "frais bancaire", "commission bancaire", "agios")),
     ("632", ("honoraire", "comptable", "avocat", "notaire", "huissier", "consultant", "prestation")),
+    ("638", ("gardiennage", "securite", "sécurité", "formation", "reception", "réception", "restauration")),
     ("625", ("assurance",)),
     ("627", ("publicite", "publicité", "pub", "facebook", "tiktok", "affiche", "flyer", "marketing")),
     ("634", ("abonnement", "logiciel", "saas", "licence")),
-    ("671", ("frais bancaire", "agios", "commission bancaire", "interet", "intérêt")),
+    ("671", ("interet emprunt", "intérêt emprunt", "interet credit", "intérêt crédit")),
 )
 
 
