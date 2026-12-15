@@ -13512,6 +13512,9 @@
                         const res = await _gvlLkConnectingPromise;
                         if (res && _gvlLkRoom && _gvlLkRoom.state === 'connected' && !isPreconnect) {
                             try { await _gvlLkRoom.startAudio(); } catch (_) { }
+                            if (_gvlLkAudioEls && _gvlLkAudioEls.length) {
+                                _gvlLkAudioEls.forEach(el => { try { el.volume = 1.0; el.play().catch(() => { }); } catch (_) { } });
+                            }
                             await _gvlLkRoom.localParticipant.setMicrophoneEnabled(true);
                             _gvlSetConnStatus('connected');
                             _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);

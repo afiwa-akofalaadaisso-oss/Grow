@@ -1944,9 +1944,9 @@ async def run_gemini_native_live_session(
                 automatic_activity_detection=types.AutomaticActivityDetection(
                     disabled=False,
                     start_of_speech_sensitivity=types.StartSensitivity.START_SENSITIVITY_HIGH,
-                    end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_LOW,
+                    end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_HIGH,
                     prefix_padding_ms=120,
-                    silence_duration_ms=450,
+                    silence_duration_ms=350,
                 )
             )
             if handle:
