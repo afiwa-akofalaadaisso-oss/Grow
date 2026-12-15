@@ -1808,12 +1808,12 @@ async def run_gemini_native_live_session(
 
     if preloaded_ctx_task is not None:
         try:
-            _past_nat, _ob_init = await asyncio.wait_for(asyncio.shield(preloaded_ctx_task), timeout=1.0)
+            _past_nat, _ob_init = await asyncio.wait_for(asyncio.shield(preloaded_ctx_task), timeout=0.4)
         except Exception:
             _past_nat, _ob_init = [], {}
     else:
         try:
-            _past_nat, _ob_init = await asyncio.wait_for(_preload_live_ctx(phone, sid), timeout=1.2)
+            _past_nat, _ob_init = await asyncio.wait_for(_preload_live_ctx(phone, sid), timeout=0.5)
         except Exception:
             _past_nat, _ob_init = [], {}
     live_ob_cache = {"state": _ob_init}
@@ -1975,6 +1975,8 @@ async def run_gemini_native_live_session(
                         await websocket.send_text(json.dumps({"type": "session", "session_id": sid}))
                         await websocket.send_text(json.dumps({"type": "engine", "engine": "gemini_native"}))
                         sent_init_events = True
+                    if hasattr(websocket, "mark_gemini_ready"):
+                        websocket.mark_gemini_ready(sid)
 
                     async def _ws_to_gemini():
                         nonlocal client_disconnected
@@ -2323,7 +2325,11 @@ class _LiveKitWsAdapter:
         self._send_lock = asyncio.Lock()
         self._gen_id = 0
         self._pump_task: Optional[asyncio.Task] = None
+        self._gemini_ready_sid: Optional[str] = None
         self.client_state = WebSocketState.CONNECTED
+
+    def mark_gemini_ready(self, sid: str):
+        self._gemini_ready_sid = sid
 
     def _ensure_pump(self):
         if self._pump_task is None or self._pump_task.done():
@@ -2486,9 +2492,21 @@ async def run_livekit_agent_room(
         except asyncio.QueueFull:
             pass
 
+    @room.on("participant_connected")
+    def _on_part_join(participant):
+        if adapter._gemini_ready_sid:
+            async def _resend_ready():
+                await adapter.send_text(json.dumps({"type": "session", "session_id": adapter._gemini_ready_sid}))
+                await adapter.send_text(json.dumps({"type": "engine", "engine": "gemini_native"}))
+            stream_tasks.append(asyncio.create_task(_resend_ready()))
+
     @room.on("track_subscribed")
     def _on_track_sub(track, publication, participant):
         if track.kind == rtc.TrackKind.KIND_AUDIO:
+            if adapter._gemini_ready_sid:
+                async def _resend_ready_track():
+                    await adapter.send_text(json.dumps({"type": "engine", "engine": "gemini_native"}))
+                stream_tasks.append(asyncio.create_task(_resend_ready_track()))
             async def _pump_audio():
                 try:
                     astream = rtc.AudioStream(track, sample_rate=LIVE_SAMPLE_RATE_IN, num_channels=1)

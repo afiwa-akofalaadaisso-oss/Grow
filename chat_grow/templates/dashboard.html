@@ -13581,13 +13581,20 @@
                             if (_gvlLkRoom === room) _gvlLkRoom = null;
                             if (_gvlActive) _gvlSetConnStatus('reconnecting');
                         });
+                        room.on(LK.RoomEvent.ParticipantConnected, () => {
+                            if (_gvlActive && !_gvlSpeaking && !_gvlPaused && !_gvlBusy) {
+                                _gvlLkReady = true;
+                                _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
+                            }
+                        });
                         await room.connect(d.url, d.token);
                         if (!isPreconnect) {
                             try { await room.startAudio(); } catch (_) { }
                             await room.localParticipant.setMicrophoneEnabled(true);
                             _gvlSetConnStatus('connected');
                             if (_gvlActive) {
-                                if (_gvlLkReady) {
+                                if (_gvlLkReady || (room.remoteParticipants && room.remoteParticipants.size > 0)) {
+                                    _gvlLkReady = true;
                                     _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
                                 } else {
                                     _gvlSetUi('Connexion...', 'Préparation de l’écoute…', false);
