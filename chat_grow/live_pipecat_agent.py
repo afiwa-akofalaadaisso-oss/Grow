@@ -1871,7 +1871,7 @@ async def run_gemini_native_live_session(
             _past_nat, _ob_init = await asyncio.wait_for(_preload_live_ctx(phone, sid), timeout=0.25)
         except Exception:
             _past_nat, _ob_init = [], {}
-    live_ob_cache = {"state": _ob_init, "soldes": None, "txs": [], "notifs": None, "immo_calc": None}
+    live_ob_cache = {"state": _ob_init, "soldes": None, "txs": [], "notifs": None, "immo_calc": None, "dettes": []}
 
     async def _get_live_ob_and_txs():
         ob_cur = live_ob_cache.get("state")
@@ -1890,29 +1890,46 @@ async def run_gemini_native_live_session(
 
     async def _refresh_live_ob_cache():
         try:
-            from chat_grow.database import get_entreprise_by_phone_resilient, get_transactions_resilient
+            from chat_grow.database import get_entreprise_by_phone_resilient, get_supabase_client, get_transactions_resilient
             from chat_grow.main import _charger_notifications_pme_sync, calculer_tableau_amortissement
             from chat_grow.treso_antifraude import calculer_soldes_canaux_smt
-            ent_r = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone, True)
-            fresh_ob = await asyncio.to_thread(get_onboarding_state, phone, True)
+            ent_r, fresh_ob, notifs_r = await asyncio.gather(
+                asyncio.to_thread(get_entreprise_by_phone_resilient, phone, True),
+                asyncio.to_thread(get_onboarding_state, phone, True),
+                asyncio.to_thread(_charger_notifications_pme_sync, phone),
+                return_exceptions=True,
+            )
             if isinstance(fresh_ob, dict) and fresh_ob:
                 live_ob_cache["state"] = fresh_ob
+            if isinstance(notifs_r, dict):
+                live_ob_cache["notifs"] = notifs_r
             ent_id_r = (ent_r or {}).get("id") if isinstance(ent_r, dict) else None
             txs_r = []
             if ent_id_r:
-                txs_r = await asyncio.to_thread(get_transactions_resilient, str(ent_id_r)) or []
-                live_ob_cache["txs"] = txs_r
-                ob_cur_r = live_ob_cache.get("state") or {}
-                live_ob_cache["soldes"] = calculer_soldes_canaux_smt(
-                    txs_r,
-                    soldes_initiaux=ob_cur_r.get("soldes_initiaux_canaux"),
-                    custom_channels=ob_cur_r.get("canaux_tresorerie_custom"),
+                def _fetch_dettes_sync():
+                    sp_d = get_supabase_client()
+                    if not sp_d:
+                        return []
+                    res_d = sp_d.table("dettes_creances").select("*").eq("entreprise_id", str(ent_id_r)).neq("statut", "ANNULE").execute()
+                    return res_d.data or []
+                txs_res, det_res = await asyncio.gather(
+                    asyncio.to_thread(get_transactions_resilient, str(ent_id_r)),
+                    asyncio.to_thread(_fetch_dettes_sync),
+                    return_exceptions=True,
                 )
+                if isinstance(txs_res, list):
+                    txs_r = txs_res
+                    live_ob_cache["txs"] = txs_r
+                    ob_cur_r = live_ob_cache.get("state") or {}
+                    live_ob_cache["soldes"] = calculer_soldes_canaux_smt(
+                        txs_r,
+                        soldes_initiaux=ob_cur_r.get("soldes_initiaux_canaux"),
+                        custom_channels=ob_cur_r.get("canaux_tresorerie_custom"),
+                    )
+                if isinstance(det_res, list):
+                    live_ob_cache["dettes"] = det_res
             reg_r = list((live_ob_cache.get("state") or {}).get("immobilisations_registre") or [])
             live_ob_cache["immo_calc"] = calculer_tableau_amortissement(reg_r, raw_txs=txs_r)
-            notifs_r = await asyncio.to_thread(_charger_notifications_pme_sync, phone)
-            if isinstance(notifs_r, dict):
-                live_ob_cache["notifs"] = notifs_r
         except Exception:
             pass
 
@@ -2026,6 +2043,7 @@ async def run_gemini_native_live_session(
         "- `consulter_charges_direct` pour consulter instantanément en RAM (0 ms) les charges d'exploitation et dépenses du jour ou du mois en cours.\n"
         "- `consulter_notifications_direct` pour consulter instantanément en RAM (0 ms) toutes les notifications (non lues/en attente ET déjà lues/validées) quand le commerçant demande des détails sur une notification précise.\n"
         "- `configurer_canal_ou_solde_direct` pour créer un nouvel espace de trésorerie (ex: Mixx by Yas, Free Money, Djamo, Banque, Carte, Chèque) ou enregistrer un solde initial/existant sur n'importe quel compte (« j'avais X F dans tel compte »).\n"
+        "- `interroger_donnees_growth_direct` (OUTIL UNIVERSEL RAM 0 ms) pour TOUTE question, recherche, calcul ou résumé sur le Journal, les ventes, les charges, les achats, le stock, les carnets/dettes/crédits, les virements ou le bilan (à utiliser en priorité avant `executer_action_growth`).\n"
         "- `executer_action_growth` uniquement pour les autres opérations complexes (remboursement, avance, reçu PDF, bilan complet, correction).\n"
         "RÉPONSE INSTANTANÉE STOCK : Si le commerçant demande simplement le prix, la disponibilité ou la quantité d'un article déjà listé dans `STOCK EN MAIN`, réponds DIRECTEMENT en 0 ms sans appeler d'outil ! "
         "Ne jamais inventer un chiffre, un solde ou un prix absent de `STOCK EN MAIN`. Pour les salutations ou discussions simples, réponds directement avec chaleur. "
@@ -2216,6 +2234,24 @@ async def run_gemini_native_live_session(
                             properties={
                                 "filtre": types.Schema(type=types.Type.STRING, description="Optionnel : TOUT, RAPPEL, NON_LUES, VALIDES, DETTES, STOCK, FLASH."),
                                 "mot_cle": types.Schema(type=types.Type.STRING, description="Optionnel : mot-clé pour cibler une notification précise."),
+                            },
+                        ),
+                        **_nb_kw,
+                    ),
+                    types.FunctionDeclaration(
+                        name="interroger_donnees_growth_direct",
+                        description=(
+                            "Moteur universel de lecture et calcul en RAM (0-2 ms) sur toute la base Growth : "
+                            "VENTES, CHARGES, ACHATS, JOURNAL, CARNETS (crédits/dettes 411/401), VIREMENTS (585), IMMOBILISATIONS, STOCK, TRESORERIE ou BILAN. "
+                            "À utiliser en priorité pour toute question ou calcul sur les données de l'entreprise."
+                        ),
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "domaine": types.Schema(type=types.Type.STRING, description="VENTES, CHARGES, ACHATS, JOURNAL, CARNETS, VIREMENTS, BILAN ou TOUT."),
+                                "periode": types.Schema(type=types.Type.STRING, description="AUJOURD_HUI, HIER, MOIS, ANNEE ou TOUT (défaut MOIS)."),
+                                "mot_cle": types.Schema(type=types.Type.STRING, description="Optionnel : produit, client, fournisseur, libellé ou canal."),
+                                "compte_prefix": types.Schema(type=types.Type.STRING, description="Optionnel : préfixe SYSCOHADA (ex: 701, 6, 601, 2, 401, 411, 585)."),
                             },
                         ),
                         **_nb_kw,
@@ -3140,6 +3176,102 @@ async def run_gemini_native_live_session(
                                                     })
                                             except Exception as e_ccn:
                                                 print(f"[DIRECT CANAL ERR] {e_ccn}")
+                                                rep = ""
+
+                                        elif fc_name == "interroger_donnees_growth_direct":
+                                            try:
+                                                from datetime import datetime as _dt_q, timedelta as _td_q
+                                                from chat_grow.treso_antifraude import calculer_soldes_canaux_smt
+                                                dom_q = str(fc_args.get("domaine") or "TOUT").upper().strip()
+                                                per_q = str(fc_args.get("periode") or "MOIS").upper().strip()
+                                                kw_q = str(fc_args.get("mot_cle") or "").strip().lower()
+                                                cpt_q = str(fc_args.get("compte_prefix") or "").strip()
+
+                                                ob_q = live_ob_cache.get("state") or {}
+                                                txs_q = live_ob_cache.get("txs")
+                                                if not txs_q:
+                                                    ob_q, txs_q = await _get_live_ob_and_txs()
+
+                                                now_q = _dt_q.now()
+                                                if per_q == "AUJOURD_HUI":
+                                                    pfx_q = now_q.strftime("%Y-%m-%d")
+                                                elif per_q == "HIER":
+                                                    pfx_q = (now_q - _td_q(days=1)).strftime("%Y-%m-%d")
+                                                elif per_q == "MOIS":
+                                                    pfx_q = now_q.strftime("%Y-%m")
+                                                elif per_q == "ANNEE":
+                                                    pfx_q = now_q.strftime("%Y")
+                                                else:
+                                                    pfx_q = ""
+
+                                                if dom_q in ("CARNETS", "CREDITS", "DETTES"):
+                                                    det_q = list(live_ob_cache.get("dettes") or [])
+                                                    actifs_q = [d for d in det_q if str(d.get("statut") or "").upper() not in ("SOLDE", "ANNULE") and float(d.get("montant_restant_fcfa") or 0) > 0]
+                                                    if kw_q:
+                                                        actifs_q = [d for d in actifs_q if kw_q in (str(d.get("tiers_nom") or "") + " " + str(d.get("libelle") or "")).lower()]
+                                                    if not actifs_q:
+                                                        rep = "Aucun crédit client ni dette fournisseur en cours correspondant."
+                                                    else:
+                                                        tot_cr = sum(int(round(float(d.get("montant_restant_fcfa") or 0))) for d in actifs_q if str(d.get("type") or "").upper() != "DETTE_FOURNISSEUR")
+                                                        tot_dt = sum(int(round(float(d.get("montant_restant_fcfa") or 0))) for d in actifs_q if str(d.get("type") or "").upper() == "DETTE_FOURNISSEUR")
+                                                        det_lines = [
+                                                            f"{'Dette' if str(d.get('type') or '').upper()=='DETTE_FOURNISSEUR' else 'Crédit'} {d.get('tiers_nom')} : reste {int(round(float(d.get('montant_restant_fcfa') or 0)))} F"
+                                                            for d in actifs_q[:6]
+                                                        ]
+                                                        rep = f"Créances clients : {tot_cr} francs, Dettes fournisseurs : {tot_dt} francs. " + " | ".join(det_lines)
+                                                elif dom_q in ("BILAN", "RESUME", "TRESORERIE"):
+                                                    soldes_q = live_ob_cache.get("soldes") or calculer_soldes_canaux_smt(
+                                                        txs_q,
+                                                        soldes_initiaux=ob_q.get("soldes_initiaux_canaux"),
+                                                        custom_channels=ob_q.get("canaux_tresorerie_custom"),
+                                                    )
+                                                    ym_q = now_q.strftime("%Y-%m")
+                                                    ca_m = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs_q if str(t.get("date_operation") or "")[:7] == ym_q and str(t.get("type_flux") or "").upper() == "ENTREE" and str(t.get("compte_syscohada") or "").startswith("7"))
+                                                    ch_m = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs_q if str(t.get("date_operation") or "")[:7] == ym_q and str(t.get("type_flux") or "").upper() == "SORTIE" and str(t.get("compte_syscohada") or "").startswith("6"))
+                                                    rep = (
+                                                        f"Ce mois-ci : chiffre d'affaires {ca_m} francs, charges {ch_m} francs, résultat estimé {ca_m - ch_m} francs. "
+                                                        f"Trésorerie totale : {int(soldes_q.get('total_tresorerie') or 0)} francs "
+                                                        f"(Espèces {int(soldes_q.get('caisse_571') or 0)} F, Wave Business {int(soldes_q.get('wave_5212') or 0)} F, OM Business {int(soldes_q.get('orange_5213') or 0)} F)."
+                                                    )
+                                                else:
+                                                    dom_prefix = {
+                                                        "VENTES": ("ENTREE", "7"),
+                                                        "CHARGES": ("SORTIE", "6"),
+                                                        "ACHATS": ("SORTIE", "601"),
+                                                        "IMMOBILISATIONS": ("SORTIE", "2"),
+                                                        "VIREMENTS": ("", "585"),
+                                                    }.get(dom_q, ("", ""))
+                                                    f_flux, f_cpt = dom_prefix
+                                                    if cpt_q:
+                                                        f_cpt = cpt_q
+                                                    matched_q = []
+                                                    for t in (txs_q or []):
+                                                        if not isinstance(t, dict):
+                                                            continue
+                                                        dt_t = str(t.get("date_operation") or t.get("created_at") or "")[:10]
+                                                        if pfx_q and not dt_t.startswith(pfx_q):
+                                                            continue
+                                                        fl_t = str(t.get("type_flux") or "").upper()
+                                                        cp_t = str(t.get("compte_syscohada") or "").strip()
+                                                        if f_flux and fl_t != f_flux:
+                                                            continue
+                                                        if f_cpt and not cp_t.startswith(f_cpt):
+                                                            continue
+                                                        lb_t = str(t.get("libelle") or "Opération").strip()
+                                                        sr_t = str(t.get("source_paiement") or "").replace("_", " ")
+                                                        if kw_q and kw_q not in (lb_t + " " + sr_t + " " + cp_t).lower():
+                                                            continue
+                                                        mn_t = int(round(float(t.get("montant_fcfa") or 0)))
+                                                        if mn_t > 0:
+                                                            matched_q.append((lb_t, mn_t, sr_t, dt_t))
+                                                    if not matched_q:
+                                                        rep = "Aucune opération correspondante sur cette période."
+                                                    else:
+                                                        tot_q = sum(x[1] for x in matched_q)
+                                                        det_q = [f"{lb} : {mn} F ({sr})" for lb, mn, sr, _ in matched_q[:6]]
+                                                        rep = f"Total ({len(matched_q)} opération(s)) : {tot_q} francs. " + " | ".join(det_q)
+                                            except Exception as e_iq:
+                                                print(f"[DIRECT QUERY ERR] {e_iq}")
                                                 rep = ""
 
                                         elif fc_name == "enregistrer_carnet_direct":

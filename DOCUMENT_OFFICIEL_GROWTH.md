@@ -85,5 +85,14 @@ Pour que les soldes réels de chaque canal (`Wave`, `Wave Business`, `Orange Mon
 
 ---
 
+## 6. Architecture Vitesse Universelle (RAM `0–2 ms` & Base de données)
+
+- **Préchargement parallèle au démarrage (`asyncio.gather`)** : dès l'ouverture du Live, `live_ob_cache` charge en parallèle `onboarding_state`, `transactions`, `dettes_creances`, `immobilisations_registre` (avec calcul `immo_calc`), `soldes` et `notifications`.
+- **Lecture / Calcul universel en RAM (`interroger_donnees_growth_direct`)** : toute question sur le Journal, ventes, charges, achats, stock, carnets (`411`/`401`), immobilisations, virements (`585`) ou bilan est filtrée et calculée directement en RAM (`< 2 ms`) sans requête Supabase ni 2e LLM.
+- **Écriture asynchrone (*write-behind*)** : toutes les écritures mettent à jour la RAM immédiatement (`0 ms`) pendant qu'Orus répond, puis persistent en base via `asyncio.create_task`.
+- **Appels d'outils `NON_BLOCKING` + `thinking_budget=0`** : la boucle audio Gemini Live ne se bloque jamais pendant l'exécution d'un outil.
+
+---
+
 *Prochains piliers / règles à ajouter au fil de nos échanges :*
 - *(En attente de tes prochaines instructions)*

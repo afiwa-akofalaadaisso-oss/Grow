@@ -36,6 +36,7 @@ def test_pillars_tools_and_fees_locked():
         "consulter_charges_direct",
         "consulter_notifications_direct",
         "configurer_canal_ou_solde_direct",
+        "interroger_donnees_growth_direct",
         "enregistrer_carnet_direct",
     ):
         assert f'name="{fn_name}"' in AGENT, f"Outil manquant : {fn_name}"
