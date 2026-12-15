@@ -1899,7 +1899,7 @@ async def run_gemini_native_live_session(
         "Ne jamais inventer un chiffre, un solde ou un prix absent de `STOCK EN MAIN`. Pour les salutations ou discussions simples, réponds directement avec chaleur. "
         "OUTILS DIRECTS INSTANTANÉS (ZÉRO PHRASE D'ATTENTE) : Pour TOUS les outils (`verifier_stock_direct`, `enregistrer_vente_direct`, `consulter_soldes_direct`, `enregistrer_depense_direct`, `enregistrer_carnet_direct`, `executer_action_growth`), "
         "NE DIS JAMAIS de phrase d'attente (pas de « un instant », pas de « je vérifie ») : appelle l'outil en silence et donne directement la réponse finale dès que le résultat arrive (~1s). "
-        "DÉPENSES & JUSTIFICATIF (RÈGLE STRICTE ANTI-FRAUDE) : Pour une dépense/charge d'exploitation, vérifie la nature, le montant, le mode de paiement, et si c'est pris dans sa trésorerie actuelle sur Growth ou en caisse extérieure. "
+        "DÉPENSES & JUSTIFICATIF (RÈGLE STRICTE ANTI-FRAUDE) : Pour une dépense/charge d'exploitation, vérifie la nature, le montant, le mode de paiement, et DEMANDE TOUJOURS AVANT DE SOUSTRAIRE si cet argent vient de sa trésorerie actuelle sur Growth ou d'une caisse extérieure (ne devine jamais `depuis_tresorerie_growth` si le commerçant ne l'a pas précisé). "
         "INTERDICTION FORMELLE : Growth ne génère JAMAIS de reçu pour une dépense (seul le commerçant doit fournir sa propre pièce justificative : ticket, reçu ou facture). "
         "Après l'enregistrement, confirme le montant et le canal (ou « paiement fait par caisse extérieure »), puis demande la pièce justificative via les boutons en bas. "
         "Si le commerçant dit qu'il n'a pas de pièce justificative à l'instant, réponds-lui franchement et avec chaleur : « Pas de souci ! Je t'enverrai de temps en temps une notification de rappel pour que tu ajoutes la photo, c'est très important pour ta comptabilité. » "
@@ -1966,7 +1966,7 @@ async def run_gemini_native_live_session(
                                 "libelle": types.Schema(type=types.Type.STRING, description="Nature claire de la dépense (ex: Transport, Électricité, Loyer, Achat marchandise)."),
                                 "montant_fcfa": types.Schema(type=types.Type.INTEGER, description="Montant dépensé en FCFA."),
                                 "mode_paiement": types.Schema(type=types.Type.STRING, description="ESPECES, WAVE, WAVE_BUSINESS, ORANGE_MONEY, ORANGE_BUSINESS, BANQUE ou CAISSE_EXTERIEURE."),
-                                "depuis_tresorerie_growth": types.Schema(type=types.Type.BOOLEAN, description="true si la somme sort de la trésorerie actuelle enregistrée sur Growth ; false si payée par caisse extérieure (sans toucher à la trésorerie Growth)."),
+                                "depuis_tresorerie_growth": types.Schema(type=types.Type.BOOLEAN, description="Laisser vide (non renseigné) si le commerçant n'a pas encore précisé ; true UNIQUEMENT s'il confirme que l'argent sort de sa trésorerie actuelle sur Growth ; false s'il confirme que c'est payé par caisse extérieure."),
                             },
                             required=["libelle", "montant_fcfa", "mode_paiement"],
                         ),
@@ -2314,6 +2314,16 @@ async def run_gemini_native_live_session(
                                                     rep = "Précise le mode de paiement exact (Espèces, Wave, Orange Money, Banque ou caisse extérieure)."
                                                 elif mnt_d <= 0:
                                                     rep = "Il manque le montant exact en FCFA."
+                                                elif (dep_treso_arg is None) and (not is_caisse_ext):
+                                                    _src_q = {
+                                                        "WAVE": "Wave", "WAVE_BUSINESS": "Wave Business",
+                                                        "ORANGE_MONEY": "Orange Money", "ORANGE_BUSINESS": "Orange Money Business",
+                                                        "ESPECES": "espèces", "BANQUE": "banque",
+                                                    }.get(src_d, src_d)
+                                                    rep = (
+                                                        f"Avant d'enregistrer ces {mnt_d} francs pour {lib_d}, "
+                                                        f"est-ce que cet argent vient de ta trésorerie actuelle sur Growth ({_src_q}) ou d'une caisse extérieure ?"
+                                                    )
                                                 else:
                                                     await _push_ui_ev({"type": "live_step", "label": f"Vérification trésorerie ({mnt_d} FCFA)…", "lang": _lang_live})
                                                     can_save = True
