@@ -1782,7 +1782,6 @@ _SMT_CHARGES_DICT = (
     ("624", ("entretien", "reparation", "réparation", "garage", "mecanicien", "plombier", "electricien", "climatisation", "maintenance")),
     ("628", ("internet", "wifi", "wi-fi", "telephone", "téléphone", "sonatel", "fibre", "recharge", "credit appel", "telecom")),
     ("605", ("electricite", "électricité", "senelec", "woyofal", "eau", "sde", "sen'eau", "seneau", "carburant", "essence", "gasoil", "gazoil", "fourniture", "papier", "emballage", "sachet")),
-    ("601", ("marchandise", "reappro", "réappro", "stock", "grossiste", "approvisionnement")),
     ("661", ("salaire", "paie", "prime", "employe", "employé", "ouvrier", "manoeuvre", "gardien")),
     ("641", ("impot", "impôt", "patente", "taxe", "dgid", "mairie", "municipal")),
     ("646", ("timbre", "enregistrement", "greffe")),
@@ -1995,9 +1994,10 @@ async def run_gemini_native_live_session(
                     types.FunctionDeclaration(
                         name="enregistrer_depense_direct",
                         description=(
-                            "Enregistre directement une dépense ou charge d'exploitation SMT (601 achats marchandise, 605 eau/élec/carburant/fournitures, "
+                            "Enregistre directement une charge d'exploitation SMT (605 eau/élec/carburant/fournitures, "
                             "612 transport/livraison, 622 loyer, 624 entretien/réparation, 625 assurance, 627 pub, 628 internet/télécom, 632 honoraires, "
-                            "634 abonnement, 641 impôts/patente, 661 salaires, 671 frais bancaires) : nature, montant FCFA, mode de paiement, et trésorerie Growth vs caisse extérieure."
+                            "634 abonnement, 641 impôts/patente, 661 salaires, 671 frais bancaires) : nature, montant FCFA, mode de paiement, et trésorerie Growth vs caisse extérieure. "
+                            "Ne PAS utiliser pour un achat de stock/marchandises (utiliser `executer_action_growth`)."
                         ),
                         parameters=types.Schema(
                             type=types.Type.OBJECT,
@@ -2005,7 +2005,7 @@ async def run_gemini_native_live_session(
                                 "libelle": types.Schema(type=types.Type.STRING, description="Nature claire de la dépense (ex: Transport, Électricité, Loyer, Achat marchandise)."),
                                 "montant_fcfa": types.Schema(type=types.Type.INTEGER, description="Montant dépensé en FCFA."),
                                 "mode_paiement": types.Schema(type=types.Type.STRING, description="ESPECES, WAVE, WAVE_BUSINESS, ORANGE_MONEY, ORANGE_BUSINESS, BANQUE ou CAISSE_EXTERIEURE."),
-                                "compte_syscohada": types.Schema(type=types.Type.STRING, description="Compte SMT optionnel (601, 605, 612, 622, 624, 625, 627, 628, 632, 634, 641, 661, 671)."),
+                                "compte_syscohada": types.Schema(type=types.Type.STRING, description="Compte SMT optionnel (605, 612, 622, 624, 625, 627, 628, 632, 634, 641, 661, 671)."),
                                 "depuis_tresorerie_growth": types.Schema(type=types.Type.BOOLEAN, description="Laisser vide (non renseigné) si le commerçant n'a pas encore précisé ; true UNIQUEMENT s'il confirme que l'argent sort de sa trésorerie actuelle sur Growth ; false s'il confirme que c'est payé par caisse extérieure."),
                             },
                             required=["libelle", "montant_fcfa", "mode_paiement"],
