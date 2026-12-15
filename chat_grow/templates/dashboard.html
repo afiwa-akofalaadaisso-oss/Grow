@@ -8025,6 +8025,14 @@
                             chatInp.focus();
                         }
                     }, 80);
+                } else if (!(viewOpts && viewOpts.historyOnly) && typeof window.ouvrirModeVocalLive === 'function') {
+                    setTimeout(() => {
+                        const ovLive = document.getElementById('growthVoiceLiveOverlay');
+                        const alreadyLive = ovLive && !ovLive.classList.contains('hidden');
+                        if (window._activePmeTopView === 'chat' && !alreadyLive) {
+                            window.ouvrirModeVocalLive();
+                        }
+                    }, 60);
                 }
                 return;
             }
@@ -12935,7 +12943,12 @@
     <div id="growthVoiceLiveOverlay"
         class="hidden fixed inset-0 z-[150] bg-white flex flex-col justify-between px-6 py-6 select-none"
         style="padding-top: max(20px, env(safe-area-inset-top)); padding-bottom: max(28px, env(safe-area-inset-bottom));">
-        <div class="flex items-center justify-between pt-1">
+        <div class="flex items-center justify-between gap-2 pt-1">
+            <button type="button" onclick="window._gvlOpenHistory && window._gvlOpenHistory()"
+                class="w-9 h-9 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center cursor-pointer active:scale-95 transition shrink-0"
+                aria-label="Menu historique et discussions" title="Historique des discussions">
+                <i class="fa-solid fa-bars text-xs"></i>
+            </button>
             <span id="gvlConnPill"
                 class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[10.5px] font-bold text-[#5f5b5d]">
                 <span id="gvlConnDot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
@@ -13193,6 +13206,26 @@
                     return (localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
                 } catch (_) { return ''; }
             }
+
+            window._gvlOpenHistory = function () {
+                if (typeof window.reduireModeVocalLive === 'function' && _gvlActive) {
+                    window.reduireModeVocalLive();
+                } else {
+                    const ov = document.getElementById('growthVoiceLiveOverlay');
+                    if (ov) ov.classList.add('hidden');
+                }
+                if (typeof switchPmeTopView === 'function') {
+                    switchPmeTopView('chat', { historyOnly: true });
+                } else if (typeof ouvrirChatGrowthApp === 'function') {
+                    ouvrirChatGrowthApp();
+                }
+                setTimeout(() => {
+                    const hv = document.getElementById('appChatHistoryView');
+                    if (hv && hv.classList.contains('hidden') && typeof basculerVueHistoriqueChatApp === 'function') {
+                        basculerVueHistoriqueChatApp();
+                    }
+                }, 80);
+            };
 
             window._gvlShowTip = function (txt) {
                 const sEl = document.getElementById('gvlSubtitle');
@@ -15078,6 +15111,9 @@
                 _gvlMinimized = false;
                 if (typeof window._chargerHistoriqueChatApp === 'function') {
                     window._chargerHistoriqueChatApp();
+                }
+                if (window._activePmeTopView === 'chat' && typeof window.switchPmeTopView === 'function') {
+                    window.switchPmeTopView(window._activeNonChatView || 'journal');
                 }
             };
         })();
