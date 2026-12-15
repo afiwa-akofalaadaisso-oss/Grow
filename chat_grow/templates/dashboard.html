@@ -13620,35 +13620,10 @@
                 return await _gvlLkConnectingPromise;
             }
 
-            // Pré-connexion silencieuse après ouverture/PIN : room WebRTC + Gemini Live prêts en arrière-plan (micro coupé)
-            (function _scheduleLiveKitPreconnect() {
-                let tries = 0;
-                const tryPreconnect = () => {
-                    tries += 1;
-                    const ph = _gvlGetPhone();
-                    if (ph && window.LivekitClient) {
-                        if (!_gvlLkRoom && !_gvlLkConnectingPromise && !_gvlActive) {
-                            const sid = (typeof window._getActiveAppChatSessionId === 'function' ? window._getActiveAppChatSessionId() : '__new__') || '__new__';
-                            _gvlConnectLiveKit(ph, sid, { preconnect: true }).catch(() => { });
-                        }
-                        return;
-                    }
-                    if (tries < 15) setTimeout(tryPreconnect, 1500);
-                };
-                setTimeout(tryPreconnect, 1200);
-                window.addEventListener('pagehide', () => {
-                    if (_gvlLkRoom) { try { _gvlLkRoom.disconnect(); } catch (_) { } _gvlLkRoom = null; }
-                });
-                document.addEventListener('visibilitychange', () => {
-                    if (document.visibilityState === 'visible' && !_gvlActive && !_gvlLkRoom && !_gvlLkConnectingPromise) {
-                        const ph = _gvlGetPhone();
-                        if (ph && window.LivekitClient) {
-                            const sid = (typeof window._getActiveAppChatSessionId === 'function' ? window._getActiveAppChatSessionId() : '__new__') || '__new__';
-                            _gvlConnectLiveKit(ph, sid, { preconnect: true }).catch(() => { });
-                        }
-                    }
-                });
-            })();
+            // Nettoyage propre à la fermeture de la page
+            window.addEventListener('pagehide', () => {
+                if (_gvlLkRoom) { try { _gvlLkRoom.disconnect(); } catch (_) { } _gvlLkRoom = null; }
+            });
 
             function _gvlConnectWs(ph, sid) {
                 _gvlConnPhone = ph;
