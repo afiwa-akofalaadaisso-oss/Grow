@@ -1889,7 +1889,9 @@ async def run_gemini_native_live_session(
         "tu DOIS appeler l'outil adapté AVANT de donner un chiffre définitif :\n"
         "- `verifier_stock_direct` uniquement si l'article demandé n'apparaît pas dans `STOCK EN MAIN` ci-dessous ou pour une vérification complexe.\n"
         "- `enregistrer_vente_direct` pour enregistrer directement une vente encaissée (Espèces, Wave, Orange Money, Banque) avec déduction de stock.\n"
-        "- `executer_action_growth` pour toute autre opération (dépense, achat, carnet client/fournisseur, remboursement, avance, reçu PDF, bilan, correction).\n"
+        "- `consulter_soldes_direct` pour consulter instantanément la trésorerie (Caisse, Wave, Orange Money, Banque) et le bilan du jour.\n"
+        "- `enregistrer_depense_direct` pour enregistrer directement une dépense ou un achat payé (Espèces, Wave, Orange Money, Banque).\n"
+        "- `executer_action_growth` uniquement pour les autres opérations complexes (carnet client/fournisseur 411/401, remboursement, avance, reçu PDF, correction).\n"
         "RÉPONSE INSTANTANÉE STOCK : Si le commerçant demande simplement le prix, la disponibilité ou la quantité d'un article déjà listé dans `STOCK EN MAIN`, réponds DIRECTEMENT en 0 ms sans appeler d'outil ! "
         "Ne jamais inventer un chiffre, un solde ou un prix absent de `STOCK EN MAIN`. Pour les salutations ou discussions simples, réponds directement avec chaleur. "
         "PHRASE D'ATTENTE IMMÉDIATE : Dès que tu appelles un outil (`verifier_stock_direct`, `enregistrer_vente_direct`, `executer_action_growth`), "
@@ -1933,6 +1935,31 @@ async def run_gemini_native_live_session(
                                 "unite": types.Schema(type=types.Type.STRING, description="Unité vendue (sac, kg, litre, bidon, pièce...)."),
                             },
                             required=["libelle", "mode_paiement"],
+                        ),
+                        **_nb_kw,
+                    ),
+                    types.FunctionDeclaration(
+                        name="consulter_soldes_direct",
+                        description="Consulte instantanément les soldes de trésorerie (Caisse, Wave, Orange Money, Banque, Total) et le résumé du jour.",
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "canal": types.Schema(type=types.Type.STRING, description="Canal ciblé optionnel : CAISSE, WAVE, ORANGE_MONEY, BANQUE ou TOUT."),
+                            },
+                        ),
+                        **_nb_kw,
+                    ),
+                    types.FunctionDeclaration(
+                        name="enregistrer_depense_direct",
+                        description="Enregistre directement une dépense ou charge d'exploitation (6xx) payée par Espèces, Wave, Orange Money ou Banque.",
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "libelle": types.Schema(type=types.Type.STRING, description="Motif clair de la dépense (ex: Transport, Électricité, Achat marchandise)."),
+                                "montant_fcfa": types.Schema(type=types.Type.INTEGER, description="Montant dépensé en FCFA."),
+                                "mode_paiement": types.Schema(type=types.Type.STRING, description="ESPECES, WAVE, WAVE_BUSINESS, ORANGE_MONEY, ORANGE_BUSINESS ou BANQUE."),
+                            },
+                            required=["libelle", "montant_fcfa", "mode_paiement"],
                         ),
                         **_nb_kw,
                     ),
@@ -2194,6 +2221,72 @@ async def run_gemini_native_live_session(
                                                             })
                                             except Exception as e_vd:
                                                 print(f"[DIRECT VENTE ERR] {e_vd}")
+                                                rep = ""
+
+                                        elif fc_name == "consulter_soldes_direct":
+                                            try:
+                                                from datetime import datetime
+                                                from chat_grow.database import get_entreprise_by_phone_resilient, get_transactions_resilient
+                                                from chat_grow.treso_antifraude import calculer_soldes_canaux_smt
+                                                await _push_ui_ev({"type": "live_step", "label": "Consultation de la trésorerie…", "lang": _lang_live})
+                                                ent_s = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone)
+                                                ent_id_s = (ent_s or {}).get("id")
+                                                txs_s = await asyncio.to_thread(get_transactions_resilient, str(ent_id_s)) if ent_id_s else []
+                                                soldes_s = calculer_soldes_canaux_smt(txs_s)
+                                                today_str = datetime.now().strftime("%Y-%m-%d")
+                                                v_jour = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs_s if str(t.get("date_operation") or "")[:10] == today_str and str(t.get("type_flux") or "").upper() == "ENTREE")
+                                                d_jour = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs_s if str(t.get("date_operation") or "")[:10] == today_str and str(t.get("type_flux") or "").upper() == "SORTIE")
+                                                rep = (
+                                                    f"Trésorerie totale : {int(soldes_s.get('total_tresorerie', 0))} francs. "
+                                                    f"Caisse espèces : {int(soldes_s.get('caisse_571', 0))} francs, "
+                                                    f"Wave : {int(soldes_s.get('wave_5212', 0))} francs, "
+                                                    f"Orange Money : {int(soldes_s.get('orange_5213', 0))} francs, "
+                                                    f"Banque : {int(soldes_s.get('banque_5211', 0))} francs. "
+                                                    f"Aujourd'hui : {v_jour} francs de ventes et {d_jour} francs de dépenses."
+                                                )
+                                            except Exception as e_cs:
+                                                print(f"[DIRECT SOLDES ERR] {e_cs}")
+                                                rep = ""
+
+                                        elif fc_name == "enregistrer_depense_direct":
+                                            try:
+                                                from chat_grow.main import finaliser_operation_locale
+                                                lib_d = str(fc_args.get("libelle") or "Dépense").strip()
+                                                mnt_d = int(fc_args.get("montant_fcfa") or 0)
+                                                mode_raw_d = str(fc_args.get("mode_paiement") or "").upper().strip()
+                                                src_map_d = {
+                                                    "WAVE": "WAVE", "WAVE_BUSINESS": "WAVE_BUSINESS",
+                                                    "ORANGE_MONEY": "ORANGE_MONEY", "ORANGE_BUSINESS": "ORANGE_BUSINESS",
+                                                    "ESPECES": "ESPECES", "ESPÈCES": "ESPECES", "CASH": "ESPECES", "BANQUE": "BANQUE",
+                                                }
+                                                src_d = src_map_d.get(mode_raw_d, "")
+                                                if not src_d:
+                                                    rep = "Précise le mode de paiement exact (Wave, Orange Money, Espèces ou Banque)."
+                                                elif mnt_d <= 0:
+                                                    rep = "Il manque le montant exact en FCFA."
+                                                else:
+                                                    await _push_ui_ev({"type": "live_step", "label": f"Enregistrement dépense ({mnt_d} FCFA)…", "lang": _lang_live})
+                                                    op_dep = {
+                                                        "libelle": lib_d,
+                                                        "libelle_base": lib_d,
+                                                        "compte_syscohada": "605",
+                                                        "montant_fcfa": mnt_d,
+                                                        "type_flux": "SORTIE",
+                                                        "source_paiement": src_d,
+                                                        "source_mentionnee": True,
+                                                        "besoin_justificatif": False,
+                                                    }
+                                                    rep = await asyncio.to_thread(finaliser_operation_locale, phone, demande, op_dep, _lang_live)
+                                                    await _push_ui_ev({
+                                                        "type": "ui_action",
+                                                        "action_type": "depense",
+                                                        "title": lib_d,
+                                                        "amount_fcfa": mnt_d,
+                                                        "channel": src_d,
+                                                        "target_tab": "journal",
+                                                    })
+                                            except Exception as e_dd:
+                                                print(f"[DIRECT DEPENSE ERR] {e_dd}")
                                                 rep = ""
 
                                         if not rep:
