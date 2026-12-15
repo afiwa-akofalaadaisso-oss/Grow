@@ -32,6 +32,8 @@ def test_pillars_tools_and_fees_locked():
         "enregistrer_depense_direct",
         "enregistrer_transfert_direct",
         "enregistrer_immobilisation_direct",
+        "consulter_immobilisations_direct",
+        "consulter_notifications_direct",
         "enregistrer_carnet_direct",
     ):
         assert f'name="{fn_name}"' in AGENT, f"Outil manquant : {fn_name}"

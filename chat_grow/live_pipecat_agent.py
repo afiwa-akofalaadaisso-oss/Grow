@@ -1871,7 +1871,7 @@ async def run_gemini_native_live_session(
             _past_nat, _ob_init = await asyncio.wait_for(_preload_live_ctx(phone, sid), timeout=0.25)
         except Exception:
             _past_nat, _ob_init = [], {}
-    live_ob_cache = {"state": _ob_init, "soldes": None, "txs": [], "notifs": None}
+    live_ob_cache = {"state": _ob_init, "soldes": None, "txs": [], "notifs": None, "immo_calc": None}
 
     async def _get_live_ob_and_txs():
         ob_cur = live_ob_cache.get("state")
@@ -1891,17 +1891,20 @@ async def run_gemini_native_live_session(
     async def _refresh_live_ob_cache():
         try:
             from chat_grow.database import get_entreprise_by_phone_resilient, get_transactions_resilient
-            from chat_grow.main import _charger_notifications_pme_sync
+            from chat_grow.main import _charger_notifications_pme_sync, calculer_tableau_amortissement
             from chat_grow.treso_antifraude import calculer_soldes_canaux_smt
             ent_r = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone, True)
             fresh_ob = await asyncio.to_thread(get_onboarding_state, phone, True)
             if isinstance(fresh_ob, dict) and fresh_ob:
                 live_ob_cache["state"] = fresh_ob
             ent_id_r = (ent_r or {}).get("id") if isinstance(ent_r, dict) else None
+            txs_r = []
             if ent_id_r:
                 txs_r = await asyncio.to_thread(get_transactions_resilient, str(ent_id_r)) or []
                 live_ob_cache["txs"] = txs_r
                 live_ob_cache["soldes"] = calculer_soldes_canaux_smt(txs_r)
+            reg_r = list((live_ob_cache.get("state") or {}).get("immobilisations_registre") or [])
+            live_ob_cache["immo_calc"] = calculer_tableau_amortissement(reg_r, raw_txs=txs_r)
             notifs_r = await asyncio.to_thread(_charger_notifications_pme_sync, phone)
             if isinstance(notifs_r, dict):
                 live_ob_cache["notifs"] = notifs_r
@@ -1960,6 +1963,28 @@ async def run_gemini_native_live_session(
         _hist_lines = [("Commerçant" if m["role"] == "user" else "Growth") + " : " + m["content"] for m in _past_nat]
         _hist_nat_block = "\n\nCONTEXTE RÉCENT DE LA CONVERSATION :\n" + "\n".join(_hist_lines)
 
+    _immo_snap_block = ""
+    try:
+        from chat_grow.main import calculer_tableau_amortissement
+        _reg_init = list((_ob_init or {}).get("immobilisations_registre") or [])
+        if _reg_init:
+            _calc_init = calculer_tableau_amortissement(_reg_init)
+            live_ob_cache["immo_calc"] = _calc_init
+            _im_lines = []
+            for _il in (_calc_init.get("lignes") or [])[:20]:
+                _im_lines.append(
+                    f"- {_il.get('designation')} (compte {_il.get('compte')}, acquise le {_il.get('date_acquisition')}) : "
+                    f"Brut {int(_il.get('valeur_brute') or 0)} F, Durée {_il.get('duree_ans', 0)} ans ({_il.get('taux_pct', 0)}%/an), "
+                    f"Dotation {_il.get('dotation_exercice', 0)} F, Cumul amorti {_il.get('amort_cumule', 0)} F, VNC {_il.get('vnc', 0)} F"
+                )
+            if _im_lines:
+                _immo_snap_block = (
+                    f"\n\nIMMOBILISATIONS EN MÉMOIRE (instantané, pour répondre en 0 ms — Total Brut {int(_calc_init.get('total_brut') or 0)} F, Total VNC {int(_calc_init.get('total_vnc') or 0)} F) :\n"
+                    + "\n".join(_im_lines)
+                )
+    except Exception:
+        pass
+
     _notif_snap_block = ""
     try:
         from chat_grow.notifications_push import collecter_notifications_pme
@@ -1992,6 +2017,7 @@ async def run_gemini_native_live_session(
         "- `enregistrer_carnet_direct` pour enregistrer directement un crédit client (411), une dette fournisseur (401) ou un prélèvement personnel (104).\n"
         "- `enregistrer_transfert_direct` pour enregistrer un virement interne (585 : Wave/OM vers Banque) ou un retrait d'espèces (Wave/OM vers Caisse espèces) avec frais éventuels (631).\n"
         "- `enregistrer_immobilisation_direct` pour enregistrer une immobilisation SYSCOHADA révisé (nouvel achat ou bien antérieur acquis avant Growth) avec calcul d'amortissement et dotation (681).\n"
+        "- `consulter_immobilisations_direct` pour consulter instantanément en RAM (0 ms) la liste des immobilisations, leurs amortissements, dotations 681 et VNC.\n"
         "- `consulter_notifications_direct` pour consulter instantanément en RAM (0 ms) toutes les notifications (non lues/en attente ET déjà lues/validées) quand le commerçant demande des détails sur une notification précise.\n"
         "- `executer_action_growth` uniquement pour les autres opérations complexes (remboursement, avance, reçu PDF, bilan complet, correction).\n"
         "RÉPONSE INSTANTANÉE STOCK : Si le commerçant demande simplement le prix, la disponibilité ou la quantité d'un article déjà listé dans `STOCK EN MAIN`, réponds DIRECTEMENT en 0 ms sans appeler d'outil ! "
@@ -2010,6 +2036,7 @@ async def run_gemini_native_live_session(
         "RÉPONSE INSTANTANÉE AU RÉVEIL : Reste toujours à l'affût dès la première seconde. Si l'utilisateur dit simplement « Growth », « Tu es là ? », « Tu m'écoutes ? », « Tu m'entends ? » ou « Allô ? », réponds instantanément en un seul mot très court (« Oui » ou « Oui ? »). "
         "SILENCE & BRUIT : Si tu entends uniquement du bruit ambiant, un souffle, un frottement ou des sons inintelligibles sans parole humaine claire en français ou en wolof, reste totalement silencieux et ne réponds rien — mais ne confonds jamais un appel court (« Growth », « Tu es là ? », « Allô ? ») avec du bruit."
         + _stock_snap_block
+        + _immo_snap_block
         + _notif_snap_block
         + _hist_nat_block
     )
@@ -2135,6 +2162,17 @@ async def run_gemini_native_live_session(
                                 "compte_syscohada": types.Schema(type=types.Type.STRING, description="Compte Classe 2 optionnel (213, 22, 231, 234, 241, 2441, 2442, 2444, 245, 275)."),
                             },
                             required=["designation"],
+                        ),
+                        **_nb_kw,
+                    ),
+                    types.FunctionDeclaration(
+                        name="consulter_immobilisations_direct",
+                        description="Consulte instantanément en RAM (0 ms) les immobilisations actuelles, leurs valeurs brutes, dates d'acquisition, durées, dotations 681, cumuls amortis et VNC.",
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "filtre": types.Schema(type=types.Type.STRING, description="Optionnel : nom ou compte d'une immobilisation ciblée."),
+                            },
                         ),
                         **_nb_kw,
                     ),
@@ -2469,16 +2507,16 @@ async def run_gemini_native_live_session(
                                         elif fc_name == "consulter_soldes_direct":
                                             try:
                                                 from datetime import datetime
-                                                from chat_grow.database import get_entreprise_by_phone_resilient, get_transactions_resilient
                                                 from chat_grow.treso_antifraude import calculer_soldes_canaux_smt
-                                                await _push_ui_ev({"type": "live_step", "label": "Consultation de la trésorerie…", "lang": _lang_live})
-                                                ent_s = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone)
-                                                ent_id_s = (ent_s or {}).get("id")
-                                                txs_s = await asyncio.to_thread(get_transactions_resilient, str(ent_id_s)) if ent_id_s else []
-                                                soldes_s = calculer_soldes_canaux_smt(txs_s)
+                                                soldes_s = live_ob_cache.get("soldes")
+                                                txs_s = live_ob_cache.get("txs")
+                                                if not isinstance(soldes_s, dict) or txs_s is None:
+                                                    _, txs_s = await _get_live_ob_and_txs()
+                                                    soldes_s = calculer_soldes_canaux_smt(txs_s)
+                                                    live_ob_cache["soldes"] = soldes_s
                                                 today_str = datetime.now().strftime("%Y-%m-%d")
-                                                v_jour = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs_s if str(t.get("date_operation") or "")[:10] == today_str and str(t.get("type_flux") or "").upper() == "ENTREE")
-                                                d_jour = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs_s if str(t.get("date_operation") or "")[:10] == today_str and str(t.get("type_flux") or "").upper() == "SORTIE")
+                                                v_jour = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in (txs_s or []) if str(t.get("date_operation") or "")[:10] == today_str and str(t.get("type_flux") or "").upper() == "ENTREE")
+                                                d_jour = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in (txs_s or []) if str(t.get("date_operation") or "")[:10] == today_str and str(t.get("type_flux") or "").upper() == "SORTIE")
                                                 rep = (
                                                     f"Trésorerie totale : {int(soldes_s.get('total_tresorerie', 0))} francs. "
                                                     f"Caisse espèces : {int(soldes_s.get('caisse_571', 0))} francs, "
@@ -2807,6 +2845,7 @@ async def run_gemini_native_live_session(
                                                                     vnc_i = int(line_im.get("vnc") if line_im.get("vnc") is not None else mnt_i)
 
                                                                     # Mise à jour RAM immédiate (0 ms) pour les prochains appels dans la session
+                                                                    live_ob_cache["immo_calc"] = calc_ram
                                                                     if isinstance(live_ob_cache.get("state"), dict):
                                                                         live_ob_cache["state"]["immobilisations_registre"] = reg_ram
                                                                     if not is_init_eff and depuis_tg is True and isinstance(live_ob_cache.get("txs"), list):
@@ -2891,6 +2930,40 @@ async def run_gemini_native_live_session(
                                                                     })
                                             except Exception as e_im:
                                                 print(f"[DIRECT IMMO ERR] {e_im}")
+                                                rep = ""
+
+                                        elif fc_name == "consulter_immobilisations_direct":
+                                            try:
+                                                from chat_grow.main import calculer_tableau_amortissement
+                                                calc_im = live_ob_cache.get("immo_calc")
+                                                if not isinstance(calc_im, dict):
+                                                    ob_c = live_ob_cache.get("state") or (await asyncio.to_thread(get_onboarding_state, phone) or {})
+                                                    reg_c = list(ob_c.get("immobilisations_registre") or [])
+                                                    calc_im = calculer_tableau_amortissement(reg_c, raw_txs=live_ob_cache.get("txs") or [])
+                                                    live_ob_cache["immo_calc"] = calc_im
+                                                lignes_c = list((calc_im or {}).get("lignes") or [])
+                                                flt_im = str(fc_args.get("filtre") or "").strip().lower()
+                                                if flt_im:
+                                                    lignes_c = [x for x in lignes_c if flt_im in (str(x.get("designation") or "") + " " + str(x.get("compte") or "")).lower()]
+                                                if not lignes_c:
+                                                    rep = "Aucune immobilisation enregistrée pour le moment."
+                                                else:
+                                                    tot_b = int(calc_im.get("total_brut") or 0)
+                                                    tot_v = int(calc_im.get("total_vnc") or 0)
+                                                    tot_d = int(calc_im.get("total_dotation_exercice") or 0)
+                                                    det_c = [
+                                                        f"{x.get('designation')} (compte {x.get('compte')}, du {x.get('date_acquisition')}) : "
+                                                        f"brut {int(x.get('valeur_brute') or 0)} F, amorti {int(x.get('amort_cumule') or 0)} F, "
+                                                        f"VNC {int(x.get('vnc') or 0)} F, dotation {int(x.get('dotation_exercice') or 0)} F par an"
+                                                        for x in lignes_c[:6]
+                                                    ]
+                                                    rep = (
+                                                        f"Tu as {len(lignes_c)} immobilisation(s) : total brut {tot_b} francs, "
+                                                        f"dotation annuelle {tot_d} francs, valeur nette comptable {tot_v} francs. "
+                                                        + " | ".join(det_c)
+                                                    )
+                                            except Exception as e_cim:
+                                                print(f"[DIRECT CONSULT IMMO ERR] {e_cim}")
                                                 rep = ""
 
                                         elif fc_name == "consulter_notifications_direct":
