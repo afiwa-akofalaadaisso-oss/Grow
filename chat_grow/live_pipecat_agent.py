@@ -1789,9 +1789,48 @@ async def run_gemini_native_live_session(
     from google.genai import types
     from chat_grow.main import _append_app_chat_session_messages, handle_incoming_message
     from chat_grow.agent_tools import LIVE_UI_ACTIONS_CTX, LIVE_UI_EMIT_CB_CTX
+    from chat_grow.database import get_onboarding_state
+    from chat_grow.stock_catalogue import charger_catalogue_stock
     asyncio.create_task(_prewarm_gemini_step_pcm_cache(api_key))
 
-    _past_nat = await asyncio.to_thread(_load_live_session_history, phone, sid, 8)
+    _past_nat, _ob_init = await asyncio.gather(
+        asyncio.to_thread(_load_live_session_history, phone, sid, 8),
+        asyncio.to_thread(get_onboarding_state, phone),
+        return_exceptions=True,
+    )
+    if isinstance(_past_nat, Exception) or not isinstance(_past_nat, list):
+        _past_nat = []
+    if isinstance(_ob_init, Exception) or not isinstance(_ob_init, dict):
+        _ob_init = {}
+    live_ob_cache = {"state": _ob_init}
+
+    async def _refresh_live_ob_cache():
+        try:
+            fresh_ob = await asyncio.to_thread(get_onboarding_state, phone, True)
+            if isinstance(fresh_ob, dict) and fresh_ob:
+                live_ob_cache["state"] = fresh_ob
+        except Exception:
+            pass
+
+    _stock_snap_block = ""
+    try:
+        _arts_snap, _, _ = charger_catalogue_stock(_ob_init)
+        if _arts_snap:
+            _snap_lines = []
+            for _a in _arts_snap[:40]:
+                _nm = str(_a.get("produit") or "").strip()
+                if not _nm:
+                    continue
+                _qt = _a.get("quantite", 0)
+                _un = str(_a.get("unite") or "unité").strip()
+                _pv = _a.get("prix_vente_unitaire") or _a.get("prix_vente_fcfa") or 0
+                _pv_txt = f", prix {int(_pv)} F" if _pv else ""
+                _snap_lines.append(f"- {_nm} : {_qt} {_un}{_pv_txt}")
+            if _snap_lines:
+                _stock_snap_block = "\n\nSTOCK EN MAIN (instantané, pour répondre sans délai) :\n" + "\n".join(_snap_lines)
+    except Exception:
+        pass
+
     _hist_nat_block = ""
     if _past_nat:
         _hist_lines = [("Commerçant" if m["role"] == "user" else "Growth") + " : " + m["content"] for m in _past_nat]
@@ -1806,8 +1845,11 @@ async def run_gemini_native_live_session(
         "- `enregistrer_vente_direct` pour enregistrer directement une vente encaissée (Espèces, Wave, Orange Money, Banque) avec déduction de stock.\n"
         "- `executer_action_growth` pour toute autre opération (dépense, achat, carnet client/fournisseur, remboursement, avance, reçu PDF, bilan, correction).\n"
         "Ne jamais inventer un chiffre, un solde ou un prix. Pour les salutations ou discussions simples, réponds directement avec chaleur. "
+        "PHRASE D'ATTENTE IMMÉDIATE : Dès que tu appelles un outil (`verifier_stock_direct`, `enregistrer_vente_direct`, `executer_action_growth`), "
+        "dis tout de suite une très courte phrase naturelle (ex. « Je vérifie ça tout de suite », « Un instant, je note ça ») pendant que l'opération s'exécute. "
         "MODE RAPIDE EN DIRECT : Utilise les outils directs `verifier_stock_direct` et `enregistrer_vente_direct` dès que possible pour répondre en moins d'une seconde, puis annonce naturellement les vraies valeurs (stock vérifié/déduit, total enregistré en caisse, carnet mis à jour) sans aucun terme de code. "
         "SILENCE & BRUIT : Si tu entends uniquement du bruit ambiant, un souffle, un frottement ou des sons inintelligibles sans parole humaine claire en français ou en wolof, reste totalement silencieux et ne réponds rien."
+        + _stock_snap_block
         + _hist_nat_block
     )
 
@@ -1984,7 +2026,9 @@ async def run_gemini_native_live_session(
                                                 q_req = fc_args.get("quantite")
                                                 u_req = fc_args.get("unite")
                                                 await _push_ui_ev({"type": "live_step", "label": f"Vérification du stock : {prod_q}…", "lang": _lang_live})
-                                                ob_s = await asyncio.to_thread(get_onboarding_state, phone) or {}
+                                                ob_s = live_ob_cache.get("state") or (await asyncio.to_thread(get_onboarding_state, phone) or {})
+                                                if ob_s and not live_ob_cache.get("state"):
+                                                    live_ob_cache["state"] = ob_s
                                                 arts, _, _ = charger_catalogue_stock(ob_s)
                                                 art, cands, _ = _trouver_correspondance_article(arts, prod_q, u_req)
                                                 if not art and not cands:
@@ -2073,6 +2117,7 @@ async def run_gemini_native_live_session(
                                                                 "articles_vendus": arts_list,
                                                             }
                                                             rep = await asyncio.to_thread(finaliser_operation_locale, phone, demande, op_loc, _lang_live)
+                                                            asyncio.create_task(_refresh_live_ob_cache())
                                                             await _push_ui_ev({
                                                                 "type": "ui_action",
                                                                 "action_type": "vente",
@@ -2103,6 +2148,7 @@ async def run_gemini_native_live_session(
                                                 LIVE_UI_EMIT_CB_CTX.reset(_cb_tok)
                                             for _ua in ui_actions_buf:
                                                 await _push_ui_ev(_ua)
+                                            asyncio.create_task(_refresh_live_ob_cache())
 
                                         return types.FunctionResponse(
                                             id=fc_id,
