@@ -12967,6 +12967,22 @@
                 </button>
             </div>
         </div>
+        <input id="gvlDirectCamInput" type="file" accept="image/*" capture="environment" class="hidden"
+            onchange="window._gvlUploadJustificatif && window._gvlUploadJustificatif(this)">
+        <input id="gvlDirectFileInput" type="file" accept="image/*,application/pdf" class="hidden"
+            onchange="window._gvlUploadJustificatif && window._gvlUploadJustificatif(this)">
+        <div class="flex md:hidden items-center justify-between pt-2">
+            <button type="button" onclick="document.getElementById('gvlDirectCamInput').click()"
+                class="w-9 h-9 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center cursor-pointer active:scale-95 transition"
+                aria-label="Prendre une photo justificative" title="Prendre une photo">
+                <i class="fa-solid fa-camera text-xs"></i>
+            </button>
+            <button type="button" onclick="document.getElementById('gvlDirectFileInput').click()"
+                class="w-9 h-9 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center cursor-pointer active:scale-95 transition"
+                aria-label="Importer une pièce justificative" title="Joindre un fichier">
+                <i class="fa-solid fa-paperclip text-xs"></i>
+            </button>
+        </div>
 
         <div class="my-auto flex flex-col items-center text-center gap-7 max-w-sm mx-auto">
             <h2 id="gvlStateTitle" class="text-3xl font-black tracking-tight text-[#110f10]">Écoute...</h2>
@@ -13024,6 +13040,11 @@
                 title="Envoyer / Fin de parole (utile en milieu bruyant)">
                 <i class="fa-solid fa-paper-plane text-sm"></i>
                 <span>Envoyer</span>
+            </button>
+            <button type="button" id="gvlBtnDesktopClip" onclick="document.getElementById('gvlDirectFileInput').click()"
+                class="hidden md:flex w-14 h-14 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] hover:bg-[#fff7ed] hover:border-[#fed7aa] items-center justify-center shadow-xs cursor-pointer transition active:scale-95 shrink-0"
+                aria-label="Joindre un fichier justificatif" title="Joindre une pièce justificative">
+                <i class="fa-solid fa-paperclip text-lg"></i>
             </button>
             <button type="button" id="gvlBtnClose" onclick="fermerModeVocalLive()"
                 class="w-13 h-13 md:w-14 md:h-14 rounded-full bg-[#110f10] text-white flex items-center justify-center shadow-md cursor-pointer transition active:scale-95 shrink-0"
@@ -14845,6 +14866,7 @@
                 const upBtn = document.getElementById('gvlProofUploadBtn');
                 if (camBtn) camBtn.disabled = true;
                 if (upBtn) { upBtn.disabled = true; upBtn.textContent = 'Envoi…'; }
+                _gvlSetUi('Justificatif…', 'Analyse et archivage de votre pièce justificative…', false);
                 try {
                     const ph = _gvlGetPhone();
                     const act = _gvlLastUiAction || {};
