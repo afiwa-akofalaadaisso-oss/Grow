@@ -31,9 +31,12 @@ def test_pillars_tools_and_fees_locked():
         "consulter_soldes_direct",
         "enregistrer_depense_direct",
         "enregistrer_transfert_direct",
+        "enregistrer_immobilisation_direct",
         "enregistrer_carnet_direct",
     ):
         assert f'name="{fn_name}"' in AGENT, f"Outil manquant : {fn_name}"
+    assert "Immobilisations" in DOC.read_text(encoding="utf-8")
+    assert "Immobilisations →" in DASH
     assert "frais_marchand_config" in MAIN
     assert "frais_marchand_config" in AGENT
     assert '"compte_syscohada": "631"' in MAIN

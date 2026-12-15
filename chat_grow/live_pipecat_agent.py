@@ -1951,6 +1951,7 @@ async def run_gemini_native_live_session(
         "- `enregistrer_depense_direct` pour enregistrer directement une dépense ou charge d'exploitation (nature, montant FCFA, mode de paiement, et si pris dans la trésorerie Growth ou en caisse extérieure).\n"
         "- `enregistrer_carnet_direct` pour enregistrer directement un crédit client (411), une dette fournisseur (401) ou un prélèvement personnel (104).\n"
         "- `enregistrer_transfert_direct` pour enregistrer un virement interne (585 : Wave/OM vers Banque) ou un retrait d'espèces (Wave/OM vers Caisse espèces) avec frais éventuels (631).\n"
+        "- `enregistrer_immobilisation_direct` pour enregistrer une immobilisation SYSCOHADA révisé (nouvel achat ou bien antérieur acquis avant Growth) avec calcul d'amortissement et dotation (681).\n"
         "- `executer_action_growth` uniquement pour les autres opérations complexes (remboursement, avance, reçu PDF, bilan complet, correction).\n"
         "RÉPONSE INSTANTANÉE STOCK : Si le commerçant demande simplement le prix, la disponibilité ou la quantité d'un article déjà listé dans `STOCK EN MAIN`, réponds DIRECTEMENT en 0 ms sans appeler d'outil ! "
         "Ne jamais inventer un chiffre, un solde ou un prix absent de `STOCK EN MAIN`. Pour les salutations ou discussions simples, réponds directement avec chaleur. "
@@ -1960,6 +1961,10 @@ async def run_gemini_native_live_session(
         "INTERDICTION FORMELLE : Growth ne génère JAMAIS de reçu pour une dépense (seul le commerçant doit fournir sa propre pièce justificative : ticket, reçu ou facture). "
         "Après l'enregistrement, confirme le montant et le canal (ou « paiement fait par caisse extérieure »), puis demande la pièce justificative via les boutons en bas. "
         "Si le commerçant dit qu'il n'a pas de pièce justificative à l'instant, réponds-lui franchement et avec chaleur : « Pas de souci ! Je t'enverrai de temps en temps une notification de rappel pour que tu ajoutes la photo, c'est très important pour ta comptabilité. » "
+        "IMMOBILISATIONS (RÈGLE OBLIGATOIRE DATE + ORIGINE) : Pour TOUTE immobilisation (nouvelle tablette, matériel, machine, frigo, moto, mobilier, ou bien ancien acquis avant Growth), "
+        "DEMANDE TOUJOURS la date exacte d'acquisition (NE DIS JAMAIS aujourd'hui par défaut si le commerçant ne l'a pas précisée). "
+        "Pour un nouvel achat, demande aussi s'il a payé depuis sa trésorerie actuelle Growth (et quel canal) ou depuis une caisse extérieure. "
+        "Pour un bien ancien (acquis avant Growth), passe `est_initiale=true` (sans toucher à la trésorerie actuelle) et annonce l'amortissement cumulé et la valeur nette comptable jusqu'à aujourd'hui. "
         "MODE RAPIDE EN DIRECT : Utilise toujours les outils directs (`verifier_stock_direct`, `enregistrer_vente_direct`, `consulter_soldes_direct`, `enregistrer_depense_direct`, `enregistrer_carnet_direct`) en priorité pour répondre en ~1 seconde, puis annonce naturellement les vraies valeurs (stock vérifié/déduit, total enregistré en caisse, carnet mis à jour) sans aucun terme de code. "
         "RÉPONSE INSTANTANÉE AU RÉVEIL : Reste toujours à l'affût dès la première seconde. Si l'utilisateur dit simplement « Growth », « Tu es là ? », « Tu m'écoutes ? », « Tu m'entends ? » ou « Allô ? », réponds instantanément en un seul mot très court (« Oui » ou « Oui ? »). "
         "SILENCE & BRUIT : Si tu entends uniquement du bruit ambiant, un souffle, un frottement ou des sons inintelligibles sans parole humaine claire en français ou en wolof, reste totalement silencieux et ne réponds rien — mais ne confonds jamais un appel court (« Growth », « Tu es là ? », « Allô ? ») avec du bruit."
@@ -2065,6 +2070,29 @@ async def run_gemini_native_live_session(
                                 "frais_fcfa": types.Schema(type=types.Type.INTEGER, description="Frais prélevés par l'opérateur/agent en FCFA (0 si gratuit ou non précisé)."),
                             },
                             required=["type_transfert", "montant_fcfa", "source_paiement"],
+                        ),
+                        **_nb_kw,
+                    ),
+                    types.FunctionDeclaration(
+                        name="enregistrer_immobilisation_direct",
+                        description=(
+                            "Enregistre directement une immobilisation SYSCOHADA révisé (213 logiciel durable, 231 bâtiment, 234 agencement, "
+                            "241 matériel/outillage, 2441 matériel bureau, 2442 informatique/tablette/smartphone/TPV, 2444 mobilier, "
+                            "245 transport/moto/véhicule, 22 terrain, 275 caution). Calcule amortissement, dotation 681 et VNC en 0 ms depuis la RAM. "
+                            "NE JAMAIS inventer `date_acquisition` si non dite par le commerçant."
+                        ),
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "designation": types.Schema(type=types.Type.STRING, description="Nom précis du bien (ex: Tablette Samsung, Congélateur, Moto, Table)."),
+                                "montant_fcfa": types.Schema(type=types.Type.INTEGER, description="Valeur d'acquisition en FCFA."),
+                                "date_acquisition": types.Schema(type=types.Type.STRING, description="Date exacte d'achat au format YYYY-MM-DD (laisser vide si non encore précisée par le commerçant)."),
+                                "est_initiale": types.Schema(type=types.Type.BOOLEAN, description="true si bien ancien déjà possédé avant Growth (sans décaisser la caisse actuelle) ; false si nouvel achat."),
+                                "mode_paiement": types.Schema(type=types.Type.STRING, description="ESPECES, WAVE, WAVE_BUSINESS, ORANGE_MONEY, ORANGE_BUSINESS, BANQUE ou CAISSE_EXTERIEURE."),
+                                "depuis_tresorerie_growth": types.Schema(type=types.Type.BOOLEAN, description="Laisser vide si non précisé ; true si payé depuis la trésorerie Growth ; false si caisse extérieure."),
+                                "compte_syscohada": types.Schema(type=types.Type.STRING, description="Compte Classe 2 optionnel (213, 22, 231, 234, 241, 2441, 2442, 2444, 245, 275)."),
+                            },
+                            required=["designation"],
                         ),
                         **_nb_kw,
                     ),
@@ -2606,6 +2634,207 @@ async def run_gemini_native_live_session(
                                                     })
                                             except Exception as e_tr:
                                                 print(f"[DIRECT TRANSFERT ERR] {e_tr}")
+                                                rep = ""
+
+                                        elif fc_name == "enregistrer_immobilisation_direct":
+                                            try:
+                                                from datetime import datetime as _dt_im
+                                                from chat_grow.immo_antifraude import determiner_fiche_compte_immo
+                                                from chat_grow.main import (
+                                                    calculer_tableau_amortissement,
+                                                    enregistrer_immobilisation_au_registre,
+                                                    finaliser_operation_locale,
+                                                )
+                                                from chat_grow.treso_antifraude import calculer_soldes_canaux_smt
+                                                des_i = str(fc_args.get("designation") or "").strip()[:120]
+                                                mnt_i = int(round(float(fc_args.get("montant_fcfa") or 0)))
+                                                dt_raw = str(fc_args.get("date_acquisition") or "").strip()[:10]
+                                                cpt_hint = str(fc_args.get("compte_syscohada") or "").strip()
+                                                est_init = fc_args.get("est_initiale")
+                                                src_i_raw = str(fc_args.get("mode_paiement") or "").upper().strip()
+                                                depuis_tg = fc_args.get("depuis_tresorerie_growth")
+
+                                                if not des_i:
+                                                    rep = "Quel est le nom ou la nature de l'immobilisation ?"
+                                                else:
+                                                    fiche_i = determiner_fiche_compte_immo(des_i, compte_hint=cpt_hint)
+                                                    if fiche_i.get("est_immobilisable") is False:
+                                                        rep = (
+                                                            f"Selon le SYSCOHADA révisé, {des_i} relève du compte {fiche_i.get('compte')} "
+                                                            f"({fiche_i.get('categorie_label')}), pas d'une immobilisation amortissable."
+                                                        )
+                                                    elif mnt_i <= 0:
+                                                        rep = f"Quel est le montant exact d'achat de {des_i} en francs CFA ?"
+                                                    elif not dt_raw or len(dt_raw) != 10 or dt_raw[4] != "-":
+                                                        rep = (
+                                                            f"À quelle date exacte as-tu acheté {des_i} ? "
+                                                            "(Précise si c'est aujourd'hui, hier, ou une date antérieure.)"
+                                                        )
+                                                    else:
+                                                        try:
+                                                            acq_dt_obj = _dt_im.strptime(dt_raw, "%Y-%m-%d").date()
+                                                        except Exception:
+                                                            acq_dt_obj = None
+                                                        if acq_dt_obj is None:
+                                                            rep = f"Je n'ai pas bien compris la date pour {des_i}. Peux-tu préciser le jour, le mois et l'année ?"
+                                                        else:
+                                                            today_d = _dt_im.now().date()
+                                                            if est_init is None and acq_dt_obj.year < today_d.year:
+                                                                est_init = True
+                                                            is_init_eff = bool(est_init)
+                                                            src_i = {
+                                                                "WAVE_BUSINESS": "WAVE_BUSINESS",
+                                                                "ORANGE_BUSINESS": "ORANGE_BUSINESS",
+                                                                "OM_BUSINESS": "ORANGE_BUSINESS",
+                                                                "WAVE": "WAVE",
+                                                                "ORANGE_MONEY": "ORANGE_MONEY",
+                                                                "OM": "ORANGE_MONEY",
+                                                                "BANQUE": "BANQUE",
+                                                                "ESPECES": "ESPECES",
+                                                                "CASH": "ESPECES",
+                                                                "CAISSE_EXTERIEURE": "CAISSE_EXTERIEURE",
+                                                                "EXTERIEUR": "CAISSE_EXTERIEURE",
+                                                            }.get(src_i_raw, src_i_raw)
+                                                            if not is_init_eff and src_i == "CAISSE_EXTERIEURE":
+                                                                depuis_tg = False
+                                                            if not is_init_eff and depuis_tg is None:
+                                                                rep = (
+                                                                    f"Pour {des_i} de {mnt_i} francs, as-tu payé depuis ta trésorerie actuelle sur Growth "
+                                                                    "(Espèces, Wave, Orange Money ou Banque), ou depuis une caisse extérieure ?"
+                                                                )
+                                                            elif not is_init_eff and depuis_tg is True and src_i not in (
+                                                                "ESPECES", "WAVE", "WAVE_BUSINESS", "ORANGE_MONEY", "ORANGE_BUSINESS", "BANQUE"
+                                                            ):
+                                                                rep = "Depuis quel canal Growth as-tu payé : Espèces, Wave, Wave Business, Orange Money, OM Business ou Banque ?"
+                                                            else:
+                                                                ob_i, txs_i = await _get_live_ob_and_txs()
+                                                                can_proceed = True
+                                                                if not is_init_eff and depuis_tg is True:
+                                                                    soldes_i = calculer_soldes_canaux_smt(txs_i)
+                                                                    bal_map_i = {
+                                                                        "ESPECES": float(soldes_i.get("caisse_571", 0)),
+                                                                        "WAVE": float(soldes_i.get("wave_5212", 0)),
+                                                                        "WAVE_BUSINESS": float(soldes_i.get("wave_5212", 0)),
+                                                                        "ORANGE_MONEY": float(soldes_i.get("orange_5213", 0)),
+                                                                        "ORANGE_BUSINESS": float(soldes_i.get("orange_5213", 0)),
+                                                                        "BANQUE": float(soldes_i.get("banque_5211", 0)),
+                                                                    }
+                                                                    dispo_i = int(round(bal_map_i.get(src_i, 0)))
+                                                                    if dispo_i < mnt_i:
+                                                                        can_proceed = False
+                                                                        rep = (
+                                                                            f"Ton solde {src_i.replace('_', ' ')} sur Growth est de {dispo_i} francs, "
+                                                                            f"c'est insuffisant pour {mnt_i} francs. Est-ce que ça vient d'une caisse extérieure ?"
+                                                                        )
+                                                                if can_proceed:
+                                                                    await _push_ui_ev({"type": "live_step", "label": f"Enregistrement immobilisation ({des_i})…", "lang": _lang_live})
+                                                                    cpt_im = str(fiche_i.get("compte") or "2442")
+                                                                    dur_im = int(fiche_i.get("duree_ans") or 0)
+                                                                    taux_im = float(fiche_i.get("taux_pct") or 0.0)
+                                                                    reg_ram = list((ob_i or {}).get("immobilisations_registre") or [])
+                                                                    sim_entry = {
+                                                                        "id": "immo_preview",
+                                                                        "designation": des_i,
+                                                                        "compte": cpt_im,
+                                                                        "valeur_achat_fcfa": mnt_i,
+                                                                        "date_acquisition": dt_raw,
+                                                                        "duree_ans": dur_im,
+                                                                        "taux_pct": taux_im,
+                                                                        "amortissable": bool(fiche_i.get("amortissable", True)),
+                                                                        "origine": "ONBOARDING" if is_init_eff else "ACHAT_LIVE",
+                                                                    }
+                                                                    reg_ram.append(sim_entry)
+                                                                    calc_ram = calculer_tableau_amortissement(reg_ram)
+                                                                    line_im = (calc_ram.get("lignes") or [{}])[-1]
+                                                                    dot_ex_i = int(line_im.get("dotation_exercice") or 0)
+                                                                    cumul_i = int(line_im.get("cumul_amortissement") or 0)
+                                                                    vnc_i = int(line_im.get("vnc") if line_im.get("vnc") is not None else mnt_i)
+
+                                                                    # Mise à jour RAM immédiate (0 ms) pour les prochains appels dans la session
+                                                                    if isinstance(_live_ob_cache, dict):
+                                                                        _live_ob_cache["immobilisations_registre"] = reg_ram
+                                                                    if not is_init_eff and depuis_tg is True and isinstance(_live_tx_cache, list):
+                                                                        _live_tx_cache.append({
+                                                                            "libelle": des_i,
+                                                                            "compte_syscohada": cpt_im,
+                                                                            "type_flux": "SORTIE",
+                                                                            "montant_fcfa": mnt_i,
+                                                                            "source_paiement": src_i,
+                                                                            "date_operation": dt_raw,
+                                                                        })
+
+                                                                    src_eff = "PATRIMOINE" if is_init_eff else (src_i if depuis_tg else "CAISSE_EXTERIEURE")
+                                                                    async def _persist_immo_bg():
+                                                                        try:
+                                                                            await asyncio.to_thread(
+                                                                                enregistrer_immobilisation_au_registre,
+                                                                                phone,
+                                                                                des_i,
+                                                                                mnt_i,
+                                                                                date_acquisition=dt_raw,
+                                                                                compte=cpt_im,
+                                                                                origine="ONBOARDING" if is_init_eff else "ACHAT_LIVE",
+                                                                                contrepartie_compte="104" if is_init_eff else ("521" if depuis_tg else "104_EXT"),
+                                                                                nature_flux_smt="PATRIMOINE_OUVERTURE" if is_init_eff else "DECAISSEMENT_IMMO_SMT",
+                                                                            )
+                                                                            if not is_init_eff:
+                                                                                op_im = {
+                                                                                    "libelle": f"{des_i} (Paiement fait par caisse extérieure)" if not depuis_tg else des_i,
+                                                                                    "libelle_base": des_i,
+                                                                                    "compte_syscohada": cpt_im,
+                                                                                    "montant_fcfa": mnt_i,
+                                                                                    "type_flux": "SORTIE",
+                                                                                    "source_paiement": src_eff,
+                                                                                    "source_mentionnee": True,
+                                                                                    "besoin_justificatif": True,
+                                                                                    "date_operation": dt_raw,
+                                                                                }
+                                                                                await asyncio.to_thread(finaliser_operation_locale, phone, demande, op_im, _lang_live)
+                                                                            await _refresh_live_ob_cache()
+                                                                        except Exception as e_imb:
+                                                                            print(f"[DIRECT IMMO BG ERR] {e_imb}")
+
+                                                                    asyncio.create_task(_persist_immo_bg())
+                                                                    dt_fr = f"{dt_raw[8:10]}/{dt_raw[5:7]}/{dt_raw[0:4]}"
+                                                                    cat_lbl = fiche_i.get("categorie_label") or f"Compte {cpt_im}"
+                                                                    amort_txt = (
+                                                                        f"Amortissement sur {dur_im} ans ({taux_im:g}% par an), dotation {dot_ex_i} francs cette année, valeur nette comptable {vnc_i} francs."
+                                                                        if dur_im > 0 else "Bien non amortissable selon le SYSCOHADA."
+                                                                    )
+                                                                    if is_init_eff:
+                                                                        rep = (
+                                                                            f"C'est enregistré dans ton patrimoine ({cat_lbl}, compte {cpt_im}) : "
+                                                                            f"{des_i} acquis le {dt_fr} pour {mnt_i} francs, sans décaisser ta trésorerie actuelle. "
+                                                                            f"{amort_txt} Cumul déjà amorti : {cumul_i} francs."
+                                                                        )
+                                                                    elif depuis_tg:
+                                                                        rep = (
+                                                                            f"C'est enregistré en immobilisation ({cat_lbl}, compte {cpt_im}) : "
+                                                                            f"{des_i} pour {mnt_i} francs le {dt_fr}, déduit de {src_i.replace('_', ' ')}. "
+                                                                            f"{amort_txt} Pense à joindre la facture via le trombone."
+                                                                        )
+                                                                    else:
+                                                                        rep = (
+                                                                            f"C'est enregistré en immobilisation ({cat_lbl}, compte {cpt_im}) : "
+                                                                            f"{des_i} pour {mnt_i} francs le {dt_fr}, paiement fait par caisse extérieure sans toucher à ta trésorerie Growth. "
+                                                                            f"{amort_txt} Pense à joindre la facture via le trombone."
+                                                                        )
+                                                                    await _push_ui_ev({
+                                                                        "type": "ui_action",
+                                                                        "action_type": "immobilisation",
+                                                                        "title": des_i,
+                                                                        "amount_fcfa": mnt_i,
+                                                                        "channel": "Patrimoine antérieur" if is_init_eff else ("Caisse extérieure" if not depuis_tg else src_i),
+                                                                        "target_tab": "etats",
+                                                                        "focus": "immo",
+                                                                        "impact": (
+                                                                            f"🏢 Compte {cpt_im} • {dur_im} ans ({taux_im:g}%/an) • Dot. {dot_ex_i:,} F • VNC {vnc_i:,} F".replace(",", " ")
+                                                                            if dur_im > 0 else f"🏢 Compte {cpt_im} • Non amortissable • VNC {vnc_i:,} F".replace(",", " ")
+                                                                        ),
+                                                                        "require_justificatif": (not is_init_eff),
+                                                                    })
+                                            except Exception as e_im:
+                                                print(f"[DIRECT IMMO ERR] {e_im}")
                                                 rep = ""
 
                                         elif fc_name == "enregistrer_carnet_direct":

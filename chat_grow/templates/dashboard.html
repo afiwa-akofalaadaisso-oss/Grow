@@ -14843,12 +14843,13 @@
                 const typ = String(msg.action_type || '').toLowerCase();
                 const isDep = (typ === 'depense' || typ === 'sortie');
                 const isCred = (typ === 'carnet' || typ === 'credit' || typ === 'dette');
-                tk.classList.remove('border-emerald-500/80', 'border-rose-500/80', 'border-amber-500/80');
-                tk.classList.add(isDep ? 'border-rose-500/80' : (isCred ? 'border-amber-500/80' : 'border-emerald-500/80'));
+                const isImmo = (typ === 'immobilisation' || typ === 'immo');
+                tk.classList.remove('border-emerald-500/80', 'border-rose-500/80', 'border-amber-500/80', 'border-indigo-500/80');
+                tk.classList.add(isImmo ? 'border-indigo-500/80' : (isDep ? 'border-rose-500/80' : (isCred ? 'border-amber-500/80' : 'border-emerald-500/80')));
 
                 const itemStr = String(msg.item_name || msg.libelle || 'Opération enregistrée');
                 const low = itemStr.toLowerCase();
-                let picto = isDep ? '🧾' : (isCred ? '📒' : '✅');
+                let picto = isImmo ? '🏢' : (isDep ? '🧾' : (isCred ? '📒' : '✅'));
                 if (low.includes('riz')) picto = '🌾';
                 else if (low.includes('huile')) picto = '🛢️';
                 else if (low.includes('sucre')) picto = '🧂';
@@ -14874,7 +14875,11 @@
                 if (recuBtn) {
                     recuBtn.disabled = false;
                     recuBtn.textContent = '📄 Reçu';
-                    recuBtn.classList.toggle('hidden', isDep);
+                    recuBtn.classList.toggle('hidden', isDep || isImmo);
+                }
+                const voirBtn = document.getElementById('gvlProofVoirBtn');
+                if (voirBtn) {
+                    voirBtn.textContent = isImmo ? 'Immobilisations →' : 'Voir →';
                 }
                 const justifBar = document.getElementById('gvlProofJustifBar');
                 if (justifBar) justifBar.classList.add('hidden');
@@ -14995,7 +15000,7 @@
                     window.reduireModeVocalLive();
                 }
                 if (typeof window.switchPmeTopView === 'function') {
-                    window.switchPmeTopView(targetTab);
+                    window.switchPmeTopView(targetTab, act.focus ? { focus: act.focus } : undefined);
                 }
             };
 

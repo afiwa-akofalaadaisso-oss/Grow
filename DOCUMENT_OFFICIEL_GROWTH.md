@@ -54,5 +54,29 @@ Pour que les soldes réels de chaque canal (`Wave`, `Wave Business`, `Orange Mon
 
 ---
 
+## 5. Pilier Immobilisations (SYSCOHADA Révisé / DGID)
+
+- **Dictionnaire SYSCOHADA Révisé & Taux DGID (`immo_antifraude.py`)** :
+  - Classification automatique selon la nature du bien :
+    - `213` : Logiciels & sites durables (`2 à 3 ans`, `50 % / 33,33 %`)
+    - `2442` : Matériel informatique — tablettes, PC, smartphones pro, TPV (`3 ans`, `33,33 %`)
+    - `245` : Matériel de transport — motos/utilitaires (`4 ans`, `25 %`) et véhicules légers (`5 ans`, `20 %`)
+    - `241` : Matériel et outillage (`5 à 10 ans`, `10 à 20 %`)
+    - `2441` : Matériel de bureau (`5 à 10 ans`, `10 à 20 %`)
+    - `2444` : Mobilier de bureau & magasin (`10 ans`, `10 %`)
+    - `234` : Agencements & installations (`5 à 10 ans`, `10 à 20 %`)
+    - `231` : Bâtiments (`20 ans`, `5 %`)
+    - `22` / `275` : Terrains et Dépôts/Cautions (`0 %`, non amortissables)
+    - Reclassement automatique : frais de constitution (`6324`/`6325`/`646`) et abonnements SaaS (`634`) ne sont jamais immobilisés en Classe 2.
+- **Règle stricte Date & Origine (`enregistrer_immobilisation_direct`)** :
+  - **Date d'acquisition obligatoire** : Orus demande toujours la date exacte (aujourd'hui, hier ou date passée), sans jamais inventer « aujourd'hui ».
+  - **Nouvel achat** : Orus demande si le paiement vient de la **trésorerie Growth** (soustrait du canal après vérification du solde) ou d'une **caisse extérieure** (inscrit au Journal sans toucher à la trésorerie Growth), puis rappelle de joindre la facture via le trombone.
+  - **Ancienne immobilisation (acquise avant Growth, ex. `25/12/2002`)** : enregistrée au patrimoine (`est_initiale=true`, sans décaisser la trésorerie actuelle), avec calcul automatique de l'**amortissement cumulé**, de la **dotation de l'exercice (`681`)** et de la **VNC** jusqu'à aujourd'hui.
+- **Vitesse RAM (`0 ms`) & Carte Point Flash** :
+  - Lecture et calcul en RAM (`_live_ob_cache`, `_live_tx_cache`) + écriture en base en arrière-plan.
+  - Carte Point Flash dédiée **🏢 Immobilisation** affichant compte, durée, dotation `681` et VNC, avec bouton **Immobilisations →** ouvrant directement **États > Immobilisations** (`#etatsImmoCard`).
+
+---
+
 *Prochains piliers / règles à ajouter au fil de nos échanges :*
 - *(En attente de tes prochaines instructions)*
