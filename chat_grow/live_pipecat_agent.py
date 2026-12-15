@@ -1816,6 +1816,7 @@ async def run_gemini_native_live_session(
             types.FunctionDeclaration(
                 name="verifier_stock_direct",
                 description="Vérifie instantanément en base de données la disponibilité, le prix et le reste d'un produit en stock (et contrôle le garde-fou stock).",
+                behavior=types.Behavior.NON_BLOCKING,
                 parameters=types.Schema(
                     type=types.Type.OBJECT,
                     properties={
@@ -1829,6 +1830,7 @@ async def run_gemini_native_live_session(
             types.FunctionDeclaration(
                 name="enregistrer_vente_direct",
                 description="Enregistre directement une vente encaissée (701) dans le Journal et déduit le stock avec garde-fou.",
+                behavior=types.Behavior.NON_BLOCKING,
                 parameters=types.Schema(
                     type=types.Type.OBJECT,
                     properties={
@@ -1848,6 +1850,7 @@ async def run_gemini_native_live_session(
                     "Exécute toute autre action métier ou comptable Growth (8 Piliers SYSCOHADA : dépenses, achats, "
                     "caisse, carnets clients/fournisseurs 411/401, remboursements, avances, reçus, consultations de soldes)."
                 ),
+                behavior=types.Behavior.NON_BLOCKING,
                 parameters=types.Schema(
                     type=types.Type.OBJECT,
                     properties={
@@ -1862,295 +1865,338 @@ async def run_gemini_native_live_session(
         ]
     )
 
-    cfg = types.LiveConnectConfig(
-        response_modalities=["AUDIO"],
-        speech_config=types.SpeechConfig(
-            voice_config=types.VoiceConfig(
-                prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Orus")
-            )
-        ),
-        system_instruction=types.Content(parts=[types.Part.from_text(text=sys_inst)]),
-        input_audio_transcription=types.AudioTranscriptionConfig(),
-        output_audio_transcription=types.AudioTranscriptionConfig(),
-        thinking_config=types.ThinkingConfig(thinking_budget=0),
-        tools=[tool_decl],
-    )
+    def _build_live_cfg(handle: Optional[str] = None) -> types.LiveConnectConfig:
+        return types.LiveConnectConfig(
+            response_modalities=["AUDIO"],
+            speech_config=types.SpeechConfig(
+                voice_config=types.VoiceConfig(
+                    prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Orus")
+                )
+            ),
+            system_instruction=types.Content(parts=[types.Part.from_text(text=sys_inst)]),
+            input_audio_transcription=types.AudioTranscriptionConfig(),
+            output_audio_transcription=types.AudioTranscriptionConfig(),
+            thinking_config=types.ThinkingConfig(thinking_budget=0),
+            realtime_input_config=types.RealtimeInputConfig(
+                automatic_activity_detection=types.AutomaticActivityDetection(
+                    disabled=False,
+                    start_of_speech_sensitivity=types.StartSensitivity.START_SENSITIVITY_HIGH,
+                    end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_LOW,
+                    prefix_padding_ms=120,
+                    silence_duration_ms=450,
+                )
+            ),
+            session_resumption=types.SessionResumptionConfig(handle=handle),
+            tools=[tool_decl],
+        )
 
     cli = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
     speaking = False
     u_buf: list = []
     g_buf: list = []
+    resume_handle: Optional[str] = None
+    client_disconnected = False
+    sent_init_events = False
 
     try:
-        async with cli.aio.live.connect(model="gemini-3.1-flash-live-preview", config=cfg) as sess:
-            await websocket.send_text(json.dumps({"type": "session", "session_id": sid}))
-            await websocket.send_text(json.dumps({"type": "engine", "engine": "gemini_native"}))
+        while not client_disconnected:
+            cfg = _build_live_cfg(resume_handle)
+            pending_tool_tasks: set = set()
+            try:
+                async with cli.aio.live.connect(model="gemini-3.1-flash-live-preview", config=cfg) as sess:
+                    if not sent_init_events:
+                        await websocket.send_text(json.dumps({"type": "session", "session_id": sid}))
+                        await websocket.send_text(json.dumps({"type": "engine", "engine": "gemini_native"}))
+                        sent_init_events = True
 
-            async def _ws_to_gemini():
-                while True:
-                    msg = await websocket.receive()
-                    m_type = msg.get("type")
-                    if m_type == "websocket.disconnect":
-                        break
-                    raw_b = msg.get("bytes")
-                    if raw_b:
-                        await sess.send_realtime_input(
-                            audio=types.Blob(data=raw_b, mime_type="audio/pcm;rate=16000")
-                        )
-                        continue
-                    raw_t = msg.get("text")
-                    if raw_t:
+                    async def _ws_to_gemini():
+                        nonlocal client_disconnected
+                        while True:
+                            msg = await websocket.receive()
+                            m_type = msg.get("type")
+                            if m_type == "websocket.disconnect":
+                                client_disconnected = True
+                                break
+                            raw_b = msg.get("bytes")
+                            if raw_b:
+                                await sess.send_realtime_input(
+                                    audio=types.Blob(data=raw_b, mime_type="audio/pcm;rate=16000")
+                                )
+                                continue
+                            raw_t = msg.get("text")
+                            if raw_t:
+                                try:
+                                    ev = json.loads(raw_t)
+                                    if isinstance(ev, dict):
+                                        if ev.get("type") == "ping":
+                                            try:
+                                                await websocket.send_text('{"type":"pong"}')
+                                            except Exception:
+                                                pass
+                                        elif ev.get("type") in ("force_send", "end_turn"):
+                                            await sess.send_realtime_input(audio_stream_end=True)
+                                except Exception:
+                                    pass
+
+                    async def _gemini_to_ws():
+                        nonlocal speaking, resume_handle
+                        while True:
+                            got_any = False
+                            async for resp in sess.receive():
+                                got_any = True
+                                sru = getattr(resp, "session_resumption_update", None)
+                                if sru is not None:
+                                    nh = getattr(sru, "new_handle", None)
+                                    if nh:
+                                        resume_handle = nh
+                                # 1) Appels d'outils 8 Piliers SYSCOHADA (100 % NON-BLOCKING pour garder le flux audio ouvert)
+                                tc = getattr(resp, "tool_call", None)
+                                if tc and getattr(tc, "function_calls", None):
+                                    async def _run_fc_nonblocking(fc_obj):
+                                        fc_name = getattr(fc_obj, "name", "")
+                                        fc_id = getattr(fc_obj, "id", "")
+                                        fc_args = getattr(fc_obj, "args", None) or {}
+                                        demande = str(fc_args.get("demande") or fc_args.get("libelle") or fc_args.get("produit") or " ".join(u_buf) or "").strip()
+                                        _lang_live = "wo" if (detecter_langue_texte(demande) == "wo" or est_message_wolof(demande)) else "fr"
+                                        try:
+                                            await websocket.send_text(json.dumps({"type": "vad", "event": "stop", "bytes": 16000}))
+                                            await websocket.send_text(json.dumps({"type": "llm_start", "q": demande, "lang": _lang_live}))
+                                        except Exception:
+                                            pass
+
+                                        ui_actions_buf: list = []
+                                        async def _push_ui_ev(ev_dict: dict):
+                                            try:
+                                                await websocket.send_text(json.dumps(ev_dict))
+                                            except Exception:
+                                                pass
+
+                                        rep = ""
+                                        if fc_name == "verifier_stock_direct":
+                                            try:
+                                                from chat_grow.database import get_onboarding_state
+                                                from chat_grow.stock_catalogue import (
+                                                    charger_catalogue_stock,
+                                                    _trouver_correspondance_article,
+                                                    verifier_garde_fou_stock_vente,
+                                                )
+                                                prod_q = str(fc_args.get("produit") or "").strip()
+                                                q_req = fc_args.get("quantite")
+                                                u_req = fc_args.get("unite")
+                                                await _push_ui_ev({"type": "live_step", "label": f"Vérification du stock : {prod_q}…", "lang": _lang_live})
+                                                ob_s = await asyncio.to_thread(get_onboarding_state, phone) or {}
+                                                arts, _, _ = charger_catalogue_stock(ob_s)
+                                                art, cands, _ = _trouver_correspondance_article(arts, prod_q, u_req)
+                                                if not art and not cands:
+                                                    rep = f"Je ne trouve pas '{prod_q}' dans ton stock actuel."
+                                                elif not art and cands:
+                                                    rep = "Plusieurs articles correspondent : " + ", ".join(c.get("produit", "") for c in cands[:4]) + "."
+                                                else:
+                                                    q_dispo = art.get("quantite", 0)
+                                                    u_stk = art.get("unite", "unité")
+                                                    pv = art.get("prix_vente_unitaire") or art.get("prix_vente_fcfa") or 0
+                                                    if q_req is not None:
+                                                        chk = await asyncio.to_thread(
+                                                            verifier_garde_fou_stock_vente,
+                                                            ob_s,
+                                                            articles_vendus=[{"produit": art["produit"], "quantite": q_req, "unite": u_req or u_stk}],
+                                                        )
+                                                        if chk.get("status") == "STOCK_INSUFFISANT":
+                                                            rep = f"Stock insuffisant pour {art['produit']} : il ne reste que {chk.get('disponible')} {chk.get('unite')}."
+                                                        elif chk.get("status") == "UNITE_SANS_EQUIVALENCE":
+                                                            rep = f"Précise combien de {chk.get('unite_vente')} contient 1 {chk.get('unite_stock')} de {art['produit']}."
+                                                        else:
+                                                            rep = f"{art['produit']} est bien disponible : {q_dispo} {u_stk} en stock" + (f" à {int(pv)} francs l'unité." if pv else ".")
+                                                    else:
+                                                        rep = f"{art['produit']} : {q_dispo} {u_stk} en stock" + (f", prix de vente {int(pv)} francs." if pv else ".")
+                                            except Exception as e_vs:
+                                                print(f"[DIRECT STOCK ERR] {e_vs}")
+                                                rep = ""
+
+                                        elif fc_name == "enregistrer_vente_direct":
+                                            try:
+                                                from chat_grow.database import get_onboarding_state
+                                                from chat_grow.main import finaliser_operation_locale
+                                                from chat_grow.stock_catalogue import (
+                                                    charger_catalogue_stock,
+                                                    _trouver_correspondance_article,
+                                                    verifier_garde_fou_stock_vente,
+                                                )
+                                                lib_v = str(fc_args.get("libelle") or "Vente").strip()
+                                                mnt_v = int(fc_args.get("montant_fcfa") or 0)
+                                                mode_raw = str(fc_args.get("mode_paiement") or "").upper().strip()
+                                                prod_v = str(fc_args.get("produit") or "").strip()
+                                                q_v = fc_args.get("quantite")
+                                                u_v = fc_args.get("unite")
+                                                src_map = {
+                                                    "WAVE": "WAVE", "WAVE_BUSINESS": "WAVE_BUSINESS",
+                                                    "ORANGE_MONEY": "ORANGE_MONEY", "ORANGE_BUSINESS": "ORANGE_BUSINESS",
+                                                    "ESPECES": "ESPECES", "ESPÈCES": "ESPECES", "CASH": "ESPECES", "BANQUE": "BANQUE",
+                                                }
+                                                src_v = src_map.get(mode_raw, "")
+                                                if not src_v:
+                                                    rep = "Précise le mode de paiement exact (Wave, Orange Money, Espèces ou Banque)."
+                                                else:
+                                                    await _push_ui_ev({"type": "live_step", "label": "J'entre dans votre stock pour vérifier…", "lang": _lang_live})
+                                                    ob_s = await asyncio.to_thread(get_onboarding_state, phone, True) or {}
+                                                    arts_list = [{"produit": prod_v, "quantite": q_v or 1, "unite": u_v}] if prod_v else None
+                                                    if mnt_v <= 0 and prod_v:
+                                                        arts, _, _ = charger_catalogue_stock(ob_s)
+                                                        art_m, _, _ = _trouver_correspondance_article(arts, prod_v, u_v)
+                                                        if art_m and (art_m.get("prix_vente_unitaire") or art_m.get("prix_vente_fcfa")):
+                                                            pv_m = float(art_m.get("prix_vente_unitaire") or art_m.get("prix_vente_fcfa") or 0)
+                                                            mnt_v = int(round(pv_m * float(q_v or 1)))
+                                                    if mnt_v <= 0:
+                                                        rep = "Il manque le montant exact en FCFA."
+                                                    else:
+                                                        chk = await asyncio.to_thread(
+                                                            verifier_garde_fou_stock_vente,
+                                                            ob_s,
+                                                            texte_ou_description=lib_v,
+                                                            articles_vendus=arts_list,
+                                                        )
+                                                        if chk.get("status") == "STOCK_INSUFFISANT":
+                                                            rep = f"Stock insuffisant pour {chk.get('produit')} : il ne reste que {chk.get('disponible')} {chk.get('unite')}."
+                                                        elif chk.get("status") == "UNITE_SANS_EQUIVALENCE":
+                                                            rep = f"Précise combien de {chk.get('unite_vente')} contient 1 {chk.get('unite_stock')} de {chk.get('produit')}."
+                                                        else:
+                                                            await _push_ui_ev({"type": "live_step", "label": f"Enregistrement en caisse ({mnt_v} FCFA)…", "lang": _lang_live})
+                                                            op_loc = {
+                                                                "libelle": lib_v,
+                                                                "libelle_base": lib_v,
+                                                                "compte_syscohada": "701",
+                                                                "montant_fcfa": mnt_v,
+                                                                "type_flux": "ENTREE",
+                                                                "source_paiement": src_v,
+                                                                "source_mentionnee": True,
+                                                                "besoin_justificatif": False,
+                                                                "articles_vendus": arts_list,
+                                                            }
+                                                            rep = await asyncio.to_thread(finaliser_operation_locale, phone, demande, op_loc, _lang_live)
+                                                            await _push_ui_ev({
+                                                                "type": "ui_action",
+                                                                "action_type": "vente",
+                                                                "title": lib_v,
+                                                                "amount_fcfa": mnt_v,
+                                                                "channel": src_v,
+                                                                "target_tab": "journal",
+                                                            })
+                                            except Exception as e_vd:
+                                                print(f"[DIRECT VENTE ERR] {e_vd}")
+                                                rep = ""
+
+                                        if not rep:
+                                            _ui_tok = LIVE_UI_ACTIONS_CTX.set(ui_actions_buf)
+                                            _cb_tok = LIVE_UI_EMIT_CB_CTX.set(_push_ui_ev)
+                                            try:
+                                                rep = await asyncio.wait_for(
+                                                    handle_incoming_message(
+                                                        phone, demande, None, save_wa_history=False, app_session_id=sid
+                                                    ),
+                                                    timeout=35.0,
+                                                )
+                                            except Exception as e_hm:
+                                                print(f"[GEMINI NATIVE TOOL ERR] {e_hm}")
+                                                rep = "Excuse-moi, je n'ai pas pu finaliser cette opération. Peux-tu répéter ?"
+                                            finally:
+                                                LIVE_UI_ACTIONS_CTX.reset(_ui_tok)
+                                                LIVE_UI_EMIT_CB_CTX.reset(_cb_tok)
+                                            for _ua in ui_actions_buf:
+                                                await _push_ui_ev(_ua)
+
+                                        return types.FunctionResponse(
+                                            id=fc_id,
+                                            name=fc_name,
+                                            scheduling=types.FunctionResponseScheduling.WHEN_IDLE,
+                                            response={"resultat": _oralize_live_reply(rep) or "OK"},
+                                        )
+
+                                    async def _exec_and_send_tool(fc_obj):
+                                        try:
+                                            fn_resp = await _run_fc_nonblocking(fc_obj)
+                                            await sess.send_tool_response(function_responses=[fn_resp])
+                                        except Exception as e_tr:
+                                            print(f"[GEMINI NATIVE TOOL RESP ERR] {e_tr}")
+
+                                    for fc in tc.function_calls:
+                                        _t_fc = asyncio.create_task(_exec_and_send_tool(fc))
+                                        pending_tool_tasks.add(_t_fc)
+                                        _t_fc.add_done_callback(pending_tool_tasks.discard)
+                                    continue
+
+                                sc = getattr(resp, "server_content", None)
+                                if not sc:
+                                    continue
+                                if getattr(sc, "interrupted", False):
+                                    speaking = False
+                                    await websocket.send_text(json.dumps({"type": "barge_in"}))
+                                    continue
+                                it = getattr(sc, "input_transcription", None)
+                                if it and getattr(it, "text", None):
+                                    u_buf.append(str(it.text))
+                                ot = getattr(sc, "output_transcription", None)
+                                if ot and getattr(ot, "text", None):
+                                    g_buf.append(str(ot.text))
+                                mt = getattr(sc, "model_turn", None)
+                                if mt and getattr(mt, "parts", None):
+                                    for p in mt.parts:
+                                        idata = getattr(p, "inline_data", None)
+                                        if idata and getattr(idata, "data", None):
+                                            if not speaking:
+                                                speaking = True
+                                                await websocket.send_text(json.dumps({"type": "state", "state": "speaking"}))
+                                            await websocket.send_bytes(idata.data)
+                                if getattr(sc, "turn_complete", False):
+                                    u_txt = re.sub(r"\s+", " ", "".join(u_buf)).strip()
+                                    g_txt = re.sub(r"\s+", " ", "".join(g_buf)).strip()
+                                    u_buf.clear()
+                                    g_buf.clear()
+                                    if hasattr(websocket, "flush_audio"):
+                                        try:
+                                            await websocket.flush_audio()
+                                        except Exception:
+                                            pass
+                                    if u_txt:
+                                        await websocket.send_text(json.dumps({"type": "stt", "text": u_txt}))
+                                    if g_txt:
+                                        await websocket.send_text(json.dumps({"type": "llm_end", "text": g_txt}))
+                                    if speaking:
+                                        speaking = False
+                                        await websocket.send_text(json.dumps({"type": "state", "state": "listening"}))
+                                    if u_txt or g_txt:
+                                        asyncio.create_task(
+                                            asyncio.to_thread(
+                                                _append_app_chat_session_messages,
+                                                phone,
+                                                sid,
+                                                u_txt or "[Vocal Live]",
+                                                g_txt or "[Réponse vocale]",
+                                                None,
+                                                None,
+                                                None,
+                                            )
+                                        )
+                            if not got_any:
+                                break
+
+                    t_in = asyncio.create_task(_ws_to_gemini())
+                    t_out = asyncio.create_task(_gemini_to_ws())
+                    done, pending = await asyncio.wait({t_in, t_out}, return_when=asyncio.FIRST_COMPLETED)
+                    for pt in pending:
+                        pt.cancel()
                         try:
-                            ev = json.loads(raw_t)
-                            if isinstance(ev, dict):
-                                if ev.get("type") == "ping":
-                                    try:
-                                        await websocket.send_text('{"type":"pong"}')
-                                    except Exception:
-                                        pass
-                                elif ev.get("type") in ("force_send", "end_turn"):
-                                    await sess.send_realtime_input(audio_stream_end=True)
+                            await pt
                         except Exception:
                             pass
-
-            async def _gemini_to_ws():
-                nonlocal speaking
-                while True:
-                    got_any = False
-                    async for resp in sess.receive():
-                        got_any = True
-                        # 1) Appels d'outils 8 Piliers SYSCOHADA (100 % NON-BLOCKING pour garder le flux audio ouvert)
-                        tc = getattr(resp, "tool_call", None)
-                        if tc and getattr(tc, "function_calls", None):
-                            async def _run_fc_nonblocking(fc_obj):
-                                fc_name = getattr(fc_obj, "name", "")
-                                fc_id = getattr(fc_obj, "id", "")
-                                fc_args = getattr(fc_obj, "args", None) or {}
-                                demande = str(fc_args.get("demande") or fc_args.get("libelle") or fc_args.get("produit") or " ".join(u_buf) or "").strip()
-                                _lang_live = "wo" if (detecter_langue_texte(demande) == "wo" or est_message_wolof(demande)) else "fr"
-                                try:
-                                    await websocket.send_text(json.dumps({"type": "vad", "event": "stop", "bytes": 16000}))
-                                    await websocket.send_text(json.dumps({"type": "llm_start", "q": demande, "lang": _lang_live}))
-                                except Exception:
-                                    pass
-
-                                ui_actions_buf: list = []
-                                async def _push_ui_ev(ev_dict: dict):
-                                    try:
-                                        await websocket.send_text(json.dumps(ev_dict))
-                                    except Exception:
-                                        pass
-
-                                rep = ""
-                                if fc_name == "verifier_stock_direct":
-                                    try:
-                                        from chat_grow.database import get_onboarding_state
-                                        from chat_grow.stock_catalogue import (
-                                            charger_catalogue_stock,
-                                            _trouver_correspondance_article,
-                                            verifier_garde_fou_stock_vente,
-                                        )
-                                        prod_q = str(fc_args.get("produit") or "").strip()
-                                        q_req = fc_args.get("quantite")
-                                        u_req = fc_args.get("unite")
-                                        await _push_ui_ev({"type": "live_step", "label": f"Vérification du stock : {prod_q}…", "lang": _lang_live})
-                                        ob_s = await asyncio.to_thread(get_onboarding_state, phone) or {}
-                                        arts, _, _ = charger_catalogue_stock(ob_s)
-                                        art, cands, _ = _trouver_correspondance_article(arts, prod_q, u_req)
-                                        if not art and not cands:
-                                            rep = f"Je ne trouve pas '{prod_q}' dans ton stock actuel."
-                                        elif not art and cands:
-                                            rep = "Plusieurs articles correspondent : " + ", ".join(c.get("produit", "") for c in cands[:4]) + "."
-                                        else:
-                                            q_dispo = art.get("quantite", 0)
-                                            u_stk = art.get("unite", "unité")
-                                            pv = art.get("prix_vente_unitaire") or art.get("prix_vente_fcfa") or 0
-                                            if q_req is not None:
-                                                chk = await asyncio.to_thread(
-                                                    verifier_garde_fou_stock_vente,
-                                                    ob_s,
-                                                    articles_vendus=[{"produit": art["produit"], "quantite": q_req, "unite": u_req or u_stk}],
-                                                )
-                                                if chk.get("status") == "STOCK_INSUFFISANT":
-                                                    rep = f"Stock insuffisant pour {art['produit']} : il ne reste que {chk.get('disponible')} {chk.get('unite')}."
-                                                elif chk.get("status") == "UNITE_SANS_EQUIVALENCE":
-                                                    rep = f"Précise combien de {chk.get('unite_vente')} contient 1 {chk.get('unite_stock')} de {art['produit']}."
-                                                else:
-                                                    rep = f"{art['produit']} est bien disponible : {q_dispo} {u_stk} en stock" + (f" à {int(pv)} francs l'unité." if pv else ".")
-                                            else:
-                                                rep = f"{art['produit']} : {q_dispo} {u_stk} en stock" + (f", prix de vente {int(pv)} francs." if pv else ".")
-                                    except Exception as e_vs:
-                                        print(f"[DIRECT STOCK ERR] {e_vs}")
-                                        rep = ""
-
-                                elif fc_name == "enregistrer_vente_direct":
-                                    try:
-                                        from chat_grow.database import get_onboarding_state
-                                        from chat_grow.main import finaliser_operation_locale
-                                        from chat_grow.stock_catalogue import (
-                                            charger_catalogue_stock,
-                                            _trouver_correspondance_article,
-                                            verifier_garde_fou_stock_vente,
-                                        )
-                                        lib_v = str(fc_args.get("libelle") or "Vente").strip()
-                                        mnt_v = int(fc_args.get("montant_fcfa") or 0)
-                                        mode_raw = str(fc_args.get("mode_paiement") or "").upper().strip()
-                                        prod_v = str(fc_args.get("produit") or "").strip()
-                                        q_v = fc_args.get("quantite")
-                                        u_v = fc_args.get("unite")
-                                        src_map = {
-                                            "WAVE": "WAVE", "WAVE_BUSINESS": "WAVE_BUSINESS",
-                                            "ORANGE_MONEY": "ORANGE_MONEY", "ORANGE_BUSINESS": "ORANGE_BUSINESS",
-                                            "ESPECES": "ESPECES", "ESPÈCES": "ESPECES", "CASH": "ESPECES", "BANQUE": "BANQUE",
-                                        }
-                                        src_v = src_map.get(mode_raw, "")
-                                        if not src_v:
-                                            rep = "Précise le mode de paiement exact (Wave, Orange Money, Espèces ou Banque)."
-                                        else:
-                                            await _push_ui_ev({"type": "live_step", "label": "J'entre dans votre stock pour vérifier…", "lang": _lang_live})
-                                            ob_s = await asyncio.to_thread(get_onboarding_state, phone, True) or {}
-                                            arts_list = [{"produit": prod_v, "quantite": q_v or 1, "unite": u_v}] if prod_v else None
-                                            if mnt_v <= 0 and prod_v:
-                                                arts, _, _ = charger_catalogue_stock(ob_s)
-                                                art_m, _, _ = _trouver_correspondance_article(arts, prod_v, u_v)
-                                                if art_m and (art_m.get("prix_vente_unitaire") or art_m.get("prix_vente_fcfa")):
-                                                    pv_m = float(art_m.get("prix_vente_unitaire") or art_m.get("prix_vente_fcfa") or 0)
-                                                    mnt_v = int(round(pv_m * float(q_v or 1)))
-                                            if mnt_v <= 0:
-                                                rep = "Il manque le montant exact en FCFA."
-                                            else:
-                                                chk = await asyncio.to_thread(
-                                                    verifier_garde_fou_stock_vente,
-                                                    ob_s,
-                                                    texte_ou_description=lib_v,
-                                                    articles_vendus=arts_list,
-                                                )
-                                                if chk.get("status") == "STOCK_INSUFFISANT":
-                                                    rep = f"Stock insuffisant pour {chk.get('produit')} : il ne reste que {chk.get('disponible')} {chk.get('unite')}."
-                                                elif chk.get("status") == "UNITE_SANS_EQUIVALENCE":
-                                                    rep = f"Précise combien de {chk.get('unite_vente')} contient 1 {chk.get('unite_stock')} de {chk.get('produit')}."
-                                                else:
-                                                    await _push_ui_ev({"type": "live_step", "label": f"Enregistrement en caisse ({mnt_v} FCFA)…", "lang": _lang_live})
-                                                    op_loc = {
-                                                        "libelle": lib_v,
-                                                        "libelle_base": lib_v,
-                                                        "compte_syscohada": "701",
-                                                        "montant_fcfa": mnt_v,
-                                                        "type_flux": "ENTREE",
-                                                        "source_paiement": src_v,
-                                                        "source_mentionnee": True,
-                                                        "besoin_justificatif": False,
-                                                        "articles_vendus": arts_list,
-                                                    }
-                                                    rep = await asyncio.to_thread(finaliser_operation_locale, phone, demande, op_loc, _lang_live)
-                                                    await _push_ui_ev({
-                                                        "type": "ui_action",
-                                                        "action_type": "vente",
-                                                        "title": lib_v,
-                                                        "amount_fcfa": mnt_v,
-                                                        "channel": src_v,
-                                                        "target_tab": "journal",
-                                                    })
-                                    except Exception as e_vd:
-                                        print(f"[DIRECT VENTE ERR] {e_vd}")
-                                        rep = ""
-
-                                if not rep:
-                                    _ui_tok = LIVE_UI_ACTIONS_CTX.set(ui_actions_buf)
-                                    _cb_tok = LIVE_UI_EMIT_CB_CTX.set(_push_ui_ev)
-                                    try:
-                                        rep = await asyncio.wait_for(
-                                            handle_incoming_message(
-                                                phone, demande, None, save_wa_history=False, app_session_id=sid
-                                            ),
-                                            timeout=35.0,
-                                        )
-                                    except Exception as e_hm:
-                                        print(f"[GEMINI NATIVE TOOL ERR] {e_hm}")
-                                        rep = "Excuse-moi, je n'ai pas pu finaliser cette opération. Peux-tu répéter ?"
-                                    finally:
-                                        LIVE_UI_ACTIONS_CTX.reset(_ui_tok)
-                                        LIVE_UI_EMIT_CB_CTX.reset(_cb_tok)
-                                    for _ua in ui_actions_buf:
-                                        await _push_ui_ev(_ua)
-
-                                return types.FunctionResponse(
-                                    id=fc_id,
-                                    name=fc_name,
-                                    response={"resultat": _oralize_live_reply(rep) or "OK"},
-                                )
-
-                            fn_resps = await asyncio.gather(*(_run_fc_nonblocking(fc) for fc in tc.function_calls))
-                            try:
-                                await sess.send_tool_response(function_responses=list(fn_resps))
-                            except Exception as e_tr:
-                                print(f"[GEMINI NATIVE TOOL RESP ERR] {e_tr}")
-                            continue
-
-                        sc = getattr(resp, "server_content", None)
-                        if not sc:
-                            continue
-                        if getattr(sc, "interrupted", False):
-                            speaking = False
-                            await websocket.send_text(json.dumps({"type": "barge_in"}))
-                            continue
-                        it = getattr(sc, "input_transcription", None)
-                        if it and getattr(it, "text", None):
-                            u_buf.append(str(it.text))
-                        ot = getattr(sc, "output_transcription", None)
-                        if ot and getattr(ot, "text", None):
-                            g_buf.append(str(ot.text))
-                        mt = getattr(sc, "model_turn", None)
-                        if mt and getattr(mt, "parts", None):
-                            for p in mt.parts:
-                                idata = getattr(p, "inline_data", None)
-                                if idata and getattr(idata, "data", None):
-                                    if not speaking:
-                                        speaking = True
-                                        await websocket.send_text(json.dumps({"type": "state", "state": "speaking"}))
-                                    await websocket.send_bytes(idata.data)
-                        if getattr(sc, "turn_complete", False):
-                            u_txt = re.sub(r"\s+", " ", "".join(u_buf)).strip()
-                            g_txt = re.sub(r"\s+", " ", "".join(g_buf)).strip()
-                            u_buf.clear()
-                            g_buf.clear()
-                            if hasattr(websocket, "flush_audio"):
-                                try:
-                                    await websocket.flush_audio()
-                                except Exception:
-                                    pass
-                            if u_txt:
-                                await websocket.send_text(json.dumps({"type": "stt", "text": u_txt}))
-                            if g_txt:
-                                await websocket.send_text(json.dumps({"type": "llm_end", "text": g_txt}))
-                            if speaking:
-                                speaking = False
-                                await websocket.send_text(json.dumps({"type": "state", "state": "listening"}))
-                            if u_txt or g_txt:
-                                asyncio.create_task(
-                                    asyncio.to_thread(
-                                        _append_app_chat_session_messages,
-                                        phone,
-                                        sid,
-                                        u_txt or "[Vocal Live]",
-                                        g_txt or "[Réponse vocale]",
-                                        None,
-                                        None,
-                                        None,
-                                    )
-                                )
-                    if not got_any:
-                        break
-
-            t_in = asyncio.create_task(_ws_to_gemini())
-            t_out = asyncio.create_task(_gemini_to_ws())
-            done, pending = await asyncio.wait({t_in, t_out}, return_when=asyncio.FIRST_COMPLETED)
-            for pt in pending:
-                pt.cancel()
-                try:
-                    await pt
-                except Exception:
-                    pass
+            except Exception as e_sess:
+                if client_disconnected:
+                    break
+                print(f"[GEMINI NATIVE LIVE RECONNECT] {e_sess}")
+                await asyncio.sleep(0.25)
+            finally:
+                for _pt_fc in list(pending_tool_tasks):
+                    if not _pt_fc.done():
+                        _pt_fc.cancel()
     except Exception as e_gn:
         print(f"[GEMINI NATIVE LIVE ERR] {e_gn}")
     finally:
@@ -2166,10 +2212,39 @@ class _LiveKitWsAdapter:
         self._room = room
         self._audio_source = audio_source
         self._in_q: asyncio.Queue = asyncio.Queue(maxsize=400)
+        self._out_q: asyncio.Queue = asyncio.Queue()
         self._closed = False
         self._pcm_rem = bytearray()
         self._send_lock = asyncio.Lock()
+        self._gen_id = 0
+        self._pump_task: Optional[asyncio.Task] = None
         self.client_state = WebSocketState.CONNECTED
+
+    def _ensure_pump(self):
+        if self._pump_task is None or self._pump_task.done():
+            self._pump_task = asyncio.create_task(self._audio_pump())
+
+    async def _audio_pump(self):
+        from livekit import rtc
+        while not self._closed:
+            try:
+                item = await self._out_q.get()
+                if item is None:
+                    break
+                gen, blk = item
+                if gen != self._gen_id or self._closed:
+                    continue
+                af = rtc.AudioFrame(
+                    data=blk,
+                    sample_rate=LIVE_SAMPLE_RATE_OUT,
+                    num_channels=1,
+                    samples_per_channel=480,
+                )
+                await self._audio_source.capture_frame(af)
+            except asyncio.CancelledError:
+                break
+            except Exception as e_ap:
+                print(f"[LIVEKIT AUDIO PUMP ERR] {e_ap}")
 
     async def accept(self, *args, **kwargs):
         return None
@@ -2178,11 +2253,18 @@ class _LiveKitWsAdapter:
         if self._closed:
             return
         if '"barge_in"' in str(data):
-            try:
-                self._audio_source.clear_queue()
+            async with self._send_lock:
+                self._gen_id += 1
                 self._pcm_rem.clear()
-            except Exception:
-                pass
+                while not self._out_q.empty():
+                    try:
+                        self._out_q.get_nowait()
+                    except asyncio.QueueEmpty:
+                        break
+                try:
+                    self._audio_source.clear_queue()
+                except Exception:
+                    pass
         try:
             await self._room.local_participant.publish_data(
                 str(data).encode("utf-8"), reliable=True
@@ -2193,39 +2275,32 @@ class _LiveKitWsAdapter:
     async def send_bytes(self, data: bytes):
         if self._closed or not data:
             return
-        from livekit import rtc
+        self._ensure_pump()
         async with self._send_lock:
+            gen = self._gen_id
             self._pcm_rem.extend(data)
             frame_bytes = 960  # 20 ms à 24 kHz 16-bit mono (480 samples)
             while len(self._pcm_rem) >= frame_bytes and not self._closed:
                 blk = bytes(self._pcm_rem[:frame_bytes])
                 del self._pcm_rem[:frame_bytes]
-                af = rtc.AudioFrame(
-                    data=blk,
-                    sample_rate=LIVE_SAMPLE_RATE_OUT,
-                    num_channels=1,
-                    samples_per_channel=480,
-                )
-                await self._audio_source.capture_frame(af)
+                self._out_q.put_nowait((gen, blk))
 
     async def flush_audio(self):
         """Complète et envoie les derniers octets (< 20 ms) de fin de phrase pour éviter toute syllabe avalée."""
-        if self._closed or not self._pcm_rem:
+        if self._closed:
             return
-        from livekit import rtc
-        frame_bytes = 960
-        rem = len(self._pcm_rem)
-        if rem < frame_bytes:
-            self._pcm_rem.extend(b"\x00" * (frame_bytes - rem))
-        blk = bytes(self._pcm_rem[:frame_bytes])
-        self._pcm_rem.clear()
-        af = rtc.AudioFrame(
-            data=blk,
-            sample_rate=LIVE_SAMPLE_RATE_OUT,
-            num_channels=1,
-            samples_per_channel=480,
-        )
-        await self._audio_source.capture_frame(af)
+        async with self._send_lock:
+            if not self._pcm_rem:
+                return
+            self._ensure_pump()
+            gen = self._gen_id
+            frame_bytes = 960
+            rem = len(self._pcm_rem)
+            if rem < frame_bytes:
+                self._pcm_rem.extend(b"\x00" * (frame_bytes - rem))
+            blk = bytes(self._pcm_rem[:frame_bytes])
+            self._pcm_rem.clear()
+            self._out_q.put_nowait((gen, blk))
 
     async def receive(self) -> dict:
         if self._closed:
@@ -2256,6 +2331,12 @@ class _LiveKitWsAdapter:
 
     async def close(self, code: int = 1000):
         self._closed = True
+        try:
+            self._out_q.put_nowait(None)
+        except Exception:
+            pass
+        if self._pump_task and not self._pump_task.done():
+            self._pump_task.cancel()
         try:
             self._in_q.put_nowait(None)
         except Exception:
@@ -2288,7 +2369,7 @@ async def run_livekit_agent_room(
         .to_jwt()
     )
     room = rtc.Room()
-    audio_source = rtc.AudioSource(LIVE_SAMPLE_RATE_OUT, 1)
+    audio_source = rtc.AudioSource(LIVE_SAMPLE_RATE_OUT, 1, queue_size_ms=4000)
     adapter = _LiveKitWsAdapter(room, audio_source)
     stream_tasks: list = []
 
