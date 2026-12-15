@@ -2848,13 +2848,28 @@ class _LiveKitWsAdapter:
                 gen, blk = item
                 if gen != self._gen_id or self._closed:
                     continue
-                af = rtc.AudioFrame(
-                    data=blk,
-                    sample_rate=LIVE_SAMPLE_RATE_OUT,
-                    num_channels=1,
-                    samples_per_channel=480,
-                )
-                await self._audio_source.capture_frame(af)
+                # Pré-tampon anti-craquement (60 ms) quand le flux audio repart à froid
+                batch = [(gen, blk)]
+                if self._out_q.empty():
+                    for _ in range(2):
+                        try:
+                            nxt = await asyncio.wait_for(self._out_q.get(), timeout=0.035)
+                            if nxt is None:
+                                self._out_q.put_nowait(None)
+                                break
+                            batch.append(nxt)
+                        except asyncio.TimeoutError:
+                            break
+                for g_i, b_i in batch:
+                    if g_i != self._gen_id or self._closed:
+                        continue
+                    af = rtc.AudioFrame(
+                        data=b_i,
+                        sample_rate=LIVE_SAMPLE_RATE_OUT,
+                        num_channels=1,
+                        samples_per_channel=480,
+                    )
+                    await self._audio_source.capture_frame(af)
             except asyncio.CancelledError:
                 break
             except Exception as e_ap:

@@ -14106,7 +14106,8 @@
                         const room = new LK.Room({
                             adaptiveStream: false,
                             dynacast: false,
-                            audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+                            audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+                            publishDefaults: { dtx: false, red: true }
                         });
                         _gvlLkRoom = room;
                         room.on(LK.RoomEvent.TrackSubscribed, (track) => {
