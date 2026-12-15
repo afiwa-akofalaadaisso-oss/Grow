@@ -13031,6 +13031,51 @@
                 <i class="fa-solid fa-xmark text-lg"></i>
             </button>
         </div>
+
+        <div id="gvlHistoryModal" onclick="if(event.target === this) this.classList.add('hidden')"
+            class="hidden fixed inset-0 z-[175] bg-black/55 backdrop-blur-[2px] flex items-center justify-center md:p-6">
+            <div class="w-full h-full md:max-w-4xl md:h-[82vh] md:rounded-3xl bg-white text-[#110f10] shadow-2xl flex flex-col md:flex-row overflow-hidden">
+                <!-- Liste des sessions Live -->
+                <div id="gvlHistListPane" class="w-full md:w-80 shrink-0 flex flex-col border-b md:border-b-0 md:border-r border-[#e5e7eb] h-full">
+                    <div class="px-4 py-3.5 border-b border-[#e5e7eb] flex items-center justify-between gap-2 shrink-0">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="w-2 h-2 rounded-full bg-[#e85d04] shrink-0"></span>
+                            <h3 class="text-sm font-black tracking-tight truncate">Historique Live</h3>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" onclick="window._gvlNewLiveSession && window._gvlNewLiveSession()"
+                                class="px-2.5 py-1 rounded-full bg-[#c2410c] text-white text-[10.5px] font-extrabold cursor-pointer active:scale-95 transition">
+                                + Nouveau
+                            </button>
+                            <button type="button" onclick="document.getElementById('gvlHistoryModal').classList.add('hidden')"
+                                class="w-8 h-8 rounded-full bg-[#f5f6f8] text-[#110f10] flex items-center justify-center cursor-pointer">
+                                <i class="fa-solid fa-xmark text-xs"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div id="gvlHistSessionsList" class="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
+                        <div class="py-10 text-center text-xs text-slate-400">Chargement…</div>
+                    </div>
+                </div>
+                <!-- Détail de la conversation sélectionnée -->
+                <div id="gvlHistDetailPane" class="hidden md:flex flex-1 flex-col min-h-0 bg-[#faf9f8]">
+                    <div class="px-4 py-3 border-b border-[#e5e7eb] bg-white flex items-center justify-between gap-2 shrink-0">
+                        <button type="button" onclick="window._gvlHistBack && window._gvlHistBack()"
+                            class="md:hidden px-2.5 py-1 rounded-full bg-[#f5f6f8] text-xs font-bold text-[#110f10] cursor-pointer">
+                            ← Retour
+                        </button>
+                        <span id="gvlHistDetailTitle" class="text-xs font-extrabold text-[#110f10] truncate">Sélectionnez une discussion</span>
+                        <button type="button" id="gvlHistResumeBtn" onclick="window._gvlResumeSelectedSession && window._gvlResumeSelectedSession()"
+                            class="hidden px-3 py-1 rounded-full bg-[#110f10] text-white text-[10.5px] font-extrabold cursor-pointer active:scale-95 transition shrink-0">
+                            Reprendre en Live
+                        </button>
+                    </div>
+                    <div id="gvlHistMessages" class="flex-1 min-h-0 overflow-y-auto p-4 space-y-2.5">
+                        <div class="py-12 text-center text-xs text-slate-400">Touchez une session à gauche pour lire l'historique.</div>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <script>
@@ -13203,22 +13248,116 @@
                 } catch (_) { return ''; }
             }
 
-            window._gvlOpenHistory = function () {
-                const ov = document.getElementById('growthVoiceLiveOverlay');
-                if (ov) ov.classList.add('hidden');
-                const mini = document.getElementById('growthVoiceLiveMiniBar');
-                if (mini) mini.classList.add('hidden');
-                if (typeof switchPmeTopView === 'function') {
-                    switchPmeTopView('chat', { historyOnly: true });
-                } else if (typeof ouvrirChatGrowthApp === 'function') {
-                    ouvrirChatGrowthApp();
+            let _gvlHistSelectedSid = '';
+
+            window._gvlHistBack = function () {
+                const lp = document.getElementById('gvlHistListPane');
+                const dp = document.getElementById('gvlHistDetailPane');
+                if (lp) lp.classList.remove('hidden');
+                if (dp) dp.classList.add('hidden');
+            };
+
+            window._gvlNewLiveSession = function () {
+                const modal = document.getElementById('gvlHistoryModal');
+                if (modal) modal.classList.add('hidden');
+                try {
+                    const ph = _gvlGetPhone();
+                    if (ph) localStorage.setItem('growth_active_session_' + ph, '__new__');
+                } catch (_) { }
+                if (typeof window.creerNouvellePageChatApp === 'function') {
+                    window.creerNouvellePageChatApp();
                 }
-                setTimeout(() => {
-                    const hv = document.getElementById('appChatHistoryView');
-                    if (hv && hv.classList.contains('hidden') && typeof basculerVueHistoriqueChatApp === 'function') {
-                        basculerVueHistoriqueChatApp();
+            };
+
+            window._gvlResumeSelectedSession = function () {
+                const modal = document.getElementById('gvlHistoryModal');
+                if (modal) modal.classList.add('hidden');
+                if (_gvlHistSelectedSid && typeof window.selectionnerSessionChatApp === 'function') {
+                    window.selectionnerSessionChatApp(_gvlHistSelectedSid);
+                }
+            };
+
+            window._gvlSelectHistSession = async function (sid, title) {
+                _gvlHistSelectedSid = sid;
+                const lp = document.getElementById('gvlHistListPane');
+                const dp = document.getElementById('gvlHistDetailPane');
+                const titleEl = document.getElementById('gvlHistDetailTitle');
+                const msgsEl = document.getElementById('gvlHistMessages');
+                const resBtn = document.getElementById('gvlHistResumeBtn');
+                if (window.innerWidth < 768) {
+                    if (lp) lp.classList.add('hidden');
+                    if (dp) { dp.classList.remove('hidden'); dp.classList.add('flex'); }
+                }
+                if (titleEl) titleEl.textContent = title || 'Discussion Live';
+                if (resBtn) resBtn.classList.remove('hidden');
+                if (msgsEl) msgsEl.innerHTML = '<div class="py-10 text-center text-xs text-slate-400">Chargement…</div>';
+                try {
+                    const ph = _gvlGetPhone();
+                    const r = await fetch(`/api/pme/chat/history?phone=${encodeURIComponent(ph)}&session_id=${encodeURIComponent(sid)}&limit=50&_t=${Date.now()}`, { cache: 'no-store' });
+                    const d = await r.json();
+                    const list = (d && Array.isArray(d.messages)) ? d.messages : [];
+                    if (!list.length) {
+                        if (msgsEl) msgsEl.innerHTML = '<div class="py-10 text-center text-xs text-slate-400">Aucun message dans cette session.</div>';
+                        return;
                     }
-                }, 80);
+                    if (msgsEl) {
+                        msgsEl.innerHTML = list.map(m => {
+                            const isUser = String(m.role || '').toLowerCase() === 'user';
+                            const txt = String(m.text || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                            return `<div class="flex ${isUser ? 'justify-end' : 'justify-start'}">
+                                <div class="max-w-[82%] px-3.5 py-2 rounded-2xl text-xs leading-relaxed ${isUser ? 'bg-[#110f10] text-white' : 'bg-white border border-[#e5e7eb] text-[#110f10]'}">${txt}</div>
+                            </div>`;
+                        }).join('');
+                    }
+                } catch (_) {
+                    if (msgsEl) msgsEl.innerHTML = '<div class="py-10 text-center text-xs text-rose-500">Erreur de chargement.</div>';
+                }
+            };
+
+            window._gvlOpenHistory = async function () {
+                const modal = document.getElementById('gvlHistoryModal');
+                const listEl = document.getElementById('gvlHistSessionsList');
+                const lp = document.getElementById('gvlHistListPane');
+                const dp = document.getElementById('gvlHistDetailPane');
+                if (lp) lp.classList.remove('hidden');
+                if (window.innerWidth < 768 && dp) dp.classList.add('hidden');
+                if (modal) modal.classList.remove('hidden');
+                if (listEl) listEl.innerHTML = '<div class="py-10 text-center text-xs text-slate-400">Chargement…</div>';
+                try {
+                    const ph = _gvlGetPhone();
+                    if (!ph) {
+                        if (listEl) listEl.innerHTML = '<div class="py-10 text-center text-xs text-slate-400">Connectez votre compte.</div>';
+                        return;
+                    }
+                    const r = await fetch(`/api/pme/chat/sessions?phone=${encodeURIComponent(ph)}&_t=${Date.now()}`, { cache: 'no-store' });
+                    const d = await r.json();
+                    const sessions = (d && Array.isArray(d.sessions)) ? d.sessions : [];
+                    if (!sessions.length) {
+                        if (listEl) listEl.innerHTML = '<div class="py-10 text-center text-xs text-slate-400">Aucune conversation Live enregistrée.</div>';
+                        return;
+                    }
+                    if (listEl) {
+                        listEl.innerHTML = sessions.map(s => {
+                            const sid = String(s.id || '').replace(/'/g, '');
+                            const ttl = String(s.title || 'Discussion Live').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                            const preview = String(s.last_message || '').slice(0, 70).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                            const dt = String(s.updated_at || s.created_at || '').slice(0, 10);
+                            return `<button type="button" onclick="window._gvlSelectHistSession('${sid}', '${ttl.replace(/'/g, "\\'")}')"
+                                class="w-full text-left px-3 py-2.5 rounded-2xl hover:bg-[#fff7ed] border border-transparent hover:border-[#fed7aa] transition cursor-pointer">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-xs font-extrabold text-[#110f10] truncate">${ttl}</span>
+                                    <span class="text-[10px] text-slate-400 shrink-0">${dt}</span>
+                                </div>
+                                ${preview ? `<div class="text-[11px] text-[#5f5b5d] truncate mt-0.5">${preview}</div>` : ''}
+                            </button>`;
+                        }).join('');
+                        if (window.innerWidth >= 768 && sessions[0] && sessions[0].id) {
+                            window._gvlSelectHistSession(String(sessions[0].id), String(sessions[0].title || 'Discussion Live'));
+                        }
+                    }
+                } catch (_) {
+                    if (listEl) listEl.innerHTML = '<div class="py-10 text-center text-xs text-rose-500">Impossible de charger l\'historique.</div>';
+                }
             };
 
             window._gvlShowTip = function (btnEl, txt) {
@@ -13816,9 +13955,8 @@
                 } else if (msg.type === 'quota') {
                     const el = document.getElementById('gvlQuotaText');
                     if (el && typeof msg.remaining === 'number' && typeof msg.quota_total === 'number') {
-                        const bufS = Math.floor(Number(msg.buffer_seconds || 0));
                         const baseTxt = `${msg.remaining.toLocaleString('fr-FR')} / ${msg.quota_total.toLocaleString('fr-FR')} vocaux`;
-                        el.textContent = bufS > 0 ? `${baseTxt} · ${bufS}s/60s` : baseTxt;
+                        el.textContent = baseTxt;
                         if (Number(msg.deducted || 0) > 0) {
                             const badge = document.getElementById('gvlQuotaBadge');
                             if (badge) {
