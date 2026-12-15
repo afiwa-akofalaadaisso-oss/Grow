@@ -11,6 +11,7 @@
   - **Journal (`701` · Entrée)** : enregistrement de la vente au montant brut payé par le client.
   - **Stock** : vérification du stock disponible et mise à jour automatique des quantités.
   - **Trésorerie (Caisse principale Growth)** : augmentation du solde du canal concerné (`Espèces`, `Wave Business`, `OM Business` — pas de Wave perso ni Orange perso en caisse principale).
+  - **Autres moyens de paiement & Soldes initiaux (`configurer_canal_ou_solde_direct`)** : si le commerçant reçoit ou paie via un autre moyen (ex. *Mixx by Yas*, *Free Money*, *Djamo*, *Banque*, *Chèque*), Growth crée automatiquement un espace dédié dans **États > Trésorerie** et permet aussi d'enregistrer le solde déjà présent dans n'importe quel compte (*« j'avais X F dans tel compte »*).
   - **Point Flash & Reçu** : affichage de la confirmation avec possibilité de générer/envoyer le reçu client ou d'annuler en direct (`5 s`).
 
 ---

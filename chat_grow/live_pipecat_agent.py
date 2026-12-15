@@ -1902,7 +1902,12 @@ async def run_gemini_native_live_session(
             if ent_id_r:
                 txs_r = await asyncio.to_thread(get_transactions_resilient, str(ent_id_r)) or []
                 live_ob_cache["txs"] = txs_r
-                live_ob_cache["soldes"] = calculer_soldes_canaux_smt(txs_r)
+                ob_cur_r = live_ob_cache.get("state") or {}
+                live_ob_cache["soldes"] = calculer_soldes_canaux_smt(
+                    txs_r,
+                    soldes_initiaux=ob_cur_r.get("soldes_initiaux_canaux"),
+                    custom_channels=ob_cur_r.get("canaux_tresorerie_custom"),
+                )
             reg_r = list((live_ob_cache.get("state") or {}).get("immobilisations_registre") or [])
             live_ob_cache["immo_calc"] = calculer_tableau_amortissement(reg_r, raw_txs=txs_r)
             notifs_r = await asyncio.to_thread(_charger_notifications_pme_sync, phone)
@@ -2019,6 +2024,7 @@ async def run_gemini_native_live_session(
         "- `enregistrer_immobilisation_direct` pour enregistrer une immobilisation SYSCOHADA révisé (nouvel achat ou bien antérieur acquis avant Growth) avec calcul d'amortissement et dotation (681).\n"
         "- `consulter_immobilisations_direct` pour consulter instantanément en RAM (0 ms) la liste des immobilisations, leurs amortissements, dotations 681 et VNC.\n"
         "- `consulter_notifications_direct` pour consulter instantanément en RAM (0 ms) toutes les notifications (non lues/en attente ET déjà lues/validées) quand le commerçant demande des détails sur une notification précise.\n"
+        "- `configurer_canal_ou_solde_direct` pour créer un nouvel espace de trésorerie (ex: Mixx by Yas, Free Money, Djamo, Banque, Carte, Chèque) ou enregistrer un solde initial/existant sur n'importe quel compte (« j'avais X F dans tel compte »).\n"
         "- `executer_action_growth` uniquement pour les autres opérations complexes (remboursement, avance, reçu PDF, bilan complet, correction).\n"
         "RÉPONSE INSTANTANÉE STOCK : Si le commerçant demande simplement le prix, la disponibilité ou la quantité d'un article déjà listé dans `STOCK EN MAIN`, réponds DIRECTEMENT en 0 ms sans appeler d'outil ! "
         "Ne jamais inventer un chiffre, un solde ou un prix absent de `STOCK EN MAIN`. Pour les salutations ou discussions simples, réponds directement avec chaleur. "
@@ -2173,6 +2179,19 @@ async def run_gemini_native_live_session(
                             properties={
                                 "filtre": types.Schema(type=types.Type.STRING, description="Optionnel : nom ou compte d'une immobilisation ciblée."),
                             },
+                        ),
+                        **_nb_kw,
+                    ),
+                    types.FunctionDeclaration(
+                        name="configurer_canal_ou_solde_direct",
+                        description="Crée un nouvel espace dans la trésorerie pour un autre moyen de paiement (ex: Mixx by Yas, Free Money, Djamo, Banque, Chèque) et/ou enregistre un solde initial/existant sur un compte (« j'avais telle somme dans tel compte »), visible dans États > Trésorerie.",
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "nom_canal": types.Schema(type=types.Type.STRING, description="Nom du moyen de paiement ou compte (ex: Mixx by Yas, Banque, Wave Business, OM Business, Espèces, Djamo)."),
+                                "solde_initial_fcfa": types.Schema(type=types.Type.INTEGER, description="Montant déjà présent dans ce compte en FCFA (optionnel, 0 si simple création de canal)."),
+                            },
+                            required=["nom_canal"],
                         ),
                         **_nb_kw,
                     ),
@@ -2995,6 +3014,79 @@ async def run_gemini_native_live_session(
                                                     rep = f"Tu as {len(n_items)} notification(s). " + " | ".join(parts_n)
                                             except Exception as e_cn:
                                                 print(f"[DIRECT NOTIFS ERR] {e_cn}")
+                                                rep = ""
+
+                                        elif fc_name == "configurer_canal_ou_solde_direct":
+                                            try:
+                                                from chat_grow.database import update_onboarding_state
+                                                from chat_grow.treso_antifraude import calculer_soldes_canaux_smt
+                                                nom_c = str(fc_args.get("nom_canal") or "").strip()[:60]
+                                                sol_c = max(0, int(round(float(fc_args.get("solde_initial_fcfa") or 0))))
+                                                if not nom_c:
+                                                    rep = "Quel est le nom du compte ou du moyen de paiement à ajouter ?"
+                                                else:
+                                                    low_c = nom_c.lower()
+                                                    ob_cur_c = live_ob_cache.get("state")
+                                                    if not isinstance(ob_cur_c, dict):
+                                                        ob_cur_c = {}
+                                                        live_ob_cache["state"] = ob_cur_c
+                                                    std_map = {
+                                                        "banque": ("banque", "Banque"),
+                                                        "wave": ("wave", "Wave Business"),
+                                                        "orange": ("orange", "OM Business"),
+                                                        "om": ("orange", "OM Business"),
+                                                        "espece": ("caisse", "Caisse Espèces"),
+                                                        "caisse": ("caisse", "Caisse Espèces"),
+                                                    }
+                                                    matched_std = next((v for k, v in std_map.items() if k in low_c), None)
+                                                    if matched_std:
+                                                        poche_k, lbl_c = matched_std
+                                                        s_init = dict(ob_cur_c.get("soldes_initiaux_canaux") or {})
+                                                        s_init[poche_k] = sol_c
+                                                        ob_cur_c["soldes_initiaux_canaux"] = s_init
+                                                        async def _persist_std_canal():
+                                                            try:
+                                                                await asyncio.to_thread(update_onboarding_state, phone, "soldes_initiaux_canaux", s_init)
+                                                                await _refresh_live_ob_cache()
+                                                            except Exception as e_sc:
+                                                                print(f"[CANAL STD BG ERR] {e_sc}")
+                                                        asyncio.create_task(_persist_std_canal())
+                                                    else:
+                                                        lbl_c = nom_c
+                                                        c_key = re.sub(r"[^a-z0-9_]", "_", low_c).strip("_") or "autre_canal"
+                                                        c_map = dict(ob_cur_c.get("canaux_tresorerie_custom") or {})
+                                                        prev_entry = c_map.get(c_key) if isinstance(c_map.get(c_key), dict) else {}
+                                                        eff_sol = sol_c if "solde_initial_fcfa" in fc_args and fc_args.get("solde_initial_fcfa") is not None else int(prev_entry.get("solde_initial") or 0)
+                                                        c_map[c_key] = {"label": lbl_c, "solde_initial": eff_sol}
+                                                        ob_cur_c["canaux_tresorerie_custom"] = c_map
+                                                        sol_c = eff_sol
+                                                        async def _persist_cust_canal():
+                                                            try:
+                                                                await asyncio.to_thread(update_onboarding_state, phone, "canaux_tresorerie_custom", c_map)
+                                                                await _refresh_live_ob_cache()
+                                                            except Exception as e_cc:
+                                                                print(f"[CANAL CUST BG ERR] {e_cc}")
+                                                        asyncio.create_task(_persist_cust_canal())
+
+                                                    live_ob_cache["soldes"] = calculer_soldes_canaux_smt(
+                                                        list(live_ob_cache.get("txs") or []),
+                                                        soldes_initiaux=ob_cur_c.get("soldes_initiaux_canaux"),
+                                                        custom_channels=ob_cur_c.get("canaux_tresorerie_custom"),
+                                                    )
+                                                    if sol_c > 0:
+                                                        rep = f"C'est noté : l'espace {lbl_c} est créé et configuré avec un solde initial de {sol_c} francs, visible dans États Trésorerie."
+                                                    else:
+                                                        rep = f"C'est noté : l'espace {lbl_c} a été créé dans ta trésorerie (États)."
+                                                    await _push_ui_ev({
+                                                        "type": "ui_action",
+                                                        "action_type": "tresorerie",
+                                                        "title": f"Espace Trésorerie : {lbl_c}",
+                                                        "amount_fcfa": sol_c,
+                                                        "channel": lbl_c,
+                                                        "target_tab": "etats",
+                                                    })
+                                            except Exception as e_ccn:
+                                                print(f"[DIRECT CANAL ERR] {e_ccn}")
                                                 rep = ""
 
                                         elif fc_name == "enregistrer_carnet_direct":

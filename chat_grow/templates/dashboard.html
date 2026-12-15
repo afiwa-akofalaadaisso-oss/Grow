@@ -7252,6 +7252,15 @@
                 tier1Cards.push(mkCard('Wave Business', esc(_pmeFmtFcfa(t.wave_5212 || 0)), 'Compte 5212', 'fa-solid fa-wallet', 'dark'));
                 tier1Cards.push(mkCard('Orange Business', esc(_pmeFmtFcfa(t.orange_5213 || 0)), 'Compte 5213', 'fa-solid fa-mobile-screen-button', 'light'));
                 tier1Cards.push(mkCard('Caisse Espèces', `<span class="${(Number(t.caisse_571 || 0) < 0) ? 'text-rose-600' : ''}">${esc(_pmeFmtFcfa(t.caisse_571 || 0))}</span>`, 'Compte 571', 'fa-solid fa-coins', 'light'));
+                if (Number(t.banque_5211 || 0) !== 0) {
+                    tier1Cards.push(mkCard('Banque', esc(_pmeFmtFcfa(t.banque_5211 || 0)), 'Compte 5211', 'fa-solid fa-building-columns', 'light'));
+                }
+                if (Array.isArray(t.custom_channels)) {
+                    t.custom_channels.forEach(ch => {
+                        if (!ch || !ch.label) return;
+                        tier1Cards.push(mkCard(esc(ch.label), esc(_pmeFmtFcfa(ch.solde || 0)), 'Canal personnalisé', 'fa-solid fa-money-bill-transfer', 'light'));
+                    });
+                }
                 tier1Cards.push(mkCard('Frais Mobile', esc(_pmeFmtFcfa(t.frais_6318_total || 0)), 'Compte 6318', 'fa-solid fa-percent', 'light'));
             }
             if (hasTiers) {

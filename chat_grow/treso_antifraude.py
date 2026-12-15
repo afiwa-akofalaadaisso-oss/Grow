@@ -128,9 +128,10 @@ def _detecter_dest_virement(src_upper: str, raw_lib_norm: str) -> str:
 def calculer_soldes_canaux_smt(
     transactions: List[Dict[str, Any]],
     soldes_initiaux: Optional[Dict[str, int]] = None,
+    custom_channels: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
-    Calcule la position de trésorerie exacte par poche (5211 Banque, 5212 Wave, 5213 OM, 571 Caisse),
+    Calcule la position de trésorerie exacte par poche (5211 Banque, 5212 Wave, 5213 OM, 571 Caisse + canaux personnalisés),
     le solde de neutralisation 585, le cumul des frais 6318, le compte courant associé 455,
     et les alertes fiscales/juridiques (571 < 0 historique, 455 débiteur ABS, cash > 100k sans preuve).
     """
@@ -141,6 +142,19 @@ def calculer_soldes_canaux_smt(
         "orange": int(init.get("orange") or 0),
         "caisse": int(init.get("caisse") or 0),
     }
+    custom_poches: Dict[str, int] = {}
+    custom_labels: Dict[str, str] = {}
+    if isinstance(custom_channels, dict):
+        for ck, cv in custom_channels.items():
+            c_key = re.sub(r"[^a-z0-9_]", "_", str(ck or "").lower()).strip("_")
+            if not c_key:
+                continue
+            if isinstance(cv, dict):
+                custom_labels[c_key] = str(cv.get("label") or c_key.replace("_", " ").title()).strip()
+                custom_poches[c_key] = int(round(float(cv.get("solde_initial") or 0)))
+            else:
+                custom_labels[c_key] = c_key.replace("_", " ").title()
+                custom_poches[c_key] = int(round(float(cv or 0)))
     solde_585_transit = 0
     frais_6318 = 0
     apports_455 = 0
@@ -166,6 +180,14 @@ def calculer_soldes_canaux_smt(
         statut = str(tx.get("statut_validation") or "").upper().strip()
         info_c = determiner_compte_et_journal_treso(src, raw_lib)
         poche = info_c["canal"]
+        custom_key = ""
+        if src not in ("ESPECES", "CASH", "CAISSE", "CAISSE_EXTERIEURE") and poche == "caisse":
+            cand_k = re.sub(r"[^a-z0-9_]", "_", src.lower().replace("custom_", "")).strip("_")
+            if cand_k and (cand_k in custom_poches or src.startswith("CUSTOM_")):
+                custom_key = cand_k
+                if custom_key not in custom_poches:
+                    custom_poches[custom_key] = 0
+                    custom_labels[custom_key] = cand_k.replace("_", " ").title()
 
         is_585 = cpt.startswith("585") or flux == "VIREMENT_INTERNE" or any(
             k in raw_lib for k in ("sweep", "virement interne", "transfert interne", "depot agent", "depot chez agent")
@@ -193,11 +215,17 @@ def calculer_soldes_canaux_smt(
 
         # Flux standard d'encaissement ou décaissement
         if flux == "ENTREE":
-            poches[poche] += mnt
+            if custom_key:
+                custom_poches[custom_key] += mnt
+            else:
+                poches[poche] += mnt
             if cpt.startswith(("70", "411", "419")):
                 encaissements_clients += mnt
         else:
-            poches[poche] -= mnt
+            if custom_key:
+                custom_poches[custom_key] -= mnt
+            else:
+                poches[poche] -= mnt
 
         if cpt.startswith("631"):
             frais_6318 += mnt
@@ -233,7 +261,12 @@ def calculer_soldes_canaux_smt(
             })
 
     solde_455_net = apports_455 - retraits_455
-    total_treso = poches["banque"] + poches["wave"] + poches["orange"] + poches["caisse"]
+    total_custom = sum(custom_poches.values())
+    total_treso = poches["banque"] + poches["wave"] + poches["orange"] + poches["caisse"] + total_custom
+    custom_list = [
+        {"key": ck, "label": custom_labels.get(ck, ck.title()), "solde": custom_poches[ck]}
+        for ck in custom_poches
+    ]
     alertes: List[str] = []
     if poches["caisse"] < 0:
         alertes.append("CAISSE_571_NEGATIF")
@@ -253,6 +286,7 @@ def calculer_soldes_canaux_smt(
         "wave_5212": poches["wave"],
         "orange_5213": poches["orange"],
         "caisse_571": poches["caisse"],
+        "custom_channels": custom_list,
         "total_tresorerie": total_treso,
         "solde_585_transit": solde_585_transit,
         "total_virements_585": total_virements_585,

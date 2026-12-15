@@ -5974,7 +5974,11 @@ async def api_comptable_pmes(request: Request):
             "marge_commerciale_fcfa": int(ob_m.get("marge_commerciale_fcfa") or 0),
             "taux_marge_pct": float(ob_m.get("taux_marge_pct") or 0.0),
             "achats_sans_facture_fcfa": int(ob_m.get("achats_sans_facture_fcfa") or 0),
-            "tresorerie_detail_smt": calculer_soldes_canaux_smt(raw_txs),
+            "tresorerie_detail_smt": calculer_soldes_canaux_smt(
+                raw_txs,
+                soldes_initiaux=ob_m.get("soldes_initiaux_canaux") if isinstance(ob_m, dict) else None,
+                custom_channels=ob_m.get("canaux_tresorerie_custom") if isinstance(ob_m, dict) else None,
+            ),
             "billetage_dernier": ob_m.get("billetage_dernier") or None,
             "etats_tiers_smt": calculer_etats_tiers_et_balance_agee(
                 dc_rows, transactions=raw_txs, avances_commandes=list(ob_m.get("avances_commandes_registre") or [])
@@ -10063,7 +10067,11 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
             "marge_commerciale_fcfa": int(ob_j.get("marge_commerciale_fcfa") or 0),
             "taux_marge_pct": float(ob_j.get("taux_marge_pct") or 0.0),
             "achats_sans_facture_fcfa": int(ob_j.get("achats_sans_facture_fcfa") or 0),
-            "tresorerie_detail_smt": calculer_soldes_canaux_smt(raw_txs),
+            "tresorerie_detail_smt": calculer_soldes_canaux_smt(
+                raw_txs,
+                soldes_initiaux=ob_j.get("soldes_initiaux_canaux") if isinstance(ob_j, dict) else None,
+                custom_channels=ob_j.get("canaux_tresorerie_custom") if isinstance(ob_j, dict) else None,
+            ),
             "billetage_dernier": ob_j.get("billetage_dernier") or None,
             "etats_tiers_smt": (etats_tiers_j := calculer_etats_tiers_et_balance_agee(
                 dc_rows_j,
