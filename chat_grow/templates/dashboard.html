@@ -12933,11 +12933,27 @@
         style="padding-top: max(16px, env(safe-area-inset-top)); padding-bottom: max(20px, env(safe-area-inset-bottom));">
         <div class="flex items-center justify-between gap-2 pt-1">
             <div class="flex items-center gap-2 min-w-0">
-                <button type="button" onclick="window._gvlOpenHistory && window._gvlOpenHistory()"
-                    class="w-9 h-9 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center cursor-pointer active:scale-95 transition shrink-0"
-                    aria-label="Menu historique et discussions" title="Historique des discussions">
-                    <i class="fa-solid fa-bars text-xs"></i>
-                </button>
+                <div class="relative shrink-0">
+                    <button type="button" onclick="window._gvlOpenHistory && window._gvlOpenHistory()"
+                        class="w-9 h-9 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center cursor-pointer active:scale-95 transition"
+                        aria-label="Menu historique et discussions" title="Historique des discussions">
+                        <i class="fa-solid fa-bars text-xs"></i>
+                    </button>
+                    <div class="md:hidden absolute top-11 left-0 flex flex-col gap-2 z-10">
+                        <button type="button"
+                            onclick="if(window._gvlProofPause)window._gvlProofPause(true); document.getElementById('gvlJustifCamInput').click();"
+                            class="w-9 h-9 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shadow-xs cursor-pointer active:scale-95 transition"
+                            aria-label="Prendre une photo justificative" title="Prendre une photo">
+                            <i class="fa-solid fa-camera text-xs"></i>
+                        </button>
+                        <button type="button"
+                            onclick="if(window._gvlProofPause)window._gvlProofPause(true); document.getElementById('gvlJustifFileInput').click();"
+                            class="w-9 h-9 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shadow-xs cursor-pointer active:scale-95 transition"
+                            aria-label="Joindre un fichier justificatif" title="Joindre un fichier">
+                            <i class="fa-solid fa-paperclip text-xs"></i>
+                        </button>
+                    </div>
+                </div>
                 <span id="gvlConnPill"
                     class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[10.5px] font-bold text-[#5f5b5d] shrink-0">
                     <span id="gvlConnDot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
@@ -13015,13 +13031,13 @@
 
         <div class="w-full max-w-md md:max-w-none mx-auto md:px-6 flex items-center justify-center md:justify-between gap-4 md:gap-6 shrink-0">
             <button type="button" id="gvlBtnMic" onclick="togglePauseModeVocalLive()"
-                class="w-13 h-13 md:w-14 md:h-14 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shadow-xs cursor-pointer transition active:scale-95 shrink-0"
+                class="w-12 h-12 md:w-14 md:h-14 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shadow-xs cursor-pointer transition active:scale-95 shrink-0"
                 title="Mettre en pause / Reprendre le micro">
                 <i id="gvlMicIcon" class="fa-solid fa-microphone text-lg"></i>
             </button>
             <div class="flex items-center justify-center gap-3 md:gap-4">
                 <button type="button" id="gvlBtnSend" onclick="window._gvlForceSendTurn && window._gvlForceSendTurn()"
-                    class="h-13 md:h-14 px-7 md:px-10 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white font-extrabold text-xs inline-flex items-center justify-center gap-2 shadow-md cursor-pointer transition active:scale-95"
+                    class="h-12 md:h-14 px-7 md:px-10 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white font-extrabold text-xs inline-flex items-center justify-center gap-2 shadow-md cursor-pointer transition active:scale-95 shrink-0"
                     title="Envoyer / Fin de parole (utile en milieu bruyant)">
                     <i class="fa-solid fa-paper-plane text-sm"></i>
                     <span>Envoyer</span>
@@ -13034,7 +13050,7 @@
                 </button>
             </div>
             <button type="button" id="gvlBtnClose" onclick="fermerModeVocalLive()"
-                class="w-13 h-13 md:w-14 md:h-14 rounded-full bg-[#110f10] text-white flex items-center justify-center shadow-md cursor-pointer transition active:scale-95 shrink-0"
+                class="w-12 h-12 md:w-14 md:h-14 rounded-full bg-[#110f10] text-white flex items-center justify-center shadow-md cursor-pointer transition active:scale-95 shrink-0"
                 title="Terminer">
                 <i class="fa-solid fa-xmark text-lg"></i>
             </button>
