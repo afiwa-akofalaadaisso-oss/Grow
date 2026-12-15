@@ -1871,11 +1871,27 @@ async def run_gemini_native_live_session(
             _past_nat, _ob_init = await asyncio.wait_for(_preload_live_ctx(phone, sid), timeout=0.25)
         except Exception:
             _past_nat, _ob_init = [], {}
-    live_ob_cache = {"state": _ob_init, "soldes": None}
+    live_ob_cache = {"state": _ob_init, "soldes": None, "txs": [], "notifs": None}
+
+    async def _get_live_ob_and_txs():
+        ob_cur = live_ob_cache.get("state")
+        if not isinstance(ob_cur, dict) or not ob_cur:
+            ob_cur = await asyncio.to_thread(get_onboarding_state, phone) or {}
+            live_ob_cache["state"] = ob_cur
+        txs_cur = live_ob_cache.get("txs")
+        if not txs_cur:
+            from chat_grow.database import get_entreprise_by_phone_resilient, get_transactions_resilient
+            ent_c = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone) or {}
+            ent_id_c = ent_c.get("id")
+            if ent_id_c:
+                txs_cur = await asyncio.to_thread(get_transactions_resilient, str(ent_id_c)) or []
+                live_ob_cache["txs"] = txs_cur
+        return ob_cur or {}, list(txs_cur or [])
 
     async def _refresh_live_ob_cache():
         try:
             from chat_grow.database import get_entreprise_by_phone_resilient, get_transactions_resilient
+            from chat_grow.main import _charger_notifications_pme_sync
             from chat_grow.treso_antifraude import calculer_soldes_canaux_smt
             ent_r = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone, True)
             fresh_ob = await asyncio.to_thread(get_onboarding_state, phone, True)
@@ -1884,7 +1900,11 @@ async def run_gemini_native_live_session(
             ent_id_r = (ent_r or {}).get("id") if isinstance(ent_r, dict) else None
             if ent_id_r:
                 txs_r = await asyncio.to_thread(get_transactions_resilient, str(ent_id_r)) or []
+                live_ob_cache["txs"] = txs_r
                 live_ob_cache["soldes"] = calculer_soldes_canaux_smt(txs_r)
+            notifs_r = await asyncio.to_thread(_charger_notifications_pme_sync, phone)
+            if isinstance(notifs_r, dict):
+                live_ob_cache["notifs"] = notifs_r
         except Exception:
             pass
 
@@ -1940,6 +1960,26 @@ async def run_gemini_native_live_session(
         _hist_lines = [("Commerçant" if m["role"] == "user" else "Growth") + " : " + m["content"] for m in _past_nat]
         _hist_nat_block = "\n\nCONTEXTE RÉCENT DE LA CONVERSATION :\n" + "\n".join(_hist_lines)
 
+    _notif_snap_block = ""
+    try:
+        from chat_grow.notifications_push import collecter_notifications_pme
+        _n_snap = collecter_notifications_pme(None, phone, None, _ob_init)
+        _n_items = (_n_snap or {}).get("items") or []
+        if _n_items:
+            _n_lines = []
+            for _ni in _n_items[:20]:
+                _n_stat = "LUE/VALIDÉE" if _ni.get("is_read") else "NON LUE / EN ATTENTE"
+                _n_cat = _ni.get("category") or "INFO"
+                _n_ttl = str(_ni.get("title") or "").strip()
+                _n_bdy = str(_ni.get("body") or "").replace("\n", " ").strip()[:160]
+                _n_lines.append(f"- [{_n_stat} | {_n_cat}] {_n_ttl} : {_n_bdy}")
+            _notif_snap_block = (
+                "\n\nNOTIFICATIONS EN MÉMOIRE (toutes les notifications lues/validées et non lues/en attente — tu les connais par cœur en 0 ms) :\n"
+                + "\n".join(_n_lines)
+            )
+    except Exception:
+        pass
+
     sys_inst = (
         _build_locked_system_prompt("Growth PME")
         + "\n\nRÈGLE OUTIL OBLIGATOIRE : Pour TOUTE opération métier ou question sur les chiffres "
@@ -1952,6 +1992,7 @@ async def run_gemini_native_live_session(
         "- `enregistrer_carnet_direct` pour enregistrer directement un crédit client (411), une dette fournisseur (401) ou un prélèvement personnel (104).\n"
         "- `enregistrer_transfert_direct` pour enregistrer un virement interne (585 : Wave/OM vers Banque) ou un retrait d'espèces (Wave/OM vers Caisse espèces) avec frais éventuels (631).\n"
         "- `enregistrer_immobilisation_direct` pour enregistrer une immobilisation SYSCOHADA révisé (nouvel achat ou bien antérieur acquis avant Growth) avec calcul d'amortissement et dotation (681).\n"
+        "- `consulter_notifications_direct` pour consulter instantanément en RAM (0 ms) toutes les notifications (non lues/en attente ET déjà lues/validées) quand le commerçant demande des détails sur une notification précise.\n"
         "- `executer_action_growth` uniquement pour les autres opérations complexes (remboursement, avance, reçu PDF, bilan complet, correction).\n"
         "RÉPONSE INSTANTANÉE STOCK : Si le commerçant demande simplement le prix, la disponibilité ou la quantité d'un article déjà listé dans `STOCK EN MAIN`, réponds DIRECTEMENT en 0 ms sans appeler d'outil ! "
         "Ne jamais inventer un chiffre, un solde ou un prix absent de `STOCK EN MAIN`. Pour les salutations ou discussions simples, réponds directement avec chaleur. "
@@ -1969,6 +2010,7 @@ async def run_gemini_native_live_session(
         "RÉPONSE INSTANTANÉE AU RÉVEIL : Reste toujours à l'affût dès la première seconde. Si l'utilisateur dit simplement « Growth », « Tu es là ? », « Tu m'écoutes ? », « Tu m'entends ? » ou « Allô ? », réponds instantanément en un seul mot très court (« Oui » ou « Oui ? »). "
         "SILENCE & BRUIT : Si tu entends uniquement du bruit ambiant, un souffle, un frottement ou des sons inintelligibles sans parole humaine claire en français ou en wolof, reste totalement silencieux et ne réponds rien — mais ne confonds jamais un appel court (« Growth », « Tu es là ? », « Allô ? ») avec du bruit."
         + _stock_snap_block
+        + _notif_snap_block
         + _hist_nat_block
     )
 
@@ -2093,6 +2135,18 @@ async def run_gemini_native_live_session(
                                 "compte_syscohada": types.Schema(type=types.Type.STRING, description="Compte Classe 2 optionnel (213, 22, 231, 234, 241, 2441, 2442, 2444, 245, 275)."),
                             },
                             required=["designation"],
+                        ),
+                        **_nb_kw,
+                    ),
+                    types.FunctionDeclaration(
+                        name="consulter_notifications_direct",
+                        description="Consulte instantanément en RAM (0 ms) toutes les notifications (Rappels justificatifs, Dettes, Stock, Paiements, Points Flash), lues/validées et non lues/en attente, pour expliquer ou rappeler une notification précise.",
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "filtre": types.Schema(type=types.Type.STRING, description="Optionnel : TOUT, RAPPEL, NON_LUES, VALIDES, DETTES, STOCK, FLASH."),
+                                "mot_cle": types.Schema(type=types.Type.STRING, description="Optionnel : mot-clé pour cibler une notification précise."),
+                            },
                         ),
                         **_nb_kw,
                     ),
@@ -2751,10 +2805,10 @@ async def run_gemini_native_live_session(
                                                                     vnc_i = int(line_im.get("vnc") if line_im.get("vnc") is not None else mnt_i)
 
                                                                     # Mise à jour RAM immédiate (0 ms) pour les prochains appels dans la session
-                                                                    if isinstance(_live_ob_cache, dict):
-                                                                        _live_ob_cache["immobilisations_registre"] = reg_ram
-                                                                    if not is_init_eff and depuis_tg is True and isinstance(_live_tx_cache, list):
-                                                                        _live_tx_cache.append({
+                                                                    if isinstance(live_ob_cache.get("state"), dict):
+                                                                        live_ob_cache["state"]["immobilisations_registre"] = reg_ram
+                                                                    if not is_init_eff and depuis_tg is True and isinstance(live_ob_cache.get("txs"), list):
+                                                                        live_ob_cache["txs"].append({
                                                                             "libelle": des_i,
                                                                             "compte_syscohada": cpt_im,
                                                                             "type_flux": "SORTIE",
@@ -2835,6 +2889,37 @@ async def run_gemini_native_live_session(
                                                                     })
                                             except Exception as e_im:
                                                 print(f"[DIRECT IMMO ERR] {e_im}")
+                                                rep = ""
+
+                                        elif fc_name == "consulter_notifications_direct":
+                                            try:
+                                                from chat_grow.main import _charger_notifications_pme_sync
+                                                n_data = live_ob_cache.get("notifs")
+                                                if not isinstance(n_data, dict):
+                                                    n_data = await asyncio.to_thread(_charger_notifications_pme_sync, phone)
+                                                    live_ob_cache["notifs"] = n_data
+                                                n_items = list((n_data or {}).get("items") or [])
+                                                flt = str(fc_args.get("filtre") or "TOUT").upper()
+                                                kw_n = str(fc_args.get("mot_cle") or "").strip().lower()
+                                                if flt == "NON_LUES":
+                                                    n_items = [x for x in n_items if not x.get("is_read")]
+                                                elif flt == "VALIDES":
+                                                    n_items = [x for x in n_items if x.get("is_read")]
+                                                elif flt in ("RAPPEL", "DETTES", "STOCK", "FLASH", "PAIEMENT"):
+                                                    n_items = [x for x in n_items if str(x.get("category") or "").upper() == flt]
+                                                if kw_n:
+                                                    n_items = [x for x in n_items if kw_n in (str(x.get("title") or "") + " " + str(x.get("body") or "")).lower()]
+                                                if not n_items:
+                                                    rep = "Aucune notification correspondante pour le moment."
+                                                else:
+                                                    parts_n = []
+                                                    for x in n_items[:8]:
+                                                        st_n = "déjà lue" if x.get("is_read") else "en attente"
+                                                        bdy_n = str(x.get("body") or "").replace("\n", " ").strip()
+                                                        parts_n.append(f"{x.get('title')} ({st_n}) : {bdy_n}")
+                                                    rep = f"Tu as {len(n_items)} notification(s). " + " | ".join(parts_n)
+                                            except Exception as e_cn:
+                                                print(f"[DIRECT NOTIFS ERR] {e_cn}")
                                                 rep = ""
 
                                         elif fc_name == "enregistrer_carnet_direct":

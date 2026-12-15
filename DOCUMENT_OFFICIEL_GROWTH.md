@@ -75,6 +75,10 @@ Pour que les soldes réels de chaque canal (`Wave`, `Wave Business`, `Orange Mon
 - **Vitesse RAM (`0 ms`) & Carte Point Flash** :
   - Lecture et calcul en RAM (`_live_ob_cache`, `_live_tx_cache`) + écriture en base en arrière-plan.
   - Carte Point Flash dédiée **🏢 Immobilisation** affichant compte, durée, dotation `681` et VNC, avec bouton **Immobilisations →** ouvrant directement **États > Immobilisations** (`#etatsImmoCard`).
+- **Rappels automatiques & Mémoire Live des Notifications (`0 ms`)** :
+  - Toute dépense (`6xx` hors `631`) ou immobilisation (`2xx` hors patrimoine initial) sans justificatif génère automatiquement une notification de rappel dans **Rappels** avec le libellé, le montant, le mode de paiement et la date.
+  - Cliquer sur la notification ouvre directement le détail complet de l'opération + l'envoi photo/PDF.
+  - Toutes les notifications (**en attente/non lues** et **déjà lues/validées**) sont préchargées en **RAM (`0 ms`)** dans la session Live (`_notif_snap_block` + `consulter_notifications_direct`) pour qu'Orus puisse répondre instantanément sur n'importe quelle notification.
 
 ---
 

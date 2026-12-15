@@ -11037,9 +11037,13 @@
                     _ouvrirDetailNotificationFlash(item);
                     return;
                 }
-                if (item.action && item.action.type === 'UPLOAD_JUSTIFICATIF_DEPENSE') {
+                if ((item.action && (item.action.type === 'UPLOAD_JUSTIFICATIF_DEPENSE' || item.action.tx_id)) || item.category === 'RAPPEL') {
                     renderNotificationsCenter();
-                    _ouvrirDetailNotificationJustificatif(item);
+                    if (item.action && (item.action.type === 'UPLOAD_JUSTIFICATIF_DEPENSE' || item.action.tx_id)) {
+                        _ouvrirDetailNotificationJustificatif(item);
+                    } else {
+                        _ouvrirDetailNotificationFlash(item);
+                    }
                     return;
                 }
                 const act = { ...(item.action || {}) };
