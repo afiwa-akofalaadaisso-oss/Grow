@@ -2747,7 +2747,7 @@ async def run_gemini_native_live_session(
                                                                     calc_ram = calculer_tableau_amortissement(reg_ram)
                                                                     line_im = (calc_ram.get("lignes") or [{}])[-1]
                                                                     dot_ex_i = int(line_im.get("dotation_exercice") or 0)
-                                                                    cumul_i = int(line_im.get("cumul_amortissement") or 0)
+                                                                    cumul_i = int(line_im.get("amort_cumule") or line_im.get("cumul_amortissement") or 0)
                                                                     vnc_i = int(line_im.get("vnc") if line_im.get("vnc") is not None else mnt_i)
 
                                                                     # Mise à jour RAM immédiate (0 ms) pour les prochains appels dans la session

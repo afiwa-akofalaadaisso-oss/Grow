@@ -37,6 +37,7 @@ def test_pillars_tools_and_fees_locked():
         assert f'name="{fn_name}"' in AGENT, f"Outil manquant : {fn_name}"
     assert "Immobilisations" in DOC.read_text(encoding="utf-8")
     assert "Immobilisations →" in DASH
+    assert 'line_im.get("amort_cumule")' in AGENT
     assert "frais_marchand_config" in MAIN
     assert "frais_marchand_config" in AGENT
     assert '"compte_syscohada": "631"' in MAIN
