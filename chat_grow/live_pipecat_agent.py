@@ -1933,6 +1933,7 @@ async def run_gemini_native_live_session(
         "- `consulter_soldes_direct` pour consulter instantanément la trésorerie (Caisse, Wave, Orange Money, Banque) et le bilan du jour.\n"
         "- `enregistrer_depense_direct` pour enregistrer directement une dépense ou charge d'exploitation (nature, montant FCFA, mode de paiement, et si pris dans la trésorerie Growth ou en caisse extérieure).\n"
         "- `enregistrer_carnet_direct` pour enregistrer directement un crédit client (411), une dette fournisseur (401) ou un prélèvement personnel (104).\n"
+        "- `enregistrer_transfert_direct` pour enregistrer un virement interne (585 : Wave/OM vers Banque) ou un retrait d'espèces (Wave/OM vers Caisse espèces) avec frais éventuels (631).\n"
         "- `executer_action_growth` uniquement pour les autres opérations complexes (remboursement, avance, reçu PDF, bilan complet, correction).\n"
         "RÉPONSE INSTANTANÉE STOCK : Si le commerçant demande simplement le prix, la disponibilité ou la quantité d'un article déjà listé dans `STOCK EN MAIN`, réponds DIRECTEMENT en 0 ms sans appeler d'outil ! "
         "Ne jamais inventer un chiffre, un solde ou un prix absent de `STOCK EN MAIN`. Pour les salutations ou discussions simples, réponds directement avec chaleur. "
@@ -2031,6 +2032,22 @@ async def run_gemini_native_live_session(
                                 "mode_paiement": types.Schema(type=types.Type.STRING, description="ESPECES, WAVE, ORANGE_MONEY ou BANQUE (pour PRELEVEMENT_PERSO)."),
                             },
                             required=["type_operation", "libelle", "montant_fcfa"],
+                        ),
+                        **_nb_kw,
+                    ),
+                    types.FunctionDeclaration(
+                        name="enregistrer_transfert_direct",
+                        description="Enregistre un virement interne de trésorerie (585 : Wave/OM vers Banque) ou un retrait d'espèces (Wave/OM vers Caisse Espèces), avec frais éventuels en 631.",
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "type_transfert": types.Schema(type=types.Type.STRING, description="RETRAIT_ESPECES ou VIREMENT_BANQUE ou VIREMENT_INTERNE."),
+                                "montant_fcfa": types.Schema(type=types.Type.INTEGER, description="Montant transféré ou retiré en FCFA."),
+                                "source_paiement": types.Schema(type=types.Type.STRING, description="Canal d'origine : WAVE, WAVE_BUSINESS, ORANGE_MONEY, ORANGE_BUSINESS, BANQUE, ESPECES."),
+                                "dest_paiement": types.Schema(type=types.Type.STRING, description="Canal de destination : ESPECES, BANQUE, WAVE, ORANGE_MONEY."),
+                                "frais_fcfa": types.Schema(type=types.Type.INTEGER, description="Frais prélevés par l'opérateur/agent en FCFA (0 si gratuit ou non précisé)."),
+                            },
+                            required=["type_transfert", "montant_fcfa", "source_paiement"],
                         ),
                         **_nb_kw,
                     ),
@@ -2301,6 +2318,21 @@ async def run_gemini_native_live_session(
                                                                 "ESPECES": "espèces", "BANQUE": "banque",
                                                             }.get(src_v, src_v)
                                                             rep = f"C'est noté, {mnt_v} francs pour {lib_v} sur {_src_lbl}."
+                                                            try:
+                                                                _f_cfg = (ob_s or {}).get("frais_marchand_config") if isinstance(ob_s, dict) else None
+                                                                if isinstance(_f_cfg, dict) and _f_cfg.get("actif") and src_v in ("WAVE_BUSINESS", "ORANGE_BUSINESS"):
+                                                                    _pct_k = "wave_business_pct" if src_v == "WAVE_BUSINESS" else "orange_business_pct"
+                                                                    _pct_f = float(_f_cfg.get(_pct_k) or 0.0)
+                                                                    if _pct_f > 0:
+                                                                        _mnt_fr = int(round(mnt_v * _pct_f / 100.0))
+                                                                        _net_v = mnt_v - _mnt_fr
+                                                                        if _mnt_fr > 0:
+                                                                            rep = (
+                                                                                f"C'est noté : encaissement {mnt_v} francs sur {_src_lbl}, "
+                                                                                f"prélèvement de frais {_mnt_fr} francs, soit {_net_v} francs nets encaissés."
+                                                                            )
+                                                            except Exception:
+                                                                pass
                                                             await _push_ui_ev({
                                                                 "type": "ui_action",
                                                                 "action_type": "vente",
@@ -2454,6 +2486,87 @@ async def run_gemini_native_live_session(
                                                         })
                                             except Exception as e_dd:
                                                 print(f"[DIRECT DEPENSE ERR] {e_dd}")
+                                                rep = ""
+
+                                        elif fc_name == "enregistrer_transfert_direct":
+                                            try:
+                                                from chat_grow.database import get_entreprise_by_phone_resilient
+                                                from chat_grow.main import finaliser_operation_locale, save_transaction_resilient, invalidate_dashboard_cache
+                                                t_tr = str(fc_args.get("type_transfert") or "VIREMENT_INTERNE").upper().strip()
+                                                mnt_tr = int(fc_args.get("montant_fcfa") or 0)
+                                                frais_tr = max(0, int(fc_args.get("frais_fcfa") or 0))
+                                                src_map_tr = {
+                                                    "WAVE": "WAVE", "WAVE_BUSINESS": "WAVE_BUSINESS",
+                                                    "ORANGE_MONEY": "ORANGE_MONEY", "ORANGE_BUSINESS": "ORANGE_BUSINESS",
+                                                    "ESPECES": "ESPECES", "ESPÈCES": "ESPECES", "CASH": "ESPECES", "BANQUE": "BANQUE",
+                                                }
+                                                src_tr = src_map_tr.get(str(fc_args.get("source_paiement") or "").upper().strip(), "")
+                                                dest_raw = str(fc_args.get("dest_paiement") or "").upper().strip()
+                                                dest_tr = src_map_tr.get(dest_raw, "ESPECES" if "RETRAIT" in t_tr else "BANQUE")
+                                                if not src_tr:
+                                                    rep = "Précise de quel compte part l'argent (Wave, Orange Money, Banque ou Espèces)."
+                                                elif mnt_tr <= 0:
+                                                    rep = "Il manque le montant exact en FCFA."
+                                                else:
+                                                    lib_tr = (
+                                                        f"Retrait espèces ({src_tr.replace('_', ' ')} → Espèces)"
+                                                        if dest_tr == "ESPECES"
+                                                        else f"Virement interne ({src_tr.replace('_', ' ')} → {dest_tr.replace('_', ' ')})"
+                                                    )
+                                                    await _push_ui_ev({"type": "live_step", "label": f"Enregistrement {lib_tr}…", "lang": _lang_live})
+                                                    op_tr = {
+                                                        "libelle": lib_tr,
+                                                        "libelle_base": lib_tr,
+                                                        "compte_syscohada": "585",
+                                                        "montant_fcfa": mnt_tr,
+                                                        "type_flux": "SORTIE",
+                                                        "source_paiement": src_tr,
+                                                        "dest_paiement": dest_tr,
+                                                        "source_mentionnee": True,
+                                                        "besoin_justificatif": False,
+                                                    }
+
+                                                    async def _persist_tr_bg():
+                                                        try:
+                                                            await asyncio.to_thread(finaliser_operation_locale, phone, demande, op_tr, _lang_live)
+                                                            if frais_tr > 0:
+                                                                ent_t = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone) or {}
+                                                                ent_id_t = ent_t.get("id")
+                                                                if ent_id_t:
+                                                                    await asyncio.to_thread(
+                                                                        save_transaction_resilient,
+                                                                        {
+                                                                            "entreprise_id": ent_id_t,
+                                                                            "libelle": f"Frais {lib_tr}",
+                                                                            "compte_syscohada": "631",
+                                                                            "type_flux": "SORTIE",
+                                                                            "est_professionnel": True,
+                                                                            "montant_fcfa": frais_tr,
+                                                                            "source_paiement": src_tr,
+                                                                            "statut_validation": "VALIDE_PME",
+                                                                        },
+                                                                    )
+                                                                    invalidate_dashboard_cache(entreprise_id=ent_id_t)
+                                                            await _refresh_live_ob_cache()
+                                                        except Exception as e_trb:
+                                                            print(f"[DIRECT TRANSFERT BG ERR] {e_trb}")
+
+                                                    asyncio.create_task(_persist_tr_bg())
+                                                    net_tr = mnt_tr - frais_tr
+                                                    if frais_tr > 0:
+                                                        rep = f"C'est noté dans le journal : {lib_tr} de {mnt_tr} francs, avec {frais_tr} francs de frais, soit {net_tr} francs nets transférés."
+                                                    else:
+                                                        rep = f"C'est noté dans le journal : {lib_tr} de {mnt_tr} francs (sans frais)."
+                                                    await _push_ui_ev({
+                                                        "type": "ui_action",
+                                                        "action_type": "transfert",
+                                                        "title": lib_tr,
+                                                        "amount_fcfa": mnt_tr,
+                                                        "channel": f"{src_tr} → {dest_tr}",
+                                                        "target_tab": "journal",
+                                                    })
+                                            except Exception as e_tr:
+                                                print(f"[DIRECT TRANSFERT ERR] {e_tr}")
                                                 rep = ""
 
                                         elif fc_name == "enregistrer_carnet_direct":

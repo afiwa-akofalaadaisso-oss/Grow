@@ -12926,6 +12926,34 @@
             </p>
         </div>
 
+        <div id="gvlReminderMenu" class="w-full max-w-md mx-auto mb-2 px-1">
+            <div class="text-[10px] font-extrabold uppercase tracking-wider text-[#9a3412] text-center mb-1.5">
+                À ne pas oublier de préciser :
+            </div>
+            <div class="flex flex-wrap items-center justify-center gap-1.5">
+                <button type="button" onclick="window._gvlShowTip('Charges : précisez la nature, le montant FCFA, le mode de paiement, et si pris sur Growth ou caisse extérieure.')"
+                    class="px-2.5 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[10.5px] font-bold text-[#110f10] hover:bg-[#fff7ed] hover:border-[#fed7aa] active:scale-95 transition cursor-pointer">
+                    🧾 Charges
+                </button>
+                <button type="button" onclick="window._gvlShowTip('Virements internes : précisez le montant, le compte de départ (Wave/OM) et d\'arrivée (Banque) + frais éventuels.')"
+                    class="px-2.5 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[10.5px] font-bold text-[#110f10] hover:bg-[#fff7ed] hover:border-[#fed7aa] active:scale-95 transition cursor-pointer">
+                    🔄 Virements internes
+                </button>
+                <button type="button" onclick="window._gvlShowTip('Retrait espèces : précisez le montant retiré depuis Wave ou Orange Money, et les frais d\'agent éventuels.')"
+                    class="px-2.5 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[10.5px] font-bold text-[#110f10] hover:bg-[#fff7ed] hover:border-[#fed7aa] active:scale-95 transition cursor-pointer">
+                    💵 Retrait espèces
+                </button>
+                <button type="button" onclick="window._gvlShowTip('Mode de paiement : précisez Espèces, Wave, Wave Business, Orange Money, OM Business ou Banque.')"
+                    class="px-2.5 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[10.5px] font-bold text-[#110f10] hover:bg-[#fff7ed] hover:border-[#fed7aa] active:scale-95 transition cursor-pointer">
+                    💳 Mode de paiement
+                </button>
+                <button type="button" onclick="window._gvlShowTip('Pièce justificative : pour toute dépense, prenez ou importez la photo de votre ticket/reçu après l\'enregistrement.')"
+                    class="px-2.5 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[10.5px] font-bold text-[#110f10] hover:bg-[#fff7ed] hover:border-[#fed7aa] active:scale-95 transition cursor-pointer">
+                    📷 Pièce justificative
+                </button>
+            </div>
+        </div>
+
         <div class="flex items-center justify-center gap-4">
             <button type="button" id="gvlBtnMic" onclick="togglePauseModeVocalLive()"
                 class="w-14 h-14 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shadow-xs cursor-pointer transition active:scale-95"
@@ -13115,6 +13143,11 @@
                     return (localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
                 } catch (_) { return ''; }
             }
+
+            window._gvlShowTip = function (txt) {
+                const sEl = document.getElementById('gvlSubtitle');
+                if (sEl && txt) sEl.textContent = txt;
+            };
 
             function _gvlSetUi(title, sub, speaking) {
                 const tEl = document.getElementById('gvlStateTitle');
