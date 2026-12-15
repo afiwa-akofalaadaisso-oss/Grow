@@ -2482,8 +2482,8 @@ async def run_gemini_native_live_session(
                                                 rep = (
                                                     f"Trésorerie totale : {int(soldes_s.get('total_tresorerie', 0))} francs. "
                                                     f"Caisse espèces : {int(soldes_s.get('caisse_571', 0))} francs, "
-                                                    f"Wave : {int(soldes_s.get('wave_5212', 0))} francs, "
-                                                    f"Orange Money : {int(soldes_s.get('orange_5213', 0))} francs, "
+                                                    f"Wave Business : {int(soldes_s.get('wave_5212', 0))} francs, "
+                                                    f"OM Business : {int(soldes_s.get('orange_5213', 0))} francs, "
                                                     f"Banque : {int(soldes_s.get('banque_5211', 0))} francs. "
                                                     f"Aujourd'hui : {v_jour} francs de ventes et {d_jour} francs de dépenses."
                                                 )

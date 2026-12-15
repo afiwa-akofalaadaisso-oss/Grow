@@ -2148,9 +2148,8 @@
                         (701)</button>
                     <button type="button" class="filter-pill" onclick="filtrerParCompte('601', this)">Achats
                         (601)</button>
-                    <button type="button" class="filter-pill" onclick="filtrerParCompte('wave', this)">Wave</button>
-                    <button type="button" class="filter-pill" onclick="filtrerParCompte('orange', this)">Orange
-                        Money</button>
+                    <button type="button" class="filter-pill" onclick="filtrerParCompte('wave', this)">Wave Business</button>
+                    <button type="button" class="filter-pill" onclick="filtrerParCompte('orange', this)">OM Business</button>
                     <button type="button" class="filter-pill" onclick="filtrerParCompte('571', this)">Espèces /
                         Caisse
                         (571)</button>
@@ -2462,10 +2461,10 @@
                     <div class="grid grid-cols-4 gap-1.5" id="quickOpPayModes">
                         <button type="button" onclick="pickQuickOpPay(this, 'Espèces')"
                             class="py-1.5 rounded-xl text-[10.5px] font-extrabold border bg-[#110f10] border-[#110f10] text-white cursor-pointer">Espèces</button>
-                        <button type="button" onclick="pickQuickOpPay(this, 'Wave')"
-                            class="py-1.5 rounded-xl text-[10.5px] font-extrabold border bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10] cursor-pointer">Wave</button>
-                        <button type="button" onclick="pickQuickOpPay(this, 'Orange Money')"
-                            class="py-1.5 rounded-xl text-[10.5px] font-extrabold border bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10] cursor-pointer">Orange</button>
+                        <button type="button" onclick="pickQuickOpPay(this, 'Wave Business')"
+                            class="py-1.5 rounded-xl text-[10.5px] font-extrabold border bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10] cursor-pointer">Wave Biz</button>
+                        <button type="button" onclick="pickQuickOpPay(this, 'Orange Business')"
+                            class="py-1.5 rounded-xl text-[10.5px] font-extrabold border bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10] cursor-pointer">OM Biz</button>
                         <button type="button" onclick="pickQuickOpPay(this, 'Banque')"
                             class="py-1.5 rounded-xl text-[10.5px] font-extrabold border bg-[#f8f9fa] border-[#e5e7eb] text-[#110f10] cursor-pointer">Banque</button>
                     </div>
@@ -5508,14 +5507,14 @@
                 modePaiementTexte = 'Orange Business';
                 canalHtml = '<i class="fa-solid fa-mobile-screen-button text-orange-600"></i> Orange Business';
             } else if (srcUpper.includes('ORANGE') || srcUpper.includes('OM') || srcUpper.includes('MAX')) {
-                modePaiementTexte = 'Orange Money (Max it)';
-                canalHtml = '<i class="fa-solid fa-mobile-screen-button text-orange-600"></i> Orange Money';
+                modePaiementTexte = 'OM Business';
+                canalHtml = '<i class="fa-solid fa-mobile-screen-button text-orange-600"></i> OM Business';
             } else if (srcUpper.includes('BANQ') || srcUpper.includes('VIREMENT') || srcUpper.includes('CHEQUE')) {
                 modePaiementTexte = 'Banque / Virement';
                 canalHtml = '<i class="fa-solid fa-building-columns text-slate-700"></i> Banque';
             } else if (srcUpper.includes('WAVE')) {
-                modePaiementTexte = 'Wave Perso';
-                canalHtml = '<i class="fa-solid fa-mobile-screen-button text-teal-600"></i> Wave Mobile';
+                modePaiementTexte = 'Wave Business';
+                canalHtml = '<i class="fa-solid fa-mobile-screen-button text-teal-600"></i> Wave Business';
             } else {
                 const isWave = libLower.includes('wave') || cptLower.includes('wave') || cptLower.includes('514') || cptLower.includes('521') || refLower.includes('wv') || refLower.includes('au-');
                 const isOM = libLower.includes('orange') || libLower.includes('max it') || cptLower.includes('orange') || refLower.includes('om-');
@@ -5524,11 +5523,11 @@
                     modePaiementTexte = 'Espèces (Caisse)';
                     canalHtml = '<i class="fa-solid fa-cash-register text-emerald-600"></i> Caisse Espèces';
                 } else if (isOM) {
-                    modePaiementTexte = 'Orange Money (Max it)';
-                    canalHtml = '<i class="fa-solid fa-mobile-screen-button text-orange-600"></i> Orange Money';
+                    modePaiementTexte = 'OM Business';
+                    canalHtml = '<i class="fa-solid fa-mobile-screen-button text-orange-600"></i> OM Business';
                 } else if (isWave) {
-                    modePaiementTexte = 'Wave Mobile Money';
-                    canalHtml = '<i class="fa-solid fa-mobile-screen-button text-teal-600"></i> Wave Mobile';
+                    modePaiementTexte = 'Wave Business';
+                    canalHtml = '<i class="fa-solid fa-mobile-screen-button text-teal-600"></i> Wave Business';
                 }
             }
 
