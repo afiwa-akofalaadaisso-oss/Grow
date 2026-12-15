@@ -1806,7 +1806,7 @@ async def run_gemini_native_live_session(
         "- `enregistrer_vente_direct` pour enregistrer directement une vente encaissée (Espèces, Wave, Orange Money, Banque) avec déduction de stock.\n"
         "- `executer_action_growth` pour toute autre opération (dépense, achat, carnet client/fournisseur, remboursement, avance, reçu PDF, bilan, correction).\n"
         "Ne jamais inventer un chiffre, un solde ou un prix. Pour les salutations ou discussions simples, réponds directement avec chaleur. "
-        "MODE NON-BLOQUANT EN DIRECT : Ces outils tournent en arrière-plan pendant que tu parles. RÈGLE VOCALE IMPÉRATIVE : dès la fin de la phrase du commerçant et au moment même où tu appelles un outil NON_BLOCKING, PARLE TOUJOURS à voix haute sans attendre le résultat (ex. « Bien reçu Patron, j'entre dans ton stock pour vérifier… »), NE RESTE JAMAIS SILENCIEUX pendant que la base de données travaille ; puis dès que le résultat arrive, annonce naturellement les vraies valeurs (stock vérifié/déduit, total enregistré en caisse, carnet mis à jour) sans aucun terme de code. "
+        "MODE RAPIDE EN DIRECT : Utilise les outils directs `verifier_stock_direct` et `enregistrer_vente_direct` dès que possible pour répondre en moins d'une seconde, puis annonce naturellement les vraies valeurs (stock vérifié/déduit, total enregistré en caisse, carnet mis à jour) sans aucun terme de code. "
         "SILENCE & BRUIT : Si tu entends uniquement du bruit ambiant, un souffle, un frottement ou des sons inintelligibles sans parole humaine claire en français ou en wolof, reste totalement silencieux et ne réponds rien."
         + _hist_nat_block
     )
@@ -1816,7 +1816,6 @@ async def run_gemini_native_live_session(
             types.FunctionDeclaration(
                 name="verifier_stock_direct",
                 description="Vérifie instantanément en base de données la disponibilité, le prix et le reste d'un produit en stock (et contrôle le garde-fou stock).",
-                behavior=types.Behavior.NON_BLOCKING,
                 parameters=types.Schema(
                     type=types.Type.OBJECT,
                     properties={
@@ -1830,7 +1829,6 @@ async def run_gemini_native_live_session(
             types.FunctionDeclaration(
                 name="enregistrer_vente_direct",
                 description="Enregistre directement une vente encaissée (701) dans le Journal et déduit le stock avec garde-fou.",
-                behavior=types.Behavior.NON_BLOCKING,
                 parameters=types.Schema(
                     type=types.Type.OBJECT,
                     properties={
@@ -1850,7 +1848,6 @@ async def run_gemini_native_live_session(
                     "Exécute toute autre action métier ou comptable Growth (8 Piliers SYSCOHADA : dépenses, achats, "
                     "caisse, carnets clients/fournisseurs 411/401, remboursements, avances, reçus, consultations de soldes)."
                 ),
-                behavior=types.Behavior.NON_BLOCKING,
                 parameters=types.Schema(
                     type=types.Type.OBJECT,
                     properties={
@@ -2085,7 +2082,6 @@ async def run_gemini_native_live_session(
                                                 id=fc_id,
                                                 name=fc_name,
                                                 response={"resultat": rep_clean or "OK"},
-                                                scheduling=types.FunctionResponseScheduling.WHEN_IDLE,
                                             )
                                         ]
                                     )

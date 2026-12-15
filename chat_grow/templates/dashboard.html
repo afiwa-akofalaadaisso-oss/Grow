@@ -8948,7 +8948,6 @@
                 }
                 const renderRow = (s) => {
                     const isActive = s.id === _activeAppChatSessionId;
-                    const rowBg = isActive ? 'bg-[#f3f4f6]' : 'hover:bg-[#f8fafc]';
                     const cleanTitle = String(s.title || 'Discussion').replace(/^\s*🎤\s*/u, '').replace(/^\s*«\s*/, '').replace(/\s*»\s*$/, '').trim() || 'Discussion';
                     return `
                     <div onclick="selectionnerSessionChatApp('${_escChat(s.id)}')"
@@ -13835,6 +13834,9 @@
                 try {
                     if (_gvlLkRoom && _gvlLkRoom.state === 'connected' && _gvlLkRoom.localParticipant) {
                         try {
+                            if (_gvlLkAudioEls && _gvlLkAudioEls.length) {
+                                _gvlLkAudioEls.forEach(el => { try { el.play().catch(() => { }); } catch (_) { } });
+                            }
                             await _gvlLkRoom.localParticipant.setMicrophoneEnabled(true);
                             _gvlSetConnStatus('connected');
                             _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
