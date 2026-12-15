@@ -14459,7 +14459,11 @@
                 } catch (_) { }
                 _gvlAcquireWakeLock();
                 const _gvlIsIos = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
-                if (!_gvlIsIos) _gvlPlayChime(true);
+                if (_gvlIsIos) {
+                    if (typeof window._unlockVocalChimeAudio === 'function') window._unlockVocalChimeAudio();
+                } else {
+                    _gvlPlayChime(true);
+                }
 
                 const ov = document.getElementById('growthVoiceLiveOverlay');
                 if (!ov) return;
