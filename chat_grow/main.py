@@ -28318,13 +28318,6 @@ async def start_scheduler():
                 print(f"Info async sync queue: {e}")
 
         scheduler.add_job(async_flush_sync_queue, "interval", seconds=30)
-    try:
-        from chat_grow.live_pipecat_agent import _prewarm_gemini_step_pcm_cache
-        _gk_boot = (os.getenv("GEMINI_API_KEY") or "").strip()
-        if _gk_boot:
-            asyncio.create_task(_prewarm_gemini_step_pcm_cache(_gk_boot))
-    except Exception as _e_pw_boot:
-        print(f"Info prewarm Gemini Orus startup: {_e_pw_boot}")
 
         # 7. Sauvegarde quotidienne chiffrée & horodatée de l'Archive Légale 10 ans (03h00 heure de Dakar)
         scheduler.add_job(sauvegarder_base_locale_quotidienne, "cron", hour="03", minute="00", timezone=TZ_DAKAR)
