@@ -1855,10 +1855,11 @@ async def run_gemini_native_live_session(
         + "\n\nRÈGLE OUTIL OBLIGATOIRE : Pour TOUTE opération métier ou question sur les chiffres "
         "(vente, dépense, achat, stock, carnet, crédit, dette, caisse, solde, reçu, facture, client, fournisseur, bilan), "
         "tu DOIS appeler l'outil adapté AVANT de donner un chiffre définitif :\n"
-        "- `verifier_stock_direct` pour vérifier rapidement la disponibilité, le prix ou le reste d'un produit en stock.\n"
+        "- `verifier_stock_direct` uniquement si l'article demandé n'apparaît pas dans `STOCK EN MAIN` ci-dessous ou pour une vérification complexe.\n"
         "- `enregistrer_vente_direct` pour enregistrer directement une vente encaissée (Espèces, Wave, Orange Money, Banque) avec déduction de stock.\n"
         "- `executer_action_growth` pour toute autre opération (dépense, achat, carnet client/fournisseur, remboursement, avance, reçu PDF, bilan, correction).\n"
-        "Ne jamais inventer un chiffre, un solde ou un prix. Pour les salutations ou discussions simples, réponds directement avec chaleur. "
+        "RÉPONSE INSTANTANÉE STOCK : Si le commerçant demande simplement le prix, la disponibilité ou la quantité d'un article déjà listé dans `STOCK EN MAIN`, réponds DIRECTEMENT en 0 ms sans appeler d'outil ! "
+        "Ne jamais inventer un chiffre, un solde ou un prix absent de `STOCK EN MAIN`. Pour les salutations ou discussions simples, réponds directement avec chaleur. "
         "PHRASE D'ATTENTE IMMÉDIATE : Dès que tu appelles un outil (`verifier_stock_direct`, `enregistrer_vente_direct`, `executer_action_growth`), "
         "dis tout de suite une très courte phrase naturelle (ex. « Je vérifie ça tout de suite », « Un instant, je note ça ») pendant que l'opération s'exécute. "
         "MODE RAPIDE EN DIRECT : Utilise les outils directs `verifier_stock_direct` et `enregistrer_vente_direct` dès que possible pour répondre en moins d'une seconde, puis annonce naturellement les vraies valeurs (stock vérifié/déduit, total enregistré en caisse, carnet mis à jour) sans aucun terme de code. "
@@ -2109,7 +2110,9 @@ async def run_gemini_native_live_session(
                                                     rep = "Précise le mode de paiement exact (Wave, Orange Money, Espèces ou Banque)."
                                                 else:
                                                     await _push_ui_ev({"type": "live_step", "label": "J'entre dans votre stock pour vérifier…", "lang": _lang_live})
-                                                    ob_s = await asyncio.to_thread(get_onboarding_state, phone, True) or {}
+                                                    ob_s = live_ob_cache.get("state") or (await asyncio.to_thread(get_onboarding_state, phone, True) or {})
+                                                    if ob_s and not live_ob_cache.get("state"):
+                                                        live_ob_cache["state"] = ob_s
                                                     arts_list = [{"produit": prod_v, "quantite": q_v or 1, "unite": u_v}] if prod_v else None
                                                     if mnt_v <= 0 and prod_v:
                                                         arts, _, _ = charger_catalogue_stock(ob_s)
