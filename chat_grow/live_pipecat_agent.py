@@ -1729,7 +1729,7 @@ def _synth_gemini_orus_pcm_sync(api_key: str, phrase: str, cache_key: str = "") 
                 response_modalities=["AUDIO"],
                 speech_config=types.SpeechConfig(
                     voice_config=types.VoiceConfig(
-                        prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Orus")
+                        prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Aoede")
                     )
                 ),
             ),
@@ -2283,7 +2283,7 @@ async def run_gemini_native_live_session(
             "response_modalities": ["AUDIO"],
             "speech_config": types.SpeechConfig(
                 voice_config=types.VoiceConfig(
-                    prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Orus")
+                    prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Aoede")
                 )
             ),
             "system_instruction": types.Content(parts=[types.Part.from_text(text=sys_inst)]),
