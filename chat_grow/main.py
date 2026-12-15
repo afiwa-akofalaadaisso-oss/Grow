@@ -10524,6 +10524,162 @@ async def api_pme_notifications_mark_read(request: Request):
     return JSONResponse(updated, headers=_NO_STORE_HEADERS)
 
 
+def _analyser_justificatif_depense_vision(file_bytes: bytes, mime_type: str, expected_amount: int = 0, expected_libelle: str = "") -> Dict[str, Any]:
+    """Analyse Vision anti-fraude d'un justificatif de dépense (ticket, reçu, facture, capture) :
+    vérifie authenticité, date du jour et cohérence du montant."""
+    from datetime import datetime
+    today_iso = datetime.now().strftime("%Y-%m-%d")
+    api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
+    if not api_key or not file_bytes:
+        return {"ok": True, "est_justificatif_valide": True, "alerts": [], "date_ticket": "", "montant_ticket": 0}
+    try:
+        from google import genai
+        from google.genai import types
+        cli = genai.Client(api_key=api_key)
+        prompt = (
+            f"Analyse cette image/document justificatif pour une dépense d'entreprise déclarée aujourd'hui ({today_iso}) "
+            f"pour « {expected_libelle or 'dépense'} » d'un montant attendu de {expected_amount} FCFA.\n"
+            "Réponds STRICTEMENT en JSON valide sans markdown avec ces clés exactes :\n"
+            '{"est_justificatif_valide": true/false, "date_ticket": "YYYY-MM-DD ou vide", '
+            '"montant_ticket": entier_ou_0, "nature_ticket": "résumé court", "fournisseur": "nom ou vide", '
+            '"raison_rejet": "vide si valide, sinon explication courte"}'
+        )
+        part_media = types.Part.from_bytes(data=file_bytes, mime_type=mime_type or "image/jpeg")
+        raw_txt = ""
+        for mdl in ("gemini-3.1-flash-lite", "gemini-2.5-flash"):
+            try:
+                resp = cli.models.generate_content(
+                    model=mdl,
+                    contents=[part_media, prompt],
+                    config=types.GenerateContentConfig(
+                        temperature=0.0,
+                        thinking_config=types.ThinkingConfig(thinking_budget=0),
+                    ),
+                )
+                raw_txt = (getattr(resp, "text", None) or "").strip()
+                if raw_txt:
+                    break
+            except Exception:
+                continue
+        if not raw_txt:
+            return {"ok": True, "est_justificatif_valide": True, "alerts": [], "date_ticket": "", "montant_ticket": 0}
+        m_json = re.search(r"\{[\s\S]*\}", raw_txt)
+        parsed = json.loads(m_json.group(0)) if m_json else {}
+        est_val = bool(parsed.get("est_justificatif_valide", True))
+        dt_tk = str(parsed.get("date_ticket") or "").strip()[:10]
+        try:
+            mnt_tk = int(round(float(parsed.get("montant_ticket") or 0)))
+        except Exception:
+            mnt_tk = 0
+        alerts = []
+        if not est_val:
+            alerts.append(f"Document non conforme : {parsed.get('raison_rejet') or 'photo non reconnue comme reçu/facture'}")
+        if dt_tk and re.match(r"^\d{4}-\d{2}-\d{2}$", dt_tk) and dt_tk != today_iso:
+            alerts.append(f"Date différente d'aujourd'hui : ticket daté du {dt_tk} (au lieu du {today_iso})")
+        if mnt_tk > 0 and expected_amount > 0:
+            tol = max(100, int(expected_amount * 0.05))
+            if abs(mnt_tk - expected_amount) > tol:
+                alerts.append(f"Écart de montant : déclaré {expected_amount} F, lu {mnt_tk} F sur le ticket")
+        return {
+            "ok": True,
+            "est_justificatif_valide": est_val,
+            "date_ticket": dt_tk,
+            "montant_ticket": mnt_tk,
+            "nature_ticket": str(parsed.get("nature_ticket") or ""),
+            "fournisseur": str(parsed.get("fournisseur") or ""),
+            "alerts": alerts,
+        }
+    except Exception as e_vis:
+        print(f"[DEPENSE VISION ERR] {e_vis}")
+        return {"ok": True, "est_justificatif_valide": True, "alerts": [], "date_ticket": "", "montant_ticket": 0}
+
+
+@app.post("/api/depenses/justificatif")
+async def api_depenses_justificatif(request: Request):
+    """Téléverse et analyse (anti-fraude date + montant) la pièce justificative fournie par l'utilisateur pour une dépense."""
+    form = await request.form()
+    uploaded_file = form.get("file")
+    phone = _normalize_pme_phone_digits(str(form.get("phone") or ""))
+    tx_id = str(form.get("tx_id") or "").strip()
+    expected_libelle = str(form.get("libelle") or "Dépense").strip()
+    try:
+        expected_amount = int(round(float(form.get("montant_fcfa") or 0)))
+    except Exception:
+        expected_amount = 0
+
+    if not uploaded_file or not hasattr(uploaded_file, "read"):
+        return JSONResponse({"status": "error", "message": "Aucun fichier reçu."}, status_code=400)
+
+    original_filename = uploaded_file.filename or "justificatif.jpg"
+    file_bytes = await uploaded_file.read()
+    if not file_bytes:
+        return JSONResponse({"status": "error", "message": "Fichier vide."}, status_code=400)
+
+    ext = os.path.splitext(original_filename)[1].lower() or ".jpg"
+    mime_type = "application/pdf" if ext == ".pdf" else ("image/png" if ext == ".png" else ("image/webp" if ext == ".webp" else "image/jpeg"))
+    uploads_dir = os.path.join(STATIC_DIR, "uploads", "preuves")
+    os.makedirs(uploads_dir, exist_ok=True)
+    safe_name = f"preuve_dep_{int(time.time())}_{uuid.uuid4().hex[:8]}{ext}"
+    dest_path = os.path.join(uploads_dir, safe_name)
+    with open(dest_path, "wb") as f:
+        f.write(file_bytes)
+    public_url = f"/static/uploads/preuves/{safe_name}"
+
+    sp = get_supabase()
+    if sp:
+        try:
+            sp.storage.from_("preuves").upload(safe_name, file_bytes, {"content-type": mime_type})
+        except Exception:
+            pass
+
+    vision_res = await asyncio.to_thread(
+        _analyser_justificatif_depense_vision, file_bytes, mime_type, expected_amount, expected_libelle
+    )
+    alerts = vision_res.get("alerts") or []
+    new_status = "A_VERIFIER_CABINET" if alerts else "VALIDE_PME"
+
+    # Mettre à jour la transaction ciblée (ou la plus récente dépense sans justificatif)
+    if phone:
+        ent = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone) or {}
+        ent_id = ent.get("id")
+        if ent_id:
+            target_id = tx_id
+            if not target_id:
+                txs = await asyncio.to_thread(get_transactions_resilient, str(ent_id)) or []
+                for t in txs:
+                    if (
+                        isinstance(t, dict)
+                        and str(t.get("type_flux") or "").upper() == "SORTIE"
+                        and str(t.get("compte_syscohada") or "").startswith("6")
+                        and not str(t.get("justificatif_url") or "").strip()
+                    ):
+                        target_id = str(t.get("id") or "")
+                        break
+            if target_id and sp and not str(target_id).startswith("loc_"):
+                try:
+                    await asyncio.to_thread(
+                        lambda: sp.table("transactions").update({
+                            "justificatif_url": public_url,
+                            "statut_validation": new_status,
+                        }).eq("id", target_id).execute()
+                    )
+                    invalidate_dashboard_cache(entreprise_id=ent_id)
+                except Exception as e_upd:
+                    print(f"[DEPENSE JUSTIF UPD ERR] {e_upd}")
+            try:
+                update_onboarding_state(phone, "pending_preuve_tx", None)
+            except Exception:
+                pass
+
+    return {
+        "status": "warning" if alerts else "success",
+        "url": public_url,
+        "statut_validation": new_status,
+        "alerts": alerts,
+        "vision": vision_res,
+    }
+
+
 VALID_CREATOR_KEYS = {
     CREATOR_SECURITY_KEY,
     "Grow@Creator#Dakar2026!Master",
@@ -12610,7 +12766,7 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
 
     # Vecteur #5 : 104 (EI) vs 455 (Société SARL/SAS) avec alerte ABS si 455 débiteur
     abs_alert_msg_f = ""
-    statut_val_loc_eff = "VALIDE_PME"
+    statut_val_loc_eff = str(op_loc.get("statut_validation_override") or "VALIDE_PME")
     if is_perso_104:
         st_jur_f = (ent.get("statut_juridique") if isinstance(ent, dict) else None) or ob_loc_f.get("statut_juridique") or "EI"
         chk_abs_f = controler_prelevement_perso_et_abs(

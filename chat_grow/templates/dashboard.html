@@ -5452,6 +5452,9 @@
             } else if (srcUpper.includes('CREDIT') || srcUpper.includes('CARNET')) {
                 modePaiementTexte = 'Crédit / Carnet';
                 canalHtml = '<i class="fa-solid fa-handshake text-[#c2410c]"></i> Carnet Crédit';
+            } else if (srcUpper.includes('CAISSE_EXTERIEURE') || srcUpper.includes('EXTERIEURE')) {
+                modePaiementTexte = 'Paiement fait par caisse extérieure';
+                canalHtml = '<i class="fa-solid fa-wallet text-slate-600"></i> Caisse extérieure (Hors trésorerie Growth)';
             } else if (srcUpper.includes('ESPEC') || srcUpper.includes('CASH') || srcUpper.includes('CAISSE')) {
                 modePaiementTexte = 'Espèces (Caisse)';
                 canalHtml = '<i class="fa-solid fa-cash-register text-emerald-600"></i> Caisse Espèces';
@@ -10980,6 +10983,11 @@
                     _ouvrirDetailNotificationFlash(item);
                     return;
                 }
+                if (item.action && item.action.type === 'UPLOAD_JUSTIFICATIF_DEPENSE') {
+                    renderNotificationsCenter();
+                    _ouvrirDetailNotificationJustificatif(item);
+                    return;
+                }
                 const act = { ...(item.action || {}) };
                 if (act.view === 'journal' && !act.preset && item.category === 'PAIEMENT') {
                     act.preset = 'today';
@@ -11042,6 +11050,117 @@
                 `;
                 modal.classList.remove('hidden');
             }
+
+            function _ouvrirDetailNotificationJustificatif(item) {
+                let modal = document.getElementById('pmeNotifJustifModal');
+                if (!modal) {
+                    modal = document.createElement('div');
+                    modal.id = 'pmeNotifJustifModal';
+                    modal.className = 'fixed inset-0 z-[135] bg-black/60 flex items-center justify-center p-4';
+                    modal.onclick = function (e) { if (e.target === modal) modal.classList.add('hidden'); };
+                    document.body.appendChild(modal);
+                }
+                const act = item.action || {};
+                const libTxt = act.libelle || item.title || 'Dépense';
+                const mntTxt = act.montant_fcfa ? `${Number(act.montant_fcfa).toLocaleString('fr-FR')} FCFA` : '';
+                const srcTxt = act.source || '';
+                const dtTxt = act.date || '';
+                const isDark = document.documentElement.classList.contains('growth-dark');
+                const cardCls = isDark ? 'bg-[#18181b] border-[#27272a] text-[#f4f4f5]' : 'bg-white border-[#e5e7eb] text-[#110f10]';
+                const boxCls = isDark ? 'bg-[#202024] border-[#27272a] text-[#e4e4e7]' : 'bg-[#f8f7f5] border-[#efede9] text-[#110f10]';
+                modal.innerHTML = `
+                    <div class="${cardCls} w-full max-w-md rounded-3xl border shadow-2xl p-5 space-y-4">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <span class="w-11 h-11 rounded-2xl bg-[#fff7ed] border border-[#fed7aa] text-[#c2410c] flex items-center justify-center shrink-0">
+                                    <i class="fa-solid fa-receipt text-base"></i>
+                                </span>
+                                <div class="min-w-0">
+                                    <div class="text-[10px] font-extrabold uppercase tracking-wider text-[#c2410c]">Justificatif requis</div>
+                                    <h3 class="text-sm font-black leading-snug break-words">${_escNotif(libTxt)}</h3>
+                                </div>
+                            </div>
+                            <button type="button" onclick="document.getElementById('pmeNotifJustifModal').classList.add('hidden')"
+                                class="w-8 h-8 rounded-full ${isDark ? 'bg-[#27272a] text-[#f4f4f5]' : 'bg-[#f5f6f8] text-[#110f10]'} flex items-center justify-center shrink-0 cursor-pointer">
+                                <i class="fa-solid fa-xmark text-xs"></i>
+                            </button>
+                        </div>
+                        <div class="${boxCls} rounded-2xl border p-4 space-y-1.5 text-[12.5px]">
+                            ${mntTxt ? `<div><span class="font-bold">Montant :</span> ${_escNotif(mntTxt)}</div>` : ''}
+                            ${srcTxt ? `<div><span class="font-bold">Mode :</span> ${_escNotif(srcTxt)}</div>` : ''}
+                            ${dtTxt ? `<div><span class="font-bold">Date :</span> ${_escNotif(dtTxt)}</div>` : ''}
+                            <p class="pt-1 text-[12px] opacity-80 whitespace-pre-line">${_escNotif(item.body || '')}</p>
+                        </div>
+                        <div id="pmeNotifJustifFeedback" class="hidden rounded-2xl p-3 text-xs font-bold"></div>
+                        <input id="pmeNotifJustifCamInput" type="file" accept="image/*" capture="environment" class="hidden"
+                            onchange="window._pmeUploadNotifJustif && window._pmeUploadNotifJustif(this)">
+                        <input id="pmeNotifJustifFileInput" type="file" accept="image/*,application/pdf" class="hidden"
+                            onchange="window._pmeUploadNotifJustif && window._pmeUploadNotifJustif(this)">
+                        <div class="flex items-center gap-2">
+                            <button type="button" id="pmeNotifJustifCamBtn" onclick="document.getElementById('pmeNotifJustifCamInput').click()"
+                                class="flex-1 py-2.5 px-3 rounded-2xl bg-[#e85d04] text-white text-xs font-black cursor-pointer active:scale-95 transition">
+                                📷 Prendre photo
+                            </button>
+                            <button type="button" id="pmeNotifJustifFileBtn" onclick="document.getElementById('pmeNotifJustifFileInput').click()"
+                                class="flex-1 py-2.5 px-3 rounded-2xl bg-[#110f10] text-white text-xs font-bold cursor-pointer active:scale-95 transition">
+                                🖼️ Uploader fichier
+                            </button>
+                        </div>
+                    </div>
+                `;
+                window._pmeCurrentNotifJustif = {
+                    tx_id: act.tx_id || '',
+                    libelle: libTxt,
+                    montant_fcfa: Number(act.montant_fcfa || 0),
+                };
+                modal.classList.remove('hidden');
+            }
+
+            window._pmeUploadNotifJustif = async function (inputEl) {
+                const file = inputEl && inputEl.files && inputEl.files[0];
+                if (!file) return;
+                const ctx = window._pmeCurrentNotifJustif || {};
+                const fb = document.getElementById('pmeNotifJustifFeedback');
+                const camBtn = document.getElementById('pmeNotifJustifCamBtn');
+                const fileBtn = document.getElementById('pmeNotifJustifFileBtn');
+                if (camBtn) camBtn.disabled = true;
+                if (fileBtn) { fileBtn.disabled = true; fileBtn.textContent = 'Analyse…'; }
+                try {
+                    const fd = new FormData();
+                    fd.append('file', file);
+                    fd.append('phone', _getNotifPhone() || '');
+                    fd.append('tx_id', ctx.tx_id || '');
+                    fd.append('libelle', ctx.libelle || 'Dépense');
+                    fd.append('montant_fcfa', String(ctx.montant_fcfa || 0));
+                    const resp = await fetch('/api/depenses/justificatif', { method: 'POST', body: fd });
+                    const data = await resp.json();
+                    if (fb) {
+                        fb.classList.remove('hidden', 'bg-emerald-50', 'text-emerald-800', 'bg-amber-50', 'text-amber-800', 'bg-rose-50', 'text-rose-800');
+                        if (data && data.alerts && data.alerts.length) {
+                            fb.classList.add('bg-amber-50', 'text-amber-800');
+                            fb.textContent = '⚠️ Justificatif archivé avec alerte anti-fraude : ' + data.alerts.join(' · ');
+                        } else if (data && data.url) {
+                            fb.classList.add('bg-emerald-50', 'text-emerald-800');
+                            fb.textContent = '✅ Pièce justificative vérifiée (date & montant conformes) et stockée dans le Journal.';
+                        } else {
+                            throw new Error('Erreur envoi');
+                        }
+                    }
+                    if (typeof window.chargerNotificationsPme === 'function') {
+                        setTimeout(() => window.chargerNotificationsPme(true), 600);
+                    }
+                } catch (_) {
+                    if (fb) {
+                        fb.classList.remove('hidden');
+                        fb.classList.add('bg-rose-50', 'text-rose-800');
+                        fb.textContent = '❌ Échec de l’envoi, réessayez.';
+                    }
+                } finally {
+                    try { inputEl.value = ''; } catch (_) { }
+                    if (camBtn) camBtn.disabled = false;
+                    if (fileBtn) { fileBtn.disabled = false; fileBtn.textContent = '🖼️ Uploader fichier'; }
+                }
+            };
 
             window.ouvrirNotificationAction = async function (idx) {
                 const all = (window._pmeNotifsData || {}).items || [];
@@ -14299,7 +14418,11 @@
                 const undoBtn = document.getElementById('gvlProofUndoBtn');
                 if (undoBtn) { undoBtn.disabled = false; undoBtn.textContent = '↩️ Annuler'; }
                 const recuBtn = document.getElementById('gvlProofRecuBtn');
-                if (recuBtn) { recuBtn.disabled = false; recuBtn.textContent = '📄 Reçu'; }
+                if (recuBtn) {
+                    recuBtn.disabled = false;
+                    recuBtn.textContent = '📄 Reçu';
+                    recuBtn.classList.toggle('hidden', isDep);
+                }
                 const justifBar = document.getElementById('gvlProofJustifBar');
                 const camBtn = document.getElementById('gvlProofCamBtn');
                 const upBtn = document.getElementById('gvlProofUploadBtn');
@@ -14345,28 +14468,26 @@
                 if (camBtn) camBtn.disabled = true;
                 if (upBtn) { upBtn.disabled = true; upBtn.textContent = 'Envoi…'; }
                 try {
+                    const ph = _gvlGetPhone();
+                    const act = _gvlLastUiAction || {};
+                    const lbl = act.item_name || act.title || act.libelle || 'dépense';
+                    const mnt = Number(act.amount || act.amount_fcfa || 0);
                     const fd = new FormData();
                     fd.append('file', file);
-                    const upResp = await fetch('/api/upload-justificatif', { method: 'POST', body: fd });
+                    fd.append('phone', ph || '');
+                    fd.append('libelle', lbl);
+                    fd.append('montant_fcfa', String(mnt));
+                    const upResp = await fetch('/api/depenses/justificatif', { method: 'POST', body: fd });
                     const upData = await upResp.json();
                     if (upData && upData.url) {
-                        const ph = _gvlGetPhone();
-                        const sid = (typeof window._getActiveAppChatSessionId === 'function' ? window._getActiveAppChatSessionId() : '__new__') || '__new__';
-                        const act = _gvlLastUiAction || {};
-                        const lbl = act.item_name || act.title || act.libelle || 'dépense';
-                        await fetch('/api/pme/chat/send', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                phone: ph,
-                                message: `Pièce justificative jointe pour ${lbl} : ${upData.url}`,
-                                media_url: upData.url,
-                                session_id: sid,
-                            }),
-                        });
-                        if (camBtn) camBtn.textContent = '✅ Photo reçue';
-                        if (upBtn) upBtn.textContent = '✅ Justificatif envoyé';
-                        _gvlSetUi('Justificatif reçu', 'La pièce justificative a été jointe à la dépense.', false);
+                        const hasAlerts = Array.isArray(upData.alerts) && upData.alerts.length > 0;
+                        if (camBtn) camBtn.textContent = hasAlerts ? '⚠️ Alerte détectée' : '✅ Photo vérifiée';
+                        if (upBtn) upBtn.textContent = hasAlerts ? '⚠️ Vérifier' : '✅ Archivée';
+                        if (hasAlerts) {
+                            _gvlSetUi('Alerte justificatif', upData.alerts.join(' · '), false);
+                        } else {
+                            _gvlSetUi('Justificatif vérifié', 'Pièce justificative conforme et archivée.', false);
+                        }
                     } else {
                         throw new Error('Upload invalide');
                     }

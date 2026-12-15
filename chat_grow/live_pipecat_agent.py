@@ -1899,7 +1899,10 @@ async def run_gemini_native_live_session(
         "Ne jamais inventer un chiffre, un solde ou un prix absent de `STOCK EN MAIN`. Pour les salutations ou discussions simples, réponds directement avec chaleur. "
         "OUTILS DIRECTS INSTANTANÉS (ZÉRO PHRASE D'ATTENTE) : Pour TOUS les outils (`verifier_stock_direct`, `enregistrer_vente_direct`, `consulter_soldes_direct`, `enregistrer_depense_direct`, `enregistrer_carnet_direct`, `executer_action_growth`), "
         "NE DIS JAMAIS de phrase d'attente (pas de « un instant », pas de « je vérifie ») : appelle l'outil en silence et donne directement la réponse finale dès que le résultat arrive (~1s). "
-        "DÉPENSES & JUSTIFICATIF : Pour une dépense/charge d'exploitation, vérifie la nature, le montant, le mode de paiement, et si c'est pris dans sa trésorerie actuelle sur Growth ou en caisse extérieure. Après l'enregistrement, confirme le montant et le canal (ou « paiement fait par caisse extérieure »), puis demande à la fin la photo du justificatif via les boutons en bas. "
+        "DÉPENSES & JUSTIFICATIF (RÈGLE STRICTE ANTI-FRAUDE) : Pour une dépense/charge d'exploitation, vérifie la nature, le montant, le mode de paiement, et si c'est pris dans sa trésorerie actuelle sur Growth ou en caisse extérieure. "
+        "INTERDICTION FORMELLE : Growth ne génère JAMAIS de reçu pour une dépense (seul le commerçant doit fournir sa propre pièce justificative : ticket, reçu ou facture). "
+        "Après l'enregistrement, confirme le montant et le canal (ou « paiement fait par caisse extérieure »), puis demande la pièce justificative via les boutons en bas. "
+        "Si le commerçant dit qu'il n'a pas de pièce justificative à l'instant, réponds-lui franchement et avec chaleur : « Pas de souci ! Je t'enverrai de temps en temps une notification de rappel pour que tu ajoutes la photo, c'est très important pour ta comptabilité. » "
         "MODE RAPIDE EN DIRECT : Utilise toujours les outils directs (`verifier_stock_direct`, `enregistrer_vente_direct`, `consulter_soldes_direct`, `enregistrer_depense_direct`, `enregistrer_carnet_direct`) en priorité pour répondre en ~1 seconde, puis annonce naturellement les vraies valeurs (stock vérifié/déduit, total enregistré en caisse, carnet mis à jour) sans aucun terme de code. "
         "RÉPONSE INSTANTANÉE AU RÉVEIL : Reste toujours à l'affût dès la première seconde. Si l'utilisateur dit simplement « Growth », « Tu es là ? », « Tu m'écoutes ? », « Tu m'entends ? » ou « Allô ? », réponds instantanément en un seul mot très court (« Oui » ou « Oui ? »). "
         "SILENCE & BRUIT : Si tu entends uniquement du bruit ambiant, un souffle, un frottement ou des sons inintelligibles sans parole humaine claire en français ou en wolof, reste totalement silencieux et ne réponds rien — mais ne confonds jamais un appel court (« Growth », « Tu es là ? », « Allô ? ») avec du bruit."
@@ -2348,6 +2351,7 @@ async def run_gemini_native_live_session(
                                                             "source_paiement": src_eff,
                                                             "source_mentionnee": True,
                                                             "besoin_justificatif": False,
+                                                            "statut_validation_override": "EN_ATTENTE_PREUVE",
                                                         }
 
                                                         async def _persist_dep_bg():
@@ -2368,12 +2372,12 @@ async def run_gemini_native_live_session(
                                                             rep = (
                                                                 f"C'est noté dans le journal pour {lib_d} à {mnt_d} francs, "
                                                                 "paiement fait par caisse extérieure, sans toucher à ta trésorerie Growth. "
-                                                                "Envoie la photo de la pièce justificative en bas s'il te plaît."
+                                                                "Si tu as la pièce justificative maintenant, prends-la ou importe-la en bas ; sinon pas de souci, je t'enverrai des rappels en notification car c'est important pour ta comptabilité."
                                                             )
                                                         else:
                                                             rep = (
                                                                 f"C'est noté et déduit de ta trésorerie {_src_lbl_d} : {mnt_d} francs pour {lib_d}. "
-                                                                "Envoie la photo de la pièce justificative en bas s'il te plaît."
+                                                                "Si tu as la pièce justificative maintenant, prends-la ou importe-la en bas ; sinon pas de souci, je t'enverrai des rappels en notification car c'est important pour ta comptabilité."
                                                             )
                                                         await _push_ui_ev({
                                                             "type": "ui_action",

@@ -685,6 +685,57 @@ def collecter_notifications_pme(
             "action": {"view": "carnets", "tab": carnet_tab, "focus_id": did, "label": "Ouvrir Carnets"},
         })
 
+    # 2b. RAPPELS PIÈCES JUSTIFICATIVES MANQUANTES (DÉPENSES 6xx SANS JUSTIFICATIF UTILISATEUR)
+    if isinstance(txs_rows, list):
+        for tx in txs_rows:
+            if not isinstance(tx, dict):
+                continue
+            tf_tx = str(tx.get("type_flux") or "").upper()
+            cpt_tx = str(tx.get("compte_syscohada") or "").strip()
+            stat_tx = str(tx.get("statut_validation") or "").upper()
+            justif_tx = str(tx.get("justificatif_url") or tx.get("preuve_url") or "").strip()
+            is_dep_tx = (tf_tx == "SORTIE" and cpt_tx.startswith("6")) or stat_tx == "EN_ATTENTE_PREUVE"
+            if not is_dep_tx or justif_tx:
+                continue
+            tx_id = str(tx.get("id") or "").strip()
+            if not tx_id:
+                continue
+            nid = f"live_justif_dep_{tx_id}"
+            if nid in seen_ids:
+                continue
+            seen_ids.add(nid)
+            lib_tx = str(tx.get("libelle") or "Dépense d'exploitation").strip()
+            try:
+                mnt_tx = int(round(float(tx.get("montant_fcfa") or 0)))
+            except Exception:
+                mnt_tx = 0
+            src_tx = str(tx.get("source_paiement") or "Espèces").replace("_", " ").strip()
+            dt_raw = str(tx.get("date_operation") or tx.get("created_at") or today_iso)[:10]
+            dt_fr = f"{dt_raw[8:10]}/{dt_raw[5:7]}/{dt_raw[0:4]}" if len(dt_raw) == 10 else dt_raw
+            items.append({
+                "id": nid,
+                "category": "RAPPEL",
+                "severity": "WARNING",
+                "title": f"Justificatif manquant • {lib_tx}",
+                "body": (
+                    f"Dépense de {_fmt_fcfa(mnt_tx)} FCFA ({src_tx}) du {dt_fr} sans pièce justificative.\n"
+                    "Ajoutez la photo du reçu, ticket ou facture (obligatoire pour votre comptabilité — aucun reçu n'est généré par Growth)."
+                ),
+                "created_at": str(tx.get("created_at") or now_dt.isoformat(timespec="seconds")),
+                "ts": now_dt.timestamp() - 15,
+                "live": True,
+                "action": {
+                    "type": "UPLOAD_JUSTIFICATIF_DEPENSE",
+                    "tx_id": tx_id,
+                    "libelle": lib_tx,
+                    "montant_fcfa": mnt_tx,
+                    "source": src_tx,
+                    "date": dt_fr,
+                    "view": "journal",
+                    "label": "Ajouter justificatif",
+                },
+            })
+
     # 3. NOTIFICATIONS STORED (POINTS FLASH, ENCAISSEMENTS WAVE/OM, RELANCES)
     logs = ob.get(KEY_NOTIFS_LOG) if isinstance(ob.get(KEY_NOTIFS_LOG), list) else []
     has_flash_today = False
