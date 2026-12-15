@@ -12981,7 +12981,7 @@
             </p>
         </div>
 
-        <div id="gvlReminderMenu" class="w-full max-w-md md:max-w-3xl mx-auto mb-2.5 px-1 md:px-4 shrink-0">
+        <div id="gvlReminderMenu" class="w-full max-w-md md:max-w-none mx-auto mb-2.5 px-1 md:px-6 shrink-0">
             <div class="rounded-2xl bg-[#faf9f8] border border-[#eceae6] px-3 py-2 shadow-[0_2px_10px_rgba(17,15,16,0.03)] flex flex-col">
                 <div class="flex items-center justify-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#9a3412] mb-1.5 order-1">
                     <span class="w-1.5 h-1.5 rounded-full bg-[#e85d04]"></span>
@@ -13013,18 +13013,26 @@
             </div>
         </div>
 
-        <div class="w-full max-w-md md:max-w-3xl mx-auto flex items-center justify-center gap-4 md:gap-6 shrink-0">
+        <div class="w-full max-w-md md:max-w-none mx-auto md:px-6 flex items-center justify-center md:justify-between gap-4 md:gap-6 shrink-0">
             <button type="button" id="gvlBtnMic" onclick="togglePauseModeVocalLive()"
                 class="w-13 h-13 md:w-14 md:h-14 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shadow-xs cursor-pointer transition active:scale-95 shrink-0"
                 title="Mettre en pause / Reprendre le micro">
                 <i id="gvlMicIcon" class="fa-solid fa-microphone text-lg"></i>
             </button>
-            <button type="button" id="gvlBtnSend" onclick="window._gvlForceSendTurn && window._gvlForceSendTurn()"
-                class="h-13 md:h-14 px-7 md:px-10 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white font-extrabold text-xs inline-flex items-center justify-center gap-2 shadow-md cursor-pointer transition active:scale-95"
-                title="Envoyer / Fin de parole (utile en milieu bruyant)">
-                <i class="fa-solid fa-paper-plane text-sm"></i>
-                <span>Envoyer</span>
-            </button>
+            <div class="flex items-center justify-center gap-3 md:gap-4">
+                <button type="button" id="gvlBtnSend" onclick="window._gvlForceSendTurn && window._gvlForceSendTurn()"
+                    class="h-13 md:h-14 px-7 md:px-10 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white font-extrabold text-xs inline-flex items-center justify-center gap-2 shadow-md cursor-pointer transition active:scale-95"
+                    title="Envoyer / Fin de parole (utile en milieu bruyant)">
+                    <i class="fa-solid fa-paper-plane text-sm"></i>
+                    <span>Envoyer</span>
+                </button>
+                <button type="button" id="gvlBtnDesktopClip"
+                    onclick="if(window._gvlProofPause)window._gvlProofPause(true); document.getElementById('gvlJustifFileInput').click();"
+                    class="hidden md:flex w-14 h-14 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] hover:bg-[#fff7ed] hover:border-[#fed7aa] items-center justify-center shadow-xs cursor-pointer transition active:scale-95 shrink-0"
+                    aria-label="Joindre un fichier justificatif" title="Joindre une pièce justificative">
+                    <i class="fa-solid fa-paperclip text-lg"></i>
+                </button>
+            </div>
             <button type="button" id="gvlBtnClose" onclick="fermerModeVocalLive()"
                 class="w-13 h-13 md:w-14 md:h-14 rounded-full bg-[#110f10] text-white flex items-center justify-center shadow-md cursor-pointer transition active:scale-95 shrink-0"
                 title="Terminer">
@@ -14865,6 +14873,23 @@
                             _gvlSetUi('Alerte justificatif', upData.alerts.join(' · '), false);
                         } else {
                             _gvlSetUi('Justificatif vérifié', 'Pièce justificative conforme et archivée.', false);
+                        }
+                        const liveJustifPayload = JSON.stringify({
+                            type: 'justificatif_uploaded',
+                            libelle: lbl,
+                            url: upData.url,
+                            alerts: upData.alerts || [],
+                            vision: upData.vision || {},
+                        });
+                        if (_gvlLkRoom && _gvlLkRoom.localParticipant) {
+                            try {
+                                _gvlLkRoom.localParticipant.publishData(
+                                    new TextEncoder().encode(liveJustifPayload),
+                                    { reliable: true }
+                                );
+                            } catch (_) { }
+                        } else if (_gvlWs && _gvlWs.readyState === WebSocket.OPEN) {
+                            try { _gvlWs.send(liveJustifPayload); } catch (_) { }
                         }
                     } else {
                         throw new Error('Upload invalide');

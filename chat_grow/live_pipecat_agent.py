@@ -2176,6 +2176,26 @@ async def run_gemini_native_live_session(
                                                 pass
                                         elif ev.get("type") in ("force_send", "end_turn"):
                                             await sess.send_realtime_input(audio_stream_end=True)
+                                        elif ev.get("type") == "justificatif_uploaded":
+                                            _j_lib = str(ev.get("libelle") or "dépense").strip()
+                                            _j_alerts = ev.get("alerts") or []
+                                            _j_vis = ev.get("vision") if isinstance(ev.get("vision"), dict) else {}
+                                            _j_mnt = _j_vis.get("montant_ticket") or 0
+                                            _j_dt = _j_vis.get("date_ticket") or ""
+                                            _j_nat = _j_vis.get("nature_ticket") or ""
+                                            if _j_alerts:
+                                                _j_msg = (
+                                                    f"[SYSTÈME] Le commerçant vient d'envoyer une photo/fichier justificatif pour « {_j_lib} », "
+                                                    f"mais l'analyse anti-fraude a détecté : {' ; '.join(str(a) for a in _j_alerts)}. "
+                                                    "Préviens-le franchement à l'oral en 1 à 2 phrases courtes."
+                                                )
+                                            else:
+                                                _j_det = f" ({_j_nat}, {_j_mnt} F, date {_j_dt})" if (_j_mnt or _j_nat) else ""
+                                                _j_msg = (
+                                                    f"[SYSTÈME] Le commerçant vient d'envoyer la pièce justificative pour « {_j_lib} »{_j_det}. "
+                                                    "Elle est vérifiée conforme et archivée dans le Journal. Confirme-le-lui brièvement à l'oral."
+                                                )
+                                            await sess.send_realtime_input(text=_j_msg)
                                 except Exception:
                                     pass
 
