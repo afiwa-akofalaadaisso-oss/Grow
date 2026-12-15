@@ -13494,8 +13494,8 @@
                     if (!d || d.status !== 'ok' || !d.token || !d.url) return false;
                     const LK = window.LivekitClient;
                     const room = new LK.Room({
-                        adaptiveStream: true,
-                        dynacast: true,
+                        adaptiveStream: false,
+                        dynacast: false,
                         audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
                     });
                     _gvlLkRoom = room;

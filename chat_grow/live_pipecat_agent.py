@@ -1772,10 +1772,23 @@ async def _prewarm_gemini_step_pcm_cache(api_key: str) -> None:
         pass
 
 
+async def _preload_live_ctx(phone: str, sid: str) -> tuple:
+    from chat_grow.database import get_onboarding_state
+    past_res, ob_res = await asyncio.gather(
+        asyncio.to_thread(_load_live_session_history, phone, sid, 8),
+        asyncio.to_thread(get_onboarding_state, phone),
+        return_exceptions=True,
+    )
+    past = past_res if (not isinstance(past_res, Exception) and isinstance(past_res, list)) else []
+    ob = ob_res if (not isinstance(ob_res, Exception) and isinstance(ob_res, dict)) else {}
+    return past, ob
+
+
 async def run_gemini_native_live_session(
     websocket: WebSocket,
     phone: str,
     session_id: str = "__new__",
+    preloaded_ctx_task: Optional[asyncio.Task] = None,
 ) -> None:
     """Mode Ultra-Rapide (Gemini Live Audio-to-Audio natif, ~0.4s, zéro saut ElevenLabs)
     connecté aux 8 Piliers SYSCOHADA via l'outil executer_action_growth."""
@@ -1793,15 +1806,16 @@ async def run_gemini_native_live_session(
     from chat_grow.stock_catalogue import charger_catalogue_stock
     asyncio.create_task(_prewarm_gemini_step_pcm_cache(api_key))
 
-    _past_nat, _ob_init = await asyncio.gather(
-        asyncio.to_thread(_load_live_session_history, phone, sid, 8),
-        asyncio.to_thread(get_onboarding_state, phone),
-        return_exceptions=True,
-    )
-    if isinstance(_past_nat, Exception) or not isinstance(_past_nat, list):
-        _past_nat = []
-    if isinstance(_ob_init, Exception) or not isinstance(_ob_init, dict):
-        _ob_init = {}
+    if preloaded_ctx_task is not None:
+        try:
+            _past_nat, _ob_init = await asyncio.wait_for(asyncio.shield(preloaded_ctx_task), timeout=1.0)
+        except Exception:
+            _past_nat, _ob_init = [], {}
+    else:
+        try:
+            _past_nat, _ob_init = await asyncio.wait_for(_preload_live_ctx(phone, sid), timeout=1.2)
+        except Exception:
+            _past_nat, _ob_init = [], {}
     live_ob_cache = {"state": _ob_init}
 
     async def _refresh_live_ob_cache():
@@ -2449,12 +2463,6 @@ async def run_livekit_agent_room(
         if track.kind == rtc.TrackKind.KIND_AUDIO:
             async def _pump_audio():
                 try:
-                    # Envoyer session + quota dès que l'audio du commerçant est abonné
-                    try:
-                        q_init = await asyncio.to_thread(obtenir_quota_vocal_mensuel, phone, 1500)
-                        await adapter.send_text(json.dumps({"type": "quota", **q_init}))
-                    except Exception:
-                        pass
                     astream = rtc.AudioStream(track, sample_rate=LIVE_SAMPLE_RATE_IN, num_channels=1)
                     async for ev in astream:
                         if adapter._closed:
@@ -2482,6 +2490,16 @@ async def run_livekit_agent_room(
     def _on_disc():
         _enqueue(None)
 
+    sid_resolved = f"sess_{uuid.uuid4().hex[:8]}" if session_id in ("__new__", "new", "") else session_id
+    preload_task = asyncio.create_task(_preload_live_ctx(phone, sid_resolved))
+
+    async def _send_quota_bg():
+        try:
+            q_init = await asyncio.to_thread(obtenir_quota_vocal_mensuel, phone, 1500)
+            await adapter.send_text(json.dumps({"type": "quota", **q_init}))
+        except Exception:
+            pass
+
     try:
         await room.connect(lk_url, agent_tok)
         local_track = rtc.LocalAudioTrack.create_audio_track("growth-voice", audio_source)
@@ -2489,15 +2507,12 @@ async def run_livekit_agent_room(
             local_track,
             rtc.TrackPublishOptions(source=rtc.TrackSource.SOURCE_MICROPHONE),
         )
-        # Envoyer le quota initial dès que le commerçant est présent (ou après court délai)
-        try:
-            q_init = await asyncio.to_thread(obtenir_quota_vocal_mensuel, phone, 1500)
-            await adapter.send_text(json.dumps({"type": "quota", **q_init}))
-        except Exception:
-            pass
+        stream_tasks.append(asyncio.create_task(_send_quota_bg()))
 
         # Lancer uniquement Gemini Live natif sur l'adaptateur LiveKit
-        await run_gemini_native_live_session(adapter, phone, session_id=session_id)
+        await run_gemini_native_live_session(
+            adapter, phone, session_id=sid_resolved, preloaded_ctx_task=preload_task
+        )
     except Exception as e_lk:
         print(f"[LIVEKIT AGENT ERR] {e_lk}")
     finally:
