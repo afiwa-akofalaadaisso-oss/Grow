@@ -9623,10 +9623,14 @@
             };
 
             window._playGrowthResponseSound = function () {
+                const wasWaiting = Boolean(_vocalWaitStartTimer || _vocalWaitPulseTimer);
                 window._stopVocalWaitingSound();
                 if (!_isGrowthSoundEnabled()) return;
-                // Temps 3 : quand Growth commence à répondre, même son à 100 % de son volume
-                _playVocalChimeAudio(false, 1.0);
+                // Évite la saturation DAC si Orus démarre en même temps en Mode Live
+                const _ovLive = document.getElementById('growthVoiceLiveOverlay');
+                const _inLive = Boolean(_ovLive && !_ovLive.classList.contains('hidden'));
+                const vol = _inLive ? (wasWaiting ? 0.55 : 0.35) : 1.0;
+                _playVocalChimeAudio(false, vol);
             };
 
             (function bindBottomNavTapSounds() {
@@ -13060,7 +13064,7 @@
                                         this.gain = 0;
                                         this.lastSample = 0;
                                         this.step = 24000 / sampleRate;
-                                        this.basePrebuf = 4800; // 200 ms à 24 kHz (anti-coupure 4G)
+                                        this.basePrebuf = 6000; // 250 ms à 24 kHz (anti-craquement / anti-saut 4G)
                                         this.prebuf = this.basePrebuf;
                                         this.rampStep = 1 / Math.max(1, Math.round(sampleRate * 0.006));
                                         this.port.onmessage = (e) => {

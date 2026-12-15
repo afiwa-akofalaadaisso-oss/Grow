@@ -2168,6 +2168,7 @@ class _LiveKitWsAdapter:
         self._in_q: asyncio.Queue = asyncio.Queue(maxsize=400)
         self._closed = False
         self._pcm_rem = bytearray()
+        self._send_lock = asyncio.Lock()
         self.client_state = WebSocketState.CONNECTED
 
     async def accept(self, *args, **kwargs):
@@ -2193,18 +2194,19 @@ class _LiveKitWsAdapter:
         if self._closed or not data:
             return
         from livekit import rtc
-        self._pcm_rem.extend(data)
-        frame_bytes = 960  # 20 ms à 24 kHz 16-bit mono (480 samples)
-        while len(self._pcm_rem) >= frame_bytes and not self._closed:
-            blk = bytes(self._pcm_rem[:frame_bytes])
-            del self._pcm_rem[:frame_bytes]
-            af = rtc.AudioFrame(
-                data=blk,
-                sample_rate=LIVE_SAMPLE_RATE_OUT,
-                num_channels=1,
-                samples_per_channel=480,
-            )
-            await self._audio_source.capture_frame(af)
+        async with self._send_lock:
+            self._pcm_rem.extend(data)
+            frame_bytes = 960  # 20 ms à 24 kHz 16-bit mono (480 samples)
+            while len(self._pcm_rem) >= frame_bytes and not self._closed:
+                blk = bytes(self._pcm_rem[:frame_bytes])
+                del self._pcm_rem[:frame_bytes]
+                af = rtc.AudioFrame(
+                    data=blk,
+                    sample_rate=LIVE_SAMPLE_RATE_OUT,
+                    num_channels=1,
+                    samples_per_channel=480,
+                )
+                await self._audio_source.capture_frame(af)
 
     async def flush_audio(self):
         """Complète et envoie les derniers octets (< 20 ms) de fin de phrase pour éviter toute syllabe avalée."""
