@@ -10552,7 +10552,10 @@
                         <span id="appChatPmeName">Bonjour !</span>
                     </div>
 
-                    <div id="appChatOrb" class="growth-eclipse-orb mx-auto"></div>
+                    <canvas id="appChatOrb" width="220" height="220"
+                        class="w-44 h-44 mx-auto cursor-pointer"
+                        onclick="if(window.ouvrirModeVocalLive)window.ouvrirModeVocalLive()"
+                        title="Appuyez pour lancer Growth Live"></canvas>
 
                     <div class="space-y-1.5">
                         <h2 class="text-xl sm:text-2xl font-black text-[#110f10] tracking-tight">
@@ -12040,6 +12043,53 @@
 
         document.addEventListener('DOMContentLoaded', () => {
             setTimeout(loadFraisMarchandSettings, 1400);
+            (function _initHeroDottedOrb() {
+                const c = document.getElementById('appChatOrb');
+                if (!c || c.tagName !== 'CANVAS') return;
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                const size = 220;
+                c.width = size * dpr;
+                c.height = size * dpr;
+                const ctx = c.getContext('2d');
+                if (!ctx) return;
+                const pts = [];
+                const N = 420;
+                const golden = Math.PI * (3 - Math.sqrt(5));
+                for (let i = 0; i < N; i++) {
+                    const y = 1 - (i / (N - 1)) * 2;
+                    const r = Math.sqrt(1 - y * y);
+                    const th = golden * i;
+                    pts.push({ x: Math.cos(th) * r, y: y, z: Math.sin(th) * r });
+                }
+                let ph = 0;
+                const drawHeroOrb = () => {
+                    const hero = document.getElementById('appChatHero');
+                    if (hero && hero.classList.contains('hidden')) {
+                        setTimeout(() => requestAnimationFrame(drawHeroOrb), 600);
+                        return;
+                    }
+                    ph += 0.012;
+                    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                    ctx.clearRect(0, 0, size, size);
+                    const cx = size / 2, cy = size / 2, R = size * 0.36;
+                    const cosY = Math.cos(ph * 0.6), sinY = Math.sin(ph * 0.6);
+                    for (let i = 0; i < pts.length; i++) {
+                        const p = pts[i];
+                        const rx = p.x * cosY - p.z * sinY;
+                        const rz = p.x * sinY + p.z * cosY;
+                        const depth = (rz + 1) * 0.5;
+                        const sx = cx + rx * R;
+                        const sy = cy + p.y * R;
+                        const rad = 1.1 + depth * 1.4;
+                        ctx.beginPath();
+                        ctx.arc(sx, sy, rad, 0, Math.PI * 2);
+                        ctx.fillStyle = `rgba(232, 93, 4, ${(0.22 + depth * 0.72).toFixed(2)})`;
+                        ctx.fill();
+                    }
+                    requestAnimationFrame(drawHeroOrb);
+                };
+                requestAnimationFrame(drawHeroOrb);
+            })();
         });
 
         function _syncPushNotifsToggleUi() {
