@@ -1570,6 +1570,45 @@
                     </div>
 
                     <div class="px-4 py-3.5 space-y-2.5">
+                        <div class="flex items-center justify-between gap-3">
+                            <div class="flex items-center gap-3">
+                                <i class="fa-solid fa-percent text-[#c2410c] w-5 text-center"></i>
+                                <div>
+                                    <div class="text-xs font-bold text-[#110f10]">Frais Wave / OM Business (631)</div>
+                                    <div id="fraisMarchandStatusSub" class="text-[10.5px] text-[#5f5b5d]">Wave ou OM Business prélève-t-il des frais ?</div>
+                                </div>
+                            </div>
+                            <div class="inline-flex items-center rounded-xl bg-[#f5f6f8] p-0.5 border border-[#e5e7eb] shrink-0">
+                                <button type="button" id="btnFraisMarchandNon" onclick="setFraisMarchandActif(false)"
+                                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#110f10] text-white transition cursor-pointer">Non</button>
+                                <button type="button" id="btnFraisMarchandOui" onclick="setFraisMarchandActif(true)"
+                                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-[#5f5b5d] transition cursor-pointer">Oui</button>
+                            </div>
+                        </div>
+                        <div id="fraisMarchandRatesBox" class="hidden pt-2 border-t border-[#f1f5f9] space-y-2">
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block text-[10px] font-bold text-[#5f5b5d] mb-1">Wave Business (%)</label>
+                                    <input id="inpFraisWaveBizPct" type="number" step="0.1" min="0" max="20" placeholder="ex: 1"
+                                        class="w-full px-2.5 py-1.5 rounded-xl border border-[#e5e7eb] text-xs font-bold text-[#110f10] bg-[#faf8f5]">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-bold text-[#5f5b5d] mb-1">OM Business (%)</label>
+                                    <input id="inpFraisOmBizPct" type="number" step="0.1" min="0" max="20" placeholder="ex: 1"
+                                        class="w-full px-2.5 py-1.5 rounded-xl border border-[#e5e7eb] text-xs font-bold text-[#110f10] bg-[#faf8f5]">
+                                </div>
+                            </div>
+                            <div class="flex items-center justify-between gap-2">
+                                <span id="fraisMarchandSaveMsg" class="text-[10.5px] font-bold text-emerald-700 hidden">✅ Enregistré</span>
+                                <button type="button" onclick="saveFraisMarchandSettings()"
+                                    class="ml-auto px-3 py-1.5 rounded-xl bg-[#c2410c] text-white text-[11px] font-black cursor-pointer active:scale-95 transition">
+                                    Enregistrer
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="px-4 py-3.5 space-y-2.5">
                         <div class="flex items-center gap-3">
                             <i class="fa-solid fa-bolt text-[#c2410c] w-5 text-center"></i>
                             <div>
@@ -8948,10 +8987,6 @@
                     box.innerHTML = `<div class="text-center text-xs text-slate-400 py-8">Aucune conversation trouvée.</div>`;
                     return;
                 }
-                const renderRow = (s) => {
-                    const isActive = s.id === _activeAppChatSessionId;
-                    const cleanTitle = String(s.title || 'Discussion').replace(/^\s*🎤\s*/u, '').replace(/^\s*«\s*/, '').replace(/\s*»\s*$/, '').trim() || 'Discussion';
-                    return `
                     <div onclick="selectionnerSessionChatApp('${_escChat(s.id)}')"
                         class="rounded-xl ${rowBg} px-3 py-2.5 cursor-pointer transition">
                         <div class="text-[14px] ${isActive ? 'font-bold text-[#110f10]' : 'font-medium text-[#110f10]'} truncate">${_escChat(cleanTitle)}</div>
@@ -11926,6 +11961,86 @@
             if (bNe) bNe.className = st === 'neutre' ? 'px-3 py-1 rounded-full bg-[#27272a] text-white cursor-pointer transition' : 'px-3 py-1 rounded-full text-[#5f5b5d] cursor-pointer transition';
             window._syncIframeTheme();
         }
+
+        let _fraisMarchandActif = false;
+
+        function _syncFraisMarchandUi() {
+            const btnNon = document.getElementById('btnFraisMarchandNon');
+            const btnOui = document.getElementById('btnFraisMarchandOui');
+            const box = document.getElementById('fraisMarchandRatesBox');
+            const sub = document.getElementById('fraisMarchandStatusSub');
+            if (btnNon) btnNon.className = !_fraisMarchandActif
+                ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#110f10] text-white transition cursor-pointer'
+                : 'px-2.5 py-1 rounded-lg text-[11px] font-bold text-[#5f5b5d] transition cursor-pointer';
+            if (btnOui) btnOui.className = _fraisMarchandActif
+                ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#c2410c] text-white transition cursor-pointer'
+                : 'px-2.5 py-1 rounded-lg text-[11px] font-bold text-[#5f5b5d] transition cursor-pointer';
+            if (box) box.classList.toggle('hidden', !_fraisMarchandActif);
+            if (sub) {
+                const wb = parseFloat(document.getElementById('inpFraisWaveBizPct')?.value || '0') || 0;
+                const ob = parseFloat(document.getElementById('inpFraisOmBizPct')?.value || '0') || 0;
+                sub.textContent = _fraisMarchandActif
+                    ? `Actif : Wave Biz ${wb}% · OM Biz ${ob}% (enregistré auto en 631)`
+                    : 'Non : aucune commission soustraite sur vos encaissements';
+            }
+        }
+
+        async function loadFraisMarchandSettings() {
+            const ph = (document.getElementById('pmeHeaderTel')?.textContent || localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
+            if (!ph) return;
+            try {
+                const r = await fetch('/api/pme/frais-marchand?phone=' + encodeURIComponent(ph));
+                const d = await r.json();
+                if (d && d.ok) {
+                    _fraisMarchandActif = Boolean(d.actif);
+                    const wbEl = document.getElementById('inpFraisWaveBizPct');
+                    const obEl = document.getElementById('inpFraisOmBizPct');
+                    if (wbEl) wbEl.value = d.wave_business_pct || '';
+                    if (obEl) obEl.value = d.orange_business_pct || '';
+                    _syncFraisMarchandUi();
+                }
+            } catch (_) { }
+        }
+
+        function setFraisMarchandActif(val) {
+            _fraisMarchandActif = Boolean(val);
+            _syncFraisMarchandUi();
+            if (!_fraisMarchandActif) {
+                saveFraisMarchandSettings();
+            }
+        }
+
+        async function saveFraisMarchandSettings() {
+            const ph = (document.getElementById('pmeHeaderTel')?.textContent || localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
+            if (!ph) return;
+            const wb = parseFloat(document.getElementById('inpFraisWaveBizPct')?.value || '0') || 0;
+            const ob = parseFloat(document.getElementById('inpFraisOmBizPct')?.value || '0') || 0;
+            try {
+                const r = await fetch('/api/pme/frais-marchand', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        phone: ph,
+                        actif: _fraisMarchandActif,
+                        wave_business_pct: wb,
+                        orange_business_pct: ob,
+                    })
+                });
+                const d = await r.json();
+                if (d && d.ok) {
+                    _syncFraisMarchandUi();
+                    const msgEl = document.getElementById('fraisMarchandSaveMsg');
+                    if (msgEl) {
+                        msgEl.classList.remove('hidden');
+                        setTimeout(() => msgEl.classList.add('hidden'), 2200);
+                    }
+                }
+            } catch (_) { }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            setTimeout(loadFraisMarchandSettings, 1400);
+        });
 
         function _syncPushNotifsToggleUi() {
             let on = true;

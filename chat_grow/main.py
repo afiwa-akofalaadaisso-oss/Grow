@@ -10524,6 +10524,41 @@ async def api_pme_notifications_mark_read(request: Request):
     return JSONResponse(updated, headers=_NO_STORE_HEADERS)
 
 
+@app.get("/api/pme/frais-marchand")
+async def api_get_frais_marchand(phone: str = ""):
+    clean_p = _normalize_pme_phone_digits(phone)
+    if not clean_p:
+        return {"ok": True, "actif": False, "wave_business_pct": 0.0, "orange_business_pct": 0.0}
+    ob = await asyncio.to_thread(get_onboarding_state, clean_p) or {}
+    cfg = ob.get("frais_marchand_config") if isinstance(ob.get("frais_marchand_config"), dict) else {}
+    return {
+        "ok": True,
+        "actif": bool(cfg.get("actif", False)),
+        "wave_business_pct": float(cfg.get("wave_business_pct") or 0.0),
+        "orange_business_pct": float(cfg.get("orange_business_pct") or 0.0),
+    }
+
+
+@app.post("/api/pme/frais-marchand")
+async def api_save_frais_marchand(request: Request):
+    body = await request.json()
+    clean_p = _normalize_pme_phone_digits(body.get("phone") or "")
+    if not clean_p:
+        return JSONResponse({"ok": False, "message": "Compte requis."}, status_code=400)
+    actif = bool(body.get("actif", False))
+    try:
+        wb_pct = max(0.0, min(20.0, float(body.get("wave_business_pct") or 0.0)))
+    except Exception:
+        wb_pct = 0.0
+    try:
+        ob_pct = max(0.0, min(20.0, float(body.get("orange_business_pct") or 0.0)))
+    except Exception:
+        ob_pct = 0.0
+    cfg = {"actif": actif, "wave_business_pct": wb_pct, "orange_business_pct": ob_pct}
+    await asyncio.to_thread(update_onboarding_state, clean_p, "frais_marchand_config", cfg)
+    return {"ok": True, **cfg}
+
+
 def _analyser_justificatif_depense_vision(file_bytes: bytes, mime_type: str, expected_amount: int = 0, expected_libelle: str = "") -> Dict[str, Any]:
     """Analyse Vision anti-fraude d'un justificatif de dépense (ticket, reçu, facture, capture) :
     vérifie authenticité, date du jour et cohérence du montant."""
@@ -12987,6 +13022,33 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             })
             tx_saved_val_id = (tx_v or {}).get("id")
             invalidate_dashboard_cache(entreprise_id=ent_id)
+            if est_vente_entree and cpt_loc == "701" and src_loc in ("WAVE_BUSINESS", "ORANGE_BUSINESS") and mnt_loc > 0:
+                frais_cfg = (ob_loc_f or {}).get("frais_marchand_config") if isinstance(ob_loc_f, dict) else None
+                if isinstance(frais_cfg, dict) and frais_cfg.get("actif"):
+                    _pct_key = "wave_business_pct" if src_loc == "WAVE_BUSINESS" else "orange_business_pct"
+                    try:
+                        _pct_val = float(frais_cfg.get(_pct_key) or 0.0)
+                    except Exception:
+                        _pct_val = 0.0
+                    if _pct_val > 0:
+                        _mnt_frais = int(round(mnt_loc * _pct_val / 100.0))
+                        if _mnt_frais > 0:
+                            def _save_frais_631_bg():
+                                try:
+                                    save_transaction_resilient({
+                                        "entreprise_id": ent_id,
+                                        "libelle": f"Commission {src_display} ({_pct_val:g}%) — {lib_base}",
+                                        "compte_syscohada": "631",
+                                        "type_flux": "SORTIE",
+                                        "est_professionnel": True,
+                                        "montant_fcfa": _mnt_frais,
+                                        "source_paiement": src_loc,
+                                        "statut_validation": "VALIDE_PME",
+                                    })
+                                    invalidate_dashboard_cache(entreprise_id=ent_id)
+                                except Exception as e_f631:
+                                    print(f"[FRAIS 631 BG ERR] {e_f631}")
+                            threading.Thread(target=_save_frais_631_bg, daemon=True).start()
         except Exception as e_tx:
             print(f"Info enregistrement transaction locale : {e_tx}")
 
