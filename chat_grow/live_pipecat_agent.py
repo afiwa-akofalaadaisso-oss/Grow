@@ -1666,15 +1666,37 @@ async def run_pipecat_live_session(
         gc.collect()
 
 
-def _synth_gemini_orus_pcm_sync(api_key: str, phrase: str) -> bytes:
-    """Synthétise une courte phrase en PCM16 24 kHz avec la voix Gemini Orus (cache RAM)."""
+_STEP_DISK_CACHE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".tts_pcm_cache")
+
+
+def _disk_cache_path(cache_key: str) -> str:
+    safe = hashlib.sha1(str(cache_key or "").encode("utf-8")).hexdigest()
+    return os.path.join(_STEP_DISK_CACHE_DIR, f"{safe}.pcm")
+
+
+def _synth_gemini_orus_pcm_sync(api_key: str, phrase: str, cache_key: str = "") -> bytes:
+    """Synthétise une courte phrase en PCM16 24 kHz avec la voix Gemini Orus (cache RAM + disque)."""
     clean_p = str(phrase or "").strip()
-    if not api_key or not clean_p:
+    if not clean_p:
         return b""
-    ck = f"gemini_orus_dyn:{clean_p[:160]}"
+    ck = cache_key or f"gemini_orus_dyn:{clean_p[:160]}"
     cached = _tts_cache_get(ck)
     if cached:
         return cached
+    dpath = _disk_cache_path(ck)
+    try:
+        if os.path.isfile(dpath):
+            with open(dpath, "rb") as f_d:
+                disk_pcm = f_d.read()
+            if disk_pcm:
+                _tts_cache_put(ck, disk_pcm)
+                print(f"[STEP_AUDIO] disk-hit {ck} ({len(disk_pcm)} bytes)")
+                return disk_pcm
+    except Exception:
+        pass
+    if not api_key:
+        print(f"[STEP_AUDIO] skip {ck}: missing GEMINI_API_KEY")
+        return b""
     try:
         from google import genai
         from google.genai import types
@@ -1696,9 +1718,17 @@ def _synth_gemini_orus_pcm_sync(api_key: str, phrase: str) -> bytes:
             if len(pcm) % 2 == 1:
                 pcm += b"\x00"
             _tts_cache_put(ck, pcm)
+            try:
+                os.makedirs(_STEP_DISK_CACHE_DIR, exist_ok=True)
+                with open(dpath, "wb") as f_w:
+                    f_w.write(pcm)
+            except Exception:
+                pass
+            print(f"[STEP_AUDIO] generated {ck} ({len(pcm)} bytes)")
             return pcm
-    except Exception:
-        pass
+        print(f"[STEP_AUDIO] empty PCM for {ck}")
+    except Exception as e_st:
+        print(f"[STEP_AUDIO] error {ck}: {type(e_st).__name__}: {e_st}")
     return b""
 
 
@@ -1726,28 +1756,7 @@ async def _prewarm_gemini_step_pcm_cache(api_key: str) -> None:
         ]
 
         def _synth_one(k: str, phrase: str) -> None:
-            if _tts_cache_get(k):
-                return
-            try:
-                r = cli.models.generate_content(
-                    model="gemini-2.5-flash-preview-tts",
-                    contents=f"Dis naturellement : {phrase}",
-                    config=types.GenerateContentConfig(
-                        response_modalities=["AUDIO"],
-                        speech_config=types.SpeechConfig(
-                            voice_config=types.VoiceConfig(
-                                prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Orus")
-                            )
-                        ),
-                    ),
-                )
-                pcm = r.candidates[0].content.parts[0].inline_data.data
-                if pcm:
-                    if len(pcm) % 2 == 1:
-                        pcm += b"\x00"
-                    _tts_cache_put(k, pcm)
-            except Exception:
-                pass
+            _synth_gemini_orus_pcm_sync(api_key, phrase, cache_key=k)
 
         sem = asyncio.Semaphore(2)
 
@@ -1889,13 +1898,16 @@ async def run_gemini_native_live_session(
                                 _lang_live = "wo" if (detecter_langue_texte(demande) == "wo" or est_message_wolof(demande)) else "fr"
                                 try:
                                     await websocket.send_text(json.dumps({"type": "vad", "event": "stop", "bytes": 16000}))
-                                    _ack_pcm = _tts_cache_get(f"gemini_orus:{_lang_live}:ack") or b""
+                                    _ack_key = f"gemini_orus:{_lang_live}:ack"
+                                    _ack_phrase = "Jàpp naa ko Patron." if _lang_live == "wo" else "Bien reçu Patron."
+                                    _ack_pcm = _tts_cache_get(_ack_key) or await asyncio.to_thread(_synth_gemini_orus_pcm_sync, api_key, _ack_phrase, _ack_key)
+                                    print(f"[STEP_AUDIO] send ack ({_lang_live}): {len(_ack_pcm)} bytes")
                                     _llm_ev = {"type": "llm_start", "q": demande, "lang": _lang_live, "has_step_audio": bool(_ack_pcm)}
                                     await websocket.send_text(json.dumps(_llm_ev))
                                     if _ack_pcm:
                                         await websocket.send_bytes(_ack_pcm)
-                                except Exception:
-                                    pass
+                                except Exception as _e_ack:
+                                    print(f"[STEP_AUDIO] ack send err: {_e_ack}")
                                 ui_actions_buf: list = []
                                 async def _push_ui_ev(ev_dict: dict):
                                     try:
@@ -1903,19 +1915,31 @@ async def run_gemini_native_live_session(
                                         _st_pcm = b""
                                         if ev_out.get("type") == "live_step":
                                             _st_l = "wo" if str(ev_out.get("lang") or _lang_live) == "wo" else "fr"
+                                            _sk = str(ev_out.get("step_key") or "")
+                                            _st_map = {
+                                                "stock": ("Mangi dugg ci sa stock ngir seet." if _st_l == "wo" else "J'entre dans votre stock pour vérifier."),
+                                                "avance": ("Mangi seet sa avances yi te bind ko ci journal bi." if _st_l == "wo" else "Je vérifie vos avances et j'enregistre au journal."),
+                                                "journal": ("Mangi bind opération bi ci sa caisse." if _st_l == "wo" else "J'enregistre l'opération et je calcule le total."),
+                                                "carnet": ("Mangi dugg ci sa carnet." if _st_l == "wo" else "J'entre dans votre carnet."),
+                                                "recap": ("Bind nañu ko." if _st_l == "wo" else "C'est enregistré."),
+                                            }
                                             if ev_out.get("speak_text"):
                                                 _st_pcm = await asyncio.to_thread(_synth_gemini_orus_pcm_sync, api_key, str(ev_out["speak_text"]))
-                                            if not _st_pcm and ev_out.get("step_key"):
-                                                _st_pcm = _tts_cache_get(f"gemini_orus:{_st_l}:{ev_out['step_key']}") or b""
+                                            if not _st_pcm and _sk:
+                                                _sk_cache = f"gemini_orus:{_st_l}:{_sk}"
+                                                _st_pcm = _tts_cache_get(_sk_cache) or await asyncio.to_thread(
+                                                    _synth_gemini_orus_pcm_sync, api_key, _st_map.get(_sk, str(ev_out.get("label") or "")), _sk_cache
+                                                )
                                             if not _st_pcm and (ev_out.get("label") or ev_out.get("speak_text")):
                                                 _st_pcm = await asyncio.to_thread(_synth_gemini_orus_pcm_sync, api_key, str(ev_out.get("speak_text") or ev_out.get("label")))
                                             if _st_pcm:
                                                 ev_out["has_step_audio"] = True
+                                            print(f"[STEP_AUDIO] send live_step key={_sk or 'dyn'} ({_st_l}): {len(_st_pcm)} bytes")
                                         await websocket.send_text(json.dumps(ev_out))
                                         if _st_pcm:
                                             await websocket.send_bytes(_st_pcm)
-                                    except Exception:
-                                        pass
+                                    except Exception as _e_st_ws:
+                                        print(f"[STEP_AUDIO] live_step send err: {_e_st_ws}")
                                 _ui_tok = LIVE_UI_ACTIONS_CTX.set(ui_actions_buf)
                                 _cb_tok = LIVE_UI_EMIT_CB_CTX.set(_push_ui_ev)
                                 try:

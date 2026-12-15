@@ -9510,7 +9510,7 @@
                                 osc.frequency.setValueAtTime(freq, t0);
                                 osc.frequency.exponentialRampToValueAtTime(freq * 1.03, t0 + 0.25);
                                 osc.frequency.exponentialRampToValueAtTime(freq, t0 + dur);
-                                const peak = idx === 0 ? 0.28 : 0.14;
+                                const peak = idx === 0 ? 0.15 : 0.08;
                                 gain.gain.setValueAtTime(0.0001, t0);
                                 gain.gain.linearRampToValueAtTime(peak, t0 + 0.20);
                                 gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
@@ -9602,8 +9602,8 @@
                 if (!_isGrowthSoundEnabled()) return;
                 _unlockVocalChimeAudio();
                 const stillActive = (typeof isActiveFn === 'function') ? isActiveFn : () => Boolean(_chatSending);
-                // Temps 1 : son de fin de parole / envoi joué une fois (45 % volume)
-                _playVocalChimeAudio(false, 0.45);
+                // Temps 1 : son de fin de parole / envoi joué une fois à volume doux (0.15)
+                _playVocalChimeAudio(false, 0.15);
                 // Temps 2 : pulsation douce « Orbe Growth » en boucle entre les 2 temps
                 _vocalWaitStartTimer = setTimeout(() => {
                     _vocalWaitStartTimer = null;
@@ -12716,6 +12716,7 @@
             let _gvlLkAudioEls = [];
             let _gvlPlayCtx = null;
             let _gvlSfxFallbackTimer = null;
+            let _gvlStepAudioFallbackTimer = null;
             let _gvlLastLang = 'fr';
             let _gvlExpectStepAudio = false;
             window._gvlGetUnlockedAudioCtx = function () {
@@ -13419,6 +13420,7 @@
                 if (msg.type === 'barge_in') {
                     _gvlExpectStepAudio = false;
                     clearTimeout(_gvlSfxFallbackTimer);
+                    clearTimeout(_gvlStepAudioFallbackTimer);
                     _gvlStopStepSpeech();
                     if (typeof window._stopVocalWaitingSound === 'function') window._stopVocalWaitingSound();
                     _gvlStopPlayback();
@@ -13450,6 +13452,7 @@
                 } else if (msg.type === 'live_step' && (msg.label || msg.speak_text)) {
                     _gvlReadySfxPlayedForTurn = false;
                     _gvlExpectStepAudio = Boolean(msg.has_step_audio);
+                    clearTimeout(_gvlStepAudioFallbackTimer);
                     if (_gvlExpectStepAudio) {
                         clearTimeout(_gvlSfxFallbackTimer);
                         if (typeof window._stopVocalWaitingSound === 'function') window._stopVocalWaitingSound();
@@ -13457,6 +13460,11 @@
                     if (msg.lang) _gvlLastLang = (msg.lang === 'wo') ? 'wo' : 'fr';
                     const _stepLbl = String(msg.label || msg.speak_text);
                     _gvlSetUi('En cours…', _stepLbl, false);
+                    _gvlStepAudioFallbackTimer = setTimeout(() => {
+                        if (_gvlActive && !_gvlPaused && !_gvlSpeaking) {
+                            _gvlSpeakStep(msg.speak_text || _stepLbl, _gvlLastLang);
+                        }
+                    }, 250);
                 } else if (msg.type === 'step_audio_done') {
                     _gvlExpectStepAudio = false;
                     if (!_gvlLkRoom && (_gvlAudioPlaying || _gvlPendingChunks.length > 0)) {
@@ -13648,6 +13656,7 @@
                     if (!_gvlActive || _gvlWs !== ws) return;
                     if (ev.data instanceof ArrayBuffer) {
                         clearTimeout(_gvlSfxFallbackTimer);
+                        clearTimeout(_gvlStepAudioFallbackTimer);
                         _gvlStopStepSpeech();
                         if (_gvlExpectStepAudio) {
                             if (typeof window._stopVocalWaitingSound === 'function') window._stopVocalWaitingSound();
