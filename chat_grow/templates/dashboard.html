@@ -12981,51 +12981,52 @@
             </p>
         </div>
 
-        <div id="gvlReminderMenu" class="w-full max-w-md md:max-w-5xl mx-auto mb-3 px-2 md:px-8">
-            <div class="rounded-2xl bg-[#faf9f8] border border-[#eceae6] px-3 py-2.5 shadow-[0_2px_12px_rgba(17,15,16,0.04)]">
+        <div id="gvlReminderMenu" class="w-full max-w-md md:max-w-3xl mx-auto mb-3 px-2 md:px-4 shrink-0">
+            <div class="rounded-2xl bg-[#faf9f8] border border-[#eceae6] px-3 py-2.5 shadow-[0_2px_10px_rgba(17,15,16,0.03)]">
                 <div class="flex items-center justify-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#9a3412] mb-2">
                     <span class="w-1.5 h-1.5 rounded-full bg-[#e85d04]"></span>
                     <span>À ne pas oublier de préciser</span>
                 </div>
                 <div class="flex flex-wrap items-center justify-center md:grid md:grid-cols-5 gap-1.5 md:gap-2">
-                    <button type="button" onclick="window._gvlShowTip('Charges : précisez la nature, le montant FCFA, le mode de paiement, et si pris sur Growth ou caisse extérieure.')"
-                        class="px-3 py-1.5 rounded-xl bg-white border border-[#e5e7eb] shadow-2xs text-[11px] font-bold text-[#110f10] hover:border-[#c2410c]/50 hover:text-[#c2410c] hover:bg-[#fff7ed] active:scale-95 transition cursor-pointer text-center">
+                    <button type="button" onclick="window._gvlShowTip(this, 'Charges : nature, montant FCFA, mode de paiement, et si pris sur Growth ou caisse extérieure.')"
+                        class="gvl-tip-btn px-2.5 py-1.5 rounded-xl bg-white border border-[#e5e7eb] text-[11px] font-bold text-[#110f10] hover:border-[#c2410c]/50 hover:text-[#c2410c] active:scale-95 transition cursor-pointer text-center truncate">
                         Charges
                     </button>
-                    <button type="button" onclick="window._gvlShowTip('Virements internes : précisez le montant, le compte de départ (Wave/OM) et d\'arrivée (Banque) + frais éventuels.')"
-                        class="px-3 py-1.5 rounded-xl bg-white border border-[#e5e7eb] shadow-2xs text-[11px] font-bold text-[#110f10] hover:border-[#c2410c]/50 hover:text-[#c2410c] hover:bg-[#fff7ed] active:scale-95 transition cursor-pointer text-center">
+                    <button type="button" onclick="window._gvlShowTip(this, 'Virements internes : montant, compte de départ (Wave/OM) et d\'arrivée (Banque) + frais éventuels.')"
+                        class="gvl-tip-btn px-2.5 py-1.5 rounded-xl bg-white border border-[#e5e7eb] text-[11px] font-bold text-[#110f10] hover:border-[#c2410c]/50 hover:text-[#c2410c] active:scale-95 transition cursor-pointer text-center truncate">
                         Virements internes
                     </button>
-                    <button type="button" onclick="window._gvlShowTip('Retrait espèces : précisez le montant retiré depuis Wave ou Orange Money, et les frais d\'agent éventuels.')"
-                        class="px-3 py-1.5 rounded-xl bg-white border border-[#e5e7eb] shadow-2xs text-[11px] font-bold text-[#110f10] hover:border-[#c2410c]/50 hover:text-[#c2410c] hover:bg-[#fff7ed] active:scale-95 transition cursor-pointer text-center">
+                    <button type="button" onclick="window._gvlShowTip(this, 'Retrait espèces : montant retiré depuis Wave ou Orange Money, et frais d\'agent éventuels.')"
+                        class="gvl-tip-btn px-2.5 py-1.5 rounded-xl bg-white border border-[#e5e7eb] text-[11px] font-bold text-[#110f10] hover:border-[#c2410c]/50 hover:text-[#c2410c] active:scale-95 transition cursor-pointer text-center truncate">
                         Retrait espèces
                     </button>
-                    <button type="button" onclick="window._gvlShowTip('Mode de paiement : précisez Espèces, Wave, Wave Business, Orange Money, OM Business ou Banque.')"
-                        class="px-3 py-1.5 rounded-xl bg-white border border-[#e5e7eb] shadow-2xs text-[11px] font-bold text-[#110f10] hover:border-[#c2410c]/50 hover:text-[#c2410c] hover:bg-[#fff7ed] active:scale-95 transition cursor-pointer text-center">
+                    <button type="button" onclick="window._gvlShowTip(this, 'Mode de paiement : Espèces, Wave, Wave Business, Orange Money, OM Business ou Banque.')"
+                        class="gvl-tip-btn px-2.5 py-1.5 rounded-xl bg-white border border-[#e5e7eb] text-[11px] font-bold text-[#110f10] hover:border-[#c2410c]/50 hover:text-[#c2410c] active:scale-95 transition cursor-pointer text-center truncate">
                         Mode de paiement
                     </button>
-                    <button type="button" onclick="window._gvlShowTip('Pièce justificative : pour toute dépense, prenez ou importez la photo de votre ticket/reçu après l\'enregistrement.')"
-                        class="px-3 py-1.5 rounded-xl bg-white border border-[#e5e7eb] shadow-2xs text-[11px] font-bold text-[#110f10] hover:border-[#c2410c]/50 hover:text-[#c2410c] hover:bg-[#fff7ed] active:scale-95 transition cursor-pointer text-center">
+                    <button type="button" onclick="window._gvlShowTip(this, 'Pièce justificative : pour toute dépense, prenez ou importez la photo de votre ticket/reçu.')"
+                        class="gvl-tip-btn px-2.5 py-1.5 rounded-xl bg-white border border-[#e5e7eb] text-[11px] font-bold text-[#110f10] hover:border-[#c2410c]/50 hover:text-[#c2410c] active:scale-95 transition cursor-pointer text-center truncate">
                         Pièce justificative
                     </button>
                 </div>
+                <p id="gvlTipDetail" class="hidden mt-2 pt-2 border-t border-[#eceae6] text-[11px] font-semibold text-[#5f5b5d] text-center leading-snug"></p>
             </div>
         </div>
 
-        <div class="w-full max-w-md md:max-w-5xl mx-auto flex items-center justify-center md:justify-between gap-4 md:px-8">
+        <div class="w-full max-w-md md:max-w-3xl mx-auto flex items-center justify-center gap-4 md:gap-6 shrink-0">
             <button type="button" id="gvlBtnMic" onclick="togglePauseModeVocalLive()"
-                class="w-14 h-14 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shadow-xs cursor-pointer transition active:scale-95 shrink-0"
+                class="w-13 h-13 md:w-14 md:h-14 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] flex items-center justify-center shadow-xs cursor-pointer transition active:scale-95 shrink-0"
                 title="Mettre en pause / Reprendre le micro">
                 <i id="gvlMicIcon" class="fa-solid fa-microphone text-lg"></i>
             </button>
             <button type="button" id="gvlBtnSend" onclick="window._gvlForceSendTurn && window._gvlForceSendTurn()"
-                class="h-14 px-5 md:flex-1 md:max-w-xl md:justify-center rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white font-extrabold text-xs inline-flex items-center gap-2 shadow-md cursor-pointer transition active:scale-95"
+                class="h-13 md:h-14 px-7 md:px-10 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white font-extrabold text-xs inline-flex items-center justify-center gap-2 shadow-md cursor-pointer transition active:scale-95"
                 title="Envoyer / Fin de parole (utile en milieu bruyant)">
                 <i class="fa-solid fa-paper-plane text-sm"></i>
                 <span>Envoyer</span>
             </button>
             <button type="button" id="gvlBtnClose" onclick="fermerModeVocalLive()"
-                class="w-14 h-14 rounded-full bg-[#110f10] text-white flex items-center justify-center shadow-md cursor-pointer transition active:scale-95 shrink-0"
+                class="w-13 h-13 md:w-14 md:h-14 rounded-full bg-[#110f10] text-white flex items-center justify-center shadow-md cursor-pointer transition active:scale-95 shrink-0"
                 title="Terminer">
                 <i class="fa-solid fa-xmark text-lg"></i>
             </button>
@@ -13220,9 +13221,24 @@
                 }, 80);
             };
 
-            window._gvlShowTip = function (txt) {
-                const sEl = document.getElementById('gvlSubtitle');
-                if (sEl && txt) sEl.textContent = txt;
+            window._gvlShowTip = function (btnEl, txt) {
+                const tipEl = document.getElementById('gvlTipDetail');
+                document.querySelectorAll('.gvl-tip-btn').forEach(b => {
+                    b.classList.remove('bg-[#110f10]', 'text-white', 'border-[#110f10]');
+                    b.classList.add('bg-white', 'text-[#110f10]', 'border-[#e5e7eb]');
+                });
+                if (btnEl && tipEl && tipEl.textContent === txt && !tipEl.classList.contains('hidden')) {
+                    tipEl.classList.add('hidden');
+                    return;
+                }
+                if (btnEl) {
+                    btnEl.classList.remove('bg-white', 'text-[#110f10]', 'border-[#e5e7eb]');
+                    btnEl.classList.add('bg-[#110f10]', 'text-white', 'border-[#110f10]');
+                }
+                if (tipEl && txt) {
+                    tipEl.textContent = txt;
+                    tipEl.classList.remove('hidden');
+                }
             };
 
             function _gvlSetUi(title, sub, speaking) {
