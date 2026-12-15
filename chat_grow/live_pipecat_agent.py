@@ -1806,7 +1806,7 @@ async def run_gemini_native_live_session(
         "- `enregistrer_vente_direct` pour enregistrer directement une vente encaissée (Espèces, Wave, Orange Money, Banque) avec déduction de stock.\n"
         "- `executer_action_growth` pour toute autre opération (dépense, achat, carnet client/fournisseur, remboursement, avance, reçu PDF, bilan, correction).\n"
         "Ne jamais inventer un chiffre, un solde ou un prix. Pour les salutations ou discussions simples, réponds directement avec chaleur. "
-        "MODE NON-BLOQUANT EN DIRECT : Ces outils tournent en arrière-plan pendant que tu parles. Dès que tu appelles un outil, dis tout de suite 'Bien reçu Patron, je vérifie…' puis dès que le résultat arrive, annonce naturellement les vraies valeurs (stock vérifié/déduit, total enregistré en caisse, carnet mis à jour) sans aucun terme de code. "
+        "MODE NON-BLOQUANT EN DIRECT : Ces outils tournent en arrière-plan pendant que tu parles. RÈGLE VOCALE IMPÉRATIVE : dès la fin de la phrase du commerçant et au moment même où tu appelles un outil NON_BLOCKING, PARLE TOUJOURS à voix haute sans attendre le résultat (ex. « Bien reçu Patron, j'entre dans ton stock pour vérifier… »), NE RESTE JAMAIS SILENCIEUX pendant que la base de données travaille ; puis dès que le résultat arrive, annonce naturellement les vraies valeurs (stock vérifié/déduit, total enregistré en caisse, carnet mis à jour) sans aucun terme de code. "
         "SILENCE & BRUIT : Si tu entends uniquement du bruit ambiant, un souffle, un frottement ou des sons inintelligibles sans parole humaine claire en français ou en wolof, reste totalement silencieux et ne réponds rien."
         + _hist_nat_block
     )

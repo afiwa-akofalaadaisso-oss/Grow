@@ -13815,6 +13815,14 @@
                 const sid = (typeof window._getActiveAppChatSessionId === 'function' ? window._getActiveAppChatSessionId() : '__new__') || '__new__';
 
                 try {
+                    if (_gvlLkRoom && _gvlLkRoom.state === 'connected' && _gvlLkRoom.localParticipant) {
+                        try {
+                            await _gvlLkRoom.localParticipant.setMicrophoneEnabled(true);
+                            _gvlSetConnStatus('connected');
+                            _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
+                            return;
+                        } catch (_) { }
+                    }
                     _gvlSetUi('Connexion...', 'Ouverture du canal vocal WebRTC...', false);
                     const lkOk = await _gvlConnectLiveKit(ph, sid);
                     if (lkOk) return;
@@ -14524,10 +14532,14 @@
                 if (typeof window._stopVocalWaitingSound === 'function') window._stopVocalWaitingSound();
                 _gvlStopPlayback();
                 if (_gvlLkRoom) {
-                    try { _gvlLkRoom.disconnect(); } catch (_) { }
-                    _gvlLkRoom = null;
+                    if (_gvlLkRoom.state === 'connected' && _gvlLkRoom.localParticipant) {
+                        try { _gvlLkRoom.localParticipant.setMicrophoneEnabled(false); } catch (_) { }
+                    } else {
+                        try { _gvlLkRoom.disconnect(); } catch (_) { }
+                        _gvlLkRoom = null;
+                    }
                 }
-                if (_gvlLkAudioEls && _gvlLkAudioEls.length) {
+                if (_gvlLkAudioEls && _gvlLkAudioEls.length && !_gvlLkRoom) {
                     _gvlLkAudioEls.forEach(el => { try { el.pause(); el.srcObject = null; el.remove(); } catch (_) { } });
                     _gvlLkAudioEls = [];
                 }
