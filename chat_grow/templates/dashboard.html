@@ -13442,34 +13442,13 @@
                 } else if (msg.type === 'llm_start') {
                     _gvlBusy = true;
                     _gvlReadySfxPlayedForTurn = false;
-                    _gvlExpectStepAudio = Boolean(msg.has_step_audio);
-                    if (_gvlExpectStepAudio) {
-                        clearTimeout(_gvlSfxFallbackTimer);
-                        if (typeof window._stopVocalWaitingSound === 'function') window._stopVocalWaitingSound();
-                    }
+                    _gvlExpectStepAudio = false;
                     if (msg.lang) _gvlLastLang = (msg.lang === 'wo') ? 'wo' : 'fr';
                     _gvlSetUi('Réflexion...', _gvlLastLang === 'wo' ? 'Jàpp naa ko Patron, mangi seet sa compte yi…' : 'Bien reçu Patron, je vérifie vos comptes…', false);
                 } else if (msg.type === 'live_step' && (msg.label || msg.speak_text)) {
-                    _gvlReadySfxPlayedForTurn = false;
-                    _gvlExpectStepAudio = Boolean(msg.has_step_audio);
-                    clearTimeout(_gvlStepAudioFallbackTimer);
-                    if (_gvlExpectStepAudio) {
-                        clearTimeout(_gvlSfxFallbackTimer);
-                        if (typeof window._stopVocalWaitingSound === 'function') window._stopVocalWaitingSound();
-                    }
                     if (msg.lang) _gvlLastLang = (msg.lang === 'wo') ? 'wo' : 'fr';
                     const _stepLbl = String(msg.label || msg.speak_text);
                     _gvlSetUi('En cours…', _stepLbl, false);
-                    _gvlStepAudioFallbackTimer = setTimeout(() => {
-                        if (_gvlActive && !_gvlPaused && !_gvlSpeaking) {
-                            _gvlSpeakStep(msg.speak_text || _stepLbl, _gvlLastLang);
-                        }
-                    }, 250);
-                } else if (msg.type === 'step_audio_done') {
-                    _gvlExpectStepAudio = false;
-                    if (!_gvlLkRoom && (_gvlAudioPlaying || _gvlPendingChunks.length > 0)) {
-                        _gvlFlushPlayback();
-                    }
                 } else if (msg.type === 'llm_end') {
                     _gvlExpectStepAudio = false;
                     _gvlBusy = false;
@@ -13658,11 +13637,6 @@
                         clearTimeout(_gvlSfxFallbackTimer);
                         clearTimeout(_gvlStepAudioFallbackTimer);
                         _gvlStopStepSpeech();
-                        if (_gvlExpectStepAudio) {
-                            if (typeof window._stopVocalWaitingSound === 'function') window._stopVocalWaitingSound();
-                            _gvlPlayPcm24k(ev.data);
-                            return;
-                        }
                         if (!_gvlReadySfxPlayedForTurn) {
                             _gvlReadySfxPlayedForTurn = true;
                             _playAppleFeedbackSound('ready');
