@@ -745,11 +745,6 @@ def _calculer_treso_live_pme(sp, ent_id: Optional[str], phone: str = "") -> Dict
             txs = get_transactions_resilient(str(ent_id)) or []
         except Exception:
             txs = []
-        if not txs and sp and not str(ent_id).startswith("loc_"):
-            try:
-                txs = sp.table("transactions").select("*").eq("entreprise_id", ent_id).execute().data or []
-            except Exception:
-                txs = []
     return calculer_soldes_canaux_smt(txs)
 
 
@@ -1110,22 +1105,12 @@ def get_onboarding_state(phone: str, force_db: bool = False) -> dict:
     states = load_onboarding_states()
 
     if force_db or clean_p not in states:
-        # 1. Vérification dans Supabase si l'entreprise a déjà commencé son onboarding
-        sp = get_supabase()
-        loaded_from_db = False
+        # 1. Vérification Local-First (RAM/SQLite < 2 ms, ou Supabase si force_db=True / cache vide)
         ent_rec = None
-        if sp:
-            try:
-                res = sp.table("entreprises").select("*").ilike("telephone_whatsapp", f"%{clean_p}%").limit(1).execute()
-                if res.data and len(res.data) > 0:
-                    ent_rec = res.data[0]
-            except Exception as e:
-                print(f"Info get_onboarding_state Supabase : {e}")
-        if not ent_rec and clean_p not in states:
-            try:
-                ent_rec = get_entreprise_by_phone_resilient(clean_p)
-            except Exception:
-                ent_rec = None
+        try:
+            ent_rec = get_entreprise_by_phone_resilient(clean_p, force_remote=force_db)
+        except Exception:
+            ent_rec = None
         if ent_rec:
             try:
                 if True:
@@ -12477,12 +12462,10 @@ def _detecter_doublon_recent(
     Vérifie si une opération identique (même montant, même sens, et même canal/libellé si précisés)
     a déjà été enregistrée récemment pour cette entreprise.
     """
-    if not sp or not ent_id or int(montant_fcfa or 0) <= 0:
+    if not ent_id or int(montant_fcfa or 0) <= 0:
         return None
     try:
-        rows = sp.table("transactions").select(
-            "id,date_operation,created_at,libelle,compte_syscohada,type_flux,montant_fcfa,source_paiement"
-        ).eq("entreprise_id", ent_id).order("created_at", desc=True).limit(20).execute().data or []
+        rows = (get_transactions_resilient(str(ent_id)) or [])[:20]
         now_utc = datetime.now(timezone.utc)
         target_m = int(round(float(montant_fcfa)))
         target_f = str(type_flux or "SORTIE").upper()

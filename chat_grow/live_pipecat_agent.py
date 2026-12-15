@@ -1822,11 +1822,41 @@ async def run_gemini_native_live_session(
 
     async def _refresh_live_ob_cache():
         try:
+            from chat_grow.database import get_entreprise_by_phone_resilient
+            await asyncio.to_thread(get_entreprise_by_phone_resilient, phone, True)
             fresh_ob = await asyncio.to_thread(get_onboarding_state, phone, True)
             if isinstance(fresh_ob, dict) and fresh_ob:
                 live_ob_cache["state"] = fresh_ob
         except Exception:
             pass
+
+    asyncio.create_task(_refresh_live_ob_cache())
+
+    def _rechercher_produit_ram(requete_vocale: str, catalogue_ram: list, seuil: int = 72):
+        """Recherche floue en RAM (< 1 ms) tolérante aux erreurs STT sur le catalogue."""
+        if not requete_vocale or not catalogue_ram:
+            return None
+        choix = {}
+        for item in catalogue_ram:
+            nom = str(item.get("produit") or item.get("nom") or "").strip()
+            if nom:
+                choix[nom.lower()] = item
+        if not choix:
+            return None
+        q_low = requete_vocale.strip().lower()
+        try:
+            from rapidfuzz import process as _rf_process, fuzz as _rf_fuzz
+            res = _rf_process.extractOne(q_low, choix.keys(), scorer=_rf_fuzz.WRatio, score_cutoff=seuil)
+            if res:
+                return choix[res[0]]
+        except ImportError:
+            import difflib
+            matches = difflib.get_close_matches(q_low, list(choix.keys()), n=1, cutoff=seuil / 100.0)
+            if matches:
+                return choix[matches[0]]
+        except Exception:
+            pass
+        return None
 
     _stock_snap_block = ""
     try:
@@ -2062,6 +2092,8 @@ async def run_gemini_native_live_session(
                                                 arts, _, _ = charger_catalogue_stock(ob_s)
                                                 art, cands, _ = _trouver_correspondance_article(arts, prod_q, u_req)
                                                 if not art and not cands:
+                                                    art = _rechercher_produit_ram(prod_q, arts)
+                                                if not art and not cands:
                                                     rep = f"Je ne trouve pas '{prod_q}' dans ton stock actuel."
                                                 elif not art and cands:
                                                     rep = "Plusieurs articles correspondent : " + ", ".join(c.get("produit", "") for c in cands[:4]) + "."
@@ -2119,6 +2151,8 @@ async def run_gemini_native_live_session(
                                                     if mnt_v <= 0 and prod_v:
                                                         arts, _, _ = charger_catalogue_stock(ob_s)
                                                         art_m, _, _ = _trouver_correspondance_article(arts, prod_v, u_v)
+                                                        if not art_m:
+                                                            art_m = _rechercher_produit_ram(prod_v, arts)
                                                         if art_m and (art_m.get("prix_vente_unitaire") or art_m.get("prix_vente_fcfa")):
                                                             pv_m = float(art_m.get("prix_vente_unitaire") or art_m.get("prix_vente_fcfa") or 0)
                                                             mnt_v = int(round(pv_m * float(q_v or 1)))

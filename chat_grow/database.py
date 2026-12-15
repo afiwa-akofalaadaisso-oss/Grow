@@ -9,6 +9,7 @@ import json
 import sqlite3
 import uuid
 import time
+import threading
 import asyncio
 import concurrent.futures
 from typing import List, Dict, Any, Optional
@@ -245,13 +246,73 @@ def obtenir_dernier_cabinet_scelle() -> Dict[str, Any]:
 # Supabase Client Singleton
 _SUPABASE_CLIENT = None
 _SUPABASE_INIT_ATTEMPTED = False
-_DB_THREAD_POOL = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_prefix="grow_db_pool")
+_DB_THREAD_POOL = concurrent.futures.ThreadPoolExecutor(max_workers=8, thread_name_prefix="grow_db_pool")
+_WAL_INITIALIZED = False
+_SYNC_WAKE_EVENT = threading.Event()
+_SYNC_WORKER_LOCK = threading.Lock()
+_SYNC_WORKER_STARTED = False
+_BG_REFRESH_TIMESTAMPS: Dict[str, float] = {}
+_RAM_CACHE_LOCK = threading.Lock()
+_ENT_PHONE_CACHE: Dict[str, Tuple[float, Dict[str, Any]]] = {}
+_TX_RAM_CACHE: Dict[str, Tuple[float, List[Dict[str, Any]]]] = {}
+_RAM_CACHE_TTL_SEC = 15.0
+
+
+def _invalidate_ent_cache(phone: Optional[str] = None):
+    with _RAM_CACHE_LOCK:
+        if not phone:
+            _ENT_PHONE_CACHE.clear()
+            return
+        clean_p = str(phone).replace("+", "").replace(" ", "").strip()
+        _ENT_PHONE_CACHE.pop(clean_p, None)
+
+
+def _invalidate_tx_cache(entreprise_id: Optional[str] = None):
+    with _RAM_CACHE_LOCK:
+        if not entreprise_id:
+            _TX_RAM_CACHE.clear()
+        else:
+            _TX_RAM_CACHE.pop(str(entreprise_id), None)
+
+
+def _wake_sync_worker():
+    """Réveille le thread de synchronisation Supabase en arrière-plan (sans bloquer l'appelant)."""
+    global _SYNC_WORKER_STARTED
+    if not _SYNC_WORKER_STARTED:
+        with _SYNC_WORKER_LOCK:
+            if not _SYNC_WORKER_STARTED:
+                _SYNC_WORKER_STARTED = True
+                t = threading.Thread(target=_supabase_sync_worker, name="grow_supabase_sync", daemon=True)
+                t.start()
+    _SYNC_WAKE_EVENT.set()
+
+
+def _supabase_sync_worker():
+    """Worker daemon qui vide sync_queue vers Supabase en arrière-plan sans jamais bloquer l'agent."""
+    while True:
+        try:
+            _SYNC_WAKE_EVENT.wait(timeout=15.0)
+            _SYNC_WAKE_EVENT.clear()
+            if get_supabase_client():
+                flush_sync_queue()
+        except Exception as e:
+            print(f"[SYNC WORKER ERROR] {e}")
+            time.sleep(2.0)
 
 
 def get_sqlite_conn():
-    """Crée une connexion SQLite avec timeout et multithreading activé."""
+    """Crée une connexion SQLite optimisée (WAL + synchronous=NORMAL) pour lectures/écritures rapides sans blocage."""
+    global _WAL_INITIALIZED
     conn = sqlite3.connect(SQLITE_DB_PATH, timeout=10.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
+    try:
+        if not _WAL_INITIALIZED:
+            conn.execute("PRAGMA journal_mode=WAL;")
+            _WAL_INITIALIZED = True
+        conn.execute("PRAGMA synchronous=NORMAL;")
+        conn.execute("PRAGMA busy_timeout=5000;")
+    except Exception:
+        pass
     return conn
 
 
@@ -514,14 +575,9 @@ def init_local_sqlite():
     except Exception as e_reg:
         print(f"[DB INIT] Erreur synchronisation registre comptables : {e_reg}")
 
-    # Migration résiliente : colonne justificatif_url
-    try:
-        cur.execute("ALTER TABLE transactions ADD COLUMN justificatif_url TEXT")
-        conn.commit()
-    except Exception:
-        pass
-
+    conn.commit()
     conn.close()
+    _invalidate_tx_cache()
     print("[DB INIT] Base de données locale SQLite initialisée avec succès.")
 
 
@@ -571,10 +627,16 @@ def mirror_entreprises_to_sqlite(rows: List[Dict[str, Any]]):
         return
     conn = get_sqlite_conn()
     cur = conn.cursor()
+    # Protéger les entreprises ayant une modification en attente dans sync_queue
+    try:
+        cur.execute("SELECT record_id FROM sync_queue WHERE table_name = 'entreprises'")
+        pending_ent_ids = {str(row["record_id"]) for row in cur.fetchall()}
+    except Exception:
+        pending_ent_ids = set()
     now_str = datetime.utcnow().isoformat()
     for r in rows:
         ent_id = r.get("id")
-        if not ent_id:
+        if not ent_id or str(ent_id) in pending_ent_ids:
             continue
         raw_ob = r.get("donnees_onboarding")
         ob_dict = {}
@@ -692,14 +754,9 @@ def mirror_entreprises_to_sqlite(rows: List[Dict[str, Any]]):
         ))
     conn.commit()
 
-    # Migration résiliente : colonne justificatif_url
-    try:
-        cur.execute("ALTER TABLE transactions ADD COLUMN justificatif_url TEXT")
-        conn.commit()
-    except Exception:
-        pass
-
+    conn.commit()
     conn.close()
+    _invalidate_tx_cache()
 
 
 def mirror_transactions_to_sqlite(rows: List[Dict[str, Any]]):
@@ -708,10 +765,16 @@ def mirror_transactions_to_sqlite(rows: List[Dict[str, Any]]):
         return
     conn = get_sqlite_conn()
     cur = conn.cursor()
+    # Protéger les transactions supprimées localement en attente de sync
+    try:
+        cur.execute("SELECT record_id FROM sync_queue WHERE table_name = 'transactions' AND action = 'DELETE'")
+        pending_del_ids = {str(row["record_id"]) for row in cur.fetchall()}
+    except Exception:
+        pending_del_ids = set()
     now_str = datetime.utcnow().isoformat()
     for t in rows:
         tx_id = t.get("id")
-        if not tx_id:
+        if not tx_id or str(tx_id) in pending_del_ids:
             continue
         cur.execute("""
         INSERT INTO transactions (
@@ -732,6 +795,7 @@ def mirror_transactions_to_sqlite(rows: List[Dict[str, Any]]):
             reference_externe=excluded.reference_externe,
             updated_at=excluded.updated_at,
             sync_status='SYNCED'
+        WHERE transactions.sync_status != 'PENDING_SYNC'
         """, (
             str(tx_id),
             str(t.get("entreprise_id") or ""),
@@ -749,56 +813,81 @@ def mirror_transactions_to_sqlite(rows: List[Dict[str, Any]]):
         ))
     conn.commit()
 
-    # Migration résiliente : colonne justificatif_url
-    try:
-        cur.execute("ALTER TABLE transactions ADD COLUMN justificatif_url TEXT")
-        conn.commit()
-    except Exception:
-        pass
-
+    conn.commit()
     conn.close()
+    _invalidate_tx_cache()
 
 
 # =========================================================================
 # LECTURES RÉSILIpackage (TIMEOUT + FALLBACK SQLITE)
 # =========================================================================
 
-def get_all_entreprises_resilient() -> List[Dict[str, Any]]:
-    """Récupère toutes les entreprises, avec fallback SQLite immédiat en cas d'indisponibilité Supabase."""
-    sp = get_supabase_client()
-    if sp:
-        def fetch_sp():
-            res = sp.table("entreprises").select("*").order("date_inscription", desc=True).execute()
-            return res.data or []
+def _trigger_bg_refresh(cache_key: str, fn, min_interval_sec: float = 30.0):
+    """Lance un rafraîchissement Supabase en tâche de fond sans bloquer l'appelant."""
+    now = time.monotonic()
+    last = _BG_REFRESH_TIMESTAMPS.get(cache_key, 0.0)
+    if (now - last) < min_interval_sec:
+        return
+    _BG_REFRESH_TIMESTAMPS[cache_key] = now
+    try:
+        _DB_THREAD_POOL.submit(fn)
+    except Exception:
+        pass
 
-        data = run_with_timeout(fetch_sp, timeout_seconds=2.5, fallback=None)
-        if data is not None:
-            data = [_hydrater_champs_identite_entreprise(d) for d in data]
-            # Réplication asynchrone / threadée dans SQLite
-            try:
-                mirror_entreprises_to_sqlite(data)
-            except Exception as e:
-                print(f"[MIRROR ERROR] {e}")
-            return data
 
-    # Fallback SQLite
+def get_all_entreprises_resilient(force_remote: bool = False) -> List[Dict[str, Any]]:
+    """Récupère toutes les entreprises en Local-First (SQLite < 2 ms), avec rafraîchissement Supabase en arrière-plan."""
     conn = get_sqlite_conn()
     cur = conn.cursor()
     cur.execute("SELECT * FROM entreprises ORDER BY date_inscription DESC")
-    rows = [_hydrater_champs_identite_entreprise(dict(r)) for r in cur.fetchall()]
+    local_rows = [_hydrater_champs_identite_entreprise(dict(r)) for r in cur.fetchall()]
     conn.close()
-    return rows
+
+    sp = get_supabase_client()
+    if sp:
+        def fetch_and_mirror():
+            try:
+                res = sp.table("entreprises").select("*").order("date_inscription", desc=True).execute()
+                data = res.data or []
+                if data:
+                    hydrated = [_hydrater_champs_identite_entreprise(d) for d in data]
+                    try:
+                        mirror_entreprises_to_sqlite(hydrated)
+                    except Exception as e:
+                        print(f"[MIRROR ERROR] {e}")
+                    return hydrated
+            except Exception as e:
+                print(f"[BG ENTREPRISES REFRESH ERROR] {e}")
+            return None
+
+        if local_rows and not force_remote:
+            _trigger_bg_refresh("all_entreprises", fetch_and_mirror, min_interval_sec=30.0)
+            return local_rows
+
+        data = run_with_timeout(fetch_and_mirror, timeout_seconds=2.5, fallback=None)
+        if data is not None:
+            return data
+
+    return local_rows
 
 
-def get_transactions_resilient(entreprise_id: str) -> List[Dict[str, Any]]:
-    """Récupère les transactions d'une entreprise en fusionnant Supabase et le cache local SQLite."""
+def get_transactions_resilient(entreprise_id: str, force_remote: bool = False) -> List[Dict[str, Any]]:
+    """Récupère les transactions en Local-First (RAM < 0.05 ms, SQLite < 2 ms) avec rafraîchissement Supabase asynchrone."""
     if not entreprise_id or str(entreprise_id).startswith("new_"):
         return []
 
-    # 1. Lecture locale SQLite immédiate (<1ms)
+    ent_key = str(entreprise_id)
+    now_mono = time.monotonic()
+    if not force_remote:
+        with _RAM_CACHE_LOCK:
+            cached = _TX_RAM_CACHE.get(ent_key)
+            if cached and (now_mono - cached[0]) < _RAM_CACHE_TTL_SEC:
+                return [dict(r) for r in cached[1]]
+
+    # 1. Lecture locale SQLite immédiate (<2ms)
     conn = get_sqlite_conn()
     cur = conn.cursor()
-    cur.execute("SELECT * FROM transactions WHERE entreprise_id = ? ORDER BY date_operation DESC, created_at DESC", (str(entreprise_id),))
+    cur.execute("SELECT * FROM transactions WHERE entreprise_id = ? ORDER BY date_operation DESC, created_at DESC", (ent_key,))
     sqlite_rows = [dict(r) for r in cur.fetchall()]
     conn.close()
     for r in sqlite_rows:
@@ -808,7 +897,10 @@ def get_transactions_resilient(entreprise_id: str) -> List[Dict[str, Any]]:
         else:
             r["preuves_numeriques"] = []
 
-    # 2. Interrogation Supabase si configuré
+    with _RAM_CACHE_LOCK:
+        _TX_RAM_CACHE[ent_key] = (now_mono, [dict(r) for r in sqlite_rows])
+
+    # 2. Interrogation Supabase (uniquement en arrière-plan si déjà en cache SQLite et pas de force_remote)
     sp = get_supabase_client()
     if sp:
         def fetch_sp():
@@ -819,6 +911,21 @@ def get_transactions_resilient(entreprise_id: str) -> List[Dict[str, Any]]:
                 res = sp.table("transactions").select("*").eq("entreprise_id", entreprise_id).order("date_operation", desc=True).order("created_at", desc=True).execute()
                 return res.data or []
 
+        def fetch_and_mirror():
+            try:
+                sp_rows = fetch_sp()
+                if sp_rows:
+                    mirror_transactions_to_sqlite(sp_rows)
+                return sp_rows
+            except Exception as e:
+                print(f"[BG TX REFRESH ERROR] {e}")
+                return None
+
+        if (sqlite_rows or f"tx_{entreprise_id}" in _BG_REFRESH_TIMESTAMPS) and not force_remote:
+            _trigger_bg_refresh(f"tx_{entreprise_id}", fetch_and_mirror, min_interval_sec=20.0)
+            return sqlite_rows
+
+        _BG_REFRESH_TIMESTAMPS[f"tx_{entreprise_id}"] = time.monotonic()
         sp_data = run_with_timeout(fetch_sp, timeout_seconds=3.0, fallback=None)
         if sp_data is not None:
             try:
@@ -829,7 +936,10 @@ def get_transactions_resilient(entreprise_id: str) -> List[Dict[str, Any]]:
             # Fusionner les transactions par ID pour garantir la présence des transactions locales et distantes
             tx_map = {str(r["id"]): r for r in sqlite_rows}
             for s in sp_data:
-                tx_map[str(s["id"])] = s
+                s_id = str(s["id"])
+                if s_id in tx_map and tx_map[s_id].get("sync_status") == "PENDING_SYNC":
+                    continue
+                tx_map[s_id] = s
             merged = list(tx_map.values())
             merged.sort(key=lambda x: (str(x.get("date_operation") or ""), str(x.get("created_at") or "")), reverse=True)
             return merged
@@ -837,39 +947,59 @@ def get_transactions_resilient(entreprise_id: str) -> List[Dict[str, Any]]:
     return sqlite_rows
 
 
-def get_entreprise_by_phone_resilient(phone: str) -> Optional[Dict[str, Any]]:
-    """Recherche une entreprise par téléphone principal ou numéros secondaires (Wave, OM) avec fallback local."""
+def get_entreprise_by_phone_resilient(phone: str, force_remote: bool = False) -> Optional[Dict[str, Any]]:
+    """Recherche une entreprise en Local-First (RAM < 0.05 ms, SQLite < 2 ms) par téléphone principal ou secondaire."""
     clean_p = str(phone).replace("+", "").replace(" ", "").strip()
     if not clean_p:
         return None
 
+    now_mono = time.monotonic()
+    if not force_remote:
+        with _RAM_CACHE_LOCK:
+            cached_ent = _ENT_PHONE_CACHE.get(clean_p)
+            if cached_ent and (now_mono - cached_ent[0]) < _RAM_CACHE_TTL_SEC:
+                return dict(cached_ent[1])
+
+    # 1. Lecture locale SQLite immédiate (< 2 ms)
+    conn = get_sqlite_conn()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM entreprises WHERE telephone_whatsapp LIKE ? OR donnees_onboarding LIKE ? LIMIT 1", (f"%{clean_p}%", f"%{clean_p}%"))
+    row = cur.fetchone()
+    conn.close()
+    local_ent = _hydrater_champs_identite_entreprise(dict(row)) if row else None
+    if local_ent:
+        with _RAM_CACHE_LOCK:
+            _ENT_PHONE_CACHE[clean_p] = (now_mono, dict(local_ent))
+
     sp = get_supabase_client()
     if sp:
-        def fetch_sp():
+        def fetch_sp_targeted():
             res = sp.table("entreprises").select("*").ilike("telephone_whatsapp", f"%{clean_p}%").limit(1).execute()
             if res.data:
                 return res.data[0]
-            
-            # Recherche multi-numéros (Wave Business ou Orange Money secondaire dans donnees_onboarding)
+            # Recherche secondaire ciblée dans donnees_onboarding côté Postgres (sans select("*") complet)
             try:
-                res_all = sp.table("entreprises").select("*").execute()
-                for e in res_all.data or []:
-                    d_onb = e.get("donnees_onboarding") or {}
-                    if isinstance(d_onb, str):
-                        try:
-                            d_onb = json.loads(d_onb)
-                        except Exception:
-                            d_onb = {}
-                    if (clean_p in str(d_onb.get("numero_wave", "")) or 
-                        clean_p in str(d_onb.get("numero_om", "")) or 
-                        clean_p in str(d_onb.get("numero_orange_money", "")) or
-                        clean_p in str(d_onb.get("telephone_secondaire", ""))):
-                        return e
-            except Exception as e_sc:
-                print(f"Info recherche multi-numéros: {e_sc}")
+                res2 = sp.table("entreprises").select("*").ilike("donnees_onboarding::text", f"%{clean_p}%").limit(1).execute()
+                if res2.data:
+                    return res2.data[0]
+            except Exception:
+                pass
             return None
 
-        data = run_with_timeout(fetch_sp, timeout_seconds=2.0, fallback=None)
+        def bg_refresh_ent():
+            try:
+                d = fetch_sp_targeted()
+                if d is not None:
+                    d = _hydrater_champs_identite_entreprise(d)
+                    mirror_entreprises_to_sqlite([d])
+            except Exception as e:
+                print(f"[BG ENT REFRESH ERROR] {e}")
+
+        if local_ent and not force_remote:
+            _trigger_bg_refresh(f"ent_{clean_p}", bg_refresh_ent, min_interval_sec=30.0)
+            return local_ent
+
+        data = run_with_timeout(fetch_sp_targeted, timeout_seconds=2.0, fallback=None)
         if data is not None:
             data = _hydrater_champs_identite_entreprise(data)
             try:
@@ -878,15 +1008,7 @@ def get_entreprise_by_phone_resilient(phone: str) -> Optional[Dict[str, Any]]:
                 pass
             return data
 
-    # Fallback local SQLite (recherche sur téléphone whatsapp ou dans donnees_onboarding)
-    conn = get_sqlite_conn()
-    cur = conn.cursor()
-    cur.execute("SELECT * FROM entreprises WHERE telephone_whatsapp LIKE ? OR donnees_onboarding LIKE ? LIMIT 1", (f"%{clean_p}%", f"%{clean_p}%"))
-    row = cur.fetchone()
-    conn.close()
-    if row:
-        return _hydrater_champs_identite_entreprise(dict(row))
-    return None
+    return local_ent
 
 
 # =========================================================================
@@ -944,34 +1066,23 @@ def save_transaction_resilient(payload: Dict[str, Any]) -> Dict[str, Any]:
         tx_row["statut_validation"], tx_row["reference_externe"], tx_row["created_at"],
         tx_row["updated_at"], tx_row["sync_status"]
     ))
-    conn.commit()
-
-    # 2. Tentative de sync Supabase avec timeout
+    # 2. Mise en file d'attente immédiate et réveil du worker Supabase en arrière-plan (1 seul commit)
     sp = get_supabase_client()
-    synced = False
     if sp:
-        def push_to_supabase():
-            sp_payload = sanitize_payload_for_supabase("transactions", tx_row)
-            res = sp.table("transactions").upsert(sp_payload).execute()
-            return res.data
-
-        res_sp = run_with_timeout(push_to_supabase, timeout_seconds=2.0, fallback=None)
-        if res_sp:
-            synced = True
-            cur.execute("UPDATE transactions SET sync_status='SYNCED' WHERE id=?", (tx_id,))
-            conn.commit()
-
-    # 3. Si non synchronisé avec Supabase, placer en file d'attente
-    if not synced:
         cur.execute("""
         INSERT INTO sync_queue (action, table_name, record_id, payload, created_at)
         VALUES ('UPSERT', 'transactions', ?, ?, ?)
         """, (tx_id, json.dumps(tx_row, ensure_ascii=False), now_str))
         conn.commit()
-        print(f"[OFFLINE QUEUE] Opération {tx_id} stockée en local SQLite et en attente de sync Supabase.")
+        conn.close()
+        _invalidate_tx_cache(tx_row["entreprise_id"])
+        _wake_sync_worker()
+    else:
+        conn.commit()
+        conn.close()
+        _invalidate_tx_cache(tx_row["entreprise_id"])
 
-    conn.close()
-    return {"status": "success", "id": tx_id, "data": [tx_row], "synced_to_supabase": synced}
+    return {"status": "success", "id": tx_id, "data": [tx_row], "synced_to_supabase": False, "queued_for_sync": bool(sp)}
 
 
 def update_transaction_resilient(tx_id: str, update_fields: Dict[str, Any]) -> Dict[str, Any]:
@@ -999,32 +1110,24 @@ def update_transaction_resilient(tx_id: str, update_fields: Dict[str, Any]) -> D
 
     params.append(tx_id)
     cur.execute(f"UPDATE transactions SET {', '.join(set_clauses)} WHERE id = ?", params)
-    conn.commit()
 
-    # Sync Supabase
+    # Sync Supabase asynchrone via sync_queue (1 seul commit, zéro blocage)
     sp = get_supabase_client()
-    synced = False
     if sp:
-        def push_update():
-            clean_fields = sanitize_payload_for_supabase("transactions", update_fields)
-            res = sp.table("transactions").update(clean_fields).eq("id", tx_id).execute()
-            return res.data
-
-        res_sp = run_with_timeout(push_update, timeout_seconds=2.0, fallback=None)
-        if res_sp:
-            synced = True
-            cur.execute("UPDATE transactions SET sync_status='SYNCED' WHERE id=?", (tx_id,))
-            conn.commit()
-
-    if not synced:
         cur.execute("""
         INSERT INTO sync_queue (action, table_name, record_id, payload, created_at)
         VALUES ('UPDATE', 'transactions', ?, ?, ?)
         """, (tx_id, json.dumps(update_fields, ensure_ascii=False), now_str))
         conn.commit()
+        conn.close()
+        _invalidate_tx_cache()
+        _wake_sync_worker()
+    else:
+        conn.commit()
+        conn.close()
+        _invalidate_tx_cache()
 
-    conn.close()
-    return {"status": "success", "synced_to_supabase": synced}
+    return {"status": "success", "synced_to_supabase": False, "queued_for_sync": bool(sp)}
 
 
 def delete_transaction_resilient(tx_id: str) -> Dict[str, Any]:
@@ -1037,24 +1140,9 @@ def delete_transaction_resilient(tx_id: str) -> Dict[str, Any]:
     cur = conn.cursor()
     cur.execute("DELETE FROM transactions WHERE id = ?", (str(tx_id),))
     deleted_local = cur.rowcount
-    conn.commit()
 
     sp = get_supabase_client()
-    synced = False
     if sp:
-        def push_delete():
-            try:
-                sp.table("preuves_numeriques").delete().eq("transaction_id", str(tx_id)).execute()
-            except Exception:
-                pass
-            res = sp.table("transactions").delete().eq("id", str(tx_id)).execute()
-            return res.data is not None
-
-        res_sp = run_with_timeout(push_delete, timeout_seconds=2.5, fallback=False)
-        if res_sp:
-            synced = True
-
-    if not synced:
         try:
             cur.execute(
                 """
@@ -1063,12 +1151,18 @@ def delete_transaction_resilient(tx_id: str) -> Dict[str, Any]:
                 """,
                 (str(tx_id), now_str),
             )
-            conn.commit()
         except Exception:
             pass
+        conn.commit()
+        conn.close()
+        _invalidate_tx_cache()
+        _wake_sync_worker()
+    else:
+        conn.commit()
+        conn.close()
+        _invalidate_tx_cache()
 
-    conn.close()
-    return {"status": "success", "deleted_local": deleted_local, "synced_to_supabase": synced}
+    return {"status": "success", "deleted_local": deleted_local, "synced_to_supabase": False, "queued_for_sync": bool(sp)}
 
 
 def save_or_update_entreprise_resilient(ent_dict: Dict[str, Any]) -> Dict[str, Any]:
@@ -1105,17 +1199,20 @@ def save_or_update_entreprise_resilient(ent_dict: Dict[str, Any]) -> Dict[str, A
 
     sp = get_supabase_client()
     if sp:
-        def push_ent():
-            ent_sp = sanitize_payload_for_supabase("entreprises", ent_dict)
-            try:
-                res = sp.table("entreprises").upsert(ent_sp).execute()
-                return res.data
-            except Exception:
-                # Repli automatique sur les colonnes historiques si la migration SQL n'a pas encore été jouée
-                base_sp = {k: v for k, v in ent_sp.items() if k in SUPABASE_ENTREPRISE_BASE_COLUMNS}
-                res = sp.table("entreprises").upsert(base_sp).execute()
-                return res.data
-        run_with_timeout(push_ent, timeout_seconds=2.5, fallback=None)
+        try:
+            conn_q = get_sqlite_conn()
+            conn_q.execute(
+                """
+                INSERT INTO sync_queue (action, table_name, record_id, payload, created_at)
+                VALUES ('UPSERT', 'entreprises', ?, ?, ?)
+                """,
+                (str(ent_id), json.dumps(ent_dict, ensure_ascii=False), datetime.utcnow().isoformat()),
+            )
+            conn_q.commit()
+            conn_q.close()
+            _wake_sync_worker()
+        except Exception as e_q:
+            print(f"[SYNC QUEUE ENTREPRISE ERR] {e_q}")
 
     return _hydrater_champs_identite_entreprise(ent_dict)
 
@@ -1153,6 +1250,7 @@ def enregistrer_preuve_document_officiel_resilient(
     ))
     conn.commit()
     conn.close()
+    _invalidate_ent_cache()
 
     sp = get_supabase_client()
     if sp and url_fichier:
@@ -1370,12 +1468,30 @@ def flush_sync_queue():
         try:
             sp_payload = sanitize_payload_for_supabase(table, payload)
             if action in ["INSERT", "UPSERT"]:
-                res = sp.table(table).upsert(sp_payload).execute()
-                if res.data:
-                    success = True
+                try:
+                    res = sp.table(table).upsert(sp_payload).execute()
+                    if res.data:
+                        success = True
+                except Exception:
+                    if table == "entreprises":
+                        base_sp = {k: v for k, v in sp_payload.items() if k in SUPABASE_ENTREPRISE_BASE_COLUMNS}
+                        res = sp.table(table).upsert(base_sp).execute()
+                        if res.data:
+                            success = True
+                    else:
+                        raise
             elif action == "UPDATE":
                 res = sp.table(table).update(sp_payload).eq("id", record_id).execute()
                 if res.data:
+                    success = True
+            elif action == "DELETE":
+                if table == "transactions":
+                    try:
+                        sp.table("preuves_numeriques").delete().eq("transaction_id", str(record_id)).execute()
+                    except Exception:
+                        pass
+                res = sp.table(table).delete().eq("id", str(record_id)).execute()
+                if res.data is not None:
                     success = True
 
             if success:
