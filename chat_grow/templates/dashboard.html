@@ -9510,7 +9510,7 @@
                                 osc.frequency.setValueAtTime(freq, t0);
                                 osc.frequency.exponentialRampToValueAtTime(freq * 1.03, t0 + 0.25);
                                 osc.frequency.exponentialRampToValueAtTime(freq, t0 + dur);
-                                const peak = idx === 0 ? 0.15 : 0.08;
+                                const peak = idx === 0 ? 0.08 : 0.04;
                                 gain.gain.setValueAtTime(0.0001, t0);
                                 gain.gain.linearRampToValueAtTime(peak, t0 + 0.20);
                                 gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
@@ -12756,8 +12756,8 @@
                         if (frVoice) u.voice = frVoice;
                         u.lang = 'fr-FR';
                     }
-                    u.rate = 1.08;
-                    u.volume = 1.0;
+                    u.rate = 1.15;
+                    u.volume = 0.95;
                     window.speechSynthesis.speak(u);
                 } catch (_) { }
             }
@@ -13449,8 +13449,10 @@
                     if (msg.lang) _gvlLastLang = (msg.lang === 'wo') ? 'wo' : 'fr';
                     const _stepLbl = String(msg.label || msg.speak_text);
                     _gvlSetUi('En cours…', _stepLbl, false);
+                    _gvlSpeakStep(msg.speak_text || _stepLbl, _gvlLastLang);
                 } else if (msg.type === 'llm_end') {
                     _gvlExpectStepAudio = false;
+                    _gvlStopStepSpeech();
                     _gvlBusy = false;
                     setTimeout(() => {
                         const fb = document.getElementById('gvlActionFlashBanner');
@@ -13463,6 +13465,8 @@
                 } else if (msg.type === 'state') {
                     if (msg.state === 'speaking') {
                         clearTimeout(_gvlSfxFallbackTimer);
+                        _gvlStopStepSpeech();
+                        if (typeof window._stopVocalWaitingSound === 'function') window._stopVocalWaitingSound();
                         _gvlPendingListeningDone = false;
                         if (!_gvlReadySfxPlayedForTurn) {
                             _gvlReadySfxPlayedForTurn = true;
