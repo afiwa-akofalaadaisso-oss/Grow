@@ -2129,6 +2129,23 @@ async def run_gemini_native_live_session(
                                     continue
                                 if getattr(sc, "interrupted", False):
                                     speaking = False
+                                    u_int = re.sub(r"\s+", " ", "".join(u_buf)).strip()
+                                    g_int = re.sub(r"\s+", " ", "".join(g_buf)).strip()
+                                    u_buf.clear()
+                                    g_buf.clear()
+                                    if u_int or g_int:
+                                        asyncio.create_task(
+                                            asyncio.to_thread(
+                                                _append_app_chat_session_messages,
+                                                phone,
+                                                sid,
+                                                u_int or "[Vocal Live]",
+                                                (g_int + " [interrompu]").strip() if g_int else "[Réponse interrompue]",
+                                                None,
+                                                None,
+                                                None,
+                                            )
+                                        )
                                     await websocket.send_text(json.dumps({"type": "barge_in"}))
                                     continue
                                 it = getattr(sc, "input_transcription", None)
