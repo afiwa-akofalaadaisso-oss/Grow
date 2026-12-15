@@ -14427,6 +14427,10 @@
                 if (document.visibilityState === 'visible' && _gvlActive) {
                     _gvlAcquireWakeLock();
                     try { if (_gvlPlayCtx && _gvlPlayCtx.state === 'suspended') _gvlPlayCtx.resume().catch(() => { }); } catch (_) { }
+                    try { if (_gvlLkRoom && typeof _gvlLkRoom.startAudio === 'function') _gvlLkRoom.startAudio().catch(() => { }); } catch (_) { }
+                    if (_gvlLkAudioEls && _gvlLkAudioEls.length) {
+                        _gvlLkAudioEls.forEach(el => { try { el.muted = false; el.volume = 1.0; if (el.paused) el.play().catch(() => { }); } catch (_) { } });
+                    }
                     if (_gvlLkRoom && !_gvlPaused) {
                         try { _gvlLkRoom.localParticipant.setMicrophoneEnabled(true); } catch (_) { }
                     }
@@ -14916,6 +14920,11 @@
                         if (camBtn) camBtn.textContent = hasAlerts ? '⚠️ Alerte détectée' : '✅ Photo vérifiée';
                         if (upBtn) upBtn.textContent = hasAlerts ? '⚠️ Vérifier' : '✅ Archivée';
                         _gvlSetUi('Vérification…', 'Orus analyse votre pièce justificative…', false);
+                        try { if (_gvlPlayCtx && _gvlPlayCtx.state === 'suspended') _gvlPlayCtx.resume().catch(() => { }); } catch (_) { }
+                        try { if (_gvlLkRoom && typeof _gvlLkRoom.startAudio === 'function') _gvlLkRoom.startAudio().catch(() => { }); } catch (_) { }
+                        if (_gvlLkAudioEls && _gvlLkAudioEls.length) {
+                            _gvlLkAudioEls.forEach(el => { try { el.muted = false; el.volume = 1.0; if (el.paused) el.play().catch(() => { }); } catch (_) { } });
+                        }
                         const liveJustifPayload = JSON.stringify({
                             type: 'justificatif_uploaded',
                             libelle: lbl,
