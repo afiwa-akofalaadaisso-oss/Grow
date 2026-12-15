@@ -363,7 +363,8 @@ async def _prewarm_live_session(phone: str) -> None:
 
     async def _warm_tools_and_pme():
         try:
-            from chat_grow.database import get_onboarding_state, obtenir_entreprise_par_telephone
+            from chat_grow.database import obtenir_entreprise_par_telephone
+            from chat_grow.main import get_onboarding_state
             await asyncio.to_thread(obtenir_entreprise_par_telephone, phone)
             await asyncio.to_thread(get_onboarding_state, phone)
             await asyncio.to_thread(__import__, "chat_grow.agent_tools")
@@ -1774,7 +1775,7 @@ async def _prewarm_gemini_step_pcm_cache(api_key: str) -> None:
 
 
 async def _preload_live_ctx(phone: str, sid: str) -> tuple:
-    from chat_grow.database import get_onboarding_state
+    from chat_grow.main import get_onboarding_state
     past_res, ob_res = await asyncio.gather(
         asyncio.to_thread(_load_live_session_history, phone, sid, 8),
         asyncio.to_thread(get_onboarding_state, phone),
@@ -1803,7 +1804,7 @@ async def run_gemini_native_live_session(
     from google.genai import types
     from chat_grow.main import _append_app_chat_session_messages, handle_incoming_message
     from chat_grow.agent_tools import LIVE_UI_ACTIONS_CTX, LIVE_UI_EMIT_CB_CTX
-    from chat_grow.database import get_onboarding_state
+    from chat_grow.main import get_onboarding_state
     from chat_grow.stock_catalogue import charger_catalogue_stock
     asyncio.create_task(_prewarm_gemini_step_pcm_cache(api_key))
 
@@ -2045,7 +2046,7 @@ async def run_gemini_native_live_session(
                                         rep = ""
                                         if fc_name == "verifier_stock_direct":
                                             try:
-                                                from chat_grow.database import get_onboarding_state
+                                                from chat_grow.main import get_onboarding_state
                                                 from chat_grow.stock_catalogue import (
                                                     charger_catalogue_stock,
                                                     _trouver_correspondance_article,
@@ -2088,7 +2089,7 @@ async def run_gemini_native_live_session(
 
                                         elif fc_name == "enregistrer_vente_direct":
                                             try:
-                                                from chat_grow.database import get_onboarding_state
+                                                from chat_grow.main import get_onboarding_state
                                                 from chat_grow.main import finaliser_operation_locale
                                                 from chat_grow.stock_catalogue import (
                                                     charger_catalogue_stock,
