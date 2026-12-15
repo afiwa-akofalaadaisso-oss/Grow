@@ -13550,6 +13550,9 @@
                             if (track && track.kind === 'audio') {
                                 const el = track.attach();
                                 el.autoplay = true;
+                                el.playsInline = true;
+                                el.setAttribute('playsinline', '');
+                                el.muted = false;
                                 el.volume = _gvlActive ? 1.0 : 0.0;
                                 el.style.display = 'none';
                                 document.body.appendChild(el);
@@ -13635,6 +13638,15 @@
                 setTimeout(tryPreconnect, 1200);
                 window.addEventListener('pagehide', () => {
                     if (_gvlLkRoom) { try { _gvlLkRoom.disconnect(); } catch (_) { } _gvlLkRoom = null; }
+                });
+                document.addEventListener('visibilitychange', () => {
+                    if (document.visibilityState === 'visible' && !_gvlActive && !_gvlLkRoom && !_gvlLkConnectingPromise) {
+                        const ph = _gvlGetPhone();
+                        if (ph && window.LivekitClient) {
+                            const sid = (typeof window._getActiveAppChatSessionId === 'function' ? window._getActiveAppChatSessionId() : '__new__') || '__new__';
+                            _gvlConnectLiveKit(ph, sid, { preconnect: true }).catch(() => { });
+                        }
+                    }
                 });
             })();
 
@@ -13877,9 +13889,15 @@
                     alert("Le mode vocal en direct n'est pas supporté sur ce navigateur.");
                     return;
                 }
-                // Débloquer le contexte Audio de lecture continu dès le clic utilisateur (obligatoire sur iOS Safari)
+                // Débloquer le contexte Audio + LiveKit dès le clic utilisateur (obligatoire sur iOS Safari / Android)
                 try {
                     _gvlEnsurePlayer();
+                    if (_gvlLkRoom && typeof _gvlLkRoom.startAudio === 'function') {
+                        _gvlLkRoom.startAudio().catch(() => { });
+                    }
+                    if (_gvlLkAudioEls && _gvlLkAudioEls.length) {
+                        _gvlLkAudioEls.forEach(el => { try { el.muted = false; el.volume = 1.0; el.play().catch(() => { }); } catch (_) { } });
+                    }
                 } catch (_) { }
                 _gvlAcquireWakeLock();
                 _gvlPlayChime(true);
