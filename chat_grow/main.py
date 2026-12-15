@@ -10685,22 +10685,36 @@ async def api_depenses_justificatif(request: Request):
                     if (
                         isinstance(t, dict)
                         and str(t.get("type_flux") or "").upper() == "SORTIE"
-                        and str(t.get("compte_syscohada") or "").startswith("6")
+                        and str(t.get("compte_syscohada") or "").startswith(("6", "2"))
                         and not str(t.get("justificatif_url") or "").strip()
                     ):
                         target_id = str(t.get("id") or "")
                         break
-            if target_id and sp and not str(target_id).startswith("loc_"):
+            if target_id:
+                if sp and not str(target_id).startswith("loc_"):
+                    try:
+                        await asyncio.to_thread(
+                            lambda: sp.table("transactions").update({
+                                "justificatif_url": public_url,
+                                "statut_validation": new_status,
+                            }).eq("id", target_id).execute()
+                        )
+                    except Exception as e_upd:
+                        print(f"[DEPENSE JUSTIF UPD ERR] {e_upd}")
                 try:
-                    await asyncio.to_thread(
-                        lambda: sp.table("transactions").update({
-                            "justificatif_url": public_url,
-                            "statut_validation": new_status,
-                        }).eq("id", target_id).execute()
-                    )
-                    invalidate_dashboard_cache(entreprise_id=ent_id)
-                except Exception as e_upd:
-                    print(f"[DEPENSE JUSTIF UPD ERR] {e_upd}")
+                    def _upd_sqlite_justif():
+                        conn_j = get_sqlite_conn()
+                        cur_j = conn_j.cursor()
+                        cur_j.execute(
+                            "UPDATE transactions_locales SET justificatif_url = ?, statut_validation = ? WHERE id = ? OR (entreprise_id = ? AND libelle = ? AND (justificatif_url IS NULL OR justificatif_url = ''))",
+                            (public_url, new_status, target_id, str(ent_id), expected_libelle),
+                        )
+                        conn_j.commit()
+                        conn_j.close()
+                    await asyncio.to_thread(_upd_sqlite_justif)
+                except Exception:
+                    pass
+                invalidate_dashboard_cache(entreprise_id=ent_id)
             try:
                 update_onboarding_state(phone, "pending_preuve_tx", None)
             except Exception:
