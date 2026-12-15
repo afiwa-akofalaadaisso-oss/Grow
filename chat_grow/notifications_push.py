@@ -685,7 +685,7 @@ def collecter_notifications_pme(
             "action": {"view": "carnets", "tab": carnet_tab, "focus_id": did, "label": "Ouvrir Carnets"},
         })
 
-    # 2b. RAPPELS PIÈCES JUSTIFICATIVES MANQUANTES (DÉPENSES 6xx & IMMOBILISATIONS 2xx SANS JUSTIFICATIF UTILISATEUR)
+    # 2b. RAPPELS PIÈCES JUSTIFICATIVES MANQUANTES (TOUS LES 8 PILIERS SAUF ENCAISSEMENTS/VENTES 7xx, 631 AUTO ET PATRIMOINE)
     if isinstance(txs_rows, list):
         for tx in txs_rows:
             if not isinstance(tx, dict):
@@ -695,11 +695,20 @@ def collecter_notifications_pme(
             stat_tx = str(tx.get("statut_validation") or "").upper()
             src_u = str(tx.get("source_paiement") or "").upper()
             justif_tx = str(tx.get("justificatif_url") or tx.get("preuve_url") or "").strip()
-            if src_u in ("PATRIMOINE", "INVENTAIRE"):
+            if justif_tx or src_u in ("PATRIMOINE", "INVENTAIRE"):
                 continue
-            is_immo_tx = tf_tx == "SORTIE" and cpt_tx.startswith("2")
-            is_dep_tx = (tf_tx == "SORTIE" and cpt_tx.startswith("6") and not cpt_tx.startswith("631")) or stat_tx == "EN_ATTENTE_PREUVE"
-            if (not is_dep_tx and not is_immo_tx) or justif_tx:
+            # Exclure uniquement les encaissements / ventes (7xx) et les commissions auto 631
+            if cpt_tx.startswith("7") or cpt_tx.startswith("631"):
+                continue
+            if tf_tx == "ENTREE" and (not cpt_tx or cpt_tx in ("701", "706")):
+                continue
+            is_immo_tx = cpt_tx.startswith("2")
+            needs_rappel = (
+                stat_tx == "EN_ATTENTE_PREUVE"
+                or tf_tx == "SORTIE"
+                or cpt_tx.startswith(("6", "2", "4", "1", "5"))
+            )
+            if not needs_rappel:
                 continue
             tx_id = str(tx.get("id") or "").strip()
             if not tx_id:
@@ -708,7 +717,19 @@ def collecter_notifications_pme(
             if nid in seen_ids:
                 continue
             seen_ids.add(nid)
-            lib_tx = str(tx.get("libelle") or ("Immobilisation" if is_immo_tx else "Dépense d'exploitation")).strip()
+            if is_immo_tx:
+                kind_op = "Immobilisation"
+            elif cpt_tx.startswith("601") or cpt_tx.startswith("311"):
+                kind_op = "Achat / Stock"
+            elif cpt_tx.startswith("585"):
+                kind_op = "Virement / Retrait"
+            elif cpt_tx.startswith("4"):
+                kind_op = "Carnet / Tiers"
+            elif cpt_tx.startswith("104"):
+                kind_op = "Prélèvement"
+            else:
+                kind_op = "Dépense"
+            lib_tx = str(tx.get("libelle") or kind_op).strip()
             try:
                 mnt_tx = int(round(float(tx.get("montant_fcfa") or 0)))
             except Exception:
@@ -716,14 +737,13 @@ def collecter_notifications_pme(
             src_tx = str(tx.get("source_paiement") or "Espèces").replace("_", " ").strip()
             dt_raw = str(tx.get("date_operation") or tx.get("created_at") or today_iso)[:10]
             dt_fr = f"{dt_raw[8:10]}/{dt_raw[5:7]}/{dt_raw[0:4]}" if len(dt_raw) == 10 else dt_raw
-            kind_op = "Immobilisation" if is_immo_tx else "Dépense"
             items.append({
                 "id": nid,
                 "category": "RAPPEL",
                 "severity": "WARNING",
                 "title": f"Justificatif manquant • {lib_tx}",
                 "body": (
-                    f"{kind_op} ({cpt_tx or '6xx'}) de {_fmt_fcfa(mnt_tx)} FCFA ({src_tx}) du {dt_fr} sans pièce justificative.\n"
+                    f"{kind_op} ({cpt_tx or 'SMT'}) de {_fmt_fcfa(mnt_tx)} FCFA ({src_tx}) du {dt_fr} sans pièce justificative.\n"
                     "Ajoutez la photo du reçu, ticket ou facture (obligatoire pour votre comptabilité — aucun reçu n'est généré par Growth)."
                 ),
                 "created_at": str(tx.get("created_at") or now_dt.isoformat(timespec="seconds")),

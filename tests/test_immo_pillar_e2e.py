@@ -51,10 +51,12 @@ def run_full_immo_and_notif_pass(pass_num: int):
     l_old = calc_old["lignes"][0]
     assert l_old["amort_cumule"] == 150000 and l_old["vnc"] == 0 and l_old["statut_conformite"] == "AMORTI_100"
 
-    # 3. Rappels pièces justificatives manquantes (Dépenses 6xx + Immobilisations 2xx, hors PATRIMOINE & 631)
+    # 3. Rappels pièces justificatives manquantes (tous les 8 piliers sauf ventes 7xx, PATRIMOINE & 631)
     txs_sample = [
         {"id": "tx_immo_no_doc", "type_flux": "SORTIE", "compte_syscohada": "2442", "libelle": "Tablette Samsung", "montant_fcfa": 350000, "source_paiement": "WAVE", "date_operation": "2026-12-15", "justificatif_url": ""},
         {"id": "tx_dep_no_doc", "type_flux": "SORTIE", "compte_syscohada": "612", "libelle": "Transport colis", "montant_fcfa": 5000, "source_paiement": "CAISSE_EXTERIEURE", "date_operation": "2026-12-15", "justificatif_url": ""},
+        {"id": "tx_stock_no_doc", "type_flux": "SORTIE", "compte_syscohada": "601", "libelle": "Achat riz stock", "montant_fcfa": 100000, "source_paiement": "ESPECES", "date_operation": "2026-12-15", "justificatif_url": ""},
+        {"id": "tx_vente_701", "type_flux": "ENTREE", "compte_syscohada": "701", "libelle": "Vente lait", "montant_fcfa": 3500, "source_paiement": "ESPECES", "date_operation": "2026-12-15", "justificatif_url": ""},
         {"id": "tx_immo_ok", "type_flux": "SORTIE", "compte_syscohada": "2442", "libelle": "PC HP", "montant_fcfa": 250000, "source_paiement": "ESPECES", "date_operation": "2026-12-15", "justificatif_url": "/static/uploads/preuves/ok.jpg"},
         {"id": "tx_patrimoine", "type_flux": "SORTIE", "compte_syscohada": "2444", "libelle": "Table 2002", "montant_fcfa": 150000, "source_paiement": "PATRIMOINE", "date_operation": "2002-12-25", "justificatif_url": ""},
         {"id": "tx_frais_631", "type_flux": "SORTIE", "compte_syscohada": "631", "libelle": "Commission Wave Business", "montant_fcfa": 100, "source_paiement": "WAVE_BUSINESS", "date_operation": "2026-12-15", "justificatif_url": ""},
@@ -63,6 +65,8 @@ def run_full_immo_and_notif_pass(pass_num: int):
     rappel_ids = {it["id"] for it in notif_res["items"] if it["category"] == "RAPPEL"}
     assert "live_justif_dep_tx_immo_no_doc" in rappel_ids
     assert "live_justif_dep_tx_dep_no_doc" in rappel_ids
+    assert "live_justif_dep_tx_stock_no_doc" in rappel_ids
+    assert "live_justif_dep_tx_vente_701" not in rappel_ids
     assert "live_justif_dep_tx_immo_ok" not in rappel_ids
     assert "live_justif_dep_tx_patrimoine" not in rappel_ids
     assert "live_justif_dep_tx_frais_631" not in rappel_ids
