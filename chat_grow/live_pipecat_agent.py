@@ -1894,9 +1894,10 @@ async def run_gemini_native_live_session(
         "- `executer_action_growth` uniquement pour les autres opérations complexes (carnet client/fournisseur 411/401, remboursement, avance, reçu PDF, correction).\n"
         "RÉPONSE INSTANTANÉE STOCK : Si le commerçant demande simplement le prix, la disponibilité ou la quantité d'un article déjà listé dans `STOCK EN MAIN`, réponds DIRECTEMENT en 0 ms sans appeler d'outil ! "
         "Ne jamais inventer un chiffre, un solde ou un prix absent de `STOCK EN MAIN`. Pour les salutations ou discussions simples, réponds directement avec chaleur. "
-        "PHRASE D'ATTENTE IMMÉDIATE : Dès que tu appelles un outil (`verifier_stock_direct`, `enregistrer_vente_direct`, `executer_action_growth`), "
-        "dis tout de suite une très courte phrase naturelle (ex. « Je vérifie ça tout de suite », « Un instant, je note ça ») pendant que l'opération s'exécute. "
-        "MODE RAPIDE EN DIRECT : Utilise les outils directs `verifier_stock_direct` et `enregistrer_vente_direct` dès que possible pour répondre en moins d'une seconde, puis annonce naturellement les vraies valeurs (stock vérifié/déduit, total enregistré en caisse, carnet mis à jour) sans aucun terme de code. "
+        "OUTILS DIRECTS INSTANTANÉS (ZÉRO PHRASE D'ATTENTE) : Pour `verifier_stock_direct`, `enregistrer_vente_direct`, `consulter_soldes_direct` et `enregistrer_depense_direct`, "
+        "NE DIS PAS de phrase d'attente (pas de « un instant ») : appelle l'outil en silence et donne directement la réponse finale dès que le résultat arrive (~1s). "
+        "Uniquement pour `executer_action_growth`, dis une très courte phrase naturelle (« Un instant, je vérifie ça ») pendant l'exécution. "
+        "MODE RAPIDE EN DIRECT : Utilise les outils directs (`verifier_stock_direct`, `enregistrer_vente_direct`, `consulter_soldes_direct`, `enregistrer_depense_direct`) dès que possible pour répondre en ~1 seconde, puis annonce naturellement les vraies valeurs (stock vérifié/déduit, total enregistré en caisse, carnet mis à jour) sans aucun terme de code. "
         "SILENCE & BRUIT : Si tu entends uniquement du bruit ambiant, un souffle, un frottement ou des sons inintelligibles sans parole humaine claire en français ou en wolof, reste totalement silencieux et ne réponds rien."
         + _stock_snap_block
         + _hist_nat_block
@@ -2314,7 +2315,20 @@ async def run_gemini_native_live_session(
                                                 await _push_ui_ev(_ua)
                                             asyncio.create_task(_refresh_live_ob_cache())
 
-                                        _fr_kw = {"scheduling": types.FunctionResponseScheduling.WHEN_IDLE} if use_extended_cfg else {}
+                                        if use_extended_cfg:
+                                            _is_fast_direct = fc_name in (
+                                                "verifier_stock_direct",
+                                                "enregistrer_vente_direct",
+                                                "consulter_soldes_direct",
+                                                "enregistrer_depense_direct",
+                                            )
+                                            _fr_kw = {
+                                                "scheduling": types.FunctionResponseScheduling.INTERRUPT
+                                                if _is_fast_direct
+                                                else types.FunctionResponseScheduling.WHEN_IDLE
+                                            }
+                                        else:
+                                            _fr_kw = {}
                                         return types.FunctionResponse(
                                             id=fc_id,
                                             name=fc_name,
