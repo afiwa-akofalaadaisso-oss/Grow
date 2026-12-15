@@ -5591,9 +5591,9 @@
             const dateEl = document.getElementById('pcModalDate');
             if (dateEl) dateEl.textContent = date || '';
 
-            // 5. Règle stricte Dépenses / Immobilisations : Growth ne génère JAMAIS de faux reçu !
-            const isChargeOrImmo = cptCode.startsWith('6') || cptCode.startsWith('2') || origCode === 'ATTENTE_PREUVE_ESPECES' || origCode === 'ATTENTE_PREUVE_104';
-            if (isChargeOrImmo) {
+            // 5. Règle stricte 8 Piliers (hors Ventes 7xx) : Growth ne génère JAMAIS de faux reçu !
+            const isNonVentePiece = !cptCode.startsWith('7') || origCode === 'ATTENTE_PREUVE_ESPECES' || origCode === 'ATTENTE_PREUVE_104';
+            if (isNonVentePiece) {
                 if (ticketPrintEl) ticketPrintEl.classList.add('hidden');
                 if (!hasValidUrl) {
                     if (archiveHdrEl) archiveHdrEl.classList.add('hidden');
@@ -8914,15 +8914,6 @@
                 try {
                     player.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
                     const pUnlock = player.play();
-                    if (pUnlock && typeof pUnlock.catch === 'function') pUnlock.catch(() => { });
-                    const AC = window.AudioContext || window.webkitAudioContext;
-                    if (AC) {
-                        if (!window._growthTtsUnlockCtx) window._growthTtsUnlockCtx = new AC();
-                        if (window._growthTtsUnlockCtx.state === 'suspended') window._growthTtsUnlockCtx.resume().catch(() => { });
-                    }
-                } catch (eU) { }
-
-                let url = m.audio_url;
                 if (url && /\.ogg(\?|$)/i.test(url)) url = null; // iOS Safari ne lit pas OGG Opus
                 if (!url) {
                     if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-[13px] text-[#c2410c]"></i>';

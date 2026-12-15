@@ -2680,6 +2680,29 @@ async def run_gemini_native_live_session(
                                                         async def _persist_dep_bg():
                                                             try:
                                                                 await asyncio.to_thread(finaliser_operation_locale, phone, demande, op_dep, _lang_live)
+                                                                try:
+                                                                    from chat_grow.notifications_push import enregistrer_et_pousser_notification
+                                                                    await enregistrer_et_pousser_notification(
+                                                                        phone,
+                                                                        {
+                                                                            "category": "RAPPEL",
+                                                                            "severity": "WARNING",
+                                                                            "title": f"Justificatif manquant • {lib_d}",
+                                                                            "body": f"Dépense de {mnt_d} FCFA ({src_eff.replace('_', ' ')}) en attente de photo ou facture PDF.",
+                                                                            "action": {
+                                                                                "type": "UPLOAD_JUSTIFICATIF_DEPENSE",
+                                                                                "libelle": lib_d,
+                                                                                "montant_fcfa": mnt_d,
+                                                                                "source": src_eff.replace("_", " "),
+                                                                                "view": "journal",
+                                                                                "label": "Ajouter justificatif",
+                                                                            },
+                                                                        },
+                                                                        get_onboarding_state,
+                                                                        update_onboarding_state,
+                                                                    )
+                                                                except Exception:
+                                                                    pass
                                                                 await _refresh_live_ob_cache()
                                                             except Exception as e_pdb:
                                                                 print(f"[DIRECT DEPENSE BG ERR] {e_pdb}")
@@ -2953,6 +2976,30 @@ async def run_gemini_native_live_session(
                                                                                     "date_operation": dt_raw,
                                                                                 }
                                                                                 await asyncio.to_thread(finaliser_operation_locale, phone, demande, op_im, _lang_live)
+                                                                                try:
+                                                                                    from chat_grow.notifications_push import enregistrer_et_pousser_notification
+                                                                                    await enregistrer_et_pousser_notification(
+                                                                                        phone,
+                                                                                        {
+                                                                                            "category": "RAPPEL",
+                                                                                            "severity": "WARNING",
+                                                                                            "title": f"Justificatif manquant • {des_i}",
+                                                                                            "body": f"Immobilisation ({cpt_im}) de {mnt_i} FCFA ({src_eff.replace('_', ' ')}) du {dt_raw} en attente de facture.",
+                                                                                            "action": {
+                                                                                                "type": "UPLOAD_JUSTIFICATIF_DEPENSE",
+                                                                                                "libelle": des_i,
+                                                                                                "montant_fcfa": mnt_i,
+                                                                                                "source": src_eff.replace("_", " "),
+                                                                                                "date": dt_raw,
+                                                                                                "view": "journal",
+                                                                                                "label": "Ajouter justificatif",
+                                                                                            },
+                                                                                        },
+                                                                                        get_onboarding_state,
+                                                                                        update_onboarding_state,
+                                                                                    )
+                                                                                except Exception:
+                                                                                    pass
                                                                             await _refresh_live_ob_cache()
                                                                         except Exception as e_imb:
                                                                             print(f"[DIRECT IMMO BG ERR] {e_imb}")

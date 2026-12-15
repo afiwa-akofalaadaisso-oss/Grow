@@ -906,7 +906,10 @@ def collecter_notifications_pme(
     # Dédoublonnage strict : une seule notification par (catégorie, sujet)
     dedup_by_subject: Dict[str, Dict[str, Any]] = {}
     for it in items:
-        subj_key = f"{it.get('category', 'PAIEMENT')}:{_slug(str(it.get('title') or ''))}"
+        if it.get("category") == "RAPPEL" and str(it.get("id") or "").startswith("live_"):
+            subj_key = str(it.get("id"))
+        else:
+            subj_key = f"{it.get('category', 'PAIEMENT')}:{_slug(str(it.get('title') or ''))}"
         prev = dedup_by_subject.get(subj_key)
         if prev is None or float(it.get("ts") or 0) > float(prev.get("ts") or 0):
             dedup_by_subject[subj_key] = it
