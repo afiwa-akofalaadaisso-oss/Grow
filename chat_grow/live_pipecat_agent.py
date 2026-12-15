@@ -1892,13 +1892,14 @@ async def run_gemini_native_live_session(
         "- `verifier_stock_direct` uniquement si l'article demandé n'apparaît pas dans `STOCK EN MAIN` ci-dessous ou pour une vérification complexe.\n"
         "- `enregistrer_vente_direct` pour enregistrer directement une vente encaissée (Espèces, Wave, Orange Money, Banque) avec déduction de stock.\n"
         "- `consulter_soldes_direct` pour consulter instantanément la trésorerie (Caisse, Wave, Orange Money, Banque) et le bilan du jour.\n"
-        "- `enregistrer_depense_direct` pour enregistrer directement une dépense ou un achat payé (Espèces, Wave, Orange Money, Banque).\n"
+        "- `enregistrer_depense_direct` pour enregistrer directement une dépense ou charge d'exploitation (nature, montant FCFA, mode de paiement, et si pris dans la trésorerie Growth ou en caisse extérieure).\n"
         "- `enregistrer_carnet_direct` pour enregistrer directement un crédit client (411), une dette fournisseur (401) ou un prélèvement personnel (104).\n"
         "- `executer_action_growth` uniquement pour les autres opérations complexes (remboursement, avance, reçu PDF, bilan complet, correction).\n"
         "RÉPONSE INSTANTANÉE STOCK : Si le commerçant demande simplement le prix, la disponibilité ou la quantité d'un article déjà listé dans `STOCK EN MAIN`, réponds DIRECTEMENT en 0 ms sans appeler d'outil ! "
         "Ne jamais inventer un chiffre, un solde ou un prix absent de `STOCK EN MAIN`. Pour les salutations ou discussions simples, réponds directement avec chaleur. "
         "OUTILS DIRECTS INSTANTANÉS (ZÉRO PHRASE D'ATTENTE) : Pour TOUS les outils (`verifier_stock_direct`, `enregistrer_vente_direct`, `consulter_soldes_direct`, `enregistrer_depense_direct`, `enregistrer_carnet_direct`, `executer_action_growth`), "
         "NE DIS JAMAIS de phrase d'attente (pas de « un instant », pas de « je vérifie ») : appelle l'outil en silence et donne directement la réponse finale dès que le résultat arrive (~1s). "
+        "DÉPENSES & JUSTIFICATIF : Pour une dépense/charge d'exploitation, vérifie la nature, le montant, le mode de paiement, et si c'est pris dans sa trésorerie actuelle sur Growth ou en caisse extérieure. Après l'enregistrement, confirme le montant et le canal (ou « paiement fait par caisse extérieure »), puis demande à la fin la photo du justificatif via les boutons en bas. "
         "MODE RAPIDE EN DIRECT : Utilise toujours les outils directs (`verifier_stock_direct`, `enregistrer_vente_direct`, `consulter_soldes_direct`, `enregistrer_depense_direct`, `enregistrer_carnet_direct`) en priorité pour répondre en ~1 seconde, puis annonce naturellement les vraies valeurs (stock vérifié/déduit, total enregistré en caisse, carnet mis à jour) sans aucun terme de code. "
         "RÉPONSE INSTANTANÉE AU RÉVEIL : Reste toujours à l'affût dès la première seconde. Si l'utilisateur dit simplement « Growth », « Tu es là ? », « Tu m'écoutes ? », « Tu m'entends ? » ou « Allô ? », réponds instantanément en un seul mot très court (« Oui » ou « Oui ? »). "
         "SILENCE & BRUIT : Si tu entends uniquement du bruit ambiant, un souffle, un frottement ou des sons inintelligibles sans parole humaine claire en français ou en wolof, reste totalement silencieux et ne réponds rien — mais ne confonds jamais un appel court (« Growth », « Tu es là ? », « Allô ? ») avec du bruit."
@@ -1955,13 +1956,14 @@ async def run_gemini_native_live_session(
                     ),
                     types.FunctionDeclaration(
                         name="enregistrer_depense_direct",
-                        description="Enregistre directement une dépense ou charge d'exploitation (6xx) payée par Espèces, Wave, Orange Money ou Banque.",
+                        description="Enregistre directement une dépense ou charge d'exploitation (6xx) : nature, montant FCFA, mode de paiement, et si retirée de la trésorerie Growth ou payée par caisse extérieure.",
                         parameters=types.Schema(
                             type=types.Type.OBJECT,
                             properties={
-                                "libelle": types.Schema(type=types.Type.STRING, description="Motif clair de la dépense (ex: Transport, Électricité, Achat marchandise)."),
+                                "libelle": types.Schema(type=types.Type.STRING, description="Nature claire de la dépense (ex: Transport, Électricité, Loyer, Achat marchandise)."),
                                 "montant_fcfa": types.Schema(type=types.Type.INTEGER, description="Montant dépensé en FCFA."),
-                                "mode_paiement": types.Schema(type=types.Type.STRING, description="ESPECES, WAVE, WAVE_BUSINESS, ORANGE_MONEY, ORANGE_BUSINESS ou BANQUE."),
+                                "mode_paiement": types.Schema(type=types.Type.STRING, description="ESPECES, WAVE, WAVE_BUSINESS, ORANGE_MONEY, ORANGE_BUSINESS, BANQUE ou CAISSE_EXTERIEURE."),
+                                "depuis_tresorerie_growth": types.Schema(type=types.Type.BOOLEAN, description="true si la somme sort de la trésorerie actuelle enregistrée sur Growth ; false si payée par caisse extérieure (sans toucher à la trésorerie Growth)."),
                             },
                             required=["libelle", "montant_fcfa", "mode_paiement"],
                         ),
@@ -2289,41 +2291,99 @@ async def run_gemini_native_live_session(
 
                                         elif fc_name == "enregistrer_depense_direct":
                                             try:
+                                                from chat_grow.database import get_entreprise_by_phone_resilient, get_transactions_resilient
                                                 from chat_grow.main import finaliser_operation_locale
+                                                from chat_grow.treso_antifraude import calculer_soldes_canaux_smt
                                                 lib_d = str(fc_args.get("libelle") or "Dépense").strip()
                                                 mnt_d = int(fc_args.get("montant_fcfa") or 0)
                                                 mode_raw_d = str(fc_args.get("mode_paiement") or "").upper().strip()
+                                                dep_treso_arg = fc_args.get("depuis_tresorerie_growth")
                                                 src_map_d = {
                                                     "WAVE": "WAVE", "WAVE_BUSINESS": "WAVE_BUSINESS",
                                                     "ORANGE_MONEY": "ORANGE_MONEY", "ORANGE_BUSINESS": "ORANGE_BUSINESS",
-                                                    "ESPECES": "ESPECES", "ESPÈCES": "ESPECES", "CASH": "ESPECES", "BANQUE": "BANQUE",
+                                                    "ESPECES": "ESPECES", "ESPÈCES": "ESPECES", "CASH": "ESPECES",
+                                                    "BANQUE": "BANQUE", "CAISSE_EXTERIEURE": "CAISSE_EXTERIEURE",
+                                                    "EXTERIEURE": "CAISSE_EXTERIEURE", "EXTERIEUR": "CAISSE_EXTERIEURE",
                                                 }
                                                 src_d = src_map_d.get(mode_raw_d, "")
-                                                if not src_d:
-                                                    rep = "Précise le mode de paiement exact (Wave, Orange Money, Espèces ou Banque)."
+                                                is_caisse_ext = (src_d == "CAISSE_EXTERIEURE") or (dep_treso_arg is False)
+                                                if not src_d and dep_treso_arg is not False:
+                                                    rep = "Précise le mode de paiement exact (Espèces, Wave, Orange Money, Banque ou caisse extérieure)."
                                                 elif mnt_d <= 0:
                                                     rep = "Il manque le montant exact en FCFA."
                                                 else:
-                                                    await _push_ui_ev({"type": "live_step", "label": f"Enregistrement dépense ({mnt_d} FCFA)…", "lang": _lang_live})
-                                                    op_dep = {
-                                                        "libelle": lib_d,
-                                                        "libelle_base": lib_d,
-                                                        "compte_syscohada": "605",
-                                                        "montant_fcfa": mnt_d,
-                                                        "type_flux": "SORTIE",
-                                                        "source_paiement": src_d,
-                                                        "source_mentionnee": True,
-                                                        "besoin_justificatif": False,
-                                                    }
-                                                    rep = await asyncio.to_thread(finaliser_operation_locale, phone, demande, op_dep, _lang_live)
-                                                    await _push_ui_ev({
-                                                        "type": "ui_action",
-                                                        "action_type": "depense",
-                                                        "title": lib_d,
-                                                        "amount_fcfa": mnt_d,
-                                                        "channel": src_d,
-                                                        "target_tab": "journal",
-                                                    })
+                                                    await _push_ui_ev({"type": "live_step", "label": f"Vérification trésorerie ({mnt_d} FCFA)…", "lang": _lang_live})
+                                                    can_save = True
+                                                    if not is_caisse_ext:
+                                                        ent_d = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone) or {}
+                                                        ent_id_d = ent_d.get("id")
+                                                        txs_d = (await asyncio.to_thread(get_transactions_resilient, str(ent_id_d))) if ent_id_d else []
+                                                        soldes_d = calculer_soldes_canaux_smt(txs_d or [])
+                                                        k_map = {
+                                                            "ESPECES": "caisse_571",
+                                                            "WAVE": "wave",
+                                                            "WAVE_BUSINESS": "wave",
+                                                            "ORANGE_MONEY": "orange_money",
+                                                            "ORANGE_BUSINESS": "orange_money",
+                                                            "BANQUE": "banque",
+                                                        }
+                                                        solde_canal = int(soldes_d.get(k_map.get(src_d, "caisse_571"), 0) or 0)
+                                                        if solde_canal < mnt_d:
+                                                            can_save = False
+                                                            rep = (
+                                                                f"Ton solde {src_d.replace('_', ' ').lower()} sur Growth est de {solde_canal} francs, "
+                                                                f"donc insuffisant pour {mnt_d} francs. "
+                                                                "Est-ce que cette dépense a été payée par une caisse extérieure ?"
+                                                            )
+                                                    if can_save:
+                                                        src_eff = "CAISSE_EXTERIEURE" if is_caisse_ext else src_d
+                                                        lib_eff = f"{lib_d} — Paiement fait par caisse extérieure" if is_caisse_ext else lib_d
+                                                        await _push_ui_ev({"type": "live_step", "label": f"Enregistrement dépense ({mnt_d} FCFA)…", "lang": _lang_live})
+                                                        op_dep = {
+                                                            "libelle": lib_eff,
+                                                            "libelle_base": lib_eff,
+                                                            "compte_syscohada": "605",
+                                                            "montant_fcfa": mnt_d,
+                                                            "type_flux": "SORTIE",
+                                                            "source_paiement": src_eff,
+                                                            "source_mentionnee": True,
+                                                            "besoin_justificatif": False,
+                                                        }
+
+                                                        async def _persist_dep_bg():
+                                                            try:
+                                                                await asyncio.to_thread(finaliser_operation_locale, phone, demande, op_dep, _lang_live)
+                                                                await _refresh_live_ob_cache()
+                                                            except Exception as e_pdb:
+                                                                print(f"[DIRECT DEPENSE BG ERR] {e_pdb}")
+
+                                                        asyncio.create_task(_persist_dep_bg())
+                                                        _src_lbl_d = {
+                                                            "WAVE": "Wave", "WAVE_BUSINESS": "Wave Business",
+                                                            "ORANGE_MONEY": "Orange Money", "ORANGE_BUSINESS": "Orange Money Business",
+                                                            "ESPECES": "espèces", "BANQUE": "banque",
+                                                            "CAISSE_EXTERIEURE": "caisse extérieure",
+                                                        }.get(src_eff, src_eff)
+                                                        if is_caisse_ext:
+                                                            rep = (
+                                                                f"C'est noté dans le journal pour {lib_d} à {mnt_d} francs, "
+                                                                "paiement fait par caisse extérieure, sans toucher à ta trésorerie Growth. "
+                                                                "Envoie la photo de la pièce justificative en bas s'il te plaît."
+                                                            )
+                                                        else:
+                                                            rep = (
+                                                                f"C'est noté et déduit de ta trésorerie {_src_lbl_d} : {mnt_d} francs pour {lib_d}. "
+                                                                "Envoie la photo de la pièce justificative en bas s'il te plaît."
+                                                            )
+                                                        await _push_ui_ev({
+                                                            "type": "ui_action",
+                                                            "action_type": "depense",
+                                                            "title": lib_eff,
+                                                            "amount_fcfa": mnt_d,
+                                                            "channel": "Caisse extérieure" if is_caisse_ext else _src_lbl_d,
+                                                            "require_justificatif": True,
+                                                            "target_tab": "journal",
+                                                        })
                                             except Exception as e_dd:
                                                 print(f"[DIRECT DEPENSE ERR] {e_dd}")
                                                 rep = ""

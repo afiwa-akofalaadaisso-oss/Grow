@@ -12630,6 +12630,22 @@
                 Voir →
             </button>
         </div>
+        <div id="gvlProofJustifBar" class="hidden mt-2 pt-2 border-t border-white/10 flex items-center gap-2">
+            <input id="gvlJustifCamInput" type="file" accept="image/*" capture="environment" class="hidden"
+                onchange="window._gvlUploadJustificatif && window._gvlUploadJustificatif(this)">
+            <input id="gvlJustifFileInput" type="file" accept="image/*,application/pdf" class="hidden"
+                onchange="window._gvlUploadJustificatif && window._gvlUploadJustificatif(this)">
+            <button type="button" id="gvlProofCamBtn"
+                onclick="if(window._gvlProofPause)window._gvlProofPause(true); document.getElementById('gvlJustifCamInput').click();"
+                class="flex-1 py-2 px-2.5 rounded-xl bg-[#e85d04] hover:bg-[#d95204] text-white text-[11px] font-black active:scale-95 transition cursor-pointer">
+                📷 Prendre photo
+            </button>
+            <button type="button" id="gvlProofUploadBtn"
+                onclick="if(window._gvlProofPause)window._gvlProofPause(true); document.getElementById('gvlJustifFileInput').click();"
+                class="flex-1 py-2 px-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold active:scale-95 transition cursor-pointer">
+                🖼️ Importer photo
+            </button>
+        </div>
     </div>
 
     <div id="growthVoiceLiveOverlay"
@@ -14284,6 +14300,15 @@
                 if (undoBtn) { undoBtn.disabled = false; undoBtn.textContent = '↩️ Annuler'; }
                 const recuBtn = document.getElementById('gvlProofRecuBtn');
                 if (recuBtn) { recuBtn.disabled = false; recuBtn.textContent = '📄 Reçu'; }
+                const justifBar = document.getElementById('gvlProofJustifBar');
+                const camBtn = document.getElementById('gvlProofCamBtn');
+                const upBtn = document.getElementById('gvlProofUploadBtn');
+                if (justifBar) {
+                    const needJ = isDep || Boolean(msg.require_justificatif);
+                    justifBar.classList.toggle('hidden', !needJ);
+                    if (camBtn) { camBtn.disabled = false; camBtn.textContent = '📷 Prendre photo'; }
+                    if (upBtn) { upBtn.disabled = false; upBtn.textContent = '🖼️ Importer photo'; }
+                }
 
                 clearTimeout(window._gvlProofTimer);
                 clearTimeout(window._gvlProofHideCssTimer);
@@ -14299,7 +14324,7 @@
                         if (window._gvlProofPaused) return;
                         tk.classList.add('translate-y-4', 'opacity-0');
                         window._gvlProofHideCssTimer = setTimeout(() => tk.classList.add('hidden'), 300);
-                    }, 6000);
+                    }, (isDep || Boolean(msg.require_justificatif)) ? 14000 : 6000);
                 };
                 window._gvlProofPause = (p) => {
                     window._gvlProofPaused = Boolean(p);
@@ -14308,6 +14333,51 @@
                 };
                 scheduleHide();
             }
+
+            window._gvlUploadJustificatif = async function (inputEl) {
+                const file = inputEl && inputEl.files && inputEl.files[0];
+                if (!file) {
+                    if (window._gvlProofPause) window._gvlProofPause(false);
+                    return;
+                }
+                const camBtn = document.getElementById('gvlProofCamBtn');
+                const upBtn = document.getElementById('gvlProofUploadBtn');
+                if (camBtn) camBtn.disabled = true;
+                if (upBtn) { upBtn.disabled = true; upBtn.textContent = 'Envoi…'; }
+                try {
+                    const fd = new FormData();
+                    fd.append('file', file);
+                    const upResp = await fetch('/api/upload-justificatif', { method: 'POST', body: fd });
+                    const upData = await upResp.json();
+                    if (upData && upData.url) {
+                        const ph = _gvlGetPhone();
+                        const sid = (typeof window._getActiveAppChatSessionId === 'function' ? window._getActiveAppChatSessionId() : '__new__') || '__new__';
+                        const act = _gvlLastUiAction || {};
+                        const lbl = act.item_name || act.title || act.libelle || 'dépense';
+                        await fetch('/api/pme/chat/send', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                phone: ph,
+                                message: `Pièce justificative jointe pour ${lbl} : ${upData.url}`,
+                                media_url: upData.url,
+                                session_id: sid,
+                            }),
+                        });
+                        if (camBtn) camBtn.textContent = '✅ Photo reçue';
+                        if (upBtn) upBtn.textContent = '✅ Justificatif envoyé';
+                        _gvlSetUi('Justificatif reçu', 'La pièce justificative a été jointe à la dépense.', false);
+                    } else {
+                        throw new Error('Upload invalide');
+                    }
+                } catch (_) {
+                    if (camBtn) { camBtn.disabled = false; camBtn.textContent = '📷 Prendre photo'; }
+                    if (upBtn) { upBtn.disabled = false; upBtn.textContent = '🖼️ Importer photo'; }
+                } finally {
+                    try { inputEl.value = ''; } catch (_) { }
+                    if (window._gvlProofPause) window._gvlProofPause(false);
+                }
+            };
 
             window.demanderRecuDerniereActionLive = async function () {
                 const act = _gvlLastUiAction;
