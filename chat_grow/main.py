@@ -27251,7 +27251,7 @@ def _evaluer_relance_dette(item: dict, today_dt=None) -> Tuple[bool, str]:
                 # Date d'échéance à venir : NE PAS relancer avant le Jour J !
                 return False, ""
             if diff_ech == 0:
-                return True, "⚠️ *ÉCHÉANCE AUJOURD'HUI*"
+                return True, "⚠️ Échéance aujourd'hui"
             # Échéance dépassée (diff_ech < 0) : suivi espacé de freq_jours après le rappel du Jour J
             if len(derniere_r) == 10 and derniere_r[4] == "-":
                 try:
@@ -27261,8 +27261,8 @@ def _evaluer_relance_dette(item: dict, today_dt=None) -> Tuple[bool, str]:
                 except Exception:
                     pass
             if diff_ech < -90 and str(item.get("type") or "").upper() == "CREANCE_CLIENT":
-                return True, f"🚨 *CRÉANCE > 90 JOURS ({abs(diff_ech)} j) — À RECLASSER EN 416 (CLIENT DOUTEUX)*"
-            return True, f"🚨 *ÉCHÉANCE DÉPASSÉE DE {abs(diff_ech)} JOUR(S)*"
+                return True, f"🚨 Créance > 90 jours ({abs(diff_ech)} j) — À reclasser en 416 (client douteux)"
+            return True, f"🚨 Échéance dépassée de {abs(diff_ech)} jour(s)"
         except Exception:
             pass
 
@@ -27303,19 +27303,18 @@ async def check_and_send_dettes_reminders() -> Dict[str, Any]:
                 continue
             stats["due"] += 1
 
-            ech_txt = f"\n• Échéance : {echeance[8:10]}/{echeance[5:7]}/{echeance[0:4]}" if len(echeance) == 10 else ""
+            ech_txt = f"\nÉchéance : {echeance[8:10]}/{echeance[5:7]}/{echeance[0:4]}" if len(echeance) == 10 else ""
             header_r = f"{badge_urgence}\n" if badge_urgence else ""
             if dette_type == "DETTE_FOURNISSEUR":
                 msg = (
-                    f"{header_r}Rappel — Dette fournisseur :\n\n"
-                    f"• Nom : {tiers}\n"
-                    f"• Montant total : {_fmt_fcfa(total_init)} FCFA\n"
-                    f"• Déjà payé : {_fmt_fcfa(deja_paye)} FCFA\n"
-                    f"• Reste : {_fmt_fcfa(restant)} FCFA"
+                    f"{header_r}Dette fournisseur — {tiers}\n"
+                    f"Montant total : {_fmt_fcfa(total_init)} FCFA\n"
+                    f"Déjà payé : {_fmt_fcfa(deja_paye)} FCFA\n"
+                    f"Reste à payer : {_fmt_fcfa(restant)} FCFA"
                     f"{ech_txt}\n\n"
-                    f"Avez-vous payé {tiers} (tout ou un acompte) ?"
+                    f"Avez-vous réglé {tiers} (en totalité ou un acompte) ?"
                 )
-                tpl_titre = "Rappel Dette Fournisseur"
+                tpl_titre = "Dette fournisseur"
                 tpl_body = (
                     f"Échéance {tiers} — Reste à payer : {_fmt_fcfa(restant)} FCFA"
                     f"{' (' + echeance[8:10] + '/' + echeance[5:7] + '/' + echeance[0:4] + ')' if len(echeance) == 10 else ''}. "
@@ -27323,15 +27322,14 @@ async def check_and_send_dettes_reminders() -> Dict[str, Any]:
                 )
             else:
                 msg = (
-                    f"{header_r}Rappel — Crédit client :\n\n"
-                    f"• Nom : {tiers}\n"
-                    f"• Montant total : {_fmt_fcfa(total_init)} FCFA\n"
-                    f"• Déjà payé : {_fmt_fcfa(deja_paye)} FCFA\n"
-                    f"• Reste : {_fmt_fcfa(restant)} FCFA"
+                    f"{header_r}Crédit client — {tiers}\n"
+                    f"Montant total : {_fmt_fcfa(total_init)} FCFA\n"
+                    f"Déjà payé : {_fmt_fcfa(deja_paye)} FCFA\n"
+                    f"Reste à encaisser : {_fmt_fcfa(restant)} FCFA"
                     f"{ech_txt}\n\n"
-                    f"{tiers} vous a-t-il remboursé (tout ou un acompte) ?"
+                    f"{tiers} vous a-t-il remboursé (en totalité ou un acompte) ?"
                 )
-                tpl_titre = "Rappel Créance Client"
+                tpl_titre = "Crédit client"
                 tpl_body = (
                     f"Échéance {tiers} — Reste dû : {_fmt_fcfa(restant)} FCFA"
                     f"{' (' + echeance[8:10] + '/' + echeance[5:7] + '/' + echeance[0:4] + ')' if len(echeance) == 10 else ''}. "
