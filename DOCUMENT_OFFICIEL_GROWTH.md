@@ -1,0 +1,58 @@
+# Document Officiel de Growth
+
+> Document de référence vivant du système comptable et vocal **Growth (SYSCOHADA / SMT)** — mis à jour au fur et à mesure de l'avancement des piliers.
+
+---
+
+## 1. Pilier Encaissements & Ventes (Verrouillé ✅)
+
+- **Compréhension vocale directe (Live / Orus)** : le commerçant dicte naturellement sa vente (*article, quantité/unité, montant, mode de paiement*).
+- **Impact automatique** :
+  - **Journal (`701` · Entrée)** : enregistrement de la vente au montant brut payé par le client.
+  - **Stock** : vérification du stock disponible et mise à jour automatique des quantités.
+  - **Trésorerie** : augmentation du solde du canal concerné (`Espèces`, `Wave`, `Wave Business`, `Orange Money`, `OM Business`, `Banque`).
+  - **Point Flash & Reçu** : affichage de la confirmation avec possibilité de générer/envoyer le reçu client ou d'annuler en direct (`5 s`).
+
+---
+
+## 2. Frais Marchands Wave Business & Orange Money Business (`631`)
+
+- **Paramétrage initial (Paramètres)** :
+  - Le commerçant indique s'il possède un compte **Marchand / Business** (Oui / Non) et renseigne son taux de commission (ex. `1 %` Wave Business, `1 %` à `1,5 %` Orange Money Business).
+- **Règle selon le canal utilisé** :
+  - **`Wave` / `Orange Money` (compte perso simple)** : **0 F de frais** prélevés à l'encaissement.
+  - **`Wave Business` / `Orange Money Business`** (si activé dans Paramètres) :
+    - Orus annonce le **brut**, les **frais déduits** et le **net encaissé** (*ex. : 10 000 F brut, 100 F de frais, 9 900 F nets*).
+    - Dans le **Journal**, **2 écritures distinctes** sont enregistrées :
+      1. La vente (`701` · Entrée) pour le montant brut.
+      2. La commission (`631` · Sortie) pour les frais prélevés par l'opérateur.
+
+---
+
+## 3. Virements Internes & Retraits Espèces (`585` + `631`)
+
+Pour que les soldes réels de chaque canal (`Wave`, `Wave Business`, `Orange Money`, `OM Business`, `Banque`, `Espèces`) restent toujours exacts :
+- **Virement interne (`585`)** : ex. transfert de `Wave Business` / `OM Business` vers `Banque` (avec frais éventuels en `631`).
+- **Retrait d'espèces (`585`)** : retrait depuis `Wave` ou `Orange Money` vers la `Caisse Espèces` (avec frais d'agent éventuels en `631`).
+- **Aide-mémoire dans l'interface Live** : la barre *« À ne pas oublier de préciser »* rappelle ces opérations (*Charges, Virements internes, Retrait espèces, Mode de paiement, Pièce justificative*).
+
+---
+
+## 4. Pilier Charges d'Exploitation (Dépenses SMT)
+
+- **Informations recueillies** :
+  - **Nature de la dépense** (dictionnaire SMT des charges d'exploitation : transport/livraison `612`, eau/électricité/carburant `605`, loyer `622`, entretien `624`, télécom/internet `628`, frais bancaires/Wave/OM `631`, salaires `661`, etc.).
+  - **Montant en FCFA**.
+  - **Mode de paiement** (`Espèces`, `Wave`, `Wave Business`, `Orange Money`, `OM Business`, `Banque`, ou `Caisse extérieure`).
+  - **Origine des fonds** :
+    - **Trésorerie Growth (`true`)** : vérifie le solde du canal choisi et soustrait la dépense de la trésorerie Growth.
+    - **Caisse extérieure (`false` / `CAISSE_EXTERIEURE`)** : enregistre dans le Journal avec la mention *Paiement fait par caisse extérieure*, **sans** soustraire de la trésorerie Growth.
+- **Pièces justificatives & Anti-fraude Vision** :
+  - Envoi direct par photo/fichier via le bouton **Trombone** (mobile & ordinateur) ou plus tard via une **notification de rappel** cliquable.
+  - Analyse automatique (date du jour, cohérence montant/nature) et retour **à haute voix par Orus** en temps réel dans le Live.
+  - Toutes les pièces justificatives proviennent exclusivement du commerçant et sont archivées dans la section **Pièces justificatives** (aucun justificatif généré par Growth).
+
+---
+
+*Prochains piliers / règles à ajouter au fil de nos échanges :*
+- *(En attente de tes prochaines instructions)*
