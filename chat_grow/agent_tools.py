@@ -706,7 +706,7 @@ def _build_declarations() -> List[Any]:
                         "Enregistre une vente encaissée (701/706), un achat/dépense payée (601/605/622/624/661), une avance commande (4191/4091), "
                         "un virement interne (585), une perte de stock (654) ou un prélèvement personnel (104/455). "
                         "Pour une vente d'un produit déjà en stock (ex: 'J'ai vendu 2 sacs de riz par Wave'), NE redemande JAMAIS le prix de vente : appelle directement l'outil avec `articles_vendus`, Python utilise automatiquement le prix de vente du stock. "
-                        "Ne JAMAIS appeler si le moyen de paiement n'est pas explicite ou s'il s'agit d'une question/devis/intention future."
+                        "Pour une vente de produit du stock (701), appelle dès que le produit est cité même si le mode de paiement ou le prix manque encore (l'outil vérifiera d'abord le stock en direct puis demandera ce qui manque). Ne jamais appeler pour une simple question/devis/intention future."
                     ),
                     parameters=types.Schema(
                         type=O,
