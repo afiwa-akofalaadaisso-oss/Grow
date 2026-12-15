@@ -1820,15 +1820,20 @@ async def run_gemini_native_live_session(
             _past_nat, _ob_init = await asyncio.wait_for(_preload_live_ctx(phone, sid), timeout=0.25)
         except Exception:
             _past_nat, _ob_init = [], {}
-    live_ob_cache = {"state": _ob_init}
+    live_ob_cache = {"state": _ob_init, "soldes": None}
 
     async def _refresh_live_ob_cache():
         try:
-            from chat_grow.database import get_entreprise_by_phone_resilient
-            await asyncio.to_thread(get_entreprise_by_phone_resilient, phone, True)
+            from chat_grow.database import get_entreprise_by_phone_resilient, get_transactions_resilient
+            from chat_grow.treso_antifraude import calculer_soldes_canaux_smt
+            ent_r = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone, True)
             fresh_ob = await asyncio.to_thread(get_onboarding_state, phone, True)
             if isinstance(fresh_ob, dict) and fresh_ob:
                 live_ob_cache["state"] = fresh_ob
+            ent_id_r = (ent_r or {}).get("id") if isinstance(ent_r, dict) else None
+            if ent_id_r:
+                txs_r = await asyncio.to_thread(get_transactions_resilient, str(ent_id_r)) or []
+                live_ob_cache["soldes"] = calculer_soldes_canaux_smt(txs_r)
         except Exception:
             pass
 
@@ -2324,14 +2329,18 @@ async def run_gemini_native_live_session(
                                                         f"Avant d'enregistrer ces {mnt_d} francs pour {lib_d}, "
                                                         f"est-ce que cet argent vient de ta trésorerie actuelle sur Growth ({_src_q}) ou d'une caisse extérieure ?"
                                                     )
+                                                elif (not is_caisse_ext) and (src_d not in ("ESPECES", "WAVE", "WAVE_BUSINESS", "ORANGE_MONEY", "ORANGE_BUSINESS", "BANQUE")):
+                                                    rep = "De quel opérateur ou canal sur Growth dois-je soustraire cette dépense (Espèces, Wave, Orange Money ou Banque) ?"
                                                 else:
-                                                    await _push_ui_ev({"type": "live_step", "label": f"Vérification trésorerie ({mnt_d} FCFA)…", "lang": _lang_live})
                                                     can_save = True
                                                     if not is_caisse_ext:
-                                                        ent_d = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone) or {}
-                                                        ent_id_d = ent_d.get("id")
-                                                        txs_d = (await asyncio.to_thread(get_transactions_resilient, str(ent_id_d))) if ent_id_d else []
-                                                        soldes_d = calculer_soldes_canaux_smt(txs_d or [])
+                                                        soldes_d = live_ob_cache.get("soldes")
+                                                        if not isinstance(soldes_d, dict):
+                                                            ent_d = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone) or {}
+                                                            ent_id_d = ent_d.get("id")
+                                                            txs_d = (await asyncio.to_thread(get_transactions_resilient, str(ent_id_d))) if ent_id_d else []
+                                                            soldes_d = calculer_soldes_canaux_smt(txs_d or [])
+                                                            live_ob_cache["soldes"] = soldes_d
                                                         k_map = {
                                                             "ESPECES": "caisse_571",
                                                             "WAVE": "wave",
@@ -2340,7 +2349,8 @@ async def run_gemini_native_live_session(
                                                             "ORANGE_BUSINESS": "orange_money",
                                                             "BANQUE": "banque",
                                                         }
-                                                        solde_canal = int(soldes_d.get(k_map.get(src_d, "caisse_571"), 0) or 0)
+                                                        k_canal = k_map.get(src_d, "caisse_571")
+                                                        solde_canal = int(soldes_d.get(k_canal, 0) or 0)
                                                         if solde_canal < mnt_d:
                                                             can_save = False
                                                             rep = (
@@ -2348,6 +2358,8 @@ async def run_gemini_native_live_session(
                                                                 f"donc insuffisant pour {mnt_d} francs. "
                                                                 "Est-ce que cette dépense a été payée par une caisse extérieure ?"
                                                             )
+                                                        else:
+                                                            soldes_d[k_canal] = solde_canal - mnt_d
                                                     if can_save:
                                                         src_eff = "CAISSE_EXTERIEURE" if is_caisse_ext else src_d
                                                         lib_eff = f"{lib_d} — Paiement fait par caisse extérieure" if is_caisse_ext else lib_d
