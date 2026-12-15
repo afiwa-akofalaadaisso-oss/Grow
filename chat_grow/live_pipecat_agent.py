@@ -1776,6 +1776,36 @@ async def _prewarm_gemini_step_pcm_cache(api_key: str) -> None:
         pass
 
 
+_SMT_CHARGES_DICT = (
+    ("622", ("loyer", "location", "bail", "boutique", "magasin", "local")),
+    ("612", ("transport", "livraison", "coursier", "jakarta", "taxi", "demenagement", "fret", "voyage", "deplacement")),
+    ("624", ("entretien", "reparation", "réparation", "garage", "mecanicien", "plombier", "electricien", "climatisation", "maintenance")),
+    ("628", ("internet", "wifi", "wi-fi", "telephone", "téléphone", "sonatel", "fibre", "recharge", "credit appel", "telecom")),
+    ("605", ("electricite", "électricité", "senelec", "woyofal", "eau", "sde", "sen'eau", "seneau", "carburant", "essence", "gasoil", "gazoil", "fourniture", "papier", "emballage", "sachet")),
+    ("601", ("marchandise", "reappro", "réappro", "stock", "grossiste", "approvisionnement")),
+    ("661", ("salaire", "paie", "prime", "employe", "employé", "ouvrier", "manoeuvre", "gardien")),
+    ("641", ("impot", "impôt", "patente", "taxe", "dgid", "mairie", "municipal")),
+    ("646", ("timbre", "enregistrement", "greffe")),
+    ("632", ("honoraire", "comptable", "avocat", "notaire", "huissier", "consultant", "prestation")),
+    ("625", ("assurance",)),
+    ("627", ("publicite", "publicité", "pub", "facebook", "tiktok", "affiche", "flyer", "marketing")),
+    ("634", ("abonnement", "logiciel", "saas", "licence")),
+    ("671", ("frais bancaire", "agios", "commission bancaire", "interet", "intérêt")),
+)
+
+
+def _resoudre_compte_charge_smt(libelle: str, compte_hint: str = "") -> str:
+    """Résout en < 0.1 ms le compte SYSCOHADA SMT exact d'une charge d'exploitation."""
+    hint = re.sub(r"[^\d]", "", str(compte_hint or ""))
+    if hint.startswith("6") and len(hint) in (3, 4):
+        return hint
+    low = (libelle or "").lower()
+    for cpt, kws in _SMT_CHARGES_DICT:
+        if any(k in low for k in kws):
+            return cpt
+    return "605"
+
+
 async def _preload_live_ctx(phone: str, sid: str) -> tuple:
     from chat_grow.main import get_onboarding_state
     past_res, ob_res = await asyncio.gather(
@@ -1964,13 +1994,18 @@ async def run_gemini_native_live_session(
                     ),
                     types.FunctionDeclaration(
                         name="enregistrer_depense_direct",
-                        description="Enregistre directement une dépense ou charge d'exploitation (6xx) : nature, montant FCFA, mode de paiement, et si retirée de la trésorerie Growth ou payée par caisse extérieure.",
+                        description=(
+                            "Enregistre directement une dépense ou charge d'exploitation SMT (601 achats marchandise, 605 eau/élec/carburant/fournitures, "
+                            "612 transport/livraison, 622 loyer, 624 entretien/réparation, 625 assurance, 627 pub, 628 internet/télécom, 632 honoraires, "
+                            "634 abonnement, 641 impôts/patente, 661 salaires, 671 frais bancaires) : nature, montant FCFA, mode de paiement, et trésorerie Growth vs caisse extérieure."
+                        ),
                         parameters=types.Schema(
                             type=types.Type.OBJECT,
                             properties={
                                 "libelle": types.Schema(type=types.Type.STRING, description="Nature claire de la dépense (ex: Transport, Électricité, Loyer, Achat marchandise)."),
                                 "montant_fcfa": types.Schema(type=types.Type.INTEGER, description="Montant dépensé en FCFA."),
                                 "mode_paiement": types.Schema(type=types.Type.STRING, description="ESPECES, WAVE, WAVE_BUSINESS, ORANGE_MONEY, ORANGE_BUSINESS, BANQUE ou CAISSE_EXTERIEURE."),
+                                "compte_syscohada": types.Schema(type=types.Type.STRING, description="Compte SMT optionnel (601, 605, 612, 622, 624, 625, 627, 628, 632, 634, 641, 661, 671)."),
                                 "depuis_tresorerie_growth": types.Schema(type=types.Type.BOOLEAN, description="Laisser vide (non renseigné) si le commerçant n'a pas encore précisé ; true UNIQUEMENT s'il confirme que l'argent sort de sa trésorerie actuelle sur Growth ; false s'il confirme que c'est payé par caisse extérieure."),
                             },
                             required=["libelle", "montant_fcfa", "mode_paiement"],
@@ -2364,10 +2399,11 @@ async def run_gemini_native_live_session(
                                                         src_eff = "CAISSE_EXTERIEURE" if is_caisse_ext else src_d
                                                         lib_eff = f"{lib_d} — Paiement fait par caisse extérieure" if is_caisse_ext else lib_d
                                                         await _push_ui_ev({"type": "live_step", "label": f"Enregistrement dépense ({mnt_d} FCFA)…", "lang": _lang_live})
+                                                        cpt_dep = _resoudre_compte_charge_smt(lib_d, fc_args.get("compte_syscohada") or "")
                                                         op_dep = {
                                                             "libelle": lib_eff,
                                                             "libelle_base": lib_eff,
-                                                            "compte_syscohada": "605",
+                                                            "compte_syscohada": cpt_dep,
                                                             "montant_fcfa": mnt_d,
                                                             "type_flux": "SORTIE",
                                                             "source_paiement": src_eff,
