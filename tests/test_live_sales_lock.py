@@ -34,10 +34,10 @@ def test_live_fast_sales_and_nonblocking_lock():
 
 
 def test_stock_guardrail_blocks_insufficient():
-    from chat_grow.stock_catalogue import verifier_garde_fou_stock_vente
+    from chat_grow.stock_catalogue import KEY_ARTICLES, verifier_garde_fou_stock_vente
 
     ob_fake = {
-        "stock_catalogue": [
+        KEY_ARTICLES: [
             {"produit": "Riz parfumé", "quantite": 1, "unite": "sac", "prix_vente_unitaire": 25000}
         ]
     }
