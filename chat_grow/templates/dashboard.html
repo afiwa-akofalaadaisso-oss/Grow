@@ -13488,8 +13488,14 @@
                 if (!window.LivekitClient) return false;
                 const isPreconnect = !!(opts && opts.preconnect);
                 const targetKey = `${ph}|${sid || '__new__'}`;
-                // Si déjà connecté en veille (pré-connexion ou session précédente), réveil instantané (< 0.3s)
-                if (_gvlLkRoom && _gvlLkRoom.state === 'connected' && _gvlLkPreconnectKey === targetKey) {
+                // Si déjà connecté en veille avec l'agent présent dans la room, réveil instantané (< 0.3s)
+                if (
+                    _gvlLkRoom
+                    && _gvlLkRoom.state === 'connected'
+                    && _gvlLkPreconnectKey === targetKey
+                    && _gvlLkRoom.remoteParticipants
+                    && _gvlLkRoom.remoteParticipants.size > 0
+                ) {
                     if (!isPreconnect) {
                         try { await _gvlLkRoom.startAudio(); } catch (_) { }
                         if (_gvlLkAudioEls && _gvlLkAudioEls.length) {

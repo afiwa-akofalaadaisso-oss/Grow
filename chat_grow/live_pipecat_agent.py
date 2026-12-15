@@ -1831,7 +1831,7 @@ async def run_gemini_native_live_session(
         _arts_snap, _, _ = charger_catalogue_stock(_ob_init)
         if _arts_snap:
             _snap_lines = []
-            for _a in _arts_snap[:40]:
+            for _a in _arts_snap[:25]:
                 _nm = str(_a.get("produit") or "").strip()
                 if not _nm:
                     continue
@@ -1867,73 +1867,80 @@ async def run_gemini_native_live_session(
         + _hist_nat_block
     )
 
-    tool_decl = types.Tool(
-        function_declarations=[
-            types.FunctionDeclaration(
-                name="verifier_stock_direct",
-                description="Vérifie instantanément en base de données la disponibilité, le prix et le reste d'un produit en stock (et contrôle le garde-fou stock).",
-                behavior=types.Behavior.NON_BLOCKING,
-                parameters=types.Schema(
-                    type=types.Type.OBJECT,
-                    properties={
-                        "produit": types.Schema(type=types.Type.STRING, description="Nom du produit à vérifier."),
-                        "quantite": types.Schema(type=types.Type.NUMBER, description="Quantité demandée/vendue (optionnel)."),
-                        "unite": types.Schema(type=types.Type.STRING, description="Unité (sac, kg, litre, bidon, pièce...)."),
-                    },
-                    required=["produit"],
-                ),
-            ),
-            types.FunctionDeclaration(
-                name="enregistrer_vente_direct",
-                description="Enregistre directement une vente encaissée (701) dans le Journal et déduit le stock avec garde-fou.",
-                behavior=types.Behavior.NON_BLOCKING,
-                parameters=types.Schema(
-                    type=types.Type.OBJECT,
-                    properties={
-                        "libelle": types.Schema(type=types.Type.STRING, description="Libellé clair de la vente."),
-                        "montant_fcfa": types.Schema(type=types.Type.INTEGER, description="Montant total encaissé en FCFA (0 si non dit et prix connu en stock)."),
-                        "mode_paiement": types.Schema(type=types.Type.STRING, description="ESPECES, WAVE, WAVE_BUSINESS, ORANGE_MONEY, ORANGE_BUSINESS ou BANQUE."),
-                        "produit": types.Schema(type=types.Type.STRING, description="Nom du produit vendu (si applicable)."),
-                        "quantite": types.Schema(type=types.Type.NUMBER, description="Quantité vendue."),
-                        "unite": types.Schema(type=types.Type.STRING, description="Unité vendue (sac, kg, litre, bidon, pièce...)."),
-                    },
-                    required=["libelle", "mode_paiement"],
-                ),
-            ),
-            types.FunctionDeclaration(
-                name="executer_action_growth",
-                description=(
-                    "Exécute toute autre action métier ou comptable Growth (8 Piliers SYSCOHADA : dépenses, achats, "
-                    "caisse, carnets clients/fournisseurs 411/401, remboursements, avances, reçus, consultations de soldes)."
-                ),
-                behavior=types.Behavior.NON_BLOCKING,
-                parameters=types.Schema(
-                    type=types.Type.OBJECT,
-                    properties={
-                        "demande": types.Schema(
-                            type=types.Type.STRING,
-                            description="La demande exacte et complète du commerçant.",
-                        )
-                    },
-                    required=["demande"],
-                ),
-            ),
+    def _make_tools(use_nonblocking: bool) -> list:
+        _nb_kw = {"behavior": types.Behavior.NON_BLOCKING} if use_nonblocking else {}
+        return [
+            types.Tool(
+                function_declarations=[
+                    types.FunctionDeclaration(
+                        name="verifier_stock_direct",
+                        description="Vérifie instantanément en base de données la disponibilité, le prix et le reste d'un produit en stock (et contrôle le garde-fou stock).",
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "produit": types.Schema(type=types.Type.STRING, description="Nom du produit à vérifier."),
+                                "quantite": types.Schema(type=types.Type.NUMBER, description="Quantité demandée/vendue (optionnel)."),
+                                "unite": types.Schema(type=types.Type.STRING, description="Unité (sac, kg, litre, bidon, pièce...)."),
+                            },
+                            required=["produit"],
+                        ),
+                        **_nb_kw,
+                    ),
+                    types.FunctionDeclaration(
+                        name="enregistrer_vente_direct",
+                        description="Enregistre directement une vente encaissée (701) dans le Journal et déduit le stock avec garde-fou.",
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "libelle": types.Schema(type=types.Type.STRING, description="Libellé clair de la vente."),
+                                "montant_fcfa": types.Schema(type=types.Type.INTEGER, description="Montant total encaissé en FCFA (0 si non dit et prix connu en stock)."),
+                                "mode_paiement": types.Schema(type=types.Type.STRING, description="ESPECES, WAVE, WAVE_BUSINESS, ORANGE_MONEY, ORANGE_BUSINESS ou BANQUE."),
+                                "produit": types.Schema(type=types.Type.STRING, description="Nom du produit vendu (si applicable)."),
+                                "quantite": types.Schema(type=types.Type.NUMBER, description="Quantité vendue."),
+                                "unite": types.Schema(type=types.Type.STRING, description="Unité vendue (sac, kg, litre, bidon, pièce...)."),
+                            },
+                            required=["libelle", "mode_paiement"],
+                        ),
+                        **_nb_kw,
+                    ),
+                    types.FunctionDeclaration(
+                        name="executer_action_growth",
+                        description=(
+                            "Exécute toute autre action métier ou comptable Growth (8 Piliers SYSCOHADA : dépenses, achats, "
+                            "caisse, carnets clients/fournisseurs 411/401, remboursements, avances, reçus, consultations de soldes)."
+                        ),
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "demande": types.Schema(
+                                    type=types.Type.STRING,
+                                    description="La demande exacte et complète du commerçant.",
+                                )
+                            },
+                            required=["demande"],
+                        ),
+                        **_nb_kw,
+                    ),
+                ]
+            )
         ]
-    )
 
-    def _build_live_cfg(handle: Optional[str] = None) -> types.LiveConnectConfig:
-        return types.LiveConnectConfig(
-            response_modalities=["AUDIO"],
-            speech_config=types.SpeechConfig(
+    def _build_live_cfg(handle: Optional[str] = None, extended: bool = True) -> types.LiveConnectConfig:
+        kw = {
+            "response_modalities": ["AUDIO"],
+            "speech_config": types.SpeechConfig(
                 voice_config=types.VoiceConfig(
                     prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Orus")
                 )
             ),
-            system_instruction=types.Content(parts=[types.Part.from_text(text=sys_inst)]),
-            input_audio_transcription=types.AudioTranscriptionConfig(),
-            output_audio_transcription=types.AudioTranscriptionConfig(),
-            thinking_config=types.ThinkingConfig(thinking_budget=0),
-            realtime_input_config=types.RealtimeInputConfig(
+            "system_instruction": types.Content(parts=[types.Part.from_text(text=sys_inst)]),
+            "input_audio_transcription": types.AudioTranscriptionConfig(),
+            "output_audio_transcription": types.AudioTranscriptionConfig(),
+            "thinking_config": types.ThinkingConfig(thinking_budget=0),
+            "tools": _make_tools(extended),
+        }
+        if extended:
+            kw["realtime_input_config"] = types.RealtimeInputConfig(
                 automatic_activity_detection=types.AutomaticActivityDetection(
                     disabled=False,
                     start_of_speech_sensitivity=types.StartSensitivity.START_SENSITIVITY_HIGH,
@@ -1941,10 +1948,10 @@ async def run_gemini_native_live_session(
                     prefix_padding_ms=120,
                     silence_duration_ms=450,
                 )
-            ),
-            session_resumption=types.SessionResumptionConfig(handle=handle),
-            tools=[tool_decl],
-        )
+            )
+            if handle:
+                kw["session_resumption"] = types.SessionResumptionConfig(handle=handle)
+        return types.LiveConnectConfig(**kw)
 
     cli = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
     speaking = False
@@ -1953,13 +1960,17 @@ async def run_gemini_native_live_session(
     resume_handle: Optional[str] = None
     client_disconnected = False
     sent_init_events = False
+    use_extended_cfg = True
+    consecutive_failures = 0
 
     try:
         while not client_disconnected:
-            cfg = _build_live_cfg(resume_handle)
+            cfg = _build_live_cfg(resume_handle, extended=use_extended_cfg)
             pending_tool_tasks: set = set()
+            session_had_traffic = False
             try:
                 async with cli.aio.live.connect(model="gemini-3.1-flash-live-preview", config=cfg) as sess:
+                    consecutive_failures = 0
                     if not sent_init_events:
                         await websocket.send_text(json.dumps({"type": "session", "session_id": sid}))
                         await websocket.send_text(json.dumps({"type": "engine", "engine": "gemini_native"}))
@@ -2164,11 +2175,12 @@ async def run_gemini_native_live_session(
                                                 await _push_ui_ev(_ua)
                                             asyncio.create_task(_refresh_live_ob_cache())
 
+                                        _fr_kw = {"scheduling": types.FunctionResponseScheduling.WHEN_IDLE} if use_extended_cfg else {}
                                         return types.FunctionResponse(
                                             id=fc_id,
                                             name=fc_name,
-                                            scheduling=types.FunctionResponseScheduling.WHEN_IDLE,
                                             response={"resultat": _oralize_live_reply(rep) or "OK"},
+                                            **_fr_kw,
                                         )
 
                                     async def _exec_and_send_tool(fc_obj):
@@ -2268,8 +2280,24 @@ async def run_gemini_native_live_session(
             except Exception as e_sess:
                 if client_disconnected:
                     break
-                print(f"[GEMINI NATIVE LIVE RECONNECT] {e_sess}")
-                await asyncio.sleep(0.25)
+                consecutive_failures += 1
+                print(f"[GEMINI NATIVE LIVE RECONNECT #{consecutive_failures}] {e_sess}")
+                if use_extended_cfg:
+                    use_extended_cfg = False
+                    resume_handle = None
+                    print("[GEMINI NATIVE LIVE] Switching to safe base LiveConnectConfig")
+                    await asyncio.sleep(0.1)
+                    continue
+                if consecutive_failures >= 3:
+                    try:
+                        await websocket.send_text(json.dumps({
+                            "type": "error",
+                            "message": "Connexion Gemini Live interrompue. Réessaie dans un instant."
+                        }))
+                    except Exception:
+                        pass
+                    break
+                await asyncio.sleep(0.35)
             finally:
                 for _pt_fc in list(pending_tool_tasks):
                     if not _pt_fc.done():
