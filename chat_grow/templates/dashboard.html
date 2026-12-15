@@ -2628,7 +2628,7 @@
     <div id="modalTelephoneLogin" class="fixed inset-0 z-[100] bg-white flex items-center justify-center p-4"
         style="display: none;">
         <div id="modalTelephoneCard"
-            class="bg-white max-w-sm w-full px-4 py-6 relative flex flex-col justify-between min-h-[460px]">
+            class="bg-white max-w-sm md:max-w-3xl lg:max-w-4xl w-full px-4 md:px-10 py-6 relative flex flex-col justify-between min-h-[460px] md:min-h-[540px]">
 
             <!-- Bouton fermer si changement de compte -->
             <button type="button" onclick="fermerModalTelephoneLogin()" id="btnClosePhoneModal"
@@ -2718,7 +2718,7 @@
                 </div>
 
                 <!-- Pavé numérique minimaliste façon Wave -->
-                <div class="grid grid-cols-3 gap-y-2 gap-x-4 max-w-[280px] mx-auto pt-2">
+                <div class="grid grid-cols-3 gap-y-2 md:gap-y-4 gap-x-4 md:gap-x-10 max-w-[280px] md:max-w-2xl w-full mx-auto pt-2">
                     <button type="button" onclick="pmePinTap('1')"
                         class="h-14 rounded-full hover:bg-slate-100 active:scale-90 text-[26px] font-medium text-[#110f10] transition cursor-pointer">1</button>
                     <button type="button" onclick="pmePinTap('2')"
