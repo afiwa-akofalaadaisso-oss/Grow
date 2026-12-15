@@ -2210,7 +2210,12 @@ async def run_gemini_native_live_session(
                                                                 "articles_vendus": arts_list,
                                                             }
                                                             rep = await asyncio.to_thread(finaliser_operation_locale, phone, demande, op_loc, _lang_live)
-                                                            asyncio.create_task(_refresh_live_ob_cache())
+                                                            try:
+                                                                _ob_upd = await asyncio.to_thread(get_onboarding_state, phone)
+                                                                if isinstance(_ob_upd, dict) and _ob_upd:
+                                                                    live_ob_cache["state"] = _ob_upd
+                                                            except Exception:
+                                                                pass
                                                             await _push_ui_ev({
                                                                 "type": "ui_action",
                                                                 "action_type": "vente",

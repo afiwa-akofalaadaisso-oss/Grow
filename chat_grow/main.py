@@ -1690,23 +1690,31 @@ def _lire_stock_actuel_pme(entreprise_id: str, clean_p: str) -> int:
 
 
 def _sync_etats_structurels_stock_fcfa(sp, entreprise_id: str, stock_final: int) -> None:
-    """Met à jour valeur_stock_fcfa du mois courant dans etats_structurels et invalide le cache dashboard."""
-    if not sp or not entreprise_id:
+    """Met à jour valeur_stock_fcfa du mois courant dans etats_structurels en arrière-plan et invalide le cache dashboard."""
+    if not entreprise_id:
+        return
+    invalidate_dashboard_cache(entreprise_id=entreprise_id)
+    if not sp:
         return
     mois_courant = datetime.now().strftime("%Y-%m")
+    def _bg_sync_etats():
+        try:
+            exist = sp.table("etats_structurels").select("id").eq("entreprise_id", entreprise_id).eq("periode_mois", mois_courant).execute()
+            if exist.data and len(exist.data) > 0:
+                sp.table("etats_structurels").update({"valeur_stock_fcfa": int(stock_final)}).eq("id", exist.data[0]["id"]).execute()
+            else:
+                sp.table("etats_structurels").insert({
+                    "entreprise_id": entreprise_id,
+                    "periode_mois": mois_courant,
+                    "valeur_stock_fcfa": int(stock_final),
+                }).execute()
+        except Exception as e_st_inv:
+            print(f"Info maj stock etats_structurels inventaire : {e_st_inv}")
     try:
-        exist = sp.table("etats_structurels").select("id").eq("entreprise_id", entreprise_id).eq("periode_mois", mois_courant).execute()
-        if exist.data and len(exist.data) > 0:
-            sp.table("etats_structurels").update({"valeur_stock_fcfa": int(stock_final)}).eq("id", exist.data[0]["id"]).execute()
-        else:
-            sp.table("etats_structurels").insert({
-                "entreprise_id": entreprise_id,
-                "periode_mois": mois_courant,
-                "valeur_stock_fcfa": int(stock_final),
-            }).execute()
-    except Exception as e_st_inv:
-        print(f"Info maj stock etats_structurels inventaire : {e_st_inv}")
-    invalidate_dashboard_cache(entreprise_id=entreprise_id)
+        from database import _DB_THREAD_POOL
+        _DB_THREAD_POOL.submit(_bg_sync_etats)
+    except Exception:
+        _bg_sync_etats()
 
 
 def enregistrer_inventaire_physique_intermittent(
@@ -12936,7 +12944,7 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             from chat_grow.stock_catalogue import deduire_stock_sur_vente_texte
             clean_p_stk = re.sub(r"\D", "", str(sender_phone or ""))
             if clean_p_stk:
-                ob_stk_fresh = get_onboarding_state(clean_p_stk, force_db=True) or ob_loc_f
+                ob_stk_fresh = ob_loc_f or get_onboarding_state(clean_p_stk)
                 res_stk = deduire_stock_sur_vente_texte(
                     clean_phone=clean_p_stk,
                     ob_state=ob_stk_fresh,
