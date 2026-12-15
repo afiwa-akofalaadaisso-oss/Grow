@@ -2458,6 +2458,7 @@ class _LiveKitWsAdapter:
 
 
 _ACTIVE_LIVEKIT_ROOMS: Dict[str, asyncio.Task] = {}
+_LIVEKIT_ROOM_STATUS: Dict[str, Dict[str, Any]] = {}
 
 
 async def run_livekit_agent_room(
@@ -2467,25 +2468,32 @@ async def run_livekit_agent_room(
     voice_engine: str = "bakumba",
 ) -> None:
     """Connecte l'agent Growth dans une Room LiveKit Cloud WebRTC (audio full-duplex + AEC matériel)."""
+    _LIVEKIT_ROOM_STATUS[room_name] = {"step": "starting", "error": None, "ts": time.time()}
     lk_url = (os.getenv("LIVEKIT_URL") or "").strip()
     lk_key = (os.getenv("LIVEKIT_API_KEY") or "").strip()
     lk_sec = (os.getenv("LIVEKIT_API_SECRET") or "").strip()
     if not (lk_url and lk_key and lk_sec):
+        _LIVEKIT_ROOM_STATUS[room_name] = {"step": "disabled", "error": "missing_env", "ts": time.time()}
         return
 
-    from livekit import api as lk_api, rtc
-    from chat_grow.database import obtenir_quota_vocal_mensuel
+    try:
+        from livekit import api as lk_api, rtc
+        from chat_grow.database import obtenir_quota_vocal_mensuel
 
-    agent_tok = (
-        lk_api.AccessToken(lk_key, lk_sec)
-        .with_identity(f"growth-agent-{uuid.uuid4().hex[:6]}")
-        .with_grants(lk_api.VideoGrants(room_join=True, room=room_name, can_publish=True, can_subscribe=True))
-        .to_jwt()
-    )
-    room = rtc.Room()
-    audio_source = rtc.AudioSource(LIVE_SAMPLE_RATE_OUT, 1, queue_size_ms=4000)
-    adapter = _LiveKitWsAdapter(room, audio_source)
-    stream_tasks: list = []
+        agent_tok = (
+            lk_api.AccessToken(lk_key, lk_sec)
+            .with_identity(f"growth-agent-{uuid.uuid4().hex[:6]}")
+            .with_grants(lk_api.VideoGrants(room_join=True, room=room_name, can_publish=True, can_subscribe=True))
+            .to_jwt()
+        )
+        room = rtc.Room()
+        audio_source = rtc.AudioSource(LIVE_SAMPLE_RATE_OUT, 1, queue_size_ms=4000)
+        adapter = _LiveKitWsAdapter(room, audio_source)
+        stream_tasks: list = []
+    except Exception as e_init:
+        _LIVEKIT_ROOM_STATUS[room_name] = {"step": "init_error", "error": f"{type(e_init).__name__}: {e_init}", "ts": time.time()}
+        print(f"[LIVEKIT INIT ERR] {e_init}")
+        return
 
     def _enqueue(item):
         if adapter._closed:
@@ -2550,19 +2558,24 @@ async def run_livekit_agent_room(
             pass
 
     try:
+        _LIVEKIT_ROOM_STATUS[room_name] = {"step": "connecting_lk", "error": None, "ts": time.time()}
         await room.connect(lk_url, agent_tok)
+        _LIVEKIT_ROOM_STATUS[room_name] = {"step": "lk_connected", "error": None, "ts": time.time()}
         local_track = rtc.LocalAudioTrack.create_audio_track("growth-voice", audio_source)
         await room.local_participant.publish_track(
             local_track,
             rtc.TrackPublishOptions(source=rtc.TrackSource.SOURCE_MICROPHONE),
         )
+        _LIVEKIT_ROOM_STATUS[room_name] = {"step": "track_published", "error": None, "ts": time.time()}
         stream_tasks.append(asyncio.create_task(_send_quota_bg()))
 
         # Lancer uniquement Gemini Live natif sur l'adaptateur LiveKit
         await run_gemini_native_live_session(
             adapter, phone, session_id=sid_resolved, preloaded_ctx_task=preload_task
         )
+        _LIVEKIT_ROOM_STATUS[room_name] = {"step": "session_ended", "error": None, "ts": time.time()}
     except Exception as e_lk:
+        _LIVEKIT_ROOM_STATUS[room_name] = {"step": "runtime_error", "error": f"{type(e_lk).__name__}: {e_lk}", "ts": time.time()}
         print(f"[LIVEKIT AGENT ERR] {e_lk}")
     finally:
         await adapter.close()

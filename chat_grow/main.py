@@ -9125,6 +9125,21 @@ async def api_livekit_token(request: Request, payload: Dict[str, Any]):
     }
 
 
+@app.get("/api/livekit/diag/{room_name}")
+async def api_livekit_diag(room_name: str):
+    from chat_grow.live_pipecat_agent import _LIVEKIT_ROOM_STATUS, _ACTIVE_LIVEKIT_ROOMS
+    t = _ACTIVE_LIVEKIT_ROOMS.get(room_name)
+    st = _LIVEKIT_ROOM_STATUS.get(room_name) or {"step": "unknown"}
+    t_info = None
+    if t is not None:
+        t_info = {"done": t.done(), "cancelled": t.cancelled()}
+        if t.done() and not t.cancelled():
+            exc = t.exception()
+            if exc:
+                t_info["exception"] = f"{type(exc).__name__}: {exc}"
+    return {"room": room_name, "status": st, "task": t_info}
+
+
 @app.websocket("/ws/live-voice")
 async def ws_live_voice(
     websocket: WebSocket,
