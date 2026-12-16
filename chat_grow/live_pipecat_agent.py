@@ -1829,13 +1829,22 @@ def _resoudre_compte_charge_smt(libelle: str, compte_hint: str = "") -> str:
 
 async def _preload_live_ctx(phone: str, sid: str) -> tuple:
     from chat_grow.main import get_onboarding_state
-    past_res, ob_res = await asyncio.gather(
+    from chat_grow.database import get_entreprise_by_phone_resilient, get_transactions_resilient
+    past_res, ob_res, ent_res = await asyncio.gather(
         asyncio.to_thread(_load_live_session_history, phone, sid, 8),
         asyncio.to_thread(get_onboarding_state, phone),
+        asyncio.to_thread(get_entreprise_by_phone_resilient, phone),
         return_exceptions=True,
     )
     past = past_res if (not isinstance(past_res, Exception) and isinstance(past_res, list)) else []
-    ob = ob_res if (not isinstance(ob_res, Exception) and isinstance(ob_res, dict)) else {}
+    ob = dict(ob_res) if (not isinstance(ob_res, Exception) and isinstance(ob_res, dict)) else {}
+    if isinstance(ent_res, dict) and ent_res.get("id"):
+        try:
+            txs_pre = await asyncio.to_thread(get_transactions_resilient, str(ent_res["id"]))
+            if isinstance(txs_pre, list):
+                ob["_preloaded_txs"] = txs_pre
+        except Exception:
+            pass
     return past, ob
 
 
@@ -1863,15 +1872,16 @@ async def run_gemini_native_live_session(
 
     if preloaded_ctx_task is not None:
         try:
-            _past_nat, _ob_init = await asyncio.wait_for(asyncio.shield(preloaded_ctx_task), timeout=0.25)
+            _past_nat, _ob_init = await asyncio.wait_for(asyncio.shield(preloaded_ctx_task), timeout=0.45)
         except Exception:
             _past_nat, _ob_init = [], {}
     else:
         try:
-            _past_nat, _ob_init = await asyncio.wait_for(_preload_live_ctx(phone, sid), timeout=0.25)
+            _past_nat, _ob_init = await asyncio.wait_for(_preload_live_ctx(phone, sid), timeout=0.45)
         except Exception:
             _past_nat, _ob_init = [], {}
-    live_ob_cache = {"state": _ob_init, "soldes": None, "txs": [], "notifs": None, "immo_calc": None, "dettes": []}
+    _txs_init = list((_ob_init or {}).pop("_preloaded_txs", []) or []) if isinstance(_ob_init, dict) else []
+    live_ob_cache = {"state": _ob_init, "soldes": None, "txs": _txs_init, "notifs": None, "immo_calc": None, "dettes": []}
 
     async def _get_live_ob_and_txs():
         ob_cur = live_ob_cache.get("state")
@@ -2034,19 +2044,38 @@ async def run_gemini_native_live_session(
         _av_reg = [
             a for a in ((_ob_init or {}).get("avances_commandes_registre") or [])
             if isinstance(a, dict)
-            and str(a.get("statut") or "EN_ATTENTE_LIVRAISON").upper() in ("EN_COURS", "EN_ATTENTE_LIVRAISON")
+            and str(a.get("statut") or "EN_ATTENTE_LIVRAISON").upper() not in ("LIVRE", "SOLDE", "ANNULE", "APURE")
             and float(a.get("montant_avance_fcfa") or a.get("montant_fcfa") or 0) > 0
         ]
-        if _av_reg:
+        _av_txs_init = [
+            t for t in (_txs_init or [])
+            if isinstance(t, dict)
+            and str(t.get("source_paiement") or "").upper() not in ("PATRIMOINE", "INVENTAIRE")
+            and (
+                str(t.get("compte_syscohada") or "").strip().startswith(("419", "409", "421"))
+                or str(t.get("categorie") or "").upper().startswith("AVANCE")
+            )
+            and float(t.get("montant_fcfa") or 0) > 0
+        ]
+        if _av_reg or _av_txs_init:
             _av_lines = [
-                f"- {('Avance client 4191' if '4191' in str(a.get('type') or '') else 'Avance fournisseur 4091')} | "
+                f"- {('Avance client 4191' if '419' in str(a.get('type') or '') else 'Avance fournisseur 4091')} | "
                 f"Nom : {a.get('client') or a.get('tiers_nom') or 'Tiers'} | "
                 f"Montant : {int(round(float(a.get('montant_avance_fcfa') or a.get('montant_fcfa') or 0)))} F | "
                 f"Canal : {str(a.get('source_paiement') or '').replace('_', ' ')} | "
                 f"Date : {a.get('date') or ''}"
                 for a in _av_reg[:20]
             ]
-            _avances_snap_block = "\n\nAVANCES CLIENTS & FOURNISSEURS EN COURS (instantané RAM 0 ms, registre `avances_commandes_registre`) :\n" + "\n".join(_av_lines)
+            if not _av_lines:
+                _av_lines = [
+                    f"- {str(t.get('compte_syscohada') or t.get('categorie') or 'Avance')} | "
+                    f"{t.get('libelle') or 'Tiers'} | "
+                    f"Montant : {int(round(float(t.get('montant_fcfa') or 0)))} F | "
+                    f"Flux : {t.get('type_flux') or ''} | "
+                    f"Date : {str(t.get('date_operation') or t.get('created_at') or '')[:10]}"
+                    for t in _av_txs_init[:20]
+                ]
+            _avances_snap_block = "\n\nAVANCES CLIENTS & FOURNISSEURS EN COURS (instantané RAM 0 ms) :\n" + "\n".join(_av_lines)
     except Exception:
         pass
 
@@ -2086,7 +2115,7 @@ async def run_gemini_native_live_session(
     sys_inst = (
         _build_locked_system_prompt("Growth PME")
         + "\n\nRÈGLE OUTIL OBLIGATOIRE : Pour TOUTE opération métier ou question sur les chiffres "
-        "(vente, dépense, achat, stock, carnet, crédit, dette, caisse, solde, reçu, facture, client, fournisseur, bilan), "
+        "(vente, dépense, achat, stock, carnet, crédit, dette, avance, acompte, caisse, solde, reçu, facture, client, fournisseur, bilan), "
         "tu DOIS appeler l'outil adapté AVANT de donner un chiffre définitif :\n"
         "- `verifier_stock_direct` uniquement si l'article demandé n'apparaît pas dans `STOCK EN MAIN` ci-dessous ou pour une vérification complexe.\n"
         "- `enregistrer_vente_direct` pour enregistrer directement une vente encaissée (Espèces, Wave, Orange Money, Banque) avec déduction de stock.\n"
@@ -2100,8 +2129,9 @@ async def run_gemini_native_live_session(
         "- `consulter_charges_direct` pour consulter instantanément en RAM (0 ms) les charges d'exploitation et dépenses du jour ou du mois en cours.\n"
         "- `consulter_notifications_direct` pour consulter instantanément en RAM (0 ms) toutes les notifications (non lues/en attente ET déjà lues/validées) quand le commerçant demande des détails sur une notification précise.\n"
         "- `configurer_canal_ou_solde_direct` pour créer un nouvel espace de trésorerie (ex: Mixx by Yas, Free Money, Djamo, Banque, Carte, Chèque) ou enregistrer un solde initial/existant sur n'importe quel compte (« j'avais X F dans tel compte »).\n"
-        "- `interroger_donnees_growth_direct` (OUTIL UNIVERSEL RAM 0 ms) pour TOUTE question, recherche, calcul ou résumé sur le Journal, les ventes, les charges, les achats, le stock, les carnets/dettes/crédits, les virements ou le bilan (à utiliser en priorité avant `executer_action_growth`).\n"
+        "- `interroger_donnees_growth_direct` (OUTIL UNIVERSEL RAM 0 ms) pour TOUTE question, recherche, calcul ou résumé sur le Journal, les ventes, les charges, les achats, le stock, les avances/acomptes (4191/4091/421), les carnets/dettes/crédits, les virements ou le bilan (à utiliser en priorité avant `executer_action_growth`).\n"
         "- `executer_action_growth` UNIQUEMENT pour les actions d'écriture complexes non couvertes par les outils directs (remboursement partiel, reçu PDF, clôture/correction) — JAMAIS pour une simple lecture, liste ou calcul.\n"
+        "AVANCES & ACOMPTES (4191/4091/421) : Pour TOUTE question sur les avances clients, avances fournisseurs ou avances salaires, appelle TOUJOURS `interroger_donnees_growth_direct` (domaine `AVANCES`) avant de répondre — ne dis jamais qu'il n'y a aucune avance sans avoir appelé cet outil.\n"
         "RÉPONSE INSTANTANÉE STOCK : Si le commerçant demande simplement le prix, la disponibilité ou la quantité d'un article déjà listé dans `STOCK EN MAIN`, réponds DIRECTEMENT en 0 ms sans appeler d'outil ! "
         "Ne jamais inventer un chiffre, un solde ou un prix absent de `STOCK EN MAIN`. Pour les salutations ou discussions simples, réponds directement avec chaleur. "
         "OUTILS DIRECTS INSTANTANÉS (ZÉRO PHRASE D'ATTENTE) : Pour TOUS les outils (`verifier_stock_direct`, `enregistrer_vente_direct`, `consulter_soldes_direct`, `enregistrer_depense_direct`, `enregistrer_carnet_direct`, `executer_action_growth`), "
@@ -3360,29 +3390,51 @@ async def run_gemini_native_live_session(
                                                     av_txs = [
                                                         t for t in (txs_q or [])
                                                         if isinstance(t, dict)
-                                                        and str(t.get("compte_syscohada") or "").strip().startswith(("419", "409", "421"))
+                                                        and str(t.get("source_paiement") or "").upper() not in ("PATRIMOINE", "INVENTAIRE")
+                                                        and (
+                                                            str(t.get("compte_syscohada") or "").strip().startswith(("419", "409", "421"))
+                                                            or str(t.get("categorie") or "").upper().startswith("AVANCE")
+                                                        )
                                                         and float(t.get("montant_fcfa") or 0) > 0
                                                     ]
                                                     if kw_q:
                                                         av_reg = [a for a in av_reg if kw_q in (str(a.get("client") or a.get("tiers_nom") or "") + " " + str(a.get("type") or "") + " " + str(a.get("source_paiement") or "")).lower()]
-                                                        av_txs = [t for t in av_txs if kw_q in (str(t.get("libelle") or "") + " " + str(t.get("compte_syscohada") or "")).lower()]
+                                                        av_txs = [t for t in av_txs if kw_q in (str(t.get("libelle") or "") + " " + str(t.get("compte_syscohada") or "") + " " + str(t.get("categorie") or "")).lower()]
                                                     tot_4191 = sum(int(round(float(a.get("montant_avance_fcfa") or a.get("montant_fcfa") or 0))) for a in av_reg if "419" in str(a.get("type") or ""))
                                                     tot_4091 = sum(int(round(float(a.get("montant_avance_fcfa") or a.get("montant_fcfa") or 0))) for a in av_reg if "409" in str(a.get("type") or ""))
-                                                    if tot_4191 == 0 and av_txs:
-                                                        tot_4191 = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in av_txs if str(t.get("compte_syscohada") or "").startswith("419"))
-                                                    if tot_4091 == 0 and av_txs:
-                                                        tot_4091 = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in av_txs if str(t.get("compte_syscohada") or "").startswith("409"))
-                                                    tot_421 = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in av_txs if str(t.get("compte_syscohada") or "").startswith("421"))
+                                                    tot_4191_tx = 0
+                                                    tot_4091_tx = 0
+                                                    tot_421 = 0
+                                                    for t in av_txs:
+                                                        cpt_t = str(t.get("compte_syscohada") or "").strip()
+                                                        cat_t = str(t.get("categorie") or "").upper()
+                                                        flux_t = str(t.get("type_flux") or "").upper()
+                                                        mnt_t = int(round(float(t.get("montant_fcfa") or 0)))
+                                                        if cpt_t.startswith("419") or cat_t == "AVANCE_CLIENT":
+                                                            tot_4191_tx = tot_4191_tx + mnt_t if flux_t == "ENTREE" else max(0, tot_4191_tx - mnt_t)
+                                                        elif cpt_t.startswith("409") or cat_t == "AVANCE_FOURNISSEUR":
+                                                            tot_4091_tx = tot_4091_tx + mnt_t if flux_t == "SORTIE" else max(0, tot_4091_tx - mnt_t)
+                                                        elif cpt_t.startswith("421") or cat_t == "AVANCE_SALAIRE":
+                                                            tot_421 = tot_421 + mnt_t if flux_t == "SORTIE" else max(0, tot_421 - mnt_t)
+                                                    if tot_4191 == 0 and tot_4191_tx > 0:
+                                                        tot_4191 = tot_4191_tx
+                                                    if tot_4091 == 0 and tot_4091_tx > 0:
+                                                        tot_4091 = tot_4091_tx
                                                     if not av_reg and not av_txs:
                                                         rep = "Aucune avance client, avance fournisseur ou avance salaire enregistrée pour le moment."
                                                     else:
                                                         det_av = [
-                                                            f"{'Avance client (4191)' if '4191' in str(a.get('type') or '') else 'Avance fournisseur (4091)'} — "
+                                                            f"{'Avance client (4191)' if '419' in str(a.get('type') or '') else 'Avance fournisseur (4091)'} — "
                                                             f"Nom : {a.get('client') or a.get('tiers_nom') or 'Tiers'}, "
                                                             f"Montant : {int(round(float(a.get('montant_avance_fcfa') or a.get('montant_fcfa') or 0)))} F, "
                                                             f"Canal : {str(a.get('source_paiement') or '').replace('_', ' ')}, Date : {a.get('date') or ''}"
                                                             for a in av_reg[:8]
-                                                        ] or [f"{t.get('libelle')} : {int(round(float(t.get('montant_fcfa') or 0)))} F ({str(t.get('date_operation') or '')[:10]})" for t in av_txs[:8]]
+                                                        ] or [
+                                                            f"{t.get('compte_syscohada') or t.get('categorie') or 'Avance'} — "
+                                                            f"{t.get('libelle')} : {int(round(float(t.get('montant_fcfa') or 0)))} F "
+                                                            f"({str(t.get('date_operation') or t.get('created_at') or '')[:10]})"
+                                                            for t in av_txs[:8]
+                                                        ]
                                                         rep = (
                                                             f"Avances clients reçues (4191) : {tot_4191} francs, "
                                                             f"Avances fournisseurs versées (4091) : {tot_4091} francs, "
