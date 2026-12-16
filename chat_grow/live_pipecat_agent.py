@@ -2134,7 +2134,7 @@ async def run_gemini_native_live_session(
         "- `consulter_charges_direct` pour consulter instantanément en RAM (0 ms) les charges d'exploitation et dépenses du jour ou du mois en cours.\n"
         "- `consulter_notifications_direct` pour consulter instantanément en RAM (0 ms) toutes les notifications (non lues/en attente ET déjà lues/validées) quand le commerçant demande des détails sur une notification précise.\n"
         "- `configurer_canal_ou_solde_direct` pour créer un nouvel espace de trésorerie (ex: Mixx by Yas, Free Money, Djamo, Banque, Carte, Chèque) ou enregistrer un solde initial/existant sur n'importe quel compte (« j'avais X F dans tel compte »).\n"
-        "- `configurer_champs_stock_direct` UNIQUEMENT pour la partie Stock : créer, ajouter ou supprimer visuellement des champs personnalisés dans le tableau Stock (ex: Date d'expiration, Couleur, Taille, Pointure, Fournisseur, Emplacement, Code-barres).\n"
+        "CHAMPS DU STOCK FIXES (PAS DE CUSTOMISATION DE COLONNES) : Le commerçant ne peut plus créer ni customiser de nouvelles colonnes dans le Stock. S'il donne ou demande une info spéciale (expiration, couleur, taille, fournisseur, lot, etc.) sans champ dédié, rassure-le chaleureusement : « Pas de souci ! Vous pouvez tout me donner, même s'il n'y a pas de champ précis pour cela : je note le nécessaire dans les champs actuels et je garde le reste en mémoire pour vous, ne vous inquiétez pas ! »\n"
         "- `interroger_donnees_growth_direct` (OUTIL UNIVERSEL RAM 0 ms) pour TOUTE question, recherche, calcul ou résumé sur le Journal, les ventes, les charges, les achats, le stock, les avances/acomptes (4191/4091/421), les carnets/dettes/crédits, les virements ou le bilan (à utiliser en priorité avant `executer_action_growth`).\n"
         "- `executer_action_growth` UNIQUEMENT pour les actions d'écriture complexes non couvertes par les outils directs (remboursement partiel, reçu PDF, clôture/correction) — JAMAIS pour une simple lecture, liste ou calcul.\n"
         "AVANCES & ACOMPTES (4191/4091/421) : Pour TOUTE question sur les avances clients, avances fournisseurs ou avances salaires, appelle TOUJOURS `interroger_donnees_growth_direct` (domaine `AVANCES`) avant de répondre — ne dis jamais qu'il n'y a aucune avance sans avoir appelé cet outil.\n"
@@ -2376,38 +2376,6 @@ async def run_gemini_native_live_session(
                                 "mot_cle": types.Schema(type=types.Type.STRING, description="Optionnel : produit, client, fournisseur, libellé ou canal."),
                                 "compte_prefix": types.Schema(type=types.Type.STRING, description="Optionnel : préfixe SYSCOHADA (ex: 701, 6, 601, 2, 4191, 4091, 421, 401, 411, 585)."),
                             },
-                        ),
-                        **_nb_kw,
-                    ),
-                    types.FunctionDeclaration(
-                        name="configurer_champs_stock_direct",
-                        description=(
-                            "UNIQUEMENT pour la partie Stock : crée ou supprime visuellement des champs personnalisés "
-                            "(colonnes métier : Date d'expiration, Couleur, Taille, Pointure, Fournisseur, Emplacement, Code-barres, etc.) "
-                            "dans le tableau Stock, et peut optionnellement renseigner une valeur sur un produit."
-                        ),
-                        parameters=types.Schema(
-                            type=types.Type.OBJECT,
-                            properties={
-                                "champs": types.Schema(
-                                    type=types.Type.ARRAY,
-                                    items=types.Schema(type=types.Type.STRING),
-                                    description="Liste des noms de champs à créer ou supprimer dans le Stock (ex: ['Date d\\'expiration', 'Couleur']).",
-                                ),
-                                "action": types.Schema(
-                                    type=types.Type.STRING,
-                                    description="AJOUTER (défaut) ou SUPPRIMER.",
-                                ),
-                                "produit": types.Schema(
-                                    type=types.Type.STRING,
-                                    description="Optionnel : nom d'un produit précis si l'utilisateur donne aussi une valeur pour ce champ.",
-                                ),
-                                "valeur": types.Schema(
-                                    type=types.Type.STRING,
-                                    description="Optionnel : valeur du champ pour ce produit.",
-                                ),
-                            },
-                            required=["champs"],
                         ),
                         **_nb_kw,
                     ),
@@ -3336,84 +3304,6 @@ async def run_gemini_native_live_session(
                                                     rep = f"Tu as {len(n_items)} notification(s). " + " | ".join(parts_n)
                                             except Exception as e_cn:
                                                 print(f"[DIRECT NOTIFS ERR] {e_cn}")
-                                                rep = ""
-
-                                        elif fc_name == "configurer_champs_stock_direct":
-                                            try:
-                                                from chat_grow.main import get_onboarding_state, update_onboarding_state
-                                                raw_champs = fc_args.get("champs") or []
-                                                if isinstance(raw_champs, str):
-                                                    raw_champs = [c.strip() for c in raw_champs.split(",") if c.strip()]
-                                                champs_clean = [str(c or "").strip() for c in raw_champs if str(c or "").strip()]
-                                                act_cs = str(fc_args.get("action") or "AJOUTER").upper().strip()
-                                                prod_cs = str(fc_args.get("produit") or "").strip()
-                                                val_cs = str(fc_args.get("valeur") or "").strip()
-                                                if not champs_clean:
-                                                    rep = "Précise le nom du champ à créer dans ton Stock (par exemple Date d'expiration, Couleur ou Fournisseur)."
-                                                else:
-                                                    ob_cs = live_ob_cache.get("state")
-                                                    if not isinstance(ob_cs, dict):
-                                                        ob_cs = await asyncio.to_thread(get_onboarding_state, phone) or {}
-                                                        live_ob_cache["state"] = ob_cs
-                                                    modele_cs = dict(ob_cs.get("profil_stock_modele") or {})
-                                                    modele_cs["actif"] = True
-                                                    cur_fields = list(modele_cs.get("champs_metier") or [])
-                                                    if act_cs == "SUPPRIMER":
-                                                        low_rm = {c.lower() for c in champs_clean}
-                                                        cur_fields = [f for f in cur_fields if str(f).lower() not in low_rm]
-                                                    else:
-                                                        for ch_n in champs_clean:
-                                                            if not any(str(f).lower() == ch_n.lower() for f in cur_fields):
-                                                                cur_fields.append(ch_n)
-                                                    modele_cs["champs_metier"] = cur_fields
-                                                    ob_cs["profil_stock_modele"] = modele_cs
-                                                    from chat_grow.stock_catalogue import KEY_ARTICLES
-                                                    cat_cs = list(ob_cs.get(KEY_ARTICLES) or [])
-                                                    cat_changed = False
-                                                    if cat_cs:
-                                                        for art_c in cat_cs:
-                                                            if not isinstance(art_c, dict):
-                                                                continue
-                                                            am_c = dict(art_c.get("attributs_metier") or {})
-                                                            if act_cs == "SUPPRIMER":
-                                                                for ch_n in champs_clean:
-                                                                    for ek in list(am_c.keys()):
-                                                                        if ek.lower() == ch_n.lower():
-                                                                            am_c.pop(ek, None)
-                                                                            cat_changed = True
-                                                            else:
-                                                                for ch_n in champs_clean:
-                                                                    if ch_n not in am_c:
-                                                                        am_c[ch_n] = ""
-                                                                        cat_changed = True
-                                                                if prod_cs and val_cs and prod_cs.lower() in str(art_c.get("produit") or "").lower():
-                                                                    am_c[champs_clean[0]] = val_cs
-                                                                    cat_changed = True
-                                                            art_c["attributs_metier"] = am_c
-                                                        if cat_changed:
-                                                            ob_cs[KEY_ARTICLES] = cat_cs
-                                                    async def _persist_stock_fields_bg():
-                                                        try:
-                                                            await asyncio.to_thread(update_onboarding_state, phone, "profil_stock_modele", modele_cs)
-                                                            if cat_changed:
-                                                                await asyncio.to_thread(update_onboarding_state, phone, KEY_ARTICLES, cat_cs)
-                                                        except Exception as e_psf:
-                                                            print(f"[STOCK FIELDS BG ERR] {e_psf}")
-                                                    asyncio.create_task(_persist_stock_fields_bg())
-                                                    champs_txt = ", ".join(champs_clean)
-                                                    if act_cs == "SUPPRIMER":
-                                                        rep = f"C'est fait : le champ {champs_txt} a été retiré de ton tableau Stock."
-                                                    else:
-                                                        rep = f"C'est créé visuellement dans ton Stock : {champs_txt}. Tu peux maintenant voir et remplir cette colonne pour tous tes produits."
-                                                    await _push_ui_ev({
-                                                        "type": "ui_action",
-                                                        "action_type": "stock_fields",
-                                                        "title": f"Stock · {champs_txt}",
-                                                        "champs": champs_clean,
-                                                        "target_tab": "stock",
-                                                    })
-                                            except Exception as e_csf:
-                                                print(f"[STOCK FIELDS ERR] {e_csf}")
                                                 rep = ""
 
                                         elif fc_name == "configurer_canal_ou_solde_direct":

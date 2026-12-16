@@ -36,7 +36,6 @@ def test_pillars_tools_and_fees_locked():
         "consulter_charges_direct",
         "consulter_notifications_direct",
         "configurer_canal_ou_solde_direct",
-        "configurer_champs_stock_direct",
         "interroger_donnees_growth_direct",
         "enregistrer_carnet_direct",
         "regler_dette_ou_creance_direct",
@@ -50,6 +49,7 @@ def test_pillars_tools_and_fees_locked():
     assert "_preloaded_txs" in AGENT
     assert "AVANCES & ACOMPTES (4191/4091/421)" in AGENT
     assert "PÉRIMÈTRE STRICT (FINANCE, COMPTABILITÉ & GESTION PME UNIQUEMENT)" in AGENT
+    assert "CHAMPS DU STOCK FIXES" in AGENT
     assert "frais_marchand_config" in MAIN
     assert "frais_marchand_config" in AGENT
     assert '"compte_syscohada": "631"' in MAIN
