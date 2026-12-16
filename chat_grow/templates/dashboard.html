@@ -14456,8 +14456,8 @@
                     const now = ctx.currentTime;
                     const notes = isOpen ? [349.23, 440.00, 523.25, 783.99] : [783.99, 523.25, 440.00, 349.23];
                     const step = isOpen ? 0.035 : 0.030;
-                    const cutoff = isOpen ? 1200 : 950;
-                    const peakGain = isOpen ? 0.08 : 0.06;
+                    const cutoff = isOpen ? 2400 : 1800;
+                    const peakGain = isOpen ? 0.28 : 0.18;
                     const dur = isOpen ? 0.55 : 0.40;
                     notes.forEach((freq, idx) => {
                         const osc = ctx.createOscillator();
@@ -14475,7 +14475,7 @@
                         filter.type = 'lowpass';
                         filter.frequency.setValueAtTime(cutoff, t0);
                         gain.gain.setValueAtTime(0.0001, t0);
-                        gain.gain.linearRampToValueAtTime(peakGain / (idx + 1), t0 + (isOpen ? 0.04 : 0.025));
+                        gain.gain.linearRampToValueAtTime(peakGain / Math.sqrt(idx + 1), t0 + (isOpen ? 0.04 : 0.025));
                         gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
                         osc.connect(filter);
                         filter.connect(gain);
