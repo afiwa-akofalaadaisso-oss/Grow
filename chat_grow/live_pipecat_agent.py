@@ -3857,6 +3857,7 @@ async def run_gemini_native_live_session(
                                                 rep = ""
 
                                         if not rep:
+                                            await _push_ui_ev({"type": "live_step", "label": "Traitement en cours…", "lang": _lang_live})
                                             _ui_tok = LIVE_UI_ACTIONS_CTX.set(ui_actions_buf)
                                             _cb_tok = LIVE_UI_EMIT_CB_CTX.set(_push_ui_ev)
                                             try:

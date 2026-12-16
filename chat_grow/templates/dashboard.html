@@ -9558,7 +9558,7 @@
                                 osc.frequency.setValueAtTime(freq, t0);
                                 osc.frequency.exponentialRampToValueAtTime(freq * 1.03, t0 + 0.25);
                                 osc.frequency.exponentialRampToValueAtTime(freq, t0 + dur);
-                                const peak = idx === 0 ? 0.08 : 0.04;
+                                const peak = idx === 0 ? 0.24 : 0.13;
                                 gain.gain.setValueAtTime(0.0001, t0);
                                 gain.gain.linearRampToValueAtTime(peak, t0 + 0.20);
                                 gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
@@ -9650,8 +9650,8 @@
                 if (!_isGrowthSoundEnabled()) return;
                 _unlockVocalChimeAudio();
                 const stillActive = (typeof isActiveFn === 'function') ? isActiveFn : () => Boolean(_chatSending);
-                // Temps 1 : son de fin de parole / envoi joué une fois à volume doux (0.15)
-                _playVocalChimeAudio(false, 0.15);
+                // Temps 1 : son de fin de parole / envoi joué une fois à volume net (0.35)
+                _playVocalChimeAudio(false, 0.35);
                 // Temps 2 : pulsation douce « Orbe Growth » en boucle entre les 2 temps
                 _vocalWaitStartTimer = setTimeout(() => {
                     _vocalWaitStartTimer = null;
@@ -14036,8 +14036,16 @@
                     _gvlSetUi('Réflexion...', 'Growth prépare sa réponse...', false);
                 } else if (msg.type === 'live_step' && (msg.label || msg.speak_text)) {
                     _gvlSetUi('En cours…', String(msg.label || msg.speak_text), false);
+                    if (_gvlActive && !_gvlPaused && !_gvlSpeaking && !_vocalWaitPulseTimer && !_vocalWaitStartTimer) {
+                        clearTimeout(_gvlSfxFallbackTimer);
+                        _gvlSfxFallbackTimer = setTimeout(() => {
+                            if (_gvlActive && !_gvlPaused && !_gvlSpeaking) _playAppleFeedbackSound('thinking');
+                        }, 250);
+                    }
                 } else if (msg.type === 'llm_end') {
                     _gvlBusy = false;
+                    clearTimeout(_gvlSfxFallbackTimer);
+                    if (typeof window._stopVocalWaitingSound === 'function') window._stopVocalWaitingSound();
                     setTimeout(() => {
                         const fb = document.getElementById('gvlActionFlashBanner');
                         if (!fb || fb.classList.contains('hidden')) {
@@ -14937,8 +14945,7 @@
                 if (recuBtn) {
                     recuBtn.disabled = false;
                     recuBtn.textContent = '📄 Reçu';
-                    const hideRecu = isDep || isImmo || (msg.allow_receipt === false);
-                    recuBtn.classList.toggle('hidden', hideRecu);
+                    recuBtn.classList.toggle('hidden', isDep || isImmo);
                 }
                 const voirBtn = document.getElementById('gvlProofVoirBtn');
                 if (voirBtn) {
