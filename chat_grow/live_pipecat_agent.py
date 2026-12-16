@@ -2073,7 +2073,7 @@ async def run_gemini_native_live_session(
         "- `consulter_notifications_direct` pour consulter instantanément en RAM (0 ms) toutes les notifications (non lues/en attente ET déjà lues/validées) quand le commerçant demande des détails sur une notification précise.\n"
         "- `configurer_canal_ou_solde_direct` pour créer un nouvel espace de trésorerie (ex: Mixx by Yas, Free Money, Djamo, Banque, Carte, Chèque) ou enregistrer un solde initial/existant sur n'importe quel compte (« j'avais X F dans tel compte »).\n"
         "- `interroger_donnees_growth_direct` (OUTIL UNIVERSEL RAM 0 ms) pour TOUTE question, recherche, calcul ou résumé sur le Journal, les ventes, les charges, les achats, le stock, les carnets/dettes/crédits, les virements ou le bilan (à utiliser en priorité avant `executer_action_growth`).\n"
-        "- `executer_action_growth` uniquement pour les autres opérations complexes (remboursement, avance, reçu PDF, bilan complet, correction).\n"
+        "- `executer_action_growth` UNIQUEMENT pour les actions d'écriture complexes non couvertes par les outils directs (remboursement partiel, reçu PDF, clôture/correction) — JAMAIS pour une simple lecture, liste ou calcul.\n"
         "RÉPONSE INSTANTANÉE STOCK : Si le commerçant demande simplement le prix, la disponibilité ou la quantité d'un article déjà listé dans `STOCK EN MAIN`, réponds DIRECTEMENT en 0 ms sans appeler d'outil ! "
         "Ne jamais inventer un chiffre, un solde ou un prix absent de `STOCK EN MAIN`. Pour les salutations ou discussions simples, réponds directement avec chaleur. "
         "OUTILS DIRECTS INSTANTANÉS (ZÉRO PHRASE D'ATTENTE) : Pour TOUS les outils (`verifier_stock_direct`, `enregistrer_vente_direct`, `consulter_soldes_direct`, `enregistrer_depense_direct`, `enregistrer_carnet_direct`, `executer_action_growth`), "
@@ -2712,7 +2712,18 @@ async def run_gemini_native_live_session(
                                                             "source_mentionnee": True,
                                                             "besoin_justificatif": False,
                                                             "statut_validation_override": "EN_ATTENTE_PREUVE",
+                                                            "date_operation": __import__("datetime").datetime.now().strftime("%Y-%m-%d"),
                                                         }
+                                                        if isinstance(live_ob_cache.get("txs"), list):
+                                                            live_ob_cache["txs"].append(op_dep)
+                                                        if isinstance(live_ob_cache.get("notifs"), dict) and isinstance(live_ob_cache["notifs"].get("items"), list):
+                                                            live_ob_cache["notifs"]["items"].insert(0, {
+                                                                "id": f"ram_rappel_dep_{int(__import__('time').time())}",
+                                                                "category": "RAPPEL",
+                                                                "is_read": False,
+                                                                "title": f"Justificatif manquant • {lib_d}",
+                                                                "body": f"Dépense de {mnt_d} FCFA ({src_eff.replace('_', ' ')}) en attente de photo ou facture PDF.",
+                                                            })
 
                                                         async def _persist_dep_bg():
                                                             try:
@@ -3445,7 +3456,16 @@ async def run_gemini_native_live_session(
                                                             "statut_validation_override": "EN_ATTENTE_PREUVE" if need_justif_c else "VALIDE_PME",
                                                         }
                                                         if isinstance(live_ob_cache.get("txs"), list) and needs_treso_c and not is_ext_c:
+                                                            op_car["date_operation"] = __import__("datetime").datetime.now().strftime("%Y-%m-%d")
                                                             live_ob_cache["txs"].append(op_car)
+                                                        if need_justif_c and isinstance(live_ob_cache.get("notifs"), dict) and isinstance(live_ob_cache["notifs"].get("items"), list):
+                                                            live_ob_cache["notifs"]["items"].insert(0, {
+                                                                "id": f"ram_rappel_car_{int(__import__('time').time())}",
+                                                                "category": "RAPPEL",
+                                                                "is_read": False,
+                                                                "title": f"Justificatif manquant • {lib_full_c}",
+                                                                "body": f"Opération ({cpt_c}) de {mnt_c} FCFA ({src_eff_c.replace('_', ' ')}) en attente de photo ou justificatif.",
+                                                            })
                                                         demande_c = f"{tiers_c} {mnt_c} pour {lib_c}".strip() if tiers_c else demande
 
                                                         async def _persist_carnet_bg():
