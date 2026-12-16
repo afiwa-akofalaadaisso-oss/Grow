@@ -3335,7 +3335,7 @@ async def run_gemini_native_live_session(
 
                                                 ob_q = live_ob_cache.get("state") or {}
                                                 txs_q = live_ob_cache.get("txs")
-                                                if not txs_q:
+                                                if not ob_q or not txs_q:
                                                     ob_q, txs_q = await _get_live_ob_and_txs()
 
                                                 now_q = _dt_q.now()
@@ -3354,19 +3354,25 @@ async def run_gemini_native_live_session(
                                                     av_reg = [
                                                         a for a in (ob_q.get("avances_commandes_registre") or [])
                                                         if isinstance(a, dict)
-                                                        and str(a.get("statut") or "EN_ATTENTE_LIVRAISON").upper() in ("EN_COURS", "EN_ATTENTE_LIVRAISON")
+                                                        and str(a.get("statut") or "EN_ATTENTE_LIVRAISON").upper() not in ("LIVRE", "SOLDE", "ANNULE", "APURE")
                                                         and float(a.get("montant_avance_fcfa") or a.get("montant_fcfa") or 0) > 0
                                                     ]
-                                                    av_txs = [t for t in (txs_q or []) if isinstance(t, dict) and str(t.get("compte_syscohada") or "").strip() in ("4191", "4091", "421") and float(t.get("montant_fcfa") or 0) > 0]
+                                                    av_txs = [
+                                                        t for t in (txs_q or [])
+                                                        if isinstance(t, dict)
+                                                        and str(t.get("compte_syscohada") or "").strip().startswith(("419", "409", "421"))
+                                                        and float(t.get("montant_fcfa") or 0) > 0
+                                                    ]
                                                     if kw_q:
                                                         av_reg = [a for a in av_reg if kw_q in (str(a.get("client") or a.get("tiers_nom") or "") + " " + str(a.get("type") or "") + " " + str(a.get("source_paiement") or "")).lower()]
                                                         av_txs = [t for t in av_txs if kw_q in (str(t.get("libelle") or "") + " " + str(t.get("compte_syscohada") or "")).lower()]
-                                                    tot_4191 = sum(int(round(float(a.get("montant_avance_fcfa") or a.get("montant_fcfa") or 0))) for a in av_reg if "4191" in str(a.get("type") or ""))
-                                                    tot_4091 = sum(int(round(float(a.get("montant_avance_fcfa") or a.get("montant_fcfa") or 0))) for a in av_reg if "4091" in str(a.get("type") or ""))
-                                                    if tot_4191 == 0 and tot_4091 == 0 and av_txs:
-                                                        tot_4191 = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in av_txs if str(t.get("compte_syscohada") or "") == "4191")
-                                                        tot_4091 = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in av_txs if str(t.get("compte_syscohada") or "") == "4091")
-                                                    tot_421 = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in av_txs if str(t.get("compte_syscohada") or "") == "421")
+                                                    tot_4191 = sum(int(round(float(a.get("montant_avance_fcfa") or a.get("montant_fcfa") or 0))) for a in av_reg if "419" in str(a.get("type") or ""))
+                                                    tot_4091 = sum(int(round(float(a.get("montant_avance_fcfa") or a.get("montant_fcfa") or 0))) for a in av_reg if "409" in str(a.get("type") or ""))
+                                                    if tot_4191 == 0 and av_txs:
+                                                        tot_4191 = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in av_txs if str(t.get("compte_syscohada") or "").startswith("419"))
+                                                    if tot_4091 == 0 and av_txs:
+                                                        tot_4091 = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in av_txs if str(t.get("compte_syscohada") or "").startswith("409"))
+                                                    tot_421 = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in av_txs if str(t.get("compte_syscohada") or "").startswith("421"))
                                                     if not av_reg and not av_txs:
                                                         rep = "Aucune avance client, avance fournisseur ou avance salaire enregistrée pour le moment."
                                                     else:
