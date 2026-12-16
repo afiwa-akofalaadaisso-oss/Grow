@@ -2092,7 +2092,8 @@ async def run_gemini_native_live_session(
         "- `enregistrer_vente_direct` pour enregistrer directement une vente encaissée (Espèces, Wave, Orange Money, Banque) avec déduction de stock.\n"
         "- `consulter_soldes_direct` pour consulter instantanément la trésorerie (Caisse, Wave, Orange Money, Banque) et le bilan du jour.\n"
         "- `enregistrer_depense_direct` pour enregistrer directement une dépense ou charge d'exploitation (nature, montant FCFA, mode de paiement, et si pris dans la trésorerie Growth ou en caisse extérieure).\n"
-        "- `enregistrer_carnet_direct` pour enregistrer directement un crédit client (411), une dette fournisseur (401) ou un prélèvement personnel (104).\n"
+        "- `enregistrer_carnet_direct` pour enregistrer directement un crédit client (411), une dette fournisseur (401), une avance (4191/4091/421) ou un prélèvement (104).\n"
+        "- `regler_dette_ou_creance_direct` pour enregistrer en 0 ms RAM un remboursement client (411) ou un paiement de dette fournisseur (401), total ou acompte partiel.\n"
         "- `enregistrer_transfert_direct` pour enregistrer un virement interne (585 : Wave/OM vers Banque) ou un retrait d'espèces (Wave/OM vers Caisse espèces) avec frais éventuels (631).\n"
         "- `enregistrer_immobilisation_direct` pour enregistrer une immobilisation SYSCOHADA révisé (nouvel achat ou bien antérieur acquis avant Growth) avec calcul d'amortissement et dotation (681).\n"
         "- `consulter_immobilisations_direct` pour consulter instantanément en RAM (0 ms) la liste des immobilisations, leurs amortissements, dotations 681 et VNC.\n"
@@ -2210,9 +2211,29 @@ async def run_gemini_native_live_session(
                                 "libelle": types.Schema(type=types.Type.STRING, description="Article, objet ou motif de l'opération."),
                                 "montant_fcfa": types.Schema(type=types.Type.INTEGER, description="Montant total en FCFA."),
                                 "mode_paiement": types.Schema(type=types.Type.STRING, description="ESPECES, WAVE_BUSINESS, ORANGE_BUSINESS, BANQUE, CAISSE_EXTERIEURE ou nom d'un autre canal."),
+                                "date_echeance": types.Schema(type=types.Type.STRING, description="Date d'échéance optionnelle au format YYYY-MM-DD (pour CREDIT_CLIENT / DETTE_FOURNISSEUR)."),
                                 "depuis_tresorerie_growth": types.Schema(type=types.Type.BOOLEAN, description="Pour sortie (AVANCE_FOURNISSEUR, AVANCE_SALAIRE, PRELEVEMENT_PERSO) : laisser vide si non précisé ; true si caisse principale Growth ; false si caisse extérieure."),
                             },
                             required=["type_operation", "libelle", "montant_fcfa"],
+                        ),
+                        **_nb_kw,
+                    ),
+                    types.FunctionDeclaration(
+                        name="regler_dette_ou_creance_direct",
+                        description=(
+                            "Enregistre en 0 ms RAM un remboursement reçu d'un client (411) ou un paiement versé à un fournisseur (401), "
+                            "total ou acompte partiel. Pour un paiement fournisseur (401), demande toujours si pris sur la caisse principale Growth (Espèces, Wave Business, OM Business) ou une caisse extérieure."
+                        ),
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "tiers": types.Schema(type=types.Type.STRING, description="Nom du client ou du fournisseur."),
+                                "montant_fcfa": types.Schema(type=types.Type.INTEGER, description="Montant payé ou remboursé en FCFA (0 si tout_regler=true)."),
+                                "tout_regler": types.Schema(type=types.Type.BOOLEAN, description="true si le tiers a tout réglé / soldé."),
+                                "mode_paiement": types.Schema(type=types.Type.STRING, description="ESPECES, WAVE_BUSINESS, ORANGE_BUSINESS, BANQUE, CAISSE_EXTERIEURE ou canal custom."),
+                                "depuis_tresorerie_growth": types.Schema(type=types.Type.BOOLEAN, description="Pour paiement dette fournisseur (401) : laisser vide si non précisé ; true si caisse principale Growth ; false si caisse extérieure."),
+                            },
+                            required=["tiers"],
                         ),
                         **_nb_kw,
                     ),
@@ -3363,6 +3384,16 @@ async def run_gemini_native_live_session(
                                                         )
                                                 elif dom_q in ("CARNETS", "CREDITS", "DETTES"):
                                                     det_q = list(live_ob_cache.get("dettes") or [])
+                                                    if not det_q:
+                                                        from chat_grow.database import get_entreprise_by_phone_resilient, get_supabase_client
+                                                        ent_dq = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone) or {}
+                                                        sp_dq = get_supabase_client()
+                                                        if sp_dq and ent_dq.get("id"):
+                                                            res_dq = await asyncio.to_thread(
+                                                                lambda: sp_dq.table("dettes_creances").select("*").eq("entreprise_id", str(ent_dq["id"])).neq("statut", "ANNULE").execute()
+                                                            )
+                                                            det_q = res_dq.data or []
+                                                            live_ob_cache["dettes"] = det_q
                                                     actifs_q = [d for d in det_q if str(d.get("statut") or "").upper() not in ("SOLDE", "ANNULE") and float(d.get("montant_restant_fcfa") or 0) > 0]
                                                     if kw_q:
                                                         actifs_q = [d for d in actifs_q if kw_q in (str(d.get("tiers_nom") or "") + " " + str(d.get("libelle") or "")).lower()]
@@ -3372,10 +3403,11 @@ async def run_gemini_native_live_session(
                                                         tot_cr = sum(int(round(float(d.get("montant_restant_fcfa") or 0))) for d in actifs_q if str(d.get("type") or "").upper() != "DETTE_FOURNISSEUR")
                                                         tot_dt = sum(int(round(float(d.get("montant_restant_fcfa") or 0))) for d in actifs_q if str(d.get("type") or "").upper() == "DETTE_FOURNISSEUR")
                                                         det_lines = [
-                                                            f"{'Dette' if str(d.get('type') or '').upper()=='DETTE_FOURNISSEUR' else 'Crédit'} {d.get('tiers_nom')} : reste {int(round(float(d.get('montant_restant_fcfa') or 0)))} F"
+                                                            f"{'Dette fournisseur' if str(d.get('type') or '').upper()=='DETTE_FOURNISSEUR' else 'Crédit client'} {d.get('tiers_nom')} : reste {int(round(float(d.get('montant_restant_fcfa') or 0)))} F"
+                                                            + (f" (échéance {d.get('date_echeance')})" if d.get("date_echeance") else "")
                                                             for d in actifs_q[:6]
                                                         ]
-                                                        rep = f"Créances clients : {tot_cr} francs, Dettes fournisseurs : {tot_dt} francs. " + " | ".join(det_lines)
+                                                        rep = f"Créances clients (411) : {tot_cr} francs, Dettes fournisseurs (401) : {tot_dt} francs. " + " | ".join(det_lines)
                                                 elif dom_q in ("BILAN", "RESUME", "TRESORERIE"):
                                                     soldes_q = live_ob_cache.get("soldes") or calculer_soldes_canaux_smt(
                                                         txs_q,
@@ -3506,6 +3538,7 @@ async def run_gemini_native_live_session(
                                                             lib_full_c = f"{lib_full_c} (Paiement fait par caisse extérieure)"
                                                         await _push_ui_ev({"type": "live_step", "label": f"Enregistrement ({mnt_c} FCFA)…", "lang": _lang_live})
                                                         need_justif_c = cpt_c in ("4091", "421", "401", "104")
+                                                        ech_c = str(fc_args.get("date_echeance") or "").strip()[:10]
                                                         op_car = {
                                                             "libelle": lib_full_c,
                                                             "libelle_base": lib_full_c,
@@ -3517,6 +3550,19 @@ async def run_gemini_native_live_session(
                                                             "besoin_justificatif": need_justif_c,
                                                             "statut_validation_override": "EN_ATTENTE_PREUVE" if need_justif_c else "VALIDE_PME",
                                                         }
+                                                        if len(ech_c) == 10 and ech_c[4] == "-":
+                                                            op_car["date_echeance"] = ech_c
+                                                        if cpt_c in ("411", "401") and isinstance(live_ob_cache.get("dettes"), list):
+                                                            live_ob_cache["dettes"].insert(0, {
+                                                                "id": f"ram_dc_{int(__import__('time').time())}",
+                                                                "type": "CREANCE_CLIENT" if cpt_c == "411" else "DETTE_FOURNISSEUR",
+                                                                "tiers_nom": tiers_c,
+                                                                "libelle": lib_c,
+                                                                "montant_initial_fcfa": mnt_c,
+                                                                "montant_restant_fcfa": mnt_c,
+                                                                "date_echeance": ech_c if len(ech_c) == 10 else None,
+                                                                "statut": "EN_COURS",
+                                                            })
                                                         if isinstance(live_ob_cache.get("txs"), list) and needs_treso_c and not is_ext_c:
                                                             op_car["date_operation"] = __import__("datetime").datetime.now().strftime("%Y-%m-%d")
                                                             live_ob_cache["txs"].append(op_car)
@@ -3602,6 +3648,125 @@ async def run_gemini_native_live_session(
                                                         })
                                             except Exception as e_cd:
                                                 print(f"[DIRECT CARNET ERR] {e_cd}")
+                                                rep = ""
+
+                                        elif fc_name == "regler_dette_ou_creance_direct":
+                                            try:
+                                                from chat_grow.database import get_entreprise_by_phone_resilient, get_supabase_client
+                                                from chat_grow.main import _appliquer_paiement_carnet_supabase
+                                                from chat_grow.treso_antifraude import calculer_soldes_canaux_smt
+                                                tiers_r = str(fc_args.get("tiers") or "").strip()
+                                                mnt_r = int(round(float(fc_args.get("montant_fcfa") or 0)))
+                                                tout_r = bool(fc_args.get("tout_regler", False))
+                                                mode_raw_r = str(fc_args.get("mode_paiement") or "").upper().strip()
+                                                depuis_tg_r = fc_args.get("depuis_tresorerie_growth")
+                                                src_map_r = {
+                                                    "WAVE": "WAVE_BUSINESS", "WAVE_BUSINESS": "WAVE_BUSINESS",
+                                                    "ORANGE_MONEY": "ORANGE_BUSINESS", "ORANGE_BUSINESS": "ORANGE_BUSINESS", "OM": "ORANGE_BUSINESS", "OM_BUSINESS": "ORANGE_BUSINESS",
+                                                    "ESPECES": "ESPECES", "ESPÈCES": "ESPECES", "CASH": "ESPECES",
+                                                    "BANQUE": "BANQUE",
+                                                    "CAISSE_EXTERIEURE": "CAISSE_EXTERIEURE", "EXTERIEUR": "CAISSE_EXTERIEURE",
+                                                }
+                                                src_r = src_map_r.get(mode_raw_r, mode_raw_r or "")
+                                                det_list = list(live_ob_cache.get("dettes") or [])
+                                                if not det_list:
+                                                    ent_dr = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone) or {}
+                                                    sp_dr = get_supabase_client()
+                                                    if sp_dr and ent_dr.get("id"):
+                                                        res_dr = await asyncio.to_thread(
+                                                            lambda: sp_dr.table("dettes_creances").select("*").eq("entreprise_id", str(ent_dr["id"])).neq("statut", "ANNULE").execute()
+                                                        )
+                                                        det_list = res_dr.data or []
+                                                        live_ob_cache["dettes"] = det_list
+                                                actifs_r = [d for d in det_list if str(d.get("statut") or "").upper() not in ("SOLDE", "ANNULE") and float(d.get("montant_restant_fcfa") or 0) > 0]
+                                                low_tr = tiers_r.lower()
+                                                match_d = next((d for d in actifs_r if low_tr and low_tr in str(d.get("tiers_nom") or "").lower()), None)
+                                                if not match_d:
+                                                    rep = f"Je ne trouve pas de crédit ou de dette en cours au nom de {tiers_r}."
+                                                else:
+                                                    actuel_r = int(round(float(match_d.get("montant_restant_fcfa") or 0)))
+                                                    mnt_eff_r = actuel_r if (tout_r or mnt_r <= 0) else min(mnt_r, actuel_r)
+                                                    is_fourn_r = str(match_d.get("type") or "").upper() == "DETTE_FOURNISSEUR"
+                                                    if not is_fourn_r and src_r not in ("ESPECES", "WAVE_BUSINESS", "ORANGE_BUSINESS", "BANQUE") and not src_r.startswith("CUSTOM_"):
+                                                        rep = f"Par quel canal {match_d.get('tiers_nom')} t'a-t-il remboursé : Espèces, Wave Business ou OM Business ?"
+                                                    elif is_fourn_r and src_r != "CAISSE_EXTERIEURE" and depuis_tg_r is None:
+                                                        rep = (
+                                                            f"Pour ce règlement de {mnt_eff_r} francs à {match_d.get('tiers_nom')}, est-ce que ça sort de ta caisse principale Growth "
+                                                            "(Espèces, Wave Business ou OM Business), ou d'une caisse extérieure ?"
+                                                        )
+                                                    elif is_fourn_r and depuis_tg_r is True and src_r not in ("ESPECES", "WAVE_BUSINESS", "ORANGE_BUSINESS", "BANQUE"):
+                                                        rep = "Depuis quel canal de ta caisse principale Growth : Espèces, Wave Business ou OM Business ?"
+                                                    else:
+                                                        is_ext_r = is_fourn_r and (src_r == "CAISSE_EXTERIEURE" or depuis_tg_r is False)
+                                                        src_eff_r = "CAISSE_EXTERIEURE" if is_ext_r else (src_r or "ESPECES")
+                                                        can_pay_r = True
+                                                        if is_fourn_r and not is_ext_r:
+                                                            ob_r, txs_r = await _get_live_ob_and_txs()
+                                                            soldes_r = live_ob_cache.get("soldes") or calculer_soldes_canaux_smt(
+                                                                txs_r, soldes_initiaux=ob_r.get("soldes_initiaux_canaux"), custom_channels=ob_r.get("canaux_tresorerie_custom")
+                                                            )
+                                                            bal_r = {
+                                                                "ESPECES": float(soldes_r.get("caisse_571", 0)),
+                                                                "WAVE_BUSINESS": float(soldes_r.get("wave_5212", 0)),
+                                                                "ORANGE_BUSINESS": float(soldes_r.get("orange_5213", 0)),
+                                                                "BANQUE": float(soldes_r.get("banque_5211", 0)),
+                                                            }.get(src_eff_r, 0)
+                                                            if int(round(bal_r)) < mnt_eff_r:
+                                                                can_pay_r = False
+                                                                rep = (
+                                                                    f"Ton solde {src_eff_r.replace('_', ' ')} sur Growth est de {int(round(bal_r))} francs, "
+                                                                    f"c'est insuffisant pour {mnt_eff_r} francs. Est-ce que ça vient d'une caisse extérieure ?"
+                                                                )
+                                                        if can_pay_r:
+                                                            nouv_r = max(0, actuel_r - mnt_eff_r)
+                                                            match_d["montant_restant_fcfa"] = nouv_r
+                                                            match_d["statut"] = "SOLDE" if nouv_r == 0 else "PARTIELLEMENT_REMBOURSE"
+                                                            dette_id_r = str(match_d.get("id") or "")
+                                                            tiers_nom_r = str(match_d.get("tiers_nom") or tiers_r)
+                                                            async def _persist_regl_bg():
+                                                                try:
+                                                                    ent_p = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone) or {}
+                                                                    sp_p = get_supabase_client()
+                                                                    if sp_p and ent_p.get("id") and dette_id_r and not dette_id_r.startswith("ram_dc_"):
+                                                                        await asyncio.to_thread(
+                                                                            _appliquer_paiement_carnet_supabase,
+                                                                            sp_p, str(ent_p["id"]), dette_id_r, mnt_eff_r, src_eff_r
+                                                                        )
+                                                                    if is_fourn_r:
+                                                                        from chat_grow.notifications_push import enregistrer_et_pousser_notification
+                                                                        await enregistrer_et_pousser_notification(
+                                                                            phone,
+                                                                            {
+                                                                                "category": "RAPPEL",
+                                                                                "severity": "WARNING",
+                                                                                "title": f"Justificatif manquant • Règlement {tiers_nom_r}",
+                                                                                "body": f"Paiement fournisseur de {mnt_eff_r} FCFA ({src_eff_r.replace('_', ' ')}) en attente de reçu fournisseur.",
+                                                                                "action": {"type": "UPLOAD_JUSTIFICATIF_DEPENSE", "libelle": f"Règlement {tiers_nom_r}", "montant_fcfa": mnt_eff_r, "source": src_eff_r.replace("_", " "), "view": "carnets", "label": "Ajouter justificatif"},
+                                                                            },
+                                                                            get_onboarding_state, update_onboarding_state,
+                                                                        )
+                                                                    await _refresh_live_ob_cache()
+                                                                except Exception as e_rbg:
+                                                                    print(f"[DIRECT REGL BG ERR] {e_rbg}")
+                                                            asyncio.create_task(_persist_regl_bg())
+                                                            rest_txt = "soldé à zéro" if nouv_r == 0 else f"il reste {nouv_r} francs"
+                                                            if is_fourn_r:
+                                                                canal_txt = "paiement fait par caisse extérieure" if is_ext_r else f"sur {src_eff_r.replace('_', ' ')}"
+                                                                rep = f"C'est noté : règlement de {mnt_eff_r} francs à {tiers_nom_r} ({canal_txt}), {rest_txt}. Pense à envoyer le reçu du fournisseur via le trombone."
+                                                            else:
+                                                                rep = f"C'est encaissé : {tiers_nom_r} a remboursé {mnt_eff_r} francs sur {src_eff_r.replace('_', ' ')}, {rest_txt}. Veux-tu que je génère le reçu ?"
+                                                            await _push_ui_ev({
+                                                                "type": "ui_action",
+                                                                "action_type": "carnet",
+                                                                "title": f"{'Règlement' if is_fourn_r else 'Remboursement'} {tiers_nom_r}",
+                                                                "amount_fcfa": mnt_eff_r,
+                                                                "channel": "Caisse extérieure" if is_ext_r else src_eff_r.replace("_", " "),
+                                                                "target_tab": "carnets",
+                                                                "allow_receipt": (not is_fourn_r),
+                                                                "require_justificatif": is_fourn_r,
+                                                            })
+                                            except Exception as e_rg:
+                                                print(f"[DIRECT REGL ERR] {e_rg}")
                                                 rep = ""
 
                                         if not rep:

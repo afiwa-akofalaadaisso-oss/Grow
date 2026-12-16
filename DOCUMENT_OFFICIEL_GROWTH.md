@@ -110,5 +110,17 @@ Pour que les soldes réels de chaque canal (`Wave`, `Wave Business`, `Orange Mon
 
 ---
 
+## 8. Pilier Dettes & Créances (`411` / `401`)
+
+- **Création rapide (`enregistrer_carnet_direct`, `0 ms` RAM)** :
+  - **Crédit client (`411`)** et **Dette fournisseur (`401`)** avec nom du tiers, libellé, montant et **`date_echeance` optionnelle** (pour les relances automatiques le Jour J).
+- **Remboursements & Règlements (`regler_dette_ou_creance_direct`, `0 ms` RAM)** :
+  - Gère les paiements **totaux (`SOLDE`)** ou **acomptes partiels (`PARTIELLEMENT_REMBOURSE`)** en mettant à jour instantanément `live_ob_cache["dettes"]` et le Journal en arrière-plan (`_appliquer_paiement_carnet_supabase`).
+  - **Remboursement client (`411`)** : encaissé sur la caisse principale (`Espèces`, `Wave Business`, `OM Business` ou canal custom) + **proposition de reçu** (`allow_receipt: true`).
+  - **Paiement dette fournisseur (`401`)** : demande préalable **Caisse principale Growth** (vérification du solde) vs **Caisse extérieure** (*Paiement fait par caisse extérieure*, `0` impact sur la trésorerie Growth) ; **aucun reçu généré par Growth** + **notification `RAPPEL`** + page vide tant que la pièce fournisseur n'est pas envoyée.
+- **Consultation instantanée (`0 ms` RAM)** : `interroger_donnees_growth_direct` (`domaine="CARNETS"`) donne à tout moment le total `411` / `401`, le reste dû par tiers et les échéances.
+
+---
+
 *Prochains piliers / règles à ajouter au fil de nos échanges :*
 - *(En attente de tes prochaines instructions)*

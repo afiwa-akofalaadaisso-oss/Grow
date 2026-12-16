@@ -38,6 +38,7 @@ def test_pillars_tools_and_fees_locked():
         "configurer_canal_ou_solde_direct",
         "interroger_donnees_growth_direct",
         "enregistrer_carnet_direct",
+        "regler_dette_ou_creance_direct",
     ):
         assert f'name="{fn_name}"' in AGENT, f"Outil manquant : {fn_name}"
     assert "Immobilisations" in DOC.read_text(encoding="utf-8")
