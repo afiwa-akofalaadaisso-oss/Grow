@@ -1105,6 +1105,7 @@ def get_onboarding_state(phone: str, force_db: bool = False) -> dict:
     states = load_onboarding_states()
 
     if force_db or clean_p not in states:
+        loaded_from_db = False
         # 1. Vérification Local-First (RAM/SQLite < 2 ms, ou Supabase si force_db=True / cache vide)
         ent_rec = None
         try:

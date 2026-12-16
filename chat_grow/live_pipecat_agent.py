@@ -3367,7 +3367,8 @@ async def run_gemini_native_live_session(
                                                                 cur_fields.append(ch_n)
                                                     modele_cs["champs_metier"] = cur_fields
                                                     ob_cs["profil_stock_modele"] = modele_cs
-                                                    cat_cs = list(ob_cs.get("stock_catalogue") or [])
+                                                    from chat_grow.stock_catalogue import KEY_ARTICLES
+                                                    cat_cs = list(ob_cs.get(KEY_ARTICLES) or [])
                                                     cat_changed = False
                                                     if cat_cs:
                                                         for art_c in cat_cs:
@@ -3390,12 +3391,12 @@ async def run_gemini_native_live_session(
                                                                     cat_changed = True
                                                             art_c["attributs_metier"] = am_c
                                                         if cat_changed:
-                                                            ob_cs["stock_catalogue"] = cat_cs
+                                                            ob_cs[KEY_ARTICLES] = cat_cs
                                                     async def _persist_stock_fields_bg():
                                                         try:
                                                             await asyncio.to_thread(update_onboarding_state, phone, "profil_stock_modele", modele_cs)
                                                             if cat_changed:
-                                                                await asyncio.to_thread(update_onboarding_state, phone, "stock_catalogue", cat_cs)
+                                                                await asyncio.to_thread(update_onboarding_state, phone, KEY_ARTICLES, cat_cs)
                                                         except Exception as e_psf:
                                                             print(f"[STOCK FIELDS BG ERR] {e_psf}")
                                                     asyncio.create_task(_persist_stock_fields_bg())
