@@ -2031,13 +2031,22 @@ async def run_gemini_native_live_session(
 
     _avances_snap_block = ""
     try:
-        _av_reg = [a for a in ((_ob_init or {}).get("avances_commandes_registre") or []) if isinstance(a, dict) and str(a.get("statut") or "EN_COURS").upper() == "EN_COURS" and float(a.get("montant_fcfa") or 0) > 0]
+        _av_reg = [
+            a for a in ((_ob_init or {}).get("avances_commandes_registre") or [])
+            if isinstance(a, dict)
+            and str(a.get("statut") or "EN_ATTENTE_LIVRAISON").upper() in ("EN_COURS", "EN_ATTENTE_LIVRAISON")
+            and float(a.get("montant_avance_fcfa") or a.get("montant_fcfa") or 0) > 0
+        ]
         if _av_reg:
             _av_lines = [
-                f"- {('Avance client 4191' if '4191' in str(a.get('type') or '') else 'Avance fournisseur 4091')} ({a.get('tiers_nom')}) : {int(round(float(a.get('montant_fcfa') or 0)))} F"
-                for a in _av_reg[:15]
+                f"- {('Avance client 4191' if '4191' in str(a.get('type') or '') else 'Avance fournisseur 4091')} | "
+                f"Nom : {a.get('client') or a.get('tiers_nom') or 'Tiers'} | "
+                f"Montant : {int(round(float(a.get('montant_avance_fcfa') or a.get('montant_fcfa') or 0)))} F | "
+                f"Canal : {str(a.get('source_paiement') or '').replace('_', ' ')} | "
+                f"Date : {a.get('date') or ''}"
+                for a in _av_reg[:20]
             ]
-            _avances_snap_block = "\n\nAVANCES EN COURS (instantané RAM 0 ms) :\n" + "\n".join(_av_lines)
+            _avances_snap_block = "\n\nAVANCES CLIENTS & FOURNISSEURS EN COURS (instantané RAM 0 ms, registre `avances_commandes_registre`) :\n" + "\n".join(_av_lines)
     except Exception:
         pass
 
@@ -3314,13 +3323,18 @@ async def run_gemini_native_live_session(
                                                     pfx_q = ""
 
                                                 if dom_q in ("AVANCES", "AVANCE", "ACOMPTES", "ACOMPTE"):
-                                                    av_reg = [a for a in (ob_q.get("avances_commandes_registre") or []) if isinstance(a, dict) and str(a.get("statut") or "EN_COURS").upper() == "EN_COURS" and float(a.get("montant_fcfa") or 0) > 0]
+                                                    av_reg = [
+                                                        a for a in (ob_q.get("avances_commandes_registre") or [])
+                                                        if isinstance(a, dict)
+                                                        and str(a.get("statut") or "EN_ATTENTE_LIVRAISON").upper() in ("EN_COURS", "EN_ATTENTE_LIVRAISON")
+                                                        and float(a.get("montant_avance_fcfa") or a.get("montant_fcfa") or 0) > 0
+                                                    ]
                                                     av_txs = [t for t in (txs_q or []) if isinstance(t, dict) and str(t.get("compte_syscohada") or "").strip() in ("4191", "4091", "421") and float(t.get("montant_fcfa") or 0) > 0]
                                                     if kw_q:
-                                                        av_reg = [a for a in av_reg if kw_q in (str(a.get("tiers_nom") or "") + " " + str(a.get("type") or "")).lower()]
+                                                        av_reg = [a for a in av_reg if kw_q in (str(a.get("client") or a.get("tiers_nom") or "") + " " + str(a.get("type") or "") + " " + str(a.get("source_paiement") or "")).lower()]
                                                         av_txs = [t for t in av_txs if kw_q in (str(t.get("libelle") or "") + " " + str(t.get("compte_syscohada") or "")).lower()]
-                                                    tot_4191 = sum(int(round(float(a.get("montant_fcfa") or 0))) for a in av_reg if "4191" in str(a.get("type") or ""))
-                                                    tot_4091 = sum(int(round(float(a.get("montant_fcfa") or 0))) for a in av_reg if "4091" in str(a.get("type") or ""))
+                                                    tot_4191 = sum(int(round(float(a.get("montant_avance_fcfa") or a.get("montant_fcfa") or 0))) for a in av_reg if "4191" in str(a.get("type") or ""))
+                                                    tot_4091 = sum(int(round(float(a.get("montant_avance_fcfa") or a.get("montant_fcfa") or 0))) for a in av_reg if "4091" in str(a.get("type") or ""))
                                                     if tot_4191 == 0 and tot_4091 == 0 and av_txs:
                                                         tot_4191 = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in av_txs if str(t.get("compte_syscohada") or "") == "4191")
                                                         tot_4091 = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in av_txs if str(t.get("compte_syscohada") or "") == "4091")
@@ -3329,9 +3343,12 @@ async def run_gemini_native_live_session(
                                                         rep = "Aucune avance client, avance fournisseur ou avance salaire enregistrée pour le moment."
                                                     else:
                                                         det_av = [
-                                                            f"{'Avance client' if '4191' in str(a.get('type') or '') else 'Avance fournisseur'} {a.get('tiers_nom')} : {int(round(float(a.get('montant_fcfa') or 0)))} F"
-                                                            for a in av_reg[:6]
-                                                        ] or [f"{t.get('libelle')} : {int(round(float(t.get('montant_fcfa') or 0)))} F" for t in av_txs[:6]]
+                                                            f"{'Avance client (4191)' if '4191' in str(a.get('type') or '') else 'Avance fournisseur (4091)'} — "
+                                                            f"Nom : {a.get('client') or a.get('tiers_nom') or 'Tiers'}, "
+                                                            f"Montant : {int(round(float(a.get('montant_avance_fcfa') or a.get('montant_fcfa') or 0)))} F, "
+                                                            f"Canal : {str(a.get('source_paiement') or '').replace('_', ' ')}, Date : {a.get('date') or ''}"
+                                                            for a in av_reg[:8]
+                                                        ] or [f"{t.get('libelle')} : {int(round(float(t.get('montant_fcfa') or 0)))} F ({str(t.get('date_operation') or '')[:10]})" for t in av_txs[:8]]
                                                         rep = (
                                                             f"Avances clients reçues (4191) : {tot_4191} francs, "
                                                             f"Avances fournisseurs versées (4091) : {tot_4091} francs, "
@@ -3500,9 +3517,13 @@ async def run_gemini_native_live_session(
                                                             av_list_ram = list(live_ob_cache["state"].get("avances_commandes_registre") or [])
                                                             av_list_ram.append({
                                                                 "type": "CLIENT_4191" if cpt_c == "4191" else "FOURN_4091",
+                                                                "client": tiers_c or lib_c,
                                                                 "tiers_nom": tiers_c or lib_c,
+                                                                "montant_avance_fcfa": mnt_c,
                                                                 "montant_fcfa": mnt_c,
-                                                                "statut": "EN_COURS",
+                                                                "source_paiement": src_eff_c,
+                                                                "date": __import__("datetime").datetime.now().strftime("%Y-%m-%d"),
+                                                                "statut": "EN_ATTENTE_LIVRAISON",
                                                             })
                                                             live_ob_cache["state"]["avances_commandes_registre"] = av_list_ram
                                                         if need_justif_c and isinstance(live_ob_cache.get("notifs"), dict) and isinstance(live_ob_cache["notifs"].get("items"), list):
