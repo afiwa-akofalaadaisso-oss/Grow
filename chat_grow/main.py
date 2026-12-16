@@ -16908,12 +16908,8 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
     if user_txt_lower in ["op_releve_dimanche", "relevé wave/om dim.", "releve wave/om dim."]:
         update_onboarding_state(clean_p, "pending_menu_action", None)
         return (
-            "📄 *Envoi du Relevé Hebdomadaire Wave / Orange Money (Dimanche)*\n\n"
-            "Téléchargez votre relevé PDF officiel de la semaine sur Wave Business ou Orange Money et envoyez-le ici.\n"
-            "Growth va automatiquement :\n"
-            "• Fusionner sans doublon avec vos reçus déjà photographiés dans la semaine ;\n"
-            "• Isoler les frais opérateurs en *6318* ;\n"
-            "• Neutraliser les dépôts caisse en *585*."
+            "ℹ️ L'envoi des relevés Wave / Orange Money n'est plus nécessaire : "
+            "vos opérations et vos soldes se suivent directement en direct dans Growth."
         )
 
     if user_txt_lower in ["op_stock_3112", "stock 31 decembre", "stock 31 décembre", "stock au 31", "inventaire annuel", "cloture stock", "clôture stock"]:
@@ -27455,7 +27451,6 @@ async def weekly_closure_check():
                 f"1. L'argent que vos clients vous doivent :\n"
                 f"• Montant total restant : {_fmt_fcfa(creances)} FCFA\n"
                 f"Est-ce que certains clients vous ont remboursé tout ou une partie ce week-end ?\n\n"
-                "📄 *Astuce Méthode Hybride du Dimanche Soir :* envoyez ici votre *relevé PDF hebdomadaire Wave / Orange Money* pour intégration automatique (frais 6318 + anti-doublon), et tapez *« Billetage »* pour valider votre tiroir-caisse 571.\n\n"
                 f"2. L'argent que vous devez à vos fournisseurs :\n"
                 f"• Montant total restant : {_fmt_fcfa(dettes)} FCFA\n"
                 f"Avez-vous payé une facture ou versé une avance cette semaine ?\n\n"
