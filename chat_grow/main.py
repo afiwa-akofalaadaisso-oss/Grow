@@ -27651,10 +27651,9 @@ async def monthly_closure_check():
 
 async def relance_preuves_manquantes_3h():
     """
-    Relance toutes les 3 heures pour exiger les preuves justificatives manquantes :
-    Pour toute transaction ayant statut_validation == 'EN_ATTENTE_PREUVE',
-    Growth relance le commerçant tant que la preuve n'est pas fournie.
-    Si le client a choisi mode VOCAL, Growth lui parle en note vocale audio !
+    Relance toutes les 3 heures (10800s) pour exiger les preuves justificatives manquantes :
+    Pour toute transaction ayant statut_validation in ('EN_ATTENTE_PREUVE', 'EN_ATTENTE_JUSTIFICATIF'),
+    Growth envoie une notification RAPPEL in-app + Push téléphone (+ WhatsApp si actif) tant que la preuve n'est pas fournie.
     """
     sp = get_supabase()
     if not sp:
@@ -27664,7 +27663,6 @@ async def relance_preuves_manquantes_3h():
             sp.table("transactions")
             .select("*, entreprises(telephone_whatsapp, nom_entreprise)")
             .in_("statut_validation", ["EN_ATTENTE_PREUVE", "EN_ATTENTE_JUSTIFICATIF"])
-            .eq("type_flux", "SORTIE")
             .execute()
         )
         if not res.data:
@@ -27672,38 +27670,65 @@ async def relance_preuves_manquantes_3h():
 
         par_tel = {}
         for tx in res.data:
+            cpt_tx = str(tx.get("compte_syscohada") or "").strip()
+            src_tx = str(tx.get("source_paiement") or "").upper()
+            if cpt_tx.startswith("7") or cpt_tx == "631" or src_tx in ("PATRIMOINE", "INVENTAIRE"):
+                continue
+            if tx.get("piece_justificative_url"):
+                continue
             ent = tx.get("entreprises") or {}
             phone = ent.get("telephone_whatsapp")
             if phone:
                 clean_p = str(phone).replace("+", "").replace(" ", "").strip()
                 par_tel.setdefault(clean_p, []).append(tx)
 
+        now_ts = time.time()
         for clean_p, txs in par_tel.items():
+            ob_r = get_onboarding_state(clean_p) or {}
+            last_3h = float(ob_r.get("last_3h_preuve_rappel_ts") or 0)
+            if (now_ts - last_3h) < 10800:
+                continue
             nb = len(txs)
             premiere = txs[0]
             montant = premiere.get("montant_fcfa", 0)
             libelle = premiere.get("libelle", "opération")
             cpt_p = str(premiere.get("compte_syscohada") or "")
-            lib_low = str(libelle).lower()
-
             if cpt_p.startswith("104") or cpt_p.startswith("108") or premiere.get("est_professionnel") is False:
-                continue  # Popote & dépenses familiales (104/108) validées sur déclaration : jamais de relance preuve
-                if any(k in lib_low for k in ["santé", "sante", "médicament", "medicament", "ordonnance", "pharmacie", "malad"]):
-                    detail_preuve = "photo du ticket de pharmacie, de l'ordonnance ou du reçu clinique (ou capture Wave/OM)"
-                else:
-                    detail_preuve = "photo du ticket de caisse du supermarché / supérette (ou capture Wave/OM)"
-            else:
-                detail_preuve = "photo du reçu, de la facture, du ticket ou de la marchandise/matériel acheté"
-
+                continue
+            detail_preuve = "photo du reçu, de la facture, du ticket ou de la marchandise/matériel acheté"
             msg = (
-                f"⚠️ Rappel Growth (toutes les 3h) : Vous avez {nb} opération(s) NON VALIDÉE(S) en attente de pièce justificative.\n\n"
+                f"⚠️ Rappel Growth (toutes les 3h) : Vous avez {nb} opération(s) en attente de pièce justificative.\n\n"
                 f"• Opération concernée : « {libelle} » de {_fmt_fcfa(montant)} FCFA\n"
                 f"• Pièce attendue : {detail_preuve}\n\n"
-                "Tant que cette photo n'est pas envoyée, l'opération ne peut pas être validée dans vos comptes officiels.\n\n"
-                "📸 Envoyez la photo maintenant ici sur WhatsApp pour la valider et arrêter ces rappels."
+                "📸 Ajoutez la photo dans l'application (Trombone ou Notifications > Rappels) pour valider l'écriture et arrêter ces rappels."
             )
-            await deliver_whatsapp_response(clean_p, msg)
-            print(f"[RELANCE 3H PREUVES] Rappel envoyé à {clean_p} pour {nb} transaction(s) en attente.")
+            await enregistrer_et_pousser_notification(
+                clean_p,
+                {
+                    "category": "RAPPEL",
+                    "severity": "WARNING",
+                    "title": f"Rappel 3h • {nb} pièce(s) justificative(s) manquante(s)",
+                    "body": f"« {libelle} » ({_fmt_fcfa(montant)} FCFA) — en attente de photo ou reçu.",
+                    "action": {
+                        "type": "UPLOAD_JUSTIFICATIF_DEPENSE",
+                        "tx_id": premiere.get("id"),
+                        "libelle": libelle,
+                        "montant_fcfa": montant,
+                        "view": "notifications",
+                        "label": "Ajouter justificatif",
+                    },
+                },
+                get_onboarding_state,
+                update_onboarding_state,
+                dedup_key=f"rappel_3h_{clean_p}_{int(now_ts // 10800)}",
+                dedup_seconds=10500,
+            )
+            update_onboarding_state(clean_p, "last_3h_preuve_rappel_ts", now_ts)
+            try:
+                await deliver_whatsapp_response(clean_p, msg)
+            except Exception:
+                pass
+            print(f"[RELANCE 3H PREUVES] Rappel in-app + Push envoyé à {clean_p} pour {nb} transaction(s) en attente.")
     except Exception as e_rel:
         print(f"Info relance 3h preuves manquantes : {e_rel}")
 
@@ -28565,7 +28590,7 @@ async def start_scheduler():
         
         # Point Flash classique toutes les 3 heures pendant la journée (09h00, 12h00, 15h00, 18h00, 21h00 heure de Dakar)
         scheduler.add_job(flash_summary_3h_check, "cron", hour="09,12,15,18,21", minute="00", timezone=TZ_DAKAR)
-        scheduler.add_job(relance_preuves_manquantes_3h, "interval", hours=3)
+        scheduler.add_job(relance_preuves_manquantes_3h, "interval", minutes=15)
 
         # 3. Message matinal de 06h00 heure de Dakar (Bilan de la nuit et réinitialisation des comptes de départ)
         scheduler.add_job(morning_greeting_check, "cron", hour="06", minute="00", timezone=TZ_DAKAR)
