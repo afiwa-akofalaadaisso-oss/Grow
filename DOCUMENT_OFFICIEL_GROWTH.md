@@ -122,5 +122,19 @@ Pour que les soldes réels de chaque canal (`Wave`, `Wave Business`, `Orange Mon
 
 ---
 
+## 9. Pilier Stock & Inventaire (`0 ms` RAM)
+
+- **Catalogue préchargé en RAM (`STOCK EN MAIN`)** :
+  - Dès l'ouverture du Live, tout le catalogue (`stock_catalogue`) est injecté en RAM dans le contexte d'Aoede : pour toute question simple sur un prix, une disponibilité ou une quantité d'un article listé, la réponse est immédiate (`0 ms`, sans appel d'outil).
+- **Vérification & Calculs instantanés (`verifier_stock_direct` & `interroger_donnees_growth_direct` domaine `STOCK`)** :
+  - Recherche floue tolérante aux erreurs vocales (`_rechercher_produit_ram`), calcul de la valeur totale du stock et détection automatique des ruptures / stocks bas en `0 ms` RAM (sans passer par `handle_incoming_message`).
+- **Affichage naturel des quantités (`_fmt_stock_qty_naturel` / `_inferer_contenance`)** :
+  - Pour les fractions de **sacs** ou **cartons**, Growth convertit automatiquement en poids ou unités détaillées (*ex. `27 kg` au lieu de `0,54 sac`*).
+  - Pour les **liquides / litres**, les décimales restent conservées (*ex. `0,2 litre`*).
+- **Déduction automatique & Garde-fou à la vente (`enregistrer_vente_direct`)** :
+  - Vérification instantanée en RAM (`verifier_garde_fou_stock_vente`) avec conversion d'unités (`sac ↔ kg`, `carton ↔ pièce`, `bidon ↔ litre`), blocage en cas de stock insuffisant ou unité sans équivalence, puis déduction et sauvegarde Supabase en arrière-plan.
+
+---
+
 *Prochains piliers / règles à ajouter au fil de nos échanges :*
 - *(En attente de tes prochaines instructions)*

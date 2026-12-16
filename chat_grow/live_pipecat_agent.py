@@ -1828,19 +1828,16 @@ def _resoudre_compte_charge_smt(libelle: str, compte_hint: str = "") -> str:
 
 
 async def _preload_live_ctx(phone: str, sid: str) -> tuple:
-    from chat_grow.main import get_onboarding_state, _charger_notifications_pme_sync
+    from chat_grow.main import get_onboarding_state
     from chat_grow.database import get_entreprise_by_phone_resilient, get_transactions_resilient
-    past_res, ob_res, ent_res, notifs_res = await asyncio.gather(
+    past_res, ob_res, ent_res = await asyncio.gather(
         asyncio.to_thread(_load_live_session_history, phone, sid, 8),
         asyncio.to_thread(get_onboarding_state, phone),
         asyncio.to_thread(get_entreprise_by_phone_resilient, phone),
-        asyncio.to_thread(_charger_notifications_pme_sync, phone),
         return_exceptions=True,
     )
     past = past_res if (not isinstance(past_res, Exception) and isinstance(past_res, list)) else []
     ob = dict(ob_res) if (not isinstance(ob_res, Exception) and isinstance(ob_res, dict)) else {}
-    if isinstance(notifs_res, dict):
-        ob["_preloaded_notifs"] = notifs_res
     if isinstance(ent_res, dict) and ent_res.get("id"):
         try:
             txs_pre = await asyncio.to_thread(get_transactions_resilient, str(ent_res["id"]))
@@ -1884,25 +1881,7 @@ async def run_gemini_native_live_session(
         except Exception:
             _past_nat, _ob_init = [], {}
     _txs_init = list((_ob_init or {}).pop("_preloaded_txs", []) or []) if isinstance(_ob_init, dict) else []
-    _notifs_init = (_ob_init or {}).pop("_preloaded_notifs", None) if isinstance(_ob_init, dict) else None
-    _soldes_init = None
-    _immo_calc_init = None
-    try:
-        from chat_grow.treso_antifraude import calculer_soldes_canaux_smt
-        _soldes_init = calculer_soldes_canaux_smt(
-            _txs_init,
-            soldes_initiaux=(_ob_init or {}).get("soldes_initiaux_canaux") if isinstance(_ob_init, dict) else None,
-            custom_channels=(_ob_init or {}).get("canaux_tresorerie_custom") if isinstance(_ob_init, dict) else None,
-        )
-    except Exception:
-        pass
-    try:
-        from chat_grow.main import calculer_tableau_amortissement
-        _reg_init = list((_ob_init or {}).get("immobilisations_registre") or []) if isinstance(_ob_init, dict) else []
-        _immo_calc_init = calculer_tableau_amortissement(_reg_init, raw_txs=_txs_init)
-    except Exception:
-        pass
-    live_ob_cache = {"state": _ob_init, "soldes": _soldes_init, "txs": _txs_init, "notifs": _notifs_init, "immo_calc": _immo_calc_init, "dettes": []}
+    live_ob_cache = {"state": _ob_init, "soldes": None, "txs": _txs_init, "notifs": None, "immo_calc": None, "dettes": []}
 
     async def _get_live_ob_and_txs():
         ob_cur = live_ob_cache.get("state")
@@ -2590,8 +2569,7 @@ async def run_gemini_native_live_session(
                                                     u_stk = art.get("unite", "unité")
                                                     pv = art.get("prix_vente_unitaire") or art.get("prix_vente_fcfa") or 0
                                                     if q_req is not None:
-                                                        chk = await asyncio.to_thread(
-                                                            verifier_garde_fou_stock_vente,
+                                                        chk = verifier_garde_fou_stock_vente(
                                                             ob_s,
                                                             articles_vendus=[{"produit": art["produit"], "quantite": q_req, "unite": u_req or u_stk}],
                                                         )
@@ -2647,8 +2625,7 @@ async def run_gemini_native_live_session(
                                                     if mnt_v <= 0:
                                                         rep = "Il manque le montant exact en FCFA."
                                                     else:
-                                                        chk = await asyncio.to_thread(
-                                                            verifier_garde_fou_stock_vente,
+                                                        chk = verifier_garde_fou_stock_vente(
                                                             ob_s,
                                                             texte_ou_description=lib_v,
                                                             articles_vendus=arts_list,
@@ -2670,6 +2647,10 @@ async def run_gemini_native_live_session(
                                                                 "besoin_justificatif": False,
                                                                 "articles_vendus": arts_list,
                                                             }
+                                                            if isinstance(live_ob_cache.get("txs"), list):
+                                                                op_ram_v = dict(op_loc)
+                                                                op_ram_v["date_operation"] = __import__("datetime").datetime.now().strftime("%Y-%m-%d")
+                                                                live_ob_cache["txs"].append(op_ram_v)
                                                             async def _persist_sale_bg():
                                                                 try:
                                                                     await asyncio.to_thread(finaliser_operation_locale, phone, demande, op_loc, _lang_live)
@@ -2775,18 +2756,10 @@ async def run_gemini_native_live_session(
                                                     if not is_caisse_ext:
                                                         soldes_d = live_ob_cache.get("soldes")
                                                         if not isinstance(soldes_d, dict):
-                                                            txs_d = live_ob_cache.get("txs")
-                                                            if not isinstance(txs_d, list) or not txs_d:
-                                                                ent_d = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone) or {}
-                                                                ent_id_d = ent_d.get("id")
-                                                                txs_d = (await asyncio.to_thread(get_transactions_resilient, str(ent_id_d))) if ent_id_d else []
-                                                                live_ob_cache["txs"] = txs_d or []
-                                                            ob_d_cur = live_ob_cache.get("state") or {}
-                                                            soldes_d = calculer_soldes_canaux_smt(
-                                                                txs_d or [],
-                                                                soldes_initiaux=ob_d_cur.get("soldes_initiaux_canaux") if isinstance(ob_d_cur, dict) else None,
-                                                                custom_channels=ob_d_cur.get("canaux_tresorerie_custom") if isinstance(ob_d_cur, dict) else None,
-                                                            )
+                                                            ent_d = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone) or {}
+                                                            ent_id_d = ent_d.get("id")
+                                                            txs_d = (await asyncio.to_thread(get_transactions_resilient, str(ent_id_d))) if ent_id_d else []
+                                                            soldes_d = calculer_soldes_canaux_smt(txs_d or [])
                                                             live_ob_cache["soldes"] = soldes_d
                                                         k_map = {
                                                             "ESPECES": "caisse_571",
@@ -3468,6 +3441,33 @@ async def run_gemini_native_live_session(
                                                             f"Avances clients reçues (4191) : {tot_4191} francs, "
                                                             f"Avances fournisseurs versées (4091) : {tot_4091} francs, "
                                                             f"Avances salaires (421) : {tot_421} francs. " + " | ".join(det_av)
+                                                        )
+                                                elif dom_q in ("STOCK", "INVENTAIRE", "CATALOGUE", "PRODUITS"):
+                                                    from chat_grow.stock_catalogue import charger_catalogue_stock
+                                                    arts_q, _, _ = charger_catalogue_stock(ob_q)
+                                                    if kw_q:
+                                                        arts_q = [a for a in arts_q if kw_q in str(a.get("produit") or a.get("nom") or "").lower()]
+                                                    if not arts_q:
+                                                        rep = "Aucun article trouvé dans ton stock actuel."
+                                                    else:
+                                                        val_tot = 0
+                                                        rupt_q = []
+                                                        det_stk = []
+                                                        for a_q in arts_q:
+                                                            qt_q = float(a_q.get("quantite") or 0)
+                                                            pu_q = float(a_q.get("prix_achat_unitaire") or a_q.get("prix_achat_fcfa") or a_q.get("prix_vente_unitaire") or a_q.get("prix_vente_fcfa") or 0)
+                                                            val_tot += int(round(max(0.0, qt_q) * pu_q))
+                                                            seuil_q = float(a_q.get("seuil_alerte") or 2)
+                                                            if qt_q <= 0:
+                                                                rupt_q.append(f"{a_q.get('produit')} (rupture)")
+                                                            elif qt_q <= seuil_q:
+                                                                rupt_q.append(f"{a_q.get('produit')} ({_fmt_stock_qty_naturel(a_q)})")
+                                                            if len(det_stk) < 8:
+                                                                det_stk.append(f"{a_q.get('produit')} : {_fmt_stock_qty_naturel(a_q)}")
+                                                        rep = (
+                                                            f"Stock actuel : {len(arts_q)} article(s), valeur estimée {val_tot} francs. "
+                                                            + ("Alertes stock bas/rupture : " + ", ".join(rupt_q[:5]) + ". " if rupt_q else "")
+                                                            + " | ".join(det_stk)
                                                         )
                                                 elif dom_q in ("CARNETS", "CREDITS", "DETTES"):
                                                     det_q = list(live_ob_cache.get("dettes") or [])
