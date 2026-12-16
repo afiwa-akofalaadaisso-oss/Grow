@@ -1828,16 +1828,19 @@ def _resoudre_compte_charge_smt(libelle: str, compte_hint: str = "") -> str:
 
 
 async def _preload_live_ctx(phone: str, sid: str) -> tuple:
-    from chat_grow.main import get_onboarding_state
+    from chat_grow.main import get_onboarding_state, _charger_notifications_pme_sync
     from chat_grow.database import get_entreprise_by_phone_resilient, get_transactions_resilient
-    past_res, ob_res, ent_res = await asyncio.gather(
+    past_res, ob_res, ent_res, notifs_res = await asyncio.gather(
         asyncio.to_thread(_load_live_session_history, phone, sid, 8),
         asyncio.to_thread(get_onboarding_state, phone),
         asyncio.to_thread(get_entreprise_by_phone_resilient, phone),
+        asyncio.to_thread(_charger_notifications_pme_sync, phone),
         return_exceptions=True,
     )
     past = past_res if (not isinstance(past_res, Exception) and isinstance(past_res, list)) else []
     ob = dict(ob_res) if (not isinstance(ob_res, Exception) and isinstance(ob_res, dict)) else {}
+    if isinstance(notifs_res, dict):
+        ob["_preloaded_notifs"] = notifs_res
     if isinstance(ent_res, dict) and ent_res.get("id"):
         try:
             txs_pre = await asyncio.to_thread(get_transactions_resilient, str(ent_res["id"]))
@@ -1881,7 +1884,25 @@ async def run_gemini_native_live_session(
         except Exception:
             _past_nat, _ob_init = [], {}
     _txs_init = list((_ob_init or {}).pop("_preloaded_txs", []) or []) if isinstance(_ob_init, dict) else []
-    live_ob_cache = {"state": _ob_init, "soldes": None, "txs": _txs_init, "notifs": None, "immo_calc": None, "dettes": []}
+    _notifs_init = (_ob_init or {}).pop("_preloaded_notifs", None) if isinstance(_ob_init, dict) else None
+    _soldes_init = None
+    _immo_calc_init = None
+    try:
+        from chat_grow.treso_antifraude import calculer_soldes_canaux_smt
+        _soldes_init = calculer_soldes_canaux_smt(
+            _txs_init,
+            soldes_initiaux=(_ob_init or {}).get("soldes_initiaux_canaux") if isinstance(_ob_init, dict) else None,
+            custom_channels=(_ob_init or {}).get("canaux_tresorerie_custom") if isinstance(_ob_init, dict) else None,
+        )
+    except Exception:
+        pass
+    try:
+        from chat_grow.main import calculer_tableau_amortissement
+        _reg_init = list((_ob_init or {}).get("immobilisations_registre") or []) if isinstance(_ob_init, dict) else []
+        _immo_calc_init = calculer_tableau_amortissement(_reg_init, raw_txs=_txs_init)
+    except Exception:
+        pass
+    live_ob_cache = {"state": _ob_init, "soldes": _soldes_init, "txs": _txs_init, "notifs": _notifs_init, "immo_calc": _immo_calc_init, "dettes": []}
 
     async def _get_live_ob_and_txs():
         ob_cur = live_ob_cache.get("state")
@@ -2754,10 +2775,18 @@ async def run_gemini_native_live_session(
                                                     if not is_caisse_ext:
                                                         soldes_d = live_ob_cache.get("soldes")
                                                         if not isinstance(soldes_d, dict):
-                                                            ent_d = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone) or {}
-                                                            ent_id_d = ent_d.get("id")
-                                                            txs_d = (await asyncio.to_thread(get_transactions_resilient, str(ent_id_d))) if ent_id_d else []
-                                                            soldes_d = calculer_soldes_canaux_smt(txs_d or [])
+                                                            txs_d = live_ob_cache.get("txs")
+                                                            if not isinstance(txs_d, list) or not txs_d:
+                                                                ent_d = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone) or {}
+                                                                ent_id_d = ent_d.get("id")
+                                                                txs_d = (await asyncio.to_thread(get_transactions_resilient, str(ent_id_d))) if ent_id_d else []
+                                                                live_ob_cache["txs"] = txs_d or []
+                                                            ob_d_cur = live_ob_cache.get("state") or {}
+                                                            soldes_d = calculer_soldes_canaux_smt(
+                                                                txs_d or [],
+                                                                soldes_initiaux=ob_d_cur.get("soldes_initiaux_canaux") if isinstance(ob_d_cur, dict) else None,
+                                                                custom_channels=ob_d_cur.get("canaux_tresorerie_custom") if isinstance(ob_d_cur, dict) else None,
+                                                            )
                                                             live_ob_cache["soldes"] = soldes_d
                                                         k_map = {
                                                             "ESPECES": "caisse_571",
