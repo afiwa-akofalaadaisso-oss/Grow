@@ -7284,6 +7284,7 @@
                     `<button type="button" onclick="switchPmeTopView('carnets')" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-[#e5e7eb] text-[#c2410c] text-[9.5px] font-extrabold hover:bg-[#fff7ed] transition cursor-pointer w-fit"><i class="fa-solid fa-address-book"></i> Carnet</button>`));
                 tier1Cards.push(mkCard('Dettes (401)', esc(_pmeFmtFcfa((tiers.passif_circulant || {}).dettes_fournisseurs_401 || 0)), 'Fournisseurs', 'fa-solid fa-file-invoice', 'light'));
                 tier1Cards.push(mkCard('Avances (4191)', esc(_pmeFmtFcfa((tiers.passif_circulant || {}).avances_clients_4191 || 0)), 'Acomptes clients', 'fa-solid fa-handshake', 'light'));
+                tier1Cards.push(mkCard('Avances fourn. (4091)', esc(_pmeFmtFcfa((tiers.actif_circulant || {}).avances_fournisseurs_4091 || 0)), 'Acomptes versés', 'fa-solid fa-hand-holding-heart', 'light'));
             }
 
             const tier2Cards = [];
@@ -8909,27 +8910,6 @@
                 } catch (e) { return false; }
             }
 
-            window.ecouterReponseChatApp = async function (idx, btnEl) {
-                const m = _currentAppChatList[idx];
-                const txt = String((m && (m.text || m.message_text)) || '').trim();
-                if (!txt) return;
-                const player = _getSharedTtsAudio();
-                if (!player.paused && _chatMsgAudioIdx === idx) {
-                    player.pause();
-                    try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (e) { }
-                    if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-volume-high text-[13px]"></i>';
-                    return;
-                }
-                try { player.pause(); } catch (e) { }
-                try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (e) { }
-                document.querySelectorAll('[id^="btnSpeakMsg-"]').forEach(b => {
-                    b.innerHTML = '<i class="fa-solid fa-volume-high text-[13px]"></i>';
-                });
-
-                // Déverrouillage audio iOS Safari synchrone dans le geste utilisateur AVANT await fetch
-                try {
-                    player.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
-                    const pUnlock = player.play();
                 if (url && /\.ogg(\?|$)/i.test(url)) url = null; // iOS Safari ne lit pas OGG Opus
                 if (!url) {
                     if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-[13px] text-[#c2410c]"></i>';

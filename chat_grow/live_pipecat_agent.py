@@ -2076,6 +2076,12 @@ async def run_gemini_native_live_session(
         if _lang_pref in ("wo", "wolof")
         else "\n\nLANGUE PERMANENTE CONFIGURÉE : FRANÇAIS. Réponds et parle TOUJOURS en français clair et naturel (sauf si le commerçant demande explicitement de parler wolof)."
     )
+    _secteur_ctx = str((_ob_init or {}).get("secteur_smt") or (_ob_init or {}).get("secteur_activite") or "Commerce").strip()
+    _conseiller_block = (
+        f"\n\nCONSEILLER FINANCIER SECTORIEL ({_secteur_ctx}) : Si le commerçant demande un conseil, une analyse ou une décision "
+        "(investissement, trésorerie, marge, charges, stock, crédit, avance), appuie-toi sur ses vraies données en RAM (`interroger_donnees_growth_direct`) "
+        "et donne un avis concret, chiffré, adapté à son activité, en 2 à 3 phrases claires et directes."
+    )
 
     sys_inst = (
         _build_locked_system_prompt("Growth PME")
@@ -2115,6 +2121,7 @@ async def run_gemini_native_live_session(
         + _avances_snap_block
         + _notif_snap_block
         + _lang_rule_block
+        + _conseiller_block
         + _hist_nat_block
     )
 
