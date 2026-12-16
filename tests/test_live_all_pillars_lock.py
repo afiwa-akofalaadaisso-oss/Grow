@@ -36,6 +36,7 @@ def test_pillars_tools_and_fees_locked():
         "consulter_charges_direct",
         "consulter_notifications_direct",
         "configurer_canal_ou_solde_direct",
+        "configurer_champs_stock_direct",
         "interroger_donnees_growth_direct",
         "enregistrer_carnet_direct",
         "regler_dette_ou_creance_direct",

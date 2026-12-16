@@ -1230,10 +1230,27 @@
                 : (hasCustom
                     ? `<div class="text-[#110f10] font-bold"><i class="fa-solid fa-wand-magic-sparkles text-[#c2410c] mr-1"></i>Mon mode actif : <span class="text-[#9a3412]">${esc(shopStockTemplate.unite_defaut || 'unité')}${shopStockTemplate.mode_vente_defaut === 'DETAIL' ? ' · Pesée (' + esc(shopStockTemplate.unite_detail_defaut || 'kg') + ')' : ''}${(shopStockTemplate.champs_metier && shopStockTemplate.champs_metier.length) ? ' · ' + esc(shopStockTemplate.champs_metier.join(', ')) : ''}</span></div>`
                     : `<div class="text-[#110f10] font-bold"><i class="fa-solid fa-wand-magic-sparkles text-[#c2410c] mr-1"></i>Architecture prête pour vos ventes &amp; marges auto.</div>`);
-            const rightHtml = hasCustom
-                ? `<button type="button" onclick="saveShopStockTemplate(true)" class="px-2.5 py-1 rounded-full bg-white border border-[#e5e7eb] text-[#5f5b5d] hover:text-rose-700 text-[10px] font-extrabold cursor-pointer shrink-0">Revenir par défaut</button>`
-                : `<button type="button" onclick="saveShopStockTemplate(false)" class="px-2.5 py-1 rounded-full bg-[#110f10] hover:bg-[#272224] text-white text-[10px] font-extrabold cursor-pointer shrink-0"><i class="fa-solid fa-bookmark mr-1 text-[#ea580c]"></i>Garder comme mon mode</button>`;
+            const rightHtml = `<div class="flex items-center gap-1.5 shrink-0"><button type="button" onclick="addGlobalStockCustomField()" class="px-2.5 py-1 rounded-full bg-white border border-[#ea580c]/40 text-[#9a3412] hover:bg-[#fff7ed] text-[10px] font-extrabold cursor-pointer shrink-0"><i class="fa-solid fa-plus mr-1"></i>Champ</button>` + (hasCustom
+                ? `<button type="button" onclick="saveShopStockTemplate(true)" class="px-2.5 py-1 rounded-full bg-white border border-[#e5e7eb] text-[#5f5b5d] hover:text-rose-700 text-[10px] font-extrabold cursor-pointer shrink-0">Revenir par défaut</button></div>`
+                : `<button type="button" onclick="saveShopStockTemplate(false)" class="px-2.5 py-1 rounded-full bg-[#110f10] hover:bg-[#272224] text-white text-[10px] font-extrabold cursor-pointer shrink-0"><i class="fa-solid fa-bookmark mr-1 text-[#ea580c]"></i>Garder comme mon mode</button></div>`);
             bar.innerHTML = `${leftHtml}${rightHtml}`;
+        }
+
+        async function addGlobalStockCustomField() {
+            const key = (window.prompt('Nom du nouveau champ Stock (ex: Date expiration, Couleur, Taille, Fournisseur, Emplacement) :') || '').trim();
+            if (!key) return;
+            if (!shopStockTemplate || typeof shopStockTemplate !== 'object') shopStockTemplate = { actif: true, champs_metier: [] };
+            shopStockTemplate.actif = true;
+            const arr = Array.isArray(shopStockTemplate.champs_metier) ? [...shopStockTemplate.champs_metier] : [];
+            if (!arr.includes(key)) arr.push(key);
+            shopStockTemplate.champs_metier = arr;
+            rowsData.forEach(r => {
+                if (!r.attributs_metier || typeof r.attributs_metier !== 'object') r.attributs_metier = {};
+                if (!(key in r.attributs_metier)) r.attributs_metier[key] = '';
+            });
+            renderStockModelBar();
+            renderTable();
+            await saveShopStockTemplate(false);
         }
 
         async function saveShopStockTemplate(reset = false) {
@@ -1389,6 +1406,12 @@
 
         function getShopCustomFields() {
             const keys = new Set();
+            if (shopStockTemplate && Array.isArray(shopStockTemplate.champs_metier)) {
+                shopStockTemplate.champs_metier.forEach(k => {
+                    const ks = String(k || '').trim();
+                    if (ks) keys.add(ks);
+                });
+            }
             rowsData.forEach(r => {
                 const am = r && r.attributs_metier;
                 if (am && typeof am === 'object') {
