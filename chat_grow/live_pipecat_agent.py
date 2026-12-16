@@ -3645,7 +3645,7 @@ async def run_gemini_native_live_session(
                                                                 "title": f"Justificatif manquant • {lib_full_c}",
                                                                 "body": f"Opération ({cpt_c}) de {mnt_c} FCFA ({src_eff_c.replace('_', ' ')}) en attente de photo ou justificatif.",
                                                             })
-                                                        demande_c = f"{tiers_c} {mnt_c} pour {lib_c}".strip() if tiers_c else demande
+                                                        demande_c = f"{tiers_c} {mnt_c} pour {lib_c} par {src_eff_c.replace('_', ' ')}".strip() if tiers_c else demande
 
                                                         async def _persist_carnet_bg():
                                                             try:

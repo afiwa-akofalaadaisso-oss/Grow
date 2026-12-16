@@ -12912,7 +12912,7 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
                 return msg_dup + "\n\nRépondez simplement *« C'est la même »* ou *« C'est une autre »*."
 
     # Contrôle strict des champs obligatoires AVANT tout enregistrement (Créances 411, Dettes 401, Avances 4191/4091)
-    if cpt_loc in ("411", "401") and user_text:
+    if cpt_loc in ("411", "401") and user_text and not op_loc.get("source_mentionnee"):
         u_cd_low = str(user_text or "").lower()
         mots_gen_cd = {
             "credit", "crédit", "creance", "créance", "dette", "dettes", "vente", "vendu", "achat", "achete", "acheté",
@@ -12936,7 +12936,7 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
                 f"Redictez ou écrivez simplement le nom, le montant et l'objet complet (exemple : {ex_cd})."
             )
 
-    if cpt_loc in ("4191", "4091") and user_text:
+    if cpt_loc in ("4191", "4091") and user_text and not op_loc.get("source_mentionnee"):
         u_av_low = str(user_text or "").lower()
         has_canal_av = any(k in u_av_low for k in ("wave", "orange", " om", "om ", "espece", "espèce", "cash", "liquide", "banque", "virement", "cheque", "chèque"))
         mots_gen_av = {
