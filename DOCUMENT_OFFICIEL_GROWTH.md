@@ -102,8 +102,9 @@ Pour que les soldes réels de chaque canal (`Wave`, `Wave Business`, `Orange Mon
     - Demande préalable : **Caisse principale Growth** (`Espèces`, `Wave Business`, `OM Business` — avec vérification du solde) vs **Caisse extérieure** (*Paiement fait par caisse extérieure*, sans soustraire de la trésorerie Growth).
   - **Crédit client (`411`)** & **Dette fournisseur (`401`)** : inscription immédiate au Carnet + échéances & relances structurées.
   - **Prélèvement personnel (`104`)** : suivi hors charges d'exploitation.
-- **Justificatifs, Page vide & Rappels automatiques** :
-  - Pour toute sortie/avance (`4091`, `421`, `401`, `104`) sans pièce justificative : **aucun faux reçu généré par Growth**, page blanche vide dans Pièces Justificatives jusqu'à l'envoi par le commerçant, et **notification `RAPPEL` immédiate** dans **Rappels** (+ mémoire RAM `0 ms` pour Aoede).
+- **Justificatifs, Reçus & Rappels automatiques** :
+  - **Avance client (`4191`)** : Growth propose de générer et envoyer le **reçu d'avance client** (bouton `📄 Reçu` sur la carte Point Flash).
+  - **Avance fournisseur (`4091`), Avance salaire (`421`), Dette (`401`), Prélèvement (`104`)** : **aucun faux reçu généré par Growth** (c'est le fournisseur qui remet sa propre pièce). Page blanche vide dans Pièces Justificatives jusqu'à l'envoi par le commerçant, et **notification `RAPPEL` immédiate** dans **Rappels** (+ mémoire RAM `0 ms` pour Aoede).
 - **Carte Point Flash & États** : lien direct vers l'onglet **Carnets** (ou **Journal** pour `104`), et cartes **`Avances (4191)`** + **`Avances fourn. (4091)`** dans **États > Trésorerie & Tiers**.
 - **Conseiller Financier Sectoriel (`0 ms` RAM)** : Aoede analyse l'activité réelle (`secteur_smt`), la trésorerie, les marges, les charges, le stock et les créances/avances pour donner des conseils financiers concrets et chiffrés.
 

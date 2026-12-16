@@ -14937,7 +14937,8 @@
                 if (recuBtn) {
                     recuBtn.disabled = false;
                     recuBtn.textContent = '📄 Reçu';
-                    recuBtn.classList.toggle('hidden', isDep || isImmo);
+                    const hideRecu = isDep || isImmo || (msg.allow_receipt === false);
+                    recuBtn.classList.toggle('hidden', hideRecu);
                 }
                 const voirBtn = document.getElementById('gvlProofVoirBtn');
                 if (voirBtn) {

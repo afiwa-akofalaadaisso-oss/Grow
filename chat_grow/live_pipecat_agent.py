@@ -3586,8 +3586,10 @@ async def run_gemini_native_live_session(
                                                             rep = f"C'est noté : {lbl_op_fr} de {mnt_c} francs sur {src_eff_c.replace('_', ' ')}."
                                                         else:
                                                             rep = f"C'est noté dans le carnet : {lbl_op_fr} de {mnt_c} francs pour {lib_c}."
-                                                        if need_justif_c:
-                                                            rep += " Pense à envoyer la pièce justificative via le trombone (ou plus tard par notification)."
+                                                        if cpt_c == "4191":
+                                                            rep += f" Veux-tu que je génère le reçu d'avance pour {tiers_c} ?"
+                                                        elif need_justif_c:
+                                                            rep += " Pense à envoyer le reçu de ton fournisseur ou justificatif via le trombone (ou plus tard par notification)."
                                                         await _push_ui_ev({
                                                             "type": "ui_action",
                                                             "action_type": "carnet" if cpt_c in ("411", "401", "4191", "4091", "421") else "depense",
@@ -3596,6 +3598,7 @@ async def run_gemini_native_live_session(
                                                             "channel": "Caisse extérieure" if is_ext_c else src_eff_c.replace("_", " "),
                                                             "target_tab": "carnets" if cpt_c in ("411", "401", "4191", "4091", "421") else "journal",
                                                             "require_justificatif": need_justif_c,
+                                                            "allow_receipt": (cpt_c in ("4191", "411")),
                                                         })
                                             except Exception as e_cd:
                                                 print(f"[DIRECT CARNET ERR] {e_cd}")
