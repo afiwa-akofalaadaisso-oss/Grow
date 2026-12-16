@@ -2430,6 +2430,9 @@ async def run_gemini_native_live_session(
 
     cli = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
     speaking = False
+    user_talking = False
+    last_speech_ts = 0.0
+    thinking_sent = False
     u_buf: list = []
     g_buf: list = []
     resume_handle: Optional[str] = None
@@ -2461,7 +2464,8 @@ async def run_gemini_native_live_session(
                         pass
 
                     async def _ws_to_gemini():
-                        nonlocal client_disconnected
+                        nonlocal client_disconnected, user_talking, last_speech_ts, thinking_sent
+                        import audioop as _aud
                         while True:
                             msg = await websocket.receive()
                             m_type = msg.get("type")
@@ -2470,6 +2474,19 @@ async def run_gemini_native_live_session(
                                 break
                             raw_b = msg.get("bytes")
                             if raw_b:
+                                try:
+                                    _rms_v = _aud.rms(raw_b, 2) if len(raw_b) >= 4 else 0
+                                    _now_t = asyncio.get_running_loop().time()
+                                    if _rms_v >= 450:
+                                        user_talking = True
+                                        last_speech_ts = _now_t
+                                        thinking_sent = False
+                                    elif user_talking and not speaking and not thinking_sent and (_now_t - last_speech_ts) >= 0.55:
+                                        user_talking = False
+                                        thinking_sent = True
+                                        asyncio.create_task(websocket.send_text(json.dumps({"type": "llm_start", "q": "", "lang": _lang_live})))
+                                except Exception:
+                                    pass
                                 await sess.send_realtime_input(
                                     audio=types.Blob(data=raw_b, mime_type="audio/pcm;rate=16000")
                                 )
@@ -3913,6 +3930,7 @@ async def run_gemini_native_live_session(
                                     continue
                                 if getattr(sc, "interrupted", False):
                                     speaking = False
+                                    thinking_sent = False
                                     u_int = re.sub(r"\s+", " ", "".join(u_buf)).strip()
                                     g_int = re.sub(r"\s+", " ", "".join(g_buf)).strip()
                                     u_buf.clear()
@@ -3945,6 +3963,8 @@ async def run_gemini_native_live_session(
                                         if idata and getattr(idata, "data", None):
                                             if not speaking:
                                                 speaking = True
+                                                thinking_sent = False
+                                                user_talking = False
                                                 await websocket.send_text(json.dumps({"type": "state", "state": "speaking"}))
                                             await websocket.send_bytes(idata.data)
                                 if getattr(sc, "turn_complete", False):
