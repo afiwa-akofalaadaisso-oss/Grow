@@ -2167,15 +2167,21 @@ async def run_gemini_native_live_session(
                     ),
                     types.FunctionDeclaration(
                         name="enregistrer_carnet_direct",
-                        description="Enregistre directement en ~1s un crédit client (411), une dette fournisseur (401) ou un prélèvement personnel (104).",
+                        description=(
+                            "Enregistre directement en 0 ms RAM un crédit client (411), une dette fournisseur (401), "
+                            "une avance reçue d'un client (4191), une avance versée à un fournisseur (4091), "
+                            "une avance sur salaire (421) ou un prélèvement personnel (104). "
+                            "Pour les sorties d'argent (4091, 421, 104), demande toujours si c'est pris sur la caisse principale Growth (Espèces, Wave Business, OM Business) ou une caisse extérieure."
+                        ),
                         parameters=types.Schema(
                             type=types.Type.OBJECT,
                             properties={
-                                "type_operation": types.Schema(type=types.Type.STRING, description="CREDIT_CLIENT, DETTE_FOURNISSEUR ou PRELEVEMENT_PERSO."),
-                                "tiers": types.Schema(type=types.Type.STRING, description="Nom du client ou du fournisseur (obligatoire pour CREDIT_CLIENT / DETTE_FOURNISSEUR)."),
+                                "type_operation": types.Schema(type=types.Type.STRING, description="CREDIT_CLIENT, DETTE_FOURNISSEUR, AVANCE_CLIENT, AVANCE_FOURNISSEUR, AVANCE_SALAIRE ou PRELEVEMENT_PERSO."),
+                                "tiers": types.Schema(type=types.Type.STRING, description="Nom du client, fournisseur ou employé."),
                                 "libelle": types.Schema(type=types.Type.STRING, description="Article, objet ou motif de l'opération."),
                                 "montant_fcfa": types.Schema(type=types.Type.INTEGER, description="Montant total en FCFA."),
-                                "mode_paiement": types.Schema(type=types.Type.STRING, description="ESPECES, WAVE, ORANGE_MONEY ou BANQUE (pour PRELEVEMENT_PERSO)."),
+                                "mode_paiement": types.Schema(type=types.Type.STRING, description="ESPECES, WAVE_BUSINESS, ORANGE_BUSINESS, BANQUE, CAISSE_EXTERIEURE ou nom d'un autre canal."),
+                                "depuis_tresorerie_growth": types.Schema(type=types.Type.BOOLEAN, description="Pour sortie (AVANCE_FOURNISSEUR, AVANCE_SALAIRE, PRELEVEMENT_PERSO) : laisser vide si non précisé ; true si caisse principale Growth ; false si caisse extérieure."),
                             },
                             required=["type_operation", "libelle", "montant_fcfa"],
                         ),
@@ -3355,46 +3361,141 @@ async def run_gemini_native_live_session(
                                         elif fc_name == "enregistrer_carnet_direct":
                                             try:
                                                 from chat_grow.main import finaliser_operation_locale
+                                                from chat_grow.treso_antifraude import calculer_soldes_canaux_smt
                                                 t_op = str(fc_args.get("type_operation") or "").upper().strip()
                                                 tiers_c = str(fc_args.get("tiers") or "").strip()
                                                 lib_c = str(fc_args.get("libelle") or "Opération").strip()
-                                                mnt_c = int(fc_args.get("montant_fcfa") or 0)
-                                                mode_raw_c = str(fc_args.get("mode_paiement") or "ESPECES").upper().strip()
+                                                mnt_c = int(round(float(fc_args.get("montant_fcfa") or 0)))
+                                                mode_raw_c = str(fc_args.get("mode_paiement") or "").upper().strip()
+                                                depuis_tg_c = fc_args.get("depuis_tresorerie_growth")
                                                 src_map_c = {
-                                                    "WAVE": "WAVE", "WAVE_BUSINESS": "WAVE_BUSINESS",
-                                                    "ORANGE_MONEY": "ORANGE_MONEY", "ORANGE_BUSINESS": "ORANGE_BUSINESS",
-                                                    "ESPECES": "ESPECES", "ESPÈCES": "ESPECES", "CASH": "ESPECES", "BANQUE": "BANQUE",
+                                                    "WAVE": "WAVE_BUSINESS", "WAVE_BUSINESS": "WAVE_BUSINESS",
+                                                    "ORANGE_MONEY": "ORANGE_BUSINESS", "ORANGE_BUSINESS": "ORANGE_BUSINESS", "OM": "ORANGE_BUSINESS", "OM_BUSINESS": "ORANGE_BUSINESS",
+                                                    "ESPECES": "ESPECES", "ESPÈCES": "ESPECES", "CASH": "ESPECES",
+                                                    "BANQUE": "BANQUE",
+                                                    "CAISSE_EXTERIEURE": "CAISSE_EXTERIEURE", "EXTERIEUR": "CAISSE_EXTERIEURE",
                                                 }
-                                                src_c = src_map_c.get(mode_raw_c, "ESPECES")
+                                                src_c = src_map_c.get(mode_raw_c, mode_raw_c or "")
+                                                cpt_map_c = {
+                                                    "CREDIT_CLIENT": ("411", "ENTREE", False),
+                                                    "DETTE_FOURNISSEUR": ("401", "SORTIE", False),
+                                                    "AVANCE_CLIENT": ("4191", "ENTREE", True),
+                                                    "AVANCE_FOURNISSEUR": ("4091", "SORTIE", True),
+                                                    "AVANCE_SALAIRE": ("421", "SORTIE", True),
+                                                    "PRELEVEMENT_PERSO": ("104", "SORTIE", True),
+                                                }
+                                                cpt_c, flux_c, needs_treso_c = cpt_map_c.get(t_op, ("411", "ENTREE", False))
                                                 if mnt_c <= 0:
                                                     rep = "Il manque le montant exact en FCFA."
-                                                elif t_op in ("CREDIT_CLIENT", "DETTE_FOURNISSEUR") and not tiers_c:
-                                                    rep = "Précise le nom du client ou du fournisseur."
+                                                elif t_op in ("CREDIT_CLIENT", "DETTE_FOURNISSEUR", "AVANCE_CLIENT", "AVANCE_FOURNISSEUR", "AVANCE_SALAIRE") and not tiers_c:
+                                                    rep = "Précise le nom de la personne ou de l'entreprise concernée."
+                                                elif t_op == "AVANCE_CLIENT" and src_c not in ("ESPECES", "WAVE_BUSINESS", "ORANGE_BUSINESS", "BANQUE") and not src_c.startswith("CUSTOM_"):
+                                                    rep = "Par quel canal as-tu reçu cette avance : Espèces, Wave Business ou OM Business ?"
+                                                elif needs_treso_c and flux_c == "SORTIE" and src_c != "CAISSE_EXTERIEURE" and depuis_tg_c is None:
+                                                    rep = (
+                                                        f"Pour {lib_c} de {mnt_c} francs, est-ce que ça sort de ta caisse principale Growth "
+                                                        "(Espèces, Wave Business ou OM Business), ou d'une caisse extérieure ?"
+                                                    )
+                                                elif needs_treso_c and flux_c == "SORTIE" and depuis_tg_c is True and src_c not in ("ESPECES", "WAVE_BUSINESS", "ORANGE_BUSINESS", "BANQUE"):
+                                                    rep = "Depuis quel canal de ta caisse principale Growth : Espèces, Wave Business ou OM Business ?"
                                                 else:
-                                                    cpt_c = "411" if t_op == "CREDIT_CLIENT" else ("401" if t_op == "DETTE_FOURNISSEUR" else "104")
-                                                    flux_c = "ENTREE" if cpt_c == "411" else "SORTIE"
-                                                    lib_full_c = f"{tiers_c} - {lib_c}" if tiers_c else lib_c
-                                                    await _push_ui_ev({"type": "live_step", "label": f"Enregistrement ({mnt_c} FCFA)…", "lang": _lang_live})
-                                                    op_car = {
-                                                        "libelle": lib_full_c,
-                                                        "libelle_base": lib_full_c,
-                                                        "compte_syscohada": cpt_c,
-                                                        "montant_fcfa": mnt_c,
-                                                        "type_flux": flux_c,
-                                                        "source_paiement": src_c,
-                                                        "source_mentionnee": True,
-                                                        "besoin_justificatif": False,
-                                                    }
-                                                    demande_c = f"{tiers_c} {mnt_c} pour {lib_c}".strip() if tiers_c else demande
-                                                    rep = await asyncio.to_thread(finaliser_operation_locale, phone, demande_c, op_car, _lang_live)
-                                                    await _push_ui_ev({
-                                                        "type": "ui_action",
-                                                        "action_type": "carnet" if cpt_c in ("411", "401") else "depense",
-                                                        "title": lib_full_c,
-                                                        "amount_fcfa": mnt_c,
-                                                        "channel": src_c,
-                                                        "target_tab": "carnets" if cpt_c in ("411", "401") else "journal",
-                                                    })
+                                                    is_ext_c = (flux_c == "SORTIE" and (src_c == "CAISSE_EXTERIEURE" or depuis_tg_c is False))
+                                                    src_eff_c = "CAISSE_EXTERIEURE" if is_ext_c else (src_c or "CREDIT")
+                                                    can_save_c = True
+                                                    if needs_treso_c and flux_c == "SORTIE" and not is_ext_c:
+                                                        ob_c, txs_c = await _get_live_ob_and_txs()
+                                                        soldes_c = live_ob_cache.get("soldes") or calculer_soldes_canaux_smt(
+                                                            txs_c,
+                                                            soldes_initiaux=ob_c.get("soldes_initiaux_canaux"),
+                                                            custom_channels=ob_c.get("canaux_tresorerie_custom"),
+                                                        )
+                                                        bal_c = {
+                                                            "ESPECES": float(soldes_c.get("caisse_571", 0)),
+                                                            "WAVE_BUSINESS": float(soldes_c.get("wave_5212", 0)),
+                                                            "ORANGE_BUSINESS": float(soldes_c.get("orange_5213", 0)),
+                                                            "BANQUE": float(soldes_c.get("banque_5211", 0)),
+                                                        }.get(src_eff_c, 0)
+                                                        if int(round(bal_c)) < mnt_c:
+                                                            can_save_c = False
+                                                            rep = (
+                                                                f"Ton solde {src_eff_c.replace('_', ' ')} sur Growth est de {int(round(bal_c))} francs, "
+                                                                f"c'est insuffisant pour {mnt_c} francs. Est-ce que ça vient d'une caisse extérieure ?"
+                                                            )
+                                                    if can_save_c:
+                                                        lib_full_c = f"{tiers_c} - {lib_c}" if tiers_c else lib_c
+                                                        if is_ext_c:
+                                                            lib_full_c = f"{lib_full_c} (Paiement fait par caisse extérieure)"
+                                                        await _push_ui_ev({"type": "live_step", "label": f"Enregistrement ({mnt_c} FCFA)…", "lang": _lang_live})
+                                                        need_justif_c = cpt_c in ("4091", "421", "401", "104")
+                                                        op_car = {
+                                                            "libelle": lib_full_c,
+                                                            "libelle_base": lib_full_c,
+                                                            "compte_syscohada": cpt_c,
+                                                            "montant_fcfa": mnt_c,
+                                                            "type_flux": flux_c,
+                                                            "source_paiement": src_eff_c,
+                                                            "source_mentionnee": True,
+                                                            "besoin_justificatif": need_justif_c,
+                                                            "statut_validation_override": "EN_ATTENTE_PREUVE" if need_justif_c else "VALIDE_PME",
+                                                        }
+                                                        if isinstance(live_ob_cache.get("txs"), list) and needs_treso_c and not is_ext_c:
+                                                            live_ob_cache["txs"].append(op_car)
+                                                        demande_c = f"{tiers_c} {mnt_c} pour {lib_c}".strip() if tiers_c else demande
+
+                                                        async def _persist_carnet_bg():
+                                                            try:
+                                                                await asyncio.to_thread(finaliser_operation_locale, phone, demande_c, op_car, _lang_live)
+                                                                if need_justif_c:
+                                                                    from chat_grow.notifications_push import enregistrer_et_pousser_notification
+                                                                    await enregistrer_et_pousser_notification(
+                                                                        phone,
+                                                                        {
+                                                                            "category": "RAPPEL",
+                                                                            "severity": "WARNING",
+                                                                            "title": f"Justificatif manquant • {lib_full_c}",
+                                                                            "body": f"Opération ({cpt_c}) de {mnt_c} FCFA ({src_eff_c.replace('_', ' ')}) en attente de photo ou justificatif.",
+                                                                            "action": {
+                                                                                "type": "UPLOAD_JUSTIFICATIF_DEPENSE",
+                                                                                "libelle": lib_full_c,
+                                                                                "montant_fcfa": mnt_c,
+                                                                                "source": src_eff_c.replace("_", " "),
+                                                                                "view": "carnets",
+                                                                                "label": "Ajouter justificatif",
+                                                                            },
+                                                                        },
+                                                                        get_onboarding_state,
+                                                                        update_onboarding_state,
+                                                                    )
+                                                                await _refresh_live_ob_cache()
+                                                            except Exception as e_cbg:
+                                                                print(f"[DIRECT CARNET BG ERR] {e_cbg}")
+
+                                                        asyncio.create_task(_persist_carnet_bg())
+                                                        lbl_op_fr = {
+                                                            "411": f"Crédit client enregistré pour {tiers_c}",
+                                                            "401": f"Dette fournisseur enregistrée pour {tiers_c}",
+                                                            "4191": f"Avance reçue de {tiers_c} (hors chiffre d'affaires)",
+                                                            "4091": f"Avance versée à {tiers_c}",
+                                                            "421": f"Avance sur salaire pour {tiers_c}",
+                                                            "104": "Prélèvement personnel enregistré",
+                                                        }.get(cpt_c, "Opération enregistrée")
+                                                        if is_ext_c:
+                                                            rep = f"C'est noté : {lbl_op_fr} de {mnt_c} francs, paiement fait par caisse extérieure sans toucher à ta trésorerie Growth."
+                                                        elif needs_treso_c:
+                                                            rep = f"C'est noté : {lbl_op_fr} de {mnt_c} francs sur {src_eff_c.replace('_', ' ')}."
+                                                        else:
+                                                            rep = f"C'est noté dans le carnet : {lbl_op_fr} de {mnt_c} francs pour {lib_c}."
+                                                        if need_justif_c:
+                                                            rep += " Pense à envoyer la pièce justificative via le trombone (ou plus tard par notification)."
+                                                        await _push_ui_ev({
+                                                            "type": "ui_action",
+                                                            "action_type": "carnet" if cpt_c in ("411", "401", "4191", "4091", "421") else "depense",
+                                                            "title": lib_full_c,
+                                                            "amount_fcfa": mnt_c,
+                                                            "channel": "Caisse extérieure" if is_ext_c else src_eff_c.replace("_", " "),
+                                                            "target_tab": "carnets" if cpt_c in ("411", "401", "4191", "4091", "421") else "journal",
+                                                            "require_justificatif": need_justif_c,
+                                                        })
                                             except Exception as e_cd:
                                                 print(f"[DIRECT CARNET ERR] {e_cd}")
                                                 rep = ""

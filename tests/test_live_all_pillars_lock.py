@@ -43,6 +43,8 @@ def test_pillars_tools_and_fees_locked():
     assert "Immobilisations" in DOC.read_text(encoding="utf-8")
     assert "Immobilisations →" in DASH
     assert 'line_im.get("amort_cumule")' in AGENT
+    for av_type in ("AVANCE_CLIENT", "AVANCE_FOURNISSEUR", "AVANCE_SALAIRE"):
+        assert av_type in AGENT, f"Type avance manquant : {av_type}"
     assert "frais_marchand_config" in MAIN
     assert "frais_marchand_config" in AGENT
     assert '"compte_syscohada": "631"' in MAIN

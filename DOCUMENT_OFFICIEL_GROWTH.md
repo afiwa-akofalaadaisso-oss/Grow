@@ -94,5 +94,19 @@ Pour que les soldes réels de chaque canal (`Wave`, `Wave Business`, `Orange Mon
 
 ---
 
+## 7. Pilier Avances, Acomptes & Comptes Tiers (`4191` / `4091` / `421` / `411` / `401` / `104`)
+
+- **Types d'opérations gérées en direct (`0 ms` RAM via `enregistrer_carnet_direct`)** :
+  - **Avance reçue d'un client (`4191`)** : entrée sur la caisse principale (`Espèces`, `Wave Business`, `OM Business`) ou canal personnalisé, **exclue du Chiffre d'affaires (`701`)** tant que la livraison/vente finale n'est pas faite.
+  - **Avance versée à un fournisseur (`4091`)** et **Avance sur salaire (`421`)** : sortie avec les **mêmes règles strictes** que les charges/immobilisations :
+    - Demande préalable : **Caisse principale Growth** (`Espèces`, `Wave Business`, `OM Business` — avec vérification du solde) vs **Caisse extérieure** (*Paiement fait par caisse extérieure*, sans soustraire de la trésorerie Growth).
+  - **Crédit client (`411`)** & **Dette fournisseur (`401`)** : inscription immédiate au Carnet + échéances & relances structurées.
+  - **Prélèvement personnel (`104`)** : suivi hors charges d'exploitation.
+- **Justificatifs, Page vide & Rappels automatiques** :
+  - Pour toute sortie/avance (`4091`, `421`, `401`, `104`) sans pièce justificative : **aucun faux reçu généré par Growth**, page blanche vide dans Pièces Justificatives jusqu'à l'envoi par le commerçant, et **notification `RAPPEL` immédiate** dans **Rappels** (+ mémoire RAM `0 ms` pour Aoede).
+- **Carte Point Flash** : lien direct vers l'onglet **Carnets** (ou **Journal** pour `104`).
+
+---
+
 *Prochains piliers / règles à ajouter au fil de nos échanges :*
 - *(En attente de tes prochaines instructions)*
