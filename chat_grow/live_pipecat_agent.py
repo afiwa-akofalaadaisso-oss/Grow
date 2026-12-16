@@ -3376,6 +3376,12 @@ async def run_gemini_native_live_session(
                                                     "CAISSE_EXTERIEURE": "CAISSE_EXTERIEURE", "EXTERIEUR": "CAISSE_EXTERIEURE",
                                                 }
                                                 src_c = src_map_c.get(mode_raw_c, mode_raw_c or "")
+                                                ob_c_tmp = live_ob_cache.get("state") or {}
+                                                cust_c_map = ob_c_tmp.get("canaux_tresorerie_custom") if isinstance(ob_c_tmp, dict) else {}
+                                                if isinstance(cust_c_map, dict) and src_c and src_c not in ("ESPECES", "WAVE_BUSINESS", "ORANGE_BUSINESS", "BANQUE", "CAISSE_EXTERIEURE"):
+                                                    cand_ck = re.sub(r"[^a-z0-9_]", "_", src_c.lower()).strip("_")
+                                                    if cand_ck in cust_c_map:
+                                                        src_c = f"CUSTOM_{cand_ck.upper()}"
                                                 cpt_map_c = {
                                                     "CREDIT_CLIENT": ("411", "ENTREE", False),
                                                     "DETTE_FOURNISSEUR": ("401", "SORTIE", False),
