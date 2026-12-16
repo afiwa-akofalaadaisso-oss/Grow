@@ -48,6 +48,7 @@ def test_pillars_tools_and_fees_locked():
         assert av_type in AGENT, f"Type avance manquant : {av_type}"
     assert "_preloaded_txs" in AGENT
     assert "AVANCES & ACOMPTES (4191/4091/421)" in AGENT
+    assert "PÉRIMÈTRE STRICT (FINANCE, COMPTABILITÉ & GESTION PME UNIQUEMENT)" in AGENT
     assert "frais_marchand_config" in MAIN
     assert "frais_marchand_config" in AGENT
     assert '"compte_syscohada": "631"' in MAIN
