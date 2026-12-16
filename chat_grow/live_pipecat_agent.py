@@ -2029,6 +2029,18 @@ async def run_gemini_native_live_session(
     except Exception:
         pass
 
+    _avances_snap_block = ""
+    try:
+        _av_reg = [a for a in ((_ob_init or {}).get("avances_commandes_registre") or []) if isinstance(a, dict) and str(a.get("statut") or "EN_COURS").upper() == "EN_COURS" and float(a.get("montant_fcfa") or 0) > 0]
+        if _av_reg:
+            _av_lines = [
+                f"- {('Avance client 4191' if '4191' in str(a.get('type') or '') else 'Avance fournisseur 4091')} ({a.get('tiers_nom')}) : {int(round(float(a.get('montant_fcfa') or 0)))} F"
+                for a in _av_reg[:15]
+            ]
+            _avances_snap_block = "\n\nAVANCES EN COURS (instantané RAM 0 ms) :\n" + "\n".join(_av_lines)
+    except Exception:
+        pass
+
     _notif_snap_block = ""
     try:
         from chat_grow.notifications_push import collecter_notifications_pme
@@ -2091,6 +2103,7 @@ async def run_gemini_native_live_session(
         "SILENCE & BRUIT : Si tu entends uniquement du bruit ambiant, un souffle, un frottement ou des sons inintelligibles sans parole humaine claire en français ou en wolof, reste totalement silencieux et ne réponds rien — mais ne confonds jamais un appel court (« Growth », « Tu es là ? », « Allô ? ») avec du bruit."
         + _stock_snap_block
         + _immo_snap_block
+        + _avances_snap_block
         + _notif_snap_block
         + _lang_rule_block
         + _hist_nat_block
@@ -2278,16 +2291,17 @@ async def run_gemini_native_live_session(
                         name="interroger_donnees_growth_direct",
                         description=(
                             "Moteur universel de lecture et calcul en RAM (0-2 ms) sur toute la base Growth : "
-                            "VENTES, CHARGES, ACHATS, JOURNAL, CARNETS (crédits/dettes 411/401), VIREMENTS (585), IMMOBILISATIONS, STOCK, TRESORERIE ou BILAN. "
-                            "À utiliser en priorité pour toute question ou calcul sur les données de l'entreprise."
+                            "VENTES, CHARGES, ACHATS, JOURNAL, AVANCES (avances clients 4191, avances fournisseurs 4091, avances salaires 421), "
+                            "CARNETS (crédits/dettes 411/401), VIREMENTS (585), IMMOBILISATIONS, STOCK, TRESORERIE ou BILAN. "
+                            "À utiliser en priorité pour toute question, somme ou détail sur les données de l'entreprise."
                         ),
                         parameters=types.Schema(
                             type=types.Type.OBJECT,
                             properties={
-                                "domaine": types.Schema(type=types.Type.STRING, description="VENTES, CHARGES, ACHATS, JOURNAL, CARNETS, VIREMENTS, BILAN ou TOUT."),
+                                "domaine": types.Schema(type=types.Type.STRING, description="VENTES, CHARGES, ACHATS, JOURNAL, AVANCES, CARNETS, VIREMENTS, BILAN ou TOUT."),
                                 "periode": types.Schema(type=types.Type.STRING, description="AUJOURD_HUI, HIER, MOIS, ANNEE ou TOUT (défaut MOIS)."),
                                 "mot_cle": types.Schema(type=types.Type.STRING, description="Optionnel : produit, client, fournisseur, libellé ou canal."),
-                                "compte_prefix": types.Schema(type=types.Type.STRING, description="Optionnel : préfixe SYSCOHADA (ex: 701, 6, 601, 2, 401, 411, 585)."),
+                                "compte_prefix": types.Schema(type=types.Type.STRING, description="Optionnel : préfixe SYSCOHADA (ex: 701, 6, 601, 2, 4191, 4091, 421, 401, 411, 585)."),
                             },
                         ),
                         **_nb_kw,
@@ -3299,7 +3313,31 @@ async def run_gemini_native_live_session(
                                                 else:
                                                     pfx_q = ""
 
-                                                if dom_q in ("CARNETS", "CREDITS", "DETTES"):
+                                                if dom_q in ("AVANCES", "AVANCE", "ACOMPTES", "ACOMPTE"):
+                                                    av_reg = [a for a in (ob_q.get("avances_commandes_registre") or []) if isinstance(a, dict) and str(a.get("statut") or "EN_COURS").upper() == "EN_COURS" and float(a.get("montant_fcfa") or 0) > 0]
+                                                    av_txs = [t for t in (txs_q or []) if isinstance(t, dict) and str(t.get("compte_syscohada") or "").strip() in ("4191", "4091", "421") and float(t.get("montant_fcfa") or 0) > 0]
+                                                    if kw_q:
+                                                        av_reg = [a for a in av_reg if kw_q in (str(a.get("tiers_nom") or "") + " " + str(a.get("type") or "")).lower()]
+                                                        av_txs = [t for t in av_txs if kw_q in (str(t.get("libelle") or "") + " " + str(t.get("compte_syscohada") or "")).lower()]
+                                                    tot_4191 = sum(int(round(float(a.get("montant_fcfa") or 0))) for a in av_reg if "4191" in str(a.get("type") or ""))
+                                                    tot_4091 = sum(int(round(float(a.get("montant_fcfa") or 0))) for a in av_reg if "4091" in str(a.get("type") or ""))
+                                                    if tot_4191 == 0 and tot_4091 == 0 and av_txs:
+                                                        tot_4191 = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in av_txs if str(t.get("compte_syscohada") or "") == "4191")
+                                                        tot_4091 = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in av_txs if str(t.get("compte_syscohada") or "") == "4091")
+                                                    tot_421 = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in av_txs if str(t.get("compte_syscohada") or "") == "421")
+                                                    if not av_reg and not av_txs:
+                                                        rep = "Aucune avance client, avance fournisseur ou avance salaire enregistrée pour le moment."
+                                                    else:
+                                                        det_av = [
+                                                            f"{'Avance client' if '4191' in str(a.get('type') or '') else 'Avance fournisseur'} {a.get('tiers_nom')} : {int(round(float(a.get('montant_fcfa') or 0)))} F"
+                                                            for a in av_reg[:6]
+                                                        ] or [f"{t.get('libelle')} : {int(round(float(t.get('montant_fcfa') or 0)))} F" for t in av_txs[:6]]
+                                                        rep = (
+                                                            f"Avances clients reçues (4191) : {tot_4191} francs, "
+                                                            f"Avances fournisseurs versées (4091) : {tot_4091} francs, "
+                                                            f"Avances salaires (421) : {tot_421} francs. " + " | ".join(det_av)
+                                                        )
+                                                elif dom_q in ("CARNETS", "CREDITS", "DETTES"):
                                                     det_q = list(live_ob_cache.get("dettes") or [])
                                                     actifs_q = [d for d in det_q if str(d.get("statut") or "").upper() not in ("SOLDE", "ANNULE") and float(d.get("montant_restant_fcfa") or 0) > 0]
                                                     if kw_q:
@@ -3458,6 +3496,15 @@ async def run_gemini_native_live_session(
                                                         if isinstance(live_ob_cache.get("txs"), list) and needs_treso_c and not is_ext_c:
                                                             op_car["date_operation"] = __import__("datetime").datetime.now().strftime("%Y-%m-%d")
                                                             live_ob_cache["txs"].append(op_car)
+                                                        if cpt_c in ("4191", "4091") and isinstance(live_ob_cache.get("state"), dict):
+                                                            av_list_ram = list(live_ob_cache["state"].get("avances_commandes_registre") or [])
+                                                            av_list_ram.append({
+                                                                "type": "CLIENT_4191" if cpt_c == "4191" else "FOURN_4091",
+                                                                "tiers_nom": tiers_c or lib_c,
+                                                                "montant_fcfa": mnt_c,
+                                                                "statut": "EN_COURS",
+                                                            })
+                                                            live_ob_cache["state"]["avances_commandes_registre"] = av_list_ram
                                                         if need_justif_c and isinstance(live_ob_cache.get("notifs"), dict) and isinstance(live_ob_cache["notifs"].get("items"), list):
                                                             live_ob_cache["notifs"]["items"].insert(0, {
                                                                 "id": f"ram_rappel_car_{int(__import__('time').time())}",
