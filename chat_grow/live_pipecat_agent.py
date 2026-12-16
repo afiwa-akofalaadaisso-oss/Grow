@@ -1961,6 +1961,29 @@ async def run_gemini_native_live_session(
             pass
         return None
 
+    def _fmt_stock_qty_naturel(art_item: dict) -> str:
+        """Formate une quantité de stock naturellement : poids/unités détaillées pour fractions de sac/carton, décimales conservées pour les litres."""
+        try:
+            from chat_grow.stock_catalogue import _inferer_contenance
+            q_val = float(art_item.get("quantite") or 0)
+            u_str = str(art_item.get("unite") or "unité").strip()
+            u_low = u_str.lower()
+            if u_low in ("litre", "litres", "l", "ml", "cl"):
+                q_fmt = int(q_val) if q_val == int(q_val) else round(q_val, 2)
+                return f"{q_fmt} {u_str}"
+            if abs(q_val - round(q_val)) > 1e-6:
+                c_val, c_unit = _inferer_contenance(art_item)
+                if c_val and c_unit:
+                    det_q = round(q_val * float(c_val), 2)
+                    if det_q < 1 and str(c_unit).lower() == "kg":
+                        return f"{int(round(det_q * 1000))} g"
+                    d_fmt = int(det_q) if det_q == int(det_q) else det_q
+                    return f"{d_fmt} {c_unit}"
+            q_fmt = int(q_val) if q_val == int(q_val) else round(q_val, 2)
+            return f"{q_fmt} {u_str}"
+        except Exception:
+            return f"{art_item.get('quantite', 0)} {art_item.get('unite') or 'unité'}"
+
     _stock_snap_block = ""
     try:
         _arts_snap, _, _ = charger_catalogue_stock(_ob_init)
@@ -1970,11 +1993,10 @@ async def run_gemini_native_live_session(
                 _nm = str(_a.get("produit") or "").strip()
                 if not _nm:
                     continue
-                _qt = _a.get("quantite", 0)
-                _un = str(_a.get("unite") or "unité").strip()
+                _qty_txt = _fmt_stock_qty_naturel(_a)
                 _pv = _a.get("prix_vente_unitaire") or _a.get("prix_vente_fcfa") or 0
                 _pv_txt = f", prix {int(_pv)} F" if _pv else ""
-                _snap_lines.append(f"- {_nm} : {_qt} {_un}{_pv_txt}")
+                _snap_lines.append(f"- {_nm} : {_qty_txt}{_pv_txt}")
             if _snap_lines:
                 _stock_snap_block = "\n\nSTOCK EN MAIN (instantané, pour répondre sans délai) :\n" + "\n".join(_snap_lines)
     except Exception:
@@ -2456,7 +2478,7 @@ async def run_gemini_native_live_session(
                                                 elif not art and cands:
                                                     rep = "Plusieurs articles correspondent : " + ", ".join(c.get("produit", "") for c in cands[:4]) + "."
                                                 else:
-                                                    q_dispo = art.get("quantite", 0)
+                                                    q_dispo_txt = _fmt_stock_qty_naturel(art)
                                                     u_stk = art.get("unite", "unité")
                                                     pv = art.get("prix_vente_unitaire") or art.get("prix_vente_fcfa") or 0
                                                     if q_req is not None:
@@ -2466,13 +2488,13 @@ async def run_gemini_native_live_session(
                                                             articles_vendus=[{"produit": art["produit"], "quantite": q_req, "unite": u_req or u_stk}],
                                                         )
                                                         if chk.get("status") == "STOCK_INSUFFISANT":
-                                                            rep = f"Stock insuffisant pour {art['produit']} : il ne reste que {chk.get('disponible')} {chk.get('unite')}."
+                                                            rep = f"Stock insuffisant pour {art['produit']} : il ne reste que {q_dispo_txt}."
                                                         elif chk.get("status") == "UNITE_SANS_EQUIVALENCE":
                                                             rep = f"Précise combien de {chk.get('unite_vente')} contient 1 {chk.get('unite_stock')} de {art['produit']}."
                                                         else:
-                                                            rep = f"{art['produit']} est bien disponible : {q_dispo} {u_stk} en stock" + (f" à {int(pv)} francs l'unité." if pv else ".")
+                                                            rep = f"{art['produit']} est bien disponible : {q_dispo_txt} en stock" + (f" à {int(pv)} francs l'unité." if pv else ".")
                                                     else:
-                                                        rep = f"{art['produit']} : {q_dispo} {u_stk} en stock" + (f", prix de vente {int(pv)} francs." if pv else ".")
+                                                        rep = f"{art['produit']} : {q_dispo_txt} en stock" + (f", prix de vente {int(pv)} francs." if pv else ".")
                                             except Exception as e_vs:
                                                 print(f"[DIRECT STOCK ERR] {e_vs}")
                                                 rep = ""
