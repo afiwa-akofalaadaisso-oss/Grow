@@ -10,7 +10,8 @@
     "tunnel": "node dev.js --tunnel-only",
     "cap:sync": "npx cap sync",
     "cap:android": "npx cap open android",
-    "cap:ios": "npx cap open ios"
+    "cap:ios": "npx cap open ios",
+    "desktop": "electron desktop/main.js"
   },
   "keywords": [
     "grow",
@@ -28,5 +29,8 @@
     "@capacitor/cli": "9.2.0",
     "@capacitor/core": "9.2.0",
     "@capacitor/ios": "9.2.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.1"
   }
 }
