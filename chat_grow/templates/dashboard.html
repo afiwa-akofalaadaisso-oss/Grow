@@ -14523,16 +14523,22 @@
                 } catch (_) { }
             };
 
-            window._gvlPrewarmWebRTC = function () {
+            window._gvlPrewarmWebRTC = async function () {
                 try {
-                    if (typeof _ensureLiveKitSdk === 'function') _ensureLiveKitSdk().catch(() => { });
-                    const ph = (typeof window._getActiveChatPhone === 'function' ? window._getActiveChatPhone() : '') || (localStorage.getItem('growth_pme_phone') || '');
+                    const ph = _gvlGetPhone() || (typeof window._getActiveChatPhone === 'function' ? window._getActiveChatPhone() : '') || (localStorage.getItem('growth_pme_phone') || '');
                     if (ph) {
                         fetch('/api/livekit/prewarm', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ phone: ph }),
                         }).catch(() => { });
+                    }
+                    if (typeof _ensureLiveKitSdk === 'function') {
+                        await _ensureLiveKitSdk().catch(() => { });
+                    }
+                    if (ph && !_gvlLkRoom && !_gvlLkConnectingPromise && typeof _gvlConnectLiveKit === 'function') {
+                        const sid = (typeof window._getActiveAppChatSessionId === 'function' ? window._getActiveAppChatSessionId() : '__new__') || '__new__';
+                        _gvlConnectLiveKit(ph, sid, true).catch(() => { });
                     }
                 } catch (_) { }
             };
@@ -14601,7 +14607,9 @@
                 const sid = (typeof window._getActiveAppChatSessionId === 'function' ? window._getActiveAppChatSessionId() : '__new__') || '__new__';
 
                 try {
-                    _gvlSetUi('Connexion...', 'Ouverture du canal vocal WebRTC...', false);
+                    if (!(_gvlLkRoom && _gvlLkRoom.state === 'connected')) {
+                        _gvlSetUi('Connexion...', 'Ouverture du canal vocal WebRTC...', false);
+                    }
                     const lkOk = await _gvlConnectLiveKit(ph, sid);
                     if (lkOk) return;
                     try {
