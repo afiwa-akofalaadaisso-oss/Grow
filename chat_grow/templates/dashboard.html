@@ -1032,9 +1032,9 @@
             }
             main#pmeJournalMain,
             #pmeEtatsDashboard,
-            #pmeIdentiteDashboard,
-            #pmeNotifsDashboard {
-                padding-top: 120px !important;
+            #pmeIdentiteWrap,
+            #pmeNotifsWrap {
+                padding-top: 124px !important;
                 padding-bottom: 24px !important;
             }
         }
@@ -1468,6 +1468,10 @@
                 </label>
                 <div id="paramLogoUploadStatus" class="text-[10.5px] font-bold text-[#5f5b5d] mb-2">Toucher le logo pour
                     importer le vôtre</div>
+                <button type="button" id="btnResetParamLogo" onclick="window._resetParamLogo && window._resetParamLogo()"
+                    class="hidden mx-auto mb-2 px-2.5 py-0.5 rounded-full bg-[#f5f6f8] hover:bg-rose-50 border border-[#e5e7eb] text-[10px] font-bold text-[#5f5b5d] hover:text-rose-700 transition cursor-pointer">
+                    Réinitialiser le logo
+                </button>
                 <div
                     class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-sm font-black text-[#110f10] mb-1">
                     <span id="paramAccountPhoneLbl">+221...</span>
@@ -7830,11 +7834,27 @@
         window.togglePmeSidebar = function () { };
         window.closePmeSidebar = function () { };
 
+        window._resetParamLogo = function () {
+            const imgEl = document.getElementById('paramEnterpriseLogoImg');
+            const stEl = document.getElementById('paramLogoUploadStatus');
+            const btnRst = document.getElementById('btnResetParamLogo');
+            const ph = (document.getElementById('pmeHeaderTel')?.textContent || localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
+            if (imgEl) imgEl.src = '/static/grow_icon_official.png?v=12';
+            if (ph) { try { localStorage.removeItem('growth_pme_logo_' + ph); } catch (_) { } }
+            if (stEl) {
+                stEl.className = 'text-[10.5px] font-bold text-[#5f5b5d] mb-2';
+                stEl.textContent = 'Toucher le logo pour importer le vôtre';
+            }
+            if (btnRst) btnRst.classList.add('hidden');
+        };
+
         window._uploadParamLogo = async function (inp) {
             const file = inp && inp.files && inp.files[0];
             if (!file) return;
             const imgEl = document.getElementById('paramEnterpriseLogoImg');
             const stEl = document.getElementById('paramLogoUploadStatus');
+            const btnRst = document.getElementById('btnResetParamLogo');
+            if (btnRst) btnRst.classList.remove('hidden');
             const ph = (document.getElementById('pmeHeaderTel')?.textContent || localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
             if (imgEl) {
                 try {
