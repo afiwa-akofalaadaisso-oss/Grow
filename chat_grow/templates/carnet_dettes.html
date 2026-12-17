@@ -1897,15 +1897,23 @@
             </div>
             <div class="modal-body">
                 <input type="hidden" id="pId">
-                <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px;">
-                    <div id="pTiersName" style="font-size: 15px; font-weight: 800; color: #0f172a;">—</div>
-                    <div id="pResteInfo" style="font-size: 12.5px; color: #475569; margin-top: 4px;">Reste actuel : 0
-                        FCFA</div>
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #c2410c; border-radius: 12px; padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px;">
+                    <div style="min-width: 0;">
+                        <div style="font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b;">Tiers concerné</div>
+                        <div id="pTiersName" style="font-size: 15px; font-weight: 900; color: #0f172a; margin-top: 2px;">—</div>
+                    </div>
+                    <div style="text-align: right; flex-shrink: 0;">
+                        <div id="pResteBadge" style="font-size: 16px; font-weight: 900; color: #c2410c; font-variant-numeric: tabular-nums;">0 F</div>
+                        <div id="pResteInfo" style="font-size: 11px; color: #64748b; margin-top: 1px;">sur 0 F</div>
+                    </div>
                 </div>
                 <div class="field-group">
-                    <label>Montant payé maintenant (FCFA) *</label>
-                    <input type="number" id="pMontant" min="1" placeholder="Ex: 10000">
-                    <div class="quick-amt-row" id="pQuickChips" style="margin-top: 4px;"></div>
+                    <label>Montant payé maintenant *</label>
+                    <div style="position: relative; display: flex; align-items: center;">
+                        <input type="number" id="pMontant" min="1" placeholder="Ex: 10000" style="width: 100%; font-size: 18px; font-weight: 800; padding-right: 60px; font-variant-numeric: tabular-nums;">
+                        <span style="position: absolute; right: 14px; font-size: 11px; font-weight: 800; color: #64748b; pointer-events: none;">FCFA</span>
+                    </div>
+                    <div class="quick-amt-row" id="pQuickChips" style="margin-top: 6px; display: flex; gap: 8px; flex-wrap: wrap;"></div>
                 </div>
                 <div class="field-group">
                     <label>Mode de règlement</label>
@@ -2391,11 +2399,13 @@
             if (!it) return;
             document.getElementById('pId').value = it.id;
             document.getElementById('pTiersName').textContent = it.tiers_nom;
-            document.getElementById('pResteInfo').textContent = `Reste à régler : ${fmtDot(it.montant_restant_fcfa)} FCFA (sur ${fmtDot(it.montant_initial_fcfa)} FCFA)`;
+            const rbEl = document.getElementById('pResteBadge');
+            if (rbEl) rbEl.textContent = `${fmtDot(it.montant_restant_fcfa)} F`;
+            document.getElementById('pResteInfo').textContent = `sur ${fmtDot(it.montant_initial_fcfa)} F`;
             document.getElementById('pMontant').value = it.montant_restant_fcfa;
-            const half = Math.max(500, Math.round(it.montant_restant_fcfa / 2));
-            document.getElementById('pQuickChips').innerHTML = `
-                <button type="button" class="quick-chip" onclick="document.getElementById('pMontant').value=${half}">Moitié (${fmtDot(half)} F)</button>
+            const half = Math.max(1, Math.round(it.montant_restant_fcfa / 2));
+            document.getElementById('pQuickChips').innerHTML = (it.montant_restant_fcfa >= 2 ? `
+                <button type="button" class="quick-chip" onclick="document.getElementById('pMontant').value=${half}">Moitié (${fmtDot(half)} F)</button>` : '') + `
                 <button type="button" class="quick-chip" onclick="document.getElementById('pMontant').value=${it.montant_restant_fcfa}">Tout solder (${fmtDot(it.montant_restant_fcfa)} F)</button>
             `;
             _syncCarnetModeLabels();
