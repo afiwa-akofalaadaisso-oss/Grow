@@ -14060,6 +14060,11 @@
                     clearTimeout(_gvlSfxFallbackTimer);
                     if (typeof window._stopVocalWaitingSound === 'function') window._stopVocalWaitingSound();
                     setTimeout(() => {
+                        if (_gvlActive && _gvlSpeaking && !_gvlPaused) {
+                            _gvlFinishListeningTransition();
+                        }
+                    }, 900);
+                    setTimeout(() => {
                         const fb = document.getElementById('gvlActionFlashBanner');
                         if (!fb || fb.classList.contains('hidden')) {
                             _gvlClearGhostPreview();

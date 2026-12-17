@@ -3963,6 +3963,7 @@ async def run_gemini_native_live_session(
                                             )
                                         )
                                     await websocket.send_text(json.dumps({"type": "barge_in"}))
+                                    await websocket.send_text(json.dumps({"type": "state", "state": "listening"}))
                                     continue
                                 it = getattr(sc, "input_transcription", None)
                                 if it and getattr(it, "text", None):
@@ -4006,9 +4007,8 @@ async def run_gemini_native_live_session(
                                         await websocket.send_text(json.dumps({"type": "stt", "text": u_txt}))
                                     if g_txt:
                                         await websocket.send_text(json.dumps({"type": "llm_end", "text": g_txt}))
-                                    if speaking:
-                                        speaking = False
-                                        await websocket.send_text(json.dumps({"type": "state", "state": "listening"}))
+                                    speaking = False
+                                    await websocket.send_text(json.dumps({"type": "state", "state": "listening"}))
                                     if u_txt or g_txt:
                                         asyncio.create_task(
                                             asyncio.to_thread(
