@@ -1917,31 +1917,31 @@
                         </div>
                         <span class="hidden md:inline text-[#5f5b5d]">${idx + 1}</span>
                     </td>
-                    <td class="${mobHideCls} col-span-12 min-w-0 md:py-2 md:px-1.5 order-3 md:order-none md:table-cell">
+                    <td class="${mobHideCls} col-span-12 min-w-0 md:py-2.5 md:px-2 md:align-top order-3 md:order-none md:table-cell">
                         <input id="cellProd_${idx}" type="text" class="input-cell font-semibold" placeholder="Ex: Riz parfumé 25 kg"
                             value="${esc(r.produit)}" oninput="onCellInput(${idx}, 'produit', this.value)">
                         <div class="flex flex-wrap items-center gap-1.5"><span id="rowAlertBadge_${idx}">${alertBadgeHtml}</span>${detailHint}</div>
                         ${customAttrsHtml}
                     </td>
-                    <td class="${mobHideCls} col-span-12 min-w-0 md:py-2 md:px-1.5 order-8 md:order-none md:table-cell">
+                    <td class="${mobHideCls} col-span-12 min-w-0 md:py-2.5 md:px-2 md:align-top order-8 md:order-none md:table-cell">
                         <span class="block md:hidden text-[11px] font-bold text-[#5f5b5d] mb-1">Catégorie</span>
                         <input type="text" class="input-cell" placeholder="Ex: Alimentation"
                             value="${esc(r.categorie)}" oninput="onCellInput(${idx}, 'categorie', this.value)">
                     </td>
-                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-1.5 order-4 md:order-none md:table-cell">
+                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2.5 md:px-2 md:align-top order-4 md:order-none md:table-cell">
                         <span class="block md:hidden text-[11px] font-bold text-[#5f5b5d] mb-1">Qté <span class="text-[#c2410c]">*</span></span>
                         <input id="qtyInput_${idx}" type="number" step="any" min="0" class="input-cell md:text-right font-bold ${qtyClsExtra}" placeholder="0"
                             value="${r.quantite === '' || r.quantite === null || r.quantite === undefined ? '' : esc(r.quantite)}"
                             oninput="onCellInput(${idx}, 'quantite', this.value)">
                     </td>
-                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-1.5 order-5 md:order-none md:table-cell">
+                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2.5 md:px-2 md:align-top order-5 md:order-none md:table-cell">
                         <span class="block md:hidden text-[11px] font-bold text-[#5f5b5d] mb-1">Unité</span>
                         <select class="input-cell font-medium" onchange="onCellInput(${idx}, 'unite', this.value)">
                             ${opts.map(u => `<option value="${esc(u)}" ${u === uCur ? 'selected' : ''}>${esc(u)}</option>`).join('')}
                         </select>
                     </td>
-                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-1.5 order-6 md:order-none md:table-cell">
-                        <div class="min-h-[22px] flex items-center justify-between gap-1 mb-1">
+                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2.5 md:px-2 md:align-top order-6 md:order-none md:table-cell">
+                        <div class="md:hidden min-h-[20px] flex items-center justify-between gap-1 mb-1">
                             <span class="text-[11px] font-bold text-[#5f5b5d] truncate">${r._achatMode === 'TOTAL' ? 'Achat total' : `Achat / <span id="achatUnitLbl_${idx}">${esc(uCur)}</span>`} <span class="text-[#c2410c]">*</span></span>
                             <button type="button" onclick="toggleAchatMode(${idx})"
                                 class="px-1.5 py-0.5 rounded-full text-[9.5px] font-extrabold border transition cursor-pointer shrink-0 ${r._achatMode === 'TOTAL' ? 'bg-[#c2410c] border-[#9a3412] text-white' : 'bg-[#f5f6f8] border-[#e5e7eb] text-[#5f5b5d] hover:text-[#110f10]'}"
@@ -1953,10 +1953,17 @@
                             placeholder="${r._achatMode === 'TOTAL' ? 'Coût total' : 'Prix / ' + esc(uCur)}"
                             value="${pa === null ? '' : esc(r._achatMode === 'TOTAL' && q ? parseFloat((pa * q).toFixed(2)) : pa)}"
                             oninput="onAchatInput(${idx}, this.value)">
-                        <div id="achatHint_${idx}" class="text-[9.5px] font-semibold text-[#5f5b5d] mt-0.5 truncate">${pa !== null && q > 0 ? (r._achatMode === 'TOTAL' ? `= ${fmtFcfa(pa)} / ${esc(uCur)}` : (q > 1 ? `Total lot : ${fmtFcfa(q * pa)}` : `Prix pour 1 ${esc(uCur)}`)) : (r._achatMode === 'TOTAL' ? 'Divisé automatiquement par la qté' : `Prix pour 1 ${esc(uCur)}`)}</div>
+                        <div class="flex items-center justify-between gap-1 mt-1">
+                            <div id="achatHint_${idx}" class="text-[10px] font-semibold text-[#5f5b5d] truncate">${pa !== null && q > 0 ? (r._achatMode === 'TOTAL' ? `= ${fmtFcfa(pa)} / ${esc(uCur)}` : (q > 1 ? `Lot : ${fmtFcfa(q * pa)}` : `/ ${esc(uCur)}`)) : (r._achatMode === 'TOTAL' ? 'Divisé par qté' : `/ ${esc(uCur)}`)}</div>
+                            <button type="button" onclick="toggleAchatMode(${idx})"
+                                class="hidden md:inline-flex px-1.5 py-0.5 rounded-md text-[9.5px] font-bold border transition cursor-pointer shrink-0 ${r._achatMode === 'TOTAL' ? 'bg-[#c2410c] border-[#9a3412] text-white' : 'bg-white border-[#e5e7eb] text-[#5f5b5d] hover:text-[#110f10]'}"
+                                title="Basculer entre prix d'1 unité et coût total du lot">
+                                ${r._achatMode === 'TOTAL' ? 'Total lot' : 'Unit.'}
+                            </button>
+                        </div>
                     </td>
-                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-1.5 order-7 md:order-none md:table-cell">
-                        <div class="min-h-[22px] flex items-center justify-between gap-1 mb-1">
+                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2.5 md:px-2 md:align-top order-7 md:order-none md:table-cell">
+                        <div class="md:hidden min-h-[20px] flex items-center justify-between gap-1 mb-1">
                             <span class="text-[11px] font-bold text-[#5f5b5d] truncate">Vente / ${esc(uCur)}</span>
                             <button type="button" onclick="toggleVenteDetailMode(${idx})"
                                 class="px-1.5 py-0.5 rounded-full text-[9.5px] font-extrabold border transition cursor-pointer shrink-0 ${r.mode_vente === 'DETAIL' ? 'bg-[#c2410c] border-[#9a3412] text-white' : 'bg-[#f5f6f8] border-[#e5e7eb] text-[#5f5b5d] hover:text-[#110f10]'}"
@@ -1964,10 +1971,18 @@
                                 ${r.mode_vente === 'DETAIL' ? 'Pesée: Oui' : 'Pesée ?'}
                             </button>
                         </div>
-                        <input type="number" step="any" min="0" class="input-cell md:text-right" placeholder="Prix ${esc(uCur)} (optionnel)"
+                        <input type="number" step="any" min="0" class="input-cell md:text-right font-semibold" placeholder="Prix ${esc(uCur)} (opt.)"
                             value="${r.prix_vente_unitaire === '' || r.prix_vente_unitaire === null || r.prix_vente_unitaire === undefined ? '' : esc(r.prix_vente_unitaire)}"
                             oninput="onCellInput(${idx}, 'prix_vente_unitaire', this.value)"
                             onkeydown="if(event.key==='Enter'){event.preventDefault(); if(${idx} === rowsData.length - 1){addRows(1);} const nextEl=document.getElementById('cellProd_${idx + 1}'); if(nextEl) nextEl.focus();}">
+                        <div class="hidden md:flex items-center justify-between gap-1 mt-1">
+                            <span class="text-[10px] font-medium text-[#5f5b5d]">/ ${esc(uCur)}</span>
+                            <button type="button" onclick="toggleVenteDetailMode(${idx})"
+                                class="px-1.5 py-0.5 rounded-md text-[9.5px] font-bold border transition cursor-pointer shrink-0 ${r.mode_vente === 'DETAIL' ? 'bg-[#c2410c] border-[#9a3412] text-white' : 'bg-white border-[#e5e7eb] text-[#5f5b5d] hover:text-[#110f10]'}"
+                                title="Activer si vous vendez aussi ce produit par pesée ou au détail (ex: 1 kg à 500 F)">
+                                ${r.mode_vente === 'DETAIL' ? 'Pesée: Oui' : 'Pesée ?'}
+                            </button>
+                        </div>
                         ${r.mode_vente === 'DETAIL' ? `
                         <div class="hidden md:block mt-1.5 p-2 rounded-xl bg-[#fff7ed] border border-[#fed7aa] space-y-1.5 text-[10px]">
                             <div class="flex items-center gap-1">
@@ -2028,15 +2043,15 @@
                             </div>
                         </div>
                     </td>` : ''}
-                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-2 bg-[#fff7ed]/60 border border-[#e5e7eb] md:bg-transparent md:border-0 rounded-xl py-1.5 px-2.5 flex items-center justify-between md:table-cell md:text-right font-extrabold text-[11px] sm:text-xs text-[#110f10] whitespace-nowrap order-9 md:order-none">
+                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-3 md:px-2 md:align-top bg-[#fff7ed]/60 border border-[#e5e7eb] md:bg-transparent md:border-0 rounded-xl md:rounded-none py-1.5 px-2.5 flex items-center justify-between md:table-cell md:text-right font-extrabold text-[11px] sm:text-xs text-[#110f10] whitespace-nowrap order-9 md:order-none">
                         <span class="md:hidden text-[10px] font-semibold text-[#5f5b5d]">Valeur</span>
                         <span id="rowVal_${idx}">${valTxt}</span>
                     </td>
-                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-2 bg-[#fff7ed]/60 border border-[#e5e7eb] md:bg-transparent md:border-0 rounded-xl py-1.5 px-2.5 flex items-center justify-between md:table-cell md:text-right text-[11px] sm:text-xs whitespace-nowrap order-10 md:order-none">
+                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-3 md:px-2 md:align-top bg-[#fff7ed]/60 border border-[#e5e7eb] md:bg-transparent md:border-0 rounded-xl md:rounded-none py-1.5 px-2.5 flex items-center justify-between md:table-cell md:text-right text-[11px] sm:text-xs whitespace-nowrap order-10 md:order-none">
                         <span class="md:hidden text-[10px] font-semibold text-[#5f5b5d]">Marge</span>
                         <span id="rowMarge_${idx}" class="whitespace-nowrap">${margeHtml}</span>
                     </td>
-                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-2 text-right md:text-center order-2 md:order-none md:table-cell">
+                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2.5 md:px-2 md:align-top text-right md:text-center order-2 md:order-none md:table-cell">
                         <div class="inline-flex items-center justify-end gap-1.5">
                             ${!(idx === 0 && isNewBlank) ? `<button type="button" onclick="toggleMobileRowExpand(${idx})" class="md:hidden text-[#5f5b5d] hover:text-[#9a3412] px-1.5 py-0.5 rounded-md bg-[#fff7ed] cursor-pointer" title="Réduire"><i class="fa-solid fa-chevron-up text-xs"></i></button>` : ''}
                             <button type="button" onclick="removeRow(${idx})" class="w-7 h-7 rounded-lg bg-[#110f10] hover:bg-[#262224] text-white inline-flex items-center justify-center transition cursor-pointer shadow-2xs" title="Supprimer cette ligne">
