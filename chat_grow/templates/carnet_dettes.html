@@ -94,11 +94,16 @@
         }
 
         .shell {
-            max-width: 980px;
+            max-width: 100%;
             width: 100%;
             overflow-x: clip;
             margin: 0 auto;
             padding: 10px 14px 40px 14px;
+        }
+        @media (min-width: 768px) {
+            .shell {
+                padding: 16px 24px 40px 24px;
+            }
         }
 
         .hero {
