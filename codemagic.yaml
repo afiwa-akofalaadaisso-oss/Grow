@@ -1,0 +1,61 @@
+workflows:
+  ios-testflight:
+    name: Growth iOS (TestFlight / App Store)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: codemagic_asc
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.growth.pme
+      vars:
+        XCODE_PROJECT: "ios/App/App.xcodeproj"
+        XCODE_SCHEME: "App"
+        BUNDLE_ID: "com.growth.pme"
+      node: 20
+      xcode: latest
+    scripts:
+      - name: Install Node dependencies & sync Capacitor iOS
+        script: |
+          npm ci
+          npx cap sync ios
+      - name: Set up code signing settings on Xcode project
+        script: |
+          xcode-project use-profiles
+      - name: Increment build number
+        script: |
+          cd ios/App
+          agvtool new-version -all $(($(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" || echo 0) + 1))
+      - name: Build IPA for TestFlight / App Store
+        script: |
+          xcode-project build-ipa \
+            --project "$XCODE_PROJECT" \
+            --scheme "$XCODE_SCHEME"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+
+  android-apk:
+    name: Growth Android APK
+    instance_type: linux_x2
+    max_build_duration: 30
+    environment:
+      node: 20
+      java: 21
+    scripts:
+      - name: Install dependencies & sync Capacitor Android
+        script: |
+          npm ci
+          npx cap sync android
+      - name: Build Debug & Release APK
+        script: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+    artifacts:
+      - android/app/build/outputs/apk/**/*.apk
