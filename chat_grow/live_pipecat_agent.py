@@ -2434,6 +2434,7 @@ async def run_gemini_native_live_session(
     user_talking = False
     last_speech_ts = 0.0
     thinking_sent = False
+    speech_bytes_turn = 0
     u_buf: list = []
     g_buf: list = []
     resume_handle: Optional[str] = None
@@ -2465,7 +2466,7 @@ async def run_gemini_native_live_session(
                         pass
 
                     async def _ws_to_gemini():
-                        nonlocal client_disconnected, user_talking, last_speech_ts, thinking_sent, _lang_pref
+                        nonlocal client_disconnected, user_talking, last_speech_ts, thinking_sent, speech_bytes_turn, _lang_pref
                         import audioop as _aud
                         while True:
                             msg = await websocket.receive()
@@ -2482,6 +2483,7 @@ async def run_gemini_native_live_session(
                                         user_talking = True
                                         last_speech_ts = _now_t
                                         thinking_sent = False
+                                        speech_bytes_turn += len(raw_b)
                                     elif user_talking and not speaking and not thinking_sent and (_now_t - last_speech_ts) >= 0.55:
                                         user_talking = False
                                         thinking_sent = True
@@ -3984,6 +3986,17 @@ async def run_gemini_native_live_session(
                                     g_txt = re.sub(r"\s+", " ", "".join(g_buf)).strip()
                                     u_buf.clear()
                                     g_buf.clear()
+                                    if u_txt or g_txt:
+                                        _dur_q = max(1.0, speech_bytes_turn / 32000.0)
+                                        speech_bytes_turn = 0
+                                        async def _consume_quota_nat_bg(_d: float = _dur_q):
+                                            try:
+                                                from chat_grow.database import consommer_quota_vocal_mensuel
+                                                q_upd = await asyncio.to_thread(consommer_quota_vocal_mensuel, phone, _d, 1500)
+                                                await websocket.send_text(json.dumps({"type": "quota", **q_upd}))
+                                            except Exception:
+                                                pass
+                                        asyncio.create_task(_consume_quota_nat_bg())
                                     if hasattr(websocket, "flush_audio"):
                                         try:
                                             await websocket.flush_audio()
