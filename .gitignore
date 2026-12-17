@@ -59,3 +59,11 @@ Thumbs.db
 .vscode/
 .idea/
 
+# Node / Capacitor build artifacts
+node_modules/
+android/.gradle/
+android/app/build/
+android/build/
+ios/App/Pods/
+ios/App/build/
+

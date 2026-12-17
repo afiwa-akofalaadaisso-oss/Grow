@@ -1,0 +1,23 @@
+{
+  "appId": "com.growth.pme",
+  "appName": "Growth",
+  "webDir": "mobile_www",
+  "server": {
+    "url": "https://grow-2epo.onrender.com/dashboard",
+    "cleartext": false,
+    "allowNavigation": [
+      "grow-2epo.onrender.com",
+      "*.livekit.cloud",
+      "*.onrender.com"
+    ]
+  },
+  "ios": {
+    "contentInset": "automatic",
+    "allowsLinkPreview": false,
+    "scrollEnabled": true
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true
+  }
+}

@@ -7,7 +7,10 @@
     "dev": "node dev.js",
     "start": "node dev.js",
     "app": "cd chat_grow && python -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload",
-    "tunnel": "node dev.js --tunnel-only"
+    "tunnel": "node dev.js --tunnel-only",
+    "cap:sync": "npx cap sync",
+    "cap:android": "npx cap open android",
+    "cap:ios": "npx cap open ios"
   },
   "keywords": [
     "grow",
@@ -19,6 +22,11 @@
     "comptabilite"
   ],
   "author": "Grow Team",
-  "license": "ISC"
+  "license": "ISC",
+  "dependencies": {
+    "@capacitor/android": "9.2.0",
+    "@capacitor/cli": "9.2.0",
+    "@capacitor/core": "9.2.0",
+    "@capacitor/ios": "9.2.0"
+  }
 }
-
