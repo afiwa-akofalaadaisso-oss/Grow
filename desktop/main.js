@@ -3,6 +3,14 @@ const path = require('path');
 
 const GROWTH_URL = 'https://grow-2epo.onrender.com/dashboard';
 
+// Autoriser l'audio WebRTC et LiveKit automatiquement dès le démarrage sans geste utilisateur
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
+function isTrustedOrigin(url) {
+  const u = String(url || '').toLowerCase();
+  return u.includes('grow-2epo.onrender.com') || u.includes('livekit.cloud');
+}
+
 function createWindow() {
   const iconPath = path.join(__dirname, '..', 'chat_grow', 'static', 'grow_icon_squircle_hd.png');
   const win = new BrowserWindow({
@@ -31,13 +39,16 @@ if (process.platform === 'win32') {
 }
 
 app.whenReady().then(() => {
+  const allowedPerms = new Set(['media', 'mediaKeySystem', 'notifications', 'audioCapture', 'speaker-selection']);
+
+  session.defaultSession.setPermissionCheckHandler((webContents, permission, requestingOrigin) => {
+    const url = (webContents && webContents.getURL()) || requestingOrigin || '';
+    return allowedPerms.has(permission) && isTrustedOrigin(url);
+  });
+
   session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
-    const url = webContents.getURL() || '';
-    const allowed = ['media', 'mediaKeySystem', 'notifications', 'audioCapture'];
-    if (allowed.includes(permission) && (url.includes('grow-2epo.onrender.com') || url.includes('livekit.cloud'))) {
-      return callback(true);
-    }
-    return callback(false);
+    const url = (webContents && webContents.getURL()) || '';
+    return callback(allowedPerms.has(permission) && isTrustedOrigin(url));
   });
 
   createWindow();

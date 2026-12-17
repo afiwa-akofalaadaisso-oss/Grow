@@ -11,7 +11,35 @@
     "cap:sync": "npx cap sync",
     "cap:android": "npx cap open android",
     "cap:ios": "npx cap open ios",
-    "desktop": "electron desktop/main.js"
+    "desktop": "electron desktop/main.js",
+    "desktop:build": "electron-builder --win"
+  },
+  "build": {
+    "appId": "com.growth.pme",
+    "productName": "Growth",
+    "directories": {
+      "output": "dist_desktop"
+    },
+    "extraMetadata": {
+      "main": "desktop/main.js"
+    },
+    "files": [
+      "desktop/**/*",
+      "chat_grow/static/grow_icon_squircle_hd.png",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "chat_grow/static/grow_icon_squircle_hd.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
   },
   "keywords": [
     "grow",
@@ -31,6 +59,7 @@
     "@capacitor/ios": "9.2.0"
   },
   "devDependencies": {
-    "electron": "^45.8.1"
+    "electron": "^45.8.1",
+    "electron-builder": "^26.18.0"
   }
 }
