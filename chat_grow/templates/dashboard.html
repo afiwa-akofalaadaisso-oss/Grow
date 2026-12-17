@@ -1678,22 +1678,6 @@
                                 class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-[#5f5b5d] transition cursor-pointer">Wolof</button>
                         </div>
                     </div>
-
-                    <div class="px-4 py-3.5 space-y-2.5">
-                        <div class="flex items-center gap-3">
-                            <i class="fa-solid fa-bolt text-[#c2410c] w-5 text-center"></i>
-                            <div>
-                                <div class="text-xs font-bold text-[#110f10]">Voix du Mode Live</div>
-                                <div id="liveEngineStatusSub" class="text-[10.5px] text-[#5f5b5d]">Gemini Live natif (actif uniquement)</div>
-                            </div>
-                        </div>
-                        <div class="grid grid-cols-1 gap-1.5" role="group" aria-label="Choix de la voix Live">
-                            <button type="button" id="btnLiveEng_gemini_native" onclick="setGrowthLiveEngine('gemini_native')"
-                                class="px-2 py-2 rounded-xl text-[11px] font-bold border border-[#c2410c] bg-[#c2410c] text-white shadow-xs transition-all text-center cursor-pointer">
-                                Gemini Live (seul moteur actif)
-                            </button>
-                        </div>
-                    </div>
                 </div>
             </div>
 
@@ -5328,7 +5312,7 @@
             }
             const sub = document.getElementById('liveEngineStatusSub');
             if (sub) {
-                sub.textContent = 'Gemini Live natif (Orus · ultra-rapide · seul moteur actif)';
+                sub.textContent = 'Voix Growth Live active';
             }
         }
         window.setGrowthLiveEngine = function () {
