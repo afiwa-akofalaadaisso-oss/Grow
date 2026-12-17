@@ -1876,7 +1876,7 @@
 
                 const rowAttrs = (r.attributs_metier && typeof r.attributs_metier === 'object') ? r.attributs_metier : {};
                 const allFieldKeys = Array.from(new Set([...Object.keys(rowAttrs), ...shopCustomFields]));
-                const customAttrsHtml = `
+                const customAttrsHtml = allFieldKeys.length ? `
                     <div class="mt-1.5 flex flex-wrap items-center gap-1">
                         ${allFieldKeys.map(k => {
                             const v = rowAttrs[k] || '';
@@ -1886,10 +1886,7 @@
                                 ${v ? `<button type="button" onclick="removeCustomAttr(${idx}, '${esc(k).replace(/'/g, "\\'")}')" class="text-slate-400 hover:text-rose-600 font-bold cursor-pointer" title="Retirer">×</button>` : ''}
                             </span>`;
                         }).join('')}
-                        <button type="button" onclick="addCustomAttrPrompt(${idx})" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-white border border-dashed border-[#d1d5db] hover:border-[#c2410c] text-[9.5px] font-bold text-[#5f5b5d] hover:text-[#c2410c] cursor-pointer transition" title="Ajouter un champ personnalisé pour ce métier">
-                            <i class="fa-solid fa-plus text-[8px]"></i> Champ métier
-                        </button>
-                    </div>`;
+                    </div>` : '';
 
                 html += `
                 <tr id="stockRow_${idx}" class="grid grid-cols-12 gap-1.5 sm:gap-2 md:gap-0 md:table-row items-start md:items-center ${rowBgCls}">
