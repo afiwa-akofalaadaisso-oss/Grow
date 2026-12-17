@@ -13478,8 +13478,11 @@
             window._gvlShowTip = function (btnEl, txt) {
                 const tipEl = document.getElementById('gvlTipDetail');
                 document.querySelectorAll('.gvl-tip-btn').forEach(b => {
-                    b.classList.remove('bg-[#110f10]', 'text-white', 'border-[#110f10]');
+                    b.classList.remove('bg-[#110f10]', 'text-white', '!text-white', 'border-[#110f10]');
                     b.classList.add('bg-white', 'text-[#110f10]', 'border-[#e5e7eb]');
+                    b.style.backgroundColor = '';
+                    b.style.color = '';
+                    b.style.borderColor = '';
                 });
                 if (btnEl && tipEl && tipEl.textContent === txt && !tipEl.classList.contains('hidden')) {
                     tipEl.classList.add('hidden');
@@ -13487,7 +13490,10 @@
                 }
                 if (btnEl) {
                     btnEl.classList.remove('bg-white', 'text-[#110f10]', 'border-[#e5e7eb]');
-                    btnEl.classList.add('bg-[#110f10]', 'text-white', 'border-[#110f10]');
+                    btnEl.classList.add('bg-[#110f10]', 'text-white', '!text-white', 'border-[#110f10]');
+                    btnEl.style.backgroundColor = '#110f10';
+                    btnEl.style.color = '#ffffff';
+                    btnEl.style.borderColor = '#110f10';
                 }
                 if (tipEl && txt) {
                     tipEl.textContent = txt;
