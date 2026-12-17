@@ -988,6 +988,57 @@
             }
         }
 
+        /* Sur ordinateur (≥ 768px), le menu principal passe en haut de l'écran */
+        @media (min-width: 768px) {
+            #pmeMobileBottomPillNav {
+                top: 0 !important;
+                bottom: auto !important;
+                padding-bottom: 0 !important;
+                height: 52px !important;
+                background: #110f10 !important;
+                align-items: center !important;
+                box-shadow: 0 2px 10px rgba(17, 15, 16, 0.12);
+            }
+            #pmeMobileBottomPillNav > div:first-child,
+            #pmeActiveNotchCircle {
+                display: none !important;
+            }
+            #pmeBottomTabsGrid {
+                max-width: 760px !important;
+                gap: 8px;
+                align-items: center !important;
+            }
+            .growth-pill-tab {
+                height: 36px !important;
+                flex-direction: row !important;
+                justify-content: center !important;
+                gap: 7px !important;
+                padding: 0 14px !important;
+                border-radius: 9999px !important;
+            }
+            .growth-pill-tab.active {
+                background: #c2410c !important;
+                color: #ffffff !important;
+            }
+            .growth-pill-tab .mob-tab-dot {
+                display: none !important;
+            }
+            header#pmeTopHeader {
+                top: 52px !important;
+            }
+            #pmeEmbeddedViewWrap {
+                top: 108px !important;
+                bottom: 0 !important;
+            }
+            main#pmeJournalMain,
+            #pmeEtatsDashboard,
+            #pmeIdentiteDashboard,
+            #pmeNotifsDashboard {
+                padding-top: 120px !important;
+                padding-bottom: 24px !important;
+            }
+        }
+
         .growth-pill-tab .mob-tab-ico {
             font-size: 16px;
             margin-bottom: 5px;
