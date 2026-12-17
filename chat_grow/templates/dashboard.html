@@ -12072,6 +12072,9 @@
         async function loadLangueGrowthSettings() {
             _syncLangueGrowthUi();
             const ph = (typeof window._getActiveChatPhone === 'function' ? window._getActiveChatPhone() : '') || (localStorage.getItem('growth_pme_phone') || '');
+            if (typeof window._gvlSendLangToLive === 'function') {
+                window._gvlSendLangToLive(_growthLangPref);
+            }
             if (!ph) return;
             try {
                 const r = await fetch(`/api/pme/langue?phone=${encodeURIComponent(ph)}&_t=${Date.now()}`, { cache: 'no-store' });
@@ -12088,6 +12091,9 @@
             localStorage.setItem('growth_langue_preferee', _growthLangPref);
             _syncLangueGrowthUi();
             const ph = (typeof window._getActiveChatPhone === 'function' ? window._getActiveChatPhone() : '') || (localStorage.getItem('growth_pme_phone') || '');
+            if (typeof window._gvlSendLangToLive === 'function') {
+                window._gvlSendLangToLive(_growthLangPref);
+            }
             if (!ph) return;
             try {
                 await fetch('/api/pme/langue', {
@@ -12099,6 +12105,7 @@
         }
 
         document.addEventListener('DOMContentLoaded', () => {
+            setTimeout(() => { if (typeof window._gvlPrewarmWebRTC === 'function') window._gvlPrewarmWebRTC(); }, 300);
             setTimeout(loadFraisMarchandSettings, 1400);
             setTimeout(loadLangueGrowthSettings, 1450);
             (function _initHeroDottedOrb() {
@@ -14498,10 +14505,40 @@
             function _gvlReleaseWakeLock() {
                 try { if (_gvlWakeLock) { _gvlWakeLock.release(); _gvlWakeLock = null; } } catch (_) { }
             }
+            window._gvlSendLangToLive = function (langVal) {
+                try {
+                    const msgStr = JSON.stringify({ type: 'set_lang', lang: langVal === 'wo' ? 'wo' : 'fr' });
+                    if (_gvlLkRoom && _gvlLkRoom.state === 'connected' && _gvlLkRoom.localParticipant) {
+                        _gvlLkRoom.localParticipant.publishData(new TextEncoder().encode(msgStr), { reliable: true }).catch(() => { });
+                    }
+                    if (_gvlWs && _gvlWs.readyState === WebSocket.OPEN) {
+                        _gvlWs.send(msgStr);
+                    }
+                } catch (_) { }
+            };
+
+            window._gvlPrewarmWebRTC = function () {
+                try {
+                    if (typeof _ensureLiveKitSdk === 'function') _ensureLiveKitSdk().catch(() => { });
+                    const ph = (typeof window._getActiveChatPhone === 'function' ? window._getActiveChatPhone() : '') || (localStorage.getItem('growth_pme_phone') || '');
+                    if (ph) {
+                        fetch('/api/livekit/prewarm', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ phone: ph }),
+                        }).catch(() => { });
+                    }
+                } catch (_) { }
+            };
+
             document.addEventListener('visibilitychange', () => {
                 if (document.visibilityState === 'visible' && _gvlActive) {
                     _gvlAcquireWakeLock();
                     try { if (_gvlPlayCtx && _gvlPlayCtx.state === 'suspended') _gvlPlayCtx.resume().catch(() => { }); } catch (_) { }
+                    if (_gvlLkRoom && _gvlLkRoom.state !== 'connected' && typeof _gvlConnectLiveKit === 'function') {
+                        _gvlConnectLiveKit().catch(() => { });
+                        return;
+                    }
                     try { if (_gvlLkRoom && typeof _gvlLkRoom.startAudio === 'function') _gvlLkRoom.startAudio().catch(() => { }); } catch (_) { }
                     if (_gvlLkAudioEls && _gvlLkAudioEls.length) {
                         _gvlLkAudioEls.forEach(el => { try { el.muted = false; el.volume = 1.0; if (el.paused) el.play().catch(() => { }); } catch (_) { } });

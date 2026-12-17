@@ -2101,7 +2101,7 @@ async def run_gemini_native_live_session(
 
     _lang_pref = str((_ob_init or {}).get("langue_preferee") or "fr").lower().strip()
     _lang_rule_block = (
-        "\n\nLANGUE PERMANENTE CONFIGURÉE : WOLOF. Réponds et parle TOUJOURS en wolof naturel et fluide du Sénégal (sauf si le commerçant demande explicitement de parler français)."
+        "\n\nLANGUE PERMANENTE VERROUILLÉE : WOLOF EXCLUSIF. Même si le commerçant te parle en français ou mélange français et wolof, tu DOIS TOUJOURS répondre, expliquer, poser tes questions et annoncer les chiffres EXCLUSIVEMENT en wolof naturel et fluide du Sénégal. Ne repasse JAMAIS en français tant que le paramètre Wolof est actif."
         if _lang_pref in ("wo", "wolof")
         else "\n\nLANGUE PERMANENTE CONFIGURÉE : FRANÇAIS. Réponds et parle TOUJOURS en français clair et naturel (sauf si le commerçant demande explicitement de parler wolof)."
     )
@@ -2465,7 +2465,7 @@ async def run_gemini_native_live_session(
                         pass
 
                     async def _ws_to_gemini():
-                        nonlocal client_disconnected, user_talking, last_speech_ts, thinking_sent
+                        nonlocal client_disconnected, user_talking, last_speech_ts, thinking_sent, _lang_pref
                         import audioop as _aud
                         while True:
                             msg = await websocket.receive()
@@ -2502,6 +2502,17 @@ async def run_gemini_native_live_session(
                                                 await websocket.send_text('{"type":"pong"}')
                                             except Exception:
                                                 pass
+                                        elif ev.get("type") == "set_lang":
+                                            _new_lg = "wo" if str(ev.get("lang") or "").lower().strip() in ("wo", "wolof") else "fr"
+                                            _lang_pref = _new_lg
+                                            if isinstance(live_ob_cache.get("state"), dict):
+                                                live_ob_cache["state"]["langue_preferee"] = _new_lg
+                                            _lg_inst = (
+                                                "[SYSTÈME] LANGUE VERROUILLÉE EN WOLOF EXCLUSIF : même si l'utilisateur parle français, réponds désormais TOUJOURS uniquement en wolof naturel du Sénégal."
+                                                if _new_lg == "wo"
+                                                else "[SYSTÈME] Langue configurée sur FRANÇAIS."
+                                            )
+                                            await sess.send_realtime_input(text=_lg_inst)
                                         elif ev.get("type") in ("force_send", "end_turn"):
                                             await sess.send_realtime_input(audio_stream_end=True)
                                         elif ev.get("type") == "justificatif_uploaded":

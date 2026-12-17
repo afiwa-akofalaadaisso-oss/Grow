@@ -9123,6 +9123,19 @@ async def api_livekit_token(request: Request, payload: Dict[str, Any]):
     }
 
 
+@app.post("/api/livekit/prewarm")
+async def api_livekit_prewarm(payload: Dict[str, Any]):
+    """Préchauffe en RAM le contexte Live (entreprise, onboarding, transactions, notifs) avant ouverture du canal."""
+    clean_p = re.sub(r"\D", "", str(payload.get("phone") or ""))
+    if clean_p:
+        try:
+            from chat_grow.live_pipecat_agent import _prewarm_live_session
+            asyncio.create_task(_prewarm_live_session(clean_p))
+        except Exception:
+            pass
+    return {"status": "ok"}
+
+
 @app.get("/api/livekit/diag/{room_name}")
 async def api_livekit_diag(room_name: str):
     from chat_grow.live_pipecat_agent import _LIVEKIT_ROOM_STATUS, _ACTIVE_LIVEKIT_ROOMS
@@ -10573,7 +10586,7 @@ async def api_get_langue_pme(phone: str = ""):
     clean_p = _normalize_pme_phone_digits(phone)
     if not clean_p:
         return {"ok": True, "langue": "fr"}
-    ob = await asyncio.to_thread(get_onboarding_state, clean_p) or {}
+    ob = await asyncio.to_thread(get_onboarding_state, clean_p, True) or {}
     lang = str(ob.get("langue_preferee") or "fr").lower().strip()
     return {"ok": True, "langue": "wo" if lang in ("wo", "wolof") else "fr"}
 
@@ -10586,6 +10599,14 @@ async def api_save_langue_pme(request: Request):
     lang_val = "wo" if raw_l in ("wo", "wolof") else "fr"
     if clean_p:
         await asyncio.to_thread(update_onboarding_state, clean_p, "langue_preferee", lang_val)
+        sp_l = get_supabase()
+        if sp_l:
+            try:
+                await asyncio.to_thread(
+                    lambda: sp_l.table("entreprises").update({"langue_preferee": lang_val}).eq("telephone_whatsapp", clean_p).execute()
+                )
+            except Exception:
+                pass
     return {"ok": True, "langue": lang_val}
 
 
