@@ -1206,34 +1206,8 @@
 
         function renderStockModelBar() {
             const bar = document.getElementById('stockModelBar');
-            if (!bar) return;
-            const nonEmpty = rowsData.filter(r => String(r.produit || '').trim());
-            const missingHints = [];
-            nonEmpty.forEach(r => {
-                const pa = numOrNull(r.prix_achat_unitaire);
-                const pv = numOrNull(r.prix_vente_unitaire);
-                const pvd = numOrNull(r.prix_vente_detail);
-                if (pa === null || pa <= 0) missingHints.push(`${r.produit} (prix d'achat)`);
-                else if (r.mode_vente === 'DETAIL' && (!pvd || pvd <= 0)) missingHints.push(`${r.produit} (prix pesée)`);
-                else if ((!pv || pv <= 0) && (!pvd || pvd <= 0)) missingHints.push(`${r.produit} (prix vente)`);
-            });
-            const hasCustom = shopStockTemplate && shopStockTemplate.actif;
-            const customFields = getShopCustomFields();
-            const hasPeseeRow = nonEmpty.some(r => r.mode_vente === 'DETAIL');
-            if (!hasCustom && missingHints.length === 0 && !hasPeseeRow && customFields.length === 0) {
-                bar.classList.add('hidden');
-                return;
-            }
-            bar.classList.remove('hidden');
-            const leftHtml = missingHints.length > 0
-                ? `<div class="text-[#9a3412] font-bold"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Pour calculer bénéfices &amp; déduire le stock auto, complétez : <span class="font-extrabold">${esc(missingHints.slice(0, 3).join(', '))}${missingHints.length > 3 ? '…' : ''}</span></div>`
-                : (hasCustom
-                    ? `<div class="text-[#110f10] font-bold"><i class="fa-solid fa-wand-magic-sparkles text-[#c2410c] mr-1"></i>Mon mode actif : <span class="text-[#9a3412]">${esc(shopStockTemplate.unite_defaut || 'unité')}${shopStockTemplate.mode_vente_defaut === 'DETAIL' ? ' · Pesée (' + esc(shopStockTemplate.unite_detail_defaut || 'kg') + ')' : ''}${(shopStockTemplate.champs_metier && shopStockTemplate.champs_metier.length) ? ' · ' + esc(shopStockTemplate.champs_metier.join(', ')) : ''}</span></div>`
-                    : `<div class="text-[#110f10] font-bold"><i class="fa-solid fa-wand-magic-sparkles text-[#c2410c] mr-1"></i>Architecture prête pour vos ventes &amp; marges auto.</div>`);
-            const rightHtml = hasCustom
-                ? `<button type="button" onclick="saveShopStockTemplate(true)" class="px-2.5 py-1 rounded-full bg-white border border-[#e5e7eb] text-[#5f5b5d] hover:text-rose-700 text-[10px] font-extrabold cursor-pointer shrink-0">Revenir par défaut</button>`
-                : `<button type="button" onclick="saveShopStockTemplate(false)" class="px-2.5 py-1 rounded-full bg-[#110f10] hover:bg-[#272224] text-white text-[10px] font-extrabold cursor-pointer shrink-0"><i class="fa-solid fa-bookmark mr-1 text-[#ea580c]"></i>Garder comme mon mode</button>`;
-            bar.innerHTML = `${leftHtml}${rightHtml}`;
+            if (bar) bar.classList.add('hidden');
+            return;
         }
 
         async function saveShopStockTemplate(reset = false) {
