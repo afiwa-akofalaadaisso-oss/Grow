@@ -1836,12 +1836,12 @@
                 const mobHideCls = isMobOpen ? '' : 'hidden md:table-cell';
 
                 const rowBgCls = isInv
-                    ? 'row-invalid border border-rose-300 rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-0 md:p-0'
+                    ? 'row-invalid bg-white border border-rose-300 rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-0 md:p-0'
                     : (alertSt === 'RUPTURE'
-                        ? 'bg-rose-50/90 hover:bg-rose-100/70 border border-rose-200 border-l-4 border-l-rose-500 rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
+                        ? 'bg-white hover:bg-white border border-[#e5e7eb] border-l-4 border-l-rose-500 rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-y-0 md:border-r-0 md:p-0 md:hover:bg-white'
                         : (alertSt === 'FAIBLE'
-                            ? 'bg-[#fff7ed]/85 hover:bg-[#ffedd5]/70 border border-[#fed7aa] border-l-4 border-l-[#c2410c] rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-y-0 md:border-r-0 md:p-0'
-                            : 'bg-white border border-[#e5e7eb] rounded-2xl p-2.5 sm:p-3 shadow-[0_4px_14px_rgba(17,15,16,0.05)] md:shadow-none md:rounded-none md:border-0 md:p-0 md:hover:bg-[#fff7ed]'));
+                            ? 'bg-white hover:bg-white border border-[#e5e7eb] border-l-4 border-l-[#c2410c] rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-y-0 md:border-r-0 md:p-0 md:hover:bg-white'
+                            : 'bg-white hover:bg-white border border-[#e5e7eb] rounded-2xl p-2.5 sm:p-3 shadow-[0_4px_14px_rgba(17,15,16,0.05)] md:shadow-none md:rounded-none md:border-0 md:p-0 md:hover:bg-white'));
                 const qtyClsExtra = (isInv && q === null) ? 'invalid' : (alertSt === 'RUPTURE' ? '!border-rose-400 !text-rose-700 !bg-rose-50/60' : (alertSt === 'FAIBLE' ? '!border-[#ea580c] !text-[#9a3412] !bg-[#fff7ed]/70' : ''));
                 const alertBadgeHtml = alertSt === 'RUPTURE'
                     ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[9.5px] font-extrabold mt-1">Rupture</span>`
