@@ -28645,6 +28645,46 @@ async def start_scheduler():
         scheduler.add_job(weekly_closure_check, "cron", day_of_week="sun", hour="18", minute="00", timezone=TZ_DAKAR)
         scheduler.add_job(monthly_closure_check, "cron", day="last", hour="18", minute="30", timezone=TZ_DAKAR)
         scheduler.add_job(check_and_send_dgid_reminders, "cron", hour="09", minute="15", timezone=TZ_DAKAR)
+        async def annual_amortissement_681_31dec():
+            """Clôture annuelle SMT (31 décembre) : inscrit la dotation aux amortissements 681 non-cash (PATRIMOINE) dans le Journal."""
+            sp = get_supabase()
+            if not sp:
+                return
+            now_d = get_now_dakar()
+            yr = now_d.year
+            flag_key = f"cloture_681_{yr}_done"
+            try:
+                ents = sp.table("entreprises").select("id, telephone_whatsapp").execute().data or []
+                for ent in ents:
+                    ent_id = ent.get("id")
+                    phone = re.sub(r"\D", "", str(ent.get("telephone_whatsapp") or ""))
+                    if not ent_id or not phone:
+                        continue
+                    ob_e = get_onboarding_state(phone) or {}
+                    if ob_e.get(flag_key):
+                        continue
+                    reg_e = list(ob_e.get("immobilisations_registre") or [])
+                    txs_e = get_transactions_resilient(str(ent_id)) or []
+                    tbl_e = calculer_tableau_amortissement(reg_e, raw_txs=txs_e, date_cloture=datetime(yr, 12, 31).date())
+                    dot_e = int(tbl_e.get("total_dotation_exercice") or 0)
+                    if dot_e > 0:
+                        save_transaction_resilient({
+                            "entreprise_id": ent_id,
+                            "libelle": f"Clôture {yr} — Dotation aux amortissements (681)",
+                            "compte_syscohada": "681",
+                            "type_flux": "SORTIE",
+                            "est_professionnel": True,
+                            "montant_fcfa": dot_e,
+                            "source_paiement": "PATRIMOINE",
+                            "date_operation": f"{yr}-12-31",
+                            "statut_validation": "VALIDE_PME",
+                        })
+                        invalidate_dashboard_cache(entreprise_id=ent_id)
+                    update_onboarding_state(phone, flag_key, True)
+            except Exception as e_681:
+                print(f"[CLOTURE 681 31DEC ERR] {e_681}")
+
+        scheduler.add_job(annual_amortissement_681_31dec, "cron", month="12", day="31", hour="23", minute="50", timezone=TZ_DAKAR)
         scheduler.add_job(check_and_push_live_alerts_30m, "interval", minutes=5)
 
         scheduler.start()
