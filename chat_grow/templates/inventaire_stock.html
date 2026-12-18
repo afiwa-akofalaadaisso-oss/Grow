@@ -387,6 +387,14 @@
             </section>
 
             <!-- KPIs SYNTHÈSE (carrousel empilé circulaire sur mobile, 5 colonnes sur PC) -->
+            <div class="flex items-center justify-end mb-1.5">
+                <button type="button" id="btnToggleStockKpis" onclick="toggleStockKpisRow()"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f5f6f8] hover:bg-[#e5e7eb] border border-[#e5e7eb] text-[10.5px] font-bold text-[#5f5b5d] hover:text-[#110f10] transition cursor-pointer"
+                    title="Afficher ou masquer la ligne des indicateurs">
+                    <span id="stockKpisToggleLbl">Masquer</span>
+                    <i id="stockKpisChevron" class="fa-solid fa-chevron-up text-[10px]"></i>
+                </button>
+            </div>
             <section id="kpiCarousel" class="md:grid md:grid-cols-5 md:gap-3.5 md:mx-0 mb-2 md:pb-1">
                 <div onclick="handleKpiCardTap(0)"
                     class="growth-kpi-card kpi-card-refs p-2.5 sm:p-4 md:min-h-[136px] flex flex-col justify-between">
@@ -1597,7 +1605,29 @@
         window.addEventListener('message', (ev) => {
             if (!ev.data) return;
             if (ev.data.type === 'GROWTH_REFRESH_STOCK') {
-                loadCatalogue();
+                function _applyStockKpisCollapsed(collapsed) {
+            const sec = document.getElementById('kpiCarousel');
+            const lbl = document.getElementById('stockKpisToggleLbl');
+            const ico = document.getElementById('stockKpisChevron');
+            if (!sec) return;
+            sec.classList.toggle('hidden', Boolean(collapsed));
+            if (lbl) lbl.textContent = collapsed ? 'Afficher les indicateurs' : 'Masquer';
+            if (ico) ico.className = collapsed ? 'fa-solid fa-chevron-down text-[10px]' : 'fa-solid fa-chevron-up text-[10px]';
+        }
+        window.toggleStockKpisRow = function () {
+            const sec = document.getElementById('kpiCarousel');
+            if (!sec) return;
+            const next = !sec.classList.contains('hidden');
+            try { localStorage.setItem('growth_stock_kpis_collapsed', next ? '1' : '0'); } catch (_) { }
+            _applyStockKpisCollapsed(next);
+        };
+        try {
+            if (localStorage.getItem('growth_stock_kpis_collapsed') === '1') {
+                _applyStockKpisCollapsed(true);
+            }
+        } catch (_) { }
+
+        loadCatalogue();
                 return;
             }
             if (ev.data.type === 'GROWTH_FOCUS_STOCK') {
@@ -2465,6 +2495,28 @@
         });
 
 
+
+        function _applyStockKpisCollapsed(collapsed) {
+            const sec = document.getElementById('kpiCarousel');
+            const lbl = document.getElementById('stockKpisToggleLbl');
+            const ico = document.getElementById('stockKpisChevron');
+            if (!sec) return;
+            sec.classList.toggle('hidden', Boolean(collapsed));
+            if (lbl) lbl.textContent = collapsed ? 'Afficher les indicateurs' : 'Masquer';
+            if (ico) ico.className = collapsed ? 'fa-solid fa-chevron-down text-[10px]' : 'fa-solid fa-chevron-up text-[10px]';
+        }
+        window.toggleStockKpisRow = function () {
+            const sec = document.getElementById('kpiCarousel');
+            if (!sec) return;
+            const next = !sec.classList.contains('hidden');
+            try { localStorage.setItem('growth_stock_kpis_collapsed', next ? '1' : '0'); } catch (_) { }
+            _applyStockKpisCollapsed(next);
+        };
+        try {
+            if (localStorage.getItem('growth_stock_kpis_collapsed') === '1') {
+                _applyStockKpisCollapsed(true);
+            }
+        } catch (_) { }
 
         loadCatalogue();
     </script>
