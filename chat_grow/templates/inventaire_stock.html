@@ -1605,29 +1605,7 @@
         window.addEventListener('message', (ev) => {
             if (!ev.data) return;
             if (ev.data.type === 'GROWTH_REFRESH_STOCK') {
-                function _applyStockKpisCollapsed(collapsed) {
-            const sec = document.getElementById('kpiCarousel');
-            const lbl = document.getElementById('stockKpisToggleLbl');
-            const ico = document.getElementById('stockKpisChevron');
-            if (!sec) return;
-            sec.classList.toggle('hidden', Boolean(collapsed));
-            if (lbl) lbl.textContent = collapsed ? 'Afficher les indicateurs' : 'Masquer';
-            if (ico) ico.className = collapsed ? 'fa-solid fa-chevron-down text-[10px]' : 'fa-solid fa-chevron-up text-[10px]';
-        }
-        window.toggleStockKpisRow = function () {
-            const sec = document.getElementById('kpiCarousel');
-            if (!sec) return;
-            const next = !sec.classList.contains('hidden');
-            try { localStorage.setItem('growth_stock_kpis_collapsed', next ? '1' : '0'); } catch (_) { }
-            _applyStockKpisCollapsed(next);
-        };
-        try {
-            if (localStorage.getItem('growth_stock_kpis_collapsed') === '1') {
-                _applyStockKpisCollapsed(true);
-            }
-        } catch (_) { }
-
-        loadCatalogue();
+                loadCatalogue();
                 return;
             }
             if (ev.data.type === 'GROWTH_FOCUS_STOCK') {

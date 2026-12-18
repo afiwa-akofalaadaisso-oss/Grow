@@ -11094,6 +11094,13 @@
                     return;
                 }
                 const act = { ...(item.action || {}) };
+                if (item.category === 'STOCK') {
+                    act.view = 'stock';
+                    if (!act.produit && item.title) {
+                        const partsSt = String(item.title).split(':');
+                        if (partsSt.length > 1) act.produit = partsSt.slice(1).join(':').trim();
+                    }
+                }
                 if (act.view === 'journal' && !act.preset && item.category === 'PAIEMENT') {
                     act.preset = 'today';
                 }
@@ -11263,7 +11270,7 @@
                 } finally {
                     try { inputEl.value = ''; } catch (_) { }
                     if (camBtn) camBtn.disabled = false;
-                    if (fileBtn) { fileBtn.disabled = false; fileBtn.textContent = '🖼️ Uploader fichier'; }
+                    if (fileBtn) { fileBtn.disabled = false; fileBtn.textContent = 'Uploader fichier'; }
                 }
             };
 
