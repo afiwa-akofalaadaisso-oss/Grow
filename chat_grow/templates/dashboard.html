@@ -11204,11 +11204,11 @@
                         <div class="flex items-center gap-2">
                             <button type="button" id="pmeNotifJustifCamBtn" onclick="document.getElementById('pmeNotifJustifCamInput').click()"
                                 class="flex-1 py-2.5 px-3 rounded-2xl bg-[#e85d04] text-white text-xs font-black cursor-pointer active:scale-95 transition">
-                                📷 Prendre photo
+                                Prendre photo
                             </button>
                             <button type="button" id="pmeNotifJustifFileBtn" onclick="document.getElementById('pmeNotifJustifFileInput').click()"
                                 class="flex-1 py-2.5 px-3 rounded-2xl bg-[#110f10] text-white text-xs font-bold cursor-pointer active:scale-95 transition">
-                                🖼️ Uploader fichier
+                                Uploader fichier
                             </button>
                         </div>
                     </div>
@@ -15139,8 +15139,8 @@
                         throw new Error('Upload invalide');
                     }
                 } catch (_) {
-                    if (camBtn) { camBtn.disabled = false; camBtn.textContent = '📷 Prendre photo'; }
-                    if (upBtn) { upBtn.disabled = false; upBtn.textContent = '🖼️ Importer photo'; }
+                    if (camBtn) { camBtn.disabled = false; camBtn.textContent = 'Prendre photo'; }
+                    if (upBtn) { upBtn.disabled = false; upBtn.textContent = 'Importer photo'; }
                 } finally {
                     try { inputEl.value = ''; } catch (_) { }
                     if (window._gvlProofPause) window._gvlProofPause(false);
