@@ -1589,6 +1589,14 @@
                 </div>
 
                 <!-- Carrousel Coverflow KPI (5 cartes identiques à Inventaire Stock) -->
+                <div style="display:flex; justify-content:flex-end; margin: 6px 0 8px 0;">
+                    <button type="button" id="btnToggleCarnetKpis" onclick="toggleCarnetKpisRow()"
+                        style="display:inline-flex; align-items:center; gap:6px; padding:5px 11px; border-radius:9999px; background:#f5f6f8; border:1px solid #e5e7eb; font-size:11px; font-weight:700; color:#5f5b5d; cursor:pointer;"
+                        title="Afficher ou masquer la ligne des indicateurs">
+                        <span id="carnetKpisToggleLbl">Masquer</span>
+                        <i id="carnetKpisChevron" class="fa-solid fa-chevron-up" style="font-size:10px;"></i>
+                    </button>
+                </div>
                 <section id="carnetKpiCarousel">
                     <div onclick="handleCarnetKpiTap(0)" class="growth-kpi-card kpi-card-refs">
                         <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
@@ -2855,6 +2863,34 @@
                 setTimeout(runHl, 200);
             }
         });
+
+        function _applyCarnetKpisCollapsed(collapsed) {
+            const sec = document.getElementById('carnetKpiCarousel');
+            const lbl = document.getElementById('carnetKpisToggleLbl');
+            const ico = document.getElementById('carnetKpisChevron');
+            if (!sec) return;
+            const isCol = Boolean(collapsed);
+            sec.dataset.collapsed = isCol ? '1' : '0';
+            if (isCol) {
+                sec.style.setProperty('display', 'none', 'important');
+            } else {
+                sec.style.removeProperty('display');
+            }
+            if (lbl) lbl.textContent = isCol ? 'Afficher les indicateurs' : 'Masquer';
+            if (ico) ico.className = isCol ? 'fa-solid fa-chevron-down' : 'fa-solid fa-chevron-up';
+        }
+        window.toggleCarnetKpisRow = function () {
+            const sec = document.getElementById('carnetKpiCarousel');
+            if (!sec) return;
+            const next = sec.dataset.collapsed !== '1';
+            try { localStorage.setItem('growth_carnet_kpis_collapsed', next ? '1' : '0'); } catch (_) { }
+            _applyCarnetKpisCollapsed(next);
+        };
+        try {
+            if (localStorage.getItem('growth_carnet_kpis_collapsed') === '1') {
+                _applyCarnetKpisCollapsed(true);
+            }
+        } catch (_) { }
 
     </script>
     <script src="/static/js/growth_pro_select.js?v=1"></script>

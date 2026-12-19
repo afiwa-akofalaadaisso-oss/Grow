@@ -1860,19 +1860,7 @@
                     : (alertSt === 'FAIBLE' ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-[#ffedd5] text-[#9a3412] text-[9.5px] font-extrabold mt-1">Stock faible</span>` : '');
                 const pillColor = alertSt === 'RUPTURE' ? 'bg-rose-500 text-white' : (alertSt === 'FAIBLE' ? 'bg-[#ea580c] text-white' : 'bg-[#c2410c] border border-[#9a3412] text-white');
 
-                const rowAttrs = (r.attributs_metier && typeof r.attributs_metier === 'object') ? r.attributs_metier : {};
-                const allFieldKeys = Array.from(new Set([...Object.keys(rowAttrs), ...shopCustomFields]));
-                const customAttrsHtml = allFieldKeys.length ? `
-                    <div class="mt-1.5 flex flex-wrap items-center gap-1">
-                        ${allFieldKeys.map(k => {
-                            const v = rowAttrs[k] || '';
-                            return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-[#f8f9fa] border border-[#e5e7eb] text-[10px]">
-                                <span class="font-bold text-[#9a3412]">${esc(k)}:</span>
-                                <input type="text" class="w-14 bg-transparent text-[#110f10] font-semibold focus:outline-none border-b border-transparent focus:border-[#c2410c]" placeholder="..." value="${esc(v)}" oninput="setCustomAttr(${idx}, '${esc(k).replace(/'/g, "\\'")}', this.value)">
-                                ${v ? `<button type="button" onclick="removeCustomAttr(${idx}, '${esc(k).replace(/'/g, "\\'")}')" class="text-slate-400 hover:text-rose-600 font-bold cursor-pointer" title="Retirer">×</button>` : ''}
-                            </span>`;
-                        }).join('')}
-                    </div>` : '';
+                const customAttrsHtml = '';
 
                 html += `
                 <tr id="stockRow_${idx}" class="grid grid-cols-12 gap-1.5 sm:gap-2 md:gap-0 md:table-row items-start md:items-center ${rowBgCls}">
@@ -2479,14 +2467,20 @@
             const lbl = document.getElementById('stockKpisToggleLbl');
             const ico = document.getElementById('stockKpisChevron');
             if (!sec) return;
-            sec.classList.toggle('hidden', Boolean(collapsed));
-            if (lbl) lbl.textContent = collapsed ? 'Afficher les indicateurs' : 'Masquer';
-            if (ico) ico.className = collapsed ? 'fa-solid fa-chevron-down text-[10px]' : 'fa-solid fa-chevron-up text-[10px]';
+            const isCol = Boolean(collapsed);
+            sec.dataset.collapsed = isCol ? '1' : '0';
+            if (isCol) {
+                sec.style.setProperty('display', 'none', 'important');
+            } else {
+                sec.style.removeProperty('display');
+            }
+            if (lbl) lbl.textContent = isCol ? 'Afficher les indicateurs' : 'Masquer';
+            if (ico) ico.className = isCol ? 'fa-solid fa-chevron-down text-[10px]' : 'fa-solid fa-chevron-up text-[10px]';
         }
         window.toggleStockKpisRow = function () {
             const sec = document.getElementById('kpiCarousel');
             if (!sec) return;
-            const next = !sec.classList.contains('hidden');
+            const next = sec.dataset.collapsed !== '1';
             try { localStorage.setItem('growth_stock_kpis_collapsed', next ? '1' : '0'); } catch (_) { }
             _applyStockKpisCollapsed(next);
         };
