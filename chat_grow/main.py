@@ -840,6 +840,9 @@ def is_paiement_keyword(text: str) -> bool:
     return t in exact_phrases or any(k in t for k in ("abonnement pay", "payé mon abonnement", "paye mon abonnement", "paiement abonnement"))
 
 
+SUBSCRIPTION_LOCK_ENABLED = False
+
+
 def obtenir_info_abonnement(phone: str) -> dict:
     """
     Retourne le statut d'abonnement complet pour un client :
@@ -850,6 +853,15 @@ def obtenir_info_abonnement(phone: str) -> dict:
     - date_paiement_fr: str
     - date_expiration_fr: str
     """
+    if not SUBSCRIPTION_LOCK_ENABLED:
+        return {
+            "est_abonne": True,
+            "est_expire": False,
+            "jamais_paye": False,
+            "jours_restants": 999,
+            "date_paiement_fr": "",
+            "date_expiration_fr": "",
+        }
     clean_p = str(phone).replace("+", "").replace(" ", "").strip()
     st = get_onboarding_state(clean_p)
     now = datetime.now()
@@ -27963,6 +27975,8 @@ async def check_and_send_abonnement_j7_reminders():
     - 2 jours avant pour l'Essai Gratuit de 7 jours (avec offre bienvenue 9 000 FCFA)
     - 7 jours avant pour l'Abonnement standard (avec réduction fidélité 9 000 FCFA au lieu de 10 000 FCFA).
     """
+    if not SUBSCRIPTION_LOCK_ENABLED:
+        return
     try:
         states = load_onboarding_states()
         base_url = get_public_base_url()
