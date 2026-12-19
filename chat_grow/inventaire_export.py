@@ -634,6 +634,116 @@ def generer_modele_stock_xlsx() -> bytes:
     return out.getvalue()
 
 
+def generer_modele_stock_pdf() -> bytes:
+    """Génère un modèle PDF imprimable (A4 paysage) du tableau de stock à l'effigie de Growth."""
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=landscape(A4),
+        leftMargin=12 * mm,
+        rightMargin=12 * mm,
+        topMargin=11 * mm,
+        bottomMargin=11 * mm,
+        title="Modèle Stock Growth",
+    )
+
+    c_charcoal = colors.HexColor("#110f10")
+    c_orange = colors.HexColor("#c2410c")
+    c_orange_soft = colors.HexColor("#fff7ed")
+    c_border = colors.HexColor("#e5e7eb")
+    c_muted = colors.HexColor("#5f5b5d")
+
+    st_title = ParagraphStyle("msTitle", fontName="Helvetica-Bold", fontSize=13.5, textColor=colors.white, leading=17)
+    st_meta = ParagraphStyle("msMeta", fontName="Helvetica", fontSize=8, textColor=colors.HexColor("#fed7aa"), alignment=TA_RIGHT, leading=11)
+    st_th = ParagraphStyle("msTh", fontName="Helvetica-Bold", fontSize=7.8, textColor=colors.white, alignment=TA_CENTER, leading=10)
+    st_td_l = ParagraphStyle("msTdL", fontName="Helvetica", fontSize=8, textColor=c_charcoal, alignment=TA_LEFT, leading=10)
+    st_td_c = ParagraphStyle("msTdC", fontName="Helvetica", fontSize=8, textColor=c_charcoal, alignment=TA_CENTER, leading=10)
+    st_td_r = ParagraphStyle("msTdR", fontName="Helvetica", fontSize=8, textColor=c_charcoal, alignment=TA_RIGHT, leading=10)
+    st_foot = ParagraphStyle("msFoot", fontName="Helvetica", fontSize=7.5, textColor=c_muted, alignment=TA_LEFT, leading=10)
+
+    logo_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "grow_icon_squircle.png")
+    logo_cell: Any = ""
+    if os.path.exists(logo_path):
+        try:
+            logo_cell = Image(logo_path, width=11 * mm, height=11 * mm)
+        except Exception:
+            logo_cell = ""
+
+    hdr_tbl = Table(
+        [[
+            logo_cell,
+            Paragraph("<b>Modèle Catalogue Stock — Growth</b><br/><font size='8' color='#fed7aa'>Fiche prête à remplir à la main ou à scanner directement avec Prendre photo / Uploader image</font>", st_title),
+            Paragraph("<b>Format A4 Paysage</b><br/>3 exemples + 15 lignes vierges", st_meta),
+        ]],
+        colWidths=[14 * mm, 195 * mm, 64 * mm],
+    )
+    hdr_tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), c_charcoal),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 8),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+        ("TOPPADDING", (0, 0), (-1, -1), 8),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+    ]))
+
+    headers = [
+        Paragraph("Produit", st_th),
+        Paragraph("Catégorie", st_th),
+        Paragraph("Quantité", st_th),
+        Paragraph("Unité", st_th),
+        Paragraph("Prix achat unit. (F)", st_th),
+        Paragraph("Prix vente unit. (F)", st_th),
+        Paragraph("Valeur stock (F)", st_th),
+    ]
+    rows: List[List[Any]] = [headers]
+    exemples = [
+        ("Riz parfumé 25 kg", "Alimentation", "20", "sac", "12 500", "14 000", "250 000"),
+        ("Huile 5 L", "Alimentation", "15", "bidon", "5 000", "—", "75 000"),
+        ("Skip liquide", "Entretien", "12", "bouteille", "1 800", "2 200", "21 600"),
+    ]
+    for prod, cat, qte, u, pa, pv, val in exemples:
+        rows.append([
+            Paragraph(_xml_esc(prod), st_td_l),
+            Paragraph(_xml_esc(cat), st_td_l),
+            Paragraph(_xml_esc(qte), st_td_r),
+            Paragraph(_xml_esc(u), st_td_c),
+            Paragraph(_xml_esc(pa), st_td_r),
+            Paragraph(_xml_esc(pv), st_td_r),
+            Paragraph(_xml_esc(val), st_td_r),
+        ])
+    for _ in range(15):
+        rows.append(["", "", "", "", "", "", ""])
+
+    tbl = Table(
+        rows,
+        colWidths=[70 * mm, 42 * mm, 24 * mm, 28 * mm, 36 * mm, 36 * mm, 37 * mm],
+        rowHeights=[8.5 * mm] + [7.5 * mm] * (len(rows) - 1),
+        repeatRows=1,
+    )
+    tbl_style = [
+        ("BACKGROUND", (0, 0), (-1, 0), c_orange),
+        ("GRID", (0, 0), (-1, -1), 0.5, c_border),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 5),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+        ("BACKGROUND", (0, 1), (-1, 3), c_orange_soft),
+    ]
+    for r_i in range(4, len(rows)):
+        if r_i % 2 == 1:
+            tbl_style.append(("BACKGROUND", (0, r_i), (-1, r_i), colors.HexColor("#fafaf9")))
+    tbl.setStyle(TableStyle(tbl_style))
+
+    story = [
+        hdr_tbl,
+        Spacer(1, 5 * mm),
+        tbl,
+        Spacer(1, 4 * mm),
+        Paragraph("Astuce Growth : remplissez cette fiche puis prenez-la en photo avec « Prendre photo » ou « Uploader image » dans l'onglet Stock pour la remplir automatiquement.", st_foot),
+    ]
+    doc.build(story)
+    return buf.getvalue()
+
+
 def _parse_int_montant(val: Any) -> int:
     if val is None or val == "-" or val == "":
         return 0
@@ -908,7 +1018,7 @@ def generer_journal_xlsx(
     r1_cells = [cell_s(1, 1, f"GROWTH PME — {nom_ent} | Journal Général des Écritures Comptables (SYSCOHADA SMT)", 1)] + [
         cell_s(c, 1, "", 1) for c in range(2, 10)
     ]
-    rows_xml.append(f'<row r="1" ht="32" customHeight="1">{"".join(r1_cells)}</row>')
+    rows_xml.append(f'<row r="1" ht="28" customHeight="1">{"".join(r1_cells)}</row>')
 
     # Row 2: Subtitle & KPIs
     r2_cells = [
@@ -919,7 +1029,7 @@ def generer_journal_xlsx(
         cell_s(8, 2, "Total Crédits :", 7),
         cell_n(9, 2, tot_credit, 9),
     ]
-    rows_xml.append(f'<row r="2" ht="24" customHeight="1">{"".join(r2_cells)}</row>')
+    rows_xml.append(f'<row r="2" ht="20" customHeight="1">{"".join(r2_cells)}</row>')
     rows_xml.append('<row r="3" ht="8" customHeight="1"></row>')
 
     headers = [
@@ -927,9 +1037,8 @@ def generer_journal_xlsx(
         "Compte SYSCOHADA", "Tiers / Bénéficiaire", "Débit (FCFA)", "Crédit (FCFA)", "Statut Audit"
     ]
     r4_cells = [cell_s(i + 1, 4, h, 3) for i, h in enumerate(headers)]
-    rows_xml.append(f'<row r="4" ht="34" customHeight="1">{"".join(r4_cells)}</row>')
+    rows_xml.append(f'<row r="4" ht="26" customHeight="1">{"".join(r4_cells)}</row>')
 
-    import math as _math
     start_row = 5
     for idx, ec in enumerate(ecritures):
         r_idx = start_row + idx
@@ -937,23 +1046,18 @@ def generer_journal_xlsx(
         ref = str(ec.get("ref") or f"PC-2026-{idx + 1:03d}")
         deb = _parse_int_montant(ec.get("debit"))
         cred = _parse_int_montant(ec.get("credit"))
-        lib_txt = str(ec.get("libelle") or "")
-        tiers_txt = str(ec.get("tiers") or "")
-        n_lines_lib = max(1, sum(max(1, _math.ceil(len(p) / 48)) for p in (lib_txt.splitlines() or [""])))
-        n_lines_trs = max(1, sum(max(1, _math.ceil(len(p) / 26)) for p in (tiers_txt.splitlines() or [""])))
-        row_ht = max(24, max(n_lines_lib, n_lines_trs) * 16 + 8)
         c_list = [
             cell_s(1, r_idx, idx + 1, 5),
             cell_s(2, r_idx, dt_txt, 5),
             cell_s(3, r_idx, ref, 5),
-            cell_s(4, r_idx, lib_txt, 4),
+            cell_s(4, r_idx, ec.get("libelle") or "", 4),
             cell_s(5, r_idx, ec.get("compte") or "", 5),
-            cell_s(6, r_idx, tiers_txt, 4),
+            cell_s(6, r_idx, ec.get("tiers") or "", 4),
             cell_n(7, r_idx, deb, 6),
             cell_n(8, r_idx, cred, 6),
             cell_s(9, r_idx, "Certifié SYSCOHADA • 10 ans", 5),
         ]
-        rows_xml.append(f'<row r="{r_idx}" ht="{row_ht}" customHeight="1">{"".join(c_list)}</row>')
+        rows_xml.append(f'<row r="{r_idx}" ht="20" customHeight="1">{"".join(c_list)}</row>')
 
     end_row = start_row + max(0, len(ecritures) - 1)
     tot_row = start_row + len(ecritures)
@@ -970,9 +1074,9 @@ def generer_journal_xlsx(
         cell_f(8, tot_row, sum_cred, 9),
         cell_s(9, tot_row, "Balance vérifiée", 7),
     ]
-    rows_xml.append(f'<row r="{tot_row}" ht="26" customHeight="1">{"".join(tot_cells)}</row>')
+    rows_xml.append(f'<row r="{tot_row}" ht="22" customHeight="1">{"".join(tot_cells)}</row>')
 
-    col_widths = [7, 19, 17, 54, 21, 30, 17, 17, 27]
+    col_widths = [8, 18, 16, 40, 18, 24, 16, 16, 26]
     cols_xml = "".join(f'<col min="{i+1}" max="{i+1}" width="{w}" customWidth="1"/>' for i, w in enumerate(col_widths))
 
     sheet1_xml = f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>

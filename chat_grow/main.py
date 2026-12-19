@@ -3011,6 +3011,19 @@ async def api_download_modele_stock_excel():
     )
 
 
+@app.get("/api/stock-catalogue/modele-pdf")
+async def api_download_modele_stock_pdf():
+    """Télécharge le modèle PDF Growth prêt à imprimer, remplir ou scanner."""
+    from chat_grow.inventaire_export import generer_modele_stock_pdf
+
+    content = generer_modele_stock_pdf()
+    return Response(
+        content=content,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="Modele_Stock_Growth.pdf"', **_NO_STORE_HEADERS},
+    )
+
+
 @app.get("/carnet-dettes", response_class=HTMLResponse)
 async def serve_carnet_dettes(request: Request, phone: str = None, tab: str = "clients", id: str = None):
     """Interface interactive colorée des Carnets Crédits Clients (411) & Dettes Fournisseurs (401)."""

@@ -585,6 +585,12 @@
                                 title="Télécharger le modèle Excel Growth (.xlsx)">
                                 <i class="fa-solid fa-download text-[#9a3412]"></i> Modèle Excel
                             </a>
+                            <a href="/api/stock-catalogue/modele-pdf" download="Modele_Stock_Growth.pdf"
+                                onclick="document.getElementById('invAnnPopover')?.classList.add('hidden'); if(/iPad|iPhone|iPod/.test(navigator.userAgent||'')){event.preventDefault(); _openIosExportModal(this.href, 'Modele_Stock_Growth.pdf', true);}"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] font-semibold whitespace-nowrap transition cursor-pointer"
+                                title="Télécharger le modèle PDF Growth (.pdf)">
+                                <i class="fa-solid fa-file-pdf text-[#9a3412]"></i> Modèle PDF
+                            </a>
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
                             <button type="button" id="btnInvAnnPopover" onclick="toggleInventaireAnnuelPopover(this, event)"
