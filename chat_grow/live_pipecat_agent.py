@@ -2438,6 +2438,7 @@ async def run_gemini_native_live_session(
 
     cli = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
     speaking = False
+    last_bot_audio_ts = 0.0
     user_talking = False
     last_speech_ts = 0.0
     thinking_sent = False
@@ -2473,7 +2474,7 @@ async def run_gemini_native_live_session(
                         pass
 
                     async def _ws_to_gemini():
-                        nonlocal client_disconnected, user_talking, last_speech_ts, thinking_sent, speech_bytes_turn, _lang_pref
+                        nonlocal client_disconnected, user_talking, last_speech_ts, thinking_sent, speech_bytes_turn, _lang_pref, speaking, last_bot_audio_ts
                         import audioop as _aud
                         while True:
                             msg = await websocket.receive()
@@ -2491,6 +2492,9 @@ async def run_gemini_native_live_session(
                                         last_speech_ts = _now_t
                                         thinking_sent = False
                                         speech_bytes_turn += len(raw_b)
+                                        if speaking and last_bot_audio_ts > 0 and (_now_t - last_bot_audio_ts) >= 1.5:
+                                            speaking = False
+                                            asyncio.create_task(websocket.send_text(json.dumps({"type": "state", "state": "listening"})))
                                     elif user_talking and not speaking and not thinking_sent and (_now_t - last_speech_ts) >= 0.55:
                                         user_talking = False
                                         thinking_sent = True
@@ -3983,13 +3987,14 @@ async def run_gemini_native_live_session(
                                     for p in mt.parts:
                                         idata = getattr(p, "inline_data", None)
                                         if idata and getattr(idata, "data", None):
+                                            last_bot_audio_ts = asyncio.get_running_loop().time()
                                             if not speaking:
                                                 speaking = True
                                                 thinking_sent = False
                                                 user_talking = False
                                                 await websocket.send_text(json.dumps({"type": "state", "state": "speaking"}))
                                             await websocket.send_bytes(idata.data)
-                                if getattr(sc, "turn_complete", False):
+                                if getattr(sc, "turn_complete", False) or getattr(sc, "generation_complete", False):
                                     u_txt = re.sub(r"\s+", " ", "".join(u_buf)).strip()
                                     g_txt = re.sub(r"\s+", " ", "".join(g_buf)).strip()
                                     u_buf.clear()
@@ -4012,7 +4017,7 @@ async def run_gemini_native_live_session(
                                             pass
                                     if u_txt:
                                         await websocket.send_text(json.dumps({"type": "stt", "text": u_txt}))
-                                    if g_txt:
+                                    if g_txt or speaking:
                                         await websocket.send_text(json.dumps({"type": "llm_end", "text": g_txt}))
                                     speaking = False
                                     await websocket.send_text(json.dumps({"type": "state", "state": "listening"}))
@@ -4030,6 +4035,12 @@ async def run_gemini_native_live_session(
                                             )
                                         )
                             if not got_any:
+                                if speaking:
+                                    speaking = False
+                                    try:
+                                        await websocket.send_text(json.dumps({"type": "state", "state": "listening"}))
+                                    except Exception:
+                                        pass
                                 break
 
                     t_in = asyncio.create_task(_ws_to_gemini())

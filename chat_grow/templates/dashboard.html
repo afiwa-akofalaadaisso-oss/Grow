@@ -13574,6 +13574,43 @@
                 }
                 _gvlSpeaking = Boolean(speaking);
                 if (wEl) wEl.classList.toggle('gvl-speaking', _gvlSpeaking);
+                if (_gvlSpeaking) {
+                    window._gvlSpeakStartedAt = performance.now();
+                    window._gvlRemoteLastSoundAt = performance.now();
+                    if (!window._gvlSpeakingWatchdog) {
+                        window._gvlSpeakingWatchdog = setInterval(() => {
+                            if (!_gvlActive || !_gvlSpeaking || _gvlPaused) {
+                                clearInterval(window._gvlSpeakingWatchdog);
+                                window._gvlSpeakingWatchdog = null;
+                                return;
+                            }
+                            const nowMs = performance.now();
+                            let remoteTalking = false;
+                            if (_gvlLkRoom && _gvlLkRoom.remoteParticipants) {
+                                _gvlLkRoom.remoteParticipants.forEach((p) => {
+                                    if (p && (p.isSpeaking || Number(p.audioLevel || 0) > 0.015)) {
+                                        remoteTalking = true;
+                                    }
+                                });
+                            } else if (_gvlAudioPlaying) {
+                                remoteTalking = true;
+                            }
+                            if (remoteTalking) {
+                                window._gvlRemoteLastSoundAt = nowMs;
+                            }
+                            const sinceStart = nowMs - (window._gvlSpeakStartedAt || nowMs);
+                            const sinceSound = nowMs - (window._gvlRemoteLastSoundAt || nowMs);
+                            if ((sinceStart > 1800 && sinceSound > 1600) || sinceStart > 18000) {
+                                clearInterval(window._gvlSpeakingWatchdog);
+                                window._gvlSpeakingWatchdog = null;
+                                _gvlFinishListeningTransition();
+                            }
+                        }, 350);
+                    }
+                } else if (window._gvlSpeakingWatchdog) {
+                    clearInterval(window._gvlSpeakingWatchdog);
+                    window._gvlSpeakingWatchdog = null;
+                }
             }
 
             function _gvlSyncDarkTheme() {
