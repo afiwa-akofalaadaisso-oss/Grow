@@ -575,18 +575,10 @@
                         </div>
                     </div>
 
-                    <!-- Import Excel/CSV, Modèle & Historique en pilules alignées -->
+                    <!-- Modèle & Historique en pilules alignées -->
                     <div id="quickToolsPanel"
                         class="flex items-center justify-between gap-1.5 sm:gap-2.5 text-[11px] overflow-x-auto scrollbar-none">
                         <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-                            <label
-                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] font-bold whitespace-nowrap transition cursor-pointer"
-                                title="Importer un fichier Excel (.xlsx) ou CSV">
-                                <i class="fa-solid fa-file-excel text-[#9a3412]"></i>
-                                <span>Importer Excel/CSV</span>
-                                <input type="file" id="excelFileInput" accept=".csv,.tsv,.xlsx,.xls" class="hidden"
-                                    onchange="handleExcelImport(event)">
-                            </label>
                             <a href="/api/stock-catalogue/modele-excel" download="Modele_Stock_Growth.xlsx"
                                 onclick="document.getElementById('invAnnPopover')?.classList.add('hidden'); if(/iPad|iPhone|iPod/.test(navigator.userAgent||'')){event.preventDefault(); _openIosExportModal(this.href, 'Modele_Stock_Growth.xlsx', false);}"
                                 class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] font-semibold whitespace-nowrap transition cursor-pointer"
