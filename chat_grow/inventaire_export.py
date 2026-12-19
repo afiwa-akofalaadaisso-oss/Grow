@@ -292,7 +292,7 @@ def generer_inventaire_annuel_xlsx(
   <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
   <cellXfs count="10">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
-    <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" horizontal="left"/></xf>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" horizontal="center"/></xf>
     <xf numFmtId="0" fontId="2" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" horizontal="left"/></xf>
     <xf numFmtId="0" fontId="3" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" horizontal="center" wrapText="1"/></xf>
     <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" horizontal="left"/></xf>
@@ -985,7 +985,7 @@ def generer_journal_xlsx(
   <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
   <cellXfs count="10">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
-    <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" horizontal="left"/></xf>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" horizontal="center"/></xf>
     <xf numFmtId="0" fontId="2" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" horizontal="left"/></xf>
     <xf numFmtId="0" fontId="3" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" horizontal="center" wrapText="1"/></xf>
     <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" horizontal="left" wrapText="1"/></xf>
@@ -1006,9 +1006,10 @@ def generer_journal_xlsx(
         v = int(round(float(val or 0)))
         return f'<c r="{ref}" s="{style_i}"><v>{v}</v></c>'
 
-    def cell_f(col_i: int, row_i: int, formula: str, style_i: int) -> str:
+    def cell_f(col_i: int, row_i: int, formula: str, style_i: int, cached_val: Any = 0) -> str:
         ref = f"{_col_letter(col_i)}{row_i}"
-        return f'<c r="{ref}" s="{style_i}"><f>{_xml_esc(formula)}</f></c>'
+        v = int(round(float(cached_val or 0)))
+        return f'<c r="{ref}" s="{style_i}"><f>{_xml_esc(formula)}</f><v>{v}</v></c>'
 
     tot_debit = sum(_parse_int_montant(ec.get("debit")) for ec in ecritures)
     tot_credit = sum(_parse_int_montant(ec.get("credit")) for ec in ecritures)
@@ -1018,7 +1019,7 @@ def generer_journal_xlsx(
     r1_cells = [cell_s(1, 1, f"GROWTH PME — {nom_ent} | Journal Général des Écritures Comptables (SYSCOHADA SMT)", 1)] + [
         cell_s(c, 1, "", 1) for c in range(2, 10)
     ]
-    rows_xml.append(f'<row r="1" ht="28" customHeight="1">{"".join(r1_cells)}</row>')
+    rows_xml.append(f'<row r="1" ht="30" customHeight="1">{"".join(r1_cells)}</row>')
 
     # Row 2: Subtitle & KPIs
     r2_cells = [
@@ -1037,7 +1038,7 @@ def generer_journal_xlsx(
         "Compte SYSCOHADA", "Tiers / Bénéficiaire", "Débit (FCFA)", "Crédit (FCFA)", "Statut Audit"
     ]
     r4_cells = [cell_s(i + 1, 4, h, 3) for i, h in enumerate(headers)]
-    rows_xml.append(f'<row r="4" ht="26" customHeight="1">{"".join(r4_cells)}</row>')
+    rows_xml.append(f'<row r="4" ht="30" customHeight="1">{"".join(r4_cells)}</row>')
 
     start_row = 5
     for idx, ec in enumerate(ecritures):
@@ -1046,18 +1047,22 @@ def generer_journal_xlsx(
         ref = str(ec.get("ref") or f"PC-2026-{idx + 1:03d}")
         deb = _parse_int_montant(ec.get("debit"))
         cred = _parse_int_montant(ec.get("credit"))
+        lib_txt = str(ec.get("libelle") or "")
+        tiers_txt = str(ec.get("tiers") or "")
+        n_lines = max(1, (len(lib_txt) + 38) // 39, (len(tiers_txt) + 23) // 24)
+        row_h = max(20, min(68, 15 * n_lines + 5))
         c_list = [
             cell_s(1, r_idx, idx + 1, 5),
             cell_s(2, r_idx, dt_txt, 5),
             cell_s(3, r_idx, ref, 5),
-            cell_s(4, r_idx, ec.get("libelle") or "", 4),
+            cell_s(4, r_idx, lib_txt, 4),
             cell_s(5, r_idx, ec.get("compte") or "", 5),
-            cell_s(6, r_idx, ec.get("tiers") or "", 4),
+            cell_s(6, r_idx, tiers_txt, 4),
             cell_n(7, r_idx, deb, 6),
             cell_n(8, r_idx, cred, 6),
             cell_s(9, r_idx, "Certifié SYSCOHADA • 10 ans", 5),
         ]
-        rows_xml.append(f'<row r="{r_idx}" ht="20" customHeight="1">{"".join(c_list)}</row>')
+        rows_xml.append(f'<row r="{r_idx}" ht="{row_h}" customHeight="1">{"".join(c_list)}</row>')
 
     end_row = start_row + max(0, len(ecritures) - 1)
     tot_row = start_row + len(ecritures)
@@ -1070,13 +1075,13 @@ def generer_journal_xlsx(
         cell_s(4, tot_row, "TOTAL GÉNÉRAL DU JOURNAL COMPTABLE", 7),
         cell_s(5, tot_row, "", 7),
         cell_s(6, tot_row, "", 7),
-        cell_f(7, tot_row, sum_deb, 8),
-        cell_f(8, tot_row, sum_cred, 9),
+        cell_f(7, tot_row, sum_deb, 8, tot_debit),
+        cell_f(8, tot_row, sum_cred, 9, tot_credit),
         cell_s(9, tot_row, "Balance vérifiée", 7),
     ]
-    rows_xml.append(f'<row r="{tot_row}" ht="22" customHeight="1">{"".join(tot_cells)}</row>')
+    rows_xml.append(f'<row r="{tot_row}" ht="24" customHeight="1">{"".join(tot_cells)}</row>')
 
-    col_widths = [8, 18, 16, 40, 18, 24, 16, 16, 26]
+    col_widths = [7, 19, 17, 42, 20, 26, 17, 17, 28]
     cols_xml = "".join(f'<col min="{i+1}" max="{i+1}" width="{w}" customWidth="1"/>' for i, w in enumerate(col_widths))
 
     sheet1_xml = f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
