@@ -14191,9 +14191,16 @@
                     _gvlBusy = true;
                     _gvlReadySfxPlayedForTurn = false;
                     clearTimeout(_gvlSfxFallbackTimer);
+                    clearTimeout(window._gvlThinkingWatchdog);
                     _gvlSfxFallbackTimer = setTimeout(() => {
                         if (_gvlActive && !_gvlPaused && !_gvlSpeaking) _playAppleFeedbackSound('thinking');
                     }, 300);
+                    window._gvlThinkingWatchdog = setTimeout(() => {
+                        if (_gvlActive && _gvlBusy && !_gvlSpeaking && !_gvlPaused) {
+                            _gvlBusy = false;
+                            _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
+                        }
+                    }, 4500);
                     _gvlSetUi('Réflexion...', 'Growth prépare sa réponse...', false);
                 } else if (msg.type === 'live_step' && (msg.label || msg.speak_text)) {
                     _gvlSetUi('En cours…', String(msg.label || msg.speak_text), false);
@@ -14296,15 +14303,46 @@
                     && _gvlLkRoom.remoteParticipants.size > 0
                 ) {
                     if (!isPreconnect) {
-                        try { await _gvlLkRoom.startAudio(); } catch (_) { }
-                        if (_gvlLkAudioEls && _gvlLkAudioEls.length) {
-                            _gvlLkAudioEls.forEach(el => { try { el.volume = 1.0; el.play().catch(() => { }); } catch (_) { } });
+                        try {
+                            try { await _gvlLkRoom.startAudio(); } catch (_) { }
+                            if (_gvlLkAudioEls && _gvlLkAudioEls.length) {
+                                _gvlLkAudioEls.forEach(el => { try { el.volume = 1.0; el.play().catch(() => { }); } catch (_) { } });
+                            }
+                            await _gvlLkRoom.localParticipant.setMicrophoneEnabled(true);
+                            // Vérifier que l'agent Gemini derrière LiveKit répond toujours (ping/pong)
+                            const alive = await new Promise((resolve) => {
+                                let done = false;
+                                const tmr = setTimeout(() => { if (!done) { done = true; resolve(false); } }, 900);
+                                const onPong = (payload) => {
+                                    try {
+                                        const m = JSON.parse(new TextDecoder().decode(payload));
+                                        if (m && m.type === 'pong' && !done) {
+                                            done = true; clearTimeout(tmr);
+                                            try { _gvlLkRoom.off(window.LivekitClient.RoomEvent.DataReceived, onPong); } catch (_) { }
+                                            resolve(true);
+                                        }
+                                    } catch (_) { }
+                                };
+                                try {
+                                    _gvlLkRoom.on(window.LivekitClient.RoomEvent.DataReceived, onPong);
+                                    _gvlLkRoom.localParticipant.publishData(new TextEncoder().encode('{"type":"ping"}'), { reliable: true }).catch(() => { });
+                                } catch (_) { clearTimeout(tmr); resolve(false); }
+                            });
+                            if (!alive) {
+                                try { _gvlLkRoom.disconnect(); } catch (_) { }
+                                _gvlLkRoom = null;
+                            } else {
+                                _gvlSetConnStatus('connected');
+                                _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
+                                return true;
+                            }
+                        } catch (_) {
+                            try { if (_gvlLkRoom) _gvlLkRoom.disconnect(); } catch (_) { }
+                            _gvlLkRoom = null;
                         }
-                        await _gvlLkRoom.localParticipant.setMicrophoneEnabled(true);
-                        _gvlSetConnStatus('connected');
-                        _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
+                    } else {
+                        return true;
                     }
-                    return true;
                 }
                 if (_gvlLkConnectingPromise) {
                     try {

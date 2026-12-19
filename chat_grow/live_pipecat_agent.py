@@ -2477,7 +2477,18 @@ async def run_gemini_native_live_session(
                         nonlocal client_disconnected, user_talking, last_speech_ts, thinking_sent, speech_bytes_turn, _lang_pref, speaking, last_bot_audio_ts
                         import audioop as _aud
                         while True:
-                            msg = await websocket.receive()
+                            try:
+                                msg = await asyncio.wait_for(websocket.receive(), timeout=22.0)
+                            except asyncio.TimeoutError:
+                                if client_disconnected:
+                                    break
+                                try:
+                                    await sess.send_realtime_input(
+                                        audio=types.Blob(data=b"\x00" * 640, mime_type="audio/pcm;rate=16000")
+                                    )
+                                except Exception:
+                                    break
+                                continue
                             m_type = msg.get("type")
                             if m_type == "websocket.disconnect":
                                 client_disconnected = True
@@ -2488,16 +2499,18 @@ async def run_gemini_native_live_session(
                                     _rms_v = _aud.rms(raw_b, 2) if len(raw_b) >= 4 else 0
                                     _now_t = asyncio.get_running_loop().time()
                                     if _rms_v >= 260:
-                                        user_talking = True
                                         last_speech_ts = _now_t
                                         thinking_sent = False
                                         speech_bytes_turn += len(raw_b)
+                                        if speech_bytes_turn >= 6400:
+                                            user_talking = True
                                         if speaking and last_bot_audio_ts > 0 and (_now_t - last_bot_audio_ts) >= 1.5:
                                             speaking = False
                                             asyncio.create_task(websocket.send_text(json.dumps({"type": "state", "state": "listening"})))
                                     elif user_talking and not speaking and not thinking_sent and (_now_t - last_speech_ts) >= 0.55:
                                         user_talking = False
                                         thinking_sent = True
+                                        speech_bytes_turn = 0
                                         asyncio.create_task(websocket.send_text(json.dumps({"type": "llm_start", "q": "", "lang": _lang_live})))
                                 except Exception:
                                     pass
@@ -4055,15 +4068,16 @@ async def run_gemini_native_live_session(
             except Exception as e_sess:
                 if client_disconnected:
                     break
-                consecutive_failures += 1
-                print(f"[GEMINI NATIVE LIVE RECONNECT #{consecutive_failures}] {e_sess}")
-                if use_extended_cfg:
+                err_low = str(e_sess or "").lower()
+                if use_extended_cfg and any(k in err_low for k in ("invalid", "unexpected", "extra", "unsupported", "400")):
                     use_extended_cfg = False
                     resume_handle = None
-                    print("[GEMINI NATIVE LIVE] Switching to safe base LiveConnectConfig")
+                    print(f"[GEMINI NATIVE LIVE] Switching to safe base LiveConnectConfig: {e_sess}")
                     await asyncio.sleep(0.1)
                     continue
-                if consecutive_failures >= 3:
+                consecutive_failures += 1
+                print(f"[GEMINI NATIVE LIVE RECONNECT #{consecutive_failures}] {e_sess}")
+                if consecutive_failures >= 5:
                     try:
                         await websocket.send_text(json.dumps({
                             "type": "error",
