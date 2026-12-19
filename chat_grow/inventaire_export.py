@@ -908,7 +908,7 @@ def generer_journal_xlsx(
     r1_cells = [cell_s(1, 1, f"GROWTH PME — {nom_ent} | Journal Général des Écritures Comptables (SYSCOHADA SMT)", 1)] + [
         cell_s(c, 1, "", 1) for c in range(2, 10)
     ]
-    rows_xml.append(f'<row r="1" ht="28" customHeight="1">{"".join(r1_cells)}</row>')
+    rows_xml.append(f'<row r="1" ht="32" customHeight="1">{"".join(r1_cells)}</row>')
 
     # Row 2: Subtitle & KPIs
     r2_cells = [
@@ -919,7 +919,7 @@ def generer_journal_xlsx(
         cell_s(8, 2, "Total Crédits :", 7),
         cell_n(9, 2, tot_credit, 9),
     ]
-    rows_xml.append(f'<row r="2" ht="20" customHeight="1">{"".join(r2_cells)}</row>')
+    rows_xml.append(f'<row r="2" ht="24" customHeight="1">{"".join(r2_cells)}</row>')
     rows_xml.append('<row r="3" ht="8" customHeight="1"></row>')
 
     headers = [
@@ -927,8 +927,9 @@ def generer_journal_xlsx(
         "Compte SYSCOHADA", "Tiers / Bénéficiaire", "Débit (FCFA)", "Crédit (FCFA)", "Statut Audit"
     ]
     r4_cells = [cell_s(i + 1, 4, h, 3) for i, h in enumerate(headers)]
-    rows_xml.append(f'<row r="4" ht="26" customHeight="1">{"".join(r4_cells)}</row>')
+    rows_xml.append(f'<row r="4" ht="34" customHeight="1">{"".join(r4_cells)}</row>')
 
+    import math as _math
     start_row = 5
     for idx, ec in enumerate(ecritures):
         r_idx = start_row + idx
@@ -936,18 +937,23 @@ def generer_journal_xlsx(
         ref = str(ec.get("ref") or f"PC-2026-{idx + 1:03d}")
         deb = _parse_int_montant(ec.get("debit"))
         cred = _parse_int_montant(ec.get("credit"))
+        lib_txt = str(ec.get("libelle") or "")
+        tiers_txt = str(ec.get("tiers") or "")
+        n_lines_lib = max(1, sum(max(1, _math.ceil(len(p) / 48)) for p in (lib_txt.splitlines() or [""])))
+        n_lines_trs = max(1, sum(max(1, _math.ceil(len(p) / 26)) for p in (tiers_txt.splitlines() or [""])))
+        row_ht = max(24, max(n_lines_lib, n_lines_trs) * 16 + 8)
         c_list = [
             cell_s(1, r_idx, idx + 1, 5),
             cell_s(2, r_idx, dt_txt, 5),
             cell_s(3, r_idx, ref, 5),
-            cell_s(4, r_idx, ec.get("libelle") or "", 4),
+            cell_s(4, r_idx, lib_txt, 4),
             cell_s(5, r_idx, ec.get("compte") or "", 5),
-            cell_s(6, r_idx, ec.get("tiers") or "", 4),
+            cell_s(6, r_idx, tiers_txt, 4),
             cell_n(7, r_idx, deb, 6),
             cell_n(8, r_idx, cred, 6),
             cell_s(9, r_idx, "Certifié SYSCOHADA • 10 ans", 5),
         ]
-        rows_xml.append(f'<row r="{r_idx}" ht="20" customHeight="1">{"".join(c_list)}</row>')
+        rows_xml.append(f'<row r="{r_idx}" ht="{row_ht}" customHeight="1">{"".join(c_list)}</row>')
 
     end_row = start_row + max(0, len(ecritures) - 1)
     tot_row = start_row + len(ecritures)
@@ -964,9 +970,9 @@ def generer_journal_xlsx(
         cell_f(8, tot_row, sum_cred, 9),
         cell_s(9, tot_row, "Balance vérifiée", 7),
     ]
-    rows_xml.append(f'<row r="{tot_row}" ht="22" customHeight="1">{"".join(tot_cells)}</row>')
+    rows_xml.append(f'<row r="{tot_row}" ht="26" customHeight="1">{"".join(tot_cells)}</row>')
 
-    col_widths = [8, 18, 16, 40, 18, 24, 16, 16, 26]
+    col_widths = [7, 19, 17, 54, 21, 30, 17, 17, 27]
     cols_xml = "".join(f'<col min="{i+1}" max="{i+1}" width="{w}" customWidth="1"/>' for i, w in enumerate(col_widths))
 
     sheet1_xml = f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
