@@ -14230,7 +14230,11 @@
                 } else if (msg.type === 'state') {
                     if (msg.state === 'speaking') {
                         clearTimeout(_gvlSfxFallbackTimer);
+                        clearTimeout(window._gvlThinkingWatchdog);
                         _gvlPendingListeningDone = false;
+                        if (_gvlLkAudioEls && _gvlLkAudioEls.length) {
+                            _gvlLkAudioEls.forEach(el => { try { el.muted = false; el.volume = 1.0; if (el.paused) el.play().catch(() => { }); } catch (_) { } });
+                        }
                         if (!_gvlReadySfxPlayedForTurn) {
                             _gvlReadySfxPlayedForTurn = true;
                             _playAppleFeedbackSound('ready');
