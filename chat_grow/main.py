@@ -28442,12 +28442,100 @@ async def executer_cycle_rappels(force: bool = False, source: str = "cron") -> D
         }
 
 
+def _calculer_ca_annuel_reel(raw_txs: list, annee: int) -> tuple[int, int]:
+    """Calcule le CA annuel réel (comptes 7xx en ENTREE, hors PATRIMOINE/INVENTAIRE/APUREMENT_OD) et le nb d'opérations de l'année."""
+    yr_prefix = f"{int(annee)}-"
+    ca_total = 0
+    nb_txs_yr = 0
+    for t in (raw_txs or []):
+        if not isinstance(t, dict):
+            continue
+        d_op = str(t.get("date_operation") or t.get("created_at") or "").strip()
+        if not d_op.startswith(yr_prefix):
+            continue
+        nb_txs_yr += 1
+        if str(t.get("type_flux") or "").upper() != "ENTREE":
+            continue
+        if t.get("est_professionnel") is False:
+            continue
+        if str(t.get("statut_validation") or "").upper() in ("REJETE", "ANNULE", "BROUILLON"):
+            continue
+        if str(t.get("source_paiement") or "").upper() in ("PATRIMOINE", "INVENTAIRE", "APUREMENT_OD"):
+            continue
+        cpt = str(t.get("compte_syscohada") or "").strip()
+        if not cpt.startswith("7"):
+            continue
+        ca_total += int(round(float(t.get("montant_fcfa") or 0)))
+    return ca_total, nb_txs_yr
+
+
+async def _executer_cloture_annuelle_31dec(yr: int, only_if_txs: bool = False):
+    """Clôture annuelle SMT (31 décembre) : dotation 681 + recalcul automatique du CA Annuel réel."""
+    sp = get_supabase()
+    if not sp:
+        return
+    flag_681 = f"cloture_681_{yr}_done"
+    flag_ca = f"cloture_ca_{yr}_done"
+    try:
+        ents = sp.table("entreprises").select("id, telephone_whatsapp").execute().data or []
+        for ent in ents:
+            ent_id = ent.get("id")
+            phone = re.sub(r"\D", "", str(ent.get("telephone_whatsapp") or ""))
+            if not ent_id or not phone:
+                continue
+            ob_e = get_onboarding_state(phone) or {}
+            need_681 = not ob_e.get(flag_681)
+            need_ca = not ob_e.get(flag_ca)
+            if not need_681 and not need_ca:
+                continue
+            txs_e = get_transactions_resilient(str(ent_id)) or []
+            ca_reel, nb_txs_yr = _calculer_ca_annuel_reel(txs_e, yr)
+            if only_if_txs and nb_txs_yr == 0:
+                continue
+            changed = False
+            if need_681:
+                reg_e = list(ob_e.get("immobilisations_registre") or [])
+                tbl_e = calculer_tableau_amortissement(reg_e, raw_txs=txs_e, date_cloture=datetime(yr, 12, 31).date())
+                dot_e = int(tbl_e.get("total_dotation_exercice") or 0)
+                if dot_e > 0:
+                    save_transaction_resilient({
+                        "entreprise_id": ent_id,
+                        "libelle": f"Clôture {yr} — Dotation aux amortissements (681)",
+                        "compte_syscohada": "681",
+                        "type_flux": "SORTIE",
+                        "est_professionnel": True,
+                        "montant_fcfa": dot_e,
+                        "source_paiement": "PATRIMOINE",
+                        "date_operation": f"{yr}-12-31",
+                        "statut_validation": "VALIDE_PME",
+                    })
+                    changed = True
+                update_onboarding_state(phone, flag_681, True)
+            if need_ca:
+                if ca_reel > 0 or nb_txs_yr > 0:
+                    update_onboarding_state(phone, "ca_annuel_estime_fcfa", ca_reel)
+                    update_onboarding_state(phone, f"ca_annuel_reel_{yr}", ca_reel)
+                    try:
+                        sp.table("entreprises").update({"ca_annuel_fcfa": ca_reel}).eq("id", ent_id).execute()
+                    except Exception:
+                        pass
+                    changed = True
+                update_onboarding_state(phone, flag_ca, True)
+            if changed:
+                invalidate_dashboard_cache(entreprise_id=ent_id)
+    except Exception as e_681:
+        print(f"[CLOTURE 31DEC ERR] {e_681}")
+
+
 async def executer_rattrapage_rappels_au_reveil():
     """Rattrapage non-bloquant juste après le démarrage / réveil du serveur Render."""
     try:
         await asyncio.sleep(3)
         res_r = await executer_cycle_rappels(force=False, source="startup_wakeup")
         print(f"[RATTRAPAGE RÉVEIL] Terminé : {res_r}")
+        prev_yr = get_now_dakar().year - 1
+        if prev_yr >= 2025:
+            await _executer_cloture_annuelle_31dec(prev_yr, only_if_txs=True)
     except Exception as e_rw:
         print(f"[RATTRAPAGE RÉVEIL ERREUR] {e_rw}")
 
@@ -28660,43 +28748,8 @@ async def start_scheduler():
         scheduler.add_job(monthly_closure_check, "cron", day="last", hour="18", minute="30", timezone=TZ_DAKAR)
         scheduler.add_job(check_and_send_dgid_reminders, "cron", hour="09", minute="15", timezone=TZ_DAKAR)
         async def annual_amortissement_681_31dec():
-            """Clôture annuelle SMT (31 décembre) : inscrit la dotation aux amortissements 681 non-cash (PATRIMOINE) dans le Journal."""
-            sp = get_supabase()
-            if not sp:
-                return
-            now_d = get_now_dakar()
-            yr = now_d.year
-            flag_key = f"cloture_681_{yr}_done"
-            try:
-                ents = sp.table("entreprises").select("id, telephone_whatsapp").execute().data or []
-                for ent in ents:
-                    ent_id = ent.get("id")
-                    phone = re.sub(r"\D", "", str(ent.get("telephone_whatsapp") or ""))
-                    if not ent_id or not phone:
-                        continue
-                    ob_e = get_onboarding_state(phone) or {}
-                    if ob_e.get(flag_key):
-                        continue
-                    reg_e = list(ob_e.get("immobilisations_registre") or [])
-                    txs_e = get_transactions_resilient(str(ent_id)) or []
-                    tbl_e = calculer_tableau_amortissement(reg_e, raw_txs=txs_e, date_cloture=datetime(yr, 12, 31).date())
-                    dot_e = int(tbl_e.get("total_dotation_exercice") or 0)
-                    if dot_e > 0:
-                        save_transaction_resilient({
-                            "entreprise_id": ent_id,
-                            "libelle": f"Clôture {yr} — Dotation aux amortissements (681)",
-                            "compte_syscohada": "681",
-                            "type_flux": "SORTIE",
-                            "est_professionnel": True,
-                            "montant_fcfa": dot_e,
-                            "source_paiement": "PATRIMOINE",
-                            "date_operation": f"{yr}-12-31",
-                            "statut_validation": "VALIDE_PME",
-                        })
-                        invalidate_dashboard_cache(entreprise_id=ent_id)
-                    update_onboarding_state(phone, flag_key, True)
-            except Exception as e_681:
-                print(f"[CLOTURE 681 31DEC ERR] {e_681}")
+            """Clôture annuelle SMT (31 décembre) : dotation 681 et mise à jour du CA Annuel réel."""
+            await _executer_cloture_annuelle_31dec(get_now_dakar().year, only_if_txs=False)
 
         scheduler.add_job(annual_amortissement_681_31dec, "cron", month="12", day="31", hour="23", minute="50", timezone=TZ_DAKAR)
         scheduler.add_job(check_and_push_live_alerts_30m, "interval", minutes=5)
