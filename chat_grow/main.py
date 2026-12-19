@@ -8556,10 +8556,9 @@ async def api_pme_chat_sessions(phone: str = ""):
     clean_p = _normalize_pme_phone_chat(phone)
     if not clean_p:
         return JSONResponse({"status": "error", "message": "Numéro WhatsApp requis."}, status_code=400, headers=_NO_STORE_HEADERS)
-    st, hist = await asyncio.gather(
-        asyncio.to_thread(get_onboarding_state, clean_p),
-        asyncio.to_thread(get_chat_history, clean_p, 60),
-    )
+    st = await asyncio.to_thread(get_onboarding_state, clean_p)
+    sp_hist = (st or {}).get("chat_history") if isinstance(st, dict) else None
+    hist = sp_hist[-60:] if isinstance(sp_hist, list) and sp_hist else await asyncio.to_thread(get_chat_history, clean_p, 60)
     nom_ent = (st or {}).get("nom_entreprise") or f"Entreprise {clean_p[-4:]}"
     clean_hist = _clean_chat_history_rows(hist or [])
     last_wa = clean_hist[-1] if clean_hist else None
@@ -8650,10 +8649,12 @@ async def api_pme_chat_history(phone: str = "", limit: int = 40, session_id: str
         return JSONResponse({"status": "error", "message": "Numéro WhatsApp requis."}, status_code=400, headers=_NO_STORE_HEADERS)
     sid = str(session_id or "__new__").strip() or "__new__"
     lim = max(5, min(int(limit or 40), 100))
-    st, hist = await asyncio.gather(
-        asyncio.to_thread(get_onboarding_state, clean_p),
-        asyncio.to_thread(get_chat_history, clean_p, lim) if sid == "whatsapp_main" else asyncio.to_thread(lambda: []),
-    )
+    st = await asyncio.to_thread(get_onboarding_state, clean_p)
+    if sid == "whatsapp_main":
+        sp_hist = (st or {}).get("chat_history") if isinstance(st, dict) else None
+        hist = sp_hist[-lim:] if isinstance(sp_hist, list) and sp_hist else await asyncio.to_thread(get_chat_history, clean_p, lim)
+    else:
+        hist = []
     nom_ent = (st or {}).get("nom_entreprise") or f"Entreprise {clean_p[-4:]}"
     if sid in ("__new__", "new"):
         return JSONResponse({

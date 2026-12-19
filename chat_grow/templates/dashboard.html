@@ -13412,6 +13412,90 @@
             };
 
             window._gvlHistCache = window._gvlHistCache || {};
+            window._gvlHistSessionsCache = window._gvlHistSessionsCache || {};
+
+            function _gvlRenderSessionsList(listEl, sessions, autoSelect) {
+                if (!listEl) return;
+                if (!sessions || !sessions.length) {
+                    listEl.innerHTML = '<div class="py-10 text-center text-xs text-slate-400">Aucune conversation Live enregistrée.</div>';
+                    return;
+                }
+                window._gvlHistCache = window._gvlHistCache || {};
+                sessions.forEach(s => {
+                    if (s && s.id && Array.isArray(s.messages)) {
+                        window._gvlHistCache[String(s.id)] = s.messages;
+                    }
+                });
+                listEl.innerHTML = sessions.map(s => {
+                    const sid = String(s.id || '').replace(/'/g, '');
+                    const ttl = String(s.title || 'Discussion Live').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                    const preview = String(s.last_message || '').slice(0, 70).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                    const dt = String(s.updated_at || s.created_at || '').slice(0, 10);
+                    return `<button type="button" onclick="window._gvlSelectHistSession('${sid}', '${ttl.replace(/'/g, "\\'")}')"
+                        class="w-full text-left px-3 py-2.5 rounded-2xl hover:bg-[#fff7ed] border border-transparent hover:border-[#fed7aa] transition cursor-pointer">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-extrabold text-[#110f10] truncate">${ttl}</span>
+                            <span class="text-[10px] text-slate-400 shrink-0">${dt}</span>
+                        </div>
+                        ${preview ? `<div class="text-[11px] text-[#5f5b5d] truncate mt-0.5">${preview}</div>` : ''}
+                    </button>`;
+                }).join('');
+                if (autoSelect && window.innerWidth >= 768 && sessions[0] && sessions[0].id) {
+                    window._gvlSelectHistSession(String(sessions[0].id), String(sessions[0].title || 'Discussion Live'));
+                }
+            }
+
+            window._gvlWarmHistory = async function () {
+                const ph = _gvlGetPhone();
+                if (!ph) return null;
+                try {
+                    const r = await fetch(`/api/pme/chat/sessions?phone=${encodeURIComponent(ph)}&_t=${Date.now()}`, { cache: 'no-store' });
+                    const d = await r.json();
+                    const sessions = (d && Array.isArray(d.sessions)) ? d.sessions : [];
+                    window._gvlHistSessionsCache[ph] = sessions;
+                    try { localStorage.setItem('gvl_hist_sessions_' + ph, JSON.stringify(sessions.slice(0, 15))); } catch (_) { }
+                    return sessions;
+                } catch (_) { return null; }
+            };
+
+            window._gvlOpenHistory = async function () {
+                const modal = document.getElementById('gvlHistoryModal');
+                const listEl = document.getElementById('gvlHistSessionsList');
+                const lp = document.getElementById('gvlHistListPane');
+                const dp = document.getElementById('gvlHistDetailPane');
+                if (lp) lp.classList.remove('hidden');
+                if (window.innerWidth < 768 && dp) dp.classList.add('hidden');
+                if (modal) modal.classList.remove('hidden');
+                const ph = _gvlGetPhone();
+                if (!ph) {
+                    if (listEl) listEl.innerHTML = '<div class="py-10 text-center text-xs text-slate-400">Connectez votre compte.</div>';
+                    return;
+                }
+                let cachedSessions = window._gvlHistSessionsCache[ph];
+                if (!Array.isArray(cachedSessions)) {
+                    try {
+                        const rawLs = localStorage.getItem('gvl_hist_sessions_' + ph);
+                        if (rawLs) cachedSessions = JSON.parse(rawLs);
+                    } catch (_) { }
+                }
+                if (Array.isArray(cachedSessions) && cachedSessions.length) {
+                    _gvlRenderSessionsList(listEl, cachedSessions, true);
+                } else if (listEl) {
+                    listEl.innerHTML = '<div class="py-10 text-center text-xs text-slate-400">Chargement…</div>';
+                }
+                const fresh = await window._gvlWarmHistory();
+                if (Array.isArray(fresh)) {
+                    _gvlRenderSessionsList(listEl, fresh, !_gvlHistSelectedSid || !Array.isArray(cachedSessions) || !cachedSessions.length);
+                    if (_gvlHistSelectedSid && window._gvlHistCache && Array.isArray(window._gvlHistCache[_gvlHistSelectedSid])) {
+                        const msgsEl = document.getElementById('gvlHistMessages');
+                        window._gvlRenderHistMessages(msgsEl, ph, _gvlHistSelectedSid, window._gvlHistCache[_gvlHistSelectedSid]);
+                    }
+                } else if (!Array.isArray(cachedSessions) || !cachedSessions.length) {
+                    if (listEl) listEl.innerHTML = '<div class="py-10 text-center text-xs text-rose-500">Impossible de charger l\'historique.</div>';
+                }
+            };
+
+            try { setTimeout(() => { window._gvlWarmHistory && window._gvlWarmHistory(); }, 2500); } catch (_) { }
 
             window._gvlRenderHistMessages = function (msgsEl, ph, sid, list) {
                 if (!list || !list.length) {
@@ -13499,58 +13583,6 @@
                     window._gvlRenderHistMessages(msgsEl, ph, sid, list);
                 } catch (_) {
                     if (msgsEl) msgsEl.innerHTML = '<div class="py-10 text-center text-xs text-rose-500">Erreur de chargement.</div>';
-                }
-            };
-
-            window._gvlOpenHistory = async function () {
-                const modal = document.getElementById('gvlHistoryModal');
-                const listEl = document.getElementById('gvlHistSessionsList');
-                const lp = document.getElementById('gvlHistListPane');
-                const dp = document.getElementById('gvlHistDetailPane');
-                if (lp) lp.classList.remove('hidden');
-                if (window.innerWidth < 768 && dp) dp.classList.add('hidden');
-                if (modal) modal.classList.remove('hidden');
-                if (listEl) listEl.innerHTML = '<div class="py-10 text-center text-xs text-slate-400">Chargement…</div>';
-                try {
-                    const ph = _gvlGetPhone();
-                    if (!ph) {
-                        if (listEl) listEl.innerHTML = '<div class="py-10 text-center text-xs text-slate-400">Connectez votre compte.</div>';
-                        return;
-                    }
-                    const r = await fetch(`/api/pme/chat/sessions?phone=${encodeURIComponent(ph)}&_t=${Date.now()}`, { cache: 'no-store' });
-                    const d = await r.json();
-                    const sessions = (d && Array.isArray(d.sessions)) ? d.sessions : [];
-                    if (!sessions.length) {
-                        if (listEl) listEl.innerHTML = '<div class="py-10 text-center text-xs text-slate-400">Aucune conversation Live enregistrée.</div>';
-                        return;
-                    }
-                    window._gvlHistCache = {};
-                    sessions.forEach(s => {
-                        if (s && s.id && Array.isArray(s.messages)) {
-                            window._gvlHistCache[String(s.id)] = s.messages;
-                        }
-                    });
-                    if (listEl) {
-                        listEl.innerHTML = sessions.map(s => {
-                            const sid = String(s.id || '').replace(/'/g, '');
-                            const ttl = String(s.title || 'Discussion Live').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-                            const preview = String(s.last_message || '').slice(0, 70).replace(/</g, '&lt;').replace(/>/g, '&gt;');
-                            const dt = String(s.updated_at || s.created_at || '').slice(0, 10);
-                            return `<button type="button" onclick="window._gvlSelectHistSession('${sid}', '${ttl.replace(/'/g, "\\'")}')"
-                                class="w-full text-left px-3 py-2.5 rounded-2xl hover:bg-[#fff7ed] border border-transparent hover:border-[#fed7aa] transition cursor-pointer">
-                                <div class="flex items-center justify-between gap-2">
-                                    <span class="text-xs font-extrabold text-[#110f10] truncate">${ttl}</span>
-                                    <span class="text-[10px] text-slate-400 shrink-0">${dt}</span>
-                                </div>
-                                ${preview ? `<div class="text-[11px] text-[#5f5b5d] truncate mt-0.5">${preview}</div>` : ''}
-                            </button>`;
-                        }).join('');
-                        if (window.innerWidth >= 768 && sessions[0] && sessions[0].id) {
-                            window._gvlSelectHistSession(String(sessions[0].id), String(sessions[0].title || 'Discussion Live'));
-                        }
-                    }
-                } catch (_) {
-                    if (listEl) listEl.innerHTML = '<div class="py-10 text-center text-xs text-rose-500">Impossible de charger l\'historique.</div>';
                 }
             };
 
