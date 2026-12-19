@@ -14237,7 +14237,6 @@
                         }
                         if (!_gvlReadySfxPlayedForTurn) {
                             _gvlReadySfxPlayedForTurn = true;
-                            _playAppleFeedbackSound('ready');
                         }
                         _gvlSetUi('Growth répond...', '', true);
                     } else {
@@ -14530,7 +14529,6 @@
                         clearTimeout(_gvlSfxFallbackTimer);
                         if (!_gvlReadySfxPlayedForTurn) {
                             _gvlReadySfxPlayedForTurn = true;
-                            _playAppleFeedbackSound('ready');
                         }
                         _gvlSetUi('Growth répond...', '', true);
                         _gvlPlayPcm24k(ev.data);

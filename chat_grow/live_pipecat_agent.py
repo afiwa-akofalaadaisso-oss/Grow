@@ -4117,7 +4117,9 @@ class _LiveKitWsAdapter:
         self._out_q: asyncio.Queue = asyncio.Queue()
         self._closed = False
         self._pcm_rem = bytearray()
+        self._in_odd_byte = b""
         self._last_pcm_sample = 0
+        self._cold_start = True
         self._send_lock = asyncio.Lock()
         self._gen_id = 0
         self._pump_task: Optional[asyncio.Task] = None
@@ -4133,8 +4135,7 @@ class _LiveKitWsAdapter:
 
     async def _audio_pump(self):
         from livekit import rtc
-        loop = asyncio.get_running_loop()
-        next_frame_t = 0.0
+        import numpy as np
         while not self._closed:
             try:
                 item = await self._out_q.get()
@@ -4142,41 +4143,23 @@ class _LiveKitWsAdapter:
                     break
                 gen, blk = item
                 if gen != self._gen_id or self._closed:
-                    next_frame_t = 0.0
+                    self._cold_start = True
                     continue
-                # Pré-tampon anti-craquement (60 ms) quand le flux audio repart à froid
-                batch = [(gen, blk)]
-                if self._out_q.empty():
-                    for _ in range(2):
-                        try:
-                            nxt = await asyncio.wait_for(self._out_q.get(), timeout=0.035)
-                            if nxt is None:
-                                self._out_q.put_nowait(None)
-                                break
-                            batch.append(nxt)
-                        except asyncio.TimeoutError:
-                            break
-                    next_frame_t = loop.time()
-                elif next_frame_t == 0.0:
-                    next_frame_t = loop.time()
-                for g_i, b_i in batch:
-                    if g_i != self._gen_id or self._closed:
-                        next_frame_t = 0.0
-                        break
-                    af = rtc.AudioFrame(
-                        data=b_i,
-                        sample_rate=48000,
-                        num_channels=1,
-                        samples_per_channel=960,
-                    )
-                    await self._audio_source.capture_frame(af)
-                    # Cadencement régulier (~19 ms / trame de 20 ms) : évite les rafales WebRTC qui font sauter le milieu
-                    next_frame_t += 0.019
-                    delay = next_frame_t - loop.time()
-                    if delay > 0.002:
-                        await asyncio.sleep(min(delay, 0.025))
-                    elif delay < -0.15:
-                        next_frame_t = loop.time()
+                if self._cold_start:
+                    self._cold_start = False
+                    # Fondu doux de 10 ms (480 échantillons à 48 kHz) pour éviter le clic/craquement de démarrage
+                    s_arr = np.frombuffer(blk, dtype="<i2").astype(np.float32)
+                    n_ramp = min(480, s_arr.size)
+                    if n_ramp > 0:
+                        s_arr[:n_ramp] *= np.linspace(0.0, 1.0, n_ramp, dtype=np.float32)
+                    blk = s_arr.astype(np.int16).tobytes()
+                af = rtc.AudioFrame(
+                    data=blk,
+                    sample_rate=48000,
+                    num_channels=1,
+                    samples_per_channel=960,
+                )
+                await self._audio_source.capture_frame(af)
             except asyncio.CancelledError:
                 break
             except Exception as e_ap:
@@ -4192,7 +4175,9 @@ class _LiveKitWsAdapter:
             async with self._send_lock:
                 self._gen_id += 1
                 self._pcm_rem.clear()
+                self._in_odd_byte = b""
                 self._last_pcm_sample = 0
+                self._cold_start = True
                 while not self._out_q.empty():
                     try:
                         self._out_q.get_nowait()
@@ -4215,11 +4200,17 @@ class _LiveKitWsAdapter:
         self._ensure_pump()
         async with self._send_lock:
             gen = self._gen_id
-            # Rééchantillonnage 24 kHz -> 48 kHz natif iPhone/Opus (interpolation linéaire)
-            n_even = len(data) - (len(data) % 2)
+            # Rééchantillonnage 24 kHz -> 48 kHz natif iPhone/Opus (interpolation linéaire + garde-fou octet impair)
+            pcm_in = (self._in_odd_byte + data) if self._in_odd_byte else data
+            if len(pcm_in) % 2 == 1:
+                self._in_odd_byte = pcm_in[-1:]
+                pcm_in = pcm_in[:-1]
+            else:
+                self._in_odd_byte = b""
+            n_even = len(pcm_in)
             if n_even > 0:
                 import numpy as np
-                s = np.frombuffer(data[:n_even], dtype="<i2").astype(np.int32)
+                s = np.frombuffer(pcm_in, dtype="<i2").astype(np.int32)
                 prev = np.empty_like(s)
                 prev[0] = self._last_pcm_sample
                 prev[1:] = s[:-1]
@@ -4240,6 +4231,8 @@ class _LiveKitWsAdapter:
             return
         async with self._send_lock:
             self._last_pcm_sample = 0
+            self._in_odd_byte = b""
+            self._cold_start = True
             if not self._pcm_rem:
                 return
             self._ensure_pump()
