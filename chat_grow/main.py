@@ -8571,6 +8571,7 @@ async def api_pme_chat_sessions(phone: str = ""):
             "updated_at": (last_wa.get("date") or "")[:16] if isinstance(last_wa, dict) else "",
             "count": len(clean_hist),
             "is_main": True,
+            "messages": clean_hist[-50:],
         }
     ]
     for s in ((st or {}).get("app_chat_sessions") or []):
@@ -8593,6 +8594,7 @@ async def api_pme_chat_sessions(phone: str = ""):
             "updated_at": (s.get("updated_at") or s.get("created_at") or "")[:16],
             "count": len(s_msgs),
             "is_main": False,
+            "messages": s_msgs[-50:],
         })
     return JSONResponse({
         "status": "success",
@@ -28469,8 +28471,8 @@ def _calculer_ca_annuel_reel(raw_txs: list, annee: int) -> tuple[int, int]:
     return ca_total, nb_txs_yr
 
 
-async def _executer_cloture_annuelle_31dec(yr: int, only_if_txs: bool = False):
-    """Clôture annuelle SMT (31 décembre) : dotation 681 + recalcul automatique du CA Annuel réel."""
+def _executer_cloture_annuelle_31dec_sync(yr: int, only_if_txs: bool = False):
+    """Clôture annuelle SMT (31 décembre) exécutée en thread pour ne jamais bloquer l'event loop."""
     sp = get_supabase()
     if not sp:
         return
@@ -28525,6 +28527,11 @@ async def _executer_cloture_annuelle_31dec(yr: int, only_if_txs: bool = False):
                 invalidate_dashboard_cache(entreprise_id=ent_id)
     except Exception as e_681:
         print(f"[CLOTURE 31DEC ERR] {e_681}")
+
+
+async def _executer_cloture_annuelle_31dec(yr: int, only_if_txs: bool = False):
+    """Wrapper non-bloquant pour la clôture annuelle SMT."""
+    await asyncio.to_thread(_executer_cloture_annuelle_31dec_sync, yr, only_if_txs)
 
 
 async def executer_rattrapage_rappels_au_reveil():

@@ -13411,6 +13411,63 @@
                 }
             };
 
+            window._gvlHistCache = window._gvlHistCache || {};
+
+            window._gvlRenderHistMessages = function (msgsEl, ph, sid, list) {
+                if (!list || !list.length) {
+                    if (msgsEl) msgsEl.innerHTML = '<div class="py-10 text-center text-xs text-slate-400">Aucun message dans cette session.</div>';
+                    return;
+                }
+                if (msgsEl) {
+                    const readKey = 'gvl_hist_read_' + (ph || 'anon') + '_' + sid;
+                    const prevReadTs = Number(localStorage.getItem(readKey) || '0');
+                    msgsEl.innerHTML = list.map(m => {
+                        const isUser = String(m.role || '').toLowerCase() === 'user';
+                        let rawTxt = String(m.text || '').trim();
+                        rawTxt = rawTxt
+                            .replace(/^(⚠️\s*\*?ÉCHÉANCE AUJOURD'HUI\*?\s*)/i, '⚠️ Échéance aujourd\'hui\n')
+                            .replace(/Rappel\s*—\s*(Crédit client|Dette fournisseur)\s*:\s*/gi, '$1\n')
+                            .replace(/\s*•\s*(Nom|Montant total|Déjà payé|Reste|Échéance)\s*:/gi, '\n$1 :')
+                            .replace(/\s+([^\s]+\s+vous a-t-il remboursé)/gi, '\n\n$1')
+                            .replace(/\s+(Avez-vous (?:payé|réglé)\s+)/gi, '\n\n$1')
+                            .replace(/\*([^*]+)\*/g, '$1');
+                        const txt = rawTxt.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                        const rawDate = m.date || m.created_at || m.ts || '';
+                        let dateLbl = '';
+                        let msgTs = 0;
+                        if (rawDate) {
+                            const dtObj = typeof rawDate === 'number'
+                                ? new Date(rawDate > 1e12 ? rawDate : rawDate * 1000)
+                                : new Date(String(rawDate).replace(' ', 'T'));
+                            if (!isNaN(dtObj.getTime())) {
+                                msgTs = dtObj.getTime();
+                                const dStr = dtObj.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+                                const hStr = dtObj.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+                                dateLbl = `Envoyé le ${dStr} à ${hStr}`;
+                            }
+                        }
+                        const isRead = isUser
+                            ? true
+                            : (typeof m.is_read === 'boolean' ? m.is_read : (prevReadTs > 0 && msgTs > 0 ? msgTs <= prevReadTs : false));
+                        const readBadge = isUser
+                            ? ''
+                            : (isRead
+                                ? '<span class="inline-flex items-center gap-1 text-[10px] font-bold text-[#059669]"><i class="fa-solid fa-check-double"></i> Lu</span>'
+                                : '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#fff7ed] text-[10px] font-extrabold text-[#c2410c]"><span class="w-1.5 h-1.5 rounded-full bg-[#e85d04]"></span> Non lu</span>');
+                        return `<div class="flex ${isUser ? 'justify-end' : 'justify-start'}">
+                            <div class="max-w-[85%] px-4 py-3 rounded-2xl text-xs leading-relaxed whitespace-pre-line break-words ${isUser ? 'bg-[#110f10] text-white' : 'bg-white border border-[#e5e7eb] text-[#110f10] shadow-[0_1px_4px_rgba(17,15,16,0.03)]'}">
+                                <div>${txt}</div>
+                                ${(!isUser && (dateLbl || readBadge)) ? `<div class="mt-2 pt-1.5 border-t border-[#f1efec] flex items-center justify-between gap-3 text-[10px] text-[#6b7280]">
+                                    <span>${dateLbl || 'Date non disponible'}</span>
+                                    ${readBadge}
+                                </div>` : ''}
+                            </div>
+                        </div>`;
+                    }).join('');
+                    try { localStorage.setItem(readKey, String(Date.now())); } catch (_) { }
+                }
+            };
+
             window._gvlSelectHistSession = async function (sid, title) {
                 _gvlHistSelectedSid = sid;
                 const lp = document.getElementById('gvlHistListPane');
@@ -13424,65 +13481,19 @@
                 }
                 if (titleEl) titleEl.textContent = title || 'Discussion Live';
                 if (resBtn) resBtn.classList.remove('hidden');
+                const ph = _gvlGetPhone();
+                const cached = window._gvlHistCache && window._gvlHistCache[sid];
+                if (Array.isArray(cached)) {
+                    window._gvlRenderHistMessages(msgsEl, ph, sid, cached);
+                    return;
+                }
                 if (msgsEl) msgsEl.innerHTML = '<div class="py-10 text-center text-xs text-slate-400">Chargement…</div>';
                 try {
-                    const ph = _gvlGetPhone();
                     const r = await fetch(`/api/pme/chat/history?phone=${encodeURIComponent(ph)}&session_id=${encodeURIComponent(sid)}&limit=50&_t=${Date.now()}`, { cache: 'no-store' });
                     const d = await r.json();
                     const list = (d && Array.isArray(d.messages)) ? d.messages : [];
-                    if (!list.length) {
-                        if (msgsEl) msgsEl.innerHTML = '<div class="py-10 text-center text-xs text-slate-400">Aucun message dans cette session.</div>';
-                        return;
-                    }
-                    if (msgsEl) {
-                        const readKey = 'gvl_hist_read_' + (ph || 'anon') + '_' + sid;
-                        const prevReadTs = Number(localStorage.getItem(readKey) || '0');
-                        msgsEl.innerHTML = list.map(m => {
-                            const isUser = String(m.role || '').toLowerCase() === 'user';
-                            let rawTxt = String(m.text || '').trim();
-                            // Nettoyer les retours et rendre les anciens rappels compacts plus lisibles
-                            rawTxt = rawTxt
-                                .replace(/^(⚠️\s*\*?ÉCHÉANCE AUJOURD'HUI\*?\s*)/i, '⚠️ Échéance aujourd\'hui\n')
-                                .replace(/Rappel\s*—\s*(Crédit client|Dette fournisseur)\s*:\s*/gi, '$1\n')
-                                .replace(/\s*•\s*(Nom|Montant total|Déjà payé|Reste|Échéance)\s*:/gi, '\n$1 :')
-                                .replace(/\s+([^\s]+\s+vous a-t-il remboursé)/gi, '\n\n$1')
-                                .replace(/\s+(Avez-vous (?:payé|réglé)\s+)/gi, '\n\n$1')
-                                .replace(/\*([^*]+)\*/g, '$1');
-                            const txt = rawTxt.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-                            const rawDate = m.date || m.created_at || m.ts || '';
-                            let dateLbl = '';
-                            let msgTs = 0;
-                            if (rawDate) {
-                                const dtObj = typeof rawDate === 'number'
-                                    ? new Date(rawDate > 1e12 ? rawDate : rawDate * 1000)
-                                    : new Date(String(rawDate).replace(' ', 'T'));
-                                if (!isNaN(dtObj.getTime())) {
-                                    msgTs = dtObj.getTime();
-                                    const dStr = dtObj.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
-                                    const hStr = dtObj.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-                                    dateLbl = `Envoyé le ${dStr} à ${hStr}`;
-                                }
-                            }
-                            const isRead = isUser
-                                ? true
-                                : (typeof m.is_read === 'boolean' ? m.is_read : (prevReadTs > 0 && msgTs > 0 ? msgTs <= prevReadTs : false));
-                            const readBadge = isUser
-                                ? ''
-                                : (isRead
-                                    ? '<span class="inline-flex items-center gap-1 text-[10px] font-bold text-[#059669]"><i class="fa-solid fa-check-double"></i> Lu</span>'
-                                    : '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#fff7ed] text-[10px] font-extrabold text-[#c2410c]"><span class="w-1.5 h-1.5 rounded-full bg-[#e85d04]"></span> Non lu</span>');
-                            return `<div class="flex ${isUser ? 'justify-end' : 'justify-start'}">
-                                <div class="max-w-[85%] px-4 py-3 rounded-2xl text-xs leading-relaxed whitespace-pre-line break-words ${isUser ? 'bg-[#110f10] text-white' : 'bg-white border border-[#e5e7eb] text-[#110f10] shadow-[0_1px_4px_rgba(17,15,16,0.03)]'}">
-                                    <div>${txt}</div>
-                                    ${(!isUser && (dateLbl || readBadge)) ? `<div class="mt-2 pt-1.5 border-t border-[#f1efec] flex items-center justify-between gap-3 text-[10px] text-[#6b7280]">
-                                        <span>${dateLbl || 'Date non disponible'}</span>
-                                        ${readBadge}
-                                    </div>` : ''}
-                                </div>
-                            </div>`;
-                        }).join('');
-                        try { localStorage.setItem(readKey, String(Date.now())); } catch (_) { }
-                    }
+                    window._gvlHistCache[sid] = list;
+                    window._gvlRenderHistMessages(msgsEl, ph, sid, list);
                 } catch (_) {
                     if (msgsEl) msgsEl.innerHTML = '<div class="py-10 text-center text-xs text-rose-500">Erreur de chargement.</div>';
                 }
@@ -13510,6 +13521,12 @@
                         if (listEl) listEl.innerHTML = '<div class="py-10 text-center text-xs text-slate-400">Aucune conversation Live enregistrée.</div>';
                         return;
                     }
+                    window._gvlHistCache = {};
+                    sessions.forEach(s => {
+                        if (s && s.id && Array.isArray(s.messages)) {
+                            window._gvlHistCache[String(s.id)] = s.messages;
+                        }
+                    });
                     if (listEl) {
                         listEl.innerHTML = sessions.map(s => {
                             const sid = String(s.id || '').replace(/'/g, '');

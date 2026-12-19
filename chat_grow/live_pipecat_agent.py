@@ -2426,10 +2426,10 @@ async def run_gemini_native_live_session(
             kw["realtime_input_config"] = types.RealtimeInputConfig(
                 automatic_activity_detection=types.AutomaticActivityDetection(
                     disabled=False,
-                    start_of_speech_sensitivity=types.StartSensitivity.START_SENSITIVITY_LOW,
+                    start_of_speech_sensitivity=types.StartSensitivity.START_SENSITIVITY_HIGH,
                     end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_HIGH,
-                    prefix_padding_ms=120,
-                    silence_duration_ms=420,
+                    prefix_padding_ms=150,
+                    silence_duration_ms=450,
                 )
             )
             if handle:
@@ -2487,7 +2487,7 @@ async def run_gemini_native_live_session(
                                 try:
                                     _rms_v = _aud.rms(raw_b, 2) if len(raw_b) >= 4 else 0
                                     _now_t = asyncio.get_running_loop().time()
-                                    if _rms_v >= 450:
+                                    if _rms_v >= 260:
                                         user_talking = True
                                         last_speech_ts = _now_t
                                         thinking_sent = False
