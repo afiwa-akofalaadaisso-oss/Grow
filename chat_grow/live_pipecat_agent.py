@@ -3931,6 +3931,28 @@ async def run_gemini_native_live_session(
                                                 rep = ""
 
                                         if not rep:
+                                            _dem_low = (demande or "").lower()
+                                            _write_verbs = ("enregistre", "ajoute", "note ", "vendu", "j'ai vendu", "acheté", "j'ai acheté", "payé", "j'ai payé", "dépensé", "retiré", "versé", "avance ", "prêté", "crédit", "dette")
+                                            if not any(v in _dem_low for v in _write_verbs) and any(k in _dem_low for k in ("stock", "inventaire", "article", "produit", "catalogue")):
+                                                try:
+                                                    from chat_grow.stock_catalogue import charger_catalogue_stock, calculer_totaux_catalogue
+                                                    ob_fast = live_ob_cache.get("state") or {}
+                                                    arts_f, _, _ = charger_catalogue_stock(ob_fast)
+                                                    if not arts_f:
+                                                        rep = "Ton catalogue de stock est actuellement vide : tu n'as aucun produit enregistré pour le moment."
+                                                    else:
+                                                        tot_f = calculer_totaux_catalogue(arts_f)
+                                                        top_f = ", ".join(
+                                                            f"{a.get('produit')} ({_fmt_stock_qty_naturel(a)})"
+                                                            for a in arts_f[:5]
+                                                        )
+                                                        rep = (
+                                                            f"Tu as actuellement {len(arts_f)} produits en stock pour une valeur d'achat totale de "
+                                                            f"{int(tot_f.get('valeur_achat_totale_fcfa') or 0)} francs : {top_f}."
+                                                        )
+                                                except Exception:
+                                                    rep = ""
+                                        if not rep:
                                             await _push_ui_ev({"type": "live_step", "label": "Traitement en cours…", "lang": _lang_live})
                                             _ui_tok = LIVE_UI_ACTIONS_CTX.set(ui_actions_buf)
                                             _cb_tok = LIVE_UI_EMIT_CB_CTX.set(_push_ui_ev)
