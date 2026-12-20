@@ -2900,6 +2900,19 @@ async def run_gemini_native_live_session(
                                                         lib_eff = f"{lib_d} — Paiement fait par caisse extérieure" if is_caisse_ext else lib_d
                                                         await _push_ui_ev({"type": "live_step", "label": f"Enregistrement dépense ({mnt_d} FCFA)…", "lang": _lang_live})
                                                         cpt_dep = _resoudre_compte_charge_smt(lib_d, fc_args.get("compte_syscohada") or "")
+                                                        if cpt_dep != "601" and isinstance(live_ob_cache.get("state"), dict):
+                                                            try:
+                                                                from chat_grow.stock_catalogue import charger_catalogue_stock, _norm_texte, _tokens_produit
+                                                                _arts_d, _, _ = charger_catalogue_stock(live_ob_cache["state"])
+                                                                _txt_d_norm = _norm_texte(f"{demande} {lib_d}")
+                                                                if any(
+                                                                    (_norm_texte(a.get("produit") or "") in _txt_d_norm)
+                                                                    or (len(_tokens_produit(_norm_texte(a.get("produit") or ""))) > 0 and all(tk in _txt_d_norm for tk in _tokens_produit(_norm_texte(a.get("produit") or ""))))
+                                                                    for a in (_arts_d or [])
+                                                                ):
+                                                                    cpt_dep = "601"
+                                                            except Exception:
+                                                                pass
                                                         op_dep = {
                                                             "libelle": lib_eff,
                                                             "libelle_base": lib_eff,
