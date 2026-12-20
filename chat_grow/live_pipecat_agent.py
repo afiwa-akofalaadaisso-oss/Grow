@@ -259,7 +259,7 @@ class _GeminiLiveSTTStream:
                         pt.cancel()
                         try:
                             await pt
-                        except Exception:
+                        except (Exception, asyncio.CancelledError):
                             pass
             except asyncio.CancelledError:
                 break
@@ -4083,7 +4083,7 @@ async def run_gemini_native_live_session(
                         pt.cancel()
                         try:
                             await pt
-                        except Exception:
+                        except (Exception, asyncio.CancelledError):
                             pass
             except Exception as e_sess:
                 if client_disconnected:

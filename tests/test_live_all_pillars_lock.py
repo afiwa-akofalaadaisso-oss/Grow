@@ -27,6 +27,7 @@ def test_live_audio_48k_and_vad_locked():
     assert "n_ramp = min(480, s_arr.size)" in AGENT
     assert "self._in_odd_byte" in AGENT
     assert "m.type === 'pong'" in DASH
+    assert "except (Exception, asyncio.CancelledError):" in AGENT
 
 
 def test_pillars_tools_and_fees_locked():
