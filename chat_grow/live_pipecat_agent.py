@@ -2592,6 +2592,8 @@ async def run_gemini_native_live_session(
                                 # 1) Appels d'outils 8 Piliers SYSCOHADA (100 % NON-BLOCKING pour garder le flux audio ouvert)
                                 tc = getattr(resp, "tool_call", None)
                                 if tc and getattr(tc, "function_calls", None):
+                                    if _rn_key in _LIVEKIT_ROOM_STATUS:
+                                        _LIVEKIT_ROOM_STATUS[_rn_key]["ev_tc"] = int(_LIVEKIT_ROOM_STATUS[_rn_key].get("ev_tc") or 0) + 1
                                     async def _run_fc_nonblocking(fc_obj):
                                         fc_name = getattr(fc_obj, "name", "")
                                         fc_id = getattr(fc_obj, "id", "")
@@ -4006,6 +4008,9 @@ async def run_gemini_native_live_session(
                                 it = getattr(sc, "input_transcription", None)
                                 if it and getattr(it, "text", None):
                                     u_buf.append(str(it.text))
+                                    if _rn_key in _LIVEKIT_ROOM_STATUS:
+                                        _LIVEKIT_ROOM_STATUS[_rn_key]["ev_it"] = int(_LIVEKIT_ROOM_STATUS[_rn_key].get("ev_it") or 0) + 1
+                                        _LIVEKIT_ROOM_STATUS[_rn_key]["last_it_txt"] = "".join(u_buf)[-60:]
                                 ot = getattr(sc, "output_transcription", None)
                                 if ot and getattr(ot, "text", None):
                                     g_buf.append(str(ot.text))
@@ -4015,6 +4020,8 @@ async def run_gemini_native_live_session(
                                         idata = getattr(p, "inline_data", None)
                                         if idata and getattr(idata, "data", None):
                                             last_bot_audio_ts = asyncio.get_running_loop().time()
+                                            if _rn_key in _LIVEKIT_ROOM_STATUS:
+                                                _LIVEKIT_ROOM_STATUS[_rn_key]["ev_audio_bytes"] = int(_LIVEKIT_ROOM_STATUS[_rn_key].get("ev_audio_bytes") or 0) + len(idata.data)
                                             if not speaking:
                                                 speaking = True
                                                 thinking_sent = False
