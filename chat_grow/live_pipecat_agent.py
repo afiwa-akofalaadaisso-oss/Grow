@@ -2510,6 +2510,9 @@ async def run_gemini_native_live_session(
                                         _st_d["last_rms"] = _rms_v
                                         if _rms_v > int(_st_d.get("max_rms") or 0):
                                             _st_d["max_rms"] = _rms_v
+                                    if speaking and last_bot_audio_ts > 0 and (_now_t - last_bot_audio_ts) >= 1.5:
+                                        speaking = False
+                                        asyncio.create_task(websocket.send_text(json.dumps({"type": "state", "state": "listening"})))
                                     if _rms_v >= 180:
                                         last_speech_ts = _now_t
                                         thinking_sent = False
@@ -2521,9 +2524,6 @@ async def run_gemini_native_live_session(
                                             if not user_talking and _rn_diag in _LIVEKIT_ROOM_STATUS:
                                                 _LIVEKIT_ROOM_STATUS[_rn_diag]["speech_turns"] = int(_LIVEKIT_ROOM_STATUS[_rn_diag].get("speech_turns") or 0) + 1
                                             user_talking = True
-                                        if speaking and last_bot_audio_ts > 0 and (_now_t - last_bot_audio_ts) >= 1.5:
-                                            speaking = False
-                                            asyncio.create_task(websocket.send_text(json.dumps({"type": "state", "state": "listening"})))
                                     elif user_talking and not speaking and not thinking_sent and (_now_t - last_speech_ts) >= 0.35:
                                         user_talking = False
                                         thinking_sent = True
@@ -4079,7 +4079,6 @@ async def run_gemini_native_live_session(
                                     continue
                                 it = getattr(sc, "input_transcription", None)
                                 if it and getattr(it, "text", None):
-                                    last_gemini_turn_ts = asyncio.get_running_loop().time()
                                     u_buf.append(str(it.text))
                                     if _rn_key in _LIVEKIT_ROOM_STATUS:
                                         _LIVEKIT_ROOM_STATUS[_rn_key]["ev_it"] = int(_LIVEKIT_ROOM_STATUS[_rn_key].get("ev_it") or 0) + 1

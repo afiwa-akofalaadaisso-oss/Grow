@@ -13652,7 +13652,7 @@
                             }
                             const sinceStart = nowMs - (window._gvlSpeakStartedAt || nowMs);
                             const sinceSound = nowMs - (window._gvlRemoteLastSoundAt || nowMs);
-                            if ((_gvlPendingListeningDone && sinceSound > 750) || (sinceStart > 1800 && sinceSound > 1600) || sinceStart > 22000) {
+                            if ((_gvlPendingListeningDone && sinceStart > 650 && sinceSound > 750) || (sinceStart > 1800 && sinceSound > 1600) || sinceStart > 22000) {
                                 clearInterval(window._gvlSpeakingWatchdog);
                                 window._gvlSpeakingWatchdog = null;
                                 _gvlFinishListeningTransition();
@@ -14222,7 +14222,8 @@
                                     if (p && (p.isSpeaking || Number(p.audioLevel || 0) > 0.012)) remTalking = true;
                                 });
                             }
-                            if (remTalking) {
+                            const sinceSpeak = performance.now() - (window._gvlSpeakStartedAt || 0);
+                            if (remTalking || sinceSpeak < 650) {
                                 _gvlPendingListeningDone = true;
                             } else {
                                 _gvlFinishListeningTransition();
@@ -14261,7 +14262,8 @@
                                     if (p && (p.isSpeaking || Number(p.audioLevel || 0) > 0.012)) remTalking = true;
                                 });
                             }
-                            if (remTalking || (performance.now() - (window._gvlRemoteLastSoundAt || 0)) < 650) {
+                            const sinceSpeak = performance.now() - (window._gvlSpeakStartedAt || 0);
+                            if (remTalking || sinceSpeak < 650 || (performance.now() - (window._gvlRemoteLastSoundAt || 0)) < 650) {
                                 _gvlPendingListeningDone = true;
                             } else {
                                 _gvlFinishListeningTransition();
