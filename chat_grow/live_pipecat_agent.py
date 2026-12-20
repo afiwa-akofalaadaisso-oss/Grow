@@ -2442,7 +2442,6 @@ async def run_gemini_native_live_session(
     user_talking = False
     last_speech_ts = 0.0
     thinking_sent = False
-    end_sent = False
     speech_bytes_turn = 0
     u_buf: list = []
     g_buf: list = []
@@ -2475,7 +2474,7 @@ async def run_gemini_native_live_session(
                         pass
 
                     async def _ws_to_gemini():
-                        nonlocal client_disconnected, user_talking, last_speech_ts, thinking_sent, end_sent, speech_bytes_turn, _lang_pref, speaking, last_bot_audio_ts
+                        nonlocal client_disconnected, user_talking, last_speech_ts, thinking_sent, speech_bytes_turn, _lang_pref, speaking, last_bot_audio_ts
                         import audioop as _aud
                         while True:
                             try:
@@ -2499,10 +2498,14 @@ async def run_gemini_native_live_session(
                                 try:
                                     _rms_v = _aud.rms(raw_b, 2) if len(raw_b) >= 4 else 0
                                     _now_t = asyncio.get_running_loop().time()
+                                    _rn_diag = getattr(websocket, "_room_name", None)
+                                    if _rn_diag and _rn_diag in _LIVEKIT_ROOM_STATUS:
+                                        _st_d = _LIVEKIT_ROOM_STATUS[_rn_diag]
+                                        _st_d["in_frames"] = int(_st_d.get("in_frames") or 0) + 1
+                                        _st_d["last_rms"] = _rms_v
                                     if _rms_v >= 180:
                                         last_speech_ts = _now_t
                                         thinking_sent = False
-                                        end_sent = False
                                         speech_bytes_turn += len(raw_b)
                                         if speech_bytes_turn >= 4800:
                                             user_talking = True
@@ -2514,12 +2517,6 @@ async def run_gemini_native_live_session(
                                         thinking_sent = True
                                         speech_bytes_turn = 0
                                         asyncio.create_task(websocket.send_text(json.dumps({"type": "llm_start", "q": "", "lang": _lang_live})))
-                                    elif thinking_sent and not speaking and not end_sent and last_speech_ts > 0 and (_now_t - last_speech_ts) >= 1.35:
-                                        end_sent = True
-                                        try:
-                                            await sess.send_realtime_input(audio_stream_end=True)
-                                        except Exception:
-                                            pass
                                 except Exception:
                                     pass
                                 await sess.send_realtime_input(
@@ -3976,7 +3973,9 @@ async def run_gemini_native_live_session(
                                     continue
                                 if getattr(sc, "interrupted", False):
                                     speaking = False
+                                    user_talking = False
                                     thinking_sent = False
+                                    speech_bytes_turn = 0
                                     u_int = re.sub(r"\s+", " ", "".join(u_buf)).strip()
                                     g_int = re.sub(r"\s+", " ", "".join(g_buf)).strip()
                                     u_buf.clear()
@@ -4041,6 +4040,11 @@ async def run_gemini_native_live_session(
                                     if g_txt or speaking:
                                         await websocket.send_text(json.dumps({"type": "llm_end", "text": g_txt}))
                                     speaking = False
+                                    user_talking = False
+                                    thinking_sent = False
+                                    speech_bytes_turn = 0
+                                    if hasattr(websocket, "_room_name") and websocket._room_name in _LIVEKIT_ROOM_STATUS:
+                                        _LIVEKIT_ROOM_STATUS[websocket._room_name]["turns_done"] = int(_LIVEKIT_ROOM_STATUS[websocket._room_name].get("turns_done") or 0) + 1
                                     await websocket.send_text(json.dumps({"type": "state", "state": "listening"}))
                                     if u_txt or g_txt:
                                         asyncio.create_task(
@@ -4318,6 +4322,7 @@ async def run_livekit_agent_room(
         room = rtc.Room()
         audio_source = rtc.AudioSource(48000, 1, queue_size_ms=1000)
         adapter = _LiveKitWsAdapter(room, audio_source)
+        adapter._room_name = room_name
         stream_tasks: list = []
         active_pump_task: Optional[asyncio.Task] = None
     except Exception as e_init:
@@ -4331,7 +4336,11 @@ async def run_livekit_agent_room(
         try:
             adapter._in_q.put_nowait(item)
         except asyncio.QueueFull:
-            pass
+            try:
+                adapter._in_q.get_nowait()
+                adapter._in_q.put_nowait(item)
+            except Exception:
+                pass
 
     @room.on("participant_connected")
     def _on_part_join(participant):
