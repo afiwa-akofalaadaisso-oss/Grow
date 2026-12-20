@@ -4236,6 +4236,7 @@ class _LiveKitWsAdapter:
     async def _audio_pump(self):
         from livekit import rtc
         import numpy as np
+        loop = asyncio.get_running_loop()
         while not self._closed:
             try:
                 item = await self._out_q.get()
@@ -4245,21 +4246,41 @@ class _LiveKitWsAdapter:
                 if gen != self._gen_id or self._closed:
                     self._cold_start = True
                     continue
+                frames_to_send = [(gen, blk)]
                 if self._cold_start:
                     self._cold_start = False
-                    # Fondu doux de 10 ms (480 échantillons à 48 kHz) pour éviter le clic/craquement de démarrage
-                    s_arr = np.frombuffer(blk, dtype="<i2").astype(np.float32)
+                    # Pré-tampon 160 ms (8 trames max, attente max 180 ms) pour absorber la gigue Gemini de début de tour
+                    deadline = loop.time() + 0.18
+                    while len(frames_to_send) < 8 and not self._closed:
+                        rem_t = deadline - loop.time()
+                        if rem_t <= 0.005:
+                            break
+                        try:
+                            nxt = await asyncio.wait_for(self._out_q.get(), timeout=rem_t)
+                            if nxt is None:
+                                self._out_q.put_nowait(None)
+                                break
+                            if nxt[0] == self._gen_id:
+                                frames_to_send.append(nxt)
+                        except asyncio.TimeoutError:
+                            break
+                    # Fondu doux de 10 ms (480 échantillons à 48 kHz) sur la 1re trame pour éviter tout clic de démarrage
+                    s_arr = np.frombuffer(frames_to_send[0][1], dtype="<i2").astype(np.float32)
                     n_ramp = min(480, s_arr.size)
                     if n_ramp > 0:
                         s_arr[:n_ramp] *= np.linspace(0.0, 1.0, n_ramp, dtype=np.float32)
-                    blk = s_arr.astype(np.int16).tobytes()
-                af = rtc.AudioFrame(
-                    data=blk,
-                    sample_rate=48000,
-                    num_channels=1,
-                    samples_per_channel=960,
-                )
-                await self._audio_source.capture_frame(af)
+                    frames_to_send[0] = (frames_to_send[0][0], s_arr.astype(np.int16).tobytes())
+                for g_i, b_i in frames_to_send:
+                    if g_i != self._gen_id or self._closed:
+                        self._cold_start = True
+                        break
+                    af = rtc.AudioFrame(
+                        data=b_i,
+                        sample_rate=48000,
+                        num_channels=1,
+                        samples_per_channel=960,
+                    )
+                    await self._audio_source.capture_frame(af)
             except asyncio.CancelledError:
                 break
             except Exception as e_ap:
