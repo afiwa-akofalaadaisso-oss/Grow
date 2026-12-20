@@ -2451,6 +2451,9 @@ async def run_gemini_native_live_session(
     use_extended_cfg = True
     consecutive_failures = 0
 
+    _rn_key = getattr(websocket, "_room_name", None) or "ws_last"
+    if _rn_key == "ws_last":
+        _LIVEKIT_ROOM_STATUS["ws_last"] = {"step": "ws_connected", "error": None, "ts": time.time(), "in_frames": 0, "turns_done": 0}
     try:
         while not client_disconnected:
             cfg = _build_live_cfg(resume_handle, extended=use_extended_cfg)
@@ -2498,8 +2501,8 @@ async def run_gemini_native_live_session(
                                 try:
                                     _rms_v = _aud.rms(raw_b, 2) if len(raw_b) >= 4 else 0
                                     _now_t = asyncio.get_running_loop().time()
-                                    _rn_diag = getattr(websocket, "_room_name", None)
-                                    if _rn_diag and _rn_diag in _LIVEKIT_ROOM_STATUS:
+                                    _rn_diag = getattr(websocket, "_room_name", None) or "ws_last"
+                                    if _rn_diag in _LIVEKIT_ROOM_STATUS:
                                         _st_d = _LIVEKIT_ROOM_STATUS[_rn_diag]
                                         _st_d["in_frames"] = int(_st_d.get("in_frames") or 0) + 1
                                         _st_d["last_rms"] = _rms_v
@@ -4043,8 +4046,9 @@ async def run_gemini_native_live_session(
                                     user_talking = False
                                     thinking_sent = False
                                     speech_bytes_turn = 0
-                                    if hasattr(websocket, "_room_name") and websocket._room_name in _LIVEKIT_ROOM_STATUS:
-                                        _LIVEKIT_ROOM_STATUS[websocket._room_name]["turns_done"] = int(_LIVEKIT_ROOM_STATUS[websocket._room_name].get("turns_done") or 0) + 1
+                                    _rn_turn = getattr(websocket, "_room_name", None) or "ws_last"
+                                    if _rn_turn in _LIVEKIT_ROOM_STATUS:
+                                        _LIVEKIT_ROOM_STATUS[_rn_turn]["turns_done"] = int(_LIVEKIT_ROOM_STATUS[_rn_turn].get("turns_done") or 0) + 1
                                     await websocket.send_text(json.dumps({"type": "state", "state": "listening"}))
                                     if u_txt or g_txt:
                                         asyncio.create_task(
@@ -4105,7 +4109,11 @@ async def run_gemini_native_live_session(
                         _pt_fc.cancel()
     except Exception as e_gn:
         print(f"[GEMINI NATIVE LIVE ERR] {e_gn}")
+        if _rn_key in _LIVEKIT_ROOM_STATUS:
+            _LIVEKIT_ROOM_STATUS[_rn_key]["exit_reason"] = f"exc:{type(e_gn).__name__}:{e_gn}"
     finally:
+        if _rn_key in _LIVEKIT_ROOM_STATUS and "exit_reason" not in _LIVEKIT_ROOM_STATUS[_rn_key]:
+            _LIVEKIT_ROOM_STATUS[_rn_key]["exit_reason"] = "client_disconnected" if client_disconnected else "loop_end"
         gc.collect()
 
 
