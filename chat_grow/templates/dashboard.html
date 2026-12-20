@@ -14180,7 +14180,7 @@
                     clearTimeout(_gvlSfxFallbackTimer);
                     _gvlSfxFallbackTimer = setTimeout(() => {
                         if (_gvlActive && !_gvlPaused && !_gvlSpeaking) _playAppleFeedbackSound('thinking');
-                    }, 300);
+                    }, 120);
                     _gvlSetUi('Analyse de ta voix...', 'Compréhension en cours...', false);
                     const miniEl = document.getElementById('growthVoiceLiveMiniBar');
                     if (miniEl && !miniEl.classList.contains('hidden')) {
@@ -14194,7 +14194,7 @@
                     clearTimeout(window._gvlThinkingWatchdog);
                     _gvlSfxFallbackTimer = setTimeout(() => {
                         if (_gvlActive && !_gvlPaused && !_gvlSpeaking) _playAppleFeedbackSound('thinking');
-                    }, 300);
+                    }, 120);
                     window._gvlThinkingWatchdog = setTimeout(() => {
                         if (_gvlActive && _gvlBusy && !_gvlSpeaking && !_gvlPaused) {
                             _gvlBusy = false;

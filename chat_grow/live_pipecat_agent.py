@@ -2512,7 +2512,7 @@ async def run_gemini_native_live_session(
                                         if speaking and last_bot_audio_ts > 0 and (_now_t - last_bot_audio_ts) >= 1.5:
                                             speaking = False
                                             asyncio.create_task(websocket.send_text(json.dumps({"type": "state", "state": "listening"})))
-                                    elif user_talking and not speaking and not thinking_sent and (_now_t - last_speech_ts) >= 0.55:
+                                    elif user_talking and not speaking and not thinking_sent and (_now_t - last_speech_ts) >= 0.35:
                                         user_talking = False
                                         thinking_sent = True
                                         speech_bytes_turn = 0
