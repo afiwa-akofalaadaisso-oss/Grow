@@ -2561,7 +2561,7 @@ async def run_gemini_native_live_session(
                                     pass
 
                     async def _gemini_to_ws():
-                        nonlocal speaking, resume_handle
+                        nonlocal speaking, resume_handle, speech_bytes_turn, user_talking, thinking_sent, last_bot_audio_ts
                         while True:
                             got_any = False
                             async for resp in sess.receive():
