@@ -2512,7 +2512,11 @@ async def run_gemini_native_live_session(
                                         last_speech_ts = _now_t
                                         thinking_sent = False
                                         speech_bytes_turn += len(raw_b)
+                                        if _rn_diag in _LIVEKIT_ROOM_STATUS:
+                                            _LIVEKIT_ROOM_STATUS[_rn_diag]["last_speech_rms"] = _rms_v
                                         if speech_bytes_turn >= 4800:
+                                            if not user_talking and _rn_diag in _LIVEKIT_ROOM_STATUS:
+                                                _LIVEKIT_ROOM_STATUS[_rn_diag]["speech_turns"] = int(_LIVEKIT_ROOM_STATUS[_rn_diag].get("speech_turns") or 0) + 1
                                             user_talking = True
                                         if speaking and last_bot_audio_ts > 0 and (_now_t - last_bot_audio_ts) >= 1.5:
                                             speaking = False
