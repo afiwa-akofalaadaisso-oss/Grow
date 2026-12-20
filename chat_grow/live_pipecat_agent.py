@@ -259,7 +259,7 @@ class _GeminiLiveSTTStream:
                         pt.cancel()
                         try:
                             await pt
-                        except Exception:
+                        except (Exception, asyncio.CancelledError):
                             pass
             except asyncio.CancelledError:
                 break
@@ -2426,10 +2426,10 @@ async def run_gemini_native_live_session(
             kw["realtime_input_config"] = types.RealtimeInputConfig(
                 automatic_activity_detection=types.AutomaticActivityDetection(
                     disabled=False,
-                    start_of_speech_sensitivity=types.StartSensitivity.START_SENSITIVITY_LOW,
+                    start_of_speech_sensitivity=types.StartSensitivity.START_SENSITIVITY_HIGH,
                     end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_HIGH,
-                    prefix_padding_ms=120,
-                    silence_duration_ms=420,
+                    prefix_padding_ms=150,
+                    silence_duration_ms=450,
                 )
             )
             if handle:
@@ -2487,17 +2487,19 @@ async def run_gemini_native_live_session(
                                 try:
                                     _rms_v = _aud.rms(raw_b, 2) if len(raw_b) >= 4 else 0
                                     _now_t = asyncio.get_running_loop().time()
-                                    if _rms_v >= 450:
-                                        user_talking = True
+                                    if _rms_v >= 180:
                                         last_speech_ts = _now_t
                                         thinking_sent = False
                                         speech_bytes_turn += len(raw_b)
+                                        if speech_bytes_turn >= 4800:
+                                            user_talking = True
                                         if speaking and last_bot_audio_ts > 0 and (_now_t - last_bot_audio_ts) >= 1.5:
                                             speaking = False
                                             asyncio.create_task(websocket.send_text(json.dumps({"type": "state", "state": "listening"})))
-                                    elif user_talking and not speaking and not thinking_sent and (_now_t - last_speech_ts) >= 0.55:
+                                    elif user_talking and not speaking and not thinking_sent and (_now_t - last_speech_ts) >= 0.40:
                                         user_talking = False
                                         thinking_sent = True
+                                        speech_bytes_turn = 0
                                         asyncio.create_task(websocket.send_text(json.dumps({"type": "llm_start", "q": "", "lang": _lang_live})))
                                 except Exception:
                                     pass
@@ -4020,6 +4022,9 @@ async def run_gemini_native_live_session(
                                     if g_txt or speaking:
                                         await websocket.send_text(json.dumps({"type": "llm_end", "text": g_txt}))
                                     speaking = False
+                                    user_talking = False
+                                    thinking_sent = False
+                                    speech_bytes_turn = 0
                                     await websocket.send_text(json.dumps({"type": "state", "state": "listening"}))
                                     if u_txt or g_txt:
                                         asyncio.create_task(
@@ -4050,7 +4055,7 @@ async def run_gemini_native_live_session(
                         pt.cancel()
                         try:
                             await pt
-                        except Exception:
+                        except (Exception, asyncio.CancelledError):
                             pass
             except Exception as e_sess:
                 if client_disconnected:
@@ -4095,7 +4100,9 @@ class _LiveKitWsAdapter:
         self._out_q: asyncio.Queue = asyncio.Queue()
         self._closed = False
         self._pcm_rem = bytearray()
+        self._in_odd_byte = b""
         self._last_pcm_sample = 0
+        self._cold_start = True
         self._send_lock = asyncio.Lock()
         self._gen_id = 0
         self._pump_task: Optional[asyncio.Task] = None
@@ -4111,8 +4118,7 @@ class _LiveKitWsAdapter:
 
     async def _audio_pump(self):
         from livekit import rtc
-        loop = asyncio.get_running_loop()
-        next_frame_t = 0.0
+        import numpy as np
         while not self._closed:
             try:
                 item = await self._out_q.get()
@@ -4120,41 +4126,22 @@ class _LiveKitWsAdapter:
                     break
                 gen, blk = item
                 if gen != self._gen_id or self._closed:
-                    next_frame_t = 0.0
+                    self._cold_start = True
                     continue
-                # Pré-tampon anti-craquement (60 ms) quand le flux audio repart à froid
-                batch = [(gen, blk)]
-                if self._out_q.empty():
-                    for _ in range(2):
-                        try:
-                            nxt = await asyncio.wait_for(self._out_q.get(), timeout=0.035)
-                            if nxt is None:
-                                self._out_q.put_nowait(None)
-                                break
-                            batch.append(nxt)
-                        except asyncio.TimeoutError:
-                            break
-                    next_frame_t = loop.time()
-                elif next_frame_t == 0.0:
-                    next_frame_t = loop.time()
-                for g_i, b_i in batch:
-                    if g_i != self._gen_id or self._closed:
-                        next_frame_t = 0.0
-                        break
-                    af = rtc.AudioFrame(
-                        data=b_i,
-                        sample_rate=48000,
-                        num_channels=1,
-                        samples_per_channel=960,
-                    )
-                    await self._audio_source.capture_frame(af)
-                    # Cadencement régulier (~19 ms / trame de 20 ms) : évite les rafales WebRTC qui font sauter le milieu
-                    next_frame_t += 0.019
-                    delay = next_frame_t - loop.time()
-                    if delay > 0.002:
-                        await asyncio.sleep(min(delay, 0.025))
-                    elif delay < -0.15:
-                        next_frame_t = loop.time()
+                if self._cold_start:
+                    self._cold_start = False
+                    s_arr = np.frombuffer(blk, dtype="<i2").astype(np.float32)
+                    n_ramp = min(480, s_arr.size)
+                    if n_ramp > 0:
+                        s_arr[:n_ramp] *= np.linspace(0.0, 1.0, n_ramp, dtype=np.float32)
+                    blk = s_arr.astype(np.int16).tobytes()
+                af = rtc.AudioFrame(
+                    data=blk,
+                    sample_rate=48000,
+                    num_channels=1,
+                    samples_per_channel=960,
+                )
+                await self._audio_source.capture_frame(af)
             except asyncio.CancelledError:
                 break
             except Exception as e_ap:
@@ -4193,11 +4180,16 @@ class _LiveKitWsAdapter:
         self._ensure_pump()
         async with self._send_lock:
             gen = self._gen_id
-            # Rééchantillonnage 24 kHz -> 48 kHz natif iPhone/Opus (interpolation linéaire)
-            n_even = len(data) - (len(data) % 2)
+            pcm_in = (self._in_odd_byte + data) if self._in_odd_byte else data
+            if len(pcm_in) % 2 == 1:
+                self._in_odd_byte = pcm_in[-1:]
+                pcm_in = pcm_in[:-1]
+            else:
+                self._in_odd_byte = b""
+            n_even = len(pcm_in)
             if n_even > 0:
                 import numpy as np
-                s = np.frombuffer(data[:n_even], dtype="<i2").astype(np.int32)
+                s = np.frombuffer(pcm_in, dtype="<i2").astype(np.int32)
                 prev = np.empty_like(s)
                 prev[0] = self._last_pcm_sample
                 prev[1:] = s[:-1]
@@ -4316,7 +4308,11 @@ async def run_livekit_agent_room(
         try:
             adapter._in_q.put_nowait(item)
         except asyncio.QueueFull:
-            pass
+            try:
+                adapter._in_q.get_nowait()
+                adapter._in_q.put_nowait(item)
+            except Exception:
+                pass
 
     @room.on("participant_connected")
     def _on_part_join(participant):
