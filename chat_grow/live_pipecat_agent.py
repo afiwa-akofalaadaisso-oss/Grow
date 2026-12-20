@@ -2451,6 +2451,9 @@ async def run_gemini_native_live_session(
     use_extended_cfg = True
     consecutive_failures = 0
 
+    _rn_key = getattr(websocket, "_room_name", None) or "ws_last"
+    if _rn_key == "ws_last":
+        _LIVEKIT_ROOM_STATUS["ws_last"] = {"step": "ws_connected", "error": None, "ts": time.time()}
     try:
         while not client_disconnected:
             cfg = _build_live_cfg(resume_handle, extended=use_extended_cfg)
@@ -2561,6 +2564,28 @@ async def run_gemini_native_live_session(
                             got_any = False
                             async for resp in sess.receive():
                                 got_any = True
+                                if _rn_key in _LIVEKIT_ROOM_STATUS:
+                                    _LIVEKIT_ROOM_STATUS[_rn_key]["gemini_events"] = int(_LIVEKIT_ROOM_STATUS[_rn_key].get("gemini_events") or 0) + 1
+                                    _sc_ev = getattr(resp, "server_content", None)
+                                    if getattr(resp, "tool_call", None):
+                                        _ev_lbl = "tool_call"
+                                    elif _sc_ev and getattr(_sc_ev, "interrupted", False):
+                                        _ev_lbl = "interrupted"
+                                    elif _sc_ev and getattr(_sc_ev, "turn_complete", False):
+                                        _ev_lbl = "turn_complete"
+                                    elif _sc_ev and getattr(_sc_ev, "generation_complete", False):
+                                        _ev_lbl = "generation_complete"
+                                    elif _sc_ev and getattr(_sc_ev, "model_turn", None):
+                                        _ev_lbl = "model_turn"
+                                    elif _sc_ev and getattr(_sc_ev, "input_transcription", None):
+                                        _ev_lbl = "input_transcription"
+                                    elif _sc_ev and getattr(_sc_ev, "output_transcription", None):
+                                        _ev_lbl = "output_transcription"
+                                    elif getattr(resp, "session_resumption_update", None) is not None:
+                                        _ev_lbl = "session_resumption_update"
+                                    else:
+                                        _ev_lbl = "other"
+                                    _LIVEKIT_ROOM_STATUS[_rn_key]["last_ev_type"] = _ev_lbl
                                 sru = getattr(resp, "session_resumption_update", None)
                                 if sru is not None:
                                     nh = getattr(sru, "new_handle", None)
@@ -3943,8 +3968,12 @@ async def run_gemini_native_live_session(
                                         try:
                                             fn_resp = await _run_fc_nonblocking(fc_obj)
                                             await sess.send_tool_response(function_responses=[fn_resp])
+                                            if _rn_key in _LIVEKIT_ROOM_STATUS:
+                                                _LIVEKIT_ROOM_STATUS[_rn_key]["tool_resp_ok"] = int(_LIVEKIT_ROOM_STATUS[_rn_key].get("tool_resp_ok") or 0) + 1
                                         except Exception as e_tr:
                                             print(f"[GEMINI NATIVE TOOL RESP ERR] {e_tr}")
+                                            if _rn_key in _LIVEKIT_ROOM_STATUS:
+                                                _LIVEKIT_ROOM_STATUS[_rn_key]["last_tool_err"] = f"{type(e_tr).__name__}: {str(e_tr)[:180]}"
 
                                     for fc in tc.function_calls:
                                         _t_fc = asyncio.create_task(_exec_and_send_tool(fc))
@@ -4025,6 +4054,8 @@ async def run_gemini_native_live_session(
                                     user_talking = False
                                     thinking_sent = False
                                     speech_bytes_turn = 0
+                                    if _rn_key in _LIVEKIT_ROOM_STATUS:
+                                        _LIVEKIT_ROOM_STATUS[_rn_key]["turns_done"] = int(_LIVEKIT_ROOM_STATUS[_rn_key].get("turns_done") or 0) + 1
                                     await websocket.send_text(json.dumps({"type": "state", "state": "listening"}))
                                     if u_txt or g_txt:
                                         asyncio.create_task(
@@ -4295,6 +4326,7 @@ async def run_livekit_agent_room(
         room = rtc.Room()
         audio_source = rtc.AudioSource(48000, 1, queue_size_ms=1000)
         adapter = _LiveKitWsAdapter(room, audio_source)
+        adapter._room_name = room_name
         stream_tasks: list = []
         active_pump_task: Optional[asyncio.Task] = None
     except Exception as e_init:
@@ -4397,7 +4429,8 @@ async def run_livekit_agent_room(
         await run_gemini_native_live_session(
             adapter, phone, session_id=sid_resolved, preloaded_ctx_task=preload_task
         )
-        _LIVEKIT_ROOM_STATUS[room_name] = {"step": "session_ended", "error": None, "ts": time.time()}
+        _prev_st = _LIVEKIT_ROOM_STATUS.get(room_name) or {}
+        _LIVEKIT_ROOM_STATUS[room_name] = {**_prev_st, "step": "session_ended", "error": None, "ts": time.time()}
     except Exception as e_lk:
         _LIVEKIT_ROOM_STATUS[room_name] = {"step": "runtime_error", "error": f"{type(e_lk).__name__}: {e_lk}", "ts": time.time()}
         print(f"[LIVEKIT AGENT ERR] {e_lk}")
