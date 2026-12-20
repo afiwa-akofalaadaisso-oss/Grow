@@ -13411,150 +13411,6 @@
                 }
             };
 
-            window._gvlHistCache = window._gvlHistCache || {};
-            window._gvlHistSessionsCache = window._gvlHistSessionsCache || {};
-
-            function _gvlRenderSessionsList(listEl, sessions, autoSelect) {
-                if (!listEl) return;
-                if (!sessions || !sessions.length) {
-                    listEl.innerHTML = '<div class="py-10 text-center text-xs text-slate-400">Aucune conversation Live enregistrée.</div>';
-                    return;
-                }
-                window._gvlHistCache = window._gvlHistCache || {};
-                sessions.forEach(s => {
-                    if (s && s.id && Array.isArray(s.messages)) {
-                        window._gvlHistCache[String(s.id)] = s.messages;
-                    }
-                });
-                listEl.innerHTML = sessions.map(s => {
-                    const sid = String(s.id || '').replace(/'/g, '');
-                    const ttl = String(s.title || 'Discussion Live').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-                    const preview = String(s.last_message || '').slice(0, 70).replace(/</g, '&lt;').replace(/>/g, '&gt;');
-                    const dt = String(s.updated_at || s.created_at || '').slice(0, 10);
-                    return `<button type="button" onclick="window._gvlSelectHistSession('${sid}', '${ttl.replace(/'/g, "\\'")}')"
-                        class="w-full text-left px-3 py-2.5 rounded-2xl hover:bg-[#fff7ed] border border-transparent hover:border-[#fed7aa] transition cursor-pointer">
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="text-xs font-extrabold text-[#110f10] truncate">${ttl}</span>
-                            <span class="text-[10px] text-slate-400 shrink-0">${dt}</span>
-                        </div>
-                        ${preview ? `<div class="text-[11px] text-[#5f5b5d] truncate mt-0.5">${preview}</div>` : ''}
-                    </button>`;
-                }).join('');
-                if (autoSelect && window.innerWidth >= 768 && sessions[0] && sessions[0].id) {
-                    window._gvlSelectHistSession(String(sessions[0].id), String(sessions[0].title || 'Discussion Live'));
-                }
-            }
-
-            window._gvlWarmHistory = async function () {
-                const ph = _gvlGetPhone();
-                if (!ph) return null;
-                try {
-                    const r = await fetch(`/api/pme/chat/sessions?phone=${encodeURIComponent(ph)}&_t=${Date.now()}`, { cache: 'no-store' });
-                    const d = await r.json();
-                    const sessions = (d && Array.isArray(d.sessions)) ? d.sessions : [];
-                    window._gvlHistSessionsCache[ph] = sessions;
-                    try { localStorage.setItem('gvl_hist_sessions_' + ph, JSON.stringify(sessions.slice(0, 15))); } catch (_) { }
-                    return sessions;
-                } catch (_) { return null; }
-            };
-
-            window._gvlOpenHistory = async function () {
-                const modal = document.getElementById('gvlHistoryModal');
-                const listEl = document.getElementById('gvlHistSessionsList');
-                const lp = document.getElementById('gvlHistListPane');
-                const dp = document.getElementById('gvlHistDetailPane');
-                if (lp) lp.classList.remove('hidden');
-                if (window.innerWidth < 768 && dp) dp.classList.add('hidden');
-                if (modal) modal.classList.remove('hidden');
-                const ph = _gvlGetPhone();
-                if (!ph) {
-                    if (listEl) listEl.innerHTML = '<div class="py-10 text-center text-xs text-slate-400">Connectez votre compte.</div>';
-                    return;
-                }
-                let cachedSessions = window._gvlHistSessionsCache[ph];
-                if (!Array.isArray(cachedSessions)) {
-                    try {
-                        const rawLs = localStorage.getItem('gvl_hist_sessions_' + ph);
-                        if (rawLs) cachedSessions = JSON.parse(rawLs);
-                    } catch (_) { }
-                }
-                if (Array.isArray(cachedSessions) && cachedSessions.length) {
-                    _gvlRenderSessionsList(listEl, cachedSessions, true);
-                } else if (listEl) {
-                    listEl.innerHTML = '<div class="py-10 text-center text-xs text-slate-400">Chargement…</div>';
-                }
-                const fresh = await window._gvlWarmHistory();
-                if (Array.isArray(fresh)) {
-                    _gvlRenderSessionsList(listEl, fresh, !_gvlHistSelectedSid || !Array.isArray(cachedSessions) || !cachedSessions.length);
-                    if (_gvlHistSelectedSid && window._gvlHistCache && Array.isArray(window._gvlHistCache[_gvlHistSelectedSid])) {
-                        const msgsEl = document.getElementById('gvlHistMessages');
-                        window._gvlRenderHistMessages(msgsEl, ph, _gvlHistSelectedSid, window._gvlHistCache[_gvlHistSelectedSid]);
-                    }
-                } else if (!Array.isArray(cachedSessions) || !cachedSessions.length) {
-                    if (listEl) listEl.innerHTML = '<div class="py-10 text-center text-xs text-rose-500">Impossible de charger l\'historique.</div>';
-                }
-            };
-
-            try { setTimeout(() => { window._gvlWarmHistory && window._gvlWarmHistory(); }, 2500); } catch (_) { }
-
-            window._gvlRenderHistMessages = function (msgsEl, ph, sid, list) {
-                if (!list || !list.length) {
-                    if (msgsEl) msgsEl.innerHTML = '<div class="py-10 text-center text-xs text-slate-400">Aucun message dans cette session.</div>';
-                    return;
-                }
-                if (msgsEl) {
-                    const readKey = 'gvl_hist_read_' + (ph || 'anon') + '_' + sid;
-                    const prevReadTs = Number(localStorage.getItem(readKey) || '0');
-                    const isMain = String(sid || '') === 'whatsapp_main';
-                    msgsEl.innerHTML = list.map(m => {
-                        const isUser = String(m.role || '').toLowerCase() === 'user';
-                        let rawTxt = String(m.text || '').trim();
-                        if (isMain) {
-                            rawTxt = rawTxt
-                                .replace(/^(⚠️\s*\*?ÉCHÉANCE AUJOURD'HUI\*?\s*)/i, '⚠️ Échéance aujourd\'hui\n')
-                                .replace(/Rappel\s*—\s*(Crédit client|Dette fournisseur)\s*:\s*/gi, '$1\n')
-                                .replace(/\s*•\s*(Nom|Montant total|Déjà payé|Reste|Échéance)\s*:/gi, '\n$1 :')
-                                .replace(/\s+([^\s]+\s+vous a-t-il remboursé)/gi, '\n\n$1')
-                                .replace(/\s+(Avez-vous (?:payé|réglé)\s+)/gi, '\n\n$1')
-                                .replace(/\*([^*]+)\*/g, '$1');
-                        } else {
-                            rawTxt = rawTxt.replace(/\s+/g, ' ').trim();
-                        }
-                        const txt = rawTxt.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-                        const rawDate = m.date || m.created_at || m.ts || '';
-                        let dateLbl = '';
-                        let msgTs = 0;
-                        if (rawDate) {
-                            const dtObj = typeof rawDate === 'number'
-                                ? new Date(rawDate > 1e12 ? rawDate : rawDate * 1000)
-                                : new Date(String(rawDate).replace(' ', 'T'));
-                            if (!isNaN(dtObj.getTime())) {
-                                msgTs = dtObj.getTime();
-                                const dStr = dtObj.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
-                                const hStr = dtObj.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-                                dateLbl = `Envoyé le ${dStr} à ${hStr}`;
-                            }
-                        }
-                        const isRead = isUser
-                            ? true
-                            : (typeof m.is_read === 'boolean' ? m.is_read : (prevReadTs > 0 && msgTs > 0 ? msgTs <= prevReadTs : false));
-                        const readBadge = isUser
-                            ? ''
-                            : (isRead
-                                ? '<span class="inline-flex items-center gap-1 text-[10px] font-bold text-[#059669]"><i class="fa-solid fa-check-double"></i> Lu</span>'
-                                : '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#fff7ed] text-[10px] font-extrabold text-[#c2410c]"><span class="w-1.5 h-1.5 rounded-full bg-[#e85d04]"></span> Non lu</span>');
-                        const bubblePad = isMain ? 'px-4 py-3 leading-relaxed' : 'px-3.5 py-2 leading-snug';
-                        const footerCls = isMain ? 'mt-2 pt-1.5' : 'mt-1.5 pt-1';
-                        return `<div class="flex ${isUser ? 'justify-end' : 'justify-start'}">` +
-                            `<div class="max-w-[85%] ${bubblePad} rounded-2xl text-xs break-words ${isUser ? 'bg-[#110f10] text-white' : 'bg-white border border-[#e5e7eb] text-[#110f10] shadow-[0_1px_4px_rgba(17,15,16,0.03)]'}">` +
-                            `<div class="${isMain ? 'whitespace-pre-line' : ''}">${txt}</div>` +
-                            ((!isUser && (dateLbl || readBadge)) ? `<div class="${footerCls} border-t border-[#f1efec] flex items-center justify-between gap-3 text-[10px] text-[#6b7280]"><span>${dateLbl || 'Date non disponible'}</span>${readBadge}</div>` : '') +
-                            `</div></div>`;
-                    }).join('');
-                    try { localStorage.setItem(readKey, String(Date.now())); } catch (_) { }
-                }
-            };
-
             window._gvlSelectHistSession = async function (sid, title) {
                 _gvlHistSelectedSid = sid;
                 const lp = document.getElementById('gvlHistListPane');
@@ -13568,21 +13424,113 @@
                 }
                 if (titleEl) titleEl.textContent = title || 'Discussion Live';
                 if (resBtn) resBtn.classList.remove('hidden');
-                const ph = _gvlGetPhone();
-                const cached = window._gvlHistCache && window._gvlHistCache[sid];
-                if (Array.isArray(cached)) {
-                    window._gvlRenderHistMessages(msgsEl, ph, sid, cached);
-                    return;
-                }
                 if (msgsEl) msgsEl.innerHTML = '<div class="py-10 text-center text-xs text-slate-400">Chargement…</div>';
                 try {
+                    const ph = _gvlGetPhone();
                     const r = await fetch(`/api/pme/chat/history?phone=${encodeURIComponent(ph)}&session_id=${encodeURIComponent(sid)}&limit=50&_t=${Date.now()}`, { cache: 'no-store' });
                     const d = await r.json();
                     const list = (d && Array.isArray(d.messages)) ? d.messages : [];
-                    window._gvlHistCache[sid] = list;
-                    window._gvlRenderHistMessages(msgsEl, ph, sid, list);
+                    if (!list.length) {
+                        if (msgsEl) msgsEl.innerHTML = '<div class="py-10 text-center text-xs text-slate-400">Aucun message dans cette session.</div>';
+                        return;
+                    }
+                    if (msgsEl) {
+                        const readKey = 'gvl_hist_read_' + (ph || 'anon') + '_' + sid;
+                        const prevReadTs = Number(localStorage.getItem(readKey) || '0');
+                        msgsEl.innerHTML = list.map(m => {
+                            const isUser = String(m.role || '').toLowerCase() === 'user';
+                            let rawTxt = String(m.text || '').trim();
+                            // Nettoyer les retours et rendre les anciens rappels compacts plus lisibles
+                            rawTxt = rawTxt
+                                .replace(/^(⚠️\s*\*?ÉCHÉANCE AUJOURD'HUI\*?\s*)/i, '⚠️ Échéance aujourd\'hui\n')
+                                .replace(/Rappel\s*—\s*(Crédit client|Dette fournisseur)\s*:\s*/gi, '$1\n')
+                                .replace(/\s*•\s*(Nom|Montant total|Déjà payé|Reste|Échéance)\s*:/gi, '\n$1 :')
+                                .replace(/\s+([^\s]+\s+vous a-t-il remboursé)/gi, '\n\n$1')
+                                .replace(/\s+(Avez-vous (?:payé|réglé)\s+)/gi, '\n\n$1')
+                                .replace(/\*([^*]+)\*/g, '$1');
+                            const txt = rawTxt.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                            const rawDate = m.date || m.created_at || m.ts || '';
+                            let dateLbl = '';
+                            let msgTs = 0;
+                            if (rawDate) {
+                                const dtObj = typeof rawDate === 'number'
+                                    ? new Date(rawDate > 1e12 ? rawDate : rawDate * 1000)
+                                    : new Date(String(rawDate).replace(' ', 'T'));
+                                if (!isNaN(dtObj.getTime())) {
+                                    msgTs = dtObj.getTime();
+                                    const dStr = dtObj.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+                                    const hStr = dtObj.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+                                    dateLbl = `Envoyé le ${dStr} à ${hStr}`;
+                                }
+                            }
+                            const isRead = isUser
+                                ? true
+                                : (typeof m.is_read === 'boolean' ? m.is_read : (prevReadTs > 0 && msgTs > 0 ? msgTs <= prevReadTs : false));
+                            const readBadge = isUser
+                                ? ''
+                                : (isRead
+                                    ? '<span class="inline-flex items-center gap-1 text-[10px] font-bold text-[#059669]"><i class="fa-solid fa-check-double"></i> Lu</span>'
+                                    : '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#fff7ed] text-[10px] font-extrabold text-[#c2410c]"><span class="w-1.5 h-1.5 rounded-full bg-[#e85d04]"></span> Non lu</span>');
+                            return `<div class="flex ${isUser ? 'justify-end' : 'justify-start'}">
+                                <div class="max-w-[85%] px-4 py-3 rounded-2xl text-xs leading-relaxed whitespace-pre-line break-words ${isUser ? 'bg-[#110f10] text-white' : 'bg-white border border-[#e5e7eb] text-[#110f10] shadow-[0_1px_4px_rgba(17,15,16,0.03)]'}">
+                                    <div>${txt}</div>
+                                    ${(!isUser && (dateLbl || readBadge)) ? `<div class="mt-2 pt-1.5 border-t border-[#f1efec] flex items-center justify-between gap-3 text-[10px] text-[#6b7280]">
+                                        <span>${dateLbl || 'Date non disponible'}</span>
+                                        ${readBadge}
+                                    </div>` : ''}
+                                </div>
+                            </div>`;
+                        }).join('');
+                        try { localStorage.setItem(readKey, String(Date.now())); } catch (_) { }
+                    }
                 } catch (_) {
                     if (msgsEl) msgsEl.innerHTML = '<div class="py-10 text-center text-xs text-rose-500">Erreur de chargement.</div>';
+                }
+            };
+
+            window._gvlOpenHistory = async function () {
+                const modal = document.getElementById('gvlHistoryModal');
+                const listEl = document.getElementById('gvlHistSessionsList');
+                const lp = document.getElementById('gvlHistListPane');
+                const dp = document.getElementById('gvlHistDetailPane');
+                if (lp) lp.classList.remove('hidden');
+                if (window.innerWidth < 768 && dp) dp.classList.add('hidden');
+                if (modal) modal.classList.remove('hidden');
+                if (listEl) listEl.innerHTML = '<div class="py-10 text-center text-xs text-slate-400">Chargement…</div>';
+                try {
+                    const ph = _gvlGetPhone();
+                    if (!ph) {
+                        if (listEl) listEl.innerHTML = '<div class="py-10 text-center text-xs text-slate-400">Connectez votre compte.</div>';
+                        return;
+                    }
+                    const r = await fetch(`/api/pme/chat/sessions?phone=${encodeURIComponent(ph)}&_t=${Date.now()}`, { cache: 'no-store' });
+                    const d = await r.json();
+                    const sessions = (d && Array.isArray(d.sessions)) ? d.sessions : [];
+                    if (!sessions.length) {
+                        if (listEl) listEl.innerHTML = '<div class="py-10 text-center text-xs text-slate-400">Aucune conversation Live enregistrée.</div>';
+                        return;
+                    }
+                    if (listEl) {
+                        listEl.innerHTML = sessions.map(s => {
+                            const sid = String(s.id || '').replace(/'/g, '');
+                            const ttl = String(s.title || 'Discussion Live').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                            const preview = String(s.last_message || '').slice(0, 70).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                            const dt = String(s.updated_at || s.created_at || '').slice(0, 10);
+                            return `<button type="button" onclick="window._gvlSelectHistSession('${sid}', '${ttl.replace(/'/g, "\\'")}')"
+                                class="w-full text-left px-3 py-2.5 rounded-2xl hover:bg-[#fff7ed] border border-transparent hover:border-[#fed7aa] transition cursor-pointer">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-xs font-extrabold text-[#110f10] truncate">${ttl}</span>
+                                    <span class="text-[10px] text-slate-400 shrink-0">${dt}</span>
+                                </div>
+                                ${preview ? `<div class="text-[11px] text-[#5f5b5d] truncate mt-0.5">${preview}</div>` : ''}
+                            </button>`;
+                        }).join('');
+                        if (window.innerWidth >= 768 && sessions[0] && sessions[0].id) {
+                            window._gvlSelectHistSession(String(sessions[0].id), String(sessions[0].title || 'Discussion Live'));
+                        }
+                    }
+                } catch (_) {
+                    if (listEl) listEl.innerHTML = '<div class="py-10 text-center text-xs text-rose-500">Impossible de charger l\'historique.</div>';
                 }
             };
 
@@ -14180,7 +14128,7 @@
                     clearTimeout(_gvlSfxFallbackTimer);
                     _gvlSfxFallbackTimer = setTimeout(() => {
                         if (_gvlActive && !_gvlPaused && !_gvlSpeaking) _playAppleFeedbackSound('thinking');
-                    }, 120);
+                    }, 300);
                     _gvlSetUi('Analyse de ta voix...', 'Compréhension en cours...', false);
                     const miniEl = document.getElementById('growthVoiceLiveMiniBar');
                     if (miniEl && !miniEl.classList.contains('hidden')) {
@@ -14191,16 +14139,9 @@
                     _gvlBusy = true;
                     _gvlReadySfxPlayedForTurn = false;
                     clearTimeout(_gvlSfxFallbackTimer);
-                    clearTimeout(window._gvlThinkingWatchdog);
                     _gvlSfxFallbackTimer = setTimeout(() => {
                         if (_gvlActive && !_gvlPaused && !_gvlSpeaking) _playAppleFeedbackSound('thinking');
-                    }, 120);
-                    window._gvlThinkingWatchdog = setTimeout(() => {
-                        if (_gvlActive && _gvlBusy && !_gvlSpeaking && !_gvlPaused) {
-                            _gvlBusy = false;
-                            _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
-                        }
-                    }, 4500);
+                    }, 300);
                     _gvlSetUi('Réflexion...', 'Growth prépare sa réponse...', false);
                 } else if (msg.type === 'live_step' && (msg.label || msg.speak_text)) {
                     _gvlSetUi('En cours…', String(msg.label || msg.speak_text), false);
@@ -14230,13 +14171,10 @@
                 } else if (msg.type === 'state') {
                     if (msg.state === 'speaking') {
                         clearTimeout(_gvlSfxFallbackTimer);
-                        clearTimeout(window._gvlThinkingWatchdog);
                         _gvlPendingListeningDone = false;
-                        if (_gvlLkAudioEls && _gvlLkAudioEls.length) {
-                            _gvlLkAudioEls.forEach(el => { try { el.muted = false; el.volume = 1.0; if (el.paused) el.play().catch(() => { }); } catch (_) { } });
-                        }
                         if (!_gvlReadySfxPlayedForTurn) {
                             _gvlReadySfxPlayedForTurn = true;
+                            _playAppleFeedbackSound('ready');
                         }
                         _gvlSetUi('Growth répond...', '', true);
                     } else {
@@ -14306,46 +14244,15 @@
                     && _gvlLkRoom.remoteParticipants.size > 0
                 ) {
                     if (!isPreconnect) {
-                        try {
-                            try { await _gvlLkRoom.startAudio(); } catch (_) { }
-                            if (_gvlLkAudioEls && _gvlLkAudioEls.length) {
-                                _gvlLkAudioEls.forEach(el => { try { el.volume = 1.0; el.play().catch(() => { }); } catch (_) { } });
-                            }
-                            await _gvlLkRoom.localParticipant.setMicrophoneEnabled(true);
-                            // Vérifier que l'agent Gemini derrière LiveKit répond toujours (ping/pong)
-                            const alive = await new Promise((resolve) => {
-                                let done = false;
-                                const tmr = setTimeout(() => { if (!done) { done = true; resolve(false); } }, 900);
-                                const onPong = (payload) => {
-                                    try {
-                                        const m = JSON.parse(new TextDecoder().decode(payload));
-                                        if (m && m.type === 'pong' && !done) {
-                                            done = true; clearTimeout(tmr);
-                                            try { _gvlLkRoom.off(window.LivekitClient.RoomEvent.DataReceived, onPong); } catch (_) { }
-                                            resolve(true);
-                                        }
-                                    } catch (_) { }
-                                };
-                                try {
-                                    _gvlLkRoom.on(window.LivekitClient.RoomEvent.DataReceived, onPong);
-                                    _gvlLkRoom.localParticipant.publishData(new TextEncoder().encode('{"type":"ping"}'), { reliable: true }).catch(() => { });
-                                } catch (_) { clearTimeout(tmr); resolve(false); }
-                            });
-                            if (!alive) {
-                                try { _gvlLkRoom.disconnect(); } catch (_) { }
-                                _gvlLkRoom = null;
-                            } else {
-                                _gvlSetConnStatus('connected');
-                                _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
-                                return true;
-                            }
-                        } catch (_) {
-                            try { if (_gvlLkRoom) _gvlLkRoom.disconnect(); } catch (_) { }
-                            _gvlLkRoom = null;
+                        try { await _gvlLkRoom.startAudio(); } catch (_) { }
+                        if (_gvlLkAudioEls && _gvlLkAudioEls.length) {
+                            _gvlLkAudioEls.forEach(el => { try { el.volume = 1.0; el.play().catch(() => { }); } catch (_) { } });
                         }
-                    } else {
-                        return true;
+                        await _gvlLkRoom.localParticipant.setMicrophoneEnabled(true);
+                        _gvlSetConnStatus('connected');
+                        _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
                     }
+                    return true;
                 }
                 if (_gvlLkConnectingPromise) {
                     try {
@@ -14391,45 +14298,6 @@
                             publishDefaults: { dtx: false, red: true }
                         });
                         _gvlLkRoom = room;
-                        room._growthRoomName = d.room || '';
-                        if (window._gvlStatsTimer) clearInterval(window._gvlStatsTimer);
-                        window._gvlStatsTimer = setInterval(async () => {
-                            try {
-                                if (!_gvlActive || !room || room.state !== 'connected' || !room._growthRoomName) return;
-                                let statsReport = null;
-                                if (room.engine && room.engine.pcManager && room.engine.pcManager.subscriber && room.engine.pcManager.subscriber.pc) {
-                                    statsReport = await room.engine.pcManager.subscriber.pc.getStats();
-                                } else if (room.remoteParticipants) {
-                                    for (const rp of room.remoteParticipants.values()) {
-                                        for (const pub of rp.audioTrackPublications.values()) {
-                                            if (pub.track && pub.track.receiver && pub.track.receiver.getStats) {
-                                                statsReport = await pub.track.receiver.getStats();
-                                                break;
-                                            }
-                                        }
-                                        if (statsReport) break;
-                                    }
-                                }
-                                if (!statsReport) return;
-                                let jitterMs = null, packetsLost = null, concealed = null, totalS = null;
-                                statsReport.forEach((st) => {
-                                    if (st && st.type === 'inbound-rtp' && st.kind === 'audio') {
-                                        if (typeof st.jitter === 'number') jitterMs = Math.round(st.jitter * 10000) / 10;
-                                        if (typeof st.packetsLost === 'number') packetsLost = st.packetsLost;
-                                        if (typeof st.concealedSamples === 'number') concealed = st.concealedSamples;
-                                        if (typeof st.totalSamplesReceived === 'number') totalS = st.totalSamplesReceived;
-                                    }
-                                });
-                                if (jitterMs !== null || packetsLost !== null || concealed !== null) {
-                                    const pct = (totalS && concealed !== null) ? Math.round((concealed / totalS) * 10000) / 100 : null;
-                                    fetch('/api/livekit/client-stats', {
-                                        method: 'POST',
-                                        headers: { 'Content-Type': 'application/json' },
-                                        body: JSON.stringify({ room: room._growthRoomName, jitter_ms: jitterMs, packets_lost: packetsLost, concealed_samples: concealed, concealed_pct: pct, ua: navigator.userAgent })
-                                    }).catch(() => { });
-                                }
-                            } catch (_) { }
-                        }, 2500);
                         room.on(LK.RoomEvent.TrackSubscribed, (track) => {
                             if (track && track.kind === 'audio') {
                                 const el = track.attach();
@@ -14479,7 +14347,6 @@
                         });
                         room.on(LK.RoomEvent.Disconnected, () => {
                             _gvlLkReady = false;
-                            if (window._gvlStatsTimer) { clearInterval(window._gvlStatsTimer); window._gvlStatsTimer = null; }
                             if (_gvlLkRoom === room) _gvlLkRoom = null;
                             if (_gvlActive) _gvlSetConnStatus('reconnecting');
                         });
@@ -14569,6 +14436,7 @@
                         clearTimeout(_gvlSfxFallbackTimer);
                         if (!_gvlReadySfxPlayedForTurn) {
                             _gvlReadySfxPlayedForTurn = true;
+                            _playAppleFeedbackSound('ready');
                         }
                         _gvlSetUi('Growth répond...', '', true);
                         _gvlPlayPcm24k(ev.data);
@@ -15095,14 +14963,6 @@
                 if (!banner) return;
 
                 const actType = String(msg.action_type || 'vente').toLowerCase();
-                if (actType === 'vente' || actType === 'depense' || actType === 'stock_update') {
-                    setTimeout(() => {
-                        try { if (typeof _refreshActiveAppDataAfterChat === 'function') _refreshActiveAppDataAfterChat(); } catch (_) { }
-                    }, 1200);
-                    setTimeout(() => {
-                        try { if (typeof _refreshActiveAppDataAfterChat === 'function') _refreshActiveAppDataAfterChat(); } catch (_) { }
-                    }, 2800);
-                }
                 const isPositive = (actType === 'vente' || actType === 'stock_update');
                 const tabLabels = { journal: 'Journal', stock: 'Stock', carnets: 'Carnets', etats: 'États' };
                 const tabLbl = tabLabels[msg.target_tab] || 'Growth';
@@ -15148,14 +15008,6 @@
             function _gvlInsertGhostPreview(targetTab, msg) {
                 _gvlClearGhostPreview();
                 const actType = String(msg.action_type || 'vente').toLowerCase();
-                if (actType === 'vente' || actType === 'depense' || actType === 'stock_update') {
-                    setTimeout(() => {
-                        try { if (typeof _refreshActiveAppDataAfterChat === 'function') _refreshActiveAppDataAfterChat(); } catch (_) { }
-                    }, 1200);
-                    setTimeout(() => {
-                        try { if (typeof _refreshActiveAppDataAfterChat === 'function') _refreshActiveAppDataAfterChat(); } catch (_) { }
-                    }, 2800);
-                }
                 const isPos = (actType === 'vente' || actType === 'stock_update');
                 const iconMap = {
                     vente: 'fa-arrow-trend-up',
@@ -15391,14 +15243,6 @@
                 const lbl = document.getElementById('gvlPointFlashLabel');
                 if (!btn || !msg) return;
                 const actType = String(msg.action_type || 'vente').toLowerCase();
-                if (actType === 'vente' || actType === 'depense' || actType === 'stock_update') {
-                    setTimeout(() => {
-                        try { if (typeof _refreshActiveAppDataAfterChat === 'function') _refreshActiveAppDataAfterChat(); } catch (_) { }
-                    }, 1200);
-                    setTimeout(() => {
-                        try { if (typeof _refreshActiveAppDataAfterChat === 'function') _refreshActiveAppDataAfterChat(); } catch (_) { }
-                    }, 2800);
-                }
                 const isPos = (actType === 'vente' || actType === 'stock_update');
                 const isDette = (actType === 'dette' || actType === 'carnet' || msg.target_tab === 'carnets');
                 btn.classList.remove(

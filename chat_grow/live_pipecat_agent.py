@@ -259,7 +259,7 @@ class _GeminiLiveSTTStream:
                         pt.cancel()
                         try:
                             await pt
-                        except (Exception, asyncio.CancelledError):
+                        except Exception:
                             pass
             except asyncio.CancelledError:
                 break
@@ -2426,10 +2426,10 @@ async def run_gemini_native_live_session(
             kw["realtime_input_config"] = types.RealtimeInputConfig(
                 automatic_activity_detection=types.AutomaticActivityDetection(
                     disabled=False,
-                    start_of_speech_sensitivity=types.StartSensitivity.START_SENSITIVITY_HIGH,
+                    start_of_speech_sensitivity=types.StartSensitivity.START_SENSITIVITY_LOW,
                     end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_HIGH,
-                    prefix_padding_ms=150,
-                    silence_duration_ms=450,
+                    prefix_padding_ms=120,
+                    silence_duration_ms=420,
                 )
             )
             if handle:
@@ -2451,9 +2451,6 @@ async def run_gemini_native_live_session(
     use_extended_cfg = True
     consecutive_failures = 0
 
-    _rn_key = getattr(websocket, "_room_name", None) or "ws_last"
-    if _rn_key == "ws_last":
-        _LIVEKIT_ROOM_STATUS["ws_last"] = {"step": "ws_connected", "error": None, "ts": time.time(), "in_frames": 0, "turns_done": 0}
     try:
         while not client_disconnected:
             cfg = _build_live_cfg(resume_handle, extended=use_extended_cfg)
@@ -2480,18 +2477,7 @@ async def run_gemini_native_live_session(
                         nonlocal client_disconnected, user_talking, last_speech_ts, thinking_sent, speech_bytes_turn, _lang_pref, speaking, last_bot_audio_ts
                         import audioop as _aud
                         while True:
-                            try:
-                                msg = await asyncio.wait_for(websocket.receive(), timeout=22.0)
-                            except asyncio.TimeoutError:
-                                if client_disconnected:
-                                    break
-                                try:
-                                    await sess.send_realtime_input(
-                                        audio=types.Blob(data=b"\x00" * 640, mime_type="audio/pcm;rate=16000")
-                                    )
-                                except Exception:
-                                    break
-                                continue
+                            msg = await websocket.receive()
                             m_type = msg.get("type")
                             if m_type == "websocket.disconnect":
                                 client_disconnected = True
@@ -2501,30 +2487,17 @@ async def run_gemini_native_live_session(
                                 try:
                                     _rms_v = _aud.rms(raw_b, 2) if len(raw_b) >= 4 else 0
                                     _now_t = asyncio.get_running_loop().time()
-                                    _rn_diag = getattr(websocket, "_room_name", None) or "ws_last"
-                                    if _rn_diag in _LIVEKIT_ROOM_STATUS:
-                                        _st_d = _LIVEKIT_ROOM_STATUS[_rn_diag]
-                                        _st_d["in_frames"] = int(_st_d.get("in_frames") or 0) + 1
-                                        _st_d["last_rms"] = _rms_v
-                                        if _rms_v > int(_st_d.get("max_rms") or 0):
-                                            _st_d["max_rms"] = _rms_v
-                                    if _rms_v >= 180:
+                                    if _rms_v >= 450:
+                                        user_talking = True
                                         last_speech_ts = _now_t
                                         thinking_sent = False
                                         speech_bytes_turn += len(raw_b)
-                                        if _rn_diag in _LIVEKIT_ROOM_STATUS:
-                                            _LIVEKIT_ROOM_STATUS[_rn_diag]["last_speech_rms"] = _rms_v
-                                        if speech_bytes_turn >= 4800:
-                                            if not user_talking and _rn_diag in _LIVEKIT_ROOM_STATUS:
-                                                _LIVEKIT_ROOM_STATUS[_rn_diag]["speech_turns"] = int(_LIVEKIT_ROOM_STATUS[_rn_diag].get("speech_turns") or 0) + 1
-                                            user_talking = True
                                         if speaking and last_bot_audio_ts > 0 and (_now_t - last_bot_audio_ts) >= 1.5:
                                             speaking = False
                                             asyncio.create_task(websocket.send_text(json.dumps({"type": "state", "state": "listening"})))
-                                    elif user_talking and not speaking and not thinking_sent and (_now_t - last_speech_ts) >= 0.35:
+                                    elif user_talking and not speaking and not thinking_sent and (_now_t - last_speech_ts) >= 0.55:
                                         user_talking = False
                                         thinking_sent = True
-                                        speech_bytes_turn = 0
                                         asyncio.create_task(websocket.send_text(json.dumps({"type": "llm_start", "q": "", "lang": _lang_live})))
                                 except Exception:
                                     pass
@@ -2586,30 +2559,6 @@ async def run_gemini_native_live_session(
                             got_any = False
                             async for resp in sess.receive():
                                 got_any = True
-                                if _rn_key in _LIVEKIT_ROOM_STATUS:
-                                    _LIVEKIT_ROOM_STATUS[_rn_key]["gemini_events"] = int(_LIVEKIT_ROOM_STATUS[_rn_key].get("gemini_events") or 0) + 1
-                                    _sc_ev = getattr(resp, "server_content", None)
-                                    if getattr(resp, "tool_call", None):
-                                        _ev_lbl = "tool_call"
-                                    elif _sc_ev and getattr(_sc_ev, "interrupted", False):
-                                        _ev_lbl = "interrupted"
-                                    elif _sc_ev and getattr(_sc_ev, "turn_complete", False):
-                                        _ev_lbl = "turn_complete"
-                                    elif _sc_ev and getattr(_sc_ev, "generation_complete", False):
-                                        _ev_lbl = "generation_complete"
-                                    elif _sc_ev and getattr(_sc_ev, "model_turn", None):
-                                        _ev_lbl = "model_turn"
-                                    elif _sc_ev and getattr(_sc_ev, "input_transcription", None):
-                                        _ev_lbl = "input_transcription"
-                                    elif _sc_ev and getattr(_sc_ev, "output_transcription", None):
-                                        _ev_lbl = "output_transcription"
-                                    elif getattr(resp, "session_resumption_update", None) is not None:
-                                        _ev_lbl = "session_resumption_update"
-                                    elif getattr(resp, "go_away", None) is not None:
-                                        _ev_lbl = "go_away"
-                                    else:
-                                        _ev_lbl = "other"
-                                    _LIVEKIT_ROOM_STATUS[_rn_key]["last_ev_type"] = _ev_lbl
                                 sru = getattr(resp, "session_resumption_update", None)
                                 if sru is not None:
                                     nh = getattr(sru, "new_handle", None)
@@ -2618,8 +2567,6 @@ async def run_gemini_native_live_session(
                                 # 1) Appels d'outils 8 Piliers SYSCOHADA (100 % NON-BLOCKING pour garder le flux audio ouvert)
                                 tc = getattr(resp, "tool_call", None)
                                 if tc and getattr(tc, "function_calls", None):
-                                    if _rn_key in _LIVEKIT_ROOM_STATUS:
-                                        _LIVEKIT_ROOM_STATUS[_rn_key]["ev_tc"] = int(_LIVEKIT_ROOM_STATUS[_rn_key].get("ev_tc") or 0) + 1
                                     async def _run_fc_nonblocking(fc_obj):
                                         fc_name = getattr(fc_obj, "name", "")
                                         fc_id = getattr(fc_obj, "id", "")
@@ -2747,21 +2694,6 @@ async def run_gemini_native_live_session(
                                                                 "besoin_justificatif": False,
                                                                 "articles_vendus": arts_list,
                                                             }
-                                                            if isinstance(live_ob_cache.get("state"), dict):
-                                                                try:
-                                                                    from chat_grow.stock_catalogue import deduire_stock_sur_vente_texte
-                                                                    def _ram_upd_v(_p, k, v):
-                                                                        live_ob_cache["state"][k] = v
-                                                                    deduire_stock_sur_vente_texte(
-                                                                        clean_phone=phone,
-                                                                        ob_state=live_ob_cache["state"],
-                                                                        texte_ou_description=f"{demande} {lib_v}",
-                                                                        update_ob_fn=_ram_upd_v,
-                                                                        articles_vendus=arts_list,
-                                                                        source="VENTE_LIVE_RAM",
-                                                                    )
-                                                                except Exception:
-                                                                    pass
                                                             if isinstance(live_ob_cache.get("txs"), list):
                                                                 op_ram_v = dict(op_loc)
                                                                 op_ram_v["date_operation"] = __import__("datetime").datetime.now().strftime("%Y-%m-%d")
@@ -2900,19 +2832,6 @@ async def run_gemini_native_live_session(
                                                         lib_eff = f"{lib_d} — Paiement fait par caisse extérieure" if is_caisse_ext else lib_d
                                                         await _push_ui_ev({"type": "live_step", "label": f"Enregistrement dépense ({mnt_d} FCFA)…", "lang": _lang_live})
                                                         cpt_dep = _resoudre_compte_charge_smt(lib_d, fc_args.get("compte_syscohada") or "")
-                                                        if cpt_dep != "601" and isinstance(live_ob_cache.get("state"), dict):
-                                                            try:
-                                                                from chat_grow.stock_catalogue import charger_catalogue_stock, _norm_texte, _tokens_produit
-                                                                _arts_d, _, _ = charger_catalogue_stock(live_ob_cache["state"])
-                                                                _txt_d_norm = _norm_texte(f"{demande} {lib_d}")
-                                                                if any(
-                                                                    (_norm_texte(a.get("produit") or "") in _txt_d_norm)
-                                                                    or (len(_tokens_produit(_norm_texte(a.get("produit") or ""))) > 0 and all(tk in _txt_d_norm for tk in _tokens_produit(_norm_texte(a.get("produit") or ""))))
-                                                                    for a in (_arts_d or [])
-                                                                ):
-                                                                    cpt_dep = "601"
-                                                            except Exception:
-                                                                pass
                                                         op_dep = {
                                                             "libelle": lib_eff,
                                                             "libelle_base": lib_eff,
@@ -2925,20 +2844,6 @@ async def run_gemini_native_live_session(
                                                             "statut_validation_override": "EN_ATTENTE_PREUVE",
                                                             "date_operation": __import__("datetime").datetime.now().strftime("%Y-%m-%d"),
                                                         }
-                                                        if cpt_dep == "601" and isinstance(live_ob_cache.get("state"), dict):
-                                                            try:
-                                                                from chat_grow.stock_catalogue import incrementer_stock_sur_achat_texte
-                                                                def _ram_upd_a(_p, k, v):
-                                                                    live_ob_cache["state"][k] = v
-                                                                incrementer_stock_sur_achat_texte(
-                                                                    clean_phone=phone,
-                                                                    ob_state=live_ob_cache["state"],
-                                                                    texte_ou_description=f"{demande} {lib_d}",
-                                                                    update_ob_fn=_ram_upd_a,
-                                                                    source="ACHAT_LIVE_RAM",
-                                                                )
-                                                            except Exception:
-                                                                pass
                                                         if isinstance(live_ob_cache.get("txs"), list):
                                                             live_ob_cache["txs"].append(op_dep)
                                                         if isinstance(live_ob_cache.get("notifs"), dict) and isinstance(live_ob_cache["notifs"].get("items"), list):
@@ -4050,9 +3955,7 @@ async def run_gemini_native_live_session(
                                     continue
                                 if getattr(sc, "interrupted", False):
                                     speaking = False
-                                    user_talking = False
                                     thinking_sent = False
-                                    speech_bytes_turn = 0
                                     u_int = re.sub(r"\s+", " ", "".join(u_buf)).strip()
                                     g_int = re.sub(r"\s+", " ", "".join(g_buf)).strip()
                                     u_buf.clear()
@@ -4076,9 +3979,6 @@ async def run_gemini_native_live_session(
                                 it = getattr(sc, "input_transcription", None)
                                 if it and getattr(it, "text", None):
                                     u_buf.append(str(it.text))
-                                    if _rn_key in _LIVEKIT_ROOM_STATUS:
-                                        _LIVEKIT_ROOM_STATUS[_rn_key]["ev_it"] = int(_LIVEKIT_ROOM_STATUS[_rn_key].get("ev_it") or 0) + 1
-                                        _LIVEKIT_ROOM_STATUS[_rn_key]["last_it_txt"] = "".join(u_buf)[-60:]
                                 ot = getattr(sc, "output_transcription", None)
                                 if ot and getattr(ot, "text", None):
                                     g_buf.append(str(ot.text))
@@ -4088,8 +3988,6 @@ async def run_gemini_native_live_session(
                                         idata = getattr(p, "inline_data", None)
                                         if idata and getattr(idata, "data", None):
                                             last_bot_audio_ts = asyncio.get_running_loop().time()
-                                            if _rn_key in _LIVEKIT_ROOM_STATUS:
-                                                _LIVEKIT_ROOM_STATUS[_rn_key]["ev_audio_bytes"] = int(_LIVEKIT_ROOM_STATUS[_rn_key].get("ev_audio_bytes") or 0) + len(idata.data)
                                             if not speaking:
                                                 speaking = True
                                                 thinking_sent = False
@@ -4122,12 +4020,6 @@ async def run_gemini_native_live_session(
                                     if g_txt or speaking:
                                         await websocket.send_text(json.dumps({"type": "llm_end", "text": g_txt}))
                                     speaking = False
-                                    user_talking = False
-                                    thinking_sent = False
-                                    speech_bytes_turn = 0
-                                    _rn_turn = getattr(websocket, "_room_name", None) or "ws_last"
-                                    if _rn_turn in _LIVEKIT_ROOM_STATUS:
-                                        _LIVEKIT_ROOM_STATUS[_rn_turn]["turns_done"] = int(_LIVEKIT_ROOM_STATUS[_rn_turn].get("turns_done") or 0) + 1
                                     await websocket.send_text(json.dumps({"type": "state", "state": "listening"}))
                                     if u_txt or g_txt:
                                         asyncio.create_task(
@@ -4158,24 +4050,20 @@ async def run_gemini_native_live_session(
                         pt.cancel()
                         try:
                             await pt
-                        except (Exception, asyncio.CancelledError):
+                        except Exception:
                             pass
             except Exception as e_sess:
                 if client_disconnected:
                     break
-                err_low = str(e_sess or "").lower()
-                if use_extended_cfg and any(k in err_low for k in ("invalid", "unexpected", "extra", "unsupported", "400")):
-                    use_extended_cfg = False
-                    resume_handle = None
-                    print(f"[GEMINI NATIVE LIVE] Switching to safe base LiveConnectConfig: {e_sess}")
-                    await asyncio.sleep(0.1)
-                    continue
                 consecutive_failures += 1
                 print(f"[GEMINI NATIVE LIVE RECONNECT #{consecutive_failures}] {e_sess}")
-                if _rn_key in _LIVEKIT_ROOM_STATUS:
-                    _LIVEKIT_ROOM_STATUS[_rn_key]["gemini_reconnects"] = int(_LIVEKIT_ROOM_STATUS[_rn_key].get("gemini_reconnects") or 0) + 1
-                    _LIVEKIT_ROOM_STATUS[_rn_key]["last_gemini_err"] = f"{type(e_sess).__name__}: {str(e_sess)[:180]}"
-                if consecutive_failures >= 5:
+                if use_extended_cfg:
+                    use_extended_cfg = False
+                    resume_handle = None
+                    print("[GEMINI NATIVE LIVE] Switching to safe base LiveConnectConfig")
+                    await asyncio.sleep(0.1)
+                    continue
+                if consecutive_failures >= 3:
                     try:
                         await websocket.send_text(json.dumps({
                             "type": "error",
@@ -4191,11 +4079,7 @@ async def run_gemini_native_live_session(
                         _pt_fc.cancel()
     except Exception as e_gn:
         print(f"[GEMINI NATIVE LIVE ERR] {e_gn}")
-        if _rn_key in _LIVEKIT_ROOM_STATUS:
-            _LIVEKIT_ROOM_STATUS[_rn_key]["exit_reason"] = f"exc:{type(e_gn).__name__}:{e_gn}"
     finally:
-        if _rn_key in _LIVEKIT_ROOM_STATUS and "exit_reason" not in _LIVEKIT_ROOM_STATUS[_rn_key]:
-            _LIVEKIT_ROOM_STATUS[_rn_key]["exit_reason"] = "client_disconnected" if client_disconnected else "loop_end"
         gc.collect()
 
 
@@ -4211,9 +4095,7 @@ class _LiveKitWsAdapter:
         self._out_q: asyncio.Queue = asyncio.Queue()
         self._closed = False
         self._pcm_rem = bytearray()
-        self._in_odd_byte = b""
         self._last_pcm_sample = 0
-        self._cold_start = True
         self._send_lock = asyncio.Lock()
         self._gen_id = 0
         self._pump_task: Optional[asyncio.Task] = None
@@ -4229,7 +4111,8 @@ class _LiveKitWsAdapter:
 
     async def _audio_pump(self):
         from livekit import rtc
-        import numpy as np
+        loop = asyncio.get_running_loop()
+        next_frame_t = 0.0
         while not self._closed:
             try:
                 item = await self._out_q.get()
@@ -4237,23 +4120,41 @@ class _LiveKitWsAdapter:
                     break
                 gen, blk = item
                 if gen != self._gen_id or self._closed:
-                    self._cold_start = True
+                    next_frame_t = 0.0
                     continue
-                if self._cold_start:
-                    self._cold_start = False
-                    # Fondu doux de 10 ms (480 échantillons à 48 kHz) pour éviter le clic/craquement de démarrage
-                    s_arr = np.frombuffer(blk, dtype="<i2").astype(np.float32)
-                    n_ramp = min(480, s_arr.size)
-                    if n_ramp > 0:
-                        s_arr[:n_ramp] *= np.linspace(0.0, 1.0, n_ramp, dtype=np.float32)
-                    blk = s_arr.astype(np.int16).tobytes()
-                af = rtc.AudioFrame(
-                    data=blk,
-                    sample_rate=48000,
-                    num_channels=1,
-                    samples_per_channel=960,
-                )
-                await self._audio_source.capture_frame(af)
+                # Pré-tampon anti-craquement (60 ms) quand le flux audio repart à froid
+                batch = [(gen, blk)]
+                if self._out_q.empty():
+                    for _ in range(2):
+                        try:
+                            nxt = await asyncio.wait_for(self._out_q.get(), timeout=0.035)
+                            if nxt is None:
+                                self._out_q.put_nowait(None)
+                                break
+                            batch.append(nxt)
+                        except asyncio.TimeoutError:
+                            break
+                    next_frame_t = loop.time()
+                elif next_frame_t == 0.0:
+                    next_frame_t = loop.time()
+                for g_i, b_i in batch:
+                    if g_i != self._gen_id or self._closed:
+                        next_frame_t = 0.0
+                        break
+                    af = rtc.AudioFrame(
+                        data=b_i,
+                        sample_rate=48000,
+                        num_channels=1,
+                        samples_per_channel=960,
+                    )
+                    await self._audio_source.capture_frame(af)
+                    # Cadencement régulier (~19 ms / trame de 20 ms) : évite les rafales WebRTC qui font sauter le milieu
+                    next_frame_t += 0.019
+                    delay = next_frame_t - loop.time()
+                    if delay > 0.002:
+                        await asyncio.sleep(min(delay, 0.025))
+                    elif delay < -0.15:
+                        next_frame_t = loop.time()
             except asyncio.CancelledError:
                 break
             except Exception as e_ap:
@@ -4269,9 +4170,7 @@ class _LiveKitWsAdapter:
             async with self._send_lock:
                 self._gen_id += 1
                 self._pcm_rem.clear()
-                self._in_odd_byte = b""
                 self._last_pcm_sample = 0
-                self._cold_start = True
                 while not self._out_q.empty():
                     try:
                         self._out_q.get_nowait()
@@ -4294,17 +4193,11 @@ class _LiveKitWsAdapter:
         self._ensure_pump()
         async with self._send_lock:
             gen = self._gen_id
-            # Rééchantillonnage 24 kHz -> 48 kHz natif iPhone/Opus (interpolation linéaire + garde-fou octet impair)
-            pcm_in = (self._in_odd_byte + data) if self._in_odd_byte else data
-            if len(pcm_in) % 2 == 1:
-                self._in_odd_byte = pcm_in[-1:]
-                pcm_in = pcm_in[:-1]
-            else:
-                self._in_odd_byte = b""
-            n_even = len(pcm_in)
+            # Rééchantillonnage 24 kHz -> 48 kHz natif iPhone/Opus (interpolation linéaire)
+            n_even = len(data) - (len(data) % 2)
             if n_even > 0:
                 import numpy as np
-                s = np.frombuffer(pcm_in, dtype="<i2").astype(np.int32)
+                s = np.frombuffer(data[:n_even], dtype="<i2").astype(np.int32)
                 prev = np.empty_like(s)
                 prev[0] = self._last_pcm_sample
                 prev[1:] = s[:-1]
@@ -4325,8 +4218,6 @@ class _LiveKitWsAdapter:
             return
         async with self._send_lock:
             self._last_pcm_sample = 0
-            self._in_odd_byte = b""
-            self._cold_start = True
             if not self._pcm_rem:
                 return
             self._ensure_pump()
@@ -4412,7 +4303,6 @@ async def run_livekit_agent_room(
         room = rtc.Room()
         audio_source = rtc.AudioSource(48000, 1, queue_size_ms=1000)
         adapter = _LiveKitWsAdapter(room, audio_source)
-        adapter._room_name = room_name
         stream_tasks: list = []
         active_pump_task: Optional[asyncio.Task] = None
     except Exception as e_init:
@@ -4426,11 +4316,7 @@ async def run_livekit_agent_room(
         try:
             adapter._in_q.put_nowait(item)
         except asyncio.QueueFull:
-            try:
-                adapter._in_q.get_nowait()
-                adapter._in_q.put_nowait(item)
-            except Exception:
-                pass
+            pass
 
     @room.on("participant_connected")
     def _on_part_join(participant):
@@ -4515,8 +4401,7 @@ async def run_livekit_agent_room(
         await run_gemini_native_live_session(
             adapter, phone, session_id=sid_resolved, preloaded_ctx_task=preload_task
         )
-        _prev_st = _LIVEKIT_ROOM_STATUS.get(room_name) or {}
-        _LIVEKIT_ROOM_STATUS[room_name] = {**_prev_st, "step": "session_ended", "error": None, "ts": time.time()}
+        _LIVEKIT_ROOM_STATUS[room_name] = {"step": "session_ended", "error": None, "ts": time.time()}
     except Exception as e_lk:
         _LIVEKIT_ROOM_STATUS[room_name] = {"step": "runtime_error", "error": f"{type(e_lk).__name__}: {e_lk}", "ts": time.time()}
         print(f"[LIVEKIT AGENT ERR] {e_lk}")

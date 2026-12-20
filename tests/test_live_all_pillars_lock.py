@@ -19,15 +19,10 @@ def test_live_audio_48k_and_vad_locked():
     assert "rtc.AudioSource(48000, 1, queue_size_ms=1000)" in AGENT
     assert "samples_per_channel=960" in AGENT
     assert "frame_bytes = 1920" in AGENT
-    assert "START_SENSITIVITY_HIGH" in AGENT
-    assert "silence_duration_ms=450" in AGENT
+    assert "START_SENSITIVITY_LOW" in AGENT
+    assert "silence_duration_ms=420" in AGENT
     assert 'ev.get("type") == "justificatif_uploaded"' in AGENT
     assert "await sess.send_realtime_input(audio_stream_end=True)" in AGENT
-    assert "self._cold_start = True" in AGENT
-    assert "n_ramp = min(480, s_arr.size)" in AGENT
-    assert "self._in_odd_byte" in AGENT
-    assert "m.type === 'pong'" in DASH
-    assert "except (Exception, asyncio.CancelledError):" in AGENT
 
 
 def test_pillars_tools_and_fees_locked():
