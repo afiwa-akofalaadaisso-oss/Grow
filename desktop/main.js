@@ -38,7 +38,10 @@ if (process.platform === 'win32') {
   app.setAppUserModelId('com.growth.pme');
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  try {
+    await session.defaultSession.clearCache();
+  } catch (_) {}
   const allowedPerms = new Set(['media', 'mediaKeySystem', 'notifications', 'audioCapture', 'speaker-selection']);
 
   session.defaultSession.setPermissionCheckHandler((webContents, permission, requestingOrigin) => {
