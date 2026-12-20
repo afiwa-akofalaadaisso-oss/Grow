@@ -2584,6 +2584,28 @@ async def run_gemini_native_live_session(
                                 got_any = True
                                 if _rn_key in _LIVEKIT_ROOM_STATUS:
                                     _LIVEKIT_ROOM_STATUS[_rn_key]["gemini_events"] = int(_LIVEKIT_ROOM_STATUS[_rn_key].get("gemini_events") or 0) + 1
+                                    _sc_ev = getattr(resp, "server_content", None)
+                                    if getattr(resp, "tool_call", None):
+                                        _ev_lbl = "tool_call"
+                                    elif _sc_ev and getattr(_sc_ev, "interrupted", False):
+                                        _ev_lbl = "interrupted"
+                                    elif _sc_ev and getattr(_sc_ev, "turn_complete", False):
+                                        _ev_lbl = "turn_complete"
+                                    elif _sc_ev and getattr(_sc_ev, "generation_complete", False):
+                                        _ev_lbl = "generation_complete"
+                                    elif _sc_ev and getattr(_sc_ev, "model_turn", None):
+                                        _ev_lbl = "model_turn"
+                                    elif _sc_ev and getattr(_sc_ev, "input_transcription", None):
+                                        _ev_lbl = "input_transcription"
+                                    elif _sc_ev and getattr(_sc_ev, "output_transcription", None):
+                                        _ev_lbl = "output_transcription"
+                                    elif getattr(resp, "session_resumption_update", None) is not None:
+                                        _ev_lbl = "session_resumption_update"
+                                    elif getattr(resp, "go_away", None) is not None:
+                                        _ev_lbl = "go_away"
+                                    else:
+                                        _ev_lbl = "other"
+                                    _LIVEKIT_ROOM_STATUS[_rn_key]["last_ev_type"] = _ev_lbl
                                 sru = getattr(resp, "session_resumption_update", None)
                                 if sru is not None:
                                     nh = getattr(sru, "new_handle", None)
@@ -4476,7 +4498,8 @@ async def run_livekit_agent_room(
         await run_gemini_native_live_session(
             adapter, phone, session_id=sid_resolved, preloaded_ctx_task=preload_task
         )
-        _LIVEKIT_ROOM_STATUS[room_name] = {"step": "session_ended", "error": None, "ts": time.time()}
+        _prev_st = _LIVEKIT_ROOM_STATUS.get(room_name) or {}
+        _LIVEKIT_ROOM_STATUS[room_name] = {**_prev_st, "step": "session_ended", "error": None, "ts": time.time()}
     except Exception as e_lk:
         _LIVEKIT_ROOM_STATUS[room_name] = {"step": "runtime_error", "error": f"{type(e_lk).__name__}: {e_lk}", "ts": time.time()}
         print(f"[LIVEKIT AGENT ERR] {e_lk}")

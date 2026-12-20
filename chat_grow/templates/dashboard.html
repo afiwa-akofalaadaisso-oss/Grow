@@ -15055,6 +15055,11 @@
                 if (!banner) return;
 
                 const actType = String(msg.action_type || 'vente').toLowerCase();
+                if (actType === 'vente' || actType === 'depense' || actType === 'stock_update') {
+                    setTimeout(() => {
+                        try { if (typeof _refreshActiveAppDataAfterChat === 'function') _refreshActiveAppDataAfterChat(); } catch (_) { }
+                    }, 1200);
+                }
                 const isPositive = (actType === 'vente' || actType === 'stock_update');
                 const tabLabels = { journal: 'Journal', stock: 'Stock', carnets: 'Carnets', etats: 'États' };
                 const tabLbl = tabLabels[msg.target_tab] || 'Growth';
@@ -15100,6 +15105,11 @@
             function _gvlInsertGhostPreview(targetTab, msg) {
                 _gvlClearGhostPreview();
                 const actType = String(msg.action_type || 'vente').toLowerCase();
+                if (actType === 'vente' || actType === 'depense' || actType === 'stock_update') {
+                    setTimeout(() => {
+                        try { if (typeof _refreshActiveAppDataAfterChat === 'function') _refreshActiveAppDataAfterChat(); } catch (_) { }
+                    }, 1200);
+                }
                 const isPos = (actType === 'vente' || actType === 'stock_update');
                 const iconMap = {
                     vente: 'fa-arrow-trend-up',
@@ -15335,6 +15345,11 @@
                 const lbl = document.getElementById('gvlPointFlashLabel');
                 if (!btn || !msg) return;
                 const actType = String(msg.action_type || 'vente').toLowerCase();
+                if (actType === 'vente' || actType === 'depense' || actType === 'stock_update') {
+                    setTimeout(() => {
+                        try { if (typeof _refreshActiveAppDataAfterChat === 'function') _refreshActiveAppDataAfterChat(); } catch (_) { }
+                    }, 1200);
+                }
                 const isPos = (actType === 'vente' || actType === 'stock_update');
                 const isDette = (actType === 'dette' || actType === 'carnet' || msg.target_tab === 'carnets');
                 btn.classList.remove(
