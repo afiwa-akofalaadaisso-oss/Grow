@@ -9171,6 +9171,21 @@ async def api_livekit_diag_last():
     return {"rooms": [{"room": k, **(v or {})} for k, v in items[:5]]}
 
 
+@app.post("/api/livekit/client-stats")
+async def api_livekit_client_stats(payload: Dict[str, Any]):
+    from chat_grow.live_pipecat_agent import _LIVEKIT_ROOM_STATUS
+    rn = str(payload.get("room") or "").strip()
+    if rn and rn in _LIVEKIT_ROOM_STATUS:
+        _LIVEKIT_ROOM_STATUS[rn]["client_webrtc"] = {
+            "jitter_ms": payload.get("jitter_ms"),
+            "packets_lost": payload.get("packets_lost"),
+            "concealed_samples": payload.get("concealed_samples"),
+            "concealed_pct": payload.get("concealed_pct"),
+            "ua": str(payload.get("ua") or "")[:60],
+        }
+    return {"ok": True}
+
+
 @app.get("/api/livekit/diag/{room_name}")
 async def api_livekit_diag(room_name: str):
     from chat_grow.live_pipecat_agent import _LIVEKIT_ROOM_STATUS, _ACTIVE_LIVEKIT_ROOMS

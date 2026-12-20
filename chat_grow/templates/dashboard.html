@@ -14391,6 +14391,45 @@
                             publishDefaults: { dtx: false, red: true }
                         });
                         _gvlLkRoom = room;
+                        room._growthRoomName = d.room || '';
+                        if (window._gvlStatsTimer) clearInterval(window._gvlStatsTimer);
+                        window._gvlStatsTimer = setInterval(async () => {
+                            try {
+                                if (!_gvlActive || !room || room.state !== 'connected' || !room._growthRoomName) return;
+                                let statsReport = null;
+                                if (room.engine && room.engine.pcManager && room.engine.pcManager.subscriber && room.engine.pcManager.subscriber.pc) {
+                                    statsReport = await room.engine.pcManager.subscriber.pc.getStats();
+                                } else if (room.remoteParticipants) {
+                                    for (const rp of room.remoteParticipants.values()) {
+                                        for (const pub of rp.audioTrackPublications.values()) {
+                                            if (pub.track && pub.track.receiver && pub.track.receiver.getStats) {
+                                                statsReport = await pub.track.receiver.getStats();
+                                                break;
+                                            }
+                                        }
+                                        if (statsReport) break;
+                                    }
+                                }
+                                if (!statsReport) return;
+                                let jitterMs = null, packetsLost = null, concealed = null, totalS = null;
+                                statsReport.forEach((st) => {
+                                    if (st && st.type === 'inbound-rtp' && st.kind === 'audio') {
+                                        if (typeof st.jitter === 'number') jitterMs = Math.round(st.jitter * 10000) / 10;
+                                        if (typeof st.packetsLost === 'number') packetsLost = st.packetsLost;
+                                        if (typeof st.concealedSamples === 'number') concealed = st.concealedSamples;
+                                        if (typeof st.totalSamplesReceived === 'number') totalS = st.totalSamplesReceived;
+                                    }
+                                });
+                                if (jitterMs !== null || packetsLost !== null || concealed !== null) {
+                                    const pct = (totalS && concealed !== null) ? Math.round((concealed / totalS) * 10000) / 100 : null;
+                                    fetch('/api/livekit/client-stats', {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ room: room._growthRoomName, jitter_ms: jitterMs, packets_lost: packetsLost, concealed_samples: concealed, concealed_pct: pct, ua: navigator.userAgent })
+                                    }).catch(() => { });
+                                }
+                            } catch (_) { }
+                        }, 2500);
                         room.on(LK.RoomEvent.TrackSubscribed, (track) => {
                             if (track && track.kind === 'audio') {
                                 const el = track.attach();
@@ -14440,6 +14479,7 @@
                         });
                         room.on(LK.RoomEvent.Disconnected, () => {
                             _gvlLkReady = false;
+                            if (window._gvlStatsTimer) { clearInterval(window._gvlStatsTimer); window._gvlStatsTimer = null; }
                             if (_gvlLkRoom === room) _gvlLkRoom = null;
                             if (_gvlActive) _gvlSetConnStatus('reconnecting');
                         });
