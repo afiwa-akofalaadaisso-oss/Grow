@@ -2627,7 +2627,7 @@ async def run_gemini_native_live_session(
                                                 q_req = fc_args.get("quantite")
                                                 u_req = fc_args.get("unite")
                                                 await _push_ui_ev({"type": "live_step", "label": f"Vérification du stock : {prod_q}…", "lang": _lang_live})
-                                                ob_s = live_ob_cache.get("state") or (await asyncio.to_thread(get_onboarding_state, phone) or {})
+                                                ob_s = live_ob_cache["state"] if isinstance(live_ob_cache.get("state"), dict) else (await asyncio.to_thread(get_onboarding_state, phone) or {})
                                                 if ob_s and not live_ob_cache.get("state"):
                                                     live_ob_cache["state"] = ob_s
                                                 arts, _, _ = charger_catalogue_stock(ob_s)
@@ -2684,7 +2684,7 @@ async def run_gemini_native_live_session(
                                                     rep = "Précise le mode de paiement exact (Wave, Orange Money, Espèces ou Banque)."
                                                 else:
                                                     await _push_ui_ev({"type": "live_step", "label": "J'entre dans votre stock pour vérifier…", "lang": _lang_live})
-                                                    ob_s = live_ob_cache.get("state") or (await asyncio.to_thread(get_onboarding_state, phone) or {})
+                                                    ob_s = live_ob_cache["state"] if isinstance(live_ob_cache.get("state"), dict) else (await asyncio.to_thread(get_onboarding_state, phone) or {})
                                                     if ob_s and not live_ob_cache.get("state"):
                                                         live_ob_cache["state"] = ob_s
                                                     arts_list = [{"produit": prod_v, "quantite": q_v or 1, "unite": u_v}] if prod_v else None
@@ -3988,8 +3988,10 @@ async def run_gemini_native_live_session(
 
                                     async def _exec_and_send_tool(fc_obj):
                                         try:
-                                            fn_resp = await _run_fc_nonblocking(fc_obj)
-                                            await sess.send_tool_response(function_responses=[fn_resp])
+                                            if _rn_key in _LIVEKIT_ROOM_STATUS:
+                                                _LIVEKIT_ROOM_STATUS[_rn_key]["last_tool_fn"] = str(getattr(fc_obj, "name", "") or "")
+                                            fn_resp = await asyncio.wait_for(_run_fc_nonblocking(fc_obj), timeout=12.0)
+                                            await asyncio.wait_for(sess.send_tool_response(function_responses=[fn_resp]), timeout=8.0)
                                             if _rn_key in _LIVEKIT_ROOM_STATUS:
                                                 _LIVEKIT_ROOM_STATUS[_rn_key]["tool_resp_ok"] = int(_LIVEKIT_ROOM_STATUS[_rn_key].get("tool_resp_ok") or 0) + 1
                                         except Exception as e_tr:
