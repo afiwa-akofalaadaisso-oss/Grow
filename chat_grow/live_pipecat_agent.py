@@ -4114,10 +4114,15 @@ async def run_gemini_native_live_session(
                             await pt
                         except (Exception, asyncio.CancelledError):
                             pass
+                    for dt in done:
+                        if not dt.cancelled():
+                            dt.result()
             except Exception as e_sess:
                 if client_disconnected:
                     break
                 consecutive_failures += 1
+                if _rn_key in _LIVEKIT_ROOM_STATUS:
+                    _LIVEKIT_ROOM_STATUS[_rn_key]["last_sess_err"] = f"{type(e_sess).__name__}: {str(e_sess)[:180]}"
                 print(f"[GEMINI NATIVE LIVE RECONNECT #{consecutive_failures}] {e_sess}")
                 if use_extended_cfg:
                     use_extended_cfg = False
