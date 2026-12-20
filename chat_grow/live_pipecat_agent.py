@@ -2426,10 +2426,10 @@ async def run_gemini_native_live_session(
             kw["realtime_input_config"] = types.RealtimeInputConfig(
                 automatic_activity_detection=types.AutomaticActivityDetection(
                     disabled=False,
-                    start_of_speech_sensitivity=types.StartSensitivity.START_SENSITIVITY_HIGH,
+                    start_of_speech_sensitivity=types.StartSensitivity.START_SENSITIVITY_LOW,
                     end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_HIGH,
-                    prefix_padding_ms=150,
-                    silence_duration_ms=450,
+                    prefix_padding_ms=120,
+                    silence_duration_ms=420,
                 )
             )
             if handle:
@@ -2510,9 +2510,6 @@ async def run_gemini_native_live_session(
                                         _st_d["last_rms"] = _rms_v
                                         if _rms_v > int(_st_d.get("max_rms") or 0):
                                             _st_d["max_rms"] = _rms_v
-                                    if speaking and last_bot_audio_ts > 0 and (_now_t - last_bot_audio_ts) >= 1.5:
-                                        speaking = False
-                                        asyncio.create_task(websocket.send_text(json.dumps({"type": "state", "state": "listening"})))
                                     if _rms_v >= 180:
                                         last_speech_ts = _now_t
                                         thinking_sent = False
@@ -2524,6 +2521,9 @@ async def run_gemini_native_live_session(
                                             if not user_talking and _rn_diag in _LIVEKIT_ROOM_STATUS:
                                                 _LIVEKIT_ROOM_STATUS[_rn_diag]["speech_turns"] = int(_LIVEKIT_ROOM_STATUS[_rn_diag].get("speech_turns") or 0) + 1
                                             user_talking = True
+                                        if speaking and last_bot_audio_ts > 0 and (_now_t - last_bot_audio_ts) >= 1.5:
+                                            speaking = False
+                                            asyncio.create_task(websocket.send_text(json.dumps({"type": "state", "state": "listening"})))
                                     elif user_talking and not speaking and not thinking_sent and (_now_t - last_speech_ts) >= 0.35:
                                         user_talking = False
                                         thinking_sent = True
@@ -4272,6 +4272,10 @@ class _LiveKitWsAdapter:
                 for g_i, b_i in frames_to_send:
                     if g_i != self._gen_id or self._closed:
                         self._cold_start = True
+                        try:
+                            self._audio_source.clear_queue()
+                        except Exception:
+                            pass
                         break
                     af = rtc.AudioFrame(
                         data=b_i,
