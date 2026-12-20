@@ -132,8 +132,10 @@ Pour que les soldes réels de chaque canal (`Wave`, `Wave Business`, `Orange Mon
 - **Affichage naturel des quantités (`_fmt_stock_qty_naturel` / `_inferer_contenance`)** :
   - Pour les fractions de **sacs** ou **cartons**, Growth convertit automatiquement en poids ou unités détaillées (*ex. `27 kg` au lieu de `0,54 sac`*).
   - Pour les **liquides / litres**, les décimales restent conservées (*ex. `0,2 litre`*).
-- **Déduction automatique & Garde-fou à la vente (`enregistrer_vente_direct`)** :
-  - Vérification instantanée en RAM (`verifier_garde_fou_stock_vente`) avec conversion d'unités (`sac ↔ kg`, `carton ↔ pièce`, `bidon ↔ litre`), blocage en cas de stock insuffisant ou unité sans équivalence, puis déduction et sauvegarde Supabase en arrière-plan.
+- **Mise à jour automatique à la hausse (`601`) et à la baisse (`701`) en RAM (`0 ms`) & Base** :
+  - **Vente (`701`, `enregistrer_vente_direct`)** : vérification instantanée en RAM (`verifier_garde_fou_stock_vente`) avec conversion d'unités (`sac ↔ kg`, `carton ↔ pièce`, `bidon ↔ litre`), blocage en cas de stock insuffisant ou unité sans équivalence, déduction immédiate en RAM (`live_ob_cache["state"]`) puis sauvegarde SQLite/Supabase en arrière-plan (`deduire_stock_sur_vente_texte`).
+  - **Achat / Réapprovisionnement (`601`, `enregistrer_depense_direct`)** : incrémentation automatique des quantités en RAM (`0 ms`) et en base (`incrementer_stock_sur_achat_texte`) avec traçabilité `REAPPROVISIONNEMENT` et synchronisation de `valeur_stock_fcfa`.
+  - **Modèles imprimables & exportables** : téléchargement direct du **Modèle Excel (`.xlsx`)** et du **Modèle PDF (`.pdf`)** depuis l'écran Stock.
 
 ---
 
