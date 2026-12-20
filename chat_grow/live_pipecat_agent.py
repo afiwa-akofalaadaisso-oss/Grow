@@ -2506,6 +2506,8 @@ async def run_gemini_native_live_session(
                                         _st_d = _LIVEKIT_ROOM_STATUS[_rn_diag]
                                         _st_d["in_frames"] = int(_st_d.get("in_frames") or 0) + 1
                                         _st_d["last_rms"] = _rms_v
+                                        if _rms_v > int(_st_d.get("max_rms") or 0):
+                                            _st_d["max_rms"] = _rms_v
                                     if _rms_v >= 180:
                                         last_speech_ts = _now_t
                                         thinking_sent = False
@@ -2580,6 +2582,8 @@ async def run_gemini_native_live_session(
                             got_any = False
                             async for resp in sess.receive():
                                 got_any = True
+                                if _rn_key in _LIVEKIT_ROOM_STATUS:
+                                    _LIVEKIT_ROOM_STATUS[_rn_key]["gemini_events"] = int(_LIVEKIT_ROOM_STATUS[_rn_key].get("gemini_events") or 0) + 1
                                 sru = getattr(resp, "session_resumption_update", None)
                                 if sru is not None:
                                     nh = getattr(sru, "new_handle", None)
@@ -4093,6 +4097,9 @@ async def run_gemini_native_live_session(
                     continue
                 consecutive_failures += 1
                 print(f"[GEMINI NATIVE LIVE RECONNECT #{consecutive_failures}] {e_sess}")
+                if _rn_key in _LIVEKIT_ROOM_STATUS:
+                    _LIVEKIT_ROOM_STATUS[_rn_key]["gemini_reconnects"] = int(_LIVEKIT_ROOM_STATUS[_rn_key].get("gemini_reconnects") or 0) + 1
+                    _LIVEKIT_ROOM_STATUS[_rn_key]["last_gemini_err"] = f"{type(e_sess).__name__}: {str(e_sess)[:180]}"
                 if consecutive_failures >= 5:
                     try:
                         await websocket.send_text(json.dumps({
