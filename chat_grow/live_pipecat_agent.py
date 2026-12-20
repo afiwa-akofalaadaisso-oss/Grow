@@ -2426,10 +2426,10 @@ async def run_gemini_native_live_session(
             kw["realtime_input_config"] = types.RealtimeInputConfig(
                 automatic_activity_detection=types.AutomaticActivityDetection(
                     disabled=False,
-                    start_of_speech_sensitivity=types.StartSensitivity.START_SENSITIVITY_LOW,
+                    start_of_speech_sensitivity=types.StartSensitivity.START_SENSITIVITY_HIGH,
                     end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_HIGH,
-                    prefix_padding_ms=120,
-                    silence_duration_ms=420,
+                    prefix_padding_ms=150,
+                    silence_duration_ms=450,
                 )
             )
             if handle:
@@ -2442,8 +2442,6 @@ async def run_gemini_native_live_session(
     user_talking = False
     last_speech_ts = 0.0
     thinking_sent = False
-    llm_start_ts = 0.0
-    last_gemini_turn_ts = 0.0
     speech_bytes_turn = 0
     u_buf: list = []
     g_buf: list = []
@@ -2479,7 +2477,7 @@ async def run_gemini_native_live_session(
                         pass
 
                     async def _ws_to_gemini():
-                        nonlocal client_disconnected, user_talking, last_speech_ts, thinking_sent, llm_start_ts, last_gemini_turn_ts, speech_bytes_turn, _lang_pref, speaking, last_bot_audio_ts, resume_handle
+                        nonlocal client_disconnected, user_talking, last_speech_ts, thinking_sent, speech_bytes_turn, _lang_pref, speaking, last_bot_audio_ts
                         import audioop as _aud
                         while True:
                             try:
@@ -2513,7 +2511,6 @@ async def run_gemini_native_live_session(
                                     if _rms_v >= 180:
                                         last_speech_ts = _now_t
                                         thinking_sent = False
-                                        llm_start_ts = 0.0
                                         speech_bytes_turn += len(raw_b)
                                         if _rn_diag in _LIVEKIT_ROOM_STATUS:
                                             _LIVEKIT_ROOM_STATUS[_rn_diag]["last_speech_rms"] = _rms_v
@@ -2527,21 +2524,8 @@ async def run_gemini_native_live_session(
                                     elif user_talking and not speaking and not thinking_sent and (_now_t - last_speech_ts) >= 0.35:
                                         user_talking = False
                                         thinking_sent = True
-                                        llm_start_ts = _now_t
                                         speech_bytes_turn = 0
                                         asyncio.create_task(websocket.send_text(json.dumps({"type": "llm_start", "q": "", "lang": _lang_live})))
-                                    elif thinking_sent and not speaking and llm_start_ts > 0 and (_now_t - llm_start_ts) >= 4.5 and last_gemini_turn_ts < (llm_start_ts - 0.5):
-                                        print("[GEMINI NATIVE LIVE WATCHDOG] 4.5s sans reponse -> rafraichissement session Gemini")
-                                        thinking_sent = False
-                                        llm_start_ts = 0.0
-                                        resume_handle = None
-                                        if _rn_diag in _LIVEKIT_ROOM_STATUS:
-                                            _LIVEKIT_ROOM_STATUS[_rn_diag]["watchdog_resets"] = int(_LIVEKIT_ROOM_STATUS[_rn_diag].get("watchdog_resets") or 0) + 1
-                                        try:
-                                            await websocket.send_text(json.dumps({"type": "state", "state": "listening"}))
-                                        except Exception:
-                                            pass
-                                        break
                                 except Exception:
                                     pass
                                 await sess.send_realtime_input(
@@ -2634,7 +2618,6 @@ async def run_gemini_native_live_session(
                                 # 1) Appels d'outils 8 Piliers SYSCOHADA (100 % NON-BLOCKING pour garder le flux audio ouvert)
                                 tc = getattr(resp, "tool_call", None)
                                 if tc and getattr(tc, "function_calls", None):
-                                    last_gemini_turn_ts = asyncio.get_running_loop().time()
                                     if _rn_key in _LIVEKIT_ROOM_STATUS:
                                         _LIVEKIT_ROOM_STATUS[_rn_key]["ev_tc"] = int(_LIVEKIT_ROOM_STATUS[_rn_key].get("ev_tc") or 0) + 1
                                     async def _run_fc_nonblocking(fc_obj):
@@ -4092,7 +4075,6 @@ async def run_gemini_native_live_session(
                                         idata = getattr(p, "inline_data", None)
                                         if idata and getattr(idata, "data", None):
                                             last_bot_audio_ts = asyncio.get_running_loop().time()
-                                            last_gemini_turn_ts = last_bot_audio_ts
                                             if _rn_key in _LIVEKIT_ROOM_STATUS:
                                                 _LIVEKIT_ROOM_STATUS[_rn_key]["ev_audio_bytes"] = int(_LIVEKIT_ROOM_STATUS[_rn_key].get("ev_audio_bytes") or 0) + len(idata.data)
                                             if not speaking:
@@ -4235,7 +4217,6 @@ class _LiveKitWsAdapter:
     async def _audio_pump(self):
         from livekit import rtc
         import numpy as np
-        loop = asyncio.get_running_loop()
         while not self._closed:
             try:
                 item = await self._out_q.get()
@@ -4245,45 +4226,21 @@ class _LiveKitWsAdapter:
                 if gen != self._gen_id or self._closed:
                     self._cold_start = True
                     continue
-                frames_to_send = [(gen, blk)]
                 if self._cold_start:
                     self._cold_start = False
-                    # Pré-tampon 160 ms (8 trames max, attente max 180 ms) pour absorber la gigue Gemini de début de tour
-                    deadline = loop.time() + 0.18
-                    while len(frames_to_send) < 8 and not self._closed:
-                        rem_t = deadline - loop.time()
-                        if rem_t <= 0.005:
-                            break
-                        try:
-                            nxt = await asyncio.wait_for(self._out_q.get(), timeout=rem_t)
-                            if nxt is None:
-                                self._out_q.put_nowait(None)
-                                break
-                            if nxt[0] == self._gen_id:
-                                frames_to_send.append(nxt)
-                        except asyncio.TimeoutError:
-                            break
-                    # Fondu doux de 10 ms (480 échantillons à 48 kHz) sur la 1re trame pour éviter tout clic de démarrage
-                    s_arr = np.frombuffer(frames_to_send[0][1], dtype="<i2").astype(np.float32)
+                    # Fondu doux de 10 ms (480 échantillons à 48 kHz) pour éviter le clic/craquement de démarrage
+                    s_arr = np.frombuffer(blk, dtype="<i2").astype(np.float32)
                     n_ramp = min(480, s_arr.size)
                     if n_ramp > 0:
                         s_arr[:n_ramp] *= np.linspace(0.0, 1.0, n_ramp, dtype=np.float32)
-                    frames_to_send[0] = (frames_to_send[0][0], s_arr.astype(np.int16).tobytes())
-                for g_i, b_i in frames_to_send:
-                    if g_i != self._gen_id or self._closed:
-                        self._cold_start = True
-                        try:
-                            self._audio_source.clear_queue()
-                        except Exception:
-                            pass
-                        break
-                    af = rtc.AudioFrame(
-                        data=b_i,
-                        sample_rate=48000,
-                        num_channels=1,
-                        samples_per_channel=960,
-                    )
-                    await self._audio_source.capture_frame(af)
+                    blk = s_arr.astype(np.int16).tobytes()
+                af = rtc.AudioFrame(
+                    data=blk,
+                    sample_rate=48000,
+                    num_channels=1,
+                    samples_per_channel=960,
+                )
+                await self._audio_source.capture_frame(af)
             except asyncio.CancelledError:
                 break
             except Exception as e_ap:

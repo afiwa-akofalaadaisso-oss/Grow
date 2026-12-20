@@ -13320,7 +13320,7 @@
                     } else if (_gvlPaused) {
                         _gvlTargetAmp = 0.04;
                     } else if (_lkLocLvl > 0.01) {
-                        _gvlTargetAmp = Math.min(0.92, 0.14 + Math.pow(_lkLocLvl, 0.55) * 0.85);
+                        _gvlTargetAmp = Math.min(0.88, 0.14 + _lkLocLvl * 1.45);
                     } else {
                         _gvlTargetAmp = 0.12;
                     }
@@ -13652,7 +13652,7 @@
                             }
                             const sinceStart = nowMs - (window._gvlSpeakStartedAt || nowMs);
                             const sinceSound = nowMs - (window._gvlRemoteLastSoundAt || nowMs);
-                            if ((_gvlPendingListeningDone && sinceStart > 650 && sinceSound > 750) || (sinceStart > 1800 && sinceSound > 1600) || sinceStart > 22000) {
+                            if ((sinceStart > 1800 && sinceSound > 1600) || sinceStart > 18000) {
                                 clearInterval(window._gvlSpeakingWatchdog);
                                 window._gvlSpeakingWatchdog = null;
                                 _gvlFinishListeningTransition();
@@ -14216,18 +14216,7 @@
                     if (typeof window._stopVocalWaitingSound === 'function') window._stopVocalWaitingSound();
                     setTimeout(() => {
                         if (_gvlActive && _gvlSpeaking && !_gvlPaused) {
-                            let remTalking = false;
-                            if (_gvlLkRoom && _gvlLkRoom.remoteParticipants) {
-                                _gvlLkRoom.remoteParticipants.forEach((p) => {
-                                    if (p && (p.isSpeaking || Number(p.audioLevel || 0) > 0.012)) remTalking = true;
-                                });
-                            }
-                            const sinceSpeak = performance.now() - (window._gvlSpeakStartedAt || 0);
-                            if (remTalking || sinceSpeak < 650) {
-                                _gvlPendingListeningDone = true;
-                            } else {
-                                _gvlFinishListeningTransition();
-                            }
+                            _gvlFinishListeningTransition();
                         }
                     }, 900);
                     setTimeout(() => {
@@ -14255,19 +14244,6 @@
                         if (!_gvlLkRoom && (_gvlAudioPlaying || _gvlPendingChunks.length > 0)) {
                             _gvlPendingListeningDone = true;
                             _gvlFlushPlayback();
-                        } else if (_gvlLkRoom && _gvlSpeaking) {
-                            let remTalking = false;
-                            if (_gvlLkRoom.remoteParticipants) {
-                                _gvlLkRoom.remoteParticipants.forEach((p) => {
-                                    if (p && (p.isSpeaking || Number(p.audioLevel || 0) > 0.012)) remTalking = true;
-                                });
-                            }
-                            const sinceSpeak = performance.now() - (window._gvlSpeakStartedAt || 0);
-                            if (remTalking || sinceSpeak < 650 || (performance.now() - (window._gvlRemoteLastSoundAt || 0)) < 650) {
-                                _gvlPendingListeningDone = true;
-                            } else {
-                                _gvlFinishListeningTransition();
-                            }
                         } else {
                             _gvlFinishListeningTransition();
                         }
