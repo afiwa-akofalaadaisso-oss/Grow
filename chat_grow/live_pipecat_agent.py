@@ -2571,7 +2571,7 @@ async def run_gemini_native_live_session(
                                         _ev_lbl = "tool_call"
                                     elif _sc_ev and getattr(_sc_ev, "interrupted", False):
                                         _ev_lbl = "interrupted"
-                                    elif _sc_ev and getattr(_sc_ev, "turn_complete", False):
+                                    elif _sc_ev and (getattr(_sc_ev, "turn_complete", False) or str(getattr(_sc_ev, "interaction_status", "") or "").upper().endswith("IDLE")):
                                         _ev_lbl = "turn_complete"
                                     elif _sc_ev and getattr(_sc_ev, "generation_complete", False):
                                         _ev_lbl = "generation_complete"
@@ -3439,9 +3439,9 @@ async def run_gemini_native_live_session(
                                                 kw_q = str(fc_args.get("mot_cle") or "").strip().lower()
                                                 cpt_q = str(fc_args.get("compte_prefix") or "").strip()
 
-                                                ob_q = live_ob_cache.get("state") or {}
+                                                ob_q = live_ob_cache.get("state")
                                                 txs_q = live_ob_cache.get("txs")
-                                                if not ob_q or not txs_q:
+                                                if not isinstance(ob_q, dict) or not isinstance(txs_q, list):
                                                     ob_q, txs_q = await _get_live_ob_and_txs()
 
                                                 now_q = _dt_q.now()
@@ -4049,7 +4049,7 @@ async def run_gemini_native_live_session(
                                                 user_talking = False
                                                 await websocket.send_text(json.dumps({"type": "state", "state": "speaking"}))
                                             await websocket.send_bytes(idata.data)
-                                if getattr(sc, "turn_complete", False) or getattr(sc, "generation_complete", False):
+                                if getattr(sc, "turn_complete", False) or getattr(sc, "generation_complete", False) or str(getattr(sc, "interaction_status", "") or "").upper().endswith("IDLE"):
                                     u_txt = re.sub(r"\s+", " ", "".join(u_buf)).strip()
                                     g_txt = re.sub(r"\s+", " ", "".join(g_buf)).strip()
                                     u_buf.clear()
