@@ -2442,6 +2442,8 @@ async def run_gemini_native_live_session(
     user_talking = False
     last_speech_ts = 0.0
     thinking_sent = False
+    llm_start_ts = 0.0
+    last_gemini_turn_ts = 0.0
     speech_bytes_turn = 0
     u_buf: list = []
     g_buf: list = []
@@ -2477,7 +2479,7 @@ async def run_gemini_native_live_session(
                         pass
 
                     async def _ws_to_gemini():
-                        nonlocal client_disconnected, user_talking, last_speech_ts, thinking_sent, speech_bytes_turn, _lang_pref, speaking, last_bot_audio_ts
+                        nonlocal client_disconnected, user_talking, last_speech_ts, thinking_sent, llm_start_ts, last_gemini_turn_ts, speech_bytes_turn, _lang_pref, speaking, last_bot_audio_ts, resume_handle
                         import audioop as _aud
                         while True:
                             try:
@@ -2511,6 +2513,7 @@ async def run_gemini_native_live_session(
                                     if _rms_v >= 180:
                                         last_speech_ts = _now_t
                                         thinking_sent = False
+                                        llm_start_ts = 0.0
                                         speech_bytes_turn += len(raw_b)
                                         if _rn_diag in _LIVEKIT_ROOM_STATUS:
                                             _LIVEKIT_ROOM_STATUS[_rn_diag]["last_speech_rms"] = _rms_v
@@ -2524,8 +2527,21 @@ async def run_gemini_native_live_session(
                                     elif user_talking and not speaking and not thinking_sent and (_now_t - last_speech_ts) >= 0.35:
                                         user_talking = False
                                         thinking_sent = True
+                                        llm_start_ts = _now_t
                                         speech_bytes_turn = 0
                                         asyncio.create_task(websocket.send_text(json.dumps({"type": "llm_start", "q": "", "lang": _lang_live})))
+                                    elif thinking_sent and not speaking and llm_start_ts > 0 and (_now_t - llm_start_ts) >= 4.5 and last_gemini_turn_ts < (llm_start_ts - 0.5):
+                                        print("[GEMINI NATIVE LIVE WATCHDOG] 4.5s sans reponse -> rafraichissement session Gemini")
+                                        thinking_sent = False
+                                        llm_start_ts = 0.0
+                                        resume_handle = None
+                                        if _rn_diag in _LIVEKIT_ROOM_STATUS:
+                                            _LIVEKIT_ROOM_STATUS[_rn_diag]["watchdog_resets"] = int(_LIVEKIT_ROOM_STATUS[_rn_diag].get("watchdog_resets") or 0) + 1
+                                        try:
+                                            await websocket.send_text(json.dumps({"type": "state", "state": "listening"}))
+                                        except Exception:
+                                            pass
+                                        break
                                 except Exception:
                                     pass
                                 await sess.send_realtime_input(
@@ -2618,6 +2634,7 @@ async def run_gemini_native_live_session(
                                 # 1) Appels d'outils 8 Piliers SYSCOHADA (100 % NON-BLOCKING pour garder le flux audio ouvert)
                                 tc = getattr(resp, "tool_call", None)
                                 if tc and getattr(tc, "function_calls", None):
+                                    last_gemini_turn_ts = asyncio.get_running_loop().time()
                                     if _rn_key in _LIVEKIT_ROOM_STATUS:
                                         _LIVEKIT_ROOM_STATUS[_rn_key]["ev_tc"] = int(_LIVEKIT_ROOM_STATUS[_rn_key].get("ev_tc") or 0) + 1
                                     async def _run_fc_nonblocking(fc_obj):
@@ -4062,6 +4079,7 @@ async def run_gemini_native_live_session(
                                     continue
                                 it = getattr(sc, "input_transcription", None)
                                 if it and getattr(it, "text", None):
+                                    last_gemini_turn_ts = asyncio.get_running_loop().time()
                                     u_buf.append(str(it.text))
                                     if _rn_key in _LIVEKIT_ROOM_STATUS:
                                         _LIVEKIT_ROOM_STATUS[_rn_key]["ev_it"] = int(_LIVEKIT_ROOM_STATUS[_rn_key].get("ev_it") or 0) + 1
@@ -4075,6 +4093,7 @@ async def run_gemini_native_live_session(
                                         idata = getattr(p, "inline_data", None)
                                         if idata and getattr(idata, "data", None):
                                             last_bot_audio_ts = asyncio.get_running_loop().time()
+                                            last_gemini_turn_ts = last_bot_audio_ts
                                             if _rn_key in _LIVEKIT_ROOM_STATUS:
                                                 _LIVEKIT_ROOM_STATUS[_rn_key]["ev_audio_bytes"] = int(_LIVEKIT_ROOM_STATUS[_rn_key].get("ev_audio_bytes") or 0) + len(idata.data)
                                             if not speaking:
