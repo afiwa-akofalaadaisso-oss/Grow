@@ -1,0 +1,24 @@
+name: Growth Live & 8 Pillars Lock
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  verify-live-lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile check
+        run: |
+          python -m py_compile chat_grow/live_pipecat_agent.py chat_grow/main.py chat_grow/stock_catalogue.py
+      - name: Run Live & 8 Pillars Lock Suites
+        run: |
+          python tests/test_live_sales_lock.py
+          python tests/test_live_all_pillars_lock.py
+          python tests/audit_official_doc_100.py
