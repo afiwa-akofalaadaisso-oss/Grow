@@ -2456,6 +2456,8 @@ async def run_gemini_native_live_session(
         _LIVEKIT_ROOM_STATUS["ws_last"] = {"step": "ws_connected", "error": None, "ts": time.time()}
     try:
         while not client_disconnected:
+            if _rn_key in _LIVEKIT_ROOM_STATUS:
+                _LIVEKIT_ROOM_STATUS[_rn_key]["sess_loops"] = int(_LIVEKIT_ROOM_STATUS[_rn_key].get("sess_loops") or 0) + 1
             cfg = _build_live_cfg(resume_handle, extended=use_extended_cfg)
             pending_tool_tasks: set = set()
             session_had_traffic = False
@@ -4049,7 +4051,7 @@ async def run_gemini_native_live_session(
                                                 user_talking = False
                                                 await websocket.send_text(json.dumps({"type": "state", "state": "speaking"}))
                                             await websocket.send_bytes(idata.data)
-                                if getattr(sc, "turn_complete", False) or getattr(sc, "generation_complete", False) or str(getattr(sc, "interaction_status", "") or "").upper().endswith("IDLE"):
+                                if getattr(sc, "turn_complete", False) or getattr(sc, "generation_complete", False) or getattr(sc, "waiting_for_input", False) or str(getattr(sc, "interaction_status", "") or "").upper().endswith("IDLE"):
                                     u_txt = re.sub(r"\s+", " ", "".join(u_buf)).strip()
                                     g_txt = re.sub(r"\s+", " ", "".join(g_buf)).strip()
                                     u_buf.clear()
