@@ -9164,6 +9164,13 @@ async def api_livekit_prewarm(payload: Dict[str, Any]):
     return {"status": "ok"}
 
 
+@app.get("/api/livekit/diag-last")
+async def api_livekit_diag_last():
+    from chat_grow.live_pipecat_agent import _LIVEKIT_ROOM_STATUS
+    items = sorted(_LIVEKIT_ROOM_STATUS.items(), key=lambda kv: float((kv[1] or {}).get("ts") or 0), reverse=True)
+    return {"rooms": [{"room": k, **(v or {})} for k, v in items[:5]]}
+
+
 @app.get("/api/livekit/diag/{room_name}")
 async def api_livekit_diag(room_name: str):
     from chat_grow.live_pipecat_agent import _LIVEKIT_ROOM_STATUS, _ACTIVE_LIVEKIT_ROOMS
