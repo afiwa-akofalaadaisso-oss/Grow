@@ -13295,6 +13295,34 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
                         _programmer_alerte_stock_vocale_si_hors_vocal(clean_p_stk, res_stk["alertes"])
         except Exception as e_stk_v:
             print(f"Info déduction stock vente : {e_stk_v}")
+    elif (not est_vente_entree) and cpt_loc == "601":
+        try:
+            from chat_grow.stock_catalogue import incrementer_stock_sur_achat_texte
+            clean_p_stk = re.sub(r"\D", "", str(sender_phone or ""))
+            if clean_p_stk:
+                ob_stk_fresh = ob_loc_f or get_onboarding_state(clean_p_stk)
+                res_stk_in = incrementer_stock_sur_achat_texte(
+                    clean_phone=clean_p_stk,
+                    ob_state=ob_stk_fresh,
+                    texte_ou_description=f"{user_text or ''} {lib_base}",
+                    update_ob_fn=update_onboarding_state,
+                    articles_achetes=op_loc.get("articles_achetes") if isinstance(op_loc, dict) else None,
+                    source="ACHAT_TRESORERIE",
+                )
+                if res_stk_in.get("status") == "OK_AJOUTE":
+                    _val_stk_sync = int((res_stk_in.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0)
+                    threading.Thread(
+                        target=_sync_etats_structurels_stock_fcfa,
+                        args=(sp, ent_id, _val_stk_sync),
+                        daemon=True,
+                    ).start()
+                    mv_parts_in = [
+                        f"{m['produit']} (+{m['quantite_ajoutee']} {m['unite']}, nouveau stock {m['reste']} {m['unite']})"
+                        for m in res_stk_in.get("mouvements", [])
+                    ]
+                    stock_deduct_txt = "\n\n📦 Stock mis à jour : " + ", ".join(mv_parts_in)
+        except Exception as e_stk_a:
+            print(f"Info ajout stock achat : {e_stk_a}")
     alerte_stock_txt = stock_deduct_txt + relance_justif_txt
 
     if lang_user == "wo":

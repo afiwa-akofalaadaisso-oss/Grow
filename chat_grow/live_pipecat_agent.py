@@ -2721,6 +2721,21 @@ async def run_gemini_native_live_session(
                                                                 "besoin_justificatif": False,
                                                                 "articles_vendus": arts_list,
                                                             }
+                                                            if isinstance(live_ob_cache.get("state"), dict):
+                                                                try:
+                                                                    from chat_grow.stock_catalogue import deduire_stock_sur_vente_texte
+                                                                    def _ram_upd_v(_p, k, v):
+                                                                        live_ob_cache["state"][k] = v
+                                                                    deduire_stock_sur_vente_texte(
+                                                                        clean_phone=phone,
+                                                                        ob_state=live_ob_cache["state"],
+                                                                        texte_ou_description=f"{demande} {lib_v}",
+                                                                        update_ob_fn=_ram_upd_v,
+                                                                        articles_vendus=arts_list,
+                                                                        source="VENTE_LIVE_RAM",
+                                                                    )
+                                                                except Exception:
+                                                                    pass
                                                             if isinstance(live_ob_cache.get("txs"), list):
                                                                 op_ram_v = dict(op_loc)
                                                                 op_ram_v["date_operation"] = __import__("datetime").datetime.now().strftime("%Y-%m-%d")
@@ -2871,6 +2886,20 @@ async def run_gemini_native_live_session(
                                                             "statut_validation_override": "EN_ATTENTE_PREUVE",
                                                             "date_operation": __import__("datetime").datetime.now().strftime("%Y-%m-%d"),
                                                         }
+                                                        if cpt_dep == "601" and isinstance(live_ob_cache.get("state"), dict):
+                                                            try:
+                                                                from chat_grow.stock_catalogue import incrementer_stock_sur_achat_texte
+                                                                def _ram_upd_a(_p, k, v):
+                                                                    live_ob_cache["state"][k] = v
+                                                                incrementer_stock_sur_achat_texte(
+                                                                    clean_phone=phone,
+                                                                    ob_state=live_ob_cache["state"],
+                                                                    texte_ou_description=f"{demande} {lib_d}",
+                                                                    update_ob_fn=_ram_upd_a,
+                                                                    source="ACHAT_LIVE_RAM",
+                                                                )
+                                                            except Exception:
+                                                                pass
                                                         if isinstance(live_ob_cache.get("txs"), list):
                                                             live_ob_cache["txs"].append(op_dep)
                                                         if isinstance(live_ob_cache.get("notifs"), dict) and isinstance(live_ob_cache["notifs"].get("items"), list):

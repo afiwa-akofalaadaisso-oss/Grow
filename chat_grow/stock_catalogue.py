@@ -1361,6 +1361,88 @@ def deduire_stock_sur_vente_texte(
     }
 
 
+def incrementer_stock_sur_achat_texte(
+    clean_phone: str,
+    ob_state: Dict[str, Any],
+    texte_ou_description: str,
+    update_ob_fn: Callable[[str, str, Any], Any],
+    articles_achetes: Optional[List[Dict[str, Any]]] = None,
+    source: str = "ACHAT_AUTO",
+) -> Dict[str, Any]:
+    """
+    Incrémente automatiquement les quantités du catalogue lors d'un achat / réapprovisionnement (601).
+    """
+    articles, historique, meta = charger_catalogue_stock(ob_state)
+    if not articles:
+        return {"status": "CATALOGUE_VIDE", "mouvements": []}
+
+    mouvements_effectues: List[Dict[str, Any]] = []
+    if articles_achetes:
+        for item in articles_achetes:
+            nom = str(item.get("produit") or "").strip()
+            q_brut = _parse_nombre(item.get("quantite"))
+            u_item = item.get("unite")
+            if not nom or q_brut is None or q_brut <= 0:
+                continue
+            art, _, _ = _trouver_correspondance_article(articles, nom, u_item)
+            if not art:
+                continue
+            delta_stk, eq_lbl, _ = _convertir_quantite_vers_unite_stock(art, q_brut, u_item)
+            q_avant = float(art.get("quantite") or 0.0)
+            q_apres = q_avant + float(delta_stk)
+            art["quantite"] = _clean_float_display(q_apres)
+            art["updated_at"] = _now_iso()
+            _ajouter_mouvement(historique, "REAPPROVISIONNEMENT", art, q_avant, q_apres, source, note=f"Achat (+{eq_lbl})")
+            mouvements_effectues.append({
+                "produit": art["produit"],
+                "quantite_ajoutee": _clean_float_display(delta_stk),
+                "reste": art["quantite"],
+                "unite": art.get("unite", "unité"),
+            })
+    else:
+        raw_t = str(texte_ou_description or "").strip()
+        if raw_t:
+            _t_raw_norm = _norm_texte(raw_t)
+            articles_tries = sorted(articles, key=lambda x: len(str(x.get("produit") or "")), reverse=True)
+            deja_ids = set()
+            for art in articles_tries:
+                if art["id"] in deja_ids:
+                    continue
+                a_norm = _norm_texte(art.get("produit") or "")
+                toks = _tokens_produit(a_norm)
+                pos_trouve = _t_raw_norm.find(a_norm) if a_norm and a_norm in _t_raw_norm else -1
+                if pos_trouve < 0 and toks and all(re.search(r"\b" + re.escape(tk) + r"\b", _t_raw_norm) for tk in toks):
+                    pos_trouve = _t_raw_norm.find(toks[0])
+                if pos_trouve < 0:
+                    continue
+                q_brut, u_ment = _extraire_quantite_avant_mention(_t_raw_norm, pos_trouve, art.get("unite") or "unité")
+                if q_brut is None or q_brut <= 0:
+                    continue
+                deja_ids.add(art["id"])
+                delta_stk, eq_lbl, _ = _convertir_quantite_vers_unite_stock(art, q_brut, u_ment)
+                q_avant = float(art.get("quantite") or 0.0)
+                q_apres = q_avant + float(delta_stk)
+                art["quantite"] = _clean_float_display(q_apres)
+                art["updated_at"] = _now_iso()
+                _ajouter_mouvement(historique, "REAPPROVISIONNEMENT", art, q_avant, q_apres, source, note=f"Achat (+{eq_lbl})")
+                mouvements_effectues.append({
+                    "produit": art["produit"],
+                    "quantite_ajoutee": _clean_float_display(delta_stk),
+                    "reste": art["quantite"],
+                    "unite": art.get("unite", "unité"),
+                })
+
+    if not mouvements_effectues:
+        return {"status": "AUCUN_ARTICLE_DETECTE", "mouvements": []}
+
+    totaux = sauvegarder_catalogue_stock(clean_phone, articles, historique, meta, update_ob_fn)
+    return {
+        "status": "OK_AJOUTE",
+        "mouvements": mouvements_effectues,
+        "totaux": totaux,
+    }
+
+
 def consulter_stock_catalogue(
     clean_phone: str,
     ob_state: Dict[str, Any],
