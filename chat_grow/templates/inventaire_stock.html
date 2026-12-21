@@ -2274,7 +2274,7 @@
                     } catch (e) { }
                 }
             } catch (e) {
-                showBanner("Erreur réseau pendant l'enregistrement.", 'error');
+                showBanner("Erreur pendant l'enregistrement : " + (e && e.message ? e.message : "réseau/serveur"), 'error');
             } finally {
                 btnIds.forEach(id => { const b = document.getElementById(id); if (b) b.disabled = false; });
             }
