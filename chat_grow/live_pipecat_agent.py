@@ -2534,6 +2534,7 @@ async def run_gemini_native_live_session(
     speech_bytes_turn = 0
     u_buf: list = []
     recent_user_turns: list = []
+    awaiting_channel_clarification = False
     g_buf: list = []
 
     def _user_explicitly_named_channel(src_code: str) -> bool:
@@ -2705,6 +2706,7 @@ async def run_gemini_native_live_session(
                                 tc = getattr(resp, "tool_call", None)
                                 if tc and getattr(tc, "function_calls", None):
                                     async def _run_fc_nonblocking(fc_obj):
+                                        nonlocal awaiting_channel_clarification
                                         fc_name = getattr(fc_obj, "name", "")
                                         fc_id = getattr(fc_obj, "id", "")
                                         fc_args = getattr(fc_obj, "args", None) or {}
@@ -2878,9 +2880,17 @@ async def run_gemini_native_live_session(
                                                     "ESPECES": "ESPECES", "ESPÈCES": "ESPECES", "CASH": "ESPECES", "BANQUE": "BANQUE",
                                                 }
                                                 src_v = src_map.get(mode_raw, "")
-                                                if not src_v or not _user_explicitly_named_channel(src_v):
+                                                _cur_u_str = "".join(u_buf).strip()
+                                                _ch_ok_v = bool(src_v) and (
+                                                    awaiting_channel_clarification
+                                                    or _user_explicitly_named_channel(src_v)
+                                                    or (src_v != "ESPECES" and not _cur_u_str)
+                                                )
+                                                if not _ch_ok_v:
+                                                    awaiting_channel_clarification = True
                                                     rep = "OPÉRATION NON ENREGISTRÉE : demande au commerçant par quel canal il a encaissé (Espèces, Wave, Wave Business, Orange Money, OM Business ou Banque), puis appelle à nouveau enregistrer_vente_direct dès qu'il te répond."
                                                 else:
+                                                    awaiting_channel_clarification = False
                                                     await _push_ui_ev({"type": "live_step", "label": "J'entre dans votre stock pour vérifier…", "lang": _lang_live})
                                                     ob_s = live_ob_cache["state"] if isinstance(live_ob_cache.get("state"), dict) else (await asyncio.to_thread(get_onboarding_state, phone) or {})
                                                     if ob_s and not live_ob_cache.get("state"):
@@ -3045,7 +3055,16 @@ async def run_gemini_native_live_session(
                                                 }
                                                 src_d = src_map_d.get(mode_raw_d, "")
                                                 is_caisse_ext = (src_d == "CAISSE_EXTERIEURE") or (dep_treso_arg is False)
-                                                if (not is_caisse_ext) and (not src_d or not _user_explicitly_named_channel(src_d)):
+                                                _cur_u_str_d = "".join(u_buf).strip()
+                                                _ch_ok_d = is_caisse_ext or (
+                                                    bool(src_d) and (
+                                                        awaiting_channel_clarification
+                                                        or _user_explicitly_named_channel(src_d)
+                                                        or (src_d != "ESPECES" and not _cur_u_str_d)
+                                                    )
+                                                )
+                                                if not _ch_ok_d:
+                                                    awaiting_channel_clarification = True
                                                     rep = "OPÉRATION NON ENREGISTRÉE : demande au commerçant par quel canal il a payé (Espèces, Wave, Wave Business, Orange Money, OM Business, Banque ou caisse extérieure), puis appelle à nouveau enregistrer_depense_direct dès qu'il te répond."
                                                 elif mnt_d <= 0:
                                                     rep = "Il manque le montant exact en FCFA."
