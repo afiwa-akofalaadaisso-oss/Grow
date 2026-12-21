@@ -780,7 +780,9 @@ def collecter_notifications_pme(
         norm_cat = "FLASH" if cat in ("FLASH", "POINT_FLASH") else (
             "DETTES" if cat in ("DETTE_CREANCE", "ECHEANCE", "DETTES") else (
                 "RAPPEL" if cat in ("RAPPEL", "RAPPELS", "JUSTIFICATIF") else (
-                    "STOCK" if cat == "STOCK" else "PAIEMENT"
+                    "STOCK" if cat == "STOCK" else (
+                        "ACTUALISATION" if cat == "ACTUALISATION" else "PAIEMENT"
+                    )
                 )
             )
         )
