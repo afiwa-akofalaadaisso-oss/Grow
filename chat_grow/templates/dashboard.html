@@ -11327,7 +11327,8 @@
                     { key: 'DETTES', label: 'Dettes & Éch.' },
                     { key: 'FLASH', label: 'Points Flash' },
                     { key: 'PAIEMENT', label: 'Paiements' },
-                    { key: 'RAPPEL', label: 'Rappels' }
+                    { key: 'RAPPEL', label: 'Rappels' },
+                    { key: 'ACTUALISATION', label: 'Actualisation' }
                 ];
 
                 filtersEl.innerHTML = defs.map(d => {
@@ -11361,7 +11362,8 @@
                     DETTES: { ico: 'fa-solid fa-calendar-days', color: 'text-white' },
                     FLASH: { ico: 'fa-solid fa-bolt', color: 'text-[#ea580c]' },
                     PAIEMENT: { ico: 'fa-solid fa-coins', color: 'text-[#ea580c]' },
-                    RAPPEL: { ico: 'fa-solid fa-file-circle-exclamation', color: 'text-[#ea580c]' }
+                    RAPPEL: { ico: 'fa-solid fa-file-circle-exclamation', color: 'text-[#ea580c]' },
+                    ACTUALISATION: { ico: 'fa-solid fa-arrows-rotate', color: 'text-[#ea580c]' }
                 };
 
                 const buckets = new Map([["Aujourd'hui", []], ['Cette semaine', []], ['Plus ancien', []]]);

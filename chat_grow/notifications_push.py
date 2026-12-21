@@ -921,7 +921,7 @@ def collecter_notifications_pme(
 
     read_ids = set(str(x) for x in (ob.get(KEY_NOTIFS_READ_IDS) or []) if x)
     unread_count = 0
-    counts_by_cat = {"ALL": len(items), "STOCK": 0, "DETTES": 0, "RAPPEL": 0, "FLASH": 0, "PAIEMENT": 0}
+    counts_by_cat = {"ALL": len(items), "STOCK": 0, "DETTES": 0, "RAPPEL": 0, "FLASH": 0, "PAIEMENT": 0, "ACTUALISATION": 0}
     for it in items:
         c = it.get("category", "PAIEMENT")
         if c in counts_by_cat:

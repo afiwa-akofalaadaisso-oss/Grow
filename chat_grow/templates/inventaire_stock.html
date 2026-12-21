@@ -2085,15 +2085,26 @@
 
         async function refreshStockAndSyncLive(btn) {
             const icon = btn ? btn.querySelector('i') : null;
+            const lbl = btn ? btn.querySelector('span') : null;
             if (icon) icon.classList.add('fa-spin');
             if (btn) btn.disabled = true;
             try {
                 await fetch('/api/live/sync-cache', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ phone: PHONE })
+                    body: JSON.stringify({ phone: PHONE, source: 'stock' })
                 }).catch(() => {});
                 await loadCatalogue();
+                try {
+                    if (window.parent && typeof window.parent.chargerNotificationsPme === 'function') {
+                        window.parent.chargerNotificationsPme(true);
+                    }
+                } catch (_) {}
+                if (lbl) {
+                    const prev = lbl.textContent;
+                    lbl.textContent = 'Actualisé';
+                    setTimeout(() => { lbl.textContent = prev; }, 1800);
+                }
             } finally {
                 if (icon) icon.classList.remove('fa-spin');
                 if (btn) btn.disabled = false;

@@ -3155,12 +3155,13 @@ async def api_create_carnet_dette(request: Request):
 
 @app.post("/api/live/sync-cache")
 async def api_live_sync_cache(request: Request):
-    """Invalide le cache Dashboard et signale au Live de recharger Stock, Crédits/Dettes et Journal."""
+    """Invalide le cache Dashboard, signale au Live de recharger et envoie une notification Actualisation."""
     try:
         body = await request.json()
     except Exception:
         body = {}
     clean_p = re.sub(r"\D", "", str((body or {}).get("phone") or ""))
+    src = str((body or {}).get("source") or "").lower().strip()
     if clean_p:
         invalidate_dashboard_cache(phone=clean_p)
         try:
@@ -3168,7 +3169,28 @@ async def api_live_sync_cache(request: Request):
             mark_live_stock_dirty(clean_p)
         except Exception:
             pass
-    return {"status": "ok", "phone": clean_p}
+        try:
+            from chat_grow.notifications_push import enregistrer_et_pousser_notification
+            _titre_act = (
+                "Stock actualisé" if src == "stock"
+                else ("Crédits & Dettes actualisés" if src in ("carnets", "dettes", "credits") else "Données actualisées")
+            )
+            _view_act = "stock" if src == "stock" else ("carnets" if src in ("carnets", "dettes", "credits") else "journal")
+            await enregistrer_et_pousser_notification(
+                clean_p,
+                {
+                    "category": "ACTUALISATION",
+                    "severity": "INFO",
+                    "title": _titre_act,
+                    "body": "Synchronisation effectuée avec Growth Live.",
+                    "action": {"view": _view_act, "label": "Ouvrir"},
+                },
+                get_onboarding_state,
+                update_onboarding_state,
+            )
+        except Exception as e_na:
+            print(f"[SYNC CACHE NOTIF INFO] {e_na}")
+    return {"status": "ok", "phone": clean_p, "source": src}
 
 
 @app.post("/api/carnet-dettes/payer")
@@ -10593,7 +10615,7 @@ async def api_pme_notifications(phone: str = ""):
     if len(digits) == 9 and digits.startswith(("70", "75", "76", "77", "78", "33")):
         digits = "221" + digits
     if not digits:
-        return JSONResponse({"ok": True, "unread_count": 0, "counts_by_cat": {"ALL": 0, "STOCK": 0, "DETTES": 0, "RAPPEL": 0, "FLASH": 0, "PAIEMENT": 0}, "items": [], "push_subscriptions_count": 0}, headers=_NO_STORE_HEADERS)
+        return JSONResponse({"ok": True, "unread_count": 0, "counts_by_cat": {"ALL": 0, "STOCK": 0, "DETTES": 0, "RAPPEL": 0, "FLASH": 0, "PAIEMENT": 0, "ACTUALISATION": 0}, "items": [], "push_subscriptions_count": 0}, headers=_NO_STORE_HEADERS)
     data = await asyncio.to_thread(_charger_notifications_pme_sync, digits)
     return JSONResponse(data, headers=_NO_STORE_HEADERS)
 
