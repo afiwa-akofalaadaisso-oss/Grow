@@ -33,6 +33,14 @@ from chat_grow.wolof_voice import (
 _GREETING_PCM_CACHE: Dict[str, bytes] = {}
 _TTS_DISK_CACHE_DIR = os.path.join(os.path.dirname(__file__), ".tts_pcm_cache")
 _TTS_RAM_CACHE_MAX = 200
+_LIVE_STOCK_DIRTY_AT: Dict[str, float] = {}
+
+
+def mark_live_stock_dirty(phone: str) -> None:
+    """Signale qu'un utilisateur vient de modifier son stock en base pour invalider le cache RAM Live."""
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    if clean_p:
+        _LIVE_STOCK_DIRTY_AT[clean_p] = time.monotonic()
 
 
 def _tts_cache_get(cache_key: str) -> bytes:
@@ -1882,6 +1890,24 @@ async def run_gemini_native_live_session(
             _past_nat, _ob_init = [], {}
     _txs_init = list((_ob_init or {}).pop("_preloaded_txs", []) or []) if isinstance(_ob_init, dict) else []
     live_ob_cache = {"state": _ob_init, "soldes": None, "txs": _txs_init, "notifs": None, "immo_calc": None, "dettes": []}
+    _stock_cache_ts = time.monotonic()
+    _clean_phone_key = re.sub(r"\D", "", str(phone or ""))
+
+    def _ram_ob_upd(_p: str, k: str, v: Any) -> None:
+        if isinstance(live_ob_cache.get("state"), dict):
+            live_ob_cache["state"][k] = v
+
+    async def _ensure_fresh_stock_ob() -> Dict[str, Any]:
+        nonlocal _stock_cache_ts
+        dirty_at = _LIVE_STOCK_DIRTY_AT.get(_clean_phone_key, 0.0)
+        ob_cur = live_ob_cache.get("state")
+        if dirty_at > _stock_cache_ts or not isinstance(ob_cur, dict) or not ob_cur:
+            fresh = await asyncio.to_thread(get_onboarding_state, phone, dirty_at > _stock_cache_ts) or {}
+            if isinstance(fresh, dict) and fresh:
+                live_ob_cache["state"] = fresh
+                _stock_cache_ts = time.monotonic()
+                return fresh
+        return ob_cur if isinstance(ob_cur, dict) else {}
 
     async def _get_live_ob_and_txs():
         ob_cur = live_ob_cache.get("state")
@@ -1911,6 +1937,7 @@ async def run_gemini_native_live_session(
             )
             if isinstance(fresh_ob, dict) and fresh_ob:
                 live_ob_cache["state"] = fresh_ob
+                _stock_cache_ts = time.monotonic()
             if isinstance(notifs_r, dict):
                 live_ob_cache["notifs"] = notifs_r
             ent_id_r = (ent_r or {}).get("id") if isinstance(ent_r, dict) else None
@@ -2629,9 +2656,7 @@ async def run_gemini_native_live_session(
                                                 q_req = fc_args.get("quantite")
                                                 u_req = fc_args.get("unite")
                                                 await _push_ui_ev({"type": "live_step", "label": f"Vérification du stock : {prod_q}…", "lang": _lang_live})
-                                                ob_s = live_ob_cache["state"] if isinstance(live_ob_cache.get("state"), dict) else (await asyncio.to_thread(get_onboarding_state, phone) or {})
-                                                if ob_s and not live_ob_cache.get("state"):
-                                                    live_ob_cache["state"] = ob_s
+                                                ob_s = await _ensure_fresh_stock_ob()
                                                 arts, _, _ = charger_catalogue_stock(ob_s)
                                                 art, cands, _ = _trouver_correspondance_article(arts, prod_q, u_req)
                                                 if not art and not cands:
@@ -2727,6 +2752,12 @@ async def run_gemini_native_live_session(
                                                                 op_ram_v = dict(op_loc)
                                                                 op_ram_v["date_operation"] = __import__("datetime").datetime.now().strftime("%Y-%m-%d")
                                                                 live_ob_cache["txs"].append(op_ram_v)
+                                                            try:
+                                                                if isinstance(live_ob_cache.get("state"), dict):
+                                                                    from chat_grow.stock_catalogue import deduire_stock_sur_vente_texte
+                                                                    deduire_stock_sur_vente_texte(phone, live_ob_cache["state"], demande, _ram_ob_upd, articles_vendus=arts_list, source="VENTE_LIVE_RAM")
+                                                            except Exception:
+                                                                pass
                                                             async def _persist_sale_bg():
                                                                 try:
                                                                     await asyncio.to_thread(finaliser_operation_locale, phone, demande, op_loc, _lang_live)
@@ -2875,6 +2906,12 @@ async def run_gemini_native_live_session(
                                                         }
                                                         if isinstance(live_ob_cache.get("txs"), list):
                                                             live_ob_cache["txs"].append(op_dep)
+                                                        if cpt_dep == "601" and isinstance(live_ob_cache.get("state"), dict):
+                                                            try:
+                                                                from chat_grow.stock_catalogue import incrementer_stock_sur_achat_texte
+                                                                incrementer_stock_sur_achat_texte(phone, live_ob_cache["state"], demande or lib_d, _ram_ob_upd, source="ACHAT_LIVE_RAM")
+                                                            except Exception:
+                                                                pass
                                                         if isinstance(live_ob_cache.get("notifs"), dict) and isinstance(live_ob_cache["notifs"].get("items"), list):
                                                             live_ob_cache["notifs"]["items"].insert(0, {
                                                                 "id": f"ram_rappel_dep_{int(__import__('time').time())}",
@@ -3441,7 +3478,7 @@ async def run_gemini_native_live_session(
                                                 kw_q = str(fc_args.get("mot_cle") or "").strip().lower()
                                                 cpt_q = str(fc_args.get("compte_prefix") or "").strip()
 
-                                                ob_q = live_ob_cache.get("state")
+                                                ob_q = await _ensure_fresh_stock_ob()
                                                 txs_q = live_ob_cache.get("txs")
                                                 if not isinstance(ob_q, dict) or not isinstance(txs_q, list):
                                                     ob_q, txs_q = await _get_live_ob_and_txs()

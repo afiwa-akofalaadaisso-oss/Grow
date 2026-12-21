@@ -2859,6 +2859,11 @@ async def api_save_stock_catalogue(request: Request):
         except Exception as e_si_w:
             print(f"[STOCK INITIAL WEB JOURNAL INFO] {e_si_w}")
     invalidate_dashboard_cache(phone=clean_p, entreprise_id=ent_id)
+    try:
+        from chat_grow.live_pipecat_agent import mark_live_stock_dirty
+        mark_live_stock_dirty(clean_p)
+    except Exception:
+        pass
     ob_after = get_onboarding_state(clean_p) or {}
     _, hist_after, _ = charger_catalogue_stock(ob_after)
     res["historique"] = hist_after
